@@ -38,8 +38,8 @@ OFFER_TEXT = (
 )
 
 
-def _back(service_id: int) -> list[InlineKeyboardButton]:
-    return [kb.back_button(None, f"svc:more:{int(service_id)}")]
+def _back(service_id: int, ui: dict | None) -> list[InlineKeyboardButton]:
+    return [kb.back_button(ui, f"svc:more:{int(service_id)}")]
 
 
 async def _service_for(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, service_id: int) -> UserService | None:
@@ -61,14 +61,15 @@ async def transfer_ask(callback: CallbackQuery, session: AsyncSession, db_user: 
     service = await _service_for(callback, session, db_user, service_id)
     if service is None:
         return
-    policy = transfer_policy(await get_all_settings(session))
+    ui = await get_all_settings(session)
+    policy = transfer_policy(ui)
     if not policy.enabled:
         await callback.answer("انتقال سرویس در این فروشگاه فعال نیست", show_alert=True)
         return
     await callback.answer()
     name = html.escape(service.pg_username or f"#{service_id}")
     await _edit(callback, EXPLAIN.format(name=name, hours=to_fa_digits(policy.link_hours)), [
-        [InlineKeyboardButton(text="🔗 ساخت لینک انتقال", callback_data=f"svc:trnmk:{service_id}")], _back(service_id),
+        [InlineKeyboardButton(text="🔗 ساخت لینک انتقال", callback_data=f"svc:trnmk:{service_id}")], _back(service_id, ui),
     ])
 
 
@@ -77,17 +78,16 @@ async def transfer_make(callback: CallbackQuery, session: AsyncSession, db_user:
     service_id = int((callback.data or "").rsplit(":", 1)[-1])
     if await _service_for(callback, session, db_user, service_id) is None:
         return
+    ui = await get_all_settings(session)
     try:
-        _row, token = await create_transfer(
-            session, db_user, service_id, shop_id=current_shop_reseller_id(), ui=await get_all_settings(session)
-        )
+        _row, token = await create_transfer(session, db_user, service_id, shop_id=current_shop_reseller_id(), ui=ui)
     except ValueError as exc:
         await callback.answer(user_safe_error(exc), show_alert=True)
         return
     await callback.answer()
     me = await callback.bot.me()
     link = f"https://t.me/{me.username}?start={DEEPLINK_PREFIX}{token}"
-    await _edit(callback, LINK_TEXT.format(link=html.escape(link)), [_back(service_id)])
+    await _edit(callback, LINK_TEXT.format(link=html.escape(link)), [_back(service_id, ui)])
 
 
 @router.callback_query(F.data.regexp(r"^svc:trnx:\d{1,10}$"))
@@ -102,7 +102,7 @@ async def transfer_cancel(callback: CallbackQuery, session: AsyncSession, db_use
         return
     await callback.answer()
     body = "لینک انتقال لغو شد و دیگر کار نمی‌کند." if cancelled else "لینک انتقال بازی برای این سرویس نبود."
-    await _edit(callback, body, [_back(service_id)])
+    await _edit(callback, body, [_back(service_id, await get_all_settings(session))])
 
 
 async def present_transfer_offer(message: Message, session: AsyncSession, db_user: BotUser, token: str) -> None:

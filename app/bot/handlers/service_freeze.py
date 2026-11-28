@@ -29,8 +29,8 @@ ASK_TEXT = (
 )
 
 
-def _back(service_id: int) -> list[InlineKeyboardButton]:
-    return [kb.back_button(None, f"svc:more:{int(service_id)}")]
+def _back(service_id: int, ui: dict | None) -> list[InlineKeyboardButton]:
+    return [kb.back_button(ui, f"svc:more:{int(service_id)}")]
 
 
 async def _service_for(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, service_id: int) -> UserService | None:
@@ -47,7 +47,8 @@ async def freeze_ask(callback: CallbackQuery, session: AsyncSession, db_user: Bo
     service = await _service_for(callback, session, db_user, service_id)
     if service is None:
         return
-    policy = freeze_policy(await get_all_settings(session))
+    ui = await get_all_settings(session)
+    policy = freeze_policy(ui)
     if not policy.enabled:
         await callback.answer("توقف موقت سرویس در این فروشگاه فعال نیست", show_alert=True)
         return
@@ -56,7 +57,7 @@ async def freeze_ask(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         InlineKeyboardButton(text=f"{to_fa_digits(d)} روز", callback_data=f"svc:frzd:{service_id}:{d}")
         for d in policy.day_choices()
     ]
-    rows = [days[i:i + 2] for i in range(0, len(days), 2)] + [_back(service_id)]
+    rows = [days[i:i + 2] for i in range(0, len(days), 2)] + [_back(service_id, ui)]
     if callback.message:
         await safe_edit_text(
             callback.message,
@@ -71,10 +72,10 @@ async def freeze_start(callback: CallbackQuery, session: AsyncSession, db_user: 
     service_id = int(raw_service)
     if await _service_for(callback, session, db_user, service_id) is None:
         return
+    ui = await get_all_settings(session)
     try:
         row = await start_freeze(
-            session, db_user, service_id, shop_id=current_shop_reseller_id(), days=int(raw_days),
-            ui=await get_all_settings(session),
+            session, db_user, service_id, shop_id=current_shop_reseller_id(), days=int(raw_days), ui=ui,
         )
     except ValueError as exc:
         await callback.answer(user_safe_error(exc), show_alert=True)
@@ -88,7 +89,7 @@ async def freeze_start(callback: CallbackQuery, session: AsyncSession, db_user: 
     if callback.message:
         await safe_edit_text(
             callback.message, format_message("⏸ توقف موقت سرویس", body),
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[_back(service_id)]),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[_back(service_id, ui)]),
         )
 
 
@@ -111,5 +112,5 @@ async def freeze_resume(callback: CallbackQuery, session: AsyncSession, db_user:
     if callback.message:
         await safe_edit_text(
             callback.message, format_message("▶️ ادامهٔ سرویس", body),
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[_back(service_id)]),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[_back(service_id, await get_all_settings(session))]),
         )
