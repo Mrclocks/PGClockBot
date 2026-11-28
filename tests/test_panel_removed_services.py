@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db import Base
 from app.db.models import BotUser, UserService
 from app.services import service_panel_presence as presence
+from app.services.service_list_status import load_service_list
 from app.services.service_scope import list_customer_services, page_customer_services, search_customer_services
 from tests.postgres_support import scoped_async_engine
 
@@ -88,6 +89,13 @@ class RemovedServiceListingTests(unittest.IsolatedAsyncioTestCase):
             page, has_more = await page_customer_services(session, self.customer_id, None, limit=10)
         self.assertEqual([row.pg_username for row in found], ["vip-active"])
         self.assertEqual(([row.pg_username for row in page], has_more), (["vip-active"], False))
+
+    async def test_the_my_services_screen_hides_the_same_services(self) -> None:
+        await self.add("gone", quota_expire_at=OLD_REMOVAL - timedelta(days=1), panel_missing_at=OLD_REMOVAL)
+        await self.add("kept", quota_expire_at=NOW + timedelta(days=10))
+        async with self.Session() as session:
+            view = await load_service_list(session, self.customer_id, None)
+        self.assertEqual([row.pg_username for row in view.services], ["kept"])
 
     async def test_a_service_the_panel_reports_again_comes_back(self) -> None:
         service_id = await self.add(
