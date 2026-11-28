@@ -20,6 +20,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, ShopStaffAction, UserService
+from app.services.daily_report_rich import RichSection, build_rich_report
 from app.services.demo_users import non_demo_customer
 from app.services.home_overview import bot_panel_summary, reseller_shop_summary
 from app.services.safe_format import safe_format
@@ -314,6 +315,13 @@ GROUP_LABELS_FA: dict[str, str] = {
     "funnel": "رفتار کاربر در روز گزارش",
     "totals": "آمار کل",
 }
+
+# Rich layout of the default report: the title, the staff heading and an icon per section.
+REPORT_TITLE = "📊 گزارش روزانه"
+STAFF_HEADING = "👥 کارکنان"
+_STAFF_KEY = "staff_summary"
+_SECTION_ICONS = {"activity": "📊", "ops": "🛠", "funnel": "🧭", "totals": "📈"}
+
 
 DEFAULT_REPORT_TEMPLATE = (
     "📊 <b>گزارش روزانه</b>\n"
@@ -747,7 +755,37 @@ def render_daily_report_outbound(
         if out_ents:
             return text, {"entities": out_ents, "parse_mode": None}
         return text, {}
-    return safe_format(raw, fill).strip(), {}
+    text = safe_format(raw, fill).strip()
+    if raw.strip() == DEFAULT_REPORT_TEMPLATE.strip():
+        # The text stays the fallback for a chat or client that refuses the rich message.
+        return text, {"rich_message": build_rich_report(REPORT_TITLE, _rich_sections(fill, enabled))}
+    return text, {}
+
+
+def _rich_sections(values: dict[str, Any], enabled: set[str]) -> list[RichSection]:
+    """The default report's sections, with a row for each enabled metric in catalog order."""
+    sections: list[RichSection] = []
+    for group in GROUP_LABELS_FA:
+        rows = [
+            (m.title_fa, str(values.get(m.key, "")))
+            for m in _METRICS
+            if m.group == group and m.key in enabled and m.key != _STAFF_KEY
+        ]
+        heading = None if group == "header" else f"{_SECTION_ICONS.get(group, '')} {GROUP_LABELS_FA[group]}".strip()
+        sections.append(RichSection(heading=heading, rows=rows))
+        if group == "ops" and _STAFF_KEY in enabled:
+            sections.append(_staff_section(str(values.get(_STAFF_KEY) or "")))
+    return sections
+
+
+def _staff_section(summary: str) -> RichSection:
+    """Staff lines are escaped for the HTML report; rich text is not parsed, so it gets them unescaped."""
+    lines = [html.unescape(line).strip().removeprefix("• ") for line in summary.splitlines()]
+    return RichSection(
+        heading=STAFF_HEADING,
+        lines=[line for line in lines if line and line != "—"],
+        show_when_empty=True,
+    )
 
 
 async def build_daily_report(
