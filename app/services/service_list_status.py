@@ -120,7 +120,7 @@ class ServiceListView:
 
 async def load_service_list(session: AsyncSession, user_id: int, shop_id: int | None) -> ServiceListView:
     """The customer's services in ``shop_id`` in list order, with the paused ones (two queries)."""
-    services = await list_customer_services(session, user_id, shop_id)
+    services = await list_customer_services(session, user_id, shop_id, listed_only=True)
     frozen_ids = await frozen_service_ids(session, [int(s.id) for s in services])
     ordered = order_for_service_list(services, now=datetime.now(timezone.utc), frozen_ids=frozen_ids)
     return ServiceListView(services=ordered, frozen_ids=frozen_ids)
