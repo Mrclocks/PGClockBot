@@ -670,3 +670,5 @@ tests/test_subscription_link_store.py
 tests/test_service_link_reset.py
 # Extra receipt photos: one review per payment, forwarded once, served only to the payment's shop.
 tests/test_payment_receipts.py
+# Rich service card: panel values stay plain text, a failed rich edit retries the same message as text.
+tests/test_service_card_rich.py

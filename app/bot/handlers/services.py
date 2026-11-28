@@ -30,6 +30,7 @@ from app.services.orders import get_catalog_plan
 from app.services.renewal_category import RENEWAL_UNAVAILABLE
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_cancellation_settings import cancellation_policy
+from app.services.service_card_rich import build_service_card_rich
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
 from app.services.service_freeze import freeze_button
 from app.services.service_transfer import transfer_button
@@ -61,6 +62,7 @@ logger = logging.getLogger(__name__)
 
 router = Router(name="services")
 
+SERVICE_CARD_TITLE = "📦 سرویس شما"
 WIREGUARD_NONE = "این سرویس فایل WireGuard ندارد."
 WIREGUARD_SEND_FAILED = "ارسال فایل انجام نشد. دوباره امتحان کنید."
 WIREGUARD_NOT_READY = {
@@ -543,7 +545,7 @@ async def svc_view(
     # Display only, after the cache sync: saved values must never be written back as live.
     info = period_view(with_stored_quota(info, svc), svc)
     info.setdefault("username", svc.pg_username)
-    text = format_message("📦 سرویس شما", service_card(info))
+    text = format_message(SERVICE_CARD_TITLE, service_card(info))
     if callback.message:
         from app.bot.nav_inline import service_card_keyboard
 
@@ -551,6 +553,7 @@ async def svc_view(
             callback.message,
             text,
             reply_markup=service_card_keyboard(svc_id, ui),
+            rich_message=build_service_card_rich(info, title=SERVICE_CARD_TITLE),
         )
     if state is not None:
         from app.bot import menu_nav as nav
