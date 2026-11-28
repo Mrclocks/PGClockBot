@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, Setting
-from app.services.daily_report import ALL_METRICS, DEFAULT_REPORT_TEMPLATE, render_daily_report_outbound
+from app.services.daily_report import DEFAULT_REPORT_TEMPLATE, render_daily_report_outbound
 from app.services.daily_report_delivery import deliver_daily_reports
 from app.services.replaceable_notices import DAILY_REPORT_KEY, send_replacing_report
 from app.services.users import clear_settings_cache
@@ -23,7 +23,6 @@ from tests.postgres_support import scoped_async_engine
 
 # 02:00 UTC on 10 Nov 2026 is 05:30 in Tehran: past the default 04:00 send hour.
 RUN_AT = datetime(2026, 11, 10, 2, 0, tzinfo=timezone.utc)
-TITLES = {m.key: m.title_fa for m in ALL_METRICS}
 VALUES = {"users_new": "۳", "orders_new": "۹", "staff_summary": "• &lt;b&gt;Ali &amp; Co&lt;/b&gt;: 2 اقدام"}
 
 
@@ -58,9 +57,9 @@ class RenderTests(unittest.TestCase):
             DEFAULT_REPORT_TEMPLATE, VALUES, enabled_keys=["users_new", "staff_summary"]
         )
         found = texts(dumped(rich_of(kw)))
-        self.assertIn(TITLES["users_new"], found)
+        self.assertIn("کاربران جدید", found)
         self.assertIn("۳", found)
-        self.assertNotIn(TITLES["orders_new"], found)
+        self.assertNotIn("سفارش‌ها", found)
         self.assertNotIn("۹", found)
         self.assertIn("کاربران جدید: ۳", text)
 
@@ -69,6 +68,19 @@ class RenderTests(unittest.TestCase):
         data = dumped(rich_of(kw))
         self.assertTrue(data["is_rtl"])
         self.assertIn("table", [block["type"] for block in data["blocks"]])
+
+    def test_date_and_recipient_share_one_line_instead_of_a_row_each(self) -> None:
+        values = {"admin_name": "علی", "period_label": "روزانه", "day": "۱۸", "month_name": "آبان", "year": "۱۴۰۵",
+                  "date_from": "۱۴۰۵/۸/۱۸", "date_to": "۱۴۰۵/۸/۱۸"}
+        _text, kw = render_daily_report_outbound(DEFAULT_REPORT_TEMPLATE, values, enabled_keys=list(values))
+        blocks = dumped(rich_of(kw))["blocks"]
+        self.assertEqual(texts(blocks[1]), ["👤 علی  ·  روزانه ۱۸ آبان ۱۴۰۵"])
+        self.assertNotIn("table", [block["type"] for block in blocks])
+
+    def test_with_every_date_part_off_the_subtitle_falls_back_to_the_date(self) -> None:
+        values = {"date_from": "۱۴۰۵/۸/۱۸"}
+        _text, kw = render_daily_report_outbound(DEFAULT_REPORT_TEMPLATE, values, enabled_keys=["date_from"])
+        self.assertIn("۱۴۰۵/۸/۱۸", texts(dumped(rich_of(kw))))
 
     def test_staff_names_appear_as_plain_text_not_markup(self) -> None:
         _text, kw = render_daily_report_outbound(DEFAULT_REPORT_TEMPLATE, VALUES, enabled_keys=["staff_summary"])
@@ -156,7 +168,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         bot.send_message.assert_not_awaited()
         rich = bot.send_rich_message.await_args.kwargs["rich_message"]
         SendRichMessage(chat_id=501, rich_message=rich)  # the payload validates as a Bot API request
-        self.assertIn(TITLES["users_new"], texts(dumped(rich)))
+        self.assertIn("کاربران جدید", texts(dumped(rich)))
         again = await self.deliver()
         again.send_rich_message.assert_not_awaited()
         async with self.Session() as session:

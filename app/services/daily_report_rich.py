@@ -28,9 +28,10 @@ EMPTY_VALUE = "—"
 
 @dataclass(slots=True)
 class RichSection:
-    """One part of a report: an optional heading, label/value rows, then free lines as a list."""
+    """One part of a report: an optional heading and paragraph, label/value rows, then free lines as a list."""
 
     heading: str | None = None
+    text: str | None = None
     rows: list[tuple[str, str]] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
     show_when_empty: bool = False
@@ -45,12 +46,14 @@ def build_rich_report(title: str, sections: list[RichSection]) -> InputRichMessa
 
 
 def _section_blocks(section: RichSection) -> list[Any]:
-    has_content = bool(section.rows or section.lines)
+    has_content = bool(section.text or section.rows or section.lines)
     if not has_content and not section.show_when_empty:
         return []
     blocks: list[Any] = []
     if section.heading:
         blocks.append(InputRichBlockSectionHeading(text=section.heading, size=SECTION_SIZE))
+    if section.text:
+        blocks.append(InputRichBlockParagraph(text=section.text))
     if section.rows:
         blocks.append(_table(section.rows))
     if section.lines:

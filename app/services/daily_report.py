@@ -321,6 +321,18 @@ REPORT_TITLE = "📊 گزارش روزانه"
 STAFF_HEADING = "👥 کارکنان"
 _STAFF_KEY = "staff_summary"
 _SECTION_ICONS = {"activity": "📊", "ops": "🛠", "funnel": "🧭", "totals": "📈"}
+# The section heading already says «روز گزارش», so these rows use the text report's short labels.
+_RICH_ROW_LABELS = {
+    "users_new": "کاربران جدید",
+    "orders_new": "سفارش‌ها",
+    "orders_delivered": "تحویل‌شده",
+    "revenue_today": "درآمد روز",
+    "services_new": "سرویس جدید",
+    "funnel_pay_start": "شروع پرداخت",
+    "funnel_receipt": "رسید",
+    "funnel_delivered": "تحویل",
+}
+_SUBTITLE_JOINER = "  ·  "
 
 
 DEFAULT_REPORT_TEMPLATE = (
@@ -763,19 +775,41 @@ def render_daily_report_outbound(
 
 
 def _rich_sections(values: dict[str, Any], enabled: set[str]) -> list[RichSection]:
-    """The default report's sections, with a row for each enabled metric in catalog order."""
-    sections: list[RichSection] = []
+    """The default report's sections: one subtitle line, then a row per enabled metric in catalog order."""
+    sections = [RichSection(text=_rich_subtitle(values, enabled))]
     for group in GROUP_LABELS_FA:
+        if group == "header":
+            continue
         rows = [
-            (m.title_fa, str(values.get(m.key, "")))
+            (_row_label(m), str(values.get(m.key, "")))
             for m in _METRICS
             if m.group == group and m.key in enabled and m.key != _STAFF_KEY
         ]
-        heading = None if group == "header" else f"{_SECTION_ICONS.get(group, '')} {GROUP_LABELS_FA[group]}".strip()
+        heading = f"{_SECTION_ICONS.get(group, '')} {GROUP_LABELS_FA[group]}".strip()
         sections.append(RichSection(heading=heading, rows=rows))
         if group == "ops" and _STAFF_KEY in enabled:
             sections.append(_staff_section(str(values.get(_STAFF_KEY) or "")))
     return sections
+
+
+def _row_label(metric: DailyMetric) -> str:
+    """The text report's short label; the catalog title is written for the settings screen."""
+    return _RICH_ROW_LABELS.get(metric.key, metric.title_fa)
+
+
+def _rich_subtitle(values: dict[str, Any], enabled: set[str]) -> str | None:
+    """Recipient, period and report date on one line, instead of one row per date part."""
+    def shown(key: str) -> str:
+        return str(values.get(key) or "").strip() if key in enabled else ""
+
+    date = " ".join(part for part in (shown("day"), shown("month_name"), shown("year")) if part)
+    date = date or shown("date_from") or shown("date_to")
+    parts = [
+        f"👤 {shown('admin_name')}" if shown("admin_name") else "",
+        " ".join(part for part in (shown("period_label"), date) if part),
+    ]
+    line = _SUBTITLE_JOINER.join(part for part in parts if part)
+    return line or None
 
 
 def _staff_section(summary: str) -> RichSection:
