@@ -42,7 +42,7 @@ def rows(rich: InputRichMessage | None) -> dict[str, str]:
 
 
 def active_info(**extra: Any) -> dict[str, Any]:
-    expire = datetime.now(timezone.utc) + timedelta(days=22, hours=5)
+    expire = datetime.now(timezone.utc) + timedelta(days=22, hours=5, minutes=30)
     return {
         "username": "ali_shop_42",
         "status": "active",
@@ -58,12 +58,12 @@ def bad_request(message: str = "Bad Request: rich messages are not supported") -
 
 
 class BuildTests(unittest.TestCase):
-    def test_limited_service_shows_used_left_total_expiry_and_days_left(self) -> None:
+    def test_limited_service_shows_used_left_total_expiry_and_time_left(self) -> None:
         table = rows(build_service_card_rich(active_info(), title=TITLE))
         self.assertEqual(table["مصرف‌شده"], format_bytes(12 * GIB))
         self.assertEqual(table["باقی‌مانده"], format_bytes(38 * GIB))
         self.assertEqual(table["حجم کل"], format_bytes(50 * GIB))
-        self.assertEqual(table["روز مانده"], "23 روز")
+        self.assertEqual(table["زمان مانده"], "22 روز و 5 ساعت")
         self.assertIn("انقضا", table)
 
     def test_card_is_right_to_left_with_title_and_account_line(self) -> None:
@@ -79,18 +79,18 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(table["حجم کل"], "نامحدود")
         self.assertNotIn("باقی‌مانده", table)
         self.assertEqual(table["انقضا"], "نامحدود")
-        self.assertNotIn("روز مانده", table)
+        self.assertNotIn("زمان مانده", table)
 
     def test_expired_service_says_so_instead_of_zero_days(self) -> None:
         past = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
         table = rows(build_service_card_rich(active_info(status="expired", expire=past), title=TITLE))
-        self.assertEqual(table["روز مانده"], "منقضی")
+        self.assertEqual(table["زمان مانده"], "منقضی")
 
     def test_waiting_service_shows_its_pending_duration(self) -> None:
         info = active_info(status="on_hold", expire=None, on_hold_expire_duration=30 * 86400)
         table = rows(build_service_card_rich(info, title=TITLE))
         self.assertEqual(table["انقضا"], "30 روز (پس از اتصال)")
-        self.assertEqual(table["روز مانده"], "30 روز")
+        self.assertEqual(table["زمان مانده"], "30 روز")
 
     def test_unknown_usage_shows_the_saved_total(self) -> None:
         info = {"username": "u", "status": "active", "stored_data_limit": 20 * GIB}
@@ -146,6 +146,11 @@ class EditTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await safe_edit_text(self.message, "text card", rich_message=self.rich))
         self.assertEqual(self.message.edit_text.await_count, 2)
         self.message.answer.assert_not_awaited()
+
+    async def test_unexpected_rich_error_still_shows_the_text_card(self) -> None:
+        self.message.edit_text.side_effect = [RuntimeError("session closed"), None]
+        self.assertTrue(await safe_edit_text(self.message, "text card", rich_message=self.rich))
+        self.assertEqual(self.message.edit_text.await_args.args, ("text card",))
 
     async def test_without_a_rich_card_the_text_is_edited_as_before(self) -> None:
         self.assertTrue(await safe_edit_text(self.message, "text card", rich_message=None))

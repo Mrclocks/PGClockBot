@@ -2,13 +2,14 @@
 
 It shows the same facts as the text card in ``formatting.service_card`` (status, traffic, expiry,
 last online), split into the rows a customer actually looks for: used, left, total, expiry and
-days left. A card that carries a panel error is not drawn rich: the text card explains the error
+time left. A card that carries a panel error is not drawn rich: the text card explains the error
 and the caller keeps it. Rich blocks are plain text that Telegram does not parse, so panel values
 go in unescaped and can never become markup.
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from aiogram.types import (
@@ -97,10 +98,24 @@ def _expire_rows(info: Mapping[str, Any]) -> list[tuple[str, str]]:
         raw, status=status, expire_duration=duration
     )
     rows = [("انقضا", expiry)]
-    days = expire_remaining_days(raw, status=status, expire_duration=duration)
-    if days is not None:
-        rows.append(("روز مانده", f"{days} روز" if days > 0 else EXPIRED_LABEL))
+    left = _time_left(expires_at) if expires_at else _pending_left(raw, status=status, duration=duration)
+    if left:
+        rows.append(("زمان مانده", left))
     return rows
+
+
+def _time_left(expires_at: datetime) -> str:
+    """Days and hours, as the text card counts them, so both cards agree."""
+    remaining = expires_at - datetime.now(timezone.utc)
+    if remaining.total_seconds() <= 0:
+        return EXPIRED_LABEL
+    return f"{remaining.days} روز و {remaining.seconds // 3600} ساعت"
+
+
+def _pending_left(raw: Any, *, status: Any, duration: int | None) -> str | None:
+    """A service waiting for its first connection counts its whole duration; unlimited shows none."""
+    days = expire_remaining_days(raw, status=status, expire_duration=duration)
+    return f"{days} روز" if days else None
 
 
 def _is_positive(value: Any) -> bool:

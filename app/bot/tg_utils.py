@@ -88,6 +88,8 @@ async def _edit_rich(
         logger.warning("rich edit refused; showing the text instead", exc_info=True)
     except TelegramAPIError:
         logger.warning("rich edit failed; showing the text instead", exc_info=True)
+    except Exception:  # noqa: BLE001 - like safe_edit_text, a screen edit must never crash the handler
+        logger.exception("rich edit unexpected error; showing the text instead")
     return None
 
 
