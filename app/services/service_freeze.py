@@ -10,7 +10,7 @@ call, so the job retries a step whose outcome was unknown with the same numbers.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -57,6 +57,19 @@ async def open_freeze(session: AsyncSession, service_id: int) -> ServiceFreeze |
     return await session.scalar(
         select(ServiceFreeze).where(ServiceFreeze.service_id == int(service_id), ServiceFreeze.status.in_(OPEN_STATUSES))
     )
+
+
+async def frozen_service_ids(session: AsyncSession, service_ids: Collection[int]) -> frozenset[int]:
+    """Which of these services are paused or being paused or resumed, in one query."""
+    ids = {int(i) for i in service_ids}
+    if not ids:
+        return frozenset()
+    rows = await session.scalars(
+        select(ServiceFreeze.service_id).where(
+            ServiceFreeze.service_id.in_(ids), ServiceFreeze.status.in_(OPEN_STATUSES)
+        )
+    )
+    return frozenset(int(i) for i in rows)
 
 
 def can_be_frozen(service: UserService) -> bool:

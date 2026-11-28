@@ -236,6 +236,7 @@ tests/test_shop_isolation_tickets.py
 tests/test_shop_isolation_order_payment.py
 tests/test_shop_isolation_service_ops.py
 tests/test_shop_isolation_customer_services.py
+tests/test_panel_removed_services.py
 tests/test_reseller_service_panel_acl.py
 tests/test_service_shop_scope_migration.py
 tests/test_shop_attribution_keeps_platform_customers.py
@@ -514,6 +515,7 @@ tests/test_service_cleanup_notices.py
 tests/test_service_cleanup_delete.py
 tests/test_service_cleanup_manage.py
 tests/test_service_cleanup_bot.py
+tests/test_service_cleanup_report.py
 tests/test_miniapp_purchase_notices.py
 tests/test_gift_code_plan_limit.py
 tests/test_notice_panels.py
@@ -672,3 +674,7 @@ tests/test_service_link_reset.py
 tests/test_payment_receipts.py
 # Rich service card: panel values stay plain text, a failed rich edit retries the same message as text.
 tests/test_service_card_rich.py
+# Rich daily report: staff names stay plain text, no duplicate text copy after a network error.
+tests/test_daily_report_rich.py
+# «سرویس‌های من» states: only the customer's own services in this shop, paused ones by their own freeze.
+tests/test_service_list_status.py

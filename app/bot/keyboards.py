@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
+from datetime import datetime, timezone
 
 from aiogram.types import (
     InlineKeyboardButton,
@@ -29,6 +30,14 @@ from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services import bot_feedback_texts as feedback
 from app.services.staff_cards import SERVICE_BUTTON_LIMIT
+from app.services.service_list_status import (
+    EXPIRING_STYLE_ID,
+    INACTIVE_STYLE_ID,
+    STATE_MARKS,
+    ServiceListState,
+    is_inactive,
+    service_list_state,
+)
 
 # Default order for user menu items (drag-and-drop in web panel edits menu_order)
 # guide/faq removed from keyboard — keep texts available via /help if needed.
@@ -1568,19 +1577,35 @@ def pay_methods(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _service_list_button(
+    service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int]
+) -> InlineKeyboardButton:
+    """Name with a state mark; ended services are red and soon-ending ones take their own color."""
+    state = service_list_state(service, now=now, frozen_ids=frozen_ids)
+    style_id = None
+    if is_inactive(state):
+        style_id = INACTIVE_STYLE_ID
+    elif state is ServiceListState.EXPIRING:
+        style_id = EXPIRING_STYLE_ID
+    return _ikb(
+        f"{STATE_MARKS[state]} {service.pg_username}",
+        callback_data=f"svc:view:{service.id}",
+        ui=ui,
+        style_id=style_id,
+    )
+
+
 def services_keyboard(
     services: list,
     ui: dict | None = None,
     *,
     reseller_capacity_label: str | None = None,
+    frozen_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
     """Entity names only — actions/back live on reply keyboard."""
-    _ = ui
+    now = datetime.now(timezone.utc)
     buttons = [
-        InlineKeyboardButton(
-            text=f"🔹 {s.pg_username}",
-            callback_data=f"svc:view:{s.id}",
-        )
+        _service_list_button(s, ui, now=now, frozen_ids=frozen_ids)
         for s in services[:LIST_BUTTON_CAP]
     ]
     rows = chunk_buttons(buttons, cols=2)
