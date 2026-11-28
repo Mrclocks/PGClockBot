@@ -9,6 +9,7 @@ Pure-inline staff contract (see ``app.bot.nav_chrome``):
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from typing import Any
 
 from aiogram.exceptions import TelegramBadRequest
@@ -41,6 +42,7 @@ from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
+from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
 from app.bot.broadcast_segments import PLATFORM_LIST, TARGETED_LABEL
 from app.bot.reseller_hub_groups import (
     RESELLER_GROUPS,
@@ -1478,15 +1480,20 @@ def _service_button(ui: dict | None, label_key: str, fallback: str, callback_dat
 
 
 @editable_screen("c.service")
-def service_card_keyboard(service_id: int, ui: dict | None = None) -> InlineKeyboardMarkup:
+def service_card_keyboard(service_id: int, ui: dict | None = None, *, ended: bool = False) -> InlineKeyboardMarkup:
     """Inline actions for one service card: the daily ones, then «⚙️ بیشتر» for the rest.
 
+    An ``ended`` service (expired, volume finished, disabled) gets «تمدید» in its own color,
+    green by default, since renewing is what the customer came for.
     Reuses existing ``svc:*`` / ``guide:svc:*`` callbacks — no duplicated business logic.
     """
     sid = int(service_id)
+    renew_style = (INACTIVE_RENEW_STYLE_ID, "success") if ended else ("svc_renew", "primary")
     actions: list[list[InlineKeyboardButton]] = [
         [
-            _service_button(ui, "btn_renew", "🔄 تمدید", f"svc:renew:{sid}", "svc_renew", style_fallback="primary"),
+            _service_button(
+                ui, "btn_renew", "🔄 تمدید", f"svc:renew:{sid}", renew_style[0], style_fallback=renew_style[1]
+            ),
             _service_button(ui, "btn_svc_addon", "➕ حجم / زمان", f"svc:addon:{sid}", "svc_addon", style_fallback="primary"),
         ],
         [
@@ -1556,14 +1563,15 @@ def services_list_keyboard(
     reseller_capacity_label: str | None = None,
     allow_import: bool = False,
     page_index: int = 0,
+    frozen_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
-    """One page of the customer's services; a long list gets «قبلی/بعدی» and a search."""
+    """One page of the customer's services (in ``load_service_list`` order); long lists get a pager and a search."""
     from app.bot.keyboards import services_keyboard
     from app.bot.service_import_ui import add_existing_row
 
     page = services_page(services, page_index)
     base = services_keyboard(
-        page.items, ui, reseller_capacity_label=reseller_capacity_label
+        page.items, ui, reseller_capacity_label=reseller_capacity_label, frozen_ids=frozen_ids
     )
     rows = list(base.inline_keyboard)
     if page.is_split:
