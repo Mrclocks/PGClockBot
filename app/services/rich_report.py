@@ -97,7 +97,11 @@ def _section_blocks(section: RichSection) -> list[Any]:
 
 
 def _cell(text: str, *, align: str, bold: bool = False, header: bool = False) -> RichBlockTableCell:
-    shown = str(text).strip() or EMPTY_VALUE
+    shown = str(text).strip()
+    if header and not shown:
+        # The corner over the row names stays blank.
+        return RichBlockTableCell(align=align, valign="middle", is_header=True)
+    shown = shown or EMPTY_VALUE
     return RichBlockTableCell(
         text=RichTextBold(text=shown) if bold else shown,
         align=align,

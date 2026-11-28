@@ -678,3 +678,5 @@ tests/test_service_card_rich.py
 tests/test_daily_report_rich.py
 # «سرویس‌های من» states: only the customer's own services in this shop, paused ones by their own freeze.
 tests/test_service_list_status.py
+# Rich finance report and dashboards: method labels stay plain text, numbers match the text screens.
+tests/test_staff_rich_screens.py
