@@ -34,7 +34,7 @@ from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
-from app.services.service_scope import list_customer_services
+from app.services.service_list_status import load_service_list
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
@@ -425,7 +425,8 @@ async def open_services_list(
     from app.bot.handlers.services import _reseller_capacity_list_label
     from app.bot.nav_inline import present_inline_only
     ui = await get_all_settings(session)
-    services = await list_customer_services(session, db_user.id, current_shop_reseller_id(), listed_only=True)
+    service_list = await load_service_list(session, db_user.id, current_shop_reseller_id())
+    services = service_list.services
     reseller_label = await _reseller_capacity_list_label(
         session,
         db_user,
@@ -490,7 +491,11 @@ async def open_services_list(
         message,
         text=body,
         inline=services_list_keyboard(
-            services, ui, reseller_capacity_label=reseller_label, allow_import=allow_import
+            services,
+            ui,
+            reseller_capacity_label=reseller_label,
+            allow_import=allow_import,
+            frozen_ids=service_list.frozen_ids,
         ),
     )
     return

@@ -137,6 +137,7 @@ class ServiceSearchTests(unittest.IsolatedAsyncioTestCase):
         message = MagicMock(text="<b>ali</b>")
         with (
             patch.object(service_search, "search_customer_services", AsyncMock(return_value=[])),
+            patch.object(service_search, "get_all_settings", AsyncMock(return_value={})),
             patch.object(service_search, "finish_text_step", AsyncMock()) as shown,
         ):
             await service_search.show_service_search(message, AsyncMock(), MagicMock(), SimpleNamespace(id=7))
