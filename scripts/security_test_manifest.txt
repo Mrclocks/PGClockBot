@@ -672,6 +672,8 @@ tests/test_subscription_link_store.py
 tests/test_service_link_reset.py
 # Extra receipt photos: one review per payment, forwarded once, served only to the payment's shop.
 tests/test_payment_receipts.py
+# Rich service card: panel values stay plain text, a failed rich edit retries the same message as text.
+tests/test_service_card_rich.py
 # Rich daily report: staff names stay plain text, no duplicate text copy after a network error.
 tests/test_daily_report_rich.py
 # «سرویس‌های من» states: only the customer's own services in this shop, paused ones by their own freeze.
