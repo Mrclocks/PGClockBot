@@ -1,0 +1,110 @@
+"""Lay out a screen or report as a Telegram rich message: a title, then a heading and a table per section.
+
+The caller decides what goes in each section; this module only turns sections into rich blocks.
+Rich blocks carry plain text that Telegram does not parse as markup, so text goes in unescaped
+and a value can never become formatting or a link. An empty table value shows as «—».
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from aiogram.types import (
+    InputRichBlockFooter,
+    InputRichBlockList,
+    InputRichBlockListItem,
+    InputRichBlockParagraph,
+    InputRichBlockSectionHeading,
+    InputRichBlockTable,
+    InputRichMessage,
+    RichBlockTableCell,
+    RichTextBold,
+)
+
+TITLE_SIZE = 2
+SECTION_SIZE = 4
+EMPTY_VALUE = "—"
+
+
+@dataclass(slots=True)
+class RichGrid:
+    """A table with a header row; the first column names each row, the rest are values."""
+
+    header: list[str]
+    rows: list[list[str]]
+
+
+@dataclass(slots=True)
+class RichSection:
+    """One part of a report: an optional heading and paragraph, label/value rows, a grid, then free lines."""
+
+    heading: str | None = None
+    text: str | None = None
+    rows: list[tuple[str, str]] = field(default_factory=list)
+    grid: RichGrid | None = None
+    lines: list[str] = field(default_factory=list)
+    show_when_empty: bool = False
+
+
+def build_rich_report(title: str, sections: list[RichSection], *, footer: str | None = None) -> InputRichMessage:
+    """A right-to-left rich message with the title, every section that has content, and an optional footer."""
+    blocks: list[Any] = [InputRichBlockSectionHeading(text=title, size=TITLE_SIZE)]
+    for section in sections:
+        blocks.extend(_section_blocks(section))
+    if footer:
+        blocks.append(InputRichBlockFooter(text=footer))
+    return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
+
+
+def key_value_table(rows: Sequence[tuple[str, str]]) -> InputRichBlockTable:
+    """Two columns: the label on the right, the bold value on the left."""
+    cells = [[_cell(label, align="right"), _cell(value, align="left", bold=True)] for label, value in rows]
+    return InputRichBlockTable(cells=cells, is_striped=True, is_compact=True)
+
+
+def grid_table(grid: RichGrid) -> InputRichBlockTable:
+    """The header row over the data rows; values are centred under their column."""
+    head = [_cell(text, align="center", header=True) for text in grid.header]
+    body = [
+        [_cell(row[0], align="right"), *(_cell(value, align="center", bold=True) for value in row[1:])]
+        for row in grid.rows
+    ]
+    return InputRichBlockTable(cells=[head, *body], is_striped=True, is_compact=True, is_bordered=True)
+
+
+def _section_blocks(section: RichSection) -> list[Any]:
+    has_grid = section.grid is not None and bool(section.grid.rows)
+    has_content = bool(section.text or section.rows or has_grid or section.lines)
+    if not has_content and not section.show_when_empty:
+        return []
+    blocks: list[Any] = []
+    if section.heading:
+        blocks.append(InputRichBlockSectionHeading(text=section.heading, size=SECTION_SIZE))
+    if section.text:
+        blocks.append(InputRichBlockParagraph(text=section.text))
+    if section.rows:
+        blocks.append(key_value_table(section.rows))
+    if has_grid and section.grid is not None:
+        blocks.append(grid_table(section.grid))
+    if section.lines:
+        items = [InputRichBlockListItem(blocks=[InputRichBlockParagraph(text=line)]) for line in section.lines]
+        blocks.append(InputRichBlockList(items=items))
+    if not has_content:
+        blocks.append(InputRichBlockParagraph(text=EMPTY_VALUE))
+    return blocks
+
+
+def _cell(text: str, *, align: str, bold: bool = False, header: bool = False) -> RichBlockTableCell:
+    shown = str(text).strip()
+    if header and not shown:
+        # The corner over the row names stays blank.
+        return RichBlockTableCell(align=align, valign="middle", is_header=True)
+    shown = shown or EMPTY_VALUE
+    return RichBlockTableCell(
+        text=RichTextBold(text=shown) if bold else shown,
+        align=align,
+        valign="middle",
+        is_header=True if header else None,
+    )

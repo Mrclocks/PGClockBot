@@ -17,10 +17,7 @@ from aiogram.types import (
     InputRichBlockFooter,
     InputRichBlockParagraph,
     InputRichBlockSectionHeading,
-    InputRichBlockTable,
     InputRichMessage,
-    RichBlockTableCell,
-    RichTextBold,
     RichTextCode,
 )
 
@@ -35,9 +32,9 @@ from app.services.formatting import (
     parse_expire,
     status_label,
 )
+from app.services.rich_report import EMPTY_VALUE, key_value_table
 
 TITLE_SIZE = 2
-EMPTY_VALUE = "—"
 DETAILS_SUMMARY = "جزئیات بیشتر"
 EXPIRED_LABEL = "منقضی"
 UNKNOWN_USAGE = "نامشخص"
@@ -52,7 +49,7 @@ def build_service_card_rich(info: Mapping[str, Any], *, title: str) -> InputRich
     blocks: list[Any] = [
         InputRichBlockSectionHeading(text=title, size=TITLE_SIZE),
         InputRichBlockParagraph(text=["👤 ", RichTextCode(text=username), "   ", status_label(info.get("status"))]),
-        _table(_volume_rows(info) + _expire_rows(info)),
+        key_value_table(_volume_rows(info) + _expire_rows(info)),
     ]
     online = info.get("online_at")
     if online:
@@ -123,14 +120,3 @@ def _is_positive(value: Any) -> bool:
         return float(value) > 0
     except (TypeError, ValueError):
         return False
-
-
-def _table(rows: list[tuple[str, str]]) -> InputRichBlockTable:
-    cells = [
-        [
-            RichBlockTableCell(text=label, align="right", valign="middle"),
-            RichBlockTableCell(text=RichTextBold(text=value or EMPTY_VALUE), align="left", valign="middle"),
-        ]
-        for label, value in rows
-    ]
-    return InputRichBlockTable(cells=cells, is_striped=True, is_compact=True)
