@@ -289,21 +289,37 @@ def _menu_label(spec: ButtonSpec, labels: ScreenLabels | None) -> ScreenLabel:
     return (labels or {}).get(spec.target) or ScreenLabel(SCREENS[spec.target][1])
 
 
+def button_label(spec: ButtonSpec, labels: ScreenLabels | None = None) -> ScreenLabel:
+    """The text and premium emoji a button shows: a link's own, a screen's menu label when left empty, else its text."""
+    if spec.kind == KIND_URL:
+        return ScreenLabel(spec.label, spec.icon or None)
+    if spec.kind == KIND_SCREEN:
+        return _menu_label(spec, labels)
+    return ScreenLabel(spec.label)
+
+
+def button_extra(spec: ButtonSpec, label: ScreenLabel) -> dict[str, str]:
+    """The colour and premium emoji of a Telegram button, only when set (Telegram refuses empty values)."""
+    extra: dict[str, str] = {"style": spec.style} if spec.style else {}
+    if label.icon:
+        extra["icon_custom_emoji_id"] = label.icon
+    return extra
+
+
+def pack_rows(keyboard: list[InlineKeyboardButton]) -> list[list[InlineKeyboardButton]]:
+    """Buttons two to a row, in order."""
+    return [keyboard[i:i + PER_ROW] for i in range(0, len(keyboard), PER_ROW)]
+
+
 def build_keyboard(buttons: list[ButtonSpec], labels: ScreenLabels | None = None) -> list[list[InlineKeyboardButton]]:
     """Telegram buttons, two to a row; a screen button left without a label takes its menu label from ``labels``."""
     def button(spec: ButtonSpec) -> InlineKeyboardButton:
-        extra: dict[str, str] = {"style": spec.style} if spec.style else {}
+        label = button_label(spec, labels)
         if spec.kind == KIND_URL:
-            if spec.icon:
-                extra["icon_custom_emoji_id"] = spec.icon
-            return InlineKeyboardButton(text=spec.label, url=spec.target, **extra)
-        label = _menu_label(spec, labels) if spec.kind == KIND_SCREEN else ScreenLabel(spec.label)
-        if label.icon:
-            extra["icon_custom_emoji_id"] = label.icon
-        return InlineKeyboardButton(text=label.text, callback_data=_callback_data(spec), **extra)
+            return InlineKeyboardButton(text=label.text, url=spec.target, **button_extra(spec, label))
+        return InlineKeyboardButton(text=label.text, callback_data=_callback_data(spec), **button_extra(spec, label))
 
-    keyboard = [button(spec) for spec in buttons]
-    return [keyboard[i:i + PER_ROW] for i in range(0, len(keyboard), PER_ROW)]
+    return pack_rows([button(spec) for spec in buttons])
 
 
 async def shop_may_link(session: AsyncSession, shop_id: int | None) -> bool:

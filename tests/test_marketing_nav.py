@@ -18,6 +18,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.api.shop_broadcast_pages import shop_broadcast_scope
 from app.services.marketing_nav import (
     BROADCAST,
+    CHANNELS,
     group_message_page,
     CAMPAIGNS,
     CASHBACK,
@@ -126,7 +127,7 @@ class MarketingSectionVisibilityTests(unittest.TestCase):
         self.assertEqual(
             _keys(OWNER),
             [CLUB, CLUB_TRANSACTIONS, DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK, CAMPAIGNS, TRIAL_USERS,
-             FUNNEL, BROADCAST],
+             FUNNEL, BROADCAST, CHANNELS],
         )
 
     def test_legacy_admin_without_owner_principal_gets_no_tenant_sections(self):
@@ -223,7 +224,7 @@ class MarketingGroupsTests(unittest.TestCase):
     def test_eight_pages_become_five_topics(self):
         groups = marketing_groups(marketing_sections(OWNER))
         self.assertEqual([g.label for g in groups],
-                         ["باشگاه مشتریان", "تخفیف و کد هدیه", "کاربران تست", "رفتار کاربر"])
+                         ["باشگاه مشتریان", "تخفیف و کد هدیه", "کاربران تست", "رفتار کاربر", "کانال‌ها"])
         keys = [s.key for g in groups for s in g.sections]
         # Group messages (and the campaigns merged into them) have their own sidebar entry, not a list row.
         expected = [s.key for s in marketing_sections(OWNER) if s.key not in (BROADCAST, SHOP_BROADCAST, CAMPAIGNS)]

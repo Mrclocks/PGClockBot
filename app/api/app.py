@@ -1688,6 +1688,9 @@ def create_api_app(lifespan=None) -> FastAPI:
 
     register_shop_broadcast_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_message_button_pages(app, require_staff=require_staff, get_db=get_db)
+    from app.api.channel_routes import register_channel_pages
+
+    register_channel_pages(app, render=render, require_admin=require_admin, require_staff=require_staff, get_db=get_db)
     register_gift_code_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_catalog_discounts(app, render=render, require_staff=require_staff, get_db=get_db)
     register_random_discounts(app, render=render, require_staff=require_staff, get_db=get_db)

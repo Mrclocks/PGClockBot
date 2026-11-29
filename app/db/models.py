@@ -1107,6 +1107,93 @@ class BroadcastLog(Base):
     media_kind: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
     media_file_id: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     media_file: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # Screen and plan buttons go out as links that open the bot (share_links), so they survive a forward.
+    share_buttons: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+class ShopChannel(Base):
+    """A Telegram channel where one tenant's bot is an admin (``shop_key`` 0 = the platform bot).
+
+    The row is created when the bot is promoted in the channel; a channel promoted by someone who is not the
+    tenant's staff waits for staff approval. ``can_post`` / ``can_edit`` are the bot's rights as last read from
+    Telegram; ``auto_buttons`` (message_buttons JSON) go under every new post when ``auto_enabled``.
+    """
+
+    __tablename__ = "shop_channels"
+    __table_args__ = (UniqueConstraint("shop_key", "chat_id", name="uq_shop_channels_shop_chat"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_key: Mapped[int] = mapped_column(Integer, default=0, server_default="0", index=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    title: Mapped[str] = mapped_column(String(128), default="")
+    username: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    can_post: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    can_edit: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    added_by_telegram_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    auto_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    auto_buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChannelPost(Base):
+    """A channel post that carries a tenant's buttons: published by the bot, an existing post given buttons, or a new
+    post that got the channel's automatic buttons.
+
+    A post is claimed by its insert (unique ``request_key``, or unique channel and message), so a repeated submit
+    or a redelivered update never sends or edits twice. ``token`` marks the post's links, so a visit to the bot
+    from them is counted for this post (channel_post_visits).
+    """
+
+    __tablename__ = "channel_posts"
+    __table_args__ = (
+        Index("ix_channel_posts_shop_key_id", "shop_key", "id"),
+        Index(
+            "uq_channel_posts_message",
+            "channel_id",
+            "message_id",
+            unique=True,
+            postgresql_where=text("message_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_channel_posts_request_key",
+            "request_key",
+            unique=True,
+            postgresql_where=text("request_key IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_key: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    channel_id: Mapped[int] = mapped_column(ForeignKey("shop_channels.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="published")
+    message_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    token: Mapped[str] = mapped_column(String(16), unique=True)
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    media_kind: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
+    buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="sending", server_default="sending")
+    error: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChannelPostVisit(Base):
+    """One person who opened the bot from a channel post's buttons (once per post and person)."""
+
+    __tablename__ = "channel_post_visits"
+    __table_args__ = (UniqueConstraint("post_id", "bot_user_id", name="uq_channel_post_visits_person"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("channel_posts.id", ondelete="CASCADE"))
+    bot_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), index=True)
+    # The person first reached the bot after the post went out.
+    is_new: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    visited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class BroadcastFailure(Base):

@@ -22,6 +22,8 @@ from app.bot.broadcast_media_input import (
     media_from_message,
     plain_source,
 )
+from app.bot.channel_access import channel_tenant
+from app.bot.hub_entries import SHOP_CHANNELS
 from app.bot.broadcast_segments import SHOP_LIST, SHOP_PICK, TARGETED_LABEL, TITLE, targeted_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.tg_utils import safe_edit_text
@@ -96,8 +98,8 @@ async def shop_has_campaigns(
     return bool(profile) and can_shop_feature("campaigns", profile=profile, db_user=db_user)
 
 
-def _hub_keyboard(ui: dict, *, campaigns: bool = True) -> InlineKeyboardMarkup:
-    from app.bot.nav_inline import _ikb, _pack_hub_keyboard, _reseller_entry_buttons, _t
+def _hub_keyboard(ui: dict, *, campaigns: bool = True, channels: bool = False) -> InlineKeyboardMarkup:
+    from app.bot.nav_inline import _hub_entry_button, _ikb, _pack_hub_keyboard, _reseller_entry_buttons, _t
 
     buttons = [
         _ikb(
@@ -125,6 +127,8 @@ def _hub_keyboard(ui: dict, *, campaigns: bool = True) -> InlineKeyboardMarkup:
     if campaigns:
         # The campaign list (automatic and earlier campaigns) lives under group messages.
         buttons.extend(_reseller_entry_buttons([("res_campaigns", _t(ui, "btn_res_campaigns"))], ui, {}))
+    if channels:
+        buttons.append(_hub_entry_button(ui, SHOP_CHANNELS))
     return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_broadcast"))
 
 
@@ -217,7 +221,11 @@ async def open_shop_broadcast_hub(
         message,
         text=body or "📢 پیام گروهی به مشتریان فروشگاه",
         inline=_hub_keyboard(
-            ui, campaigns=await shop_has_campaigns(session, db_user, reseller_owner_id=reseller_owner_id)
+            ui,
+            campaigns=await shop_has_campaigns(session, db_user, reseller_owner_id=reseller_owner_id),
+            channels=await channel_tenant(
+                session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+            ) is not None,
         ),
         state=state,
         push=push,

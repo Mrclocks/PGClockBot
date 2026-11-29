@@ -42,7 +42,7 @@ from app.services.broadcast_queue import (
 )
 from app.services.broadcast_schedule import day_choices, schedule_label, send_time_from_form
 from app.services.campaigns import RECIPIENT_LIMIT
-from app.services.marketing_nav import can_open_campaigns
+from app.services.marketing_nav import can_open_campaigns, channels_page
 from app.services.message_buttons import broadcast_buttons, buttons_form_context, form_inputs
 from app.services.redact import user_safe_error
 from app.services.security_policy import content_length_ok
@@ -54,6 +54,7 @@ CAMPAIGNS_PATH = "/campaigns"
 HISTORY_LIMIT = 40
 TEMPLATE = "broadcast.html"
 MEDIA_FIELD = "media"
+SHARE_FIELD = "share_buttons"
 # Room for the text, buttons and filters next to the largest media file.
 MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 256 * 1024
 TOO_LARGE = "حجم فایل بیش از حد مجاز است"
@@ -182,13 +183,16 @@ async def queue_from_form(
     spec = spec_from_form(form, shop_id=page.shop_id)
     send_after = send_time_from_form(form)
     buttons = await broadcast_buttons(session, form_inputs(form), shop_id=page.shop_id)
+    share = shares_buttons(form)
     if page.is_platform:
         return await queue_broadcast(
             session,
             text=str(form.get("text") or ""),
             audience=spec,
             created_by=actor,
-            request=BroadcastRequest(form.get("request_token"), buttons, send_after=send_after, media=media),
+            request=BroadcastRequest(
+                form.get("request_token"), buttons, send_after=send_after, media=media, share_buttons=share
+            ),
         )
     return await queue_shop_broadcast(
         session,
@@ -200,6 +204,7 @@ async def queue_from_form(
         audience=spec,
         send_after=send_after,
         media=media,
+        share_buttons=share,
     )
 
 
@@ -212,6 +217,11 @@ async def submit_form(session: AsyncSession, page: BroadcastPage, form: Mapping,
         if media is not None:
             await asyncio.to_thread(delete_upload, media.file_name, shop_id=page.shop_id)
         raise
+
+
+def shares_buttons(form: Mapping) -> bool:
+    """The compose form asked for buttons that keep working when the message is forwarded."""
+    return str(form.get(SHARE_FIELD) or "") in {"1", "on", "true"}
 
 
 def staff_actor(staff: Mapping) -> str:
@@ -240,6 +250,7 @@ def register_broadcast_routes(
                 **context,
                 "staff": staff,
                 "campaigns_page": CAMPAIGNS_PATH if can_open_campaigns(staff) else "",
+                "channels_page": channels_page(staff) or "",
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
             },

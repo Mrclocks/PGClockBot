@@ -12,6 +12,7 @@
   <button type="button" class="btn btn-ghost" data-modal-open="modal-msg-presets">{{ icon('template', 'more-ico') }}قالب‌های دکمه</button>
   <a class="btn btn-ghost" href="#bc-history">{{ icon('receipt', 'more-ico') }}تاریخچهٔ ارسال</a>
   {% if campaigns_page %}<a class="btn btn-ghost" href="{{ campaigns_page }}">{{ icon('megaphone', 'more-ico') }}کمپین‌ها</a>{% endif %}
+  {% if channels_page %}<a class="btn btn-ghost" href="{{ channels_page }}">{{ icon('telegram', 'more-ico') }}کانال‌ها</a>{% endif %}
   {%- endif %}
 {% endcall %}
 
@@ -116,6 +117,9 @@
     {% call ds_sec('دکمه‌های زیر پیام', side=buttons_side) %}
       {{ preset_chips(button_presets) }}
       {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max, preview='#bc-preview') }}
+      <div class="ds-rows">
+        {{ ds_switch('share_buttons', 'دکمه‌ها با فوروارد هم بمانند', 'دکمه‌ها لینک ربات می‌شوند: اگر کسی پیام را در کانال یا گروه فوروارد کند، دکمه‌ها هم می‌آیند و با لمس، گفتگوی خود او با ربات روی همان بخش باز می‌شود. دکمهٔ «تمدید سرویس» این حالت را ندارد.', id='bc-share') }}
+      </div>
     {% endcall %}
 
     {% call ds_sec('زمان ارسال') %}
