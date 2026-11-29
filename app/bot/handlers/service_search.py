@@ -21,8 +21,9 @@ from app.bot.nav_input import (
 from app.bot.nav_inline import SERVICES_LIST_CALLBACK, SERVICES_PAGE_SIZE, SERVICES_SEARCH_CALLBACK
 from app.db.models import BotUser
 from app.services.user_errors import domain_error_text
+from app.services.service_freeze import frozen_service_ids
 from app.services.service_scope import search_customer_services
-from app.services.users import current_shop_reseller_id
+from app.services.users import current_shop_reseller_id, get_all_settings
 
 router = Router(name="service_search")
 
@@ -37,10 +38,10 @@ class ServiceSearchStates(StatesGroup):
     query = State()
 
 
-def _results_markup(services: list) -> InlineKeyboardMarkup:
-    rows = list(kb.services_keyboard(services).inline_keyboard) if services else []
+def _results_markup(services: list, ui: dict, frozen_ids: frozenset[int]) -> InlineKeyboardMarkup:
+    rows = list(kb.services_keyboard(services, ui, frozen_ids=frozen_ids).inline_keyboard) if services else []
     rows.append([InlineKeyboardButton(text=SEARCH_AGAIN, callback_data=SERVICES_SEARCH_CALLBACK)])
-    rows.append([kb.back_button(None, SERVICES_LIST_CALLBACK)])
+    rows.append([kb.back_button(ui, SERVICES_LIST_CALLBACK)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -85,7 +86,9 @@ async def show_service_search(
         message,
         state,
         text=(FOUND if found else NO_MATCH).format(text=shown),
-        inline=_results_markup(found),
+        inline=_results_markup(
+            found, await get_all_settings(session), await frozen_service_ids(session, [int(s.id) for s in found])
+        ),
     )
 
 
