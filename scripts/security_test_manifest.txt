@@ -678,5 +678,11 @@ tests/test_service_card_rich.py
 tests/test_daily_report_rich.py
 # «سرویس‌های من» states: only the customer's own services in this shop, paused ones by their own freeze.
 tests/test_service_list_status.py
+# Channel posts: tenant-scoped channels, posts and visits, publish once, no callback buttons in channels.
+tests/test_channel_posts.py
+tests/test_channel_pages.py
+tests/test_channel_bot.py
+tests/test_channel_share_links.py
+tests/test_channel_post_modes.py
 # Rich finance report and dashboards: method labels stay plain text, numbers match the text screens.
 tests/test_staff_rich_screens.py

@@ -67,6 +67,8 @@ MARKETING_IN_BOT: dict[str, str] = {
     marketing_nav.TRIAL_USERS: "کاربران تست: فهرست و پیام",
     marketing_nav.BROADCAST: "پیام همگانی و تاریخچه",
     marketing_nav.SHOP_BROADCAST: "پیام گروهی فروشگاه",
+    marketing_nav.CHANNELS: "کانال‌ها: وصل کردن، پست با دکمه، دکمه روی پست موجود، دکمهٔ خودکار و آمار",
+    marketing_nav.SHOP_CHANNELS: "کانال‌های فروشگاه: همان کارها در ربات فروشگاه",
 }
 MARKETING_PARTLY_IN_BOT: dict[str, str] = {
     marketing_nav.CLUB_TRANSACTIONS: "تغییر دستی امتیاز در کارت مشتری؛ فهرست تراکنش‌ها فقط در وب",

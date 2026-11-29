@@ -33,6 +33,10 @@ CAMPAIGNS = "campaigns"
 TRIAL_USERS = "trial_users"
 BROADCAST = "broadcast"
 SHOP_BROADCAST = "shop_broadcast"
+CHANNELS = "channels"
+SHOP_CHANNELS = "shop_channels"
+PLATFORM_CHANNELS_PATH = "/channels"
+SHOP_CHANNELS_PATH = "/shop-channels"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +60,8 @@ _CAMPAIGN_SECTION = MarketingSection(CAMPAIGNS, "کمپین هدفمند", "/cam
 _TRIAL_USERS_SECTION = MarketingSection(TRIAL_USERS, "کاربران تست", "/trial-users")
 _BROADCAST_SECTION = MarketingSection(BROADCAST, "پیام گروهی", "/broadcast")
 _SHOP_BROADCAST_SECTION = MarketingSection(SHOP_BROADCAST, "پیام گروهی", "/shop-broadcast")
+_CHANNELS_SECTION = MarketingSection(CHANNELS, "کانال‌ها", PLATFORM_CHANNELS_PATH)
+_SHOP_CHANNELS_SECTION = MarketingSection(SHOP_CHANNELS, "کانال‌ها", SHOP_CHANNELS_PATH)
 
 
 def _has_shop_scope(staff: Mapping[str, Any]) -> bool:
@@ -123,6 +129,25 @@ def _can_open_shop_broadcast(staff: Mapping[str, Any]) -> bool:
         return False
 
 
+def can_open_shop_channels(staff: Mapping[str, Any] | None) -> bool:
+    """Same rule as the shop channel pages: ``channel_posts`` plus a concrete shop id."""
+    if not staff or not can_shop(authz_from_staff(staff), "channel_posts"):
+        return False
+    try:
+        return resolve_shop_scope_id(dict(staff)) is not None
+    except ShopScopeError:
+        return False
+
+
+def channels_page(staff: Mapping[str, Any] | None) -> str | None:
+    """The channel page this staff member may open (the platform's or their shop's), or None."""
+    if not staff:
+        return None
+    if _can_open_broadcast(staff):
+        return _CHANNELS_SECTION.href
+    return _SHOP_CHANNELS_SECTION.href if can_open_shop_channels(staff) else None
+
+
 def group_message_page(staff: Mapping[str, Any] | None) -> str | None:
     """The group-message page this staff member may open (the platform or their shop), or None."""
     if not staff:
@@ -164,6 +189,10 @@ def marketing_sections(staff: Mapping[str, Any] | None) -> tuple[MarketingSectio
         sections.append(_SHOP_BROADCAST_SECTION)
     if _can_open_broadcast(staff):
         sections.append(_BROADCAST_SECTION)
+    if can_open_shop_channels(staff):
+        sections.append(_SHOP_CHANNELS_SECTION)
+    if _can_open_broadcast(staff):
+        sections.append(_CHANNELS_SECTION)
     return tuple(sections)
 
 
@@ -188,6 +217,7 @@ _GROUP_LAYOUT: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("campaigns", "کمپین‌ها", (CAMPAIGNS,)),
     ("trials", "کاربران تست", (TRIAL_USERS,)),
     ("funnel", "رفتار کاربر", (FUNNEL,)),
+    ("channels", "کانال‌ها", (CHANNELS, SHOP_CHANNELS)),
 )
 
 
@@ -218,6 +248,8 @@ SECTION_DESCRIPTIONS: dict[str, str] = {
     CAMPAIGNS: "پیام هدفمند به گروهی از کاربران",
     BROADCAST: "پیام همگانی به کاربران ربات",
     SHOP_BROADCAST: "پیام همگانی به کاربران فروشگاه",
+    CHANNELS: "پست با دکمه در کانال و دکمه زیر پست‌های کانال",
+    SHOP_CHANNELS: "پست با دکمه در کانال و دکمه زیر پست‌های کانال",
     TRIAL_USERS: "اکانت تست و محدودیت‌های آن",
     FUNNEL: "از ورود به ربات تا خرید، مرحله به مرحله",
 }
@@ -232,6 +264,8 @@ SECTION_ICONS: dict[str, str] = {
     CAMPAIGNS: "megaphone",
     BROADCAST: "broadcast",
     SHOP_BROADCAST: "broadcast",
+    CHANNELS: "telegram",
+    SHOP_CHANNELS: "telegram",
     TRIAL_USERS: "users",
     FUNNEL: "sales",
 }

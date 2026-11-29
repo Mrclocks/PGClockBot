@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
-from app.api.broadcast_pages import MAX_BODY_BYTES, MEDIA_FIELD, TOO_LARGE, BroadcastPage
+from app.api.broadcast_pages import MAX_BODY_BYTES, MEDIA_FIELD, TOO_LARGE, BroadcastPage, shares_buttons
 from app.services.broadcast_media import MAX_UPLOAD_BYTES
 from app.services.broadcast_test_send import TestMedia, checked_test_media, send_test_broadcast
 from app.services.formatting import format_number
@@ -44,7 +44,8 @@ def register_broadcast_test_routes(
             media = await media_for_test(form)
             buttons = await broadcast_buttons(session, form_inputs(form), shop_id=page.shop_id)
             delivered = await send_test_broadcast(
-                session, shop_id=page.shop_id, text=form.get("text"), buttons=buttons, media=media
+                session, shop_id=page.shop_id, text=form.get("text"), buttons=buttons, media=media,
+                share_buttons=shares_buttons(form),
             )
         except ValueError as exc:
             await session.rollback()

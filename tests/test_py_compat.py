@@ -23,6 +23,14 @@ class StrEnumTests(unittest.TestCase):
         self.assertEqual(f"{Colour.DARK_BLUE}", "dark_blue")
         self.assertIs(Colour("red"), Colour.RED)
 
+    def test_service_list_states_load_and_read_as_their_value(self) -> None:
+        # «سرویس‌های من» states are a StrEnum; on Python 3.10 they must come from the stand-in.
+        from app.services.service_list_status import ServiceListState
+
+        self.assertEqual(ServiceListState.VOLUME_FINISHED, "limited")
+        self.assertEqual(f"{ServiceListState.EXPIRED}", "expired")
+        self.assertIs(ServiceListState("on_hold"), ServiceListState.ON_HOLD)
+
 
 class TimeoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_slow_block_raises_the_builtin_timeout_error(self) -> None:

@@ -74,7 +74,7 @@ class LoyaltyManageStates(StatesGroup):
 # Never mirror دعوت / امتیاز / جوایز / تاریخچه / خانه here.
 # ---------------------------------------------------------------------------
 
-def _ref_actions_keyboard(*, share_url: str | None = None) -> InlineKeyboardMarkup:
+def _ref_actions_keyboard(*, share_url: str | None = None, ui: dict | None = None) -> InlineKeyboardMarkup:
     """Invite extras: share URL + stats drill-down."""
     rows: list[list[InlineKeyboardButton]] = []
     if share_url:
@@ -84,7 +84,7 @@ def _ref_actions_keyboard(*, share_url: str | None = None) -> InlineKeyboardMark
     rows.append(
         [InlineKeyboardButton(text="📊 آمار دعوت", callback_data="ref:stats")]
     )
-    rows.append([kb.back_button(None, CLUB_HOME)])
+    rows.append([kb.back_button(ui, CLUB_HOME)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def _points_extras_keyboard() -> InlineKeyboardMarkup:
@@ -96,7 +96,7 @@ def _points_extras_keyboard() -> InlineKeyboardMarkup:
     )
 
 def _rewards_redeem_keyboard(
-    rewards: list, *, include_back: bool = False
+    rewards: list, *, include_back: bool = False, ui: dict | None = None
 ) -> InlineKeyboardMarkup | None:
     """Per-reward redeem buttons (item pickers). Optional back only for callback trees."""
     rows: list[list[InlineKeyboardButton]] = [
@@ -110,14 +110,14 @@ def _rewards_redeem_keyboard(
     ]
     if include_back:
         rows.append(
-            [kb.back_button(None, "loy:home")]
+            [kb.back_button(ui, "loy:home")]
         )
     if not rows:
         return None
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def _hist_page_keyboard(
-    *, page: int, has_more: bool, include_back: bool = False
+    *, page: int, has_more: bool, include_back: bool = False, ui: dict | None = None
 ) -> InlineKeyboardMarkup | None:
     nav_btns: list[InlineKeyboardButton] = []
     if page > 0:
@@ -133,7 +133,7 @@ def _hist_page_keyboard(
         rows.append(nav_btns)
     if include_back:
         rows.append(
-            [kb.back_button(None, "loy:home")]
+            [kb.back_button(ui, "loy:home")]
         )
     if not rows:
         return None
@@ -319,7 +319,7 @@ async def open_loyalty_referral_message(
     share = f"https://t.me/share/url?url={link}&text="
     from app.bot.nav_inline import present_inline_only
     await nav.set_loy_step(state, "referral")
-    ref_kb = _ref_actions_keyboard(share_url=share)
+    ref_kb = _ref_actions_keyboard(share_url=share, ui=await get_all_settings(session))
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_LOYALTY, push=push)
     # One message: referral text + share/stats inline (no chrome carrier).
@@ -382,9 +382,7 @@ async def open_loyalty_rewards_message(
                 + (f"\n  <i>{desc}</i>" if desc else "")
             )
     body = format_message("🎁 جوایز", "\n".join(lines))
-    redeem_kb = _rewards_redeem_keyboard(
-        rewards, include_back=True
-    )
+    redeem_kb = _rewards_redeem_keyboard(rewards, include_back=True, ui=ui)
     if redeem_kb is None:
         redeem_kb = InlineKeyboardMarkup(
             inline_keyboard=[
@@ -409,7 +407,7 @@ async def open_loyalty_rewards_message(
     await present_inline_only(message, text=body, inline=redeem_kb)
     return
 
-def _wheel_spin_keyboard(*, can_spin: bool) -> InlineKeyboardMarkup:
+def _wheel_spin_keyboard(*, can_spin: bool, ui: dict | None = None) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     if can_spin:
         rows.append(
@@ -418,7 +416,7 @@ def _wheel_spin_keyboard(*, can_spin: bool) -> InlineKeyboardMarkup:
     rows.append(
         [InlineKeyboardButton(text="🔄 به‌روزرسانی", callback_data="loy:wheel:hub")]
     )
-    rows.append([kb.back_button(None, CLUB_HOME)])
+    rows.append([kb.back_button(ui, CLUB_HOME)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 async def _build_wheel_hub_text(session: AsyncSession, db_user: BotUser) -> tuple[str, bool]:
@@ -481,7 +479,7 @@ async def open_loyalty_wheel_message(
     await present_inline_only(
         message,
         text=format_message("🎡 چرخ شانس", body),
-        inline=_wheel_spin_keyboard(can_spin=can_spin),
+        inline=_wheel_spin_keyboard(can_spin=can_spin, ui=ui),
     )
     return
 
@@ -1036,7 +1034,7 @@ async def referral_home(callback: CallbackQuery, session: AsyncSession, db_user:
         await safe_edit_text(
             callback.message,
             text,
-            reply_markup=_ref_actions_keyboard(share_url=share),
+            reply_markup=_ref_actions_keyboard(share_url=share, ui=await get_all_settings(session)),
             **send_kw,
         )
 
@@ -1053,7 +1051,7 @@ async def referral_stats_cb(callback: CallbackQuery, session: AsyncSession, db_u
     )
     markup = InlineKeyboardMarkup(
         inline_keyboard=[
-            [kb.back_button(None, "ref:home")],
+            [kb.back_button(await get_all_settings(session), "ref:home")],
         ]
     )
     if callback.message:
@@ -1106,7 +1104,7 @@ async def loyalty_rewards(callback: CallbackQuery, session: AsyncSession, db_use
         await safe_edit_text(
             callback.message,
             format_message("🎁 جوایز", "\n".join(lines)),
-            reply_markup=_rewards_redeem_keyboard(rewards, include_back=True),
+            reply_markup=_rewards_redeem_keyboard(rewards, include_back=True, ui=await get_all_settings(session)),
         )
 
 @router.callback_query(F.data.startswith("loy:redeem:"))
@@ -1208,7 +1206,7 @@ async def _do_redeem(
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [
-                        kb.back_button(None, "loy:rewards")
+                        kb.back_button(await get_all_settings(session), "loy:rewards")
                     ],
                 ]
             ),
@@ -1222,7 +1220,7 @@ async def loyalty_wheel_hub(callback: CallbackQuery, session: AsyncSession, db_u
             await safe_edit_text(
                 callback.message,
                 format_message("🎡 چرخ شانس", "چرخ شانس فعلاً غیرفعال است."),
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, CLUB_HOME)]]),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(await get_all_settings(session), CLUB_HOME)]]),
             )
         return
     body, can_spin = await _build_wheel_hub_text(session, db_user)
@@ -1230,7 +1228,7 @@ async def loyalty_wheel_hub(callback: CallbackQuery, session: AsyncSession, db_u
         await safe_edit_text(
             callback.message,
             format_message("🎡 چرخ شانس", body),
-            reply_markup=_wheel_spin_keyboard(can_spin=can_spin),
+            reply_markup=_wheel_spin_keyboard(can_spin=can_spin, ui=await get_all_settings(session)),
         )
 
 @router.callback_query(F.data == "loy:wheel:spin")
@@ -1269,7 +1267,7 @@ async def loyalty_wheel_spin(callback: CallbackQuery, session: AsyncSession, db_
             await safe_edit_text(
                 callback.message,
                 format_message("🎡 چرخ شانس", body),
-                reply_markup=_wheel_spin_keyboard(can_spin=can_spin),
+                reply_markup=_wheel_spin_keyboard(can_spin=can_spin, ui=await get_all_settings(session)),
             )
         return
     except Exception:
@@ -1282,7 +1280,7 @@ async def loyalty_wheel_spin(callback: CallbackQuery, session: AsyncSession, db_
             await safe_edit_text(
                 callback.message,
                 format_message("🎡 چرخ شانس", body),
-                reply_markup=_wheel_spin_keyboard(can_spin=can_spin),
+                reply_markup=_wheel_spin_keyboard(can_spin=can_spin, ui=await get_all_settings(session)),
             )
         return
 
@@ -1316,7 +1314,7 @@ async def loyalty_wheel_spin(callback: CallbackQuery, session: AsyncSession, db_
         await safe_edit_text(
             callback.message,
             format_message("🎡 نتیجه چرخ شانس", "\n".join(lines) + "\n\n" + body),
-            reply_markup=_wheel_spin_keyboard(can_spin=can_spin),
+            reply_markup=_wheel_spin_keyboard(can_spin=can_spin, ui=await get_all_settings(session)),
         )
 
 @router.callback_query(F.data == "loy:discounts")
@@ -1358,7 +1356,7 @@ async def loyalty_discounts(callback: CallbackQuery, session: AsyncSession, db_u
             format_message("🏷 تخفیف‌های من", body),
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
-                    [kb.back_button(None, "loy:home")],
+                    [kb.back_button(await get_all_settings(session), "loy:home")],
                 ]
             ),
         )
@@ -1386,7 +1384,7 @@ async def loyalty_history(callback: CallbackQuery, session: AsyncSession, db_use
         body = "\n".join(lines)
     body += f"\n\nموجودی فعلی: <b>{await _points(session, db_user)}</b>"
     page_kb = _hist_page_keyboard(
-        page=page, has_more=len(rows) >= limit, include_back=True
+        page=page, has_more=len(rows) >= limit, include_back=True, ui=await get_all_settings(session)
     )
     if callback.message:
         await safe_edit_text(

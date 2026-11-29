@@ -16,12 +16,14 @@ from app.bot.chat_screen import fresh_keyboard
 from app.bot.entry_gate import run_entry_gate
 from app.bot.import_prompt import send_import_prompt, should_offer_import
 from app.bot.nav_input import delete_user_message
+from app.bot.share_start import open_shared_target
 from app.bot.tg_utils import safe_edit_text
 from app.bot.verbatim_input import NotVerbatimTextInput
 from app.db.models import BotUser, UserService
 from app.services.broadcast_failures import mark_reachable
 from app.services.formatting import service_card
 from app.services.referral_scope import is_referral_of_shop
+from app.services.share_links import PAYLOAD_KEY as SHARE_PAYLOAD_KEY, parse_share_payload
 from app.services.service_import_offer import is_offer_dismissed
 from app.services.trial_offer import may_offer_trial, offerable_trial_plans, shows_trial_in_offer
 from app.services.service_scope import customer_may_use_service, list_customer_services, shop_services_clause
@@ -338,6 +340,25 @@ async def _handle_start_deeplink(
         return False
     key = raw.split("_", 1)[0].lower()
     rest = raw[len(key) + 1 :] if "_" in raw else ""
+
+    if key == SHARE_PAYLOAD_KEY:
+        target = parse_share_payload(raw)
+        if target is None:
+            return False
+        await render_home(
+            message,
+            session,
+            db_user,
+            seed_reply_kb=True,
+            is_reseller_bot=is_reseller_bot,
+            reseller_owner_id=reseller_owner_id,
+            ui=ui,
+            effective_role=effective_role,
+        )
+        await open_shared_target(
+            message, session, db_user, target=target, shop_id=reseller_owner_id if is_reseller_bot else None
+        )
+        return True
 
     if key == "tr" and rest:
         from app.bot.handlers.service_transfer import present_transfer_offer

@@ -38,6 +38,7 @@ from app.jobs.switch_reverts import run_switch_reverts
 from app.jobs.user_photo_cache import run_user_photo_prune
 from app.jobs.volume_external_sync import run_volume_external_sync
 from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
+from app.jobs.channel_posts import CHANNEL_POSTS_CHECK_MINUTES, run_channel_posts_tick
 from app.jobs.webhook_watch import run_webhook_watch
 from app.services.alert_rearm import Thresholds, rearm_flagged_alerts
 from app.services.alert_thresholds import (
@@ -801,6 +802,10 @@ def start_scheduler(bot: Bot) -> None:
     )
     _add_job(
         run_broadcast_tick, "interval", minutes=1, args=[bot], id="broadcast",
+        max_instances=1, coalesce=True, misfire_grace_time=120, replace_existing=True,
+    )
+    _add_job(
+        run_channel_posts_tick, "interval", minutes=CHANNEL_POSTS_CHECK_MINUTES, args=[bot], id="channel_posts",
         max_instances=1, coalesce=True, misfire_grace_time=120, replace_existing=True,
     )
     _add_job(

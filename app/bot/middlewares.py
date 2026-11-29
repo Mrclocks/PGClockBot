@@ -517,6 +517,15 @@ def _callback_data(event: TelegramObject) -> str | None:
     return None
 
 
+def is_channel_post_tap(event: TelegramObject) -> bool:
+    """A callback from a button under a message in a channel (or group), not in the person's own chat."""
+    callback = event.callback_query if isinstance(event, Update) else event
+    if not isinstance(callback, CallbackQuery):
+        return False
+    message = callback.message
+    return isinstance(message, Message) and message.chat.type != "private"
+
+
 class DbSessionMiddleware(BaseMiddleware):
     async def __call__(
         self,
@@ -586,7 +595,9 @@ class UserMiddleware(BaseMiddleware):
 
         ctx_token = set_shop_reseller_id(reseller_owner_id)
         try:
-            tg_user = _extract_from_user(event)
+            # A tap on a channel post's button is a reader of the channel, not a customer: no account is made
+            # for them and no customer gate runs, so nothing is ever sent back into the channel.
+            tg_user = None if is_channel_post_tap(event) else _extract_from_user(event)
             if tg_user:
                 referred_by_code = None
                 payload = _extract_start_payload(event)

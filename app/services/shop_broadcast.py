@@ -96,6 +96,7 @@ async def queue_shop_broadcast(
     audience: AudienceSpec | None = None,
     send_after: datetime | None = None,
     media: BroadcastMedia | None = None,
+    share_buttons: bool = False,
 ) -> BroadcastLog:
     """Enqueue one shop broadcast; the daily broad cap and request_key make repeats safe.
 
@@ -136,6 +137,7 @@ async def queue_shop_broadcast(
                 request_key=key,
                 buttons=buttons,
                 send_after=send_after,
+                share_buttons=bool(share_buttons),
                 **media_columns(media),
             )
             session.add(log)

@@ -36,14 +36,15 @@ def _service(
     synced: bool = True,
     cancelled: bool = False,
     cancelling: bool = False,
+    base: datetime = NOW,
 ) -> UserService:
     return UserService(
         id=sid,
         bot_user_id=CUSTOMER_ID,
         pg_username=f"svc{sid}",
         quota_status=status,
-        quota_expire_at=NOW + expire_in if expire_in is not None else None,
-        quota_synced_at=NOW if synced else None,
+        quota_expire_at=base + expire_in if expire_in is not None else None,
+        quota_synced_at=base if synced else None,
         is_cancelled=cancelled,
         cancellation_pending=cancelling,
     )
@@ -95,6 +96,11 @@ class ServiceListStateTests(unittest.TestCase):
         self.assertEqual([int(s.id) for s in ordered], [5, 3, 1, 4, 2])
 
 
+def _live(sid: int, **kwargs) -> UserService:
+    """A service dated from the real clock: the list keyboard reads ``datetime.now``, not ``NOW``."""
+    return _service(sid, base=datetime.now(timezone.utc), **kwargs)
+
+
 class ServiceListKeyboardTests(unittest.TestCase):
     def _list(self, services: list[UserService], ui: dict | None = None, frozen: frozenset[int] = frozenset()):
         return {b.callback_data: b for b in _buttons(kb.services_keyboard(services, ui, frozen_ids=frozen))}
@@ -116,7 +122,7 @@ class ServiceListKeyboardTests(unittest.TestCase):
         buttons = self._list(
             [
                 _service(1),
-                _service(2, expire_in=timedelta(days=1)),
+                _live(2, expire_in=timedelta(days=1)),
                 _service(3, status="on_hold"),
                 _service(4, cancelling=True),
                 _service(5, status="disabled"),
@@ -130,7 +136,7 @@ class ServiceListKeyboardTests(unittest.TestCase):
 
     def test_shop_settings_change_both_list_colors(self) -> None:
         ui = {"btn_style_svc_list_inactive": "", "btn_style_svc_list_expiring": "primary"}
-        buttons = self._list([_service(1, status="expired"), _service(2, expire_in=timedelta(days=1))], ui)
+        buttons = self._list([_service(1, status="expired"), _live(2, expire_in=timedelta(days=1))], ui)
         self.assertIsNone(buttons["svc:view:1"].style)
         self.assertEqual(buttons["svc:view:2"].style, "primary")
 

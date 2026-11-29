@@ -21,7 +21,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from aiogram.types import InlineKeyboardButton
+from aiogram.types import InlineKeyboardButton, WebAppInfo
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,15 +31,19 @@ from app.services.button_styles import STYLE_OPTIONS, normalize_style
 from app.services.notice_links import notice_open_data
 from app.services.resellers import has_bot_perm
 from app.services.rich_text import button_display_text, button_icon_custom_emoji_id
+from app.config import get_settings
+from app.services.miniapp_shop import shop_menu_url
 from app.services.users import get_all_settings
 
 KIND_SCREEN = "screen"
 KIND_URL = "url"
 KIND_RENEW = "renew"
 KIND_PLAN = "plan"
+KIND_MINIAPP = "miniapp"
 TARGET_LINK = "link"
 TARGET_RENEW = "renew"
 TARGET_PLAN = "plan"
+TARGET_MINIAPP = "miniapp"
 LINKS_PERMISSION = "broadcast_links"
 BUTTONS_MAX = 4
 PER_ROW = 2
@@ -51,6 +55,8 @@ PLAN_OPTIONS_LIMIT = 200
 RENEW_LABEL = "🔄 تمدید سرویس"
 LINK_LABEL = "🔗 لینک"
 PLAN_LABEL = "💎 پلن مشخص"
+MINIAPP_LABEL = "📱 مینی‌اپ"
+MINIAPP_OFF = "مینی‌اپ این ربات روشن نیست؛ دکمهٔ مینی‌اپ ساخته نمی‌شود"
 GROUP_BUY = "خرید"
 GROUP_ACCOUNT = "حساب"
 GROUP_CLUB = "باشگاه"
@@ -153,6 +159,8 @@ class ButtonRules:
     allow_links: bool = False
     renew_service_id: int | None = None
     plan_ids: frozenset[int] = frozenset()
+    # The sender's Mini App address; a Mini App button is allowed only while it is set.
+    miniapp_url: str = ""
 
 
 def _clean_label(raw: str, default: str) -> str:
@@ -188,6 +196,10 @@ def make_button(item: ButtonInput, rules: ButtonRules) -> ButtonSpec:
         if plan_id not in rules.plan_ids:
             raise ValueError("پلن دکمه را از پلن‌های فعال همین فروشگاه انتخاب کنید")
         return ButtonSpec(KIND_PLAN, _clean_label(item.label, PLAN_LABEL), str(plan_id), style)
+    if target == TARGET_MINIAPP:
+        if not rules.miniapp_url:
+            raise ValueError(MINIAPP_OFF)
+        return ButtonSpec(KIND_MINIAPP, _clean_label(item.label, MINIAPP_LABEL), TARGET_MINIAPP, style)
     if target == TARGET_RENEW:
         if rules.renew_service_id is None:
             raise ValueError("دکمهٔ تمدید فقط در پیام شخصی به مشتریِ دارای سرویس مجاز است")
@@ -233,6 +245,8 @@ def _stored_input(item: Mapping) -> ButtonInput:
         return ButtonInput(TARGET_RENEW, str(item["l"]), "", str(item.get("s") or ""))
     if kind == KIND_PLAN:
         return ButtonInput(TARGET_PLAN, str(item["l"]), "", str(item.get("s") or ""), target)
+    if kind == KIND_MINIAPP:
+        return ButtonInput(TARGET_MINIAPP, str(item["l"]), "", str(item.get("s") or ""))
     return ButtonInput(target, str(item["l"]), "", str(item.get("s") or ""))
 
 
@@ -289,21 +303,46 @@ def _menu_label(spec: ButtonSpec, labels: ScreenLabels | None) -> ScreenLabel:
     return (labels or {}).get(spec.target) or ScreenLabel(SCREENS[spec.target][1])
 
 
-def build_keyboard(buttons: list[ButtonSpec], labels: ScreenLabels | None = None) -> list[list[InlineKeyboardButton]]:
-    """Telegram buttons, two to a row; a screen button left without a label takes its menu label from ``labels``."""
-    def button(spec: ButtonSpec) -> InlineKeyboardButton:
-        extra: dict[str, str] = {"style": spec.style} if spec.style else {}
-        if spec.kind == KIND_URL:
-            if spec.icon:
-                extra["icon_custom_emoji_id"] = spec.icon
-            return InlineKeyboardButton(text=spec.label, url=spec.target, **extra)
-        label = _menu_label(spec, labels) if spec.kind == KIND_SCREEN else ScreenLabel(spec.label)
-        if label.icon:
-            extra["icon_custom_emoji_id"] = label.icon
-        return InlineKeyboardButton(text=label.text, callback_data=_callback_data(spec), **extra)
+def button_label(spec: ButtonSpec, labels: ScreenLabels | None = None) -> ScreenLabel:
+    """The text and premium emoji a button shows: a link's own, a screen's menu label when left empty, else its text."""
+    if spec.kind == KIND_URL:
+        return ScreenLabel(spec.label, spec.icon or None)
+    if spec.kind == KIND_SCREEN:
+        return _menu_label(spec, labels)
+    return ScreenLabel(spec.label)
 
-    keyboard = [button(spec) for spec in buttons]
+
+def button_extra(spec: ButtonSpec, label: ScreenLabel) -> dict[str, str]:
+    """The colour and premium emoji of a Telegram button, only when set (Telegram refuses empty values)."""
+    extra: dict[str, str] = {"style": spec.style} if spec.style else {}
+    if label.icon:
+        extra["icon_custom_emoji_id"] = label.icon
+    return extra
+
+
+def pack_rows(keyboard: list[InlineKeyboardButton]) -> list[list[InlineKeyboardButton]]:
+    """Buttons two to a row, in order."""
     return [keyboard[i:i + PER_ROW] for i in range(0, len(keyboard), PER_ROW)]
+
+
+def build_keyboard(
+    buttons: list[ButtonSpec], labels: ScreenLabels | None = None, *, miniapp_url: str = ""
+) -> list[list[InlineKeyboardButton]]:
+    """Telegram buttons, two to a row; a screen button left without a label takes its menu label from ``labels``.
+
+    A Mini App button opens ``miniapp_url`` inside Telegram; without that address it is left out.
+    """
+    def button(spec: ButtonSpec) -> InlineKeyboardButton | None:
+        label = button_label(spec, labels)
+        if spec.kind == KIND_URL:
+            return InlineKeyboardButton(text=label.text, url=spec.target, **button_extra(spec, label))
+        if spec.kind == KIND_MINIAPP:
+            if not miniapp_url:
+                return None
+            return InlineKeyboardButton(text=label.text, web_app=WebAppInfo(url=miniapp_url), **button_extra(spec, label))
+        return InlineKeyboardButton(text=label.text, callback_data=_callback_data(spec), **button_extra(spec, label))
+
+    return pack_rows([b for b in (button(spec) for spec in buttons) if b is not None])
 
 
 async def shop_may_link(session: AsyncSession, shop_id: int | None) -> bool:
@@ -323,9 +362,26 @@ async def sellable_plan_ids(session: AsyncSession, shop_id: int | None) -> froze
     return frozenset(int(plan_id) for plan_id in rows)
 
 
+async def sender_miniapp_url(session: AsyncSession, shop_id: int | None) -> str:
+    """The sender's Mini App address while it is open to customers, else "" (no Mini App button then)."""
+    settings = get_settings()
+    if not settings.miniapp_enabled:
+        return ""
+    if shop_id is None:
+        return settings.miniapp_url
+    profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == int(shop_id)))
+    if profile is None or not profile.is_active:
+        return ""
+    return await shop_menu_url(session, profile)
+
+
 async def sender_rules(session: AsyncSession, shop_id: int | None) -> ButtonRules:
     """What this sender may put under a group message now."""
-    return ButtonRules(allow_links=await shop_may_link(session, shop_id), plan_ids=await sellable_plan_ids(session, shop_id))
+    return ButtonRules(
+        allow_links=await shop_may_link(session, shop_id),
+        plan_ids=await sellable_plan_ids(session, shop_id),
+        miniapp_url=await sender_miniapp_url(session, shop_id),
+    )
 
 
 async def stored_keyboard(session: AsyncSession, stored: str | None, *, shop_id: int | None) -> list[list[InlineKeyboardButton]]:
@@ -333,17 +389,20 @@ async def stored_keyboard(session: AsyncSession, stored: str | None, *, shop_id:
     that is no longer sold is dropped)."""
     if not stored:
         return []
-    buttons = load_buttons(stored, await sender_rules(session, shop_id))
-    return build_keyboard(buttons, await sender_screen_labels(session, shop_id))
+    rules = await sender_rules(session, shop_id)
+    buttons = load_buttons(stored, rules)
+    return build_keyboard(buttons, await sender_screen_labels(session, shop_id), miniapp_url=rules.miniapp_url)
 
 
-def preview_keyboard(stored: str | None, labels: ScreenLabels | None = None) -> list[list[InlineKeyboardButton]]:
+def preview_keyboard(
+    stored: str | None, labels: ScreenLabels | None = None, *, miniapp_url: str = ""
+) -> list[list[InlineKeyboardButton]]:
     """Buttons this request has just validated, for a preview (``labels``: the sender's menu labels)."""
     items = json.loads(stored) if stored else []
     specs = [
         ButtonSpec(str(i["k"]), str(i["l"]), str(i["t"]), str(i.get("s") or ""), clean_icon(i.get("i"))) for i in items
     ]
-    return build_keyboard(specs, labels)
+    return build_keyboard(specs, labels, miniapp_url=miniapp_url)
 
 
 async def broadcast_buttons(session: AsyncSession, items: list[ButtonInput], *, shop_id: int | None) -> str | None:
@@ -370,9 +429,13 @@ def _screen_label_text(key: str, default: str, labels: ScreenLabels | None) -> s
     return label.text if label is not None else default
 
 
-def target_options(*, renew: bool, links: bool, labels: ScreenLabels | None = None) -> list[tuple[str, str]]:
+def target_options(
+    *, renew: bool, links: bool, labels: ScreenLabels | None = None, miniapp: bool = False
+) -> list[tuple[str, str]]:
     """(value, label) of the targets the bot checklist offers (no plan: it needs a second choice)."""
     options = [(key, _screen_label_text(key, label, labels)) for key, (_cb, label, _group) in SCREENS.items()]
+    if miniapp:
+        options.append((TARGET_MINIAPP, MINIAPP_LABEL))
     if renew:
         options.append((TARGET_RENEW, RENEW_LABEL))
     if links:
@@ -381,7 +444,7 @@ def target_options(*, renew: bool, links: bool, labels: ScreenLabels | None = No
 
 
 def target_groups(
-    *, links: bool, plans: bool, renew: bool = False, labels: ScreenLabels | None = None
+    *, links: bool, plans: bool, renew: bool = False, labels: ScreenLabels | None = None, miniapp: bool = False
 ) -> list[tuple[str, list[tuple[str, str]]]]:
     """The web editor's targets in groups: (group label, [(value, label)]); screens show ``labels`` when given."""
     groups: dict[str, list[tuple[str, str]]] = {}
@@ -389,6 +452,8 @@ def target_groups(
         groups.setdefault(group, []).append((key, _screen_label_text(key, label, labels)))
     if plans:
         groups[GROUP_BUY].insert(1, (TARGET_PLAN, PLAN_LABEL))
+    if miniapp:
+        groups[GROUP_BUY].append((TARGET_MINIAPP, MINIAPP_LABEL))
     if renew:
         groups[GROUP_ACCOUNT].insert(1, (TARGET_RENEW, RENEW_LABEL))
     if links:
@@ -478,7 +543,8 @@ async def buttons_form_context(session: AsyncSession, shop_id: int | None) -> di
     presets = await list_presets(session, shop_id)
     return {
         "button_target_groups": target_groups(
-            links=rules.allow_links, plans=bool(rules.plan_ids), labels=await sender_screen_labels(session, shop_id)
+            links=rules.allow_links, plans=bool(rules.plan_ids), labels=await sender_screen_labels(session, shop_id),
+            miniapp=bool(rules.miniapp_url),
         ),
         "button_plans": await _plan_options(session, rules.plan_ids),
         "button_styles": STYLE_OPTIONS,
