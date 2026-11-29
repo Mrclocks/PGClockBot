@@ -13,7 +13,7 @@ import html
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
@@ -25,7 +25,7 @@ from app.config import get_settings
 from app.db.models import BotUser
 from app.services.broadcast_failures import KIND_BAD_MESSAGE, failure_kind
 from app.services.broadcast_media import KIND_PHOTO, check_media_upload
-from app.services.broadcast_queue import clean_platform_text
+from app.services.broadcast_queue import broadcast_keyboard, clean_platform_text
 from app.services.message_buttons import stored_keyboard
 from app.services.shop_broadcast import SHOP_NO_BOT_MESSAGE, clean_shop_broadcast_text
 
@@ -144,6 +144,7 @@ async def send_test_broadcast(
     buttons: str | None,
     open_bot: BotOpener | None = None,
     media: TestMedia | None = None,
+    share_buttons: bool = False,
 ) -> int:
     """Send the composed message to the sender's own account(s); returns how many got it.
 
@@ -156,6 +157,10 @@ async def send_test_broadcast(
     async with (open_bot or tenant_bot)(session, shop_id) as bot:
         if bot is None:
             raise ValueError(SHOP_NO_BOT_MESSAGE)
+        if share_buttons:
+            # The links name the bot, so the shareable buttons are built once it is known.
+            keyboard = await broadcast_keyboard(session, bot, buttons, shop_id=shop_id, share=True)
+            message = replace(message, markup=InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None)
         # Only reads happened; end the transaction so no database work waits on Telegram.
         await session.commit()
         reasons = [await _deliver(bot, chat_id, message) for chat_id in recipients]

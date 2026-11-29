@@ -200,6 +200,7 @@ def bot_routers() -> list[Router]:
     from app.bot import staff_cancel as _staff_cancel  # noqa: F401 — cancel registry
     from app.bot.handlers import guides
     from app.bot import broadcast_segments, message_button_picker
+    from app.bot.handlers import channel_compose, channel_events, channel_hub
 
     return [
         # The menu editor's text input comes first: a typed button name such as «👍 کاربران» or
@@ -212,6 +213,8 @@ def bot_routers() -> list[Router]:
         catalog_row_editor.shop_router,
         menu_rows_editor.owner_router,
         menu_rows_editor.shop_router,
+        # Channel membership and channel posts: no customer and no reply, so their place does not matter.
+        channel_events.router,
         start.router,
         terms.router,
         # Before purchase_contact: its phone step takes a contact only while the gate asks for one.
@@ -232,6 +235,8 @@ def bot_routers() -> list[Router]:
         child_pricing_bot.router,
         shop_credit_bot.router,
         shop_broadcast.router,
+        channel_hub.router,
+        channel_compose.router,
         nav_input_mod.router,
         # Its typed query is matched before other input steps; menu labels there are search words.
         command_center.router,

@@ -44,6 +44,7 @@ from app.services.message_buttons import (
     list_presets,
     make_button,
     preset_inputs,
+    sender_miniapp_url,
     sender_screen_labels,
     shop_may_link,
     target_options,
@@ -127,9 +128,11 @@ def question_markup(*, has_back: bool = False) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def option_labels(*, renew: bool, labels: ScreenLabels | None, links: dict[str, dict]) -> dict[str, str]:
+def option_labels(
+    *, renew: bool, labels: ScreenLabels | None, links: dict[str, dict], miniapp: bool = False
+) -> dict[str, str]:
     """Checklist key -> text: the bot screens (menu labels), then each link button added in this flow."""
-    out = dict(target_options(renew=renew, links=False, labels=labels))
+    out = dict(target_options(renew=renew, links=False, labels=labels, miniapp=miniapp))
     out.update({key: f"{'💎' if link.get('target') == TARGET_PLAN else '🔗'} {link.get('label', '')}" for key, link in links.items()})
     return out
 
@@ -166,6 +169,7 @@ def checklist_markup(
     links: dict[str, dict] | None = None,
     may_link: bool = False,
     back: str | None = None,
+    miniapp: bool = False,
 ) -> InlineKeyboardMarkup:
     """Two columns of ✅/⬜ targets and added links, «لینک دلخواه», one row per saved set, «ادامه», then «بازگشت»."""
     icons = option_icons(labels, links)
@@ -174,7 +178,7 @@ def checklist_markup(
             text=f"{RTL_MARK}{label} {'✅' if key in selected else '⬜'}", callback_data=f"{CB_TOGGLE}{key}",
             **_icon_extra(icons.get(key)),
         )
-        for key, label in option_labels(renew=renew, labels=labels, links=links or {}).items()
+        for key, label in option_labels(renew=renew, labels=labels, links=links or {}, miniapp=miniapp).items()
     ]
     rows = [options[i:i + 2] for i in range(0, len(options), 2)]
     if may_link:
@@ -293,6 +297,7 @@ async def _checklist(state: FSMContext, session: AsyncSession) -> InlineKeyboard
         links=dict(data.get("mbp_links") or {}),
         may_link=await shop_may_link(session, shop_id),
         back=CB_QUESTION if data.get("mbp_entry") != ENTRY_CHECKLIST else CB_BACK,
+        miniapp=bool(await sender_miniapp_url(session, shop_id)),
     )
 
 
@@ -305,7 +310,10 @@ async def _show_checklist(callback: CallbackQuery, state: FSMContext, session: A
 async def _labels(state: FSMContext, session: AsyncSession) -> dict[str, str]:
     data = await state.get_data()
     labels = await sender_screen_labels(session, data.get("mbp_shop"))
-    return option_labels(renew=bool(data.get("mbp_renew")), labels=labels, links=dict(data.get("mbp_links") or {}))
+    return option_labels(
+        renew=bool(data.get("mbp_renew")), labels=labels, links=dict(data.get("mbp_links") or {}),
+        miniapp=bool(await sender_miniapp_url(session, data.get("mbp_shop"))),
+    )
 
 
 async def _finish(callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser,
@@ -338,7 +346,9 @@ async def on_yes(callback: CallbackQuery, state: FSMContext, session: AsyncSessi
 async def on_toggle(callback: CallbackQuery, state: FSMContext, session: AsyncSession) -> None:
     data = await state.get_data()
     key = (callback.data or "")[len(CB_TOGGLE):]
-    allowed = {k for k, _l in target_options(renew=bool(data.get("mbp_renew")), links=False)} | set(data.get("mbp_links") or {})
+    miniapp = bool(await sender_miniapp_url(session, data.get("mbp_shop")))
+    options = target_options(renew=bool(data.get("mbp_renew")), links=False, miniapp=miniapp)
+    allowed = {k for k, _l in options} | set(data.get("mbp_links") or {})
     if key not in allowed:
         await callback.answer(EXPIRED, show_alert=True)
         return

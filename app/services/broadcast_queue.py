@@ -19,12 +19,12 @@ from pathlib import Path
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import FSInputFile, InlineKeyboardMarkup, Message
+from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, BroadcastLog
+from app.db.models import BotUser, BroadcastLog, ChannelPost
 from app.services.broadcast import shop_scope_filter
 from app.services.broadcast_media import (
     CAPTION_TOO_LONG,
@@ -54,6 +54,7 @@ from app.services.broadcast_failures import (
 from app.services.broadcast_schedule import checked_send_after
 from app.services.campaigns import RECIPIENT_LIMIT
 from app.services.message_buttons import stored_keyboard
+from app.services.share_links import stored_share_keyboard
 from app.services.telegram_html import normalize_telegram_html
 
 logger = logging.getLogger("pgclock.broadcast")
@@ -90,6 +91,8 @@ class BroadcastRequest:
     buttons: str | None = None
     send_after: datetime | None = None
     media: BroadcastMedia | None = None
+    # Screen and plan buttons go out as links that open the bot, so they survive a forward (share_links).
+    share_buttons: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,6 +216,7 @@ async def queue_broadcast(
         request_key=key,
         buttons=request.buttons,
         send_after=send_after,
+        share_buttons=bool(request.share_buttons),
         **media_columns(request.media),
     )
     session.add(log)
@@ -427,6 +431,15 @@ async def prune_broadcast_uploads(session: AsyncSession) -> int:
         )
     ).all()
     in_use = {(int(shop_id) if shop_id is not None else None, str(name)) for shop_id, name in rows}
+    # The same folders hold the uploads of scheduled channel posts (channel_posts); those are kept until sent.
+    posts = (
+        await session.execute(
+            select(ChannelPost.shop_key, ChannelPost.media_file)
+            .where(ChannelPost.status.in_(("scheduled", "sending")), ChannelPost.media_file.is_not(None))
+            .limit(500)
+        )
+    ).all()
+    in_use |= {(int(key) or None, str(name)) for key, name in posts}
     return await asyncio.to_thread(prune_uploads, in_use)
 
 
@@ -470,6 +483,7 @@ class _Job:
     progress: int
     retry: RetrySource
     media: BroadcastMedia | None = None
+    share_buttons: bool = False
 
     def clauses(self) -> list[ColumnElement[bool]]:
         return recipient_clauses(self.spec, shop_id=self.tenant, retry=self.retry)
@@ -496,6 +510,7 @@ async def _load_job(session: AsyncSession, log_id: int, token: str) -> _Job | No
                 BroadcastLog.shop_id, BroadcastLog.total, BroadcastLog.ok_count, BroadcastLog.fail_count,
                 BroadcastLog.review_count, BroadcastLog.buttons, BroadcastLog.retry_of_id, BroadcastLog.retry_unknown,
                 BroadcastLog.send_after, BroadcastLog.media_kind, BroadcastLog.media_file_id, BroadcastLog.media_file,
+                BroadcastLog.share_buttons,
             ).where(BroadcastLog.id == log_id)
         )
     ).one()
@@ -512,6 +527,7 @@ async def _load_job(session: AsyncSession, log_id: int, token: str) -> _Job | No
         progress=int(row.ok_count) + int(row.fail_count) + int(row.review_count),
         retry=RetrySource(row.retry_of_id, bool(row.retry_unknown)),
         media=media_from_row(row.media_kind, row.media_file_id, row.media_file),
+        share_buttons=bool(row.share_buttons),
     )
     if row.send_after is not None and job.progress == 0 and job.cursor == 0:
         job.total = await _recount(session, log_id, token, job)
@@ -544,7 +560,7 @@ async def process_broadcast_batch(
             )
         ).all()
         tenant = job.tenant
-        message = await _outgoing(session, job)
+        message = await _outgoing(session, job, bot)
         if message is None:
             logger.warning("broadcast %s: its uploaded media file is gone; marking failed", log_id)
             await mark_broadcast_failed(session, log_id, shop_id=tenant)
@@ -575,11 +591,29 @@ async def process_broadcast_batch(
         await _release(session, log_id, token)
 
 
-async def _outgoing(session: AsyncSession, job: _Job) -> OutgoingMessage | None:
+async def broadcast_keyboard(
+    session: AsyncSession, bot: Bot, stored: str | None, *, shop_id: int | None, share: bool
+) -> list[list[InlineKeyboardButton]]:
+    """The buttons of a broadcast: callback buttons, or for a shareable one links that open ``bot``.
+
+    A bot without a username cannot build those links, so its message keeps the callback buttons.
+    """
+    if share and stored:
+        # Only reads came before: end that transaction so none stays open while getMe may reach Telegram.
+        await session.commit()
+        try:
+            username = (await bot.me()).username
+            return await stored_share_keyboard(session, stored, shop_id=shop_id, bot_username=username)
+        except ValueError:
+            logger.warning("broadcast buttons not shareable for tenant %s: the bot has no username", shop_id)
+    return await stored_keyboard(session, stored, shop_id=shop_id)
+
+
+async def _outgoing(session: AsyncSession, job: _Job, bot: Bot) -> OutgoingMessage | None:
     """The message of one broadcast; ``None`` when its media can be neither reused nor uploaded."""
     # Shop messages are sent as typed, so their text is escaped here; platform text is already Telegram HTML.
     body = html.escape(job.text, quote=False) if job.tenant is not None else job.text
-    keyboard = await stored_keyboard(session, job.buttons, shop_id=job.tenant)
+    keyboard = await broadcast_keyboard(session, bot, job.buttons, shop_id=job.tenant, share=job.share_buttons)
     markup = InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None
     upload = None
     if job.media is not None and not job.media.file_id:
