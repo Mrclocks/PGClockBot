@@ -66,6 +66,15 @@ class SiteFooterTests(unittest.TestCase):
         self.assertNotIn('class="btn', html)
         self.assertIn("ارتباط با کلاک", html)
         self.assertEqual(html.count('rel="noopener noreferrer"'), 4)
+        self.assertNotIn("footer-meta-sep", html, "no version line without a known version")
+
+    def test_footer_brand_line_shows_the_installed_version_escaped(self):
+        from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+        env = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=select_autoescape())
+        html = env.get_template("_site_footer.html").render(app_version="0.8.1<b>")
+        self.assertIn('نسخهٔ <span dir="ltr">0.8.1&lt;b&gt;</span>', html)
+        self.assertIn("footer-meta-sep", html)
 
 
 class PerfWiringTests(unittest.TestCase):

@@ -3948,30 +3948,54 @@ code.env-fname {
 }
 .site-footer a { color: var(--muted-fg); text-decoration: none; }
 .site-footer a:hover { color: var(--primary); }
+/* The brand light on the separator: the same fading line as the update page's version card. */
+.site-footer { position: relative; }
+.site-footer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: 15%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 85%, transparent), transparent);
+}
 .footer-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+  font-size: var(--fs-1);
 }
-.footer-links { display: flex; align-items: center; gap: var(--space-3); }
-/* Footer links are plain text in the brand colour: no box, no fill, so they never compete with page actions. */
+.footer-meta-sep { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+/* The links share one quiet capsule (a group of tappable links, so a capsule by shape-means-role), split by thin
+   lines: brand-coloured icons, foreground labels, no shadow so it never reads as the bottom bar. */
+.footer-links {
+  display: flex;
+  align-items: center;
+  height: var(--ctl-sm-h);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--modal-frost-line);
+  border-radius: var(--control-radius);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
 .site-footer a.footer-link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--brand-fg);
+  padding: 0 var(--space-1_5);
+  color: var(--foreground);
   font-size: var(--fs-2);
   font-weight: var(--btn-fw);
   text-decoration: none;
 }
-.site-footer a.footer-link:hover { color: var(--brand-fg); opacity: 0.8; }
+.site-footer a.footer-link + a.footer-link { border-inline-start: 1px solid var(--modal-frost-line); }
+.site-footer a.footer-link:hover { color: var(--foreground); opacity: 0.8; }
 .site-footer a.footer-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--control-radius); }
-.footer-link svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.footer-link svg { width: 14px; height: 14px; flex: 0 0 auto; color: var(--brand-fg); }
 .footer-meta > span { white-space: nowrap; }
-/* The narrowest phones keep the four links on one row. */
+/* The narrowest phones keep the four links in the capsule on one row. */
 @media (max-width: 360px) {
-  .footer-links { gap: var(--space-2); }
+  .site-footer a.footer-link { padding: 0 var(--space-1); }
 }
 .btn.is-copied {
   color: var(--ok-fg) !important;
@@ -5518,7 +5542,7 @@ form.settings-form > .actions.sticky-actions,
   /* Phones: the links on the first row and the brand line under them, --space-1 apart; the locked height grows
      by that second row so the bottom bar never covers it. */
   .site-footer {
-    --footer-bar-h: calc(var(--page-title-gap) + var(--fs-2) * 1.25 * 2 + var(--space-1));
+    --footer-bar-h: calc(var(--page-title-gap) + var(--ctl-sm-h) + var(--space-1) + var(--fs-1) * 1.25);
     flex-direction: column;
     flex-wrap: nowrap;
     flex-shrink: 0;
