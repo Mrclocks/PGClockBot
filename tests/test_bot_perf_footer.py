@@ -46,7 +46,7 @@ class ForceJoinCacheTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SiteFooterTests(unittest.TestCase):
-    def test_footer_links_to_github_channel_and_group_as_text(self):
+    def test_footer_links_to_github_channel_group_and_support_bot_as_text(self):
         from jinja2 import Environment, FileSystemLoader, select_autoescape
 
         env = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=select_autoescape())
@@ -58,12 +58,14 @@ class SiteFooterTests(unittest.TestCase):
                 "https://github.com/Mrclocks/PGClockBot",
                 "https://t.me/MrClockHub",
                 "https://t.me/MrClock_Chat",
+                "https://t.me/MrClockSupportBot",
             ],
         )
         self.assertIn("MrClock<", html)
         self.assertNotIn("MrClockBot", html)
         self.assertNotIn('class="btn', html)
-        self.assertEqual(html.count('rel="noopener noreferrer"'), 3)
+        self.assertIn("ارتباط با کلاک", html)
+        self.assertEqual(html.count('rel="noopener noreferrer"'), 4)
 
 
 class PerfWiringTests(unittest.TestCase):

@@ -1,9 +1,11 @@
-{# Panel footer: the brand line and three quiet text links to the project's GitHub, Telegram channel and group. #}
+{# Panel footer: quiet text links to the project's GitHub, Telegram channel and group and the MrClock support bot,
+   and the brand line (below the links on phones). #}
 {% from "_icons.html" import icon %}
 {% set FOOTER_LINKS = [
   {'href': 'https://github.com/Mrclocks/PGClockBot', 'label': 'گیت‌هاب', 'icon': 'github'},
   {'href': 'https://t.me/MrClockHub', 'label': 'کانال', 'icon': 'telegram'},
-  {'href': 'https://t.me/MrClock_Chat', 'label': 'گروه', 'icon': 'chat'}
+  {'href': 'https://t.me/MrClock_Chat', 'label': 'گروه', 'icon': 'chat'},
+  {'href': 'https://t.me/MrClockSupportBot', 'label': 'ارتباط با کلاک', 'icon': 'message'}
 ] %}
 <footer class="site-footer">
   <div class="footer-meta">

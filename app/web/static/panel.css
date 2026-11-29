@@ -3969,7 +3969,7 @@ code.env-fname {
 .site-footer a.footer-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--control-radius); }
 .footer-link svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .footer-meta > span { white-space: nowrap; }
-/* The narrowest phones keep the brand line and the three links on one row. */
+/* The narrowest phones keep the four links on one row. */
 @media (max-width: 360px) {
   .footer-links { gap: var(--space-2); }
 }
@@ -5515,8 +5515,11 @@ form.settings-form > .actions.sticky-actions,
     background: var(--background);
   }
   .main-body { flex: 0 0 auto; padding-bottom: var(--page-title-gap); }
+  /* Phones: the links on the first row and the brand line under them, --space-1 apart; the locked height grows
+     by that second row so the bottom bar never covers it. */
   .site-footer {
-    flex-direction: row;
+    --footer-bar-h: calc(var(--page-title-gap) + var(--fs-2) * 1.25 * 2 + var(--space-1));
+    flex-direction: column;
     flex-wrap: nowrap;
     flex-shrink: 0;
     align-items: center;
@@ -5530,7 +5533,7 @@ form.settings-form > .actions.sticky-actions,
     max-height: calc(var(--footer-bar-h) + var(--bottom-inset));
     overflow: hidden;
   }
-  .footer-meta { justify-content: center; }
+  .footer-meta { justify-content: center; order: 1; }
   .footer-links { justify-content: center; }
   .page-head { margin-bottom: var(--page-title-gap); gap: var(--space-2); align-items: center; }
   /* Title actions stay on the same row, opposite the title (inline-start / left in RTL) */
