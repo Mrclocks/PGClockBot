@@ -14,6 +14,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
+from aiogram.types import InputRichMessage
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +24,7 @@ from app.services.finance_reports import shop_ops_snapshot
 from app.services.formatting import format_toman
 from app.services.pasarguard import get_pg
 from app.services.pg_overview import admin_usage_snapshot
+from app.services.rich_report import RichGrid, RichSection, build_rich_report
 from app.services.service_scope import shop_services_clause
 from app.services.org_principals import (
     DEPTH_ONE,
@@ -36,6 +38,9 @@ log = logging.getLogger(__name__)
 
 SETTING_ENABLED = "subordinate_report_enabled"
 SETTING_LAST = "subordinate_report_last"
+PERIOD_LABEL = "روز گذشته"
+TOTAL_LABEL = "جمع"
+INACTIVE_MARK = "(غیرفعال)"
 
 
 @dataclass(frozen=True)
@@ -159,7 +164,7 @@ def format_subordinate_report(
     rows: list[SubordinateStats],
     *,
     title: str = "گزارش نمایندگان",
-    period_label: str = "روز گذشته",
+    period_label: str = PERIOD_LABEL,
 ) -> str:
     """Telegram HTML digest — one block per direct child."""
     lines = [
@@ -186,14 +191,56 @@ def format_subordinate_report(
     return "\n".join(lines).rstrip()
 
 
+@dataclass(frozen=True, slots=True)
+class SubordinateDigest:
+    """The digest as Telegram HTML text and as the rich layout sent first."""
+
+    text: str
+    rich: InputRichMessage
+
+
+def subordinate_report_rich(
+    rows: list[SubordinateStats], *, title: str, period_label: str = PERIOD_LABEL
+) -> InputRichMessage:
+    """Two grids: the report day's activity with a total row, then each shop's running totals."""
+    activity = [
+        [_shop_label(r), str(r.users_new), str(r.orders_new), str(r.orders_delivered), format_toman(r.revenue_today)]
+        for r in rows
+    ]
+    activity.append([
+        TOTAL_LABEL,
+        str(sum(r.users_new for r in rows)),
+        str(sum(r.orders_new for r in rows)),
+        str(sum(r.orders_delivered for r in rows)),
+        format_toman(sum(r.revenue_today for r in rows)),
+    ])
+    totals = [[_shop_label(r), str(r.users_total), str(r.services_total), r.traffic_text] for r in rows]
+    sections = [
+        RichSection(text=f"📅 دوره: {period_label}"),
+        RichSection(
+            heading=f"📊 فعالیت {period_label}",
+            grid=RichGrid(header=["نماینده", "کاربر جدید", "سفارش", "فروش", "مبلغ"], rows=activity),
+        ),
+        RichSection(
+            heading="📈 آمار کل",
+            grid=RichGrid(header=["نماینده", "کل کاربران", "سرویس‌ها", "حجم"], rows=totals),
+        ),
+    ]
+    return build_rich_report(f"📋 {title}", sections)
+
+
+def _shop_label(row: SubordinateStats) -> str:
+    return row.shop.display_name if row.shop.is_active else f"{row.shop.display_name} {INACTIVE_MARK}"
+
+
 async def build_subordinate_report_for_parent(
     session: AsyncSession,
     *,
     parent: OrgPrincipal,
     traffic_by_user_id: dict[int, str] | None = None,
     now: datetime | None = None,
-) -> str | None:
-    """Return report text, or ``None`` when parent has no reportable children."""
+) -> SubordinateDigest | None:
+    """The digest of the parent's direct children, or ``None`` when it has none to report."""
     shops = await list_direct_subordinate_shops(session, parent=parent)
     if not shops:
         return None
@@ -205,7 +252,10 @@ async def build_subordinate_report_for_parent(
         if is_owner_principal(parent)
         else "گزارش زیرنمایندگان"
     )
-    return format_subordinate_report(stats, title=title)
+    return SubordinateDigest(
+        text=format_subordinate_report(stats, title=title),
+        rich=subordinate_report_rich(stats, title=title),
+    )
 
 
 def _role_index(roles: object) -> dict[int, dict]:
