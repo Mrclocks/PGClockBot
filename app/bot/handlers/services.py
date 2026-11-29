@@ -83,7 +83,7 @@ def more_callback(service_id: int) -> str:
     return f"svc:more:{int(service_id)}"
 
 
-def service_back_markup(service_id: int, ui: dict | None) -> InlineKeyboardMarkup:
+def service_back_markup(service_id: int, ui: dict | None = None) -> InlineKeyboardMarkup:
     """A result screen about one service backs up to that service's card."""
     return InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(ui, f"svc:view:{int(service_id)}")]])
 
