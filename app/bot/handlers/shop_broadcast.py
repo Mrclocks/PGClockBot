@@ -24,6 +24,7 @@ from app.bot.broadcast_media_input import (
 )
 from app.bot.channel_access import channel_tenant
 from app.bot.hub_entries import SHOP_CHANNELS
+from app.bot.share_toggle import SHARE_HINT, share_toast, share_toggle_button
 from app.bot.broadcast_segments import SHOP_LIST, SHOP_PICK, TARGETED_LABEL, TITLE, targeted_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.tg_utils import safe_edit_text
@@ -51,6 +52,7 @@ CB_HUB = "shp:bc:hub"
 CB_AUD_ALL = f"{SHOP_PICK}all"
 CB_HIST = "shp:bc:hist"
 CB_CONFIRM = "shp:bc:go"
+CB_SHARE = "shp:bc:sh"
 CB_CANCEL_PREFIX = "shp:bc:x:"
 CB_DELETE_PREFIX = "shp:bc:d:"
 CB_CLEAR = "shp:bc:clr"
@@ -132,15 +134,15 @@ def _hub_keyboard(ui: dict, *, campaigns: bool = True, channels: bool = False) -
     return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_broadcast"))
 
 
-def _confirm_keyboard(ui: dict) -> InlineKeyboardMarkup:
+def _confirm_keyboard(ui: dict, *, share: bool | None = None) -> InlineKeyboardMarkup:
+    """«تأیید» and «انصراف»; with buttons on the message (``share`` not None) also the «قابل فوروارد» switch."""
     from app.bot.nav_inline import _ikb
 
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [_ikb("✅ تأیید و ارسال", callback_data=CB_CONFIRM, ui=ui, style_fallback="primary")],
-            [_ikb("انصراف", callback_data=CB_HUB, ui=ui, style_fallback="secondary")],
-        ]
-    )
+    rows = [[_ikb("✅ تأیید و ارسال", callback_data=CB_CONFIRM, ui=ui, style_fallback="primary")]]
+    if share is not None:
+        rows.append([share_toggle_button(share, CB_SHARE)])
+    rows.append([_ikb("انصراف", callback_data=CB_HUB, ui=ui, style_fallback="secondary")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _history_keyboard(rows, ui: dict) -> InlineKeyboardMarkup:
@@ -399,7 +401,7 @@ async def _confirm_with_buttons(
         await message.answer(f"⚠️ {user_safe_error(exc)}")
         return
     body = str(data.get("shop_broadcast_text") or "")
-    await state.update_data(shop_broadcast_buttons=stored)
+    await state.update_data(shop_broadcast_buttons=stored, shop_broadcast_share=False)
     await state.set_state(ShopBroadcastStates.confirm)
     ui = await get_all_settings(session)
     preview = shop_broadcast_html_snippet(body, limit=500) + ("…" if len(body) > 500 else "")
@@ -410,13 +412,39 @@ async def _confirm_with_buttons(
         markup = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
         await answer_preview(message, shop_broadcast_html_snippet(body, limit=len(body)), media, markup=markup)
     segment = str(data.get("shop_broadcast_audience") or "all")
+    hint = f"\n\n{SHARE_HINT}" if stored else ""
     await message.answer(
-        f"تأیید ارسال به <b>{html.escape(_audience_label(segment, shop_id))}</b>؟\n\n{preview}",
-        reply_markup=_confirm_keyboard(ui),
+        f"تأیید ارسال به <b>{html.escape(_audience_label(segment, shop_id))}</b>؟\n\n{preview}{hint}",
+        reply_markup=_confirm_keyboard(ui, share=False if stored else None),
     )
 
 
 register_flow(FLOW, _confirm_with_buttons)
+
+
+@router.callback_query(F.data == CB_SHARE, ShopBroadcastStates.confirm)
+async def cb_share(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    """Flip «قابل فوروارد» on the pending confirm card; nothing is queued."""
+    shop_id = await resolve_shop_id(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    data = await state.get_data()
+    if shop_id is None or data.get("shop_broadcast_shop_id") != shop_id or not data.get("shop_broadcast_buttons"):
+        await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
+        return
+    share = not bool(data.get("shop_broadcast_share"))
+    await state.update_data(shop_broadcast_share=share)
+    await callback.answer(share_toast(share))
+    if isinstance(callback.message, Message):
+        ui = await get_all_settings(session)
+        await callback.message.edit_reply_markup(reply_markup=_confirm_keyboard(ui, share=share))
 
 
 @router.callback_query(F.data == CB_CONFIRM, ShopBroadcastStates.confirm)
@@ -447,6 +475,7 @@ async def cb_confirm(
             created_by=str(db_user.telegram_id),
             request_key=request_key,
             buttons=data.get("shop_broadcast_buttons"),
+            share_buttons=bool(data.get("shop_broadcast_share")) and bool(data.get("shop_broadcast_buttons")),
             audience=make_spec(str(data.get("shop_broadcast_audience") or "all"), shop_id=shop_id),
             media=media_from_data(data),
         )
