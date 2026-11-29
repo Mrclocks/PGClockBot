@@ -10,11 +10,11 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from enum import StrEnum
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import UserService
+from app.py_compat import StrEnum
 from app.services.service_freeze import frozen_service_ids
 from app.services.service_scope import list_customer_services
 
