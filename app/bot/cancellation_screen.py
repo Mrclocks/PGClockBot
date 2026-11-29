@@ -64,7 +64,9 @@ def _status_lines(status: dict, currency: str) -> list[str]:
     return lines
 
 
-def offer_screen(offer: CancellationOffer, service_id: int, currency: str) -> tuple[str, InlineKeyboardMarkup]:
+def offer_screen(
+    offer: CancellationOffer, service_id: int, currency: str, *, ui: dict | None = None
+) -> tuple[str, InlineKeyboardMarkup]:
     parts = [TITLE]
     rows: list[list[InlineKeyboardButton]] = []
     if offer.status:
@@ -77,11 +79,13 @@ def offer_screen(offer: CancellationOffer, service_id: int, currency: str) -> tu
         rows.append([InlineKeyboardButton(text="به‌روزرسانی وضعیت", callback_data=view_callback(service_id))])
     else:
         parts.append(html.escape(offer.blocked_reason or ""))
-    rows.append([kb.back_button(None, f"svc:more:{int(service_id)}")])
+    rows.append([kb.back_button(ui, f"svc:more:{int(service_id)}")])
     return "\n\n".join(parts), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def confirm_screen(offer: CancellationOffer, service_id: int, currency: str) -> tuple[str, InlineKeyboardMarkup]:
+def confirm_screen(
+    offer: CancellationOffer, service_id: int, currency: str, *, ui: dict | None = None
+) -> tuple[str, InlineKeyboardMarkup]:
     """Last step before an automatic cancellation, which cannot be undone."""
     text = "\n\n".join([
         "⚠️ <b>تأیید لغو سرویس</b>",
@@ -90,7 +94,7 @@ def confirm_screen(offer: CancellationOffer, service_id: int, currency: str) -> 
     ])
     rows = [
         [InlineKeyboardButton(text="✅ تأیید و لغو سرویس", callback_data=confirm_callback(service_id))],
-        [kb.back_button(None, view_callback(service_id))],
+        [kb.back_button(ui, view_callback(service_id))],
     ]
     return text, InlineKeyboardMarkup(inline_keyboard=rows)
 

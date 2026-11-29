@@ -73,6 +73,7 @@ JOB_LABELS: dict[str, str] = {
     "ticket_reminders": "یادآوری تیکت‌های بی‌پاسخ",
     "targeted_campaigns": "کمپین‌ها",
     "broadcast": "ارسال همگانی",
+    "channel_posts": "پست‌های زمان‌بندی‌شدهٔ کانال",
     "first_use_nudge": "پیام سرویس بدون مصرف",
     "service_automation": "تمدید و افزایش خودکار",
     "service_freezes": "پایان توقف سرویس‌ها",

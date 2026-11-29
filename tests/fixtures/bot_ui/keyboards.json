@@ -69,6 +69,10 @@
         {
           "callback_data": "bch:l",
           "text": "📜 تاریخچهٔ ارسال‌ها"
+        },
+        {
+          "callback_data": "chn:h",
+          "text": "📣 کانال‌ها"
         }
       ],
       [

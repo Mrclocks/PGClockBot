@@ -80,16 +80,14 @@ async def answer_preview(
     *,
     markup: InlineKeyboardMarkup | None = None,
     parse_mode: str | None = "HTML",
-) -> None:
-    """Send ``body`` (with its media) in this chat exactly as the broadcast will."""
+) -> Message:
+    """Send ``body`` (with its media) in this chat exactly as the broadcast will; the sent preview."""
     extra: dict[str, object] = {"reply_markup": markup} if markup is not None else {}
     if parse_mode:
         extra["parse_mode"] = parse_mode
     if media is None:
-        await message.answer(body, **extra)
-        return
+        return await message.answer(body, **extra)
     caption = {"caption": body} if body else {}
     if media.kind == KIND_PHOTO:
-        await message.answer_photo(media.file_id, **caption, **extra)
-    else:
-        await message.answer_video(media.file_id, **caption, **extra)
+        return await message.answer_photo(media.file_id, **caption, **extra)
+    return await message.answer_video(media.file_id, **caption, **extra)

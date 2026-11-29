@@ -19,6 +19,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichM
 from app.bot.chat_cleanup import note_throwaway, sweep_above
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import (
+    ADMIN_CHANNELS,
     ADMIN_COMMAND_CENTER,
     ADMIN_QUICK_LINKS,
     ADMIN_SEARCH,
@@ -1389,6 +1390,7 @@ def admin_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
         )
     )
     buttons.append(_hub_entry_button(ui, BROADCAST_HISTORY))
+    buttons.append(_hub_entry_button(ui, ADMIN_CHANNELS))
     return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
 
 

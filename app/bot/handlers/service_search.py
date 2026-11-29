@@ -41,7 +41,7 @@ class ServiceSearchStates(StatesGroup):
 def _results_markup(services: list, ui: dict, frozen_ids: frozenset[int]) -> InlineKeyboardMarkup:
     rows = list(kb.services_keyboard(services, ui, frozen_ids=frozen_ids).inline_keyboard) if services else []
     rows.append([InlineKeyboardButton(text=SEARCH_AGAIN, callback_data=SERVICES_SEARCH_CALLBACK)])
-    rows.append([kb.back_button(None, SERVICES_LIST_CALLBACK)])
+    rows.append([kb.back_button(ui, SERVICES_LIST_CALLBACK)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

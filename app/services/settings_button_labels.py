@@ -229,6 +229,7 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
     ("btn_adm_cashback", "کش‌بک", "text"),
     ("btn_adm_trial_users", "کاربران تست", "text"),
     ("btn_adm_broadcast_history", "تاریخچهٔ ارسال‌ها", "text"),
+    ("btn_adm_channels", "کانال‌ها", "text"),
     ("btn_adm_discounts", "تخفیف‌ها", "text"),
     ("btn_adm_funnel", "رفتار کاربر", "text"),
 ]
@@ -274,6 +275,7 @@ BTN_RESELLER_GROUPS: list[Field] = [
     ("btn_res_grp_shop", "گروه فروشگاه من", "text"),
     ("btn_res_grp_account", "گروه حساب من", "text"),
     ("btn_res_quick_links", "لینک‌های سریع", "text"),
+    ("btn_res_channels", "کانال‌ها", "text"),
     ("btn_res_command_center", "مرکز فرمان", "text"),
     ("btn_res_search", "جستجو", "text"),
 ]

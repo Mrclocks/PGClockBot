@@ -179,7 +179,10 @@ class PanelHistoryMiddleware(BaseMiddleware):
         if bot is None or not isinstance(event, Update):
             return await handler(event, data)
         callback = event.callback_query
-        if callback is not None and isinstance(callback.message, Message) and callback.data:
+        if (
+            callback is not None and isinstance(callback.message, Message) and callback.data
+            and callback.message.chat.type == "private"
+        ):
             return await _callback_turn(handler, event, data, bot, callback)
         if event.message is not None:
             return await _message_turn(handler, event, data, bot, event.message)
