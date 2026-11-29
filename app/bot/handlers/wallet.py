@@ -32,6 +32,7 @@ from app.services.receipts import submit_receipt
 from app.services.action_center import payment_shop_clause
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import list_activity
+from app.services.wallet_activity_view import ACTIVITY_LIMIT, activity_rich, activity_text
 from app.services.wallet_topup import TOPUP_METHODS, TopupError, parse_typed_topup_amount
 from app.services.crypto_rates import CryptoQuote, attach_quote, display_amount, quote_from_settings, validity_note
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
@@ -240,24 +241,16 @@ async def wallet_home(callback: CallbackQuery, session: AsyncSession, db_user: B
 async def wallet_tx(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     await callback.answer()
     ui = await get_all_settings(session)
-    txs = await list_activity(session, db_user.id, limit=15)
-    if not txs:
-        body = "تراکنشی نیست."
-    else:
-        lines = []
-        for t in txs:
-            sign = "+" if t.amount >= 0 else ""
-            lines.append(
-                f"{sign}{format_toman(t.amount, get_settings().currency)} — {t.reason}"
-            )
-        body = "\n".join(lines)
+    txs = await list_activity(session, db_user.id, limit=ACTIVITY_LIMIT)
+    currency = get_settings().currency
     if callback.message:
         from app.bot.nav_inline import wallet_hub_keyboard
 
         await safe_edit_text(
             callback.message,
-            format_message("📜 تراکنش‌ها", body),
+            activity_text(txs, currency=currency),
             reply_markup=with_orders_button(wallet_hub_keyboard(ui)),
+            rich_message=activity_rich(txs, currency=currency),
         )
 
 @router.callback_query(F.data == "wallet:topup")

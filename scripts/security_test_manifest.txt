@@ -680,3 +680,5 @@ tests/test_daily_report_rich.py
 tests/test_service_list_status.py
 # Rich finance report and dashboards: method labels stay plain text, numbers match the text screens.
 tests/test_staff_rich_screens.py
+# Rich sub-shop digest and wallet history: shop names and reasons stay plain text, no text resend after a timeout.
+tests/test_digest_wallet_rich.py
