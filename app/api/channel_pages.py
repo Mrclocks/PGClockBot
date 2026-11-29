@@ -9,6 +9,7 @@ the database work of the request is committed.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -24,10 +25,12 @@ from app.api.broadcast_pages import MAX_BODY_BYTES, MEDIA_FIELD, TOO_LARGE, staf
 from app.db.models import ChannelPost, ShopChannel
 from app.services.authz import authz_from_staff, can_shop
 from app.services.bot_links import resolve_shop_bot_username
-from app.services.broadcast_media import CAPTION_MAX, MAX_UPLOAD_BYTES
+from app.services.broadcast_media import CAPTION_MAX, MAX_UPLOAD_BYTES, delete_upload, write_upload
+from app.services.broadcast_schedule import day_choices, schedule_label, send_time_from_form
 from app.services.broadcast_test_send import checked_test_media, tenant_bot
 from app.services.channel_post_stats import EMPTY_STATS, list_posts, post_stats
 from app.services.channel_posts import (
+    STATUS_SCHEDULED,
     KIND_LABELS,
     STATUS_LABELS as POST_STATUS_LABELS,
     PostMedia,
@@ -109,6 +112,7 @@ def post_row(post: ChannelPost, channels: Mapping[int, ShopChannel], counts: Map
         "kind_label": KIND_LABELS.get(post.kind, post.kind),
         "stats": counts.get(int(post.id), EMPTY_STATS),
         "link": post_link(channel, post.message_id) if channel else None,
+        "scheduled_for": schedule_label(post.send_after) if status == STATUS_SCHEDULED and post.send_after else "",
     }
 
 
@@ -133,12 +137,14 @@ async def page_context(session: AsyncSession, page: ChannelPage) -> dict[str, ob
         "history": await history_rows(session, page, channels),
         "bot_username": await resolve_shop_bot_username(session, shop_owner_id=page.shop_id),
         "caption_max": CAPTION_MAX,
+        "send_days": day_choices(),
         "request_token": new_request_key(),
     }
 
 
-async def media_from_form(form: Mapping) -> PostMedia | None:
-    """The chosen photo or video, checked and kept in memory; ``None`` when none is chosen."""
+async def media_from_form(form: Mapping, page: ChannelPage, *, keep: bool) -> PostMedia | None:
+    """The chosen photo or video, checked; kept in memory for a post sent now, stored on disk (``keep``) for a
+    scheduled one. ``None`` when none is chosen."""
     upload = form.get(MEDIA_FIELD)
     if not isinstance(upload, UploadFile) or not upload.filename:
         return None
@@ -146,6 +152,9 @@ async def media_from_form(form: Mapping) -> PostMedia | None:
     if not data:
         return None
     media = checked_test_media(data)
+    if keep:
+        stored = await asyncio.to_thread(write_upload, data, shop_id=page.shop_id)
+        return PostMedia(kind=stored.kind, file_name=stored.file_name)
     return PostMedia(kind=media.kind, data=media.data, extension=media.extension)
 
 
@@ -159,19 +168,26 @@ def form_channel_id(form: Mapping) -> int:
 async def publish_from_form(
     session: AsyncSession, page: ChannelPage, form: Mapping, *, actor: str, open_bot: BotOpener
 ) -> ChannelPost:
-    media = await media_from_form(form)
-    request = PublishRequest(
-        channel_id=form_channel_id(form),
-        text=clean_post_text(form.get("text"), with_media=media is not None),
-        buttons=await broadcast_buttons(session, form_inputs(form), shop_id=page.shop_id),
-        media=media,
-        request_key=str(form.get("request_token") or ""),
-        created_by=actor,
-    )
-    async with open_bot(session, page.shop_id) as bot:
-        if bot is None:
-            raise ValueError(SHOP_NO_BOT_MESSAGE)
-        return await publish_post(session, bot, shop_id=page.shop_id, request=request)
+    send_after = send_time_from_form(form)
+    media = await media_from_form(form, page, keep=send_after is not None)
+    try:
+        request = PublishRequest(
+            channel_id=form_channel_id(form),
+            text=clean_post_text(form.get("text"), with_media=media is not None),
+            buttons=await broadcast_buttons(session, form_inputs(form), shop_id=page.shop_id),
+            media=media,
+            request_key=str(form.get("request_token") or ""),
+            created_by=actor,
+            send_after=send_after,
+        )
+        async with open_bot(session, page.shop_id) as bot:
+            if bot is None:
+                raise ValueError(SHOP_NO_BOT_MESSAGE)
+            return await publish_post(session, bot, shop_id=page.shop_id, request=request)
+    except ValueError:
+        if media is not None and media.file_name:
+            await asyncio.to_thread(delete_upload, media.file_name, shop_id=page.shop_id)
+        raise
 
 
 async def attach_from_form(
@@ -230,7 +246,8 @@ def register_channel_routes(
         except ValueError as exc:
             await session.rollback()
             return redirect(page.path, err=user_safe_error(exc))
-        return redirect(f"{page.path}/posts/{post.id}", ok="پست با دکمه‌هایش در کانال منتشر شد")
+        done = "پست زمان‌بندی شد و در زمان انتخاب‌شده منتشر می‌شود" if post.status == STATUS_SCHEDULED else "پست با دکمه‌هایش در کانال منتشر شد"
+        return redirect(f"{page.path}/posts/{post.id}", ok=done)
 
     @app.post(f"{path}/attach")
     async def channels_attach(request: Request, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> Response:

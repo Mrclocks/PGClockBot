@@ -181,5 +181,33 @@ class ChannelPagePostTests(ChannelPageCase):
         self.assertEqual(left, [CHAT])
 
 
+class ChannelPageScheduleTests(ChannelPageCase):
+    async def test_a_post_scheduled_on_the_web_waits_and_can_be_cancelled(self) -> None:
+        channel = await self.channel(shop_key=SHOP)
+        form = {"channel_id": str(channel.id), "text": "بعداً", "request_token": "f" * 32, "schedule": "1",
+                "send_day": "1", "send_time": "09:00"}
+        response = await self.call(SHOP_STAFF, "POST", "/shop-channels/publish", data=form)
+        self.assertIn("ok=", response.headers["location"])
+        self.assertEqual(self.bot.sent, [])
+        async with self.Session() as session:
+            post = await session.scalar(select(ChannelPost))
+        self.assertEqual(post.status, posts.STATUS_SCHEDULED)
+        self.assertEqual((await self.call(OTHER_STAFF, "POST", f"/shop-channels/posts/{post.id}/cancel")).status_code, 404)
+        cancelled = await self.call(SHOP_STAFF, "POST", f"/shop-channels/posts/{post.id}/cancel")
+        self.assertIn("ok=", cancelled.headers["location"])
+        async with self.Session() as session:
+            self.assertEqual((await session.get(ChannelPost, post.id)).status, posts.STATUS_CANCELLED)
+
+    async def test_the_button_mode_is_saved_from_the_channel_page(self) -> None:
+        channel = await self.channel(shop_key=SHOP)
+        await self.call(SHOP_STAFF, "POST", f"/shop-channels/{channel.id}/mode", data={"button_mode": "tap"})
+        bad = await self.call(SHOP_STAFF, "POST", f"/shop-channels/{channel.id}/mode", data={"button_mode": "<x>"})
+        self.assertIn("err=", bad.headers["location"])
+        async with self.Session() as session:
+            self.assertEqual((await session.get(ShopChannel, channel.id)).button_mode, "tap")
+        self.assertEqual((await self.call(OTHER_STAFF, "POST", f"/shop-channels/{channel.id}/mode",
+                                          data={"button_mode": "link"})).status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()

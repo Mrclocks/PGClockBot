@@ -37,6 +37,26 @@
     </form>
   {% endcall %}
 
+  {% call ds_sec('حالت دکمه‌ها') %}
+    <form method="post" action="{{ page_path }}/{{ channel.id }}/mode" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <select name="button_mode" id="chn-mode" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
+        {% for value, label in mode_labels.items() %}<option value="{{ value }}"{% if channel.button_mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <div class="ds-types ds-types-2" role="radiogroup" aria-label="حالت دکمه‌ها" data-ds-choice data-ds-target="#chn-mode">
+        {% for value, label in mode_labels.items() %}
+        <button type="button" class="ds-type" role="radio" data-value="{{ value }}">
+          <span class="ds-type-ico" aria-hidden="true">{{ ico('send' if value == 'link' else 'pulse') }}</span>
+          <span class="ds-type-copy"><strong>{{ label }}</strong><small>{{ mode_hints[value] }}</small></span>
+          <span class="ds-radio" aria-hidden="true"></span>
+        </button>
+        {% endfor %}
+      </div>
+      <small class="muted">پست‌هایی که الان در کانال هستند همان دکمه‌ها را نگه می‌دارند تا دکمه‌هایشان دوباره ذخیره شود.</small>
+      <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیرهٔ حالت</button>
+    </form>
+  {% endcall %}
+
   {% call ds_sec('دکمهٔ خودکار زیر پست‌های تازه') %}
     <form method="post" action="{{ page_path }}/{{ channel.id }}/auto" class="form-stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

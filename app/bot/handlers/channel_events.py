@@ -2,7 +2,8 @@
 
 A promotion records the channel for the bot's tenant (active when the promoter is the tenant's staff, otherwise
 waiting for approval); a demotion or removal stops using it. A new post in an active channel with automatic
-buttons gets them once. Nothing here replies in the channel. These updates carry no customer, so the customer
+buttons gets them once. A tap on a «tap»-mode button is counted and answered with the bot link it stands for, which
+Telegram opens in the person's own chat with the bot. Nothing here replies in the channel. These updates carry no customer, so the customer
 middlewares pass them through untouched.
 """
 
@@ -14,11 +15,15 @@ import logging
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import ChatMemberUpdated, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, ChatMemberUpdated, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.channel_access import tenant_of_telegram_user
+from app.services import bot_feedback_texts as feedback
+from app.services.bot_links import bot_deep_link
+from app.services.channel_post_stats import record_tap
 from app.services.channel_posts import add_auto_buttons
+from app.services.share_links import TAP_PREFIX, parse_tap, share_payload
 from app.services.shop_channels import STATUS_ACTIVE, channel_info, record_promotion, rights_from_member
 
 logger = logging.getLogger(__name__)
@@ -83,3 +88,26 @@ async def on_channel_post(
     except Exception:
         # A background update: log and carry on, so one post never stops the next.
         logger.warning("automatic buttons failed for chat %s", message.chat.id, exc_info=True)
+
+
+@router.callback_query(F.data.startswith(TAP_PREFIX))
+async def on_post_tap(
+    callback: CallbackQuery,
+    bot: Bot,
+    session: AsyncSession,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    """Count the tap, then let Telegram open the button's bot link in the person's own chat."""
+    parsed = parse_tap(callback.data)
+    tap = None
+    if parsed is not None:
+        tap = await record_tap(
+            session, shop_id=_tenant_id(is_reseller_bot, reseller_owner_id), post_id=parsed[0], index=parsed[1],
+            telegram_id=callback.from_user.id,
+        )
+    if tap is None:
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
+    me = await bot.me()
+    await callback.answer(url=bot_deep_link(me.username, share_payload(tap.button, tap.token)))

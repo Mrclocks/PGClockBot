@@ -10,6 +10,7 @@ appear in the channel before staff confirm it.
 from __future__ import annotations
 
 import html
+from datetime import datetime, time, timedelta, timezone
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
@@ -41,7 +42,9 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, ShopChannel
 from app.services import bot_feedback_texts as feedback
 from app.services.broadcast_media import KIND_PHOTO
+from app.services.broadcast_schedule import TEHRAN, schedule_label
 from app.services.channel_posts import (
+    STATUS_SCHEDULED,
     PostMedia,
     PublishRequest,
     attach_buttons,
@@ -66,6 +69,8 @@ from app.services.users import get_all_settings
 router = Router(name="channel_compose")
 
 CB_PUBLISH = "chn:pub"
+CB_WHEN = "chn:wh"
+CB_WHEN_AT = "chn:wh:"
 CB_AUTO_EDIT = "chn:aue:"
 CB_AUTO_OFF = "chn:auo:"
 CANCEL_CODE = "chn"
@@ -223,6 +228,7 @@ async def _post_buttons_chosen(
     ui = await get_all_settings(session, reseller_id=tenant.shop_id)
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [_ikb("✅ انتشار در کانال", callback_data=CB_PUBLISH, ui=ui, style_id="channels", style_fallback="success")],
+        [_ikb("⏰ زمان‌بندی", callback_data=CB_WHEN, ui=ui, style_id="channels", style_fallback="secondary")],
         [kb.back_button(ui, f"{CB_CARD}{channel.id}")],
     ])
     await message.answer(
@@ -233,19 +239,54 @@ async def _post_buttons_chosen(
 register_flow(FLOW_POST, _post_buttons_chosen, send_label="✅ ادامه")
 
 
-@router.callback_query(F.data == CB_PUBLISH, ComposeStates.confirm)
-async def cb_publish(callback: CallbackQuery, bot: Bot, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
+def quick_send_times(now: datetime | None = None) -> dict[str, tuple[str, datetime]]:
+    """The bot's schedule choices (code -> label, UTC moment): soon, or tomorrow morning and evening in Tehran."""
+    now = now or datetime.now(timezone.utc)
+    tomorrow = now.astimezone(TEHRAN).date() + timedelta(days=1)
+
+    def at(hour: int) -> datetime:
+        return datetime.combine(tomorrow, time(hour, 0), tzinfo=TEHRAN).astimezone(timezone.utc)
+
+    return {
+        "h1": ("یک ساعت بعد", now + timedelta(hours=1)),
+        "h3": ("سه ساعت بعد", now + timedelta(hours=3)),
+        "t9": ("فردا ساعت ۹ صبح", at(9)),
+        "t20": ("فردا ساعت ۸ شب", at(20)),
+    }
+
+
+@router.callback_query(F.data == CB_WHEN, ComposeStates.confirm)
+async def cb_when(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
+    """«⏰ زمان‌بندی»: pick when the post goes out; nothing is stored until a time is chosen."""
+    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    if tenant is None or not isinstance(callback.message, Message):
+        await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
+        return
+    await callback.answer()
+    ui = await get_all_settings(session, reseller_id=tenant.shop_id)
+    rows = [
+        [_ikb(f"⏰ {label}", callback_data=f"{CB_WHEN_AT}{code}", ui=ui, style_id="channels", style_fallback="primary")]
+        for code, (label, _moment) in quick_send_times().items()
+    ]
+    rows.append([kb.back_button(ui, f"{CB_CARD}{int(data.get('chn_channel') or 0)}")])
+    await callback.message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+async def _publish(
+    callback: CallbackQuery, bot: Bot, session: AsyncSession, db_user: BotUser, state: FSMContext,
+    *, send_after: datetime | None, kw: dict,
+) -> None:
     tenant, data = await _flow_tenant(session, db_user, state, **kw)
     if tenant is None or not isinstance(callback.message, Message):
         await state.clear()
         await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
         return
-    await callback.answer("در حال انتشار…")
+    await callback.answer("در حال انتشار…" if send_after is None else "در حال زمان‌بندی…")
     await callback.message.edit_reply_markup(reply_markup=None)
     request = PublishRequest(
         channel_id=int(data.get("chn_channel") or 0), text=str(data.get("chn_text") or ""),
         buttons=data.get("chn_buttons"), media=_media_from_state(data), request_key=data.get("chn_request"),
-        created_by=str(db_user.telegram_id),
+        created_by=str(db_user.telegram_id), send_after=send_after,
     )
     await state.clear()
     ui = await get_all_settings(session, reseller_id=tenant.shop_id)
@@ -257,8 +298,26 @@ async def cb_publish(callback: CallbackQuery, bot: Bot, session: AsyncSession, d
         await callback.message.answer(f"⚠️ {html.escape(user_safe_error(exc))}", reply_markup=back)
         return
     channel = await get_channel(session, tenant.shop_id, int(post.channel_id))
+    if post.status == STATUS_SCHEDULED and post.send_after is not None:
+        text = f"⏰ پست زمان‌بندی شد برای {schedule_label(post.send_after)}. تا آن موقع از «پست‌های اخیر» لغو می‌شود."
+        await callback.message.answer(text, reply_markup=_result_markup(ui, channel, None))
+        return
     link = post_link(channel, post.message_id) if channel else None
     await callback.message.answer("✅ پست با دکمه‌هایش در کانال منتشر شد.", reply_markup=_result_markup(ui, channel, link))
+
+
+@router.callback_query(F.data == CB_PUBLISH, ComposeStates.confirm)
+async def cb_publish(callback: CallbackQuery, bot: Bot, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
+    await _publish(callback, bot, session, db_user, state, send_after=None, kw=kw)
+
+
+@router.callback_query(F.data.startswith(CB_WHEN_AT), ComposeStates.confirm)
+async def cb_when_at(callback: CallbackQuery, bot: Bot, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
+    choice = quick_send_times().get((callback.data or "")[len(CB_WHEN_AT):])
+    if choice is None:
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
+    await _publish(callback, bot, session, db_user, state, send_after=choice[1], kw=kw)
 
 
 @router.callback_query(F.data.startswith(CB_ATTACH))

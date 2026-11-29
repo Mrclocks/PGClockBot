@@ -24,7 +24,7 @@ from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, BroadcastLog
+from app.db.models import BotUser, BroadcastLog, ChannelPost
 from app.services.broadcast import shop_scope_filter
 from app.services.broadcast_media import (
     CAPTION_TOO_LONG,
@@ -431,6 +431,15 @@ async def prune_broadcast_uploads(session: AsyncSession) -> int:
         )
     ).all()
     in_use = {(int(shop_id) if shop_id is not None else None, str(name)) for shop_id, name in rows}
+    # The same folders hold the uploads of scheduled channel posts (channel_posts); those are kept until sent.
+    posts = (
+        await session.execute(
+            select(ChannelPost.shop_key, ChannelPost.media_file)
+            .where(ChannelPost.status.in_(("scheduled", "sending")), ChannelPost.media_file.is_not(None))
+            .limit(500)
+        )
+    ).all()
+    in_use |= {(int(key) or None, str(name)) for key, name in posts}
     return await asyncio.to_thread(prune_uploads, in_use)
 
 

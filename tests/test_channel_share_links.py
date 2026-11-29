@@ -130,5 +130,38 @@ class ChannelMigrationTests(unittest.TestCase):
             self.assertEqual(conn.execute(sa.text("SELECT text FROM broadcast_logs")).scalar(), "old")
 
 
+class ChannelModesMigrationTests(unittest.TestCase):
+    def test_upgrade_twice_and_downgrade_keep_rows(self) -> None:
+        modules = {}
+        for name in ("0146_shop_channels", "0147_channel_post_modes"):
+            spec = importlib.util.spec_from_file_location(f"m{name}", ROOT / f"alembic/versions/{name}.py")
+            module = importlib.util.module_from_spec(spec)
+            assert spec.loader is not None
+            spec.loader.exec_module(module)
+            modules[name] = module
+        migration = modules["0147_channel_post_modes"]
+        engine = scoped_sync_engine()
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn:
+            conn.execute(sa.text("CREATE TABLE bot_users (id INTEGER PRIMARY KEY)"))
+            conn.execute(sa.text("CREATE TABLE broadcast_logs (id INTEGER PRIMARY KEY, text TEXT)"))
+            with Operations.context(MigrationContext.configure(conn)):
+                modules["0146_shop_channels"].upgrade()
+            conn.execute(sa.text("INSERT INTO shop_channels (id, chat_id) VALUES (1, -100)"))
+            conn.execute(sa.text("INSERT INTO channel_posts (id, channel_id, token) VALUES (1, 1, 'tok')"))
+            for down in (False, False, True):
+                with Operations.context(MigrationContext.configure(conn)):
+                    (migration.downgrade if down else migration.upgrade)()
+                columns = {c["name"] for c in sa.inspect(conn).get_columns("channel_posts")}
+                if not down:
+                    self.assertTrue({"button_mode", "taps", "send_after", "media_file"} <= columns)
+                    self.assertIn("channel_post_taps", sa.inspect(conn).get_table_names())
+                    row = conn.execute(sa.text("SELECT button_mode, taps FROM channel_posts")).one()
+                    self.assertEqual(tuple(row), ("link", 0))
+            self.assertNotIn("taps", columns)
+            self.assertNotIn("channel_post_taps", sa.inspect(conn).get_table_names())
+            self.assertEqual(conn.execute(sa.text("SELECT token FROM channel_posts")).scalar(), "tok")
+
+
 if __name__ == "__main__":
     unittest.main()

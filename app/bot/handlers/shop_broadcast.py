@@ -24,7 +24,7 @@ from app.bot.broadcast_media_input import (
 )
 from app.bot.channel_access import channel_tenant
 from app.bot.hub_entries import SHOP_CHANNELS
-from app.bot.share_toggle import SHARE_HINT, share_toast, share_toggle_button
+from app.bot.share_toggle import SHARE_HINT, refresh_preview, share_toast, share_toggle_button
 from app.bot.broadcast_segments import SHOP_LIST, SHOP_PICK, TARGETED_LABEL, TITLE, targeted_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.tg_utils import safe_edit_text
@@ -34,7 +34,7 @@ from app.services.broadcast import clear_broadcast_history, delete_broadcast_log
 from app.services.broadcast_audience import describe, make_spec
 from app.services.broadcast_queue import STATUS_LABELS, cancel_broadcast
 from app.bot.message_button_picker import ask_for_buttons, register_flow
-from app.services.message_buttons import ButtonInput, broadcast_buttons, preview_keyboard, sender_screen_labels
+from app.services.message_buttons import ButtonInput, broadcast_buttons, preview_keyboard, sender_miniapp_url, sender_screen_labels
 from app.services.redact import user_safe_error
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
 from app.services.shop_broadcast import (
@@ -405,12 +405,15 @@ async def _confirm_with_buttons(
     await state.set_state(ShopBroadcastStates.confirm)
     ui = await get_all_settings(session)
     preview = shop_broadcast_html_snippet(body, limit=500) + ("…" if len(body) > 500 else "")
-    rows = preview_keyboard(stored, await sender_screen_labels(session, shop_id))
+    rows = preview_keyboard(
+        stored, await sender_screen_labels(session, shop_id), miniapp_url=await sender_miniapp_url(session, shop_id)
+    )
     media = media_from_data(data)
     if rows or media is not None:
         # The message, its media and buttons exactly as customers will get them.
         markup = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
-        await answer_preview(message, shop_broadcast_html_snippet(body, limit=len(body)), media, markup=markup)
+        shown = await answer_preview(message, shop_broadcast_html_snippet(body, limit=len(body)), media, markup=markup)
+        await state.update_data(shop_broadcast_preview=shown.message_id)
     segment = str(data.get("shop_broadcast_audience") or "all")
     hint = f"\n\n{SHARE_HINT}" if stored else ""
     await message.answer(
@@ -445,6 +448,10 @@ async def cb_share(
     if isinstance(callback.message, Message):
         ui = await get_all_settings(session)
         await callback.message.edit_reply_markup(reply_markup=_confirm_keyboard(ui, share=share))
+        await refresh_preview(
+            callback.bot, chat_id=callback.message.chat.id, message_id=data.get("shop_broadcast_preview"),
+            session=session, stored=data.get("shop_broadcast_buttons"), shop_id=shop_id, share=share,
+        )
 
 
 @router.callback_query(F.data == CB_CONFIRM, ShopBroadcastStates.confirm)

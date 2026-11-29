@@ -324,10 +324,13 @@ class ChannelVisitTests(PostgresTestCase):
             self.post = ChannelPost(shop_key=SHOP, channel_id=channel.id, kind=posts.KIND_PUBLISHED, message_id=3,
                                     token="abcdef0123", status=posts.STATUS_SENT, sent_at=sent)
             old = BotUser(telegram_id=11, referral_code="v-old", created_at=sent - timedelta(days=3))
-            new = BotUser(telegram_id=12, referral_code="v-new", created_at=sent + timedelta(hours=1))
-            await add_rows(session, [self.post, old, new])
+            # Made by this very visit (moments ago, after the post went out): a first contact.
+            new = BotUser(telegram_id=12, referral_code="v-new", created_at=datetime.now(timezone.utc) - timedelta(minutes=2))
+            # Joined after the post, but long before this visit: not brought by the post.
+            later = BotUser(telegram_id=13, referral_code="v-later", created_at=sent + timedelta(hours=1))
+            await add_rows(session, [self.post, old, new, later])
             await session.commit()
-            self.old_id, self.new_id = old.id, new.id
+            self.old_id, self.new_id, self.later_id = old.id, new.id, later.id
 
     async def _person(self, session, person_id: int) -> BotUser:
         return await session.get(BotUser, person_id)
@@ -340,8 +343,10 @@ class ChannelVisitTests(PostgresTestCase):
                                                       person=await self._person(session, self.old_id)))
             self.assertTrue(await stats.record_visit(session, shop_id=SHOP, token="abcdef0123",
                                                      person=await self._person(session, self.new_id)))
+            self.assertTrue(await stats.record_visit(session, shop_id=SHOP, token="abcdef0123",
+                                                     person=await self._person(session, self.later_id)))
             counts = await stats.post_stats(session, SHOP, [self.post.id])
-        self.assertEqual(counts[self.post.id], stats.PostStats(visitors=2, new_people=1, buyers=0, orders=0))
+        self.assertEqual(counts[self.post.id], stats.PostStats(visitors=3, new_people=1, buyers=0, orders=0))
 
     async def test_a_token_opened_in_another_shops_bot_is_not_counted(self) -> None:
         async with self.Session() as session:

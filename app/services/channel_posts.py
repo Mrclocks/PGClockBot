@@ -1,8 +1,9 @@
 """Posts in a tenant's channel that carry its buttons: publish a new post, give an existing post buttons, change
 or remove them, and the channel's automatic buttons under every new post.
 
-Buttons in a channel are always links (``share_links``): a callback button would open the screen inside the
-channel for every member, and Telegram drops callback buttons when a post is forwarded. Stored buttons are
+A channel chooses how its buttons work (``share_links``): links that survive a forward («link», the default), or
+buttons that report each tap to the bot, which then opens the same link («tap»). A screen never opens inside the
+channel. A post may be scheduled; the worker in ``channel_post_schedule`` sends it when due. Stored buttons are
 validated again for the tenant before every send or edit, so a link permission or a plan that was withdrawn
 since is dropped.
 
@@ -15,6 +16,7 @@ tried again. No database transaction stays open while Telegram is called.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import secrets
 from dataclasses import dataclass
@@ -22,16 +24,17 @@ from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, Message
+from aiogram.types import BufferedInputFile, FSInputFile, InlineKeyboardMarkup, Message
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChannelPost, ShopChannel
-from app.services.broadcast_media import KIND_PHOTO, KIND_VIDEO
+from app.services.broadcast_media import KIND_PHOTO, KIND_VIDEO, delete_upload, stored_path
 from app.services.broadcast_queue import clean_platform_text
+from app.services.broadcast_schedule import checked_send_after
 from app.services.message_buttons import shop_key
-from app.services.share_links import new_post_token, stored_share_keyboard
+from app.services.share_links import MODE_TAP, new_post_token, stored_share_keyboard
 from app.services.shop_channels import (
     channel_for_chat,
     get_channel,
@@ -51,7 +54,11 @@ STATUS_SENT = "sent"
 STATUS_REVIEW = "review"
 STATUS_FAILED = "failed"
 STATUS_REMOVED = "removed"
+STATUS_SCHEDULED = "scheduled"
+STATUS_CANCELLED = "cancelled"
 STATUS_LABELS = {
+    STATUS_SCHEDULED: "زمان‌بندی‌شده",
+    STATUS_CANCELLED: "لغو شد",
     STATUS_SENDING: "در حال ارسال",
     STATUS_SENT: "با دکمه",
     STATUS_REVIEW: "نامشخص",
@@ -62,7 +69,11 @@ ERROR_REJECTED = "rejected"
 ERROR_NO_RIGHTS = "no_rights"
 ERROR_SLOW_DOWN = "slow_down"
 ERROR_UNKNOWN = "unknown"
+ERROR_MEDIA_GONE = "media_gone"
+ERROR_NO_BOT = "no_bot"
 ERROR_MESSAGES = {
+    ERROR_MEDIA_GONE: "فایل عکس یا ویدیوی این پست دیگر پیدا نشد؛ پست را دوباره بسازید",
+    ERROR_NO_BOT: "ربات فروشگاه در دسترس نبود؛ پست را دوباره بسازید",
     ERROR_REJECTED: "تلگرام پست را نپذیرفت؛ متن، لینک‌ها و دکمه‌ها را بررسی کنید",
     ERROR_NO_RIGHTS: "ربات دسترسی لازم در کانال را ندارد؛ دسترسی ادمین ربات را بررسی کنید",
     ERROR_SLOW_DOWN: "تلگرام کمی صبر خواست؛ چند ثانیه بعد دوباره امتحان کنید",
@@ -88,17 +99,19 @@ _RIGHTS_FRAGMENTS = ("not enough rights", "chat_admin_required", "have no rights
 
 @dataclass(frozen=True, slots=True)
 class PostMedia:
-    """A photo or video for a new post: the bot's own file id (sent to it in the bot) or bytes from a web upload."""
+    """A photo or video for a post: the bot's own file id (sent to it in the bot), bytes from a web upload sent
+    now, or a web upload stored for a scheduled post (``file_name``)."""
 
     kind: str
     file_id: str | None = None
     data: bytes | None = None
     extension: str = ""
+    file_name: str | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in (KIND_PHOTO, KIND_VIDEO):
             raise ValueError("نوع رسانه نامعتبر است")
-        if not (self.file_id or self.data):
+        if not (self.file_id or self.data or self.file_name):
             raise ValueError("رسانه‌ای انتخاب نشده است")
 
 
@@ -112,6 +125,7 @@ class PublishRequest:
     media: PostMedia | None = None
     request_key: str | None = None
     created_by: str | None = None
+    send_after: datetime | None = None
 
 
 def new_request_key() -> str:
@@ -145,24 +159,42 @@ def checked_message_id(raw: object) -> int:
 
 def effective_status(post: ChannelPost, *, now: datetime | None = None) -> str:
     """The status to show: a send left unfinished by a crash reads as unknown."""
-    created = post.created_at
-    if post.status == STATUS_SENDING and created is not None:
-        if (now or datetime.now(timezone.utc)) - created > SENDING_STALE:
+    started = post.send_after or post.created_at
+    if post.status == STATUS_SENDING and started is not None:
+        if (now or datetime.now(timezone.utc)) - started > SENDING_STALE:
             return STATUS_REVIEW
     return post.status
 
 
 async def channel_markup(
-    session: AsyncSession, bot: Bot, *, shop_id: int | None, buttons: str | None, token: str | None
+    session: AsyncSession, bot: Bot, *, shop_id: int | None, buttons: str | None, token: str | None,
+    tap_post_id: int | None = None,
 ) -> InlineKeyboardMarkup | None:
-    """The stored buttons, checked again for the tenant, as link buttons that open ``bot`` (``token``: the post's)."""
+    """The stored buttons, checked again for the tenant, as buttons that open ``bot`` (``token``: the post's);
+    with ``tap_post_id`` as tap-mode buttons of that post."""
     if not buttons:
         return None
     # Only reads came before: end that transaction so none stays open while getMe may reach Telegram.
     await session.commit()
     me = await bot.me()
-    rows = await stored_share_keyboard(session, buttons, shop_id=shop_id, bot_username=me.username, token=token)
+    rows = await stored_share_keyboard(
+        session, buttons, shop_id=shop_id, bot_username=me.username, token=token, tap_post_id=tap_post_id
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+async def post_markup(
+    session: AsyncSession, bot: Bot, *, channel: ShopChannel, post: ChannelPost, buttons: str | None
+) -> InlineKeyboardMarkup | None:
+    """``buttons`` for ``post`` in the channel's button mode."""
+    tap_id = int(post.id) if channel.button_mode == MODE_TAP else None
+    return await channel_markup(
+        session, bot, shop_id=_tenant(channel), buttons=buttons, token=post.token, tap_post_id=tap_id
+    )
+
+
+def _tenant(channel: ShopChannel) -> int | None:
+    return int(channel.shop_key) or None
 
 
 def _error_code(exc: TelegramBadRequest | TelegramForbiddenError) -> str:
@@ -195,20 +227,48 @@ async def _refresh_rights(session: AsyncSession, bot: Bot, channel: ShopChannel)
     await session.commit()
 
 
-async def _send_post(bot: Bot, chat_id: int, request: PublishRequest, markup: InlineKeyboardMarkup | None) -> Message:
+def _media_source(media: PostMedia, *, shop_id: int | None) -> str | BufferedInputFile | FSInputFile:
+    if media.file_id:
+        return media.file_id
+    if media.data:
+        return BufferedInputFile(media.data, filename=f"post.{media.extension or 'bin'}")
+    path = stored_path(media.file_name, shop_id=shop_id)
+    if path is None:
+        raise ValueError(ERROR_MESSAGES[ERROR_MEDIA_GONE])
+    return FSInputFile(path)
+
+
+async def _send_post(
+    bot: Bot, chat_id: int, text: str, media: PostMedia | None, markup: InlineKeyboardMarkup | None, *, shop_id: int | None
+) -> Message:
     options = {"reply_markup": markup, "request_timeout": SEND_TIMEOUT_SECONDS}
-    media = request.media
     if media is None:
-        return await bot.send_message(chat_id, request.text, parse_mode="HTML", **options)
-    source = media.file_id or BufferedInputFile(media.data or b"", filename=f"post.{media.extension or 'bin'}")
-    caption = {"caption": request.text, "parse_mode": "HTML"} if request.text else {}
+        return await bot.send_message(chat_id, text, parse_mode="HTML", **options)
+    source = _media_source(media, shop_id=shop_id)
+    caption = {"caption": text, "parse_mode": "HTML"} if text else {}
     if media.kind == KIND_PHOTO:
         return await bot.send_photo(chat_id, source, **caption, **options)
     return await bot.send_video(chat_id, source, supports_streaming=True, **caption, **options)
 
 
+def stored_media(post: ChannelPost) -> PostMedia | None:
+    """The media a scheduled post keeps until it is sent; ``None`` for a text post or unreadable values."""
+    if not post.media_kind or not (post.media_file_id or post.media_file):
+        return None
+    try:
+        return PostMedia(kind=post.media_kind, file_id=post.media_file_id or None, file_name=post.media_file or None)
+    except ValueError:
+        return None
+
+
+async def forget_media_file(post: ChannelPost) -> None:
+    """Remove a scheduled post's stored upload once it is sent, failed or cancelled."""
+    if post.media_file:
+        await asyncio.to_thread(delete_upload, post.media_file, shop_id=int(post.shop_key) or None)
+
+
 async def _claim_publish(session: AsyncSession, post: ChannelPost) -> ChannelPost | None:
-    """Insert the post as «sending»; ``None`` when the same request already claimed one."""
+    """Insert the post («sending», or «scheduled»); ``None`` when the same request already claimed one."""
     session.add(post)
     try:
         await session.commit()
@@ -218,32 +278,18 @@ async def _claim_publish(session: AsyncSession, post: ChannelPost) -> ChannelPos
     return post
 
 
-async def publish_post(session: AsyncSession, bot: Bot, *, shop_id: int | None, request: PublishRequest) -> ChannelPost:
-    """Publish a new post with its buttons in one of the tenant's channels; repeat-safe by ``request_key``.
-
-    Raises ``ValueError`` with a safe reason when the post was not published (or may have been).
-    """
-    key = _request_key(request.request_key, shop_id=shop_id)
-    existing = await session.scalar(select(ChannelPost).where(ChannelPost.request_key == key))
-    if existing is not None:
-        return existing
-    channel = require_right(await get_channel(session, shop_id, request.channel_id), post=True)
-    token = new_post_token()
-    markup = await channel_markup(session, bot, shop_id=shop_id, buttons=request.buttons, token=token)
-    post = ChannelPost(
-        shop_key=shop_key(shop_id), channel_id=int(channel.id), kind=KIND_PUBLISHED, token=token, text=request.text,
-        media_kind=request.media.kind if request.media else None, buttons=request.buttons if markup else None,
-        status=STATUS_SENDING, request_key=key, created_by=(request.created_by or "")[:128] or None,
-    )
-    claimed = await _claim_publish(session, post)
-    if claimed is None:
-        again = await session.scalar(select(ChannelPost).where(ChannelPost.request_key == key))
-        if again is None:
-            raise ValueError(ERROR_MESSAGES[ERROR_UNKNOWN])
-        return again
-    post_id, chat_id = int(claimed.id), int(channel.chat_id)
+async def deliver_post(
+    session: AsyncSession, bot: Bot, *, channel: ShopChannel, post: ChannelPost, media: PostMedia | None
+) -> ChannelPost:
+    """Send a claimed post («sending») to its channel and save the outcome; ``ValueError`` with a safe reason."""
+    post_id, chat_id = int(post.id), int(channel.chat_id)
     try:
-        sent = await _send_post(bot, chat_id, request, markup)
+        markup = await post_markup(session, bot, channel=channel, post=post, buttons=post.buttons)
+        sent = await _send_post(bot, chat_id, post.text, media, markup, shop_id=_tenant(channel))
+    except ValueError as exc:
+        gone = str(exc) == ERROR_MESSAGES[ERROR_MEDIA_GONE]
+        await _set_outcome(session, post_id, status=STATUS_FAILED, error=ERROR_MEDIA_GONE if gone else ERROR_REJECTED)
+        raise ValueError(str(exc)) from None
     except TelegramRetryAfter:
         await _set_outcome(session, post_id, status=STATUS_FAILED, error=ERROR_SLOW_DOWN)
         raise ValueError(ERROR_MESSAGES[ERROR_SLOW_DOWN]) from None
@@ -259,11 +305,48 @@ async def publish_post(session: AsyncSession, bot: Bot, *, shop_id: int | None, 
         logger.warning("channel post %s: unknown outcome", post_id, exc_info=True)
         await _set_outcome(session, post_id, status=STATUS_REVIEW, error=ERROR_UNKNOWN)
         raise ValueError(ERROR_MESSAGES[ERROR_UNKNOWN]) from None
+    finally:
+        await forget_media_file(post)
     await _set_outcome(
-        session, post_id, status=STATUS_SENT, error=None, message_id=int(sent.message_id), sent_at=datetime.now(timezone.utc)
+        session, post_id, status=STATUS_SENT, error=None, message_id=int(sent.message_id), sent_at=datetime.now(timezone.utc),
+        media_file=None,
     )
-    await session.refresh(claimed)
-    return claimed
+    await session.refresh(post)
+    return post
+
+
+async def publish_post(session: AsyncSession, bot: Bot, *, shop_id: int | None, request: PublishRequest) -> ChannelPost:
+    """Publish a new post with its buttons in one of the tenant's channels, now or at ``request.send_after``;
+    repeat-safe by ``request_key``.
+
+    Raises ``ValueError`` with a safe reason when the post was not published (or may have been).
+    """
+    key = _request_key(request.request_key, shop_id=shop_id)
+    existing = await session.scalar(select(ChannelPost).where(ChannelPost.request_key == key))
+    if existing is not None:
+        return existing
+    channel = require_right(await get_channel(session, shop_id, request.channel_id), post=True)
+    send_after = checked_send_after(request.send_after)
+    token = new_post_token()
+    # Built once before the claim, so a post whose buttons cannot be made is refused before anything is stored.
+    probe = await channel_markup(session, bot, shop_id=shop_id, buttons=request.buttons, token=token)
+    media = request.media
+    post = ChannelPost(
+        shop_key=shop_key(shop_id), channel_id=int(channel.id), kind=KIND_PUBLISHED, token=token, text=request.text,
+        media_kind=media.kind if media else None, media_file_id=media.file_id if media else None,
+        media_file=media.file_name if media else None, buttons=request.buttons if probe else None,
+        button_mode=channel.button_mode, status=STATUS_SCHEDULED if send_after else STATUS_SENDING,
+        send_after=send_after, request_key=key, created_by=(request.created_by or "")[:128] or None,
+    )
+    claimed = await _claim_publish(session, post)
+    if claimed is None:
+        again = await session.scalar(select(ChannelPost).where(ChannelPost.request_key == key))
+        if again is None:
+            raise ValueError(ERROR_MESSAGES[ERROR_UNKNOWN])
+        return again
+    if send_after is not None:
+        return claimed
+    return await deliver_post(session, bot, channel=channel, post=claimed, media=media)
 
 
 async def _post_for_message(session: AsyncSession, channel: ShopChannel, message_id: int) -> ChannelPost | None:
@@ -320,11 +403,10 @@ async def _edit_markup(bot: Bot, chat_id: int, message_id: int, markup: InlineKe
 
 
 async def _apply_buttons(
-    session: AsyncSession, bot: Bot, *, shop_id: int | None, channel: ShopChannel, post: ChannelPost, buttons: str | None,
-    fresh: bool,
+    session: AsyncSession, bot: Bot, *, channel: ShopChannel, post: ChannelPost, buttons: str | None, fresh: bool
 ) -> ChannelPost:
     """Show ``buttons`` (or none) under the post's message and save the outcome; ``ValueError`` when not done."""
-    markup = await channel_markup(session, bot, shop_id=shop_id, buttons=buttons, token=post.token) if buttons else None
+    markup = await post_markup(session, bot, channel=channel, post=post, buttons=buttons) if buttons else None
     if buttons and markup is None:
         raise ValueError(NO_BUTTONS)
     reason = await _edit_markup(bot, int(channel.chat_id), int(post.message_id or 0), markup)
@@ -335,7 +417,7 @@ async def _apply_buttons(
             await _refresh_rights(session, bot, channel)
         raise ValueError(reason)
     now = datetime.now(timezone.utc)
-    values: dict[str, object] = {"buttons": buttons if markup else None, "error": None}
+    values: dict[str, object] = {"buttons": buttons if markup else None, "error": None, "button_mode": channel.button_mode}
     values["status"] = STATUS_SENT if markup else STATUS_REMOVED
     if post.sent_at is None:
         values["sent_at"] = now
@@ -355,7 +437,7 @@ async def attach_buttons(
     post, fresh = await _claim_message(
         session, channel, checked_message_id(message_id), kind=KIND_ATTACHED, text=text, created_by=created_by
     )
-    return await _apply_buttons(session, bot, shop_id=shop_id, channel=channel, post=post, buttons=buttons, fresh=fresh)
+    return await _apply_buttons(session, bot, channel=channel, post=post, buttons=buttons, fresh=fresh)
 
 
 async def get_post(session: AsyncSession, shop_id: int | None, post_id: int) -> ChannelPost | None:
@@ -375,7 +457,7 @@ async def change_post_buttons(
     if not post.message_id:
         raise ValueError(NO_MESSAGE)
     channel = require_right(await get_channel(session, shop_id, int(post.channel_id)), edit=True)
-    return await _apply_buttons(session, bot, shop_id=shop_id, channel=channel, post=post, buttons=buttons, fresh=False)
+    return await _apply_buttons(session, bot, channel=channel, post=post, buttons=buttons, fresh=False)
 
 
 def takes_auto_buttons(message: Message) -> bool:
@@ -401,8 +483,7 @@ async def add_auto_buttons(session: AsyncSession, bot: Bot, *, shop_id: int | No
     if not fresh:
         return None
     try:
-        return await _apply_buttons(
-            session, bot, shop_id=shop_id, channel=channel, post=post, buttons=channel.auto_buttons, fresh=True
+        return await _apply_buttons(session, bot, channel=channel, post=post, buttons=channel.auto_buttons, fresh=True
         )
     except ValueError:
         logger.info("automatic buttons not added to post %s of channel %s", message.message_id, channel.id)

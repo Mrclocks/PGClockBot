@@ -1133,6 +1133,8 @@ class ShopChannel(Base):
     added_by_telegram_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     auto_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     auto_buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # "link": buttons are links that survive a forward; "tap": buttons count every tap, then open the bot.
+    button_mode: Mapped[str] = mapped_column(String(8), default="link", server_default="link")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -1163,6 +1165,7 @@ class ChannelPost(Base):
             unique=True,
             postgresql_where=text("request_key IS NOT NULL"),
         ),
+        Index("ix_channel_posts_due", "send_after", postgresql_where=text("status = 'scheduled'")),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -1173,7 +1176,14 @@ class ChannelPost(Base):
     token: Mapped[str] = mapped_column(String(16), unique=True)
     text: Mapped[str] = mapped_column(Text, default="", server_default="")
     media_kind: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
+    # A scheduled post keeps its media until it is sent: the bot's file id, or a stored web upload.
+    media_file_id: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    media_file: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # The channel's button mode when the buttons were last put under the post ("link" or "tap").
+    button_mode: Mapped[str] = mapped_column(String(8), default="link", server_default="link")
+    taps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    send_after: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="sending", server_default="sending")
     error: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
@@ -1194,6 +1204,18 @@ class ChannelPostVisit(Base):
     # The person first reached the bot after the post went out.
     is_new: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     visited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ChannelPostTap(Base):
+    """One person who tapped a button of a post in «tap» mode (once per post and person; ``taps`` counts all)."""
+
+    __tablename__ = "channel_post_taps"
+    __table_args__ = (UniqueConstraint("post_id", "telegram_id", name="uq_channel_post_taps_person"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("channel_posts.id", ondelete="CASCADE"))
+    telegram_id: Mapped[int] = mapped_column(BigInteger)
+    tapped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class BroadcastFailure(Base):

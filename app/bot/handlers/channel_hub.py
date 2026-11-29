@@ -38,7 +38,15 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, ChannelPost, ShopChannel
 from app.services import bot_feedback_texts as feedback
 from app.services.channel_post_stats import EMPTY_STATS, PostStats, forget_post, list_posts, post_stats
-from app.services.channel_posts import KIND_LABELS, STATUS_LABELS as POST_STATUS_LABELS, effective_status, get_post
+from app.services.broadcast_schedule import schedule_label
+from app.services.channel_post_schedule import cancel_scheduled
+from app.services.channel_posts import (
+    KIND_LABELS,
+    STATUS_LABELS as POST_STATUS_LABELS,
+    STATUS_SCHEDULED,
+    effective_status,
+    get_post,
+)
 from app.services.message_buttons import shop_key, stored_inputs
 from app.services.shop_channels import (
     NOT_ADMIN,
@@ -47,6 +55,8 @@ from app.services.shop_channels import (
     STATUS_LABELS,
     STATUS_PENDING,
     TOO_MANY,
+    MODE_HINTS,
+    MODE_LABELS,
     ChannelInfo,
     apply_rights,
     channel_info,
@@ -57,7 +67,9 @@ from app.services.shop_channels import (
     read_bot_rights,
     record_promotion,
     remove_channel,
+    set_button_mode,
 )
+from app.services.share_links import MODE_LINK, MODE_TAP
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -72,6 +84,8 @@ CB_REMOVE_YES = "chn:rmy:"
 CB_POSTS = "chn:ps"
 CB_POST = "chn:p:"
 CB_FORGET = "chn:pf:"
+CB_MODE = "chn:md:"
+CB_POST_CANCEL = "chn:pc:"
 # Opened by channel_compose; named here so the cards can link to them.
 CB_NEW_POST = "chn:np:"
 CB_ATTACH = "chn:at:"
@@ -175,6 +189,8 @@ def card_text(channel: ShopChannel) -> str:
     lines += ["", f"وضعیت: {STATUS_LABELS.get(channel.status, channel.status)}", _rights_line(channel)]
     auto = len(stored_inputs(channel.auto_buttons)) if channel.auto_enabled else 0
     lines.append(f"دکمهٔ خودکار زیر پست‌های تازه: {'روشن · ' + str(auto) + ' دکمه' if auto else 'خاموش'}")
+    lines.append(f"حالت دکمه‌ها: {MODE_LABELS.get(channel.button_mode, channel.button_mode)}")
+    lines.append(f"<i>{MODE_HINTS.get(channel.button_mode, '')}</i>")
     if channel.status == STATUS_PENDING:
         lines += ["", "ربات را کس دیگری ادمین این کانال کرده است؛ اگر کانال مال شماست «تأیید کانال» را بزنید."]
     return "\n".join(lines)
@@ -188,6 +204,8 @@ def card_markup(channel: ShopChannel, ui: dict) -> InlineKeyboardMarkup:
             _button("🔘 دکمه روی پست موجود", f"{CB_ATTACH}{channel.id}", ui, tone="secondary"),
             _button("⚙️ دکمهٔ خودکار", f"{CB_AUTO}{channel.id}", ui, tone="secondary"),
         ])
+        other = MODE_TAP if channel.button_mode != MODE_TAP else MODE_LINK
+        rows.append([_button(f"🔁 تغییر به «{MODE_LABELS[other]}»", f"{CB_MODE}{channel.id}", ui, tone="secondary")])
         rows.append([_button("🔄 بررسی دسترسی ربات", f"{CB_RECHECK}{channel.id}", ui, tone="secondary")])
     else:
         label = "✅ تأیید کانال" if channel.status == STATUS_PENDING else "🔄 بررسی دوباره"
@@ -405,6 +423,24 @@ async def cb_recheck(callback: CallbackQuery, bot: Bot, session: AsyncSession, d
     await show_card(callback.message, session, tenant, channel, edit=True)
 
 
+@router.callback_query(F.data.startswith(CB_MODE))
+async def cb_mode(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, **kw: object) -> None:
+    """Switch the channel between «قابل فوروارد» and «آمار دقیق لمس»; posts already sent keep their buttons."""
+    tenant = await tenant_or_alert(callback, session, db_user, **kw)
+    channel_id = parse_id(callback.data, CB_MODE)
+    if tenant is None:
+        return
+    channel = await get_channel(session, tenant.shop_id, channel_id) if channel_id else None
+    if channel is None or not isinstance(callback.message, Message):
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
+    mode = MODE_TAP if channel.button_mode != MODE_TAP else MODE_LINK
+    await set_button_mode(session, tenant.shop_id, int(channel.id), mode)
+    await session.refresh(channel)
+    await callback.answer(f"از این به بعد: {MODE_LABELS[mode]}")
+    await show_card(callback.message, session, tenant, channel, edit=True)
+
+
 @router.callback_query(F.data.startswith(CB_REMOVE_YES))
 async def cb_remove_yes(callback: CallbackQuery, bot: Bot, session: AsyncSession, db_user: BotUser, **kw: object) -> None:
     tenant = await tenant_or_alert(callback, session, db_user, **kw)
@@ -448,7 +484,8 @@ async def cb_remove(callback: CallbackQuery, session: AsyncSession, db_user: Bot
 
 
 def _stats_line(numbers: PostStats) -> str:
-    return f"👥 {numbers.visitors} ورود · 🆕 {numbers.new_people} تازه · 🛒 {numbers.buyers} خریدار"
+    taps = f"👆 {numbers.taps} لمس · " if numbers.taps else ""
+    return f"{taps}👥 {numbers.visitors} ورود · 🆕 {numbers.new_people} تازه · 🛒 {numbers.buyers} خریدار"
 
 
 def _post_line(post: ChannelPost, titles: dict[int, str], numbers: PostStats) -> str:
@@ -489,7 +526,7 @@ async def show_post(
     lines = [
         f"📝 <b>پست #{post.id}</b> · {KIND_LABELS.get(post.kind, post.kind)}",
         f"کانال: {_title(channel) if channel else '—'}",
-        f"وضعیت: {status}",
+        f"وضعیت: {status}" + (f" · {schedule_label(post.send_after)}" if post.status == STATUS_SCHEDULED and post.send_after else ""),
         f"دکمه‌ها: {len(stored_inputs(post.buttons))}",
         _stats_line(numbers) + f" · {numbers.orders} سفارش",
     ]
@@ -503,6 +540,8 @@ async def show_post(
         rows.append([_button("✏️ تغییر دکمه‌ها", f"{CB_POST_EDIT}{post.id}", ui)])
         if post.buttons:
             rows.append([_button("🧹 حذف دکمه‌ها از پست", f"{CB_POST_CLEAR}{post.id}", ui, tone="danger")])
+    if post.status == STATUS_SCHEDULED:
+        rows.append([_button("⏹ لغو انتشار", f"{CB_POST_CANCEL}{post.id}", ui, tone="danger")])
     rows.append([_button("🗑 حذف از تاریخچه", f"{CB_FORGET}{post.id}", ui, tone="danger")])
     rows.append([kb.back_button(ui, CB_POSTS)])
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
@@ -538,3 +577,19 @@ async def cb_forget(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     await callback.answer("از تاریخچه حذف شد؛ پست در کانال می‌ماند")
     if isinstance(callback.message, Message):
         await show_posts(callback.message, session, tenant)
+
+
+@router.callback_query(F.data.startswith(CB_POST_CANCEL))
+async def cb_post_cancel(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, **kw: object) -> None:
+    """Cancel a scheduled post before it goes out."""
+    tenant = await tenant_or_alert(callback, session, db_user, **kw)
+    post_id = parse_id(callback.data, CB_POST_CANCEL)
+    if tenant is None:
+        return
+    if not post_id or not await cancel_scheduled(session, tenant.shop_id, post_id):
+        await callback.answer("این پست دیگر در صف نیست", show_alert=True)
+        return
+    await callback.answer("انتشار لغو شد")
+    post = await get_post(session, tenant.shop_id, post_id)
+    if post is not None and isinstance(callback.message, Message):
+        await show_post(callback.message, session, tenant, post)

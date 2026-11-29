@@ -32,7 +32,7 @@ from app.bot.broadcast_media_input import (
 from app.bot.message_button_picker import ask_for_buttons, register_flow
 from app.bot.nav_inline import with_inline_back
 from app.bot.nav_input import finish_text_step
-from app.bot.share_toggle import SHARE_HINT, share_toast, share_toggle_button
+from app.bot.share_toggle import SHARE_HINT, refresh_preview, share_toast, share_toggle_button
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -44,7 +44,7 @@ from app.services.broadcast_queue import (
     new_request_token,
     queue_broadcast,
 )
-from app.services.message_buttons import ButtonInput, broadcast_buttons, preview_keyboard, sender_screen_labels
+from app.services.message_buttons import ButtonInput, broadcast_buttons, preview_keyboard, sender_miniapp_url, sender_screen_labels
 from app.services.redact import user_safe_error
 from app.services.users import get_all_settings
 
@@ -114,9 +114,11 @@ async def _preview(
         await state.clear()
         await message.answer(f"⚠️ {html.escape(user_safe_error(exc))}", reply_markup=back)
         return
-    rows = preview_keyboard(stored, await sender_screen_labels(session, None))
+    rows = preview_keyboard(
+        stored, await sender_screen_labels(session, None), miniapp_url=await sender_miniapp_url(session, None)
+    )
     try:
-        await answer_preview(
+        preview = await answer_preview(
             message, body, media_from_data(data), markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
         )
     except TelegramBadRequest:
@@ -125,7 +127,9 @@ async def _preview(
         await message.answer(REJECTED_BY_TELEGRAM, reply_markup=back)
         return
     await state.set_state(BroadcastConfirmStates.confirm)
-    await state.update_data(bc_buttons=stored, bc_token=new_request_token(), bc_share=False, bc_total=total)
+    await state.update_data(
+        bc_buttons=stored, bc_token=new_request_token(), bc_share=False, bc_total=total, bc_preview=preview.message_id
+    )
     label = html.escape(describe(make_spec(audience, shop_id=None)))
     hint = f"\n\n{SHARE_HINT}" if stored else ""
     await message.answer(
@@ -180,6 +184,10 @@ async def toggle_share(callback: CallbackQuery, session: AsyncSession, db_user: 
     await callback.answer(share_toast(share))
     if isinstance(callback.message, Message):
         await callback.message.edit_reply_markup(reply_markup=confirm_markup(int(data.get("bc_total") or 0), share=share))
+        await refresh_preview(
+            callback.bot, chat_id=callback.message.chat.id, message_id=data.get("bc_preview"), session=session,
+            stored=data.get("bc_buttons"), shop_id=None, share=share,
+        )
 
 
 @router.callback_query(F.data.in_({CB_SEND, CB_DROP, CB_SHARE}))

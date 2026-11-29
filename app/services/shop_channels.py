@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ShopChannel
 from app.services.message_buttons import shop_key
+from app.services.share_links import BUTTON_MODES, MODE_LINK, MODE_TAP
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,11 @@ NO_EDIT_RIGHT = "ربات اجازهٔ ویرایش پیام‌های این ک�
 NOT_ADMIN = "ربات ادمین این کانال نیست؛ اول ربات را با دسترسی ارسال و ویرایش پیام ادمین کانال کنید"
 PERSON_NOT_ADMIN = "شما ادمین این کانال نیستید"
 TOO_MANY = f"حداکثر {CHANNELS_PER_TENANT} کانال برای هر ربات"
+MODE_LABELS = {MODE_LINK: "قابل فوروارد", MODE_TAP: "آمار دقیق لمس"}
+MODE_HINTS = {
+    MODE_LINK: "دکمه‌ها لینک ربات‌اند و با فوروارد پست هم می‌مانند؛ فقط کسانی شمرده می‌شوند که وارد ربات شوند.",
+    MODE_TAP: "هر لمس دکمه شمرده می‌شود و بعد گفتگوی ربات باز می‌شود؛ با فوروارد پست، این دکمه‌ها نمی‌مانند.",
+}
 LINK_NOT_UNDERSTOOD = "لینک پست را نشناختم؛ پست را از کانال فوروارد کنید یا لینکی مثل https://t.me/name/123 بفرستید"
 LINK_OTHER_CHANNEL = "این پست مال همین کانال نیست"
 _POST_LINK_RE = re.compile(
@@ -327,3 +333,20 @@ def message_id_in_channel(channel: ShopChannel, link: str) -> int:
     if not link_matches(channel, ref):
         raise ValueError(LINK_OTHER_CHANNEL)
     return ref.message_id
+
+
+async def set_button_mode(session: AsyncSession, shop_id: int | None, channel_id: int, mode: str) -> bool:
+    """How the channel's buttons work from now on: «link» (survive a forward) or «tap» (every tap counted).
+
+    Posts already in the channel keep their buttons until their buttons are saved again.
+    """
+    if mode not in BUTTON_MODES:
+        raise ValueError("حالت دکمه نامعتبر است")
+    result = await session.execute(
+        update(ShopChannel)
+        .where(ShopChannel.id == int(channel_id), ShopChannel.shop_key == shop_key(shop_id))
+        .values(button_mode=mode, updated_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    return bool(result.rowcount)

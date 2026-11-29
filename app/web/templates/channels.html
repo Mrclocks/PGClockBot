@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import row_actions, page_header, empty_state, act_label %}
 {% from "_icons.html" import icon %}
-{% from "_ds.html" import ds_sec, ds_modal_head, ds_foot, ico %}
+{% from "_ds.html" import ds_sec, ds_switch, ds_modal_head, ds_foot, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview %}
 {% block title %}کانال‌ها{% endblock %}
 {% block content %}
@@ -95,6 +95,22 @@
       {{ preset_chips(button_presets) }}
       {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max, preview='#chn-preview') }}
     {% endcall %}
+
+    {% call ds_sec('زمان انتشار') %}
+      <div class="ds-rows">
+        {{ ds_switch('schedule', 'انتشار در زمان دیگر', 'پست در صف می‌ماند و در روز و ساعت انتخاب‌شده به وقت تهران در کانال منتشر می‌شود؛ تا آن موقع از جزئیات پست لغو می‌شود.', id='chn-schedule') }}
+      </div>
+      <div class="ds-grid-2" data-ds-show-when="#chn-schedule:1">
+        <label class="form-field">روز
+          <select name="send_day">
+            {% for day in send_days or [] %}<option value="{{ day.offset }}"{% if day.offset == 1 %} selected{% endif %}>{{ day.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="form-field">ساعت
+          <input name="send_time" type="time" value="09:00" step="60" dir="ltr" />
+        </label>
+      </div>
+    {% endcall %}
   </div>
 
   <aside class="bc-side ds-page-stack">
@@ -124,14 +140,14 @@
         <td class="mono muted cell-tight"><bdi dir="ltr">{{ (row.post.created_at | string)[:16] }}</bdi></td>
         <td class="col-hide-sm li-sub"><bdi dir="auto">{{ row.channel.title if row.channel else '—' }}</bdi> · {{ row.kind_label }}<span class="li-only"> · <bdi dir="ltr">{{ (row.post.created_at | string)[:16] }}</bdi></span></td>
         <td class="broadcast-snippet li-title"><a href="{{ page_path }}/posts/{{ row.post.id }}"><span dir="auto">{{ ((row.post.text or row.kind_label) | striptags)[:120] }}</span></a></td>
-        <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.stats.visitors | fa }}</bdi> ورود<span class="li-hide"> · تازه {{ row.stats.new_people | num }} · خریدار {{ row.stats.buyers | num }}</span><small class="muted text-block li-hide">{{ row.status_label }}</small></td>
+        <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.stats.visitors | fa }}</bdi> ورود<span class="li-hide">{% if row.stats.taps %} · لمس {{ row.stats.taps | num }}{% endif %} · تازه {{ row.stats.new_people | num }} · خریدار {{ row.stats.buyers | num }}</span><small class="muted text-block li-hide">{{ ('زمان‌بندی‌شده برای ' ~ row.scheduled_for) if row.scheduled_for else row.status_label }}</small></td>
         <td class="col-actions">
           {% call row_actions() %}
           <a class="btn btn-ghost btn-sm" href="{{ page_path }}/posts/{{ row.post.id }}">{{ icon('eye', 'btn-ico') }}جزئیات و دکمه‌ها</a>
           {% if row.link %}<a class="btn btn-ghost btn-sm" href="{{ row.link }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}مشاهده در تلگرام</a>{% endif %}
           {% endcall %}
         </td>
-        <td class="li-only-cell li-badge">{% if row.status == 'sent' %}<span class="badge ok">{{ row.status_label }}</span>{% elif row.status in ['sending', 'review'] %}<span class="badge pending">{{ row.status_label }}</span>{% else %}<span class="badge rejected">{{ row.status_label }}</span>{% endif %}</td>
+        <td class="li-only-cell li-badge">{% if row.status == 'sent' %}<span class="badge ok">{{ row.status_label }}</span>{% elif row.status in ['sending', 'review', 'scheduled'] %}<span class="badge pending">{{ row.status_label }}</span>{% else %}<span class="badge rejected">{{ row.status_label }}</span>{% endif %}</td>
       </tr>
     {% else %}
       {{ empty_state('هنوز پستی با دکمه ثبت نشده است', 'send', colspan=7) }}

@@ -683,3 +683,4 @@ tests/test_channel_posts.py
 tests/test_channel_pages.py
 tests/test_channel_bot.py
 tests/test_channel_share_links.py
+tests/test_channel_post_modes.py

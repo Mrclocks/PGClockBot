@@ -17,12 +17,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.channel_pages import BotOpener, ChannelPage, history_rows, post_row, redirect
 from app.services.broadcast_test_send import tenant_bot
+from app.services.channel_post_schedule import cancel_scheduled
 from app.services.channel_post_stats import forget_post, post_stats
 from app.services.channel_posts import change_post_buttons, get_post
 from app.services.message_buttons import broadcast_buttons, buttons_form_context, form_inputs, stored_inputs
 from app.services.redact import user_safe_error
 from app.services.shop_broadcast import SHOP_NO_BOT_MESSAGE
 from app.services.shop_channels import (
+    MODE_HINTS,
+    MODE_LABELS,
     STATUS_LABELS,
     apply_rights,
     channel_info,
@@ -32,6 +35,7 @@ from app.services.shop_channels import (
     read_bot_rights,
     remove_channel,
     set_auto_buttons,
+    set_button_mode,
 )
 
 logger = logging.getLogger(__name__)
@@ -96,6 +100,17 @@ async def save_auto_buttons(session: AsyncSession, page: ChannelPage, channel_id
     return redirect(back, ok="دکمهٔ خودکار ذخیره شد" if enabled else "دکمهٔ خودکار خاموش است")
 
 
+async def save_button_mode(session: AsyncSession, page: ChannelPage, channel_id: int, form: Mapping) -> Response:
+    channel = await _channel_or_404(session, page, channel_id)
+    back = f"{page.path}/{channel.id}"
+    mode = str(form.get("button_mode") or "")
+    try:
+        await set_button_mode(session, page.shop_id, int(channel.id), mode)
+    except ValueError as exc:
+        return redirect(back, err=user_safe_error(exc))
+    return redirect(back, ok=f"حالت دکمه‌ها: {MODE_LABELS[mode]}؛ برای پست‌های بعدی")
+
+
 async def remove_and_leave(session: AsyncSession, page: ChannelPage, channel_id: int, open_bot: BotOpener) -> Response:
     chat_id = await remove_channel(session, page.shop_id, channel_id)
     if chat_id is None:
@@ -147,6 +162,8 @@ async def channel_context(session: AsyncSession, page: ChannelPage, channel_id: 
         "channel": channel,
         "channel_url": channel_link(channel),
         "status_label": STATUS_LABELS.get(channel.status, channel.status),
+        "mode_labels": MODE_LABELS,
+        "mode_hints": MODE_HINTS,
         "auto_initial": _initial(channel.auto_buttons),
         "history": await history_rows(session, page, channels, channel_id=int(channel.id)),
     }
@@ -196,6 +213,13 @@ def register_channel_detail_routes(
         page = resolve(staff)
         return await save_auto_buttons(session, page, channel_id, await request.form())
 
+    @app.post(f"{path}/{{channel_id:int}}/mode")
+    async def channel_mode(
+        request: Request, channel_id: int, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)
+    ) -> Response:
+        page = resolve(staff)
+        return await save_button_mode(session, page, channel_id, await request.form())
+
     @app.post(f"{path}/{{channel_id:int}}/remove")
     async def channel_remove(channel_id: int, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> Response:
         return await remove_and_leave(session, resolve(staff), channel_id, open_bot)
@@ -219,6 +243,15 @@ def register_channel_detail_routes(
         page = resolve(staff)
         post = await _post_or_404(session, page, post_id)
         return await change_buttons(session, page, int(post.id), None, open_bot)
+
+    @app.post(f"{path}/posts/{{post_id:int}}/cancel")
+    async def channel_post_cancel(post_id: int, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> Response:
+        page = resolve(staff)
+        post = await _post_or_404(session, page, post_id)
+        back = f"{page.path}/posts/{post.id}"
+        if not await cancel_scheduled(session, page.shop_id, int(post.id)):
+            return redirect(back, err="این پست دیگر در صف نیست؛ یا منتشر شده یا قبلاً لغو شده است")
+        return redirect(back, ok="انتشار این پست لغو شد")
 
     @app.post(f"{path}/posts/{{post_id:int}}/forget")
     async def channel_post_forget(post_id: int, staff: dict = Depends(guard), session: AsyncSession = Depends(get_db)) -> Response:

@@ -40,6 +40,9 @@ class ShareToggleMixin:
         self.assertIn(SHARE_OFF, self.buttons())
         await self.sim.tap(SHARE_OFF)
         self.assertIn(SHARE_ON, self.buttons())
+        # The preview now shows the buttons as recipients will get them: links that open the bot.
+        targets = [data for m in self.sim.telegram.visible() for row in m.inline for _t, data in row]
+        self.assertTrue(any(d.startswith("https://t.me/") and "start=go_support" in d for d in targets), targets)
         await self.sim.tap(self.send_label)
         log = await self.queued()
         self.assertIsNotNone(log)
