@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.filters import Command
@@ -64,6 +65,9 @@ logger = logging.getLogger(__name__)
 router = Router(name="services")
 
 SERVICE_CARD_TITLE = "📦 سرویس شما"
+QR_DELETE_CALLBACK = "svc:qrdel"
+QR_DELETE_LABEL = "🗑 پاک کردن پیام"
+QR_DELETE_TOO_OLD = "این پیام قدیمی است و تلگرام اجازهٔ پاک کردنش را نمی‌دهد؛ می‌توانید خودتان آن را پاک کنید."
 WIREGUARD_NONE = "این سرویس فایل WireGuard ندارد."
 WIREGUARD_SEND_FAILED = "ارسال فایل انجام نشد. دوباره امتحان کنید."
 WIREGUARD_NOT_READY = {
@@ -79,19 +83,18 @@ def more_callback(service_id: int) -> str:
     return f"svc:more:{int(service_id)}"
 
 
-def service_back_markup(service_id: int) -> InlineKeyboardMarkup:
+def service_back_markup(service_id: int, ui: dict | None = None) -> InlineKeyboardMarkup:
     """A result screen about one service backs up to that service's card."""
-    return InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, f"svc:view:{int(service_id)}")]])
+    return InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(ui, f"svc:view:{int(service_id)}")]])
 
 
 async def _cancellation_offer_view(
     session: AsyncSession, db_user: BotUser, service_id: int
 ) -> tuple[str, InlineKeyboardMarkup]:
     """The «لغو سرویس» screen of ``service_id``; raises ValueError for a service the customer cannot use."""
-    offer = await cancellation_offer(
-        session, db_user, service_id, shop_id=current_shop_reseller_id(), ui=await get_all_settings(session)
-    )
-    return cancellation_screen.offer_screen(offer, service_id, get_settings().currency)
+    ui = await get_all_settings(session)
+    offer = await cancellation_offer(session, db_user, service_id, shop_id=current_shop_reseller_id(), ui=ui)
+    return cancellation_screen.offer_screen(offer, service_id, get_settings().currency, ui=ui)
 
 
 @router.callback_query(F.data.regexp(r"^svc:cancel:\d{1,10}$"))
@@ -168,7 +171,7 @@ async def svc_cancel_reason(message: Message, session: AsyncSession, db_user: Bo
             # Automatic cancellation cannot be undone, so the customer confirms the amount first.
             await state.update_data(cancellation_reason=reason)
             await state.set_state(None)
-            text, markup = cancellation_screen.confirm_screen(offer, service_id, get_settings().currency)
+            text, markup = cancellation_screen.confirm_screen(offer, service_id, get_settings().currency, ui=ui)
             await finish_text_step(message, state, text=text, inline=markup)
             return
         text = await _submit_cancellation(session, db_user, service_id, reason)
@@ -176,7 +179,7 @@ async def svc_cancel_reason(message: Message, session: AsyncSession, db_user: Bo
         await message.answer(domain_error_text(exc))
         return
     await state.set_state(None)
-    await finish_text_step(message, state, text=text, inline=service_back_markup(service_id))
+    await finish_text_step(message, state, text=text, inline=service_back_markup(service_id, ui))
 
 
 @router.callback_query(F.data.regexp(r"^svc:cancelok:\d{1,10}$"))
@@ -195,7 +198,8 @@ async def svc_cancel_confirm(callback: CallbackQuery, session: AsyncSession, db_
     await state.update_data(cancellation_reason=None)
     await callback.answer()
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=service_back_markup(service_id))
+        ui = await get_all_settings(session)
+        await safe_edit_text(callback.message, text, reply_markup=service_back_markup(service_id, ui))
 
 
 @router.callback_query(F.data == "campaign:optout")
@@ -225,6 +229,7 @@ async def _show_automation(callback, session, db_user, service_id):
         get_automation, owned_automation_service, selected_choice,
     )
     service = await owned_automation_service(session, db_user, service_id)
+    ui = await get_all_settings(session)
     row = await get_automation(session, service)
     choices = await automation_choices(session, service)
     await session.commit()
@@ -252,7 +257,7 @@ async def _show_automation(callback, session, db_user, service_id):
             InlineKeyboardButton(text="انتخاب پلن" if action == "renew" else "انتخاب بسته", callback_data=f"svc:autopick:{service_id}:{action}"),
         ])
     lines.append("\nبا روشن کردن هر گزینه، خرید تکرارشونده از کیف پول را فعال می‌کنید. موجودی ناکافی باعث خرید نمی‌شود؛ پس از شارژ دوباره تلاش می‌شود.")
-    buttons.append([kb.back_button(None, more_callback(service_id))])
+    buttons.append([kb.back_button(ui, more_callback(service_id))])
     if callback.message:
         await safe_edit_text(callback.message, format_message("⚙️ تنظیمات خودکار سرویس", "\n".join(lines)), reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
 
@@ -299,6 +304,7 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
         return
 
     categories = await shop_category_map(session)
+    ui = await get_all_settings(session)
     back_callback = f"svc:auto:{service_id}"
     title = f"⚙️ {LABELS[action]}"
     body = "با انتخاب گزینه، این قابلیت روشن می‌شود و در هر بار پایان زمان یا حجم، هزینه از کیف پول پرداخت خواهد شد."
@@ -315,7 +321,7 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
                 buttons.append([InlineKeyboardButton(
                     text="سایر", callback_data=f"svc:autopick:{service_id}:{action}:none"
                 )])
-            buttons.append([kb.back_button(None, back_callback)])
+            buttons.append([kb.back_button(ui, back_callback)])
             await callback.answer()
             if callback.message:
                 await safe_edit_text(callback.message, format_message(title, "ابتدا دسته‌بندی پلن را انتخاب کنید."), reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
@@ -331,7 +337,7 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
         callback_data=f"svc:autoset:{service_id}:{action}:{p.id}",
         icon_custom_emoji_id=kb.category_icon_for(p, categories),
     )] for p in choices]
-    buttons.append([kb.back_button(None, back_callback)])
+    buttons.append([kb.back_button(ui, back_callback)])
     await callback.answer()
     if callback.message:
         await safe_edit_text(callback.message, format_message(title, body), reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
@@ -491,7 +497,7 @@ async def svc_reseller_view(
         rows.append(
             [InlineKeyboardButton(text="📦 بسته افزونه", callback_data="res:addons")]
         )
-    rows.append([kb.back_button(None, "svc:list")])
+    rows.append([kb.back_button(await get_all_settings(session), "svc:list")])
     if callback.message:
         await safe_edit_text(
             callback.message,
@@ -646,7 +652,29 @@ async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotU
             ui,
             info=sub_info if not sub_info.get("error") else None,
             username=svc.pg_username,
+            reply_markup=qr_message_markup(ui),
         )
+
+
+def qr_message_markup(ui: dict | None) -> InlineKeyboardMarkup:
+    """The QR photo stays in the chat after the card moves on, so it can be removed or left for the menu."""
+    delete = kb._ikb(QR_DELETE_LABEL, callback_data=QR_DELETE_CALLBACK, ui=ui, style_id="svc_qr_delete", style_fallback="danger")
+    return InlineKeyboardMarkup(inline_keyboard=[[delete], [kb.home_button(ui)]])
+
+
+@router.callback_query(F.data == QR_DELETE_CALLBACK)
+async def svc_qr_delete(callback: CallbackQuery) -> None:
+    """Remove the QR photo the button sits on; past Telegram's delete window the customer is told why not."""
+    if callback.message is None:
+        await callback.answer()
+        return
+    try:
+        await callback.message.delete()
+    except TelegramAPIError:
+        logger.warning("QR message delete failed", exc_info=True)
+        await callback.answer(QR_DELETE_TOO_OLD, show_alert=True)
+        return
+    await callback.answer()
 
 @router.callback_query(F.data.startswith("svc:wg:"))
 async def svc_wireguard(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
@@ -832,13 +860,13 @@ async def svc_renew_pay(
                 await safe_edit_text(
                     callback.message,
                     f"❌ {user_safe_error(e)}",
-                    reply_markup=service_back_markup(svc.id),
+                    reply_markup=service_back_markup(svc.id, ui),
                 )
             return
         if callback.message:
             await safe_edit_text(callback.message, 
                 format_message("✅ تمدید رایگان", f"سفارش #{order.id}"),
-                reply_markup=service_back_markup(svc.id),
+                reply_markup=service_back_markup(svc.id, ui),
             )
             keep_message(callback.message)
         return
@@ -1053,7 +1081,7 @@ async def svc_addon_pay(
                 await safe_edit_text(
                     callback.message,
                     f"❌ {user_safe_error(e)}",
-                    reply_markup=service_back_markup(svc.id),
+                    reply_markup=service_back_markup(svc.id, ui),
                 )
             return
         if callback.message:
@@ -1063,7 +1091,7 @@ async def svc_addon_pay(
                     "✅ افزونه رایگان",
                     f"سفارش #{order.id}\n{kind_label(pack.kind)}: +{amount_label(pack)}",
                 ),
-                reply_markup=service_back_markup(svc.id),
+                reply_markup=service_back_markup(svc.id, ui),
             )
             keep_message(callback.message)
         return
@@ -1207,7 +1235,7 @@ async def svc_delete(
         await safe_edit_text(
             callback.message,
             done,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, "svc:list")]]),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(await get_all_settings(session), "svc:list")]]),
         )
         _ = (is_reseller_bot, reseller_owner_id)
 
@@ -1220,7 +1248,7 @@ def _register_services_cancel_codes() -> None:
 
         data = await state.get_data()
         service_id = int(data.get("cancellation_service_id") or 0)
-        back = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, "svc:list")]])
+        back = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(await get_all_settings(session), "svc:list")]])
         if not service_id:
             await present_inline_only(message, text="این سرویس پیدا نشد.", inline=back)
             return
