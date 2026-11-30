@@ -33,6 +33,7 @@ from app.services.wallet import list_activity
 from app.services.wallet_topup import TOPUP_METHODS
 from app.services.crypto_rates import CryptoQuote, attach_quote, display_amount, quote_from_settings, validity_note
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
+from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_caption, screen_title_html
 
@@ -395,8 +396,6 @@ async def _topup_instructions(
         enabled_crypto_wallets,
         enabled_gateways,
     )
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     if ui is None:
         ui = await get_all_settings(session)
     amount = format_toman(payment.amount, get_settings().currency)
@@ -508,12 +507,12 @@ async def _show_psp_topup(
     amount_txt = format_toman(amount, get_settings().currency)
     try:
         body = render_message_template(
-            ui.get("psp_pay_text") or "",
+            rich_setting_html(ui.get("psp_pay_text")),
             domain=DOMAIN_PAYMENT,
             amount=amount_txt,
             order_id=0,
             payment_id=payment.id,
-            shop_title=ui.get("shop_title") or "",
+            shop_title=rich_plain_text(ui.get("shop_title")),
         )
     except Exception:
         body = f"مبلغ {amount_txt} را از درگاه آنلاین پرداخت کنید."
@@ -714,15 +713,11 @@ async def wtop_choose_method(
             await callback.answer(user_safe_error(e), show_alert=True)
             return
     await callback.answer()
-    from app.services.rich_text import rich_plain_text
-
     text, markup, send_kw = await _topup_instructions(
         session, payment, method, ui=ui, card=card, gateway=gateway, wallet=wallet, quote=quote
     )
     if key == "card" and on(ui.get("pay_card_auto_enabled")):
-        hint = rich_plain_text(ui.get("card_auto_hint_text")).strip()
-        if hint:
-            text = text + f"\n\n{hint}"
+        text, send_kw = append_rich_setting(text, send_kw, ui.get("card_auto_hint_text"))
     await state.set_state(WalletStates.waiting_receipt)
     await state.update_data(payment_id=payment.id, topup_amount=None)
     if callback.message:

@@ -15,9 +15,11 @@ import json
 import logging
 import re
 from html.parser import HTMLParser
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from aiogram.types import MessageEntity
+
+from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 
 logger = logging.getLogger(__name__)
 
@@ -231,13 +233,23 @@ def first_custom_emoji_id(entities: Sequence[MessageEntity] | None) -> str | Non
     return None
 
 
-def custom_emoji_html(
-    text: str, entities: Sequence[MessageEntity] | None, *, start: int = 0, end: int | None = None
-) -> str:
-    """HTML for ``text`` between UTF-16 offsets ``start`` and ``end``: escaped, premium emoji as ``<tg-emoji>``.
+def _escape_html_text(chunk: str) -> str:
+    return html.escape(chunk, quote=False)
 
-    Only custom emoji are kept; other entities (bold, links, …) become plain text.
-    """
+
+def _keep_text(chunk: str) -> str:
+    return chunk
+
+
+def _emoji_spans_as_html(
+    text: str,
+    entities: Sequence[MessageEntity] | None,
+    *,
+    start: int,
+    end: int | None,
+    render: Callable[[str], str],
+) -> str:
+    """``text`` between UTF-16 offsets with each premium emoji wrapped in ``<tg-emoji>``; ``render`` handles the rest."""
     body = text or ""
     total = utf16_len(body)
     end = total if end is None else max(start, min(end, total))
@@ -251,12 +263,57 @@ def custom_emoji_html(
     for span_start, span_end, emoji_id in spans:
         if span_start < cursor or span_end > end:
             continue
-        parts.append(html.escape(_utf16_slice(body, cursor, span_start), quote=False))
-        glyph = html.escape(_utf16_slice(body, span_start, span_end), quote=False)
+        parts.append(render(_utf16_slice(body, cursor, span_start)))
+        glyph = render(_utf16_slice(body, span_start, span_end))
         parts.append(f'<tg-emoji emoji-id="{html.escape(emoji_id)}">{glyph}</tg-emoji>')
         cursor = span_end
-    parts.append(html.escape(_utf16_slice(body, cursor, end), quote=False))
+    parts.append(render(_utf16_slice(body, cursor, end)))
     return "".join(parts)
+
+
+def custom_emoji_html(
+    text: str, entities: Sequence[MessageEntity] | None, *, start: int = 0, end: int | None = None
+) -> str:
+    """HTML for ``text`` between UTF-16 offsets ``start`` and ``end``: escaped, premium emoji as ``<tg-emoji>``.
+
+    Only custom emoji are kept; other entities (bold, links, …) become plain text.
+    """
+    return _emoji_spans_as_html(text, entities, start=start, end=end, render=_escape_html_text)
+
+
+def rich_setting_html(raw: str | None) -> str:
+    """A stored text that is sent as Telegram HTML, with its premium emoji as ``<tg-emoji>``.
+
+    The text itself is kept as written: these settings are the staff's own HTML templates
+    (``<b>…</b>`` typed by hand), filled later by ``render_message_template``, which escapes values.
+    """
+    text, entities = unpack_rich_text(raw)
+    if not first_custom_emoji_id(entities):
+        return text
+    return _emoji_spans_as_html(text, entities, start=0, end=None, render=_keep_text)
+
+
+def append_rich_setting(
+    text: str, send_kw: Mapping[str, Any], raw: str | None, *, separator: str = "\n\n"
+) -> tuple[str, dict[str, Any]]:
+    """Append a stored text to an outbound message, keeping its premium emoji in either send mode.
+
+    ``send_kw`` is what ``outbound_setting_text`` returned: with ``entities`` the message is plain
+    text plus entities, otherwise Telegram HTML.
+    """
+    stored, extra_entities = unpack_rich_text(raw)
+    extra = stored.strip()
+    kwargs = dict(send_kw)
+    if not extra:
+        return text, kwargs
+    if "entities" not in kwargs:
+        return f"{text}{separator}{rich_setting_html(raw).strip()}", kwargs
+    head = f"{text}{separator}"
+    # Entity offsets count from the stored text, whose leading whitespace was stripped above.
+    stripped_lead = utf16_len(stored[: len(stored) - len(stored.lstrip())])
+    shifted = shift_entities(extra_entities, utf16_len(head) - stripped_lead) or []
+    kwargs["entities"] = [*(kwargs.get("entities") or []), *shifted]
+    return head + extra, kwargs
 
 
 def strip_custom_emoji_spans(
@@ -354,6 +411,22 @@ TERMS_RICH_KEYS = frozenset(
     }
 )
 
+# Staff-written HTML templates (alerts, service notices): packed like the bodies below and sent
+# through ``rich_setting_html``, which turns their premium emoji into ``<tg-emoji>`` tags.
+HTML_TEMPLATE_RICH_KEYS = frozenset({"user_alert_time_text", "user_alert_traffic_text", *NOTICE_TEXT_KEYS})
+# Plain texts escaped before sending (connection status screens): rendered with ``custom_emoji_html``.
+ESCAPED_RICH_KEYS = frozenset(
+    {
+        "connection_status_title",
+        "connection_status_empty",
+        "connection_status_error",
+        "connection_status_admin_title",
+        "connection_status_account_prompt",
+        "connection_status_name_prompt",
+        "connection_status_order_prompt",
+    }
+)
+
 # Message bodies packed/re-sent with entities. Button labels use icon_custom_emoji_id
 # separately (see is_button_label_key) — do not put btn_* here except legacy terms btns.
 MESSAGE_RICH_KEYS = frozenset(
@@ -390,6 +463,8 @@ MESSAGE_RICH_KEYS = frozenset(
         "stars_title",
         "stars_description",
         *TERMS_RICH_KEYS,
+        *HTML_TEMPLATE_RICH_KEYS,
+        *ESCAPED_RICH_KEYS,
     }
 )
 
@@ -524,6 +599,10 @@ def outbound_setting_text(
         title_s = (title or "").strip()
 
     body = (text or "").strip()
+    if title_ents and not ents:
+        # Only the title has premium emoji: stay in HTML so the body's own tags still render.
+        title_s = rich_setting_html(pack_rich_text(title_s, title_ents)).strip()
+        title_ents = None
     if ents or title_ents:
         merged: list[MessageEntity] = []
         if title_s:

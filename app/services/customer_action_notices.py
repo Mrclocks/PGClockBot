@@ -43,6 +43,7 @@ from app.services.customer_notice_buttons import (
 )
 from app.services.customer_notice_texts import CLEANUP_ACTION_LABELS, notice_text_key
 from app.services.message_variables import DOMAIN_SERVICE_NOTICE, render_message_template
+from app.services.rich_text import rich_plain_text, rich_setting_html
 from app.services.shop_scope import resolve_shop_scope_id
 from app.services.staff_audit import StaffActor
 from app.services.users import get_all_settings
@@ -143,7 +144,7 @@ def custom_notice_text(ui: dict, action: str, *, service_name: str, reason: str)
 
     Values are escaped by ``render_message_template``; the template itself is the shop's own HTML.
     """
-    template = (ui.get(notice_text_key(action)) or "").strip()
+    template = rich_setting_html(ui.get(notice_text_key(action))).strip()
     if not template:
         return None
     is_cleanup = action in CLEANUP_ACTION_LABELS
@@ -153,7 +154,7 @@ def custom_notice_text(ui: dict, action: str, *, service_name: str, reason: str)
         service_name=service_name or "—",
         reason="" if is_cleanup else (reason or ""),
         delete_date=(reason or "—") if is_cleanup else "",
-        shop_title=ui.get("shop_title") or "",
+        shop_title=rich_plain_text(ui.get("shop_title")),
     )
 
 

@@ -9,6 +9,7 @@ from aiogram.types import InlineKeyboardButton
 from app.services.bbc_settlement import BbcCheckout
 from app.services.formatting import format_message, format_toman
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
+from app.services.rich_text import rich_plain_text, rich_setting_html
 from app.services.payment_providers.bezanbecard import format_unique_rial
 
 logger = logging.getLogger(__name__)
@@ -34,13 +35,13 @@ def checkout_text(
     fallback = f"مبلغ: <b>{amount}</b>\nمبلغ دقیق واریز: <b>{unique}</b>"
     try:
         body = render_message_template(
-            ui.get("bbc_pay_text") or "",
+            rich_setting_html(ui.get("bbc_pay_text")),
             domain=DOMAIN_PAYMENT,
             amount=amount,
             unique_amount=unique,
             order_id=order_id,
             payment_id=payment_id,
-            shop_title=ui.get("shop_title") or "",
+            shop_title=rich_plain_text(ui.get("shop_title")),
         )
     except ValueError:
         logger.warning("bbc_pay_text could not be rendered; using the built-in text", exc_info=True)

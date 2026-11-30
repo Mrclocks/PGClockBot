@@ -22,6 +22,7 @@ from app.services.connection_status_texts import (
 )
 from app.services.formatting import format_number
 from app.services.org_principals import attach_org_principal_fields
+from app.services.rich_text import custom_emoji_html, first_custom_emoji_id, unpack_rich_text
 from app.services.safe_format import safe_format
 from app.services.users import get_all_settings
 
@@ -51,7 +52,11 @@ async def bot_monitor_access(session: AsyncSession, user: BotUser, *, is_reselle
 
 
 def monitor_text(ui: dict[str, str], key: str) -> str:
-    return html.escape(safe_format(ui[key]))
+    """An editable monitor text as escaped HTML; premium emoji saved in the bot stay premium."""
+    text, entities = unpack_rich_text(ui[key])
+    if first_custom_emoji_id(entities):
+        return custom_emoji_html(text, entities)
+    return html.escape(safe_format(text))
 
 
 def checked_time(value: datetime | None) -> str:
