@@ -525,8 +525,10 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   color: var(--foreground); font: inherit; font-size: var(--fs-3) !important; outline: none; -webkit-appearance: none; appearance: none;
 }
 :is(.side, .topbar) .side-search input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+/* 8 under the field and flush with its sides, like every menu: offsets count from inside the field's hairline edge,
+   so it is taken back. */
 :is(.side, .topbar) .side-search-results {
-  position: absolute; inset-inline: 0; top: calc(100% + var(--space-1)); z-index: 60;
+  position: absolute; inset-inline: calc(-1 * var(--dock-line)); top: calc(100% + var(--dock-line) + var(--space-1)); z-index: 60;
   display: flex; flex-direction: column; max-height: min(60vh, 440px); overflow-y: auto; padding: var(--space-0);
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card);
   /* The same lift as the header capsule and the bottom bar. */
@@ -663,7 +665,6 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
       transform var(--dock-morph) var(--ease-out) var(--dock-morph-items),
       visibility 0s linear 0s;
   }
-  .topbar .side-search-results { top: calc(100% + var(--space-1_5)); }
 }
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
   .topbar .side-search.topbar-search,

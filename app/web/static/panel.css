@@ -115,8 +115,6 @@
   --dock-label-fs: 11px;
   /* One soft shadow for the header and the bar: a faint contact line and a light lift. */
   --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 18px rgb(0 0 0 / 0.14);
-  /* The same lift as a filter, for a shape whose outline is only known while it moves (page transitions). */
-  --dock-shadow-drop: drop-shadow(0 1px 2px rgb(0 0 0 / 0.08)) drop-shadow(0 6px 18px rgb(0 0 0 / 0.14));
   /* Glass of the phone header shapes, the bar and the menu ×. A dark shadow does not show on a dark page, so the
      dark theme sets them apart with glass a touch lighter than the page, a light edge and a faint top highlight;
      the light theme has white glass with a darker hairline (overridden below). */
@@ -7587,10 +7585,12 @@ td.col-address {
 
 /* —— Theme switcher (sidebar top) —— */
 .side-theme {
+  /* Space under the theme button; its menu opens 8 below the button whatever this is (see .side-theme-menu). */
+  --side-theme-pad-bottom: var(--space-2);
   position: relative;
   /* Air below theme control → separator = same as theme control → brand line above
      (brand margin-bottom + .side gap ≈ --space-2) */
-  padding: 0 0 var(--space-2);
+  padding: 0 0 var(--side-theme-pad-bottom);
   /* + .side gap (--space-1) ⇒ --space-2 between separator and first nav box */
   margin-bottom: var(--space-1);
   border-bottom: 1px solid var(--border);
@@ -7665,7 +7665,9 @@ td.col-address {
 .side-theme-menu {
   position: absolute;
   z-index: 40;
-  top: calc(100% - var(--space-0));
+  /* 8 under the button, like every menu (DESIGN_SYSTEM.md §4): the wrapper's own space under the button is taken
+     back, so the menu never sits on the button or drifts with that space. */
+  top: calc(100% - var(--side-theme-pad-bottom) + var(--space-1));
   /* Same width as theme button / sidebar nav boxes */
   inset-inline: 0;
   display: flex;
@@ -7679,20 +7681,21 @@ td.col-address {
   box-sizing: border-box;
 }
 .side-theme-menu[hidden] { display: none !important; }
+/* Rows like every other menu (the select menu, «⋯»): 36 high, icon and label from the line start. */
 .side-theme-menu button {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-1);
   width: 100%;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--space-1);
   border: 0;
   border-radius: var(--menu-item-radius);
   background: transparent;
   color: var(--muted-fg);
   font: inherit;
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 500;
   cursor: pointer;
 }
@@ -7759,7 +7762,6 @@ html[data-theme="light"] {
   --dock-glass-line: rgb(0 0 0 / 0.09);
   --dock-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
   --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.10), 0 8px 24px rgb(0 0 0 / 0.16);
-  --dock-shadow-drop: drop-shadow(0 1px 2px rgb(0 0 0 / 0.10)) drop-shadow(0 8px 24px rgb(0 0 0 / 0.16));
   --table-head-bg: color-mix(in srgb, var(--muted) 72%, var(--bg-card));
 }
 html[data-theme="light"] * { scrollbar-color: #d4d4d8 transparent; }
