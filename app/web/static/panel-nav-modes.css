@@ -143,6 +143,7 @@
   }
   /* The brand capsule: as wide as the name, never past the two circles; the logo sits 8 from its edge. */
   .topbar-brand {
+    position: relative;
     height: var(--dock-h);
     max-width: calc(100% - var(--hdr-end-room));
     padding: var(--dock-pad-in) var(--space-2_5) var(--dock-pad-in) var(--dock-pad-in);
@@ -184,6 +185,25 @@
   /* Keyboard focus opens it again: the clip would hide the focus ring with the name. */
   html.hdr-folded .topbar-brand:focus-visible { clip-path: inset(calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2 + var(--space-4))); }
   html.hdr-folded .topbar-brand:focus-visible .topbar-brand-text { opacity: 1; }
+  /* The folded circle is the capsule's left end, whose own edge runs on along the capsule: this ring draws the
+     circle's right half in the same hairline, so the edge reads as one circle. It fades in with the circle's
+     shadow, once the fold has closed. */
+  .topbar-brand::after {
+    content: "";
+    position: absolute;
+    top: calc(-1 * var(--dock-line));
+    left: calc(-1 * var(--dock-line));
+    box-sizing: border-box;
+    width: var(--dock-h);
+    height: var(--dock-h);
+    border: var(--dock-line) solid var(--dock-glass-line);
+    border-radius: 50%;
+    clip-path: inset(0 0 0 50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  html.hdr-folded .topbar-brand:not(:focus-visible)::after { opacity: 1; transition-delay: var(--motion-fast); }
   .topbar::before {
     content: "";
     position: absolute;
@@ -274,6 +294,8 @@
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
   .topbar-brand,
   .topbar-brand-text,
+  .topbar-brand::after,
+  html.hdr-folded .topbar-brand:not(:focus-visible)::after,
   .topbar::before,
   html.hdr-folded .topbar:has(.topbar-brand)::before,
   .topbar-search-glass,
@@ -775,13 +797,13 @@
     height: auto;
     max-height: 100%;
     padding: var(--space-2) var(--space-2) 0;
-    /* The same matte glass as the bottom bar and the header. */
-    border: 1px solid var(--modal-frost-line);
+    /* The same glass as the header shapes and the bottom bar (strength, blur, edge), lifted over the dim. */
+    border: var(--dock-line) solid var(--dock-glass-line);
     border-radius: var(--radius);
-    background: var(--modal-frost-bg);
-    backdrop-filter: var(--modal-frost-blur) var(--sheet-dim-lift);
-    -webkit-backdrop-filter: var(--modal-frost-blur) var(--sheet-dim-lift);
-    box-shadow: var(--sheet-shadow);
+    background: var(--dock-glass-bg);
+    backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
+    -webkit-backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
+    box-shadow: var(--dock-glass-highlight), var(--sheet-shadow);
     overscroll-behavior: contain;
     transform: translate3d(0, calc(100% + var(--dock-h) + var(--dock-bottom) + var(--space-3)), 0);
     /* Closed, the sheet waits just below the screen edge. Android Chrome moves fixed boxes a moment late while
@@ -806,8 +828,8 @@
   body.nav-open :is(.topbar-brand, .topbar .topbar-inbox, .topbar .topbar-search-glass),
   body.nav-open .page-head[data-page-head="capsule"] :is(.page-back, .page-title),
   body.nav-open .page-head[data-page-head="capsule"] > .page-head-actions {
-    backdrop-filter: var(--modal-frost-blur) var(--sheet-dim-lift);
-    -webkit-backdrop-filter: var(--modal-frost-blur) var(--sheet-dim-lift);
+    backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
+    -webkit-backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
   }
 
   .side-panel > .side-theme { grid-area: theme; margin: 0; padding: 0; border: 0; }
@@ -832,13 +854,17 @@
     background: transparent;
   }
 
-  /* Sections: a coloured title over a four-column grid of tiles, a hairline between sections. */
+  /* Sections: a coloured title over a four-column grid of tiles, a hairline between sections. One 16 rhythm
+     between what the eye sees: hairline to title, title to the icons, one row's names to the next row's icons
+     and the last names to the next hairline. Each tile pads its icon and name by 4 (the press target), so the
+     grid gaps and the section's bottom padding give the other 12. */
   .side .side-nav > .nav-section {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-1_5) var(--space-0);
+    align-items: start;
+    gap: var(--space-1) var(--space-0);
     margin: 0;
-    padding: var(--space-2) 0;
+    padding: var(--space-2) 0 var(--space-1_5);
     border: 0 !important;
     border-radius: 0;
     background: transparent !important;
@@ -851,6 +877,7 @@
     padding: 0 var(--space-0);
     border: 0;
     background: transparent !important;
+    margin-bottom: var(--space-0);
     font-size: var(--fs-2);
     font-weight: 600;
     pointer-events: none;
@@ -858,8 +885,9 @@
   .side .nav-label-caret,
   .side .nav-section > .nav-empty { display: none !important; }
 
-  /* Tile: the icon centred in a 48px rounded square tinted with the section colour, the name under it
-     (two lines at most, the same height in every tile so rows line up). */
+  /* Tile: the icon centred in a 48px rounded square tinted with the section colour, the name under it (two lines
+     at most). Rows line up at the icons; a row is only as tall as its longest name, so a row of one-line names
+     leaves no empty line under it. */
   .side .nav-section > .nav-item {
     --tile-tone: var(--foreground);
     position: relative;
@@ -905,7 +933,6 @@
     line-clamp: 2;
     overflow: hidden;
     max-width: 100%;
-    min-height: calc(2em * 1.35);
     white-space: normal;
   }
   .side .nav-section > .nav-item > .nav-item-label { display: block; max-width: 100%; }
@@ -978,21 +1005,30 @@
   ::view-transition-group(*) { animation-duration: var(--dock-morph); animation-timing-function: var(--ease-standard); }
   /* While a transition runs the shapes are captured as pictures. A picture would carry the shape's outer shadow
      (and come out larger than the shape) and a frozen square of its blur (it keeps neither the live backdrop nor
-     the round outline), so for those few frames the shapes wear the same glass nearly solid, without blur or
-     outer shadow; each moving shape casts the shadow instead, from its outline of the moment, and a shape that
-     only fades out takes its shadow with it. A new page opens at its top, where nothing lies under the header, so
-     the return to live glass does not show there. */
-  html:active-view-transition :is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass),
-  html:active-view-transition .page-head[data-page-head="capsule"] :is(.page-back, .page-title, .page-head-actions) {
+     the round outline), so for those few frames the shapes wear --dock-glass-solid, the colour the live glass has
+     over the bare page, without blur or outer shadow; each moving shape casts the same shadow instead, from its
+     outline of the moment, and a shape that only fades out takes its shadow with it. A new page opens at its
+     top, over the bare page, so neither the colour nor the shadow changes when the live glass comes back. The
+     outgoing page is pictured before :active-view-transition applies to it, so header-motion.js sets
+     .hdr-swapping on it in pageswap. */
+  html:is(:active-view-transition, .hdr-swapping) :is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass),
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title, .page-head-actions) {
     background-color: var(--dock-glass-solid);
     box-shadow: var(--dock-glass-highlight);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  ::view-transition-image-pair(hdr-title),
   ::view-transition-image-pair(hdr-actions),
   ::view-transition-image-pair(hdr-back),
   ::view-transition-image-pair(hdr-inbox) { filter: var(--dock-shadow-drop); }
+  /* The right edge always has a shape on both pages (the search circle or a title), so its moving outline gets
+     its own solid body, edge and shadow: where the old and the new title differ in width, only one of the two
+     half-faded pictures covers the shape, and the glass would dim for a moment. */
+  ::view-transition-group(hdr-title) {
+    border-radius: calc(var(--dock-h) / 2);
+    background-color: var(--dock-glass-solid);
+    box-shadow: inset 0 0 0 var(--dock-line) var(--dock-glass-line), var(--dock-glass-highlight), var(--dock-shadow);
+  }
   /* A shape whose size changes shows both looks at their own size, anchored to its edge of the screen and cut
      to the shape's outline, so text never stretches. */
   ::view-transition-image-pair(hdr-title),
@@ -1004,6 +1040,18 @@
   /* Old and new looks cross-fade with opacities that always add up to one (the browser blends the pair with
      plus-lighter), so the glass keeps one strength throughout; the swap itself happens in the middle of the
      move, so two titles are seen together only briefly. A shape on one side only just fades. */
+  /* The browser sets that blend with an animation of its own, which the cross-fade below replaces, so it is
+     set here. */
+  ::view-transition-image-pair(hdr-title),
+  ::view-transition-image-pair(hdr-actions),
+  ::view-transition-image-pair(hdr-back),
+  ::view-transition-image-pair(hdr-inbox),
+  ::view-transition-image-pair(hdr-search) { isolation: isolate; }
+  ::view-transition-old(hdr-title), ::view-transition-new(hdr-title),
+  ::view-transition-old(hdr-actions), ::view-transition-new(hdr-actions),
+  ::view-transition-old(hdr-back), ::view-transition-new(hdr-back),
+  ::view-transition-old(hdr-inbox), ::view-transition-new(hdr-inbox),
+  ::view-transition-old(hdr-search) { mix-blend-mode: plus-lighter; }
   ::view-transition-new(hdr-title),
   ::view-transition-new(hdr-actions),
   ::view-transition-new(hdr-back),

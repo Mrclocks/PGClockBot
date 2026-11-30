@@ -97,6 +97,29 @@ BRIGHTEST = """async ([src, sel]) => {
 }"""
 
 
+# Visible gaps in each section of the open menu: hairline to the title text, title to the icons, one row's names
+# to the next row's icons, and the last names to the section's end.
+MENU_GAPS = """() => [...document.querySelectorAll('.side-nav > .nav-section')]
+  .filter((sec) => sec.getBoundingClientRect().height)
+  .map((sec) => {
+    const box = sec.getBoundingClientRect();
+    const top = box.top + parseFloat(getComputedStyle(sec).borderTopWidth);
+    const text = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+    const title = text(sec.querySelector('.nav-label-toggle'));
+    const rows = {};
+    for (const tile of sec.querySelectorAll(':scope > .nav-item')) {
+      const icon = tile.querySelector('.nav-ico').getBoundingClientRect();
+      const row = rows[Math.round(icon.top)] || (rows[Math.round(icon.top)] = { icon: icon.top, names: 0 });
+      row.names = Math.max(row.names, text(tile.querySelector('span')).bottom);
+    }
+    const sorted = Object.values(rows).sort((a, b) => a.icon - b.icon);
+    const gaps = { hairline_to_title: title.top - top, title_to_icons: sorted[0].icon - title.bottom,
+                   last_names_to_end: box.bottom - sorted[sorted.length - 1].names };
+    sorted.slice(1).forEach((row, i) => { gaps['row_' + (i + 1)] = row.icon - sorted[i].names; });
+    return gaps;
+  })"""
+
+
 def _alpha(color: str) -> float:
     match = re.match(r"rgba?\(([^)]*)\)|color\(srgb ([^)]*)\)", color)
     if not match:
@@ -159,6 +182,56 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertEqual(_alpha(header["background"]), 0)
         self.assertEqual(header["blur"], "none")
         self.assertEqual(header["shadow"], "none")
+
+    def test_the_header_box_paints_nothing_in_the_light_theme_either(self) -> None:
+        # A light-theme rule once gave the header box the glass, which showed as a frame around the shapes over the
+        # open menu's dim.
+        for dashboard in (True, False):
+            header = self._run(lambda page: page.evaluate(BOX, ".topbar"), theme="light", dashboard=dashboard)
+            self.assertEqual(_alpha(header["background"]), 0, f"dashboard={dashboard}")
+            self.assertEqual(header["blur"], "none")
+
+    def test_the_open_menu_has_the_bars_glass_and_one_16_rhythm(self) -> None:
+        def probe(page):
+            page.evaluate("() => { document.body.classList.add('nav-open');"
+                          " document.getElementById('sidebar').classList.add('open'); }")
+            page.wait_for_timeout(600)
+            return page.evaluate(BOX, ".side-panel"), page.evaluate(BOX, ".bottom-dock-bar"), page.evaluate(MENU_GAPS)
+
+        for theme in ("dark", "light"):
+            panel, bar, sections = self._run(probe, theme=theme)
+            self.assertEqual(panel["background"], bar["background"], f"{theme}: same glass as the bar")
+            self.assertTrue(sections, "the menu has sections")
+            for gaps in sections:
+                for name, value in gaps.items():
+                    self.assertAlmostEqual(value, 16, delta=2, msg=f"{theme}: {name} in {gaps}")
+
+    def test_the_folded_brand_keeps_a_whole_circle_edge(self) -> None:
+        def probe(page):
+            page.evaluate("() => document.documentElement.classList.add('hdr-folded')")
+            page.wait_for_timeout(50)
+            return page.evaluate("() => { const cs = getComputedStyle(document.querySelector('.topbar-brand'), '::after');"
+                                 " return { opacity: cs.opacity, border: cs.borderTopWidth, width: cs.width,"
+                                 " radius: cs.borderTopLeftRadius }; }")
+
+        ring = self._run(probe)
+        self.assertEqual(ring, {"opacity": "1", "border": "1px", "width": f"{DOCK_H}px", "radius": "50%"})
+
+    def test_a_page_about_to_be_pictured_wears_solid_glass_equal_to_the_live_glass_over_the_page(self) -> None:
+        # Moving shapes wear the colour the live glass has over the bare page, so nothing changes when the live
+        # glass comes back after a page transition.
+        def probe(page):
+            live = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
+            page.evaluate("() => document.documentElement.classList.add('hdr-swapping')")
+            page.wait_for_timeout(50)
+            box = page.evaluate(BOX, ".topbar-brand")
+            return live, page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1}), box
+
+        for theme in ("dark", "light"):
+            live, swapping, box = self._run(probe, theme=theme, motion="no-preference")
+            self.assertEqual(_alpha(box["background"]), 1, f"{theme}: opaque while pictured")
+            self.assertEqual(box["blur"], "none")
+            self.assertEqual(live, swapping, f"{theme}: the same colour as the live glass at the top of the page")
 
     def test_every_shape_uses_the_bottom_bars_glass_in_both_themes(self) -> None:
         for theme in ("dark", "light"):
