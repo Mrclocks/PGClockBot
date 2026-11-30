@@ -1072,8 +1072,8 @@ def register_pg_pages(
         except Exception as e:
             await settle_failed_hold(session, hold, e, panel_touched=True)
             await settle_failed_charges(session, charges, e, panel_touched=True)
-            msg = e.user_message(fallback="خطا در ویرایش") if isinstance(e, PasarGuardError) else str(e)
-            return _pg_form_err(msg, modal="edit", uid=user_id)
+            logger.warning("pg user edit failed user_id=%s", user_id, exc_info=True)
+            return _pg_form_err(user_safe_error(e, fallback="خطا در ویرایش"), modal="edit", uid=user_id)
         return RedirectResponse(f"/pg/users?ok={_q(f'کاربر {uname} ویرایش شد' + charged_note(charges))}", status_code=303)
 
     async def _guard_owned_mutation(

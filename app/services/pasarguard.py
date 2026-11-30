@@ -370,6 +370,26 @@ def explain_missing_group(exc: PasarGuardError, group_ids: list[int]) -> PasarGu
     )
 
 
+# PasarGuard reports five user statuses but accepts only these three on a modify request;
+# ``expired`` and ``limited`` are computed by the panel from the expiry and the used volume.
+WRITABLE_USER_STATUSES = frozenset({"active", "disabled", "on_hold"})
+
+
+def writable_user_status(status: str | None, *, quota_changed: bool) -> str | None:
+    """The status to send back on a modify request, given the user's current status.
+
+    A panel-computed status (``expired``, ``limited``) is never written back: when the edit
+    changes the volume or the expiry the user is re-activated, otherwise the field is left out
+    so the panel keeps its own value.
+    """
+    normalized = str(status or "").strip().lower()
+    if normalized in WRITABLE_USER_STATUSES:
+        return normalized
+    if normalized in {"expired", "limited"} and quota_changed:
+        return "active"
+    return None
+
+
 def build_user_modify_payload(
     *,
     username: str | None = None,
@@ -379,6 +399,7 @@ def build_user_modify_payload(
     hwid_limit: int | None = None,
     status: str | None = None,
 ) -> dict[str, Any]:
+    """Body for ``PUT /api/user/{id}``; ``status`` may be the user's current status as read from the panel."""
     from datetime import datetime, timezone
 
     payload: dict[str, Any] = {}
@@ -400,6 +421,7 @@ def build_user_modify_payload(
             )
     if hwid_limit is not None:
         payload["hwid_limit"] = int(hwid_limit) if int(hwid_limit) > 0 else None
+    status = writable_user_status(status, quota_changed=data_limit is not None or expire_ts is not None)
     if status:
         payload["status"] = status
     return payload
