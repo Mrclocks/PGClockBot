@@ -9,20 +9,25 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from aiogram.types import InputRichMessage
+from aiogram.types import InputRichMessage, RichTextUrl
 
 from app.services.finance_reports import PERIOD_LABELS_FA
-from app.services.formatting import format_toman
+from app.services.formatting import format_number, format_toman
 from app.services.rich_report import RichGrid, RichSection, build_rich_report
 
 PAYMENT_METHOD_LIMIT = 5
-FINANCE_WEB_HINT = "جزئیات بیشتر در پنل وب: /finance?tab=reports"
+FINANCE_WEB_HINT = "جزئیات بیشتر: "
+FINANCE_WEB_LINK = "پنل وب"
+FINANCE_WEB_PATH = "/finance?tab=reports"
 ADMIN_DASHBOARD_TITLE = "📊 داشبورد"
 SHOP_DASHBOARD_TITLE = "🏠 خانه نماینده"
 
 
-def finance_report_rich(report: Mapping[str, Any], *, currency: str) -> InputRichMessage:
-    """``format_finance_report_telegram`` as sections, with the period comparison as one grid."""
+def finance_report_rich(report: Mapping[str, Any], *, currency: str, panel_url: str = "") -> InputRichMessage:
+    """``format_finance_report_telegram`` as sections, with the period comparison as one grid.
+
+    ``panel_url`` is the web panel's base; the footer links to the full report there when it is set.
+    """
     period = str(report.get("period") or "week")
     label = str(report.get("period_label") or PERIOD_LABELS_FA.get(period, ""))
     active = report.get("active") or {}
@@ -51,7 +56,7 @@ def finance_report_rich(report: Mapping[str, Any], *, currency: str) -> InputRic
         RichSection(heading="💳 روش پرداخت (فروش موفق)", grid=_methods_grid(report.get("payment_methods"), currency)),
         RichSection(heading="📈 مقایسهٔ دوره‌ها", grid=_periods_grid(report.get("periods") or {}, currency)),
     ]
-    return build_rich_report(f"📊 گزارش مالی — {label}", sections, footer=FINANCE_WEB_HINT)
+    return build_rich_report(f"📊 گزارش مالی — {label}", sections, footer=_finance_footer(panel_url))
 
 
 def admin_dashboard_rich(summary: Mapping[str, Any], *, version: str) -> InputRichMessage:
@@ -88,14 +93,22 @@ def _methods_grid(methods: Any, currency: str) -> RichGrid:
     return RichGrid(header=["روش", "تعداد", "مبلغ", "سهم"], rows=rows)
 
 
+def _finance_footer(panel_url: str) -> list[Any] | None:
+    base = (panel_url or "").strip().rstrip("/")
+    if not base.startswith(("https://", "http://")):
+        return None
+    return [FINANCE_WEB_HINT, RichTextUrl(text=FINANCE_WEB_LINK, url=f"{base}{FINANCE_WEB_PATH}")]
+
+
 def _periods_grid(periods: Mapping[str, Any], currency: str) -> RichGrid:
+    """Four columns on a phone: the currency sits in the row label so a cell holds only the amount."""
     keys = list(PERIOD_LABELS_FA)
     buckets = [periods.get(key) or {} for key in keys]
     return RichGrid(
         header=["", *(PERIOD_LABELS_FA[key] for key in keys)],
         rows=[
-            ["درآمد", *(_money(b.get("revenue"), currency) for b in buckets)],
-            ["فروش موفق", *(_count(b.get("delivered")) for b in buckets)],
+            [f"درآمد ({currency})", *(_amount(b.get("revenue")) for b in buckets)],
+            ["فروش", *(_count(b.get("delivered")) for b in buckets)],
             ["سفارش", *(_count(b.get("orders")) for b in buckets)],
             ["کاربر جدید", *(_count(b.get("new_users")) for b in buckets)],
         ],
@@ -107,6 +120,13 @@ def _count(value: Any) -> str:
         return str(int(value or 0))
     except (TypeError, ValueError):
         return "0"
+
+
+def _amount(value: Any) -> str:
+    try:
+        return format_number(int(value or 0))
+    except (TypeError, ValueError):
+        return format_number(0)
 
 
 def _money(value: Any, currency: str) -> str:

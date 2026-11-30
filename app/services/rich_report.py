@@ -48,20 +48,54 @@ class RichSection:
     show_when_empty: bool = False
 
 
-def build_rich_report(title: str, sections: list[RichSection], *, footer: str | None = None) -> InputRichMessage:
-    """A right-to-left rich message with the title, every section that has content, and an optional footer."""
+def build_rich_report(title: str, sections: list[RichSection], *, footer: Any = None) -> InputRichMessage:
+    """A right-to-left rich message with the title, every section that has content, and an optional footer.
+
+    Back-to-back sections that hold only label/value rows share one table, each heading a full-width
+    row in it: Telegram sizes every table on its own, so separate tables would not line up.
+    """
     blocks: list[Any] = [InputRichBlockSectionHeading(text=title, size=TITLE_SIZE)]
+    shared_rows: list[list[RichBlockTableCell]] = []
     for section in sections:
+        if _rows_only(section):
+            shared_rows.extend(_table_rows(section))
+            continue
+        if shared_rows:
+            blocks.append(_table(shared_rows))
+            shared_rows = []
         blocks.extend(_section_blocks(section))
+    if shared_rows:
+        blocks.append(_table(shared_rows))
     if footer:
         blocks.append(InputRichBlockFooter(text=footer))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
 
 
+def _rows_only(section: RichSection) -> bool:
+    return bool(section.rows) and not (section.text or section.grid or section.lines)
+
+
+def _table_rows(section: RichSection) -> list[list[RichBlockTableCell]]:
+    rows = [_key_value_row(label, value) for label, value in section.rows]
+    if section.heading:
+        heading = RichBlockTableCell(
+            text=RichTextBold(text=section.heading), align="right", valign="middle", is_header=True, colspan=2
+        )
+        rows.insert(0, [heading])
+    return rows
+
+
+def _key_value_row(label: str, value: str) -> list[RichBlockTableCell]:
+    return [_cell(label, align="right"), _cell(value, align="left", bold=True)]
+
+
+def _table(rows: list[list[RichBlockTableCell]]) -> InputRichBlockTable:
+    return InputRichBlockTable(cells=rows, is_striped=True, is_compact=True)
+
+
 def key_value_table(rows: Sequence[tuple[str, str]]) -> InputRichBlockTable:
     """Two columns: the label on the right, the bold value on the left."""
-    cells = [[_cell(label, align="right"), _cell(value, align="left", bold=True)] for label, value in rows]
-    return InputRichBlockTable(cells=cells, is_striped=True, is_compact=True)
+    return _table([_key_value_row(label, value) for label, value in rows])
 
 
 def grid_table(grid: RichGrid) -> InputRichBlockTable:

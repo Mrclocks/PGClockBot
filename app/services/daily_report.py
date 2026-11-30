@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -321,6 +322,9 @@ REPORT_TITLE = "📊 گزارش روزانه"
 STAFF_HEADING = "👥 کارکنان"
 _STAFF_KEY = "staff_summary"
 _SECTION_ICONS = {"activity": "📊", "ops": "🛠", "funnel": "🧭", "totals": "📈"}
+NO_STAFF_ACTIONS = "اقدامی ثبت نشده"
+# «<name>: <n> اقدام (…)» as _staff_line writes it; the name itself may hold a colon.
+_STAFF_LINE = re.compile(r"^(?P<name>.+): (?P<actions>\d+ اقدام.*)$")
 # The section heading already says «روز گزارش», so these rows use the text report's short labels.
 _RICH_ROW_LABELS = {
     "users_new": "کاربران جدید",
@@ -813,13 +817,18 @@ def _rich_subtitle(values: dict[str, Any], enabled: set[str]) -> str | None:
 
 
 def _staff_section(summary: str) -> RichSection:
-    """Staff lines are escaped for the HTML report; rich text is not parsed, so it gets them unescaped."""
-    lines = [html.unescape(line).strip().removeprefix("• ") for line in summary.splitlines()]
-    return RichSection(
-        heading=STAFF_HEADING,
-        lines=[line for line in lines if line and line != "—"],
-        show_when_empty=True,
-    )
+    """One «name | actions» row per staff line, so the staff share the report's table.
+
+    The lines are escaped for the HTML report; rich text is not parsed, so it gets them unescaped.
+    """
+    rows: list[tuple[str, str]] = []
+    for raw in summary.splitlines():
+        line = html.unescape(raw).strip().removeprefix("• ")
+        if not line or line == "—":
+            continue
+        match = _STAFF_LINE.match(line)
+        rows.append((match["name"], match["actions"]) if match else (line, ""))
+    return RichSection(heading=STAFF_HEADING, rows=rows or [(NO_STAFF_ACTIONS, "—")])
 
 
 async def build_daily_report(
