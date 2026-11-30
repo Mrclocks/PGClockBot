@@ -107,14 +107,18 @@
   --sheet-in: 420ms;
   --sheet-out: 260ms;
   --tile-ico: 48px;
-  --sheet-shadow: 0 24px 64px rgb(0 0 0 / 0.28);
+  /* The open menu's lift. It ends well short of the screen edge (the sheet stops 88 above it, above the bar), for
+     the same reason as --dock-shadow: Safari 26 samples that edge for its bottom toolbar. */
+  --sheet-shadow: 0 12px 40px rgb(0 0 0 / 0.22);
   /* The phone menu's glass sits over the menu dim: it brightens what it blurs by as much as the dim darkened it
      (1 / (1 - dim alpha)), so the glass reads like the undimmed header and bar instead of a grey film. */
   --sheet-dim-lift: brightness(1);
   --dock-ico: 20px;
   --dock-label-fs: 11px;
-  /* One soft shadow for the header and the bar: a faint contact line and a light lift. */
-  --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 18px rgb(0 0 0 / 0.14);
+  /* One soft shadow for the header shapes, the bar and their menus: a faint contact line and a light lift. It
+     stays within 14px of its shape: the bar floats 16px above the screen edge in a phone browser, and a shadow that
+     reaches the edge is sampled by Safari 26 for its bottom toolbar, which then turns solid grey. */
+  --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 2px 12px rgb(0 0 0 / 0.12);
   /* Glass of the phone header shapes, the bar and the menu ×. A dark shadow does not show on a dark page, so the
      dark theme sets them apart with glass a touch lighter than the page, a light edge and a faint top highlight;
      the light theme has white glass with a darker hairline (overridden below). */
@@ -7757,11 +7761,10 @@ html[data-theme="light"] {
   --sheet-dim-lift: brightness(1.22);
   --dock-glass-bg: color-mix(in srgb, var(--bg-card) var(--dock-glass-alpha), transparent);
   --dock-glass-solid: color-mix(in srgb, var(--bg-card) var(--dock-glass-alpha), var(--background));
-  /* White glass on white cards: a darker hairline, a bright top edge and a deeper lift keep the header shapes
-     and the bar standing off the page. */
+  /* White glass on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
+     standing off the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
   --dock-glass-line: rgb(0 0 0 / 0.09);
   --dock-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
-  --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.10), 0 8px 24px rgb(0 0 0 / 0.16);
   --table-head-bg: color-mix(in srgb, var(--muted) 72%, var(--bg-card));
 }
 html[data-theme="light"] * { scrollbar-color: #d4d4d8 transparent; }
