@@ -285,6 +285,13 @@ class RenderedBottomBarTests(unittest.TestCase):
         self.assertIn("data-panel-search-input", header)
         self.assertNotIn("menu-toggle", html)
 
+    def test_phone_header_has_the_search_circle_glass_and_the_brand_fold_script(self) -> None:
+        html = _render_page(self.OWNER_STAFF, {"kind": "owner"}, is_owner=True)
+        header = html.split('<header class="topbar')[1].split("</header>")[0]
+        # The closed search circle's glass is a shape of its own, before the field, hidden from screen readers.
+        self.assertRegex(header, r'<span class="topbar-search-glass" aria-hidden="true"></span>\s*<div class="side-search topbar-search"')
+        self.assertRegex(html, r'<script src="/static/header-scroll\.js\?v=[^"]+" defer[^>]*></script>')
+
     def test_the_bar_carries_the_drawer_close_button(self) -> None:
         html = _render_page(self.OWNER_STAFF, {"kind": "owner"}, is_owner=True)
         dock = html.split("data-bottom-dock>")[1].split("{# ")[0].split("</div>")[0]

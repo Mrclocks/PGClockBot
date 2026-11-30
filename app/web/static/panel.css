@@ -115,15 +115,22 @@
   --dock-label-fs: 11px;
   /* One soft shadow for the header and the bar: a faint contact line and a light lift. */
   --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 18px rgb(0 0 0 / 0.14);
-  /* Glass of the phone header, bar and menu ×. A dark shadow does not show on a dark page, so the dark theme
-     sets the capsules apart with glass a touch lighter than the page, a light edge and a faint top highlight;
-     the light theme keeps the shared frost (overridden below). */
-  /* 62% glass under a strong blur: the page shows through as colour and shape, never as readable text. */
-  --dock-glass-bg: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) 62%, transparent);
+  /* The same lift as a filter, for a shape whose outline is only known while it moves (page transitions). */
+  --dock-shadow-drop: drop-shadow(0 1px 2px rgb(0 0 0 / 0.08)) drop-shadow(0 6px 18px rgb(0 0 0 / 0.14));
+  /* Glass of the phone header shapes, the bar and the menu ×. A dark shadow does not show on a dark page, so the
+     dark theme sets them apart with glass a touch lighter than the page, a light edge and a faint top highlight;
+     the light theme has white glass with a darker hairline (overridden below). */
+  /* One glass strength for the header shapes and the bottom bar in both themes: under the strong blur the page
+     shows through as colour and shape, never as readable text. */
+  --dock-glass-alpha: 45%;
+  --dock-glass-bg: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) var(--dock-glass-alpha), transparent);
+  /* The same glass nearly solid, with no blur: header shapes wear it while they move between pages. */
+  --dock-glass-solid: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) 92%, transparent);
   --dock-glass-blur: blur(16px) saturate(1.4);
   --dock-glass-line: rgb(255 255 255 / 0.12);
   --dock-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.07);
-  /* The header's search circle: a matte tint over the header glass (a nested blur would see only the header). */
+  /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
+     blur inside a glass shape would see only that shape. */
   --dock-tint: color-mix(in srgb, var(--foreground) 8%, transparent);
   /* Shared matte glass — modal sticky chrome + shell topbar/footers/mobile drawer.
      Keep the mix/blur numbers identical everywhere (see .ui-modal-head). */
@@ -5271,6 +5278,11 @@ form.settings-form > .actions.sticky-actions,
     visibility 0s linear 0s;
 }
 
+/* Reduced transparency (system setting): the header shapes, the bar and the × keep their glass almost solid. */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --dock-glass-alpha: 92%; }
+}
+
 /* Top safe inset extras — keep on :root (bare props inside @media are dropped). */
 @media (max-width: 900px) {
   :root {
@@ -7711,9 +7723,14 @@ html[data-theme="light"] {
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
   --sheet-dim-lift: brightness(1.22);
-  --dock-glass-bg: color-mix(in srgb, var(--bg-card) 62%, transparent);
-  --dock-glass-line: var(--modal-frost-line);
-  --dock-glass-highlight: inset 0 0 0 transparent;
+  --dock-glass-bg: color-mix(in srgb, var(--bg-card) var(--dock-glass-alpha), transparent);
+  --dock-glass-solid: color-mix(in srgb, var(--bg-card) 92%, transparent);
+  /* White glass on white cards: a darker hairline, a bright top edge and a deeper lift keep the header shapes
+     and the bar standing off the page. */
+  --dock-glass-line: rgb(0 0 0 / 0.09);
+  --dock-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.10), 0 8px 24px rgb(0 0 0 / 0.16);
+  --dock-shadow-drop: drop-shadow(0 1px 2px rgb(0 0 0 / 0.10)) drop-shadow(0 8px 24px rgb(0 0 0 / 0.16));
   --table-head-bg: color-mix(in srgb, var(--muted) 72%, var(--bg-card));
 }
 html[data-theme="light"] * { scrollbar-color: #d4d4d8 transparent; }
