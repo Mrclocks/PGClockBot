@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db.models import Base, BotUser, Order, Plan
 from app.services.bot_setting_values import wants_default_text
 from app.services.checkout_summary import checkout_summary
-from app.services.checkout_texts import CHECKOUT_TEXT_KEYS
+from app.services.bot_texts import INVOICE
 from app.services.rich_text import is_message_rich_key, pack_rich_text, pack_setting_from_message, utf16_len
 from app.services.users import clear_settings_cache, set_setting
 from tests.postgres_support import add_shop_users, scoped_async_engine
@@ -101,7 +101,7 @@ class CheckoutTextSettingTests(unittest.TestCase):
         message = type("Msg", (), {})()
         message.text = "⭐ مبلغ"
         message.entities = [MessageEntity(type="custom_emoji", offset=0, length=1, custom_emoji_id="9")]
-        for key in CHECKOUT_TEXT_KEYS:
+        for key in (text.key for text in INVOICE.texts):
             with self.subTest(key=key):
                 self.assertTrue(is_message_rich_key(key))
                 self.assertIn('"custom_emoji_id":"9"', pack_setting_from_message(key, message))

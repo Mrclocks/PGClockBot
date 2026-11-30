@@ -30,7 +30,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.catalog_panel import BTN_DOWN, BTN_NO_MOVE, BTN_UP, catalog_lines, catalog_rows, columns_row
-from app.bot.edit_mode import CATALOG_ROW_ROOT, CATALOG_ROW_SCREENS, EDIT_CALLBACK_ROOT, MENU_ROWS_ROOT, audience_code
+from app.bot.edit_mode import (
+    CATALOG_ROW_ROOT,
+    CATALOG_ROW_SCREENS,
+    EDIT_CALLBACK_ROOT,
+    MENU_ROWS_ROOT,
+    TEXT_EDIT_ROOT,
+    audience_code,
+)
 from app.bot.handlers.button_colors import shop_settings_shop_id
 from app.bot.reply_keyboard_state import is_menu_tap
 from app.bot.row_layout import MenuBody
@@ -39,6 +46,7 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.user_errors import domain_error_text
 from app.services import bot_feedback_texts as feedback
+from app.services.bot_texts import SCREEN_TEXT_GROUPS
 from app.services.button_color_editor import (
     COLOR_NAMES,
     COLOR_SWATCHES,
@@ -99,6 +107,7 @@ BTN_EDIT_CUSTOMER_MAIN_MENU = "✏️ ویرایش منوی اصلی مشتری"
 BTN_EDIT_TEXT = "✏️ تغییر متن"
 BTN_RESET = "↺ رنگ پیش‌فرض"
 BTN_CONTINUE = "✏️ ادامهٔ ویرایش"
+BTN_SCREEN_TEXTS = "🔤 سایر متن‌های این صفحه"
 BTN_CATALOG_ROWS = "🗂 نام و رنگ دسته‌ها و پلن‌ها"
 BTN_MENU_ROWS = "▦ چیدمان منو"
 BTN_ORDER_RESET = "↺ ترتیب پیش‌فرض"
@@ -239,6 +248,9 @@ def panel_view(actor: EditorActor, screen: EditorScreen, *, minutes_left: int) -
         text_rows.append([_button(f"📝 تیتر: {screen_title(ui, spec.id)}", _cb(actor, "n", spec.id))])
     if has_caption(spec.id):
         text_rows.append([_button(f"📄 توضیح: {_caption_preview(ui, spec.id)}", _cb(actor, "d", spec.id))])
+    group_id = SCREEN_TEXT_GROUPS.get(spec.id)
+    if group_id:
+        text_rows.append([_button(BTN_SCREEN_TEXTS, f"{TEXT_EDIT_ROOT}:{audience_code(actor)}:p:{group_id}")])
     rows = text_rows + _catalog_rows(actor, screen) + rows
     if spec.id in CATALOG_ROW_SCREENS:
         rows.append([_button(BTN_CATALOG_ROWS, f"{CATALOG_ROW_ROOT}:{audience_code(actor)}:l")])

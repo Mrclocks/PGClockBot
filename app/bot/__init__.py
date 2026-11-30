@@ -125,6 +125,7 @@ def bot_routers() -> list[Router]:
         button_colors,
         broadcast_history,
         cancellation_review,
+        bot_text_editor,
         catalog_row_editor,
         connection_status_admin,
         connection_status_admin_input,
@@ -213,6 +214,8 @@ def bot_routers() -> list[Router]:
         catalog_row_editor.shop_router,
         menu_rows_editor.owner_router,
         menu_rows_editor.shop_router,
+        bot_text_editor.owner_router,
+        bot_text_editor.shop_router,
         # Channel membership and channel posts: no customer and no reply, so their place does not matter.
         channel_events.router,
         start.router,
@@ -361,6 +364,7 @@ def create_dispatcher() -> Dispatcher:
         reseller_plan_extra_packs_admin,
         screen_editor,
         menu_rows_editor,
+        bot_text_editor,
     )
 
 
@@ -381,6 +385,7 @@ def create_dispatcher() -> Dispatcher:
         screen_editor.owner_router,
         catalog_row_editor.owner_router,
         menu_rows_editor.owner_router,
+        bot_text_editor.owner_router,
         admin_plans.router,
         admin_resplan_payg.router,
         reseller_plan_extra_packs_admin.router,

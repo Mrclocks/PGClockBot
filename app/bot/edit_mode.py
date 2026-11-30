@@ -31,6 +31,9 @@ EDIT_CALLBACK_ROOT = "ed"
 # The shop's own categories and plans, edited from the shop screens' edit panels.
 CATALOG_ROW_ROOT = "edr"
 CATALOG_ROW_SCREENS = frozenset({"c.shop", "c.shop.plans", "c.shop.wholesale"})
+# Fixed texts of a message (bot_texts), edited from «✏️ ویرایش متن‌های این پیام».
+TEXT_EDIT_ROOT = "edt"
+TEXT_EDIT_ROW_TEXT = "✏️ ویرایش متن‌های این پیام"
 # «▦ چیدمان منو»: how many buttons share each row of a menu.
 MENU_ROWS_ROOT = "edl"
 
@@ -102,6 +105,18 @@ def with_edit_row(
     button = InlineKeyboardButton(
         text=EDIT_ROW_TEXT,
         callback_data=f"{EDIT_CALLBACK_ROOT}:{audience_code(actor)}:o:{screen_id}" + (f":{context}" if context else ""),
+    )
+    return InlineKeyboardMarkup(inline_keyboard=[*markup.inline_keyboard, [button]])
+
+
+def with_text_edit_row(markup: InlineKeyboardMarkup, group_id: str) -> InlineKeyboardMarkup:
+    """Add «✏️ ویرایش متن‌های این پیام» under a message built from one group of ``bot_texts``."""
+    actor = _active_editor.get()
+    if actor is None:
+        return markup
+    button = InlineKeyboardButton(
+        text=TEXT_EDIT_ROW_TEXT,
+        callback_data=f"{TEXT_EDIT_ROOT}:{audience_code(actor)}:g:{group_id}",
     )
     return InlineKeyboardMarkup(inline_keyboard=[*markup.inline_keyboard, [button]])
 

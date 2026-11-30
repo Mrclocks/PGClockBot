@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import unittest
 
+from app.services.bot_texts import bot_setting_subs
+
 
 class BotButtonLabelCoverageTests(unittest.TestCase):
     def test_admin_exposes_every_default_btn_label(self):
@@ -68,8 +70,8 @@ class BotButtonLabelCoverageTests(unittest.TestCase):
             self.assertEqual(
                 {s[0] for s in sections["shop"]["subs"]} - {"invite"},
                 {
-                    "identity", "texts", "profile", "guide_texts", "result_texts", "checkout_order",
-                    "checkout_amount", "status_texts",
+                    "identity", "texts", "profile", "guide_texts", "result_texts", "status_texts",
+                    *(sub_id for sub_id, _title, _fields in bot_setting_subs()),
                 },
             )
             sub_ids = {s[0] for s in sections["labels"]["subs"]}

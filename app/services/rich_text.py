@@ -19,7 +19,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from aiogram.types import MessageEntity
 
-from app.services.checkout_texts import CHECKOUT_TEXT_KEYS
+from app.services.bot_texts import BOT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 
 logger = logging.getLogger(__name__)
@@ -526,7 +526,7 @@ MESSAGE_RICH_KEYS = frozenset(
         "stars_description",
         *TERMS_RICH_KEYS,
         *CONNECTION_STATUS_RICH_KEYS,
-        *CHECKOUT_TEXT_KEYS,
+        *BOT_TEXT_KEYS,
     }
 )
 

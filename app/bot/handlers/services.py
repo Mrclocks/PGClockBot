@@ -31,6 +31,7 @@ from app.services.orders import get_catalog_plan
 from app.services.renewal_category import RENEWAL_UNAVAILABLE
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_cancellation_settings import cancellation_policy
+from app.services.bot_text_render import text_html
 from app.services.service_card_rich import build_service_card_rich
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
 from app.services.service_freeze import freeze_button
@@ -64,7 +65,6 @@ logger = logging.getLogger(__name__)
 
 router = Router(name="services")
 
-SERVICE_CARD_TITLE = "📦 سرویس شما"
 QR_DELETE_CALLBACK = "svc:qrdel"
 QR_DELETE_LABEL = "🗑 پاک کردن پیام"
 QR_DELETE_TOO_OLD = "این پیام قدیمی است و تلگرام اجازهٔ پاک کردنش را نمی‌دهد؛ می‌توانید خودتان آن را پاک کنید."
@@ -516,7 +516,7 @@ async def _show_missing_service(callback: CallbackQuery, svc: UserService, ui: d
     if not callback.message:
         return
     text = format_message(
-        "📦 سرویس شما",
+        text_html(ui, "service_card_title"),
         f"👤 <code>{html.escape(svc.pg_username or '—')}</code>\n\n📶 وضعیت: <b>{STATUS_LABEL}</b>\n\n{CUSTOMER_TEXT}",
     )
     rows = [[InlineKeyboardButton(text="🆘 پشتیبانی", callback_data=SUPPORT_HOME_CALLBACK)]]
@@ -554,7 +554,7 @@ async def svc_view(
     # Display only, after the cache sync: saved values must never be written back as live.
     info = period_view(with_stored_quota(info, svc), svc)
     info.setdefault("username", svc.pg_username)
-    text = format_message(SERVICE_CARD_TITLE, service_card(info))
+    text = format_message(text_html(ui, "service_card_title"), service_card(info))
     if callback.message:
         from app.bot.nav_inline import service_card_keyboard
 
@@ -562,7 +562,7 @@ async def svc_view(
             callback.message,
             text,
             reply_markup=service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc)),
-            rich_message=build_service_card_rich(info, title=SERVICE_CARD_TITLE),
+            rich_message=build_service_card_rich(info, ui=ui),
         )
     if state is not None:
         from app.bot import menu_nav as nav
