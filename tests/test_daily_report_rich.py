@@ -85,8 +85,26 @@ class RenderTests(unittest.TestCase):
     def test_staff_names_appear_as_plain_text_not_markup(self) -> None:
         _text, kw = render_daily_report_outbound(DEFAULT_REPORT_TEMPLATE, VALUES, enabled_keys=["staff_summary"])
         found = texts(dumped(rich_of(kw)))
-        self.assertIn("<b>Ali & Co</b>: 2 اقدام", found)
+        self.assertIn("<b>Ali & Co</b>", found)
+        self.assertIn("2 اقدام", found)
         self.assertFalse(any("&lt;" in s or "&amp;" in s for s in found))
+
+    def test_sections_share_one_table_with_a_full_width_row_per_heading(self) -> None:
+        values = {**VALUES, "pending": "4"}
+        _text, kw = render_daily_report_outbound(
+            DEFAULT_REPORT_TEMPLATE, values, enabled_keys=["users_new", "pending", "staff_summary"]
+        )
+        tables = [b for b in dumped(rich_of(kw))["blocks"] if b["type"] == "table"]
+        self.assertEqual(len(tables), 1)
+        headings = [row[0] for row in tables[0]["cells"] if row[0].get("is_header")]
+        self.assertEqual([texts(cell["text"]) for cell in headings], [["📊 فعالیت روز گزارش"], ["🛠 عملیات باز"], ["👥 کارکنان"]])
+        self.assertTrue(all(cell["colspan"] == 2 for cell in headings))
+
+    def test_a_day_without_staff_actions_says_so_in_the_table(self) -> None:
+        _text, kw = render_daily_report_outbound(
+            DEFAULT_REPORT_TEMPLATE, {"staff_summary": "—"}, enabled_keys=["staff_summary"]
+        )
+        self.assertIn("اقدامی ثبت نشده", texts(dumped(rich_of(kw))))
 
     def test_an_admin_template_keeps_its_own_text_layout(self) -> None:
         text, kw = render_daily_report_outbound("📊 {users_new}", VALUES, enabled_keys=["users_new"])

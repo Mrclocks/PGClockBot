@@ -12,7 +12,7 @@ from aiogram.methods import EditMessageText
 from aiogram.types import InputRichMessage
 
 from app.bot.handlers import admin, reseller
-from app.services.formatting import format_toman
+from app.services.formatting import format_number, format_toman
 from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich, shop_dashboard_rich
 
 CURRENCY = "تومان"
@@ -67,12 +67,32 @@ class FinanceReportTests(unittest.TestCase):
         self.assertIn(format_toman(900_000, CURRENCY), found)
         self.assertIn("120", found)
         self.assertTrue(dumped(rich)["is_rtl"])
-        self.assertEqual(dumped(rich)["blocks"][-1]["type"], "footer")
+
+    def test_sales_users_and_operations_share_one_table(self) -> None:
+        sections = [b for b in dumped(finance_report_rich(report(), currency=CURRENCY))["blocks"] if b["type"] == "table"]
+        self.assertEqual(len(sections), 3)  # the shared table, payment methods, period comparison
+        self.assertEqual(sum(1 for row in sections[0]["cells"] if row[0].get("is_header")), 3)
+
+    def test_footer_links_to_the_web_report_only_when_the_panel_address_is_known(self) -> None:
+        linked = dumped(finance_report_rich(report(), currency=CURRENCY, panel_url="https://panel.example/"))
+        footer = linked["blocks"][-1]
+        self.assertEqual(footer["type"], "footer")
+        link = next(part for part in footer["text"] if isinstance(part, dict))
+        self.assertEqual(link["url"], "https://panel.example/finance?tab=reports")
+        for missing in ("", "panel.example"):
+            with self.subTest(panel_url=missing):
+                blocks = dumped(finance_report_rich(report(), currency=CURRENCY, panel_url=missing))["blocks"]
+                self.assertNotEqual(blocks[-1]["type"], "footer")
 
     def test_periods_are_compared_in_one_grid_with_a_blank_corner(self) -> None:
         grid = tables(finance_report_rich(report(), currency=CURRENCY))[-1]
         self.assertEqual(grid[0], [[], ["امروز"], ["۷ روز"], ["۳۰ روز"]])
-        self.assertEqual(grid[2], [["فروش موفق"], ["1"], ["9"], ["30"]])
+        self.assertEqual(grid[2], [["فروش"], ["1"], ["9"], ["30"]])
+
+    def test_period_amounts_carry_the_currency_in_the_row_label_only(self) -> None:
+        revenue = tables(finance_report_rich(report(), currency=CURRENCY))[-1][1]
+        self.assertEqual(revenue[0], [f"درآمد ({CURRENCY})"])
+        self.assertEqual(revenue[3], [format_number(3_000_000)])
 
     def test_payment_methods_grid_keeps_hostile_labels_as_plain_text(self) -> None:
         methods = tables(finance_report_rich(report(), currency=CURRENCY))[-2]
@@ -113,6 +133,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
             stack.enter_context(patch.object(admin, "_is_admin", return_value=True))
             stack.enter_context(patch.object(admin, "get_all_settings", AsyncMock(return_value={}), create=True))
             stack.enter_context(patch("app.services.users.get_all_settings", AsyncMock(return_value={})))
+            stack.enter_context(patch.object(admin, "public_panel_base_url", return_value="https://panel.example"))
             edit = stack.enter_context(patch.object(admin, "safe_edit_text", new_callable=AsyncMock))
             for name, value in patches.items():
                 stack.enter_context(patch.object(admin, name, value))
@@ -138,6 +159,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(reseller, "_actor", AsyncMock(return_value=(5, MagicMock()))),
             patch.object(reseller, "has_bot_perm", return_value=True),
+            patch.object(reseller, "get_reseller_panel_base_url", AsyncMock(return_value="https://shop.example")),
             patch.object(reseller, "reseller_shop_summary", AsyncMock(return_value=summary)),
             patch("app.services.finance_reports.build_finance_report", AsyncMock(return_value=report())),
             patch.object(reseller, "safe_edit_text", new_callable=AsyncMock) as edit,
