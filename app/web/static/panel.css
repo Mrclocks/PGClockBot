@@ -9645,6 +9645,11 @@ html[data-theme="light"] .home-panel-neutral .home-panel-h {
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
+/* A flush card has no padding of its own: inset the pager like the card's other rows. */
+.card.card-flush > .list-pager {
+  margin-top: 0;
+  padding: var(--space-2) var(--card-pad) var(--card-pad);
+}
 .list-pager-meta {
   margin: 0;
   font-size: var(--fs-2);

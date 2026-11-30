@@ -139,11 +139,11 @@
   <nav class="list-pager" aria-label="صفحه‌بندی کاربران">
     <p class="list-pager-meta">
       {% if pager.pages and pager.total is not none %}
-      صفحه {{ pager.page }} از {{ pager.pages }}
+      صفحه {{ pager.page | fa }} از {{ pager.pages | fa }}
       <span aria-hidden="true">·</span>
       {{ (pager.total) | fa }} کاربر
       {% else %}
-      صفحه {{ pager.page }}
+      صفحه {{ pager.page | fa }}
       {% endif %}
     </p>
     <div class="list-pager-actions">

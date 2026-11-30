@@ -59,6 +59,10 @@ _PG_BUSINESS_MSG_MAP: list[tuple[re.Pattern[str], str]] = [
         "گروه انتخاب‌شده نامعتبر است یا در دسترس نیست.",
     ),
     (
+        re.compile(r"status\s*must\s*be\s*in", re.I),
+        "پاسارگارد این وضعیت کاربر را نپذیرفت. صفحه را تازه کنید و دوباره ذخیره کنید.",
+    ),
+    (
         re.compile(
             r"\bgroup_ids?\b.{0,80}((field\s*)?required|must\s*not\s*be\s*empty|ensure\s*this\s*value)"
             r"|((field\s*)?required|missing).{0,40}\bgroup_ids?\b",
