@@ -23,6 +23,7 @@ from aiogram.types import (
     InputRichMessage,
     RichBlockTableCell,
     RichTextBold,
+    RichTextCode,
 )
 
 from app.services.numbers import to_fa_digits
@@ -30,6 +31,20 @@ from app.services.numbers import to_fa_digits
 TITLE_SIZE = 2
 SECTION_SIZE = 4
 EMPTY_VALUE = "—"
+
+
+@dataclass(frozen=True, slots=True)
+class Verbatim:
+    """A table value shown exactly as written: a username, a plan or shop name, an error.
+
+    ``code`` shows it as tap-to-copy code. Plain values get Persian digits; these never do.
+    """
+
+    text: str
+    code: bool = False
+
+
+RichValue = str | Verbatim
 
 
 @dataclass(slots=True)
@@ -51,7 +66,7 @@ class RichSection:
 
     heading: str | None = None
     text: str | None = None
-    rows: list[tuple[str, str]] = field(default_factory=list)
+    rows: list[tuple[str, RichValue]] = field(default_factory=list)
     grid: RichGrid | None = None
     lines: list[str] = field(default_factory=list)
     show_when_empty: bool = False
@@ -94,7 +109,7 @@ def _table_rows(section: RichSection) -> list[list[RichBlockTableCell]]:
     return rows
 
 
-def _key_value_row(label: str, value: str) -> list[RichBlockTableCell]:
+def _key_value_row(label: str, value: RichValue) -> list[RichBlockTableCell]:
     return [_cell(label, align="right"), _cell(value, align="left", bold=True, fa_digits=True)]
 
 
@@ -102,7 +117,7 @@ def _table(rows: list[list[RichBlockTableCell]]) -> InputRichBlockTable:
     return InputRichBlockTable(cells=rows, is_striped=True, is_compact=True)
 
 
-def key_value_table(rows: Sequence[tuple[str, str]]) -> InputRichBlockTable:
+def key_value_table(rows: Sequence[tuple[str, RichValue]]) -> InputRichBlockTable:
     """Two columns: the label on the right, the bold value on the left."""
     return _table([_key_value_row(label, value) for label, value in rows])
 
@@ -143,9 +158,17 @@ def _grid_cell(grid: RichGrid, index: int, value: str) -> RichBlockTableCell:
     return _cell(value, align="center", bold=is_value, fa_digits=is_value)
 
 
+def _verbatim_cell(value: Verbatim, *, align: str) -> RichBlockTableCell:
+    shown = value.text.strip() or EMPTY_VALUE
+    content: Any = RichTextCode(text=shown) if value.code and shown != EMPTY_VALUE else shown
+    return RichBlockTableCell(text=content, align=align, valign="middle")
+
+
 def _cell(
-    text: str, *, align: str, bold: bool = False, header: bool = False, fa_digits: bool = False
+    text: RichValue, *, align: str, bold: bool = False, header: bool = False, fa_digits: bool = False
 ) -> RichBlockTableCell:
+    if isinstance(text, Verbatim):
+        return _verbatim_cell(text, align=align)
     shown = str(text).strip()
     if fa_digits:
         shown = to_fa_digits(shown)

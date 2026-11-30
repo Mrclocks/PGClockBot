@@ -11,7 +11,7 @@ from typing import Any
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
@@ -22,7 +22,7 @@ from app.bot.auth import (
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.bot.nav_input import form_origin
-from app.bot.tg_utils import safe_edit_text
+from app.bot.tg_utils import answer_rich_or_text, safe_edit_text
 from app.services.account_hold_guard import HELD_REFUSAL, held_pg_user_ids
 from app.services.service_freeze_guard import close_freezes_of_pg_user
 from app.services.credential_policy import validate_pg_username
@@ -31,6 +31,7 @@ from app.services.action_reasons import bot_actor
 from app.services.chat_records import keep_sent
 from app.services.customer_action_notices import NoticeTarget, log_and_notify, pg_user_targets_for_shop
 from app.services.formatting import format_message, service_card
+from app.services.service_card_rich import build_service_card_rich
 from app.services.pasarguard import (
     as_list,
     build_user_create_payload,
@@ -59,6 +60,7 @@ _USERS_BACK = InlineKeyboardMarkup(
 )
 # The PasarGuard hub the users list is opened from.
 PG_HUB_CALLBACK = "nv:adm:pg"
+PG_USER_CARD_TITLE = "👤 کاربر پاسارگارد"
 _PG_HUB_BACK = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, PG_HUB_CALLBACK)]])
 
 logger = logging.getLogger(__name__)
@@ -417,14 +419,20 @@ async def _show_user_card(
             else:
                 await target.answer(text, reply_markup=_USERS_BACK)
             return
-    text = service_card(user if isinstance(user, dict) else {})
-    if notice:
-        text = f"{notice}\n\n{text}"
+    text, rich = pg_user_card(user if isinstance(user, dict) else {}, notice=notice)
     markup = _user_actions_kb(uid)
     if edit:
-        await safe_edit_text(target, text, reply_markup=markup)
+        await safe_edit_text(target, text, reply_markup=markup, rich_message=rich)
     else:
-        await target.answer(text, reply_markup=markup)
+        await answer_rich_or_text(target, text, rich_message=rich, reply_markup=markup)
+
+
+def pg_user_card(user: dict, *, notice: str | None = None) -> tuple[str, InputRichMessage | None]:
+    """The panel user as the text card and as the rich service card; an action result titles both."""
+    text = service_card(user)
+    if notice:
+        text = f"{notice}\n\n{text}"
+    return text, build_service_card_rich(user, title=notice or PG_USER_CARD_TITLE)
 
 # ----- PG hub + catalog hints (Principal-gated, not Owner middleware) -----
 
@@ -877,8 +885,8 @@ async def pg_reset(
         await callback.answer("ریست شد ✅", show_alert=True)
         if callback.message:
             if isinstance(user, dict) and user.get("id") is not None:
-                text = "♻️ حجم ریست شد\n\n" + service_card(user)
-                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid))
+                text, rich = pg_user_card(user, notice="♻️ حجم ریست شد")
+                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid), rich_message=rich)
             else:
                 await _show_user_card(
                     callback.message, uid, notice="♻️ حجم ریست شد", user=gate.pg_user
@@ -924,8 +932,8 @@ async def pg_dis(
         await callback.answer("غیرفعال شد", show_alert=True)
         if callback.message:
             if isinstance(user, dict) and user.get("id") is not None:
-                text = "🚫 کاربر غیرفعال شد\n\n" + service_card(user)
-                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid))
+                text, rich = pg_user_card(user, notice="🚫 کاربر غیرفعال شد")
+                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid), rich_message=rich)
             else:
                 await _show_user_card(
                     callback.message, uid, notice="🚫 کاربر غیرفعال شد", user=gate.pg_user
@@ -971,8 +979,8 @@ async def pg_en(
         await callback.answer("فعال شد", show_alert=True)
         if callback.message:
             if isinstance(user, dict) and user.get("id") is not None:
-                text = "✅ کاربر فعال شد\n\n" + service_card(user)
-                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid))
+                text, rich = pg_user_card(user, notice="✅ کاربر فعال شد")
+                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid), rich_message=rich)
             else:
                 await _show_user_card(
                     callback.message, uid, notice="✅ کاربر فعال شد", user=gate.pg_user
@@ -1018,8 +1026,8 @@ async def pg_rev(
         await callback.answer("ساب باطل شد", show_alert=True)
         if callback.message:
             if isinstance(user, dict) and user.get("id") is not None:
-                text = "🔏 سابسکریپشن باطل شد\n\n" + service_card(user)
-                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid))
+                text, rich = pg_user_card(user, notice="🔏 سابسکریپشن باطل شد")
+                await safe_edit_text(callback.message, text, reply_markup=_user_actions_kb(uid), rich_message=rich)
             else:
                 await _show_user_card(
                     callback.message, uid, notice="🔏 سابسکریپشن باطل شد", user=gate.pg_user

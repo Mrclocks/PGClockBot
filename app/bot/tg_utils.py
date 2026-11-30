@@ -93,6 +93,25 @@ async def _edit_rich(
     return None
 
 
+async def answer_rich_or_text(
+    message: Message,
+    text: str,
+    *,
+    rich_message: InputRichMessage | None,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> Message:
+    """Send the rich layout as a new message, the text only when Telegram refuses it.
+
+    A timeout is not retried as text, since the rich message may already be in the chat.
+    """
+    if rich_message is not None:
+        try:
+            return await message.answer_rich(rich_message=rich_message, reply_markup=reply_markup)
+        except TelegramBadRequest:
+            logger.warning("rich message refused; sending the text", exc_info=True)
+    return await message.answer(text, reply_markup=reply_markup)
+
+
 async def attach_reply_keyboard(
     message: Message,
     reply_markup: ReplyKeyboardMarkup,
