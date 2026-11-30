@@ -13,6 +13,7 @@ from aiogram.types import InputRichMessage, RichTextUrl
 
 from app.services.finance_reports import PERIOD_LABELS_FA
 from app.services.formatting import format_number, format_toman
+from app.services.numbers import to_fa_digits
 from app.services.rich_report import RichGrid, RichSection, build_rich_report
 
 PAYMENT_METHOD_LIMIT = 5
@@ -33,7 +34,7 @@ def finance_report_rich(report: Mapping[str, Any], *, currency: str, panel_url: 
     active = report.get("active") or {}
     ops = report.get("ops") or {}
     sections = [
-        RichSection(text=f"🕒 {report.get('generated_at') or ''}".strip()),
+        RichSection(text=to_fa_digits(f"🕒 {report.get('generated_at') or ''}".strip())),
         RichSection(heading="💰 فروش", rows=[
             ("درآمد", _money(active.get("revenue"), currency)),
             ("فروش موفق", _count(active.get("delivered"))),
@@ -86,7 +87,7 @@ def _methods_grid(methods: Any, currency: str) -> RichGrid:
             str(m.get("label") or m.get("method") or "—"),
             _count(m.get("count")),
             _money(m.get("amount"), currency),
-            f"{_count(m.get('share_pct'))}%",
+            f"{_count(m.get('share_pct'))}٪",
         ]
         for m in list(methods or [])[:PAYMENT_METHOD_LIMIT]
     ]

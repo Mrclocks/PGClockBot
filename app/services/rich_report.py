@@ -2,7 +2,9 @@
 
 The caller decides what goes in each section; this module only turns sections into rich blocks.
 Rich blocks carry plain text that Telegram does not parse as markup, so text goes in unescaped
-and a value can never become formatting or a link. An empty table value shows as «—».
+and a value can never become formatting or a link. An empty table value shows as «—». Values
+(numbers, amounts, dates) show Persian digits; labels and names stay as written, so a staff or
+shop name keeps its own digits.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ from aiogram.types import (
     RichTextBold,
 )
 
+from app.services.numbers import to_fa_digits
+
 TITLE_SIZE = 2
 SECTION_SIZE = 4
 EMPTY_VALUE = "—"
@@ -30,10 +34,15 @@ EMPTY_VALUE = "—"
 
 @dataclass(slots=True)
 class RichGrid:
-    """A table with a header row; the first column names each row, the rest are values."""
+    """A table with a header row; the first column names each row, the rest are values.
+
+    Columns in ``text_columns`` are shown as written (names, descriptions); every other
+    cell is a value and shows Persian digits.
+    """
 
     header: list[str]
     rows: list[list[str]]
+    text_columns: frozenset[int] = frozenset({0})
 
 
 @dataclass(slots=True)
@@ -86,7 +95,7 @@ def _table_rows(section: RichSection) -> list[list[RichBlockTableCell]]:
 
 
 def _key_value_row(label: str, value: str) -> list[RichBlockTableCell]:
-    return [_cell(label, align="right"), _cell(value, align="left", bold=True)]
+    return [_cell(label, align="right"), _cell(value, align="left", bold=True, fa_digits=True)]
 
 
 def _table(rows: list[list[RichBlockTableCell]]) -> InputRichBlockTable:
@@ -100,11 +109,8 @@ def key_value_table(rows: Sequence[tuple[str, str]]) -> InputRichBlockTable:
 
 def grid_table(grid: RichGrid) -> InputRichBlockTable:
     """The header row over the data rows; values are centred under their column."""
-    head = [_cell(text, align="center", header=True) for text in grid.header]
-    body = [
-        [_cell(row[0], align="right"), *(_cell(value, align="center", bold=True) for value in row[1:])]
-        for row in grid.rows
-    ]
+    head = [_cell(text, align="center", header=True, fa_digits=True) for text in grid.header]
+    body = [[_grid_cell(grid, index, value) for index, value in enumerate(row)] for row in grid.rows]
     return InputRichBlockTable(cells=[head, *body], is_striped=True, is_compact=True, is_bordered=True)
 
 
@@ -130,8 +136,19 @@ def _section_blocks(section: RichSection) -> list[Any]:
     return blocks
 
 
-def _cell(text: str, *, align: str, bold: bool = False, header: bool = False) -> RichBlockTableCell:
+def _grid_cell(grid: RichGrid, index: int, value: str) -> RichBlockTableCell:
+    if index == 0:
+        return _cell(value, align="right", fa_digits=index not in grid.text_columns)
+    is_value = index not in grid.text_columns
+    return _cell(value, align="center", bold=is_value, fa_digits=is_value)
+
+
+def _cell(
+    text: str, *, align: str, bold: bool = False, header: bool = False, fa_digits: bool = False
+) -> RichBlockTableCell:
     shown = str(text).strip()
+    if fa_digits:
+        shown = to_fa_digits(shown)
     if header and not shown:
         # The corner over the row names stays blank.
         return RichBlockTableCell(align=align, valign="middle", is_header=True)

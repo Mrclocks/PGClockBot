@@ -18,6 +18,7 @@ from app.bot.handlers import wallet as wallet_h
 from app.services import daily_report_delivery as delivery
 from app.services import subordinate_report as digest
 from app.services.formatting import format_toman
+from app.services.numbers import to_fa_digits as fa
 from app.services.wallet import ActivityLine
 from app.services.wallet_activity_view import activity_rich, activity_text
 
@@ -63,11 +64,11 @@ class DigestTests(unittest.TestCase):
     def test_activity_grid_has_a_row_per_shop_and_a_total(self) -> None:
         activity = tables(self.rich)[0]
         self.assertEqual(activity[0], [["نماینده"], ["کاربر جدید"], ["سفارش"], ["فروش"], ["مبلغ"]])
-        self.assertEqual(activity[-1], [["جمع"], ["2"], ["6"], ["4"], [format_toman(150_000)]])
+        self.assertEqual(activity[-1], [["جمع"], ["۲"], ["۶"], ["۴"], [fa(format_toman(150_000))]])
 
     def test_totals_grid_keeps_users_services_and_traffic(self) -> None:
         totals = tables(self.rich)[1]
-        self.assertEqual(totals[1], [["<b>الف</b>"], ["40"], ["12"], ["10 GB / 100 GB"]])
+        self.assertEqual(totals[1], [["<b>الف</b>"], ["۴۰"], ["۱۲"], ["۱۰ GB / ۱۰۰ GB"]])
 
     def test_inactive_shops_are_marked_and_names_stay_plain_text(self) -> None:
         names = [row[0] for row in tables(self.rich)[0][1:-1]]
@@ -123,9 +124,15 @@ class WalletActivityTests(unittest.TestCase):
         ]
         (grid,) = tables(activity_rich(rows, currency=CURRENCY))
         self.assertEqual(grid[0], [["تاریخ"], ["مبلغ"], ["شرح"]])
-        self.assertEqual(grid[1], [["2026/11/28 23:30"], [format_toman(-2000, CURRENCY)], ["<b>خرید</b>"]])
-        self.assertEqual(grid[2][0], ["2026/11/28 23:30"])
+        self.assertEqual(grid[1], [["۲۰۲۶/۱۱/۲۸ ۲۳:۳۰"], [fa(format_toman(-2000, CURRENCY))], ["<b>خرید</b>"]])
+        self.assertEqual(grid[2][0], ["۲۰۲۶/۱۱/۲۸ ۲۳:۳۰"])
         self.assertEqual(grid[3][0], ["—"])
+
+    def test_reasons_and_shop_names_keep_their_own_digits(self) -> None:
+        (grid,) = tables(activity_rich([line(5000, "سفارش 1205", None)], currency=CURRENCY))
+        self.assertEqual(grid[1][2], ["سفارش 1205"])
+        rich = digest.subordinate_report_rich([shop_row("shop24")], title="t")
+        self.assertEqual(tables(rich)[0][1][0], ["shop24"])
 
     def test_no_activity_means_no_rich_layout(self) -> None:
         self.assertIsNone(activity_rich([], currency=CURRENCY))
