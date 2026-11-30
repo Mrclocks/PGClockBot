@@ -317,6 +317,13 @@ BTN_RESELLER_MARKETING: list[Field] = [
     ("btn_res_funnel", "رفتار کاربر", "text"),
 ]
 
+# «📣 کانال‌ها»: adding a channel, and Telegram's channel picker that keyboard opens (owner and shops alike).
+BTN_CHANNELS: list[Field] = [
+    ("btn_channel_add", "افزودن کانال", "text"),
+    ("btn_channel_pick", "انتخاب کانال (کیبورد)", "text"),
+    ("btn_channel_cancel", "انصراف از انتخاب کانال", "text"),
+]
+
 BTN_RESELLER_PLANS_SUB: list[Field] = [
     ("btn_res_plan_add", "پلن جدید", "text"),
     ("btn_res_plan_categories", "برچسب دسته", "text"),
@@ -438,6 +445,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_res_hub_more", "دکمه‌های پنل نماینده — مشتریان و حساب", BTN_RESELLER_HUB_MORE),
         ("btn_res_hub_extra", "دکمه‌های پنل نماینده — قیمت، کش‌بک و گزارش‌ها", BTN_RESELLER_HUB_EXTRA),
         ("btn_res_marketing", "دکمه‌های پنل نماینده — بازاریابی", BTN_RESELLER_MARKETING),
+        ("btn_res_channels_kb", "دکمه‌های کانال‌ها (ادمین و نماینده)", BTN_CHANNELS),
         ("btn_res_plans_sub", "دکمه‌های پلن‌های فروش", BTN_RESELLER_PLANS_SUB),
         ("btn_res_st_sub", "دکمه‌های تنظیمات فروشگاه", BTN_RESELLER_SETTINGS_SUB),
         ("btn_res_st_more", "دکمه‌های تنظیمات فروشگاه — قوانین و ربات", BTN_RESELLER_SETTINGS_MORE),

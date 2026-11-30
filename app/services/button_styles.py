@@ -327,6 +327,12 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_st_notify", "label": "تنظیمات نماینده: اعلان‌ها", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_bot", "label": "تنظیمات نماینده: ربات", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_panel", "label": "تنظیمات نماینده: وب‌پنل", "group": "تنظیمات نماینده", "default": "primary"},
+    # Channels (owner and shops): one block, so the colours page keeps it as one group.
+    {"id": "adm_channels", "label": "کانال‌ها (ادمین)", "group": "کانال‌ها", "default": ""},
+    {"id": "res_channels", "label": "کانال‌ها (نماینده)", "group": "کانال‌ها", "default": ""},
+    {"id": "channel_add", "label": "افزودن کانال", "group": "کانال‌ها", "default": "success"},
+    {"id": "channel_pick", "label": "انتخاب کانال (کیبورد)", "group": "کانال‌ها", "default": "success"},
+    {"id": "channel_cancel", "label": "انصراف از انتخاب کانال", "group": "کانال‌ها", "default": "danger"},
 ]
 
 CATALOG_BY_ID: dict[str, dict[str, str]] = {item["id"]: item for item in BUTTON_STYLE_CATALOG}
@@ -837,8 +843,9 @@ COLORS_PAGE_TABS: list[tuple[str, str, list[str]]] = [
         "تنظیمات ادمین",
         "بکاپ",
         "پیام همگانی",
+        "کانال‌ها",
     ]),
-    ("reseller", "نماینده", ["منوی نماینده", "تنظیمات نماینده"]),
+    ("reseller", "نماینده", ["منوی نماینده", "تنظیمات نماینده", "کانال‌ها"]),
 ]
 
 

@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.channel_access import ChannelTenant, channel_tenant
-from app.bot.keyboards import _ikb
+from app.bot.keyboards import _ikb, _label_or
 from app.bot.menu_nav import build_main_reply_keyboard
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, ChannelPost, ShopChannel
@@ -70,7 +70,9 @@ from app.services.shop_channels import (
     set_button_mode,
 )
 from app.services.share_links import MODE_LINK, MODE_TAP
-from app.services.users import get_all_settings
+from app.services.button_styles import style_or_none
+from app.services.rich_text import button_icon_custom_emoji_id
+from app.services.users import DEFAULT_SETTINGS, get_all_settings
 
 logger = logging.getLogger(__name__)
 router = Router(name="channel_hub")
@@ -95,8 +97,9 @@ CB_POST_CLEAR = "chn:px:"
 PLATFORM_BACK = "nv:adm:broadcast"
 SHOP_BACK = "shp:bc:hub"
 PICK_REQUEST_ID = 4201
-PICK_LABEL = "📣 انتخاب کانال"
-CANCEL_LABEL = "❌ انصراف"
+PICK_LABEL_KEY = "btn_channel_pick"
+CANCEL_LABEL_KEY = "btn_channel_cancel"
+ADD_LABEL_KEY = "btn_channel_add"
 POSTS_SHOWN = 8
 STATUS_ICONS = {STATUS_ACTIVE: "🟢", STATUS_PENDING: "🟡"}
 HUB_TEXT = (
@@ -157,7 +160,8 @@ def hub_markup(channels: list[ShopChannel], ui: dict, *, shop_id: int | None) ->
         [_button(f"{STATUS_ICONS.get(c.status, '🔴')} {c.title or 'کانال بی‌نام'}", f"{CB_CARD}{c.id}", ui, tone="secondary")]
         for c in channels
     ]
-    rows.append([_button("➕ افزودن کانال", CB_ADD, ui)])
+    rows.append([_ikb(_label_or(ui, ADD_LABEL_KEY, "➕ افزودن کانال"), callback_data=CB_ADD, ui=ui,
+                      label_key=ADD_LABEL_KEY, style_id="channel_add")])
     if channels:
         rows.append([_button("📜 پست‌های اخیر", CB_POSTS, ui, tone="secondary")])
     rows.append([kb.back_button(ui, PLATFORM_BACK if shop_id is None else SHOP_BACK)])
@@ -259,7 +263,25 @@ async def cb_card(callback: CallbackQuery, session: AsyncSession, db_user: BotUs
     await callback.answer()
 
 
-def pick_keyboard() -> ReplyKeyboardMarkup:
+def reply_button(ui: dict | None, label_key: str, style_id: str, **extra: object) -> KeyboardButton:
+    """A bottom-keyboard button with the label, premium emoji and colour staff set for it (or the defaults)."""
+    raw = (ui or {}).get(label_key) or DEFAULT_SETTINGS.get(label_key) or ""
+    options: dict[str, object] = {**extra}
+    icon = button_icon_custom_emoji_id(raw)
+    if icon:
+        options["icon_custom_emoji_id"] = icon
+    style = style_or_none(ui, style_id)
+    if style:
+        options["style"] = style
+    return KeyboardButton(text=_label_or(ui, label_key, label_key), **options)
+
+
+def is_pick_cancel(ui: dict | None, text: str) -> bool:
+    """The picker's «انصراف» as it is labelled now, or any of the bot's usual cancel words."""
+    return text == _label_or(ui, CANCEL_LABEL_KEY, "") or kb.is_cancel_text(text)
+
+
+def pick_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
     """Telegram's channel picker, asking it to make the bot an admin that may post and edit."""
     rights = ChatAdministratorRights(
         is_anonymous=False, can_manage_chat=False, can_delete_messages=False, can_manage_video_chats=False,
@@ -272,7 +294,10 @@ def pick_keyboard() -> ReplyKeyboardMarkup:
         user_administrator_rights=rights, request_title=True, request_username=True,
     )
     return ReplyKeyboardMarkup(
-        keyboard=[[KeyboardButton(text=PICK_LABEL, request_chat=request)], [KeyboardButton(text=CANCEL_LABEL)]],
+        keyboard=[
+            [reply_button(ui, PICK_LABEL_KEY, "channel_pick", request_chat=request)],
+            [reply_button(ui, CANCEL_LABEL_KEY, "channel_cancel")],
+        ],
         resize_keyboard=True, one_time_keyboard=True,
     )
 
@@ -286,7 +311,8 @@ async def cb_add(callback: CallbackQuery, session: AsyncSession, db_user: BotUse
     await state.set_state(ChannelAddStates.picking)
     await state.update_data(chn_shop=shop_key(tenant.shop_id))
     if isinstance(callback.message, Message):
-        await callback.message.answer(ADD_TEXT, reply_markup=pick_keyboard())
+        ui = await get_all_settings(session, reseller_id=tenant.shop_id)
+        await callback.message.answer(ADD_TEXT, reply_markup=pick_keyboard(ui))
 
 
 async def _back_to_menu(message: Message, session: AsyncSession, db_user: BotUser, text: str, **kw: object) -> None:
@@ -369,7 +395,7 @@ async def on_pick_text(message: Message, bot: Bot, session: AsyncSession, db_use
     if tenant is None:
         return
     text = (message.text or "").strip()
-    if text == CANCEL_LABEL or kb.is_cancel_text(text):
+    if is_pick_cancel(await get_all_settings(session, reseller_id=tenant.shop_id), text):
         await state.clear()
         await _back_to_menu(message, session, db_user, feedback.CANCELLED, **kw)
         await show_hub(message, session, tenant, edit=False)

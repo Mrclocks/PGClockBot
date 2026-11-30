@@ -9,17 +9,19 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from aiogram.types import MessageEntity
 from aiogram.types import Chat, ChatMemberAdministrator, ChatMemberLeft, ChatMemberUpdated, InlineKeyboardButton, InlineKeyboardMarkup, User
 from sqlalchemy import func, select
 
 from app.bot.chat_screen import keyboard_plan
 from app.bot.handlers import channel_events
-from app.bot.handlers.channel_hub import CB_CARD, CB_HUB, pick_keyboard
+from app.bot.handlers.channel_hub import CB_ADD, CB_CARD, CB_HUB, hub_markup, is_pick_cancel, pick_keyboard
 from app.bot.handlers.notice_panels import open_notice_screen
 from app.bot.panel_history import panel_history
 from app.db.models import BotUser, ChannelPost, ChannelPostVisit, ShopChannel
 from app.services import shop_channels as channels
 from app.services.notifications import _send_to_chats
+from app.services.rich_text import pack_rich_text
 from tests.chat_sim import ChatSim
 from tests.postgres_support import PostgresTestCase
 
@@ -229,6 +231,47 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         await open_notice_screen(callback, bot=MagicMock())
         message.reply.assert_not_awaited()
         self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
+
+
+class ChannelButtonLabelTests(unittest.TestCase):
+    """The «افزودن کانال», «انتخاب کانال» and «انصراف» buttons take their label, premium emoji and colour from
+    the bot settings, like every other bot button."""
+
+    def test_defaults_are_green_green_and_red(self) -> None:
+        markup = pick_keyboard({})
+        pick, cancel = markup.keyboard[0][0], markup.keyboard[1][0]
+        self.assertEqual((pick.text, pick.style), ("📣 انتخاب کانال", "success"))
+        self.assertIsNotNone(pick.request_chat)
+        self.assertEqual((cancel.text, cancel.style), ("❌ انصراف", "danger"))
+        add = hub_markup([], {}, shop_id=None).inline_keyboard[0][0]
+        self.assertEqual((add.text, add.style, add.callback_data), ("➕ افزودن کانال", "success", CB_ADD))
+
+    def test_edited_labels_keep_their_premium_emoji_and_colour(self) -> None:
+        emoji = MessageEntity(type="custom_emoji", offset=0, length=2, custom_emoji_id="5368324170671202286")
+        ui = {
+            "btn_channel_pick": pack_rich_text("🔥 کانالت را انتخاب کن", [emoji]),
+            "btn_channel_add": pack_rich_text("🔥 کانال جدید", [emoji]),
+            "btn_channel_cancel": "بیخیال",
+            "btn_style_channel_pick": "primary",
+        }
+        pick, cancel = (row[0] for row in pick_keyboard(ui).keyboard)
+        self.assertEqual((pick.text.strip(), pick.icon_custom_emoji_id, pick.style),
+                         ("کانالت را انتخاب کن", "5368324170671202286", "primary"))
+        self.assertEqual((cancel.text, cancel.style), ("بیخیال", "danger"))
+        add = hub_markup([], ui, shop_id=None).inline_keyboard[0][0]
+        self.assertEqual((add.text.strip(), add.icon_custom_emoji_id), ("کانال جدید", "5368324170671202286"))
+        self.assertTrue(is_pick_cancel(ui, "بیخیال"))
+        self.assertTrue(is_pick_cancel(ui, "انصراف"))
+        self.assertFalse(is_pick_cancel(ui, "@mychannel"))
+
+    def test_the_labels_are_editable_in_settings_for_owner_and_shops(self) -> None:
+        from app.services.button_styles import CATALOG_BY_ID
+        from app.services.settings_button_labels import button_label_subs
+
+        for include_platform in (True, False):
+            keys = {key for _sub, _title, fields in button_label_subs(include_platform=include_platform) for key, _l, _k in fields}
+            self.assertTrue({"btn_channel_add", "btn_channel_pick", "btn_channel_cancel"} <= keys)
+        self.assertTrue({"channel_add", "channel_pick", "channel_cancel"} <= set(CATALOG_BY_ID))
 
 
 if __name__ == "__main__":
