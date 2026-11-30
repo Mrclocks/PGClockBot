@@ -548,25 +548,28 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 :is(.side, .topbar) .side-search-label { font-size: var(--fs-3); font-weight: 600; line-height: 1.4; }
 :is(.side, .topbar) .side-search-where { font-size: var(--fs-2); line-height: 1.4; color: var(--muted-fg); }
 :is(.side, .topbar) .side-search-empty { margin: 0; padding: var(--space-2); text-align: center; font-size: var(--fs-3); color: var(--muted-fg); }
-/* Phones: the header search is a round button at the capsule's end that opens into a field across the
-   capsule. The field is always full width and only its clip changes, so the opening runs on the compositor;
+/* Phones: the header search is a glass circle at the header's right end that opens into a glass field across the
+   header. The field is always full width and only its clip changes, so the opening runs on the compositor;
    the clip reaches far below while open so the results list is never cut. The real input covers the circle,
    so a tap focuses it straight away and the phone keyboard rises. */
 @media (max-width: 900px) {
   .side .side-search { display: none; }
   .topbar .side-search.topbar-search {
     position: absolute;
-    inset-block-start: var(--dock-pad-in);
-    inset-inline: var(--dock-pad-in);
+    inset-block-start: 0;
+    inset-inline: 0;
     z-index: 2;
     direction: rtl;
-    height: var(--dock-inner);
+    height: var(--dock-h);
     margin: 0;
     padding: 0;
     border-color: transparent;
-    background: var(--dock-tint);
-    /* The header is laid out LTR: the circle is the field's right end, the logo stays clear on the left. */
-    clip-path: inset(0 0 0 calc(100% - var(--dock-inner)) round calc(var(--dock-inner) / 2));
+    border-radius: calc(var(--dock-h) / 2);
+    /* Closed, the circle's glass and shadow are a layer of their own under it (.topbar-search-glass). */
+    background: transparent;
+    box-shadow: none;
+    /* The header is laid out LTR: the circle is the field's right end, the brand stays clear on the left. */
+    clip-path: inset(0 0 0 calc(100% - var(--dock-h)) round calc(var(--dock-h) / 2));
     /* Folding back: starts at once and slows into the circle (--motion-med, --ease-standard); the fill and edge
        change over the same time, so the open field never flashes the circle's colour before it has folded. */
     transition:
@@ -577,7 +580,8 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   .topbar .side-search.topbar-search > .nav-ico {
     position: absolute;
     /* Offsets count from inside the field's 1px edge: take it back so the icon is centred on the circle. */
-    inset-inline-start: calc((var(--dock-inner) - 18px) / 2 - var(--dock-line));
+    inset-inline-start: calc((var(--dock-h) - 18px) / 2 - var(--dock-line));
+    color: var(--foreground);
     pointer-events: none;
     /* Turns back in while the field folds, as the × turns out. */
     transition:
@@ -592,8 +596,8 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
     z-index: 1;
     display: grid;
     place-items: center;
-    width: var(--dock-inner);
-    height: var(--dock-inner);
+    width: var(--dock-h);
+    height: var(--dock-h);
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -617,18 +621,22 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
     position: absolute;
     inset: 0;
     width: 100%;
-    padding-inline: var(--dock-inner) var(--space-2) !important;
+    padding-inline: var(--dock-h) var(--space-2) !important;
     /* 16px keeps iOS from zooming the page when the field takes focus. */
     font-size: var(--control-fs) !important;
     opacity: 0;
     /* The text goes first so the fold never drags it along. */
     transition: opacity calc(var(--motion-fast) / 2) var(--ease-in);
   }
+  /* Open, the field is the same glass as the other header shapes; only its edge takes the brand colour. */
   .topbar .side-search.topbar-search:is(:focus-within, :has(input:not(:placeholder-shown))) {
-    border-color: color-mix(in srgb, var(--brand) 60%, transparent);
-    background: var(--bg-card);
+    border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+    background: var(--dock-glass-bg);
+    box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+    backdrop-filter: var(--dock-glass-blur);
+    -webkit-backdrop-filter: var(--dock-glass-blur);
     /* Open below and to the sides, so the results' shadow is not cut into a rectangle at the field's edges. */
-    clip-path: inset(0 calc(-1 * var(--space-4)) -100vh calc(-1 * var(--space-4)) round calc(var(--dock-inner) / 2));
+    clip-path: inset(0 calc(-1 * var(--space-4)) -100vh calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2));
     transition:
       clip-path var(--dock-morph) var(--ease-out),
       background-color var(--motion-fast) var(--ease-standard),
