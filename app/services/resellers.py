@@ -24,6 +24,7 @@ from app.db.models import (
     Role,
     UserService,
 )
+from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.db_safe import rollback_quiet
 from app.services.chat_records import keeps_sent
 from app.services import pasarguard
@@ -66,6 +67,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("campaigns", "کمپین‌های هدفمند فروشگاه"),
     ("broadcast", "پیام گروهی به مشتریان فروشگاه"),
     ("broadcast_links", "دکمهٔ لینک بیرونی زیر پیام‌های فروشگاه"),
+    ("channel_posts", "کانال‌ها: پست و دکمه در کانال فروشگاه"),
     ("trial_users", "مشاهدهٔ کاربران تست و خریداران"),
     ("trial_users_manage", "پیام به کاربران تست"),
     ("trial_reset", "اجازهٔ تست دوباره به کاربران تست بدون خرید"),
@@ -77,6 +79,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("wallet_adjust", "تنظیم دستی کیف پول مشتری"),
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
+    ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
     ("customers_approve", "تأیید ورود مشتریان جدید"),
     ("loyalty", "باشگاه مشتریان"),
     ("connection_status", "مشاهدهٔ وضعیت اتصال"),
@@ -113,11 +116,12 @@ FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
     ("فروش و سفارش", False, ("dashboard", "plans", "orders", "payments", "stats", "custom_service_name")),
     ("مشتریان", False, ("tickets", "customer_notes", "customer_services", "service_import_assign", "demo_users",
                         "trial_users", "trial_users_manage", "trial_reset", "customers_block", "customers_approve")),
-    ("بازاریابی و وفاداری", False, ("campaigns", "broadcast", "broadcast_links", "catalog_discounts", "random_discounts", "gift_codes", "cashback",
+    ("بازاریابی و وفاداری", False, ("campaigns", "broadcast", "broadcast_links", "channel_posts", "catalog_discounts", "random_discounts", "gift_codes", "cashback",
                                    "discount_rules", "loyalty")),
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
-    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "service_cleanup", "free_checkout")),
+    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "service_cleanup", "free_checkout",
+                            "accounts_disable")),
 )
 
 
@@ -1772,6 +1776,9 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
         "service_transfer_per_period",
         "service_transfer_new_link",
         "service_transfer_plans",
+        "service_link_reset_enabled",
+        "service_link_reset_per_period",
+        "service_link_reset_plans",
         "service_freeze_plans",
         "receipt_risk_enabled",
         "receipt_risk_hold_auto_approve",
@@ -2549,6 +2556,14 @@ async def revoke_reseller(
         raise
 
 
+async def _drop_removed_admin_subscription(session: AsyncSession, run: _RevokeRun, pg_username: str | None) -> None:
+    """The panel admin is gone (removed now or already 404), so its clock and capacity go too."""
+    if not (run.delete_pg_admin and pg_username):
+        return
+    await session.flush()
+    await delete_unheld_subscription(session, pg_username)
+
+
 async def _revoke_reseller_tree(
     session: AsyncSession,
     user_id: int,
@@ -2625,6 +2640,7 @@ async def _revoke_reseller_tree(
     )
 
     await session.delete(profile)
+    await _drop_removed_admin_subscription(session, run, pg_username)
     if user.role == Role.RESELLER.value:
         user.role = Role.USER.value
 

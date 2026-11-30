@@ -38,6 +38,7 @@ from app.services.staff_notice_buttons import platform_report_markup, shop_panel
 from app.services.subordinate_report import (
     SETTING_ENABLED as SUB_REPORT_ENABLED,
     SETTING_LAST as SUB_REPORT_LAST,
+    SubordinateDigest,
     build_subordinate_report_for_parent,
     list_direct_subordinate_shops,
     load_owner_parent,
@@ -129,18 +130,18 @@ async def _send_owner_subordinate_report(session: AsyncSession, bot: Bot, run: R
     owner = await load_owner_parent(session)
     if owner is None:
         return
-    text = await _subordinate_text(session, owner, run)
-    if text:
+    digest = await _subordinate_digest(session, owner, run)
+    if digest is not None:
         await send_replacing_report(
-            session, bot, list(get_settings().admin_ids or []), text,
-            replace_key=SUBORDINATE_REPORT_KEY, parse_mode="HTML",
+            session, bot, list(get_settings().admin_ids or []), digest.text,
+            replace_key=SUBORDINATE_REPORT_KEY, parse_mode="HTML", rich_message=digest.rich,
             reply_markup=subordinate_report_markup(shop=False),
         )
     await set_setting(session, SUB_REPORT_LAST, run.day_key)
     await session.commit()
 
 
-async def _subordinate_text(session: AsyncSession, parent: OrgPrincipal, run: ReportRun) -> str | None:
+async def _subordinate_digest(session: AsyncSession, parent: OrgPrincipal, run: ReportRun) -> SubordinateDigest | None:
     shops = await list_direct_subordinate_shops(session, parent=parent)
     if not shops:
         return None
@@ -203,11 +204,11 @@ async def _send_shop_digest(session: AsyncSession, bot: Bot, profile: ResellerPr
             OrgPrincipal.status == STATUS_ACTIVE,
         )
     )
-    text = await _subordinate_text(session, parent, run) if parent is not None else None
-    if text:
+    digest = await _subordinate_digest(session, parent, run) if parent is not None else None
+    if digest is not None:
         await send_replacing_report(
-            session, bot, await shop_daily_report_chat_ids(session, rid), text,
-            replace_key=SUBORDINATE_REPORT_KEY, parse_mode="HTML",
+            session, bot, await shop_daily_report_chat_ids(session, rid), digest.text,
+            replace_key=SUBORDINATE_REPORT_KEY, parse_mode="HTML", rich_message=digest.rich,
             reply_markup=subordinate_report_markup(shop=True),
         )
     await set_setting(session, SUB_REPORT_LAST, run.day_key, reseller_id=rid)

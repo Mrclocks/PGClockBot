@@ -9,6 +9,13 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+/* A button label set from script: the button's leading icon (``.btn-ico``) stays in front of the new text. */
+function setButtonText(button, text) {
+  const icon = button.querySelector(':scope > .btn-ico');
+  button.textContent = text;
+  if (icon) button.prepend(icon);
+}
+
   (function(){
     function csrfToken() {
       var meta = document.querySelector('meta[name="csrf-token"]');
@@ -745,7 +752,8 @@ function escapeHtml(value) {
       menu.style.maxHeight = 'none';
       menu.style.height = 'auto';
       menu.style.overflow = 'visible';
-      const mw = Math.max(menu.offsetWidth || 168, 168);
+      /* The menu is as wide as its longest item (CSS width: max-content, 128px floor). */
+      const mw = menu.offsetWidth || 128;
       const mh = menu.offsetHeight || 120;
       /* getBoundingClientRect = visual viewport; position:fixed = layout viewport.
          Convert with visualViewport.offset* so the menu stays glued to the toggle
@@ -1637,7 +1645,7 @@ function escapeHtml(value) {
         if (ae && el.contains(ae) && typeof ae.blur === 'function') ae.blur();
       } catch (_) {}
       el.hidden = true;
-      el.classList.remove('open', 'is-closing', 'is-front', 'is-stack');
+      el.classList.remove('open', 'is-closing', 'is-front', 'is-stack', 'is-settled');
       try { el.style.zIndex = ''; } catch (_) {}
       restoreModalHome(el);
       /* After closing a stacked confirm, re-mark the remaining top modal. */
@@ -1729,6 +1737,19 @@ function escapeHtml(value) {
       closeModal(el);
       if (keys && keys.length) stripQueryParams(keys);
     }
+    /* Once the open slide has ended, .is-settled drops the panel's animation. A filled transform animation keeps the
+       sheet on its own moved layer, and iOS then draws the caret of a focused field (the confirm modal's reason box)
+       away from the field while the keyboard shifts the viewport. */
+    function settleModalAfterOpen(el){
+      const panel = el.querySelector('.ui-modal-panel');
+      if (!panel) return;
+      const onEnd = (e) => {
+        if (e.target !== panel) return;
+        panel.removeEventListener('animationend', onEnd);
+        if (el.classList.contains('open') && !el.classList.contains('is-closing')) el.classList.add('is-settled');
+      };
+      panel.addEventListener('animationend', onEnd);
+    }
     function openModal(id, opts){
       opts = opts || {};
       const el = (typeof id === 'string') ? document.getElementById(id) : id;
@@ -1748,9 +1769,10 @@ function escapeHtml(value) {
         err.hidden = true;
         err.textContent = '';
       });
-      el.classList.remove('is-closing');
+      el.classList.remove('is-closing', 'is-settled');
       el.hidden = false;
       el.classList.add('open');
+      settleModalAfterOpen(el);
       /* Must run AFTER .open so maxZ scans include siblings; re-appends to body end. */
       bringModalToFront(el, opts);
       lockPageScroll();
@@ -2426,6 +2448,7 @@ function escapeHtml(value) {
       let resolver = null;
       let activeRequireReason = false;
       let activeReasonMin = 3;
+      let activeReasonLabel = 'علت';
       let activeConfirmPhrase = '';
       let reasonComposing = false;
 
@@ -2497,6 +2520,7 @@ function escapeHtml(value) {
         const min = Math.max(1, parseInt(opts.reasonMin, 10) || 3);
         activeRequireReason = true;
         activeReasonMin = min;
+        activeReasonLabel = label;
         reasonComposing = false;
         reasonSlot.hidden = false;
         /* No HTML required/minlength — Persian IME composition made browsers
@@ -2566,7 +2590,7 @@ function escapeHtml(value) {
           if (titleEl) titleEl.textContent = opts.title || 'تأیید';
           if (msgEl) msgEl.textContent = opts.message || 'ادامه می‌دهید؟';
           if (submitBtn) {
-            submitBtn.textContent = opts.confirmLabel || 'تأیید';
+            setButtonText(submitBtn, opts.confirmLabel || 'تأیید');
             submitBtn.className = 'btn' + (opts.danger ? ' btn-danger' : (opts.warn ? ' btn-warn' : ''));
             submitBtn.disabled = false;
           }
@@ -2610,7 +2634,7 @@ function escapeHtml(value) {
             const v = commitReasonInput(reasonInput);
             const min = activeReasonMin || 3;
             if (reasonCharLen(v) < min) {
-              showReasonError(reasonInput, 'علت حذف باید حداقل ' + min + ' کاراکتر باشد.');
+              showReasonError(reasonInput, activeReasonLabel + ' باید حداقل ' + min + ' کاراکتر باشد.');
               return;
             }
             clearReasonError();
@@ -4035,15 +4059,15 @@ const root = document.getElementById('upd-root');
       startBtn.hidden = false;
       if (busy) {
         startBtn.disabled = true;
-        startBtn.textContent = label || 'در حال اجرا…';
+        setButtonText(startBtn, label || 'در حال اجرا…');
       } else if (migrationBlocked) {
         startBtn.disabled = true;
-        startBtn.textContent = 'آپدیت بلاک شد';
+        setButtonText(startBtn, 'آپدیت بلاک شد');
       } else {
         const retry = label === 'تلاش دوباره';
         startBtn.disabled = !canStart && !retry;
         startBtn.hidden = !canStart && !retry;
-        startBtn.textContent = retry ? 'تلاش دوباره' : ('نصب v' + targetRemote);
+        setButtonText(startBtn, retry ? 'تلاش دوباره' : ('نصب v' + targetRemote));
       }
     }
     if (channelSelect) channelSelect.disabled = !!busy || channelBusy;
@@ -4398,7 +4422,7 @@ const root = document.getElementById('upd-root');
       syncChannelSeg();
       if (startBtn) {
         startBtn.disabled = true;
-        startBtn.textContent = 'در حال بررسی…';
+        setButtonText(startBtn, 'در حال بررسی…');
       }
       if (versionFlash) versionFlash.hidden = true;
       if (stateEl) stateEl.textContent = 'در حال بررسی آپدیت کانال ' + nextLabel + '…';

@@ -22,13 +22,15 @@ from app.services.rich_text import (
     is_message_rich_key,
     pack_rich_text,
     pack_setting_from_message,
-    prepare_settings_values_for_web,
     rich_setting_html,
     utf16_len,
 )
 from app.services.usage_alert_messages import time_alert_text, traffic_alert_text
 
 PACK_MARKER = "RICH1"
+# Alert and notice templates as a bot edit stores them: premium emoji already as <tg-emoji>.
+TIME_TEMPLATE = '<tg-emoji emoji-id="11">⏰</tg-emoji> {service_name} — {shop_title}'
+NOTICE_TEMPLATE = '<tg-emoji emoji-id="13">✅</tg-emoji> {service_name} {shop_title}'
 
 
 def premium(text: str, emoji: str, emoji_id: str) -> str:
@@ -46,23 +48,18 @@ def typed(text: str, emoji: str, emoji_id: str) -> SimpleNamespace:
 
 
 class SavingInTheBotKeepsPremiumEmojiTests(unittest.TestCase):
-    def test_alert_notice_and_status_texts_keep_premium_emoji_on_save(self):
-        for key in (
-            "user_alert_time_text",
-            "user_alert_traffic_text",
-            "notice_text_service_renew",
-            "notice_text_cleanup_warning",
-            "connection_status_title",
-            "connection_status_error",
-        ):
+    def test_alert_and_notice_templates_store_premium_emoji_as_tg_emoji(self):
+        for key in ("user_alert_time_text", "notice_text_service_renew", "notice_text_cleanup_warning"):
+            with self.subTest(key=key):
+                stored = pack_setting_from_message(key, typed("🔥 متن", "🔥", "77"))
+                self.assertEqual(stored, '<tg-emoji emoji-id="77">🔥</tg-emoji> متن')
+
+    def test_status_texts_are_packed_with_their_premium_emoji(self):
+        for key in ("connection_status_title", "connection_status_error"):
             with self.subTest(key=key):
                 self.assertTrue(is_message_rich_key(key))
                 stored = pack_setting_from_message(key, typed("🔥 متن", "🔥", "77"))
                 self.assertIn('"custom_emoji_id":"77"', stored)
-
-    def test_web_form_shows_the_visible_text_of_a_premium_notice(self):
-        values = prepare_settings_values_for_web({"notice_text_service_renew": premium("🔥 تمدید شد", "🔥", "77")})
-        self.assertEqual(values["notice_text_service_renew"], "🔥 تمدید شد")
 
 
 class RichSettingHtmlTests(unittest.TestCase):
@@ -80,7 +77,7 @@ class AlertAndNoticeTextTests(unittest.TestCase):
 
     def test_time_alert_sends_premium_emoji_and_plain_shop_title(self):
         now = datetime.now(timezone.utc)
-        ui = {"user_alert_time_text": premium("⏰ {service_name} — {shop_title}", "⏰", "11"), "shop_title": self.shop_title}
+        ui = {"user_alert_time_text": TIME_TEMPLATE, "shop_title": self.shop_title}
         text = time_alert_text(ui, service_name="svc<1>", expire=now + timedelta(days=2), now=now, renew_button=True)
         self.assertIn('<tg-emoji emoji-id="11">⏰</tg-emoji>', text)
         self.assertIn("svc&lt;1&gt;", text)
@@ -88,7 +85,7 @@ class AlertAndNoticeTextTests(unittest.TestCase):
         self.assertNotIn(PACK_MARKER, text)
 
     def test_traffic_alert_sends_premium_emoji(self):
-        ui = {"user_alert_traffic_text": premium("📉 {traffic_used}", "📉", "12")}
+        ui = {"user_alert_traffic_text": '<tg-emoji emoji-id="12">📉</tg-emoji> {traffic_used}'}
         text = traffic_alert_text(ui, service_name="svc", used=1.0, limit=2.0)
         self.assertIn('<tg-emoji emoji-id="12">📉</tg-emoji>', text)
 
@@ -98,7 +95,7 @@ class AlertAndNoticeTextTests(unittest.TestCase):
         self.assertIn("رو به پایان است", text)
 
     def test_service_notice_sends_premium_emoji_without_leaking_the_packed_title(self):
-        ui = {"notice_text_service_renew": premium("✅ {service_name} {shop_title}", "✅", "13"), "shop_title": self.shop_title}
+        ui = {"notice_text_service_renew": NOTICE_TEMPLATE, "shop_title": self.shop_title}
         text = custom_notice_text(ui, "service_renew", service_name="<x>", reason="r")
         self.assertIn('<tg-emoji emoji-id="13">✅</tg-emoji>', text)
         self.assertIn("&lt;x&gt;", text)

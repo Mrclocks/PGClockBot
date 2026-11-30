@@ -302,6 +302,7 @@
     }
     if (features.manage !== false) {
       if (open) rows.push(actionRow("automation", id, "auto", "تمدید خودکار", { tone: "teal" }));
+      if (open && s.link_reset_allowed) rows.push(actionRow("link-reset", id, "link", "تغییر لینک اشتراک", { tone: "blue" }));
       rows.push(actionRow("cancellation", id, "cancel", s.is_cancelled || s.cancellation_pending ? "وضعیت درخواست لغو" : "درخواست لغو سرویس", { danger: true }));
     }
     return rows.length ? `<section class="card list-card" aria-label="عملیات سرویس"><h2 class="card-title">مدیریت سرویس</h2>${rows.join("")}</section>` : "";
@@ -383,21 +384,25 @@
       : "";
   }
 
-  /** ``features`` (from the app) hides the code field and top-up button where a shop has not opened them. */
+  /**
+   * ``features`` (from the app) hides the code field and top-up button where a shop has not opened them;
+   * ``options.discountCode === false`` hides the code field where the shop turned codes off.
+   */
   function checkoutHtml(plan, wallet, features, options) {
     if (!plan) return `<section class="card"><p class="muted">یک پلن را انتخاب کنید.</p></section>`;
     const f = features || {};
+    const showCode = !plan.is_trial && f.gift !== false && (options || {}).discountCode !== false;
     const price = Number(plan.price) || 0;
     const enough = price <= (Number(wallet) || 0);
     return `<section class="card" aria-label="خلاصهٔ سفارش">
       <div class="sum-row"><span class="muted">پلن</span><span>${esc(plan.name)}</span></div>
       <div class="sum-row"><span class="muted">موجودی کیف پول</span><span>${esc(money(wallet))}</span></div>
       <div class="sum-row is-total"><span>قابل پرداخت</span><span>${priceHtml(plan)}</span></div>
-      ${plan.is_trial || f.gift === false ? "" : `<form class="code-form" data-form="discount">
+      ${showCode ? `<form class="code-form" data-form="discount">
         <label class="form-field"><span class="muted sm">کد تخفیف (اختیاری)</span>
           <span class="code-line"><input type="text" name="code" maxlength="64" autocomplete="off" dir="ltr" autocapitalize="characters">
           <button type="submit" class="btn ghost">اعمال</button></span></label>
-      </form>`}
+      </form>` : ""}
       ${checkoutExtrasHtml(options)}
       ${enough ? "" : lowBalanceHtml(f)}
       <button type="button" class="btn block" data-action="buy" data-id="${Number(plan.id) || 0}"${enough ? "" : " disabled"}>${plan.is_trial ? "ادامه دریافت تست" : "ادامه پرداخت"}</button>
@@ -470,6 +475,7 @@
   /** The service's own plan first, then the shop's categories (and «سایر»), like the bot. */
   function renewChoicesHtml(data, serviceId) {
     const d = data || {};
+    if (d.unavailable) return emptyHtml(d.unavailable);
     if (!d.grouped) return renewPlansHtml(d.plans, serviceId);
     const categories = (d.categories || []).filter((c) => (c.plans || []).length);
     const other = d.other || [];
@@ -585,6 +591,35 @@
     return `${statusHtml}${blocked}${form}`;
   }
 
+  const LINK_RESET_NOTE = "لینک فعلی همین لحظه از کار می‌افتد و همهٔ دستگاه‌هایی که با آن وصل‌اند قطع می‌شوند. لینک جدید را باید روی هر دستگاه دوباره وارد کنید.";
+
+  // ``data`` is the server's offer: whether the change is open to this service and how many are left.
+  function linkResetHtml(data, serviceId) {
+    const sid = Number(serviceId) || 0;
+    const offer = data || {};
+    if (!offer.offered) return emptyHtml("تغییر لینک برای این سرویس فعال نیست.");
+    const left = Math.max(Number(offer.left) || 0, 0);
+    const note = `<p class="sm" role="alert">${esc(LINK_RESET_NOTE)}</p>`;
+    if (!left) return `${note}<p class="muted sm">سقف تغییر لینک این سرویس در ۳۰ روز گذشته پر شده است.</p>`;
+    return `${note}
+      <p class="muted sm">در ۳۰ روز گذشته ${esc(faDigits(left))} بار دیگر می‌توانید لینک این سرویس را عوض کنید.</p>
+      <form data-form="link-reset" data-id="${sid}">
+        <button type="submit" class="btn block is-danger">تغییر لینک اشتراک</button>
+      </form>`;
+  }
+
+  // After the change: the new link when the panel answered, otherwise a note to check back.
+  function linkResetResultHtml(result, serviceId) {
+    const sid = Number(serviceId) || 0;
+    const url = result && result.status === "done" ? core.safeUrl(result.subscription_url) : "";
+    if (url) {
+      return `<p class="sm">لینک اشتراک عوض شد و لینک قبلی دیگر کار نمی‌کند.</p>
+        <div class="link-box" dir="ltr">${icon("link", 16)}<span>${esc(url)}</span></div>
+        <div class="btn-row"><button type="button" class="btn" data-action="copy-link" data-id="${sid}">کپی لینک جدید</button></div>`;
+    }
+    return `<p class="sm">درخواست به سرور رسید ولی پاسخش هنوز نیامده. تا چند دقیقهٔ دیگر لینک جدید در جزئیات سرویس دیده می‌شود؛ لطفاً دوباره تلاش نکنید.</p>`;
+  }
+
   function qrHtml(pngBase64) {
     const data = String(pngBase64 || "");
     if (!/^[A-Za-z0-9+/]+=*$/.test(data)) return errorHtml("ساخت QR ناموفق بود.");
@@ -656,7 +691,7 @@
           <label class="chip"><input type="radio" name="preset" value="custom"${presets.length ? "" : " checked"}><span>مبلغ دلخواه</span></label>
         </div>
         <label class="form-field"><span class="muted sm">مبلغ دلخواه (<bdi>${esc(money(options.min_amount))}</bdi> تا <bdi>${esc(money(options.max_amount))}</bdi>)</span>
-          <input type="text" name="custom_amount" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="16"></label>
+          <input type="text" name="custom_amount" data-input="topup-custom" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="16"></label>
       </fieldset>
       <fieldset class="field-group"><legend>روش پرداخت</legend>
         ${methods.map((m, i) => `<label class="method-option">
@@ -1096,7 +1131,7 @@
     brandHeaderHtml, noticeBannerHtml, shortcutsHtml, panelShortcutsHtml, heroHtml,
     attentionCardHtml, serviceDetailHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
-    renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, qrHtml, activityHtml,
+    renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, qrHtml, activityHtml,
     backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, ticketNewFormHtml, ticketThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });

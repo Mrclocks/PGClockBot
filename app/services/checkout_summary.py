@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, Plan
+from app.services.catalog_descriptions import description_html
 from app.services.catalog_pricing import active_discounts, price_html, product_target, quote_price
 from app.services import checkout_texts as texts
 from app.services.formatting import copyable, format_message, format_plan_duration_days, format_toman, info_block
@@ -66,7 +67,7 @@ async def _plan_lines(
     each = _EACH_SERVICE if quantity > 1 else ""
     lines = [_row(ui, texts.PLAN_KEY, f"<b>{html.escape(plan.name or 'پلن')}</b>")]
     if plan.description and not custom:
-        lines.append(html.escape(plan.description.strip()))
+        lines.append(description_html(plan, limit=None))
     lines += [
         _row(ui, texts.DURATION_KEY, f"<b>{format_plan_duration_days(plan.duration_days)}</b>", label_suffix=each),
         _row(ui, texts.VOLUME_KEY, f"<b>{_volume(plan)}</b>", label_suffix=each),

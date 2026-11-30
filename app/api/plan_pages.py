@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.gift_code_pages import legacy_gift_modal_redirect
 from app.db.models import Plan
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
+from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.renewal_carry import set_plan_carry_from_form
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 from app.services.trial_offer import (
@@ -141,12 +142,9 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 reseller_plans_err = (
                     "بارگذاری پلن‌های نمایندگی ناموفق بود — پس از به‌روزرسانی، سرویس را یک‌بار ری‌استارت کنید."
                 )
-            try:
-                from app.services.pasarguard import get_pg
+            from app.services.pasarguard import get_pg
 
-                pg_roles = await get_pg().get_admin_roles()
-            except Exception:
-                pg_roles = []
+            pg_roles = await load_role_choices(get_pg())
 
         plan_categories: list = []
         plan_board = None
@@ -221,6 +219,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "reseller_plans_err": reseller_plans_err,
                 "feature_perms": feature_perms,
                 "pg_roles": pg_roles,
+                "role_capacity_hint": ROLE_CAPACITY_HINT,
+                "role_capacity_hint_payg": ROLE_CAPACITY_HINT_PAYG,
                 "plan_categories": plan_categories,
                 "plan_board": plan_board,
                 "plan_category_tones": plan_category_tones,

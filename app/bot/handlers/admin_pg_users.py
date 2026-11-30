@@ -23,6 +23,7 @@ from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.bot.nav_input import form_origin
 from app.bot.tg_utils import safe_edit_text
+from app.services.account_hold_guard import HELD_REFUSAL, held_pg_user_ids
 from app.services.service_freeze_guard import close_freezes_of_pg_user
 from app.services.credential_policy import validate_pg_username
 from app.db.models import BotUser
@@ -50,6 +51,7 @@ from app.services.payg_gate import (
 )
 from app.services.provision_gate import finish_staff_edit, hold_staff_create, hold_staff_edit, settle_failed_hold
 from app.services.redact import user_safe_error
+from app.services.subscription_link_store import LinkScope, store_revoked_link
 from app.services import bot_feedback_texts as feedback
 
 _USERS_BACK = InlineKeyboardMarkup(
@@ -953,6 +955,9 @@ async def pg_en(
     if not gate.allowed:
         return
     uid = int(gate.pg_user["id"]) if gate.pg_user and gate.pg_user.get("id") is not None else 0
+    if session is not None and await held_pg_user_ids(session, [uid]):
+        await callback.answer(HELD_REFUSAL, show_alert=True)
+        return
     reason = await take_reason(state, callback)
     if reason is None:
         await ask_reason(callback, state, label="علت فعال‌سازی")
@@ -1004,6 +1009,9 @@ async def pg_rev(
     targets = await _pg_notice_targets(session, reseller_owner_id, uid)
     try:
         user = await gate.pg_client.revoke_sub_by_id(uid)
+        await store_revoked_link(
+            session, gate.pg_client, pg_user_id=uid, revoke_response=user, scope=LinkScope.for_owner(reseller_owner_id)
+        )
         await _finish_reasoned_pg_action(
             session, db_user, owner_id=reseller_owner_id, uid=uid, action="pg_user_revoke_sub", reason=reason, targets=targets
         )

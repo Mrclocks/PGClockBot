@@ -42,6 +42,7 @@ ACTION_LABELS = {
     "gift_code_create": "ساخت کد هدیه",
     "gift_code_edit": "ویرایش کد هدیه",
     "gift_code_toggle": "روشن یا خاموش کردن کد هدیه",
+    "gift_code_delete": "حذف کد هدیه",
     "wallet_credit": "افزایش دستی کیف پول",
     "wallet_debit": "کاهش دستی کیف پول",
     "points_credit": "افزایش دستی امتیاز",
@@ -70,6 +71,8 @@ ACTION_LABELS = {
     "job_rerun": "اجرای دوبارهٔ کار پس‌زمینه",
     "maintenance_run": "ابزار نگهداری",
     "trial_reset": "اجازهٔ تست دوباره",
+    "account_disable": "غیرفعال‌سازی حساب با همهٔ سرویس‌ها",
+    "account_enable": "فعال‌سازی دوبارهٔ حساب",
 }
 
 TARGET_LABELS = {
@@ -81,6 +84,7 @@ TARGET_LABELS = {
     "order": "سفارش",
     "setting": "تنظیم",
     "job": "کار پس‌زمینه",
+    "shop": "فروشگاه",
 }
 
 
