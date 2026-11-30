@@ -174,6 +174,21 @@ EDGE_ROWS = """async (src) => {
 }"""
 
 
+# A stand-in for window.visualViewport: the area left visible above an on-screen keyboard, moved by the test.
+FAKE_VIEWPORT = """() => {
+  const target = new EventTarget();
+  target.offsetTop = 0;
+  target.height = window.innerHeight;
+  target.move = (top, height) => {
+    target.offsetTop = top;
+    target.height = height;
+    target.dispatchEvent(new Event('scroll'));
+  };
+  Object.defineProperty(window, 'visualViewport', { value: target, configurable: true });
+  window.__viewport = target;
+}"""
+
+
 def _alpha(color: str) -> float:
     match = re.match(r"rgba?\(([^)]*)\)|color\(srgb ([^)]*)\)", color)
     if not match:
@@ -283,6 +298,29 @@ class FloatingHeaderTests(unittest.TestCase):
             for name, gap in got.items():
                 self.assertEqual(gap, {"below": 8, "start": 0, "end": 0}, f"phone={phone}: {name}")
 
+    def test_the_open_search_stays_on_the_visible_area_while_the_keyboard_is_up(self) -> None:
+        # iOS keeps fixed boxes on the page's frame while the reader scrolls the area visible above the keyboard,
+        # so the open search used to scroll away. A stand-in visualViewport (the same interface Safari offers)
+        # plays the keyboard: 420 visible pixels, scrolled 300 down the frame.
+        def probe(page):
+            page.evaluate(FAKE_VIEWPORT)
+            page.add_script_tag(path=str(STATIC / "header-motion.js"))
+            page.focus("#panel-search-input-top")
+            page.evaluate(OPEN_RESULTS, "panel-search-results-top")
+            page.evaluate("() => window.__viewport.move(300, 420)")
+            page.wait_for_timeout(100)
+            pinned = page.evaluate(BOX, ".topbar")
+            results = page.evaluate("() => getComputedStyle(document.getElementById('panel-search-results-top')).maxHeight")
+            page.evaluate("() => document.activeElement.blur()")
+            page.evaluate("() => window.__viewport.move(0, 844)")
+            page.wait_for_timeout(100)
+            return pinned, results, page.evaluate(BOX, ".topbar")
+
+        pinned, results, closed = self._run(probe)
+        self.assertEqual(pinned["top"], 16 + 300, "the header rides 300 down, on the visible area's top")
+        self.assertEqual(results, f"{420 - (16 + DOCK_H) - 8 - 16}px", "the results fit above the keyboard")
+        self.assertEqual(closed["top"], 16, "closed, the header is back on the frame")
+
     def test_no_shadow_reaches_the_bottom_edge_of_the_screen(self) -> None:
         # Safari 26 samples the strip along the screen's bottom edge for its toolbar; a bar shadow reaching it turned
         # the toolbar solid grey, with the bar and with the menu's ×. The edge stays the page's own colour.
@@ -323,13 +361,17 @@ class FloatingHeaderTests(unittest.TestCase):
             live = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
             page.evaluate("() => document.documentElement.classList.add('hdr-swapping')")
             page.wait_for_timeout(50)
-            box = page.evaluate(BOX, ".topbar-brand")
-            return live, page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1}), box
+            shot = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
+            return live, shot, page.evaluate(BOX, ".topbar-brand"), page.evaluate(BOX, ".bottom-dock-bar")
 
         for theme in ("dark", "light"):
-            live, swapping, box = self._run(probe, theme=theme, motion="no-preference")
-            self.assertEqual(_alpha(box["background"]), 1, f"{theme}: opaque while pictured")
-            self.assertEqual(box["blur"], "none")
+            live, swapping, brand, bar = self._run(probe, theme=theme, motion="no-preference")
+            # The bottom bar is pictured inside the page's own picture, which Safari takes without the blur: it wears
+            # the same solid glass, or it would be see-through for the whole transition.
+            for name, box in (("brand", brand), ("bar", bar)):
+                self.assertEqual(_alpha(box["background"]), 1, f"{theme}: {name} opaque while pictured")
+                self.assertEqual(box["blur"], "none", f"{theme}: {name}")
+            self.assertEqual(brand["background"], bar["background"], theme)
             self.assertEqual(live, swapping, f"{theme}: the same colour as the live glass at the top of the page")
 
     def test_every_shape_uses_the_bottom_bars_glass_in_both_themes(self) -> None:

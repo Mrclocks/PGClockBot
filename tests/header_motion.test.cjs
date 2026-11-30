@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { nextFoldState, isWeakDevice, TOP_ZONE, FOLD_AFTER, OPEN_AFTER } = require('../app/web/static/header-motion.js');
+const { nextFoldState, isWeakDevice, searchPin, TOP_ZONE, FOLD_AFTER, OPEN_AFTER } = require('../app/web/static/header-motion.js');
 
 function run(positions) {
   let state = { folded: false, anchor: 0 };
@@ -71,4 +71,25 @@ test('a browser that reports no memory (Safari) is never judged weak', () => {
   assert.equal(isWeakDevice({ hardwareConcurrency: 2 }), false);
   assert.equal(isWeakDevice({}), false);
   assert.equal(isWeakDevice(undefined), false);
+});
+
+test('with the visible area at the top of the page the header does not move', () => {
+  const pin = searchPin({ offsetTop: 0, height: 844 }, 76);
+  assert.equal(pin.shift, 0);
+  assert.equal(pin.resultsMax, 844 - 76 - 8 - 16);
+});
+
+test('with the keyboard up and the visible area scrolled, the header follows it down', () => {
+  const pin = searchPin({ offsetTop: 312.6, height: 420 }, 76);
+  assert.equal(pin.shift, 313);
+  assert.equal(pin.resultsMax, 420 - 76 - 8 - 16);
+});
+
+test('the results never get shorter than two rows, even on a tiny visible area', () => {
+  assert.equal(searchPin({ offsetTop: 0, height: 150 }, 76).resultsMax, 96);
+});
+
+test('odd viewport values (missing, negative) count as the top', () => {
+  assert.deepEqual(searchPin({ offsetTop: -20, height: 600 }, 76), { shift: 0, resultsMax: 500 });
+  assert.equal(searchPin(undefined, 76).shift, 0);
 });
