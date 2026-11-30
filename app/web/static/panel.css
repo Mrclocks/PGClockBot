@@ -124,8 +124,10 @@
      shows through as colour and shape, never as readable text. */
   --dock-glass-alpha: 52%;
   --dock-glass-bg: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) var(--dock-glass-alpha), transparent);
-  /* The same glass nearly solid, with no blur: header shapes wear it while they move between pages. */
-  --dock-glass-solid: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) 92%, transparent);
+  /* What the glass looks like over the bare page, as one solid colour: header shapes wear it while they move
+     between pages, so the moment they turn back into live glass (a new page opens at its top, over the bare
+     page) nothing changes. */
+  --dock-glass-solid: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) var(--dock-glass-alpha), var(--background));
   --dock-glass-blur: blur(16px) saturate(1.4);
   --dock-glass-line: rgb(255 255 255 / 0.12);
   --dock-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.07);
@@ -7751,7 +7753,7 @@ html[data-theme="light"] {
   --side-dim: rgba(0, 0, 0, 0.18);
   --sheet-dim-lift: brightness(1.22);
   --dock-glass-bg: color-mix(in srgb, var(--bg-card) var(--dock-glass-alpha), transparent);
-  --dock-glass-solid: color-mix(in srgb, var(--bg-card) 92%, transparent);
+  --dock-glass-solid: color-mix(in srgb, var(--bg-card) var(--dock-glass-alpha), var(--background));
   /* White glass on white cards: a darker hairline, a bright top edge and a deeper lift keep the header shapes
      and the bar standing off the page. */
   --dock-glass-line: rgb(0 0 0 / 0.09);
@@ -7763,10 +7765,6 @@ html[data-theme="light"] {
 html[data-theme="light"] * { scrollbar-color: #d4d4d8 transparent; }
 html[data-theme="light"] *::-webkit-scrollbar-thumb { background: #d4d4d8; }
 
-html[data-theme="light"] .topbar {
-  /* The header capsule wears the same glass as the bottom bar in both themes (DESIGN_SYSTEM.md §7). */
-  background: var(--dock-glass-bg);
-}
 /* Do NOT set background on .side here. Desktop already paints via
    `.side { background: var(--bg-card) }` (--bg-card is #fff in light).
    An unscoped `html[data-theme=light] .side { background:#fff }` has higher

@@ -15,6 +15,7 @@
   // Scrolling back up this far opens it again, without the reader having to go all the way to the top.
   var OPEN_AFTER = 32;
   var FOLDED_CLASS = 'hdr-folded';
+  var SWAP_CLASS = 'hdr-swapping';
   // The page morph needs a fast phone: measured with the processor 3 times slower it already drops frames while
   // the new page starts up. Chromium reports memory rounded down to a power of two (a 6 GB phone reports 4), and
   // only its top tier reports 8.
@@ -56,11 +57,21 @@
     return;
   }
 
-  if (isWeakDevice(root.navigator)) {
-    root.addEventListener('pageswap', function (event) {
-      if (event.viewTransition) event.viewTransition.skipTransition();
-    });
-  }
+  var weak = isWeakDevice(root.navigator);
+  root.addEventListener('pageswap', function (event) {
+    if (!event.viewTransition) return;
+    if (weak) {
+      event.viewTransition.skipTransition();
+      return;
+    }
+    // The outgoing page is pictured right after this event, before its :active-view-transition styles apply:
+    // this class gives its shapes the transition glass in time for the picture (panel-nav-modes.css).
+    document.documentElement.classList.add(SWAP_CLASS);
+  });
+  // A page restored from the back-forward cache comes back with its live glass.
+  root.addEventListener('pageshow', function () {
+    document.documentElement.classList.remove(SWAP_CLASS);
+  });
 
   function initFold() {
     // A page without the header brand (the login page) has nothing to fold; CSS limits the fold to phones.
