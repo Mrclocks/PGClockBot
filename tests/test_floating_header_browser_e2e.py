@@ -323,13 +323,17 @@ class FloatingHeaderTests(unittest.TestCase):
             live = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
             page.evaluate("() => document.documentElement.classList.add('hdr-swapping')")
             page.wait_for_timeout(50)
-            box = page.evaluate(BOX, ".topbar-brand")
-            return live, page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1}), box
+            shot = page.screenshot(clip={"x": 30, "y": 40, "width": 1, "height": 1})
+            return live, shot, page.evaluate(BOX, ".topbar-brand"), page.evaluate(BOX, ".bottom-dock-bar")
 
         for theme in ("dark", "light"):
-            live, swapping, box = self._run(probe, theme=theme, motion="no-preference")
-            self.assertEqual(_alpha(box["background"]), 1, f"{theme}: opaque while pictured")
-            self.assertEqual(box["blur"], "none")
+            live, swapping, brand, bar = self._run(probe, theme=theme, motion="no-preference")
+            # The bottom bar is pictured inside the page's own picture, which Safari takes without the blur: it wears
+            # the same solid glass, or it would be see-through for the whole transition.
+            for name, box in (("brand", brand), ("bar", bar)):
+                self.assertEqual(_alpha(box["background"]), 1, f"{theme}: {name} opaque while pictured")
+                self.assertEqual(box["blur"], "none", f"{theme}: {name}")
+            self.assertEqual(brand["background"], bar["background"], theme)
             self.assertEqual(live, swapping, f"{theme}: the same colour as the live glass at the top of the page")
 
     def test_every_shape_uses_the_bottom_bars_glass_in_both_themes(self) -> None:

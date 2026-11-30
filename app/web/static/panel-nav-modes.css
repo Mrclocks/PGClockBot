@@ -1021,10 +1021,14 @@
      the last picture is the live shape itself, so nothing appears or changes when the transition ends. Only the
      blur cannot be pictured (a picture keeps neither the live backdrop nor the round outline, and showed a frozen
      square), so for those frames the shapes wear --dock-glass-solid, the colour the live glass has over the bare
-     page where every new page opens. The outgoing page is pictured before :active-view-transition applies to it,
-     so header-motion.js sets .hdr-swapping on it in pageswap. */
+     page where every new page opens. The bottom bar is not named (it holds still in the page's own picture), but
+     that picture loses its blur in Safari too, which left the bar see-through for the transition and turned it
+     matte at once when the live page came back; so it wears the same solid glass while pictured. The outgoing page
+     is pictured before :active-view-transition applies to it, so header-motion.js sets .hdr-swapping on it in
+     pageswap. */
   html:is(:active-view-transition, .hdr-swapping) :is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass),
-  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title, .page-head-actions) {
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title, .page-head-actions),
+  html:is(:active-view-transition, .hdr-swapping) .bottom-dock-bar {
     background-color: var(--dock-glass-solid);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
