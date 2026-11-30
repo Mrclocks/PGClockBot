@@ -120,6 +120,20 @@ MENU_GAPS = """() => [...document.querySelectorAll('.side-nav > .nav-section')]
   })"""
 
 
+# The open menu's top row (theme and help): 16 inside the sheet's edge above it and 16 to the hairline below it;
+# the last section ends right on the foot's hairline (its own bottom space is in MENU_GAPS).
+MENU_FRAME = """() => {
+  const panel = document.querySelector('.side-panel');
+  const inner = panel.getBoundingClientRect().top + parseFloat(getComputedStyle(panel).borderTopWidth);
+  const row = document.querySelector('.side-panel > .side-theme').getBoundingClientRect();
+  const nav = document.querySelector('.side-panel > .side-nav').getBoundingClientRect();
+  const sections = [...document.querySelectorAll('.side-nav > .nav-section')].filter((s) => s.getBoundingClientRect().height);
+  const foot = document.querySelector('.side-panel > .side-foot').getBoundingClientRect();
+  return { above_top_row: Math.round(row.top - inner), below_top_row: Math.round(nav.top - row.bottom),
+           above_foot: Math.round(foot.top - sections[sections.length - 1].getBoundingClientRect().bottom) };
+}"""
+
+
 def _alpha(color: str) -> float:
     match = re.match(r"rgba?\(([^)]*)\)|color\(srgb ([^)]*)\)", color)
     if not match:
@@ -196,11 +210,13 @@ class FloatingHeaderTests(unittest.TestCase):
             page.evaluate("() => { document.body.classList.add('nav-open');"
                           " document.getElementById('sidebar').classList.add('open'); }")
             page.wait_for_timeout(600)
-            return page.evaluate(BOX, ".side-panel"), page.evaluate(BOX, ".bottom-dock-bar"), page.evaluate(MENU_GAPS)
+            return (page.evaluate(BOX, ".side-panel"), page.evaluate(BOX, ".bottom-dock-bar"), page.evaluate(MENU_GAPS),
+                    page.evaluate(MENU_FRAME))
 
         for theme in ("dark", "light"):
-            panel, bar, sections = self._run(probe, theme=theme)
+            panel, bar, sections, frame = self._run(probe, theme=theme)
             self.assertEqual(panel["background"], bar["background"], f"{theme}: same glass as the bar")
+            self.assertEqual(frame, {"above_top_row": 16, "below_top_row": 16, "above_foot": 0}, theme)
             self.assertTrue(sections, "the menu has sections")
             for gaps in sections:
                 for name, value in gaps.items():
@@ -210,12 +226,16 @@ class FloatingHeaderTests(unittest.TestCase):
         def probe(page):
             page.evaluate("() => document.documentElement.classList.add('hdr-folded')")
             page.wait_for_timeout(50)
-            return page.evaluate("() => { const cs = getComputedStyle(document.querySelector('.topbar-brand'), '::after');"
-                                 " return { opacity: cs.opacity, border: cs.borderTopWidth, width: cs.width,"
-                                 " radius: cs.borderTopLeftRadius }; }")
+            return (page.evaluate("() => { const cs = getComputedStyle(document.querySelector('.topbar-brand'), '::after');"
+                                  " return { opacity: cs.opacity, border: cs.borderTopWidth, width: cs.width,"
+                                  " radius: cs.borderTopLeftRadius, clip: cs.clipPath }; }"),
+                    page.evaluate(BOX, ".topbar-brand"))
 
-        ring = self._run(probe)
-        self.assertEqual(ring, {"opacity": "1", "border": "1px", "width": f"{DOCK_H}px", "radius": "50%"})
+        # One whole ring draws the circle's edge; the capsule's own edge, which would leave the right half bare and
+        # run into the circle at the top and bottom, steps aside.
+        ring, brand = self._run(probe)
+        self.assertEqual(ring, {"opacity": "1", "border": "1px", "width": f"{DOCK_H}px", "radius": "50%", "clip": "none"})
+        self.assertEqual(_alpha(brand["border"]), 0)
 
     def test_a_page_about_to_be_pictured_wears_solid_glass_equal_to_the_live_glass_over_the_page(self) -> None:
         # Moving shapes wear the colour the live glass has over the bare page, so nothing changes when the live
