@@ -112,10 +112,12 @@
         <select name="pg_role_id" id="reseller-pg-role" required data-ds-label="نقش ادمین">
           <option value="" disabled selected>انتخاب نقش…</option>
           {% for r in pg_roles %}
-          <option value="{{ r.get('id') }}">{{ r.get('name') or r.get('id') }}</option>
+          <option value="{{ r.id }}">{{ r.label }}</option>
           {% endfor %}
         </select>
         <small class="muted">ادمین نماینده در پاسارگارد با همین نقش ساخته می‌شود.</small>
+        <small class="muted">{{ role_capacity_hint }}</small>
+        <small class="muted">{{ role_capacity_hint_payg }}</small>
       </label>
       <div class="form-field" id="reseller-groups">
         <span class="ds-label-text">گروه‌ها <span class="ds-req" aria-hidden="true">*</span></span>
