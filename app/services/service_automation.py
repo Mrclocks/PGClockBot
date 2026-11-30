@@ -606,8 +606,9 @@ async def _process_locked(session, row, service, user, bot) -> None:
             # Keep automatic renewal semantics on normal admin delivery recovery.
             order.note = f"renew:{service.id}:auto"
         else:
+            # Every due pack is bought in this pass, so together they bring the service back.
             order = await create_addon_order(
-                session, user_id=user.id, service=service, pack=choice, commit=False
+                session, user_id=user.id, service=service, pack=choice, commit=False, check_reactivation=False
             )
         row.pending_order_id = order.id
         row.pending_action = action
