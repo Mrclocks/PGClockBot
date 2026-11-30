@@ -130,6 +130,14 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+  /* While its search is open the header rides on the visible area (header-motion.js): with the iOS keyboard up
+     the reader scrolls a visible area that leaves the page's frame, and a fixed box stays on the frame. Only
+     transform moves; the results list fits above the keyboard and keeps its own scroll. */
+  .topbar.is-search-pinned { transform: translate3d(0, var(--hdr-pin, 0px), 0); }
+  .topbar.is-search-pinned .side-search-results {
+    max-height: min(60vh, 440px, var(--hdr-results-max, 60vh));
+    overscroll-behavior: contain;
+  }
   /* One glass for every header shape, the same as the bottom bar's. */
   .topbar-brand,
   .topbar .topbar-inbox,

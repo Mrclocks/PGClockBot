@@ -1,4 +1,6 @@
 /* Motion of the phone header (DESIGN_SYSTEM.md §7 and §7-1).
+   - While its search is open, the header stays on the visible part of the screen: with the iOS keyboard up, the
+     reader scrolls a visible area that moves away from the page's frame, and fixed boxes stay on the frame.
    - The brand capsule folds into its logo circle while the page scrolls down and opens again when the page scrolls
      back up or returns to the top. Only a class on <html> changes here; the fold itself is CSS (clip-path and
      opacity) and stays off on desktop.
@@ -20,6 +22,12 @@
   // the new page starts up. Chromium reports memory rounded down to a power of two (a 6 GB phone reports 4), and
   // only its top tier reports 8.
   var MORPH_MEMORY_GB = 8;
+  // The open search results sit 8 under the field and keep 16 of air above the keyboard; never shorter than two
+  // results.
+  var RESULTS_GAP = 8;
+  var RESULTS_AIR = 16;
+  var MIN_RESULTS = 96;
+  var PINNED_CLASS = 'is-search-pinned';
 
   /**
    * Next fold state for a new scroll position. ``anchor`` is the turning point the distances count from: the
@@ -45,9 +53,23 @@
     return Boolean(memory) && memory < MORPH_MEMORY_GB;
   }
 
+  /**
+   * Where the header and its open search results go while the visible area has moved away from the top of the
+   * page's frame (iOS with the keyboard up: fixed boxes stay on the frame, the reader scrolls the visible part).
+   * ``fieldBottom`` is the field's bottom edge in the frame, before any shift. Pure, so it can be tested without
+   * a DOM: ``shift`` moves the header down to the visible top, ``resultsMax`` is the room left under the field.
+   */
+  function searchPin(viewport, fieldBottom) {
+    var top = Math.max(0, Number(viewport && viewport.offsetTop) || 0);
+    var height = Math.max(0, Number(viewport && viewport.height) || 0);
+    var room = height - (Number(fieldBottom) || 0) - RESULTS_GAP - RESULTS_AIR;
+    return { shift: Math.round(top), resultsMax: Math.max(MIN_RESULTS, Math.floor(room)) };
+  }
+
   var api = {
     nextFoldState: nextFoldState,
     isWeakDevice: isWeakDevice,
+    searchPin: searchPin,
     TOP_ZONE: TOP_ZONE,
     FOLD_AFTER: FOLD_AFTER,
     OPEN_AFTER: OPEN_AFTER,
@@ -95,6 +117,53 @@
     apply();
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFold);
-  else initFold();
+  /** While the header search is open, keep the header on the visible area instead of the page's frame. */
+  function initSearchPin() {
+    var viewport = root.visualViewport;
+    var header = document.querySelector('.topbar');
+    var field = header && header.querySelector('.topbar-search');
+    var input = field && field.querySelector('[data-panel-search-input]');
+    if (!viewport || !field || !input) return;
+    var pending = false;
+
+    function isOpen() {
+      return field.contains(document.activeElement) || input.value !== '';
+    }
+
+    function apply() {
+      pending = false;
+      if (!isOpen()) {
+        header.classList.remove(PINNED_CLASS);
+        header.style.removeProperty('--hdr-pin');
+        header.style.removeProperty('--hdr-results-max');
+        return;
+      }
+      // The field's bottom without the current shift: once pinned, that is where it sits in the visible area.
+      var shift = parseFloat(header.style.getPropertyValue('--hdr-pin')) || 0;
+      var pin = searchPin(viewport, field.getBoundingClientRect().bottom - shift);
+      header.style.setProperty('--hdr-pin', pin.shift + 'px');
+      header.style.setProperty('--hdr-results-max', pin.resultsMax + 'px');
+      header.classList.add(PINNED_CLASS);
+    }
+
+    function schedule() {
+      if (pending) return;
+      pending = true;
+      root.requestAnimationFrame(apply);
+    }
+
+    viewport.addEventListener('scroll', schedule);
+    viewport.addEventListener('resize', schedule);
+    field.addEventListener('focusin', schedule);
+    field.addEventListener('focusout', schedule);
+    input.addEventListener('input', schedule);
+  }
+
+  function init() {
+    initFold();
+    initSearchPin();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })(typeof window !== 'undefined' ? window : this);

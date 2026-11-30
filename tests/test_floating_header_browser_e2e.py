@@ -174,6 +174,21 @@ EDGE_ROWS = """async (src) => {
 }"""
 
 
+# A stand-in for window.visualViewport: the area left visible above an on-screen keyboard, moved by the test.
+FAKE_VIEWPORT = """() => {
+  const target = new EventTarget();
+  target.offsetTop = 0;
+  target.height = window.innerHeight;
+  target.move = (top, height) => {
+    target.offsetTop = top;
+    target.height = height;
+    target.dispatchEvent(new Event('scroll'));
+  };
+  Object.defineProperty(window, 'visualViewport', { value: target, configurable: true });
+  window.__viewport = target;
+}"""
+
+
 def _alpha(color: str) -> float:
     match = re.match(r"rgba?\(([^)]*)\)|color\(srgb ([^)]*)\)", color)
     if not match:
@@ -282,6 +297,29 @@ class FloatingHeaderTests(unittest.TestCase):
             got = self._run(lambda page, phone=phone: probe(page, phone), viewport=viewport)
             for name, gap in got.items():
                 self.assertEqual(gap, {"below": 8, "start": 0, "end": 0}, f"phone={phone}: {name}")
+
+    def test_the_open_search_stays_on_the_visible_area_while_the_keyboard_is_up(self) -> None:
+        # iOS keeps fixed boxes on the page's frame while the reader scrolls the area visible above the keyboard,
+        # so the open search used to scroll away. A stand-in visualViewport (the same interface Safari offers)
+        # plays the keyboard: 420 visible pixels, scrolled 300 down the frame.
+        def probe(page):
+            page.evaluate(FAKE_VIEWPORT)
+            page.add_script_tag(path=str(STATIC / "header-motion.js"))
+            page.focus("#panel-search-input-top")
+            page.evaluate(OPEN_RESULTS, "panel-search-results-top")
+            page.evaluate("() => window.__viewport.move(300, 420)")
+            page.wait_for_timeout(100)
+            pinned = page.evaluate(BOX, ".topbar")
+            results = page.evaluate("() => getComputedStyle(document.getElementById('panel-search-results-top')).maxHeight")
+            page.evaluate("() => document.activeElement.blur()")
+            page.evaluate("() => window.__viewport.move(0, 844)")
+            page.wait_for_timeout(100)
+            return pinned, results, page.evaluate(BOX, ".topbar")
+
+        pinned, results, closed = self._run(probe)
+        self.assertEqual(pinned["top"], 16 + 300, "the header rides 300 down, on the visible area's top")
+        self.assertEqual(results, f"{420 - (16 + DOCK_H) - 8 - 16}px", "the results fit above the keyboard")
+        self.assertEqual(closed["top"], 16, "closed, the header is back on the frame")
 
     def test_no_shadow_reaches_the_bottom_edge_of_the_screen(self) -> None:
         # Safari 26 samples the strip along the screen's bottom edge for its toolbar; a bar shadow reaching it turned
