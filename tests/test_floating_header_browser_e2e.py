@@ -147,7 +147,7 @@ class FloatingHeaderTests(unittest.TestCase):
                                           (".topbar-brand", ".topbar-inbox", ".topbar-search-glass", ".bottom-dock-bar")},
                             theme=theme)
             bar = got[".bottom-dock-bar"]
-            self.assertAlmostEqual(_alpha(bar["background"]), 0.45, places=2, msg=f"{theme}: bar glass")
+            self.assertAlmostEqual(_alpha(bar["background"]), 0.52, places=2, msg=f"{theme}: bar glass")
             for sel in (".topbar-brand", ".topbar-inbox", ".topbar-search-glass"):
                 self.assertEqual(got[sel]["background"], bar["background"], f"{theme}: {sel} glass")
                 self.assertEqual(got[sel]["blur"], bar["blur"], f"{theme}: {sel} blur")

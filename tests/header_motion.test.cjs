@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { nextFoldState, TOP_ZONE, FOLD_AFTER, OPEN_AFTER } = require('../app/web/static/header-scroll.js');
+const { nextFoldState, isWeakDevice, TOP_ZONE, FOLD_AFTER, OPEN_AFTER } = require('../app/web/static/header-motion.js');
 
 function run(positions) {
   let state = { folded: false, anchor: 0 };
@@ -54,4 +54,21 @@ test('odd positions (negative overscroll, missing values) count as the top', () 
   assert.equal(nextFoldState({ folded: true, anchor: 300 }, -40).folded, false);
   assert.equal(nextFoldState({ folded: true, anchor: 300 }, undefined).folded, false);
   assert.equal(nextFoldState({ folded: true, anchor: 300 }, Number.NaN).folded, false);
+});
+
+test('a phone below the top memory tier skips the page morph', () => {
+  assert.equal(isWeakDevice({ deviceMemory: 2, hardwareConcurrency: 8 }), true);
+  assert.equal(isWeakDevice({ deviceMemory: 4, hardwareConcurrency: 8 }), true);
+  assert.equal(isWeakDevice({ deviceMemory: 0.5 }), true);
+});
+
+test('a top-tier phone keeps the page morph', () => {
+  assert.equal(isWeakDevice({ deviceMemory: 8, hardwareConcurrency: 8 }), false);
+  assert.equal(isWeakDevice({ deviceMemory: 16, hardwareConcurrency: 4 }), false);
+});
+
+test('a browser that reports no memory (Safari) is never judged weak', () => {
+  assert.equal(isWeakDevice({ hardwareConcurrency: 2 }), false);
+  assert.equal(isWeakDevice({}), false);
+  assert.equal(isWeakDevice(undefined), false);
 });

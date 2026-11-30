@@ -122,7 +122,7 @@
      the light theme has white glass with a darker hairline (overridden below). */
   /* One glass strength for the header shapes and the bottom bar in both themes: under the strong blur the page
      shows through as colour and shape, never as readable text. */
-  --dock-glass-alpha: 45%;
+  --dock-glass-alpha: 52%;
   --dock-glass-bg: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) var(--dock-glass-alpha), transparent);
   /* The same glass nearly solid, with no blur: header shapes wear it while they move between pages. */
   --dock-glass-solid: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) 92%, transparent);

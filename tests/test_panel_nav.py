@@ -290,7 +290,7 @@ class RenderedBottomBarTests(unittest.TestCase):
         header = html.split('<header class="topbar')[1].split("</header>")[0]
         # The closed search circle's glass is a shape of its own, before the field, hidden from screen readers.
         self.assertRegex(header, r'<span class="topbar-search-glass" aria-hidden="true"></span>\s*<div class="side-search topbar-search"')
-        self.assertRegex(html, r'<script src="/static/header-scroll\.js\?v=[^"]+" defer[^>]*></script>')
+        self.assertRegex(html, r'<script src="/static/header-motion\.js\?v=[^"]+" defer[^>]*></script>')
 
     def test_the_bar_carries_the_drawer_close_button(self) -> None:
         html = _render_page(self.OWNER_STAFF, {"kind": "owner"}, is_owner=True)

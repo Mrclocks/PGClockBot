@@ -172,7 +172,7 @@
   }
   /* The release channel stays in the desktop sidebar; the header keeps the dot and the version. */
   .topbar .channel-badge { display: none; }
-  /* Folded while the page scrolls down (header-scroll.js): the capsule closes to its logo circle from the right,
+  /* Folded while the page scrolls down (header-motion.js): the capsule closes to its logo circle from the right,
      the name fades first, and the circle's own shadow (the clip cuts the capsule's) fades in under it. The header
      keeps its height and the logo stays where it was, so nothing below moves. */
   html.hdr-folded .topbar-brand { clip-path: inset(0 calc(100% - var(--dock-h)) 0 0 round calc(var(--dock-h) / 2)); }
