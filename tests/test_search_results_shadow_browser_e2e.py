@@ -2,8 +2,9 @@
 
 The open search field in the phone header clipped everything outside its own sides, so the results' heavy
 shadow was cut into a grey rectangle around them, and the line between two results was a ring that drew the
-second result as a separate card. The results now carry the header capsule's own shadow, the open field lets it
-spread past its sides, and results are split by a hairline.
+second result as a separate card. The results now carry the header shapes' own shadow, the open field lets it
+spread past its sides, and results are split by a hairline. The search is the dashboard's, so the page is
+rendered the way the dashboard is: its title row stays in the page and the brand holds the header.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ PROBE = """() => {
   return {
     clip: getComputedStyle(field).clipPath,
     resultsShadow: getComputedStyle(document.getElementById('panel-search-results-top')).boxShadow,
-    headerShadow: getComputedStyle(document.querySelector('.topbar')).boxShadow,
+    headerShadow: getComputedStyle(document.querySelector('.topbar-brand')).boxShadow,
     secondRing: getComputedStyle(hits[1]).boxShadow,
     divider: getComputedStyle(hits[1], '::before').height,
   };
@@ -58,6 +59,7 @@ class SearchResultsShadowTests(unittest.TestCase):
         html = _page("settings.html", "/settings", OWNER, query=b"tab=general", tabs=[], tab="general",
                      is_panel_settings=True, env_values={})
         html = html.replace('data-theme="dark"', f'data-theme="{theme}"', 1)
+        html = html.replace('data-page-head="capsule"', 'data-page-head="flow"')
         # The page's own stylesheets, in its own order, read from disk; scripts stay out (they need the server).
         html = re.sub(r'href="/static/([\w.-]+\.css)[^"]*"', lambda m: f'href="{(STATIC / m.group(1)).as_uri()}"', html)
         html = re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S)
@@ -79,7 +81,7 @@ class SearchResultsShadowTests(unittest.TestCase):
     def test_results_take_the_header_shadow_and_it_is_not_cut_at_the_sides(self) -> None:
         for theme in ("dark", "light"):
             got = self._probe(theme)
-            self.assertEqual(got["resultsShadow"], got["headerShadow"], f"{theme}: same lift as the header capsule")
+            self.assertEqual(got["resultsShadow"], got["headerShadow"], f"{theme}: same lift as the header shapes")
             for side in _side_insets(got["clip"]):
                 self.assertLess(side, 0, f"{theme}: the open field lets the shadow out {got['clip']}")
 

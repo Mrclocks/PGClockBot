@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -20,7 +21,9 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, ShopStaffAction, UserService
+from app.services.rich_report import RichSection, build_rich_report
 from app.services.demo_users import non_demo_customer
+from app.services.numbers import to_fa_digits
 from app.services.home_overview import bot_panel_summary, reseller_shop_summary
 from app.services.safe_format import safe_format
 from app.services.service_scope import shop_services_clause
@@ -314,6 +317,28 @@ GROUP_LABELS_FA: dict[str, str] = {
     "funnel": "رفتار کاربر در روز گزارش",
     "totals": "آمار کل",
 }
+
+# Rich layout of the default report: the title, the staff heading and an icon per section.
+REPORT_TITLE = "📊 گزارش روزانه"
+STAFF_HEADING = "👥 کارکنان"
+_STAFF_KEY = "staff_summary"
+_SECTION_ICONS = {"activity": "📊", "ops": "🛠", "funnel": "🧭", "totals": "📈"}
+NO_STAFF_ACTIONS = "اقدامی ثبت نشده"
+# «<name>: <n> اقدام (…)» as _staff_line writes it; the name itself may hold a colon.
+_STAFF_LINE = re.compile(r"^(?P<name>.+): (?P<actions>\d+ اقدام.*)$")
+# The section heading already says «روز گزارش», so these rows use the text report's short labels.
+_RICH_ROW_LABELS = {
+    "users_new": "کاربران جدید",
+    "orders_new": "سفارش‌ها",
+    "orders_delivered": "تحویل‌شده",
+    "revenue_today": "درآمد روز",
+    "services_new": "سرویس جدید",
+    "funnel_pay_start": "شروع پرداخت",
+    "funnel_receipt": "رسید",
+    "funnel_delivered": "تحویل",
+}
+_SUBTITLE_JOINER = "  ·  "
+
 
 DEFAULT_REPORT_TEMPLATE = (
     "📊 <b>گزارش روزانه</b>\n"
@@ -747,7 +772,64 @@ def render_daily_report_outbound(
         if out_ents:
             return text, {"entities": out_ents, "parse_mode": None}
         return text, {}
-    return safe_format(raw, fill).strip(), {}
+    text = safe_format(raw, fill).strip()
+    if raw.strip() == DEFAULT_REPORT_TEMPLATE.strip():
+        # The text stays the fallback for a chat or client that refuses the rich message.
+        return text, {"rich_message": build_rich_report(REPORT_TITLE, _rich_sections(fill, enabled))}
+    return text, {}
+
+
+def _rich_sections(values: dict[str, Any], enabled: set[str]) -> list[RichSection]:
+    """The default report's sections: one subtitle line, then a row per enabled metric in catalog order."""
+    sections = [RichSection(text=_rich_subtitle(values, enabled))]
+    for group in GROUP_LABELS_FA:
+        if group == "header":
+            continue
+        rows = [
+            (_row_label(m), str(values.get(m.key, "")))
+            for m in _METRICS
+            if m.group == group and m.key in enabled and m.key != _STAFF_KEY
+        ]
+        heading = f"{_SECTION_ICONS.get(group, '')} {GROUP_LABELS_FA[group]}".strip()
+        sections.append(RichSection(heading=heading, rows=rows))
+        if group == "ops" and _STAFF_KEY in enabled:
+            sections.append(_staff_section(str(values.get(_STAFF_KEY) or "")))
+    return sections
+
+
+def _row_label(metric: DailyMetric) -> str:
+    """The text report's short label; the catalog title is written for the settings screen."""
+    return _RICH_ROW_LABELS.get(metric.key, metric.title_fa)
+
+
+def _rich_subtitle(values: dict[str, Any], enabled: set[str]) -> str | None:
+    """Recipient, period and report date on one line, instead of one row per date part."""
+    def shown(key: str) -> str:
+        return str(values.get(key) or "").strip() if key in enabled else ""
+
+    date = " ".join(part for part in (shown("day"), shown("month_name"), shown("year")) if part)
+    date = to_fa_digits(date or shown("date_from") or shown("date_to"))
+    parts = [
+        f"👤 {shown('admin_name')}" if shown("admin_name") else "",
+        " ".join(part for part in (shown("period_label"), date) if part),
+    ]
+    line = _SUBTITLE_JOINER.join(part for part in parts if part)
+    return line or None
+
+
+def _staff_section(summary: str) -> RichSection:
+    """One «name | actions» row per staff line, so the staff share the report's table.
+
+    The lines are escaped for the HTML report; rich text is not parsed, so it gets them unescaped.
+    """
+    rows: list[tuple[str, str]] = []
+    for raw in summary.splitlines():
+        line = html.unescape(raw).strip().removeprefix("• ")
+        if not line or line == "—":
+            continue
+        match = _STAFF_LINE.match(line)
+        rows.append((match["name"], match["actions"]) if match else (line, ""))
+    return RichSection(heading=STAFF_HEADING, rows=rows or [(NO_STAFF_ACTIONS, "—")])
 
 
 async def build_daily_report(

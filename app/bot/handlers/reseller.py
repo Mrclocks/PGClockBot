@@ -27,6 +27,7 @@ from app.bot.message_button_picker import ask_for_buttons, register_flow
 from app.services.customer_marks import marks_for, marks_of
 from app.bot.handlers.reseller_customer_tools import customer_tool_rows
 from app.services.customer_service_lines import service_lines
+from app.services.staff_rich_screens import finance_report_rich, shop_dashboard_rich
 from app.services.home_overview import reseller_shop_summary
 from app.services.formatting import (
     bot_user_panel_label,
@@ -40,6 +41,7 @@ from app.services.reseller_access import load_reseller_actor
 from app.services.shop_membership import is_shop_customer
 from app.services.resellers import (
     create_application,
+    get_reseller_panel_base_url,
     format_reseller_plan_apply_detail,
     has_bot_perm,
     list_active_reseller_plans,
@@ -357,7 +359,9 @@ async def res_dash(
         f"🎫 تیکت باز: {open_tickets}"
     )
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=_group_back("res_dash"))
+        await safe_edit_text(
+            callback.message, text, reply_markup=_group_back("res_dash"), rich_message=shop_dashboard_rich(summary)
+        )
 
 
 RES_USERS_PAGE = 10
@@ -763,6 +767,9 @@ async def res_reports(
             callback.message,
             text,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+            rich_message=finance_report_rich(
+                report, currency=get_settings().currency, panel_url=await get_reseller_panel_base_url(session)
+            ),
         )
 
 

@@ -3,15 +3,17 @@ caches, re-sync services from PasarGuard, restart the panel and repair the insta
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
+from dataclasses import asdict
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.runtime import BOOT_ID
-from app.services.install_repair import CONFIRM_PHRASE, start_repair
+from app.services.install_repair import CONFIRM_PHRASE, repair_progress, start_repair
 from app.services.lite_mode import set_lite_mode
 from app.services.maintenance import (
     CLEAR_CACHES_PATH,
@@ -19,6 +21,7 @@ from app.services.maintenance import (
     LITE_ON_PATH,
     RECONNECT_PATH,
     REPAIR_PATH,
+    REPAIR_STATUS_PATH,
     RESTART_PATH,
     RESYNC_PATH,
     clear_caches,
@@ -29,6 +32,7 @@ from app.services.maintenance import (
     start_shop_bot_reconnect,
 )
 from app.services.numbers import to_fa_digits
+from app.services.panel_update import read_status as read_update_status
 from app.services.service_resync import start_resync
 from app.services.tools_nav import MAINTENANCE_HREF
 
@@ -46,6 +50,7 @@ def register_maintenance_pages(
         restarting = (request.query_params.get("restarting") or "")[:BOOT_ID_MAX]
         return render(request, "maintenance.html", {
             "staff": staff, "groups": (await maintenance_group(session),), "restarting_from": restarting,
+            "repair_path": REPAIR_PATH, "repair_status_path": REPAIR_STATUS_PATH,
         })
 
     _register_lite_mode(app, require_admin=require_admin, get_db=get_db)
@@ -95,23 +100,40 @@ def register_maintenance_pages(
         await record_maintenance(session, staff, label="همگام‌سازی سرویس‌ها با پنل")
         return _back(MAINTENANCE_HREF, ok="همگام‌سازی با پنل شروع شد؛ چند لحظهٔ دیگر صفحه را تازه کنید")
 
+    _register_repair(app, require_admin=require_admin, get_db=get_db)
 
-    @app.post(REPAIR_PATH)
+
+def _register_repair(app: FastAPI, *, require_admin: Callable, get_db: Callable) -> None:
+    """The repair answers JSON to the confirm dialog, which then follows ``REPAIR_STATUS_PATH`` on a progress bar."""
+    @app.post(REPAIR_PATH, response_model=None)
     async def maintenance_repair(
         request: Request, staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)
-    ) -> RedirectResponse:
+    ) -> RedirectResponse | JSONResponse:
+        wants_json = "application/json" in (request.headers.get("accept") or "")
         form = await request.form()
         if str(form.get("confirm_phrase") or "").strip() != CONFIRM_PHRASE:
-            return _back(MAINTENANCE_HREF, err=f"برای تعمیر نصب باید «{CONFIRM_PHRASE}» را بنویسید")
+            return _answer(wants_json, err=f"برای تعمیر نصب باید «{CONFIRM_PHRASE}» را بنویسید")
         blocker = await restart_blocker()
         if blocker:
-            return _back(MAINTENANCE_HREF, err=blocker)
+            return _answer(wants_json, err=blocker)
         try:
             start_repair(created_by=str(staff.get("username") or "owner"))
         except ValueError as exc:
-            return _back(MAINTENANCE_HREF, err=str(exc))
+            return _answer(wants_json, err=str(exc))
         await record_maintenance(session, staff, label="تعمیر نصب")
-        return _back(MAINTENANCE_HREF, ok="تعمیر نصب شروع شد: اول بکاپ گرفته می‌شود؛ چند لحظهٔ دیگر صفحه را تازه کنید")
+        return _answer(wants_json, ok="تعمیر نصب شروع شد: اول بکاپ گرفته می‌شود")
+
+    @app.get(REPAIR_STATUS_PATH)
+    async def maintenance_repair_status(staff: dict = Depends(require_admin)) -> JSONResponse:
+        progress = repair_progress(await asyncio.to_thread(read_update_status))
+        return JSONResponse({**asdict(progress), "boot_id": BOOT_ID}, headers={"Cache-Control": "no-store"})
+
+
+def _answer(wants_json: bool, **flash: str) -> RedirectResponse | JSONResponse:
+    if not wants_json:
+        return _back(MAINTENANCE_HREF, **flash)
+    key, message = next(iter(flash.items()))
+    return JSONResponse({"ok": key == "ok", "message": message}, status_code=200 if key == "ok" else 409)
 
 
 def _register_lite_mode(app: FastAPI, *, require_admin: Callable, get_db: Callable) -> None:

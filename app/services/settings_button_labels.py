@@ -229,6 +229,7 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
     ("btn_adm_cashback", "کش‌بک", "text"),
     ("btn_adm_trial_users", "کاربران تست", "text"),
     ("btn_adm_broadcast_history", "تاریخچهٔ ارسال‌ها", "text"),
+    ("btn_adm_channels", "کانال‌ها", "text"),
     ("btn_adm_discounts", "تخفیف‌ها", "text"),
     ("btn_adm_funnel", "رفتار کاربر", "text"),
 ]
@@ -249,6 +250,7 @@ BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_unfreeze", "ادامهٔ سرویس", "text"),
     ("btn_svc_transfer", "انتقال به شخص دیگر", "text"),
     ("btn_svc_transfer_cancel", "لغو لینک انتقال", "text"),
+    ("btn_svc_link_reset", "تغییر لینک اشتراک", "text"),
 ]
 
 BTN_ADMIN_PLAN_KINDS: list[Field] = [
@@ -273,6 +275,7 @@ BTN_RESELLER_GROUPS: list[Field] = [
     ("btn_res_grp_shop", "گروه فروشگاه من", "text"),
     ("btn_res_grp_account", "گروه حساب من", "text"),
     ("btn_res_quick_links", "لینک‌های سریع", "text"),
+    ("btn_res_channels", "کانال‌ها", "text"),
     ("btn_res_command_center", "مرکز فرمان", "text"),
     ("btn_res_search", "جستجو", "text"),
 ]
@@ -312,6 +315,13 @@ BTN_RESELLER_MARKETING: list[Field] = [
     ("btn_res_campaigns", "کمپین‌ها", "text"),
     ("btn_res_discounts", "تخفیف‌ها", "text"),
     ("btn_res_funnel", "رفتار کاربر", "text"),
+]
+
+# «📣 کانال‌ها»: adding a channel, and Telegram's channel picker that keyboard opens (owner and shops alike).
+BTN_CHANNELS: list[Field] = [
+    ("btn_channel_add", "افزودن کانال", "text"),
+    ("btn_channel_pick", "انتخاب کانال (کیبورد)", "text"),
+    ("btn_channel_cancel", "انصراف از انتخاب کانال", "text"),
 ]
 
 BTN_RESELLER_PLANS_SUB: list[Field] = [
@@ -429,12 +439,13 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_loy_sub", "دکمه‌های ادمین — باشگاه", BTN_ADMIN_LOYALTY_SUB),
         ("btn_adm_mkt_sub", "دکمه‌های ادمین — بازاریابی", BTN_ADMIN_MARKETING_SUB),
         ("btn_service_more", "دکمه‌های مدیریت سرویس", BTN_SERVICE_MORE),
-        ("btn_service_pause", "دکمه‌های توقف و انتقال سرویس", BTN_SERVICE_PAUSE_TRANSFER),
+        ("btn_service_pause", "دکمه‌های توقف، انتقال و تغییر لینک سرویس", BTN_SERVICE_PAUSE_TRANSFER),
         ("btn_res_groups", "دکمه‌های پنل نماینده — گروه‌ها", BTN_RESELLER_GROUPS),
         ("btn_res_hub", "دکمه‌های پنل نماینده", BTN_RESELLER_HUB),
         ("btn_res_hub_more", "دکمه‌های پنل نماینده — مشتریان و حساب", BTN_RESELLER_HUB_MORE),
         ("btn_res_hub_extra", "دکمه‌های پنل نماینده — قیمت، کش‌بک و گزارش‌ها", BTN_RESELLER_HUB_EXTRA),
         ("btn_res_marketing", "دکمه‌های پنل نماینده — بازاریابی", BTN_RESELLER_MARKETING),
+        ("btn_res_channels_kb", "دکمه‌های کانال‌ها (ادمین و نماینده)", BTN_CHANNELS),
         ("btn_res_plans_sub", "دکمه‌های پلن‌های فروش", BTN_RESELLER_PLANS_SUB),
         ("btn_res_st_sub", "دکمه‌های تنظیمات فروشگاه", BTN_RESELLER_SETTINGS_SUB),
         ("btn_res_st_more", "دکمه‌های تنظیمات فروشگاه — قوانین و ربات", BTN_RESELLER_SETTINGS_MORE),

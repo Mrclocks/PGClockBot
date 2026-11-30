@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pasarguard import failure_text
 from app.services.trial_offer import has_claimed_trial, may_offer_trial, trial_shown_to_claimed
-from app.services.catalog_descriptions import with_descriptions
+from app.services.catalog_descriptions import description_html, with_descriptions
 from app.services.chat_records import keep_sent
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id
@@ -67,6 +67,7 @@ from app.services.orders import (
     wholesale_tier_percent,
 )
 from app.services.users import get_all_settings, on
+from app.services.shop_maintenance import maintenance_message
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
@@ -153,16 +154,7 @@ async def shop_under_maintenance(session: AsyncSession, ui: dict | None = None) 
     """Return maintenance message if shop buying is gated; renew flows stay open."""
     if ui is None:
         ui = await get_all_settings(session)
-    if on(ui.get("shop_maintenance_enabled")):
-        from app.services.rich_text import rich_plain_text
-
-        raw = ui.get("shop_maintenance_text")
-        return (
-            raw
-            if rich_plain_text(raw).strip()
-            else "فروشگاه موقتاً در حال به‌روزرسانی است.\nتمدید و پشتیبانی فعال است."
-        )
-    return None
+    return maintenance_message(ui)
 
 async def _answer_shop_maintenance(callback: CallbackQuery, session: AsyncSession, ui: dict | None = None) -> bool:
     """If maintenance is on, answer the callback and return True (caller should return)."""
@@ -472,6 +464,7 @@ async def shop_kind_fixed(
                 kind="fixed",
                 category_names=cat_names,
                 categories={int(c.id): c for c in all_cats},
+                edit_list="f",
             ),
         )
 
@@ -528,6 +521,7 @@ async def shop_category_pick(
                 back_callback="shop:list",
                 kind="fixed",
                 categories=cat_map,
+                edit_list="n" if cat_id is None else f"c{cat_id}",
             ),
         )
 
@@ -556,6 +550,7 @@ async def shop_kind_trial(
                 ui,
                 back_callback="shop:list",
                 kind="trial",
+                edit_list="t",
             ),
         )
 
@@ -1229,7 +1224,7 @@ async def shop_plan(
     limit = f"{plan.data_limit_gb:g} گیگابایت" if plan.data_limit_gb is not None else "نامحدود"
     body = info_block(
         [
-            html.escape(plan.description or ""),
+            description_html(plan, limit=None),
             kv_line("⏱", "مدت", f"<b>{format_plan_duration_days(plan.duration_days)}</b>"),
             kv_line("📦", "حجم", f"<b>{limit}</b>"),
             kv_line("💰", "قیمت", price_html(displayed_quote(plan), get_settings().currency)),

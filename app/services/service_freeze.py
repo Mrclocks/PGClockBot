@@ -10,7 +10,7 @@ call, so the job retries a step whose outcome was unknown with the same numbers.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Plan, ServiceFreeze, UserService
+from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.formatting import parse_expire
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_import import is_external_service
@@ -56,6 +57,19 @@ async def open_freeze(session: AsyncSession, service_id: int) -> ServiceFreeze |
     return await session.scalar(
         select(ServiceFreeze).where(ServiceFreeze.service_id == int(service_id), ServiceFreeze.status.in_(OPEN_STATUSES))
     )
+
+
+async def frozen_service_ids(session: AsyncSession, service_ids: Collection[int]) -> frozenset[int]:
+    """Which of these services are paused or being paused or resumed, in one query."""
+    ids = {int(i) for i in service_ids}
+    if not ids:
+        return frozenset()
+    rows = await session.scalars(
+        select(ServiceFreeze.service_id).where(
+            ServiceFreeze.service_id.in_(ids), ServiceFreeze.status.in_(OPEN_STATUSES)
+        )
+    )
+    return frozenset(int(i) for i in rows)
 
 
 def can_be_frozen(service: UserService) -> bool:
@@ -340,8 +354,13 @@ async def _apply_resume(session: AsyncSession, row: ServiceFreeze) -> bool:
         await _close(session, row, expected=STATUS_RESUMING)
         return False
     pg = await _panel(session, row.shop_id)
+    payload: dict[str, object] = {"expire": int(row.target_expire), "status": "active"}
+    # A held account keeps the user off: write the saved days; the hold's release turns it on.
+    if await defer_reenable_to_holds(session, [int(service.pg_user_id)]):
+        payload.pop("status")
+    await session.commit()
     try:
-        await pg.modify_user_by_id(int(service.pg_user_id), {"expire": int(row.target_expire), "status": "active"})
+        await pg.modify_user_by_id(int(service.pg_user_id), payload)
     except PasarGuardError as exc:
         if exc.status_code != 404:
             raise

@@ -23,6 +23,10 @@ DB_POOL_SIZE_DEFAULT = 10
 DB_MAX_OVERFLOW_DEFAULT = 20
 DB_POOL_LIMIT = 100
 
+DEFAULT_CURRENCY = "تومان"
+# Older .env files spell the toman in Latin; the bot and panel speak Persian.
+_LATIN_TOMAN = frozenset({"toman", "tomans", "irt"})
+
 
 def _clean_str(value: object) -> str:
     s = "" if value is None else str(value).strip()
@@ -164,7 +168,7 @@ class Settings(BaseSettings):
     # reverse proxy (e.g. nginx) directly in front of the app.
     trust_proxy_hops: int = Field(default=1, alias="TRUST_PROXY_HOPS")
 
-    currency: str = Field(default="تومان", alias="CURRENCY")
+    currency: str = Field(default=DEFAULT_CURRENCY, alias="CURRENCY")
     default_locale: str = Field(default="fa", alias="DEFAULT_LOCALE")
     # Preferred update channel for checks/deploy (dropdown). Not the header badge.
     update_channel: str = Field(default="main", alias="UPDATE_CHANNEL")
@@ -201,6 +205,14 @@ class Settings(BaseSettings):
     @classmethod
     def strip_wrap_quotes(cls, value: object) -> str:
         return _clean_str(value)
+
+    @field_validator("currency", mode="after")
+    @classmethod
+    def persian_toman(cls, value: str) -> str:
+        """The Latin spellings of the toman (and an empty value) read as «تومان»; any other currency is kept."""
+        if not value or value.strip().lower() in _LATIN_TOMAN:
+            return DEFAULT_CURRENCY
+        return value
 
     @field_validator("update_channel", "deployed_channel", mode="after")
     @classmethod

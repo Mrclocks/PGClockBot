@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, empty_state %}
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_sec, ds_switch, ico %}
+{% from "_message_buttons.html" import button_list, preset_chips %}
+{% block title %}{{ channel.title or 'کانال' }}{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{% call(slot) page_header('telegram', channel.title or 'کانال بی‌نام', back=page_path, back_label='کانال‌ها') %}
+  {%- if slot == 'more' %}
+  {% if channel_url %}<a class="btn btn-ghost" href="{{ channel_url }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 'more-ico') }}باز کردن کانال</a>{% endif %}
+  <form method="post" action="{{ page_path }}/{{ channel.id }}/remove"
+        data-confirm="کانال «{{ channel.title }}» حذف شود؟ ربات از کانال خارج می‌شود و تاریخچهٔ پست‌هایش پاک می‌شود؛ پست‌ها و دکمه‌های داخل کانال همان‌جا می‌مانند."
+        data-confirm-title="حذف کانال" data-confirm-danger="1" data-confirm-label="حذف">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-danger" type="submit">{{ icon('trash', 'more-ico') }}حذف کانال</button>
+  </form>
+  {%- endif %}
+{% endcall %}
+<div class="ds-page-stack">
+
+  {% call ds_sec('وضعیت') %}
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong>کانال</strong>{% if channel.username %}<small><bdi dir="ltr">@{{ channel.username }}</bdi></small>{% else %}<small>کانال خصوصی</small>{% endif %}</span><span class="bc-line-value">{{ status_label }}</span></li>
+      <li><span class="bc-line-copy"><strong>ارسال پیام</strong><small>برای انتشار پست تازه</small></span><span class="bc-line-value">{{ 'دارد' if channel.can_post else 'ندارد' }}</span></li>
+      <li><span class="bc-line-copy"><strong>ویرایش پیام‌ها</strong><small>برای دکمه روی پست موجود و دکمهٔ خودکار</small></span><span class="bc-line-value">{{ 'دارد' if channel.can_edit else 'ندارد' }}</span></li>
+      {% if channel.checked_at %}<li><span class="bc-line-copy"><strong>آخرین بررسی</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ (channel.checked_at | string)[:16] }}</bdi></span></li>{% endif %}
+    </ul>
+    {% if channel.status == 'pending' %}
+    <div class="ds-note">{{ ico('info') }}<span>ربات را حساب دیگری ادمین این کانال کرده است. اگر کانال مال شماست تأییدش کنید؛ تا تأیید نشود، ربات در آن کاری نمی‌کند.</span></div>
+    {% elif channel.status != 'active' %}
+    <div class="ds-note" data-tone="danger">{{ ico('alert') }}<span>ربات دیگر ادمین این کانال نیست. ربات را دوباره با اجازهٔ ارسال و ویرایش پیام ادمین کنید و «بررسی دوباره» را بزنید.</span></div>
+    {% endif %}
+    <form method="post" action="{{ page_path }}/{{ channel.id }}/recheck">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}{{ 'تأیید کانال' if channel.status == 'pending' else 'بررسی دسترسی ربات' }}</button>
+    </form>
+  {% endcall %}
+
+  {% call ds_sec('حالت دکمه‌ها') %}
+    <form method="post" action="{{ page_path }}/{{ channel.id }}/mode" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <select name="button_mode" id="chn-mode" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
+        {% for value, label in mode_labels.items() %}<option value="{{ value }}"{% if channel.button_mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <div class="ds-types ds-types-2" role="radiogroup" aria-label="حالت دکمه‌ها" data-ds-choice data-ds-target="#chn-mode">
+        {% for value, label in mode_labels.items() %}
+        <button type="button" class="ds-type" role="radio" data-value="{{ value }}">
+          <span class="ds-type-ico" aria-hidden="true">{{ ico('send' if value == 'link' else 'pulse') }}</span>
+          <span class="ds-type-copy"><strong>{{ label }}</strong><small>{{ mode_hints[value] }}</small></span>
+          <span class="ds-radio" aria-hidden="true"></span>
+        </button>
+        {% endfor %}
+      </div>
+      <small class="muted">پست‌هایی که الان در کانال هستند همان دکمه‌ها را نگه می‌دارند تا دکمه‌هایشان دوباره ذخیره شود.</small>
+      <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیرهٔ حالت</button>
+    </form>
+  {% endcall %}
+
+  {% call ds_sec('دکمهٔ خودکار زیر پست‌های تازه') %}
+    <form method="post" action="{{ page_path }}/{{ channel.id }}/auto" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="ds-rows">
+        {{ ds_switch('auto_enabled', 'روشن', 'زیر هر پست تازه‌ای که در کانال منتشر شود همین دکمه‌ها می‌آیند؛ پست‌هایی که خودشان دکمه دارند و آلبوم‌ها دست نمی‌خورند.', checked=channel.auto_enabled, id='chn-auto') }}
+      </div>
+      <div data-ds-show-when="#chn-auto:1">
+        {{ preset_chips(button_presets) }}
+        {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max, initial=auto_initial) }}
+      </div>
+      {% if not channel.can_edit %}<div class="ds-note" data-tone="danger">{{ ico('alert') }}<span>ربات اجازهٔ ویرایش پیام‌های کانال را ندارد؛ تا آن را ندهید دکمه‌ای اضافه نمی‌شود.</span></div>{% endif %}
+      <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره</button>
+    </form>
+  {% endcall %}
+
+  <div class="card card-flush">
+    <div class="card-flush-head"><h2>پست‌های این کانال</h2></div>
+    <div class="table-wrap">
+    <table class="table-compact table-list-sm">
+      {% if history %}
+      <thead><tr><th class="col-id">#</th><th class="col-time">زمان</th><th class="col-text">پست</th><th class="col-status">ورود از دکمه‌ها</th><th class="li-head" scope="col"><span class="li-count">{{ history | length | num }} پست</span></th></tr></thead>
+      {% endif %}
+      <tbody>
+      {% for row in history %}
+        <tr>
+          <td class="mono cell-tight"><bdi dir="ltr">{{ row.post.id }}</bdi></td>
+          <td class="mono muted cell-tight"><bdi dir="ltr">{{ (row.post.created_at | string)[:16] }}</bdi></td>
+          <td class="broadcast-snippet li-title"><a href="{{ page_path }}/posts/{{ row.post.id }}"><span dir="auto">{{ ((row.post.text or row.kind_label) | striptags)[:120] }}</span></a></td>
+          <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.stats.visitors | fa }}</bdi> ورود<small class="muted text-block li-hide">{{ row.status_label }}</small></td>
+          <td class="li-only-cell li-badge"><span class="badge">{{ row.kind_label }}</span></td>
+        </tr>
+      {% else %}
+        {{ empty_state('هنوز پستی با دکمه در این کانال نیست', 'send', colspan=5) }}
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+</div>
+</div>
+{% endblock %}
+{% block page_scripts %}
+<script src="/static/message-buttons.js?v={{ asset_v('message-buttons.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% endblock %}
