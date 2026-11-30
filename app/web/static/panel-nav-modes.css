@@ -177,6 +177,9 @@
      keeps its height and the logo stays where it was, so nothing below moves. */
   html.hdr-folded .topbar-brand { clip-path: inset(0 calc(100% - var(--dock-h)) 0 0 round calc(var(--dock-h) / 2)); }
   html.hdr-folded .topbar-brand-text { opacity: 0; }
+  /* Keyboard focus opens it again: the clip would hide the focus ring with the name. */
+  html.hdr-folded .topbar-brand:focus-visible { clip-path: inset(calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2 + var(--space-4))); }
+  html.hdr-folded .topbar-brand:focus-visible .topbar-brand-text { opacity: 1; }
   .topbar::before {
     content: "";
     position: absolute;
@@ -954,7 +957,9 @@
    anything inside it from blurring the page, so the bottom bar (glass on an inner layer) stays unnamed and, the
    same on both pages, simply holds still in the page's cross-fade. Browsers without cross-document view
    transitions, desktop widths, phones turned sideways (the title stays in the page there) and reduced motion
-   simply change page as before. —— */
+   simply change page as before. The shapes need :active-view-transition to wear clean glass while they move, so
+   a browser without it gets no morph rather than shapes that carry a frozen square of blur. —— */
+@supports selector(:active-view-transition) {
 @media (max-width: 900px) and (min-height: 501px) and (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
   .topbar-search-glass,
@@ -1004,6 +1009,7 @@
   ::view-transition-old(hdr-back),
   ::view-transition-old(hdr-inbox),
   ::view-transition-old(hdr-search) { animation: hdr-swap-out var(--dock-morph) linear both; }
+}
 }
 @keyframes hdr-swap-in { 0%, 30% { opacity: 0; } 70%, 100% { opacity: 1; } }
 @keyframes hdr-swap-out { 0%, 30% { opacity: 1; } 70%, 100% { opacity: 0; } }

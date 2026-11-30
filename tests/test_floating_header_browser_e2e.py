@@ -237,6 +237,20 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertFalse(visible["past"], "the folded part neither shows nor takes taps")
         self.assertEqual(shadow, "1", "the folded circle keeps a shadow of its own")
 
+    def test_keyboard_focus_opens_the_folded_brand_so_its_focus_ring_shows(self) -> None:
+        def probe(page):
+            page.evaluate("() => document.documentElement.classList.add('hdr-folded')")
+            page.evaluate("() => document.querySelector('.topbar-brand').focus({ focusVisible: true })")
+            page.wait_for_timeout(50)
+            return (page.evaluate("() => document.activeElement.matches('.topbar-brand:focus-visible')"),
+                    page.evaluate(BOX, ".topbar-brand"),
+                    page.evaluate("() => getComputedStyle(document.querySelector('.topbar-brand-text')).opacity"))
+
+        focused, brand, text = self._run(probe)
+        self.assertTrue(focused)
+        self.assertNotIn("round 30px", brand["clip"])
+        self.assertEqual(text, "1")
+
     def test_the_open_search_is_glass_and_the_other_shapes_step_aside(self) -> None:
         def probe(page):
             page.focus("#panel-search-input-top")
