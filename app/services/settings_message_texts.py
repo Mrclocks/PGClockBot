@@ -7,6 +7,8 @@ premium emoji) are the ones every other text field uses.
 
 from __future__ import annotations
 
+from app.services.checkout_texts import CHECKOUT_AMOUNT_BOT_FIELDS, CHECKOUT_ORDER_BOT_FIELDS
+
 # (key, short label, kind) — the shape of every bot settings field.
 Field = tuple[str, str, str]
 
@@ -42,4 +44,6 @@ PROFILE_BOT_FIELDS: list[Field] = [
 MESSAGE_TEXT_SUBS: list[tuple[str, str, list[Field]]] = [
     ("guide_texts", "راهنما و حالت خالی", CUSTOMER_GUIDE_TEXTS),
     ("result_texts", "تحویل، پرداخت و کیف پول", CUSTOMER_RESULT_TEXTS),
+    ("checkout_order", "فاکتور خرید: سفارش", CHECKOUT_ORDER_BOT_FIELDS),
+    ("checkout_amount", "فاکتور خرید: مبلغ", CHECKOUT_AMOUNT_BOT_FIELDS),
 ]

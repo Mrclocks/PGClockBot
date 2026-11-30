@@ -621,3 +621,5 @@ tests/test_service_cancellation_settings.py
 tests/test_plan_panel_groups.py
 # Premium emoji in editable texts: customer values stay escaped, packed storage never leaks.
 tests/test_premium_emoji_setting_texts.py
+# Purchase invoice texts: read from the order's own shop only, hostile labels escaped.
+tests/test_checkout_invoice_texts.py

@@ -19,6 +19,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from aiogram.types import MessageEntity
 
+from app.services.checkout_texts import CHECKOUT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 
 logger = logging.getLogger(__name__)
@@ -281,6 +282,29 @@ def custom_emoji_html(
     return _emoji_spans_as_html(text, entities, start=start, end=end, render=_escape_html_text)
 
 
+# A leading run of emoji/symbols stays outside <b>, as menu headings and invoice rows always rendered it.
+_ICON_PREFIX_RE = re.compile(r"^([^\w\s]+(?:\s+[^\w\s]+)*)\s+(\S.*)$", re.S)
+
+
+def icon_heading_html(raw: str | None, *, suffix: str = "") -> str:
+    """A one-line setting as «🛠 <b>words</b>»: escaped, premium emoji as ``<tg-emoji>``.
+
+    ``suffix`` is HTML the caller already escaped, added at the end of the bold words (such as «:»).
+    """
+    text, entities = unpack_rich_text(raw)
+    lead = utf16_len(text[: len(text) - len(text.lstrip())])
+    stripped = text.strip()
+    end = lead + utf16_len(stripped)
+    match = _ICON_PREFIX_RE.match(stripped)
+    if match is None:
+        return f"<b>{custom_emoji_html(text, entities, start=lead, end=end)}{suffix}</b>"
+    icon_end = lead + utf16_len(stripped[: match.end(1)])
+    words_start = lead + utf16_len(stripped[: match.start(2)])
+    icon = custom_emoji_html(text, entities, start=lead, end=icon_end)
+    words = custom_emoji_html(text, entities, start=words_start, end=end)
+    return f"{icon} <b>{words}{suffix}</b>"
+
+
 def rich_setting_html(raw: str | None) -> str:
     """A stored text that is sent as Telegram HTML, with its premium emoji as ``<tg-emoji>``.
 
@@ -465,6 +489,7 @@ MESSAGE_RICH_KEYS = frozenset(
         *TERMS_RICH_KEYS,
         *HTML_TEMPLATE_RICH_KEYS,
         *ESCAPED_RICH_KEYS,
+        *CHECKOUT_TEXT_KEYS,
     }
 )
 

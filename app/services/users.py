@@ -27,6 +27,7 @@ from app.services.service_import_config import (
     PLACEMENT_CHOICES as IMPORT_PLACEMENT_CHOICES,
     UNLIMITED_VALUE as IMPORT_UNLIMITED_VALUE,
 )
+from app.services.checkout_texts import CHECKOUT_TEXT_DEFAULTS, CHECKOUT_TEXTS_GROUP, CHECKOUT_WEB_FIELDS
 from app.services.customer_notice_texts import (
     CLEANUP_GROUP as NOTICE_CLEANUP_GROUP,
     STAFF_ACTION_GROUP as NOTICE_STAFF_ACTION_GROUP,
@@ -1317,6 +1318,7 @@ DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 DEFAULT_SETTINGS.update(notice_text_defaults())
+DEFAULT_SETTINGS.update(CHECKOUT_TEXT_DEFAULTS)
 
 # field kinds: text | textarea | toggle | select | number | image
 # (key, label, kind, help?, options?)
@@ -1437,6 +1439,7 @@ SETTING_GROUPS = {
         ("connection_status_empty", "فهرست وضعیت خالی", "textarea", "بدون متغیر"),
         ("connection_status_error", "خطای دریافت وضعیت", "textarea", "بدون متغیر"),
     ],
+    CHECKOUT_TEXTS_GROUP: list(CHECKOUT_WEB_FIELDS),
     MONITOR_ADMIN_TEXTS_GROUP: [
         ("connection_status_admin_title", "عنوان مدیریت وضعیت اتصال", "text", "بدون متغیر"),
         ("connection_status_account_prompt", "تنظیم کاربر تست", "textarea", "بدون متغیر"),
@@ -2225,7 +2228,7 @@ SETTING_GROUPS.update(BUTTON_LABEL_GROUPS_MORE)
 TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "menu": [],
     "welcome": ["خوش‌آمد و هویت"],
-    "messages": ["متن پیام‌ها", MONITOR_ADMIN_TEXTS_GROUP],
+    "messages": ["متن پیام‌ها", CHECKOUT_TEXTS_GROUP, MONITOR_ADMIN_TEXTS_GROUP],
     "buttons": [BUTTON_LABELS_GROUP, *BUTTON_LABEL_GROUPS_MORE],
     SCREEN_TEXT_TAB: list(screen_text_setting_groups()),
     "colors": ["رنگ دکمه‌ها"],

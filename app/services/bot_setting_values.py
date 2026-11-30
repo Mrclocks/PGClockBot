@@ -16,6 +16,7 @@ from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
 from app.services.wallet_topup import normalize_topup_presets
+from app.services.checkout_texts import CHECKOUT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 from app.services.entry_approval_config import ENTRY_APPROVAL_NUMBER_BOUNDS
 from app.services.message_variables import template_variable_specs
@@ -151,7 +152,7 @@ def next_select_value(key: str, current: str | None) -> str:
 
 
 # Texts whose empty value means «use the built-in text»; typing one of DEFAULT_WORDS clears them.
-EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | {
+EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | CHECKOUT_TEXT_KEYS | {
     "user_alert_time_text",
     "user_alert_traffic_text",
     TOPUP_PRESETS_KEY,

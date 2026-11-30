@@ -19,6 +19,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from app.services.checkout_texts import BULK_TITLE_KEY as CHECKOUT_BULK_TITLE_KEY, TITLE_KEY as CHECKOUT_TITLE_KEY
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS, notice_variables
 from app.services.safe_format import safe_format
 
@@ -97,6 +98,8 @@ SETTING_DOMAIN: dict[str, str] = {
     "user_alert_time_text": DOMAIN_USAGE_ALERT,
     "user_alert_traffic_text": DOMAIN_USAGE_ALERT,
     **{key: DOMAIN_SERVICE_NOTICE for key in sorted(NOTICE_TEXT_KEYS)},
+    CHECKOUT_TITLE_KEY: DOMAIN_ORDER,
+    CHECKOUT_BULK_TITLE_KEY: DOMAIN_ORDER,
 }
 
 # Values actually supplied by each field's renderer, not the entire domain.
@@ -119,6 +122,9 @@ _SETTING_CONTEXT_KEYS: dict[str, frozenset[str]] = {
     ),
     "force_join_msg": frozenset({"channels"}),
     **{key: notice_variables(key) for key in sorted(NOTICE_TEXT_KEYS)},
+    # The invoice title is filled by checkout_summary, which knows only the order number.
+    CHECKOUT_TITLE_KEY: frozenset({"order_id"}),
+    CHECKOUT_BULK_TITLE_KEY: frozenset({"order_id"}),
 }
 
 
