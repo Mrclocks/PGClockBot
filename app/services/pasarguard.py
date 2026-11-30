@@ -1062,6 +1062,11 @@ class PasarGuardClient:
         except Exception:
             return []
 
+    async def get_admin_roles_with_limits(self) -> list[dict]:
+        """Full admin roles, including each role's ``limits``; the lightweight list has none."""
+        data = await self.request("GET", "/api/admin-roles")
+        return as_list(data, "roles", "items")
+
     async def get_admin_role(self, role_id: int) -> dict:
         """Full role including permissions / limits / access."""
         data = await self.request("GET", f"/api/admin-role/{int(role_id)}")

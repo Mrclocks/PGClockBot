@@ -43,6 +43,7 @@ from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.volume_allocation import apply_create_form_oversell, apply_oversell_switch, list_oversold_shop_ids
 from app.services.pasarguard import get_pg
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
+from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.support_button import support_markup
 from app.services.telegram_target import find_target_user
 from app.services.resellers import (
@@ -1506,11 +1507,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         plan = await session.get(ResellerPlan, plan_id)
         if not plan:
             return RedirectResponse(f"/plans?err={_q('یافت نشد')}#reseller-plans", status_code=303)
-        roles = []
-        try:
-            roles = await get_pg().get_admin_roles()
-        except Exception:
-            roles = []
+        roles = await load_role_choices(get_pg())
         groups = []
         try:
             groups = await get_pg().get_groups_simple()
@@ -1551,6 +1548,8 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "pg_limit_snapshot": snap,
                 "pg_limit_cards": limit_snapshot_cards(snap),
                 "pg_roles": roles,
+                "role_capacity_hint": ROLE_CAPACITY_HINT,
+                "role_capacity_hint_payg": ROLE_CAPACITY_HINT_PAYG,
                 "groups": groups,
                 "pack_style_options": ITEM_BUTTON_STYLE_OPTIONS,
                 "extra_gb_packs": [

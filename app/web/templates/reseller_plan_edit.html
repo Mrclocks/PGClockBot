@@ -154,9 +154,13 @@
         <select name="pg_role_id" id="edit-pg-role" {% if is_system_plan %}disabled{% endif %}>
           <option value="" disabled {% if not plan.pg_role_id %}selected{% endif %}>انتخاب کنید…</option>
           {% for r in pg_roles %}
-          <option value="{{ r.get('id') }}" {% if plan.pg_role_id == r.get('id') %}selected{% endif %}>{{ r.get('name') or r.get('id') }}</option>
+          <option value="{{ r.id }}" {% if plan.pg_role_id == r.id %}selected{% endif %}>{{ r.label }}</option>
           {% endfor %}
         </select>
+        {% if not is_system_plan %}
+        <small class="muted">{{ role_capacity_hint }}</small>
+        {% if plan.billing_mode == 'payg' %}<small class="muted">{{ role_capacity_hint_payg }}</small>{% endif %}
+        {% endif %}
       </label>
       {% if is_system_plan %}
       <p class="muted">نقش پاسارگارد از خود ادمین موجود می‌آید — این پلن نقش جدید نمی‌سازد.</p>
