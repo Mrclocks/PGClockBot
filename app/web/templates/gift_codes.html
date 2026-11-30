@@ -64,6 +64,10 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button class="btn btn-ghost btn-sm" type="submit">{% if c.is_active %}خاموش{% else %}روشن{% endif %}</button>
             </form>
+            <form method="post" action="/plans/gift-codes/{{ c.id }}/delete" data-confirm="کد {{ c.code }} و سابقهٔ استفاده‌اش حذف شود؟ سفارش‌ها و شارژهایی که قبلاً با این کد انجام شده‌اند عوض نمی‌شوند." data-confirm-title="حذف کد" data-confirm-danger="1" data-confirm-label="حذف">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-danger btn-sm" type="submit" aria-label="حذف کد {{ c.code }}">حذف</button>
+            </form>
             {% endcall %}
           </td>
         </tr>
