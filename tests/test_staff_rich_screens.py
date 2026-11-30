@@ -13,6 +13,7 @@ from aiogram.types import InputRichMessage
 
 from app.bot.handlers import admin, reseller
 from app.services.formatting import format_number, format_toman
+from app.services.numbers import to_fa_digits as fa
 from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich, shop_dashboard_rich
 
 CURRENCY = "تومان"
@@ -64,8 +65,8 @@ class FinanceReportTests(unittest.TestCase):
         rich = finance_report_rich(report(), currency=CURRENCY)
         found = texts(dumped(rich))
         self.assertIn("📊 گزارش مالی — ۷ روز", found)
-        self.assertIn(format_toman(900_000, CURRENCY), found)
-        self.assertIn("120", found)
+        self.assertIn(fa(format_toman(900_000, CURRENCY)), found)
+        self.assertIn("۱۲۰", found)
         self.assertTrue(dumped(rich)["is_rtl"])
 
     def test_sales_users_and_operations_share_one_table(self) -> None:
@@ -87,17 +88,17 @@ class FinanceReportTests(unittest.TestCase):
     def test_periods_are_compared_in_one_grid_with_a_blank_corner(self) -> None:
         grid = tables(finance_report_rich(report(), currency=CURRENCY))[-1]
         self.assertEqual(grid[0], [[], ["امروز"], ["۷ روز"], ["۳۰ روز"]])
-        self.assertEqual(grid[2], [["فروش"], ["1"], ["9"], ["30"]])
+        self.assertEqual(grid[2], [["فروش"], ["۱"], ["۹"], ["۳۰"]])
 
     def test_period_amounts_carry_the_currency_in_the_row_label_only(self) -> None:
         revenue = tables(finance_report_rich(report(), currency=CURRENCY))[-1][1]
         self.assertEqual(revenue[0], [f"درآمد ({CURRENCY})"])
-        self.assertEqual(revenue[3], [format_number(3_000_000)])
+        self.assertEqual(revenue[3], [fa(format_number(3_000_000))])
 
     def test_payment_methods_grid_keeps_hostile_labels_as_plain_text(self) -> None:
         methods = tables(finance_report_rich(report(), currency=CURRENCY))[-2]
         self.assertEqual(methods[0], [["روش"], ["تعداد"], ["مبلغ"], ["سهم"]])
-        self.assertEqual(methods[1], [["<b>کارت</b>"], ["7"], [format_toman(700_000, CURRENCY)], ["78%"]])
+        self.assertEqual(methods[1], [["<b>کارت</b>"], ["۷"], [fa(format_toman(700_000, CURRENCY))], ["۷۸٪"]])
 
     def test_no_payment_methods_means_no_methods_section(self) -> None:
         rich = finance_report_rich(report(payment_methods=[]), currency=CURRENCY)
@@ -105,7 +106,7 @@ class FinanceReportTests(unittest.TestCase):
 
     def test_missing_or_broken_numbers_show_zero(self) -> None:
         rich = finance_report_rich(report(active={"revenue": "x"}, ops={}), currency=CURRENCY)
-        self.assertIn(format_toman(0, CURRENCY), texts(dumped(rich)))
+        self.assertIn(fa(format_toman(0, CURRENCY)), texts(dumped(rich)))
 
     def test_report_validates_as_a_bot_api_edit(self) -> None:
         EditMessageText(chat_id=1, message_id=2, rich_message=finance_report_rich(report(), currency=CURRENCY))
@@ -116,13 +117,13 @@ class DashboardTests(unittest.TestCase):
         summary = {"users": 10, "orders": 20, "pending_orders": 3, "pending": 4, "services": 50}
         rich = admin_dashboard_rich(summary, version="0.7.9")
         (table,) = tables(rich)
-        self.assertEqual([row[1] for row in table], [["10"], ["20"], ["3"], ["4"], ["50"]])
+        self.assertEqual([row[1] for row in table], [["۱۰"], ["۲۰"], ["۳"], ["۴"], ["۵۰"]])
         self.assertIn("🔢 نسخه v0.7.9", texts(dumped(rich)))
         EditMessageText(chat_id=1, message_id=2, rich_message=rich)
 
     def test_shop_dashboard_shows_its_counts(self) -> None:
         (table,) = tables(shop_dashboard_rich({"users": 1, "orders": 2, "pending": 3, "tickets": 4}))
-        self.assertEqual([row[1] for row in table], [["1"], ["2"], ["3"], ["4"]])
+        self.assertEqual([row[1] for row in table], [["۱"], ["۲"], ["۳"], ["۴"]])
 
 
 class HandlerTests(unittest.IsolatedAsyncioTestCase):
@@ -151,7 +152,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.services.finance_reports.build_finance_report", AsyncMock(return_value=report())):
             edit = await self.run_admin(admin.adm_reports, "adm:reports:week")
         self.assertIn("گزارش مالی", edit.await_args.args[1])
-        self.assertIn(format_toman(900_000, CURRENCY), texts(dumped(edit.await_args.kwargs["rich_message"])))
+        self.assertIn(fa(format_toman(900_000, CURRENCY)), texts(dumped(edit.await_args.kwargs["rich_message"])))
 
     async def test_shop_screens_send_rich_with_the_text_fallback(self) -> None:
         callback = MagicMock(data="res:reports:day", answer=AsyncMock(), message=MagicMock())

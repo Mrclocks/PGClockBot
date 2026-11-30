@@ -33,6 +33,7 @@ from app.services.formatting import (
     status_label,
 )
 from app.services.rich_report import EMPTY_VALUE, key_value_table
+from app.services.numbers import to_fa_digits
 
 TITLE_SIZE = 2
 DETAILS_SUMMARY = "جزئیات بیشتر"
@@ -53,12 +54,12 @@ def build_service_card_rich(info: Mapping[str, Any], *, title: str) -> InputRich
     ]
     online = info.get("online_at")
     if online:
-        line = InputRichBlockParagraph(text=f"⏱ آخرین آنلاین: {format_expire(online)}")
+        line = InputRichBlockParagraph(text=f"⏱ آخرین آنلاین: {to_fa_digits(format_expire(online))}")
         blocks.append(InputRichBlockDetails(summary=DETAILS_SUMMARY, blocks=[line]))
     stored_at = parse_expire(info.get("stored_at"))
     if stored_at is not None:
         at = stored_at.astimezone().strftime("%Y/%m/%d %H:%M")
-        blocks.append(InputRichBlockFooter(text=STORED_NOTE.format(at=at)))
+        blocks.append(InputRichBlockFooter(text=STORED_NOTE.format(at=to_fa_digits(at))))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
 
 

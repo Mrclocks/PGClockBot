@@ -24,6 +24,8 @@ ACTIVITY_LIMIT = 15
 _TEHRAN = ZoneInfo("Asia/Tehran")
 _DATE_FORMAT = "%Y/%m/%d %H:%M"
 _NO_DATE = "—"
+# The reason is written text (plan and service names); the date and amount are values.
+_REASON_COLUMN = 2
 
 
 def activity_text(lines: Sequence[ActivityLine], *, currency: str) -> str:
@@ -39,7 +41,7 @@ def activity_rich(lines: Sequence[ActivityLine], *, currency: str) -> InputRichM
     if not lines:
         return None
     rows = [[_when(line), _signed(line.amount, currency), line.reason] for line in lines]
-    grid = RichGrid(header=["تاریخ", "مبلغ", "شرح"], rows=rows)
+    grid = RichGrid(header=["تاریخ", "مبلغ", "شرح"], rows=rows, text_columns=frozenset({_REASON_COLUMN}))
     return build_rich_report(TITLE, [RichSection(grid=grid)])
 
 

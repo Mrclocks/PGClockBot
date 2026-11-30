@@ -86,7 +86,7 @@ class RenderTests(unittest.TestCase):
         _text, kw = render_daily_report_outbound(DEFAULT_REPORT_TEMPLATE, VALUES, enabled_keys=["staff_summary"])
         found = texts(dumped(rich_of(kw)))
         self.assertIn("<b>Ali & Co</b>", found)
-        self.assertIn("2 اقدام", found)
+        self.assertIn("۲ اقدام", found)
         self.assertFalse(any("&lt;" in s or "&amp;" in s for s in found))
 
     def test_sections_share_one_table_with_a_full_width_row_per_heading(self) -> None:
@@ -99,6 +99,16 @@ class RenderTests(unittest.TestCase):
         headings = [row[0] for row in tables[0]["cells"] if row[0].get("is_header")]
         self.assertEqual([texts(cell["text"]) for cell in headings], [["📊 فعالیت روز گزارش"], ["🛠 عملیات باز"], ["👥 کارکنان"]])
         self.assertTrue(all(cell["colspan"] == 2 for cell in headings))
+
+    def test_values_show_persian_digits_while_staff_names_keep_their_own(self) -> None:
+        values = {"users_new": "12", "staff_summary": "• 84104: 3 اقدام"}
+        _text, kw = render_daily_report_outbound(
+            DEFAULT_REPORT_TEMPLATE, values, enabled_keys=["users_new", "staff_summary"]
+        )
+        found = texts(dumped(rich_of(kw)))
+        self.assertIn("۱۲", found)
+        self.assertIn("84104", found)
+        self.assertIn("۳ اقدام", found)
 
     def test_a_day_without_staff_actions_says_so_in_the_table(self) -> None:
         _text, kw = render_daily_report_outbound(

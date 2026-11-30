@@ -13,6 +13,7 @@ from aiogram.types import InputRichMessage
 
 from app.bot.tg_utils import safe_edit_text
 from app.services.formatting import format_bytes
+from app.services.numbers import to_fa_digits as fa
 from app.services.service_card_rich import build_service_card_rich
 
 GIB = 1024**3
@@ -60,10 +61,10 @@ def bad_request(message: str = "Bad Request: rich messages are not supported") -
 class BuildTests(unittest.TestCase):
     def test_limited_service_shows_used_left_total_expiry_and_time_left(self) -> None:
         table = rows(build_service_card_rich(active_info(), title=TITLE))
-        self.assertEqual(table["مصرف‌شده"], format_bytes(12 * GIB))
-        self.assertEqual(table["باقی‌مانده"], format_bytes(38 * GIB))
-        self.assertEqual(table["حجم کل"], format_bytes(50 * GIB))
-        self.assertEqual(table["زمان مانده"], "22 روز و 5 ساعت")
+        self.assertEqual(table["مصرف‌شده"], fa(format_bytes(12 * GIB)))
+        self.assertEqual(table["باقی‌مانده"], fa(format_bytes(38 * GIB)))
+        self.assertEqual(table["حجم کل"], fa(format_bytes(50 * GIB)))
+        self.assertEqual(table["زمان مانده"], "۲۲ روز و ۵ ساعت")
         self.assertIn("انقضا", table)
 
     def test_card_is_right_to_left_with_title_and_account_line(self) -> None:
@@ -89,14 +90,14 @@ class BuildTests(unittest.TestCase):
     def test_waiting_service_shows_its_pending_duration(self) -> None:
         info = active_info(status="on_hold", expire=None, on_hold_expire_duration=30 * 86400)
         table = rows(build_service_card_rich(info, title=TITLE))
-        self.assertEqual(table["انقضا"], "30 روز (پس از اتصال)")
-        self.assertEqual(table["زمان مانده"], "30 روز")
+        self.assertEqual(table["انقضا"], "۳۰ روز (پس از اتصال)")
+        self.assertEqual(table["زمان مانده"], "۳۰ روز")
 
     def test_unknown_usage_shows_the_saved_total(self) -> None:
         info = {"username": "u", "status": "active", "stored_data_limit": 20 * GIB}
         table = rows(build_service_card_rich(info, title=TITLE))
         self.assertEqual(table["مصرف‌شده"], "نامشخص")
-        self.assertEqual(table["حجم کل"], format_bytes(20 * GIB))
+        self.assertEqual(table["حجم کل"], fa(format_bytes(20 * GIB)))
 
     def test_last_online_is_folded_and_saved_values_get_a_footer(self) -> None:
         info = active_info(online_at=datetime.now(timezone.utc).isoformat(), stored_at="2026-11-20T10:00:00+00:00")

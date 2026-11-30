@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, Order, ShopStaffAction, UserService
 from app.services.rich_report import RichSection, build_rich_report
 from app.services.demo_users import non_demo_customer
+from app.services.numbers import to_fa_digits
 from app.services.home_overview import bot_panel_summary, reseller_shop_summary
 from app.services.safe_format import safe_format
 from app.services.service_scope import shop_services_clause
@@ -807,7 +808,7 @@ def _rich_subtitle(values: dict[str, Any], enabled: set[str]) -> str | None:
         return str(values.get(key) or "").strip() if key in enabled else ""
 
     date = " ".join(part for part in (shown("day"), shown("month_name"), shown("year")) if part)
-    date = date or shown("date_from") or shown("date_to")
+    date = to_fa_digits(date or shown("date_from") or shown("date_to"))
     parts = [
         f"👤 {shown('admin_name')}" if shown("admin_name") else "",
         " ".join(part for part in (shown("period_label"), date) if part),
