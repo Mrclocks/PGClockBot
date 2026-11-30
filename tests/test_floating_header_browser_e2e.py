@@ -148,6 +148,32 @@ OPEN_RESULTS = """(id) => {
 }"""
 
 
+# The page's background colour (red channel), and the bottom 4 pixel rows of the screen under the bar's left end (where the
+# folded menu × also sits) and its middle.
+EDGE_ROWS = """async (src) => {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const grey = (x, y) => ctx.getImageData(x, y, 1, 1).data[0];
+  const bar = document.querySelector('.bottom-dock').getBoundingClientRect();
+  const edge = [];
+  for (const x of [bar.left + 30, bar.left + bar.width / 2]) {
+    for (let k = 1; k <= 4; k++) edge.push(grey(Math.round(x), img.height - k));
+  }
+  const probe = document.createElement('i');
+  probe.style.color = getComputedStyle(document.body).backgroundColor;
+  document.body.append(probe);
+  const page = Number(getComputedStyle(probe).color.match(/[\d.]+/)[0]);
+  probe.remove();
+  return { page, edge };
+}"""
+
+
 def _alpha(color: str) -> float:
     match = re.match(r"rgba?\(([^)]*)\)|color\(srgb ([^)]*)\)", color)
     if not match:
@@ -256,6 +282,24 @@ class FloatingHeaderTests(unittest.TestCase):
             got = self._run(lambda page, phone=phone: probe(page, phone), viewport=viewport)
             for name, gap in got.items():
                 self.assertEqual(gap, {"below": 8, "start": 0, "end": 0}, f"phone={phone}: {name}")
+
+    def test_no_shadow_reaches_the_bottom_edge_of_the_screen(self) -> None:
+        # Safari 26 samples the strip along the screen's bottom edge for its toolbar; a bar shadow reaching it turned
+        # the toolbar solid grey, with the bar and with the menu's ×. The edge stays the page's own colour.
+        def probe(page, menu):
+            page.add_style_tag(content=".main{visibility:hidden}")
+            if menu:
+                page.evaluate("() => { document.body.classList.add('nav-open');"
+                              " document.getElementById('sidebar').classList.add('open'); }")
+                page.add_style_tag(content=".side-backdrop{display:none!important}")
+            page.wait_for_timeout(700)
+            shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
+            return page.evaluate(EDGE_ROWS, shot)
+
+        for theme in ("light", "dark"):
+            for menu in (False, True):
+                rows = self._run(lambda page, menu=menu: probe(page, menu), theme=theme)
+                self.assertEqual(rows["edge"], [rows["page"]] * len(rows["edge"]), f"{theme}, menu={menu}: {rows}")
 
     def test_the_folded_brand_keeps_a_whole_circle_edge(self) -> None:
         def probe(page):
