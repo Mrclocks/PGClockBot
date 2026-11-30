@@ -408,6 +408,7 @@
   "btn_style_svc_list_expiring": "",
   "btn_style_svc_list_inactive": "danger",
   "btn_style_svc_more": "",
+  "btn_style_svc_qr_delete": "danger",
   "btn_style_svc_refresh": "",
   "btn_style_svc_renew": "primary",
   "btn_style_svc_renew_inactive": "success",

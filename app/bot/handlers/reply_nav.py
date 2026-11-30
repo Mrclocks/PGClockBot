@@ -562,26 +562,17 @@ async def open_wallet_tx(message: Message, session: AsyncSession, db_user: BotUs
     from app.bot.handlers.customer_orders import with_orders_button
     from app.bot.nav_inline import present_inline_only, wallet_hub_keyboard
     from app.config import get_settings
-    from app.services.formatting import format_toman
     from app.services.wallet import list_activity
+    from app.services.wallet_activity_view import ACTIVITY_LIMIT, activity_rich, activity_text
 
     ui = await get_all_settings(session)
-    txs = await list_activity(session, db_user.id, limit=15)
-    if not txs:
-        body = "تراکنشی ثبت نشده."
-        await present_inline_only(
-            message, text=body, inline=with_orders_button(wallet_hub_keyboard(ui))
-        )
-        return
-    lines = []
-    for t in txs:
-        sign = "+" if t.amount >= 0 else ""
-        lines.append(
-            f"{sign}{format_toman(t.amount, get_settings().currency)} — {t.reason}"
-        )
-    body = format_message("📜 تراکنش‌ها", "\n".join(lines))
+    txs = await list_activity(session, db_user.id, limit=ACTIVITY_LIMIT)
+    currency = get_settings().currency
     await present_inline_only(
-        message, text=body, inline=with_orders_button(wallet_hub_keyboard(ui))
+        message,
+        text=activity_text(txs, currency=currency),
+        inline=with_orders_button(wallet_hub_keyboard(ui)),
+        rich_message=activity_rich(txs, currency=currency),
     )
 
 async def open_support_home(

@@ -44,8 +44,8 @@ def _service_id(callback: CallbackQuery) -> int:
     return int((callback.data or "").rsplit(":", 1)[-1])
 
 
-def _back(service_id: int) -> list[InlineKeyboardButton]:
-    return [kb.back_button(None, f"svc:more:{int(service_id)}")]
+def _back(service_id: int, ui: dict | None) -> list[InlineKeyboardButton]:
+    return [kb.back_button(ui, f"svc:more:{int(service_id)}")]
 
 
 async def _service_for(
@@ -71,7 +71,7 @@ async def link_reset_ask(callback: CallbackQuery, session: AsyncSession, db_user
     left = await changes_left(session, service_id, link_reset_policy(ui), datetime.now(timezone.utc))
     await callback.answer()
     name = html.escape(service.pg_username or f"#{service_id}")
-    rows = [[InlineKeyboardButton(text=CONFIRM_TEXT, callback_data=f"svc:lnkok:{service_id}")], _back(service_id)]
+    rows = [[InlineKeyboardButton(text=CONFIRM_TEXT, callback_data=f"svc:lnkok:{service_id}")], _back(service_id, ui)]
     if callback.message:
         await safe_edit_text(
             callback.message, format_message(TITLE, ASK_TEXT.format(name=name, left=to_fa_digits(left))),
@@ -84,10 +84,9 @@ async def link_reset_confirm(callback: CallbackQuery, session: AsyncSession, db_
     service_id = _service_id(callback)
     if await _service_for(callback, session, db_user, service_id) is None:
         return
+    ui = await get_all_settings(session)
     try:
-        outcome = await start_link_reset(
-            session, db_user, service_id, shop_id=current_shop_reseller_id(), ui=await get_all_settings(session),
-        )
+        outcome = await start_link_reset(session, db_user, service_id, shop_id=current_shop_reseller_id(), ui=ui)
     except ValueError as exc:
         await callback.answer(user_safe_error(exc), show_alert=True)
         return
@@ -99,7 +98,7 @@ async def link_reset_confirm(callback: CallbackQuery, session: AsyncSession, db_
     rows = [
         [InlineKeyboardButton(text=CONNECT_AGAIN_TEXT, callback_data=f"svc:link:{service_id}")],
         [InlineKeyboardButton(text="📘 آموزش اتصال", callback_data=f"guide:svc:{service_id}")],
-        _back(service_id),
+        _back(service_id, ui),
     ]
     if callback.message:
         await safe_edit_text(

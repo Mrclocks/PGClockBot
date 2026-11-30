@@ -117,7 +117,7 @@ def guides_list_keyboard(
     if back_callback:
         rows.append([kb.back_button(ui, back_callback)])
     else:
-        rows.append([InlineKeyboardButton(text="🏠 منو", callback_data="menu:home")])
+        rows.append([kb.home_button(ui)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -174,8 +174,11 @@ async def show_guides_list(
         if items
         else "هنوز آموزشی تعریف نشده است.",
     )
+    # Opened from a service card: back returns to that card. From a delivery message there is no
+    # earlier screen, so the list keeps the main-menu button.
+    back_callback = f"svc:view:{int(svc_id)}" if svc_id else None
     markup = (
-        guides_list_keyboard(items, ui, svc_id=svc_id, audience=aud)
+        guides_list_keyboard(items, ui, svc_id=svc_id, back_callback=back_callback, audience=aud)
         if items
         else kb.back_home(ui)
     )

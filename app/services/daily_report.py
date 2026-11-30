@@ -20,7 +20,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, ShopStaffAction, UserService
-from app.services.daily_report_rich import RichSection, build_rich_report
+from app.services.rich_report import RichSection, build_rich_report
 from app.services.demo_users import non_demo_customer
 from app.services.home_overview import bot_panel_summary, reseller_shop_summary
 from app.services.safe_format import safe_format

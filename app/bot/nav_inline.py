@@ -14,7 +14,7 @@ from typing import Any
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 
 from app.bot.chat_cleanup import note_throwaway, sweep_above
 from app.bot.edit_mode import editable_screen
@@ -105,26 +105,72 @@ async def present_inline_only(
     *,
     text: str,
     inline: InlineKeyboardMarkup | None,
+    rich_message: InputRichMessage | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """Present one content panel with inline markup — no reply-chrome follow-up.
 
     When ``message`` is bot-owned (typical ``callback.message``), **edit in place**
     so every inline tap updates the same bubble. User-authored messages (reply
-    keyboard / first open) still get a single ``answer``.
+    keyboard / first open) still get a single ``answer``. With ``rich_message`` the
+    panel is that rich layout, and ``text`` only where Telegram refuses it.
     """
     if is_bot_panel_message(message):
-        if await safe_edit_inline(message, text, reply_markup=inline, **send_kw):
+        if await _edit_panel(message, text, inline, rich_message, send_kw):
             await sweep_above(message)
             return message
         # Edit failed (deleted/too old) — fall through to one new panel.
     try:
-        sent = await message.answer(text, reply_markup=inline, **send_kw)
+        sent = await _send_panel(message, text, inline, rich_message, send_kw)
     except Exception:
         logger.warning("present_inline_only failed", exc_info=True)
         return None
     await _show_as_the_panel(sent, inline)
     return sent
+
+
+async def _edit_panel(
+    message: Message,
+    text: str,
+    inline: InlineKeyboardMarkup | None,
+    rich_message: InputRichMessage | None,
+    send_kw: dict[str, Any],
+) -> bool:
+    if rich_message is not None and await _edit_rich_panel(message, inline, rich_message):
+        return True
+    return await safe_edit_inline(message, text, reply_markup=inline, **send_kw)
+
+
+async def _edit_rich_panel(
+    message: Message, inline: InlineKeyboardMarkup | None, rich_message: InputRichMessage
+) -> bool:
+    """True when the panel shows the rich layout; False means try the text edit of the same message."""
+    try:
+        await message.edit_text(rich_message=rich_message, reply_markup=inline, parse_mode=None)
+        return True
+    except TelegramBadRequest as exc:
+        if "message is not modified" in str(exc).lower():
+            return True
+        logger.info("rich panel edit refused: %s", exc)
+    except Exception:  # noqa: BLE001 - like safe_edit_inline, a panel edit must not crash the handler
+        logger.warning("rich panel edit failed", exc_info=True)
+    return False
+
+
+async def _send_panel(
+    message: Message,
+    text: str,
+    inline: InlineKeyboardMarkup | None,
+    rich_message: InputRichMessage | None,
+    send_kw: dict[str, Any],
+) -> Message:
+    """Only a definite refusal falls back to the text: after a timeout the rich panel may be shown."""
+    if rich_message is not None:
+        try:
+            return await message.answer_rich(rich_message=rich_message, reply_markup=inline)
+        except TelegramBadRequest:
+            logger.warning("rich panel refused; sending the text", exc_info=True)
+    return await message.answer(text, reply_markup=inline, **send_kw)
 
 
 async def _show_as_the_panel(sent: Message | None, markup: Any) -> None:

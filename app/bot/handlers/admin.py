@@ -28,6 +28,7 @@ from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, P
 from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.home_overview import bot_dashboard_summary
+from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
     bot_user_panel_label,
     format_user_label,
@@ -318,7 +319,12 @@ async def adm_dash(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         markup = (
             with_inline_back(None, ui, "nv:adm:ops")
         )
-        await callback.message.edit_text(text, reply_markup=markup)
+        await safe_edit_text(
+            callback.message,
+            text,
+            reply_markup=markup,
+            rich_message=admin_dashboard_rich(summary, version=local_version()),
+        )
 
 def _order_actions(
     order: Order, payment: Payment | None, ui: dict | None = None
@@ -393,6 +399,7 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
             callback.message,
             text,
             reply_markup=markup,
+            rich_message=finance_report_rich(report, currency=get_settings().currency),
         )
 
 @router.callback_query(F.data == "adm:orders")

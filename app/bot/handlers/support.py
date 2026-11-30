@@ -400,7 +400,7 @@ async def support_reply(
         message,
         state,
         text="پاسخ ثبت شد.",
-        inline=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, "support:list")]]),
+        inline=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(await get_all_settings(session), "support:list")]]),
         keep_input=True,
     )
 
