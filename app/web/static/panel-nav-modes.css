@@ -846,7 +846,7 @@
     -webkit-backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
   }
 
-  .side-panel > .side-theme { grid-area: theme; margin: 0; padding: 0; border: 0; }
+  .side-panel > .side-theme { --side-theme-pad-bottom: 0px; grid-area: theme; margin: 0; padding: 0; border: 0; }
   .side-panel > .side-help-btn {
     grid-area: help;
     width: auto;

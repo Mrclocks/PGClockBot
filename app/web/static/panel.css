@@ -7585,10 +7585,12 @@ td.col-address {
 
 /* —— Theme switcher (sidebar top) —— */
 .side-theme {
+  /* Space under the theme button; its menu opens 8 below the button whatever this is (see .side-theme-menu). */
+  --side-theme-pad-bottom: var(--space-2);
   position: relative;
   /* Air below theme control → separator = same as theme control → brand line above
      (brand margin-bottom + .side gap ≈ --space-2) */
-  padding: 0 0 var(--space-2);
+  padding: 0 0 var(--side-theme-pad-bottom);
   /* + .side gap (--space-1) ⇒ --space-2 between separator and first nav box */
   margin-bottom: var(--space-1);
   border-bottom: 1px solid var(--border);
@@ -7663,7 +7665,9 @@ td.col-address {
 .side-theme-menu {
   position: absolute;
   z-index: 40;
-  top: calc(100% - var(--space-0));
+  /* 8 under the button, like every menu (DESIGN_SYSTEM.md §4): the wrapper's own space under the button is taken
+     back, so the menu never sits on the button or drifts with that space. */
+  top: calc(100% - var(--side-theme-pad-bottom) + var(--space-1));
   /* Same width as theme button / sidebar nav boxes */
   inset-inline: 0;
   display: flex;
@@ -7677,20 +7681,21 @@ td.col-address {
   box-sizing: border-box;
 }
 .side-theme-menu[hidden] { display: none !important; }
+/* Rows like every other menu (the select menu, «⋯»): 36 high, icon and label from the line start. */
 .side-theme-menu button {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-1);
   width: 100%;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--space-1);
   border: 0;
   border-radius: var(--menu-item-radius);
   background: transparent;
   color: var(--muted-fg);
   font: inherit;
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 500;
   cursor: pointer;
 }

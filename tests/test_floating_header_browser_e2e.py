@@ -134,6 +134,20 @@ MENU_FRAME = """() => {
 }"""
 
 
+# Space between a control's outer edge and the menu under it, and how far the menu's sides stand from the control's.
+POPUP_GAP = """([control, menu]) => {
+  const a = document.querySelector(control).getBoundingClientRect();
+  const b = document.querySelector(menu).getBoundingClientRect();
+  return { below: Math.round(b.top - a.bottom), start: Math.round(b.right - a.right), end: Math.round(b.left - a.left) };
+}"""
+# Shows a search results list with two hits, the way the search script fills it.
+OPEN_RESULTS = """(id) => {
+  const results = document.getElementById(id);
+  results.innerHTML = '<a class="side-search-hit" href="#"><span class="side-search-label">پلن‌ها</span></a>'.repeat(2);
+  results.hidden = false;
+}"""
+
+
 def _alpha(color: str) -> float:
     match = re.match(r"rgba?\(([^)]*)\)|color\(srgb ([^)]*)\)", color)
     if not match:
@@ -160,7 +174,7 @@ class FloatingHeaderTests(unittest.TestCase):
         html = re.sub(r'href="/static/([\w.-]+\.css)[^"]*"', lambda m: f'href="{(STATIC / m.group(1)).as_uri()}"', html)
         return re.sub(r"<script\b[^>]*>.*?</script>", "", html, flags=re.S)
 
-    def _run(self, probe, *, theme: str = "dark", dashboard: bool = True, motion: str = "reduce"):
+    def _run(self, probe, *, theme: str = "dark", dashboard: bool = True, motion: str = "reduce", viewport=None):
         """Open the page on a phone and return ``probe(page)``; transitions are off unless ``motion`` allows them."""
         with tempfile.TemporaryDirectory() as tmp:
             page_file = Path(tmp) / "page.html"
@@ -168,7 +182,7 @@ class FloatingHeaderTests(unittest.TestCase):
             with self._sync_playwright() as playwright:
                 browser = _launch(playwright)
                 try:
-                    page = browser.new_page(viewport=PHONE, reduced_motion=motion)
+                    page = browser.new_page(viewport=viewport or PHONE, reduced_motion=motion)
                     page.goto(page_file.as_uri())
                     page.wait_for_timeout(150)
                     return probe(page)
@@ -221,6 +235,27 @@ class FloatingHeaderTests(unittest.TestCase):
             for gaps in sections:
                 for name, value in gaps.items():
                     self.assertAlmostEqual(value, 16, delta=2, msg=f"{theme}: {name} in {gaps}")
+
+    def test_menus_open_8_below_their_control_and_flush_with_its_sides(self) -> None:
+        # One rule for every menu (DESIGN_SYSTEM.md §4): 8 under the control's outer edge, as wide as the control.
+        # The theme menu sat on its button in the phone menu and 12 under it on desktop; the search results were
+        # 11 and 7 under the field and 1 past its sides.
+        def probe(page, phone):
+            if phone:
+                page.evaluate("() => { document.body.classList.add('nav-open');"
+                              " document.getElementById('sidebar').classList.add('open'); }")
+                page.wait_for_timeout(600)
+            page.evaluate("() => { document.querySelector('.side-theme-menu').hidden = false; }")
+            page.evaluate(OPEN_RESULTS, "panel-search-results-top" if phone else "panel-search-results")
+            field = ".topbar .topbar-search" if phone else ".side .side-search"
+            results = "#panel-search-results-top" if phone else "#panel-search-results"
+            return {"theme": page.evaluate(POPUP_GAP, ["#theme-toggle", ".side-theme-menu"]),
+                    "search": page.evaluate(POPUP_GAP, [field, results])}
+
+        for phone, viewport in ((True, PHONE), (False, {"width": 1440, "height": 900})):
+            got = self._run(lambda page, phone=phone: probe(page, phone), viewport=viewport)
+            for name, gap in got.items():
+                self.assertEqual(gap, {"below": 8, "start": 0, "end": 0}, f"phone={phone}: {name}")
 
     def test_the_folded_brand_keeps_a_whole_circle_edge(self) -> None:
         def probe(page):
