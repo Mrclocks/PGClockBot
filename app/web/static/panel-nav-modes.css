@@ -112,6 +112,10 @@
 @media (max-width: 900px) {
   /* Room the brand leaves for the search and action-center circles at the right end, gaps included. */
   :root { --hdr-end-room: calc(2 * var(--dock-h) + 2 * var(--space-1)); }
+  /* The loading clock dims the page while the next one loads, but under the header shapes and the bottom bar
+     (51: above the page and the closed menu at 50, below the bar at 52 and the header at 55). They stay bright,
+     so a page transition starts from a clean header instead of a dimmed one. */
+  .panel-nav-clock { z-index: 51; }
   .shell { padding-top: calc(var(--hdr-top) + var(--dock-h)); }
   .topbar {
     top: var(--hdr-top);

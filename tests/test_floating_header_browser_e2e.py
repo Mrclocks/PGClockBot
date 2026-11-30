@@ -78,6 +78,25 @@ SPREAD = """async ([src, sels]) => {
 }"""
 
 
+# The brightest pixel inside the first element that matches, in a screenshot.
+BRIGHTEST = """async ([src, sel]) => {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const r = document.querySelector(sel).getBoundingClientRect();
+  const data = ctx.getImageData(Math.round(r.left), Math.round(r.top), Math.max(1, Math.round(r.width)),
+                                Math.max(1, Math.round(r.height))).data;
+  let hi = 0;
+  for (let i = 0; i < data.length; i += 4) hi = Math.max(hi, Math.min(data[i], data[i + 1], data[i + 2]));
+  return hi;
+}"""
+
+
 def _alpha(color: str) -> float:
     match = re.match(r"rgba?\(([^)]*)\)|color\(srgb ([^)]*)\)", color)
     if not match:
@@ -250,6 +269,28 @@ class FloatingHeaderTests(unittest.TestCase):
         self.assertTrue(focused)
         self.assertNotIn("round 30px", brand["clip"])
         self.assertEqual(text, "1")
+
+    def test_the_loading_clock_dims_the_page_but_not_the_header_or_the_bar(self) -> None:
+        # While the next page loads, the header and the bar stay as bright as before, so a page transition starts
+        # from a clean header; only the page under them is dimmed.
+        targets = (".topbar-brand strong", ".bottom-dock-label", "#page-probe")
+
+        def brightness(page):
+            shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
+            return {sel: page.evaluate(BRIGHTEST, [shot, sel]) for sel in targets}
+
+        def probe(page):
+            page.evaluate("() => document.querySelector('.main-body').insertAdjacentHTML('afterbegin',"
+                          " '<div id=\"page-probe\" style=\"height:40px;background:#fff\"></div>')")
+            before = brightness(page)
+            page.evaluate("() => { document.getElementById('panel-nav-clock').hidden = false; }")
+            page.wait_for_timeout(50)
+            return before, brightness(page)
+
+        before, during = self._run(probe, theme="dark")
+        for sel in (".topbar-brand strong", ".bottom-dock-label"):
+            self.assertLessEqual(abs(during[sel] - before[sel]), 4, f"{sel} stays above the loading clock")
+        self.assertLess(during["#page-probe"], before["#page-probe"] - 60, "the page itself is dimmed")
 
     def test_the_open_search_is_glass_and_the_other_shapes_step_aside(self) -> None:
         def probe(page):
