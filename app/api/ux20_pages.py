@@ -16,7 +16,7 @@ from app.db.models import BotUser, ChargeCode, Order
 from app.services.authz import authz_from_staff, can_shop
 from app.services.customer_marks import has_customer_notes_permission, save_marks
 from app.services.db_safe import rollback_quiet
-from app.services.gift_codes import gift_code_scope, parse_expiry_days
+from app.services.gift_codes import delete_gift_code, gift_code_scope, parse_expiry_days
 from app.services.staff_audit import actor_from_staff, add_staff_action
 from app.services.shop_scope import is_platform_admin, shop_owner_id, ShopScopeError, assert_order_retry_in_scope
 from app.services.users import set_setting
@@ -276,6 +276,25 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         )
         await session.commit()
         return RedirectResponse("/gift-codes?ok=1", status_code=303)
+
+    @app.post("/plans/gift-codes/{code_id}/delete")
+    async def gift_codes_delete(
+        code_id: int,
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ):
+        try:
+            rid = gift_code_scope(staff)
+        except PermissionError:
+            return RedirectResponse("/home", status_code=303)
+        try:
+            code = await delete_gift_code(
+                session, code_id, shop_id=rid, actor=actor_from_staff(staff, shop_id=rid)
+            )
+        except ValueError as exc:
+            await session.rollback()
+            return RedirectResponse(f"/gift-codes?err={quote(str(exc))}", status_code=303)
+        return RedirectResponse(f"/gift-codes?ok={quote('کد حذف شد: ' + code)}", status_code=303)
 
     @app.get("/settings/shop-export")
     async def shop_export(

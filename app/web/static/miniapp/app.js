@@ -82,10 +82,13 @@
     };
   }
 
-  /** Name field and staff free button of the checkout card (server decides; see /api/mini/me). */
+  /** Name field, staff free button and code field of the checkout card (server decides; see /api/mini/me). */
   function checkoutOptions() {
     const c = customer().checkout || {};
-    return { nameRequired: !!c.service_name_required, staffFree: !!c.staff_free, name: state.serviceName };
+    return {
+      nameRequired: !!c.service_name_required, staffFree: !!c.staff_free,
+      discountCode: !!c.discount_code_enabled, name: state.serviceName,
+    };
   }
 
   /** The name to send, or null after telling the buyer what is wrong (only when a name is required). */
@@ -1126,6 +1129,34 @@
     });
   }
 
+  async function showLinkReset(id) {
+    const seq = openSheet("link-reset", "تغییر لینک اشتراک", R.loadingHtml(2), { serviceId: id });
+    try {
+      const data = await core.api(`/api/mini/service/${id}/link-reset`);
+      setSheetBody(seq, R.linkResetHtml(data, id));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message));
+    }
+  }
+
+  async function submitLinkReset(form) {
+    const id = intAttr(form, "data-id");
+    const button = form.querySelector("button[type=submit]");
+    await guarded("link-reset:" + id, button, async () => {
+      const ok = await core.confirmAction("لینک اشتراک همین حالا عوض شود؟ لینک فعلی روی همهٔ دستگاه‌ها از کار می‌افتد.");
+      if (!ok) return;
+      try {
+        const result = await core.api(`/api/mini/service/${id}/link-reset`, { method: "POST", body: {} });
+        // Reloaded even off the detail view: «کپی لینک جدید» copies from the fresh row.
+        await loadDetail(id);
+        if (state.sheet && state.sheet.kind === "link-reset") setSheetBody(state.sheetSeq, R.linkResetResultHtml(result, id));
+        core.toast(result.status === "done" ? "لینک اشتراک عوض شد" : "درخواست ثبت شد");
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
   /* ---------- wallet top-up ---------- */
 
   const RECEIPT_MAX_SIDE = 1600;
@@ -1143,9 +1174,11 @@
     setSheetBody(seq, R.topupFormHtml(r.data));
   }
 
+  /** A typed amount always wins over the preset chip that is selected by default. */
   function topupAmount(form, options) {
+    const typed = String(form.elements.custom_amount.value || "").trim();
     const preset = form.elements.preset ? String(form.elements.preset.value || "custom") : "custom";
-    const amount = preset === "custom" ? core.parseAmount(form.elements.custom_amount.value) : Number(preset);
+    const amount = typed || preset === "custom" ? core.parseAmount(typed) : Number(preset);
     if (!amount || amount < options.min_amount || amount > options.max_amount) return null;
     return amount;
   }
@@ -1703,6 +1736,7 @@
     "confirm-addon": (el) => confirmAddon(intAttr(el, "data-id"), intAttr(el, "data-pack"), el),
     automation: (el) => showAutomation(intAttr(el, "data-id")),
     cancellation: (el) => showCancellation(intAttr(el, "data-id")),
+    "link-reset": (el) => showLinkReset(intAttr(el, "data-id")),
     buy: (el) => showBuyConfirm(intAttr(el, "data-id")),
     "confirm-buy": (el) => confirmBuy(intAttr(el, "data-id"), el),
     "buy-free": (el) => buyFree(intAttr(el, "data-id"), el),
@@ -1759,8 +1793,25 @@
     action(el, event);
   }
 
+  /** Keep the chips and the typed amount in step, so the screen shows the amount that is sent. */
+  function syncTopupAmount(el) {
+    const form = el.form;
+    if (!form) return;
+    if (el.name === "preset" && el.value !== "custom") {
+      form.elements.custom_amount.value = "";
+      return;
+    }
+    if (el.name !== "custom_amount" || !String(el.value || "").trim()) return;
+    const chip = form.querySelector("input[name=preset][value=custom]");
+    if (chip) chip.checked = true;
+  }
+
   function onChange(event) {
     const el = event.target;
+    if (el.matches && el.matches(".topup-form input[name=preset]")) {
+      syncTopupAmount(el);
+      return;
+    }
     if (el.matches && el.matches("[data-input=receipt-file]")) {
       const label = el.closest(".file-field").querySelector(".file-field-label");
       const file = el.files && el.files[0];
@@ -1778,7 +1829,7 @@
     renderCheckout();
   }
 
-  const FORMS = { automation: saveAutomation, cancellation: submitCancellation, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, discount: applyDiscount, gift: redeemGift };
 
   function formHandler(form) {
@@ -1802,6 +1853,10 @@
     const el = event.target;
     if (el.matches && el.matches("[data-input=service-name]")) {
       state.serviceName = String(el.value || "");
+      return;
+    }
+    if (el.matches && el.matches("[data-input=topup-custom]")) {
+      syncTopupAmount(el);
       return;
     }
     if (!el.matches || !el.matches("[data-input=service-search]")) return;

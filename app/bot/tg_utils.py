@@ -4,8 +4,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
+from aiogram.types import InlineKeyboardMarkup, InputRichMessage, Message, ReplyKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot.chat_cleanup import replace_home
 from app.bot.chat_screen import shows_keyboard
@@ -39,11 +39,20 @@ async def safe_edit_text(
     text: str,
     *,
     reply_markup: InlineKeyboardMarkup | None = None,
+    rich_message: InputRichMessage | None = None,
     **kwargs: Any,
 ) -> bool:
-    """edit_text that ignores benign Telegram errors. Returns True if edited."""
+    """edit_text that ignores benign Telegram errors. Returns True if edited.
+
+    With ``rich_message`` the message becomes that rich layout, and ``text`` only when the rich
+    edit fails; an edit names one message, so trying the text after it can never post twice.
+    """
     if message is None:
         return False
+    if rich_message is not None:
+        rich_done = await _edit_rich(message, rich_message, reply_markup)
+        if rich_done is not None:
+            return rich_done
     try:
         await message.edit_text(text, reply_markup=reply_markup, **kwargs)
         return True
@@ -64,6 +73,43 @@ async def safe_edit_text(
             return True
         except Exception:
             return False
+
+
+async def _edit_rich(
+    message: Message, rich_message: InputRichMessage, reply_markup: InlineKeyboardMarkup | None
+) -> bool | None:
+    """True when edited, False when already showing it, None when the text should be tried."""
+    try:
+        await message.edit_text(rich_message=rich_message, reply_markup=reply_markup, parse_mode=None)
+        return True
+    except TelegramBadRequest as exc:
+        if _is_not_modified(exc):
+            return False
+        logger.warning("rich edit refused; showing the text instead", exc_info=True)
+    except TelegramAPIError:
+        logger.warning("rich edit failed; showing the text instead", exc_info=True)
+    except Exception:  # noqa: BLE001 - like safe_edit_text, a screen edit must never crash the handler
+        logger.exception("rich edit unexpected error; showing the text instead")
+    return None
+
+
+async def answer_rich_or_text(
+    message: Message,
+    text: str,
+    *,
+    rich_message: InputRichMessage | None,
+    reply_markup: InlineKeyboardMarkup | None = None,
+) -> Message:
+    """Send the rich layout as a new message, the text only when Telegram refuses it.
+
+    A timeout is not retried as text, since the rich message may already be in the chat.
+    """
+    if rich_message is not None:
+        try:
+            return await message.answer_rich(rich_message=rich_message, reply_markup=reply_markup)
+        except TelegramBadRequest:
+            logger.warning("rich message refused; sending the text", exc_info=True)
+    return await message.answer(text, reply_markup=reply_markup)
 
 
 async def attach_reply_keyboard(

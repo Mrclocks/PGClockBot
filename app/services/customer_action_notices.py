@@ -32,6 +32,7 @@ from app.services.customer_notice_queue import (
 from app.services.auto_renew_offer import ACTION as AUTO_RENEW_OFFER, OFFER_TEXT as AUTO_RENEW_OFFER_TEXT
 from app.services.service_freeze_settings import RESUMED_ACTION as FREEZE_RESUMED, RESUMED_TEXT as FREEZE_RESUMED_TEXT
 from app.services.service_transfer_settings import DONE_ACTION as TRANSFER_DONE, DONE_TEXT as TRANSFER_DONE_TEXT
+from app.services.order_expiry_texts import EXPIRED_ACTION as ORDER_EXPIRED, EXPIRED_TEXT as ORDER_EXPIRED_TEXT
 from app.services.customer_notice_buttons import (
     auto_renew_button,
     buy_new_button,
@@ -43,6 +44,7 @@ from app.services.customer_notice_buttons import (
 )
 from app.services.customer_notice_texts import CLEANUP_ACTION_LABELS, notice_text_key
 from app.services.message_variables import DOMAIN_SERVICE_NOTICE, render_message_template
+from app.services.rich_text import rich_plain_text, rich_setting_html
 from app.services.shop_scope import resolve_shop_scope_id
 from app.services.staff_audit import StaffActor
 from app.services.users import get_all_settings
@@ -105,6 +107,11 @@ CLEANUP_NOTICE_TEXTS = {
         "🗑 <b>سرویس شما حذف شد</b>\nسرویس: <code>{name}</code>\n"
         "حجم این سرویس تمام شده بود و در مهلت تعیین‌شده تمدید نشد. برای ادامه می‌توانید سرویس جدید بخرید."
     ),
+    # A service added from outside the bot only leaves the list; its panel account is not the bot's to delete.
+    "cleanup_detached": (
+        "📤 <b>سرویس از لیست شما جدا شد</b>\nسرویس: <code>{name}</code>\n"
+        "این سرویس در مهلت تعیین‌شده تمدید نشد و از ربات جدا شد. حساب آن روی سرور حذف نشده است."
+    ),
 }
 # Only the warnings that leave the customer a way out carry the renew button.
 RENEW_BUTTON_ACTIONS = frozenset(
@@ -112,9 +119,9 @@ RENEW_BUTTON_ACTIONS = frozenset(
 )
 # The volume warnings may also offer a pack, when the shop sells one.
 VOLUME_PACK_ACTIONS = frozenset({"cleanup_volume_finished", "cleanup_volume_warning"})
-# The service is gone: offer a new one instead of the customer's service list.
+# The service (or an expired unpaid order) is gone: offer a new one instead of the customer's service list.
 SERVICE_GONE_ACTIONS = frozenset(
-    {"cleanup_deleted", "cleanup_volume_deleted", "service_delete", "pg_user_delete", "service_detach"}
+    {"cleanup_deleted", "cleanup_volume_deleted", "cleanup_detached", "service_delete", "pg_user_delete", "service_detach", ORDER_EXPIRED}
 )
 # The customer needs their service list (a new link, a service now in the list) more than support.
 SERVICES_ONLY_ACTIONS = frozenset({"pg_user_revoke_sub", "service_import_assign"})
@@ -124,6 +131,7 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     """The Persian message; every dynamic part is escaped for Telegram HTML."""
     fixed = {
         AUTO_RENEW_OFFER: AUTO_RENEW_OFFER_TEXT, FREEZE_RESUMED: FREEZE_RESUMED_TEXT, TRANSFER_DONE: TRANSFER_DONE_TEXT,
+        ORDER_EXPIRED: ORDER_EXPIRED_TEXT,
     }.get(action)
     if fixed is not None:
         return fixed.format(name=html.escape(service_name or "—"))
@@ -143,7 +151,7 @@ def custom_notice_text(ui: dict, action: str, *, service_name: str, reason: str)
 
     Values are escaped by ``render_message_template``; the template itself is the shop's own HTML.
     """
-    template = (ui.get(notice_text_key(action)) or "").strip()
+    template = rich_setting_html(ui.get(notice_text_key(action))).strip()
     if not template:
         return None
     is_cleanup = action in CLEANUP_ACTION_LABELS
@@ -153,7 +161,7 @@ def custom_notice_text(ui: dict, action: str, *, service_name: str, reason: str)
         service_name=service_name or "—",
         reason="" if is_cleanup else (reason or ""),
         delete_date=(reason or "—") if is_cleanup else "",
-        shop_title=ui.get("shop_title") or "",
+        shop_title=rich_plain_text(ui.get("shop_title")),
     )
 
 

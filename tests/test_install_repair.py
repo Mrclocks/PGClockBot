@@ -71,6 +71,67 @@ class RepairFlowTests(IsolatedAsyncioTestCase):
         run, _ = await self.run_repair(backup=MagicMock(side_effect=OSError("/root/secret path")))
         self.assertEqual(run.error, install_repair.NOT_DONE)
 
+    async def test_a_version_check_that_never_answers_stops_the_repair(self) -> None:
+        async def never(*_args, **_kwargs):
+            await asyncio.Event().wait()
+
+        with patch.object(install_repair, "CHECK_TIMEOUT_SECONDS", 0.01):
+            run, mocks = await self.run_repair(info=UP_TO_DATE)
+            with patch.object(install_repair, "check_github_update", never):
+                stuck = install_repair.RepairRun(started_at=run.started_at)
+                await install_repair._repair(stuck, "owner")
+        self.assertEqual(stuck.error, install_repair.CHECK_TIMED_OUT)
+        self.assertIsNotNone(stuck.finished_at)
+        self.assertEqual(mocks["backup"].call_count, 1, "only the run that got an answer took a backup")
+
+
+class RepairProgressTests(IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.addCleanup(setattr, install_repair, "_last_run", None)
+
+    def progress(self, step: str = "check", error: str | None = None, update: dict | None = None):
+        install_repair._last_run = install_repair.RepairRun(
+            started_at=install_repair.datetime.now(install_repair.timezone.utc), step=step, error=error)
+        return install_repair.repair_progress(update or {"state": "idle"})
+
+    def test_a_process_without_a_repair_is_idle_even_while_an_update_runs(self) -> None:
+        install_repair._last_run = None
+        progress = install_repair.repair_progress({"state": "running", "percent": 55})
+        self.assertEqual((progress.state, progress.percent), ("idle", 0))
+
+    def test_each_step_moves_the_bar_forward(self) -> None:
+        percents = [
+            self.progress("check").percent,
+            self.progress("backup").percent,
+            self.progress("update", update={"state": "idle"}).percent,
+            self.progress("update", update={"state": "running", "percent": 35, "step": "ارتباط با گیت‌هاب"}).percent,
+            self.progress("update", update={"state": "running", "percent": 95}).percent,
+            self.progress("update", update={"state": "done", "awaiting_restart": True}).percent,
+            self.progress("update", update={"state": "done"}).percent,
+        ]
+        self.assertEqual(percents, sorted(percents))
+        self.assertEqual(len(set(percents)), len(percents))
+        self.assertEqual(percents[-1], 100)
+
+    def test_the_label_names_the_update_step(self) -> None:
+        progress = self.progress("update", update={"state": "running", "percent": 80, "step": "نصب وابستگی‌ها"})
+        self.assertEqual(progress.state, "running")
+        self.assertIn("نصب وابستگی‌ها", progress.label)
+        self.assertEqual(progress.phase, "update")
+
+    def test_a_stopped_repair_or_update_is_an_error_with_a_safe_message(self) -> None:
+        refused = self.progress("check", error="نسخهٔ جدیدتری آماده است")
+        self.assertEqual((refused.state, refused.label), ("error", "نسخهٔ جدیدتری آماده است"))
+        failed = self.progress("update", update={"state": "error", "error": "Traceback /root/app.py"})
+        self.assertEqual((failed.state, failed.label), ("error", install_repair.UPDATE_FAILED))
+
+    def test_hostile_percent_values_stay_on_the_bar(self) -> None:
+        for value in (True, float("nan"), -40, 900, "50", None):
+            with self.subTest(value=value):
+                progress = self.progress("update", update={"state": "running", "percent": value})
+                self.assertGreaterEqual(progress.percent, install_repair.STEP_PERCENT["update"])
+                self.assertLessEqual(progress.percent, install_repair.RESTART_PERCENT)
+
 
 class RepairRouteTests(RoutesHarness):
     async def asyncSetUp(self) -> None:
@@ -130,8 +191,46 @@ class RepairRouteTests(RoutesHarness):
         self.assertEqual(response.headers["location"], "/home")
         repair.assert_not_called()
 
+    async def test_the_dialog_gets_json_and_then_follows_the_progress(self) -> None:
+        release = asyncio.Event()
+
+        async def slow(run, _who):
+            run.step = "backup"
+            await release.wait()
+
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
+        headers = {"cookie": cookie, "origin": "http://panel.test", "x-csrf-token": "token", "accept": "application/json"}
+        with patch.object(install_repair, "_repair", slow):
+            started = await self.client.post("/tools/maintenance/repair", headers=headers, data={"confirm_phrase": "تعمیر"})
+            again = await self.client.post("/tools/maintenance/repair", headers=headers, data={"confirm_phrase": "تعمیر"})
+            await asyncio.sleep(0)
+            status = await self.client.get("/tools/maintenance/repair/status", headers={"cookie": cookie})
+            release.set()
+            await install_repair._task
+        self.assertEqual((started.status_code, started.json()["ok"]), (200, True))
+        self.assertEqual((again.status_code, again.json()["ok"]), (409, False))
+        body = status.json()
+        self.assertEqual((body["state"], body["phase"]), ("running", "backup"))
+        self.assertEqual(body["percent"], install_repair.STEP_PERCENT["backup"])
+        self.assertTrue(body["boot_id"])
+
+    async def test_a_wrong_word_answers_json_without_starting(self) -> None:
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
+        headers = {"cookie": cookie, "origin": "http://panel.test", "x-csrf-token": "token", "accept": "application/json"}
+        with patch.object(install_repair, "_repair", AsyncMock()) as repair:
+            response = await self.client.post("/tools/maintenance/repair", headers=headers, data={"confirm_phrase": "x"})
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(response.json()["ok"])
+        repair.assert_not_called()
+
+    async def test_a_shop_cannot_read_the_progress(self) -> None:
+        cookie = f"session={self.signer.dumps(SHOP_SESSION)}"
+        response = await self.client.get("/tools/maintenance/repair/status", headers={"cookie": cookie})
+        self.assertNotEqual(response.status_code, 200)
+
     async def test_the_row_asks_for_the_typed_word(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}"
         page = (await self.client.get("/tools/maintenance", headers={"cookie": cookie})).text
         self.assertIn('action="/tools/maintenance/repair"', page)
         self.assertIn('data-confirm-phrase="تعمیر"', page)
+        self.assertIn('data-repair-status="/tools/maintenance/repair/status"', page)

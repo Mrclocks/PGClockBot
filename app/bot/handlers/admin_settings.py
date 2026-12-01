@@ -32,6 +32,7 @@ from app.services.support_contacts import (
 from app.bot.entry_gate import ENTRY_APPROVAL_BOT_FIELDS, ENTRY_APPROVAL_SUB, ENTRY_APPROVAL_SUB_TITLE
 from app.services.bot_appearance import PROFILE_TEXT_FIELDS, update_bot_profile_text
 from app.services.receipt_fingerprints import normalize_dup_policy
+from app.services.button_icons import PREMIUM_ICON_HINT, split_label_and_icon
 from app.services.rich_text import pack_setting_from_message
 from app.services.setup_wizard import current_setup_values
 from app.services.users import (
@@ -86,10 +87,15 @@ from app.services.bot_setting_values import (
 )
 from app.services.receipt_risk import BOT_FIELDS as RECEIPT_RISK_BOT_FIELDS
 from app.services.service_cancellation_settings import BOT_FIELDS as SERVICE_CANCEL_BOT_FIELDS, GROUP_TITLE as SERVICE_CANCEL_GROUP
+from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS, GROUP_TITLE as WHEEL_GROUP
 from app.services.service_freeze_settings import BOT_FIELDS as SERVICE_FREEZE_BOT_FIELDS, GROUP_TITLE as SERVICE_FREEZE_GROUP
 from app.services.service_transfer_settings import (
     BOT_FIELDS as SERVICE_TRANSFER_BOT_FIELDS,
     GROUP_TITLE as SERVICE_TRANSFER_GROUP,
+)
+from app.services.service_link_reset_settings import (
+    BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
+    GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
 )
 from app.services.settings_operation_fields import (
     AUTO_APPROVE_AFTER_FIELDS,
@@ -125,6 +131,7 @@ from app.bot.handlers.settings_labels import (
     sub_back,
 )
 from app.bot.handlers.guide_editor import entry_button as guides_entry_button
+from app.bot.handlers.faq_editor import entry_button as faq_entry_button
 
 
 def _hub_markup(ui: dict[str, str]) -> InlineKeyboardMarkup:
@@ -259,8 +266,10 @@ SECTIONS: dict[str, dict] = {
             ]),
             ("texts", "متن‌های ضروری", [
                 ("support_text", "متن پشتیبانی", "textarea"),
+                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
+                ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
             ("invite", "دعوت دوستان", [
                 ("referral_text", "متن دعوت", "textarea"),
@@ -391,6 +400,7 @@ SECTIONS: dict[str, dict] = {
             ]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
+            ("linkreset", SERVICE_LINK_RESET_GROUP, SERVICE_LINK_RESET_BOT_FIELDS),
             ("svccancel", SERVICE_CANCEL_GROUP, SERVICE_CANCEL_BOT_FIELDS),
             # Same keys as the web «مینی‌اپ» tab; the brand colour stays on the web (it has a preview).
             ("miniapp", "مینی‌اپ", [
@@ -398,6 +408,11 @@ SECTIONS: dict[str, dict] = {
                 (MINIAPP_NOTICE, "اطلاعیهٔ صفحهٔ خانه", "text"),
             ]),
         ],
+    },
+    # Same keys as the web club page's wheel settings; prizes and the club menu order stay on the web.
+    "loyalty": {
+        "title": "باشگاه مشتریان",
+        "subs": [("wheel", WHEEL_GROUP, WHEEL_BOT_FIELDS)],
     },
     "limits": {
         "title": "ورود و عضویت",
@@ -878,6 +893,7 @@ async def _supports_panel(session: AsyncSession) -> Panel:
         )
     if not contacts:
         rows.append([InlineKeyboardButton(text="لیست خالی است", callback_data="adm:st:noop")])
+    rows.append([faq_entry_button(for_reseller=False)])
     rows.append(_back_row("adm:st:hub"))
     return (
         "🎧 <b>پشتیبان‌ها</b>\n"
@@ -1358,14 +1374,14 @@ async def settings_edit_ask(
     if key == "force_join_channel":
         hint = "هر خط یک کانال (@channel یا آیدی).\nعضویت همه الزامی ذخیره می‌شود.\nبرای انصراف: انصراف"
     else:
-        from app.services.rich_text import is_button_label_key, is_message_rich_key
+        from app.services.rich_text import is_button_label_key, keeps_premium_emoji
 
         if is_button_label_key(key):
             hint += (
                 "\n<i>ایموجی پریمیوم به‌عنوان آیکن دکمه "
                 "(icon_custom_emoji_id) ذخیره می‌شود.</i>"
             )
-        elif is_message_rich_key(key):
+        elif keeps_premium_emoji(key):
             hint += "\n<i>ایموجی پریمیوم در متن پیام حفظ می‌شود.</i>"
     template_hint = text_template_hint(key)
     if template_hint:
@@ -1528,7 +1544,7 @@ async def support_add_start(
     await ask_text(
         callback,
         state,
-        prompt="عنوان پشتیبان (مثلاً پشتیبان ربات):",
+        prompt="عنوان پشتیبان (مثلاً پشتیبان ربات):\n" + PREMIUM_ICON_HINT,
         cancel_code="adm_set",
         fsm_state=SettingsStates.support_title,
         edit=True,
@@ -1556,7 +1572,8 @@ async def support_title_msg(
             return
         await _silent_settings_cancel(message, state, session, db_user)
         return
-    await state.update_data(support_title=text)
+    title, icon = split_label_and_icon(message.text, message.entities)
+    await state.update_data(support_title=title, support_icon=icon)
     from app.bot.nav_input import ask_text
 
     await ask_text(
@@ -1594,6 +1611,7 @@ async def support_telegram_msg(
         title=data.get("support_title") or "پشتیبان",
         telegram=text,
         enabled=True,
+        icon_custom_emoji_id=data.get("support_icon"),
     )
     if err:
         await message.answer(f"❌ {err}")
@@ -1808,7 +1826,7 @@ async def support_edit_start(
     await ask_text(
         callback,
         state,
-        prompt=f"عنوان جدید (فعلی: {c['title']}):",
+        prompt=f"عنوان جدید (فعلی: {c['title']}):\n" + PREMIUM_ICON_HINT,
         cancel_code="adm_set",
         fsm_state=SettingsStates.support_title,
         edit=True,

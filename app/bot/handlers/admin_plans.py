@@ -24,6 +24,7 @@ from app.services.billing import PaygRateError, require_positive_payg_rate
 from app.services.custom_plans import exclude_custom_order_plans
 from app.services.orders import parse_wholesale_tiers, wholesale_description
 from app.services.pasarguard import get_pg
+from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
     FEATURE_PERMS,
@@ -2442,25 +2443,12 @@ async def _show_resplan_role_picker(
     *,
     edit_plan_id: int | None = None,
 ) -> None:
-    try:
-        roles = await get_pg().get_admin_roles()
-    except Exception:
-        roles = []
-    rows: list[list[InlineKeyboardButton]] = []
+    roles = await load_role_choices(get_pg())
     prefix = f"adm:resplan:edit:setrole:{edit_plan_id}" if edit_plan_id else "adm:resplan:add:setrole"
-    for r in roles[:25]:
-        rid = r.get("id")
-        if rid is None:
-            continue
-        name = r.get("name") or f"نقش {rid}"
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"#{rid} — {name}"[:60],
-                    callback_data=f"{prefix}:{rid}",
-                )
-            ]
-        )
+    rows: list[list[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(text=f"#{role.id} — {role.label}"[:60], callback_data=f"{prefix}:{role.id}")]
+        for role in roles[:25]
+    ]
     if not rows:
         rows.append(
             [InlineKeyboardButton(text="نقشی پیدا نشد؛ اول در پاسارگارد نقش بسازید", callback_data="adm:plans:aud:resellers")]
@@ -2474,7 +2462,9 @@ async def _show_resplan_role_picker(
     await safe_edit_text(
         message,
         "🎭 <b>نقش پاسارگارد الزامی است</b>\n"
-        "نقشی که هنگام تأیید نماینده به ادمین PG او داده می‌شود:",
+        "نقشی که هنگام تأیید نماینده به ادمین PG او داده می‌شود:\n\n"
+        f"ℹ️ {ROLE_CAPACITY_HINT}\n\n"
+        f"💳 {ROLE_CAPACITY_HINT_PAYG}",
         reply_markup=_kb(rows),
     )
 

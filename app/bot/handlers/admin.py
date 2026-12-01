@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import func, select
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
+from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
+from app.bot.broadcast_media_input import TEXT_PROMPT
 from app.bot.handlers.admin_broadcast_confirm import preview_broadcast
 from app.bot.handlers.admin_states import AdminStates
 from app.bot.handlers.admin_plan_editor import register_admin_plan_editor
@@ -24,10 +26,14 @@ from app.bot.auth import (
 )
 from app.config import get_settings
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, Plan, Role, Ticket, UserService
+from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.home_overview import bot_dashboard_summary
+from app.services.ssl_certs import public_panel_base_url
+from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
     bot_user_panel_label,
+    format_user_label,
     format_number,
     format_system_stats,
     format_toman,
@@ -38,7 +44,7 @@ from app.services.staff_cards import (
     SERVICE_BUTTON_LIMIT,
     format_services_list,
     format_services_list_header,
-    format_staff_customer_card,
+    StaffCustomerFacts,
 )
 from app.services.orders import (
     approve_payment,
@@ -76,6 +82,10 @@ from app.bot.handlers.cancellation_review import show_card as show_cancellation_
 from app.bot.handlers import stuck_orders
 from app.bot.handlers.payment_voids import void_button
 from app.bot.handlers.make_reseller_plan import ask_reseller_plan
+from app.bot.handlers.start_watch import watch_offer_markup
+from app.bot.menu_nav import build_main_reply_keyboard
+from app.bot.user_picker import PICK_HINT, picker_keyboard, shared_user_id
+from app.services.telegram_target import TargetNotFound, find_target_user, parse_telegram_target
 from app.bot.handlers.subscription_lookup import (
     RESELLER_SEARCH_PROMPT,
     SEARCH_PROMPT,
@@ -95,7 +105,7 @@ from app.bot.service_adjust import (
     take_staged,
 )
 from app.bot.nav_input import finish_text_step
-from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
+from app.bot.tg_utils import answer_rich_or_text, parse_bot_float, parse_bot_int, safe_edit_text
 from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
@@ -311,7 +321,12 @@ async def adm_dash(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         markup = (
             with_inline_back(None, ui, "nv:adm:ops")
         )
-        await callback.message.edit_text(text, reply_markup=markup)
+        await safe_edit_text(
+            callback.message,
+            text,
+            reply_markup=markup,
+            rich_message=admin_dashboard_rich(summary, version=local_version()),
+        )
 
 def _order_actions(
     order: Order, payment: Payment | None, ui: dict | None = None
@@ -386,6 +401,9 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
             callback.message,
             text,
             reply_markup=markup,
+            rich_message=finance_report_rich(
+                report, currency=get_settings().currency, panel_url=await asyncio.to_thread(public_panel_base_url)
+            ),
         )
 
 @router.callback_query(F.data == "adm:orders")
@@ -791,6 +809,14 @@ USERS_PAGE_SIZE = 10
 MAX_SEARCH_LENGTH = 64
 
 STEP_EXPIRED_TEXT = "زمان این مرحله تمام شد. دوباره از کارت کاربر اقدام کنید."
+DELETE_WARNING_PLAIN = (
+    "⚠️ حذف کامل برگشت‌ناپذیر است (سفارش‌ها، سرویس‌ها، تیکت‌ها).\n"
+    "بعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
+)
+DELETE_WARNING_HTML = (
+    "\n\n⚠️ <b>حذف کامل برگشت‌ناپذیر است</b> (سفارش‌ها، سرویس‌ها، تیکت‌ها)."
+    "\nبعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
+)
 STAFF_DM_UNDELIVERED = "⚠️ پیام به کاربر نرسید؛ احتمالاً ربات را مسدود کرده یا هنوز آن را شروع نکرده است."
 
 # Which card the staff DM prompt returns to (also the callback-data namespace).
@@ -985,20 +1011,50 @@ async def _render_user_card(
     confirm_delete: bool = False,
     edit: bool = False,
 ) -> None:
-    text, markup = await _user_card(session, user, confirm_delete=confirm_delete)
-    if edit:
-        try:
-            await message.edit_text(text, reply_markup=markup)
-            return
-        except TelegramAPIError:
-            # Too old or already gone: show the card as a new message instead.
-            logger.debug("user card edit failed; sending it anew", exc_info=True)
-    await message.answer(text, reply_markup=markup)
+    facts = await _user_card_facts(session, user)
+    markup = await _user_card_markup(session, user, facts, confirm_delete=confirm_delete)
+    text = _user_card_text(facts, confirm_delete=confirm_delete)
+    rich = facts.rich(note=DELETE_WARNING_PLAIN if confirm_delete else "")
+    if edit and await _edit_user_card(message, text, rich, markup):
+        return
+    # Not asked to edit, or the card is too old or already gone: show it as a new message.
+    await answer_rich_or_text(message, text, rich_message=rich, reply_markup=markup)
+
+
+async def _edit_user_card(
+    message: Message, text: str, rich: InputRichMessage, markup: InlineKeyboardMarkup
+) -> bool:
+    """Edit into the rich card, else into the text card; False when the message cannot be edited."""
+    try:
+        await message.edit_text(rich_message=rich, reply_markup=markup, parse_mode=None)
+        return True
+    except TelegramBadRequest as exc:
+        if "message is not modified" in str(exc).lower():
+            return True
+        logger.debug("rich user card refused; editing the text card", exc_info=True)
+    except TelegramAPIError:
+        logger.debug("rich user card edit failed; editing the text card", exc_info=True)
+    try:
+        await message.edit_text(text, reply_markup=markup)
+        return True
+    except TelegramAPIError:
+        logger.debug("user card edit failed; sending it anew", exc_info=True)
+        return False
 
 async def _user_card(
     session: AsyncSession, user: BotUser, *, confirm_delete: bool = False
 ) -> tuple[str, InlineKeyboardMarkup]:
-    """The platform customer card from stored data only (no panel call) and its actions."""
+    """The platform customer card as Telegram HTML, from stored data only (no panel call), and its actions."""
+    facts = await _user_card_facts(session, user)
+    markup = await _user_card_markup(session, user, facts, confirm_delete=confirm_delete)
+    return _user_card_text(facts, confirm_delete=confirm_delete), markup
+
+
+def _user_card_text(facts: StaffCustomerFacts, *, confirm_delete: bool) -> str:
+    return facts.text() + (DELETE_WARNING_HTML if confirm_delete else "")
+
+
+async def _user_card_facts(session: AsyncSession, user: BotUser) -> StaffCustomerFacts:
     from app.services.users_ops import (
         bot_user_alert_flags,
         build_user_ops_row,
@@ -1019,9 +1075,8 @@ async def _user_card(
     from app.services.color_tags import bot_tag_button_label, effective_color_tag
     from app.services.loyalty import points_balance
 
-    tag_line = bot_tag_button_label(effective_color_tag(user))
     pts = await points_balance(session, user, None)
-    text = format_staff_customer_card(
+    return StaffCustomerFacts(
         flags=flags,
         display_name=user.full_name or user.username or "—",
         telegram_id=int(user.telegram_id),
@@ -1031,25 +1086,26 @@ async def _user_card(
         service_count=int(ops.service_count),
         is_blocked=bool(user.is_blocked),
         role=user.role,
-        risk_tag=tag_line,
+        risk_tag=bot_tag_button_label(effective_color_tag(user)),
         alert_line=alert_line.strip(),
     )
-    if confirm_delete:
-        text += (
-            "\n\n⚠️ <b>حذف کامل برگشت‌ناپذیر است</b> (سفارش‌ها، سرویس‌ها، تیکت‌ها)."
-            "\nبعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
-        )
+
+
+async def _user_card_markup(
+    session: AsyncSession, user: BotUser, facts: StaffCustomerFacts, *, confirm_delete: bool
+) -> InlineKeyboardMarkup:
+    from app.services.color_tags import effective_color_tag
+
     ui = await get_all_settings(session)
-    markup = kb.admin_user_actions(
+    return kb.admin_user_actions(
         user.id,
         is_blocked=user.is_blocked,
         role=user.role,
         confirm_delete=confirm_delete,
         ui=ui,
-        has_services=ops.service_count > 0,
+        has_services=facts.service_count > 0,
         color_tag=effective_color_tag(user),
     )
-    return text, markup
 
 async def _ask_staff_message(
     callback: CallbackQuery,
@@ -1942,6 +1998,9 @@ async def adm_users_block(
         return
 
     # Unblock immediately; ask reason only when blocking
+    if user.is_blocked and await customer_hold_open(session, int(user.id), None):
+        await callback.answer(UNBLOCK_REFUSAL, show_alert=True)
+        return
     if user.is_blocked:
         from app.services.notifications import notify_account_edit
 
@@ -2966,17 +3025,19 @@ async def adm_resellers_add(callback: CallbackQuery, state: FSMContext, db_user:
         callback,
         state,
         prompt=(
-            "آیدی عددی تلگرام کاربر را برای نماینده‌شدن بفرستید.\n\n"
+            "آیدی عددی یا یوزرنیم تلگرام کاربر را برای نماینده‌شدن بفرستید.\n\n"
             "مثال:\n"
-            "<code>123456789 1</code>\n\n"
-            "• عدد اول: آیدی تلگرام\n"
-            "• عدد دوم: ۱ = اجازه تأیید رسید، ۰ یا خالی = بدون تأیید"
+            "<code>123456789 1</code> یا <code>@username 1</code>\n\n"
+            "• اول: آیدی عددی یا یوزرنیم\n"
+            "• بعد: ۱ = اجازه تأیید رسید، ۰ یا خالی = بدون تأیید"
         ),
         cancel_code="adm_home",
         return_to="adm:resellers",
         fsm_state=AdminStates.make_reseller,
         edit=True,
     )
+    if callback.message:
+        await callback.message.answer(PICK_HINT, reply_markup=picker_keyboard())
 
 @router.callback_query(F.data == "adm:resapp:list")
 @require_bot_owner_handler
@@ -3188,20 +3249,22 @@ async def make_res(
             reseller_owner_id=None,
         )
         return
+    picked = shared_user_id(message)
     parts = (message.text or "").split()
+    raw = str(picked) if picked is not None else (parts[0] if parts else "")
+    can_approve = picked is None and len(parts) > 1 and parts[1] in {"1", "approve=1", "yes", "بله"}
     try:
-        tg_id = int(parts[0])
-        can_approve = len(parts) > 1 and parts[1] in {"1", "approve=1", "yes", "بله"}
-    except ValueError:
-        await message.answer(
-            "پیام را به همین شکل بفرستید:\n<code>123456789 1</code>"
-        )
+        user = await find_target_user(session, raw, scope=true())
+    except TargetNotFound as exc:
+        target = parse_telegram_target(raw)
+        await message.answer(html.escape(str(exc)), reply_markup=watch_offer_markup(target))
         return
-    result = await session.execute(select(BotUser).where(BotUser.telegram_id == tg_id))
-    user = result.scalar_one_or_none()
-    if not user:
-        await message.answer("کاربر باید حداقل یک بار ربات را استارت کرده باشد.")
+    except ValueError as exc:
+        await message.answer(html.escape(str(exc)))
         return
+    # The picker keyboard is gone after one use; the admin's own menu comes back with the choice.
+    main_kb, _ui, _role = await build_main_reply_keyboard(session, db_user, is_reseller_bot=False, reseller_owner_id=None)
+    await message.answer(f"✅ {format_user_label(user)}", reply_markup=main_kb)
     await ask_reseller_plan(
         message, state, session, user_id=int(user.id), can_approve=can_approve
     )
@@ -3443,7 +3506,7 @@ async def adm_broadcast_audience(callback: CallbackQuery, db_user: BotUser, stat
     await state.update_data(broadcast_audience=audience)
     if callback.message:
         await callback.message.edit_text(
-            f"📢 مخاطب: <b>{audience_fa}</b>\nمتن پیام را بفرستید؛ بولد، لینک و قالب‌بندی تلگرام حفظ می‌شود.\n"
+            f"📢 مخاطب: <b>{audience_fa}</b>\nمتن پیام، یا یک عکس یا ویدیو با زیرنویس اختیاری را بفرستید؛ بولد، لینک و قالب‌بندی تلگرام حفظ می‌شود.\n"
             "بعد از متن می‌پرسیم دکمه زیر پیام باشد یا نه، و پیش از ارسال پیش‌نمایش را می‌بینید.\nبرای لغو: انصراف"
         )
         from app.bot.nav_input import ask_text
@@ -3451,7 +3514,7 @@ async def adm_broadcast_audience(callback: CallbackQuery, db_user: BotUser, stat
         await ask_text(
             callback,
             state,
-            prompt="متن پیام:",
+            prompt=TEXT_PROMPT,
             cancel_code="adm_bc",
             fsm_state=AdminStates.broadcast_text,
             edit=False,

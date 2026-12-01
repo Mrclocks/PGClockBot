@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from aiogram import Bot, F, Router
+from aiogram.enums import ChatType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message
 
@@ -45,7 +46,8 @@ async def _remove_panel(bot: Bot, panel: Message) -> None:
 async def open_notice_screen(callback: CallbackQuery, bot: Bot) -> None:
     screen = opened_screen(callback.data)
     notice = callback.message
-    if screen is None or not isinstance(notice, Message):
+    # A screen opens only in the person's own chat: under a message in a group or channel it would be shown to all.
+    if screen is None or not isinstance(notice, Message) or notice.chat.type != ChatType.PRIVATE:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     try:

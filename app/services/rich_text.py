@@ -15,9 +15,12 @@ import json
 import logging
 import re
 from html.parser import HTMLParser
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from aiogram.types import MessageEntity
+
+from app.services.bot_texts import BOT_TEXT_KEYS
+from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 
 logger = logging.getLogger(__name__)
 
@@ -231,13 +234,23 @@ def first_custom_emoji_id(entities: Sequence[MessageEntity] | None) -> str | Non
     return None
 
 
-def custom_emoji_html(
-    text: str, entities: Sequence[MessageEntity] | None, *, start: int = 0, end: int | None = None
-) -> str:
-    """HTML for ``text`` between UTF-16 offsets ``start`` and ``end``: escaped, premium emoji as ``<tg-emoji>``.
+def _escape_html_text(chunk: str) -> str:
+    return html.escape(chunk, quote=False)
 
-    Only custom emoji are kept; other entities (bold, links, …) become plain text.
-    """
+
+def _keep_text(chunk: str) -> str:
+    return chunk
+
+
+def _emoji_spans_as_html(
+    text: str,
+    entities: Sequence[MessageEntity] | None,
+    *,
+    start: int,
+    end: int | None,
+    render: Callable[[str], str],
+) -> str:
+    """``text`` between UTF-16 offsets with each premium emoji wrapped in ``<tg-emoji>``; ``render`` handles the rest."""
     body = text or ""
     total = utf16_len(body)
     end = total if end is None else max(start, min(end, total))
@@ -251,12 +264,117 @@ def custom_emoji_html(
     for span_start, span_end, emoji_id in spans:
         if span_start < cursor or span_end > end:
             continue
-        parts.append(html.escape(_utf16_slice(body, cursor, span_start), quote=False))
-        glyph = html.escape(_utf16_slice(body, span_start, span_end), quote=False)
+        parts.append(render(_utf16_slice(body, cursor, span_start)))
+        glyph = render(_utf16_slice(body, span_start, span_end))
         parts.append(f'<tg-emoji emoji-id="{html.escape(emoji_id)}">{glyph}</tg-emoji>')
         cursor = span_end
-    parts.append(html.escape(_utf16_slice(body, cursor, end), quote=False))
+    parts.append(render(_utf16_slice(body, cursor, end)))
     return "".join(parts)
+
+
+def custom_emoji_html(
+    text: str, entities: Sequence[MessageEntity] | None, *, start: int = 0, end: int | None = None
+) -> str:
+    """HTML for ``text`` between UTF-16 offsets ``start`` and ``end``: escaped, premium emoji as ``<tg-emoji>``.
+
+    Only custom emoji are kept; other entities (bold, links, …) become plain text.
+    """
+    return _emoji_spans_as_html(text, entities, start=start, end=end, render=_escape_html_text)
+
+
+# A leading run of emoji/symbols stays outside <b>, as menu headings and invoice rows always rendered it.
+_ICON_PREFIX_RE = re.compile(r"^([^\w\s]+(?:\s+[^\w\s]+)*)\s+(\S.*)$", re.S)
+
+
+def icon_heading_html(raw: str | None, *, suffix: str = "") -> str:
+    """A one-line setting as «🛠 <b>words</b>»: escaped, premium emoji as ``<tg-emoji>``.
+
+    ``suffix`` is HTML the caller already escaped, added at the end of the bold words (such as «:»).
+    """
+    text, entities = unpack_rich_text(raw)
+    lead = utf16_len(text[: len(text) - len(text.lstrip())])
+    stripped = text.strip()
+    end = lead + utf16_len(stripped)
+    match = _ICON_PREFIX_RE.match(stripped)
+    if match is None:
+        return f"<b>{custom_emoji_html(text, entities, start=lead, end=end)}{suffix}</b>"
+    icon_end = lead + utf16_len(stripped[: match.end(1)])
+    words_start = lead + utf16_len(stripped[: match.start(2)])
+    icon = custom_emoji_html(text, entities, start=lead, end=icon_end)
+    words = custom_emoji_html(text, entities, start=words_start, end=end)
+    return f"{icon} <b>{words}{suffix}</b>"
+
+
+def rich_setting_html(raw: str | None) -> str:
+    """A stored text that is sent as Telegram HTML, with its premium emoji as ``<tg-emoji>``.
+
+    The text itself is kept as written: these settings are the staff's own HTML templates
+    (``<b>…</b>`` typed by hand), filled later by ``render_message_template``, which escapes values.
+    """
+    text, entities = unpack_rich_text(raw)
+    if not first_custom_emoji_id(entities):
+        return text
+    return _emoji_spans_as_html(text, entities, start=0, end=None, render=_keep_text)
+
+
+def append_rich_setting(
+    text: str, send_kw: Mapping[str, Any], raw: str | None, *, separator: str = "\n\n"
+) -> tuple[str, dict[str, Any]]:
+    """Append a stored text to an outbound message, keeping its premium emoji in either send mode.
+
+    ``send_kw`` is what ``outbound_setting_text`` returned: with ``entities`` the message is plain
+    text plus entities, otherwise Telegram HTML.
+    """
+    stored, extra_entities = unpack_rich_text(raw)
+    extra = stored.strip()
+    kwargs = dict(send_kw)
+    if not extra:
+        return text, kwargs
+    if "entities" not in kwargs:
+        return f"{text}{separator}{rich_setting_html(raw).strip()}", kwargs
+    head = f"{text}{separator}"
+    # Entity offsets count from the stored text, whose leading whitespace was stripped above.
+    stripped_lead = utf16_len(stored[: len(stored) - len(stored.lstrip())])
+    shifted = shift_entities(extra_entities, utf16_len(head) - stripped_lead) or []
+    kwargs["entities"] = [*(kwargs.get("entities") or []), *shifted]
+    return head + extra, kwargs
+
+
+def premium_text_from_message(
+    text: str | None, entities: Sequence[MessageEntity] | None, *, limit: int | None = None
+) -> tuple[str, str | None]:
+    """A bot message's text as stored (stripped, cut to ``limit`` characters) and its packed premium emoji.
+
+    The second value is None when no premium emoji survives the strip and cut. Other entities
+    (bold, links, ...) are not kept: the text is shown inside the bot's own HTML.
+    """
+    raw = text or ""
+    plain = raw.strip()
+    if limit is not None:
+        plain = plain[:limit].rstrip()
+    lead = utf16_len(raw) - utf16_len(raw.lstrip())
+    size = utf16_len(plain)
+    kept = [
+        clone_entity(e, offset=int(e.offset) - lead)
+        for e in entities or []
+        if _entity_type_str(e) == "custom_emoji" and e.custom_emoji_id
+        and int(e.offset) >= lead and int(e.offset) - lead + int(e.length) <= size
+    ]
+    return plain, (pack_rich_text(plain, kept) if kept else None)
+
+
+def premium_text_html(plain: str | None, packed: str | None, *, end: int | None = None) -> str:
+    """HTML of ``plain`` with the premium emoji of ``packed`` while its text is still ``plain``.
+
+    ``end`` cuts the text at that many characters. Without a matching ``packed`` the text is escaped.
+    """
+    body = plain or ""
+    shown = body if end is None else body[:end]
+    if packed:
+        text, entities = unpack_rich_text(packed)
+        if entities and text == body:
+            return custom_emoji_html(text, entities, end=utf16_len(shown))
+    return html.escape(shown, quote=False)
 
 
 def strip_custom_emoji_spans(
@@ -354,6 +472,23 @@ TERMS_RICH_KEYS = frozenset(
     }
 )
 
+# Connection status texts: rendered by connection_status_ui.monitor_text, premium emoji included.
+CONNECTION_STATUS_RICH_KEYS = frozenset(
+    {
+        "connection_status_title",
+        "connection_status_empty",
+        "connection_status_error",
+        "connection_status_admin_title",
+        "connection_status_account_prompt",
+        "connection_status_name_prompt",
+        "connection_status_order_prompt",
+    }
+)
+
+# HTML message templates (placeholders filled by message_variables) whose bot edit keeps premium
+# emoji as <tg-emoji> tags in the stored HTML instead of a packed value.
+HTML_TEMPLATE_EMOJI_KEYS = frozenset({"user_alert_time_text", "user_alert_traffic_text", *NOTICE_TEXT_KEYS})
+
 # Message bodies packed/re-sent with entities. Button labels use icon_custom_emoji_id
 # separately (see is_button_label_key) — do not put btn_* here except legacy terms btns.
 MESSAGE_RICH_KEYS = frozenset(
@@ -390,6 +525,8 @@ MESSAGE_RICH_KEYS = frozenset(
         "stars_title",
         "stars_description",
         *TERMS_RICH_KEYS,
+        *CONNECTION_STATUS_RICH_KEYS,
+        *BOT_TEXT_KEYS,
     }
 )
 
@@ -398,12 +535,19 @@ def is_message_rich_key(key: str | None) -> bool:
     return bool(key) and str(key) in MESSAGE_RICH_KEYS
 
 
+def keeps_premium_emoji(key: str | None) -> bool:
+    """Whether a bot edit of this setting keeps the premium emoji of the message (for the edit hint)."""
+    return is_message_rich_key(key) or str(key or "") in HTML_TEMPLATE_EMOJI_KEYS
+
+
 def pack_setting_from_message(key: str, message: Any) -> str:
     """Pack bot-edited setting; preserve entities for message bodies + button icons."""
     text = getattr(message, "text", None) or ""
     entities = getattr(message, "entities", None)
     if is_message_rich_key(key):
         return pack_rich_text(text, entities)
+    if key in HTML_TEMPLATE_EMOJI_KEYS and first_custom_emoji_id(entities):
+        return custom_emoji_html(text, entities).strip()
     if is_button_label_key(key) and first_custom_emoji_id(entities):
         return pack_rich_text(text, entities)
     return (text or "").strip()
@@ -524,6 +668,10 @@ def outbound_setting_text(
         title_s = (title or "").strip()
 
     body = (text or "").strip()
+    if title_ents and not ents:
+        # Only the title has premium emoji: stay in HTML so the body's own tags still render.
+        title_s = rich_setting_html(pack_rich_text(title_s, title_ents)).strip()
+        title_ents = None
     if ents or title_ents:
         merged: list[MessageEntity] = []
         if title_s:

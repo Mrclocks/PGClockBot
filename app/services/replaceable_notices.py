@@ -16,8 +16,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError
-from aiogram.types import Message
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
+from aiogram.types import InputRichMessage, Message
 from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -165,10 +165,18 @@ async def settle_notices(session: AsyncSession, bot: Bot, replace_key: str, text
 
 
 async def send_replacing_report(
-    session: AsyncSession, bot: Bot, chat_ids: list[int], text: str, *, replace_key: str, **send_kw: Any
+    session: AsyncSession,
+    bot: Bot,
+    chat_ids: list[int],
+    text: str,
+    *,
+    replace_key: str,
+    rich_message: InputRichMessage | None = None,
+    **send_kw: Any,
 ) -> int:
     """Send a report to each chat and retire that chat's previous report of the same kind.
 
+    With ``rich_message`` each chat gets the rich layout, and ``text`` only where Telegram rejects it.
     Returns how many chats received it; a chat that cannot be reached is skipped and logged.
     """
     if send_kw.get("reply_markup") is not None:
@@ -176,8 +184,26 @@ async def send_replacing_report(
     sent: list[Message] = []
     for chat_id in chat_ids:
         try:
-            sent.append(await bot.send_message(int(chat_id), text, **send_kw))
+            sent.append(await _send_report(bot, int(chat_id), text, rich_message, send_kw))
         except TelegramAPIError:
             logger.warning("report send failed key=%s chat=%s", replace_key, chat_id, exc_info=True)
     await replace_notices(session, bot, replace_key, sent, replaced_text=REPORT_REPLACED_TEXT)
     return len(sent)
+
+
+async def _send_report(
+    bot: Bot, chat_id: int, text: str, rich_message: InputRichMessage | None, send_kw: dict[str, Any]
+) -> Message:
+    """The rich layout when given, else the text; only a definite rejection falls back to the text.
+
+    A timeout or network error is re-raised rather than retried as text, since the rich message
+    may already have arrived and the chat would then get the report twice.
+    """
+    if rich_message is not None:
+        try:
+            return await bot.send_rich_message(
+                chat_id=chat_id, rich_message=rich_message, reply_markup=send_kw.get("reply_markup")
+            )
+        except TelegramBadRequest:
+            logger.warning("rich report rejected chat=%s; sending text", chat_id, exc_info=True)
+    return await bot.send_message(chat_id, text, **send_kw)

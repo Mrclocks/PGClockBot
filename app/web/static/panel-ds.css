@@ -41,16 +41,21 @@
 
 /* ===================================================================== 2. Buttons */
 .ds .btn, .ds a.btn { height: var(--ctl-h); min-height: var(--ctl-h); padding: 0 var(--g4); gap: var(--g2); font-size: var(--fs-3); }
-.ds .btn-sm, .ds a.btn-sm, .ds .btn-star { height: var(--cmp-h); min-height: var(--cmp-h); padding: 0 var(--g3); font-size: var(--fs-2); }
+.ds .btn-sm, .ds a.btn-sm { height: var(--cmp-h); min-height: var(--cmp-h); padding: 0 var(--g3); font-size: var(--fs-2); }
 .ds .icon-btn { width: var(--ctl-h); height: var(--ctl-h); min-height: var(--ctl-h); padding: 0; flex: 0 0 auto; }
 .ds .icon-btn .ico { width: 18px; height: 18px; }
-/* Warnings act like main actions: the brand colour, so a colour change in the panel settings reaches them. */
-.btn-warn, a.btn.btn-warn {
-  color: var(--btn-fg, var(--brand-fg)) !important;
+/* Warnings act like main actions: the brand colour, so a colour change in the panel settings reaches them.
+   Inside an actions menu only the text and icon take it; the box stays the menu's neutral one (DESIGN_SYSTEM.md §4). */
+.btn-warn, a.btn.btn-warn { color: var(--btn-fg, var(--brand-fg)) !important; }
+.btn-warn:not(.row-actions-menu .btn-warn, .page-more .btn-warn),
+a.btn.btn-warn:not(.row-actions-menu .btn-warn, .page-more .btn-warn) {
   border: 1.5px solid color-mix(in srgb, var(--btn-tone, var(--brand)) 72%, transparent) !important;
   background: color-mix(in srgb, var(--btn-tone, var(--brand)) 8%, transparent) !important;
 }
-.btn-warn:hover, a.btn.btn-warn:hover { background: color-mix(in srgb, var(--btn-tone, var(--brand)) 15%, transparent) !important; }
+.btn-warn:not(.row-actions-menu .btn-warn, .page-more .btn-warn):hover,
+a.btn.btn-warn:not(.row-actions-menu .btn-warn, .page-more .btn-warn):hover {
+  background: color-mix(in srgb, var(--btn-tone, var(--brand)) 15%, transparent) !important;
+}
 html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !important; }
 
 /* ===================================================================== 3. Modal shell */
@@ -68,6 +73,8 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: var(--g4); }
 /* A dialog's footer sits in its form: no extra space under it, and 16 between the message and the footer line. */
 .ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: 0; }
+/* A dialog without a footer (a progress dialog) ends 16 above the edge, safe area included. */
+.ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll:not(:has(.ds-foot)) { padding-bottom: calc(var(--g4) + var(--safe-bottom)); }
 .ui-modal.ds.ds-dialog .ui-modal-scroll > form { gap: var(--g4); }
 .ui-modal.ds.ds-dialog form .ds-body { padding-top: 0; }
 .ui-modal.ds.ds-dialog .ds-body { gap: var(--g4); }
@@ -139,6 +146,8 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ui-modal.ds.open:not(.is-closing) .ui-modal-panel { animation: ds-slide-up var(--motion-med) cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .ui-modal.ds.open.is-closing .ui-modal-backdrop { animation: ds-fade-out var(--motion-fast) ease-in forwards; }
 .ui-modal.ds.open.is-closing .ui-modal-panel { animation: ds-slide-down var(--motion-fast) cubic-bezier(0.4, 0, 1, 1) forwards; }
+/* Settled (panel.js): the slide has ended, so the panel drops it and no longer sits on a moved layer (iOS caret). */
+.ui-modal.ds.open.is-settled:not(.is-closing) .ui-modal-panel { animation: none; }
 @media (max-width: 640px) {
   /* A phone sheet slides in whole, without fading. */
   .ui-modal.ds { --ds-slide: 100%; --ds-slide-opacity: 1; }
@@ -241,6 +250,7 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
   background: color-mix(in srgb, var(--pg-line) 9%, transparent); font-size: var(--fs-2); line-height: 1.6;
 }
 .ds .ds-note svg { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--pg-line); stroke-width: 2; stroke-linecap: round; }
+.ds .ds-note[hidden] { display: none; }
 .ds .ds-note[data-tone="danger"] { background: color-mix(in srgb, var(--destructive) 9%, transparent); }
 .ds .ds-note[data-tone="danger"] svg { stroke: var(--destructive); }
 /* A colour field is a plain field, never a box inside the card. */
@@ -515,8 +525,10 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   color: var(--foreground); font: inherit; font-size: var(--fs-3) !important; outline: none; -webkit-appearance: none; appearance: none;
 }
 :is(.side, .topbar) .side-search input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+/* 8 under the field and flush with its sides, like every menu: offsets count from inside the field's hairline edge,
+   so it is taken back. */
 :is(.side, .topbar) .side-search-results {
-  position: absolute; inset-inline: 0; top: calc(100% + var(--space-1)); z-index: 60;
+  position: absolute; inset-inline: calc(-1 * var(--dock-line)); top: calc(100% + var(--dock-line) + var(--space-1)); z-index: 60;
   display: flex; flex-direction: column; max-height: min(60vh, 440px); overflow-y: auto; padding: var(--space-0);
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-card);
   /* The same lift as the header capsule and the bottom bar. */
@@ -538,25 +550,28 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 :is(.side, .topbar) .side-search-label { font-size: var(--fs-3); font-weight: 600; line-height: 1.4; }
 :is(.side, .topbar) .side-search-where { font-size: var(--fs-2); line-height: 1.4; color: var(--muted-fg); }
 :is(.side, .topbar) .side-search-empty { margin: 0; padding: var(--space-2); text-align: center; font-size: var(--fs-3); color: var(--muted-fg); }
-/* Phones: the header search is a round button at the capsule's end that opens into a field across the
-   capsule. The field is always full width and only its clip changes, so the opening runs on the compositor;
+/* Phones: the header search is a glass circle at the header's right end that opens into a glass field across the
+   header. The field is always full width and only its clip changes, so the opening runs on the compositor;
    the clip reaches far below while open so the results list is never cut. The real input covers the circle,
    so a tap focuses it straight away and the phone keyboard rises. */
 @media (max-width: 900px) {
   .side .side-search { display: none; }
   .topbar .side-search.topbar-search {
     position: absolute;
-    inset-block-start: var(--dock-pad-in);
-    inset-inline: var(--dock-pad-in);
+    inset-block-start: 0;
+    inset-inline: 0;
     z-index: 2;
     direction: rtl;
-    height: var(--dock-inner);
+    height: var(--dock-h);
     margin: 0;
     padding: 0;
     border-color: transparent;
-    background: var(--dock-tint);
-    /* The header is laid out LTR: the circle is the field's right end, the logo stays clear on the left. */
-    clip-path: inset(0 0 0 calc(100% - var(--dock-inner)) round calc(var(--dock-inner) / 2));
+    border-radius: calc(var(--dock-h) / 2);
+    /* Closed, the circle's glass and shadow are a layer of their own under it (.topbar-search-glass). */
+    background: transparent;
+    box-shadow: none;
+    /* The header is laid out LTR: the circle is the field's right end, the brand stays clear on the left. */
+    clip-path: inset(0 0 0 calc(100% - var(--dock-h)) round calc(var(--dock-h) / 2));
     /* Folding back: starts at once and slows into the circle (--motion-med, --ease-standard); the fill and edge
        change over the same time, so the open field never flashes the circle's colour before it has folded. */
     transition:
@@ -567,7 +582,8 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   .topbar .side-search.topbar-search > .nav-ico {
     position: absolute;
     /* Offsets count from inside the field's 1px edge: take it back so the icon is centred on the circle. */
-    inset-inline-start: calc((var(--dock-inner) - 18px) / 2 - var(--dock-line));
+    inset-inline-start: calc((var(--dock-h) - 18px) / 2 - var(--dock-line));
+    color: var(--foreground);
     pointer-events: none;
     /* Turns back in while the field folds, as the × turns out. */
     transition:
@@ -582,8 +598,8 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
     z-index: 1;
     display: grid;
     place-items: center;
-    width: var(--dock-inner);
-    height: var(--dock-inner);
+    width: var(--dock-h);
+    height: var(--dock-h);
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -607,18 +623,22 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
     position: absolute;
     inset: 0;
     width: 100%;
-    padding-inline: var(--dock-inner) var(--space-2) !important;
+    padding-inline: var(--dock-h) var(--space-2) !important;
     /* 16px keeps iOS from zooming the page when the field takes focus. */
     font-size: var(--control-fs) !important;
     opacity: 0;
     /* The text goes first so the fold never drags it along. */
     transition: opacity calc(var(--motion-fast) / 2) var(--ease-in);
   }
+  /* Open, the field is the same glass as the other header shapes; only its edge takes the brand colour. */
   .topbar .side-search.topbar-search:is(:focus-within, :has(input:not(:placeholder-shown))) {
-    border-color: color-mix(in srgb, var(--brand) 60%, transparent);
-    background: var(--bg-card);
+    border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+    background: var(--dock-glass-bg);
+    box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+    backdrop-filter: var(--dock-glass-blur);
+    -webkit-backdrop-filter: var(--dock-glass-blur);
     /* Open below and to the sides, so the results' shadow is not cut into a rectangle at the field's edges. */
-    clip-path: inset(0 calc(-1 * var(--space-4)) -100vh calc(-1 * var(--space-4)) round calc(var(--dock-inner) / 2));
+    clip-path: inset(0 calc(-1 * var(--space-4)) -100vh calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2));
     transition:
       clip-path var(--dock-morph) var(--ease-out),
       background-color var(--motion-fast) var(--ease-standard),
@@ -645,7 +665,6 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
       transform var(--dock-morph) var(--ease-out) var(--dock-morph-items),
       visibility 0s linear 0s;
   }
-  .topbar .side-search-results { top: calc(100% + var(--space-1_5)); }
 }
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
   .topbar .side-search.topbar-search,
@@ -1056,8 +1075,31 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-reach.is-error { background: color-mix(in srgb, var(--destructive) 9%, transparent); border-color: color-mix(in srgb, var(--destructive) 30%, var(--line)); }
 .ds .bc-reach.is-error .bc-reach-ico { background: color-mix(in srgb, var(--destructive) 14%, transparent); color: var(--danger-text); }
 .ds .bc-reach.is-error small { color: var(--danger-text); white-space: normal; }
-.ds .bc-send { display: flex; margin: 0; }
+/* The send button, then the test send (a ghost button) and its one status line, empty until a test is sent. */
+.ds .bc-send { display: flex; flex-direction: column; gap: var(--g2); margin: 0; }
+.ds .bc-send > * { margin: 0; }
+/* The chosen photo or video, shown above the Telegram preview bubble. */
+.ds .bc-media-preview { overflow: hidden; border-radius: var(--inner-radius); border: 1px solid var(--line); background: var(--card); }
+.ds .bc-media-preview[hidden] { display: none; }
+.ds .bc-media-preview img,
+.ds .bc-media-preview video { display: block; width: 100%; max-height: 320px; object-fit: contain; }
+.ds .bc-media-preview [hidden] { display: none; }
 .ds .bc-send-btn { flex: 1 1 auto; }
+.ds .bc-test-status { margin: 0; font-size: var(--fs-2); line-height: 1.6; color: var(--muted-fg); }
+.ds .bc-test-status:empty { display: none; }
+.ds .bc-test-status.is-ok { color: var(--ok-text); }
+.ds .bc-test-status.is-error { color: var(--danger-text); }
+/* Detail of one sent message: divided lines of a label (with a one-line hint) and its count. */
+.ds .bc-lines { list-style: none; display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; }
+.ds .bc-lines > li { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); min-height: var(--ctl-h); margin: 0; padding: var(--g3) 0; }
+.ds .bc-lines > li:first-child { padding-top: 0; }
+.ds .bc-lines > li:last-child { padding-bottom: 0; }
+.ds .bc-lines > li + li { border-top: 1px dashed var(--dash); }
+.ds .bc-line-copy { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+.ds .bc-line-copy strong { font-size: var(--fs-3); font-weight: 500; }
+.ds .bc-line-copy small { font-size: var(--fs-2); line-height: 1.6; color: var(--muted-fg); }
+.ds .bc-line-value { flex: 0 0 auto; font-size: var(--fs-3); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds .bc-detail-text { margin: 0; font-size: var(--fs-3); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Buttons under a message: one collapsible row per button inside a framed list. */
 .ds .msg-btns { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--inner-radius); overflow: hidden; }

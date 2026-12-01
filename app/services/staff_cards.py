@@ -7,7 +7,10 @@ here once and keep the bot screens consistent and readable.
 from __future__ import annotations
 
 import html
+from dataclasses import dataclass
 from typing import Sequence
+
+from aiogram.types import InputRichMessage
 
 from app.services.formatting import (
     copyable,
@@ -16,6 +19,7 @@ from app.services.formatting import (
     kv_line,
     rtl_text,
 )
+from app.services.rich_report import RichSection, RichValue, Verbatim, build_rich_report
 
 # Longest text Telegram accepts in one message.
 TELEGRAM_TEXT_LIMIT = 4096
@@ -83,6 +87,55 @@ def format_staff_customer_card(
         body_parts.append("<b>سرویس‌ها</b>")
         body_parts.append("\n\n".join(service_summary))
     return format_message(title, "\n\n".join(p for p in body_parts if p))
+
+
+@dataclass(frozen=True, slots=True)
+class StaffCustomerFacts:
+    """What the platform customer card shows, read once and drawn as text or as a rich message."""
+
+    flags: str
+    display_name: str
+    telegram_id: int
+    username: str | None
+    wallet_text: str
+    points_text: str
+    service_count: int
+    is_blocked: bool
+    role: str | None
+    risk_tag: str
+    alert_line: str = ""
+
+    def text(self) -> str:
+        return format_staff_customer_card(
+            flags=self.flags,
+            display_name=self.display_name,
+            telegram_id=self.telegram_id,
+            username=self.username,
+            wallet_text=self.wallet_text,
+            points_text=self.points_text,
+            service_count=self.service_count,
+            is_blocked=self.is_blocked,
+            role=self.role,
+            risk_tag=self.risk_tag,
+            alert_line=self.alert_line,
+        )
+
+    def rich(self, *, note: str = "") -> InputRichMessage:
+        """One table; the id and username are tap-to-copy and keep their own digits."""
+        rows: list[tuple[str, RichValue]] = [
+            ("🆔 آیدی تلگرام", Verbatim(str(self.telegram_id), code=True)),
+            ("👤 یوزرنیم", Verbatim(f"@{self.username}", code=True) if self.username else "—"),
+            ("🏷 نقش", role_label_fa(self.role)),
+            ("🎯 تگ ریسک", self.risk_tag),
+            ("💰 کیف پول", self.wallet_text),
+            ("⭐ امتیاز", self.points_text),
+            ("📦 سرویس‌ها", str(int(self.service_count))),
+            ("🚫 مسدود", "بله" if self.is_blocked else "خیر"),
+        ]
+        sections = [RichSection(rows=rows)]
+        sections.extend(RichSection(text=line) for line in (self.alert_line.strip(), note.strip()) if line)
+        title = f"{self.flags} {(self.display_name or '').strip() or '—'}".strip()
+        return build_rich_report(title, sections)
 
 
 def format_subscription_owner_card(

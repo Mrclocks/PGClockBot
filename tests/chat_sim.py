@@ -95,8 +95,8 @@ class FakeTelegram(BaseSession):
         self.requests.append(method)
         bot_user = User(id=BOT_ID, is_bot=True, first_name="bot")
         if isinstance(method, _SEND_TYPES):
-            text = getattr(method, "text", None) or getattr(method, "caption", None) or ""
-            shown = Shown(next(self.ids), True, str(text), _inline_rows(method.reply_markup))
+            text = _method_text(method)
+            shown = Shown(next(self.ids), True, text, _inline_rows(method.reply_markup))
             if isinstance(method.reply_markup, ReplyKeyboardMarkup):
                 shown.keyboard = [[b.text for b in row] for row in method.reply_markup.keyboard]
                 self.keyboard = shown.keyboard
@@ -107,7 +107,7 @@ class FakeTelegram(BaseSession):
             return self._message(shown, user=bot_user, bot=bot)
         if isinstance(method, (EditMessageText, EditMessageCaption)):
             shown = self._live(method.message_id)
-            shown.text = str(getattr(method, "text", None) or getattr(method, "caption", None) or "")
+            shown.text = _method_text(method)
             shown.inline = _inline_rows(method.reply_markup)
             self.last_turn.add(shown.message_id)
             return self._message(shown, user=bot_user, bot=bot)
@@ -155,6 +155,25 @@ class FakeTelegram(BaseSession):
 
     def keyboard_carriers(self) -> list[Shown]:
         return [m for m in self.visible() if m.keyboard is not None]
+
+
+def _method_text(method: TelegramMethod[Any]) -> str:
+    """What the person reads: the text or caption, or a rich message's words one per line."""
+    rich = getattr(method, "rich_message", None)
+    if rich is not None:
+        return "\n".join(_rich_strings(rich.model_dump(mode="json", exclude_none=True)))
+    return str(getattr(method, "text", None) or getattr(method, "caption", None) or "")
+
+
+def _rich_strings(node: Any) -> list[str]:
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, list):
+        return [text for item in node for text in _rich_strings(item)]
+    if isinstance(node, dict):
+        skipped = {"type", "align", "valign", "size"}
+        return [text for key, value in node.items() if key not in skipped for text in _rich_strings(value)]
+    return []
 
 
 def _inline_rows(markup: Any) -> list[list[tuple[str, str]]]:

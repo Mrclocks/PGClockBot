@@ -8,13 +8,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     BotUser,
     ChargeCode,
+    ChargeCodeRedemption,
     ChargeCodeUse,
     DiscountCode,
     Order,
@@ -604,3 +605,41 @@ async def set_gift_code_active(
     )
     await session.commit()
     return result.rowcount == 1
+
+
+async def delete_gift_code(
+    session: AsyncSession, code_id: int, *, shop_id: int | None, actor: StaffActor
+) -> str:
+    """Delete one shop's code and its usage history; returns the deleted code text.
+
+    The row lock serializes the delete with ``claim_use``, so no checkout can
+    reserve the code between the check and the delete. A code still reserved by
+    an unpaid order is kept: releasing that order must find the code to give the
+    use back, and a later code with the same text must not inherit it.
+    """
+    owner = ChargeCode.reseller_id.is_(None) if shop_id is None else ChargeCode.reseller_id == int(shop_id)
+    row = (
+        await session.execute(
+            select(ChargeCode).where(ChargeCode.id == int(code_id), owner).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise ValueError("کد پیدا نشد یا قبلاً حذف شده است")
+    reserved = await session.scalar(
+        select(exists().where(
+            ChargeCodeUse.charge_code_id == row.id, ChargeCodeUse.status == "reserved"
+        ))
+    )
+    if reserved:
+        raise ValueError(
+            "این کد روی سفارش پرداخت‌نشده‌ای رزرو شده است؛ فعلاً خاموشش کنید و بعد از تعیین تکلیف سفارش حذف کنید"
+        )
+    code = row.code
+    await session.execute(delete(ChargeCodeUse).where(ChargeCodeUse.charge_code_id == row.id))
+    await session.execute(delete(ChargeCodeRedemption).where(ChargeCodeRedemption.code_id == row.id))
+    await session.execute(delete(ChargeCode).where(ChargeCode.id == row.id))
+    add_staff_action(
+        session, actor, action="gift_code_delete", target_type="gift_code", target_id=int(code_id),
+    )
+    await session.commit()
+    return code

@@ -46,6 +46,10 @@ tests/test_bot_admin_role.py
 tests/test_button_color_editor.py
 # In-menu screen editor: owner/shop permissions, per-shop writes, edit-mode switch.
 tests/test_screen_editor.py
+# Menu row layout editor: owner/shop scope, per-shop writes, stale drafts refused.
+tests/test_menu_rows.py
+# Shop lists in the menu editor: catalog order per shop, stale moves refused, columns per shop.
+tests/test_catalog_order.py
 tests/test_hub_entry_labels.py
 # Editable menu titles: owner/shop scope, unsafe titles refused.
 tests/test_screen_titles.py
@@ -90,6 +94,7 @@ tests/test_addon_preview.py
 tests/test_miniapp_feeds.py
 tests/test_miniapp_frontend.py
 tests/test_miniapp_topup.py
+tests/test_wallet_custom_topup_bot.py
 tests/test_miniapp_support.py
 tests/test_miniapp_codes.py
 tests/test_miniapp_guides.py
@@ -231,6 +236,7 @@ tests/test_shop_isolation_tickets.py
 tests/test_shop_isolation_order_payment.py
 tests/test_shop_isolation_service_ops.py
 tests/test_shop_isolation_customer_services.py
+tests/test_panel_removed_services.py
 tests/test_reseller_service_panel_acl.py
 tests/test_service_shop_scope_migration.py
 tests/test_shop_attribution_keeps_platform_customers.py
@@ -330,6 +336,13 @@ tests/test_payment_void_bot.py
 # Durable broadcast queue: platform audience only, no double send, cancel, admin-only.
 tests/test_broadcast_queue.py
 tests/test_shop_broadcast.py
+# Group-message media: per-tenant upload storage, content-checked files, one upload per broadcast.
+tests/test_broadcast_media.py
+# Broadcast failure reasons and unreachable marks: per-tenant bot, detail page scoped to its shop.
+tests/test_broadcast_failures.py
+tests/test_broadcast_retry.py
+tests/test_broadcast_schedule.py
+tests/test_broadcast_test_send.py
 # Buttons under staff messages: link permission per shop, presets per shop, renewal of own services only.
 tests/test_message_buttons.py
 tests/test_message_button_colors.py
@@ -397,6 +410,7 @@ tests/test_custom_service_name_web_setting.py
 tests/test_miniapp_checkout_options.py
 # Gift codes: own gift_codes key, own shop only; migration 0077 keeps current access.
 tests/test_gift_codes_permission.py
+tests/test_gift_code_delete.py
 tests/test_shop_marketing_bot.py
 # PasarGuard link reconnect: owner-only, CSRF, rate limit; never leak exception text.
 tests/test_pg_link_reconnect.py
@@ -502,6 +516,7 @@ tests/test_service_cleanup_notices.py
 tests/test_service_cleanup_delete.py
 tests/test_service_cleanup_manage.py
 tests/test_service_cleanup_bot.py
+tests/test_service_cleanup_report.py
 tests/test_miniapp_purchase_notices.py
 tests/test_gift_code_plan_limit.py
 tests/test_notice_panels.py
@@ -619,3 +634,70 @@ tests/test_lite_mode.py
 tests/test_service_cancellation_settings.py
 # Panel-assigned groups: who may skip choosing a group, and delivery refuses a groupless user.
 tests/test_plan_panel_groups.py
+
+# Premium icons on staff-named buttons stay in their own shop.
+tests/test_button_premium_icons.py
+
+# Account holds: who may turn a customer or shop off, shop isolation, and exact restore.
+tests/test_account_holds.py
+# A customer cancels only their own unpaid order; abandoned discounted orders are released atomically.
+tests/test_checkout_abandon.py
+# Unpaid-order expiry: opt-in per shop, never cancels an order with money moving.
+tests/test_pending_order_expiry.py
+# Sign-in page shows only the platform brand, never a shop's.
+tests/test_login_brand.py
+
+# FAQ questions: shop isolation in the service, the bot editor, the customer buttons and the web page.
+tests/test_faq_service.py
+tests/test_faq_bot.py
+tests/test_faq_pages.py
+# Main bot token check before saving (format, shop tokens) and webhook auto-repair.
+tests/test_webhook_watch.py
+# Naming a person by id or @username: ambiguity refusal, shop scope, start watches claimed once.
+tests/test_telegram_target.py
+# FAQ answer buttons: shop rules (links, plans), forged items, owner check in the picker flow.
+tests/test_faq_answer_buttons.py
+# Shop maintenance: the Mini App refuses new purchases the bot refuses.
+tests/test_shop_maintenance.py
+
+# Ready-made reject reasons: one claim per payment, reviewer access, escaped reason text.
+tests/test_payment_reject_reasons.py
+
+# Unanswered ticket reminders: each shop's own switch and staff, one claim per waiting period.
+tests/test_ticket_reminders.py
+
+# Staff link revokes save the panel's new link on the acting shop's services only.
+tests/test_subscription_link_store.py
+
+# Customer link change: one revoke per change, own service and shop only, lost answers never revoked again.
+tests/test_service_link_reset.py
+# Extra receipt photos: one review per payment, forwarded once, served only to the payment's shop.
+tests/test_payment_receipts.py
+# Rich service card: panel values stay plain text, a failed rich edit retries the same message as text.
+tests/test_service_card_rich.py
+# Rich daily report: staff names stay plain text, no duplicate text copy after a network error.
+tests/test_daily_report_rich.py
+# «سرویس‌های من» states: only the customer's own services in this shop, paused ones by their own freeze.
+tests/test_service_list_status.py
+# Channel posts: tenant-scoped channels, posts and visits, publish once, no callback buttons in channels.
+tests/test_channel_posts.py
+tests/test_channel_pages.py
+tests/test_channel_bot.py
+tests/test_channel_share_links.py
+tests/test_channel_post_modes.py
+# Rich finance report and dashboards: method labels stay plain text, numbers match the text screens.
+tests/test_staff_rich_screens.py
+# Rich sub-shop digest and wallet history: shop names and reasons stay plain text, no text resend after a timeout.
+tests/test_digest_wallet_rich.py
+# Add-on packs: no charge for a pack that leaves an expired or volume-finished service ended.
+tests/test_addon_reactivation_gate.py
+# Rich staff cards: names and ids stay as written, a gone card is sent anew, panel errors stay text.
+tests/test_staff_cards_rich.py
+
+# Premium emoji in editable texts: customer values stay escaped, packed storage never leaks.
+tests/test_premium_emoji_setting_texts.py
+# Purchase invoice texts: read from the order's own shop only, hostile labels escaped.
+tests/test_checkout_invoice_texts.py
+# Editable bot texts: each shop edits only its own copy, stale or forged editor input refused.
+tests/test_bot_texts.py
+tests/test_channel_forward.py

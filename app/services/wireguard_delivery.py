@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import re
@@ -9,7 +10,9 @@ import zipfile
 from dataclasses import dataclass
 from typing import Any
 
-from app.services.pasarguard import extract_sub_token, get_pg
+import httpx
+
+from app.services.pasarguard import PasarGuardError, extract_sub_token, get_pg
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +27,7 @@ REASON_NONE = "none"  # the panel answered but has no WireGuard config for this 
 REASON_DISABLED = "disabled"  # the WireGuard subscription format is switched off in the panel
 REASON_UNAVAILABLE = "unavailable"  # the panel could not be reached or answered with an error
 FORMAT_DISABLED_STATUS = 406
+PANEL_USER_READ_TIMEOUT_SEC = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +55,27 @@ def has_wireguard(info: dict[str, Any] | None) -> bool:
     wireguard = proxy_settings.get("wireguard") if isinstance(proxy_settings, dict) else None
     peer_ips = wireguard.get("peer_ips") if isinstance(wireguard, dict) else None
     return isinstance(peer_ips, list) and any(str(ip).strip() for ip in peer_ips)
+
+
+async def service_has_wireguard(*, pg_user_id: int | None, username: str | None) -> bool:
+    """Whether the panel gave this service a WireGuard peer, read through the admin API.
+
+    The public subscription ``/info`` route hides ``proxy_settings`` (it carries the peer keys),
+    so only the admin user record can tell. A failed read counts as "no WireGuard".
+    """
+    pg = get_pg()
+    if pg_user_id:
+        call = pg.get_user_by_id(int(pg_user_id))
+    elif (username or "").strip():
+        call = pg.get_user_by_username(username.strip())
+    else:
+        return False
+    try:
+        info = await asyncio.wait_for(call, timeout=PANEL_USER_READ_TIMEOUT_SEC)
+    except (asyncio.TimeoutError, httpx.HTTPError, PasarGuardError):
+        logger.warning("wireguard peer check failed pg_user_id=%s", pg_user_id, exc_info=True)
+        return False
+    return has_wireguard(info)
 
 
 def _safe_filename(name: str, *, fallback: str) -> str:
