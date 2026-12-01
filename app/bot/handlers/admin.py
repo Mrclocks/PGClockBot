@@ -5,9 +5,9 @@ import html
 import logging
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,7 +44,7 @@ from app.services.staff_cards import (
     SERVICE_BUTTON_LIMIT,
     format_services_list,
     format_services_list_header,
-    format_staff_customer_card,
+    StaffCustomerFacts,
 )
 from app.services.orders import (
     approve_payment,
@@ -105,7 +105,7 @@ from app.bot.service_adjust import (
     take_staged,
 )
 from app.bot.nav_input import finish_text_step
-from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
+from app.bot.tg_utils import answer_rich_or_text, parse_bot_float, parse_bot_int, safe_edit_text
 from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
@@ -809,6 +809,14 @@ USERS_PAGE_SIZE = 10
 MAX_SEARCH_LENGTH = 64
 
 STEP_EXPIRED_TEXT = "زمان این مرحله تمام شد. دوباره از کارت کاربر اقدام کنید."
+DELETE_WARNING_PLAIN = (
+    "⚠️ حذف کامل برگشت‌ناپذیر است (سفارش‌ها، سرویس‌ها، تیکت‌ها).\n"
+    "بعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
+)
+DELETE_WARNING_HTML = (
+    "\n\n⚠️ <b>حذف کامل برگشت‌ناپذیر است</b> (سفارش‌ها، سرویس‌ها، تیکت‌ها)."
+    "\nبعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
+)
 STAFF_DM_UNDELIVERED = "⚠️ پیام به کاربر نرسید؛ احتمالاً ربات را مسدود کرده یا هنوز آن را شروع نکرده است."
 
 # Which card the staff DM prompt returns to (also the callback-data namespace).
@@ -1003,20 +1011,50 @@ async def _render_user_card(
     confirm_delete: bool = False,
     edit: bool = False,
 ) -> None:
-    text, markup = await _user_card(session, user, confirm_delete=confirm_delete)
-    if edit:
-        try:
-            await message.edit_text(text, reply_markup=markup)
-            return
-        except TelegramAPIError:
-            # Too old or already gone: show the card as a new message instead.
-            logger.debug("user card edit failed; sending it anew", exc_info=True)
-    await message.answer(text, reply_markup=markup)
+    facts = await _user_card_facts(session, user)
+    markup = await _user_card_markup(session, user, facts, confirm_delete=confirm_delete)
+    text = _user_card_text(facts, confirm_delete=confirm_delete)
+    rich = facts.rich(note=DELETE_WARNING_PLAIN if confirm_delete else "")
+    if edit and await _edit_user_card(message, text, rich, markup):
+        return
+    # Not asked to edit, or the card is too old or already gone: show it as a new message.
+    await answer_rich_or_text(message, text, rich_message=rich, reply_markup=markup)
+
+
+async def _edit_user_card(
+    message: Message, text: str, rich: InputRichMessage, markup: InlineKeyboardMarkup
+) -> bool:
+    """Edit into the rich card, else into the text card; False when the message cannot be edited."""
+    try:
+        await message.edit_text(rich_message=rich, reply_markup=markup, parse_mode=None)
+        return True
+    except TelegramBadRequest as exc:
+        if "message is not modified" in str(exc).lower():
+            return True
+        logger.debug("rich user card refused; editing the text card", exc_info=True)
+    except TelegramAPIError:
+        logger.debug("rich user card edit failed; editing the text card", exc_info=True)
+    try:
+        await message.edit_text(text, reply_markup=markup)
+        return True
+    except TelegramAPIError:
+        logger.debug("user card edit failed; sending it anew", exc_info=True)
+        return False
 
 async def _user_card(
     session: AsyncSession, user: BotUser, *, confirm_delete: bool = False
 ) -> tuple[str, InlineKeyboardMarkup]:
-    """The platform customer card from stored data only (no panel call) and its actions."""
+    """The platform customer card as Telegram HTML, from stored data only (no panel call), and its actions."""
+    facts = await _user_card_facts(session, user)
+    markup = await _user_card_markup(session, user, facts, confirm_delete=confirm_delete)
+    return _user_card_text(facts, confirm_delete=confirm_delete), markup
+
+
+def _user_card_text(facts: StaffCustomerFacts, *, confirm_delete: bool) -> str:
+    return facts.text() + (DELETE_WARNING_HTML if confirm_delete else "")
+
+
+async def _user_card_facts(session: AsyncSession, user: BotUser) -> StaffCustomerFacts:
     from app.services.users_ops import (
         bot_user_alert_flags,
         build_user_ops_row,
@@ -1037,9 +1075,8 @@ async def _user_card(
     from app.services.color_tags import bot_tag_button_label, effective_color_tag
     from app.services.loyalty import points_balance
 
-    tag_line = bot_tag_button_label(effective_color_tag(user))
     pts = await points_balance(session, user, None)
-    text = format_staff_customer_card(
+    return StaffCustomerFacts(
         flags=flags,
         display_name=user.full_name or user.username or "—",
         telegram_id=int(user.telegram_id),
@@ -1049,25 +1086,26 @@ async def _user_card(
         service_count=int(ops.service_count),
         is_blocked=bool(user.is_blocked),
         role=user.role,
-        risk_tag=tag_line,
+        risk_tag=bot_tag_button_label(effective_color_tag(user)),
         alert_line=alert_line.strip(),
     )
-    if confirm_delete:
-        text += (
-            "\n\n⚠️ <b>حذف کامل برگشت‌ناپذیر است</b> (سفارش‌ها، سرویس‌ها، تیکت‌ها)."
-            "\nبعد از تأیید، علت حذف پرسیده می‌شود و برای کاربر ارسال می‌گردد."
-        )
+
+
+async def _user_card_markup(
+    session: AsyncSession, user: BotUser, facts: StaffCustomerFacts, *, confirm_delete: bool
+) -> InlineKeyboardMarkup:
+    from app.services.color_tags import effective_color_tag
+
     ui = await get_all_settings(session)
-    markup = kb.admin_user_actions(
+    return kb.admin_user_actions(
         user.id,
         is_blocked=user.is_blocked,
         role=user.role,
         confirm_delete=confirm_delete,
         ui=ui,
-        has_services=ops.service_count > 0,
+        has_services=facts.service_count > 0,
         color_tag=effective_color_tag(user),
     )
-    return text, markup
 
 async def _ask_staff_message(
     callback: CallbackQuery,

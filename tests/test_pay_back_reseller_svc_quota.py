@@ -134,19 +134,19 @@ class ResellerMyServiceCardTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "app.services.reseller_capacity.load_reseller_plan",
+                "app.services.reseller_service_card.load_reseller_plan",
                 AsyncMock(return_value=plan),
             ),
             patch(
-                "app.services.pg_overview.build_reseller_pg_overview",
+                "app.services.reseller_service_card.build_reseller_pg_overview",
                 AsyncMock(return_value=overview),
             ),
             patch(
-                "app.services.pg_admin_subscription.get_subscription",
+                "app.services.reseller_service_card.get_subscription",
                 AsyncMock(return_value=None),
             ),
             patch(
-                "app.services.billing.is_payg",
+                "app.services.reseller_service_card.is_payg",
                 return_value=False,
             ),
         ):

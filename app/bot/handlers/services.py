@@ -473,7 +473,11 @@ async def svc_reseller_view(
     from app.services.pg_admin_subscription import is_subscription_plan
     from app.services.reseller_access import load_reseller_my_service_profile
     from app.services.reseller_capacity import load_reseller_plan
-    from app.services.resellers import format_reseller_my_service_card
+    from app.services.reseller_service_card import (
+        load_reseller_service_card,
+        reseller_service_card_rich,
+        reseller_service_card_text,
+    )
 
     profile = await load_reseller_my_service_profile(
         session,
@@ -485,7 +489,7 @@ async def svc_reseller_view(
         await callback.answer("سرویس نمایندگی شما پیدا نشد", show_alert=True)
         return
     await callback.answer()
-    text = await format_reseller_my_service_card(session, profile)
+    card = await load_reseller_service_card(session, profile)
     plan = await load_reseller_plan(session, profile)
     rows: list[list[InlineKeyboardButton]] = [
         [InlineKeyboardButton(text="🔄 به‌روزرسانی", callback_data="svc:reseller")],
@@ -501,8 +505,9 @@ async def svc_reseller_view(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            text,
+            reseller_service_card_text(card),
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+            rich_message=reseller_service_card_rich(card),
         )
 
 async def _panel_user_is_gone(session: AsyncSession, svc: UserService) -> bool:

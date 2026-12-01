@@ -691,3 +691,5 @@ tests/test_staff_rich_screens.py
 tests/test_digest_wallet_rich.py
 # Add-on packs: no charge for a pack that leaves an expired or volume-finished service ended.
 tests/test_addon_reactivation_gate.py
+# Rich staff cards: names and ids stay as written, a gone card is sent anew, panel errors stay text.
+tests/test_staff_cards_rich.py
