@@ -4,6 +4,7 @@ once, buttons on an existing post by its link, automatic buttons, and escaping o
 from __future__ import annotations
 
 import unittest
+from urllib.parse import unquote
 from contextlib import asynccontextmanager
 
 import httpx
@@ -207,6 +208,37 @@ class ChannelPageScheduleTests(ChannelPageCase):
             self.assertEqual((await session.get(ShopChannel, channel.id)).button_mode, "tap")
         self.assertEqual((await self.call(OTHER_STAFF, "POST", f"/shop-channels/{channel.id}/mode",
                                           data={"button_mode": "link"})).status_code, 404)
+
+
+class ChannelPagePremiumEmojiTests(ChannelPageCase):
+    async def test_publishing_premium_emoji_from_the_web_warns_they_will_not_show(self) -> None:
+        channel = await self.channel(shop_key=0)
+        form = {"channel_id": str(channel.id), "text": '<tg-emoji emoji-id="1">🔥</tg-emoji> سلام',
+                "request_token": "9" * 32}
+        response = await self.call(OWNER, "POST", "/channels/publish", data=form)
+        location = unquote(response.headers["location"])
+        self.assertIn("ایموجی‌های پریمیوم در کانال نمایش داده نمی‌شوند", location)
+        plain = await self.call(OWNER, "POST", "/channels/publish",
+                                data={"channel_id": str(channel.id), "text": "سلام", "request_token": "8" * 32})
+        self.assertNotIn("پریمیوم", unquote(plain.headers["location"]))
+
+    async def test_the_post_page_shows_a_forward_and_missing_buttons(self) -> None:
+        channel = await self.channel(shop_key=SHOP)
+        async with self.Session() as session:
+            session.add(ChannelPost(shop_key=SHOP, channel_id=channel.id, kind=posts.KIND_PUBLISHED, message_id=7,
+                                    token="aaaa000011", status=posts.STATUS_SENT, source_chat_id=1, source_message_id=2,
+                                    error=posts.ERROR_BUTTONS_MISSING))
+            await session.commit()
+            post_id = await session.scalar(select(ChannelPost.id))
+        html = (await self.call(SHOP_STAFF, "GET", f"/shop-channels/posts/{post_id}")).text
+        self.assertIn("ارسال با فوروارد", html)
+        self.assertIn("دکمه‌ها زیرش نیامدند", html)
+
+    async def test_the_compose_form_points_to_forwarding_for_premium_emoji(self) -> None:
+        await self.channel(shop_key=SHOP)
+        html = (await self.call(SHOP_STAFF, "GET", "/shop-channels")).text
+        self.assertIn("ارسال با فوروارد", html)
+        self.assertNotIn("&lt;tg-emoji", html)
 
 
 if __name__ == "__main__":

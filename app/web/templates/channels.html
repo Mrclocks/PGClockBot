@@ -75,8 +75,9 @@
       </label>
       <label class="form-field">متن پست
         <textarea name="text" id="chn-text" rows="7" maxlength="4000" dir="auto" placeholder="متن پست…" data-chn-text></textarea>
-        <small class="muted">برچسب‌های ساده تلگرام مثل <code dir="ltr">&lt;b&gt;</code>، <code dir="ltr">&lt;a href="…"&gt;</code> و <code dir="ltr">&lt;tg-emoji emoji-id="…"&gt;</code> (ایموجی پریمیوم) مجازند. با عکس یا ویدیو، متن زیرنویس است و حداکثر {{ caption_max | fa }} نویسه.</small>
+        <small class="muted">برچسب‌های ساده تلگرام مثل <code dir="ltr">&lt;b&gt;</code> و <code dir="ltr">&lt;a href="…"&gt;</code> مجازند. با عکس یا ویدیو، متن زیرنویس است و حداکثر {{ caption_max | fa }} نویسه.</small>
       </label>
+      <div class="ds-note">{{ ico('info') }}<span>تلگرام ایموجی پریمیوم پستی را که ربات در کانال می‌فرستد نمایش نمی‌دهد. برای حفظ ایموجی‌های پریمیوم، پست را از داخل ربات («📣 کانال‌ها ← پست جدید») با «ارسال با فوروارد» منتشر کنید.</span></div>
     {% endcall %}
 
     {% set media_side %}<span class="ds-meta">اختیاری</span>{% endset %}
