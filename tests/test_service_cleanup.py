@@ -18,6 +18,7 @@ from app.db.models import BotUser, ResellerProfile, UserService
 from app.services import service_cleanup as cleanup
 from app.services.service_cleanup import CleanupPolicy, CleanupPolicyError
 from app.services.users import clear_settings_cache
+from app.services.date_display import format_date
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 from tests.postgres_support import scoped_sync_engine
 
@@ -163,7 +164,7 @@ class PreviewTests(CleanupCase):
         fresh = self.policy(time_enabled_at=NOW - timedelta(days=1))  # switched on yesterday, 7-day grace
         result = await self.preview(SHOP, fresh)
         self.assertEqual((result.expired_total, result.time_due_now, result.time_due_soon), (1, 0, 1))
-        self.assertEqual(result.rows[0].deadline, (NOW + timedelta(days=6)).strftime("%Y-%m-%d"))
+        self.assertEqual(result.rows[0].deadline, format_date(NOW + timedelta(days=6)))
 
     async def test_a_held_service_stays_in_the_list_with_its_hold_date_once_the_hold_ends_within_the_window(self) -> None:
         old = NOW - timedelta(days=20)
@@ -171,7 +172,7 @@ class PreviewTests(CleanupCase):
         await self.add_service(2, 20, SHOP, quota_expire_at=old, cleanup_hold_until=NOW + timedelta(days=30))  # far away
         result = await self.preview(SHOP, self.policy())
         self.assertEqual([r.service_id for r in result.rows], [1])
-        self.assertEqual(result.rows[0].deadline, (NOW + timedelta(days=3)).strftime("%Y-%m-%d"))
+        self.assertEqual(result.rows[0].deadline, format_date(NOW + timedelta(days=3)))
         self.assertEqual((result.expired_total, result.time_due_now, result.time_due_soon), (2, 0, 1))
 
     async def test_a_rule_that_is_off_has_no_due_services(self) -> None:

@@ -25,6 +25,7 @@ WEB_FIELDS: list[tuple[str, str, str, str]] = [
         "روشن: همه به میلادی نمایش داده می‌شوند. ساعت‌ها همیشه به وقت تهران است.",
     ),
 ]
+BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, _help in WEB_FIELDS]
 
 GREGORIAN_MONTH_NAMES = (
     "ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن",
