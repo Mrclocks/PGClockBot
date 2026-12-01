@@ -49,7 +49,7 @@ from app.services.service_live_info import fetch_live_service_info, with_stored_
 from app.services.catalog_descriptions import with_descriptions
 from app.services.plan_categories import shop_category_map
 from app.services.service_renewals import RenewalChoices, load_renewal_choices
-from app.services.wireguard_delivery import REASON_DISABLED, REASON_UNAVAILABLE, fetch_wireguard, has_wireguard
+from app.services.wireguard_delivery import REASON_DISABLED, REASON_UNAVAILABLE, fetch_wireguard, service_has_wireguard
 from app.services.wireguard_send import send_wireguard_files
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
@@ -1095,8 +1095,6 @@ async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         return
     await callback.answer()
     ui = await get_all_settings(session)
-    # Same live read as the card: it tells whether the panel gave the service WireGuard.
-    info = await fetch_live_service_info(svc, client_factory=get_pg)
     label = html.escape(svc.pg_username or f"#{svc_id}")
     if callback.message:
         await safe_edit_text(
@@ -1104,7 +1102,7 @@ async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotU
             format_message("⚙️ گزینه‌های بیشتر", f"سرویس <b>{label}</b>"),
             reply_markup=service_more_keyboard(
                 svc_id, ui, external=is_external_service(svc), cancel=shows_cancel_button(svc, ui),
-                wireguard=has_wireguard(info),
+                wireguard=await service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username),
                 freeze=await freeze_button(session, svc, ui),
                 transfer=await transfer_button(session, svc, ui),
             ),

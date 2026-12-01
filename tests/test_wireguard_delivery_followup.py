@@ -9,7 +9,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.bot.nav_inline import service_more_keyboard
 from app.services import wireguard_send
-from app.services.pasarguard import WireGuardResponse
+from app.services import wireguard_delivery
+from app.services.pasarguard import PasarGuardError, WireGuardResponse
 from app.services.wireguard_delivery import (
     MAX_WIREGUARD_FILES,
     REASON_DISABLED,
@@ -21,6 +22,7 @@ from app.services.wireguard_delivery import (
     fetch_wireguard,
     has_wireguard,
     parse_wireguard_archive,
+    service_has_wireguard,
 )
 
 CONF = "[Interface]\nPrivateKey = abc\nAddress = 10.0.0.2/32\n\n[Peer]\nPublicKey = xyz\nEndpoint = h:51820\n"
@@ -60,6 +62,34 @@ class DetectionAndParsingTests(unittest.TestCase):
         files, total = parse_wireguard_archive(_zip(MAX_WIREGUARD_FILES + 2))
         self.assertEqual(len(files), MAX_WIREGUARD_FILES)
         self.assertEqual(total, MAX_WIREGUARD_FILES + 2)
+
+
+WG_USER = {"id": 7, "proxy_settings": {"wireguard": {"peer_ips": ["10.0.0.2/32"]}}}
+
+
+class PanelPeerCheckTests(unittest.IsolatedAsyncioTestCase):
+    """The public subscription info hides ``proxy_settings``; the admin user record carries it."""
+
+    async def _check(self, panel: MagicMock, **kwargs) -> bool:
+        with patch.object(wireguard_delivery, "get_pg", return_value=panel):
+            return await service_has_wireguard(**kwargs)
+
+    async def test_a_wireguard_peer_on_the_panel_user_is_found(self) -> None:
+        panel = MagicMock(get_user_by_id=AsyncMock(return_value=WG_USER))
+        self.assertTrue(await self._check(panel, pg_user_id=7, username="u1"))
+        panel.get_user_by_id.assert_awaited_once_with(7)
+
+    async def test_the_username_is_used_when_the_panel_id_is_unknown(self) -> None:
+        panel = MagicMock(get_user_by_username=AsyncMock(return_value=WG_USER))
+        self.assertTrue(await self._check(panel, pg_user_id=None, username="u1"))
+        panel.get_user_by_username.assert_awaited_once_with("u1")
+
+    async def test_a_user_without_a_peer_or_a_failed_read_has_none(self) -> None:
+        no_peer = MagicMock(get_user_by_id=AsyncMock(return_value={"id": 7, "proxy_settings": {}}))
+        self.assertFalse(await self._check(no_peer, pg_user_id=7, username="u1"))
+        failing = MagicMock(get_user_by_id=AsyncMock(side_effect=PasarGuardError("down", 502)))
+        self.assertFalse(await self._check(failing, pg_user_id=7, username="u1"))
+        self.assertFalse(await self._check(MagicMock(), pg_user_id=None, username=" "))
 
 
 class FetchReasonTests(unittest.IsolatedAsyncioTestCase):
@@ -169,6 +199,30 @@ class ServicePageTests(unittest.IsolatedAsyncioTestCase):
     def test_the_button_shows_only_for_a_wireguard_service(self) -> None:
         self.assertIn("svc:wg:7", self._callbacks(service_more_keyboard(7, {}, wireguard=True)))
         self.assertNotIn("svc:wg:7", self._callbacks(service_more_keyboard(7, {})))
+
+    async def _more(self, *, panel_user: dict) -> list[str]:
+        from app.bot.handlers import services
+
+        callback = MagicMock(data="svc:more:7", answer=AsyncMock(), message=MagicMock())
+        svc = MagicMock(id=7, pg_user_id=7, pg_username="u1")
+        panel = MagicMock(get_user_by_id=AsyncMock(return_value=panel_user))
+        with (
+            patch.object(services, "customer_may_use_service", AsyncMock(return_value=True)),
+            patch.object(services, "get_all_settings", AsyncMock(return_value={})),
+            patch.object(services, "is_external_service", return_value=False),
+            patch.object(services, "freeze_button", AsyncMock(return_value=None)),
+            patch.object(services, "transfer_button", AsyncMock(return_value=None)),
+            patch.object(wireguard_delivery, "get_pg", return_value=panel),
+            patch.object(services, "safe_edit_text", AsyncMock()) as shown,
+        ):
+            await services.svc_more(callback, MagicMock(get=AsyncMock(return_value=svc)), MagicMock(id=1))
+        return self._callbacks(shown.await_args.kwargs["reply_markup"])
+
+    async def test_my_services_offers_the_files_for_a_wireguard_service(self) -> None:
+        self.assertIn("svc:wg:7", await self._more(panel_user=WG_USER))
+
+    async def test_my_services_hides_the_button_without_a_peer(self) -> None:
+        self.assertNotIn("svc:wg:7", await self._more(panel_user={"id": 7, "proxy_settings": {}}))
 
     async def _tap(self, *, may_use: bool, fetched: WireGuardFetch) -> tuple[AsyncMock, AsyncMock]:
         from app.bot.handlers import services

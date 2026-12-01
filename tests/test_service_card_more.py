@@ -46,7 +46,7 @@ class MoreScreenTests(unittest.IsolatedAsyncioTestCase):
             patch.object(services, "customer_may_use_service", AsyncMock(return_value=True)),
             patch.object(services, "get_all_settings", AsyncMock(return_value={})),
             patch.object(services, "is_external_service", return_value=False),
-            patch.object(services, "fetch_live_service_info", AsyncMock(return_value={})),
+            patch.object(services, "service_has_wireguard", AsyncMock(return_value=False)),
             patch.object(services, "safe_edit_text", AsyncMock()) as shown,
         ):
             await services.svc_more(callback, MagicMock(get=AsyncMock(return_value=svc)), SimpleNamespace(id=1))
