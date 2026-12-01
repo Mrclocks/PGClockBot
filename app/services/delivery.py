@@ -21,7 +21,7 @@ from app.services.qrcode_gen import make_subscription_qr
 from app.services.support_button import support_markup
 from app.services.message_variables import DOMAIN_ORDER, DOMAIN_WALLET, render_message_template
 from app.services.users import get_all_settings, on
-from app.services.wireguard_delivery import has_wireguard
+from app.services.wireguard_delivery import service_has_wireguard
 from app.services.wireguard_send import deliver_wireguard
 from app.services.chat_records import keeps_sent
 from app.services.delivery_recovery_policy import is_delivered, is_renewal_order, pending_buyer_note
@@ -751,13 +751,16 @@ async def _deliver_subscription_order(
             )
 
     if is_subscription and sub_url and not wholesale:
+        svc = await session.get(UserService, order.service_id) if order and order.service_id else None
         await deliver_wireguard(
             bot,
             chat_id,
             session,
             sub_url=sub_url,
             username=wg_username,
-            expected=has_wireguard(sub_info),
+            expected=await service_has_wireguard(
+                pg_user_id=getattr(svc, "pg_user_id", None), username=getattr(svc, "pg_username", None) or wg_username
+            ),
             ui=ui,
         )
     if is_subscription and (notify_ok or qr_sent):
