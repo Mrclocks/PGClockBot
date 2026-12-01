@@ -700,3 +700,4 @@ tests/test_premium_emoji_setting_texts.py
 tests/test_checkout_invoice_texts.py
 # Editable bot texts: each shop edits only its own copy, stale or forged editor input refused.
 tests/test_bot_texts.py
+tests/test_channel_forward.py

@@ -1184,6 +1184,11 @@ class ChannelPost(Base):
     button_mode: Mapped[str] = mapped_column(String(8), default="link", server_default="link")
     taps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     send_after: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A post sent by forwarding the staff member's own message in the bot chat (it keeps their premium emoji).
+    source_chat_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    source_message_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    # The message that carries the buttons when it is not the post itself (a forward Telegram would not edit).
+    buttons_message_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="sending", server_default="sending")
     error: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

@@ -60,6 +60,8 @@ from app.services.shop_broadcast import SHOP_NO_BOT_MESSAGE
 
 TEMPLATE = "channels.html"
 HISTORY_SHOWN = 30
+# Telegram shows no premium emoji in a post a bot sends to a channel; staff are told so after publishing.
+PREMIUM_EMOJI_TAG = "<tg-emoji"
 NOT_A_CHANNEL_LINK = "این لینک مال هیچ‌کدام از کانال‌های متصل نیست"
 
 BotOpener = Callable[[AsyncSession, int | None], AbstractAsyncContextManager[Bot | None]]
@@ -247,6 +249,8 @@ def register_channel_routes(
             await session.rollback()
             return redirect(page.path, err=user_safe_error(exc))
         done = "پست زمان‌بندی شد و در زمان انتخاب‌شده منتشر می‌شود" if post.status == STATUS_SCHEDULED else "پست با دکمه‌هایش در کانال منتشر شد"
+        if PREMIUM_EMOJI_TAG in (post.text or ""):
+            done += "؛ ایموجی‌های پریمیوم در کانال نمایش داده نمی‌شوند (برای حفظشان از ربات با «ارسال با فوروارد» منتشر کنید)"
         return redirect(f"{page.path}/posts/{post.id}", ok=done)
 
     @app.post(f"{path}/attach")

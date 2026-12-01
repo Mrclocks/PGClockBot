@@ -44,6 +44,8 @@ from app.services import bot_feedback_texts as feedback
 from app.services.broadcast_media import KIND_PHOTO
 from app.services.broadcast_schedule import TEHRAN, schedule_label
 from app.services.channel_posts import (
+    ERROR_BUTTONS_MISSING,
+    ERROR_MESSAGES,
     STATUS_SCHEDULED,
     PostMedia,
     PublishRequest,
@@ -70,6 +72,19 @@ router = Router(name="channel_compose")
 
 CB_PUBLISH = "chn:pub"
 CB_WHEN = "chn:wh"
+CB_FORWARD = "chn:fw"
+FORWARD_ON = "↪️ ارسال با فوروارد: روشن ✅"
+FORWARD_OFF = "↪️ ارسال با فوروارد: خاموش"
+FORWARD_ON_TOAST = "پیام خود شما فوروارد می‌شود؛ ایموجی‌های پریمیوم می‌مانند"
+FORWARD_OFF_TOAST = "ربات متن را خودش می‌فرستد؛ ایموجی‌های پریمیوم در کانال نمی‌مانند"
+FORWARD_HINT = (
+    "↪️ با «ارسال با فوروارد»، همان پیامی که برای ربات فرستادید با برچسب «Forwarded from» در کانال می‌آید و "
+    "ایموجی‌های پریمیوم متن می‌مانند. پیامتان را تا انتشار پاک نکنید."
+)
+PREMIUM_HINT = (
+    "⚠️ متن ایموجی پریمیوم دارد: تلگرام در کانال فقط ایموجی‌های پیام فورواردشده را نگه می‌دارد. آیکن پریمیوم "
+    "دکمه‌ها در کانال نمایش داده نمی‌شود."
+)
 CB_WHEN_AT = "chn:wh:"
 CB_AUTO_EDIT = "chn:aue:"
 CB_AUTO_OFF = "chn:auo:"
@@ -181,8 +196,43 @@ async def on_post_text(message: Message, session: AsyncSession, db_user: BotUser
         await message.answer(f"⚠️ {html.escape(user_safe_error(exc))}")
         return
     media_data = {"kind": media.kind, "file_id": media.file_id} if media is not None else None
-    await state.update_data(chn_text=body, chn_media=media_data)
-    await ask_for_buttons(message, state, flow=FLOW_POST, shop_id=tenant.shop_id)
+    premium = has_premium_emoji(message)
+    await state.update_data(
+        chn_text=body, chn_media=media_data, chn_source=[int(message.chat.id), int(message.message_id)],
+        chn_premium=premium, chn_forward=premium,
+    )
+    # The message itself may be forwarded to the channel later (now or when a scheduled post is due): keep it.
+    await ask_for_buttons(message, state, flow=FLOW_POST, shop_id=tenant.shop_id, keep_input=True)
+
+
+def has_premium_emoji(message: Message) -> bool:
+    """The text or caption holds a premium (custom) emoji, which only a forward keeps in a channel."""
+    entities = list(message.entities or []) + list(message.caption_entities or [])
+    return any(entity.type == "custom_emoji" for entity in entities)
+
+
+def confirm_markup(ui: dict, channel_id: int, *, forward: bool) -> InlineKeyboardMarkup:
+    """«انتشار», «زمان‌بندی», the forward switch and «بازگشت»."""
+    switch = FORWARD_ON if forward else FORWARD_OFF
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [_ikb("✅ انتشار در کانال", callback_data=CB_PUBLISH, ui=ui, style_id="channels", style_fallback="success")],
+        [_ikb("⏰ زمان‌بندی", callback_data=CB_WHEN, ui=ui, style_id="channels", style_fallback="secondary")],
+        [InlineKeyboardButton(text=switch, callback_data=CB_FORWARD)],
+        [kb.back_button(ui, f"{CB_CARD}{channel_id}")],
+    ])
+
+
+def confirm_text(channel: ShopChannel, *, premium: bool) -> str:
+    text = f"پست بالا همین‌طور در کانال «{html.escape(channel.title or 'بی‌نام')}» منتشر شود؟\n\n{FORWARD_HINT}"
+    return f"{text}\n{PREMIUM_HINT}" if premium else text
+
+
+def _forward_source(data: dict) -> tuple[int, int] | None:
+    """The staff member's own message to forward, when «ارسال با فوروارد» is on."""
+    source = data.get("chn_source")
+    if not data.get("chn_forward") or not isinstance(source, (list, tuple)) or len(source) != 2:
+        return None
+    return int(source[0]), int(source[1])
 
 
 def _media_from_state(data: dict) -> PostMedia | None:
@@ -226,13 +276,25 @@ async def _post_buttons_chosen(
         return
     await state.set_state(ComposeStates.confirm)
     ui = await get_all_settings(session, reseller_id=tenant.shop_id)
-    markup = InlineKeyboardMarkup(inline_keyboard=[
-        [_ikb("✅ انتشار در کانال", callback_data=CB_PUBLISH, ui=ui, style_id="channels", style_fallback="success")],
-        [_ikb("⏰ زمان‌بندی", callback_data=CB_WHEN, ui=ui, style_id="channels", style_fallback="secondary")],
-        [kb.back_button(ui, f"{CB_CARD}{channel.id}")],
-    ])
     await message.answer(
-        f"پست بالا همین‌طور در کانال «{html.escape(channel.title or 'بی‌نام')}» منتشر شود؟", reply_markup=markup
+        confirm_text(channel, premium=bool(data.get("chn_premium"))),
+        reply_markup=confirm_markup(ui, int(channel.id), forward=bool(data.get("chn_forward"))),
+    )
+
+
+@router.callback_query(F.data == CB_FORWARD, ComposeStates.confirm)
+async def cb_forward(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
+    """Switch between forwarding the staff member's own message and a copy sent by the bot."""
+    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    if tenant is None or not isinstance(callback.message, Message):
+        await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
+        return
+    forward = not bool(data.get("chn_forward"))
+    await state.update_data(chn_forward=forward)
+    await callback.answer(FORWARD_ON_TOAST if forward else FORWARD_OFF_TOAST)
+    ui = await get_all_settings(session, reseller_id=tenant.shop_id)
+    await callback.message.edit_reply_markup(
+        reply_markup=confirm_markup(ui, int(data.get("chn_channel") or 0), forward=forward)
     )
 
 
@@ -286,7 +348,7 @@ async def _publish(
     request = PublishRequest(
         channel_id=int(data.get("chn_channel") or 0), text=str(data.get("chn_text") or ""),
         buttons=data.get("chn_buttons"), media=_media_from_state(data), request_key=data.get("chn_request"),
-        created_by=str(db_user.telegram_id), send_after=send_after,
+        created_by=str(db_user.telegram_id), send_after=send_after, forward_from=_forward_source(data),
     )
     await state.clear()
     ui = await get_all_settings(session, reseller_id=tenant.shop_id)
@@ -303,7 +365,10 @@ async def _publish(
         await callback.message.answer(text, reply_markup=_result_markup(ui, channel, None))
         return
     link = post_link(channel, post.message_id) if channel else None
-    await callback.message.answer("✅ پست با دکمه‌هایش در کانال منتشر شد.", reply_markup=_result_markup(ui, channel, link))
+    done = "✅ پست با دکمه‌هایش در کانال منتشر شد."
+    if post.error == ERROR_BUTTONS_MISSING:
+        done = f"⚠️ {ERROR_MESSAGES[ERROR_BUTTONS_MISSING]}"
+    await callback.message.answer(done, reply_markup=_result_markup(ui, channel, link))
 
 
 @router.callback_query(F.data == CB_PUBLISH, ComposeStates.confirm)
