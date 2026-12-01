@@ -73,7 +73,7 @@ class ShopPurchaseTests(unittest.IsolatedAsyncioTestCase):
             patch.object(shop_h, "start_card_payment", start),
             patch.object(shop_h, "_await_order_receipt", AsyncMock()),
             patch.object(shop_h, "safe_edit_text", picker),
-            patch("app.services.rich_text.outbound_setting_text", capture),
+            patch.object(shop_h, "outbound_setting_text", capture),
         ):
             await shop_h.pay_card_cb(callback, session, SimpleNamespace(id=1), None)
         return shown, start, picker

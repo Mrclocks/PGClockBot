@@ -66,7 +66,7 @@ class RichSection:
 
     heading: str | None = None
     text: str | None = None
-    rows: list[tuple[str, RichValue]] = field(default_factory=list)
+    rows: list[tuple[str | list[Any], RichValue]] = field(default_factory=list)
     grid: RichGrid | None = None
     lines: list[str] = field(default_factory=list)
     show_when_empty: bool = False
@@ -109,16 +109,23 @@ def _table_rows(section: RichSection) -> list[list[RichBlockTableCell]]:
     return rows
 
 
-def _key_value_row(label: str, value: RichValue) -> list[RichBlockTableCell]:
-    return [_cell(label, align="right"), _cell(value, align="left", bold=True, fa_digits=True)]
+def _key_value_row(label: str | list[Any], value: RichValue) -> list[RichBlockTableCell]:
+    if isinstance(label, list):
+        label_cell = RichBlockTableCell(text=label or EMPTY_VALUE, align="right", valign="middle")
+    else:
+        label_cell = _cell(label, align="right")
+    return [label_cell, _cell(value, align="left", bold=True, fa_digits=True)]
 
 
 def _table(rows: list[list[RichBlockTableCell]]) -> InputRichBlockTable:
     return InputRichBlockTable(cells=rows, is_striped=True, is_compact=True)
 
 
-def key_value_table(rows: Sequence[tuple[str, RichValue]]) -> InputRichBlockTable:
-    """Two columns: the label on the right, the bold value on the left."""
+def key_value_table(rows: Sequence[tuple[str | list[Any], RichValue]]) -> InputRichBlockTable:
+    """Two columns: the label on the right, the bold value on the left.
+
+    A label may be rich-text pieces (an edited label with premium emoji); it is shown as given.
+    """
     return _table([_key_value_row(label, value) for label, value in rows])
 
 

@@ -693,3 +693,10 @@ tests/test_digest_wallet_rich.py
 tests/test_addon_reactivation_gate.py
 # Rich staff cards: names and ids stay as written, a gone card is sent anew, panel errors stay text.
 tests/test_staff_cards_rich.py
+
+# Premium emoji in editable texts: customer values stay escaped, packed storage never leaks.
+tests/test_premium_emoji_setting_texts.py
+# Purchase invoice texts: read from the order's own shop only, hostile labels escaped.
+tests/test_checkout_invoice_texts.py
+# Editable bot texts: each shop edits only its own copy, stale or forged editor input refused.
+tests/test_bot_texts.py

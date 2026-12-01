@@ -69,6 +69,7 @@ from app.services.orders import (
 from app.services.users import get_all_settings, on
 from app.services.shop_maintenance import maintenance_message
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
+from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 from app.services.staff_notice_buttons import reseller_card_markup
@@ -158,8 +159,6 @@ async def shop_under_maintenance(session: AsyncSession, ui: dict | None = None) 
 
 async def _answer_shop_maintenance(callback: CallbackQuery, session: AsyncSession, ui: dict | None = None) -> bool:
     """If maintenance is on, answer the callback and return True (caller should return)."""
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     msg = await shop_under_maintenance(session, ui)
     if not msg:
         return False
@@ -386,8 +385,6 @@ async def shop_list(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     )
     await _record_shop_funnel(session, db_user, "shop_open", ui=ui)
     if not any((fixed_on, trial_on, custom_on, wholesale_on)):
-        from app.services.rich_text import outbound_setting_text
-
         text, send_kw = outbound_setting_text(
             ui.get("shop_empty_text")
             or feedback.NO_PLANS_FOR_SALE,
@@ -2073,16 +2070,13 @@ async def pay_card_cb(
         return
     await callback.answer()
     amount = format_toman(order.amount, get_settings().currency)
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     append = f"\n\n(پرداخت #{payment.id})"
+    auto_hint_raw: str | None = None
     if on(ui.get("pay_card_auto_enabled")):
         from app.services.payment_settlement import create_card_auto_awaiting
 
         await create_card_auto_awaiting(session, payment)
-        hint = rich_plain_text(ui.get("card_auto_hint_text")).strip()
-        if hint:
-            append += f"\n\n{hint}"
+        auto_hint_raw = ui.get("card_auto_hint_text")
     try:
         text, send_kw = outbound_setting_text(
             ui.get("card_pay_text") or "",
@@ -2101,6 +2095,7 @@ async def pay_card_cb(
             f"مبلغ {amount} را کارت به کارت کنید و رسید بفرستید.{append}",
         )
         send_kw = {}
+    text, send_kw = append_rich_setting(text, send_kw, auto_hint_raw)
     await _await_order_receipt(
         callback,
         session,
@@ -2178,8 +2173,6 @@ async def pay_gateway_cb(
             )
         except Exception:
             logger.debug("pay_gateway_cb: ignored failure", exc_info=True)
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     append = f"\n\n(پرداخت #{payment.id})"
     try:
         text, send_kw = outbound_setting_text(
@@ -2273,8 +2266,6 @@ async def pay_crypto_cb(
     if quote is not None:
         amount = display_amount(quote, amount)
     network = wallet.get("network") or "—"
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     append = f"\n\n(پرداخت #{payment.id})" + (validity_note(quote) if quote is not None else "")
     try:
         text, send_kw = outbound_setting_text(
@@ -2437,12 +2428,12 @@ async def pay_psp_cb(
     amount = format_toman(order.amount, get_settings().currency)
     try:
         body = render_message_template(
-            ui.get("psp_pay_text") or "",
+            rich_setting_html(ui.get("psp_pay_text")),
             domain=DOMAIN_PAYMENT,
             amount=amount,
             order_id=order.id,
             payment_id=payment.id,
-            shop_title=ui.get("shop_title") or "",
+            shop_title=rich_plain_text(ui.get("shop_title")),
         )
     except Exception:
         body = (
