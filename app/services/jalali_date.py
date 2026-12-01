@@ -7,6 +7,10 @@ from zoneinfo import ZoneInfo
 
 DISPLAY_ZONE = ZoneInfo("Asia/Tehran")
 
+JALALI_MONTH_NAMES = (
+    "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+    "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
+)
 _GREGORIAN_DAYS_BEFORE_MONTH = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 
 
@@ -44,10 +48,28 @@ def gregorian_to_jalali(gy: int, gm: int, gd: int) -> tuple[int, int, int]:
     return int(jy), int(jm), int(jd)
 
 
+def tehran_time(moment: datetime) -> datetime:
+    """``moment`` in Tehran time; naive values are taken as UTC."""
+    aware = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return aware.astimezone(DISPLAY_ZONE)
+
+
+def format_jalali_parts(moment: datetime) -> dict[str, str]:
+    """Jalali day, month, month name, year and an unpadded ``1405/9/10`` date, for message variables."""
+    local = tehran_time(moment)
+    jy, jm, jd = gregorian_to_jalali(local.year, local.month, local.day)
+    return {
+        "day": str(jd),
+        "month": str(jm),
+        "month_name": JALALI_MONTH_NAMES[jm - 1],
+        "year": str(jy),
+        "date": f"{jy}/{jm}/{jd}",
+    }
+
+
 def format_jalali(moment: datetime, *, with_time: bool = False) -> str:
     """``1405/09/10`` (or ``1405/09/10 14:30``) in Tehran time; naive values are taken as UTC."""
-    aware = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
-    local = aware.astimezone(DISPLAY_ZONE)
+    local = tehran_time(moment)
     jy, jm, jd = gregorian_to_jalali(local.year, local.month, local.day)
     date = f"{jy:04d}/{jm:02d}/{jd:02d}"
     return f"{date} {local:%H:%M}" if with_time else date

@@ -21,7 +21,7 @@ from app.services.home_overview import close_bot_probe_client
 from app.services.pasarguard import get_pg
 from app.services.shop_bot_webhook import shop_webhook_config
 from app.services.terminal_text import install_english_logging
-from app.services.users import ensure_default_settings
+from app.services.users import ensure_default_settings, get_all_settings
 from app.services.web_auth import load_web_admin
 from app.services.webhook_watch import mark_served_polling, mark_served_webhook
 
@@ -38,6 +38,8 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 async def seed_demo_plan() -> None:
     async with SessionLocal() as session:
         await ensure_default_settings(session)
+        # Loading the platform settings mirrors the date calendar switch before the first message or page.
+        await get_all_settings(session)
         result = await session.execute(select(Plan).limit(1))
         if result.scalar_one_or_none() is None:
             session.add(

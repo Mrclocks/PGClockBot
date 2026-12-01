@@ -18,10 +18,10 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.bot_user_admin import load_user_services
 from app.services.color_tags import ColorTag, color_tag_meta
 from app.services.customer_marks import marks_of
-from app.services.daily_report import format_jalali_parts
 from app.services.loyalty import points_balance
 from app.services.users_ops import ServiceSummary, build_user_ops_row
 from app.services.wallet import get_wallet_balance
+from app.services.date_display import format_long_date
 
 # The card and its message form are part of the users list, so they need its right.
 USER_CARD_PERMISSION = "dashboard"
@@ -71,8 +71,7 @@ class UserCard:
 def _joined_text(created_at: datetime | None) -> str:
     if created_at is None:
         return "—"
-    parts = format_jalali_parts(created_at)
-    return f"{parts['day']} {parts['month_name']} {parts['year']}"
+    return format_long_date(created_at)
 
 
 async def _paid_orders(session: AsyncSession, user_id: int, shop_id: int | None) -> tuple[int, int]:

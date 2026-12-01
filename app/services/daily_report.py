@@ -25,10 +25,10 @@ from app.services.rich_report import RichSection, build_rich_report
 from app.services.demo_users import non_demo_customer
 from app.services.numbers import to_fa_digits
 from app.services.home_overview import bot_panel_summary, reseller_shop_summary
-from app.services.jalali_date import gregorian_to_jalali
 from app.services.safe_format import safe_format
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
+from app.services.date_display import date_parts
 
 DOMAIN_DAILY_REPORT = "daily_report"
 
@@ -375,35 +375,6 @@ DEFAULT_REPORT_TEMPLATE = (
     "• کل درآمد: {revenue_total}"
 )
 
-_MONTH_FA = (
-    "",
-    "فروردین",
-    "اردیبهشت",
-    "خرداد",
-    "تیر",
-    "مرداد",
-    "شهریور",
-    "مهر",
-    "آبان",
-    "آذر",
-    "دی",
-    "بهمن",
-    "اسفند",
-)
-
-
-def format_jalali_parts(dt: datetime) -> dict[str, str]:
-    local = dt.astimezone(_TEHRAN) if dt.tzinfo else dt.replace(tzinfo=timezone.utc).astimezone(_TEHRAN)
-    jy, jm, jd = gregorian_to_jalali(local.year, local.month, local.day)
-    return {
-        "day": str(jd),
-        "month": str(jm),
-        "month_name": _MONTH_FA[jm] if 1 <= jm <= 12 else str(jm),
-        "year": str(jy),
-        "date": f"{jy}/{jm}/{jd}",
-    }
-
-
 def metrics_for_actor(actor: str) -> list[DailyMetric]:
     return [m for m in _METRICS if actor in m.actors]
 
@@ -622,7 +593,7 @@ async def collect_report_values(
 
     now = now or datetime.now(timezone.utc)
     day_start, day_end, report_local = previous_tehran_day_bounds(now)
-    j_day = format_jalali_parts(report_local)
+    j_day = date_parts(report_local)
 
     need_activity = any(
         k in keys for k in ("users_new", "orders_new", "orders_delivered", "revenue_today", "services_new")

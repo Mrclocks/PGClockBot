@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from app.services.connection_status_types import ConnectionStatus
-from app.services.daily_report import format_jalali_parts
+from app.services.date_display import format_date
 
 
 CONNECTION_STATUS_MENU_KEY = "connection_status"
@@ -94,6 +93,4 @@ def readable_monitor_texts(settings: dict[str, str]) -> dict[str, str]:
 def connection_check_time(value: datetime | None) -> str:
     if value is None:
         return "هنوز تست نشده"
-    date = format_jalali_parts(value)["date"]
-    local_time = value.astimezone(ZoneInfo("Asia/Tehran")).strftime("%H:%M:%S")
-    return f"{date} {local_time}"
+    return format_date(value, with_seconds=True)

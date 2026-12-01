@@ -17,11 +17,11 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardMarkup, Message
 
-from app.services.daily_report import format_jalali_parts
 from app.services.formatting import format_bytes_ratio
 from app.services.message_variables import DOMAIN_USAGE_ALERT, render_message_template
 from app.services.numbers import to_fa_digits
 from app.services.rich_text import rich_plain_text, rich_setting_html
+from app.services.date_display import date_parts
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ def time_alert_text(ui: dict, *, service_name: str, expire: datetime, now: datet
         domain=DOMAIN_USAGE_ALERT,
         service_name=service_name,
         days_left=to_fa_digits(max(0, math.ceil(left or 0))),
-        expire_date=to_fa_digits(format_jalali_parts(expire)["date"]),
+        expire_date=to_fa_digits(date_parts(expire)["date"]),
         shop_title=rich_plain_text(ui.get("shop_title")),
     )
     return f"{body}\n{RENEW_HINT if renew_button else NO_BUTTON_HINT}"

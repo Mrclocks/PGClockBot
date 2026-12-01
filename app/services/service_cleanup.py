@@ -25,6 +25,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.formatting import identity_text
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.users import get_all_settings, on, set_settings_bulk
+from app.services.date_display import format_date
 
 CLEANUP_PERMISSION = "service_cleanup"
 DISPLAY_ZONE = ZoneInfo("Asia/Tehran")
@@ -264,8 +265,7 @@ async def _count(
 def local_date(moment: datetime | None) -> str:
     if moment is None:
         return ""
-    aware = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
-    return aware.astimezone(DISPLAY_ZONE).strftime("%Y-%m-%d")
+    return format_date(moment)
 
 
 async def build_preview(

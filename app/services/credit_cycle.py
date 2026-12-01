@@ -32,13 +32,14 @@ from app.services.credit_statements import (
     open_statements,
 )
 from app.services.db_safe import rollback_quiet
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
 
 async def _notice(session: AsyncSession, profile: ResellerProfile, statement, notice: int) -> None:
     if await claim_notice(session, statement, notice):
-        due = statement.due_at.strftime("%Y-%m-%d") if statement.due_at else ""
+        due = format_date(statement.due_at) if statement.due_at else ""
         await notify_statement(session, profile, notice=notice, amount_due=int(statement.amount_due), due_text=due)
 
 

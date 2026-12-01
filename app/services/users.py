@@ -58,6 +58,12 @@ from app.services.service_link_reset_settings import (
     LINK_RESET_DEFAULTS,
     WEB_FIELDS as SERVICE_LINK_RESET_FIELDS,
 )
+from app.services.date_display import (
+    DATE_DISPLAY_DEFAULTS,
+    GROUP_TITLE as DATE_DISPLAY_GROUP,
+    WEB_FIELDS as DATE_DISPLAY_FIELDS,
+    apply_date_display_setting,
+)
 from app.services.service_freeze_settings import (
     FREEZE_DEFAULTS,
     GROUP_TITLE as SERVICE_FREEZE_GROUP,
@@ -705,6 +711,7 @@ async def set_setting(
     await session.commit()
     # Only invalidate platform cache — do not flush isolated shop caches
     clear_settings_cache(0)
+    apply_date_display_setting(writes)
 
 
 async def _keep_saved_psp_credentials(
@@ -795,6 +802,7 @@ async def set_settings_bulk(
             session.add(Setting(key=key, value=value))
     await session.commit()
     clear_settings_cache(0)
+    apply_date_display_setting(values)
 
 
 DEFAULT_SETTINGS = {
@@ -1331,6 +1339,7 @@ DEFAULT_SETTINGS.update(screen_text_defaults())
 DEFAULT_SETTINGS.update(MONITOR_TEXT_DEFAULTS)
 DEFAULT_SETTINGS.update(ENTRY_APPROVAL_DEFAULTS)
 DEFAULT_SETTINGS.update(FREEZE_DEFAULTS)
+DEFAULT_SETTINGS.update(DATE_DISPLAY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
@@ -1431,7 +1440,7 @@ PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 # Action center, one-tap renew, capacity warning and funnel tracking are the Owner's operations settings.
 OPERATIONS_GROUP = "گزارش و عملیات"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
-    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP}
+    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP, DATE_DISPLAY_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -2232,6 +2241,7 @@ SETTING_GROUPS = {
 SETTING_GROUPS.update(screen_text_setting_groups())
 SETTING_GROUPS[ENTRY_APPROVAL_GROUP] = entry_approval_setting_fields()
 SETTING_GROUPS[SERVICE_FREEZE_GROUP] = list(SERVICE_FREEZE_FIELDS)
+SETTING_GROUPS[DATE_DISPLAY_GROUP] = list(DATE_DISPLAY_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
@@ -2264,7 +2274,7 @@ SETTING_GROUPS.update(BOT_TEXT_WEB_GROUPS)
 # Map tab id → which SETTING_GROUPS cards to show (menu/notifications/update/naming special)
 TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "menu": [],
-    "welcome": ["خوش‌آمد و هویت"],
+    "welcome": ["خوش‌آمد و هویت", DATE_DISPLAY_GROUP],
     "messages": ["متن پیام‌ها", *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
     "buttons": [BUTTON_LABELS_GROUP, *BUTTON_LABEL_GROUPS_MORE],
     SCREEN_TEXT_TAB: list(screen_text_setting_groups()),
@@ -2459,6 +2469,7 @@ async def get_all_settings(
 
     data = enrich_payment_settings(refresh_retired_defaults(readable_monitor_texts(data), DEFAULT_SETTINGS))
     apply_legacy_alert_days(data)
+    apply_date_display_setting(data)
     _SETTINGS_CACHE[cache_key] = (now, dict(data))
     return data
 

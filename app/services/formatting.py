@@ -5,7 +5,7 @@ from typing import Any, Mapping, Optional
 import html as html_mod
 import logging
 
-from app.services.jalali_date import format_jalali
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
@@ -653,7 +653,7 @@ def format_expire(value: Any, *, status: Any = None, expire_duration: Any = None
     remaining = dt - datetime.now(timezone.utc)
     days = max(0, remaining.days)
     hours = max(0, remaining.seconds // 3600)
-    return f"{format_jalali(dt, with_time=True)} ({days} روز و {hours} ساعت)"
+    return f"{format_date(dt, with_time=True)} ({days} روز و {hours} ساعت)"
 
 
 def format_expire_short(
@@ -670,9 +670,9 @@ def format_expire_short(
         return "—"
     remaining = dt - datetime.now(timezone.utc)
     if remaining.total_seconds() <= 0:
-        return f"{format_jalali(dt)} · منقضی"
+        return f"{format_date(dt)} · منقضی"
     days = max(1, int((remaining.total_seconds() + 86399) // 86400))
-    return f"{format_jalali(dt)} · {days} روز"
+    return f"{format_date(dt)} · {days} روز"
 
 
 def expire_remaining_days(
@@ -845,7 +845,7 @@ def service_card(info: dict, currency_note: str = "") -> str:
     if stored_at is not None:
         lines.append(
             "🕒 حجم و انقضا از آخرین اطلاعات ذخیره‌شده "
-            f"({format_jalali(stored_at, with_time=True)}) است و ممکن است به‌روز نباشد."
+            f"({format_date(stored_at, with_time=True)}) است و ممکن است به‌روز نباشد."
         )
     if currency_note:
         lines.extend(["", currency_note])

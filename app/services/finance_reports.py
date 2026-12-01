@@ -30,6 +30,7 @@ from app.services.users_ops import DEFAULT_EXPIRE_DAYS
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
 from app.services.ticket_scope import ticket_shop_clause
+from app.services.date_display import format_date
 
 ReportPeriod = Literal["day", "week", "month"]
 VALID_PERIODS: frozenset[str] = frozenset({"day", "week", "month"})
@@ -299,7 +300,7 @@ async def build_finance_report(
         "active": active,
         "ops": ops,
         "payment_methods": methods,
-        "generated_at": now_local.strftime("%Y/%m/%d %H:%M"),
+        "generated_at": format_date(now_local, with_time=True),
         "scope": "platform" if reseller_id is None else "shop",
     }
 

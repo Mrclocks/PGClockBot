@@ -45,7 +45,7 @@
       <li><span class="bc-line-copy"><strong>تازه به ربات آمده</strong><small>بعد از انتشار این پست اولین بار وارد ربات شدند</small></span><span class="bc-line-value">{{ row.stats.new_people | num }}</span></li>
       <li><span class="bc-line-copy"><strong>خریدار</strong><small>بعد از ورود از این پست خرید تحویل‌شده داشتند</small></span><span class="bc-line-value">{{ row.stats.buyers | num }}</span></li>
       <li><span class="bc-line-copy"><strong>سفارش</strong></span><span class="bc-line-value">{{ row.stats.orders | num }}</span></li>
-      <li><span class="bc-line-copy"><strong>وضعیت</strong><small><bdi dir="auto">{{ row.channel.title if row.channel else '—' }}</bdi> · {{ row.kind_label }}{% if post.source_message_id %} · ارسال با فوروارد{% endif %} · <bdi dir="ltr">{{ (post.created_at | string)[:16] }}</bdi></small></span><span class="bc-line-value">{{ ('زمان‌بندی‌شده برای ' ~ row.scheduled_for) if row.scheduled_for else row.status_label }}</span></li>
+      <li><span class="bc-line-copy"><strong>وضعیت</strong><small><bdi dir="auto">{{ row.channel.title if row.channel else '—' }}</bdi> · {{ row.kind_label }}{% if post.source_message_id %} · ارسال با فوروارد{% endif %} · <bdi dir="ltr">{{ post.created_at | datetime }}</bdi></small></span><span class="bc-line-value">{{ ('زمان‌بندی‌شده برای ' ~ row.scheduled_for) if row.scheduled_for else row.status_label }}</span></li>
     </ul>
     {% if post.error == 'buttons_missing' %}
     <div class="ds-note" data-tone="danger">{{ ico('alert') }}<span>پست فوروارد شد ولی دکمه‌ها زیرش نیامدند. دکمه‌ها را در بخش «دکمه‌های پست» دوباره ذخیره کنید.</span></div>
