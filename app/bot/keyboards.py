@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Collection
+from datetime import datetime, timezone
+
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -11,7 +14,9 @@ from app.bot.button_sources import is_recording, note_button_source
 from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
+from app.services.button_icons import icon_kwargs
 from app.services.catalog_pricing import sale_price
+from app.services.menu_rows import catalog_columns
 from app.services.plan_panel_groups import plan_has_pg_link
 from app.config import get_settings
 from app.db.models import Plan, Role
@@ -25,6 +30,14 @@ from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services import bot_feedback_texts as feedback
 from app.services.staff_cards import SERVICE_BUTTON_LIMIT
+from app.services.service_list_status import (
+    EXPIRING_STYLE_ID,
+    INACTIVE_STYLE_ID,
+    STATE_MARKS,
+    ServiceListState,
+    is_inactive,
+    service_list_state,
+)
 
 # Default order for user menu items (drag-and-drop in web panel edits menu_order)
 # guide/faq removed from keyboard — keep texts available via /help if needed.
@@ -155,6 +168,18 @@ def _pack_by_label_width(
             pending.append(button)
     rows.extend(chunk_buttons(pending, cols=2))
     return rows
+
+
+def _catalog_rows(
+    buttons: list[InlineKeyboardButton],
+    ui: dict | None,
+    screen_id: str,
+    *,
+    auto: Callable[[list[InlineKeyboardButton]], list[list[InlineKeyboardButton]]],
+) -> list[list[InlineKeyboardButton]]:
+    """A shop list packed in the columns chosen in the menu editor, or by its own rule (``auto``)."""
+    columns = catalog_columns(_resolve_ui(ui), screen_id)
+    return auto(buttons) if columns is None else chunk_buttons(buttons, cols=columns)
 
 
 def pack_long_list(
@@ -1150,7 +1175,7 @@ def shop_kind_keyboard(
     if not rows:
         rows = [[InlineKeyboardButton(text=feedback.NO_PLANS, callback_data="menu:home")]]
     else:
-        rows = chunk_buttons([row[0] for row in rows], cols=2)
+        rows = _catalog_rows([row[0] for row in rows], ui, "c.shop", auto=lambda buttons: chunk_buttons(buttons, cols=2))
         # Same as wallet/support/loyalty hubs — back to welcome (menu:home).
         # Nested plan lists keep back_callback="shop:list" (kind picker), not home.
         rows.append(
@@ -1249,7 +1274,11 @@ def admin_plan_kind_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=pack_detail_rows(rows))
 
 
-@editable_screen("c.shop.plans")
+def _plan_list_token(*_args: object, edit_list: str = "", **_kwargs: object) -> str:
+    return edit_list
+
+
+@editable_screen("c.shop.plans", context=_plan_list_token)
 def plans_keyboard(
     plans: list[Plan],
     ui: dict | None = None,
@@ -1260,8 +1289,14 @@ def plans_keyboard(
     kind: str | None = None,
     category_names: dict[int, str] | None = None,
     categories: dict[int, object] | None = None,
+    edit_list: str = "",
+    empty_row: bool = True,
 ) -> InlineKeyboardMarkup:
-    """Plan name rows — override → category inherit → plan-kind catalog color."""
+    """Plan name rows — override → category inherit → plan-kind catalog color.
+
+    ``edit_list`` names the list for the menu editor (``app.services.catalog_order`` tokens);
+    ``empty_row=False`` leaves out «هنوز پلنی ساخته نشده», which the editor must not offer.
+    """
     from app.services.button_styles import plan_kind_style_id
 
     _ = custom_enabled, wholesale_enabled  # call-site compat
@@ -1291,8 +1326,8 @@ def plans_keyboard(
                 )
             ]
         )
-    rows = _pack_by_label_width([row[0] for row in rows])
-    if not rows:
+    rows = _catalog_rows([row[0] for row in rows], ui, "c.shop.plans", auto=_pack_by_label_width)
+    if not rows and empty_row:
         rows = [
             [
                 _ikb(
@@ -1316,9 +1351,13 @@ def wholesale_plans_keyboard(
     *,
     back_callback: str = "shop:list",
     categories: dict[int, object] | None = None,
+    empty_row: bool = True,
 ) -> InlineKeyboardMarkup:
-    """Wholesale plan names — Back returns to shop kind hub (not this screen)."""
-    rows = _pack_by_label_width(
+    """Wholesale plan names — Back returns to shop kind hub (not this screen).
+
+    ``empty_row=False`` leaves out «هنوز پلنی ساخته نشده» (the menu editor's sample build).
+    """
+    rows = _catalog_rows(
         [
             _ikb(
                 f"{p.name} — {sale_price(p):,} ت".replace(",", "٬"),
@@ -1327,9 +1366,12 @@ def wholesale_plans_keyboard(
                 icon_custom_emoji_id=category_icon_for(p, categories),
             )
             for p in plans
-        ]
+        ],
+        ui,
+        "c.shop.wholesale",
+        auto=_pack_by_label_width,
     )
-    if not rows:
+    if not rows and empty_row:
         rows = [
             [
                 _ikb(
@@ -1522,9 +1564,10 @@ def pay_methods(
     rows.append(
         [
             back_button(ui, f"pay:back:{order_id}"),
+            # Cancels the order when nothing was paid (handlers/checkout_cancel), then opens the home menu.
             _ikb(
                 _t(ui, "btn_cancel"),
-                callback_data="menu:home",
+                callback_data=f"pay:x:{order_id}",
                 style_id="cancel", style_fallback="danger",
                 ui=ui,
                 label_key="btn_cancel",
@@ -1534,19 +1577,35 @@ def pay_methods(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _service_list_button(
+    service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int]
+) -> InlineKeyboardButton:
+    """Name with a state mark; ended services are red and soon-ending ones take their own color."""
+    state = service_list_state(service, now=now, frozen_ids=frozen_ids)
+    style_id = None
+    if is_inactive(state):
+        style_id = INACTIVE_STYLE_ID
+    elif state is ServiceListState.EXPIRING:
+        style_id = EXPIRING_STYLE_ID
+    return _ikb(
+        f"{STATE_MARKS[state]} {service.pg_username}",
+        callback_data=f"svc:view:{service.id}",
+        ui=ui,
+        style_id=style_id,
+    )
+
+
 def services_keyboard(
     services: list,
     ui: dict | None = None,
     *,
     reseller_capacity_label: str | None = None,
+    frozen_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
     """Entity names only — actions/back live on reply keyboard."""
-    _ = ui
+    now = datetime.now(timezone.utc)
     buttons = [
-        InlineKeyboardButton(
-            text=f"🔹 {s.pg_username}",
-            callback_data=f"svc:view:{s.id}",
-        )
+        _service_list_button(s, ui, now=now, frozen_ids=frozen_ids)
         for s in services[:LIST_BUTTON_CAP]
     ]
     rows = chunk_buttons(buttons, cols=2)
@@ -1587,10 +1646,13 @@ def support_contacts_keyboard(contacts: list[dict], ui: dict | None = None) -> I
     buttons: list[InlineKeyboardButton] = []
     for c in contacts:
         url = support_chat_url(c.get("telegram") or "")
-        title = str(c.get("title") or "پشتیبان")[:64]
+        title = str(c.get("title") or "پشتیبان")
         if url:
             style = resolve_support_contact_style(ui, c)
-            kwargs: dict = {"text": f"💬 {title}", "url": url}
+            icon = icon_kwargs(c)
+            # A premium icon replaces the default 💬 prefix.
+            text = title if icon else f"💬 {title}"
+            kwargs: dict = {"text": text[:64], "url": url, **icon}
             if style:
                 kwargs["style"] = style
             buttons.append(InlineKeyboardButton(**kwargs))
@@ -2022,6 +2084,22 @@ def admin_resellers_list_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=kb_rows)
 
 
+# Callback prefix of the account hold screens (``app/bot/handlers/account_hold_bot.py``).
+ACCOUNT_HOLD_PREFIX = "ahb"
+
+
+def customer_hold_button(user_id: int) -> InlineKeyboardButton:
+    """Opens the customer's disable / enable screen; the handler re-checks who may act."""
+    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی / فعال‌سازی حساب",
+                                callback_data=f"{ACCOUNT_HOLD_PREFIX}:c:{int(user_id)}")
+
+
+def shop_hold_button(shop_id: int) -> InlineKeyboardButton:
+    """Opens the shop's full disable / enable screen; the handler re-checks who may act."""
+    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی کامل / فعال‌سازی",
+                                callback_data=f"{ACCOUNT_HOLD_PREFIX}:s:{int(shop_id)}")
+
+
 def admin_reseller_actions(
     user_id: int,
     *,
@@ -2089,6 +2167,7 @@ def admin_reseller_actions(
                 )
             ]
         )
+    rows.append([shop_hold_button(user_id)])
     rows.append(
         [
             InlineKeyboardButton(
@@ -2280,6 +2359,8 @@ def admin_user_actions(
             InlineKeyboardButton(text=block_label, callback_data=f"adm:users:block:{user_id}"),
         ],
     ]
+    if role != "admin":
+        rows.append([customer_hold_button(user_id)])
     if has_services:
         # After wallet + points rows so امتیاز stays next to کیف پول.
         rows.insert(

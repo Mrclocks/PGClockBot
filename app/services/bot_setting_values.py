@@ -16,6 +16,7 @@ from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
 from app.services.wallet_topup import normalize_topup_presets
+from app.services.bot_texts import BOT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 from app.services.entry_approval_config import ENTRY_APPROVAL_NUMBER_BOUNDS
 from app.services.message_variables import template_variable_specs
@@ -33,6 +34,9 @@ from app.services.service_import_config import (
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as CANCEL_CHOICES
 from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
+from app.services.service_link_reset_settings import LINK_RESET_BOUNDS
+from app.services.lucky_wheel_settings import WHEEL_NUMBER_BOUNDS
+from app.services.ticket_reminders import MAX_HOURS as TICKET_REMINDER_MAX_HOURS, SETTING_KEY as TICKET_REMINDER_KEY
 from app.services.settings_operation_fields import ALERT_UNIT_OPTIONS, OPERATION_NUMBER_BOUNDS
 
 TOPUP_PRESETS_KEY = "wallet_topup_presets"
@@ -68,8 +72,11 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     IMPORT_KEY_MAX_PER_USER: (IMPORT_MIN_PER_USER, IMPORT_MAX_PER_USER_LIMIT),
     **FREEZE_BOUNDS,
     **TRANSFER_BOUNDS,
+    **LINK_RESET_BOUNDS,
     **CANCEL_BOUNDS,
     **ENTRY_APPROVAL_NUMBER_BOUNDS,
+    **WHEEL_NUMBER_BOUNDS,
+    TICKET_REMINDER_KEY: (0, TICKET_REMINDER_MAX_HOURS),
 }
 
 # Number settings that also take «نامحدود» (stored as the value here), like the web field's button.
@@ -151,7 +158,7 @@ def next_select_value(key: str, current: str | None) -> str:
 
 
 # Texts whose empty value means «use the built-in text»; typing one of DEFAULT_WORDS clears them.
-EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | {
+EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | BOT_TEXT_KEYS | {
     "user_alert_time_text",
     "user_alert_traffic_text",
     TOPUP_PRESETS_KEY,

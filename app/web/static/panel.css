@@ -107,23 +107,34 @@
   --sheet-in: 420ms;
   --sheet-out: 260ms;
   --tile-ico: 48px;
-  --sheet-shadow: 0 24px 64px rgb(0 0 0 / 0.28);
+  /* The open menu's lift. It ends well short of the screen edge (the sheet stops 88 above it, above the bar), for
+     the same reason as --dock-shadow: Safari 26 samples that edge for its bottom toolbar. */
+  --sheet-shadow: 0 12px 40px rgb(0 0 0 / 0.22);
   /* The phone menu's glass sits over the menu dim: it brightens what it blurs by as much as the dim darkened it
      (1 / (1 - dim alpha)), so the glass reads like the undimmed header and bar instead of a grey film. */
   --sheet-dim-lift: brightness(1);
   --dock-ico: 20px;
   --dock-label-fs: 11px;
-  /* One soft shadow for the header and the bar: a faint contact line and a light lift. */
-  --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 18px rgb(0 0 0 / 0.14);
-  /* Glass of the phone header, bar and menu ×. A dark shadow does not show on a dark page, so the dark theme
-     sets the capsules apart with glass a touch lighter than the page, a light edge and a faint top highlight;
-     the light theme keeps the shared frost (overridden below). */
-  /* 62% glass under a strong blur: the page shows through as colour and shape, never as readable text. */
-  --dock-glass-bg: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) 62%, transparent);
+  /* One soft shadow for the header shapes, the bar and their menus: a faint contact line and a light lift. It
+     stays within 14px of its shape: the bar floats 16px above the screen edge in a phone browser, and a shadow that
+     reaches the edge is sampled by Safari 26 for its bottom toolbar, which then turns solid grey. */
+  --dock-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 2px 12px rgb(0 0 0 / 0.12);
+  /* Glass of the phone header shapes, the bar and the menu ×. A dark shadow does not show on a dark page, so the
+     dark theme sets them apart with glass a touch lighter than the page, a light edge and a faint top highlight;
+     the light theme has white glass with a darker hairline (overridden below). */
+  /* One glass strength for the header shapes and the bottom bar in both themes: under the strong blur the page
+     shows through as colour and shape, never as readable text. */
+  --dock-glass-alpha: 52%;
+  --dock-glass-bg: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) var(--dock-glass-alpha), transparent);
+  /* What the glass looks like over the bare page, as one solid colour: header shapes wear it while they move
+     between pages, so the moment they turn back into live glass (a new page opens at its top, over the bare
+     page) nothing changes. */
+  --dock-glass-solid: color-mix(in srgb, color-mix(in srgb, #fff 5%, var(--bg-card)) var(--dock-glass-alpha), var(--background));
   --dock-glass-blur: blur(16px) saturate(1.4);
   --dock-glass-line: rgb(255 255 255 / 0.12);
   --dock-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.07);
-  /* The header's search circle: a matte tint over the header glass (a nested blur would see only the header). */
+  /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
+     blur inside a glass shape would see only that shape. */
   --dock-tint: color-mix(in srgb, var(--foreground) 8%, transparent);
   /* Shared matte glass — modal sticky chrome + shell topbar/footers/mobile drawer.
      Keep the mix/blur numbers identical everywhere (see .ui-modal-head). */
@@ -1025,6 +1036,8 @@ button.cell-user-link {
 .card.card-flush > .user-card-hint { margin: 0; padding: var(--space-2) var(--card-pad); }
 .card.card-flush > .search-bar ~ .user-card-hint { padding-top: 0; }
 .card.card-flush > .card-flush-head ~ .user-card-hint { padding-top: var(--space-1); }
+/* A visible selection bar (table_bulk_bar) sits between the search and the hint: the hint gets its own air back. */
+.card.card-flush > .table-bulk-bar:not([hidden]) ~ .user-card-hint { padding-top: var(--space-2); }
 .user-card-hint-ico { flex: 0 0 auto; width: 16px; height: 16px; }
 
 .side-foot {
@@ -1112,7 +1125,7 @@ tr.principal-row-l2 td:first-child {
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  /* Same compact tier as .btn-star so side-foot & site-footer share one baseline */
+  /* Same compact control height as the footer row so side-foot & site-footer share one baseline */
   height: var(--ctl-sm-h);
   min-height: var(--ctl-sm-h);
   padding: 0 var(--space-1);
@@ -2416,10 +2429,22 @@ html[dir="rtl"] .ui-switch input:checked:active + .ui-switch-track::after {
     opacity var(--motion-fast) var(--ease-standard),
     box-shadow var(--motion-fast) var(--ease-standard);
 }
-.btn:hover, a.btn:hover {
-  background: color-mix(in srgb, var(--btn-tone, var(--brand)) 15%, transparent);
-  opacity: 1;
-  transform: translateY(-1px);
+/* The icon a button's label names (DESIGN_SYSTEM.md §4): first, at the button-icon size, never shrinking the label. */
+.btn-ico {
+  width: var(--ico-sm);
+  height: var(--ico-sm);
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+:where(button, a):not(.btn) > .btn-ico { margin-inline-end: var(--space-1); }
+/* Only a real pointer hovers: on a touch screen the last tapped button would keep this look (sticky hover)
+   while the page scrolls under it, and read as focused. Touch keeps the press feedback below. */
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover, a.btn:hover {
+    background: color-mix(in srgb, var(--btn-tone, var(--brand)) 15%, transparent);
+    opacity: 1;
+    transform: translateY(-1px);
+  }
 }
 .btn:active:not(:disabled), a.btn:active {
   transform: scale(0.96) translateY(0);
@@ -2930,8 +2955,8 @@ a.btn.btn-ghost:hover {
     display: grid;
     grid-template-columns: 20px minmax(0, 1fr) auto 32px;
     grid-template-areas:
-      ". title value ."
-      ". sub   badge .";
+      ". title value act"
+      ". sub   badge act";
     grid-template-rows: 22px 22px;
     align-items: center;
     column-gap: var(--space-1_5);
@@ -2946,6 +2971,9 @@ a.btn.btn-ghost:hover {
   .table-list-sm .li-child > .li-sub { grid-area: sub; font-size: var(--fs-2); line-height: 22px; color: var(--muted-fg); }
   .table-list-sm .li-child > .li-badge { grid-area: badge; }
   .table-list-sm .li-child > .li-badge { display: flex; align-items: center; justify-content: flex-end; height: 22px; }
+  /* A child's own «⋯» (one service of a user) sits under the row's menu button, same size. */
+  .table-list-sm .li-child > .row-actions { grid-area: act; align-self: center; justify-self: center; width: 32px; height: 32px; min-height: 32px; overflow: visible; }
+  .table-list-sm .li-child .row-actions-toggle--icon { box-sizing: border-box; width: 32px; height: 32px; margin: 0; }
   .table-list-sm .li-child > .li-badge .badge { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 20px; min-height: 0; padding: 0 var(--space-1); font-size: var(--fs-1); font-weight: 600; line-height: 1; }
 }
 
@@ -3931,40 +3959,55 @@ code.env-fname {
 }
 .site-footer a { color: var(--muted-fg); text-decoration: none; }
 .site-footer a:hover { color: var(--primary); }
+/* The brand light on the separator: the same fading line as the update page's version card. */
+.site-footer { position: relative; }
+.site-footer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: 15%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 85%, transparent), transparent);
+}
 .footer-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
+  font-size: var(--fs-1);
 }
-.footer-actions { display: flex; align-items: center; gap: var(--space-1); }
-/* The GitHub star is a quiet footer link, not a call to action: neutral outline, muted text. */
-.btn-star,
-a.btn.btn-star {
+.footer-meta-sep { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: 0.6; }
+/* The links share one quiet capsule (a group of tappable links, so a capsule by shape-means-role), split by thin
+   lines: brand-coloured icons, foreground labels, no shadow so it never reads as the bottom bar. */
+.footer-links {
+  display: flex;
+  align-items: center;
+  height: var(--ctl-sm-h);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--modal-frost-line);
+  border-radius: var(--control-radius);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.site-footer a.footer-link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--muted-fg) !important;
-  border: 1px solid var(--border);
-  background: transparent;
-  border-radius: var(--control-radius);
-  padding: 0 var(--space-1);
-  height: var(--ctl-sm-h);
-  min-height: var(--ctl-sm-h);
+  padding: 0 var(--space-1_5);
+  color: var(--foreground);
   font-size: var(--fs-2);
   font-weight: var(--btn-fw);
-  text-decoration: none !important;
-  box-sizing: border-box;
+  text-decoration: none;
 }
-.btn-star:hover,
-a.btn.btn-star:hover {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  color: var(--foreground) !important;
-  opacity: 1;
-  filter: none;
+.site-footer a.footer-link + a.footer-link { border-inline-start: 1px solid var(--modal-frost-line); }
+.site-footer a.footer-link:hover { color: var(--foreground); opacity: 0.8; }
+.site-footer a.footer-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--control-radius); }
+.footer-link svg { width: 14px; height: 14px; flex: 0 0 auto; color: var(--brand-fg); }
+.footer-meta > span { white-space: nowrap; }
+/* The narrowest phones keep the four links in the capsule on one row. */
+@media (max-width: 360px) {
+  .site-footer a.footer-link { padding: 0 var(--space-1); }
 }
-.btn-star svg { width: 14px; height: 14px; flex: 0 0 auto; }
-.btn-star-gh { opacity: 0.9; }
 .btn.is-copied {
   color: var(--ok-fg) !important;
   border-color: rgba(34, 197, 94, 0.42);
@@ -5263,6 +5306,11 @@ form.settings-form > .actions.sticky-actions,
     visibility 0s linear 0s;
 }
 
+/* Reduced transparency (system setting): the header shapes, the bar and the × keep their glass almost solid. */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --dock-glass-alpha: 92%; }
+}
+
 /* Top safe inset extras — keep on :root (bare props inside @media are dropped). */
 @media (max-width: 900px) {
   :root {
@@ -5507,8 +5555,11 @@ form.settings-form > .actions.sticky-actions,
     background: var(--background);
   }
   .main-body { flex: 0 0 auto; padding-bottom: var(--page-title-gap); }
+  /* Phones: the links on the first row and the brand line under them, --space-1 apart; the locked height grows
+     by that second row so the bottom bar never covers it. */
   .site-footer {
-    flex-direction: row;
+    --footer-bar-h: calc(var(--page-title-gap) + var(--ctl-sm-h) + var(--space-1) + var(--fs-1) * 1.25);
+    flex-direction: column;
     flex-wrap: nowrap;
     flex-shrink: 0;
     align-items: center;
@@ -5522,8 +5573,8 @@ form.settings-form > .actions.sticky-actions,
     max-height: calc(var(--footer-bar-h) + var(--bottom-inset));
     overflow: hidden;
   }
-  .footer-meta { justify-content: center; }
-  .footer-actions { justify-content: center; }
+  .footer-meta { justify-content: center; order: 1; }
+  .footer-links { justify-content: center; }
   .page-head { margin-bottom: var(--page-title-gap); gap: var(--space-2); align-items: center; }
   /* Title actions stay on the same row, opposite the title (inline-start / left in RTL) */
   .page-head:has(> .actions),
@@ -6484,16 +6535,10 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
 }
 .wallet-mode-btn--credit { --mode-color: var(--ok); }
 .wallet-mode-btn--debit { --mode-color: var(--destructive); }
-.wallet-mode-btn .wallet-mode-label {
+/* Label and icon share the mode colour; no separate dot. */
+.wallet-mode-btn .wallet-mode-label,
+.wallet-mode-btn .btn-ico {
   color: color-mix(in srgb, var(--mode-color) 78%, var(--foreground));
-}
-.wallet-mode-btn .wallet-mode-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--control-radius);
-  flex: 0 0 auto;
-  background: var(--mode-color);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mode-color) 35%, transparent);
 }
 .wallet-mode-btn:hover {
   background: color-mix(in srgb, var(--mode-color) 18%, var(--bg-elevated, var(--control-bg)));
@@ -6506,7 +6551,8 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
 html[data-theme="light"] .wallet-mode-btn {
   background: color-mix(in srgb, var(--mode-color) 10%, #fff);
 }
-html[data-theme="light"] .wallet-mode-btn .wallet-mode-label {
+html[data-theme="light"] .wallet-mode-btn .wallet-mode-label,
+html[data-theme="light"] .wallet-mode-btn .btn-ico {
   color: color-mix(in srgb, var(--mode-color) 72%, #000);
 }
 html[data-theme="light"] .wallet-mode-btn:hover {
@@ -7255,21 +7301,26 @@ td.col-address {
   padding: 0 var(--space-2);
   font-size: var(--fs-2);
 }
-/* Operations menu: neutral actions; keep warn/danger colored */
-.row-actions-menu .btn:not(.btn-danger):not(.btn-warn),
-.row-actions-menu a.btn:not(.btn-danger):not(.btn-warn),
-.row-actions-menu button.btn:not(.btn-danger):not(.btn-warn) {
-  color: var(--foreground) !important;
+/* Operations menu (row «⋯» popover and the inline desktop row): every item sits on the same neutral box; a danger
+   or warning item keeps only its coloured text and icon (DESIGN_SYSTEM.md §4). */
+.row-actions-menu .btn,
+.row-actions-menu a.btn,
+.row-actions-menu button.btn {
   border: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.04);
   font-weight: var(--btn-fw);
 }
-.row-actions-menu .btn:not(.btn-danger):not(.btn-warn):hover,
-.row-actions-menu a.btn:not(.btn-danger):not(.btn-warn):hover,
-.row-actions-menu button.btn:not(.btn-danger):not(.btn-warn):hover {
+.row-actions-menu .btn:hover,
+.row-actions-menu a.btn:hover,
+.row-actions-menu button.btn:hover {
   background: rgba(255, 255, 255, 0.09);
-  color: var(--foreground) !important;
   opacity: 1;
+  transform: none;
+}
+.row-actions-menu .btn:not(.btn-danger):not(.btn-warn),
+.row-actions-menu a.btn:not(.btn-danger):not(.btn-warn),
+.row-actions-menu button.btn:not(.btn-danger):not(.btn-warn) {
+  color: var(--foreground) !important;
 }
 .row-actions-menu .ui-select,
 .row-actions-stack .ui-select {
@@ -7439,8 +7490,11 @@ td.col-address {
   align-items: stretch !important;
   gap: var(--space-1);
   padding: var(--space-1);
-  min-width: 168px;
-  max-width: min(260px, calc(100vw - 16px));
+  /* As wide as its longest item (icon and label), like the page «⋯» menu; the floor keeps a one-word item
+     from looking like a chip. */
+  width: max-content;
+  min-width: 128px;
+  max-width: calc(100vw - 16px);
   max-height: none !important;
   height: auto !important;
   overflow: visible !important;
@@ -7466,7 +7520,9 @@ td.col-address {
   max-width: 100% !important;
   min-width: 0 !important;
   box-sizing: border-box;
-  justify-content: center;
+  /* Icon and label start at the inline start (the right in RTL), like a menu list. */
+  justify-content: flex-start;
+  text-align: start;
 }
 
 
@@ -7533,10 +7589,12 @@ td.col-address {
 
 /* —— Theme switcher (sidebar top) —— */
 .side-theme {
+  /* Space under the theme button; its menu opens 8 below the button whatever this is (see .side-theme-menu). */
+  --side-theme-pad-bottom: var(--space-2);
   position: relative;
   /* Air below theme control → separator = same as theme control → brand line above
      (brand margin-bottom + .side gap ≈ --space-2) */
-  padding: 0 0 var(--space-2);
+  padding: 0 0 var(--side-theme-pad-bottom);
   /* + .side gap (--space-1) ⇒ --space-2 between separator and first nav box */
   margin-bottom: var(--space-1);
   border-bottom: 1px solid var(--border);
@@ -7611,7 +7669,9 @@ td.col-address {
 .side-theme-menu {
   position: absolute;
   z-index: 40;
-  top: calc(100% - var(--space-0));
+  /* 8 under the button, like every menu (DESIGN_SYSTEM.md §4): the wrapper's own space under the button is taken
+     back, so the menu never sits on the button or drifts with that space. */
+  top: calc(100% - var(--side-theme-pad-bottom) + var(--space-1));
   /* Same width as theme button / sidebar nav boxes */
   inset-inline: 0;
   display: flex;
@@ -7625,20 +7685,21 @@ td.col-address {
   box-sizing: border-box;
 }
 .side-theme-menu[hidden] { display: none !important; }
+/* Rows like every other menu (the select menu, «⋯»): 36 high, icon and label from the line start. */
 .side-theme-menu button {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-1);
   width: 100%;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--space-1);
   border: 0;
   border-radius: var(--menu-item-radius);
   background: transparent;
   color: var(--muted-fg);
   font: inherit;
-  font-size: var(--fs-2);
+  font-size: var(--fs-3);
   font-weight: 500;
   cursor: pointer;
 }
@@ -7698,18 +7759,17 @@ html[data-theme="light"] {
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
   --sheet-dim-lift: brightness(1.22);
-  --dock-glass-bg: color-mix(in srgb, var(--bg-card) 62%, transparent);
-  --dock-glass-line: var(--modal-frost-line);
-  --dock-glass-highlight: inset 0 0 0 transparent;
+  --dock-glass-bg: color-mix(in srgb, var(--bg-card) var(--dock-glass-alpha), transparent);
+  --dock-glass-solid: color-mix(in srgb, var(--bg-card) var(--dock-glass-alpha), var(--background));
+  /* White glass on white cards: a darker hairline and a bright top edge keep the header shapes and the bar
+     standing off the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
+  --dock-glass-line: rgb(0 0 0 / 0.09);
+  --dock-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
   --table-head-bg: color-mix(in srgb, var(--muted) 72%, var(--bg-card));
 }
 html[data-theme="light"] * { scrollbar-color: #d4d4d8 transparent; }
 html[data-theme="light"] *::-webkit-scrollbar-thumb { background: #d4d4d8; }
 
-html[data-theme="light"] .topbar {
-  /* The header capsule wears the same glass as the bottom bar in both themes (DESIGN_SYSTEM.md §7). */
-  background: var(--dock-glass-bg);
-}
 /* Do NOT set background on .side here. Desktop already paints via
    `.side { background: var(--bg-card) }` (--bg-card is #fff in light).
    An unscoped `html[data-theme=light] .side { background:#fff }` has higher
@@ -9632,6 +9692,11 @@ html[data-theme="light"] .home-panel-neutral .home-panel-h {
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
+/* A flush card has no padding of its own: inset the pager like the card's other rows. */
+.card.card-flush > .list-pager {
+  margin-top: 0;
+  padding: var(--space-2) var(--card-pad) var(--card-pad);
+}
 .list-pager-meta {
   margin: 0;
   font-size: var(--fs-2);
@@ -9938,6 +10003,18 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"]:hover {
   place-items: center;
   min-height: 200px;
   max-height: min(70vh, 640px);
+}
+.receipt-modal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.receipt-modal-nav[hidden] { display: none; }
+.receipt-modal-counter {
+  font-size: var(--fs-2);
+  color: var(--muted-fg);
 }
 .receipt-modal-img {
   display: block;
@@ -11971,7 +12048,7 @@ html[data-theme="light"] .ov-spark-up, html[data-theme="light"] .ov-chart-legend
    --btn-h    fields, selects, buttons, icon buttons and tabs
    --ctl-sm-h compact buttons, filters, segment switches and multi-select tags
    --tag-h    status tags and counters */
-.btn-sm, a.btn-sm, .btn-star { height: var(--ctl-sm-h); min-height: var(--ctl-sm-h); font-size: var(--fs-2); }
+.btn-sm, a.btn-sm { height: var(--ctl-sm-h); min-height: var(--ctl-sm-h); font-size: var(--fs-2); }
 .section-tabs a, .section-tabs .tab-btn { min-height: var(--btn-h); box-sizing: border-box; }
 .sales-seg button, .sales-seg a {
   min-height: calc(var(--ctl-sm-h) - 4px); display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
@@ -12021,6 +12098,8 @@ table:has(> tbody > tr.table-empty) .table-select-all { visibility: hidden; }
 .form-inline { display: inline; }
 .form-stack[hidden] { display: none; }
 .cell-wrap { max-width: 480px; overflow-wrap: anywhere; }
+/* Outranks the table-wide `td:not(.col-actions)` nowrap, without which this class never wrapped. */
+td.cell-wrap { white-space: normal; }
 .pre-flush { margin: 0; padding: var(--space-2); }
 .btn.btn-block { width: 100%; }
 .receipt-matches { margin-top: var(--space-0); }

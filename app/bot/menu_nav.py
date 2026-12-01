@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message, ReplyKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.edit_mode import with_text_edit_row
 from app.bot.service_name_step import show_service_name_step
 from app.db.models import BotUser, Order, UserService
+from app.services.bot_texts import INVOICE
 from app.services.custom_service_name import needs_service_name
 from app.services.service_scope import shop_services_clause
 from app.services.staff_free_checkout import may_take_order_free
@@ -599,7 +601,7 @@ async def present_order_pay(
         body = prompt
     order = await session.get(Order, int(order_id))
     if await needs_service_name(session, order):
-        await show_service_name_step(message, state, int(order_id), summary=summary)
+        await show_service_name_step(message, state, int(order_id), summary=summary, ui=ui)
         return
     staff_free = await may_take_order_free(
         session,
@@ -611,5 +613,10 @@ async def present_order_pay(
     await present_inline_only(
         message,
         text=body,
-        inline=kb.pay_methods(int(order_id), ui, staff_free=staff_free),
+        inline=_with_invoice_edit_row(kb.pay_methods(int(order_id), ui, staff_free=staff_free), summary),
     )
+
+
+def _with_invoice_edit_row(markup: InlineKeyboardMarkup, summary: str | None) -> InlineKeyboardMarkup:
+    """While edit mode is on, the payment screen offers its invoice texts for editing."""
+    return with_text_edit_row(markup, INVOICE.id) if summary and summary.strip() else markup

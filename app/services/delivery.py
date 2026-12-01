@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, UserService
 from app.services.formatting import format_message, format_toman, info_block, kv_line, service_card, copyable
+from app.services.rich_text import outbound_setting_text, rich_plain_text, rich_setting_html
 from app.bot import keyboards as kb
 from app.config import get_settings
 from app.services.pasarguard import absolutize_subscription_url, get_pg
@@ -88,11 +89,25 @@ def _plan_delivery_line(order) -> str | None:
     return None
 
 
+DELIVERY_TITLE_DEFAULT = "✅ سرویس آماده است"
+PAYMENT_OK_TITLE_DEFAULT = "✅ پرداخت تأیید شد"
+WALLET_TITLE_DEFAULT = "💰 شارژ کیف پول"
+
+
+def _setting_title_raw(ui: dict[str, str], key: str, default: str) -> str:
+    """The stored title (premium emoji packed in), or ``default`` when it is blank."""
+    raw = ui.get(key) or ""
+    return raw if rich_plain_text(raw).strip() else default
+
+
+def _setting_title_html(ui: dict[str, str], key: str, default: str) -> str:
+    """The title for an HTML card, premium emoji as ``<tg-emoji>``."""
+    return rich_setting_html(_setting_title_raw(ui, key, default)).strip()
+
+
 def _delivery_qr_header(ui: dict[str, str], order) -> str:
     """Short success header merged into the QR caption (avoids a duplicate text bubble)."""
-    from app.services.rich_text import rich_plain_text
-
-    title = rich_plain_text(ui.get("delivery_title")) or "✅ سرویس آماده است"
+    title = rich_plain_text(ui.get("delivery_title")) or DELIVERY_TITLE_DEFAULT
     parts: list[str] = [title]
     body = _rendered_purchase_success_body(ui, order).strip()
     if body:
@@ -124,8 +139,6 @@ def _compose_caption(header: str | None, base: str, *, limit: int = 1024) -> str
 
 
 def _rendered_purchase_success_body(ui: dict[str, str], order) -> str:
-    from app.services.rich_text import rich_plain_text
-
     plain = rich_plain_text(ui.get("purchase_success_text")).strip()
     if not plain:
         return f"سفارش #{order.id} با موفقیت فعال شد."
@@ -146,15 +159,13 @@ def _rendered_purchase_success_body(ui: dict[str, str], order) -> str:
 
 def _subscription_success_outbound(ui: dict[str, str], order) -> tuple[str, dict]:
     """Full outbound success card (title + body) with optional entities."""
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
-    title = rich_plain_text(ui.get("delivery_title")) or "✅ سرویس آماده است"
+    title = _setting_title_html(ui, "delivery_title", DELIVERY_TITLE_DEFAULT)
     raw = ui.get("purchase_success_text")
     if not rich_plain_text(raw).strip():
         return format_message(title, f"سفارش #{order.id} با موفقیت فعال شد."), {}
     text, send_kw = outbound_setting_text(
         raw,
-        title=title,
+        title_raw=_setting_title_raw(ui, "delivery_title", DELIVERY_TITLE_DEFAULT),
         domain=DOMAIN_ORDER,
         order_id=order.id,
         plan_name=_plan_name(order),
@@ -169,9 +180,7 @@ def _subscription_success_outbound(ui: dict[str, str], order) -> tuple[str, dict
 
 def _pending_order_payload(ui: dict[str, str], payment: Payment | None, order, markup: Any) -> dict[str, Any]:
     """Card for a paid order whose service is not ready yet; never claims success."""
-    from app.services.rich_text import rich_plain_text
-
-    title = rich_plain_text(ui.get("payment_ok_title")) or "✅ پرداخت تأیید شد"
+    title = _setting_title_html(ui, "payment_ok_title", PAYMENT_OK_TITLE_DEFAULT)
     state_line = (
         kv_line("⏳", "وضعیت تمدید", "در انتظار اعمال روی سرور")
         if is_renewal_order(order)
@@ -216,12 +225,10 @@ async def build_delivery_content(
     When custom-emoji entities are packed on success texts, ``send_kw`` carries
     ``entities`` / ``parse_mode=None`` and HTML details go in ``detail_text``.
     """
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     shop_rid = getattr(order, "reseller_id", None) if order is not None else None
     ui = await get_all_settings(session, reseller_id=shop_rid)
     markup = kb.back_home(ui)
-    title = rich_plain_text(ui.get("delivery_title")) or "✅ سرویس آماده است"
+    title = _setting_title_html(ui, "delivery_title", DELIVERY_TITLE_DEFAULT)
     sub_url = None
     sub_info: dict | None = None
 
@@ -354,12 +361,12 @@ async def build_delivery_content(
         }
 
     if payment and payment.is_wallet_topup:
-        title = rich_plain_text(ui.get("wallet_success_title")) or "💰 شارژ کیف پول"
+        title = _setting_title_html(ui, "wallet_success_title", WALLET_TITLE_DEFAULT)
         amount_txt = format_toman(payment.amount, get_settings().currency)
         text, send_kw = outbound_setting_text(
             ui.get("wallet_success_text")
             or "✅ مبلغ {amount} به کیف پول شما اضافه شد.",
-            title=title,
+            title_raw=_setting_title_raw(ui, "wallet_success_title", WALLET_TITLE_DEFAULT),
             domain=DOMAIN_WALLET,
             amount=amount_txt,
             payment_id=payment.id,
@@ -385,7 +392,7 @@ async def build_delivery_content(
         # Paid but not delivered yet (the panel failed; the retry job or staff finish it).
         return _pending_order_payload(ui, payment, order, markup)
 
-    title = rich_plain_text(ui.get("payment_ok_title")) or "✅ پرداخت تأیید شد"
+    title = _setting_title_html(ui, "payment_ok_title", PAYMENT_OK_TITLE_DEFAULT)
     body = info_block(
         [
             kv_line("🧾", "پرداخت", f"#{payment.id if payment else '—'}"),

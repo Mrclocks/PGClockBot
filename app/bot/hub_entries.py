@@ -17,6 +17,8 @@ COMMAND_CENTER_CALLBACK = "cmd:h"
 COMMAND_CENTER_SETTINGS_CALLBACK = "cmd:hs"
 # «🔎 جستجو» beside the command center: the plain search, without the switches panel.
 COMMAND_SEARCH_CALLBACK = "cmd:s"
+# The channel list (app/bot/handlers/channel_hub.py), opened from the group-message hubs.
+CHANNELS_CALLBACK = "chn:h"
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,3 +44,5 @@ SHOP_COMMAND_CENTER = HubEntry("btn_res_command_center", COMMAND_CENTER_CALLBACK
 ADMIN_SEARCH = HubEntry("btn_adm_search", COMMAND_SEARCH_CALLBACK, "🔎 جستجو")
 SHOP_SEARCH = HubEntry("btn_res_search", COMMAND_SEARCH_CALLBACK, "🔎 جستجو")
 SERVICE_SHOP_REVIEW = HubEntry("btn_adm_service_shop_review", SERVICE_SHOP_REVIEW_CALLBACK, "🏷 تعیین فروشگاه سرویس")
+ADMIN_CHANNELS = HubEntry("btn_adm_channels", CHANNELS_CALLBACK, "📣 کانال‌ها")
+SHOP_CHANNELS = HubEntry("btn_res_channels", CHANNELS_CALLBACK, "📣 کانال‌ها")
