@@ -25,6 +25,7 @@ from app.services.rich_report import RichSection, build_rich_report
 from app.services.demo_users import non_demo_customer
 from app.services.numbers import to_fa_digits
 from app.services.home_overview import bot_panel_summary, reseller_shop_summary
+from app.services.jalali_date import gregorian_to_jalali
 from app.services.safe_format import safe_format
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
@@ -389,41 +390,6 @@ _MONTH_FA = (
     "بهمن",
     "اسفند",
 )
-
-
-def gregorian_to_jalali(gy: int, gm: int, gd: int) -> tuple[int, int, int]:
-    """Convert Gregorian Y/M/D to Jalali Y/M/D (no external deps)."""
-    g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
-    if gy > 1600:
-        jy = 979
-        gy -= 1600
-    else:
-        jy = 0
-        gy -= 621
-    gy2 = gm > 2 and (gy + 1) or gy
-    days = (
-        365 * gy
-        + (gy2 + 3) // 4
-        - (gy2 + 99) // 100
-        + (gy2 + 399) // 400
-        - 80
-        + gd
-        + g_d_m[gm - 1]
-    )
-    jy += 33 * (days // 12053)
-    days %= 12053
-    jy += 4 * (days // 1461)
-    days %= 1461
-    if days > 365:
-        jy += (days - 1) // 365
-        days = (days - 1) % 365
-    if days < 186:
-        jm = 1 + days // 31
-        jd = 1 + (days % 31)
-    else:
-        jm = 7 + (days - 186) // 30
-        jd = 1 + ((days - 186) % 30)
-    return int(jy), int(jm), int(jd)
 
 
 def format_jalali_parts(dt: datetime) -> dict[str, str]:
