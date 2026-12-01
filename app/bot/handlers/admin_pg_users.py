@@ -427,12 +427,17 @@ async def _show_user_card(
         await answer_rich_or_text(target, text, rich_message=rich, reply_markup=markup)
 
 
-def pg_user_card(user: dict, *, notice: str | None = None) -> tuple[str, InputRichMessage | None]:
-    """The panel user as the text card and as the rich service card; an action result titles both."""
+def pg_user_card(
+    user: dict, *, notice: str | None = None, ui: dict[str, str] | None = None
+) -> tuple[str, InputRichMessage | None]:
+    """The panel user as the text card and as the rich service card; an action result titles both.
+
+    Row labels are the bot's service-card texts (``ui``; their defaults when not given).
+    """
     text = service_card(user)
     if notice:
         text = f"{notice}\n\n{text}"
-    return text, build_service_card_rich(user, title=notice or PG_USER_CARD_TITLE)
+    return text, build_service_card_rich(user, ui=ui or {}, title=notice or PG_USER_CARD_TITLE)
 
 # ----- PG hub + catalog hints (Principal-gated, not Owner middleware) -----
 

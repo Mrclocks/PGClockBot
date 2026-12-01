@@ -45,17 +45,20 @@ STORED_NOTE = "🕒 حجم و انقضا از آخرین اطلاعات ذخیر
 Label = str | list[RichPiece]
 
 
-def build_service_card_rich(info: Mapping[str, Any], *, ui: dict[str, str]) -> InputRichMessage | None:
+def build_service_card_rich(
+    info: Mapping[str, Any], *, ui: dict[str, str], title: str | None = None
+) -> InputRichMessage | None:
     """The rich card for ``info``, or None when the text card must be shown instead.
 
-    The title and row labels are the shop's editable texts (``bot_texts.SERVICE_CARD``).
+    The title and row labels are the shop's editable texts (``bot_texts.SERVICE_CARD``); ``title`` replaces the
+    title for a card that is not the customer's own service (the admin's PasarGuard user card, an action result).
     """
     if info.get("error_message"):
         return None
     labels = _Labels(ui)
     username = str(info.get("username") or EMPTY_VALUE)
     blocks: list[Any] = [
-        InputRichBlockSectionHeading(text=labels("service_card_title"), size=TITLE_SIZE),
+        InputRichBlockSectionHeading(text=title or labels("service_card_title"), size=TITLE_SIZE),
         InputRichBlockParagraph(text=["👤 ", RichTextCode(text=username), "   ", status_label(info.get("status"))]),
         key_value_table(_volume_rows(info, labels) + _expire_rows(info, labels)),
     ]
