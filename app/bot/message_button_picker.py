@@ -227,14 +227,17 @@ def toggle(selected: list[str], key: str) -> list[str]:
 
 
 async def ask_for_buttons(
-    message: Message, state: FSMContext, *, flow: str, shop_id: int | None, renew: bool = False
+    message: Message, state: FSMContext, *, flow: str, shop_id: int | None, renew: bool = False, keep_input: bool = False
 ) -> None:
     """Ask the question in place of the text prompt (the same panel); the flow's own data stays in ``state``.
 
-    The text prompt this message answered is remembered, so the question's «بازگشت» asks it again.
+    The text prompt this message answered is remembered, so the question's «بازگشت» asks it again. ``keep_input``
+    leaves the person's message in the chat (it may be forwarded later) instead of tidying it away.
     """
     text_step = await _text_step(state)
-    await finish_text_step(message, state, text=QUESTION, inline=question_markup(has_back=text_step is not None))
+    await finish_text_step(
+        message, state, text=QUESTION, inline=question_markup(has_back=text_step is not None), keep_input=keep_input
+    )
     await state.set_state(PickerStates.picking)
     await state.update_data(
         mbp_flow=flow, mbp_shop=shop_id, mbp_renew=renew, mbp_selected=[], mbp_styles={}, mbp_links={},
