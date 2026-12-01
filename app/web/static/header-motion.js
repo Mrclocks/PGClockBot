@@ -1,6 +1,7 @@
 /* Motion of the phone header (DESIGN_SYSTEM.md §7 and §7-1).
-   - While its search is open, the header stays on the visible part of the screen: with the iOS keyboard up, the
-     reader scrolls a visible area that moves away from the page's frame, and fixed boxes stay on the frame.
+   - While its search has the keyboard, the page holds still and only the results list scrolls, so the header has
+     nothing to follow; the header is set once onto the visible part of the screen when the keyboard moves it (with
+     the iOS keyboard up, fixed boxes stay on the page's frame while the visible area can sit lower).
    - The brand capsule folds into its logo circle while the page scrolls down and opens again when the page scrolls
      back up or returns to the top. Only a class on <html> changes here; the fold itself is CSS (clip-path and
      opacity) and stays off on desktop.
@@ -66,9 +67,20 @@
     return { shift: Math.round(top), resultsMax: Math.max(MIN_RESULTS, Math.floor(room)) };
   }
 
+  /**
+   * Whether a touch that moves should be kept from scrolling the page: while the header search has the keyboard,
+   * only its results list scrolls, and only when it has more than it shows. Following the page's scroll from script
+   * always lags a frame behind on iOS (the header shook, then settled), so the page simply holds still. Pure.
+   */
+  function holdsPageScroll(state) {
+    if (!state || !state.searching) return false;
+    return !(state.inResults && state.resultsScroll);
+  }
+
   var api = {
     nextFoldState: nextFoldState,
     isWeakDevice: isWeakDevice,
+    holdsPageScroll: holdsPageScroll,
     searchPin: searchPin,
     TOP_ZONE: TOP_ZONE,
     FOLD_AFTER: FOLD_AFTER,
@@ -157,6 +169,17 @@
     field.addEventListener('focusin', schedule);
     field.addEventListener('focusout', schedule);
     input.addEventListener('input', schedule);
+
+    var results = field.querySelector('[data-panel-search-results]');
+    document.addEventListener('touchmove', function (event) {
+      var inResults = Boolean(results && results.contains(event.target));
+      var state = {
+        searching: field.contains(document.activeElement),
+        inResults: inResults,
+        resultsScroll: inResults && results.scrollHeight > results.clientHeight,
+      };
+      if (event.cancelable && holdsPageScroll(state)) event.preventDefault();
+    }, { passive: false });
   }
 
   function init() {

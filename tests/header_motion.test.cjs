@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { nextFoldState, isWeakDevice, searchPin, TOP_ZONE, FOLD_AFTER, OPEN_AFTER } = require('../app/web/static/header-motion.js');
+const { nextFoldState, isWeakDevice, holdsPageScroll, searchPin, TOP_ZONE, FOLD_AFTER, OPEN_AFTER } = require('../app/web/static/header-motion.js');
 
 function run(positions) {
   let state = { folded: false, anchor: 0 };
@@ -92,4 +92,18 @@ test('the results never get shorter than two rows, even on a tiny visible area',
 test('odd viewport values (missing, negative) count as the top', () => {
   assert.deepEqual(searchPin({ offsetTop: -20, height: 600 }, 76), { shift: 0, resultsMax: 500 });
   assert.equal(searchPin(undefined, 76).shift, 0);
+});
+
+test('while the search has the keyboard the page holds still', () => {
+  assert.equal(holdsPageScroll({ searching: true, inResults: false, resultsScroll: false }), true);
+});
+
+test('the results list scrolls itself when it has more than it shows', () => {
+  assert.equal(holdsPageScroll({ searching: true, inResults: true, resultsScroll: true }), false);
+  assert.equal(holdsPageScroll({ searching: true, inResults: true, resultsScroll: false }), true);
+});
+
+test('without the search the page scrolls as usual', () => {
+  assert.equal(holdsPageScroll({ searching: false, inResults: false, resultsScroll: false }), false);
+  assert.equal(holdsPageScroll(undefined), false);
 });
