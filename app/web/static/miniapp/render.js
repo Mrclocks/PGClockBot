@@ -303,6 +303,7 @@
     if (features.manage !== false) {
       if (open) rows.push(actionRow("automation", id, "auto", "تمدید خودکار", { tone: "teal" }));
       if (open && s.link_reset_allowed) rows.push(actionRow("link-reset", id, "link", "تغییر لینک اشتراک", { tone: "blue" }));
+      if (open && s.emergency_allowed) rows.push(actionRow("emergency", id, "gift", "سرویس اضطراری", { tone: "amber" }));
       rows.push(actionRow("cancellation", id, "cancel", s.is_cancelled || s.cancellation_pending ? "وضعیت درخواست لغو" : "درخواست لغو سرویس", { danger: true }));
     }
     return rows.length ? `<section class="card list-card" aria-label="عملیات سرویس"><h2 class="card-title">مدیریت سرویس</h2>${rows.join("")}</section>` : "";
@@ -606,6 +607,23 @@
       <form data-form="link-reset" data-id="${sid}">
         <button type="submit" class="btn block is-danger">تغییر لینک اشتراک</button>
       </form>`;
+  }
+
+  // ``data`` is the server's offer: the gift and the cooldown, or that the service is not offered it.
+  function emergencyHtml(data, serviceId) {
+    const sid = Number(serviceId) || 0;
+    const offer = data || {};
+    if (!offer.offered) return emptyHtml("سرویس اضطراری برای این سرویس فعال نیست.");
+    return `<p class="sm">اگر حجم یا زمان این سرویس تمام شده، ${esc(faDigits(Number(offer.gb) || 0))} گیگ و ${esc(faDigits(Number(offer.hours) || 0))} ساعت رایگان می‌گیرید تا بتوانید تمدید کنید.</p>
+      <p class="muted sm">هر سرویس هر ${esc(faDigits(Number(offer.cooldown_days) || 0))} روز فقط یک بار سرویس اضطراری می‌گیرد.</p>
+      <form data-form="emergency" data-id="${sid}">
+        <button type="submit" class="btn block">درخواست سرویس اضطراری</button>
+      </form>`;
+  }
+
+  function emergencyResultHtml(result) {
+    if (result && result.status === "applied") return '<p class="sm">سرویس اضطراری فعال شد.</p>';
+    return '<p class="sm">درخواست ثبت شد؛ بعد از تأیید پشتیبانی در ربات خبر می‌دهیم.</p>';
   }
 
   // After the change: the new link when the panel answered, otherwise a note to check back.
@@ -1131,7 +1149,7 @@
     brandHeaderHtml, noticeBannerHtml, shortcutsHtml, panelShortcutsHtml, heroHtml,
     attentionCardHtml, serviceDetailHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
-    renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, qrHtml, activityHtml,
+    renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
     backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, ticketNewFormHtml, ticketThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
