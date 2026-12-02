@@ -784,10 +784,16 @@
     return Number.isInteger(n) && n > 0 ? n : fallback;
   }
 
-  /** ``limits``: the support payload's ``subject_max`` and ``body_max``. */
+  /** ``limits``: the support payload's ``subject_max``, ``body_max`` and ``categories``. */
   function ticketNewFormHtml(limits) {
     const l = limits || {};
+    const categories = Array.isArray(l.categories) ? l.categories : [];
+    const categoryField = categories.length
+      ? `<label class="form-field"><span>دسته</span><select name="category">${categories.map((c) =>
+        `<option value="${Number(c.id) || 0}">${esc(c.title)}</option>`).join("")}</select></label>`
+      : "";
     return `<form class="ticket-form" data-form="ticket-new">
+      ${categoryField}
       <label class="form-field"><span>موضوع</span><input type="text" name="subject" maxlength="${limitOf(l.subject_max, 120)}" autocomplete="off"></label>
       <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="${limitOf(l.body_max, 2000)}"></textarea></label>
       <button type="submit" class="btn block">ثبت تیکت</button>

@@ -21,12 +21,17 @@ async def create_ticket(
     sender_tg: int,
     *,
     reseller_id: int | None = None,
+    category_id: int | None = None,
 ) -> Ticket:
-    """Create a support ticket scoped to the current shop bot (or platform)."""
+    """Create a support ticket scoped to the current shop bot (or platform).
+
+    ``category_id`` must already be checked against the desk (``ticket_categories.desk_category_id``).
+    """
     shop_rid = reseller_id if reseller_id is not None else current_shop_reseller_id()
     ticket = Ticket(
         user_id=user_id,
         subject=subject[:250],
+        category_id=category_id,
         status=TicketStatus.OPEN.value,
         reseller_id=int(shop_rid) if shop_rid else None,
     )

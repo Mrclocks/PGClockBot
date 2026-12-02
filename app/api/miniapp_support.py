@@ -27,6 +27,7 @@ from app.services.customer_support import (
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
+from app.services.ticket_categories import list_categories
 from app.services.ticket_rules import TicketRules, ticket_rules
 
 logger = logging.getLogger(__name__)
@@ -75,7 +76,8 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         _require_commerce(user)
         ui = await _scope_ui(session, request)
         tickets = await list_customer_tickets(session, int(user.id), shop_id=mini_scope(request).shop_id)
-        return _no_store({**support_overview(ui, ticket_rules(ui)), "tickets": tickets})
+        categories = await list_categories(session, mini_scope(request).shop_id)
+        return _no_store({**support_overview(ui, ticket_rules(ui), categories), "tickets": tickets})
 
     @app.get("/api/mini/support/tickets/{ticket_id}")
     async def mini_support_ticket(ticket_id: int, request: Request, session: AsyncSession = Depends(get_db)):
@@ -99,7 +101,7 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         try:
             ticket = await open_customer_ticket(
                 session, actor, subject=body.get("subject"), body=body.get("body"),
-                rules=await _desk_rules(session, request),
+                rules=await _desk_rules(session, request), category=body.get("category"),
             )
         except SupportError as exc:
             raise HTTPException(400, str(exc)) from None

@@ -178,4 +178,4 @@ class SupportSettingsPlacementTests(unittest.TestCase):
                       for f in sub[2]]
             self.assertEqual(placed.count("support_text"), 1, "one place for each setting")
         self.assertEqual([b.callback_data for row in support_sub_rows("adm") for b in row],
-                         ["adm:st:sub:support:suptext", "adm:st:sub:support:tkrules", "cnd:l"])
+                         ["adm:st:sub:support:suptext", "adm:st:sub:support:tkrules", "cnd:l", "tcat:l"])
