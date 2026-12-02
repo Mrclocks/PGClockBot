@@ -292,10 +292,10 @@
       <article class="ticket-msg {% if m.is_internal %}ticket-msg--note{% elif m.is_staff %}ticket-msg--owner{% else %}ticket-msg--opener{% endif %}">
         <header class="ticket-msg-head">
           <strong>{% if m.is_internal %}یادداشت داخلی{% elif m.is_staff %}پشتیبانی{% else %}کاربر{% endif %}</strong>
-          {% if m.is_internal %}<span class="badge neutral">مشتری نمی‌بیند</span>{% endif %}
-          <span class="muted mono" dir="ltr">{{ m.created_at }}</span>
+          <span class="muted mono" dir="ltr">{{ (m.created_at|string)[:16] }}</span>
         </header>
         {% if m.body %}<p class="ticket-msg-body">{{ m.body }}</p>{% endif %}
+        {% if m.is_internal %}<small class="muted">مشتری نمی‌بیند</small>{% endif %}
       </article>
       {% else %}
       <p class="muted">پیامی ثبت نشده.</p>
