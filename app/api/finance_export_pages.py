@@ -65,7 +65,7 @@ def export_context(staff: dict, *, open_modal: bool, today: date | None = None) 
         return {"export_datasets": [], "open_export": False}
     authz = authz_from_staff(staff)
     today = today or datetime.now(DISPLAY_ZONE).date()
-    datasets = [(d.key, d.title) for d in DATASETS.values() if can_shop(authz, d.perm)]
+    datasets = [(d.key, d.label) for d in DATASETS.values() if can_shop(authz, d.perm)]
     return {
         "export_datasets": datasets,
         "open_export": open_modal and bool(datasets),

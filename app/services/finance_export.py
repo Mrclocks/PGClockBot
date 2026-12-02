@@ -46,6 +46,8 @@ class Column:
 class Dataset:
     key: str
     title: str
+    # The choice button's label; short enough for three buttons in a row on a 320px phone.
+    label: str
     # The shop permission the dataset needs, on top of the export permission.
     perm: str
     columns: tuple[Column, ...]
@@ -132,7 +134,7 @@ DATASETS: dict[str, Dataset] = {
     dataset.key: dataset
     for dataset in (
         Dataset(
-            key="orders", title="سفارش‌ها", perm="orders",
+            key="orders", title="سفارش‌ها", label="سفارش‌ها", perm="orders",
             columns=(
                 Column("شماره سفارش", KIND_INT), Column("زمان ثبت", KIND_TIME), Column("زمان تحویل", KIND_TIME),
                 *_WHO, Column("وضعیت", KIND_TEXT), Column("روش پرداخت", KIND_TEXT), Column("تعداد", KIND_INT),
@@ -142,7 +144,7 @@ DATASETS: dict[str, Dataset] = {
             query=_orders_query, row=_order_row, id_column=Order.id,
         ),
         Dataset(
-            key="payments", title="پرداخت‌ها", perm="payments",
+            key="payments", title="پرداخت‌ها", label="پرداخت‌ها", perm="payments",
             columns=(
                 Column("شماره پرداخت", KIND_INT), Column("زمان", KIND_TIME), *_WHO, Column("نوع", KIND_TEXT),
                 Column("شماره سفارش", KIND_INT), Column("روش", KIND_TEXT), Column("وضعیت", KIND_TEXT),
@@ -151,7 +153,7 @@ DATASETS: dict[str, Dataset] = {
             query=_payments_query, row=_payment_row, id_column=Payment.id,
         ),
         Dataset(
-            key="wallet", title="تراکنش‌های کیف پول", perm="payments",
+            key="wallet", title="تراکنش‌های کیف پول", label="کیف پول", perm="payments",
             columns=(
                 Column("شماره تراکنش", KIND_INT), Column("زمان", KIND_TIME), *_WHO, Column("مبلغ", KIND_INT),
                 Column("موجودی بعد", KIND_INT), Column("شرح", KIND_TEXT),
