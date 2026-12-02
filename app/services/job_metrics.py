@@ -19,6 +19,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import ParamSpec, TypeVar
 
+from app.services.restore_gate import gate_closed
+
+logger = logging.getLogger(__name__)
+
 # Job ids come from code, but a bound keeps a bug from growing the table without limit.
 MAX_TRACKED_JOBS = 128
 
@@ -154,11 +158,15 @@ class JobMetrics:
 job_metrics = JobMetrics()
 
 
-def tracked_job(job_id: str, func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+def tracked_job(job_id: str, func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R | None]]:
     """``func`` run with ``job_id`` as the current job, so errors it logs count against that job."""
 
     @functools.wraps(func)
-    async def run(*args: P.args, **kwargs: P.kwargs) -> R:
+    async def run(*args: P.args, **kwargs: P.kwargs) -> R | None:
+        if gate_closed():
+            # A backup restore is replacing the database; the job runs again on its next tick.
+            logger.info("job %s skipped: a backup restore is running", job_id)
+            return None
         token = _current_job.set(job_id)
         try:
             return await func(*args, **kwargs)

@@ -85,7 +85,26 @@ Baseline revision: `0001_baseline` (full schema from `app.db.models` + `uq_walle
 |--------|----------------|------|
 | PostgreSQL | `data/postgres.dump` | `pg_dump -Fc` / `pg_restore` |
 
-The manifest records `db_engine: postgresql`. Restore **refuses** an archive without a PostgreSQL dump.
+The manifest records `db_engine: postgresql` and the exact row count of every table, taken from the
+dump's own snapshot. Every archive also carries `secrets/web_secret`, the key the stored PasarGuard
+credentials are encrypted with. Restore **refuses** an archive without a PostgreSQL dump.
+
+A restore (`app/services/backup_restore.py`) needs nothing from the admin:
+
+1. It checks free disk space (deleting old safety backups if needed), extracts the archive inside
+   `data/`, picks an installed `pg_restore` that can read the dump and copies the restored files
+   next to their targets. Nothing live changes yet.
+2. It holds bot updates, scheduled jobs and customer web requests (`restore_gate.py`) and takes a
+   safety backup.
+3. It drops every object the panel role owns and applies the dump in **one transaction**, committing
+   only when every table has the row count recorded in the manifest. A backup from an older version
+   therefore restores onto a newer schema. A lost lock race is retried.
+4. It runs `alembic upgrade head`, adopts the backup's `WEB_SECRET` when the restored credentials
+   need it, and swaps the files in by rename.
+
+Any failure after step 3 puts the files and the safety backup back by itself. The journal
+`data/backup_restore_journal.json` records every step: a restore cut off by a crash is undone on the
+next start, and restored data the service cannot start on (three failed starts) is rolled back too.
 
 ---
 

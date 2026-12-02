@@ -14,7 +14,9 @@ import pytest
 
 from app.services import backup as backup_mod
 from app.services import backup_postgres as pg_backup
+from app.services.restore_gate import open_gate
 from tests.postgres_support import scoped_database_url
+
 
 def pg_url() -> str:
     """This test's own empty PostgreSQL database (tests/postgres_support.py)."""
@@ -69,8 +71,10 @@ def pg_install(tmp_path, monkeypatch):
     monkeypatch.setattr(backup_mod, "DATA_DIR", data_dir)
     monkeypatch.setattr(backup_mod, "BACKUP_DIR", data_dir / "backups")
     monkeypatch.setattr(backup_mod, "RESTORE_STATUS_FILE", data_dir / "backup_restore.json")
+    monkeypatch.setattr(backup_mod, "RESTORE_NOTICE_FILE", data_dir / "backup_restore_notice.json")
     _execute("INSERT INTO settings (key, value) VALUES ('backup_probe', 'snapshot')")
     yield data_dir
+    open_gate()
     config.get_settings.cache_clear()
 
 
@@ -98,21 +102,37 @@ def test_restore_brings_back_the_snapshot_and_records_the_schema(pg_install):
 
 def test_failing_restore_leaves_the_database_unchanged(pg_install):
     created = backup_mod.create_backup(note="t", created_by="test")
-    # A live object depending on a backed-up table makes the clean step fail midway.
-    _execute(
-        "UPDATE settings SET value = 'live' WHERE key = 'backup_probe'",
-        "CREATE VIEW settings_probe AS SELECT key FROM settings",
-    )
+    # Row counts that do not match the dump make the restore transaction fail at its last step.
+    tampered = _with_manifest(Path(created["path"]), table_rows={"settings": 999_999})
+    _execute("UPDATE settings SET value = 'live' WHERE key = 'backup_probe'")
 
-    result = _restore(Path(created["path"]), safety_backup=False)
+    result = _restore(tampered, safety_backup=False)
 
     assert result["ok"] is False
-    assert result["error"] == pg_backup.RESTORE_FAILED_MESSAGE
+    assert result["error"] == pg_backup.VERIFY_MESSAGE
     assert _probe() == "live"
     assert _scalar("SELECT count(*) FROM settings") >= 1
     status = backup_mod.read_restore_status()
     assert status["state"] == "error"
     assert "pg_restore" not in status["message"]
+
+
+def test_live_objects_missing_from_the_backup_do_not_block_the_restore(pg_install):
+    created = backup_mod.create_backup(note="t", created_by="test")
+    # What a newer migration adds after the backup: a view and a table referencing backed-up tables.
+    _execute(
+        "UPDATE settings SET value = 'live' WHERE key = 'backup_probe'",
+        "CREATE VIEW settings_probe AS SELECT key FROM settings",
+        "CREATE TABLE later_feature (id serial PRIMARY KEY, setting_key varchar REFERENCES settings(key))",
+        "INSERT INTO later_feature (setting_key) VALUES ('backup_probe')",
+    )
+
+    result = _restore(Path(created["path"]), safety_backup=False)
+
+    assert result["ok"] is True, result
+    assert _probe() == "snapshot"
+    assert _scalar("SELECT to_regclass('public.later_feature')") is None
+    assert _scalar("SELECT to_regclass('public.settings_probe')") is None
 
 
 def test_unreadable_dump_is_refused_before_any_change(pg_install):
@@ -139,7 +159,7 @@ def test_session_left_open_on_a_table_does_not_block_the_restore(pg_install):
     holder.begin()
     holder.execute(text("SELECT * FROM settings LIMIT 1"))
     try:
-        with patch.object(pg_backup, "RESTORE_TIMEOUT_SEC", 60):
+        with patch.object(pg_backup, "RESTORE_BASE_TIMEOUT_SEC", 60):
             result = _restore(Path(created["path"]), safety_backup=False)
     finally:
         holder.invalidate()

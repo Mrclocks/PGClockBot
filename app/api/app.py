@@ -166,6 +166,7 @@ from app.api.user_list_pages import register_user_list_pages
 from app.api.order_review_pages import register_order_review_pages
 from app.api.bot_overview_pages import register_bot_overview_pages
 from app.api.dashboard_trend_pages import register_dashboard_trend_pages
+from app.api.restore_gate_middleware import register_restore_gate
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.bbc_settlement import bbc_enable_error
 from app.api.home_pages import register_home_pages
@@ -983,6 +984,8 @@ def create_api_app(lifespan=None) -> FastAPI:
             return user
 
         return _dep
+
+    register_restore_gate(app)
 
     @app.middleware("http")
     async def setup_gate(request: Request, call_next):
