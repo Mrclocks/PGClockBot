@@ -607,7 +607,7 @@
 | بخش با عنوان و کارت | `ds_sec(title)` — اولین بخش مودال `extra_class='ds-sec-first'` |
 | سوییچ (یک یا چند) | `ds_switch(...)` داخل `<div class="ds-rows">` — فاصله و خط‌چین بین ردیف‌ها خودکار |
 | عدد با «نامحدود» | `ds_unlimited(label, name, id, unit)` |
-| دو فیلد کنار هم | `<div class="ds-grid-2">` — از بالا هم‌تراز؛ زیر ۳۷۵ پیکسل یک ستون |
+| دو فیلد کنار هم | `<div class="ds-grid-2">` — برچسب، ورودی و راهنمای دو فیلد کنار هم ردیف‌به‌ردیف هم‌ترازند (برچسب دوخطی ورودی را پایین‌تر از کناری نمی‌برد)؛ زیر ۳۷۵ پیکسل یک ستون |
 | تب صفحه | `<nav class="section-tabs">` با `a.active`؛ ردیف دوم: `section-tabs settings-subtabs` |
 | تب داخل مودال | `nav.section-tabs.modal-section-tabs` |
 | انتخاب چندگزینه‌ای در فرم | `div.sales-seg.ds-seg` با `data-ds-choice` |

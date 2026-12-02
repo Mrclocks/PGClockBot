@@ -185,6 +185,16 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 /* A date or time input keeps its native minimum width and would push past a half-width column. */
 .ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
 .ds .ds-grid-2 input[type="date"], .ds .ds-grid-2 input[type="time"] { width: 100%; }
+/* Side by side, a label that wraps to two lines would push its input below its neighbour's. A plain field (label
+   text, one control, an optional hint) shares three rows with the field beside it, so labels, inputs and hints line
+   up. A field with any other structure keeps its own column layout. */
+@supports (grid-template-rows: subgrid) {
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) {
+    display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--g2); align-content: start;
+  }
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) { align-items: end; }
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) > small { align-self: start; }
+}
 /* Two-column field grids: a field left without a partner takes the whole row instead of half a row beside an empty
    half (panel-ds.js marks it, counting only the fields on screen). */
 .ds-row-alone { grid-column: 1 / -1; }
