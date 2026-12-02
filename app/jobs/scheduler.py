@@ -48,6 +48,7 @@ from app.services.alert_thresholds import (
     traffic_is_low,
     traffic_threshold,
 )
+from app.services.finance_monthly_report import deliver_monthly_reports
 from app.services.daily_report_delivery import deliver_daily_reports
 from app.services.job_trigger import register_job_interval_setter, register_job_runner
 from app.services.service_period import period_usage
@@ -505,8 +506,12 @@ async def run_scheduled_backup() -> None:
 
 async def run_admin_daily_report(bot: Bot, *, now: datetime | None = None) -> None:
     """Send nightly ops summary to platform admins and opted-in shops."""
+    now = now or datetime.now(timezone.utc)
     async with SessionLocal() as session:
-        await deliver_daily_reports(session, bot, now=now or datetime.now(timezone.utc))
+        await deliver_daily_reports(session, bot, now=now)
+    # Same hour and recipients: on the first of a month, last month's finance workbook follows.
+    async with SessionLocal() as session:
+        await deliver_monthly_reports(session, bot, now=now)
 
 
 async def run_pg_admin_subscription_tick() -> None:

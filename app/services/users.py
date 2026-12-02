@@ -1331,6 +1331,7 @@ DEFAULT_SETTINGS.update(screen_text_defaults())
 DEFAULT_SETTINGS.update(MONITOR_TEXT_DEFAULTS)
 DEFAULT_SETTINGS.update(ENTRY_APPROVAL_DEFAULTS)
 DEFAULT_SETTINGS.update(FREEZE_DEFAULTS)
+DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
@@ -1750,6 +1751,13 @@ SETTING_GROUPS = {
             "گزارش نمایندگان زیرمجموعه",
             "toggle",
             "همان ساعت، خلاصهٔ عملکرد هر نمایندهٔ مستقیم (کاربر، خرید، فروش، حجم) برایتان فرستاده می‌شود.",
+        ),
+        (
+            # The key is read by finance_monthly_report, which imports this module.
+            "finance_monthly_report_enabled",
+            "گزارش ماهانهٔ مالی (اکسل)",
+            "toggle",
+            "روز اول هر ماه، همان ساعت، فایل اکسل سفارش‌ها، پرداخت‌ها و کیف پول ماه قبل برای همین گیرنده‌ها فرستاده می‌شود.",
         ),
         (
             "admin_daily_report_hour",
