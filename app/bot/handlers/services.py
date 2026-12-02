@@ -34,6 +34,7 @@ from app.services.service_cancellation_settings import cancellation_policy
 from app.services.bot_text_render import text_html
 from app.services.service_card_rich import build_service_card_rich
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
+from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_freeze import freeze_button
 from app.services.service_transfer import transfer_button
 from app.services.service_link_reset import link_reset_button
@@ -1147,6 +1148,9 @@ async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotU
                 freeze=await freeze_button(session, svc, ui),
                 transfer=await transfer_button(session, svc, ui),
                 link_reset=await link_reset_button(session, svc, ui),
+                emergency=await emergency_shows_button(
+                    session, svc, await desk_policy(session, ui, current_shop_reseller_id())
+                ),
             ),
         )
 

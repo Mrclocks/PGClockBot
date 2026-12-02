@@ -18,6 +18,8 @@
 {% call(slot) page_header('orders', 'مالی', help='finance') %}
   {%- if slot == 'primary' and can_finance_settings %}
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-finance-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
+  {%- elif slot == 'more' and can_emergency %}
+  <a class="btn btn-ghost" href="/emergency">{{ act_label('سرویس‌های اضطراری', icon_name='alert') }}</a>
   {%- endif %}
 {% endcall %}
 

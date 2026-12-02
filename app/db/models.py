@@ -867,6 +867,47 @@ class ServiceFreeze(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ServiceEmergency(Base):
+    """A customer's request for a little free traffic and time on a service that ran out.
+
+    ``pending`` -> ``applying`` -> ``applied``, or ``rejected``; ``review`` when the panel's answer
+    was lost. The absolute targets (expiry and data limit) are saved before the panel call, so a
+    retry writes the same numbers and never adds the gift twice. At most one open request per
+    service (partial unique index).
+    """
+
+    __tablename__ = "service_emergencies"
+    __table_args__ = (
+        Index("ix_service_emergencies_shop_status", "shop_id", "status", "id"),
+        Index("ix_service_emergencies_service_created", "service_id", "created_at"),
+        Index("ix_service_emergencies_applied_at", "applied_at"),
+        Index(
+            "uq_service_emergencies_open",
+            "service_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'applying', 'review')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(ForeignKey("user_services.id", ondelete="CASCADE"))
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    gb: Mapped[int] = mapped_column(Integer)
+    hours: Mapped[int] = mapped_column(Integer)
+    # Unix seconds and bytes written to the panel; saved before the call.
+    target_expire: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    target_data_limit: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    lock_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ServiceTransfer(Base):
     """A one-time link that hands a service to another customer of the same shop.
 
