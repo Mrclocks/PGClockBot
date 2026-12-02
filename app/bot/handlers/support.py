@@ -18,7 +18,15 @@ from app.services.support_contacts import (
     parse_support_contacts,
     support_chat_url,
 )
-from app.services.tickets import create_ticket, get_ticket, list_user_tickets, reply_ticket
+from app.services.customer_support import (
+    SupportActor,
+    SupportError,
+    clean_body,
+    clean_subject,
+    open_customer_ticket,
+    reply_customer_ticket,
+)
+from app.services.tickets import get_ticket, list_user_tickets
 from app.services.users import get_all_settings
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_title_raw
@@ -136,9 +144,10 @@ async def support_subject(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    subject = (message.text or "").strip()
-    if not subject:
-        await message.answer("موضوع را به‌صورت متن بفرستید.")
+    try:
+        subject = clean_subject(message.text)
+    except SupportError as exc:
+        await message.answer(str(exc))
         return
     await state.update_data(subject=subject)
     from app.bot.nav_input import ask_text
@@ -182,20 +191,26 @@ async def support_body(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    body = (message.text or "").strip()
-    if not body:
-        await message.answer("متن پیام را به‌صورت متن بفرستید.")
+    try:
+        body = clean_body(message.text)
+    except SupportError as exc:
+        await message.answer(str(exc))
         return
     data = await state.get_data()
+    actor = SupportActor.of(db_user, shop_id=reseller_owner_id)
+    try:
+        ticket = await open_customer_ticket(session, actor, subject=data.get("subject") or "پشتیبانی", body=body)
+    except SupportError as exc:
+        # Too many open tickets or messages: the step ends with the reason.
+        await state.clear()
+        from app.bot.menu_nav import restore_main_reply
+
+        await restore_main_reply(
+            message, session, db_user, text=html.escape(str(exc)), state=state,
+            is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
+        )
+        return
     await state.clear()
-    ticket = await create_ticket(
-        session,
-        db_user.id,
-        data.get("subject") or "پشتیبانی",
-        body,
-        db_user.telegram_id,
-        reseller_id=reseller_owner_id,
-    )
     from app.bot.menu_nav import restore_main_reply
 
     delivered = 0
@@ -378,7 +393,13 @@ async def support_reply(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    await reply_ticket(session, ticket, message.text or "", db_user.telegram_id, is_staff=False)
+    try:
+        ticket = await reply_customer_ticket(
+            session, SupportActor.of(db_user, shop_id=reseller_owner_id), int(ticket.id), body=message.text
+        )
+    except SupportError as exc:
+        await message.answer(html.escape(str(exc)))
+        return
     await state.clear()
     try:
         from app.services.notifications import notify_ticket_message

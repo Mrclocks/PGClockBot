@@ -1,6 +1,6 @@
-"""Customer support tickets outside the bot chat (Mini App): list, read, open, reply.
+"""Customer support tickets in the bot chat and the Mini App: list, read, open, reply.
 
-Every function takes the ``shop_id`` whose support desk the Mini App is (None is the
+Every function takes the ``shop_id`` whose support desk the bot or Mini App is (None is the
 platform's): tickets are created with that ``reseller_id``, and only tickets with that same
 ``reseller_id`` are listed, read or answered, so a shop's customer never reaches another
 desk's ticket. Creating and replying go through ``tickets.create_ticket`` and
@@ -128,6 +128,16 @@ async def customer_ticket_thread(
     }
 
 
+def clean_subject(value: object) -> str:
+    """The ticket subject as stored; raises ``SupportError`` when it is empty or too long."""
+    return _clean_text(value, field="موضوع", limit=SUBJECT_MAX)
+
+
+def clean_body(value: object) -> str:
+    """A ticket message as stored; raises ``SupportError`` when it is empty or too long."""
+    return _clean_text(value, field="متن پیام", limit=BODY_MAX)
+
+
 def _clean_text(value: object, *, field: str, limit: int) -> str:
     if not isinstance(value, str):
         raise SupportError(f"{field} را بنویسید")
@@ -155,7 +165,7 @@ async def _assert_message_rate(session: AsyncSession, telegram_id: int, now: dat
 
 @dataclass(slots=True)
 class SupportActor:
-    """The customer acting, from the authenticated Mini App user, and the desk they write to."""
+    """The customer acting, from the authenticated bot or Mini App user, and the desk they write to."""
 
     user_id: int
     telegram_id: int
@@ -171,8 +181,8 @@ async def open_customer_ticket(
     session: AsyncSession, actor: SupportActor, *, subject: object, body: object, now: datetime | None = None,
 ) -> Ticket:
     """Create a ticket at the actor's desk; raises ``SupportError`` before writing anything."""
-    clean_subject = _clean_text(subject, field="موضوع", limit=SUBJECT_MAX)
-    clean_body = _clean_text(body, field="متن پیام", limit=BODY_MAX)
+    subject_text = clean_subject(subject)
+    message_text = clean_body(body)
     await _assert_message_rate(session, actor.telegram_id, now or datetime.now(timezone.utc))
     open_count = await session.scalar(
         select(func.count()).select_from(Ticket).where(
@@ -183,7 +193,7 @@ async def open_customer_ticket(
         raise SupportError("چند تیکت باز دارید؛ در همان تیکت‌ها ادامه دهید")
     # create_ticket reads None as "the current shop"; the platform desk only runs without one.
     return await create_ticket(
-        session, actor.user_id, clean_subject, clean_body, actor.telegram_id, reseller_id=actor.shop_id
+        session, actor.user_id, subject_text, message_text, actor.telegram_id, reseller_id=actor.shop_id
     )
 
 
@@ -191,12 +201,12 @@ async def reply_customer_ticket(
     session: AsyncSession, actor: SupportActor, ticket_id: int, *, body: object, now: datetime | None = None,
 ) -> Ticket:
     """Add the customer's message to their own open ticket at the actor's desk."""
-    clean_body = _clean_text(body, field="متن پیام", limit=BODY_MAX)
+    message_text = clean_body(body)
     ticket = await _own_ticket(session, actor.user_id, actor.shop_id, ticket_id)
     if ticket.status == TicketStatus.CLOSED.value:
         raise SupportError("این تیکت بسته شده است؛ برای ادامه، تیکت تازه بسازید")
     await _assert_message_rate(session, actor.telegram_id, now or datetime.now(timezone.utc))
-    return await reply_ticket(session, ticket, clean_body, actor.telegram_id, is_staff=False)
+    return await reply_ticket(session, ticket, message_text, actor.telegram_id, is_staff=False)
 
 
 async def notify_staff(bot: Bot, session: AsyncSession, actor: SupportActor, ticket: Ticket, *, body: str | None) -> None:
