@@ -29,6 +29,7 @@ from app.services.panel_tickets import (
     unread_from_tickets,
 )
 from app.services.redact import user_safe_error
+from app.services.ticket_canned import VARIABLES_HELP as CANNED_VARIABLES_HELP, fill_canned, list_canned
 from app.services.ticket_rules import GROUP_TITLE as TICKET_RULES_GROUP, TAB_KEY as TICKET_RULES_TAB
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 import logging
@@ -189,6 +190,11 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                             row.owner_unread = active_ticket.owner_unread
                             break
 
+        canned_replies: list = []
+        canned_prefill = ""
+        if show_tg:
+            canned_replies = await list_canned(session, None if is_platform_admin(staff) else shop_owner_id(staff))
+
         active_tg_ticket = None
         active_tg_user = None
         if tg is not None and show_tg:
@@ -198,6 +204,10 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                     active_tg_ticket = None
                 else:
                     active_tg_user = await session.get(BotUser, int(active_tg_ticket.user_id))
+                    chosen = request.query_params.get("canned", "")
+                    reply = next((r for r in canned_replies if chosen.isdigit() and r.id == int(chosen)), None)
+                    if reply is not None:
+                        canned_prefill = await fill_canned(session, reply, active_tg_ticket)
 
         tickets_unread = unread_from_tickets(panel_tickets, staff)
         request.state.panel_tickets_unread = tickets_unread
@@ -209,7 +219,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
 
         open_supports = request.query_params.get("supports") in {"1", "true", "yes"}
         supports_modal_tab = (request.query_params.get("stab") or "contacts").strip()
-        if supports_modal_tab not in {"contacts", "text", "rules"}:
+        if supports_modal_tab not in {"contacts", "text", "rules", "canned"}:
             supports_modal_tab = "contacts"
 
         can_manage_supports = staff.get("role") == "admin" or (
@@ -263,6 +273,9 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                 "/settings?tab=supports&next="
                 + quote("/tickets?supports=1&stab=text")
             ),
+            "canned_replies": canned_replies,
+            "canned_prefill": canned_prefill,
+            "canned_variables": CANNED_VARIABLES_HELP,
             "ticket_rules_tab_groups": [],
             "ticket_rules_groups": {},
             "ticket_rules_action": f"/settings?tab={TICKET_RULES_TAB}&next=" + quote(TICKET_RULES_NEXT),

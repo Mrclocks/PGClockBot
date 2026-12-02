@@ -974,6 +974,19 @@ class TicketMessage(Base):
     ticket: Mapped["Ticket"] = relationship(back_populates="messages")
 
 
+class TicketCannedReply(Base):
+    """A desk's ready-made support answer; ``shop_id`` NULL is the platform desk."""
+
+    __tablename__ = "ticket_canned_replies"
+    __table_args__ = (Index("ix_ticket_canned_replies_shop", "shop_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    title: Mapped[str] = mapped_column(String(40))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class PanelTicket(Base):
     """Web-panel support thread: reseller / pg_staff → platform admin (owner)."""
 

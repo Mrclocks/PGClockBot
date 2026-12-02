@@ -8,15 +8,17 @@ import logging
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.tg_utils import safe_edit_text
 from app.bot.auth import is_platform_admin
 from app.db.models import BotUser, Ticket, TicketStatus
 from app.services.reseller_access import load_reseller_actor
 from app.services.resellers import has_bot_perm
+from app.services.ticket_canned import fill_canned, get_canned, list_canned
 from app.services.tickets import (
     add_internal_note,
     close_ticket,
@@ -144,6 +146,7 @@ async def tkt_reply_start(
     if as_staff and ticket.user_id:
         opener = await session.get(BotUser, int(ticket.user_id))
     text = _thread_preview(ticket, as_staff=as_staff, opener=opener)
+    canned = await list_canned(session, ticket.reseller_id) if as_staff else []
     await ask_text(
         callback,
         state,
@@ -151,6 +154,7 @@ async def tkt_reply_start(
         cancel_code="tkt_rpl",
         fsm_state=TicketActionStates.reply,
         edit=True,
+        extra_inline=_canned_markup(ticket.id, canned),
     )
 
 
@@ -406,6 +410,83 @@ async def _drop_ticket_buttons(callback: CallbackQuery, ticket_id: int) -> None:
         await message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
     except TelegramBadRequest:
         logger.debug("ticket buttons already gone", exc_info=True)
+
+
+def _canned_markup(ticket_id: int, replies: list) -> InlineKeyboardMarkup | None:
+    """The desk's canned replies under a staff reply prompt, two per row."""
+    buttons = [
+        InlineKeyboardButton(text=f"📋 {reply.title}"[:40], callback_data=f"tkt:cr:{int(ticket_id)}:{int(reply.id)}")
+        for reply in replies
+    ]
+    if not buttons:
+        return None
+    return InlineKeyboardMarkup(inline_keyboard=[buttons[i:i + 2] for i in range(0, len(buttons), 2)])
+
+
+async def _staff_canned(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, **ctx):
+    """(ticket, reply) when the caller is this ticket's staff and the reply is its desk's; None after a denial."""
+    _, _, raw_ticket, raw_reply = (callback.data or "").split(":")
+    ticket = await get_ticket(session, int(raw_ticket))
+    role = await _actor_role(session, db_user, ticket, **ctx) if ticket else None
+    reply = await get_canned(session, ticket.reseller_id, int(raw_reply)) if role == "staff" else None
+    if reply is None:
+        await callback.answer(feedback.NO_ACCESS if ticket else feedback.NOT_FOUND, show_alert=True)
+        return None
+    if ticket.status == TicketStatus.CLOSED.value:
+        await callback.answer(feedback.TICKET_CLOSED, show_alert=True)
+        return None
+    return ticket, reply
+
+
+@router.callback_query(F.data.regexp(r"^tkt:cr:\d{1,12}:\d{1,12}$"))
+async def tkt_canned_preview(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+):
+    """Show the filled canned reply before it goes to the customer."""
+    found = await _staff_canned(callback, session, db_user, is_reseller_bot=is_reseller_bot,
+                                reseller_owner_id=reseller_owner_id)
+    if found is None:
+        return
+    ticket, reply = found
+    await callback.answer()
+    text = await fill_canned(session, reply, ticket)
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ ارسال برای مشتری", callback_data=f"tkt:crs:{ticket.id}:{reply.id}")],
+        [InlineKeyboardButton(text="⬅️ بازگشت", callback_data=f"tkt:reply:{ticket.id}")],
+    ])
+    if callback.message:
+        await safe_edit_text(callback.message, f"📋 <b>{html.escape(reply.title)}</b>\n\n{html.escape(text)}",
+                             reply_markup=markup)
+
+
+@router.callback_query(F.data.regexp(r"^tkt:crs:\d{1,12}:\d{1,12}$"))
+async def tkt_canned_send(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+):
+    """Send the canned reply as this staff member's answer, the same way a typed reply goes."""
+    found = await _staff_canned(callback, session, db_user, is_reseller_bot=is_reseller_bot,
+                                reseller_owner_id=reseller_owner_id)
+    if found is None:
+        return
+    ticket, reply = found
+    body = await fill_canned(session, reply, ticket)
+    await reply_ticket(session, ticket, body, db_user.telegram_id, is_staff=True)
+    await state.clear()
+    await callback.answer(feedback.SENT)
+    try:
+        from app.services.notifications import notify_ticket_message
+
+        await notify_ticket_message(
+            callback.bot, session, ticket_id=ticket.id, subject=ticket.subject, body=body, from_staff=True,
+            ticket_user_id=ticket.user_id, actor_name=db_user.full_name or db_user.username,
+            ticket_reseller_id=ticket.reseller_id,
+        )
+    except TelegramAPIError:
+        logger.warning("canned reply saved but the customer notice failed ticket=%s", ticket.id, exc_info=True)
+    if callback.message:
+        await safe_edit_text(callback.message, f"✅ پاسخ «{html.escape(reply.title)}» برای مشتری فرستاده شد.")
 
 
 @router.callback_query(F.data.regexp(r"^tkt:note:\d{1,12}$"))

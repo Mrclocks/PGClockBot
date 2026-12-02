@@ -115,7 +115,7 @@ from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
     labels_audience_panel,
     labels_home_panel,
-    support_sub_row,
+    support_sub_rows,
     resolve_sub,
     sub_back,
 )
@@ -615,7 +615,7 @@ async def _section_panel(session: AsyncSession, sec_id: str, reseller_id: int) -
             rows.append(
                 [InlineKeyboardButton(text="➕ پشتیبان جدید", callback_data="res:st:sup:add")]
             )
-            rows.append(support_sub_row("res"))
+            rows.extend(support_sub_rows("res"))
             rows.append([faq_entry_button(for_reseller=True)])
             rows.append([kb.back_button(None, "res:st:hub")])
             body = "پشتیبان فعال نیست." if not contacts else "برای حذف روی مورد بزنید."
