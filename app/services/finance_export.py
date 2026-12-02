@@ -253,3 +253,19 @@ def xlsx_bytes(title: str, columns: Sequence[Column], rows: Sequence[list[object
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
+
+
+PERIODS: dict[str, str] = {"7": "۷ روز اخیر", "30": "۳۰ روز اخیر", "m": "این ماه (میلادی)", "pm": "ماه قبل (میلادی)"}
+
+
+def period_dates(key: str, today: date) -> tuple[str, str]:
+    """First and last day (ISO, inclusive) of a quick period for the bot; raises ``ValueError``."""
+    if key in ("7", "30"):
+        return (today - timedelta(days=int(key) - 1)).isoformat(), today.isoformat()
+    first_this_month = today.replace(day=1)
+    if key == "m":
+        return first_this_month.isoformat(), today.isoformat()
+    if key == "pm":
+        last_previous = first_this_month - timedelta(days=1)
+        return last_previous.replace(day=1).isoformat(), last_previous.isoformat()
+    raise ValueError("بازهٔ خروجی نامعتبر است")

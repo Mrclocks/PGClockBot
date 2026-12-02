@@ -702,3 +702,4 @@ tests/test_checkout_invoice_texts.py
 tests/test_bot_texts.py
 tests/test_channel_forward.py
 tests/test_finance_export.py
+tests/test_finance_export_bot.py
