@@ -563,6 +563,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["stuck_reasons"] = {}
 
         elif tab == "cancellations" and can_orders:
+            from app.services.cancellation_snapshot import facts_by_request
             from app.services.service_cancellations import (
                 STATUS_LABELS,
                 list_cancellation_requests,
@@ -580,6 +581,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, scope, before=before, limit=50
             )
             ctx["cancel_requests"] = rows
+            ctx["cancel_facts"] = facts_by_request(row for row, _username in rows)
             ctx["cancel_next_before"] = next_before
             ctx["cancel_labels"] = STATUS_LABELS
             ctx["can_approve_cancel"] = can_payments

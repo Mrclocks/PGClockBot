@@ -2573,6 +2573,16 @@ class ServiceCancellation(Base):
     paid_amount: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     remaining_percent: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     suggested_refund: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    # How the service was used when the request was made (the panel user is gone after approval).
+    # ``connection_read_at`` is NULL when the panel did not answer; then the other panel fields are NULL too.
+    connection_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_online_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sub_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sub_client: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    used_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    data_limit_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Approved cancellations of the same customer in the same shop shortly before this request.
+    prior_refunds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     operator_note: Mapped[str] = mapped_column(Text, default="")
     processed_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     lock_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
