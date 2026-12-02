@@ -33,7 +33,8 @@ def register_miniapp_emergency(app: FastAPI, *, get_db) -> None:
         policy = await desk_policy(session, await _scope_ui(session, request), shop_id)
         if not await shows_button(session, svc, policy):
             return _no_store({"offered": False})
-        return _no_store({"offered": True, "gb": policy.gb, "hours": policy.hours, "cooldown_days": policy.cooldown_days})
+        return _no_store({"offered": True, "gb": policy.gb, "hours": policy.hours, "cooldown_days": policy.cooldown_days,
+                          "price": policy.price})
 
     @app.post("/api/mini/service/{service_id}/emergency")
     async def mini_emergency_request(service_id: int, request: Request, session: AsyncSession = Depends(get_db)):

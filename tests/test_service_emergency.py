@@ -11,7 +11,17 @@ import httpx
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import BotUser, Order, Plan, ResellerProfile, ResellerSetting, ServiceEmergency, Setting, UserService
+from app.db.models import (
+    BotUser,
+    Order,
+    Plan,
+    ResellerProfile,
+    ResellerSetting,
+    ServiceEmergency,
+    Setting,
+    UserService,
+    WalletTransaction,
+)
 from app.services.pasarguard import PasarGuardError
 from app.services.service_emergency import (
     STATUS_APPLIED,
@@ -382,7 +392,7 @@ class EmergencyMiniAppTests(EmergencyCase):
     async def test_offer_then_one_request_that_alerts_staff(self) -> None:
         client = await self.client_for(1)
         offer = await client.get("/api/mini/service/10/emergency")
-        self.assertEqual(offer.json(), {"offered": True, "gb": 1, "hours": 24, "cooldown_days": 30})
+        self.assertEqual(offer.json(), {"offered": True, "gb": 1, "hours": 24, "cooldown_days": 30, "price": 0})
         done = await client.post("/api/mini/service/10/emergency")
         self.assertEqual(done.json()["status"], "pending")
         self.alert.assert_awaited_once()
@@ -397,3 +407,65 @@ class EmergencyMiniAppTests(EmergencyCase):
         off = await self.client_for(1, ui={})
         self.assertEqual((await off.get("/api/mini/service/10/emergency")).json(), {"offered": False})
         self.assertEqual(await self.rows(), [])
+
+
+PAID = {**ON, "service_emergency_price": "50000"}
+
+
+class EmergencyPriceTests(EmergencyCase):
+    async def set_wallet(self, amount: int) -> None:
+        async with self.Session() as session:
+            (await session.get(BotUser, 1)).wallet_balance = amount
+            await session.commit()
+
+    async def wallet(self) -> int:
+        async with self.Session() as session:
+            return int((await session.get(BotUser, 1)).wallet_balance)
+
+    async def charges(self) -> list[int]:
+        async with self.Session() as session:
+            rows = await session.scalars(select(WalletTransaction.amount).where(WalletTransaction.user_id == 1)
+                                         .order_by(WalletTransaction.id))
+            return [int(a) for a in rows]
+
+    async def test_a_customer_without_the_price_cannot_ask(self) -> None:
+        await self.set_wallet(10_000)
+        with self.assertRaisesRegex(EmergencyError, "کیف پول"):
+            await self.ask(PAID)
+        self.assertEqual(await self.rows(), [])
+
+    async def test_approval_charges_once_with_the_claim(self) -> None:
+        await self.set_wallet(80_000)
+        row = await self.ask(PAID)
+        await asyncio.gather(*(self.approve(row.id, PAID) for _ in range(3)), return_exceptions=True)
+        self.assertEqual((await self.wallet(), await self.charges()), (30_000, [-50_000]))
+        self.assertEqual(len(self.panel.writes), 1)
+
+    async def test_a_shortfall_at_approval_keeps_the_request_pending_and_the_panel_untouched(self) -> None:
+        await self.set_wallet(80_000)
+        row = await self.ask(PAID)
+        await self.set_wallet(1_000)  # spent meanwhile
+        with self.assertRaisesRegex(EmergencyError, "کافی نیست"):
+            await self.approve(row.id, PAID)
+        self.assertEqual(((await self.rows())[0].status, self.panel.writes, await self.charges()), (STATUS_PENDING, [], []))
+
+    async def test_a_user_gone_from_the_panel_gets_the_charge_back_once(self) -> None:
+        await self.set_wallet(80_000)
+        row = await self.ask(PAID)
+        self.panel.fail = PasarGuardError("gone", status_code=404)
+        await self.approve(row.id, PAID)
+        self.assertEqual((await self.wallet(), await self.charges()), (80_000, [-50_000, 50_000]))
+        with self.assertRaisesRegex(EmergencyError, "رد شده"):
+            await self.approve(row.id, PAID)
+        self.assertEqual(await self.charges(), [-50_000, 50_000], "nothing more after the refund")
+
+    async def test_a_lost_answer_keeps_the_charge_for_the_retry(self) -> None:
+        await self.set_wallet(80_000)
+        row = await self.ask(PAID)
+        self.panel.fail = httpx.ReadTimeout("lost")
+        with self.assertRaises(EmergencyError):
+            await self.approve(row.id, PAID)
+        self.assertEqual(await self.charges(), [-50_000], "no blind refund when the panel may have applied it")
+        self.panel.fail = None
+        await self.approve(row.id, PAID)
+        self.assertEqual(await self.charges(), [-50_000], "the retry is not charged again")

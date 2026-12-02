@@ -60,6 +60,8 @@ test("the offer shows the gift in Persian digits; no form when not offered", () 
   const open = render.emergencyHtml({ offered: true, gb: 2, hours: 24, cooldown_days: 30 }, 7);
   assert.ok(open.includes('data-form="emergency" data-id="7"') && open.includes("۲ گیگ") && open.includes("۳۰ روز"));
   assert.ok(!render.emergencyHtml({ offered: false }, 7).includes("<form"));
+  assert.ok(open.includes("رایگان"));
+  assert.ok(render.emergencyHtml({ offered: true, gb: 1, hours: 1, cooldown_days: 1, price: 50000 }, 7).includes("کیف پول"));
 });
 
 test("the detail lists the action only when the server allows it", async () => {
@@ -70,7 +72,7 @@ test("the detail lists the action only when the server allows it", async () => {
 });
 
 test("a double tap sends one request and the sheet says what happens next", async () => {
-  const state = { offer: { offered: true, gb: 1, hours: 24, cooldown_days: 30 }, result: { status: "pending" }, posts: 0 };
+  const state = { offer: { offered: true, gb: 1, hours: 24, cooldown_days: 30, price: 0 }, result: { status: "pending" }, posts: 0 };
   const env = await boot(state);
   await env.mini.app.ACTIONS.emergency(trigger({ "data-id": 7 }));
   await settle();

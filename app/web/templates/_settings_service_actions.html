@@ -50,6 +50,7 @@
       {{ number_field('service_emergency_cooldown_days', 'فاصلهٔ دو درخواست هر سرویس', 'روز') }}
       {{ number_field('service_emergency_min_orders', 'حداقل خرید موفق مشتری', 'خرید', '۰ یعنی بدون حداقل') }}
       {{ number_field('service_emergency_daily_cap', 'سقف روزانهٔ فروشگاه', 'سرویس') }}
+      {{ number_field('service_emergency_price', 'هزینه', 'تومان', '۰ یعنی رایگان؛ هنگام تأیید از کیف پول مشتری کم می‌شود') }}
     </div>
     {% if not settings_action.startswith('/shop-settings') %}
     <div class="ds-rows">{{ ds_switch('s_service_emergency_shops', 'اجازه به فروشگاه‌های نماینده', help='خاموش: سرویس اضطراری فقط در ربات اصلی کار می‌کند، حتی اگر نماینده آن را روشن کرده باشد.', checked=is_on('service_emergency_shops'), id='se-shops') }}</div>
