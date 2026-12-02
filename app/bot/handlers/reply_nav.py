@@ -563,6 +563,7 @@ async def open_wallet_tx(message: Message, session: AsyncSession, db_user: BotUs
     from app.bot.nav_inline import present_inline_only, wallet_hub_keyboard
     from app.config import get_settings
     from app.services.wallet import list_activity
+    from app.services.rich_screens import WALLET_HISTORY, shows_rich
     from app.services.wallet_activity_view import ACTIVITY_LIMIT, activity_rich, activity_text
 
     ui = await get_all_settings(session)
@@ -572,7 +573,7 @@ async def open_wallet_tx(message: Message, session: AsyncSession, db_user: BotUs
         message,
         text=activity_text(txs, currency=currency),
         inline=with_orders_button(wallet_hub_keyboard(ui)),
-        rich_message=activity_rich(txs, currency=currency),
+        rich_message=activity_rich(txs, currency=currency) if shows_rich(ui, WALLET_HISTORY) else None,
     )
 
 async def open_support_home(

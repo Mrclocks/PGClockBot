@@ -171,3 +171,53 @@ class WalletHistoryButtonTests(OrdersCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RichOrderCardTests(OrdersCase):
+    press = CustomerOrdersBotTests.press
+
+    def rich_text(self, edit) -> str:
+        rich = edit.await_args.kwargs.get("rich_message")
+        return "" if rich is None else rich.model_dump_json()
+
+    async def test_card_is_a_rich_table_with_the_plain_text_kept_as_fallback(self):
+        _, edit = await self.press("myord:v:11")
+        dumped = self.rich_text(edit)
+        self.assertIn("سفارش #11", dumped)
+        self.assertIn("Gold <i>", dumped, "rich values are plain text, shown as written")
+        self.assertIn("عکس رسید", dumped)
+        self.assertIn("عکس رسید", edit.await_args.args[1])
+
+    async def test_switch_off_shows_only_the_text(self):
+        from app.services.users import set_setting
+
+        await set_setting(self.session, "rich_order_card", "0")
+        await self.session.commit()
+        _SETTINGS_CACHE.clear()
+        _, edit = await self.press("myord:v:11")
+        self.assertIsNone(edit.await_args.kwargs.get("rich_message"))
+
+
+class RichScreenSwitchTests(unittest.TestCase):
+    def test_screens_are_on_unless_turned_off(self):
+        from app.services.rich_screens import ORDER_CARD, SERVICE_CARD, WALLET_HISTORY, shows_rich
+
+        for screen in (SERVICE_CARD, WALLET_HISTORY, ORDER_CARD):
+            self.assertTrue(shows_rich({}, screen))
+            self.assertFalse(shows_rich({screen: "0"}, screen))
+
+    def test_switches_live_with_the_message_texts_on_web_and_bot(self):
+        from app.bot.handlers import admin_settings, reseller_settings
+        from app.bot.handlers.settings_labels import resolve_sub
+        from app.services.rich_screens import BOT_FIELDS
+        from app.services.users import keys_for_tab
+
+        self.assertTrue({"rich_service_card", "rich_wallet_history", "rich_order_card"} <= keys_for_tab("messages"))
+        for sections in (admin_settings.SECTIONS, reseller_settings.SECTIONS):
+            section, sub = resolve_sub(sections, "shop", "rich")
+            self.assertEqual((section, [f[0] for f in sub[2]]), ("shop", [f[0] for f in BOT_FIELDS]))
+
+    def test_order_card_uses_jalali_time(self):
+        from app.services.customer_order_view import jalali_time
+
+        self.assertEqual(jalali_time(datetime(2026, 3, 20, 20, 30, tzinfo=timezone.utc)), "1405/01/01 00:00")
