@@ -74,7 +74,10 @@ async def shop_finance_rows(session: AsyncSession, *, month_start: datetime) -> 
     return rows
 
 
-def _cell(value: object) -> str:
+def _cell(value: object) -> object:
+    """Numbers stay numbers (a debt is a negative number); text cannot become a formula."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
     text = str(value)
     return f"'{text}" if text.startswith(_FORMULA_START) else text
 
