@@ -29,7 +29,7 @@ from app.services.customer_support import (
     reply_customer_ticket,
 )
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
-from app.services.tickets import get_ticket, list_user_tickets
+from app.services.tickets import customer_visible, get_ticket, list_user_tickets
 from app.services.users import get_all_settings
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_title_raw
@@ -330,7 +330,7 @@ async def support_view(
         f"<b>{html.escape(ticket.subject or '')}</b>",
         "",
     ]
-    for m in ticket.messages[-10:]:
+    for m in customer_visible(ticket.messages)[-10:]:
         who = "پشتیبانی" if m.is_staff else "شما"
         lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
     preview = "\n".join(lines)

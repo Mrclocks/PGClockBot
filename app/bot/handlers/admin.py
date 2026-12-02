@@ -60,7 +60,7 @@ from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
-from app.services.tickets import get_ticket, reply_ticket
+from app.services.tickets import get_ticket, reply_ticket, staff_side_label
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
@@ -259,6 +259,7 @@ def _admin_ticket_actions_markup(
             ),
         ]
     )
+    rows.append([_ikb("📝 یادداشت داخلی", callback_data=f"tkt:note:{ticket_id}", ui=ui)])
     return with_inline_back(
         InlineKeyboardMarkup(inline_keyboard=rows), ui, "adm:tickets"
     )
@@ -3302,7 +3303,7 @@ def _ticket_thread_text(ticket: Ticket, opener: BotUser | None = None) -> str:
         "",
     ]
     for m in (ticket.messages or [])[-12:]:
-        who = "پشتیبانی" if m.is_staff else "کاربر"
+        who = staff_side_label(m)
         lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
     return "\n".join(lines)
 
