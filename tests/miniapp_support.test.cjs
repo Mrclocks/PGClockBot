@@ -171,6 +171,16 @@ test("with categories the new-ticket form offers them and sends the choice", asy
   assert.deepEqual(posts(env, "/support/tickets")[0].body, { subject: "vpn", body: "down", category: 3 });
 });
 
+test("a message sent with an attachment shows a marker, never a link", async () => {
+  const env = await boot([[/GET \/api\/mini\/support\/tickets\/5$/, () => ({ status: 200,
+    body: thread({ messages: [{ id: 1, from_staff: false, body: "x", created_at: null, attachment: true }] }) })]]);
+  env.mini.app.go("ticket", { ticketId: 5 });
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes("📎"));
+  assert.ok(!html.includes("/attachment/"));
+});
+
 test("Back goes ticket → support → account → home", async () => {
   const env = await boot();
   env.mini.app.go("ticket", { ticketId: 5 });

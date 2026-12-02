@@ -29,7 +29,8 @@ SHOP = 2
 
 
 def _message(text: str | None) -> MagicMock:
-    message = MagicMock(text=text, chat=MagicMock(id=CHAT), message_id=20)
+    # A real text message has no photo or document; a bare MagicMock would invent both.
+    message = MagicMock(text=text, caption=None, photo=None, document=None, chat=MagicMock(id=CHAT), message_id=20)
     message.bot = AsyncMock()
     message.answer = AsyncMock()
     return message

@@ -973,6 +973,11 @@ class TicketMessage(Base):
     # A staff note on the ticket: never shown or sent to the customer, never changes the status.
     is_internal: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     body: Mapped[str] = mapped_column(Text)
+    # A customer's photo or file, kept as the Telegram file id of the desk's own bot (the file is never stored here).
+    attachment_file_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    attachment_kind: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    attachment_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    attachment_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     ticket: Mapped["Ticket"] = relationship(back_populates="messages")

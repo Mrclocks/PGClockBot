@@ -5,7 +5,7 @@ from __future__ import annotations
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +29,7 @@ from app.services.panel_tickets import (
     unread_from_tickets,
 )
 from app.services.redact import user_safe_error
+from app.services.ticket_attachments import AttachmentUnavailable, attachment_media, download_ticket_attachment
 from app.services.ticket_categories import list_categories
 from app.services.ticket_canned import VARIABLES_HELP as CANNED_VARIABLES_HELP, fill_canned, list_canned
 from app.services.ticket_rules import GROUP_TITLE as TICKET_RULES_GROUP, TAB_KEY as TICKET_RULES_TAB
@@ -496,6 +497,39 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             logger.warning("ticket reply saved but the bot notification failed ticket=%s", ticket.id, exc_info=True)
         return RedirectResponse(
             f"/tickets?ok=tg_replied&tg={ticket_id}", status_code=303
+        )
+
+    @app.get("/tickets/bot/{ticket_id}/attachment/{message_id}")
+    async def tickets_bot_attachment(
+        ticket_id: int,
+        message_id: int,
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ):
+        """A customer's photo or file, fetched from Telegram by the desk's own bot; always a download."""
+        from app.services import tickets as bot_tickets
+
+        if not _staff_can_manage_bot_tickets(staff):
+            raise HTTPException(403, "forbidden")
+        ticket = await bot_tickets.get_ticket(session, int(ticket_id))
+        if not ticket or not await _bot_ticket_in_scope(session, staff, ticket):
+            raise HTTPException(404, "not found")
+        msg = next((m for m in ticket.messages or [] if int(m.id) == int(message_id) and m.attachment_file_id), None)
+        if msg is None:
+            raise HTTPException(404, "not found")
+        try:
+            content = await download_ticket_attachment(session, ticket.reseller_id, msg.attachment_file_id)
+        except AttachmentUnavailable:
+            raise HTTPException(404, "فایل در دسترس نیست") from None
+        media_type, extension = attachment_media(msg.attachment_kind, msg.attachment_name)
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="ticket-{int(ticket.id)}-{int(msg.id)}.{extension}"',
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
     @app.post("/tickets/bot/{ticket_id}/note")

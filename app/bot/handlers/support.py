@@ -20,17 +20,21 @@ from app.services.support_contacts import (
     support_chat_url,
 )
 from app.services.customer_support import (
+    DOCUMENT,
+    DOCUMENT_TYPES,
+    PHOTO,
     SupportActor,
     SupportError,
+    body_with_attachment,
+    check_attachment,
     can_reopen,
-    clean_body,
     clean_subject,
     open_customer_ticket,
     reply_customer_ticket,
 )
 from app.services.ticket_categories import CategoryError, desk_category_id, list_categories
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
-from app.services.tickets import customer_visible, get_ticket, list_user_tickets
+from app.services.tickets import TicketAttachment, customer_visible, get_ticket, list_user_tickets
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_title_raw
@@ -44,6 +48,21 @@ class SupportStates(StatesGroup):
     subject = State()
     body = State()
     reply = State()
+
+def message_attachment(message: Message) -> TicketAttachment | None:
+    """The customer's photo or file, as the bot's file id; None for a text message.
+
+    A file of a type staff cannot open safely gets the kind «other», which the desk's rules refuse.
+    """
+    if message.photo:
+        photo = message.photo[-1]
+        return TicketAttachment(photo.file_id, PHOTO, None, int(photo.file_size or 1))
+    document = message.document
+    if document is not None:
+        kind = DOCUMENT if (document.mime_type or "") in DOCUMENT_TYPES else "other"
+        return TicketAttachment(document.file_id, kind, document.file_name, int(document.file_size or 1))
+    return None
+
 
 def _active_contacts_from_ui(ui: dict) -> list[dict]:
     return active_support_contacts(parse_support_contacts(ui.get("support_contacts")))
@@ -227,8 +246,10 @@ async def support_body(
         )
         return
     rules = ticket_rules(await get_all_settings(session))
+    attachment = message_attachment(message)
     try:
-        body = clean_body(message.text, rules)
+        check_attachment(attachment, rules)
+        body = body_with_attachment(message.caption if attachment else message.text, attachment, rules)
     except SupportError as exc:
         await message.answer(str(exc))
         return
@@ -237,7 +258,7 @@ async def support_body(
     try:
         ticket = await open_customer_ticket(
             session, actor, subject=data.get("subject") or "پشتیبانی", body=body, rules=rules,
-            category=data.get("category_id"),
+            category=data.get("category_id"), attachment=attachment,
         )
     except SupportError as exc:
         # Too many open tickets or messages: the step ends with the reason.
@@ -362,7 +383,8 @@ async def support_view(
     ]
     for m in customer_visible(ticket.messages)[-10:]:
         who = "پشتیبانی" if m.is_staff else "شما"
-        lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
+        clip = " 📎" if m.attachment_file_id else ""
+        lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}{clip}")
     preview = "\n".join(lines)
     if ticket.status == TicketStatus.CLOSED.value and not can_reopen(
         ticket, ticket_rules(await get_all_settings(session)), datetime.now(timezone.utc)
@@ -430,14 +452,17 @@ async def support_reply(
         )
         return
     rules = ticket_rules(await get_all_settings(session))
+    attachment = message_attachment(message)
     try:
-        body = clean_body(message.text, rules)
+        check_attachment(attachment, rules)
+        body = body_with_attachment(message.caption if attachment else message.text, attachment, rules)
     except SupportError as exc:
         await message.answer(str(exc))
         return
     try:
         ticket = await reply_customer_ticket(
             session, SupportActor.of(db_user, shop_id=reseller_owner_id), int(ticket.id), body=body, rules=rules,
+            attachment=attachment,
         )
     except SupportError as exc:
         # Closed, gone or over the message limit: the step ends with the reason.

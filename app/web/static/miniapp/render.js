@@ -814,7 +814,7 @@
       <div class="card-head">${badge(t.status_fa, TICKET_TONES[t.status] || "")}</div>
       <ol class="thread" aria-label="پیام‌ها">${(t.messages || []).map((m) => `<li class="bubble${m.from_staff ? " is-staff" : " is-mine"}">
         <span class="bubble-who muted sm">${m.from_staff ? "پشتیبانی" : "شما"}، ${esc(core.formatDateTime(m.created_at))}</span>
-        <p class="pre-line">${esc(m.body)}</p></li>`).join("")}</ol>
+        <p class="pre-line">${esc(m.body)}</p>${m.attachment ? '<span class="muted sm">📎 پیوست در ربات فرستاده شد</span>' : ""}</li>`).join("")}</ol>
       ${!canReplyTicket(t)
         ? '<p class="muted sm center">این تیکت بسته شده است؛ برای ادامه، تیکت تازه بسازید.</p>'
         : `<form class="ticket-form" data-form="ticket-reply" data-id="${id}">
