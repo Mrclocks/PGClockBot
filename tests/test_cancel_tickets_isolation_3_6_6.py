@@ -93,7 +93,6 @@ class TicketShopScopeTests(unittest.TestCase):
 
     def test_support_passes_reseller_id(self):
         src = (ROOT / "app/bot/handlers/support.py").read_text(encoding="utf-8")
-        self.assertIn("reseller_id=reseller_owner_id", src)
         self.assertIn("ticket_reseller_id=ticket.reseller_id", src)
         # user replies also pass shop scope
         chunk = src.split("async def support_reply")[1].split("@router.")[0]

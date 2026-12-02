@@ -75,7 +75,7 @@ class BotSupportLimitTests(PostgresTestCase):
     async def test_open_ticket_limit_applies_in_the_bot(self) -> None:
         for _ in range(OPEN_TICKET_LIMIT):
             await self.open_ticket()
-        message = await self.open_ticket()
+        await self.open_ticket()
         self.assertEqual(len(await self.tickets()), OPEN_TICKET_LIMIT)
         self.assertIsNone(await self.state.get_state())
         self.assertIn("تیکت باز", self.restore_main_reply.await_args.kwargs["text"])
