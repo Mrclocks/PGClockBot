@@ -73,6 +73,7 @@ ACTION_LABELS = {
     "trial_reset": "اجازهٔ تست دوباره",
     "account_disable": "غیرفعال‌سازی حساب با همهٔ سرویس‌ها",
     "account_enable": "فعال‌سازی دوبارهٔ حساب",
+    "finance_export": "دریافت خروجی مالی",
 }
 
 TARGET_LABELS = {
@@ -85,6 +86,7 @@ TARGET_LABELS = {
     "setting": "تنظیم",
     "job": "کار پس‌زمینه",
     "shop": "فروشگاه",
+    "export": "خروجی",
 }
 
 
