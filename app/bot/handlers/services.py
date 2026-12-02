@@ -32,6 +32,7 @@ from app.services.renewal_category import RENEWAL_UNAVAILABLE
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_cancellation_settings import cancellation_policy
 from app.services.bot_text_render import text_html
+from app.services.rich_screens import SERVICE_CARD, shows_rich
 from app.services.service_card_rich import build_service_card_rich
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
 from app.services.service_freeze import freeze_button
@@ -567,7 +568,7 @@ async def svc_view(
             callback.message,
             text,
             reply_markup=service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc)),
-            rich_message=build_service_card_rich(info, ui=ui),
+            rich_message=build_service_card_rich(info, ui=ui) if shows_rich(ui, SERVICE_CARD) else None,
         )
     if state is not None:
         from app.bot import menu_nav as nav
