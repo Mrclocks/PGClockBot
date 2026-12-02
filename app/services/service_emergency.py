@@ -89,7 +89,8 @@ async def open_emergency(session: AsyncSession, service_id: int) -> ServiceEmerg
 
 async def shows_button(session: AsyncSession, service: UserService, policy: EmergencyPolicy) -> bool:
     """Whether the service's «⚙️ بیشتر» offers «سرویس اضطراری»; the request checks the panel itself."""
-    if not policy.allows_plan(service.plan_id) or not can_be_frozen(service):
+    # Cheap checks first: an off desk or a service it cannot serve needs no plan lookup.
+    if not policy.enabled or not can_be_frozen(service) or not policy.allows_plan(service.plan_id):
         return False
     return await is_on_paid_plan(session, service)
 
