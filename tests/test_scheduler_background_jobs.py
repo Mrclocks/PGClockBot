@@ -20,6 +20,8 @@ OPERATIONS = {
     "credit_cycle",
     # Credits cashback whose hold has passed; needs no running bot.
     "cashback_mature",
+    # Credits referral rewards whose wait has passed; needs no running bot.
+    "referral_reward_mature",
     # Issues win-back coupons and opens each shop's bot for the notices itself; needs no running bot.
     "coupon_win_back",
     "pg_admin_subscription",
