@@ -182,6 +182,9 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .ds-card-flush { padding: 0; gap: 0; overflow: hidden; }
 .ds .ds-divider { height: 1px; background: var(--line); margin: 0 calc(-1 * var(--box-pad)); }
 .ds .ds-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap) var(--g3); align-items: start; }
+/* A date or time input keeps its native minimum width and would push past a half-width column. */
+.ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
+.ds .ds-grid-2 input[type="date"], .ds .ds-grid-2 input[type="time"] { width: 100%; }
 /* Two-column field grids: a field left without a partner takes the whole row instead of half a row beside an empty
    half (panel-ds.js marks it, counting only the fields on screen). */
 .ds-row-alone { grid-column: 1 / -1; }
