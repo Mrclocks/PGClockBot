@@ -26,8 +26,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, CashbackBudget, CashbackGrant, CashbackRule, Order, OrderStatus
+from app.db.models import BotUser, CashbackBudget, CashbackGrant, CashbackRule, Order, OrderStatus, UserService
 from app.py_compat import StrEnum
+from app.services.cancellation_refund import period_order_ids
 from app.services.customer_notice_buttons import customer_notice_markup
 from app.services.db_safe import rollback_and_reload, rollback_quiet
 from app.services.formatting import format_toman
@@ -403,13 +404,16 @@ async def reverse_grant(session: AsyncSession, grant: CashbackGrant, *, reason: 
 
 
 async def reverse_service_cashback(session: AsyncSession, service_id: int, *, reason: str) -> int:
-    """Reverse the cashback of every order of a service (cancellation with refund)."""
-    order_ids = (await session.scalars(
-        select(Order.id).where(Order.service_id == int(service_id)).limit(RULE_LIMIT)
-    )).all()
+    """Reverse the cashback of the service's current period (cancellation with refund).
+
+    The refund only pays back the current period, so earlier periods keep their cashback.
+    """
+    service = await session.get(UserService, int(service_id))
+    if service is None:
+        return 0
     reversed_count = 0
-    for order_id in order_ids:
-        reversed_count += int(await reverse_order_cashback(session, int(order_id), reason=reason) is not None)
+    for order_id in await period_order_ids(session, service):
+        reversed_count += int(await reverse_order_cashback(session, order_id, reason=reason) is not None)
     return reversed_count
 
 
