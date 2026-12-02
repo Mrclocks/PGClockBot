@@ -44,6 +44,7 @@ from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
 from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
+from app.services.ticket_rules import ticket_rules
 from app.bot.broadcast_segments import PLATFORM_LIST, TARGETED_LABEL
 from app.bot.reseller_hub_groups import (
     RESELLER_GROUPS,
@@ -479,24 +480,24 @@ def support_hub_keyboard(
                 )
             ]
         )
-    rows.append(
-        [
-            _ikb(
-                _t(ui, "btn_support_new") or "✉️ تیکت جدید",
-                callback_data="nv:s:new",
-                ui=ui,
-                label_key="btn_support_new",
-                style_id="support_new", style_fallback="primary",
-            ),
-            _ikb(
-                _t(ui, "btn_support_list") or "📋 تیکت‌های من",
-                callback_data="nv:s:list",
-                ui=ui,
-                label_key="btn_support_list",
-                style_id="support_list",
-            ),
-        ]
-    )
+    ticket_row = [
+        _ikb(
+            _t(ui, "btn_support_list") or "📋 تیکت‌های من",
+            callback_data="nv:s:list",
+            ui=ui,
+            label_key="btn_support_list",
+            style_id="support_list",
+        ),
+    ]
+    if ticket_rules(ui or {}).accepts_new:
+        ticket_row.insert(0, _ikb(
+            _t(ui, "btn_support_new") or "✉️ تیکت جدید",
+            callback_data="nv:s:new",
+            ui=ui,
+            label_key="btn_support_new",
+            style_id="support_new", style_fallback="primary",
+        ))
+    rows.append(ticket_row)
     rows = arrange_buttons(rows, ui)
     if contact_rows:
         rows.extend(contact_rows)

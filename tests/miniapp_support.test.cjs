@@ -125,6 +125,35 @@ test("a closed ticket offers no reply form", async () => {
   assert.ok(!env.element("root").innerHTML.includes('data-form="ticket-reply"'));
 });
 
+test("a closed ticket the desk still reopens keeps its reply form and says so", async () => {
+  const env = await boot([[/GET \/api\/mini\/support\/tickets\/5$/, () => ({ status: 200,
+    body: thread({ status: "closed", is_closed: true, can_reply: true, body_max: 300 }) })]]);
+  env.mini.app.go("ticket", { ticketId: 5 });
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes('data-form="ticket-reply"'));
+  assert.ok(html.includes("دوباره باز"));
+  assert.ok(html.includes('maxlength="300"'));
+});
+
+test("with new tickets off the support page offers no new-ticket button", async () => {
+  const env = await boot([[/GET \/api\/mini\/support$/, () => ({ status: 200, body: { ...SUPPORT, accepts_new: false } })]]);
+  env.mini.app.go("support");
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(!html.includes('data-action="ticket-new"'));
+  assert.ok(html.includes("بسته است"));
+});
+
+test("the new-ticket form takes the desk's length limits", async () => {
+  const env = await boot([[/GET \/api\/mini\/support$/, () => ({ status: 200, body: { ...SUPPORT, subject_max: 120, body_max: 500 } })]]);
+  env.mini.app.go("support");
+  await settle();
+  env.mini.app.ACTIONS["ticket-new"](trigger({}));
+  await settle();
+  assert.ok(env.element("sheet-body").innerHTML.includes('maxlength="500"'));
+});
+
 test("Back goes ticket → support → account → home", async () => {
   const env = await boot();
   env.mini.app.go("ticket", { ticketId: 5 });
