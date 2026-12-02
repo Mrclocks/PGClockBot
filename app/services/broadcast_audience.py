@@ -68,7 +68,7 @@ _SEGMENT_LIST: tuple[Segment, ...] = (
     Segment("loyal", "مشتریان وفادار", f"{LOYAL_MIN_ORDERS} خرید پولی یا بیشتر", "purchase"),
     Segment("never_bought", "بدون خرید", "هنوز خرید پولی نداشته‌اند", "purchase"),
     Segment("trial", "فقط تست", "سرویس تست گرفته‌اند ولی نخریده‌اند", "purchase"),
-    Segment("inactive", "خرید نکرده اخیراً", "در چند روز اخیر خریدی نداشته‌اند", "purchase", days=30),
+    Segment("inactive", "بدون خرید و تمدید اخیر", "در چند روز اخیر نه خرید کرده‌اند نه تمدید", "purchase", days=30),
     Segment("new", "عضو جدید", "در چند روز اخیر به ربات آمده‌اند", "purchase", days=7),
     Segment("resellers", "نمایندگان", "فقط نمایندگان", STAFF_GROUP, platform_only=True, customers_only=False),
     Segment("admins", "ادمین‌ها", "فقط ادمین‌ها", STAFF_GROUP, platform_only=True, customers_only=False),
