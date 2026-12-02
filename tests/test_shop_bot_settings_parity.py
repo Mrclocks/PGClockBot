@@ -46,6 +46,10 @@ NEW_SHOP_KEYS = (
     "stars_title",
     "stars_description",
     "referral_bonus",
+    "referral_percent",
+    "referral_percent_renewals",
+    "referral_percent_days",
+    "referral_hold_days",
 )
 OWNER_ONLY_KEYS = (
     "action_center_expire_days",
@@ -107,6 +111,15 @@ class ShopEditHarness(unittest.IsolatedAsyncioTestCase):
 
 
 class NumberSaveTests(ShopEditHarness):
+    async def test_referral_percent_above_the_cap_is_refused(self) -> None:
+        for raw in ("51", "-5", "nan"):
+            with self.subTest(raw=raw):
+                saved, message = await self.save("referral_percent", raw)
+                saved.assert_not_awaited()
+                message.answer.assert_awaited_once()
+        saved, _ = await self.save("referral_percent", "۱۵")
+        self.assertEqual(saved.await_args.args[1:], ("referral_percent", "15"))
+
     async def test_number_in_range_is_saved_for_the_shop(self) -> None:
         saved, _ = await self.save("user_alert_low_traffic_pct", "۲۵")
         self.assertEqual(saved.await_args.args[1:], ("user_alert_low_traffic_pct", "25"))

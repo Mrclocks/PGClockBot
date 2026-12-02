@@ -31,6 +31,7 @@ from app.services.service_import_config import (
     UNLIMITED_VALUE as IMPORT_UNLIMITED_VALUE,
     UNLIMITED_WORDS as IMPORT_UNLIMITED_WORDS,
 )
+from app.services.referral_reward_settings import REFERRAL_REWARD_BOUNDS
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as CANCEL_CHOICES
 from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
@@ -74,6 +75,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     **TRANSFER_BOUNDS,
     **LINK_RESET_BOUNDS,
     **CANCEL_BOUNDS,
+    **REFERRAL_REWARD_BOUNDS,
     **ENTRY_APPROVAL_NUMBER_BOUNDS,
     **WHEEL_NUMBER_BOUNDS,
     TICKET_REMINDER_KEY: (0, TICKET_REMINDER_MAX_HOURS),

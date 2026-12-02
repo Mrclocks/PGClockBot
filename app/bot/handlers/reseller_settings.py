@@ -13,6 +13,7 @@ from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
+from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
 from app.services.user_errors import domain_error_text
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
@@ -154,6 +155,7 @@ SECTIONS: dict[str, dict] = {
             ("invite", "دعوت دوستان", [
                 ("referral_text", "متن دعوت", "textarea"),
                 ("referral_bonus", "پاداش دعوت", "number"),
+                *REFERRAL_REWARD_BOT_FIELDS,
             ]),
             ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,
