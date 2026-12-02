@@ -30,6 +30,7 @@ from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
+from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
 from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
@@ -795,6 +796,11 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_ticket_reminders, "interval", minutes=10, args=[bot], id="ticket_reminders",
         max_instances=1, coalesce=True, misfire_grace_time=600, replace_existing=True,
+    )
+    # Off until a desk sets ticket_auto_close_days; two small queries when nothing is due.
+    _add_job(
+        run_ticket_auto_close, "interval", minutes=30, args=[bot], id="ticket_auto_close",
+        max_instances=1, coalesce=True, misfire_grace_time=1800, replace_existing=True,
     )
     _add_job(
         run_targeted_campaigns_tick, "interval", minutes=1, args=[bot], id="targeted_campaigns",

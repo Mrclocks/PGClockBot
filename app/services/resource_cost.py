@@ -71,6 +71,7 @@ JOB_LABELS: dict[str, str] = {
     "customer_notices": "اعلان‌های مشتری",
     "panel_alert_notifications": "هشدارهای پنل",
     "ticket_reminders": "یادآوری تیکت‌های بی‌پاسخ",
+    "ticket_auto_close": "بستن خودکار تیکت‌های بی‌پاسخ مشتری",
     "targeted_campaigns": "کمپین‌ها",
     "broadcast": "ارسال همگانی",
     "channel_posts": "پست‌های زمان‌بندی‌شدهٔ کانال",

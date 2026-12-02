@@ -18,6 +18,7 @@ RATE_LIMIT_KEY = "ticket_message_rate_limit"
 RATE_MINUTES_KEY = "ticket_message_rate_minutes"
 BODY_MAX_KEY = "ticket_body_max"
 REOPEN_DAYS_KEY = "ticket_reopen_days"
+AUTO_CLOSE_DAYS_KEY = "ticket_auto_close_days"
 
 TAB_KEY = "ticket_rules"
 GROUP_TITLE = "قوانین تیکت"
@@ -31,6 +32,7 @@ TICKET_RULE_DEFAULTS: dict[str, str] = {
     RATE_MINUTES_KEY: "10",
     BODY_MAX_KEY: "2000",
     REOPEN_DAYS_KEY: "0",
+    AUTO_CLOSE_DAYS_KEY: "0",
 }
 TICKET_RULE_BOUNDS: dict[str, tuple[int, int]] = {
     OPEN_LIMIT_KEY: (1, 50),
@@ -39,6 +41,7 @@ TICKET_RULE_BOUNDS: dict[str, tuple[int, int]] = {
     # Telegram's message limit is 4096 characters; the staff alert adds a header.
     BODY_MAX_KEY: (100, 3500),
     REOPEN_DAYS_KEY: (0, 90),
+    AUTO_CLOSE_DAYS_KEY: (0, 60),
 }
 
 WEB_FIELDS: list[tuple[str, str, str, str]] = [
@@ -52,6 +55,8 @@ WEB_FIELDS: list[tuple[str, str, str, str]] = [
     (BODY_MAX_KEY, "حداکثر طول پیام (حرف)", "number", "از ۱۰۰ تا ۳۵۰۰ حرف."),
     (REOPEN_DAYS_KEY, "بازگشایی تیکت بسته (روز)", "number",
      "اگر مشتری تا این چند روز بعد از بسته شدن پاسخ دهد، همان تیکت دوباره باز می‌شود. ۰ = خاموش."),
+    (AUTO_CLOSE_DAYS_KEY, "بستن خودکار تیکت پاسخ‌داده (روز)", "number",
+     "تیکتی که پشتیبانی جواب داده و مشتری این چند روز پاسخی نداده، خودکار بسته می‌شود و به مشتری خبر داده می‌شود. ۰ = خاموش."),
 ]
 BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, _help in WEB_FIELDS]
 
@@ -76,6 +81,11 @@ def _bounded(ui: Mapping[str, Any], key: str) -> int:
     if raw.isascii() and raw.isdigit() and low <= int(raw) <= high:
         return int(raw)
     return int(TICKET_RULE_DEFAULTS[key])
+
+
+def auto_close_days(raw: object) -> int:
+    """The configured days, 0 (off) for anything that is not a whole number in range."""
+    return _bounded({AUTO_CLOSE_DAYS_KEY: raw}, AUTO_CLOSE_DAYS_KEY)
 
 
 def ticket_rules(ui: Mapping[str, Any]) -> TicketRules:
