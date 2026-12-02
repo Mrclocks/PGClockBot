@@ -597,6 +597,13 @@ class UserService(Base):
     panel_missing_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Last time the presence scan looked this service up; the scan takes the oldest first.
     panel_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Connection and usage of the current period, cached by the activity sweep (service_activity.py)
+    # so audiences can pick customers without a panel call per row. Ignored once older than its freshness window.
+    activity_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    activity_online_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    activity_used_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # 0 = unlimited volume.
+    activity_limit_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     owner: Mapped["BotUser"] = relationship(

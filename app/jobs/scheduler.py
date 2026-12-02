@@ -29,6 +29,7 @@ from app.jobs.customer_notices import run_customer_notices
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
+from app.jobs.service_activity import SWEEP_MINUTES as ACTIVITY_SWEEP_MINUTES, run_service_activity
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.ticket_reminders import run_ticket_reminders
 from app.jobs.paid_order_recovery import run_paid_order_recovery
@@ -704,6 +705,8 @@ def start_background_scheduler() -> None:
         ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
         # Reads the panel for customer link changes whose answer was lost; never revokes again.
         ("service_link_resets", run_service_link_resets, {"minutes": 2}, 240),
+        # Caches each service's connection and period usage for audience segments; batched panel reads, no bot.
+        ("service_activity", run_service_activity, {"minutes": ACTIVITY_SWEEP_MINUTES}, 1800),
         # Timed quick switches; one indexed query when nothing is due.
         ("switch_reverts", run_switch_reverts, {"minutes": 1}, 120),
     )
