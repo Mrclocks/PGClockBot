@@ -177,8 +177,10 @@ class DeliveryPlanTypeTests(unittest.IsolatedAsyncioTestCase):
             out = await build_delivery_content(session, None, order)
 
         text = (out.get("text") or "") + "\n" + (out.get("detail_text") or "")
-        self.assertIn("نوع پلن", text)
+        self.assertIn("پلن", text)
         self.assertIn("یک‌ماهه", text)
+        # The generic «ثابت» kind is not shown next to the plan's own name.
+        self.assertNotIn("ثابت", text)
 
     def test_plan_type_labels(self):
         from app.services.delivery import _plan_type_label
