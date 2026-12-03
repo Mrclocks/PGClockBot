@@ -735,3 +735,5 @@ tests/test_category_custom_sales.py
 tests/test_category_sales_pages.py
 tests/test_category_custom_bot.py
 tests/test_category_custom_pane.py
+tests/test_club_bot_text_safety.py
+tests/test_club_rich.py

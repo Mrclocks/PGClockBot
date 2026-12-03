@@ -1,0 +1,318 @@
+"""One rich message delivers a single subscription: summary, link, actions, QR and folded details."""
+
+from __future__ import annotations
+
+import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
+from aiogram.types import (
+    InputRichBlockButtons,
+    InputRichBlockDetails,
+    InputRichBlockParagraph,
+    InputRichBlockPhoto,
+    InputRichBlockTable,
+    ReplyKeyboardMarkup,
+    RichTextCode,
+)
+
+from app.services.delivery_card import (
+    COPY_TEXT_LIMIT,
+    GUIDES_FROM_DELIVERY_CALLBACK,
+    DeliveryCard,
+    build_delivery_rich,
+    service_summary,
+    validity_text,
+    volume_text,
+)
+from app.services.rich_report import Verbatim
+
+GIB = 1024**3
+SUB_URL = "https://p.example:8000/sub/tok123"
+QR_PNG = b"\x89PNG-fake"
+
+
+def _card(**overrides) -> DeliveryCard:
+    values = {
+        "title": "✅ سرویس آماده است",
+        "sub_url": SUB_URL,
+        "body": "پرداخت شما تأیید شد.",
+        "summary": [("📦 حجم", "10 گیگ")],
+        "details": [("👤 نام کاربری", Verbatim("vip_u1", code=True))],
+        "guides_label": "📘 آموزش اتصال",
+    }
+    values.update(overrides)
+    return DeliveryCard(**values)
+
+
+def _blocks_of(kind, rich) -> list:
+    return [block for block in rich.blocks if isinstance(block, kind)]
+
+
+def _buttons(rich) -> list:
+    return [button for block in _blocks_of(InputRichBlockButtons, rich) for button in block.buttons]
+
+
+class DeliveryRichLayoutTests(unittest.TestCase):
+    def test_summary_and_link_come_before_the_qr_and_details_come_last(self):
+        rich = build_delivery_rich(_card(), QR_PNG)
+        kinds = [type(block) for block in rich.blocks]
+        self.assertTrue(rich.is_rtl)
+        self.assertLess(kinds.index(InputRichBlockTable), kinds.index(InputRichBlockPhoto))
+        self.assertLess(kinds.index(InputRichBlockButtons), kinds.index(InputRichBlockPhoto))
+        self.assertIs(kinds[-1], InputRichBlockDetails)
+
+    def test_copy_button_copies_the_link_and_guides_button_opens_a_new_list(self):
+        rich = build_delivery_rich(_card(), QR_PNG)
+        copy_button, guides_button = _buttons(rich)
+        self.assertEqual(copy_button.copy_text.text, SUB_URL)
+        self.assertEqual(copy_button.style, "primary")
+        self.assertEqual(guides_button.callback_data, GUIDES_FROM_DELIVERY_CALLBACK)
+        self.assertLessEqual(len(GUIDES_FROM_DELIVERY_CALLBACK.encode()), 64)
+
+    def test_link_is_tap_to_copy_code(self):
+        rich = build_delivery_rich(_card(), QR_PNG)
+        codes = [b.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, RichTextCode)]
+        self.assertEqual([code.text for code in codes], [SUB_URL])
+
+    def test_hidden_link_has_neither_code_nor_copy_button(self):
+        rich = build_delivery_rich(_card(show_link=False, guides_label=None), QR_PNG)
+        paragraphs = _blocks_of(InputRichBlockParagraph, rich)
+        self.assertFalse(any(isinstance(b.text, RichTextCode) for b in paragraphs))
+        self.assertEqual(_buttons(rich), [])
+        self.assertEqual(len(_blocks_of(InputRichBlockPhoto, rich)), 1)
+
+    def test_link_longer_than_copy_limit_keeps_code_but_drops_copy_button(self):
+        long_url = "https://p.example/sub/" + "x" * COPY_TEXT_LIMIT
+        rich = build_delivery_rich(_card(sub_url=long_url, guides_label=None), QR_PNG)
+        self.assertEqual(_buttons(rich), [])
+        codes = [b.text.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, RichTextCode)]
+        self.assertEqual(codes, [long_url])
+
+    def test_hostile_text_stays_plain_text(self):
+        hostile = "<b>x</b> & <a href='tg://x'>y</a>"
+        rich = build_delivery_rich(_card(body=hostile), QR_PNG)
+        bodies = [b.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, str)]
+        self.assertIn(hostile, bodies)
+        self.assertFalse(rich.html)
+
+    def test_qr_photo_carries_the_caption(self):
+        rich = build_delivery_rich(_card(qr_caption="اسکن کنید"), QR_PNG)
+        (photo,) = _blocks_of(InputRichBlockPhoto, rich)
+        self.assertEqual(photo.caption.text, "اسکن کنید")
+
+
+class DeliverySummaryTests(unittest.TestCase):
+    def _future(self, days: float):
+        from datetime import datetime, timedelta, timezone
+
+        return datetime.now(timezone.utc) + timedelta(days=days)
+
+    def test_fresh_service_shows_the_limit_not_zero_used(self):
+        self.assertEqual(volume_text({"data_limit": 10 * GIB, "used_traffic": 0}), "10 گیگ")
+
+    def test_used_service_shows_used_of_limit(self):
+        self.assertEqual(volume_text({"data_limit": 10 * GIB, "used_traffic": 1.5 * GIB}), "1.5 از 10 گیگ")
+
+    def test_no_limit_is_unlimited(self):
+        self.assertEqual(volume_text({"data_limit": 0}), "نامحدود")
+        self.assertEqual(validity_text({"expire": None, "status": "active"}), "نامحدود")
+
+    def test_validity_rounds_to_whole_days(self):
+        self.assertTrue(validity_text({"expire": self._future(29.98), "status": "active"}).endswith("30 روز"))
+
+    def test_on_hold_service_waits_for_first_connection(self):
+        shown = validity_text({"expire": None, "status": "on_hold", "on_hold_expire_duration": 30 * 86400})
+        self.assertIn("در انتظار اتصال", shown)
+
+    def test_active_status_is_not_repeated_but_a_limited_one_is_shown(self):
+        active = service_summary({"data_limit": GIB, "status": "active"}, plan_name="پلن")
+        self.assertNotIn("📶 وضعیت", [label for label, _ in active])
+        limited = service_summary({"data_limit": GIB, "status": "limited"}, plan_name="پلن")
+        self.assertIn("📶 وضعیت", [label for label, _ in limited])
+
+    def test_panel_read_failure_keeps_only_the_plan(self):
+        rows = service_summary(None, plan_name="بسته ویژه")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][1], Verbatim("بسته ویژه"))
+
+
+def _order(**overrides) -> MagicMock:
+    order = MagicMock(
+        id=59,
+        status="delivered",
+        note=None,
+        service_id=9,
+        user_id=1,
+        reseller_id=None,
+        plan_id=None,
+        quantity=1,
+        subscription_url=None,
+    )
+    order.plan = MagicMock(is_trial=False, billing_mode=None, plan_kind=None)
+    order.plan.name = "👑 بسته ویژه"
+    for key, value in overrides.items():
+        setattr(order, key, value)
+    return order
+
+
+class DeliveryFlowTests(unittest.IsolatedAsyncioTestCase):
+    ui = {
+        "qr_enabled": "1",
+        "delivery_title": "✅ سرویس آماده است",
+        "purchase_success_text": "پرداخت شما تأیید شد.",
+        "show_sub_link_in_text": "1",
+    }
+
+    async def _deliver(self, bot, *, order=None, guides: bool = True):
+        from app.services.delivery import send_delivery_to_user
+
+        order = order or _order()
+        svc = MagicMock(subscription_url=SUB_URL, pg_username="vip_u1", pg_user_id=5)
+        session = AsyncMock()
+        session.get = AsyncMock(return_value=svc)
+        payload = {
+            "text": "SHORT",
+            "send_kw": {},
+            "detail_text": None,
+            "ui": self.ui,
+            "sub_url": SUB_URL,
+            "sub_info": {"username": "vip_u1", "status": "active", "data_limit": 10 * GIB, "used_traffic": 0},
+            "skip_qr": False,
+            "is_subscription": True,
+        }
+        self.reply_kb = ReplyKeyboardMarkup(keyboard=[])
+        self.qr_photo = AsyncMock(return_value=True)
+        self.wireguard = AsyncMock(return_value=0)
+        self.guides_bubble = AsyncMock()
+        with (
+            patch("app.services.delivery.get_all_settings", AsyncMock(return_value=self.ui)),
+            patch("app.services.delivery._buyer_reply_markup", AsyncMock(return_value=self.reply_kb)),
+            patch("app.services.orders.order_quantity", return_value=1),
+            patch("app.services.delivery.build_delivery_content", AsyncMock(return_value=payload)),
+            patch("app.services.delivery.send_subscription_qr_photo", self.qr_photo),
+            patch("app.services.delivery.deliver_wireguard", self.wireguard),
+            patch("app.services.delivery.service_has_wireguard", AsyncMock(return_value=False)),
+            patch("app.services.delivery._send_delivery_guides", self.guides_bubble),
+            patch("app.services.delivery._guides_on_delivery", AsyncMock(return_value=guides)),
+        ):
+            await send_delivery_to_user(bot, 100, session, None, order)
+
+    async def test_single_rich_message_replaces_photo_and_guides_bubble(self):
+        bot = AsyncMock()
+        await self._deliver(bot)
+
+        bot.send_rich_message.assert_awaited_once()
+        kwargs = bot.send_rich_message.await_args.kwargs
+        self.assertEqual(kwargs["chat_id"], 100)
+        self.assertIs(kwargs["reply_markup"], self.reply_kb)
+        rich = kwargs["rich_message"]
+        guides_buttons = [b for b in _buttons(rich) if b.callback_data == GUIDES_FROM_DELIVERY_CALLBACK]
+        self.assertEqual(len(guides_buttons), 1)
+        self.qr_photo.assert_not_awaited()
+        self.guides_bubble.assert_not_awaited()
+        bot.send_message.assert_not_awaited()
+        self.wireguard.assert_awaited_once()
+
+    async def test_details_hold_username_and_order_without_hash(self):
+        bot = AsyncMock()
+        await self._deliver(bot)
+
+        rich = bot.send_rich_message.await_args.kwargs["rich_message"]
+        (details,) = _blocks_of(InputRichBlockDetails, rich)
+        cells = [cell.text for row in details.blocks[0].cells for cell in row]
+        flat = repr(cells)
+        self.assertIn("vip_u1", flat)
+        self.assertIn("۵۹", flat)
+        self.assertNotIn("#", flat)
+
+    async def test_generic_plan_kind_is_not_shown(self):
+        bot = AsyncMock()
+        await self._deliver(bot)
+
+        rich = bot.send_rich_message.await_args.kwargs["rich_message"]
+        table = _blocks_of(InputRichBlockTable, rich)[0]
+        flat = repr([cell.text for row in table.cells for cell in row])
+        self.assertIn("بسته ویژه", flat)
+        self.assertNotIn("ثابت", flat)
+
+    async def test_no_guides_means_no_guides_button(self):
+        bot = AsyncMock()
+        await self._deliver(bot, guides=False)
+
+        rich = bot.send_rich_message.await_args.kwargs["rich_message"]
+        self.assertEqual([b.callback_data for b in _buttons(rich) if b.callback_data], [])
+
+    async def test_refused_rich_message_sends_the_qr_photo_instead(self):
+        bot = AsyncMock()
+        bot.send_rich_message.side_effect = TelegramBadRequest(method=MagicMock(), message="Bad Request: refused")
+        await self._deliver(bot)
+
+        self.qr_photo.assert_awaited_once()
+        self.assertIs(self.qr_photo.await_args.kwargs["reply_markup"], self.reply_kb)
+        self.guides_bubble.assert_awaited_once()
+
+    async def test_unknown_rich_outcome_is_not_sent_again(self):
+        bot = AsyncMock()
+        bot.send_rich_message.side_effect = TelegramNetworkError(method=MagicMock(), message="timeout")
+        await self._deliver(bot)
+
+        bot.send_rich_message.assert_awaited_once()
+        self.qr_photo.assert_not_awaited()
+        bot.send_message.assert_not_awaited()
+        self.guides_bubble.assert_not_awaited()
+
+
+class GuidesOnDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_renewal_gets_no_guides_button(self):
+        from app.services.delivery import _guides_on_delivery
+
+        session = AsyncMock()
+        with patch("app.services.delivery.get_connection_guides", AsyncMock()) as read_guides:
+            shown = await _guides_on_delivery(session, _order(note="renew:9"), None)
+        self.assertFalse(shown)
+        read_guides.assert_not_awaited()
+
+    async def test_first_purchase_with_user_guides_gets_the_button(self):
+        from app.services.delivery import _guides_on_delivery
+
+        guides = [{"id": "a", "title": "Android", "enabled": True, "audience": "user"}]
+        with patch("app.services.delivery.get_connection_guides", AsyncMock(return_value=guides)):
+            shown = await _guides_on_delivery(AsyncMock(), _order(), None)
+        self.assertTrue(shown)
+
+
+class GuidesListFromDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def _open(self, data: str) -> MagicMock:
+        from aiogram.types import CallbackQuery
+
+        from app.bot.handlers.guides import guide_list_cb
+
+        callback = MagicMock(spec=CallbackQuery)
+        callback.data = data
+        callback.answer = AsyncMock()
+        callback.message = MagicMock()
+        callback.message.answer = AsyncMock()
+        guides = [{"id": "a", "title": "Android", "enabled": True, "audience": "user"}]
+        with (
+            patch("app.bot.handlers.guides.get_all_settings", AsyncMock(return_value={})),
+            patch("app.bot.handlers.guides.get_connection_guides", AsyncMock(return_value=guides)),
+            patch("app.bot.handlers.guides.safe_edit_text", AsyncMock()) as edit,
+        ):
+            await guide_list_cb(callback, AsyncMock(), MagicMock())
+        callback.edit = edit
+        return callback
+
+    async def test_delivery_button_sends_a_new_list_and_keeps_the_card(self):
+        callback = await self._open(GUIDES_FROM_DELIVERY_CALLBACK)
+        callback.message.answer.assert_awaited_once()
+        callback.edit.assert_not_awaited()
+
+    async def test_other_list_buttons_still_edit_in_place(self):
+        callback = await self._open("guide:list:0:user")
+        callback.edit.assert_awaited_once()
+        callback.message.answer.assert_not_awaited()
+
+
+if __name__ == "__main__":
+    unittest.main()
