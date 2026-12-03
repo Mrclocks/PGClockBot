@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.gift_code_pages import legacy_gift_modal_redirect
 from app.db.models import Plan
+from app.services.plan_category_impact import category_delete_confirms, uncategorized_plans_notice
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.renewal_carry import set_plan_carry_from_form
@@ -152,6 +153,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         plan_category_map: dict = {}
         reseller_plan_category_map: dict = {}
         category_linked_plans: dict = {}
+        category_delete_texts: dict = {}
+        uncategorized_notice = None
         service_addon_packs: list = []
         try:
             from app.services.plan_categories import (
@@ -165,6 +168,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             if is_platform_admin(staff) or rid:
                 plan_categories = await list_categories(session, staff)
                 plan_board = build_plan_board(sale_plans, plan_categories, ui=values)
+                uncategorized_notice = await uncategorized_plans_notice(session, plan_board)
+                category_delete_texts = await category_delete_confirms(session, plan_categories, owner_reseller_id=rid)
                 plan_category_tones = category_tones(plan_categories, values)
                 plan_category_map = await category_map_for_plans(
                     session, staff, sale_plans
@@ -227,6 +232,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "plan_category_map": plan_category_map,
                 "reseller_plan_category_map": reseller_plan_category_map,
                 "category_linked_plans": category_linked_plans,
+                "category_delete_texts": category_delete_texts,
+                "uncategorized_notice": uncategorized_notice,
                 "service_addon_packs": service_addon_packs,
                 "pg_limit_snapshot": limit_snapshot,
                 "pg_limit_cards": limit_snapshot_cards(limit_snapshot),

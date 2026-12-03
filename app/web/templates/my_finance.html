@@ -122,10 +122,10 @@
       <thead><tr><th>دوره</th><th class="col-hide-sm">هزینه‌های دوره</th><th>مبلغ بدهی</th><th class="col-hide-sm">سررسید</th><th class="col-status">وضعیت</th>
         <th class="li-head" scope="col"><span class="li-count">{{ statements | length | num }} صورت‌حساب</span></th></tr></thead>
       <tbody>{% for st in statements %}<tr>
-        <td class="li-title"><bdi dir="ltr">{{ st.period_start.strftime('%Y-%m') }}</bdi></td>
+        <td class="li-title"><bdi dir="ltr">{{ st.period_start | month }}</bdi></td>
         <td class="col-hide-sm"><bdi dir="ltr">{{ st.charges_total | money }}</bdi></td>
         <td class="cell-tight li-value"><bdi dir="ltr">{{ st.amount_due | money }}</bdi></td>
-        <td class="col-hide-sm li-sub"><bdi dir="ltr">{{ st.due_at.strftime('%Y-%m-%d') }}</bdi></td>
+        <td class="col-hide-sm li-sub"><bdi dir="ltr">{{ st.due_at | date }}</bdi></td>
         <td class="cell-tight li-badge"><span class="badge {{ statement_tones.get(st.status, 'neutral') }}">{{ statement_labels.get(st.status, st.status) }}</span></td>
       </tr>{% else %}{{ empty_state('هنوز صورت‌حسابی صادر نشده است', 'wallet', colspan=5) }}{% endfor %}</tbody>
     </table></div>
@@ -140,8 +140,8 @@
         <th class="li-head" scope="col"><span class="li-count">هزینه‌ها</span></th></tr></thead>
       <tbody>{% for c in charges %}<tr>
         <td class="li-title">{{ charge_events.get(c.event, c.event) }}{% if c.quantity and c.quantity > 1 %} × <bdi dir="ltr">{{ c.quantity }}</bdi>{% endif %}</td>
-        <td class="col-hide-sm li-sub"><bdi dir="ltr">{{ c.pg_username or '—' }}</bdi><span class="li-only"> · <bdi dir="ltr">{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at else '—' }}</bdi></span></td>
-        <td class="col-hide-sm mono"><bdi dir="ltr">{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at else '—' }}</bdi></td>
+        <td class="col-hide-sm li-sub"><bdi dir="ltr">{{ c.pg_username or '—' }}</bdi><span class="li-only"> · <bdi dir="ltr">{{ c.created_at | datetime }}</bdi></span></td>
+        <td class="col-hide-sm mono"><bdi dir="ltr">{{ c.created_at | datetime }}</bdi></td>
         <td class="cell-tight li-value"><bdi dir="ltr">{{ c.amount | money }}</bdi></td>
         <td class="cell-tight li-badge"><span class="badge {{ charge_tones.get(c.status, 'neutral') }}">{{ charge_labels.get(c.status, c.status) }}</span></td>
       </tr>{% else %}{{ empty_state('هزینه‌ای ثبت نشده است', 'wallet', colspan=5) }}{% endfor %}</tbody>

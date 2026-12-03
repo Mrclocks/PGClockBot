@@ -58,11 +58,35 @@ from app.services.service_link_reset_settings import (
     LINK_RESET_DEFAULTS,
     WEB_FIELDS as SERVICE_LINK_RESET_FIELDS,
 )
+from app.services.date_display import (
+    DATE_DISPLAY_DEFAULTS,
+    GROUP_TITLE as DATE_DISPLAY_GROUP,
+    WEB_FIELDS as DATE_DISPLAY_FIELDS,
+    apply_date_display_setting,
+)
+from app.services.ticket_rules import (
+    GROUP_TITLE as TICKET_RULES_GROUP,
+    TAB_KEY as TICKET_RULES_TAB,
+    TICKET_RULE_DEFAULTS,
+    WEB_FIELDS as TICKET_RULES_FIELDS,
+)
+from app.services.rich_screens import (
+    GROUP_TITLE as RICH_SCREENS_GROUP,
+    RICH_SCREEN_DEFAULTS,
+    WEB_FIELDS as RICH_SCREENS_FIELDS,
+)
+from app.services.service_emergency_settings import (
+    EMERGENCY_DEFAULTS,
+    GROUP_TITLE as SERVICE_EMERGENCY_GROUP,
+    OWNER_FIELDS as SERVICE_EMERGENCY_OWNER_FIELDS,
+    WEB_FIELDS as SERVICE_EMERGENCY_FIELDS,
+)
 from app.services.service_freeze_settings import (
     FREEZE_DEFAULTS,
     GROUP_TITLE as SERVICE_FREEZE_GROUP,
     WEB_FIELDS as SERVICE_FREEZE_FIELDS,
 )
+from app.services.referral_reward_settings import REFERRAL_REWARD_DEFAULTS, REFERRAL_REWARD_FIELDS
 from app.services.service_cancellation_settings import (
     CANCEL_DEFAULTS,
     GROUP_TITLE as SERVICE_CANCEL_GROUP,
@@ -705,6 +729,7 @@ async def set_setting(
     await session.commit()
     # Only invalidate platform cache — do not flush isolated shop caches
     clear_settings_cache(0)
+    apply_date_display_setting(writes)
 
 
 async def _keep_saved_psp_credentials(
@@ -795,6 +820,7 @@ async def set_settings_bulk(
             session.add(Setting(key=key, value=value))
     await session.commit()
     clear_settings_cache(0)
+    apply_date_display_setting(values)
 
 
 DEFAULT_SETTINGS = {
@@ -1076,6 +1102,7 @@ DEFAULT_SETTINGS = {
     "btn_svc_cancel": "📝 درخواست لغو سرویس",
     "btn_svc_delete": "🗑 حذف سرویس",
     "btn_svc_freeze": "⏸ توقف موقت سرویس",
+    "btn_svc_emergency": "🆘 سرویس اضطراری",
     "btn_svc_unfreeze": "▶️ ادامهٔ سرویس",
     "btn_svc_transfer": "🔁 انتقال به شخص دیگر",
     "btn_svc_transfer_cancel": "✖️ لغو لینک انتقال",
@@ -1331,9 +1358,15 @@ DEFAULT_SETTINGS.update(screen_text_defaults())
 DEFAULT_SETTINGS.update(MONITOR_TEXT_DEFAULTS)
 DEFAULT_SETTINGS.update(ENTRY_APPROVAL_DEFAULTS)
 DEFAULT_SETTINGS.update(FREEZE_DEFAULTS)
+DEFAULT_SETTINGS.update(DATE_DISPLAY_DEFAULTS)
+DEFAULT_SETTINGS.update(TICKET_RULE_DEFAULTS)
+DEFAULT_SETTINGS.update(RICH_SCREEN_DEFAULTS)
+DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
+DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
+DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
@@ -1371,6 +1404,7 @@ SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "finance": "/finance?tab=orders&settings=payment",
     "supports": "/tickets?supports=1",
+    TICKET_RULES_TAB: "/tickets?supports=1&stab=rules",
     "loyalty": "/loyalty?settings=referral",
     "reseller": "/resellers",
     # Merged into «قوانین و محدودیت‌ها»
@@ -1430,8 +1464,11 @@ MONITOR_ADMIN_TEXTS_GROUP = "متن‌های مدیریت وضعیت اتصال"
 PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 # Action center, one-tap renew, capacity warning and funnel tracking are the Owner's operations settings.
 OPERATIONS_GROUP = "گزارش و عملیات"
+# Only the Owner decides whether shops may give free emergency traffic on the one panel.
+SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
-    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP}
+    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP, DATE_DISPLAY_GROUP,
+     SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -1554,6 +1591,7 @@ SETTING_GROUPS = {
     ],
     "متن دعوت دوستان": [
         ("referral_bonus", "پاداش دعوت (تومان)", "number", "هدیه به معرف بعد از خرید موفق دعوت‌شده"),
+        *REFERRAL_REWARD_FIELDS,
         ("referral_text", "متن دعوت دوستان", "textarea", "متغیرها: {code} {link} — فهرست: /message-variables"),
     ],
     BUTTON_LABELS_GROUP: [
@@ -1750,6 +1788,13 @@ SETTING_GROUPS = {
             "گزارش نمایندگان زیرمجموعه",
             "toggle",
             "همان ساعت، خلاصهٔ عملکرد هر نمایندهٔ مستقیم (کاربر، خرید، فروش، حجم) برایتان فرستاده می‌شود.",
+        ),
+        (
+            # The key is read by finance_monthly_report, which imports this module.
+            "finance_monthly_report_enabled",
+            "گزارش ماهانهٔ مالی (اکسل)",
+            "toggle",
+            "روز اول هر ماه، همان ساعت، فایل اکسل سفارش‌ها، پرداخت‌ها و کیف پول ماه قبل برای همین گیرنده‌ها فرستاده می‌شود.",
         ),
         (
             "admin_daily_report_hour",
@@ -2232,6 +2277,11 @@ SETTING_GROUPS = {
 SETTING_GROUPS.update(screen_text_setting_groups())
 SETTING_GROUPS[ENTRY_APPROVAL_GROUP] = entry_approval_setting_fields()
 SETTING_GROUPS[SERVICE_FREEZE_GROUP] = list(SERVICE_FREEZE_FIELDS)
+SETTING_GROUPS[DATE_DISPLAY_GROUP] = list(DATE_DISPLAY_FIELDS)
+SETTING_GROUPS[TICKET_RULES_GROUP] = list(TICKET_RULES_FIELDS)
+SETTING_GROUPS[RICH_SCREENS_GROUP] = list(RICH_SCREENS_FIELDS)
+SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
+SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
@@ -2264,8 +2314,8 @@ SETTING_GROUPS.update(BOT_TEXT_WEB_GROUPS)
 # Map tab id → which SETTING_GROUPS cards to show (menu/notifications/update/naming special)
 TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "menu": [],
-    "welcome": ["خوش‌آمد و هویت"],
-    "messages": ["متن پیام‌ها", *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
+    "welcome": ["خوش‌آمد و هویت", DATE_DISPLAY_GROUP],
+    "messages": ["متن پیام‌ها", RICH_SCREENS_GROUP, *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
     "buttons": [BUTTON_LABELS_GROUP, *BUTTON_LABEL_GROUPS_MORE],
     SCREEN_TEXT_TAB: list(screen_text_setting_groups()),
     "colors": ["رنگ دکمه‌ها"],
@@ -2284,6 +2334,8 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "وضعیت فروش",
     ],
     "supports": ["متن پشتیبانی ربات"],
+    # Its own save unit: the support-text form would otherwise reset the «ثبت تیکت تازه» switch.
+    TICKET_RULES_TAB: [TICKET_RULES_GROUP],
     "loyalty": ["متن دعوت دوستان"],
     "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP],
     "limits": [
@@ -2300,7 +2352,10 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     ],
     "guides": ["آموزش اتصال"],
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
-    "service_actions": [SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP],
+    "service_actions": [
+        SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
+        SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP,
+    ],
     "service_cancel": [SERVICE_CANCEL_GROUP],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
@@ -2459,6 +2514,7 @@ async def get_all_settings(
 
     data = enrich_payment_settings(refresh_retired_defaults(readable_monitor_texts(data), DEFAULT_SETTINGS))
     apply_legacy_alert_days(data)
+    apply_date_display_setting(data)
     _SETTINGS_CACHE[cache_key] = (now, dict(data))
     return data
 

@@ -22,6 +22,9 @@
   {% endif %}
   <p>{{ cancel_labels[row.status] }}</p>
   <p class="text-pre-wrap">علت: {{ row.reason }}</p>
+  {% for fact in (cancel_facts.get(row.id, []) if cancel_facts is defined else []) %}
+  <p class="muted">{{ fact.label }}: {% if fact.verbatim %}<code dir="ltr">{{ fact.value }}</code>{% else %}{{ fact.value }}{% endif %}</p>
+  {% endfor %}
   {% if row.operator_note %}
   <p class="text-pre-wrap">توضیح اپراتور: {{ row.operator_note }}</p>
   {% endif %}

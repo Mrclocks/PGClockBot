@@ -32,6 +32,7 @@ from app.services.receipts import submit_receipt
 from app.services.action_center import payment_shop_clause
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import list_activity
+from app.services.rich_screens import WALLET_HISTORY, shows_rich
 from app.services.wallet_activity_view import ACTIVITY_LIMIT, activity_rich, activity_text
 from app.services.wallet_topup import TOPUP_METHODS, TopupError, parse_typed_topup_amount
 from app.services.crypto_rates import CryptoQuote, attach_quote, display_amount, quote_from_settings, validity_note
@@ -246,7 +247,7 @@ async def wallet_tx(callback: CallbackQuery, session: AsyncSession, db_user: Bot
             callback.message,
             activity_text(txs, currency=currency),
             reply_markup=with_orders_button(wallet_hub_keyboard(ui)),
-            rich_message=activity_rich(txs, currency=currency),
+            rich_message=activity_rich(txs, currency=currency) if shows_rich(ui, WALLET_HISTORY) else None,
         )
 
 @router.callback_query(F.data == "wallet:topup")

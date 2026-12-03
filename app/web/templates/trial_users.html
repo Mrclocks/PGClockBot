@@ -84,9 +84,9 @@
           {% if row.is_blocked %}<span class="li-only badge blocked">مسدود</span>{% endif %}
           {% if row.is_opted_out %}<span class="li-only badge neutral">انصراف از پیام</span>{% endif %}
           <span>{{ row.trial_state_label }}</span>
-          <span class="li-only">· <bdi dir="ltr">{{ (row.trial_at|string)[:10] }}</bdi></span>
+          <span class="li-only">· <bdi dir="ltr">{{ row.trial_at | date }}</bdi></span>
         </td>
-        <td class="muted col-hide-sm" data-sort-value="{{ row.trial_at }}"><bdi dir="ltr">{{ (row.trial_at|string)[:16] }}</bdi></td>
+        <td class="muted col-hide-sm" data-sort-value="{{ row.trial_at }}"><bdi dir="ltr">{{ row.trial_at | datetime }}</bdi></td>
         <td class="mono li-value" data-sort-value="{{ row.total_spent }}">{% if row.is_buyer %}{{ row.total_spent | money }}{% else %}—{% endif %}</td>
         <td class="li-badge" data-sort-value="{{ '1' if row.is_buyer else '0' }}">
           {% if row.is_buyer %}
@@ -95,7 +95,7 @@
           <span class="badge neutral">بدون خرید</span>
           {% endif %}
         </td>
-        <td class="muted col-hide-sm" data-sort-value="{{ row.first_purchase_at or '' }}"><bdi dir="ltr">{% if row.first_purchase_at %}{{ (row.first_purchase_at|string)[:16] }}{% else %}—{% endif %}</bdi></td>
+        <td class="muted col-hide-sm" data-sort-value="{{ row.first_purchase_at or '' }}"><bdi dir="ltr">{% if row.first_purchase_at %}{{ row.first_purchase_at | datetime }}{% else %}—{% endif %}</bdi></td>
         <td class="col-hide-sm" data-sort-value="{{ '1' if row.is_blocked else '0' }}">
           {% if row.is_blocked %}<span class="badge blocked">مسدود</span>{% else %}<span class="badge active">فعال</span>{% endif %}
           {% if row.is_opted_out %}<span class="badge neutral" title="پیام بازاریابی دریافت نمی‌کند">انصراف از پیام</span>{% endif %}

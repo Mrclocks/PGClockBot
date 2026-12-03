@@ -28,12 +28,14 @@ from app.config import get_settings
 from app.db.models import BotUser, UserService
 from app.services.formatting import format_message, format_toman, service_card
 from app.services.orders import get_catalog_plan
-from app.services.renewal_category import RENEWAL_UNAVAILABLE
+from app.services.renewal_category import renewal_unavailable_text
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_cancellation_settings import cancellation_policy
 from app.services.bot_text_render import text_html
+from app.services.rich_screens import SERVICE_CARD, shows_rich
 from app.services.service_card_rich import build_service_card_rich
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
+from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_freeze import freeze_button
 from app.services.service_transfer import transfer_button
 from app.services.service_link_reset import link_reset_button
@@ -567,7 +569,7 @@ async def svc_view(
             callback.message,
             text,
             reply_markup=service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc)),
-            rich_message=build_service_card_rich(info, ui=ui),
+            rich_message=build_service_card_rich(info, ui=ui) if shows_rich(ui, SERVICE_CARD) else None,
         )
     if state is not None:
         from app.bot import menu_nav as nav
@@ -737,11 +739,11 @@ async def svc_renew(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     if svc is None:
         return
     choices, categories = await _renewal_choices(session, svc)
+    ui = await get_all_settings(session)
     if not choices.options:
-        await callback.answer(RENEWAL_UNAVAILABLE, show_alert=True)
+        await callback.answer(renewal_unavailable_text(ui), show_alert=True)
         return
     await callback.answer()
-    ui = await get_all_settings(session)
     hint = RENEWAL_GROUPED_HINT if choices.categories and choices.current else RENEWAL_HINT
     described = [*choices.categories, choices.current] if choices.categories and choices.current else (choices.categories or choices.options)
     if callback.message:
@@ -1147,6 +1149,9 @@ async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotU
                 freeze=await freeze_button(session, svc, ui),
                 transfer=await transfer_button(session, svc, ui),
                 link_reset=await link_reset_button(session, svc, ui),
+                emergency=await emergency_shows_button(
+                    session, svc, await desk_policy(session, ui, current_shop_reseller_id())
+                ),
             ),
         )
 

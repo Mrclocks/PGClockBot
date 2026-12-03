@@ -88,3 +88,35 @@ class NotificationPrefsTests(SupportSettingsHarness):
         response = await self.post("/notifications", {"s_notify_panel_update": "on"}, session_payload=SHOP_SESSION)
         self.assertEqual(response.headers["location"], "/home")
         self.assertIsNone(await self.platform_setting("notify_panel_update"))
+
+
+class TicketRulesSettingsTests(SupportSettingsHarness):
+    async def get(self, path: str, *, session_payload: dict = OWNER_SESSION) -> httpx.Response:
+        cookie = f"session={self.signer.dumps(session_payload)}; csrf=token"
+        return await self.client.get(path, headers={"cookie": cookie})
+
+    async def test_the_support_modal_offers_the_ticket_rules_form(self):
+        response = await self.get(RULES_PAGE)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("قوانین تیکت", response.text)
+        self.assertIn('name="s_ticket_open_limit"', response.text)
+        self.assertIn("/settings?tab=ticket_rules", response.text)
+
+    async def test_owner_saves_the_rules_and_the_support_text_form_keeps_the_switch(self):
+        response = await self.post(RULES_SAVE, {"s_ticket_open_limit": "3", "s_ticket_reopen_days": "2"})
+        self.assertEqual(response.headers["location"], f"{RULES_PAGE}&saved=1")
+        self.assertEqual(await self.platform_setting("ticket_open_limit"), "3")
+        self.assertEqual(await self.platform_setting("tickets_enabled"), "0", "an unticked switch saves off")
+        await self.post(RULES_SAVE, {"s_tickets_enabled": "1", "s_ticket_open_limit": "3"})
+        await self.post("/settings?tab=supports", {"s_support_text": "سلام"})
+        self.assertEqual(await self.platform_setting("tickets_enabled"), "1")
+        self.assertEqual(await self.platform_setting("support_text"), "سلام")
+
+    async def test_an_old_link_to_the_rules_tab_opens_the_support_modal(self):
+        response = await self.get("/settings?tab=ticket_rules")
+        self.assertEqual(response.status_code, 303)
+        self.assertTrue(response.headers["location"].startswith(RULES_PAGE))
+
+
+RULES_PAGE = "/tickets?supports=1&stab=rules"
+RULES_SAVE = "/settings?tab=ticket_rules&next=%2Ftickets%3Fsupports%3D1%26stab%3Drules"

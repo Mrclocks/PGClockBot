@@ -60,6 +60,7 @@ from app.services.discount_rules import apply_automatic_discounts, release_rule_
 from app.services.trial_guard import assert_trial_account_age
 from app.services.shop_membership import ensure_member
 from app.services.cashback import grant_after_delivery
+from app.services.referral_rewards import reward_after_delivery
 from app.services.coupon_programs import issue_after_delivery, issue_referral_reward
 from app.services.cashback_topup import grant_after_topup
 from app.services.payg_gate import (
@@ -2735,6 +2736,7 @@ async def deliver_order(
             logger.warning("loyalty on_order_delivered failed order=%s", order_id, exc_info=True)
             await rollback_and_reload(session, order)
         await grant_after_delivery(session, order)
+        await reward_after_delivery(session, order)
         await issue_after_delivery(session, order)
         await _issue_referrer_coupon(session, order)
         await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")
@@ -3104,6 +3106,7 @@ async def _notify_renewal_delivered(session: AsyncSession, order: Order) -> None
     except Exception:
         logger.warning("loyalty on_order_delivered renew failed order=%s", order.id, exc_info=True)
     await grant_after_delivery(session, order)
+    await reward_after_delivery(session, order)
     await issue_after_delivery(session, order)
     await queue_auto_renew_offer(session, order)
 

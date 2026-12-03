@@ -148,6 +148,9 @@ from app.api.cashback_pages import register_cashback_pages
 from app.api.discount_rule_pages import register_discount_rule_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.billing_report_pages import register_billing_report_pages
+from app.api.ticket_canned_pages import register_ticket_canned_pages
+from app.api.finance_export_pages import register_finance_export_pages
+from app.api.emergency_pages import register_emergency_pages
 from app.api.child_pricing_pages import register_child_pricing_pages
 from app.api.shop_points_pages import register_shop_points_pages
 from app.api.support_settings_pages import register_support_settings_pages
@@ -166,6 +169,7 @@ from app.api.user_list_pages import register_user_list_pages
 from app.api.order_review_pages import register_order_review_pages
 from app.api.bot_overview_pages import register_bot_overview_pages
 from app.api.dashboard_trend_pages import register_dashboard_trend_pages
+from app.api.restore_gate_middleware import register_restore_gate
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.bbc_settlement import bbc_enable_error
 from app.api.home_pages import register_home_pages
@@ -187,6 +191,7 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 
 from app.services.formatting import node_status_fa, order_status_fa, pg_user_status_fa, ticket_status_fa
+from app.services.date_display import browser_calendar
 from app.services.web_numbers import WEB_NUMBER_FILTERS
 
 templates.env.filters.update(WEB_NUMBER_FILTERS)
@@ -195,6 +200,7 @@ templates.env.filters["ticket_status"] = ticket_status_fa
 templates.env.filters["node_status"] = node_status_fa
 templates.env.filters["pg_user_status"] = pg_user_status_fa
 templates.env.globals["app_version"] = local_version()
+templates.env.globals["date_calendar"] = browser_calendar
 templates.env.globals["psp_gateways_form_json"] = psp_gateways_form_json
 templates.env.globals["miniapp_accent_presets"] = ACCENT_PRESETS
 templates.env.globals["setting_visibility"] = SETTING_VISIBILITY
@@ -984,6 +990,8 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         return _dep
 
+    register_restore_gate(app)
+
     @app.middleware("http")
     async def setup_gate(request: Request, call_next):
         path = request.url.path
@@ -1653,6 +1661,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_loyalty import register_miniapp_loyalty
     from app.api.miniapp_onboarding import register_miniapp_onboarding
     from app.api.miniapp_pages import register_miniapp_pages
+    from app.api.miniapp_emergency import register_miniapp_emergency
     from app.api.miniapp_link_reset import register_miniapp_link_reset
     from app.api.miniapp_renewal import register_miniapp_renewal
     from app.api.miniapp_reseller import register_miniapp_reseller
@@ -1664,6 +1673,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_feeds(app, get_db=get_db)
     register_miniapp_renewal(app, get_db=get_db)
     register_miniapp_link_reset(app, get_db=get_db)
+    register_miniapp_emergency(app, get_db=get_db)
     register_miniapp_topup(app, get_db=get_db)
     register_miniapp_support(app, get_db=get_db)
     register_miniapp_codes(app, get_db=get_db)
@@ -1713,6 +1723,9 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_discount_rule_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_billing_report_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_ticket_canned_pages(app, require_staff=require_staff, get_db=get_db)
+    register_finance_export_pages(app, require_staff=require_staff, get_db=get_db)
+    register_emergency_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_child_pricing_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)

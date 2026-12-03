@@ -10,9 +10,8 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy import select
 
 from app.bot.panel_history import panel_history
-from app.db.models import BotUser, Order, Plan, PlanCategory, UserService
-from app.services.custom_plans import CUSTOM_ORDER_NOTE
-from app.services.renewal_category import RENEWAL_UNAVAILABLE
+from app.db.models import BotUser, Plan, PlanCategory, UserService
+from app.services.renewal_category import renewal_unavailable_text
 from app.services.service_renewals import renewal_choices
 from tests.chat_sim import ChatSim
 from tests.postgres_support import add_rows
@@ -145,41 +144,22 @@ class GroupedRenewalTests(_RenewalFlow):
                 (await session.get(Plan, plan_id)).is_active = False
             await session.commit()
         await self.tap("svc:renew:70")
-        self.assertEqual(self.sim.telegram.alerts[-1], RENEWAL_UNAVAILABLE)
+        self.assertEqual(self.sim.telegram.alerts[-1], renewal_unavailable_text(None))
+        self.assertIn("«خرید سرویس»", self.sim.telegram.alerts[-1])
         self.assertNotIn("svc:renewpay:", " ".join(d for _, d in self.buttons()))
 
 
-class CustomPlanRenewalTests(_RenewalFlow):
-    """A «پلن دلخواه» service has no category, so it chooses among the shop's categories."""
-
-    async def asyncSetUp(self) -> None:
-        await super().asyncSetUp()
+    async def test_a_service_whose_category_was_deleted_is_offered_every_plan(self) -> None:
         async with self.sim.Session() as session:
-            me = await session.scalar(select(BotUser).where(BotUser.telegram_id == 5901))
-            await add_rows(session, [
-                Plan(id=6, name="پلن دلخواه", price=70, data_limit_gb=15, duration_days=20, is_active=False),
-                Order(id=600, user_id=me.id, plan_id=6, amount=70, status="completed", note=CUSTOM_ORDER_NOTE),
-                UserService(id=72, bot_user_id=me.id, plan_id=6, pg_username="me72", **USED_UP),
-            ])
+            await session.delete(await session.get(PlanCategory, 10))
+            for plan_id in (1, 2):
+                (await session.get(Plan, plan_id)).is_active = False
             await session.commit()
-
-    async def test_every_category_of_the_shop_is_offered(self) -> None:
-        await self.tap("svc:renew:72")
-        data = [d for _, d in self.buttons() if d.startswith("svc:renew")]
-        self.assertEqual(data, ["svc:renewcat:72:10", "svc:renewcat:72:11", "svc:renewcat:72:none"])
-        self.assertNotIn(RENEWAL_UNAVAILABLE, self.sim.telegram.alerts)
-
-    async def test_a_plan_of_any_category_can_be_chosen(self) -> None:
-        await self.tap("svc:renew:72")
-        await self.tap("svc:renewcat:72:11")
-        self.assertIn("svc:renewpay:72:3", [d for _, d in self.buttons()])
-
-    async def test_another_shops_category_stays_closed(self) -> None:
-        await self.tap("svc:renew:72")
-        before = self.buttons()
-        await self.tap("svc:renewcat:72:13")
-        self.assertEqual(self.buttons(), before)
-        self.assertTrue(self.sim.telegram.alerts)
+        await self.tap("svc:renew:70")
+        data = " ".join(d for _, d in self.buttons())
+        self.assertIn("svc:renewcat:70:11", data)
+        self.assertIn("svc:renewcat:70:none", data)
+        self.assertNotIn("svc:renewcat:70:13", data, "another shop's category is never offered")
 
 
 class UngroupedRenewalTests(_RenewalFlow):

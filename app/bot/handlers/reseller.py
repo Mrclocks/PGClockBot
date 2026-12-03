@@ -27,6 +27,7 @@ from app.bot.message_button_picker import ask_for_buttons, register_flow
 from app.services.customer_marks import marks_for, marks_of
 from app.bot.handlers.reseller_customer_tools import customer_tool_rows
 from app.services.customer_service_lines import service_lines
+from app.bot.handlers.finance_export_bot import export_button
 from app.services.staff_rich_screens import finance_report_rich, shop_dashboard_rich
 from app.services.home_overview import reseller_shop_summary
 from app.services.formatting import (
@@ -61,6 +62,7 @@ from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 import logging
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
@@ -761,6 +763,7 @@ async def res_reports(
             )
         )
     rows.append(period_row)
+    rows.append([export_button()])
     rows.extend(_group_back("res_reports").inline_keyboard)
     if callback.message:
         await safe_edit_text(
@@ -1582,7 +1585,7 @@ async def res_renew(
     exp_line = ""
     if exp is not None:
         try:
-            exp_line = f"\nانقضای فعلی: <b>{exp.strftime('%Y-%m-%d %H:%M')}</b> UTC"
+            exp_line = f"\nانقضای فعلی: <b>{format_date(exp, with_time=True)}</b>"
         except Exception:
             exp_line = ""
     explain = (RENEW_EXPLAIN + f"\n{WALLET_PAY_HINT}") if timed else NO_TIME_RENEWAL

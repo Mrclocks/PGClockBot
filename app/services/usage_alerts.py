@@ -3,7 +3,9 @@
 The alert job sends one message per service, so everything here is computed per batch from a few
 queries and the job only formats the result. A customer is offered what fits: renewal, a volume pack
 when the shop sells one, a wallet top-up when automatic renewal is on but the wallet of that shop
-cannot pay it, and always the way to their services and to support.
+cannot pay it, and always the way to their services and to support. A service whose plan category
+has no plan left to renew onto (renewal_category) is offered a new purchase instead of a renewal
+button that would only answer "not renewable".
 """
 from __future__ import annotations
 
@@ -13,12 +15,12 @@ from datetime import datetime
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, ServiceAddonPack, ServiceAutomation, UserService
 from app.services.catalog_pricing import annotate_prices, sale_price
-from app.services.customer_notice_buttons import help_row, renew_button, volume_pack_button
+from app.services.customer_notice_buttons import buy_new_button, help_row, renew_button, volume_pack_button
 from app.services.formatting import format_toman
 from app.services.replaceable_notices import replace_notices
 from app.services.users import on
@@ -74,9 +76,13 @@ class AlertExtras:
     renew_shortfalls: dict[int, int] = field(default_factory=dict)
     renew_quotes: dict[int, RenewQuote] = field(default_factory=dict)
     wallet_balances: dict[int, int] = field(default_factory=dict)
+    # Services whose own category has no plan left: renewing them is refused, so offer a new purchase.
+    not_renewable: set[int] = field(default_factory=set)
 
     def note_for(self, service_id: int) -> str:
         """The renewal price or the wallet warning to append to an alert of this service, or ``""``."""
+        if service_id in self.not_renewable:
+            return ""
         price = self.renew_shortfalls.get(service_id)
         if price is not None:
             return shortfall_note(price)
@@ -125,10 +131,34 @@ async def _sale_prices(session: AsyncSession, plan_ids: set[int], shop_id: int |
     if not plan_ids:
         return {}
     # Only the shop's own plans can be bought there; a stale choice from another catalog is ignored.
-    owner = Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
-    plans = list(await session.scalars(select(Plan).where(Plan.id.in_(plan_ids), owner)))
+    plans = list(await session.scalars(select(Plan).where(Plan.id.in_(plan_ids), _shop_owner(shop_id))))
     await annotate_prices(session, plans, shop_id=shop_id)
     return {int(plan.id): sale_price(plan) for plan in plans if plan.is_active and not plan.is_trial}
+
+
+def _shop_owner(shop_id: int | None) -> ColumnElement[bool]:
+    return Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
+
+
+async def _not_renewable(session: AsyncSession, plan_of: dict[int, int], shop_id: int | None) -> set[int]:
+    """Services (id -> plan id) whose plan has a category without any active plan of the shop left."""
+    if not plan_of:
+        return set()
+    rows = await session.execute(
+        select(Plan.id, Plan.category_id).where(Plan.id.in_(set(plan_of.values())), Plan.category_id.is_not(None))
+    )
+    category_of = {int(plan_id): int(category_id) for plan_id, category_id in rows.all()}
+    if not category_of:
+        return set()
+    renewable = set(await session.scalars(
+        select(Plan.category_id).distinct().where(
+            _shop_owner(shop_id),
+            Plan.category_id.in_(set(category_of.values())),
+            Plan.is_active.is_(True),
+            Plan.is_trial.is_(False),
+        )
+    ))
+    return {sid for sid, plan_id in plan_of.items() if plan_id in category_of and category_of[plan_id] not in renewable}
 
 
 def _renewable_plan(service: UserService) -> int | None:
@@ -148,6 +178,7 @@ async def alert_extras(
     by_id = {int(service.id): service for service in services}
     auto_plans = await _auto_renew_plans(session, list(by_id))
     current = {sid: plan_id for sid, svc in by_id.items() if (plan_id := _renewable_plan(svc)) is not None}
+    not_renewable = await _not_renewable(session, current, shop_id)
     if not on(ui.get(PRICE_PREVIEW_KEY, "1")):
         current = {}
     prices = await _sale_prices(session, set(auto_plans.values()) | set(current.values()), shop_id)
@@ -166,6 +197,7 @@ async def alert_extras(
             for sid, plan_id in current.items() if prices.get(plan_id, 0) > 0
         },
         wallet_balances=balance_of,
+        not_renewable=not_renewable,
     )
 
 
@@ -188,23 +220,27 @@ def quote_note(quote: RenewQuote) -> str:
 
 def _topup_row(extras: AlertExtras, service_id: int) -> list[list[InlineKeyboardButton]]:
     amount = extras.topup_amount(service_id)
-    if amount is None:
+    if amount is None or service_id in extras.not_renewable:
         return []
     return [[InlineKeyboardButton(text=f"➕ شارژ {format_toman(amount)}", callback_data=f"{TOPUP_AMOUNT_PREFIX}{amount}")]]
 
 
-def _renew_rows(ui: dict, service_id: int) -> list[list[InlineKeyboardButton]]:
-    return [[renew_button(service_id, ui)]] if on(ui.get("one_tap_renew_enabled", "1")) else []
+def _renew_rows(ui: dict, service_id: int, extras: AlertExtras) -> list[list[InlineKeyboardButton]]:
+    if not on(ui.get("one_tap_renew_enabled", "1")):
+        return []
+    if service_id in extras.not_renewable:
+        return [[buy_new_button()]]
+    return [[renew_button(service_id, ui)]]
 
 
 def time_alert_markup(ui: dict, service_id: int, extras: AlertExtras) -> InlineKeyboardMarkup:
-    rows = _renew_rows(ui, service_id) + _topup_row(extras, service_id)
+    rows = _renew_rows(ui, service_id, extras) + _topup_row(extras, service_id)
     return InlineKeyboardMarkup(inline_keyboard=[*rows, help_row()])
 
 
 def traffic_alert_markup(ui: dict, service_id: int, extras: AlertExtras) -> InlineKeyboardMarkup:
     rows = [[volume_pack_button(service_id)]] if extras.sells_volume_packs else []
-    rows += _renew_rows(ui, service_id) + _topup_row(extras, service_id)
+    rows += _renew_rows(ui, service_id, extras) + _topup_row(extras, service_id)
     return InlineKeyboardMarkup(inline_keyboard=[*rows, help_row()])
 
 

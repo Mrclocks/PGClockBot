@@ -3,6 +3,12 @@
 (function () {
   "use strict";
 
+  /** The Intl date locale for the Owner's chosen calendar (fa-number.js); plain Persian when it is missing. */
+  function dateLocale() {
+    const numbers = window.PanelNumbers;
+    return numbers && numbers.dateLocale ? numbers.dateLocale() : "fa-IR";
+  }
+
   const OUTCOME_LABELS = {
     added: "اضافه شد",
     upgraded: "اضافه شد",
@@ -67,7 +73,7 @@
     }
     attempts.forEach(function (item) {
       const tr = el("tr");
-      const when = item.at ? new Date(item.at).toLocaleString("fa-IR") : "—";
+      const when = item.at ? new Date(item.at).toLocaleString(dateLocale()) : "—";
       tr.appendChild(el("td", "", when));
       tr.appendChild(el("td", "", (item.name ? item.name + " · " : "") + item.customer));
       tr.appendChild(el("td", "", OUTCOME_LABELS[item.outcome] || item.outcome));
@@ -191,7 +197,7 @@
       const user = el("td", "", row.panel_username);
       user.setAttribute("dir", "ltr");
       tr.appendChild(user);
-      tr.appendChild(el("td", "muted", new Date(row.expires_at).toLocaleDateString("fa-IR")));
+      tr.appendChild(el("td", "muted", new Date(row.expires_at).toLocaleDateString(dateLocale())));
       const cell = el("td", "actions");
       const approve = requestButton("تأیید", "", function () { decide(card, row.id, "approve", [approve, reject]); }, "check");
       const reject = requestButton("رد", "btn-ghost", function () { decide(card, row.id, "reject", [approve, reject]); }, "close");

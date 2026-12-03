@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_renewal import register_miniapp_renewal
 from app.db.models import Base, BotUser, Plan, PlanCategory, UserService
-from app.services.renewal_category import RENEWAL_UNAVAILABLE
+from app.services.renewal_category import renewal_unavailable_text
 from tests.postgres_support import add_rows, scoped_async_engine
 
 SHOP = 900
@@ -55,10 +55,11 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
         ])
         await self.session.commit()
         self.scope = SimpleNamespace(shop_id=None)
+        self.ui = {"pay_wallet_enabled": "1"}
         for target, value in (
             ("app.api.miniapp_renewal.load_mini_user", AsyncMock(return_value=self.user)),
             ("app.api.miniapp_pages.assert_mini_force_join", AsyncMock()),
-            ("app.api.miniapp_pages.get_all_settings", AsyncMock(return_value={"pay_wallet_enabled": "1"})),
+            ("app.api.miniapp_pages.get_all_settings", AsyncMock(side_effect=lambda *_a, **_k: self.ui)),
             ("app.api.miniapp_renewal.mini_scope", lambda request: self.scope),
             ("app.api.miniapp_pages.mini_scope", lambda request: self.scope),
         ):
@@ -100,10 +101,30 @@ class RenewalOptionsTests(unittest.IsolatedAsyncioTestCase):
         response = await self.options(70)
         data = response.json()
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(data["unavailable"], RENEWAL_UNAVAILABLE)
+        self.assertEqual(data["unavailable"], renewal_unavailable_text(self.ui))
         self.assertEqual((data["current"], data["categories"], data["other"], data["plans"]), (None, [], [], []))
         self.scope = SimpleNamespace(shop_id=SHOP)
         self.assertEqual((await self.options(73)).json()["unavailable"], "", "another shop's catalog is untouched")
+
+    async def test_the_unavailable_reason_names_the_shops_own_buy_button(self) -> None:
+        for plan in (1, 2):
+            (await self.session.get(Plan, plan)).is_active = False
+        await self.session.commit()
+        self.ui["btn_shop"] = "🛍 فروشگاه <ویژه>"
+        data = (await self.options(70)).json()
+        self.assertIn("«فروشگاه <ویژه>»", data["unavailable"])
+
+    async def test_a_service_on_an_uncategorized_plan_is_offered_every_plan(self) -> None:
+        # A custom plan: inactive and never in a category, while the shop's plans are all categorized.
+        await add_rows(self.session, [Plan(id=6, name="پلن دلخواه", price=50, data_limit_gb=15, duration_days=30,
+                                           is_active=False)])
+        await self.session.flush()
+        await add_rows(self.session, [UserService(id=74, bot_user_id=1, plan_id=6, pg_username="custom74")])
+        await self.session.commit()
+        data = (await self.options(74)).json()
+        self.assertEqual(data["unavailable"], "")
+        offered = {p["id"] for c in data["categories"] for p in c["plans"]} | {p["id"] for p in data["other"]}
+        self.assertEqual(offered, {1, 2, 3})
 
     async def test_without_categories_every_plan_is_listed_current_first(self) -> None:
         for plan in (1, 2):

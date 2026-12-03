@@ -1157,6 +1157,28 @@
     });
   }
 
+  async function showEmergency(id) {
+    const seq = openSheet("emergency", "سرویس اضطراری", R.loadingHtml(2), { serviceId: id });
+    try {
+      setSheetBody(seq, R.emergencyHtml(await core.api(`/api/mini/service/${id}/emergency`), id));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message));
+    }
+  }
+
+  async function submitEmergency(form) {
+    const id = intAttr(form, "data-id");
+    await guarded("emergency:" + id, form.querySelector("button[type=submit]"), async () => {
+      try {
+        const result = await core.api(`/api/mini/service/${id}/emergency`, { method: "POST", body: {} });
+        if (state.sheet && state.sheet.kind === "emergency") setSheetBody(state.sheetSeq, R.emergencyResultHtml(result));
+        if (result.status === "applied") await loadDetail(id);
+      } catch (err) {
+        core.toast(err.status === 0 ? "نتیجه مشخص نشد؛ پیش از تلاش دوباره، جزئیات سرویس را ببینید." : err.message, "err");
+      }
+    });
+  }
+
   /* ---------- wallet top-up ---------- */
 
   const RECEIPT_MAX_SIDE = 1600;
@@ -1309,7 +1331,9 @@
     }
     await guarded("ticket-new", form.querySelector("button[type=submit]"), async () => {
       try {
-        const res = await core.api("/api/mini/support/tickets", { method: "POST", body: { subject, body } });
+        const picked = form.elements && form.elements.category;
+        const payload = picked && Number(picked.value) > 0 ? { subject, body, category: Number(picked.value) } : { subject, body };
+        const res = await core.api("/api/mini/support/tickets", { method: "POST", body: payload });
         core.toast(res.message || "تیکت ثبت شد");
         invalidate("support");
         go("ticket", { ticketId: res.ticket_id });
@@ -1737,6 +1761,7 @@
     automation: (el) => showAutomation(intAttr(el, "data-id")),
     cancellation: (el) => showCancellation(intAttr(el, "data-id")),
     "link-reset": (el) => showLinkReset(intAttr(el, "data-id")),
+    emergency: (el) => showEmergency(intAttr(el, "data-id")),
     buy: (el) => showBuyConfirm(intAttr(el, "data-id")),
     "confirm-buy": (el) => confirmBuy(intAttr(el, "data-id"), el),
     "buy-free": (el) => buyFree(intAttr(el, "data-id"), el),
@@ -1776,7 +1801,7 @@
     "checkout-pay": (el) => payCheckout(el),
     "checkout-cancel": (el) => cancelCheckout(el),
     "gift-code": () => openSheet("gift", "کد هدیه", R.giftFormHtml()),
-    "ticket-new": () => openSheet("ticket-new", "تیکت جدید", R.ticketNewFormHtml()),
+    "ticket-new": () => openSheet("ticket-new", "تیکت جدید", R.ticketNewFormHtml((resource("support") || {}).data)),
     "open-ticket": (el) => go("ticket", { ticketId: intAttr(el, "data-id") }),
     "refresh-ticket": (el) => loadTicket(intAttr(el, "data-id")),
     "open-contact": (el) => openContact(Number(el.getAttribute("data-index"))),
@@ -1829,7 +1854,7 @@
     renderCheckout();
   }
 
-  const FORMS = { automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, discount: applyDiscount, gift: redeemGift };
 
   function formHandler(form) {

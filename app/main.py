@@ -18,10 +18,11 @@ from app.db.session import SessionLocal, init_db
 from app.services.bot_updates import get_update_scheduler
 from app.jobs.scheduler import run_lite_mode_apply, start_background_scheduler, start_scheduler, stop_scheduler
 from app.services.home_overview import close_bot_probe_client
+from app.services.restore_recovery import confirm_restore_boot, recover_interrupted_restore
 from app.services.pasarguard import get_pg
 from app.services.shop_bot_webhook import shop_webhook_config
 from app.services.terminal_text import install_english_logging
-from app.services.users import ensure_default_settings
+from app.services.users import ensure_default_settings, get_all_settings
 from app.services.web_auth import load_web_admin
 from app.services.webhook_watch import mark_served_polling, mark_served_webhook
 
@@ -38,6 +39,8 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 async def seed_demo_plan() -> None:
     async with SessionLocal() as session:
         await ensure_default_settings(session)
+        # Loading the platform settings mirrors the date calendar switch before the first message or page.
+        await get_all_settings(session)
         result = await session.execute(select(Plan).limit(1))
         if result.scalar_one_or_none() is None:
             session.add(
@@ -98,6 +101,10 @@ def main() -> None:
 
     @asynccontextmanager
     async def lifespan(app):
+        # A restore cut off by a crash, or restored data the service cannot start on, is undone here
+        # before the database is opened. A rollback that put the previous .env back needs a new process.
+        if await asyncio.to_thread(recover_interrupted_restore):
+            raise SystemExit("Backup restore rolled back — restarting with the previous settings")
         # uvicorn binds ONLY after this startup finishes. A hung Postgres
         # connect previously left systemd "active" with nothing on WEB_PORT.
         try:
@@ -302,6 +309,12 @@ def main() -> None:
                     )
                 except Exception:
                     logger.exception("Reseller bots failed to start")
+
+        # Startup finished on the restored data: the copies kept for undoing the restore can go.
+        try:
+            await asyncio.to_thread(confirm_restore_boot)
+        except OSError:
+            logger.warning("could not drop the undo copies of the last restore", exc_info=True)
 
         try:
             yield

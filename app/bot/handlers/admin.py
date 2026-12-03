@@ -30,6 +30,7 @@ from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.home_overview import bot_dashboard_summary
 from app.services.ssl_certs import public_panel_base_url
+from app.bot.handlers.finance_export_bot import export_button
 from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
     bot_user_panel_label,
@@ -60,7 +61,7 @@ from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
-from app.services.tickets import get_ticket, reply_ticket
+from app.services.tickets import get_ticket, reply_ticket, staff_side_label
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
@@ -259,6 +260,7 @@ def _admin_ticket_actions_markup(
             ),
         ]
     )
+    rows.append([_ikb("📝 یادداشت داخلی", callback_data=f"tkt:note:{ticket_id}", ui=ui)])
     return with_inline_back(
         InlineKeyboardMarkup(inline_keyboard=rows), ui, "adm:tickets"
     )
@@ -391,6 +393,7 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
             )
         )
     rows.append(period_row)
+    rows.append([export_button()])
     if callback.message:
         from app.bot.nav_inline import with_inline_back
 
@@ -3302,7 +3305,7 @@ def _ticket_thread_text(ticket: Ticket, opener: BotUser | None = None) -> str:
         "",
     ]
     for m in (ticket.messages or [])[-12:]:
-        who = "پشتیبانی" if m.is_staff else "کاربر"
+        who = staff_side_label(m)
         lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
     return "\n".join(lines)
 

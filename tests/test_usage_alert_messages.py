@@ -63,6 +63,13 @@ class TextTests(unittest.TestCase):
         self.assertIn("۱۴۰۵/۸/۲۸", text)
         self.assertTrue(text.endswith("دکمهٔ زیر را بزنید."))
 
+    def test_a_service_that_cannot_be_renewed_is_not_told_to_renew(self) -> None:
+        for button in (True, False):
+            text = time_alert_text({}, service_name="ali", expire=NOW + timedelta(days=1), now=NOW,
+                                   renew_button=button, renewable=False)
+            self.assertTrue(text.endswith("سرویس جدید بخرید."), text)
+            self.assertNotIn("تمدید کنید", text)
+
     def test_shop_text_is_used_and_values_are_escaped(self) -> None:
         ui = {"user_alert_time_text": "{service_name} — {days_left} — {unknown}"}
         text = time_alert_text(ui, service_name="<b>x</b>", expire=NOW + timedelta(days=1), now=NOW, renew_button=False)

@@ -38,6 +38,7 @@ from app.services.account_hold_guard import assert_service_not_held
 from app.services.service_freeze_guard import assert_not_frozen
 from app.services.plans_catalog import require_catalog_owner_id
 from app.services.cashback import grant_after_delivery
+from app.services.referral_rewards import reward_after_delivery
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
     SHORTFALL_FOR_CUSTOMER,
@@ -1355,6 +1356,7 @@ async def apply_service_addon(
         await session.commit()
         await session.refresh(order)
         await grant_after_delivery(session, order)
+        await reward_after_delivery(session, order)
         return order
     except Exception:
         if not pg_applied:

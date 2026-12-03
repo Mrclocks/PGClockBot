@@ -5,21 +5,29 @@ the renewal list shows only that category's plans and an order for another categ
 refused, whatever would or would not carry over. A service whose own category has no active plan
 left has nothing to renew onto and is bought again from the shop.
 
-A service whose plan has no category (a custom «پلن دلخواه» order, or a catalog plan left outside
-every category) has no product to keep, so it may be renewed onto any plan, like a service without
-a known plan.
+A service without a category to keep renews onto any plan: one without a known plan, one bought
+with a custom plan (which never gets a category), one bought before the shop had categories, or
+one whose category was deleted. Restricting those to "uncategorized" plans would strand them as
+soon as the shop puts every plan in a category.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
+from app.services.rich_text import button_display_text
+
 # When nothing in the service's category can be renewed onto (at most 200 characters: a Telegram alert).
-RENEWAL_UNAVAILABLE = (
+RENEWAL_UNAVAILABLE_TEMPLATE = (
     "امکان تمدید این سرویس وجود ندارد، چون پلن‌های دستهٔ آن دیگر برای تمدید عرضه نمی‌شوند. "
-    "می‌توانید از «خرید اشتراک» یک سرویس جدید تهیه کنید."
+    "می‌توانید از «{buy_label}» یک سرویس جدید تهیه کنید."
 )
 OWN_CATEGORY_ONLY = "این سرویس فقط با پلن‌های دستهٔ خودش تمدید می‌شود؛ پلنی از همان دسته انتخاب کنید."
+# The shop's main-menu buy button, named in the alert so the customer can find it.
+BUY_BUTTON_KEY = "btn_shop"
+BUY_BUTTON_FALLBACK = "خرید سرویس"
+_BUY_LABEL_LIMIT = 40
 
 
 def _category(plan: Any) -> int | None:
@@ -27,26 +35,34 @@ def _category(plan: Any) -> int | None:
     return None if value is None else int(value)
 
 
-def same_category(current_plan: Any, target_plan: Any) -> bool:
-    return _category(current_plan) == _category(target_plan)
-
-
-def is_category_bound(current_plan: Any | None) -> bool:
-    """Whether the service's plan ties its renewals to one category."""
+def keeps_category(current_plan: Any | None) -> bool:
+    """Whether the service has a category its renewal must stay in."""
     return current_plan is not None and _category(current_plan) is not None
 
 
 def may_renew_onto(current_plan: Any | None, target_plan: Any) -> bool:
     """Whether a service on ``current_plan`` may be renewed onto ``target_plan``."""
-    return not is_category_bound(current_plan) or same_category(current_plan, target_plan)
+    return not keeps_category(current_plan) or _category(current_plan) == _category(target_plan)
 
 
 def offered_plans(plans: list[Any], *, current_plan: Any | None) -> list[Any]:
-    """The renewal list: the own category's plans, or every plan for a service without a category."""
+    """The renewal list: the plans of the service's own category (every plan without one)."""
     return [p for p in plans if may_renew_onto(current_plan, p)]
 
 
 def refuse_other_category(current_plan: Any | None, target_plan: Any) -> None:
-    """Refuse renewing a categorised service onto a plan of another category."""
+    """Refuse renewing onto a plan of another category."""
     if not may_renew_onto(current_plan, target_plan):
         raise ValueError(OWN_CATEGORY_ONLY)
+
+
+def _buy_label(settings: Mapping[str, Any] | None) -> str:
+    """The buy button's words without its leading icons, short enough for a Telegram alert."""
+    text = " ".join(button_display_text(str((settings or {}).get(BUY_BUTTON_KEY) or "")).split())
+    start = next((i for i, ch in enumerate(text) if ch.isalnum()), len(text))
+    return text[start:][:_BUY_LABEL_LIMIT].strip() or BUY_BUTTON_FALLBACK
+
+
+def renewal_unavailable_text(settings: Mapping[str, Any] | None) -> str:
+    """The alert for a service with nothing to renew onto, naming the shop's own buy button."""
+    return RENEWAL_UNAVAILABLE_TEMPLATE.format(buy_label=_buy_label(settings))

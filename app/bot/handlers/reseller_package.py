@@ -42,6 +42,7 @@ from app.services.reseller_package import (
     renewal_effect,
 )
 from app.services.reseller_package_orders import NOT_FOR_SHOP_BOT, create_package_order
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ def _capacity(choice: PackageChoice) -> str:
 def _expiry_line(label: str, expires: datetime | None) -> str:
     if not isinstance(expires, datetime):
         return ""
-    return f"\n{label}: <b>{expires.strftime('%Y-%m-%d %H:%M')}</b> UTC"
+    return f"\n{label}: <b>{format_date(expires, with_time=True)}</b>"
 
 
 def _parse_ids(data: str, prefix: str) -> tuple[int, int] | None:

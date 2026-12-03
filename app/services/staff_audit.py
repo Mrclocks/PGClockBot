@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ShopStaffAction
 from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.date_display import format_date
 
 DISPLAY_ZONE = ZoneInfo("Asia/Tehran")
 PAGE_SIZE = 50
@@ -73,6 +74,7 @@ ACTION_LABELS = {
     "trial_reset": "اجازهٔ تست دوباره",
     "account_disable": "غیرفعال‌سازی حساب با همهٔ سرویس‌ها",
     "account_enable": "فعال‌سازی دوبارهٔ حساب",
+    "finance_export": "دریافت خروجی مالی",
 }
 
 TARGET_LABELS = {
@@ -85,6 +87,7 @@ TARGET_LABELS = {
     "setting": "تنظیم",
     "job": "کار پس‌زمینه",
     "shop": "فروشگاه",
+    "export": "خروجی",
 }
 
 
@@ -215,7 +218,7 @@ def staff_action_views(rows: list[ShopStaffAction]) -> list[StaffActionView]:
         views.append(
             StaffActionView(
                 id=int(row.id),
-                when=created.astimezone(DISPLAY_ZONE).strftime("%Y-%m-%d %H:%M") if created else "",
+                when=format_date(created, with_time=True) if created else "",
                 actor=row.actor_label,
                 actor_kind=ACTOR_LABELS.get(row.actor_kind, row.actor_kind),
                 action=ACTION_LABELS.get(row.action, row.action),

@@ -74,7 +74,7 @@ class RenewalChoices:
 async def load_renewal_choices(session: AsyncSession, service: Any, *, shop_id: int | None = None) -> RenewalChoices:
     """The renewal choices of ``service`` in its shop's catalog (``shop_id`` None: the bot's own shop)."""
     plans = await list_active_plans(session, include_trial=False, reseller_id=shop_id)
-    # Only the service's own category is offered, every plan when it has none (renewal_category).
+    # Only the service's own category is offered (renewal_category).
     plans = offered_plans(plans, current_plan=await current_plan_of(session, service))
     categories = await shop_categories_for_menu(session, fixed_plans=plans, reseller_id=shop_id)
     return renewal_choices(plans, categories, current_plan_id=getattr(service, "plan_id", None))
@@ -258,7 +258,7 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
     )
     return {
         "payload": payload, "remaining_bytes": remaining,
-        # What this renewal moves into the new period.
+        # What this renewal moves into the new period (renewal_category refuses it across categories).
         "carried_bytes": transferred, "carried_seconds": carried_seconds,
         "result_remaining_bytes": new_remaining, "result_seconds": new_seconds,
         "carry_remaining": carry_volume and carry_time,

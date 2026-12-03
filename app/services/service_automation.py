@@ -185,7 +185,7 @@ async def selected_choice(session: AsyncSession, row: ServiceAutomation, action:
 
 
 async def _renewal_allowed(session: AsyncSession, row: ServiceAutomation, choice: Plan) -> bool:
-    """A plan of the service's own category, any plan for a service without one (renewal_category)."""
+    """Only a plan of the service's own category (renewal_category)."""
     service = await session.get(UserService, row.service_id)
     current = await current_plan_of(session, service) if service is not None else None
     return may_renew_onto(current, choice)

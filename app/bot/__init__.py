@@ -13,6 +13,7 @@ from app.bot.chat_screen import ChatScreenMiddleware, install_screen_rules
 from app.bot.edit_mode import EditModeMiddleware
 from app.bot.entry_gate import EntryApprovalMiddleware
 from app.bot.panel_history import PanelHistoryMiddleware
+from app.bot.restore_gate import RestoreGateMiddleware
 from app.bot.screen_replay import install_replay_guard, set_dispatcher
 from app.bot.slow_updates import SlowUpdateMiddleware
 from app.bot.middlewares import (
@@ -136,6 +137,9 @@ def bot_routers() -> list[Router]:
         checkout_cancel,
         custom_service_name,
         service_freeze,
+        ticket_canned_bot,
+        finance_export_bot,
+        service_emergency,
         service_transfer,
         service_link_reset,
         entry_approval,
@@ -250,6 +254,9 @@ def bot_routers() -> list[Router]:
         loyalty.router,
         custom_service_name.router,
         service_freeze.router,
+        ticket_canned_bot.router,
+        finance_export_bot.router,
+        service_emergency.router,
         service_transfer.router,
         service_link_reset.router,
         shop.router,
@@ -323,6 +330,7 @@ def bot_routers() -> list[Router]:
 
 def create_dispatcher() -> Dispatcher:
     dp = Dispatcher(storage=MemoryStorage())
+    dp.update.outer_middleware(RestoreGateMiddleware())
     dp.update.middleware(SlowUpdateMiddleware())
     dp.update.middleware(ErrorLogMiddleware())
     dp.update.middleware(RateLimitMiddleware())

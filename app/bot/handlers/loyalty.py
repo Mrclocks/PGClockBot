@@ -52,6 +52,7 @@ from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.button_color_editor import PLATFORM_SCOPE
 from app.services.screen_titles import screen_caption, screen_heading, screen_title_html, with_caption
+from app.services.date_display import format_date
 
 # The club home every club screen backs up to.
 CLUB_HOME = "nv:loy:home"
@@ -1328,7 +1329,7 @@ async def loyalty_discounts(callback: CallbackQuery, session: AsyncSession, db_u
         for e in ents:
             exp = "بدون انقضا"
             if e.expires_at:
-                exp = e.expires_at.strftime("%Y-%m-%d")
+                exp = format_date(e.expires_at)
             max_d = (
                 format_toman(int(e.max_discount_toman), get_settings().currency)
                 if e.max_discount_toman is not None

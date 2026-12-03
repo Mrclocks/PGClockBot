@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, row_actions, empty_state %}
+{% block title %}سرویس‌های اضطراری{% endblock %}
+{% block content %}
+{{ page_header('alert', 'سرویس‌های اضطراری', back='/finance', back_label='مالی') }}
+{% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+{% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+<div class="card card-flush">
+  <table class="table">
+    <thead><tr><th>شماره</th><th>مشتری</th><th class="col-hide-sm">سرویس</th><th>هدیه</th><th>وضعیت</th><th class="col-actions"><span class="visually-hidden">عملیات</span></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      {% set u = users.get(r.user_id) %}
+      {% set s = services.get(r.service_id) %}
+      <tr>
+        <td><bdi dir="ltr">#{{ r.id|num }}</bdi></td>
+        <td>{{ (u.full_name or u.username) if u else '—' }}</td>
+        <td class="col-hide-sm"><bdi dir="ltr">{{ s.pg_username if s else '—' }}</bdi></td>
+        <td>{{ r.gb|num }} گیگ · {{ r.hours|num }} ساعت</td>
+        <td><span class="badge {{ status_tones.get(r.status, 'pending') }}">{{ status_labels.get(r.status, r.status) }}</span>
+          {% if r.note %}<small class="muted text-block">{{ r.note }}</small>{% endif %}</td>
+        <td class="col-actions">
+          {% if r.status in ('pending', 'review', 'applying') %}
+          {% call row_actions() %}
+            <form method="post" action="/emergency/{{ r.id }}/decide" data-confirm="{% if r.status == 'pending' %}حجم و زمان اضطراری به این سرویس داده شود؟{% else %}پنل بررسی و همان هدیهٔ ذخیره‌شده دوباره نوشته شود؟{% endif %}" data-confirm-title="سرویس اضطراری" data-confirm-label="تأیید">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="action" value="approve">
+              <button class="btn btn-ok btn-sm" type="submit">{{ icon('check', 'btn-ico') }}{% if r.status == 'pending' %}تأیید{% else %}تلاش دوباره{% endif %}</button>
+            </form>
+            {% if r.status == 'pending' %}
+            <form method="post" action="/emergency/{{ r.id }}/decide" data-confirm="این درخواست رد شود؟ مشتری خبردار می‌شود." data-confirm-title="رد سرویس اضطراری" data-confirm-danger="1" data-confirm-label="رد">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="action" value="reject">
+              <button class="btn btn-danger btn-sm" type="submit">{{ icon('close', 'btn-ico') }}رد</button>
+            </form>
+            {% endif %}
+          {% endcall %}
+          {% else %}<span class="muted li-hide">—</span>{% endif %}
+        </td>
+      </tr>
+    {% else %}
+      {{ empty_state('درخواست سرویس اضطراری نیست', 'alert', colspan=6) }}
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if next_before %}<a class="btn btn-ghost" href="/emergency?before={{ next_before }}">قدیمی‌ترها</a>{% endif %}
+{% endblock %}

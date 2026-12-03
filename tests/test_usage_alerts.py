@@ -11,6 +11,7 @@ from app.db.models import (
     Base,
     BotUser,
     Plan,
+    PlanCategory,
     ResellerProfile,
     ServiceAddonPack,
     ServiceAutomation,
@@ -129,6 +130,40 @@ class AlertExtrasTests(AlertCase):
         await self.session.commit()
         self.assertEqual((await alert_extras(self.session, [await self.service(11)], shop_id=2)).renew_shortfalls, {})
 
+    async def categorize(self, *, active: dict[int, bool]) -> None:
+        """Puts shop 2's plan 2 in category 20 and adds plans 4/5 to it, active as asked."""
+        self.session.add(PlanCategory(id=20, name="حجمی", owner_reseller_id=2, audience="users"))
+        await self.session.flush()
+        (await self.session.get(Plan, 2)).category_id = 20
+        self.session.add_all([
+            Plan(id=4, name="Shop plan 50", price=400, duration_days=30, data_limit_gb=50, owner_reseller_id=2,
+                 category_id=20, is_active=active.get(4, False)),
+            # Another shop's plan in the same category id never makes shop 2's service renewable.
+            Plan(id=5, name="Shop3 copy", price=400, duration_days=30, data_limit_gb=50, owner_reseller_id=3,
+                 category_id=20, is_active=True),
+        ])
+        await self.session.commit()
+
+    async def test_a_service_whose_category_has_no_active_plan_is_not_renewable(self):
+        await self.categorize(active={})
+        (await self.session.get(Plan, 2)).is_active = False
+        await self.session.commit()
+        extras = await alert_extras(self.session, [await self.service(11)], shop_id=2)
+        self.assertEqual(extras.not_renewable, {11})
+
+    async def test_another_active_plan_in_the_category_keeps_the_service_renewable(self):
+        await self.categorize(active={4: True})
+        (await self.session.get(Plan, 2)).is_active = False
+        await self.session.commit()
+        extras = await alert_extras(self.session, [await self.service(11)], shop_id=2)
+        self.assertEqual(extras.not_renewable, set())
+
+    async def test_an_uncategorized_plan_is_always_renewable(self):
+        (await self.session.get(Plan, 2)).is_active = False
+        await self.session.commit()
+        extras = await alert_extras(self.session, [await self.service(11)], shop_id=2)
+        self.assertEqual(extras.not_renewable, set())
+
     async def test_a_batch_costs_a_fixed_number_of_queries(self):
         services = [await self.service(11)] * 1
         statements = []
@@ -201,6 +236,14 @@ class AlertMarkupTests(unittest.TestCase):
             ["nto:svc:addon:7:volume", *HELP],
         )
         self.assertEqual(buttons(traffic_alert_markup({"one_tap_renew_enabled": "0"}, 7, AlertExtras())), HELP)
+
+    def test_a_service_that_cannot_be_renewed_is_offered_a_new_purchase(self):
+        stranded = AlertExtras(sells_volume_packs=True, renew_shortfalls={7: 100}, not_renewable={7})
+        self.assertEqual(buttons(time_alert_markup(self.UI, 7, stranded)), ["nto:shop:list", *HELP])
+        self.assertEqual(
+            buttons(traffic_alert_markup(self.UI, 7, stranded)), ["nto:svc:addon:7:volume", "nto:shop:list", *HELP]
+        )
+        self.assertEqual(buttons(time_alert_markup(self.UI, 8, stranded)), ["nto:svc:renew:8", *HELP])
 
     def test_only_the_short_service_gets_the_wallet_note(self):
         extras = AlertExtras(renew_shortfalls={7: 100})
@@ -387,6 +430,21 @@ class AlertJobTests(AlertCase):
         self.assertEqual(
             buttons(traffic.kwargs["reply_markup"]), ["nto:svc:addon:11:volume", "nto:svc:renew:11", TOPUP_1000, *HELP]
         )
+
+    async def test_the_alert_of_a_service_that_cannot_be_renewed_offers_a_new_purchase(self):
+        async with self.Session() as session:
+            session.add(PlanCategory(id=30, name="حجمی", owner_reseller_id=None, audience="users"))
+            await session.flush()
+            plan = await session.get(Plan, 1)
+            plan.category_id, plan.is_active = 30, False
+            await session.commit()
+        bot = await self.run_job()
+        alerts = [c for c in bot.send_message.await_args_list if c.args[0] == 1001]
+        time_alert = next(c for c in alerts if "⏰" in c.args[1])
+        self.assertIn("سرویس جدید بخرید", time_alert.args[1])
+        for alert in alerts:
+            self.assertNotIn("nto:svc:renew:10", buttons(alert.kwargs["reply_markup"]))
+            self.assertIn("nto:shop:list", buttons(alert.kwargs["reply_markup"]))
 
     def numbered_bot(self) -> AsyncMock:
         bot = AsyncMock()

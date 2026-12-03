@@ -12,7 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.models import BotUser, Order, OrderStatus, Payment
+from app.db.models import BotUser, Order, OrderStatus, Payment, ServiceEmergency, UserService
+from app.services.numbers import to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
 from app.services.notice_links import notice_markup
@@ -58,6 +59,7 @@ def ticket_action_markup(
             ),
         ]
     )
+    rows.append([InlineKeyboardButton(text="📝 یادداشت داخلی", callback_data=f"tkt:note:{int(ticket_id)}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -91,6 +93,12 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "notify_service_cancellation",
         "درخواست لغو سرویس",
         "وقتی مشتری درخواست لغو سرویس ثبت می‌کند؛ همراه دلیل و لینک بررسی در پنل",
+        "1",
+    ),
+    (
+        "notify_service_emergency",
+        "درخواست سرویس اضطراری",
+        "وقتی مشتری برای سرویس تمام‌شده‌اش سرویس اضطراری می‌خواهد و تأیید شما لازم است",
         "1",
     ),
     (
@@ -178,6 +186,7 @@ PLATFORM_NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
 # Shop notify key → at least one of these feature perms is required to see/toggle it.
 SHOP_NOTIFY_PERM_MAP: dict[str, frozenset[str]] = {
     "notify_service_cancellation": frozenset({"orders"}),
+    "notify_service_emergency": frozenset({"emergency_service"}),
     "notify_panel_capacity": frozenset({"dashboard"}),
     "notify_panel_delivery_failures": frozenset({"orders"}),
     "notify_service_panel_missing": frozenset({"orders"}),
@@ -2071,3 +2080,30 @@ async def notify_account_edit(
             result["admins"] = False
 
     return result
+
+
+async def notify_service_emergency(bot: Bot, session: AsyncSession, request: ServiceEmergency) -> int:
+    """Ask the request's own shop staff (or the platform admins) to approve an emergency service."""
+    import html as html_mod
+
+    user = await session.get(BotUser, int(request.user_id))
+    service = await session.get(UserService, int(request.service_id))
+    text = format_message(
+        "🆘 درخواست سرویس اضطراری",
+        info_block(
+            [
+                kv_line("🔢", "شماره", f"#{int(request.id)}"),
+                *_buyer_lines(user),
+                kv_line("📦", "سرویس", html_mod.escape(getattr(service, "pg_username", None) or "—")),
+                kv_line("🎁", "هدیه", f"{to_fa_digits(request.gb)} گیگ و {to_fa_digits(request.hours)} ساعت"),
+            ]
+        ),
+    )
+    markup = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ تأیید", callback_data=f"emg:ok:{int(request.id)}"),
+        InlineKeyboardButton(text="❌ رد", callback_data=f"emg:no:{int(request.id)}"),
+    ]])
+    return await _dispatch_dual_notify(
+        bot, session, "notify_service_emergency", text, markup=markup,
+        ticket_user_id=int(request.user_id), ticket_reseller_id=request.shop_id,
+    )

@@ -40,7 +40,7 @@ from app.services.broadcast_audience import (
     stored_label,
 )
 from app.services.broadcast_queue import process_broadcast_batch, queue_broadcast
-from app.services.campaigns import TARGETED_PER_DAY, claim_shop_message_slot, create_campaign
+from app.services.campaigns import TARGETED_PER_DAY, audience_query, claim_shop_message_slot, create_campaign
 from app.services.shop_broadcast import new_shop_request_key, queue_shop_broadcast
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
@@ -159,6 +159,25 @@ class PlatformSegmentTests(AudienceCase):
 
     async def test_inactive_leaves_out_recent_buyers_and_new_users(self) -> None:
         self.assertEqual(await self.platform("inactive", days=30), [1, 2, 3, 4, 8, SHOP, OTHER_SHOP])
+
+    async def test_a_recent_renewal_keeps_a_customer_out_of_inactive(self) -> None:
+        renewal = _order(1, amount=100, at=NOW - timedelta(days=3))
+        renewal.note = "renew:1"
+        self.session.add(renewal)
+        await self.session.commit()
+        self.assertNotIn(1, await self.platform("inactive", days=30))
+        self.assertIn(1, await self.platform("inactive", days=2))
+
+    async def test_a_recent_shop_renewal_keeps_a_customer_out_of_the_inactive_campaign(self) -> None:
+        recent = NOW - timedelta(days=3)
+        renewal = _order(21, amount=100, plan=SHOP_PLAN, shop=SHOP, at=recent)
+        renewal.note = "renew:21"
+        self.session.add(renewal)
+        await self.session.commit()
+        for days, expected in ((30, False), (2, True)):
+            with self.subTest(days=days):
+                query = audience_query(shop_id=SHOP, audience="inactive", days=days, now=NOW)
+                self.assertEqual(21 in set((await self.session.scalars(query)).all()), expected)
 
     async def test_day_window_changes_who_is_expiring(self) -> None:
         self.assertEqual(await self.platform("expiring", days=25), [1, 2])

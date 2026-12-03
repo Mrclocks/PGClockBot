@@ -29,7 +29,9 @@ from app.jobs.customer_notices import run_customer_notices
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
+from app.jobs.service_activity import SWEEP_MINUTES as ACTIVITY_SWEEP_MINUTES, run_service_activity
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
+from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
 from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
@@ -38,6 +40,7 @@ from app.jobs.switch_reverts import run_switch_reverts
 from app.jobs.user_photo_cache import run_user_photo_prune
 from app.jobs.volume_external_sync import run_volume_external_sync
 from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
+from app.services.referral_rewards import mature_rewards as mature_referral_rewards
 from app.jobs.channel_posts import CHANNEL_POSTS_CHECK_MINUTES, run_channel_posts_tick
 from app.jobs.webhook_watch import run_webhook_watch
 from app.services.alert_rearm import Thresholds, rearm_flagged_alerts
@@ -48,6 +51,7 @@ from app.services.alert_thresholds import (
     traffic_is_low,
     traffic_threshold,
 )
+from app.services.finance_monthly_report import deliver_monthly_reports
 from app.services.daily_report_delivery import deliver_daily_reports
 from app.services.job_trigger import register_job_interval_setter, register_job_runner
 from app.services.service_period import period_usage
@@ -276,8 +280,10 @@ async def check_expiring_services(bot: Bot) -> None:
                                     send_bot,
                                     user.telegram_id,
                                     _ui,
-                                    lambda ui, name=svc.pg_username or "", end=expire, button=one_tap: time_alert_text(
-                                        ui, service_name=name, expire=end, now=now, renew_button=button
+                                    lambda ui, name=svc.pg_username or "", end=expire, button=one_tap,
+                                    renewable=svc.id not in extras.not_renewable: time_alert_text(
+                                        ui, service_name=name, expire=end, now=now, renew_button=button,
+                                        renewable=renewable,
                                     ),
                                     note=extras.note_for(svc.id),
                                     markup=markup,
@@ -382,6 +388,17 @@ async def run_cashback_mature_job() -> None:
                 logger.info("cashback credited %s", credited)
         except Exception:
             logger.exception("cashback maturity failed")
+
+
+async def run_referral_reward_job() -> None:
+    """Every 5 minutes: credit referral rewards whose wait has passed, once each."""
+    async with SessionLocal() as session:
+        try:
+            credited = await mature_referral_rewards(session)
+            if credited:
+                logger.info("referral rewards credited %s", credited)
+        except Exception:
+            logger.exception("referral reward maturity failed")
 
 
 async def run_coupon_winback_job() -> None:
@@ -505,8 +522,12 @@ async def run_scheduled_backup() -> None:
 
 async def run_admin_daily_report(bot: Bot, *, now: datetime | None = None) -> None:
     """Send nightly ops summary to platform admins and opted-in shops."""
+    now = now or datetime.now(timezone.utc)
     async with SessionLocal() as session:
-        await deliver_daily_reports(session, bot, now=now or datetime.now(timezone.utc))
+        await deliver_daily_reports(session, bot, now=now)
+    # Same hour and recipients: on the first of a month, last month's finance workbook follows.
+    async with SessionLocal() as session:
+        await deliver_monthly_reports(session, bot, now=now)
 
 
 async def run_pg_admin_subscription_tick() -> None:
@@ -675,6 +696,7 @@ def start_background_scheduler() -> None:
         ("billing_tick", run_reseller_billing_tick, {"minutes": 1}, 120),
         ("credit_cycle", run_credit_cycle_job, {"hours": 1}, 3600),
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
+        ("referral_reward_mature", run_referral_reward_job, {"minutes": 5}, 300),
         # Idempotent per lapse and bounded per shop, so a restart that runs it again is harmless.
         ("coupon_win_back", run_coupon_winback_job, {"hours": 6}, 3600),
         ("pg_admin_subscription", run_pg_admin_subscription_tick, {"minutes": 5}, 300),
@@ -704,6 +726,8 @@ def start_background_scheduler() -> None:
         ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
         # Reads the panel for customer link changes whose answer was lost; never revokes again.
         ("service_link_resets", run_service_link_resets, {"minutes": 2}, 240),
+        # Caches each service's connection and period usage for audience segments; batched panel reads, no bot.
+        ("service_activity", run_service_activity, {"minutes": ACTIVITY_SWEEP_MINUTES}, 1800),
         # Timed quick switches; one indexed query when nothing is due.
         ("switch_reverts", run_switch_reverts, {"minutes": 1}, 120),
     )
@@ -795,6 +819,11 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_ticket_reminders, "interval", minutes=10, args=[bot], id="ticket_reminders",
         max_instances=1, coalesce=True, misfire_grace_time=600, replace_existing=True,
+    )
+    # Off until a desk sets ticket_auto_close_days; two small queries when nothing is due.
+    _add_job(
+        run_ticket_auto_close, "interval", minutes=30, args=[bot], id="ticket_auto_close",
+        max_instances=1, coalesce=True, misfire_grace_time=1800, replace_existing=True,
     )
     _add_job(
         run_targeted_campaigns_tick, "interval", minutes=1, args=[bot], id="targeted_campaigns",

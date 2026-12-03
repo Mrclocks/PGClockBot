@@ -597,6 +597,13 @@ class UserService(Base):
     panel_missing_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Last time the presence scan looked this service up; the scan takes the oldest first.
     panel_checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Connection and usage of the current period, cached by the activity sweep (service_activity.py)
+    # so audiences can pick customers without a panel call per row. Ignored once older than its freshness window.
+    activity_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    activity_online_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    activity_used_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # 0 = unlimited volume.
+    activity_limit_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     owner: Mapped["BotUser"] = relationship(
@@ -867,6 +874,47 @@ class ServiceFreeze(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ServiceEmergency(Base):
+    """A customer's request for a little free traffic and time on a service that ran out.
+
+    ``pending`` -> ``applying`` -> ``applied``, or ``rejected``; ``review`` when the panel's answer
+    was lost. The absolute targets (expiry and data limit) are saved before the panel call, so a
+    retry writes the same numbers and never adds the gift twice. At most one open request per
+    service (partial unique index).
+    """
+
+    __tablename__ = "service_emergencies"
+    __table_args__ = (
+        Index("ix_service_emergencies_shop_status", "shop_id", "status", "id"),
+        Index("ix_service_emergencies_service_created", "service_id", "created_at"),
+        Index("ix_service_emergencies_applied_at", "applied_at"),
+        Index(
+            "uq_service_emergencies_open",
+            "service_id",
+            unique=True,
+            postgresql_where=text("status IN ('pending', 'applying', 'review')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(ForeignKey("user_services.id", ondelete="CASCADE"))
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    gb: Mapped[int] = mapped_column(Integer)
+    hours: Mapped[int] = mapped_column(Integer)
+    # Unix seconds and bytes written to the panel; saved before the call.
+    target_expire: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    target_data_limit: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    lock_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    applied_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ServiceTransfer(Base):
     """A one-time link that hands a service to another customer of the same shop.
 
@@ -948,6 +996,10 @@ class Ticket(Base):
         ForeignKey("org_principals.id"), nullable=True, index=True
     )
     subject: Mapped[str] = mapped_column(String(255))
+    # The desk's category the customer chose; NULL when none (a deleted category leaves NULL).
+    category_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("ticket_categories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(32), default=TicketStatus.OPEN.value, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -966,10 +1018,42 @@ class TicketMessage(Base):
     ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), index=True)
     sender_id: Mapped[int] = mapped_column(BigInteger)
     is_staff: Mapped[bool] = mapped_column(Boolean, default=False)
+    # A staff note on the ticket: never shown or sent to the customer, never changes the status.
+    is_internal: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     body: Mapped[str] = mapped_column(Text)
+    # A customer's photo or file, kept as the Telegram file id of the desk's own bot (the file is never stored here).
+    attachment_file_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    attachment_kind: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    attachment_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    attachment_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     ticket: Mapped["Ticket"] = relationship(back_populates="messages")
+
+
+class TicketCategory(Base):
+    """A desk's ticket category, chosen by the customer when opening a ticket; ``shop_id`` NULL is the platform."""
+
+    __tablename__ = "ticket_categories"
+    __table_args__ = (Index("ix_ticket_categories_shop", "shop_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    title: Mapped[str] = mapped_column(String(30))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TicketCannedReply(Base):
+    """A desk's ready-made support answer; ``shop_id`` NULL is the platform desk."""
+
+    __tablename__ = "ticket_canned_replies"
+    __table_args__ = (Index("ix_ticket_canned_replies_shop", "shop_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    title: Mapped[str] = mapped_column(String(40))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PanelTicket(Base):
@@ -1522,6 +1606,38 @@ class CashbackBudget(Base):
     shop_key: Mapped[int] = mapped_column(Integer)
     month: Mapped[str] = mapped_column(String(7))
     used: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ReferralReward(Base):
+    """The referrer's percentage of one delivered purchase by a customer they invited.
+
+    One per order (unique ``order_id``). It waits until the shop's cancellation window has passed,
+    then is credited to the referrer's wallet in the same shop; a cancellation or a void inside the
+    wait cancels it. The percent is stored, so a later setting change never alters a reward.
+    """
+
+    __tablename__ = "referral_rewards"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_referral_reward_order"),
+        Index("ix_referral_rewards_status_available", "status", "available_at"),
+        Index("ix_referral_rewards_shop_referrer_created", "shop_id", "referrer_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    referrer_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    buyer_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    order_id: Mapped[int] = mapped_column(Integer)
+    base_amount: Mapped[int] = mapped_column(Integer)
+    percent: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[int] = mapped_column(Integer)
+    # pending | available | cancelled | reversed
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reversed_amount: Mapped[int] = mapped_column(Integer, default=0)
+    unrecoverable_amount: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CreditStatement(Base):
@@ -2573,6 +2689,16 @@ class ServiceCancellation(Base):
     paid_amount: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     remaining_percent: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     suggested_refund: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    # How the service was used when the request was made (the panel user is gone after approval).
+    # ``connection_read_at`` is NULL when the panel did not answer; then the other panel fields are NULL too.
+    connection_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_online_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sub_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sub_client: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    used_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    data_limit_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # Approved cancellations of the same customer in the same shop shortly before this request.
+    prior_refunds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     operator_note: Mapped[str] = mapped_column(Text, default="")
     processed_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     lock_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)

@@ -303,6 +303,7 @@
     if (features.manage !== false) {
       if (open) rows.push(actionRow("automation", id, "auto", "تمدید خودکار", { tone: "teal" }));
       if (open && s.link_reset_allowed) rows.push(actionRow("link-reset", id, "link", "تغییر لینک اشتراک", { tone: "blue" }));
+      if (open && s.emergency_allowed) rows.push(actionRow("emergency", id, "gift", "سرویس اضطراری", { tone: "amber" }));
       rows.push(actionRow("cancellation", id, "cancel", s.is_cancelled || s.cancellation_pending ? "وضعیت درخواست لغو" : "درخواست لغو سرویس", { danger: true }));
     }
     return rows.length ? `<section class="card list-card" aria-label="عملیات سرویس"><h2 class="card-title">مدیریت سرویس</h2>${rows.join("")}</section>` : "";
@@ -608,6 +609,25 @@
       </form>`;
   }
 
+  // ``data`` is the server's offer: the gift and the cooldown, or that the service is not offered it.
+  function emergencyHtml(data, serviceId) {
+    const sid = Number(serviceId) || 0;
+    const offer = data || {};
+    if (!offer.offered) return emptyHtml("سرویس اضطراری برای این سرویس فعال نیست.");
+    const price = Number(offer.price) || 0;
+    const cost = price > 0 ? `هزینه: ${esc(money(price))}، هنگام تأیید از کیف پول.` : "رایگان.";
+    return `<p class="sm">اگر حجم یا زمان این سرویس تمام شده، ${esc(faDigits(Number(offer.gb) || 0))} گیگ و ${esc(faDigits(Number(offer.hours) || 0))} ساعت می‌گیرید تا بتوانید تمدید کنید. ${cost}</p>
+      <p class="muted sm">هر سرویس هر ${esc(faDigits(Number(offer.cooldown_days) || 0))} روز فقط یک بار سرویس اضطراری می‌گیرد.</p>
+      <form data-form="emergency" data-id="${sid}">
+        <button type="submit" class="btn block">درخواست سرویس اضطراری</button>
+      </form>`;
+  }
+
+  function emergencyResultHtml(result) {
+    if (result && result.status === "applied") return '<p class="sm">سرویس اضطراری فعال شد.</p>';
+    return '<p class="sm">درخواست ثبت شد؛ بعد از تأیید پشتیبانی در ربات خبر می‌دهیم.</p>';
+  }
+
   // After the change: the new link when the panel answered, otherwise a note to check back.
   function linkResetResultHtml(result, serviceId) {
     const sid = Number(serviceId) || 0;
@@ -765,7 +785,9 @@
     const tickets = (data && data.tickets) || [];
     return `<section class="card" aria-label="پشتیبانی">
         <p class="pre-line">${esc(data.text || "")}</p>
-        <button type="button" class="btn block" data-action="ticket-new">تیکت جدید</button>
+        ${data.accepts_new === false
+          ? '<p class="muted sm">ثبت تیکت تازه فعلاً بسته است؛ از راه‌های ارتباطی زیر استفاده کنید.</p>'
+          : '<button type="button" class="btn block" data-action="ticket-new">تیکت جدید</button>'}
         ${contacts.length ? `<div class="btn-col">${contacts.map((c, i) => `<button type="button" class="btn ghost block" data-action="open-contact" data-index="${i}">گفتگو با ${esc(c.title)}</button>`).join("")}</div>` : ""}
       </section>
       <section class="card list-card" aria-label="تیکت‌های من"><h2 class="card-title">تیکت‌های من</h2>
@@ -776,12 +798,31 @@
       </section>`;
   }
 
-  function ticketNewFormHtml() {
+  /** Positive whole number or ``fallback``: the server's limit, the old default if it sent none. */
+  function limitOf(value, fallback) {
+    const n = Number(value);
+    return Number.isInteger(n) && n > 0 ? n : fallback;
+  }
+
+  /** ``limits``: the support payload's ``subject_max``, ``body_max`` and ``categories``. */
+  function ticketNewFormHtml(limits) {
+    const l = limits || {};
+    const categories = Array.isArray(l.categories) ? l.categories : [];
+    const categoryField = categories.length
+      ? `<label class="form-field"><span>دسته</span><select name="category">${categories.map((c) =>
+        `<option value="${Number(c.id) || 0}">${esc(c.title)}</option>`).join("")}</select></label>`
+      : "";
     return `<form class="ticket-form" data-form="ticket-new">
-      <label class="form-field"><span>موضوع</span><input type="text" name="subject" maxlength="120" autocomplete="off"></label>
-      <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="2000"></textarea></label>
+      ${categoryField}
+      <label class="form-field"><span>موضوع</span><input type="text" name="subject" maxlength="${limitOf(l.subject_max, 120)}" autocomplete="off"></label>
+      <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="${limitOf(l.body_max, 2000)}"></textarea></label>
       <button type="submit" class="btn block">ثبت تیکت</button>
     </form>`;
+  }
+
+  /** A closed ticket takes a reply only when the desk still reopens it (``can_reply``). */
+  function canReplyTicket(t) {
+    return t.can_reply === undefined ? !t.is_closed : !!t.can_reply;
   }
 
   function ticketThreadHtml(t) {
@@ -793,11 +834,12 @@
       <div class="card-head">${badge(t.status_fa, TICKET_TONES[t.status] || "")}</div>
       <ol class="thread" aria-label="پیام‌ها">${(t.messages || []).map((m) => `<li class="bubble${m.from_staff ? " is-staff" : " is-mine"}">
         <span class="bubble-who muted sm">${m.from_staff ? "پشتیبانی" : "شما"}، ${esc(core.formatDateTime(m.created_at))}</span>
-        <p class="pre-line">${esc(m.body)}</p></li>`).join("")}</ol>
-      ${t.is_closed
+        <p class="pre-line">${esc(m.body)}</p>${m.attachment ? '<span class="muted sm">📎 پیوست در ربات فرستاده شد</span>' : ""}</li>`).join("")}</ol>
+      ${!canReplyTicket(t)
         ? '<p class="muted sm center">این تیکت بسته شده است؛ برای ادامه، تیکت تازه بسازید.</p>'
         : `<form class="ticket-form" data-form="ticket-reply" data-id="${id}">
-          <label class="form-field"><span class="visually-hidden">پاسخ شما</span><textarea name="body" rows="3" maxlength="2000" placeholder="پاسخ خود را بنویسید"></textarea></label>
+          ${t.is_closed ? '<p class="muted sm">پاسخ شما همین تیکت را دوباره باز می‌کند.</p>' : ""}
+          <label class="form-field"><span class="visually-hidden">پاسخ شما</span><textarea name="body" rows="3" maxlength="${limitOf(t.body_max, 2000)}" placeholder="پاسخ خود را بنویسید"></textarea></label>
           <button type="submit" class="btn block">ارسال</button>
         </form>`}`;
   }
@@ -1131,7 +1173,7 @@
     brandHeaderHtml, noticeBannerHtml, shortcutsHtml, panelShortcutsHtml, heroHtml,
     attentionCardHtml, serviceDetailHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
-    renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, qrHtml, activityHtml,
+    renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
     backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, ticketNewFormHtml, ticketThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
