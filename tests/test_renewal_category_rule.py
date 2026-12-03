@@ -48,8 +48,10 @@ class RuleTests(unittest.TestCase):
     def test_an_empty_own_category_offers_nothing(self) -> None:
         self.assertEqual(offered_plans([OTHER_CARRIES, OTHER_CARRIES_NOTHING, UNCATEGORIZED], current_plan=CURRENT), [])
 
-    def test_an_uncategorized_service_is_offered_only_uncategorized_plans(self) -> None:
-        self.assertEqual(ids(offered_plans(ALL, current_plan=plan(7, None))), [6])
+    def test_an_uncategorized_service_is_offered_every_plan(self) -> None:
+        # Custom plans, plans from before categories and plans of a deleted category have none to keep.
+        self.assertEqual(ids(offered_plans(ALL, current_plan=plan(7, None))), ids(ALL))
+        self.assertEqual(ids(offered_plans([SAME, OTHER_CARRIES], current_plan=plan(7, None))), [2, 3])
 
     def test_a_service_without_a_known_plan_keeps_every_choice(self) -> None:
         self.assertEqual(ids(offered_plans(ALL, current_plan=None)), ids(ALL))
@@ -60,6 +62,7 @@ class RuleTests(unittest.TestCase):
                 refuse_other_category(CURRENT, target)
         refuse_other_category(CURRENT, SAME)
         refuse_other_category(None, OTHER_CARRIES)
+        refuse_other_category(plan(7, None), OTHER_CARRIES)
 
 
 class FakePanel:
@@ -124,6 +127,18 @@ class OrderTests(unittest.IsolatedAsyncioTestCase):
         panel = FakePanel()
         order = await self.renew(2, panel)
         self.assertEqual((order.plan_id, panel.calls), (2, 0))
+
+    async def test_a_custom_plan_service_renews_onto_a_categorized_plan(self) -> None:
+        self.session.add(Plan(id=9, name="پلن دلخواه", price=50, data_limit_gb=15, duration_days=30, is_active=False))
+        await self.session.flush()
+        (await self.session.get(UserService, 70)).plan_id = 9
+        await self.session.commit()
+        order = await self.renew(3)
+        self.assertEqual(order.plan_id, 3)
+        service = await self.session.get(UserService, 70)
+        self.assertEqual(sorted(p.id for p in (await automation_choices(self.session, service))["renew"]), [1, 2, 3])
+        row = ServiceAutomation(service_id=70, shop_id=None, renew_plan_id=3)
+        self.assertIsNotNone(await selected_choice(self.session, row, "renew"))
 
     async def test_automatic_renewal_offers_and_keeps_only_the_own_category(self) -> None:
         service = await self.session.get(UserService, 70)
