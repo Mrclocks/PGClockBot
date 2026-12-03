@@ -731,3 +731,4 @@ tests/test_cancellation_snapshot.py
 # Activity audiences: «بدون اتصال اخیر» and «حجم رو به اتمام» stay inside one shop and ignore a stale cache.
 tests/test_service_activity.py
 tests/test_club_bot_text_safety.py
+tests/test_club_rich.py
