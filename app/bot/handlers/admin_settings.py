@@ -89,6 +89,7 @@ from app.services.receipt_risk import BOT_FIELDS as RECEIPT_RISK_BOT_FIELDS
 from app.services.service_cancellation_settings import BOT_FIELDS as SERVICE_CANCEL_BOT_FIELDS, GROUP_TITLE as SERVICE_CANCEL_GROUP
 from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS, GROUP_TITLE as WHEEL_GROUP
 from app.services.ticket_rules import BOT_FIELDS as TICKET_RULES_BOT_FIELDS, GROUP_TITLE as TICKET_RULES_GROUP
+from app.services.rich_screens import BOT_FIELDS as RICH_SCREENS_BOT_FIELDS, GROUP_TITLE as RICH_SCREENS_GROUP
 from app.services.service_freeze_settings import BOT_FIELDS as SERVICE_FREEZE_BOT_FIELDS, GROUP_TITLE as SERVICE_FREEZE_GROUP
 from app.services.service_transfer_settings import (
     BOT_FIELDS as SERVICE_TRANSFER_BOT_FIELDS,
@@ -272,6 +273,7 @@ SECTIONS: dict[str, dict] = {
                 ("payment_reject_text", "رد پرداخت", "textarea"),
                 ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
+            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
             ("invite", "دعوت دوستان", [
                 ("referral_text", "متن دعوت", "textarea"),
                 ("referral_bonus", "پاداش دعوت", "number"),

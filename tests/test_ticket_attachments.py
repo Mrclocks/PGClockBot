@@ -69,7 +69,7 @@ class AttachmentRuleTests(unittest.TestCase):
         self.assertEqual(attachment_media("document", None), ("application/octet-stream", "bin"))
 
 
-class BotAttachmentTests(PostgresTestCase):
+class BotAttachmentCase(PostgresTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         clear_settings_cache()
@@ -93,6 +93,8 @@ class BotAttachmentTests(PostgresTestCase):
         async with self.Session() as session:
             return list(await session.scalars(select(TicketMessage)))
 
+
+class BotAttachmentTests(BotAttachmentCase):
     async def test_a_photo_with_a_caption_opens_the_ticket_with_the_file_id(self) -> None:
         await self.open_with(_photo_message())
         [message] = await self.messages()
@@ -173,3 +175,46 @@ class AttachmentMigrationTests(unittest.TestCase):
             with Operations.context(MigrationContext.configure(conn)):
                 module.downgrade()
             self.assertNotIn("attachment_file_id", {c["name"] for c in sa.inspect(conn).get_columns("ticket_messages")})
+
+
+class RichTicketThreadTests(BotAttachmentCase):
+    async def view(self, ticket_id: int, ui: dict) -> MagicMock:
+        callback = MagicMock(data=f"support:view:{ticket_id}", answer=AsyncMock(), message=MagicMock())
+        with (patch.object(support, "get_all_settings", AsyncMock(return_value=ui)),
+              patch.object(support, "safe_edit_text", AsyncMock()) as shown,
+              patch("app.bot.nav_input.ask_text", AsyncMock()) as asked):
+            async with self.Session() as session:
+                await support.support_view(callback, session, await session.get(BotUser, 1), self.state)
+        return shown, asked
+
+    async def test_off_by_default_the_text_thread_is_the_reply_prompt(self) -> None:
+        await self.open_with(_photo_message("<b>x</b>"))
+        [message] = await self.messages()
+        shown, asked = await self.view(message.ticket_id, {})
+        asked.assert_awaited_once()
+        shown.assert_not_awaited()
+
+    async def test_on_the_thread_is_rich_with_a_reply_button_and_no_internal_notes(self) -> None:
+        await self.open_with(_photo_message("<b>x</b>"))
+        [message] = await self.messages()
+        async with self.Session() as session:
+            session.add(TicketMessage(ticket_id=message.ticket_id, sender_id=9, is_staff=True, is_internal=True, body="secret"))
+            await session.commit()
+        shown, asked = await self.view(message.ticket_id, {"rich_ticket_thread": "1"})
+        asked.assert_not_awaited()
+        rich = shown.await_args.kwargs["rich_message"].model_dump_json()
+        self.assertIn("<b>x</b>", rich, "rich text is plain, shown as written")
+        self.assertNotIn("secret", rich)
+        buttons = [b.callback_data for row in shown.await_args.kwargs["reply_markup"].inline_keyboard for b in row]
+        self.assertIn(f"support:rep:{message.ticket_id}", buttons)
+
+    async def test_the_reply_button_checks_the_customer_and_the_desk(self) -> None:
+        await self.open_with(_photo_message())
+        [message] = await self.messages()
+        callback = MagicMock(data=f"support:rep:{message.ticket_id}", answer=AsyncMock(), message=MagicMock())
+        with patch("app.bot.nav_input.ask_text", AsyncMock()) as asked:
+            async with self.Session() as session:
+                await support.start_rich_thread_reply(callback, session, await session.get(BotUser, 1), self.state,
+                                                  reseller_owner_id=7)
+        asked.assert_not_awaited()
+        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
