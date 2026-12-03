@@ -1251,8 +1251,31 @@ ensure_venv() {
     fi
     ok "Python dependencies installed"
   fi
+  install_optional_python_deps
   PY="${SCRIPT_DIR}/.venv/bin/python"
   PIP="${SCRIPT_DIR}/.venv/bin/pip"
+}
+
+# Packages outside requirements.txt (see app/services/optional_packages.py). Best effort: the service
+# starts without them and installs them itself, so a server without the package index is not blocked.
+install_optional_python_deps() {
+  [[ -f requirements-optional.txt ]] || return 0
+  local hash_file=".venv/.requirements-optional.sha256"
+  local new_hash=""
+  if command -v sha256sum >/dev/null 2>&1; then
+    new_hash="$(sha256sum requirements-optional.txt | awk '{print $1}')"
+  fi
+  if [[ -n "$new_hash" && -f "$hash_file" && "$(cat "$hash_file" 2>/dev/null)" == "$new_hash" ]]; then
+    return 0
+  fi
+  info "Installing optional Python packages…"
+  if pip install -r requirements-optional.txt --disable-pip-version-check --no-input --timeout 20 --retries 2; then
+    [[ -n "$new_hash" ]] && printf '%s\n' "$new_hash" > "$hash_file"
+    ok "Optional Python packages installed"
+  else
+    warn "Optional Python packages were not installed; the service retries them after it starts"
+  fi
+  return 0
 }
 
 service_installed() {

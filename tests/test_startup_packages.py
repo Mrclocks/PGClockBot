@@ -60,6 +60,13 @@ class StartupPackagesTests(unittest.TestCase):
             "once a stable release has shipped them",
         )
 
+    def test_requirements_txt_gains_no_package_earlier_releases_did_not_install(self) -> None:
+        # The updater of the version being replaced skips pip only while requirements.txt is unchanged,
+        # so a new package goes into requirements-optional.txt and is installed after the service starts.
+        required = _names((ROOT / "requirements.txt").read_text(encoding="utf-8"))
+        allowed = _names(ALLOWED_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(required - allowed, set(), "put a new package in requirements-optional.txt")
+
     def test_every_allowed_package_is_a_requirement(self) -> None:
         required = _names((ROOT / "requirements.txt").read_text(encoding="utf-8"))
         allowed = _names(ALLOWED_FILE.read_text(encoding="utf-8"))

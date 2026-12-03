@@ -2,9 +2,10 @@
 # app.bot and app.api.app). An update can leave new code on a server whose packages are still the
 # previous release's, so the new code must start with those alone.
 #
-# A package joins this list only once a stable release that already listed it in requirements.txt
-# has shipped. Until then, load it inside the function that uses it and show a safe message when it
-# is missing (see AGENTS.md §5). tests/test_startup_packages.py enforces the list.
+# requirements.txt lists exactly these packages: the updater of the version being replaced skips pip
+# only while that file is unchanged. A new package goes into requirements-optional.txt, is installed
+# after the service starts, and is loaded inside the function that uses it, which shows a safe message
+# while it is missing (see AGENTS.md §5). tests/test_startup_packages.py enforces the list.
 aiogram
 aiohttp
 alembic

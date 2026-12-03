@@ -749,6 +749,20 @@ AWAITING_RESTART_TIMEOUT_SEC = 12 * 60
 STALE_RUNNING_TIMEOUT_SEC = 20 * 60
 
 
+def _update_already_landed(status: dict[str, Any]) -> bool:
+    """The running process is the version the update was going to, so its unfinished or failed status is stale.
+
+    An older updater could switch the code, fail on a later step and leave an error; once the service
+    restarts into the new code, that error no longer describes the panel.
+    """
+    if status.get("state") not in ("running", "error") or _thread_alive():
+        return False
+    running = local_version()
+    from_version = str(status.get("from_version") or "").strip()
+    to_version = str(status.get("to_version") or "").strip()
+    return bool(from_version and to_version) and is_newer(running, from_version) and not is_newer(to_version, running)
+
+
 def resolve_stale_update_status() -> dict[str, Any]:
     """
     Recover stuck panel_update.json so the update UI stays usable.
@@ -762,6 +776,8 @@ def resolve_stale_update_status() -> dict[str, Any]:
     st = read_status()
     local = local_version()
     to_ver = str(st.get("to_version") or "").strip()
+    if _update_already_landed(st):
+        return clear_idle_status()
 
     # Zombie running (process restarted mid-update, thread gone).
     if st.get("state") == "running":
