@@ -90,6 +90,7 @@ from app.services.service_cancellation_settings import BOT_FIELDS as SERVICE_CAN
 from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS, GROUP_TITLE as WHEEL_GROUP
 from app.services.ticket_rules import BOT_FIELDS as TICKET_RULES_BOT_FIELDS, GROUP_TITLE as TICKET_RULES_GROUP
 from app.services.rich_screens import BOT_FIELDS as RICH_SCREENS_BOT_FIELDS, GROUP_TITLE as RICH_SCREENS_GROUP
+from app.services.service_emergency_settings import GROUP_TITLE as SERVICE_EMERGENCY_GROUP, OWNER_BOT_FIELDS as SERVICE_EMERGENCY_OWNER_BOT_FIELDS
 from app.services.service_freeze_settings import BOT_FIELDS as SERVICE_FREEZE_BOT_FIELDS, GROUP_TITLE as SERVICE_FREEZE_GROUP
 from app.services.service_transfer_settings import (
     BOT_FIELDS as SERVICE_TRANSFER_BOT_FIELDS,
@@ -411,6 +412,7 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
+            ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
             ("linkreset", SERVICE_LINK_RESET_GROUP, SERVICE_LINK_RESET_BOT_FIELDS),
             ("svccancel", SERVICE_CANCEL_GROUP, SERVICE_CANCEL_BOT_FIELDS),

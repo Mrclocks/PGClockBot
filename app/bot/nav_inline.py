@@ -1562,7 +1562,7 @@ def service_card_keyboard(service_id: int, ui: dict | None = None, *, ended: boo
 @editable_screen("c.service_more")
 def service_more_keyboard(
     service_id: int, ui: dict | None = None, *, external: bool = False, cancel: bool = True, wireguard: bool = False,
-    freeze: str | None = None, transfer: str | None = None, link_reset: bool = False,
+    freeze: str | None = None, transfer: str | None = None, link_reset: bool = False, emergency: bool = False,
 ) -> InlineKeyboardMarkup:
     """«⚙️ بیشتر» of a service card: refresh, WireGuard, automation, link change, freeze, transfer, cancellation, delete.
 
@@ -1577,6 +1577,9 @@ def service_more_keyboard(
     ]
     if wireguard:
         rows.append([_service_button(ui, "btn_svc_wireguard", "🔐 فایل WireGuard", f"svc:wg:{sid}", "svc_wireguard")])
+    # From service_emergency.shows_button; the request itself checks that the service ran out.
+    if emergency:
+        rows.append([_service_button(ui, "btn_svc_emergency", "🆘 سرویس اضطراری", f"svc:emg:{sid}", "svc_emergency")])
     rows.append([_service_button(ui, "btn_svc_auto", "⚙️ تنظیمات خودکار", f"svc:auto:{sid}", "svc_auto")])
     # From service_link_reset.link_reset_button; False when the shop has it off for the service.
     if link_reset:

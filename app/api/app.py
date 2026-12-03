@@ -150,6 +150,7 @@ from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.billing_report_pages import register_billing_report_pages
 from app.api.ticket_canned_pages import register_ticket_canned_pages
 from app.api.finance_export_pages import register_finance_export_pages
+from app.api.emergency_pages import register_emergency_pages
 from app.api.child_pricing_pages import register_child_pricing_pages
 from app.api.shop_points_pages import register_shop_points_pages
 from app.api.support_settings_pages import register_support_settings_pages
@@ -1722,6 +1723,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_billing_report_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_ticket_canned_pages(app, require_staff=require_staff, get_db=get_db)
     register_finance_export_pages(app, require_staff=require_staff, get_db=get_db)
+    register_emergency_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_child_pricing_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
