@@ -76,6 +76,7 @@ JOB_LABELS: dict[str, str] = {
     "broadcast": "ارسال همگانی",
     "channel_posts": "پست‌های زمان‌بندی‌شدهٔ کانال",
     "first_use_nudge": "پیام سرویس بدون مصرف",
+    "service_activity": "به‌روزرسانی اتصال و مصرف سرویس‌ها",
     "service_automation": "تمدید و افزایش خودکار",
     "service_freezes": "پایان توقف سرویس‌ها",
     "service_transfers": "تغییر لینک سرویس‌های منتقل‌شده",

@@ -38,6 +38,8 @@ SEGMENT_EMOJI: dict[str, str] = {
     "expiring": "⏳",
     "expired": "⌛",
     "no_service": "➖",
+    "idle": "📴",
+    "quota_low": "📉",
     "buyers": "🛒",
     "loyal": "⭐",
     "never_bought": "🆕",
