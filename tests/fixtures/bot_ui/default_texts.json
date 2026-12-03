@@ -727,6 +727,7 @@
   "service_emergency_hours": "24",
   "service_emergency_min_orders": "1",
   "service_emergency_plans": "",
+  "service_emergency_price": "0",
   "service_emergency_shops": "0",
   "service_freeze_enabled": "0",
   "service_freeze_max_days": "14",

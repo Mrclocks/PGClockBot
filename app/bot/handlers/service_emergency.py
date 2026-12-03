@@ -19,7 +19,7 @@ from app.bot.handlers.cancellation_review import review_scope
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, ServiceEmergency, UserService
 from app.services import bot_feedback_texts as feedback
-from app.services.formatting import format_message
+from app.services.formatting import format_message, format_toman
 from app.services.emergency_notices import APPLIED_TEXT, tell_customer
 from app.services.notifications import notify_service_emergency
 from app.services.numbers import to_fa_digits
@@ -42,7 +42,7 @@ PERMISSIONS = ("emergency_service",)
 ID = r"(\d{1,10})"
 ASK_TEXT = (
     "حجم یا زمان سرویس <b>{name}</b> تمام شده است.\n"
-    "با سرویس اضطراری <b>{gb} گیگ</b> و <b>{hours} ساعت</b> رایگان می‌گیرید تا بتوانید سرویس را تمدید کنید.\n"
+    "با سرویس اضطراری <b>{gb} گیگ</b> و <b>{hours} ساعت</b> می‌گیرید تا بتوانید سرویس را تمدید کنید.\n"
     "هر سرویس هر {cooldown} روز فقط یک بار سرویس اضطراری می‌گیرد."
 )
 PENDING_TEXT = "درخواست سرویس اضطراری ثبت شد؛ بعد از تأیید پشتیبانی خبر می‌دهیم."
@@ -78,6 +78,7 @@ async def emergency_ask(callback: CallbackQuery, session: AsyncSession, db_user:
     await callback.answer()
     text = ASK_TEXT.format(name=_name(service, service.id), gb=to_fa_digits(policy.gb),
                            hours=to_fa_digits(policy.hours), cooldown=to_fa_digits(policy.cooldown_days))
+    text += f"\n💳 هزینه: <b>{format_toman(policy.price)}</b> از کیف پول، هنگام تأیید." if policy.price else "\n🎁 رایگان."
     rows = [[InlineKeyboardButton(text="🆘 درخواست سرویس اضطراری", callback_data=f"svc:emgok:{service.id}")],
             _back(service.id, ui)]
     if callback.message:

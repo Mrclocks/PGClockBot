@@ -20,15 +20,19 @@ HOURS_KEY = "service_emergency_hours"
 COOLDOWN_KEY = "service_emergency_cooldown_days"
 MIN_ORDERS_KEY = "service_emergency_min_orders"
 DAILY_CAP_KEY = "service_emergency_daily_cap"
+PRICE_KEY = "service_emergency_price"
+# Same ceiling as catalog prices (catalog_pricing.MAX_PRICE), which this module cannot import.
+PRICE_MAX = 2_000_000_000
 # Owner only: whether shops may turn the emergency service on for their own customers.
 SHOPS_KEY = "service_emergency_shops"
 
 EMERGENCY_DEFAULTS: dict[str, str] = {
     ENABLED_KEY: "0", AUTO_KEY: "0", PLANS_KEY: "", GB_KEY: "1", HOURS_KEY: "24", COOLDOWN_KEY: "30",
-    MIN_ORDERS_KEY: "1", DAILY_CAP_KEY: "20", SHOPS_KEY: "0",
+    MIN_ORDERS_KEY: "1", DAILY_CAP_KEY: "20", SHOPS_KEY: "0", PRICE_KEY: "0",
 }
 EMERGENCY_BOUNDS: dict[str, tuple[int, int]] = {
     GB_KEY: (1, 20), HOURS_KEY: (1, 72), COOLDOWN_KEY: (1, 365), MIN_ORDERS_KEY: (0, 100), DAILY_CAP_KEY: (1, 1000),
+    PRICE_KEY: (0, PRICE_MAX),
 }
 
 GROUP_TITLE = "سرویس اضطراری"
@@ -44,6 +48,8 @@ WEB_FIELDS: list[tuple[str, str, str, str]] = [
     (COOLDOWN_KEY, "فاصلهٔ دو درخواست (روز)", "number", "هر سرویس در این مدت فقط یک بار سرویس اضطراری می‌گیرد."),
     (MIN_ORDERS_KEY, "حداقل خرید موفق مشتری", "number", "مشتری تازه‌ای که کمتر از این تعداد خرید دارد درخواست نمی‌دهد."),
     (DAILY_CAP_KEY, "سقف روزانهٔ فروشگاه", "number", "بیشترین تعداد سرویس اضطراری اعمال‌شده در یک روز."),
+    (PRICE_KEY, "هزینه (تومان)", "number",
+     "۰ = رایگان. بیشتر از ۰: هنگام تأیید از کیف پول مشتری کم می‌شود؛ اگر کاربر در پنل نباشد برمی‌گردد."),
 ]
 OWNER_FIELDS: list[tuple[str, str, str, str]] = [
     (SHOPS_KEY, "اجازه به فروشگاه‌های نماینده", "toggle",
@@ -64,6 +70,7 @@ class EmergencyPolicy:
     cooldown_days: int
     min_orders: int
     daily_cap: int
+    price: int = 0
     plans: PlanScope = PlanScope(False, frozenset())
 
     def allows_plan(self, plan_id: int | None) -> bool:
@@ -92,5 +99,6 @@ def emergency_policy(ui: Mapping[str, Any], *, shops_allowed: bool = True) -> Em
         cooldown_days=_bounded(ui, COOLDOWN_KEY),
         min_orders=_bounded(ui, MIN_ORDERS_KEY),
         daily_cap=_bounded(ui, DAILY_CAP_KEY),
+        price=_bounded(ui, PRICE_KEY),
         plans=parse_plan_scope(ui.get(PLANS_KEY)),
     )

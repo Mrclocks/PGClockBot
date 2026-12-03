@@ -20,15 +20,16 @@ from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, Order, OrderStatus, ServiceEmergency, UserService
+from app.db.models import BotUser, Order, OrderStatus, ServiceEmergency, UserService, WalletTransaction
 from app.services.account_hold_guard import defer_reenable_to_holds
-from app.services.formatting import parse_expire
+from app.services.formatting import format_toman, parse_expire
 from app.services.numbers import to_fa_digits
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_emergency_settings import SHOPS_KEY, EmergencyPolicy, emergency_policy
 from app.services.service_freeze import can_be_frozen, has_open_order, is_on_paid_plan, open_freeze
 from app.services.service_scope import service_shop_id
 from app.services.users import get_setting
+from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance
 
 logger = logging.getLogger(__name__)
 
@@ -170,6 +171,8 @@ async def request_emergency(
     policy = await desk_policy(session, ui, shop_id)
     service = await _owned_service(session, user, service_id, shop_id)
     await _check_eligible(session, user, service, policy, shop_id, now)
+    if policy.price and await get_wallet_balance(session, user, shop_id=shop_id) < policy.price:
+        raise EmergencyError(f"برای سرویس اضطراری {format_toman(policy.price)} موجودی کیف پول لازم است")
     if not _ran_out(await _read_panel(session, service, shop_id), now):
         raise EmergencyError("سرویس شما هنوز حجم و زمان دارد")
     row = ServiceEmergency(
@@ -239,8 +242,32 @@ async def _claim(
     if result.rowcount != 1:
         await session.rollback()
         raise EmergencyError("این درخواست در حال بررسی است یا بسته شده است")
-    await session.commit()
+    if not policy.price:
+        await session.commit()
+        return token
+    customer = await session.get(BotUser, int(row.user_id))
+    try:
+        # One commit for the claim and the charge: a shortfall rolls both back and the request stays pending.
+        await debit_wallet(session, customer, policy.price, f"سرویس اضطراری #{int(row.id)}"[:255],
+                           shop_id=row.shop_id, commit=True, idempotency_key=charge_key(int(row.id)))
+    except ValueError:
+        await session.rollback()
+        raise EmergencyError("موجودی کیف پول مشتری برای هزینهٔ سرویس اضطراری کافی نیست") from None
     return token
+
+
+def charge_key(emergency_id: int) -> str:
+    return f"emergency:{int(emergency_id)}"
+
+
+async def _refund_charge(session: AsyncSession, row: ServiceEmergency) -> None:
+    """Give back the charge of a request the panel proved it never applied (the user is gone); once only."""
+    charge = await session.scalar(select(WalletTransaction).where(WalletTransaction.idempotency_key == charge_key(row.id)))
+    if charge is None or int(charge.amount) >= 0:
+        return
+    customer = await session.get(BotUser, int(row.user_id))
+    await credit_wallet(session, customer, -int(charge.amount), f"برگشت هزینهٔ سرویس اضطراری #{int(row.id)}"[:255],
+                        shop_id=charge.reseller_id, commit=True, idempotency_key=f"emergency-refund:{int(row.id)}")
 
 
 async def _reclaim(session: AsyncSession, row: ServiceEmergency, *, actor: str, now: datetime) -> str:
@@ -294,12 +321,14 @@ async def _apply(session: AsyncSession, row: ServiceEmergency, token: str, now: 
     service = await session.get(UserService, int(row.service_id))
     if service is None or service.is_cancelled or not service.pg_user_id:
         await _finish(session, row, token, status=STATUS_REJECTED, now=now, note="سرویس دیگر وجود ندارد")
+        await _refund_charge(session, row)
         return row
     try:
         await _write_panel(session, row, service)
     except PasarGuardError as exc:
         if exc.status_code == 404:
             await _finish(session, row, token, status=STATUS_REJECTED, now=now, note="کاربر در پنل پیدا نشد")
+            await _refund_charge(session, row)
             return row
         await _finish(session, row, token, status=STATUS_REVIEW, now=now, note="پاسخ پنل نامعلوم بود")
         raise EmergencyError("نتیجهٔ پنل نامشخص است؛ درخواست برای تلاش دوباره نگه داشته شد") from exc

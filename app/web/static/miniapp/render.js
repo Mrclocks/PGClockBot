@@ -614,7 +614,9 @@
     const sid = Number(serviceId) || 0;
     const offer = data || {};
     if (!offer.offered) return emptyHtml("سرویس اضطراری برای این سرویس فعال نیست.");
-    return `<p class="sm">اگر حجم یا زمان این سرویس تمام شده، ${esc(faDigits(Number(offer.gb) || 0))} گیگ و ${esc(faDigits(Number(offer.hours) || 0))} ساعت رایگان می‌گیرید تا بتوانید تمدید کنید.</p>
+    const price = Number(offer.price) || 0;
+    const cost = price > 0 ? `هزینه: ${esc(money(price))}، هنگام تأیید از کیف پول.` : "رایگان.";
+    return `<p class="sm">اگر حجم یا زمان این سرویس تمام شده، ${esc(faDigits(Number(offer.gb) || 0))} گیگ و ${esc(faDigits(Number(offer.hours) || 0))} ساعت می‌گیرید تا بتوانید تمدید کنید. ${cost}</p>
       <p class="muted sm">هر سرویس هر ${esc(faDigits(Number(offer.cooldown_days) || 0))} روز فقط یک بار سرویس اضطراری می‌گیرد.</p>
       <form data-form="emergency" data-id="${sid}">
         <button type="submit" class="btn block">درخواست سرویس اضطراری</button>
