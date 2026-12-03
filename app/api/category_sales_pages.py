@@ -19,6 +19,7 @@ from app.services.category_sales_admin import (
     LINK_GROUPS,
     LINK_TEMPLATE,
     MAX_TIER_ROWS,
+    PART_CUSTOM,
     CategorySalesInput,
     adopt_legacy_custom_services,
     legacy_custom_service_count,
@@ -42,8 +43,14 @@ from app.services.users import get_all_settings
 CATEGORY_NOT_FOUND = "دستهٔ پلن کاربران یافت نشد"
 
 
-def _page_url(category_id: int, *, ok: str = "", err: str = "") -> str:
+# A save from the «دلخواه» pane of the plan modal returns to the plans list; any other value is ignored.
+BACK_TO_PLANS = "plans"
+
+
+def _page_url(category_id: int, *, ok: str = "", err: str = "", back: str = "") -> str:
     query = f"?ok={quote(ok)}" if ok else (f"?err={quote(err)}" if err else "")
+    if back == BACK_TO_PLANS:
+        return f"/plans{query}"
     return f"/plans/categories/{int(category_id)}/sales{query}"
 
 
@@ -116,7 +123,6 @@ def register_category_sales_pages(
             "groups": groups,
             "pg_error": pg_error,
             "pg_template_only": role_requires_template(staff),
-            "selected_groups": ((row.custom_group_ids if row else "") or "").split(","),
             "position_labels": CUSTOM_POSITIONS,
             "tier_rows": _tier_rows(row.wholesale_tiers if row else values.get("wholesale_tiers")),
             "shop_custom": custom_terms(values),
@@ -139,6 +145,7 @@ def register_category_sales_pages(
         if category is None:
             return RedirectResponse(f"/plans?err={quote(CATEGORY_NOT_FOUND)}", status_code=303)
         form = await request.form()
+        back = str(form.get("back") or "")
         try:
             data = parse_category_sales_form(form, group_ids=parse_group_ids_from_form(form))
             denial = _staff_denial(staff, data)
@@ -148,11 +155,13 @@ def register_category_sales_pages(
                 values = await get_all_settings(session, reseller_id=catalog_owner_id(staff))
                 await _assert_range_deliverable(session, staff, values, data)
         except PgQuotaError as exc:
-            return RedirectResponse(_page_url(category.id, err=getattr(exc, "message", str(exc))), status_code=303)
+            message = getattr(exc, "message", str(exc))
+            return RedirectResponse(_page_url(category.id, err=message, back=back), status_code=303)
         except ValueError as exc:
-            return RedirectResponse(_page_url(category.id, err=str(exc)), status_code=303)
+            return RedirectResponse(_page_url(category.id, err=str(exc), back=back), status_code=303)
         await save_category_sales(session, category, data)
-        return RedirectResponse(_page_url(category.id, ok="تنظیمات فروش دسته ذخیره شد"), status_code=303)
+        saved = f"پلن دلخواه دستهٔ «{category.name}» ذخیره شد" if data.part == PART_CUSTOM else "تنظیمات فروش دسته ذخیره شد"
+        return RedirectResponse(_page_url(category.id, ok=saved, back=back), status_code=303)
 
     @app.post("/plans/categories/{category_id}/adopt-custom")
     async def category_adopt_custom(

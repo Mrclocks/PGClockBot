@@ -14,7 +14,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, Plan, PlanCategory, PlanCategorySales, UserService
-from app.services.category_sales import CUSTOM_POSITION_BOTTOM, CUSTOM_POSITIONS, sales_row
+from app.services.category_sales import (
+    CUSTOM_POSITION_BOTTOM,
+    CUSTOM_POSITION_TOP,
+    CUSTOM_POSITIONS,
+    sales_row,
+)
+from app.services.plan_categories import AUDIENCE_USERS, normalize_audience
 from app.services.custom_plans import CUSTOM_ORDER_NOTE
 from app.services.numbers import parse_optional_int
 from app.services.orders import parse_wholesale_tiers
@@ -24,6 +30,12 @@ LINK_GROUPS = "groups"
 LINK_TEMPLATE = "template"
 LINK_MODES = (LINK_INHERIT, LINK_GROUPS, LINK_TEMPLATE)
 MAX_TIER_ROWS = 5
+# Which part of the category's terms a form carries: the panel page sends all of them, the
+# «دلخواه» pane of the plan modal only the custom plan's (its wholesale terms stay as they are).
+PART_ALL = "all"
+PART_CUSTOM = "custom"
+STATUS_OFF = "خاموش"
+STATUS_ON = {CUSTOM_POSITION_TOP: "روشن · بالا", CUSTOM_POSITION_BOTTOM: "روشن · زیر"}
 MAX_PRICE = 1_000_000_000
 MAX_GB = 100_000
 MAX_DAYS = 3650
@@ -56,6 +68,7 @@ class CategorySalesInput:
     group_ids: list[int] = field(default_factory=list)
     # JSON tiers, or None for the shop's tiers.
     wholesale_tiers: str | None = None
+    part: str = PART_ALL
 
 
 def _is_on(raw: object) -> bool:
@@ -102,7 +115,10 @@ def _tiers(form: Mapping[str, object]) -> str | None:
 
 def parse_category_sales_form(form: Mapping[str, object], *, group_ids: list[int]) -> CategorySalesInput:
     """Validate the category sales form; ValueError with a message the panel can show."""
-    numbers = {**_numbers(form, _CUSTOM_NUMBERS), **_numbers(form, _WHOLESALE_NUMBERS)}
+    part = PART_CUSTOM if str(form.get("part") or "") == PART_CUSTOM else PART_ALL
+    numbers = _numbers(form, _CUSTOM_NUMBERS)
+    if part == PART_ALL:
+        numbers.update(_numbers(form, _WHOLESALE_NUMBERS))
     _check_pair(numbers, "custom_min_gb", "custom_max_gb", "حداکثر حجم نمی‌تواند کمتر از حداقل حجم باشد")
     _check_pair(numbers, "custom_min_days", "custom_max_days", "حداکثر مدت نمی‌تواند کمتر از حداقل مدت باشد")
     _check_pair(numbers, "wholesale_min_qty", "wholesale_max_qty", "حداکثر تعداد نمی‌تواند کمتر از حداقل تعداد باشد")
@@ -126,7 +142,8 @@ def parse_category_sales_form(form: Mapping[str, object], *, group_ids: list[int
         link_mode=link_mode,
         template_id=template_id,
         group_ids=sorted(set(group_ids)) if link_mode == LINK_GROUPS else [],
-        wholesale_tiers=_tiers(form),
+        wholesale_tiers=_tiers(form) if part == PART_ALL else None,
+        part=part,
     )
 
 
@@ -142,8 +159,39 @@ async def save_category_sales(session: AsyncSession, category: PlanCategory, dat
         setattr(row, column, value)
     row.custom_template_id = data.template_id
     row.custom_group_ids = ",".join(str(gid) for gid in data.group_ids) or None
-    row.wholesale_tiers = data.wholesale_tiers
+    if data.part == PART_ALL:
+        row.wholesale_tiers = data.wholesale_tiers
     await session.commit()
+
+
+@dataclass(frozen=True, slots=True)
+class CategoryCustomView:
+    """One users category as the «دلخواه» pane offers it: its terms and a short status."""
+
+    category: PlanCategory
+    row: PlanCategorySales | None
+    status: str
+
+
+def _custom_status(row: PlanCategorySales | None) -> str:
+    if row is None or not row.custom_enabled:
+        return STATUS_OFF
+    return STATUS_ON.get(row.custom_position, STATUS_ON[CUSTOM_POSITION_BOTTOM])
+
+
+async def category_custom_views(session: AsyncSession, categories: list[PlanCategory]) -> list[CategoryCustomView]:
+    """The active users categories among ``categories`` (already the staff's own), with one query for their terms."""
+    offered = [
+        c for c in categories
+        if c.is_active and normalize_audience(c.audience) == AUDIENCE_USERS
+    ]
+    if not offered:
+        return []
+    rows = await session.scalars(
+        select(PlanCategorySales).where(PlanCategorySales.category_id.in_([int(c.id) for c in offered]))
+    )
+    by_id = {int(row.category_id): row for row in rows.all()}
+    return [CategoryCustomView(c, by_id.get(int(c.id)), _custom_status(by_id.get(int(c.id)))) for c in offered]
 
 
 def _legacy_custom_plans(owner_id: int | None):

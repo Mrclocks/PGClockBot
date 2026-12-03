@@ -443,8 +443,14 @@
         ('custom-plan-form', 'users:custom', [('ucp-sec-price', 'قیمت'), ('ucp-sec-range', 'محدوده'), ('ucp-sec-pg', 'پاسارگارد'), ('ucp-sec-bot', 'نمایش')]),
         ('trial-plan-form', 'users:trial', [('utp-sec-basic', 'مشخصات'), ('utp-sec-pg', 'پاسارگارد'), ('utp-sec-bot', 'نمایش')]),
         ('wholesale-form', 'users:wholesale', [('uws-sec-basic', 'تعداد'), ('uws-sec-tiers', 'پله‌های تخفیف'), ('uws-sec-bot', 'نمایش')])] %}
-      <nav class="ds-steps" data-ds-form="{{ form_id }}" data-plan-steps="{{ kinds }}" aria-label="بخش‌های فرم" hidden>
+      <nav class="ds-steps" data-ds-form="{{ form_id }}" data-plan-steps="{{ kinds }}"{% if form_id == 'custom-plan-form' %} data-plan-scope="shop"{% endif %} aria-label="بخش‌های فرم" hidden>
         {% for anchor, label in links %}<a href="#{{ anchor }}">{{ label }}</a>{% endfor %}
+      </nav>
+      {% endfor %}
+      {# The «دلخواه» pane shows one form per category; data-plan-scope keeps only the chosen one's shortcuts. #}
+      {% for view in custom_scope_views or [] %}
+      <nav class="ds-steps" data-ds-form="cat-custom-form-{{ view.category.id }}" data-plan-steps="users:custom" data-plan-scope="{{ view.category.id }}" aria-label="بخش‌های فرم" hidden>
+        <a href="#cc{{ view.category.id }}-sec-custom">پلن دلخواه</a><a href="#cc{{ view.category.id }}-sec-pg">پاسارگارد</a>
       </nav>
       {% endfor %}
       {% if is_platform_admin %}
@@ -1120,8 +1126,12 @@
     if (resellerKinds) resellerKinds.hidden = !isReseller;
     if (packKind) packKind.hidden = !(isReseller && kind.indexOf('addon_') === 0);
     const stepsKey = audience + ':' + kind;
+    const customScope = document.getElementById('custom-scope');
+    const scope = customScope ? customScope.value : 'shop';
     document.querySelectorAll('#modal-plan-unified [data-plan-steps]').forEach((nav) => {
-      nav.hidden = nav.getAttribute('data-plan-steps').split(' ').indexOf(stepsKey) < 0;
+      const navScope = nav.getAttribute('data-plan-scope');
+      nav.hidden = nav.getAttribute('data-plan-steps').split(' ').indexOf(stepsKey) < 0
+        || (navScope !== null && navScope !== scope);
     });
     updateResellerSummary();
     const modal = document.getElementById('modal-plan-unified');
@@ -1161,6 +1171,8 @@
     });
   }
   if (kindSel) kindSel.addEventListener('change', syncAudienceAndKind);
+  const customScopeSel = document.getElementById('custom-scope');
+  if (customScopeSel) customScopeSel.addEventListener('change', dsSync);
 
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-modal-open="modal-plan-unified"]');

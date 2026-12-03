@@ -12298,7 +12298,8 @@ td.cell-wrap { white-space: normal; }
 .ds .ds-chips.plan-cat-chips { --ds-chip-cols: 3; }
 .ds .plan-cat-chips > button { gap: var(--space-1); overflow: hidden; }
 .plan-cat-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.plan-cat-chip-off { font-size: var(--fs-1); color: var(--muted-fg); }
+/* A short note after a chip's name: «خاموش» on a category, or a category custom plan's state («روشن · بالا»). */
+.plan-cat-chip-off, .plan-cat-chip-note { font-size: var(--fs-1); color: var(--muted-fg); white-space: nowrap; }
 .ds .plan-cat-chips > .plan-cat-chip-new { color: var(--brand); border-style: dashed; }
 /* Adding a category in the form: name, bot colour and a round «+», one row at field height. */
 .plan-cat-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
