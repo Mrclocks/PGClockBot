@@ -11,7 +11,7 @@ from cryptography.fernet import Fernet
 from sqlalchemy import text
 
 from app.services import backup as backup_mod
-from app.services import backup_env
+from app.services import backup_env, backup_restore
 from app.services.secret_box import _hkdf_fernet_key, _legacy_fernet_key, decrypts_with_secret
 
 from tests import test_backup_postgres_restore as pg_case
@@ -126,7 +126,7 @@ def test_restore_on_a_new_server_keeps_its_database_connection(pg_install, tmp_p
 
 def test_unreadable_secrets_are_reported_after_the_restart(pg_install):
     created = backup_mod.create_backup(note="t", created_by="test")
-    with patch.object(backup_mod, "stored_secrets_readable", return_value=False):
+    with patch.object(backup_restore, "stored_secrets_readable", return_value=False):
         result = backup_mod.restore_backup(
             Path(created["path"]), restore_env=False, safety_backup=False, restart=False, actor="test"
         )
@@ -134,7 +134,7 @@ def test_unreadable_secrets_are_reported_after_the_restart(pg_install):
     assert result["warnings"] == [backup_env.UNREADABLE_SECRETS_WARNING]
     assert backup_mod.read_restore_notice() == [backup_env.UNREADABLE_SECRETS_WARNING]
 
-    with patch.object(backup_mod, "stored_secrets_readable", return_value=True):
+    with patch.object(backup_restore, "stored_secrets_readable", return_value=True):
         result = backup_mod.restore_backup(
             Path(created["path"]), restore_env=False, safety_backup=False, restart=False, actor="test"
         )

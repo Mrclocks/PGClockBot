@@ -1,9 +1,9 @@
-"""A restore stays all or nothing when the client tools are newer than the database server.
+"""The restore's SQL stream: all or nothing, safe with any installed client version.
 
-A dump made by pg_dump 17 or later sets ``transaction_timeout``, which a version 16 server rejects;
-pg_restore then fails on every backup. In that case restore_database turns the dump into SQL,
-leaves that setting out and runs the rest through psql in one transaction that commits only when
-the whole dump was read. These tests force that path on this machine's own client.
+Every restore turns the dump into SQL with pg_restore and applies it through psql in one
+transaction that commits only when the whole dump was read. A dump made by pg_dump 17 or later
+sets ``transaction_timeout``, which a version 16 server rejects, so that setting is left out. The
+pipeline tests drive it with a stand-in pg_restore that prints fixed SQL.
 """
 
 from __future__ import annotations
@@ -14,40 +14,15 @@ from pathlib import Path
 import pytest
 
 from app.services import backup_postgres as pg_backup
-from tests import test_backup_postgres_restore as restore_tests
+from app.services import backup_sql_stream as stream
 from tests.test_backup_postgres_restore import _probe, _scalar, pg_install  # noqa: F401 - pytest fixture, used by name
 
 NEWER_SETTING = b"SET transaction_timeout = 0;\n"
-
-
-@pytest.fixture
-def newer_client(monkeypatch):
-    """Make the installed pg_restore look one major version newer than the server."""
-    calls = []
-
-    def newer(tool: str) -> int | None:
-        server = pg_backup.server_major_version()
-        calls.append(tool)
-        return None if server is None else server + 1
-
-    monkeypatch.setattr(pg_backup, "client_major_version", newer)
-    return calls
-
-
-@pytest.mark.usefixtures("pg_install")
-def test_restore_through_psql_brings_back_the_snapshot(newer_client):
-    restore_tests.test_restore_brings_back_the_snapshot_and_records_the_schema(None)
-    assert newer_client, "the restore took the newer-client path"
-
-
-@pytest.mark.usefixtures("pg_install")
-def test_restore_through_psql_that_fails_leaves_the_database_unchanged(newer_client):
-    restore_tests.test_failing_restore_leaves_the_database_unchanged(None)
-
-
-@pytest.mark.usefixtures("pg_install")
-def test_restore_through_psql_is_not_blocked_by_an_open_session(newer_client):
-    restore_tests.test_session_left_open_on_a_table_does_not_block_the_restore(None)
+# The prelude drops every table, so each stand-in dump brings back the probe table itself.
+RECREATE_PROBE = (
+    b"CREATE TABLE public.settings (id serial PRIMARY KEY, key varchar(128) UNIQUE, value text);\n"
+    b"INSERT INTO public.settings (key, value) VALUES ('backup_probe', 'restored');\n"
+)
 
 
 def _fake_pg_restore(tmp_path: Path, sql: bytes, exit_code: int) -> str:
@@ -60,16 +35,18 @@ def _fake_pg_restore(tmp_path: Path, sql: bytes, exit_code: int) -> str:
     return str(script)
 
 
-def _restore_with(tmp_path: Path, sql: bytes, exit_code: int) -> None:
+def _restore_with(tmp_path: Path, sql: bytes, exit_code: int, table_rows: dict[str, int] | None = None) -> None:
     target, env = pg_backup._connection()
-    server = pg_backup.server_major_version()
-    pg_backup._restore_through_psql(_fake_pg_restore(tmp_path, sql, exit_code), tmp_path / "unused.dump", target, env,
-                                    server_major=server)
+    psql = pg_backup._require_tool("psql", server_major=pg_backup.server_major_version())
+    pg_backup._apply_dump(
+        _fake_pg_restore(tmp_path, sql, exit_code), tmp_path / "unused.dump", target, env,
+        psql=psql, timeout=60, table_rows=table_rows,
+    )
 
 
 @pytest.mark.usefixtures("pg_install")
 def test_a_dump_that_breaks_off_part_way_changes_nothing(tmp_path):
-    sql = b"UPDATE settings SET value = 'half' WHERE key = 'backup_probe';\nCREATE TABLE half_restored (id int);\n"
+    sql = RECREATE_PROBE + b"CREATE TABLE half_restored (id int);\n"
     with pytest.raises(pg_backup.BackupDatabaseError):
         _restore_with(tmp_path, sql, exit_code=1)
     assert _probe() == "snapshot"
@@ -78,22 +55,72 @@ def test_a_dump_that_breaks_off_part_way_changes_nothing(tmp_path):
 
 @pytest.mark.usefixtures("pg_install")
 def test_the_newer_client_setting_is_left_out_and_the_rest_commits(tmp_path):
-    sql = NEWER_SETTING + b"SET transaction_timeout TO 0;\nUPDATE settings SET value = 'restored' WHERE key = 'backup_probe';\n"
+    sql = NEWER_SETTING + b"SET transaction_timeout TO 0;\n" + RECREATE_PROBE
     _restore_with(tmp_path, sql, exit_code=0)
     assert _probe() == "restored"
 
 
 @pytest.mark.usefixtures("pg_install")
 def test_an_sql_error_rolls_back_everything_before_it(tmp_path):
-    sql = b"UPDATE settings SET value = 'first' WHERE key = 'backup_probe';\nSELECT no_such_function();\n"
+    sql = RECREATE_PROBE + b"SELECT no_such_function();\n"
     with pytest.raises(pg_backup.BackupDatabaseError):
         _restore_with(tmp_path, sql, exit_code=0)
     assert _probe() == "snapshot"
 
 
-def test_client_version_is_read_from_the_tool(tmp_path):
-    script = tmp_path / "pg_restore"
-    script.write_text("#!/bin/sh\necho 'pg_restore (PostgreSQL) 17.2 (Ubuntu 17.2-1.pgdg24.04+1)'\n")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR)
-    assert pg_backup.client_major_version(str(script)) == 17
-    assert pg_backup.client_major_version(str(tmp_path / "missing")) is None
+@pytest.mark.usefixtures("pg_install")
+def test_a_row_count_that_does_not_match_rolls_back_everything(tmp_path):
+    with pytest.raises(pg_backup.BackupDatabaseError) as raised:
+        _restore_with(tmp_path, RECREATE_PROBE, exit_code=0, table_rows={"settings": 2})
+    assert str(raised.value) == pg_backup.VERIFY_MESSAGE
+    assert _probe() == "snapshot"
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_matching_row_counts_commit(tmp_path):
+    _restore_with(tmp_path, RECREATE_PROBE, exit_code=0, table_rows={"settings": 1})
+    assert _probe() == "restored"
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_a_shell_command_in_the_dump_is_refused_and_nothing_runs(tmp_path):
+    marker = tmp_path / "ran"
+    sql = RECREATE_PROBE + f"\\! touch {marker}\n".encode()
+    with pytest.raises(pg_backup.BackupDatabaseError) as raised:
+        _restore_with(tmp_path, sql, exit_code=0)
+    assert str(raised.value) == pg_backup.HOSTILE_MESSAGE
+    assert not marker.exists()
+    assert _probe() == "snapshot"
+
+
+class TestFilter:
+    def test_settings_an_older_server_rejects_and_the_dump_lock_timeout_are_left_out(self):
+        lines = [b"SET lock_timeout = 0;\n", NEWER_SETTING, b"SET client_encoding = 'UTF8';\n"]
+        assert list(stream.filter_dump(lines)) == [b"SET client_encoding = 'UTF8';\n"]
+
+    def test_copy_data_is_passed_unchanged_even_when_it_looks_like_sql(self):
+        lines = [
+            b"COPY public.settings (id, key, value) FROM stdin;\n",
+            b"SET transaction_timeout = 0;\tx\ty\n",
+            b"\\N\tkey\tvalue\n",
+            b"\\.\n",
+            b"SET lock_timeout = 0;\n",
+        ]
+        assert list(stream.filter_dump(lines)) == lines[:4]
+
+    def test_restrict_markers_are_dropped(self):
+        lines = [b"\\restrict abc\n", b"SELECT 1;\n", b"\\unrestrict abc\n"]
+        assert list(stream.filter_dump(lines)) == [b"SELECT 1;\n"]
+
+    def test_any_other_meta_command_outside_copy_data_is_refused(self):
+        with pytest.raises(stream.HostileDumpError):
+            list(stream.filter_dump([b"SELECT 1;\n", b"\\! id\n"]))
+
+    def test_the_public_schema_is_never_recreated(self):
+        lines = [b"CREATE SCHEMA public;\n", b"COMMENT ON SCHEMA public IS 'standard public schema';\n"]
+        assert list(stream.filter_dump(lines)) == []
+
+    def test_row_counts_keep_only_well_formed_entries(self):
+        counts = {"settings": 3, "x'; DROP TABLE y; --": 1, "flag": True, "neg": -1, "ok_2": 0, 5: 5}
+        assert stream.valid_row_counts(counts) == {"settings": 3, "ok_2": 0}
+        assert stream.valid_row_counts("nope") == {}

@@ -583,6 +583,10 @@ tests/test_backup_postgres_restore.py
 tests/test_backup_tool_version.py
 tests/test_backup_restore_newer_client.py
 tests/test_backup_env_restore.py
+# A failed or interrupted restore puts database, files and .env back; traffic is held meanwhile.
+tests/test_backup_restore_recovery.py
+tests/test_restore_gate.py
+tests/test_backup_upload_stream.py
 # Startup: PostgreSQL DATABASE_URL only; a refused URL is never echoed.
 tests/test_database_url_startup.py
 tests/test_command_center.py
