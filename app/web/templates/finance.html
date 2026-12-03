@@ -18,8 +18,11 @@
 {% call(slot) page_header('orders', 'مالی', help='finance') %}
   {%- if slot == 'primary' and can_finance_settings %}
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-finance-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
+  {%- elif slot == 'more' and export_datasets %}
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-finance-export">{{ act_label('خروجی اکسل', icon_name='download') }}</button>
   {%- endif %}
 {% endcall %}
+{% if export_datasets %}{% include "_modal_finance_export.html" %}{% endif %}
 
 {{ finance_tabs(finance_tab, can_orders=can_orders, can_payments=can_payments, cancel_alert=cancel_alert, staff=staff) }}
 
