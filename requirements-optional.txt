@@ -1,0 +1,5 @@
+# Packages installed after the service starts (app/services/optional_packages.py), not by the updater.
+# requirements.txt stays as earlier releases installed it, because their updater skips pip only when it
+# is unchanged; a feature that needs a package from here stays off until the package is installed.
+# Finance export to Excel (MIT); write-only mode, run in a worker thread
+openpyxl>=3.1,<4
