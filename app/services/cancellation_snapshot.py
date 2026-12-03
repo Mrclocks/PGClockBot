@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ServiceCancellation
-from app.services.daily_report import format_jalali_parts
+from app.services.date_display import date_parts
 from app.services.formatting import format_bytes, format_bytes_ratio, kv_line
 from app.services.numbers import to_fa_digits
 from app.services.panel_values import byte_count, panel_time
@@ -90,7 +90,7 @@ def moment_label(moment: datetime | None, now: datetime) -> str:
     if moment is None:
         return NEVER_LABEL
     local = moment.astimezone(_DISPLAY_ZONE)
-    stamp = to_fa_digits(f"{format_jalali_parts(local)['date']} {local.strftime('%H:%M')}")
+    stamp = to_fa_digits(f"{date_parts(local)['date']} {local.strftime('%H:%M')}")
     return f"{stamp} ({_elapsed_label(moment, now)})"
 
 

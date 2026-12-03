@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, Payment, WalletTransaction
 from app.services.action_center import payment_shop_clause
-from app.services.daily_report import gregorian_to_jalali
+from app.services.jalali_date import gregorian_to_jalali
 
 DISPLAY_ZONE = ZoneInfo("Asia/Tehran")
 PAGE_SIZE = 2000
