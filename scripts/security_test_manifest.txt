@@ -734,3 +734,4 @@ tests/test_service_activity.py
 tests/test_category_custom_sales.py
 tests/test_category_sales_pages.py
 tests/test_category_custom_bot.py
+tests/test_category_custom_pane.py
