@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from aiogram.types import InputRichMessage
 
 from app.services.customer_orders import CustomerOrder
-from app.services.daily_report import gregorian_to_jalali
+from app.services.jalali_date import gregorian_to_jalali
 from app.services.formatting import format_toman
 from app.services.rich_report import RichSection, Verbatim, build_rich_report
 
