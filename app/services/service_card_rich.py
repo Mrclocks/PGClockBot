@@ -34,6 +34,7 @@ from app.services.formatting import (
 )
 from app.services.bot_text_render import RichPiece, text_rich
 from app.services.rich_report import EMPTY_VALUE, key_value_table
+from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
 
 TITLE_SIZE = 2
@@ -69,7 +70,7 @@ def build_service_card_rich(
         blocks.append(InputRichBlockDetails(summary=labels("service_card_details"), blocks=[line]))
     stored_at = parse_expire(info.get("stored_at"))
     if stored_at is not None:
-        at = stored_at.astimezone().strftime("%Y/%m/%d %H:%M")
+        at = format_date(stored_at, with_time=True)
         blocks.append(InputRichBlockFooter(text=STORED_NOTE.format(at=to_fa_digits(at))))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
 
@@ -123,7 +124,7 @@ def _expire_rows(info: Mapping[str, Any], labels: _Labels) -> list[tuple[Label, 
     raw = info.get("expire") if "expire" in info else info.get("expire_date")
     duration = hold_duration_from_info(info)
     expires_at = parse_expire(raw)
-    expiry = expires_at.astimezone().strftime("%Y/%m/%d %H:%M") if expires_at else format_expire(
+    expiry = format_date(expires_at, with_time=True) if expires_at else format_expire(
         raw, status=status, expire_duration=duration
     )
     rows: list[tuple[Label, str]] = [(expiry_label, expiry)]

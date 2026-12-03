@@ -20,6 +20,7 @@ from app.services.checkout_cancel import is_customer_cancellable
 from app.services.customer_orders import CustomerOrder, get_customer_order, list_customer_orders
 from app.services.formatting import format_toman
 from app.services.users import current_shop_reseller_id, get_all_settings
+from app.services.date_display import format_date
 
 router = Router(name="customer_orders")
 
@@ -95,7 +96,7 @@ async def order_card(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         f"وضعیت: <b>{item.status_text}</b>",
     ]
     if item.created_at:
-        lines.append(f"ثبت: {item.created_at:%Y-%m-%d %H:%M}")
+        lines.append(f"ثبت: {format_date(item.created_at, with_time=True)}")
     hint = _hint(item)
     if hint:
         lines.append(f"\n{hint}")

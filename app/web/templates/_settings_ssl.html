@@ -137,10 +137,10 @@
   </p>
   {% endif %}
   {% if st.expires_at %}
-  <p class="muted ssl-status-line">اعتبار تا: <span dir="ltr">{{ st.expires_at }}</span></p>
+  <p class="muted ssl-status-line">اعتبار تا: <span dir="ltr">{{ st.expires_at | datetime }}</span></p>
   {% endif %}
   {% if st.issued_at %}
-  <p class="muted ssl-status-line">صدور: <span dir="ltr">{{ st.issued_at }}</span></p>
+  <p class="muted ssl-status-line">صدور: <span dir="ltr">{{ st.issued_at | datetime }}</span></p>
   {% endif %}
   {% else %}
   <p class="muted ssl-status-line">هنوز گواهی صادر نشده.</p>

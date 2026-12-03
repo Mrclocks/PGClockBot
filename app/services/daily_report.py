@@ -28,6 +28,7 @@ from app.services.home_overview import bot_panel_summary, reseller_shop_summary
 from app.services.safe_format import safe_format
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
+from app.services.date_display import date_parts
 
 DOMAIN_DAILY_REPORT = "daily_report"
 
@@ -374,70 +375,6 @@ DEFAULT_REPORT_TEMPLATE = (
     "• کل درآمد: {revenue_total}"
 )
 
-_MONTH_FA = (
-    "",
-    "فروردین",
-    "اردیبهشت",
-    "خرداد",
-    "تیر",
-    "مرداد",
-    "شهریور",
-    "مهر",
-    "آبان",
-    "آذر",
-    "دی",
-    "بهمن",
-    "اسفند",
-)
-
-
-def gregorian_to_jalali(gy: int, gm: int, gd: int) -> tuple[int, int, int]:
-    """Convert Gregorian Y/M/D to Jalali Y/M/D (no external deps)."""
-    g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
-    if gy > 1600:
-        jy = 979
-        gy -= 1600
-    else:
-        jy = 0
-        gy -= 621
-    gy2 = gm > 2 and (gy + 1) or gy
-    days = (
-        365 * gy
-        + (gy2 + 3) // 4
-        - (gy2 + 99) // 100
-        + (gy2 + 399) // 400
-        - 80
-        + gd
-        + g_d_m[gm - 1]
-    )
-    jy += 33 * (days // 12053)
-    days %= 12053
-    jy += 4 * (days // 1461)
-    days %= 1461
-    if days > 365:
-        jy += (days - 1) // 365
-        days = (days - 1) % 365
-    if days < 186:
-        jm = 1 + days // 31
-        jd = 1 + (days % 31)
-    else:
-        jm = 7 + (days - 186) // 30
-        jd = 1 + ((days - 186) % 30)
-    return int(jy), int(jm), int(jd)
-
-
-def format_jalali_parts(dt: datetime) -> dict[str, str]:
-    local = dt.astimezone(_TEHRAN) if dt.tzinfo else dt.replace(tzinfo=timezone.utc).astimezone(_TEHRAN)
-    jy, jm, jd = gregorian_to_jalali(local.year, local.month, local.day)
-    return {
-        "day": str(jd),
-        "month": str(jm),
-        "month_name": _MONTH_FA[jm] if 1 <= jm <= 12 else str(jm),
-        "year": str(jy),
-        "date": f"{jy}/{jm}/{jd}",
-    }
-
-
 def metrics_for_actor(actor: str) -> list[DailyMetric]:
     return [m for m in _METRICS if actor in m.actors]
 
@@ -656,7 +593,7 @@ async def collect_report_values(
 
     now = now or datetime.now(timezone.utc)
     day_start, day_end, report_local = previous_tehran_day_bounds(now)
-    j_day = format_jalali_parts(report_local)
+    j_day = date_parts(report_local)
 
     need_activity = any(
         k in keys for k in ("users_new", "orders_new", "orders_delivered", "revenue_today", "services_new")

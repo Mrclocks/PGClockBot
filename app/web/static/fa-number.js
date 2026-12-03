@@ -21,7 +21,14 @@
     return faNumber(Math.round(Number(value) || 0).toLocaleString("en-US"));
   }
 
-  var api = { faDigits: faDigits, faNumber: faNumber, formatInt: formatInt };
+  /** The Intl locale for dates in the calendar the Owner chose (Jalali unless the page says Gregorian). */
+  function dateLocale() {
+    var doc = typeof document !== "undefined" ? document.documentElement : null;
+    var calendar = doc && doc.getAttribute("data-calendar") === "gregory" ? "gregory" : "persian";
+    return "fa-IR-u-ca-" + calendar;
+  }
+
+  var api = { faDigits: faDigits, faNumber: faNumber, formatInt: formatInt, dateLocale: dateLocale };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.PanelNumbers = api;
 })(typeof window !== "undefined" ? window : this);

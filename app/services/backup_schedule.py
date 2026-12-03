@@ -17,6 +17,7 @@ from app.services.backup import create_backup, validate_backup_archive
 from app.services.backup_settings import prune_to_configured_retention
 from app.services.backup_telegram import notify_backup_problem, send_backup
 from app.services.users import get_setting, on, set_setting
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +87,7 @@ async def run_nightly_backup(session: AsyncSession, now: datetime) -> str:
     try:
         await send_backup(
             session, path, include_env=bool(meta.get("include_env")),
-            caption=f"💾 بکاپ خودکار PGClockBot — {now.strftime('%Y-%m-%d %H:%M')} UTC",
+            caption=f"💾 بکاپ خودکار PGClockBot — {format_date(now, with_time=True)}",
         )
     except Exception:  # noqa: BLE001 - a failed delivery must not undo a good backup
         logger.exception("scheduled backup telegram delivery failed")

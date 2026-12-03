@@ -56,7 +56,7 @@ class DailyReportCatalogTests(unittest.TestCase):
         self.assertNotIn("9", out)
 
     def test_jalali_smoke(self):
-        from app.services.daily_report import gregorian_to_jalali
+        from app.services.jalali_date import gregorian_to_jalali
 
         jy, jm, jd = gregorian_to_jalali(2026, 8, 21)
         self.assertEqual((jy, jm, jd), (1405, 5, 30))
