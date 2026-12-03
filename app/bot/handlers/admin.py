@@ -30,6 +30,7 @@ from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.home_overview import bot_dashboard_summary
 from app.services.ssl_certs import public_panel_base_url
+from app.bot.handlers.finance_export_bot import export_button
 from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
     bot_user_panel_label,
@@ -392,6 +393,7 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
             )
         )
     rows.append(period_row)
+    rows.append([export_button()])
     if callback.message:
         from app.bot.nav_inline import with_inline_back
 
