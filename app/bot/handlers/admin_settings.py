@@ -129,7 +129,7 @@ from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
     labels_audience_panel,
     labels_home_panel,
-    support_sub_row,
+    support_sub_rows,
     resolve_sub,
     sub_back,
 )
@@ -903,7 +903,7 @@ async def _supports_panel(session: AsyncSession) -> Panel:
         )
     if not contacts:
         rows.append([InlineKeyboardButton(text="لیست خالی است", callback_data="adm:st:noop")])
-    rows.append(support_sub_row("adm"))
+    rows.extend(support_sub_rows("adm"))
     rows.append([faq_entry_button(for_reseller=False)])
     rows.append(_back_row("adm:st:hub"))
     return (

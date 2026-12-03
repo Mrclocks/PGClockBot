@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy import update as sa_update
 
 from app.bot.handlers import admin_settings, reseller_settings, support
-from app.bot.handlers.settings_labels import resolve_sub, support_sub_row
+from app.bot.handlers.settings_labels import resolve_sub, support_sub_rows
 from app.bot.nav_inline import support_hub_keyboard
 from app.bot.handlers.support import SupportStates
 from app.db.models import BotUser, Ticket, TicketMessage
@@ -177,5 +177,5 @@ class SupportSettingsPlacementTests(unittest.TestCase):
             placed = [f[0] for sec in sections.values() for sub in sec.get("subs") or [] if isinstance(sub[2], list)
                       for f in sub[2]]
             self.assertEqual(placed.count("support_text"), 1, "one place for each setting")
-        self.assertEqual([b.callback_data for b in support_sub_row("adm")],
-                         ["adm:st:sub:support:suptext", "adm:st:sub:support:tkrules"])
+        self.assertEqual([b.callback_data for row in support_sub_rows("adm") for b in row],
+                         ["adm:st:sub:support:suptext", "adm:st:sub:support:tkrules", "cnd:l"])

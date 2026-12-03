@@ -713,3 +713,4 @@ tests/test_plan_clone.py
 tests/test_date_display.py
 
 tests/test_ticket_internal_notes.py
+tests/test_ticket_canned.py

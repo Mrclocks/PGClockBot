@@ -303,10 +303,16 @@
     </div>
 
     {% if t.status != 'closed' %}
+    {% if canned_replies %}<form method="get" action="/tickets" id="canned-pick" hidden><input type="hidden" name="tg" value="{{ t.id }}"></form>{% endif %}
     <form method="post" action="/tickets/bot/{{ t.id }}/reply" class="form-stack ds-body ticket-reply">
       <section class="ds-sec ds-sec-first"><div class="ds-card">
+      {% if canned_replies %}
+      <div class="ds-chips canned-chips" role="group" aria-label="پاسخ‌های آماده">
+        {% for r in canned_replies %}<button type="submit" form="canned-pick" name="canned" value="{{ r.id }}">{{ r.title }}</button>{% endfor %}
+      </div>
+      {% endif %}
       <label class="form-field">پاسخ (ارسال به تلگرام کاربر)
-        <textarea name="body" rows="3" required placeholder="متن پاسخ…"></textarea>
+        <textarea name="body" rows="3" required placeholder="متن پاسخ…">{{ canned_prefill }}</textarea>
       </label>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">

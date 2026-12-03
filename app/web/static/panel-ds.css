@@ -1252,3 +1252,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 /* Ticket internal note: staff only, set apart from replies by a dashed edge in the warning tone. */
 .ticket-msg--note { border-style: dashed; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, transparent); }
 .ticket-note-form .ds-acc > summary { cursor: pointer; }
+/* Canned replies: two titles per row on a phone, a row of their own in the settings list. */
+.ds .canned-chips { --ds-chip-cols: 2; }
+.ds .canned-row { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); }
+.ds .canned-row-text { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }

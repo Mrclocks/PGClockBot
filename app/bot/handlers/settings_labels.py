@@ -80,9 +80,12 @@ def resolve_sub(sections: dict[str, dict], sec_id: str, sub_id: str) -> tuple[st
 SUPPORT_SECTION = "support"
 
 
-def support_sub_row(prefix: str) -> list[InlineKeyboardButton]:
-    """The support section's text and ticket rules, under its contacts list as on the web."""
+def support_sub_rows(prefix: str) -> list[list[InlineKeyboardButton]]:
+    """The support section's text, ticket rules and canned replies, under its contacts list as on the web."""
     return [
-        InlineKeyboardButton(text="📝 متن پشتیبانی", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:suptext"),
-        InlineKeyboardButton(text="📏 قوانین تیکت", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:tkrules"),
+        [
+            InlineKeyboardButton(text="📝 متن پشتیبانی", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:suptext"),
+            InlineKeyboardButton(text="📏 قوانین تیکت", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:tkrules"),
+        ],
+        [InlineKeyboardButton(text="📋 پاسخ‌های آماده", callback_data="cnd:l")],
     ]
