@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from aiogram import Bot
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
@@ -23,19 +23,13 @@ from app.services.formatting import ticket_status_fa
 from app.services.notifications import notify_new_ticket, notify_ticket_message
 from app.services.rich_text import visible_text
 from app.services.support_contacts import active_support_contacts, parse_support_contacts, support_chat_url
+from app.services.ticket_rules import SUBJECT_MAX, TICKETS_CLOSED_TEXT, TicketRules
 from app.services.tickets import create_ticket, reply_ticket
 
 logger = logging.getLogger(__name__)
 
-SUBJECT_MAX = 120
-BODY_MAX = 2000
 TICKET_LIST_LIMIT = 20
 THREAD_MESSAGE_LIMIT = 50
-# Open (not closed) tickets one customer may have at once.
-OPEN_TICKET_LIMIT = 5
-# New messages one customer may send per window, across all their tickets.
-MESSAGE_RATE_LIMIT = 10
-MESSAGE_RATE_WINDOW = timedelta(minutes=10)
 _DEFAULT_SUPPORT_TEXT = "پیام خود را بنویسید؛ تیم پشتیبانی پاسخ می‌دهد."
 
 
@@ -49,8 +43,8 @@ def _iso(value: datetime | None) -> str | None:
     return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
 
 
-def support_overview(ui: dict) -> dict[str, Any]:
-    """Support intro text and the t.me contacts the Mini App can open."""
+def support_overview(ui: dict, rules: TicketRules) -> dict[str, Any]:
+    """Support intro text, the t.me contacts the Mini App can open and the desk's ticket rules."""
     contacts = []
     for contact in active_support_contacts(parse_support_contacts(ui.get("support_contacts"))):
         url = support_chat_url(contact.get("telegram") or "") or ""
@@ -60,6 +54,9 @@ def support_overview(ui: dict) -> dict[str, Any]:
     return {
         "text": visible_text(ui.get("support_text")) or _DEFAULT_SUPPORT_TEXT,
         "contacts": contacts,
+        "accepts_new": rules.accepts_new,
+        "subject_max": SUBJECT_MAX,
+        "body_max": rules.body_max,
     }
 
 
@@ -108,8 +105,24 @@ async def _own_ticket(session: AsyncSession, user_id: int, shop_id: int | None, 
     return ticket
 
 
+def can_reopen(ticket: Ticket, rules: TicketRules, now: datetime) -> bool:
+    """A closed ticket the customer may still answer: it was closed within the reopen window.
+
+    Closing is the last change a ticket gets, so ``updated_at`` is when it was closed.
+    """
+    if ticket.status != TicketStatus.CLOSED.value or rules.reopen_window is None:
+        return False
+    closed_at = ticket.updated_at or ticket.created_at
+    if closed_at is None:
+        return False
+    if closed_at.tzinfo is None:
+        closed_at = closed_at.replace(tzinfo=timezone.utc)
+    return closed_at >= now - rules.reopen_window
+
+
 async def customer_ticket_thread(
-    session: AsyncSession, user_id: int, ticket_id: int, *, shop_id: int | None
+    session: AsyncSession, user_id: int, ticket_id: int, *, shop_id: int | None,
+    rules: TicketRules, now: datetime | None = None,
 ) -> dict[str, Any]:
     """One of the customer's tickets at this desk with its latest messages, oldest first."""
     ticket = await _own_ticket(session, user_id, shop_id, ticket_id)
@@ -119,8 +132,11 @@ async def customer_ticket_thread(
         .order_by(TicketMessage.id.desc())
         .limit(THREAD_MESSAGE_LIMIT)
     ))
+    now = now or datetime.now(timezone.utc)
     return {
         **_ticket_row(ticket),
+        "can_reply": ticket.status != TicketStatus.CLOSED.value or can_reopen(ticket, rules, now),
+        "body_max": rules.body_max,
         "messages": [
             {"id": int(m.id), "from_staff": bool(m.is_staff), "body": m.body or "", "created_at": _iso(m.created_at)}
             for m in reversed(latest)
@@ -133,9 +149,9 @@ def clean_subject(value: object) -> str:
     return _clean_text(value, field="موضوع", limit=SUBJECT_MAX)
 
 
-def clean_body(value: object) -> str:
-    """A ticket message as stored; raises ``SupportError`` when it is empty or too long."""
-    return _clean_text(value, field="متن پیام", limit=BODY_MAX)
+def clean_body(value: object, rules: TicketRules) -> str:
+    """A ticket message as stored; raises ``SupportError`` when it is empty or longer than the desk allows."""
+    return _clean_text(value, field="متن پیام", limit=rules.body_max)
 
 
 def _clean_text(value: object, *, field: str, limit: int) -> str:
@@ -149,17 +165,17 @@ def _clean_text(value: object, *, field: str, limit: int) -> str:
     return text
 
 
-async def _assert_message_rate(session: AsyncSession, telegram_id: int, now: datetime) -> None:
+async def _assert_message_rate(session: AsyncSession, telegram_id: int, rules: TicketRules, now: datetime) -> None:
     sent = await session.scalar(
         select(func.count())
         .select_from(TicketMessage)
         .where(
             TicketMessage.sender_id == int(telegram_id),
             TicketMessage.is_staff.is_(False),
-            TicketMessage.created_at >= now - MESSAGE_RATE_WINDOW,
+            TicketMessage.created_at >= now - rules.rate_window,
         )
     )
-    if int(sent or 0) >= MESSAGE_RATE_LIMIT:
+    if int(sent or 0) >= rules.rate_limit:
         raise SupportError("پیام‌های زیادی فرستاده‌اید؛ چند دقیقه بعد دوباره تلاش کنید")
 
 
@@ -178,18 +194,21 @@ class SupportActor:
 
 
 async def open_customer_ticket(
-    session: AsyncSession, actor: SupportActor, *, subject: object, body: object, now: datetime | None = None,
+    session: AsyncSession, actor: SupportActor, *, subject: object, body: object, rules: TicketRules,
+    now: datetime | None = None,
 ) -> Ticket:
     """Create a ticket at the actor's desk; raises ``SupportError`` before writing anything."""
+    if not rules.accepts_new:
+        raise SupportError(TICKETS_CLOSED_TEXT)
     subject_text = clean_subject(subject)
-    message_text = clean_body(body)
-    await _assert_message_rate(session, actor.telegram_id, now or datetime.now(timezone.utc))
+    message_text = clean_body(body, rules)
+    await _assert_message_rate(session, actor.telegram_id, rules, now or datetime.now(timezone.utc))
     open_count = await session.scalar(
         select(func.count()).select_from(Ticket).where(
             _customer_ticket_clause(actor.user_id, actor.shop_id), Ticket.status != TicketStatus.CLOSED.value,
         )
     )
-    if int(open_count or 0) >= OPEN_TICKET_LIMIT:
+    if int(open_count or 0) >= rules.open_limit:
         raise SupportError("چند تیکت باز دارید؛ در همان تیکت‌ها ادامه دهید")
     # create_ticket reads None as "the current shop"; the platform desk only runs without one.
     return await create_ticket(
@@ -197,15 +216,38 @@ async def open_customer_ticket(
     )
 
 
-async def reply_customer_ticket(
-    session: AsyncSession, actor: SupportActor, ticket_id: int, *, body: object, now: datetime | None = None,
-) -> Ticket:
-    """Add the customer's message to their own open ticket at the actor's desk."""
-    message_text = clean_body(body)
-    ticket = await _own_ticket(session, actor.user_id, actor.shop_id, ticket_id)
-    if ticket.status == TicketStatus.CLOSED.value:
+async def _reopen(session: AsyncSession, ticket: Ticket, rules: TicketRules, now: datetime) -> None:
+    """Move a recently closed ticket back to open in one statement, so two replies reopen it once."""
+    if rules.reopen_window is None:
         raise SupportError("این تیکت بسته شده است؛ برای ادامه، تیکت تازه بسازید")
-    await _assert_message_rate(session, actor.telegram_id, now or datetime.now(timezone.utc))
+    result = await session.execute(
+        update(Ticket)
+        .where(Ticket.id == int(ticket.id), Ticket.status == TicketStatus.CLOSED.value,
+               Ticket.updated_at >= now - rules.reopen_window)
+        .values(status=TicketStatus.OPEN.value)
+        .execution_options(synchronize_session=False)
+    )
+    await session.refresh(ticket)
+    if result.rowcount != 1 and ticket.status == TicketStatus.CLOSED.value:
+        raise SupportError("این تیکت بسته شده است؛ برای ادامه، تیکت تازه بسازید")
+
+
+async def reply_customer_ticket(
+    session: AsyncSession, actor: SupportActor, ticket_id: int, *, body: object, rules: TicketRules,
+    now: datetime | None = None,
+) -> Ticket:
+    """Add the customer's message to their own ticket at the actor's desk.
+
+    A closed ticket takes the message only within the desk's reopen window, and opens again.
+    """
+    now = now or datetime.now(timezone.utc)
+    message_text = clean_body(body, rules)
+    ticket = await _own_ticket(session, actor.user_id, actor.shop_id, ticket_id)
+    if ticket.status == TicketStatus.CLOSED.value and not can_reopen(ticket, rules, now):
+        raise SupportError("این تیکت بسته شده است؛ برای ادامه، تیکت تازه بسازید")
+    await _assert_message_rate(session, actor.telegram_id, rules, now)
+    if ticket.status == TicketStatus.CLOSED.value:
+        await _reopen(session, ticket, rules, now)
     return await reply_ticket(session, ticket, message_text, actor.telegram_id, is_staff=False)
 
 

@@ -1776,7 +1776,7 @@
     "checkout-pay": (el) => payCheckout(el),
     "checkout-cancel": (el) => cancelCheckout(el),
     "gift-code": () => openSheet("gift", "کد هدیه", R.giftFormHtml()),
-    "ticket-new": () => openSheet("ticket-new", "تیکت جدید", R.ticketNewFormHtml()),
+    "ticket-new": () => openSheet("ticket-new", "تیکت جدید", R.ticketNewFormHtml((resource("support") || {}).data)),
     "open-ticket": (el) => go("ticket", { ticketId: intAttr(el, "data-id") }),
     "refresh-ticket": (el) => loadTicket(intAttr(el, "data-id")),
     "open-contact": (el) => openContact(Number(el.getAttribute("data-index"))),

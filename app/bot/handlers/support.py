@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+from datetime import datetime, timezone
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -21,11 +22,13 @@ from app.services.support_contacts import (
 from app.services.customer_support import (
     SupportActor,
     SupportError,
+    can_reopen,
     clean_body,
     clean_subject,
     open_customer_ticket,
     reply_customer_ticket,
 )
+from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.tickets import get_ticket, list_user_tickets
 from app.services.users import get_all_settings
 from app.services import bot_feedback_texts as feedback
@@ -99,9 +102,12 @@ async def support_tickets_home(callback: CallbackQuery, session: AsyncSession):
         return
 
 @router.callback_query(F.data == "support:new")
-async def support_new(callback: CallbackQuery, state: FSMContext):
+async def support_new(callback: CallbackQuery, state: FSMContext, session: AsyncSession):
     from app.bot.nav_input import ask_text
 
+    if not ticket_rules(await get_all_settings(session)).accepts_new:
+        await callback.answer(TICKETS_CLOSED_TEXT, show_alert=True)
+        return
     await callback.answer()
     if callback.message:
         await ask_text(
@@ -191,15 +197,18 @@ async def support_body(
             reseller_owner_id=reseller_owner_id,
         )
         return
+    rules = ticket_rules(await get_all_settings(session))
     try:
-        body = clean_body(message.text)
+        body = clean_body(message.text, rules)
     except SupportError as exc:
         await message.answer(str(exc))
         return
     data = await state.get_data()
     actor = SupportActor.of(db_user, shop_id=reseller_owner_id)
     try:
-        ticket = await open_customer_ticket(session, actor, subject=data.get("subject") or "پشتیبانی", body=body)
+        ticket = await open_customer_ticket(
+            session, actor, subject=data.get("subject") or "پشتیبانی", body=body, rules=rules
+        )
     except SupportError as exc:
         # Too many open tickets or messages: the step ends with the reason.
         await state.clear()
@@ -324,10 +333,18 @@ async def support_view(
     for m in ticket.messages[-10:]:
         who = "پشتیبانی" if m.is_staff else "شما"
         lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
+    preview = "\n".join(lines)
+    if ticket.status == TicketStatus.CLOSED.value and not can_reopen(
+        ticket, ticket_rules(await get_all_settings(session)), datetime.now(timezone.utc)
+    ):
+        back = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(await get_all_settings(session), "support:list")]])
+        await safe_edit_text(
+            callback.message, preview + "\n\n" + html.escape(feedback.TICKET_ALREADY_CLOSED), reply_markup=back
+        )
+        return
     await state.update_data(ticket_id=ticket.id)
     from app.bot.nav_input import ask_text
 
-    preview = "\n".join(lines)
     await ask_text(
         callback,
         state,
@@ -382,23 +399,22 @@ async def support_reply(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    if ticket.status == TicketStatus.CLOSED.value:
-        await restore_main_reply(
-            message,
-            session,
-            db_user,
-            text=feedback.TICKET_ALREADY_CLOSED,
-            state=state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
+    rules = ticket_rules(await get_all_settings(session))
+    try:
+        body = clean_body(message.text, rules)
+    except SupportError as exc:
+        await message.answer(str(exc))
         return
     try:
         ticket = await reply_customer_ticket(
-            session, SupportActor.of(db_user, shop_id=reseller_owner_id), int(ticket.id), body=message.text
+            session, SupportActor.of(db_user, shop_id=reseller_owner_id), int(ticket.id), body=body, rules=rules,
         )
     except SupportError as exc:
-        await message.answer(html.escape(str(exc)))
+        # Closed, gone or over the message limit: the step ends with the reason.
+        await restore_main_reply(
+            message, session, db_user, text=html.escape(str(exc)), state=state,
+            is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
+        )
         return
     await state.clear()
     try:
@@ -409,7 +425,7 @@ async def support_reply(
             session,
             ticket_id=ticket.id,
             subject=ticket.subject,
-            body=message.text or "",
+            body=body,
             from_staff=False,
             ticket_user_id=ticket.user_id,
             actor_name=db_user.full_name or db_user.username,

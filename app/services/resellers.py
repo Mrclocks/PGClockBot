@@ -163,6 +163,7 @@ SHOP_SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "payment": "/finance?tab=orders&settings=payment",
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "supports": "/tickets?supports=1",
+    "ticket_rules": "/tickets?supports=1&stab=rules",
     "loyalty": "/loyalty?settings=referral",
     "forcejoin": "/shop-settings?tab=limits",
     "terms": "/shop-settings?tab=limits",

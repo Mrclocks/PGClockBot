@@ -64,6 +64,12 @@ from app.services.date_display import (
     WEB_FIELDS as DATE_DISPLAY_FIELDS,
     apply_date_display_setting,
 )
+from app.services.ticket_rules import (
+    GROUP_TITLE as TICKET_RULES_GROUP,
+    TAB_KEY as TICKET_RULES_TAB,
+    TICKET_RULE_DEFAULTS,
+    WEB_FIELDS as TICKET_RULES_FIELDS,
+)
 from app.services.service_freeze_settings import (
     FREEZE_DEFAULTS,
     GROUP_TITLE as SERVICE_FREEZE_GROUP,
@@ -1340,6 +1346,7 @@ DEFAULT_SETTINGS.update(MONITOR_TEXT_DEFAULTS)
 DEFAULT_SETTINGS.update(ENTRY_APPROVAL_DEFAULTS)
 DEFAULT_SETTINGS.update(FREEZE_DEFAULTS)
 DEFAULT_SETTINGS.update(DATE_DISPLAY_DEFAULTS)
+DEFAULT_SETTINGS.update(TICKET_RULE_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
@@ -1380,6 +1387,7 @@ SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "finance": "/finance?tab=orders&settings=payment",
     "supports": "/tickets?supports=1",
+    TICKET_RULES_TAB: "/tickets?supports=1&stab=rules",
     "loyalty": "/loyalty?settings=referral",
     "reseller": "/resellers",
     # Merged into «قوانین و محدودیت‌ها»
@@ -2242,6 +2250,7 @@ SETTING_GROUPS.update(screen_text_setting_groups())
 SETTING_GROUPS[ENTRY_APPROVAL_GROUP] = entry_approval_setting_fields()
 SETTING_GROUPS[SERVICE_FREEZE_GROUP] = list(SERVICE_FREEZE_FIELDS)
 SETTING_GROUPS[DATE_DISPLAY_GROUP] = list(DATE_DISPLAY_FIELDS)
+SETTING_GROUPS[TICKET_RULES_GROUP] = list(TICKET_RULES_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
@@ -2294,6 +2303,8 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "وضعیت فروش",
     ],
     "supports": ["متن پشتیبانی ربات"],
+    # Its own save unit: the support-text form would otherwise reset the «ثبت تیکت تازه» switch.
+    TICKET_RULES_TAB: [TICKET_RULES_GROUP],
     "loyalty": ["متن دعوت دوستان"],
     "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP],
     "limits": [

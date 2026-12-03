@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
+import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 from sqlalchemy import func, select
+from sqlalchemy import update as sa_update
 
-from app.bot.handlers import support
+from app.bot.handlers import admin_settings, reseller_settings, support
+from app.bot.handlers.settings_labels import resolve_sub, support_sub_row
+from app.bot.nav_inline import support_hub_keyboard
 from app.bot.handlers.support import SupportStates
 from app.db.models import BotUser, Ticket, TicketMessage
-from app.services.customer_support import BODY_MAX, MESSAGE_RATE_LIMIT, OPEN_TICKET_LIMIT, SUBJECT_MAX
+from app.services.ticket_rules import BOT_FIELDS as TICKET_RULES_BOT_FIELDS, DEFAULT_RULES, SUBJECT_MAX
+from app.services.users import clear_settings_cache, set_setting
 from tests.postgres_support import PostgresTestCase, add_shop_users
 
+BODY_MAX = DEFAULT_RULES.body_max
+MESSAGE_RATE_LIMIT = DEFAULT_RULES.rate_limit
+OPEN_TICKET_LIMIT = DEFAULT_RULES.open_limit
 CHAT = 900
 CUSTOMER = 50
 SHOP = 2
@@ -27,9 +35,11 @@ def _message(text: str | None) -> MagicMock:
     return message
 
 
-class BotSupportLimitTests(PostgresTestCase):
+class BotSupportCase(PostgresTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
+        clear_settings_cache()
+        self.addCleanup(clear_settings_cache)
         await add_shop_users(self.Session, SHOP)
         async with self.Session() as session:
             session.add(BotUser(id=CUSTOMER, telegram_id=CHAT, referral_code="cust"))
@@ -66,6 +76,9 @@ class BotSupportLimitTests(PostgresTestCase):
         async with self.Session() as session:
             return int(await session.scalar(select(func.count()).select_from(TicketMessage)) or 0)
 
+
+
+class BotSupportLimitTests(BotSupportCase):
     async def test_ticket_opened_in_a_shop_bot_belongs_to_that_shops_desk(self) -> None:
         await self.open_ticket(shop=SHOP)
         [ticket] = await self.tickets()
@@ -100,9 +113,9 @@ class BotSupportLimitTests(PostgresTestCase):
         [ticket] = await self.tickets()
         await self.state.set_state(SupportStates.reply)
         await self.state.update_data(ticket_id=ticket.id)
-        message = await self.run_step(support.support_reply, "از ربات فروشگاه", shop=SHOP)
+        await self.run_step(support.support_reply, "از ربات فروشگاه", shop=SHOP)
         self.assertEqual(await self.message_count(), 1)
-        self.assertIn("پیدا نشد", message.answer.await_args.args[0])
+        self.assertIn("پیدا نشد", self.restore_main_reply.await_args.kwargs["text"])
 
     async def test_reply_rate_limit_applies_in_the_bot(self) -> None:
         await self.open_ticket()
@@ -113,3 +126,56 @@ class BotSupportLimitTests(PostgresTestCase):
             await self.run_step(support.support_reply, "باز هم")
         self.assertEqual(await self.message_count(), MESSAGE_RATE_LIMIT)
         self.notify_ticket_message.assert_awaited()
+
+
+class BotTicketRuleTests(BotSupportCase):
+    async def test_reply_reopens_a_ticket_closed_within_the_shops_window(self) -> None:
+        async with self.Session() as session:
+            await set_setting(session, "ticket_reopen_days", "3")
+            await session.commit()
+        clear_settings_cache()
+        await self.open_ticket()
+        [ticket] = await self.tickets()
+        async with self.Session() as session:
+            await session.execute(sa_update(Ticket).where(Ticket.id == ticket.id).values(status="closed"))
+            await session.commit()
+        await self.state.set_state(SupportStates.reply)
+        await self.state.update_data(ticket_id=ticket.id)
+        await self.run_step(support.support_reply, "هنوز وصل نمی‌شود")
+        [ticket] = await self.tickets()
+        self.assertEqual(ticket.status, "open")
+        self.assertEqual(await self.message_count(), 2)
+
+    async def test_reply_to_a_closed_ticket_without_reopening_is_refused(self) -> None:
+        await self.open_ticket()
+        [ticket] = await self.tickets()
+        async with self.Session() as session:
+            await session.execute(sa_update(Ticket).where(Ticket.id == ticket.id).values(status="closed"))
+            await session.commit()
+        await self.state.set_state(SupportStates.reply)
+        await self.state.update_data(ticket_id=ticket.id)
+        await self.run_step(support.support_reply, "سلام")
+        self.assertEqual((await self.tickets())[0].status, "closed")
+        self.assertEqual(await self.message_count(), 1)
+
+
+class SupportSettingsPlacementTests(unittest.TestCase):
+    def test_new_ticket_button_follows_the_switch(self) -> None:
+        def callbacks(ui: dict) -> list[str]:
+            return [b.callback_data for row in support_hub_keyboard(ui).inline_keyboard for b in row]
+
+        self.assertIn("nv:s:new", callbacks({}))
+        self.assertNotIn("nv:s:new", callbacks({"tickets_enabled": "0"}))
+        self.assertIn("nv:s:list", callbacks({"tickets_enabled": "0"}))
+
+    def test_bot_support_section_holds_the_text_and_the_rules_like_the_web_modal(self) -> None:
+        for sections in (admin_settings.SECTIONS, reseller_settings.SECTIONS):
+            _section, rules = resolve_sub(sections, "support", "tkrules")
+            self.assertEqual([f[0] for f in rules[2]], [f[0] for f in TICKET_RULES_BOT_FIELDS])
+            _section, text = resolve_sub(sections, "support", "suptext")
+            self.assertEqual([f[0] for f in text[2]], ["support_text", "ticket_reminder_hours"])
+            placed = [f[0] for sec in sections.values() for sub in sec.get("subs") or [] if isinstance(sub[2], list)
+                      for f in sub[2]]
+            self.assertEqual(placed.count("support_text"), 1, "one place for each setting")
+        self.assertEqual([b.callback_data for b in support_sub_row("adm")],
+                         ["adm:st:sub:support:suptext", "adm:st:sub:support:tkrules"])

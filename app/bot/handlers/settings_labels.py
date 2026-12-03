@@ -75,3 +75,14 @@ def resolve_sub(sections: dict[str, dict], sec_id: str, sub_id: str) -> tuple[st
         if sub is not None:
             return section, sub
     return None
+
+
+SUPPORT_SECTION = "support"
+
+
+def support_sub_row(prefix: str) -> list[InlineKeyboardButton]:
+    """The support section's text and ticket rules, under its contacts list as on the web."""
+    return [
+        InlineKeyboardButton(text="📝 متن پشتیبانی", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:suptext"),
+        InlineKeyboardButton(text="📏 قوانین تیکت", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:tkrules"),
+    ]
