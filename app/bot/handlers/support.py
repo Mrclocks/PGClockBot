@@ -33,7 +33,9 @@ from app.services.customer_support import (
     reply_customer_ticket,
 )
 from app.services.ticket_categories import CategoryError, desk_category_id, list_categories
+from app.services.rich_screens import TICKET_THREAD, shows_rich
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
+from app.services.ticket_thread_view import ticket_thread_rich
 from app.services.tickets import TicketAttachment, customer_visible, get_ticket, list_user_tickets
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services import bot_feedback_texts as feedback
@@ -394,6 +396,16 @@ async def support_view(
             callback.message, preview + "\n\n" + html.escape(feedback.TICKET_ALREADY_CLOSED), reply_markup=back
         )
         return
+    ui = await get_all_settings(session)
+    if shows_rich(ui, TICKET_THREAD):
+        # The thread stays on screen as a table; «✍️ پاسخ» opens the reply step in a new message.
+        markup = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="✍️ پاسخ", callback_data=f"support:rep:{ticket.id}")],
+            [kb.back_button(ui, "support:list")],
+        ])
+        rich = ticket_thread_rich(ticket, customer_visible(ticket.messages), status_text=ticket_status_fa(ticket.status))
+        await safe_edit_text(callback.message, preview, reply_markup=markup, rich_message=rich)
+        return
     await state.update_data(ticket_id=ticket.id)
     from app.bot.nav_input import ask_text
 
@@ -405,6 +417,28 @@ async def support_view(
         fsm_state=SupportStates.reply,
         edit=True,
     )
+
+
+@router.callback_query(F.data.regexp(r"^support:rep:\d{1,12}$"))
+async def start_rich_thread_reply(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    reseller_owner_id: int | None = None,
+):
+    """Start the reply step under a rich thread; the ticket is re-checked against this customer and desk."""
+    from app.bot.nav_input import ask_text
+
+    ticket = await get_ticket(session, int(callback.data.rsplit(":", 1)[-1]))
+    desk = int(reseller_owner_id) if reseller_owner_id else None
+    if not ticket or ticket.user_id != db_user.id or (int(ticket.reseller_id) if ticket.reseller_id else None) != desk:
+        await callback.answer(feedback.NOT_FOUND, show_alert=True)
+        return
+    await callback.answer()
+    await state.update_data(ticket_id=ticket.id)
+    await ask_text(callback, state, prompt="پاسخ خود را بنویسید یا انصراف بزنید:", cancel_code="s_reply",
+                   fsm_state=SupportStates.reply, edit=False)
 
 @router.message(SupportStates.reply)
 async def support_reply(
