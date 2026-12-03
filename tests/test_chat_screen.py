@@ -261,6 +261,13 @@ class CustomerFlowTests(_Flow):
         self.assertEqual(len(self.sim.telegram.keyboard_carriers()), 1)
 
     async def test_moving_between_menus_never_piles_up_messages(self) -> None:
+        from app.db.models import Setting
+
+        # The simulator renders text messages only; the rich club panel is covered in test_club_rich.
+        async with self.sim.Session() as session:
+            session.add(Setting(key="rich_club", value="0"))
+            await session.commit()
+        clear_settings_cache()
         for label in ("🟢🛒 خرید سرویس", "🟡👛 کیف پول", "🟣🎧 پشتیبانی", "⭐ باشگاه مشتریان"):
             await self.sim.type(label)
             self.assert_one_screen()
