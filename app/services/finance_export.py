@@ -269,3 +269,17 @@ def period_dates(key: str, today: date) -> tuple[str, str]:
         last_previous = first_this_month - timedelta(days=1)
         return last_previous.replace(day=1).isoformat(), last_previous.isoformat()
     raise ValueError("بازهٔ خروجی نامعتبر است")
+
+
+def xlsx_book(sheets: Sequence[tuple[str, Sequence[Column], Sequence[list[object]]]]) -> bytes:
+    """One right-to-left workbook with a sheet per dataset; CPU-bound, so callers run it in a worker thread."""
+    book = Workbook(write_only=True)
+    for title, columns, rows in sheets:
+        sheet = book.create_sheet(title=title[:31])
+        sheet.sheet_view.rightToLeft = True
+        sheet.append([column.header for column in columns])
+        for row in rows:
+            sheet.append(row)
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
