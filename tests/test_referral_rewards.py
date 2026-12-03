@@ -247,7 +247,7 @@ class ReverseTests(RewardCase):
 
 class MigrationTests(unittest.TestCase):
     def test_upgrade_twice_and_downgrade(self) -> None:
-        path = ROOT / "alembic/versions/0149_referral_rewards.py"
+        path = ROOT / "alembic/versions/0156_referral_rewards.py"
         spec = importlib.util.spec_from_file_location("referral_rewards_migration", path)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None

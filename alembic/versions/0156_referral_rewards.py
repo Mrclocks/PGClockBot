@@ -1,7 +1,7 @@
 """Percentage referral rewards: one row per delivered purchase of an invited customer.
 
-Revision ID: 0149_referral_rewards
-Revises: 0148_channel_post_forward
+Revision ID: 0156_referral_rewards
+Revises: 0155_service_activity
 
 New table only. Idempotent; the downgrade drops it.
 """
@@ -13,8 +13,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0149_referral_rewards"
-down_revision: Union[str, None] = "0148_channel_post_forward"
+revision: str = "0156_referral_rewards"
+down_revision: Union[str, None] = "0155_service_activity"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
