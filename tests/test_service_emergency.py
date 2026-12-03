@@ -348,3 +348,52 @@ class EmergencyMigrationTests(unittest.TestCase):
             with Operations.context(MigrationContext.configure(conn)):
                 module.downgrade()
             self.assertFalse(sa.inspect(conn).has_table("service_emergencies"))
+
+
+class EmergencyMiniAppTests(EmergencyCase):
+    async def client_for(self, user_id: int, ui: dict = ON):
+        from fastapi import FastAPI
+
+        from app.api.miniapp_emergency import register_miniapp_emergency
+
+        async def get_db():
+            async with self.Session() as session:
+                yield session
+
+        async def load_user(session, _request):
+            return await session.get(BotUser, user_id)
+
+        app = FastAPI()
+        register_miniapp_emergency(app, get_db=get_db)
+        self.alert = AsyncMock()
+        for target, value in (
+            ("app.api.miniapp_emergency.load_mini_user", load_user),
+            ("app.api.miniapp_emergency._require_commerce_ready", AsyncMock()),
+            ("app.api.miniapp_emergency._scope_ui", AsyncMock(return_value=ui)),
+            ("app.api.miniapp_emergency._alert_staff", self.alert),
+        ):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        self.addAsyncCleanup(client.aclose)
+        return client
+
+    async def test_offer_then_one_request_that_alerts_staff(self) -> None:
+        client = await self.client_for(1)
+        offer = await client.get("/api/mini/service/10/emergency")
+        self.assertEqual(offer.json(), {"offered": True, "gb": 1, "hours": 24, "cooldown_days": 30})
+        done = await client.post("/api/mini/service/10/emergency")
+        self.assertEqual(done.json()["status"], "pending")
+        self.alert.assert_awaited_once()
+        again = await client.post("/api/mini/service/10/emergency")
+        self.assertEqual(again.status_code, 400)
+        self.assertEqual(len(await self.rows()), 1)
+
+    async def test_another_customers_service_is_not_found_and_off_is_not_offered(self) -> None:
+        other = await self.client_for(2)
+        self.assertEqual((await other.get("/api/mini/service/10/emergency")).status_code, 404)
+        self.assertEqual((await other.post("/api/mini/service/10/emergency")).status_code, 404)
+        off = await self.client_for(1, ui={})
+        self.assertEqual((await off.get("/api/mini/service/10/emergency")).json(), {"offered": False})
+        self.assertEqual(await self.rows(), [])
