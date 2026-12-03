@@ -75,6 +75,12 @@ from app.services.rich_screens import (
     RICH_SCREEN_DEFAULTS,
     WEB_FIELDS as RICH_SCREENS_FIELDS,
 )
+from app.services.service_emergency_settings import (
+    EMERGENCY_DEFAULTS,
+    GROUP_TITLE as SERVICE_EMERGENCY_GROUP,
+    OWNER_FIELDS as SERVICE_EMERGENCY_OWNER_FIELDS,
+    WEB_FIELDS as SERVICE_EMERGENCY_FIELDS,
+)
 from app.services.service_freeze_settings import (
     FREEZE_DEFAULTS,
     GROUP_TITLE as SERVICE_FREEZE_GROUP,
@@ -1095,6 +1101,7 @@ DEFAULT_SETTINGS = {
     "btn_svc_cancel": "📝 درخواست لغو سرویس",
     "btn_svc_delete": "🗑 حذف سرویس",
     "btn_svc_freeze": "⏸ توقف موقت سرویس",
+    "btn_svc_emergency": "🆘 سرویس اضطراری",
     "btn_svc_unfreeze": "▶️ ادامهٔ سرویس",
     "btn_svc_transfer": "🔁 انتقال به شخص دیگر",
     "btn_svc_transfer_cancel": "✖️ لغو لینک انتقال",
@@ -1354,6 +1361,7 @@ DEFAULT_SETTINGS.update(DATE_DISPLAY_DEFAULTS)
 DEFAULT_SETTINGS.update(TICKET_RULE_DEFAULTS)
 DEFAULT_SETTINGS.update(RICH_SCREEN_DEFAULTS)
 DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
+DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
@@ -1454,8 +1462,11 @@ MONITOR_ADMIN_TEXTS_GROUP = "متن‌های مدیریت وضعیت اتصال"
 PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 # Action center, one-tap renew, capacity warning and funnel tracking are the Owner's operations settings.
 OPERATIONS_GROUP = "گزارش و عملیات"
+# Only the Owner decides whether shops may give free emergency traffic on the one panel.
+SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
-    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP, DATE_DISPLAY_GROUP}
+    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP, DATE_DISPLAY_GROUP,
+     SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -2266,6 +2277,8 @@ SETTING_GROUPS[SERVICE_FREEZE_GROUP] = list(SERVICE_FREEZE_FIELDS)
 SETTING_GROUPS[DATE_DISPLAY_GROUP] = list(DATE_DISPLAY_FIELDS)
 SETTING_GROUPS[TICKET_RULES_GROUP] = list(TICKET_RULES_FIELDS)
 SETTING_GROUPS[RICH_SCREENS_GROUP] = list(RICH_SCREENS_FIELDS)
+SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
+SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
@@ -2336,7 +2349,10 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     ],
     "guides": ["آموزش اتصال"],
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
-    "service_actions": [SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP],
+    "service_actions": [
+        SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
+        SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP,
+    ],
     "service_cancel": [SERVICE_CANCEL_GROUP],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
