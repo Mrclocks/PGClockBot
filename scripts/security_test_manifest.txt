@@ -719,3 +719,4 @@ tests/test_ticket_attachments.py
 
 tests/test_finance_export.py
 tests/test_finance_export_bot.py
+tests/test_finance_monthly_report.py

@@ -526,6 +526,7 @@
   "expired_cleanup_warn_first": "3",
   "expired_cleanup_warn_last": "1",
   "faq_text": "❓ حجم یا زمان سرویسم تمام شد، چه کنم؟\nاز «سرویس‌های من» همان سرویس را باز کنید و «تمدید» را بزنید.\n\n❓ لینک اتصال کار نمی‌کند؟\nلینک یا QR را دوباره از «سرویس‌های من» بگیرید و در برنامه جایگزین کنید.\n\n❓ هنوز مشکل دارید؟\nاز بخش «پشتیبانی» برای ما پیام بفرستید.",
+  "finance_monthly_report_enabled": "0",
   "first_use_nudge_enabled": "0",
   "force_join_channel": "",
   "force_join_enabled": "0",
