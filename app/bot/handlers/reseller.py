@@ -27,6 +27,7 @@ from app.bot.message_button_picker import ask_for_buttons, register_flow
 from app.services.customer_marks import marks_for, marks_of
 from app.bot.handlers.reseller_customer_tools import customer_tool_rows
 from app.services.customer_service_lines import service_lines
+from app.bot.handlers.finance_export_bot import export_button
 from app.services.staff_rich_screens import finance_report_rich, shop_dashboard_rich
 from app.services.home_overview import reseller_shop_summary
 from app.services.formatting import (
@@ -762,6 +763,7 @@ async def res_reports(
             )
         )
     rows.append(period_row)
+    rows.append([export_button()])
     rows.extend(_group_back("res_reports").inline_keyboard)
     if callback.message:
         await safe_edit_text(
