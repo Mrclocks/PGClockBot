@@ -276,8 +276,10 @@ async def check_expiring_services(bot: Bot) -> None:
                                     send_bot,
                                     user.telegram_id,
                                     _ui,
-                                    lambda ui, name=svc.pg_username or "", end=expire, button=one_tap: time_alert_text(
-                                        ui, service_name=name, expire=end, now=now, renew_button=button
+                                    lambda ui, name=svc.pg_username or "", end=expire, button=one_tap,
+                                    renewable=svc.id not in extras.not_renewable: time_alert_text(
+                                        ui, service_name=name, expire=end, now=now, renew_button=button,
+                                        renewable=renewable,
                                     ),
                                     note=extras.note_for(svc.id),
                                     markup=markup,
