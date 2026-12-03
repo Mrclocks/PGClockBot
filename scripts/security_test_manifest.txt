@@ -730,3 +730,7 @@ tests/test_service_emergency_bot.py
 tests/test_cancellation_snapshot.py
 # Activity audiences: «بدون اتصال اخیر» and «حجم رو به اتمام» stay inside one shop and ignore a stale cache.
 tests/test_service_activity.py
+# Custom plan and wholesale per category: another shop's category is refused in the bot, the service and the panel.
+tests/test_category_custom_sales.py
+tests/test_category_sales_pages.py
+tests/test_category_custom_bot.py
