@@ -140,7 +140,7 @@ class FinanceExportRouteTests(RoutesHarness):
                 Order(id=2, user_id=BUYER, amount=2000, reseller_id=5, status="delivered", created_at=today),
             ])
             await session.commit()
-        self.day = datetime.now(timezone.utc).date().isoformat()
+        self.day = datetime.now(finance_export.DISPLAY_ZONE).date().isoformat()
 
     async def export(self, session_payload: dict, dataset: str = "orders", fmt: str = "csv"):
         return await self.call(session_payload, "GET",

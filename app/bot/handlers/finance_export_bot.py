@@ -104,7 +104,11 @@ async def export_send(callback: CallbackQuery, session: AsyncSession, db_user: B
     if not allowed:
         return
     start, end = period_dates(period, datetime.now(DISPLAY_ZONE).date())
-    request = parse_export_request(dataset=key, start=start, end=end, file_format="xlsx", shop_id=shop_id)
+    try:
+        request = parse_export_request(dataset=key, start=start, end=end, file_format="xlsx", shop_id=shop_id)
+    except ValueError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
     await callback.answer("در حال ساخت فایل…")
     rows = [typed_row(dataset.columns, row) async for row in export_rows(session, request)]
     content = await asyncio.to_thread(xlsx_bytes, dataset.title, dataset.columns, rows)
