@@ -1491,6 +1491,9 @@
                 data-audience="{{ c.audience or 'users' }}"
                 data-description="{{ c.description or '' }}"
                 data-button-style="{% if c.button_style is none %}inherit{% else %}{{ c.button_style }}{% endif %}">{{ btn_icon('edit', 'btn-ico') }}ویرایش نام و رنگ</button>
+        {% if (c.audience or 'users') == 'users' %}
+        <a class="btn btn-ghost btn-sm" href="/plans/categories/{{ c.id }}/sales">{{ btn_icon('tag', 'btn-ico') }}فروش دلخواه و عمده</a>
+        {% endif %}
         {% if not is_first %}
         <form method="post" action="/plans/categories/{{ c.id }}/move"><input type="hidden" name="direction" value="up" /><button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('chev-up', 'btn-ico') }}بالاتر در ربات</button></form>
         {% endif %}

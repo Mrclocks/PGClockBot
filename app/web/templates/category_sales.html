@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import switch_chip, page_header %}
+{% from "_ds.html" import ds_sec, ds_switch %}
+{% block title %}فروش دستهٔ {{ category.name }}{% endblock %}
+{% block content %}
+{% set link_mode = 'template' if row and row.custom_template_id else ('groups' if row and row.custom_group_ids else 'inherit') %}
+{% set position = row.custom_position if row and row.custom_position else 'bottom' %}
+{% set own_tiers = row is not none and row.wholesale_tiers is not none %}
+<div class="ds ds-settings">
+{{ page_header('plans', 'فروش دستهٔ «' ~ category.name ~ '»', help='plans', back='/plans', back_label='پلن‌ها') }}
+
+{% if pg_error %}<div class="flash warn">پاسارگارد: {{ pg_error }}</div>{% endif %}
+
+<form method="post" action="/plans/categories/{{ category.id }}/sales" class="form-stack ds-body ds-edit-form" id="category-sales-form" data-ds-form>
+  {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
+
+  {% call ds_sec('پلن دلخواه در این دسته') %}
+    <p class="ds-desc">مشتری داخل همین دسته حجم و روز دلخواه می‌چیند و سرویسش جزو این دسته می‌شود؛ تمدید و بسته‌ها هم از همین دسته است. هر فیلدی که خالی بماند از تنظیم کلی پلن دلخواه فروشگاه خوانده می‌شود.</p>
+    <div class="ds-rows">{{ ds_switch('custom_enabled', 'فروش پلن دلخواه در این دسته', checked=row and row.custom_enabled, id='cs-custom-on') }}</div>
+    <div class="form-field" data-ds-show-when="#cs-custom-on:1"{% if not (row and row.custom_enabled) %} hidden{% endif %}>
+      <span class="ds-label-text" id="cs-position-label">جای دکمه در ربات</span>
+      <select name="custom_position" id="cs-position" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+        {% for value, label in position_labels.items() %}<option value="{{ value }}"{% if value == position %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="cs-position-label" data-ds-choice data-ds-target="#cs-position">
+        {% for value, label in position_labels.items() %}<button type="button" role="radio" data-value="{{ value }}">{{ label }}</button>{% endfor %}
+      </div>
+      <small class="muted">دکمهٔ «پلن دلخواه» در صفحهٔ این دسته بالای پلن‌ها یا زیر آن‌ها می‌آید.</small>
+    </div>
+    <div class="ds-grid-2">
+      <label class="form-field">قیمت هر گیگ
+        <span class="ds-unit"><input name="custom_price_per_gb" type="number" data-money min="0" value="{{ row.custom_price_per_gb if row and row.custom_price_per_gb is not none else '' }}" placeholder="{{ shop_custom.price_per_gb }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+      </label>
+      <label class="form-field">قیمت هر روز
+        <span class="ds-unit"><input name="custom_price_per_day" type="number" data-money min="0" value="{{ row.custom_price_per_day if row and row.custom_price_per_day is not none else '' }}" placeholder="{{ shop_custom.price_per_day }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+      </label>
+      <label class="form-field">حداقل حجم
+        <span class="ds-unit"><input name="custom_min_gb" type="number" min="1" value="{{ row.custom_min_gb if row and row.custom_min_gb is not none else '' }}" placeholder="{{ shop_custom.min_gb }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
+      </label>
+      <label class="form-field">حداکثر حجم
+        <span class="ds-unit"><input name="custom_max_gb" type="number" min="1" value="{{ row.custom_max_gb if row and row.custom_max_gb is not none else '' }}" placeholder="{{ shop_custom.max_gb }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
+      </label>
+      <label class="form-field">حداقل مدت
+        <span class="ds-unit"><input name="custom_min_days" type="number" min="1" value="{{ row.custom_min_days if row and row.custom_min_days is not none else '' }}" placeholder="{{ shop_custom.min_days }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
+      </label>
+      <label class="form-field">حداکثر مدت
+        <span class="ds-unit"><input name="custom_max_days" type="number" min="1" value="{{ row.custom_max_days if row and row.custom_max_days is not none else '' }}" placeholder="{{ shop_custom.max_days }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
+      </label>
+    </div>
+  {% endcall %}
+
+  {% call ds_sec('اتصال پاسارگارد') %}
+    <p class="ds-desc">سرویس‌های دلخواه این دسته با همین تمپلیت یا گروه‌ها ساخته می‌شوند.</p>
+    <select name="link_mode" id="cs-link-mode" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+      <option value="inherit"{% if link_mode == 'inherit' %} selected{% endif %}>inherit</option>
+      {% if not pg_template_only %}<option value="groups"{% if link_mode == 'groups' %} selected{% endif %}>groups</option>{% endif %}
+      <option value="template"{% if link_mode == 'template' %} selected{% endif %}>template</option>
+    </select>
+    <div class="sales-seg ds-seg" role="radiogroup" aria-label="روش ساخت در پاسارگارد" data-ds-choice data-ds-target="#cs-link-mode">
+      <button type="button" role="radio" data-value="inherit">مثل پلن دلخواه کلی</button>
+      {% if not pg_template_only %}<button type="button" role="radio" data-value="groups">گروه اینباند</button>{% endif %}
+      <button type="button" role="radio" data-value="template">تمپلیت</button>
+    </div>
+    <div class="form-field" data-ds-show-when="#cs-link-mode:groups"{% if link_mode != 'groups' %} hidden{% endif %}>
+      <span class="ds-label-text">گروه‌ها</span>
+      <div class="ui-switch-grid">
+        {% for g in groups %}
+        {% set gid = g.get('id')|string %}
+        {{ switch_chip('group_' ~ g.get('id'), g.get('name') or g.get('id'), checked=(gid in selected_groups), value=g.get('id')) }}
+        {% else %}
+        <span class="muted">گروهی نیست — از منوی پاسارگارد → گروه‌ها بسازید.</span>
+        {% endfor %}
+      </div>
+    </div>
+    <label class="form-field" data-ds-show-when="#cs-link-mode:template"{% if link_mode != 'template' %} hidden{% endif %}>تمپلیت
+      <select name="custom_template_id">
+        <option value="">انتخاب کنید…</option>
+        {% for t in templates %}
+        <option value="{{ t.get('id') }}"{% if row and row.custom_template_id == t.get('id') %} selected{% endif %}>#{{ t.get('id') }} — {{ t.get('name') or 'بدون نام' }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  {% endcall %}
+
+  {% call ds_sec('فروش عمده در این دسته') %}
+    <p class="ds-desc">برای پلن‌های این دسته؛ خالی: از تنظیم کلی فروش عمده ({{ shop_min_qty }} تا {{ shop_max_qty }} عدد).</p>
+    <div class="ds-grid-2">
+      <label class="form-field">حداقل تعداد
+        <input name="wholesale_min_qty" type="number" min="1" value="{{ row.wholesale_min_qty if row and row.wholesale_min_qty is not none else '' }}" inputmode="numeric" dir="ltr" />
+      </label>
+      <label class="form-field">حداکثر تعداد
+        <input name="wholesale_max_qty" type="number" min="1" value="{{ row.wholesale_max_qty if row and row.wholesale_max_qty is not none else '' }}" inputmode="numeric" dir="ltr" />
+      </label>
+    </div>
+    <div class="ds-rows">{{ ds_switch('wholesale_own_tiers', 'پله‌های تخفیف مخصوص این دسته', help='خاموش: همان پله‌های تخفیف کلی فروش عمده.', checked=own_tiers, id='cs-own-tiers') }}</div>
+    <div class="form-stack" data-ds-show-when="#cs-own-tiers:1"{% if not own_tiers %} hidden{% endif %}>
+      {% for tier in tier_rows %}
+      <div class="ds-grid-2">
+        <label class="form-field">از تعداد
+          <input name="tier_min_{{ loop.index }}" type="number" min="1" value="{{ tier.get('min', '') }}" inputmode="numeric" dir="ltr" />
+        </label>
+        <label class="form-field">درصد تخفیف
+          <input name="tier_pct_{{ loop.index }}" type="number" min="0" max="100" value="{{ tier.get('percent', '') }}" inputmode="numeric" dir="ltr" />
+        </label>
+      </div>
+      {% endfor %}
+      <small class="muted">ردیف خالی نادیده گرفته می‌شود؛ بدون هیچ پله‌ای، فروش عمدهٔ این دسته تخفیف ندارد.</small>
+    </div>
+  {% endcall %}
+
+  <div class="actions sticky-actions">
+    <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات فروش</button>
+  </div>
+</form>
+
+{% call ds_sec('سرویس‌های دلخواه قبلی') %}
+  {% if legacy_count %}
+  <p class="ds-desc">{{ legacy_count | fa }} سرویس با پلن دلخواه پیش از دسته‌دار شدن خریده شده و دسته ندارد؛ این سرویس‌ها از همهٔ دسته‌ها تمدید می‌شوند و بستهٔ همهٔ دسته‌ها را می‌بینند.</p>
+  <form method="post" action="/plans/categories/{{ category.id }}/adopt-custom"
+        data-confirm="همهٔ سرویس‌های دلخواه بدون دسته جزو «{{ category.name }}» می‌شوند و از این به بعد فقط با پلن‌ها و بسته‌های همین دسته تمدید و شارژ می‌شوند. این کار برای همهٔ آن‌ها با هم انجام می‌شود."
+        data-confirm-title="انتقال سرویس‌های دلخواه قبلی"
+        data-confirm-label="انتقال به این دسته">
+    {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
+    <button class="btn btn-ghost" type="submit">{{ btn_icon('tag', 'btn-ico') }}انتقال به این دسته</button>
+  </form>
+  {% else %}
+  <p class="ds-desc">سرویس دلخواه بدون دسته‌ای در این فروشگاه نیست.</p>
+  {% endif %}
+{% endcall %}
+</div>
+{% endblock %}
