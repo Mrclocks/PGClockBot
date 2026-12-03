@@ -407,6 +407,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(redirected.status_code, 303)
         self.assertIn("/finance?tab=cancellations", redirected.headers.get("location", ""))
 
+        from app.services.cancellation_snapshot import facts_by_request
         from app.services.service_cancellations import STATUS_LABELS, list_cancellation_requests
 
         rows, _ = await list_cancellation_requests(self.session, None, limit=50)
@@ -416,6 +417,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         )
         html = templates.get_template("_finance_cancellations.html").render(
             cancel_requests=rows,
+            cancel_facts=facts_by_request(row for row, _username in rows),
             cancel_labels=STATUS_LABELS,
             can_approve_cancel=True,
             cancel_next_before=None,

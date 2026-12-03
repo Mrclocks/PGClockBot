@@ -59,6 +59,8 @@ OPERATIONS = {
     "service_transfers",
     # Reads the panel for customer link changes whose answer was lost; needs no running bot.
     "service_link_resets",
+    # Caches each service's connection and usage for audience segments; needs no running bot.
+    "service_activity",
 }
 NOTIFICATIONS = {"service_automation", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close"}
 

@@ -723,3 +723,8 @@ tests/test_finance_monthly_report.py
 
 tests/test_service_emergency.py
 tests/test_service_emergency_bot.py
+
+# Cancellation connection snapshot: hostile client text escaped, refunds counted per shop, a shop sees only its requests.
+tests/test_cancellation_snapshot.py
+# Activity audiences: «بدون اتصال اخیر» and «حجم رو به اتمام» stay inside one shop and ignore a stale cache.
+tests/test_service_activity.py
