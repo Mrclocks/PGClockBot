@@ -19,6 +19,7 @@ from app.services.db_safe import rollback_quiet
 from app.config import get_settings
 from app.db.models import BotUser, LoyaltyReward, LoyaltyTier, PointsRule, Role
 from app.services.formatting import format_message, format_toman, format_uptime, kv_line
+from app.services.numbers import to_fa_digits
 from app.services.loyalty import (
     EVENT_LABELS,
     REWARD_TYPE_LABELS,
@@ -209,18 +210,48 @@ async def build_loyalty_text(session: AsyncSession, db_user: BotUser) -> str:
     month = await month_earned_points(session, db_user.id, shop_id=current_shop_reseller_id())
     ui = await get_all_settings(session)
     lines = [
-        kv_line("⭐", "امتیاز شما", f"<b>{await _points(session, db_user)}</b>"),
-        kv_line("🏅", "سطح", tier.name),
+        kv_line("⭐", "امتیاز شما", f"<b>{to_fa_digits(await _points(session, db_user))}</b>"),
+        kv_line("🏅", "سطح", html.escape(tier.name or "")),
     ]
     if tier.points_to_next is not None:
-        lines.append(kv_line("📈", "تا سطح بعد", f"{tier.points_to_next} امتیاز"))
+        lines.append(kv_line("📈", "تا سطح بعد", f"{to_fa_digits(tier.points_to_next)} امتیاز"))
     lines.extend(
         [
-            kv_line("👥", "دعوت‌های موفق", str(stats["qualified"] or stats["total"])),
-            kv_line("📅", "امتیاز این ماه", str(month)),
+            kv_line("👥", "دعوت‌های موفق", to_fa_digits(stats["qualified"] or stats["total"])),
+            kv_line("📅", "امتیاز این ماه", to_fa_digits(month)),
         ]
     )
     return format_message(screen_title_html(ui, "c.loyalty"), with_caption("\n".join(lines), screen_caption(ui, "c.loyalty")))
+
+def rewards_lines(rewards: list, points: int) -> list[str]:
+    """The rewards screen: the points held, then each reward. Names and descriptions are staff-typed, so escaped."""
+    lines = [kv_line("⭐", "امتیاز فعلی", f"<b>{to_fa_digits(points)}</b>"), ""]
+    if not rewards:
+        lines.append("هنوز جایزه‌ای تعریف نشده است.")
+        return lines
+    for r in rewards:
+        type_label = REWARD_TYPE_LABELS.get(r.reward_type, r.reward_type)
+        desc = (r.description or "").strip()
+        lines.append(
+            f"• <b>{html.escape(r.name or '')}</b>\n"
+            f"  {html.escape(type_label)}: {html.escape(to_fa_digits(r.reward_value))}"
+            f" · هزینه: {to_fa_digits(r.points_cost)} امتیاز"
+            + (f"\n  <i>{html.escape(desc)}</i>" if desc else "")
+        )
+    return lines
+
+
+def history_body(rows: list, points: int) -> str:
+    """The points history: one line per change, then the balance. A description can hold staff text: escaped."""
+    if not rows:
+        body = "تاریخچه‌ای نیست."
+    else:
+        body = "\n".join(
+            f"{to_fa_digits(('+' if t.amount >= 0 else '') + str(t.amount))} — {html.escape(t.description or t.tx_type or '')}"
+            for t in rows
+        )
+    return body + f"\n\nموجودی فعلی: <b>{to_fa_digits(points)}</b>"
+
 
 # ---------------------------------------------------------------------------
 # Staff ACL — fail closed; never use Owner PG from reseller path
@@ -370,18 +401,7 @@ async def open_loyalty_rewards_message(
 
     await session.refresh(db_user)
     rewards = await list_active_rewards(session, reseller_id=current_shop_reseller_id())
-    lines = [kv_line("⭐", "امتیاز فعلی", f"<b>{await _points(session, db_user)}</b>"), ""]
-    if not rewards:
-        lines.append("هنوز جایزه‌ای تعریف نشده است.")
-    else:
-        for r in rewards:
-            type_label = REWARD_TYPE_LABELS.get(r.reward_type, r.reward_type)
-            desc = (r.description or "").strip()
-            lines.append(
-                f"• <b>{r.name}</b>\n"
-                f"  {type_label}: {r.reward_value} · هزینه: {r.points_cost} امتیاز"
-                + (f"\n  <i>{desc}</i>" if desc else "")
-            )
+    lines = rewards_lines(rewards, await _points(session, db_user))
     body = format_message("🎁 جوایز", "\n".join(lines))
     redeem_kb = _rewards_redeem_keyboard(rewards, include_back=True, ui=ui)
     if redeem_kb is None:
@@ -426,7 +446,7 @@ async def _build_wheel_hub_text(session: AsyncSession, db_user: BotUser) -> tupl
         return "چرخ شانس فعلاً غیرفعال است.", False
     pool = await list_active_pool(session, reseller_id=current_shop_reseller_id())
     lines = [
-        kv_line("⭐", "امتیاز شما", str(status.points_balance)),
+        kv_line("⭐", "امتیاز شما", to_fa_digits(status.points_balance)),
         kv_line("🎟", "هزینه هر چرخش", f"{status.spin_cost} امتیاز" if status.spin_cost else "رایگان"),
         kv_line("🎁", "چرخش رایگان باقی‌مانده", str(status.free_spins_left)),
     ]
@@ -493,15 +513,7 @@ async def open_loyalty_history_message(
 
     rows = await list_points_history(session, db_user.id, shop_id=current_shop_reseller_id(), limit=8, offset=0)
     await session.refresh(db_user)
-    if not rows:
-        body = "تاریخچه‌ای نیست."
-    else:
-        lines = []
-        for t in rows:
-            sign = "+" if t.amount >= 0 else ""
-            lines.append(f"{sign}{t.amount} — {t.description or t.tx_type}")
-        body = "\n".join(lines)
-    body += f"\n\nموجودی فعلی: <b>{await _points(session, db_user)}</b>"
+    body = history_body(rows, await _points(session, db_user))
     title_body = format_message("📜 تاریخچه امتیاز", body)
     page_kb = _hist_page_keyboard(
         page=0, has_more=len(rows) >= 8, include_back=False
@@ -753,7 +765,7 @@ async def open_admin_loyalty_rules(
             ev = EVENT_LABELS.get(r.event_key, r.event_key)
             mode = "به‌ازای گیگ" if r.amount_mode == "per_gb" else "ثابت"
             st = "فعال" if r.enabled else "خاموش"
-            lines.append(f"• <b>{r.name}</b>\n  {ev} · {mode}: {r.amount} · {st}")
+            lines.append(f"• <b>{html.escape(r.name or '')}</b>\n  {ev} · {mode}: {to_fa_digits(r.amount)} · {st}")
         body = "\n".join(lines)
     await _staff_loyalty_answer(
         message,
@@ -799,7 +811,8 @@ async def open_admin_loyalty_rewards(
             tl = REWARD_TYPE_LABELS.get(r.reward_type, r.reward_type)
             st = "فعال" if r.enabled else "خاموش"
             lines.append(
-                f"• <b>{r.name}</b>\n  {tl}: {r.reward_value} · {r.points_cost} امتیاز · {st}"
+                f"• <b>{html.escape(r.name or '')}</b>\n  {html.escape(tl)}: {html.escape(to_fa_digits(r.reward_value))}"
+                f" · {to_fa_digits(r.points_cost)} امتیاز · {st}"
             )
         body = "\n".join(lines)
     await _staff_loyalty_answer(
@@ -1045,9 +1058,9 @@ async def referral_stats_cb(callback: CallbackQuery, session: AsyncSession, db_u
     stats = await referral_stats(session, db_user.id, shop_id=current_shop_reseller_id())
     body = "\n".join(
         [
-            kv_line("👤", "کل دعوت‌شده‌ها", str(stats["total"])),
-            kv_line("✅", "واجد شرایط", str(stats["qualified"])),
-            kv_line("⭐", "امتیاز کسب‌شده", str(stats["earned_points"])),
+            kv_line("👤", "کل دعوت‌شده‌ها", to_fa_digits(stats["total"])),
+            kv_line("✅", "واجد شرایط", to_fa_digits(stats["qualified"])),
+            kv_line("⭐", "امتیاز کسب‌شده", to_fa_digits(stats["earned_points"])),
         ]
     )
     markup = InlineKeyboardMarkup(
@@ -1089,18 +1102,7 @@ async def loyalty_rewards(callback: CallbackQuery, session: AsyncSession, db_use
     await callback.answer()
     await session.refresh(db_user)
     rewards = await list_active_rewards(session, reseller_id=current_shop_reseller_id())
-    lines = [kv_line("⭐", "امتیاز فعلی", f"<b>{await _points(session, db_user)}</b>"), ""]
-    if not rewards:
-        lines.append("هنوز جایزه‌ای تعریف نشده است.")
-    else:
-        for r in rewards:
-            type_label = REWARD_TYPE_LABELS.get(r.reward_type, r.reward_type)
-            desc = (r.description or "").strip()
-            lines.append(
-                f"• <b>{r.name}</b>\n"
-                f"  {type_label}: {r.reward_value} · هزینه: {r.points_cost} امتیاز"
-                + (f"\n  <i>{desc}</i>" if desc else "")
-            )
+    lines = rewards_lines(rewards, await _points(session, db_user))
     if callback.message:
         await safe_edit_text(
             callback.message,
@@ -1343,7 +1345,7 @@ async def loyalty_discounts(callback: CallbackQuery, session: AsyncSession, db_u
             lines.append(
                 "\n".join(
                     [
-                        f"• <b>{e.percent}٪</b> — کد: <code>{e.code}</code>",
+                        f"• <b>{to_fa_digits(e.percent)}٪</b> — کد: <code>{html.escape(e.code or '')}</code>",
                         f"  انقضا: {exp}",
                         f"  حداقل خرید: {min_p}",
                         f"  سقف تخفیف: {max_d}",
@@ -1375,15 +1377,7 @@ async def loyalty_history(callback: CallbackQuery, session: AsyncSession, db_use
         session, db_user.id, shop_id=current_shop_reseller_id(), limit=limit, offset=page * limit
     )
     await session.refresh(db_user)
-    if not rows:
-        body = "تاریخچه‌ای نیست."
-    else:
-        lines = []
-        for t in rows:
-            sign = "+" if t.amount >= 0 else ""
-            lines.append(f"{sign}{t.amount} — {t.description or t.tx_type}")
-        body = "\n".join(lines)
-    body += f"\n\nموجودی فعلی: <b>{await _points(session, db_user)}</b>"
+    body = history_body(rows, await _points(session, db_user))
     page_kb = _hist_page_keyboard(
         page=page, has_more=len(rows) >= limit, include_back=True, ui=await get_all_settings(session)
     )
