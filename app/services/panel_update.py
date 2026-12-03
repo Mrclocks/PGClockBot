@@ -339,6 +339,45 @@ def _ensure_git() -> str | None:
     return git
 
 
+# The restart replaces the running process, so a new version that cannot even be imported would leave the
+# panel down with nothing left to roll it back. This check runs in a child process before the restart.
+STARTUP_CHECK_TIMEOUT_SEC = 180
+_STARTUP_CHECK_SCRIPT = (
+    "import os;"
+    "os.environ.setdefault('DATABASE_URL', 'postgresql+asyncpg://pgclock:import-check@127.0.0.1:5432/pgclock');"
+    "import app.main, app.bot, app.api.app"
+)
+
+
+def _current_head(git: str | None, root: Path) -> str | None:
+    """The commit now checked out, kept to restore it when the new code does not start."""
+    if not git or not (root / ".git").exists():
+        return None
+    code, out = _run([git, "rev-parse", "HEAD"], cwd=root, timeout=30)
+    head = out.strip().splitlines()[-1] if out.strip() else ""
+    return head if code == 0 and len(head) >= 7 else None
+
+
+def _verify_new_code(root: Path, *, git: str | None, previous_head: str | None) -> None:
+    """Refuse to restart into code that cannot be imported; put the previous commit back when it is known."""
+    code, out = _run([_python_bin(), "-c", _STARTUP_CHECK_SCRIPT], cwd=root, timeout=STARTUP_CHECK_TIMEOUT_SEC)
+    if code == 0:
+        _append_log("بررسی راه‌اندازی کد جدید موفق بود")
+        return
+    detail = (out or "").strip().splitlines()[-1:] or ["بدون پیام"]
+    _append_log(f"کد جدید بالا نمی‌آید: {detail[0][:200]}")
+    restored = False
+    if git and previous_head:
+        reset_code, _ = _run([git, "reset", "--hard", previous_head], cwd=root, timeout=120)
+        restored = reset_code == 0
+    outcome = (
+        "کد قبلی برگردانده شد و سرویس ریستارت نشد"
+        if restored
+        else "سرویس ریستارت نشد و فایل‌ها به حالت قبل برنگشتند؛ آپدیت را از ترمینال با «bash pgclock.sh update» بزنید"
+    )
+    raise RuntimeError(f"کد جدید روی این سرور بالا نمی‌آید؛ {outcome}. ({detail[0][:160]})")
+
+
 def _update_via_archive(root: Path, *, ref: str | None = None) -> None:
     """Download a branch/tag zip from GitHub and overlay onto install dir.
 
@@ -511,6 +550,7 @@ def _do_update(target_version: str | None) -> None:
         branch = channel_branch(channel)
         _append_log(f"کانال آپدیت: {channel_label_fa(channel)} ({branch})")
 
+        previous_head = _current_head(git, root)
         use_git = bool(git and (root / ".git").exists())
         if use_git:
             _set_step("fetch", f"git fetch origin {branch}…")
@@ -580,6 +620,8 @@ def _do_update(target_version: str | None) -> None:
         if code != 0:
             raise RuntimeError(f"pip install ناموفق: {out[:400]}")
         _append_log("وابستگی‌ها نصب شد")
+        _set_step("deps", "بررسی راه‌اندازی کد جدید…")
+        _verify_new_code(root, git=git, previous_head=previous_head)
         setup_updated_monitor_core(root, runner=_run, log=_append_log)
 
         ver_file_ver = _read_local_version_file(root)
