@@ -2,12 +2,19 @@ from __future__ import annotations
 
 """Send clean delivery messages (+ optional subscription QR photo) to users."""
 
+import asyncio
 import logging
+from dataclasses import dataclass
+from enum import Enum
 from typing import Any
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError, TelegramNetworkError, TelegramServerError
 from aiogram.types import BufferedInputFile
+from pydantic import ValidationError
+from qrcode.exceptions import DataOverflowError
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, UserService
@@ -19,7 +26,18 @@ from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_period import period_view
 from app.services.qrcode_gen import make_subscription_qr
 from app.services.support_button import support_markup
-from app.services.message_variables import DOMAIN_ORDER, DOMAIN_WALLET, render_message_template
+from app.services.message_variables import DOMAIN_ORDER, DOMAIN_QR, DOMAIN_WALLET, render_message_template
+from app.services.button_styles import style_or_none
+from app.services.connection_guides import get_connection_guides, guides_for_audience
+from app.services.db_safe import rollback_quiet
+from app.services.delivery_card import (
+    GUIDES_LABEL_DEFAULT,
+    QR_CAPTION_DEFAULT,
+    DeliveryCard,
+    build_delivery_rich,
+    service_summary,
+)
+from app.services.rich_report import RichValue, Verbatim
 from app.services.users import get_all_settings, on
 from app.services.wireguard_delivery import service_has_wireguard
 from app.services.wireguard_send import deliver_wireguard
@@ -29,6 +47,8 @@ from app.services import notice_links
 from app.services.staff_notice_buttons import reseller_card_markup
 
 logger = logging.getLogger(__name__)
+
+GENERIC_PLAN_KIND = "ثابت"
 
 
 def _plan_name(order) -> str:
@@ -73,13 +93,16 @@ def _plan_type_label(order) -> str:
             return "اشتراک ثابت"
     except Exception:
         logger.debug("_plan_type_label: ignored failure", exc_info=True)
-    return "ثابت"
+    return GENERIC_PLAN_KIND
 
 
 def _plan_delivery_line(order) -> str | None:
     """Always-shown plan type (+ name) line for delivery cards."""
     kind = _plan_type_label(order)
     name = (_plan_name(order) or "").strip()
+    if kind == GENERIC_PLAN_KIND and name:
+        # «ثابت» is the fallback label and tells a buyer nothing next to the plan's own name.
+        return kv_line("💎", "پلن", name)
     if name and kind:
         return kv_line("💎", "نوع پلن", f"<b>{kind}</b> — {name}")
     if name:
@@ -115,7 +138,8 @@ def _delivery_qr_header(ui: dict[str, str], order) -> str:
     if order is not None and getattr(order, "id", None) is not None:
         # Body templates often already include the order id — avoid a third repeat.
         if f"#{order.id}" not in body and f"سفارش #{order.id}" not in "\n".join(parts):
-            parts.append(f"شماره سفارش: #{order.id}")
+            # No «#»: before the digits it is laid out on the wrong side in right-to-left text.
+            parts.append(f"شماره سفارش: {order.id}")
     plan_line = _plan_delivery_line(order)
     if plan_line:
         parts.append(plan_line)
@@ -656,6 +680,196 @@ async def _deliver_reseller_app_order(
     return text
 
 
+class RichDeliveryOutcome(Enum):
+    """How the one-message delivery ended; only a refusal falls back to the photo and text."""
+
+    SENT = "sent"
+    REFUSED = "refused"
+    # A network or server error: the message may be in the chat, so it is not sent again.
+    UNKNOWN = "unknown"
+
+
+# Kinds worth showing next to the plan name; the generic «ثابت» says nothing to a buyer.
+_CARD_PLAN_KINDS = frozenset({"تمدید", "تست", "دلخواه"})
+
+
+def _purchase_success_plain(ui: dict[str, str], order) -> str:
+    """The admin's «متن موفقیت خرید» as plain text for a rich block (values are not HTML-escaped)."""
+    template = rich_plain_text(ui.get("purchase_success_text")).strip()
+    if not template:
+        return ""
+    return render_message_template(
+        template,
+        domain=DOMAIN_ORDER,
+        html=False,
+        order_id=order.id,
+        plan_name=_plan_name(order),
+        plan_type=_plan_type_label(order),
+        shop_title=rich_plain_text(ui.get("shop_title")) or "",
+        url=getattr(order, "subscription_url", None) or "",
+    ).strip()
+
+
+def _card_plan_label(order) -> str:
+    name = _plan_name(order).strip()
+    kind = _plan_type_label(order)
+    if kind not in _CARD_PLAN_KINDS:
+        return name
+    return f"{name} ({kind})" if name else kind
+
+
+def _card_details(order, info: dict | None, body: str) -> list[tuple[str, RichValue]]:
+    details: list[tuple[str, RichValue]] = []
+    username = (info or {}).get("username")
+    if username:
+        details.append(("👤 نام کاربری", Verbatim(str(username), code=True)))
+    order_id = getattr(order, "id", None)
+    # The success text often names the order already; the details do not repeat it.
+    if order_id is not None and f"#{order_id}" not in body:
+        details.append(("🛒 شماره سفارش", str(order_id)))
+    return details
+
+
+async def _guides_on_delivery(session: AsyncSession, order, shop_rid: int | None) -> bool:
+    """A first purchase gets the guides button; a renewal is already connected."""
+    if is_renewal_order(order):
+        return False
+    try:
+        guides = await get_connection_guides(session, reseller_id=shop_rid)
+    except SQLAlchemyError:
+        logger.warning("delivery guides not read order=%s", getattr(order, "id", None), exc_info=True)
+        await rollback_quiet(session)
+        return False
+    return bool(guides_for_audience(guides, "user"))
+
+
+async def _delivery_card(
+    session: AsyncSession,
+    ui: dict[str, str],
+    order,
+    *,
+    sub_url: str,
+    info: dict | None,
+    shop_rid: int | None,
+) -> DeliveryCard:
+    body = _purchase_success_plain(ui, order)
+    qr_template = rich_plain_text(ui.get("qr_caption")).strip()
+    with_guides = await _guides_on_delivery(session, order, shop_rid)
+    return DeliveryCard(
+        title=rich_plain_text(ui.get("delivery_title")).strip() or DELIVERY_TITLE_DEFAULT,
+        sub_url=sub_url,
+        body=body,
+        summary=service_summary(info, plan_name=_card_plan_label(order)),
+        details=_card_details(order, info, body),
+        show_link=on(ui.get("show_sub_link_in_text", "1")),
+        qr_caption=render_message_template(qr_template, domain=DOMAIN_QR, html=False, url=sub_url)
+        or QR_CAPTION_DEFAULT,
+        guides_label=(rich_plain_text(ui.get("btn_guides")).strip() or GUIDES_LABEL_DEFAULT) if with_guides else None,
+        guides_style=style_or_none(ui, "guides"),
+    )
+
+
+def _rich_delivery_summary(ui: dict[str, str], order) -> str:
+    """Plain record of the rich delivery for the caller (title and success text)."""
+    title = rich_plain_text(ui.get("delivery_title")).strip() or DELIVERY_TITLE_DEFAULT
+    return "\n".join(part for part in (title, _purchase_success_plain(ui, order)) if part)
+
+
+async def _send_rich_delivery(
+    bot: Bot,
+    chat_id: int,
+    card: DeliveryCard,
+    *,
+    ui: dict[str, str],
+    reply_markup: Any,
+) -> RichDeliveryOutcome:
+    """Send the card as one rich message; it carries the main keyboard as well."""
+    try:
+        qr = await asyncio.to_thread(
+            make_subscription_qr, card.sub_url, background=ui.get("qr_background") or None
+        )
+        rich = build_delivery_rich(card, qr.getvalue())
+    except (DataOverflowError, OSError, ValueError, ValidationError):
+        logger.warning("rich delivery not built; sending the photo", exc_info=True)
+        return RichDeliveryOutcome.REFUSED
+    try:
+        await bot.send_rich_message(chat_id=chat_id, rich_message=rich, reply_markup=reply_markup)
+    except (TelegramNetworkError, TelegramServerError):
+        logger.warning("rich delivery outcome unknown chat_id=%s; not sent again", chat_id, exc_info=True)
+        return RichDeliveryOutcome.UNKNOWN
+    except TelegramAPIError:
+        logger.warning("rich delivery refused chat_id=%s; sending the photo", chat_id, exc_info=True)
+        return RichDeliveryOutcome.REFUSED
+    return RichDeliveryOutcome.SENT
+
+
+@dataclass(slots=True)
+class _ClassicDelivery:
+    """What the photo/text delivery sent, for the WireGuard files and the guides after it."""
+
+    text: str
+    reached_buyer: bool
+    sub_url: str | None
+    wg_username: str | None
+
+
+async def _deliver_subscription_classic(
+    bot: Bot,
+    chat_id: int,
+    session: AsyncSession,
+    payment: Payment | None,
+    order,
+    *,
+    payload: dict[str, Any],
+    use_short: bool,
+    reply_kb: Any,
+) -> _ClassicDelivery:
+    """QR photo with the summary caption, or the text card when the photo cannot be sent."""
+    text = payload["text"]
+    send_kw = dict(payload.get("send_kw") or {})
+    detail_text = payload.get("detail_text")
+    ui = payload["ui"]
+    sub_url = payload["sub_url"]
+    sub_info = payload.get("sub_info")
+    skip_qr = bool(payload.get("skip_qr"))
+    wg_username = sub_info.get("username") if isinstance(sub_info, dict) else None
+
+    if use_short and sub_url and not skip_qr:
+        header = _delivery_qr_header(ui, order)
+        if await send_subscription_qr_photo(
+            bot, chat_id, sub_url, ui, info=sub_info, caption_header=header, reply_markup=reply_kb
+        ):
+            return _ClassicDelivery(header, True, sub_url, wg_username)
+
+    if use_short:
+        detailed = await build_delivery_content(session, payment, order, include_details=True)
+        text = detailed["text"]
+        send_kw = dict(detailed.get("send_kw") or {})
+        detail_text = detailed.get("detail_text")
+        sub_url = detailed.get("sub_url") or sub_url
+        sub_info = detailed.get("sub_info") or sub_info
+        if isinstance(sub_info, dict) and not wg_username:
+            wg_username = sub_info.get("username")
+
+    # A paid order with no service yet: the buyer's next step is to ask support, so the message
+    # carries that button (the main keyboard stays as it is).
+    notice_markup = support_markup() if payload.get("needs_support") else reply_kb
+    notify_ok = await _try_send_html(bot, chat_id, text, reply_markup=notice_markup, send_kw=send_kw)
+    if not notify_ok:
+        logger.error(
+            "delivery notify failed order=%s payment=%s chat_id=%s",
+            getattr(order, "id", None),
+            getattr(payment, "id", None) if payment else None,
+            chat_id,
+        )
+    if detail_text and not await _try_send_html(bot, chat_id, detail_text, reply_markup=reply_kb):
+        logger.debug("delivery detail_text send failed", exc_info=True)
+    qr_sent = False
+    if sub_url and not skip_qr and not use_short:
+        qr_sent = await send_subscription_qr_photo(bot, chat_id, sub_url, ui, info=sub_info)
+    return _ClassicDelivery(text, notify_ok or qr_sent, sub_url, wg_username)
+
+
 async def _deliver_subscription_order(
     bot: Bot,
     chat_id: int,
@@ -667,7 +881,11 @@ async def _deliver_subscription_order(
     reply_kb: Any,
     shop_rid: int | None,
 ) -> str:
-    """QR-first subscription delivery, then WireGuard files, then guides."""
+    """One rich message for a single subscription; the QR photo and text when Telegram refuses it.
+
+    WireGuard files follow either way. The guides bubble follows only the photo/text delivery,
+    because the rich message carries the guides button itself.
+    """
     from app.services.orders import order_quantity
 
     wholesale = bool(order and order.service_id and order_quantity(order) > 1)
@@ -687,68 +905,28 @@ async def _deliver_subscription_order(
     payload = await build_delivery_content(
         session, payment, order, include_details=not use_short
     )
-    text = payload["text"]
-    send_kw = dict(payload.get("send_kw") or {})
-    detail_text = payload.get("detail_text")
     ui = payload["ui"]
     sub_url = payload["sub_url"]
     sub_info = payload.get("sub_info")
-    skip_qr = bool(payload.get("skip_qr")) or wholesale
+    if wholesale:
+        payload["skip_qr"] = True
     is_subscription = bool(payload.get("is_subscription"))
-    wg_username = sub_info.get("username") if isinstance(sub_info, dict) else None
 
-    notify_ok = False
-    qr_sent = False
+    rich = RichDeliveryOutcome.REFUSED
+    if use_short and sub_url and not payload.get("skip_qr"):
+        card = await _delivery_card(session, ui, order, sub_url=sub_url, info=sub_info, shop_rid=shop_rid)
+        rich = await _send_rich_delivery(bot, chat_id, card, ui=ui, reply_markup=reply_kb)
 
-    if use_short and sub_url and not skip_qr:
-        header = _delivery_qr_header(ui, order)
-        qr_sent = await send_subscription_qr_photo(
-            bot,
-            chat_id,
-            sub_url,
-            ui,
-            info=sub_info,
-            caption_header=header,
-            reply_markup=reply_kb,
+    classic: _ClassicDelivery | None = None
+    if rich is RichDeliveryOutcome.REFUSED:
+        classic = await _deliver_subscription_classic(
+            bot, chat_id, session, payment, order, payload=payload, use_short=use_short, reply_kb=reply_kb
         )
-        if qr_sent:
-            notify_ok = True
-            text = header
-
-    if not qr_sent:
-        if use_short:
-            detailed = await build_delivery_content(
-                session, payment, order, include_details=True
-            )
-            text = detailed["text"]
-            send_kw = dict(detailed.get("send_kw") or {})
-            detail_text = detailed.get("detail_text")
-            sub_url = detailed.get("sub_url") or sub_url
-            sub_info = detailed.get("sub_info") or sub_info
-            if isinstance(sub_info, dict) and not wg_username:
-                wg_username = sub_info.get("username")
-
-        # A paid order with no service yet: the buyer's next step is to ask support, so the message
-        # carries that button (the main keyboard stays as it is).
-        notice_markup = support_markup() if payload.get("needs_support") else reply_kb
-        notify_ok = await _try_send_html(
-            bot, chat_id, text, reply_markup=notice_markup, send_kw=send_kw
-        )
-        if not notify_ok:
-            logger.error(
-                "delivery notify failed order=%s payment=%s chat_id=%s",
-                getattr(order, "id", None),
-                getattr(payment, "id", None) if payment else None,
-                chat_id,
-            )
-        if detail_text and not await _try_send_html(
-            bot, chat_id, detail_text, reply_markup=reply_kb
-        ):
-            logger.debug("delivery detail_text send failed", exc_info=True)
-        if sub_url and not skip_qr and not use_short:
-            qr_sent = await send_subscription_qr_photo(
-                bot, chat_id, sub_url, ui, info=sub_info
-            )
+        sub_url = classic.sub_url
+        text = classic.text
+    else:
+        text = _rich_delivery_summary(ui, order)
+    wg_username = classic.wg_username if classic else (sub_info or {}).get("username")
 
     if is_subscription and sub_url and not wholesale:
         svc = await session.get(UserService, order.service_id) if order and order.service_id else None
@@ -763,11 +941,11 @@ async def _deliver_subscription_order(
             ),
             ui=ui,
         )
-    if is_subscription and (notify_ok or qr_sent):
+    if classic is not None and is_subscription and classic.reached_buyer:
         await _send_delivery_guides(
             bot, chat_id, session, order=order, ui=ui, shop_rid=shop_rid
         )
-    if not notify_ok and not qr_sent:
+    if classic is not None and not classic.reached_buyer:
         logger.error(
             "delivery fully failed to reach user order=%s chat_id=%s",
             getattr(order, "id", None),
@@ -787,10 +965,10 @@ async def send_delivery_to_user(
     """
     Deliver a paid order to the buyer.
 
-    Preferred order for single subscriptions with QR enabled:
-    1) QR photo (caption includes success + plan details — no separate ready bubble)
-    2) WireGuard ``.conf`` files when PasarGuard exposes them
-    3) Connection-guide button
+    A single subscription with QR enabled is one rich message (summary, link with a copy button,
+    guides button, QR, folded details) carrying the main keyboard, then any WireGuard ``.conf``
+    files. When Telegram refuses the rich message: the QR photo, the WireGuard files, then the
+    connection-guide button.
 
     Wholesale (qty > 1) never sends QR — links stay in the text message.
     Always attaches the main customer reply keyboard so pay-method menus do not stick.
