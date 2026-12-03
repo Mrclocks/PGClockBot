@@ -15,6 +15,11 @@ from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
 from app.services.button_icons import icon_kwargs
+from app.services.button_styles import (
+    has_custom_plan_style_override,
+    resolve_category_button_style,
+    resolve_custom_plan_button_style,
+)
 from app.services.catalog_pricing import sale_price
 from app.services.menu_rows import catalog_columns
 from app.services.plan_panel_groups import plan_has_pg_link
@@ -1087,7 +1092,6 @@ def shop_kind_keyboard(
     Legacy shops with no linked categories still get the «ثابت» button.
     Trial / custom / wholesale remain sibling entries when enabled.
     """
-    from app.services.button_styles import resolve_category_button_style
 
     rows: list[list[InlineKeyboardButton]] = []
     # Trial first when eligible — discoverability after welcome CTAs were removed.
@@ -1105,7 +1109,8 @@ def shop_kind_keyboard(
             ]
         )
     cats = list(categories or [])
-    if fixed_on and cats:
+    # A category may sell only a custom plan, so the categories show even without fixed plans.
+    if cats:
         for cat in cats:
             rows.append(
                 [
@@ -1140,14 +1145,6 @@ def shop_kind_keyboard(
             ]
         )
     if custom_on:
-        from app.services.button_styles import has_custom_plan_style_override, resolve_custom_plan_button_style
-
-        # The custom plan's own color setting wins; only without it is the catalog color (and the editor's) used.
-        color = (
-            {"style": resolve_custom_plan_button_style(ui)}
-            if has_custom_plan_style_override(ui)
-            else {"style_id": "shop_kind_custom", "style_fallback": "primary"}
-        )
         rows.append(
             [
                 _ikb(
@@ -1155,7 +1152,7 @@ def shop_kind_keyboard(
                     callback_data="shop:kind:custom",
                     ui=ui,
                     label_key="btn_shop_kind_custom",
-                    **color,
+                    **custom_plan_color(ui),
                 )
             ]
         )
@@ -1274,6 +1271,13 @@ def admin_plan_kind_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=pack_detail_rows(rows))
 
 
+def custom_plan_color(ui: dict | None) -> dict:
+    """The custom plan's own color setting wins; only without it is the catalog color (and the editor's) used."""
+    if has_custom_plan_style_override(ui):
+        return {"style": resolve_custom_plan_button_style(ui)}
+    return {"style_id": "shop_kind_custom", "style_fallback": "primary"}
+
+
 def _plan_list_token(*_args: object, edit_list: str = "", **_kwargs: object) -> str:
     return edit_list
 
@@ -1291,11 +1295,15 @@ def plans_keyboard(
     categories: dict[int, object] | None = None,
     edit_list: str = "",
     empty_row: bool = True,
+    leading_rows: list[list[InlineKeyboardButton]] | None = None,
+    extra_rows: list[list[InlineKeyboardButton]] | None = None,
 ) -> InlineKeyboardMarkup:
     """Plan name rows — override → category inherit → plan-kind catalog color.
 
     ``edit_list`` names the list for the menu editor (``app.services.catalog_order`` tokens);
     ``empty_row=False`` leaves out «هنوز پلنی ساخته نشده», which the editor must not offer.
+    ``leading_rows`` sit above the plans and ``extra_rows`` under them, above Back (a category's
+    custom plan and wholesale buttons).
     """
     from app.services.button_styles import plan_kind_style_id
 
@@ -1327,6 +1335,7 @@ def plans_keyboard(
             ]
         )
     rows = _catalog_rows([row[0] for row in rows], ui, "c.shop.plans", auto=_pack_by_label_width)
+    rows = [*(leading_rows or []), *rows, *(extra_rows or [])]
     if not rows and empty_row:
         rows = [
             [
@@ -1441,6 +1450,8 @@ def wholesale_qty_keyboard(
 def custom_gb_keyboard(
     gb: int,
     ui: dict | None = None,
+    *,
+    back_callback: str = "shop:list",
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [
@@ -1450,7 +1461,7 @@ def custom_gb_keyboard(
         ],
         [InlineKeyboardButton(text="✏️ ورود دستی حجم", callback_data="shop:custom:gb:input")],
         [InlineKeyboardButton(text="ادامه ← روزها", callback_data="shop:custom:gb:next")],
-        [back_button(ui, "shop:list")],
+        [back_button(ui, back_callback)],
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
