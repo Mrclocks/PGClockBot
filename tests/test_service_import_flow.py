@@ -59,7 +59,7 @@ class DownstreamBehaviourTests(ImportCase):
         finally:
             reset_shop_reseller_id(token)
 
-    async def test_an_imported_service_can_buy_a_general_pack_but_not_a_category_pack(self):
+    async def test_an_imported_service_without_a_plan_can_buy_general_and_category_packs(self):
         service_id = await self._imported()
         token = set_shop_reseller_id(None)
         try:
@@ -74,8 +74,9 @@ class DownstreamBehaviourTests(ImportCase):
                 service = await session.get(UserService, service_id)
                 order = await create_addon_order(session, user_id=1, service=service, pack=await session.get(ServiceAddonPack, 1))
                 self.assertEqual(order.amount, 800)
-                with self.assertRaises(ValueError):
-                    await create_addon_order(session, user_id=1, service=service, pack=await session.get(ServiceAddonPack, 2))
+                # No plan means no category to keep, as for renewal: every category's pack fits.
+                order = await create_addon_order(session, user_id=1, service=service, pack=await session.get(ServiceAddonPack, 2))
+                self.assertEqual(order.amount, 900)
         finally:
             reset_shop_reseller_id(token)
 

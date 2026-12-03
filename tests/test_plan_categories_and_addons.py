@@ -153,7 +153,8 @@ class ServiceAddonScopeTests(unittest.TestCase):
         for pack in (vip,):
             pack.is_general = False
         self.assertTrue(pack_matches_service_category(vip, 7))
-        self.assertFalse(pack_matches_service_category(vip, None))
+        # A service without a category (a custom plan) may buy any category's pack.
+        self.assertTrue(pack_matches_service_category(vip, None))
         self.assertFalse(pack_matches_service_category(vip, 9))
         # A general pack fits every category and uncategorized services.
         self.assertTrue(pack_matches_service_category(general, None))

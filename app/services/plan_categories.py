@@ -108,9 +108,11 @@ async def shop_categories_for_menu(
     *,
     fixed_plans: list[Plan],
     reseller_id: int | None = None,
+    extra_category_ids: frozenset[int] | set[int] = frozenset(),
 ) -> list[PlanCategory]:
     """Active user-audience categories that have ≥1 active fixed plan (shop menu).
 
+    ``extra_category_ids`` are shown too (a category that sells only a custom plan).
     Empty list ⇒ legacy shop shows «ثابت» instead of category buttons.
     """
     cats = await list_shop_categories(
@@ -125,7 +127,7 @@ async def shop_categories_for_menu(
         int(p.category_id)
         for p in fixed_plans
         if getattr(p, "category_id", None) is not None
-    }
+    } | {int(cid) for cid in extra_category_ids}
     # Show categories that own at least one listed fixed plan.
     # If shop has categories but none linked yet, still return [] so legacy
     # «ثابت» remains (avoids empty category taps).

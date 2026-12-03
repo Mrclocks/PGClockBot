@@ -17,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.gift_code_pages import legacy_gift_modal_redirect
 from app.db.models import Plan
+from app.services.category_sales import CUSTOM_POSITIONS, custom_terms
+from app.services.category_sales_admin import category_custom_views
 from app.services.plan_category_impact import category_delete_confirms, uncategorized_plans_notice
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
@@ -156,6 +158,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         category_delete_texts: dict = {}
         uncategorized_notice = None
         service_addon_packs: list = []
+        custom_scope_views: list = []
         try:
             from app.services.plan_categories import (
                 category_map_for_plans,
@@ -181,6 +184,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 category_linked_plans = await category_plans_map(
                     session, staff, plan_categories
                 )
+                custom_scope_views = await category_custom_views(session, plan_categories)
                 service_addon_packs = await list_packs(session, staff)
                 if service_addon_packs:
                     plan_category_map.update(
@@ -235,6 +239,9 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "category_delete_texts": category_delete_texts,
                 "uncategorized_notice": uncategorized_notice,
                 "service_addon_packs": service_addon_packs,
+                "custom_scope_views": custom_scope_views,
+                "custom_position_labels": CUSTOM_POSITIONS,
+                "shop_custom_terms": custom_terms(values),
                 "pg_limit_snapshot": limit_snapshot,
                 "pg_limit_cards": limit_snapshot_cards(limit_snapshot),
                 "plan_limit_issues": plan_limit_issues,

@@ -7,7 +7,6 @@ from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,15 +16,32 @@ from app.services.catalog_descriptions import description_html, with_description
 from app.services.chat_records import keep_sent
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id
+from app.services.category_sales import (
+    CUSTOM_POSITION_TOP,
+    CustomScope,
+    category_wholesale_ui,
+    custom_category_ids,
+    custom_link,
+    custom_scope,
+    custom_terms,
+    is_users_category_of_shop,
+)
+from app.services.plan_categories import (
+    plans_in_category,
+    shop_categories_for_menu,
+    shop_category_map,
+    uncategorized_fixed_plans,
+)
 from app.services.catalog_pricing import PriceTarget, active_discounts, displayed_quote, price_html, quote_price, sale_price
 from app.bot import bbc_checkout_view as bbc_view
 from app.bot import keyboards as kb
+from app.bot import category_sales_keyboards as sales_kb
 from app.bot.chat_cleanup import keep_message
 from app.bot.handlers.purchase_contact import prompt_purchase_contact_if_needed
 from app.bot.handlers.psp_check import PICK_GATEWAY_TEXT, psp_check_button, psp_gateway_picker
 from app.bot.tg_utils import safe_edit_text
 from app.config import get_settings
-from app.db.models import BotUser, Order, Payment, PaymentMethod
+from app.db.models import BotUser, Order, Payment, PaymentMethod, Plan, PlanCategory
 from app.services.bbc_settlement import CUSTOMER_UNAVAILABLE, BbcNotReady, ensure_gateway_ready, start_bbc_checkout
 from app.services.db_safe import rollback_quiet
 from app.services.redact import user_safe_error
@@ -78,6 +94,14 @@ DISCOUNT_APPLIED = "✅ تخفیف اعمال شد"
 
 router = Router(name="shop")
 logger = logging.getLogger(__name__)
+
+CUSTOM_UNAVAILABLE = "پلن دلخواه در دسترس نیست"
+CATEGORY_PICK_TEXT = "یکی از پلن‌ها را انتخاب کنید:"
+CATEGORY_CUSTOM_ONLY_TEXT = "حجم و مدت سرویس را خودتان انتخاب کنید:"
+WHOLESALE_PICK_CATEGORY = "ابتدا دستهٔ سرویس را انتخاب کنید:"
+WHOLESALE_PICK_PLAN = "ابتدا نوع سرویس (پلن) را انتخاب کنید:"
+# Conversation key of the category a custom plan was opened from (absent: the shop-wide one).
+CUSTOM_CATEGORY_KEY = "custom_category_id"
 
 FREE_DELIVERY_UNDER_REVIEW = (
     "پنل به ساخت سرویس پاسخ نداد. پشتیبانی وضعیت را بررسی می‌کند و سرویس را تحویل می‌دهد؛"
@@ -206,18 +230,37 @@ class ShopStates(StatesGroup):
     trial_contact = State()
 
 def _custom_bounds(ui: dict) -> tuple[int, int, int, int, int, int]:
-    min_gb = max(1, int(float(ui.get("custom_plan_min_gb") or 1)))
-    max_gb = max(min_gb, int(float(ui.get("custom_plan_max_gb") or 500)))
-    min_days = max(1, int(float(ui.get("custom_plan_min_days") or 1)))
-    max_days = max(min_days, int(float(ui.get("custom_plan_max_days") or 365)))
-    price_gb = int(float(ui.get("custom_plan_price_per_gb") or 1000))
-    price_day = int(float(ui.get("custom_plan_price_per_day") or 500))
-    return min_gb, max_gb, min_days, max_days, price_gb, price_day
+    terms = custom_terms(ui)
+    return (
+        terms.min_gb, terms.max_gb, terms.min_days, terms.max_days, terms.price_per_gb, terms.price_per_day,
+    )
 
-def _custom_has_pg_link(ui: dict) -> bool:
-    tpl = (ui.get("custom_plan_template_id") or "").strip()
-    groups = (ui.get("custom_plan_group_ids") or "").strip()
-    return bool(tpl or groups)
+async def _custom_scope_if_available(
+    session: AsyncSession,
+    ui: dict,
+    *,
+    category_id: int | None = None,
+    plans: list | None = None,
+) -> CustomScope | None:
+    """The custom plan the customer may buy: the shop's, or the one inside ``category_id``.
+
+    Mirrors create_custom_order: switched on, linked to PasarGuard (a shop never inherits the
+    platform's link), and the shop-wide one only next to at least one catalog plan.
+    """
+    shop_rid = current_shop_reseller_id()
+    try:
+        scope = await custom_scope(session, ui, category_id=category_id, shop_id=shop_rid)
+    except ValueError:
+        return None
+    if category_id is None and not on(ui.get("custom_plan_enabled")):
+        return None
+    if not (await custom_link(session, scope, shop_id=shop_rid)).is_set:
+        return None
+    if category_id is not None:
+        return scope
+    if plans is None:
+        plans = await list_active_plans(session, include_trial=True)
+    return scope if any(not p.is_trial for p in plans) else None
 
 async def _custom_available_for_users(
     session: AsyncSession,
@@ -225,33 +268,14 @@ async def _custom_available_for_users(
     *,
     plans: list | None = None,
 ) -> bool:
-    """Custom plan only when enabled, linked, AND at least one catalog plan exists."""
-    if not on(ui.get("custom_plan_enabled")):
-        return False
-    from app.services.users import current_shop_reseller_id
+    """Whether the shop-wide custom plan is on sale."""
+    return await _custom_scope_if_available(session, ui, plans=plans) is not None
 
-    shop_rid = current_shop_reseller_id()
-    if shop_rid is not None:
-        # Mirror create_custom_order: reseller shops need their own PG link, not platform inheritance
-        from app.db.models import ResellerSetting
-
-        own = await session.execute(
-            select(ResellerSetting).where(
-                ResellerSetting.reseller_user_id == int(shop_rid),
-                ResellerSetting.key.in_(
-                    ("custom_plan_template_id", "custom_plan_group_ids")
-                ),
-            )
-        )
-        own_map = {r.key: (r.value or "").strip() for r in own.scalars().all()}
-        if not (own_map.get("custom_plan_template_id") or own_map.get("custom_plan_group_ids")):
-            return False
-    elif not _custom_has_pg_link(ui):
-        return False
-    if plans is None:
-        plans = await list_active_plans(session, include_trial=True)
-    catalog = [p for p in plans if not p.is_trial]
-    return bool(catalog)
+async def _state_custom_category(state: FSMContext | None) -> int | None:
+    if state is None:
+        return None
+    raw = (await state.get_data()).get(CUSTOM_CATEGORY_KEY)
+    return int(raw) if isinstance(raw, int) and not isinstance(raw, bool) else None
 
 async def _custom_gate(
     session: AsyncSession,
@@ -259,16 +283,25 @@ async def _custom_gate(
     state: FSMContext | None = None,
     *,
     plans: list | None = None,
-) -> bool:
-    """Reuse FSM gate after first full check — steppers skip catalog re-query."""
-    if state is not None:
+) -> CustomScope | None:
+    """The custom plan of this conversation, re-checked on every step.
+
+    The shop-wide plan reuses the first full check so steppers skip the catalog re-query; a
+    category is read again each time, so switching it off stops the flow at the next tap.
+    """
+    category_id = await _state_custom_category(state)
+    if category_id is None and state is not None:
         data = await state.get_data()
         if data.get("custom_gate_ok") and on(ui.get("custom_plan_enabled")):
-            return True
-    ok = await _custom_available_for_users(session, ui, plans=plans)
-    if ok and state is not None:
+            return CustomScope(ui=dict(ui))
+    scope = await _custom_scope_if_available(session, ui, category_id=category_id, plans=plans)
+    if scope is not None and category_id is None and state is not None:
         await state.update_data(custom_gate_ok=True)
-    return ok
+    return scope
+
+def _custom_gb_back(scope: CustomScope) -> str:
+    """Back from the volume step: the category the custom plan was opened from, else the shop."""
+    return f"shop:cat:{scope.category_id}" if scope.category_id is not None else "shop:list"
 
 async def _shop_kind_flags(
     session: AsyncSession,
@@ -304,13 +337,19 @@ async def _shop_kind_flags(
 async def _shop_category_menu(
     session: AsyncSession, fixed_plans: list
 ) -> tuple[list, bool]:
-    """Return (categories_for_buttons, include_uncategorized_other)."""
+    """Return (categories_for_buttons, include_uncategorized_other).
+
+    A category that sells only a custom plan is listed too.
+    """
     from app.services.plan_categories import (
         shop_categories_for_menu,
         uncategorized_fixed_plans,
     )
 
-    cats = await shop_categories_for_menu(session, fixed_plans=fixed_plans)
+    custom_ids = await custom_category_ids(
+        session, await get_all_settings(session), shop_id=current_shop_reseller_id()
+    )
+    cats = await shop_categories_for_menu(session, fixed_plans=fixed_plans, extra_category_ids=custom_ids)
     other = bool(cats) and bool(uncategorized_fixed_plans(fixed_plans))
     return cats, other
 
@@ -384,7 +423,8 @@ async def shop_list(callback: CallbackQuery, session: AsyncSession, db_user: Bot
         await _shop_kind_flags(session, db_user)
     )
     await _record_shop_funnel(session, db_user, "shop_open", ui=ui)
-    if not any((fixed_on, trial_on, custom_on, wholesale_on)):
+    cats, include_other = await _shop_category_menu(session, fixed_plans)
+    if not any((fixed_on, trial_on, custom_on, wholesale_on, cats)):
         text, send_kw = outbound_setting_text(
             ui.get("shop_empty_text")
             or feedback.NO_PLANS_FOR_SALE,
@@ -393,7 +433,6 @@ async def shop_list(callback: CallbackQuery, session: AsyncSession, db_user: Bot
         if callback.message:
             await safe_edit_text(callback.message, text, reply_markup=kb.back_home(ui), **send_kw)
         return
-    cats, include_other = await _shop_category_menu(session, fixed_plans)
     body, _cap = _shop_picker_copy(use_categories=bool(cats))
     if callback.message:
         await state.update_data(_shop_custom=custom_on, _shop_wholesale=wholesale_on)
@@ -475,10 +514,7 @@ async def shop_category_pick(
 
     await nav.set_shop_step(state, "plans")
     raw = (callback.data or "").split(":")[-1]
-    ui, fixed_on, *_rest, fixed_plans, _trial = await _shop_kind_flags(session, db_user)
-    if not fixed_on:
-        await callback.answer("پلن ثابت فعال نیست.", show_alert=True)
-        return
+    ui, _fixed_on, *_rest, fixed_plans, _trial = await _shop_kind_flags(session, db_user)
     from app.services.plan_categories import (
         category_matches_shop,
         list_shop_categories,
@@ -504,14 +540,15 @@ async def shop_category_pick(
             return
         title = kb._category_button_label(cat)
         plans = plans_in_category(fixed_plans, cat_id)
-    if not plans:
+    leading_rows, sale_rows = await _category_sale_rows(session, ui, cat_id, has_plans=bool(plans))
+    if not plans and not (leading_rows or sale_rows):
         await callback.answer(feedback.NO_PLANS_IN_CATEGORY, show_alert=True)
         return
     await callback.answer()
     if callback.message:
         await safe_edit_text(
             callback.message,
-            format_message(title, with_descriptions("یکی از پلن‌ها را انتخاب کنید:", plans)),
+            format_message(title, with_descriptions(CATEGORY_PICK_TEXT if plans else CATEGORY_CUSTOM_ONLY_TEXT, plans)),
             reply_markup=kb.plans_keyboard(
                 plans,
                 ui,
@@ -519,8 +556,29 @@ async def shop_category_pick(
                 kind="fixed",
                 categories=cat_map,
                 edit_list="n" if cat_id is None else f"c{cat_id}",
+                leading_rows=leading_rows,
+                extra_rows=sale_rows,
             ),
         )
+
+async def _category_sale_rows(
+    session: AsyncSession, ui: dict, category_id: int | None, *, has_plans: bool
+) -> tuple[list[list[InlineKeyboardButton]], list[list[InlineKeyboardButton]]]:
+    """(above the plans, below the plans): a category's «پلن دلخواه» and «خرید عمده» buttons.
+
+    The custom-plan button sits where the category's settings put it; wholesale is always below.
+    """
+    if category_id is None:
+        return [], []
+    above: list[list[InlineKeyboardButton]] = []
+    below: list[list[InlineKeyboardButton]] = []
+    custom = await _custom_scope_if_available(session, ui, category_id=category_id)
+    if custom is not None:
+        target = above if custom.position == CUSTOM_POSITION_TOP else below
+        target.append([sales_kb.category_custom_button(ui, category_id)])
+    if has_plans and on(ui.get("wholesale_enabled")):
+        below.append([sales_kb.category_wholesale_button(ui, category_id)])
+    return above, below
 
 @router.callback_query(F.data == "shop:kind:trial")
 async def shop_kind_trial(
@@ -551,12 +609,35 @@ async def shop_kind_trial(
             ),
         )
 
+async def _enter_custom(state: FSMContext, category_id: int | None) -> None:
+    """Start the custom flow of the shop (``None``) or of a category, dropping another one's choices."""
+    if (await state.get_data()).get(CUSTOM_CATEGORY_KEY) != category_id:
+        await state.update_data(
+            {CUSTOM_CATEGORY_KEY: category_id, "custom_gb": None, "custom_days": None, "custom_gate_ok": False}
+        )
+
 @router.callback_query(F.data == "shop:kind:custom")
 async def shop_kind_custom(
     callback: CallbackQuery, session: AsyncSession, state: FSMContext
 ):
     if await _answer_shop_maintenance(callback, session):
         return
+    await _enter_custom(state, None)
+    await custom_start(callback, session, state)
+
+@router.callback_query(F.data.regexp(r"^shop:catcustom:\d{1,10}$"))
+async def shop_category_custom(
+    callback: CallbackQuery, session: AsyncSession, state: FSMContext
+):
+    """«پلن دلخواه» inside a category: the category's terms, and the service joins the category."""
+    if await _answer_shop_maintenance(callback, session):
+        return
+    category_id = int((callback.data or "").rsplit(":", 1)[1])
+    ui = await get_all_settings(session)
+    if await _custom_scope_if_available(session, ui, category_id=category_id) is None:
+        await callback.answer(CUSTOM_UNAVAILABLE, show_alert=True)
+        return
+    await _enter_custom(state, category_id)
     await custom_start(callback, session, state)
 
 @router.callback_query(F.data == "shop:kind:wholesale")
@@ -576,7 +657,8 @@ async def custom_start(callback: CallbackQuery, session: AsyncSession, state: FS
     ui = await get_all_settings(session)
     if await _answer_shop_maintenance(callback, session, ui):
         return
-    if not await _custom_gate(session, ui, state):
+    custom = await _custom_gate(session, ui, state)
+    if custom is None:
         await callback.answer(
             "پلن دلخواه در دسترس نیست (پلنی تعریف نشده یا غیرفعال است).",
             show_alert=True,
@@ -586,26 +668,27 @@ async def custom_start(callback: CallbackQuery, session: AsyncSession, state: FS
 
     await nav.set_shop_step(state, "custom")
     await callback.answer()
-    min_gb, max_gb, _, _, _, _ = _custom_bounds(ui)
+    min_gb, max_gb, _, _, _, _ = _custom_bounds(custom.ui)
     data = await state.get_data()
     gb = int(data.get("custom_gb") or min_gb)
     gb = max(min_gb, min(max_gb, gb))
-    await state.update_data(custom_gb=gb, custom_days=data.get("custom_days"), custom_gate_ok=True)
+    await state.update_data(custom_gb=gb, custom_days=data.get("custom_days"), custom_gate_ok=custom.category_id is None)
     text = format_message(
         "✨ پلن دلخواه — حجم",
         f"حجم سرویس را انتخاب کنید ({min_gb} تا {max_gb} گیگابایت):\n"
         f"فعلی: <b>{gb}</b> گیگابایت",
     )
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=kb.custom_gb_keyboard(gb, ui))
+        await safe_edit_text(callback.message, text, reply_markup=kb.custom_gb_keyboard(gb, ui, back_callback=_custom_gb_back(custom)))
 
 @router.callback_query(F.data.in_({"shop:custom:gb:+", "shop:custom:gb:-"}))
 async def custom_gb_step(callback: CallbackQuery, session: AsyncSession, state: FSMContext):
     ui = await get_all_settings(session)
-    if not await _custom_gate(session, ui, state):
-        await callback.answer("پلن دلخواه در دسترس نیست", show_alert=True)
+    custom = await _custom_gate(session, ui, state)
+    if custom is None:
+        await callback.answer(CUSTOM_UNAVAILABLE, show_alert=True)
         return
-    min_gb, max_gb, _, _, _, _ = _custom_bounds(ui)
+    min_gb, max_gb, _, _, _, _ = _custom_bounds(custom.ui)
     data = await state.get_data()
     gb = int(data.get("custom_gb") or min_gb)
     if callback.data.endswith("+"):
@@ -620,18 +703,19 @@ async def custom_gb_step(callback: CallbackQuery, session: AsyncSession, state: 
         f"فعلی: <b>{gb}</b> گیگابایت",
     )
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=kb.custom_gb_keyboard(gb, ui))
+        await safe_edit_text(callback.message, text, reply_markup=kb.custom_gb_keyboard(gb, ui, back_callback=_custom_gb_back(custom)))
 
 @router.callback_query(F.data == "shop:custom:gb:input")
 async def custom_gb_ask(callback: CallbackQuery, session: AsyncSession, state: FSMContext):
     from app.bot.nav_input import ask_text
 
     ui = await get_all_settings(session)
-    if not await _custom_gate(session, ui, state):
-        await callback.answer("پلن دلخواه در دسترس نیست", show_alert=True)
+    custom = await _custom_gate(session, ui, state)
+    if custom is None:
+        await callback.answer(CUSTOM_UNAVAILABLE, show_alert=True)
         return
     await callback.answer()
-    min_gb, max_gb, _, _, _, _ = _custom_bounds(ui)
+    min_gb, max_gb, _, _, _, _ = _custom_bounds(custom.ui)
     await ask_text(
         callback,
         state,
@@ -675,7 +759,12 @@ async def custom_gb_entered(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    min_gb, max_gb, _, _, _, _ = _custom_bounds(ui)
+    custom = await _custom_gate(session, ui, state)
+    if custom is None:
+        await state.set_state(None)
+        await message.answer(CUSTOM_UNAVAILABLE)
+        return
+    min_gb, max_gb, _, _, _, _ = _custom_bounds(custom.ui)
     try:
         gb = int(float((message.text or "").replace(",", "").replace("٬", "").strip()))
     except (ValueError, OverflowError):
@@ -693,19 +782,20 @@ async def custom_gb_entered(
             "✨ پلن دلخواه — حجم",
             f"حجم انتخاب‌شده: <b>{gb}</b> گیگابایت",
         ),
-        inline=kb.custom_gb_keyboard(gb, ui),
+        inline=kb.custom_gb_keyboard(gb, ui, back_callback=_custom_gb_back(custom)),
     )
 
 @router.callback_query(F.data == "shop:custom:gb:next")
 async def custom_days_start(callback: CallbackQuery, session: AsyncSession, state: FSMContext):
     ui = await get_all_settings(session)
-    if not await _custom_gate(session, ui, state):
-        await callback.answer("پلن دلخواه در دسترس نیست", show_alert=True)
+    custom = await _custom_gate(session, ui, state)
+    if custom is None:
+        await callback.answer(CUSTOM_UNAVAILABLE, show_alert=True)
         return
     await callback.answer()
-    _, _, min_days, max_days, _, _ = _custom_bounds(ui)
+    _, _, min_days, max_days, _, _ = _custom_bounds(custom.ui)
     data = await state.get_data()
-    gb = int(data.get("custom_gb") or _custom_bounds(ui)[0])
+    gb = int(data.get("custom_gb") or _custom_bounds(custom.ui)[0])
     days = int(data.get("custom_days") or min_days)
     days = max(min_days, min(max_days, days))
     await state.update_data(custom_gb=gb, custom_days=days)
@@ -721,12 +811,13 @@ async def custom_days_start(callback: CallbackQuery, session: AsyncSession, stat
 @router.callback_query(F.data.in_({"shop:custom:days:+", "shop:custom:days:-"}))
 async def custom_days_step(callback: CallbackQuery, session: AsyncSession, state: FSMContext):
     ui = await get_all_settings(session)
-    if not await _custom_gate(session, ui, state):
-        await callback.answer("پلن دلخواه در دسترس نیست", show_alert=True)
+    custom = await _custom_gate(session, ui, state)
+    if custom is None:
+        await callback.answer(CUSTOM_UNAVAILABLE, show_alert=True)
         return
-    _, _, min_days, max_days, _, _ = _custom_bounds(ui)
+    _, _, min_days, max_days, _, _ = _custom_bounds(custom.ui)
     data = await state.get_data()
-    gb = int(data.get("custom_gb") or _custom_bounds(ui)[0])
+    gb = int(data.get("custom_gb") or _custom_bounds(custom.ui)[0])
     days = int(data.get("custom_days") or min_days)
     if callback.data.endswith("+"):
         days = min(max_days, days + 1)
@@ -748,11 +839,12 @@ async def custom_days_ask(callback: CallbackQuery, session: AsyncSession, state:
     from app.bot.nav_input import ask_text
 
     ui = await get_all_settings(session)
-    if not await _custom_gate(session, ui, state):
-        await callback.answer("پلن دلخواه در دسترس نیست", show_alert=True)
+    custom = await _custom_gate(session, ui, state)
+    if custom is None:
+        await callback.answer(CUSTOM_UNAVAILABLE, show_alert=True)
         return
     await callback.answer()
-    _, _, min_days, max_days, _, _ = _custom_bounds(ui)
+    _, _, min_days, max_days, _, _ = _custom_bounds(custom.ui)
     await ask_text(
         callback,
         state,
@@ -796,7 +888,12 @@ async def custom_days_entered(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    _, _, min_days, max_days, _, _ = _custom_bounds(ui)
+    custom = await _custom_gate(session, ui, state)
+    if custom is None:
+        await state.set_state(None)
+        await message.answer(CUSTOM_UNAVAILABLE)
+        return
+    _, _, min_days, max_days, _, _ = _custom_bounds(custom.ui)
     try:
         days = int((message.text or "").replace(",", "").replace("٬", "").strip())
     except ValueError:
@@ -806,7 +903,7 @@ async def custom_days_entered(
         await message.answer(f"مدت باید بین {min_days} تا {max_days} باشد")
         return
     data = await state.get_data()
-    gb = int(data.get("custom_gb") or _custom_bounds(ui)[0])
+    gb = int(data.get("custom_gb") or _custom_bounds(custom.ui)[0])
     await state.set_state(None)
     await state.update_data(custom_days=days)
     await finish_text_step(
@@ -847,11 +944,13 @@ async def custom_buy(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         reseller_owner_id=reseller_owner_id,
     ):
         return
-    if not await _custom_available_for_users(session, ui):
-        await callback.answer("پلن دلخواه در دسترس نیست", show_alert=True)
+    category_id = await _state_custom_category(state)
+    custom = await _custom_scope_if_available(session, ui, category_id=category_id)
+    if custom is None:
+        await callback.answer(CUSTOM_UNAVAILABLE, show_alert=True)
         return
     data = await state.get_data()
-    min_gb, _, min_days, _, price_gb, price_day = _custom_bounds(ui)
+    min_gb, _, min_days, _, price_gb, price_day = _custom_bounds(custom.ui)
     gb = float(data.get("custom_gb") or min_gb)
     days = int(data.get("custom_days") or min_days)
     expected = calc_custom_plan_price(
@@ -868,6 +967,7 @@ async def custom_buy(callback: CallbackQuery, session: AsyncSession, db_user: Bo
             data_limit_gb=gb,
             duration_days=days,
             reseller_id=db_user.reseller_id,
+            category_id=custom.category_id,
         )
     except ValueError as e:
         await callback.answer(user_safe_error(e), show_alert=True)
@@ -914,9 +1014,6 @@ async def wholesale_start(callback: CallbackQuery, session: AsyncSession, state:
     if not plans:
         await callback.answer("پلنی برای فروش عمده نیست", show_alert=True)
         return
-    from app.services.plan_categories import shop_category_map
-
-    categories = await shop_category_map(session)
     from app.bot import menu_nav as nav
 
     # Keep shop nav stack; only reset wholesale qty FSM fields
@@ -924,15 +1021,58 @@ async def wholesale_start(callback: CallbackQuery, session: AsyncSession, state:
     await state.update_data(wholesale_plan_id=None, wholesale_qty=None)
     await nav.set_shop_step(state, "wholesale")
     await callback.answer()
-    text = format_message(
-        "📦 فروش عمده",
-        wholesale_description(ui) + "\n\nابتدا نوع سرویس (پلن) را انتخاب کنید:",
+    text, markup = await _wholesale_menu(session, ui, plans)
+    if callback.message:
+        await safe_edit_text(callback.message, text, reply_markup=markup)
+
+async def _wholesale_menu(session: AsyncSession, ui: dict, plans: list) -> tuple[str, InlineKeyboardMarkup]:
+    """The wholesale start screen: the shop's categories first when it has them, else every plan."""
+    categories = await shop_categories_for_menu(session, fixed_plans=plans)
+    if categories:
+        include_other = bool(uncategorized_fixed_plans(plans))
+        return (
+            format_message("📦 فروش عمده", with_descriptions(WHOLESALE_PICK_CATEGORY, categories)),
+            sales_kb.wholesale_categories_keyboard(categories, ui, include_other=include_other),
+        )
+    return (
+        format_message("📦 فروش عمده", wholesale_description(ui) + "\n\n" + WHOLESALE_PICK_PLAN),
+        kb.wholesale_plans_keyboard(plans, ui, categories=await shop_category_map(session)),
     )
+
+async def _plan_wholesale_ui(session: AsyncSession, ui: dict, plan) -> dict:
+    """The wholesale terms of ``plan``: its category's, falling back to the shop's."""
+    return await category_wholesale_ui(session, ui, category_id=getattr(plan, "category_id", None))
+
+@router.callback_query(F.data.regexp(r"^shop:wholesale:cat:(\d{1,10}|none)$"))
+async def wholesale_pick_category(callback: CallbackQuery, session: AsyncSession, state: FSMContext):
+    """Wholesale of one category's plans («none»: the plans without a category)."""
+    ui = await get_all_settings(session)
+    if await _answer_shop_maintenance(callback, session, ui):
+        return
+    if not on(ui.get("wholesale_enabled")):
+        await callback.answer("فروش عمده فعال نیست", show_alert=True)
+        return
+    raw = (callback.data or "").rsplit(":", 1)[1]
+    category = None if raw == "none" else await session.get(PlanCategory, int(raw))
+    if raw != "none" and not is_users_category_of_shop(category, current_shop_reseller_id()):
+        await callback.answer(feedback.CATEGORY_NOT_FOUND, show_alert=True)
+        return
+    category_id = None if category is None else int(category.id)
+    plans = plans_in_category(await list_active_plans(session, include_trial=False), category_id)
+    if not plans:
+        await callback.answer(feedback.NO_PLANS_IN_CATEGORY, show_alert=True)
+        return
+    await callback.answer()
+    await state.update_data(wholesale_plan_id=None, wholesale_qty=None)
+    terms = await category_wholesale_ui(session, ui, category_id=category_id)
+    title = "سایر" if category is None else kb._category_button_label(category)
     if callback.message:
         await safe_edit_text(
             callback.message,
-            text,
-            reply_markup=kb.wholesale_plans_keyboard(plans, ui, categories=categories),
+            format_message(f"📦 فروش عمده — {title}", wholesale_description(terms) + "\n\n" + WHOLESALE_PICK_PLAN),
+            reply_markup=kb.wholesale_plans_keyboard(
+                plans, ui, back_callback="shop:wholesale", categories=await shop_category_map(session)
+            ),
         )
 
 @router.callback_query(F.data.startswith("shop:wholesale:plan:"))
@@ -946,14 +1086,15 @@ async def wholesale_pick_plan(callback: CallbackQuery, session: AsyncSession, st
     if not plan or not plan.is_active or plan.is_trial:
         await callback.answer("پلن پیدا نشد", show_alert=True)
         return
-    mn, mx = wholesale_bounds(ui)
+    terms = await _plan_wholesale_ui(session, ui, plan)
+    mn, mx = wholesale_bounds(terms)
     await state.update_data(wholesale_plan_id=plan.id, wholesale_qty=mn)
     await callback.answer()
     text = format_message(
         "📦 فروش عمده — تعداد",
         f"پلن: <b>{html.escape(plan.name)}</b>\n"
         f"قیمت واحد: <b>{format_toman(sale_price(plan), get_settings().currency)}</b>\n\n"
-        f"{wholesale_description(ui)}\n\n"
+        f"{wholesale_description(terms)}\n\n"
         f"تعداد درخواستی را انتخاب کنید ({mn} تا {mx}):\n"
         f"فعلی: <b>{mn}</b> عدد",
     )
@@ -973,7 +1114,8 @@ async def wholesale_qty_back(callback: CallbackQuery, session: AsyncSession, sta
     if not plan:
         await wholesale_start(callback, session, state)
         return
-    mn, mx = wholesale_bounds(ui)
+    terms = await _plan_wholesale_ui(session, ui, plan)
+    mn, mx = wholesale_bounds(terms)
     qty = int(data.get("wholesale_qty") or mn)
     qty = max(mn, min(mx, qty))
     await state.update_data(wholesale_qty=qty)
@@ -982,7 +1124,7 @@ async def wholesale_qty_back(callback: CallbackQuery, session: AsyncSession, sta
         "📦 فروش عمده — تعداد",
         f"پلن: <b>{html.escape(plan.name)}</b>\n"
         f"قیمت واحد: <b>{format_toman(sale_price(plan), get_settings().currency)}</b>\n\n"
-        f"{wholesale_description(ui)}\n\n"
+        f"{wholesale_description(terms)}\n\n"
         f"تعداد درخواستی را انتخاب کنید ({mn} تا {mx}):\n"
         f"فعلی: <b>{qty}</b> عدد",
     )
@@ -1005,7 +1147,8 @@ async def wholesale_qty_step(callback: CallbackQuery, session: AsyncSession, sta
     if not plan:
         await callback.answer("ابتدا پلن را انتخاب کنید", show_alert=True)
         return
-    mn, mx = wholesale_bounds(ui)
+    terms = await _plan_wholesale_ui(session, ui, plan)
+    mn, mx = wholesale_bounds(terms)
     qty = int(data.get("wholesale_qty") or mn)
     if callback.data.endswith("+"):
         qty = min(mx, qty + 1)
@@ -1013,7 +1156,7 @@ async def wholesale_qty_step(callback: CallbackQuery, session: AsyncSession, sta
         qty = max(mn, qty - 1)
     await state.update_data(wholesale_qty=qty)
     await callback.answer()
-    tiers = parse_wholesale_tiers(ui.get("wholesale_tiers"))
+    tiers = parse_wholesale_tiers(terms.get("wholesale_tiers"))
     pct = wholesale_tier_percent(qty, tiers)
     payable, discount = calc_wholesale_price(
         unit_price=sale_price(plan), quantity=qty, percent=pct
@@ -1023,7 +1166,7 @@ async def wholesale_qty_step(callback: CallbackQuery, session: AsyncSession, sta
         "📦 فروش عمده — تعداد",
         f"پلن: <b>{html.escape(plan.name)}</b>\n"
         f"قیمت واحد: <b>{format_toman(sale_price(plan), get_settings().currency)}</b>\n\n"
-        f"{wholesale_description(ui)}\n\n"
+        f"{wholesale_description(terms)}\n\n"
         f"فعلی: <b>{qty}</b> عدد{disc_line}\n"
         f"جمع: <b>{format_toman(payable, get_settings().currency)}</b>",
     )
@@ -1042,7 +1185,9 @@ async def wholesale_qty_ask(callback: CallbackQuery, session: AsyncSession, stat
     if not on(ui.get("wholesale_enabled")):
         await callback.answer("فروش عمده فعال نیست", show_alert=True)
         return
-    mn, mx = wholesale_bounds(ui)
+    plan_id = int((await state.get_data()).get("wholesale_plan_id") or 0)
+    plan = await get_catalog_plan(session, plan_id) if plan_id else None
+    mn, mx = wholesale_bounds(await _plan_wholesale_ui(session, ui, plan))
     await callback.answer()
     if callback.message:
         await ask_text(
@@ -1087,7 +1232,15 @@ async def wholesale_qty_entered(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    mn, mx = wholesale_bounds(ui)
+    data = await state.get_data()
+    plan_id = int(data.get("wholesale_plan_id") or 0)
+    plan = await get_catalog_plan(session, plan_id) if plan_id else None
+    if not plan:
+        await state.clear()
+        await message.answer("پلن نامعتبر است — دوباره از فروشگاه شروع کنید.")
+        return
+    terms = await _plan_wholesale_ui(session, ui, plan)
+    mn, mx = wholesale_bounds(terms)
     raw = (message.text or "").strip().replace(",", "").replace("٬", "")
     try:
         qty = int(raw)
@@ -1097,16 +1250,9 @@ async def wholesale_qty_entered(
     if qty < mn or qty > mx:
         await message.answer(f"تعداد باید بین {mn} تا {mx} باشد.")
         return
-    data = await state.get_data()
-    plan_id = int(data.get("wholesale_plan_id") or 0)
-    plan = await get_catalog_plan(session, plan_id) if plan_id else None
-    if not plan:
-        await state.clear()
-        await message.answer("پلن نامعتبر است — دوباره از فروشگاه شروع کنید.")
-        return
     await state.set_state(None)
     await state.update_data(wholesale_qty=qty)
-    tiers = parse_wholesale_tiers(ui.get("wholesale_tiers"))
+    tiers = parse_wholesale_tiers(terms.get("wholesale_tiers"))
     pct = wholesale_tier_percent(qty, tiers)
     payable, discount = calc_wholesale_price(
         unit_price=sale_price(plan), quantity=qty, percent=pct
@@ -1166,7 +1312,8 @@ async def wholesale_buy(
         return
     data = await state.get_data()
     plan_id = int(data.get("wholesale_plan_id") or 0)
-    mn, _mx = wholesale_bounds(ui)
+    plan = await get_catalog_plan(session, plan_id) if plan_id else None
+    mn, _mx = wholesale_bounds(await _plan_wholesale_ui(session, ui, plan))
     qty = int(data.get("wholesale_qty") or mn)
     if not plan_id:
         await callback.answer("پلن انتخاب نشده", show_alert=True)
@@ -1595,6 +1742,9 @@ async def navigate_order_pay_back(
         return
 
     if note == "custom":
+        # Back to the custom plan the order was bought from: the shop's or its category's.
+        plan = await session.get(Plan, int(order.plan_id)) if order.plan_id else None
+        await _enter_custom(state, int(plan.category_id) if plan and plan.category_id else None)
         await custom_start(_PayBackCallback(message, "shop:custom"), session, state)
         return
 
@@ -2549,25 +2699,17 @@ def _register_shop_cancel_codes() -> None:
         plan = await get_catalog_plan(session, plan_id) if plan_id else None
         if not plan:
             plans = [p for p in await list_active_plans(session) if not getattr(p, "is_trial", False)]
-            from app.services.plan_categories import shop_category_map
-
-            categories = await shop_category_map(session)
-            await present_inline_only(
-                message,
-                text=format_message(
-                    "📦 فروش عمده",
-                    wholesale_description(ui) + "\n\nابتدا نوع سرویس (پلن) را انتخاب کنید:",
-                ),
-                inline=kb.wholesale_plans_keyboard(plans, ui, categories=categories),
-            )
+            text, markup = await _wholesale_menu(session, ui, plans)
+            await present_inline_only(message, text=text, inline=markup)
             await state.set_state(None)
             return
-        mn, _mx = wholesale_bounds(ui)
+        terms = await _plan_wholesale_ui(session, ui, plan)
+        mn, _mx = wholesale_bounds(terms)
         qty = int(data.get("wholesale_qty") or mn)
         qty = max(mn, min(_mx, qty))
         await state.update_data(wholesale_qty=qty)
         await state.set_state(None)
-        tiers = parse_wholesale_tiers(ui.get("wholesale_tiers"))
+        tiers = parse_wholesale_tiers(terms.get("wholesale_tiers"))
         pct = wholesale_tier_percent(qty, tiers)
         payable, discount = calc_wholesale_price(
             unit_price=sale_price(plan), quantity=qty, percent=pct
@@ -2581,7 +2723,7 @@ def _register_shop_cancel_codes() -> None:
             "📦 فروش عمده — تعداد",
             f"پلن: <b>{html.escape(plan.name)}</b>\n"
             f"قیمت واحد: <b>{format_toman(sale_price(plan), get_settings().currency)}</b>\n\n"
-            f"{wholesale_description(ui)}\n\n"
+            f"{wholesale_description(terms)}\n\n"
             f"فعلی: <b>{qty}</b> عدد{disc_line}\n"
             f"جمع: <b>{format_toman(payable, get_settings().currency)}</b>",
         )
@@ -2596,12 +2738,13 @@ def _register_shop_cancel_codes() -> None:
         from app.services.users import get_all_settings
 
         ui = await get_all_settings(session)
-        if not await _custom_gate(session, ui, state):
+        custom = await _custom_gate(session, ui, state)
+        if custom is None:
             await present_inline_only(
                 message, text="پلن دلخواه در دسترس نیست.", inline=None
             )
             return
-        min_gb, max_gb, _, _, _, _ = _custom_bounds(ui)
+        min_gb, max_gb, _, _, _, _ = _custom_bounds(custom.ui)
         data = await state.get_data()
         gb = int(data.get("custom_gb") or min_gb)
         gb = max(min_gb, min(max_gb, gb))
@@ -2613,7 +2756,7 @@ def _register_shop_cancel_codes() -> None:
                 f"حجم سرویس را انتخاب کنید ({min_gb} تا {max_gb} گیگابایت):\n"
                 f"فعلی: <b>{gb}</b> گیگابایت",
             ),
-            inline=kb.custom_gb_keyboard(gb, ui),
+            inline=kb.custom_gb_keyboard(gb, ui, back_callback=_custom_gb_back(custom)),
         )
 
     async def _reopen_custom_days(message, session, db_user, state, **_kw):
@@ -2621,14 +2764,15 @@ def _register_shop_cancel_codes() -> None:
         from app.services.users import get_all_settings
 
         ui = await get_all_settings(session)
-        if not await _custom_gate(session, ui, state):
+        custom = await _custom_gate(session, ui, state)
+        if custom is None:
             await present_inline_only(
                 message, text="پلن دلخواه در دسترس نیست.", inline=None
             )
             return
-        _, _, min_days, max_days, _, _ = _custom_bounds(ui)
+        _, _, min_days, max_days, _, _ = _custom_bounds(custom.ui)
         data = await state.get_data()
-        gb = int(data.get("custom_gb") or _custom_bounds(ui)[0])
+        gb = int(data.get("custom_gb") or _custom_bounds(custom.ui)[0])
         days = int(data.get("custom_days") or min_days)
         days = max(min_days, min(max_days, days))
         await state.set_state(None)
