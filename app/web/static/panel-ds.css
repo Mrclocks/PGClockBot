@@ -1248,3 +1248,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .upd-hero:not([data-tone="ok"]) .upd-status .ico { display: none; }
 /* While installing, the progress line names the step, so the status capsule would repeat it. */
 .ds.upd[data-show-ops="1"] .upd-hero:not([data-tone="err"]) .upd-status { display: none; }
+
+/* Ticket internal note: staff only, set apart from replies by a dashed edge in the warning tone. */
+.ticket-msg--note { border-style: dashed; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, transparent); }
+.ticket-note-form .ds-acc > summary { cursor: pointer; }

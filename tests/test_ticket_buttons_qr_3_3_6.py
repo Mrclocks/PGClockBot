@@ -14,7 +14,7 @@ class TicketNotifyButtonsTests(unittest.TestCase):
 
         markup = ticket_action_markup(42)
         flat = [btn.callback_data for row in markup.inline_keyboard for btn in row]
-        self.assertEqual(flat, ["tkt:reply:42", "tkt:close:42"])
+        self.assertEqual(flat, ["tkt:reply:42", "tkt:close:42", "tkt:note:42"])
         labels = [btn.text for row in markup.inline_keyboard for btn in row]
         self.assertTrue(any("پاسخ" in t for t in labels))
         self.assertTrue(any("بستن" in t for t in labels))

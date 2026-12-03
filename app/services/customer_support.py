@@ -128,7 +128,7 @@ async def customer_ticket_thread(
     ticket = await _own_ticket(session, user_id, shop_id, ticket_id)
     latest = list(await session.scalars(
         select(TicketMessage)
-        .where(TicketMessage.ticket_id == ticket.id)
+        .where(TicketMessage.ticket_id == ticket.id, TicketMessage.is_internal.is_(False))
         .order_by(TicketMessage.id.desc())
         .limit(THREAD_MESSAGE_LIMIT)
     ))

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from collections.abc import Iterable
+
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.models import Ticket, TicketMessage, TicketStatus
+from app.services.numbers import to_fa_digits
 from app.services.ticket_notices import retire_ticket_notices
 from app.services.ticket_scope import ticket_shop_clause
 from app.services.users import current_shop_reseller_id
@@ -159,3 +162,36 @@ async def list_open_tickets(
         q = select(Ticket).where(base, ticket_shop_clause(None))
     result = await session.execute(q.order_by(Ticket.id.desc()).limit(limit))
     return list(result.scalars().all())
+
+
+NOTE_MAX = 2000
+
+
+def staff_side_label(message: TicketMessage) -> str:
+    """Who wrote a message, as staff see it; an internal note is marked so it is never mistaken for a reply."""
+    if message.is_internal:
+        return "📝 یادداشت داخلی"
+    return "پشتیبانی" if message.is_staff else "کاربر"
+
+
+def customer_visible(messages: Iterable[TicketMessage]) -> list[TicketMessage]:
+    """The messages a customer may see: never a staff internal note."""
+    return [message for message in messages if not message.is_internal]
+
+
+async def add_internal_note(session: AsyncSession, ticket: Ticket, body: str, sender_tg: int) -> TicketMessage:
+    """A staff-only note on the ticket; the status and the customer are left untouched."""
+    text = (body or "").replace("\r\n", "\n").strip()
+    if not text:
+        raise ValueError("متن یادداشت خالی است")
+    if len(text) > NOTE_MAX:
+        raise ValueError(f"یادداشت حداکثر {to_fa_digits(NOTE_MAX)} حرف است")
+    note = TicketMessage(ticket_id=int(ticket.id), sender_id=int(sender_tg), is_staff=True, is_internal=True, body=text)
+    session.add(note)
+    # Keep updated_at: a note is not a change the customer or the reopen window should see.
+    await session.execute(
+        update(Ticket).where(Ticket.id == int(ticket.id)).values(updated_at=Ticket.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    return note

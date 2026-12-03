@@ -17,16 +17,27 @@ from app.bot.auth import is_platform_admin
 from app.db.models import BotUser, Ticket, TicketStatus
 from app.services.reseller_access import load_reseller_actor
 from app.services.resellers import has_bot_perm
-from app.services.tickets import close_ticket, get_ticket, reply_ticket
+from app.services.tickets import (
+    add_internal_note,
+    close_ticket,
+    customer_visible,
+    get_ticket,
+    reply_ticket,
+    staff_side_label,
+)
 from app.services.users import get_all_settings
 from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
 router = Router(name="ticket_actions")
 
+NOTE_PROMPT = "📝 یادداشت داخلی را بنویسید (مشتری آن را نمی‌بیند و وضعیت تیکت عوض نمی‌شود):"
+NOTE_SAVED = "📝 یادداشت داخلی ثبت شد."
+
 
 class TicketActionStates(StatesGroup):
     reply = State()
+    note = State()
 
 
 async def _actor_role(
@@ -75,9 +86,10 @@ def _thread_preview(
     if as_staff:
         lines.append(info_block(_buyer_lines(opener)))
         lines.append("")
-    for m in (ticket.messages or [])[-8:]:
+    messages = (ticket.messages or []) if as_staff else customer_visible(ticket.messages or [])
+    for m in messages[-8:]:
         if as_staff:
-            who = "پشتیبانی" if m.is_staff else "کاربر"
+            who = staff_side_label(m)
         else:
             who = "پشتیبانی" if m.is_staff else "شما"
         lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
@@ -394,6 +406,78 @@ async def _drop_ticket_buttons(callback: CallbackQuery, ticket_id: int) -> None:
         await message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
     except TelegramBadRequest:
         logger.debug("ticket buttons already gone", exc_info=True)
+
+
+@router.callback_query(F.data.regexp(r"^tkt:note:\d{1,12}$"))
+async def tkt_note_start(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+):
+    """Staff only: ask for a note the customer never sees."""
+    ticket = await get_ticket(session, int((callback.data or "").rsplit(":", 1)[-1]))
+    role = await _actor_role(
+        session, db_user, ticket, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    ) if ticket else None
+    if role != "staff":
+        await callback.answer(feedback.NO_ACCESS if ticket else feedback.NOT_FOUND, show_alert=True)
+        return
+    await callback.answer()
+    reopen = "res_tickets" if is_reseller_bot else "adm_tickets"
+    await state.update_data(ticket_id=ticket.id, tkt_cancel_reopen=reopen)
+    from app.bot.nav_input import ask_text
+
+    opener = await session.get(BotUser, int(ticket.user_id)) if ticket.user_id else None
+    preview = _thread_preview(ticket, as_staff=True, opener=opener).rsplit("\n", 1)[0]
+    await ask_text(
+        callback,
+        state,
+        prompt=preview + "\n" + NOTE_PROMPT,
+        cancel_code="tkt_rpl",
+        fsm_state=TicketActionStates.note,
+        edit=True,
+    )
+
+
+@router.message(TicketActionStates.note)
+async def tkt_note_body(
+    message: Message,
+    state: FSMContext,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+):
+    """Save the note after checking, again, that the writer is this ticket's staff."""
+    from app.bot.nav_input import finish_text_step, try_legacy_cancel
+
+    if kb.is_cancel_text(message.text):
+        if await try_legacy_cancel(
+            message, state, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+        ):
+            return
+        await _tkt_cancel_reopen(message, session, db_user, state, text=feedback.CANCELLED,
+                                 is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+        return
+    data = await state.get_data()
+    ticket = await get_ticket(session, int(data.get("ticket_id") or 0))
+    role = await _actor_role(
+        session, db_user, ticket, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    ) if ticket else None
+    if role != "staff":
+        await state.clear()
+        await message.answer(feedback.NO_ACCESS)
+        return
+    try:
+        await add_internal_note(session, ticket, message.text or "", int(db_user.telegram_id))
+    except ValueError as exc:
+        await message.answer(html.escape(str(exc)))
+        return
+    await state.clear()
+    await finish_text_step(message, state, text=NOTE_SAVED, keep_input=True)
 
 
 def _register_ticket_cancel_codes() -> None:
