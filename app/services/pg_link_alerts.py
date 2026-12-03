@@ -28,6 +28,7 @@ from app.services.pg_link_watchdog import WATCHDOG_FAILURES_FOR_ALERT, consecuti
 from app.services.pg_read_resilience import circuit_status
 from app.services.staff_notice_buttons import link_alert_markup
 from app.services.users import clear_settings_cache, get_setting, set_setting
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ def _iso(moment: datetime) -> str:
 
 
 def _tehran_stamp(moment: datetime) -> str:
-    return moment.astimezone(pg_link_health.DISPLAY_ZONE).strftime("%Y-%m-%d %H:%M:%S")
+    return format_date(moment, with_seconds=True)
 
 
 def compose_down_text(*, failure_kind: str | None, when: datetime | None = None) -> str:

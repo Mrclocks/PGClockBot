@@ -25,6 +25,7 @@ from app.services.backup import (
 from app.services.backup_settings import prune_to_configured_retention
 from app.services.backup_telegram import BackupTelegramError, send_backup, send_test_message
 from app.services.redact import user_safe_error
+from app.services.web_numbers import display_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ async def _after_manual_backup(session: AsyncSession, result: dict) -> str:
     try:
         sent = await send_backup(
             session, Path(str(result.get("path"))), include_env=bool(result.get("include_env")),
-            caption=f"💾 بکاپ PGClockBot — {result.get('created_at', '')[:16]}",
+            caption=f"💾 بکاپ PGClockBot — {display_datetime(result.get('created_at'))}",
         )
     except Exception:  # noqa: BLE001 - a failed delivery must not hide a good backup
         logger.exception("manual backup telegram delivery failed")

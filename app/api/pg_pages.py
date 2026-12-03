@@ -69,6 +69,7 @@ from app.services.redact import user_safe_error
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.subscription_link_store import staff_link_scope, store_revoked_link
 from app.services.volume_allocation import apply_create_form_oversell
+from app.services.date_display import format_date
 
 
 logger = logging.getLogger(__name__)
@@ -2473,7 +2474,7 @@ def register_pg_pages(
         except Exception as e:
             return RedirectResponse(f"/pg/admins?err={_q(e)}", status_code=303)
         exp = result.get("expires_at")
-        exp_s = exp.strftime("%Y-%m-%d") if exp is not None else "بدون انقضا"
+        exp_s = format_date(exp) if exp is not None else "بدون انقضا"
         return RedirectResponse(
             f"/pg/admins?ok={_q(f'اشتراک «{pg_u}» تمدید شد — انقضا: {exp_s}؛ مصرف ادمین صفر شد و مصرف کاربران دست‌نخورده ماند' + (' — ' + ' '.join(result.get('warnings') or []) if result.get('warnings') else ''))}",
             status_code=303,

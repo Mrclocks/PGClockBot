@@ -7,7 +7,7 @@
 {% set brand_custom_logo = brand.has_custom_logo if brand else false %}
 {% set brand_color = brand.color if brand else '' %}
 <!DOCTYPE html>
-<html lang="fa" dir="rtl" data-theme="dark"{% if brand_color %} data-brand="{{ brand_color }}"{% endif %}>
+<html lang="fa" dir="rtl" data-theme="dark" data-calendar="{{ date_calendar() if date_calendar is defined else 'persian' }}"{% if brand_color %} data-brand="{{ brand_color }}"{% endif %}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

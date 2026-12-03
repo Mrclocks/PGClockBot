@@ -50,6 +50,7 @@ from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 from app.services.user_errors import domain_error_text
 from app.services.users import get_all_settings
 from app.services.funnel_metrics import FUNNEL_STEPS, funnel_summary
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 router = Router(name="shop_marketing_bot")
@@ -251,7 +252,7 @@ def _reduction_text(row: CatalogDiscount) -> str:
 
 
 def _discount_line(row: CatalogDiscount) -> str:
-    ends = f" — تا <code>{row.ends_at.strftime('%Y-%m-%d %H:%M')}</code>" if row.ends_at else ""
+    ends = f" — تا <code>{format_date(row.ends_at, with_time=True)}</code>" if row.ends_at else ""
     return (
         f"• <b>{html.escape(row.title)}</b> — {html.escape(MODES.get(row.mode, row.mode))} "
         f"{_reduction_text(row)} — {html.escape(SCOPES.get(row.scope, row.scope))}{ends}"

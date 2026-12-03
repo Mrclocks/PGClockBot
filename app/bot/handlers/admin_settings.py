@@ -93,6 +93,7 @@ from app.services.service_transfer_settings import (
     BOT_FIELDS as SERVICE_TRANSFER_BOT_FIELDS,
     GROUP_TITLE as SERVICE_TRANSFER_GROUP,
 )
+from app.services.date_display import BOT_FIELDS as DATE_DISPLAY_BOT_FIELDS, GROUP_TITLE as DATE_DISPLAY_GROUP
 from app.services.service_link_reset_settings import (
     BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
@@ -294,6 +295,7 @@ SECTIONS: dict[str, dict] = {
             ("editor", "حالت ویرایش منوها", [
                 ("screen_editor_enabled", "ویرایش منوها از داخل ربات", "toggle"),
             ]),
+            ("dates", DATE_DISPLAY_GROUP, DATE_DISPLAY_BOT_FIELDS),
         ],
     },
     LABELS_SECTION: {

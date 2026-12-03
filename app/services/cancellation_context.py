@@ -18,6 +18,7 @@ from app.services.formatting import (
     info_block,
     kv_line,
 )
+from app.services.date_display import format_date
 
 REASON_PREVIEW_LIMIT = 800
 UNLIMITED_LABEL = "نامحدود"
@@ -46,9 +47,7 @@ def _expire_label(service: UserService) -> str:
 def _created_label(created_at: datetime | None) -> str:
     if created_at is None:
         return "—"
-    if created_at.tzinfo is None:
-        created_at = created_at.replace(tzinfo=timezone.utc)
-    return created_at.astimezone().strftime("%Y/%m/%d %H:%M")
+    return format_date(created_at, with_time=True)
 
 
 def cancellation_detail_lines(

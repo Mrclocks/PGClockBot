@@ -66,12 +66,12 @@
           {% elif t.owner_unread and is_owner %}<span class="li-only badge open">جدید</span>{% endif %}
           {% if is_owner and t.opener_label %}<span class="li-only" dir="auto">{{ t.opener_label }}</span>{% endif %}
           <span class="badge {{ priority_badge.get(t.priority, 'neutral') }}">{{ panel_tkt_priority(t.priority) }}</span>
-          <span class="li-only">· <bdi dir="ltr">{{ (t.updated_at|string)[:16] }}</bdi></span>
+          <span class="li-only">· <bdi dir="ltr">{{ t.updated_at | datetime }}</bdi></span>
         </td>
         <td class="li-badge">
           <span class="badge {{ status_badge.get(t.status, 'neutral') }}">{{ panel_tkt_status(t.status) }}</span>
         </td>
-        <td class="muted mono"><bdi dir="ltr">{{ t.updated_at }}</bdi></td>
+        <td class="muted mono"><bdi dir="ltr">{{ t.updated_at | datetime }}</bdi></td>
         <td class="col-actions">
           <a class="btn btn-sm btn-ghost li-hide" href="/tickets?view={{ t.id }}">{{ icon('eye', 'btn-ico') }}مشاهده</a>
           <a class="li-only li-open" href="/tickets?view={{ t.id }}" aria-label="مشاهده تیکت #{{ t.id }}">{{ icon('chev', 'ico') }}</a>
@@ -109,7 +109,7 @@
           <td class="li-sub">
             {#- On phones line two: who asked (with Telegram id) and when. -#}
             {{ user_card_link(row.user_id, row.user_label, 'tickets', context='تیکت ' ~ (t.id | num)) }}
-            <span class="li-only">· <bdi dir="ltr">{{ ((t.updated_at or t.created_at)|string)[:16] }}</bdi></span>
+            <span class="li-only">· <bdi dir="ltr">{{ (t.updated_at or t.created_at) | datetime }}</bdi></span>
           </td>
           <td class="li-title"><span dir="auto">{{ t.subject }}</span> <span class="li-only li-id" dir="ltr">(#{{ t.id }})</span></td>
           <td class="li-badge">
@@ -117,7 +117,7 @@
               {{ tkt_status(t.status) }}
             </span>
           </td>
-          <td class="muted mono"><bdi dir="ltr">{{ t.updated_at or t.created_at }}</bdi></td>
+          <td class="muted mono"><bdi dir="ltr">{{ (t.updated_at or t.created_at) | datetime }}</bdi></td>
           <td class="col-actions">
             <a class="btn btn-sm btn-ghost li-hide" href="/tickets?tg={{ t.id }}">{{ icon('eye', 'btn-ico') }}مشاهده</a>
             <a class="li-only li-open" href="/tickets?tg={{ t.id }}" aria-label="مشاهده تیکت #{{ t.id }}">{{ icon('chev', 'ico') }}</a>
@@ -203,7 +203,7 @@
       <article class="ticket-msg {% if m.sender_role == 'admin' %}ticket-msg--owner{% else %}ticket-msg--opener{% endif %}">
         <header class="ticket-msg-head">
           <strong>{{ m.sender_label or m.sender_role }}</strong>
-          <span class="muted mono" dir="ltr">{{ m.created_at }}</span>
+          <span class="muted mono" dir="ltr">{{ m.created_at | datetime }}</span>
         </header>
         {% if m.body %}<p class="ticket-msg-body">{{ m.body }}</p>{% endif %}
         {% if m.attachment_path %}
@@ -292,7 +292,7 @@
       <article class="ticket-msg {% if m.is_staff %}ticket-msg--owner{% else %}ticket-msg--opener{% endif %}">
         <header class="ticket-msg-head">
           <strong>{% if m.is_staff %}پشتیبانی{% else %}کاربر{% endif %}</strong>
-          <span class="muted mono" dir="ltr">{{ m.created_at }}</span>
+          <span class="muted mono" dir="ltr">{{ m.created_at | datetime }}</span>
         </header>
         {% if m.body %}<p class="ticket-msg-body">{{ m.body }}</p>{% endif %}
       </article>

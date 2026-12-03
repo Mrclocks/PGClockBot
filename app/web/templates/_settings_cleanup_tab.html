@@ -28,7 +28,7 @@
       <div class="stat">
         <div class="stat-top"><span>آخرین اجرا</span></div>
         {% if purge.last_run %}
-        <strong><bdi dir="ltr">{{ purge.last_run.at }}</bdi></strong>
+        <strong><bdi dir="ltr">{{ purge.last_run.at | datetime }}</bdi></strong>
         <span>{{ purge.last_run.kind }} · {{ purge.last_run.orders | num }} سفارش · {{ purge.last_run.payments | num }} پرداخت</span>
         {% else %}
         <strong>—</strong>
