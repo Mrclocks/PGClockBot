@@ -765,7 +765,9 @@
     const tickets = (data && data.tickets) || [];
     return `<section class="card" aria-label="پشتیبانی">
         <p class="pre-line">${esc(data.text || "")}</p>
-        <button type="button" class="btn block" data-action="ticket-new">تیکت جدید</button>
+        ${data.accepts_new === false
+          ? '<p class="muted sm">ثبت تیکت تازه فعلاً بسته است؛ از راه‌های ارتباطی زیر استفاده کنید.</p>'
+          : '<button type="button" class="btn block" data-action="ticket-new">تیکت جدید</button>'}
         ${contacts.length ? `<div class="btn-col">${contacts.map((c, i) => `<button type="button" class="btn ghost block" data-action="open-contact" data-index="${i}">گفتگو با ${esc(c.title)}</button>`).join("")}</div>` : ""}
       </section>
       <section class="card list-card" aria-label="تیکت‌های من"><h2 class="card-title">تیکت‌های من</h2>
@@ -776,12 +778,25 @@
       </section>`;
   }
 
-  function ticketNewFormHtml() {
+  /** Positive whole number or ``fallback``: the server's limit, the old default if it sent none. */
+  function limitOf(value, fallback) {
+    const n = Number(value);
+    return Number.isInteger(n) && n > 0 ? n : fallback;
+  }
+
+  /** ``limits``: the support payload's ``subject_max`` and ``body_max``. */
+  function ticketNewFormHtml(limits) {
+    const l = limits || {};
     return `<form class="ticket-form" data-form="ticket-new">
-      <label class="form-field"><span>موضوع</span><input type="text" name="subject" maxlength="120" autocomplete="off"></label>
-      <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="2000"></textarea></label>
+      <label class="form-field"><span>موضوع</span><input type="text" name="subject" maxlength="${limitOf(l.subject_max, 120)}" autocomplete="off"></label>
+      <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="${limitOf(l.body_max, 2000)}"></textarea></label>
       <button type="submit" class="btn block">ثبت تیکت</button>
     </form>`;
+  }
+
+  /** A closed ticket takes a reply only when the desk still reopens it (``can_reply``). */
+  function canReplyTicket(t) {
+    return t.can_reply === undefined ? !t.is_closed : !!t.can_reply;
   }
 
   function ticketThreadHtml(t) {
@@ -794,10 +809,11 @@
       <ol class="thread" aria-label="پیام‌ها">${(t.messages || []).map((m) => `<li class="bubble${m.from_staff ? " is-staff" : " is-mine"}">
         <span class="bubble-who muted sm">${m.from_staff ? "پشتیبانی" : "شما"}، ${esc(core.formatDateTime(m.created_at))}</span>
         <p class="pre-line">${esc(m.body)}</p></li>`).join("")}</ol>
-      ${t.is_closed
+      ${!canReplyTicket(t)
         ? '<p class="muted sm center">این تیکت بسته شده است؛ برای ادامه، تیکت تازه بسازید.</p>'
         : `<form class="ticket-form" data-form="ticket-reply" data-id="${id}">
-          <label class="form-field"><span class="visually-hidden">پاسخ شما</span><textarea name="body" rows="3" maxlength="2000" placeholder="پاسخ خود را بنویسید"></textarea></label>
+          ${t.is_closed ? '<p class="muted sm">پاسخ شما همین تیکت را دوباره باز می‌کند.</p>' : ""}
+          <label class="form-field"><span class="visually-hidden">پاسخ شما</span><textarea name="body" rows="3" maxlength="${limitOf(t.body_max, 2000)}" placeholder="پاسخ خود را بنویسید"></textarea></label>
           <button type="submit" class="btn block">ارسال</button>
         </form>`}`;
   }

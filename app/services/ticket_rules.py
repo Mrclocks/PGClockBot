@@ -1,0 +1,94 @@
+"""Support ticket rules each desk (the platform or a shop) sets for its customers.
+
+``users`` reads these to build the settings tabs, so this module imports nothing from the app.
+Every value is read through ``ticket_rules``, which falls back to the default for anything that
+is not a whole number in range, so a broken stored value can never lift a limit.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+ENABLED_KEY = "tickets_enabled"
+OPEN_LIMIT_KEY = "ticket_open_limit"
+RATE_LIMIT_KEY = "ticket_message_rate_limit"
+RATE_MINUTES_KEY = "ticket_message_rate_minutes"
+BODY_MAX_KEY = "ticket_body_max"
+REOPEN_DAYS_KEY = "ticket_reopen_days"
+
+TAB_KEY = "ticket_rules"
+GROUP_TITLE = "قوانین تیکت"
+SUBJECT_MAX = 120
+TICKETS_CLOSED_TEXT = "ثبت تیکت تازه فعلاً بسته است؛ از راه‌های ارتباطی پشتیبانی استفاده کنید."
+
+TICKET_RULE_DEFAULTS: dict[str, str] = {
+    ENABLED_KEY: "1",
+    OPEN_LIMIT_KEY: "5",
+    RATE_LIMIT_KEY: "10",
+    RATE_MINUTES_KEY: "10",
+    BODY_MAX_KEY: "2000",
+    REOPEN_DAYS_KEY: "0",
+}
+TICKET_RULE_BOUNDS: dict[str, tuple[int, int]] = {
+    OPEN_LIMIT_KEY: (1, 50),
+    RATE_LIMIT_KEY: (1, 100),
+    RATE_MINUTES_KEY: (1, 1440),
+    # Telegram's message limit is 4096 characters; the staff alert adds a header.
+    BODY_MAX_KEY: (100, 3500),
+    REOPEN_DAYS_KEY: (0, 90),
+}
+
+WEB_FIELDS: list[tuple[str, str, str, str]] = [
+    (ENABLED_KEY, "ثبت تیکت تازه", "toggle",
+     "خاموش: دکمهٔ «تیکت جدید» در ربات و مینی‌اپ پنهان می‌شود؛ تیکت‌های باز همچنان پاسخ می‌گیرند."),
+    (OPEN_LIMIT_KEY, "سقف تیکت باز هر مشتری", "number",
+     "مشتری بیش از این تعداد تیکت بازنشده نمی‌تواند داشته باشد. از ۱ تا ۵۰."),
+    (RATE_LIMIT_KEY, "سقف پیام", "number",
+     "بیشترین تعداد پیام یک مشتری در بازهٔ زیر، روی همهٔ تیکت‌هایش. از ۱ تا ۱۰۰."),
+    (RATE_MINUTES_KEY, "بازهٔ سقف پیام (دقیقه)", "number", "از ۱ تا ۱۴۴۰ دقیقه."),
+    (BODY_MAX_KEY, "حداکثر طول پیام (حرف)", "number", "از ۱۰۰ تا ۳۵۰۰ حرف."),
+    (REOPEN_DAYS_KEY, "بازگشایی تیکت بسته (روز)", "number",
+     "اگر مشتری تا این چند روز بعد از بسته شدن پاسخ دهد، همان تیکت دوباره باز می‌شود. ۰ = خاموش."),
+]
+BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, _help in WEB_FIELDS]
+
+
+@dataclass(frozen=True, slots=True)
+class TicketRules:
+    accepts_new: bool
+    open_limit: int
+    rate_limit: int
+    rate_window: timedelta
+    body_max: int
+    reopen_window: timedelta | None
+
+    @property
+    def reopens(self) -> bool:
+        return self.reopen_window is not None
+
+
+def _bounded(ui: Mapping[str, Any], key: str) -> int:
+    low, high = TICKET_RULE_BOUNDS[key]
+    raw = str(ui.get(key, "")).strip()
+    if raw.isascii() and raw.isdigit() and low <= int(raw) <= high:
+        return int(raw)
+    return int(TICKET_RULE_DEFAULTS[key])
+
+
+def ticket_rules(ui: Mapping[str, Any]) -> TicketRules:
+    """The desk's rules from its settings; unknown or out-of-range values read as the default."""
+    reopen_days = _bounded(ui, REOPEN_DAYS_KEY)
+    return TicketRules(
+        accepts_new=str(ui.get(ENABLED_KEY, TICKET_RULE_DEFAULTS[ENABLED_KEY])).strip() != "0",
+        open_limit=_bounded(ui, OPEN_LIMIT_KEY),
+        rate_limit=_bounded(ui, RATE_LIMIT_KEY),
+        rate_window=timedelta(minutes=_bounded(ui, RATE_MINUTES_KEY)),
+        body_max=_bounded(ui, BODY_MAX_KEY),
+        reopen_window=timedelta(days=reopen_days) if reopen_days else None,
+    )
+
+
+DEFAULT_RULES = ticket_rules({})

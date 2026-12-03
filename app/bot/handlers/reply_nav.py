@@ -35,6 +35,7 @@ from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
 from app.services.service_list_status import load_service_list
+from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
@@ -629,7 +630,9 @@ async def open_support_new(
     from app.bot.handlers.support import SupportStates
     from app.bot.nav_input import ask_text
 
-    _ = session
+    if not ticket_rules(await get_all_settings(session)).accepts_new:
+        await message.answer(TICKETS_CLOSED_TEXT)
+        return
     await ask_text(
         message,
         state,

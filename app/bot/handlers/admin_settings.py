@@ -88,6 +88,7 @@ from app.services.bot_setting_values import (
 from app.services.receipt_risk import BOT_FIELDS as RECEIPT_RISK_BOT_FIELDS
 from app.services.service_cancellation_settings import BOT_FIELDS as SERVICE_CANCEL_BOT_FIELDS, GROUP_TITLE as SERVICE_CANCEL_GROUP
 from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS, GROUP_TITLE as WHEEL_GROUP
+from app.services.ticket_rules import BOT_FIELDS as TICKET_RULES_BOT_FIELDS, GROUP_TITLE as TICKET_RULES_GROUP
 from app.services.service_freeze_settings import BOT_FIELDS as SERVICE_FREEZE_BOT_FIELDS, GROUP_TITLE as SERVICE_FREEZE_GROUP
 from app.services.service_transfer_settings import (
     BOT_FIELDS as SERVICE_TRANSFER_BOT_FIELDS,
@@ -128,6 +129,7 @@ from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
     labels_audience_panel,
     labels_home_panel,
+    support_sub_row,
     resolve_sub,
     sub_back,
 )
@@ -266,8 +268,6 @@ SECTIONS: dict[str, dict] = {
                 ("welcome_text", "پیام /start", "textarea"),
             ]),
             ("texts", "متن‌های ضروری", [
-                ("support_text", "متن پشتیبانی", "textarea"),
-                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
                 ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
@@ -382,6 +382,14 @@ SECTIONS: dict[str, dict] = {
     "support": {
         "title": "پشتیبان‌ها",
         "kind": "supports",
+        # Same three parts as the web support modal: contacts (the panel itself), text, ticket rules.
+        "subs": [
+            ("suptext", "متن پشتیبانی", [
+                ("support_text", "متن پشتیبانی", "textarea"),
+                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
+            ]),
+            ("tkrules", TICKET_RULES_GROUP, TICKET_RULES_BOT_FIELDS),
+        ],
     },
     # Day-to-day access controls (hub-facing).
     "access": {
@@ -895,6 +903,7 @@ async def _supports_panel(session: AsyncSession) -> Panel:
         )
     if not contacts:
         rows.append([InlineKeyboardButton(text="لیست خالی است", callback_data="adm:st:noop")])
+    rows.append(support_sub_row("adm"))
     rows.append([faq_entry_button(for_reseller=False)])
     rows.append(_back_row("adm:st:hub"))
     return (

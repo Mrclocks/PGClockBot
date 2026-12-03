@@ -29,10 +29,13 @@ from app.services.panel_tickets import (
     unread_from_tickets,
 )
 from app.services.redact import user_safe_error
+from app.services.ticket_rules import GROUP_TITLE as TICKET_RULES_GROUP, TAB_KEY as TICKET_RULES_TAB
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 import logging
 
 logger = logging.getLogger(__name__)
+
+TICKET_RULES_NEXT = "/tickets?supports=1&stab=rules"
 
 _OK_FLASH = {
     "created": "تیکت ثبت شد",
@@ -108,6 +111,14 @@ async def _notify_bot_ticket_staff_reply(
             await bot.session.close()
         except Exception:
             logger.debug("_notify_bot_ticket_staff_reply: ignored failure", exc_info=True)
+
+
+def _ticket_rules_form(setting_groups: dict) -> dict:
+    """The «قوانین تیکت» section of the support settings modal."""
+    return {
+        "ticket_rules_tab_groups": [TICKET_RULES_GROUP],
+        "ticket_rules_groups": {TICKET_RULES_GROUP: setting_groups[TICKET_RULES_GROUP]},
+    }
 
 
 def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db) -> None:
@@ -197,7 +208,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
 
         open_supports = request.query_params.get("supports") in {"1", "true", "yes"}
         supports_modal_tab = (request.query_params.get("stab") or "contacts").strip()
-        if supports_modal_tab not in {"contacts", "text"}:
+        if supports_modal_tab not in {"contacts", "text", "rules"}:
             supports_modal_tab = "contacts"
 
         can_manage_supports = staff.get("role") == "admin" or (
@@ -251,6 +262,9 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                 "/settings?tab=supports&next="
                 + quote("/tickets?supports=1&stab=text")
             ),
+            "ticket_rules_tab_groups": [],
+            "ticket_rules_groups": {},
+            "ticket_rules_action": f"/settings?tab={TICKET_RULES_TAB}&next=" + quote(TICKET_RULES_NEXT),
         }
 
         if can_manage_supports:
@@ -273,6 +287,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                 ctx["support_text_groups"] = {
                     n: SETTING_GROUPS[n] for n in names if n in SETTING_GROUPS
                 }
+                ctx.update(_ticket_rules_form(SETTING_GROUPS))
             else:
                 rid = shop_owner_id(staff)
                 if rid:
@@ -292,6 +307,10 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                     ctx["support_text_action"] = (
                         "/shop-settings?tab=supports&next="
                         + quote("/tickets?supports=1&stab=text")
+                    )
+                    ctx.update(_ticket_rules_form(SETTING_GROUPS))
+                    ctx["ticket_rules_action"] = (
+                        f"/shop-settings?tab={TICKET_RULES_TAB}&next=" + quote(TICKET_RULES_NEXT)
                     )
                 # else: leave empty defaults — fail-closed
 
