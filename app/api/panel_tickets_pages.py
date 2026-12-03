@@ -43,6 +43,7 @@ _OK_FLASH = {
     "status": "وضعیت تیکت به‌روز شد",
     "tg_replied": "پاسخ به کاربر در تلگرام ارسال شد",
     "tg_closed": "تیکت کاربر بسته شد",
+    "tg_noted": "یادداشت داخلی ثبت شد",
 }
 
 
@@ -473,6 +474,26 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
         return RedirectResponse(
             f"/tickets?ok=tg_replied&tg={ticket_id}", status_code=303
         )
+
+    @app.post("/tickets/bot/{ticket_id}/note")
+    async def tickets_bot_note(
+        ticket_id: int,
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+        body: str = Form(""),
+    ):
+        from app.services import tickets as bot_tickets
+
+        if not _staff_can_manage_bot_tickets(staff):
+            return RedirectResponse("/tickets?err=" + quote("دسترسی ندارید"), status_code=303)
+        ticket = await bot_tickets.get_ticket(session, int(ticket_id))
+        if not ticket or not await _bot_ticket_in_scope(session, staff, ticket):
+            return RedirectResponse("/tickets?err=" + quote("تیکت یافت نشد"), status_code=303)
+        try:
+            await bot_tickets.add_internal_note(session, ticket, body, await _staff_sender_tg(session, staff))
+        except ValueError as exc:
+            return RedirectResponse(f"/tickets?err={quote(str(exc))}&tg={ticket_id}", status_code=303)
+        return RedirectResponse(f"/tickets?ok=tg_noted&tg={ticket_id}", status_code=303)
 
     @app.post("/tickets/bot/{ticket_id}/close")
     async def tickets_bot_close(

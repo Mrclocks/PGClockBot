@@ -966,6 +966,8 @@ class TicketMessage(Base):
     ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id"), index=True)
     sender_id: Mapped[int] = mapped_column(BigInteger)
     is_staff: Mapped[bool] = mapped_column(Boolean, default=False)
+    # A staff note on the ticket: never shown or sent to the customer, never changes the status.
+    is_internal: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

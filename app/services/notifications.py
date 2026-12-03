@@ -58,6 +58,7 @@ def ticket_action_markup(
             ),
         ]
     )
+    rows.append([InlineKeyboardButton(text="📝 یادداشت داخلی", callback_data=f"tkt:note:{int(ticket_id)}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
