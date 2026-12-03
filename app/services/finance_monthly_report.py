@@ -24,7 +24,15 @@ from app.config import get_settings
 from app.db.models import ResellerProfile, ResellerSetting, Setting
 from app.services.daily_report import is_report_due, shop_daily_report_chat_ids
 from app.services.db_safe import rollback_quiet
-from app.services.finance_export import DATASETS, DISPLAY_ZONE, export_rows, parse_export_request, typed_row, xlsx_book
+from app.services.finance_export import (
+    DATASETS,
+    DISPLAY_ZONE,
+    excel_available,
+    export_rows,
+    parse_export_request,
+    typed_row,
+    xlsx_book,
+)
 from app.services.reseller_bots import open_notify_bot_for_reseller
 from app.services.resellers import has_bot_perm
 from app.services.users import get_all_settings
@@ -125,6 +133,10 @@ async def deliver_monthly_reports(session: AsyncSession, bot: Bot, *, now: datet
     """One run: the platform's report, then every active shop's; one failure never stops the others."""
     month = month_to_report(now)
     if month is None:
+        return
+    if not excel_available():
+        # Nothing is claimed, so the report goes out on a later run once the package is installed.
+        logger.warning("monthly finance report waits: the Excel package is not installed")
         return
     try:
         await _platform(session, bot, month, now)

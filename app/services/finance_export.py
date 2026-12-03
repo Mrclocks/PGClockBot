@@ -9,13 +9,13 @@ formula is neutralised. Card numbers, receipts, links and tokens are never part 
 from __future__ import annotations
 
 import csv
+import importlib.util
 import io
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from openpyxl import Workbook
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +28,11 @@ PAGE_SIZE = 2000
 MAX_ROWS = 100_000
 MAX_RANGE_DAYS = 366
 FORMATS = ("csv", "xlsx")
+EXCEL_PACKAGE = "openpyxl"
+EXCEL_UNAVAILABLE = (
+    "ساخت فایل اکسل روی این سرور ممکن نیست چون پکیج آن نصب نیست؛ خروجی CSV بگیرید "
+    "یا آپدیت را یک‌بار از ترمینال سرور با «pgclock update» بزنید."
+)
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 TEXT_MAX = 255
 
@@ -181,6 +186,8 @@ def parse_export_request(
         raise ValueError("نوع خروجی نامعتبر است")
     if file_format not in FORMATS:
         raise ValueError("قالب فایل نامعتبر است")
+    if file_format == "xlsx" and not excel_available():
+        raise ValueError(EXCEL_UNAVAILABLE)
     first = _day_start(start, "تاریخ شروع")
     after_last = _day_start(end, "تاریخ پایان") + timedelta(days=1)
     now = now or datetime.now(timezone.utc)
@@ -242,9 +249,23 @@ def csv_bytes(columns: Sequence[Column], rows: Sequence[list[object]]) -> bytes:
     return ("﻿" + out.getvalue()).encode("utf-8")
 
 
+def excel_available() -> bool:
+    """Whether Excel files can be built; the package arrived after earlier releases were installed."""
+    return importlib.util.find_spec(EXCEL_PACKAGE) is not None
+
+
+def _new_workbook() -> object:
+    # Loaded on use, not at import: a server whose update could not install the package still starts.
+    try:
+        from openpyxl import Workbook
+    except ImportError as exc:
+        raise ValueError(EXCEL_UNAVAILABLE) from exc
+    return Workbook(write_only=True)
+
+
 def xlsx_bytes(title: str, columns: Sequence[Column], rows: Sequence[list[object]]) -> bytes:
     """A right-to-left sheet; CPU-bound, so callers run it in a worker thread."""
-    book = Workbook(write_only=True)
+    book = _new_workbook()
     sheet = book.create_sheet(title=title[:31])
     sheet.sheet_view.rightToLeft = True
     sheet.append([column.header for column in columns])
@@ -273,7 +294,7 @@ def period_dates(key: str, today: date) -> tuple[str, str]:
 
 def xlsx_book(sheets: Sequence[tuple[str, Sequence[Column], Sequence[list[object]]]]) -> bytes:
     """One right-to-left workbook with a sheet per dataset; CPU-bound, so callers run it in a worker thread."""
-    book = Workbook(write_only=True)
+    book = _new_workbook()
     for title, columns, rows in sheets:
         sheet = book.create_sheet(title=title[:31])
         sheet.sheet_view.rightToLeft = True
