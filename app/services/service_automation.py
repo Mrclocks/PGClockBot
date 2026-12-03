@@ -29,7 +29,7 @@ from app.db.models import (
 )
 from app.services import auto_renew_timing as timing
 from app.services.catalog_pricing import annotate_prices, displayed_quote, sale_price
-from app.services.renewal_category import offered_plans, same_category
+from app.services.renewal_category import may_renew_onto, offered_plans
 from app.services.service_renewals import current_plan_of
 from app.services.account_hold_guard import is_service_held
 from app.services.service_freeze_guard import is_frozen
@@ -185,10 +185,10 @@ async def selected_choice(session: AsyncSession, row: ServiceAutomation, action:
 
 
 async def _renewal_allowed(session: AsyncSession, row: ServiceAutomation, choice: Plan) -> bool:
-    """Only a plan of the service's own category (renewal_category)."""
+    """A plan of the service's own category, any plan for a service without one (renewal_category)."""
     service = await session.get(UserService, row.service_id)
     current = await current_plan_of(session, service) if service is not None else None
-    return current is None or same_category(current, choice)
+    return may_renew_onto(current, choice)
 
 
 async def claim_automation(session: AsyncSession, service_id: int) -> str | None:
