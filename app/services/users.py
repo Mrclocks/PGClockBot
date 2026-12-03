@@ -86,6 +86,7 @@ from app.services.service_freeze_settings import (
     GROUP_TITLE as SERVICE_FREEZE_GROUP,
     WEB_FIELDS as SERVICE_FREEZE_FIELDS,
 )
+from app.services.referral_reward_settings import REFERRAL_REWARD_DEFAULTS, REFERRAL_REWARD_FIELDS
 from app.services.service_cancellation_settings import (
     CANCEL_DEFAULTS,
     GROUP_TITLE as SERVICE_CANCEL_GROUP,
@@ -1365,6 +1366,7 @@ DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
+DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
@@ -1589,6 +1591,7 @@ SETTING_GROUPS = {
     ],
     "متن دعوت دوستان": [
         ("referral_bonus", "پاداش دعوت (تومان)", "number", "هدیه به معرف بعد از خرید موفق دعوت‌شده"),
+        *REFERRAL_REWARD_FIELDS,
         ("referral_text", "متن دعوت دوستان", "textarea", "متغیرها: {code} {link} — فهرست: /message-variables"),
     ],
     BUTTON_LABELS_GROUP: [

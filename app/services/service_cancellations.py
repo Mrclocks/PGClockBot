@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, ServiceAutomation, ServiceCancellation, ShopWallet, UserService
 from app.services.cashback import reverse_after_refund
+from app.services.referral_rewards import reverse_after_cancellation
 from app.services.cancellation_customer_notice import notify_cancellation_decision
 from app.services.cancellation_refund import RefundQuote, outside_window, period_payment, quote_refund, remaining_share
 from app.services.cancellation_snapshot import ConnectionSnapshot, prior_refund_count, snapshot_from_info
@@ -376,5 +377,7 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
     # Reached only when this call moved the request to approved: the failure branch above raises.
     if amount:
         await reverse_after_refund(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}")
+    await reverse_after_cancellation(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}",
+                                     refunded=bool(amount))
     await notify_cancellation_decision(session, request_id)
     return row

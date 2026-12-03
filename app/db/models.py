@@ -1608,6 +1608,38 @@ class CashbackBudget(Base):
     used: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class ReferralReward(Base):
+    """The referrer's percentage of one delivered purchase by a customer they invited.
+
+    One per order (unique ``order_id``). It waits until the shop's cancellation window has passed,
+    then is credited to the referrer's wallet in the same shop; a cancellation or a void inside the
+    wait cancels it. The percent is stored, so a later setting change never alters a reward.
+    """
+
+    __tablename__ = "referral_rewards"
+    __table_args__ = (
+        UniqueConstraint("order_id", name="uq_referral_reward_order"),
+        Index("ix_referral_rewards_status_available", "status", "available_at"),
+        Index("ix_referral_rewards_shop_referrer_created", "shop_id", "referrer_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    referrer_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    buyer_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    order_id: Mapped[int] = mapped_column(Integer)
+    base_amount: Mapped[int] = mapped_column(Integer)
+    percent: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[int] = mapped_column(Integer)
+    # pending | available | cancelled | reversed
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reversed_amount: Mapped[int] = mapped_column(Integer, default=0)
+    unrecoverable_amount: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class CreditStatement(Base):
     """One closed calendar month of a shop's credit line, with the debt due and its due date.
 

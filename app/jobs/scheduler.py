@@ -40,6 +40,7 @@ from app.jobs.switch_reverts import run_switch_reverts
 from app.jobs.user_photo_cache import run_user_photo_prune
 from app.jobs.volume_external_sync import run_volume_external_sync
 from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
+from app.services.referral_rewards import mature_rewards as mature_referral_rewards
 from app.jobs.channel_posts import CHANNEL_POSTS_CHECK_MINUTES, run_channel_posts_tick
 from app.jobs.webhook_watch import run_webhook_watch
 from app.services.alert_rearm import Thresholds, rearm_flagged_alerts
@@ -389,6 +390,17 @@ async def run_cashback_mature_job() -> None:
             logger.exception("cashback maturity failed")
 
 
+async def run_referral_reward_job() -> None:
+    """Every 5 minutes: credit referral rewards whose wait has passed, once each."""
+    async with SessionLocal() as session:
+        try:
+            credited = await mature_referral_rewards(session)
+            if credited:
+                logger.info("referral rewards credited %s", credited)
+        except Exception:
+            logger.exception("referral reward maturity failed")
+
+
 async def run_coupon_winback_job() -> None:
     """Every 6 hours: win-back coupons for customers who stopped buying, once per lapse."""
     async with SessionLocal() as session:
@@ -684,6 +696,7 @@ def start_background_scheduler() -> None:
         ("billing_tick", run_reseller_billing_tick, {"minutes": 1}, 120),
         ("credit_cycle", run_credit_cycle_job, {"hours": 1}, 3600),
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
+        ("referral_reward_mature", run_referral_reward_job, {"minutes": 5}, 300),
         # Idempotent per lapse and bounded per shop, so a restart that runs it again is harmless.
         ("coupon_win_back", run_coupon_winback_job, {"hours": 6}, 3600),
         ("pg_admin_subscription", run_pg_admin_subscription_tick, {"minutes": 5}, 300),
