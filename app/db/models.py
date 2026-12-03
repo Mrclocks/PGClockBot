@@ -152,6 +152,39 @@ class PlanCategory(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class PlanCategorySales(Base):
+    """How a users category sells besides its fixed plans: a custom plan and wholesale terms.
+
+    One row per category; the shop is the category's owner. Every NULL value falls back to the
+    shop's own custom-plan or wholesale setting, so a row only stores what the category changes.
+    """
+
+    __tablename__ = "plan_category_sales"
+
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("plan_categories.id", ondelete="CASCADE"), primary_key=True
+    )
+    custom_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Where the «پلن دلخواه» button sits on the category screen: "top" or "bottom" of the plans.
+    custom_position: Mapped[str] = mapped_column(String(8), default="bottom", server_default=text("'bottom'"))
+    custom_price_per_gb: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    custom_price_per_day: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    custom_min_gb: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    custom_max_gb: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    custom_min_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    custom_max_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # A PasarGuard template, or comma-separated group ids; both NULL: the shop's custom-plan link.
+    custom_template_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    custom_group_ids: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    wholesale_min_qty: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    wholesale_max_qty: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # JSON like the wholesale_tiers setting; NULL: the shop's tiers.
+    wholesale_tiers: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 def _legacy_carry_default(context) -> bool:
     """Insert default of the split carry switches: the old combined switch when it was given."""
     value = context.get_current_parameters().get("carry_remaining_quota")
