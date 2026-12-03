@@ -19,6 +19,8 @@ RATE_MINUTES_KEY = "ticket_message_rate_minutes"
 BODY_MAX_KEY = "ticket_body_max"
 REOPEN_DAYS_KEY = "ticket_reopen_days"
 AUTO_CLOSE_DAYS_KEY = "ticket_auto_close_days"
+ATTACHMENTS_KEY = "ticket_attachments_enabled"
+ATTACHMENT_MB_KEY = "ticket_attachment_max_mb"
 
 TAB_KEY = "ticket_rules"
 GROUP_TITLE = "قوانین تیکت"
@@ -33,6 +35,8 @@ TICKET_RULE_DEFAULTS: dict[str, str] = {
     BODY_MAX_KEY: "2000",
     REOPEN_DAYS_KEY: "0",
     AUTO_CLOSE_DAYS_KEY: "0",
+    ATTACHMENTS_KEY: "1",
+    ATTACHMENT_MB_KEY: "5",
 }
 TICKET_RULE_BOUNDS: dict[str, tuple[int, int]] = {
     OPEN_LIMIT_KEY: (1, 50),
@@ -42,6 +46,8 @@ TICKET_RULE_BOUNDS: dict[str, tuple[int, int]] = {
     BODY_MAX_KEY: (100, 3500),
     REOPEN_DAYS_KEY: (0, 90),
     AUTO_CLOSE_DAYS_KEY: (0, 60),
+    # Telegram lets a bot download files up to 20 MB.
+    ATTACHMENT_MB_KEY: (1, 20),
 }
 
 WEB_FIELDS: list[tuple[str, str, str, str]] = [
@@ -57,6 +63,9 @@ WEB_FIELDS: list[tuple[str, str, str, str]] = [
      "اگر مشتری تا این چند روز بعد از بسته شدن پاسخ دهد، همان تیکت دوباره باز می‌شود. ۰ = خاموش."),
     (AUTO_CLOSE_DAYS_KEY, "بستن خودکار تیکت پاسخ‌داده (روز)", "number",
      "تیکتی که پشتیبانی جواب داده و مشتری این چند روز پاسخی نداده، خودکار بسته می‌شود و به مشتری خبر داده می‌شود. ۰ = خاموش."),
+    (ATTACHMENTS_KEY, "پیوست مشتری", "toggle",
+     "مشتری در ربات عکس، PDF یا فایل متنی می‌فرستد؛ پشتیبان در ربات می‌گیرد و در وب پنل فقط دانلود می‌کند."),
+    (ATTACHMENT_MB_KEY, "حداکثر حجم پیوست (مگابایت)", "number", "از ۱ تا ۲۰ مگابایت."),
 ]
 BOT_FIELDS: list[tuple[str, str, str]] = [(key, label, kind) for key, label, kind, _help in WEB_FIELDS]
 
@@ -69,6 +78,8 @@ class TicketRules:
     rate_window: timedelta
     body_max: int
     reopen_window: timedelta | None
+    attachments: bool = True
+    attachment_max_bytes: int = 5 * 1024 * 1024
 
     @property
     def reopens(self) -> bool:
@@ -98,6 +109,8 @@ def ticket_rules(ui: Mapping[str, Any]) -> TicketRules:
         rate_window=timedelta(minutes=_bounded(ui, RATE_MINUTES_KEY)),
         body_max=_bounded(ui, BODY_MAX_KEY),
         reopen_window=timedelta(days=reopen_days) if reopen_days else None,
+        attachments=str(ui.get(ATTACHMENTS_KEY, TICKET_RULE_DEFAULTS[ATTACHMENTS_KEY])).strip() != "0",
+        attachment_max_bytes=_bounded(ui, ATTACHMENT_MB_KEY) * 1024 * 1024,
     )
 
 

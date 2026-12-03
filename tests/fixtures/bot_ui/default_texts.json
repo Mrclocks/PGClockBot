@@ -770,6 +770,8 @@
   "terms_entry_enabled": "0",
   "terms_entry_reaccept": "1",
   "terms_entry_text": "",
+  "ticket_attachment_max_mb": "5",
+  "ticket_attachments_enabled": "1",
   "ticket_auto_close_days": "0",
   "ticket_body_max": "2000",
   "ticket_message_rate_limit": "10",

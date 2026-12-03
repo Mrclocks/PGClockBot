@@ -303,6 +303,7 @@
           <span class="muted mono" dir="ltr">{{ m.created_at | datetime }}</span>
         </header>
         {% if m.body %}<p class="ticket-msg-body">{{ m.body }}</p>{% endif %}
+        {% if m.attachment_file_id %}<a class="btn btn-ghost btn-sm" href="/tickets/bot/{{ t.id }}/attachment/{{ m.id }}" download>{{ icon('download', 'btn-ico') }}دانلود پیوست</a>{% endif %}
         {% if m.is_internal %}<small class="muted">مشتری نمی‌بیند</small>{% endif %}
       </article>
       {% else %}

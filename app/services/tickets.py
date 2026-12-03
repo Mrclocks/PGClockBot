@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,7 @@ async def create_ticket(
     *,
     reseller_id: int | None = None,
     category_id: int | None = None,
+    attachment: TicketAttachment | None = None,
 ) -> Ticket:
     """Create a support ticket scoped to the current shop bot (or platform).
 
@@ -43,11 +45,31 @@ async def create_ticket(
             sender_id=sender_tg,
             is_staff=False,
             body=body,
+            **attachment_columns(attachment),
         )
     )
     await session.commit()
     await session.refresh(ticket)
     return ticket
+
+
+@dataclass(frozen=True, slots=True)
+class TicketAttachment:
+    """A customer's photo or file: the Telegram file id of the desk's bot, never the file itself."""
+
+    file_id: str
+    kind: str
+    name: str | None
+    size: int
+
+
+def attachment_columns(attachment: TicketAttachment | None) -> dict[str, object]:
+    if attachment is None:
+        return {}
+    return {
+        "attachment_file_id": attachment.file_id[:255], "attachment_kind": attachment.kind,
+        "attachment_name": (attachment.name or "")[:128] or None, "attachment_size": int(attachment.size),
+    }
 
 
 STAFF_OUTBOUND_SUBJECT = "پیام پشتیبانی"
@@ -95,6 +117,7 @@ async def reply_ticket(
     sender_tg: int,
     *,
     is_staff: bool,
+    attachment: TicketAttachment | None = None,
 ) -> Ticket:
     if ticket.status == TicketStatus.CLOSED.value:
         raise ValueError("تیکت بسته شده است")
@@ -104,6 +127,7 @@ async def reply_ticket(
             sender_id=sender_tg,
             is_staff=is_staff,
             body=body,
+            **attachment_columns(attachment),
         )
     )
     ticket.status = TicketStatus.ANSWERED.value if is_staff else TicketStatus.OPEN.value

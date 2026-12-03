@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.tg_utils import safe_edit_text
 from app.bot.auth import is_platform_admin
-from app.db.models import BotUser, Ticket, TicketStatus
+from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services.reseller_access import load_reseller_actor
 from app.services.resellers import has_bot_perm
 from app.services.ticket_canned import fill_canned, get_canned, list_canned
@@ -94,7 +94,8 @@ def _thread_preview(
             who = staff_side_label(m)
         else:
             who = "پشتیبانی" if m.is_staff else "شما"
-        lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
+        clip = " 📎" if m.attachment_file_id else ""
+        lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}{clip}")
     lines.append("")
     lines.append("پاسخ را بنویسید:")
     return "\n".join(lines)
@@ -154,7 +155,7 @@ async def tkt_reply_start(
         cancel_code="tkt_rpl",
         fsm_state=TicketActionStates.reply,
         edit=True,
-        extra_inline=_canned_markup(ticket.id, canned),
+        extra_inline=_staff_extra_markup(ticket, canned) if as_staff else None,
     )
 
 
@@ -410,6 +411,47 @@ async def _drop_ticket_buttons(callback: CallbackQuery, ticket_id: int) -> None:
         await message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
     except TelegramBadRequest:
         logger.debug("ticket buttons already gone", exc_info=True)
+
+
+ATTACHMENT_BUTTONS = 5
+
+
+def _staff_extra_markup(ticket: Ticket, replies: list) -> InlineKeyboardMarkup | None:
+    """Under a staff reply prompt: the latest customer attachments, then the desk's canned replies."""
+    attached = [m for m in (ticket.messages or []) if m.attachment_file_id and not m.is_staff][-ATTACHMENT_BUTTONS:]
+    rows = [[InlineKeyboardButton(text=f"📎 پیوست {m.attachment_name or ''}"[:40].strip(), callback_data=f"tkt:att:{m.id}")]
+            for m in attached]
+    canned = _canned_markup(ticket.id, replies)
+    if canned is not None:
+        rows.extend(canned.inline_keyboard)
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+@router.callback_query(F.data.regexp(r"^tkt:att:\d{1,12}$"))
+async def tkt_attachment(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+):
+    """Send a customer's attachment to this ticket's staff, through the same bot that received it."""
+    message = await session.get(TicketMessage, int((callback.data or "").rsplit(":", 1)[-1]))
+    ticket = await get_ticket(session, int(message.ticket_id)) if message and message.attachment_file_id else None
+    role = await _actor_role(
+        session, db_user, ticket, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    ) if ticket else None
+    if role != "staff":
+        await callback.answer(feedback.NO_ACCESS if ticket else feedback.NOT_FOUND, show_alert=True)
+        return
+    caption = f"📎 تیکت #{int(ticket.id)}"
+    try:
+        if message.attachment_kind == "photo":
+            await callback.bot.send_photo(callback.from_user.id, message.attachment_file_id, caption=caption)
+        else:
+            await callback.bot.send_document(callback.from_user.id, message.attachment_file_id, caption=caption)
+    except TelegramAPIError:
+        logger.warning("ticket attachment could not be sent message=%s", message.id, exc_info=True)
+        await callback.answer("فایل در دسترس نیست", show_alert=True)
+        return
+    await callback.answer()
 
 
 def _canned_markup(ticket_id: int, replies: list) -> InlineKeyboardMarkup | None:

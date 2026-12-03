@@ -23,9 +23,10 @@ from app.services.formatting import ticket_status_fa
 from app.services.notifications import notify_new_ticket, notify_ticket_message
 from app.services.rich_text import visible_text
 from app.services.support_contacts import active_support_contacts, parse_support_contacts, support_chat_url
+from app.services.numbers import to_fa_digits
 from app.services.ticket_categories import CategoryError, desk_category_id
 from app.services.ticket_rules import SUBJECT_MAX, TICKETS_CLOSED_TEXT, TicketRules
-from app.services.tickets import create_ticket, reply_ticket
+from app.services.tickets import TicketAttachment, create_ticket, reply_ticket
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +141,8 @@ async def customer_ticket_thread(
         "can_reply": ticket.status != TicketStatus.CLOSED.value or can_reopen(ticket, rules, now),
         "body_max": rules.body_max,
         "messages": [
-            {"id": int(m.id), "from_staff": bool(m.is_staff), "body": m.body or "", "created_at": _iso(m.created_at)}
+            {"id": int(m.id), "from_staff": bool(m.is_staff), "body": m.body or "", "created_at": _iso(m.created_at),
+             "attachment": bool(m.attachment_file_id)}
             for m in reversed(latest)
         ],
     }
@@ -154,6 +156,32 @@ def clean_subject(value: object) -> str:
 def clean_body(value: object, rules: TicketRules) -> str:
     """A ticket message as stored; raises ``SupportError`` when it is empty or longer than the desk allows."""
     return _clean_text(value, field="متن پیام", limit=rules.body_max)
+
+
+ATTACHMENT_ONLY_TEXT = "📎 پیوست"
+PHOTO = "photo"
+DOCUMENT = "document"
+# Files staff can open safely; never HTML, SVG or anything a browser would run.
+DOCUMENT_TYPES = frozenset({"application/pdf", "text/plain", "image/jpeg", "image/png", "image/webp"})
+
+
+def check_attachment(attachment: TicketAttachment | None, rules: TicketRules) -> None:
+    """Raise ``SupportError`` for a photo or file the desk does not take."""
+    if attachment is None:
+        return
+    if not rules.attachments:
+        raise SupportError("ارسال پیوست در پشتیبانی این فروشگاه بسته است؛ متن پیام را بنویسید")
+    if attachment.kind not in (PHOTO, DOCUMENT):
+        raise SupportError("فقط عکس، PDF یا فایل متنی پذیرفته می‌شود")
+    if attachment.size <= 0 or attachment.size > rules.attachment_max_bytes:
+        raise SupportError(f"حجم پیوست حداکثر {to_fa_digits(rules.attachment_max_bytes // (1024 * 1024))} مگابایت است")
+
+
+def body_with_attachment(value: object, attachment: TicketAttachment | None, rules: TicketRules) -> str:
+    """The message text; a photo or file may come without a caption."""
+    if attachment is not None and not str(value or "").strip():
+        return ATTACHMENT_ONLY_TEXT
+    return clean_body(value, rules)
 
 
 def _clean_text(value: object, *, field: str, limit: int) -> str:
@@ -197,13 +225,14 @@ class SupportActor:
 
 async def open_customer_ticket(
     session: AsyncSession, actor: SupportActor, *, subject: object, body: object, rules: TicketRules,
-    category: object = None, now: datetime | None = None,
+    category: object = None, attachment: TicketAttachment | None = None, now: datetime | None = None,
 ) -> Ticket:
     """Create a ticket at the actor's desk; raises ``SupportError`` before writing anything."""
     if not rules.accepts_new:
         raise SupportError(TICKETS_CLOSED_TEXT)
     subject_text = clean_subject(subject)
-    message_text = clean_body(body, rules)
+    check_attachment(attachment, rules)
+    message_text = body_with_attachment(body, attachment, rules)
     await _assert_message_rate(session, actor.telegram_id, rules, now or datetime.now(timezone.utc))
     open_count = await session.scalar(
         select(func.count()).select_from(Ticket).where(
@@ -219,7 +248,7 @@ async def open_customer_ticket(
     # create_ticket reads None as "the current shop"; the platform desk only runs without one.
     return await create_ticket(
         session, actor.user_id, subject_text, message_text, actor.telegram_id, reseller_id=actor.shop_id,
-        category_id=category_id,
+        category_id=category_id, attachment=attachment,
     )
 
 
@@ -241,21 +270,22 @@ async def _reopen(session: AsyncSession, ticket: Ticket, rules: TicketRules, now
 
 async def reply_customer_ticket(
     session: AsyncSession, actor: SupportActor, ticket_id: int, *, body: object, rules: TicketRules,
-    now: datetime | None = None,
+    attachment: TicketAttachment | None = None, now: datetime | None = None,
 ) -> Ticket:
     """Add the customer's message to their own ticket at the actor's desk.
 
     A closed ticket takes the message only within the desk's reopen window, and opens again.
     """
     now = now or datetime.now(timezone.utc)
-    message_text = clean_body(body, rules)
+    check_attachment(attachment, rules)
+    message_text = body_with_attachment(body, attachment, rules)
     ticket = await _own_ticket(session, actor.user_id, actor.shop_id, ticket_id)
     if ticket.status == TicketStatus.CLOSED.value and not can_reopen(ticket, rules, now):
         raise SupportError("این تیکت بسته شده است؛ برای ادامه، تیکت تازه بسازید")
     await _assert_message_rate(session, actor.telegram_id, rules, now)
     if ticket.status == TicketStatus.CLOSED.value:
         await _reopen(session, ticket, rules, now)
-    return await reply_ticket(session, ticket, message_text, actor.telegram_id, is_staff=False)
+    return await reply_ticket(session, ticket, message_text, actor.telegram_id, is_staff=False, attachment=attachment)
 
 
 async def notify_staff(bot: Bot, session: AsyncSession, actor: SupportActor, ticket: Ticket, *, body: str | None) -> None:
