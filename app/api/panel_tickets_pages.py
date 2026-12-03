@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Ticket
@@ -29,6 +29,7 @@ from app.services.panel_tickets import (
     unread_from_tickets,
 )
 from app.services.redact import user_safe_error
+from app.services.ticket_categories import list_categories
 from app.services.ticket_canned import VARIABLES_HELP as CANNED_VARIABLES_HELP, fill_canned, list_canned
 from app.services.ticket_rules import GROUP_TITLE as TICKET_RULES_GROUP, TAB_KEY as TICKET_RULES_TAB
 from app.services.shop_scope import is_platform_admin, shop_owner_id
@@ -142,13 +143,16 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
         tg_tickets: list[Ticket] = []
         tg_users: dict[int, BotUser] = {}
         show_tg = _staff_can_manage_bot_tickets(staff)
+        chosen_category = request.query_params.get("cat", "")
+        # A category id only narrows the desk's own list; another desk's id simply matches nothing.
+        category_clause = Ticket.category_id == int(chosen_category) if chosen_category.isdigit() else true()
         if show_tg:
             if is_platform_admin(staff):
                 tg_tickets = list(
                     (
                         await session.execute(
                             select(Ticket)
-                            .where(ticket_shop_clause(None))
+                            .where(ticket_shop_clause(None), category_clause)
                             .order_by(Ticket.id.desc())
                             .limit(100)
                         )
@@ -163,7 +167,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                         (
                             await session.execute(
                                 select(Ticket)
-                                .where(ticket_shop_clause(rid))
+                                .where(ticket_shop_clause(rid), category_clause)
                                 .order_by(Ticket.id.desc())
                                 .limit(100)
                             )
@@ -192,8 +196,11 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
 
         canned_replies: list = []
         canned_prefill = ""
+        ticket_categories: list = []
         if show_tg:
-            canned_replies = await list_canned(session, None if is_platform_admin(staff) else shop_owner_id(staff))
+            desk = None if is_platform_admin(staff) else shop_owner_id(staff)
+            canned_replies = await list_canned(session, desk)
+            ticket_categories = await list_categories(session, desk)
 
         active_tg_ticket = None
         active_tg_user = None
@@ -219,7 +226,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
 
         open_supports = request.query_params.get("supports") in {"1", "true", "yes"}
         supports_modal_tab = (request.query_params.get("stab") or "contacts").strip()
-        if supports_modal_tab not in {"contacts", "text", "rules", "canned"}:
+        if supports_modal_tab not in {"contacts", "text", "rules", "canned", "categories"}:
             supports_modal_tab = "contacts"
 
         can_manage_supports = staff.get("role") == "admin" or (
@@ -274,6 +281,9 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                 + quote("/tickets?supports=1&stab=text")
             ),
             "canned_replies": canned_replies,
+            "ticket_categories": ticket_categories,
+            "category_titles": {int(c.id): c.title for c in ticket_categories},
+            "category_filter": request.query_params.get("cat", ""),
             "canned_prefill": canned_prefill,
             "canned_variables": CANNED_VARIABLES_HELP,
             "ticket_rules_tab_groups": [],

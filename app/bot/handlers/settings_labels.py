@@ -81,11 +81,14 @@ SUPPORT_SECTION = "support"
 
 
 def support_sub_rows(prefix: str) -> list[list[InlineKeyboardButton]]:
-    """The support section's text, ticket rules and canned replies, under its contacts list as on the web."""
+    """The support section's text, ticket rules, canned replies and categories, under its contacts list as on the web."""
     return [
         [
             InlineKeyboardButton(text="📝 متن پشتیبانی", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:suptext"),
             InlineKeyboardButton(text="📏 قوانین تیکت", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:tkrules"),
         ],
-        [InlineKeyboardButton(text="📋 پاسخ‌های آماده", callback_data="cnd:l")],
+        [
+            InlineKeyboardButton(text="📋 پاسخ‌های آماده", callback_data="cnd:l"),
+            InlineKeyboardButton(text="🗂 دسته‌های تیکت", callback_data="tcat:l"),
+        ],
     ]

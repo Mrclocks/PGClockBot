@@ -948,6 +948,10 @@ class Ticket(Base):
         ForeignKey("org_principals.id"), nullable=True, index=True
     )
     subject: Mapped[str] = mapped_column(String(255))
+    # The desk's category the customer chose; NULL when none (a deleted category leaves NULL).
+    category_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("ticket_categories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(32), default=TicketStatus.OPEN.value, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -972,6 +976,18 @@ class TicketMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     ticket: Mapped["Ticket"] = relationship(back_populates="messages")
+
+
+class TicketCategory(Base):
+    """A desk's ticket category, chosen by the customer when opening a ticket; ``shop_id`` NULL is the platform."""
+
+    __tablename__ = "ticket_categories"
+    __table_args__ = (Index("ix_ticket_categories_shop", "shop_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    title: Mapped[str] = mapped_column(String(30))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class TicketCannedReply(Base):

@@ -1,0 +1,28 @@
+{# «دسته‌های تیکت» in the support settings modal: one row per category with its delete button, then the add form. #}
+{% from "_ds.html" import ds_sec %}
+<div class="form-stack ds-body">
+  {% call ds_sec('دسته‌های فعلی', extra_class='ds-sec-first') %}
+    {% if ticket_categories %}
+    <div class="ds-list">
+      {% for c in ticket_categories %}
+      <div class="ds-list-row canned-row">
+        <span class="canned-row-text"><b>{{ c.title }}</b></span>
+        <form method="post" action="/tickets/categories/{{ c.id }}/delete" data-confirm="دستهٔ «{{ c.title }}» حذف شود؟ تیکت‌های قبلی آن بدون دسته می‌مانند." data-confirm-title="حذف دسته" data-confirm-danger="1" data-confirm-label="حذف">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="icon-btn" aria-label="حذف {{ c.title }}">{{ icon('trash', 'ico') }}</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">بدون دسته، مشتری مستقیم موضوع تیکت را می‌نویسد.</p>
+    {% endif %}
+  {% endcall %}
+  <form method="post" action="/tickets/categories/add" class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% call ds_sec('افزودن دسته') %}
+      <label class="form-field">نام دسته <input name="title" required maxlength="30" placeholder="مثلاً: مالی، فنی، فروش"></label>
+      <button type="submit" class="btn">{{ icon('plus', 'btn-ico') }}افزودن دسته</button>
+    {% endcall %}
+  </form>
+</div>

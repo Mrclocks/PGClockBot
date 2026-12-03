@@ -89,6 +89,12 @@
 <section class="ticket-tg-section">
   <h2 class="section-title">تیکت‌های کاربران ربات</h2>
   <p class="muted page-sub">پشتیبانی کاربران تلگرام — پاسخ از همین‌جا مثل تلگرام برای کاربر ارسال می‌شود</p>
+  {% if ticket_categories %}
+  <nav class="section-tabs" aria-label="دستهٔ تیکت">
+    <a href="/tickets"{% if not category_filter %} class="active"{% endif %}>همه</a>
+    {% for c in ticket_categories %}<a href="/tickets?cat={{ c.id }}"{% if category_filter == c.id|string %} class="active"{% endif %}>{{ c.title }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   <div class="card card-flush">
     {{ table_bulk_bar('/tickets/bot/bulk-action', [
       {'key': 'close', 'label': 'بستن', 'confirm': '{n} تیکت بسته شوند؟', 'confirm_title': 'بستن گروهی', 'confirm_label': 'بستن', 'warn': true},
@@ -111,7 +117,8 @@
             {{ user_card_link(row.user_id, row.user_label, 'tickets', context='تیکت ' ~ (t.id | num)) }}
             <span class="li-only">· <bdi dir="ltr">{{ (t.updated_at or t.created_at) | datetime }}</bdi></span>
           </td>
-          <td class="li-title"><span dir="auto">{{ t.subject }}</span> <span class="li-only li-id" dir="ltr">(#{{ t.id }})</span></td>
+          <td class="li-title"><span dir="auto">{{ t.subject }}</span> <span class="li-only li-id" dir="ltr">(#{{ t.id }})</span>
+            {% if t.category_id and category_titles.get(t.category_id) %}<span class="badge neutral">{{ category_titles[t.category_id] }}</span>{% endif %}</td>
           <td class="li-badge">
             <span class="badge {% if t.status=='open' %}open{% elif t.status=='closed' %}neutral{% else %}answered{% endif %}">
               {{ tkt_status(t.status) }}
@@ -281,6 +288,7 @@
     <p class="ticket-subject">{{ t.subject }}</p>
     <div class="ticket-meta">
       <span class="badge {% if t.status=='open' %}open{% elif t.status=='closed' %}neutral{% else %}answered{% endif %}">{{ tkt_status(t.status) }}</span>
+      {% if t.category_id and category_titles.get(t.category_id) %}<span class="badge neutral">{{ category_titles[t.category_id] }}</span>{% endif %}
       <span class="muted">کاربر:
         {{ user_card_link(active_tg_user.id if active_tg_user else none, active_tg_user_label, 'tickets') }}
       </span>

@@ -28,9 +28,10 @@ from app.services.customer_support import (
     open_customer_ticket,
     reply_customer_ticket,
 )
+from app.services.ticket_categories import CategoryError, desk_category_id, list_categories
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.tickets import customer_visible, get_ticket, list_user_tickets
-from app.services.users import get_all_settings
+from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_title_raw
 import logging
@@ -103,21 +104,49 @@ async def support_tickets_home(callback: CallbackQuery, session: AsyncSession):
 
 @router.callback_query(F.data == "support:new")
 async def support_new(callback: CallbackQuery, state: FSMContext, session: AsyncSession):
-    from app.bot.nav_input import ask_text
-
     if not ticket_rules(await get_all_settings(session)).accepts_new:
         await callback.answer(TICKETS_CLOSED_TEXT, show_alert=True)
         return
     await callback.answer()
     if callback.message:
-        await ask_text(
-            callback,
-            state,
-            prompt="موضوع تیکت را بنویسید:",
-            cancel_code="s_subj",
-            fsm_state=SupportStates.subject,
-            edit=True,
-        )
+        await ask_category_or_subject(callback, session, state, edit=True)
+
+
+async def ask_category_or_subject(target, session: AsyncSession, state: FSMContext, *, edit: bool) -> None:
+    """First step of a new ticket: the desk's categories when it has any, else the subject."""
+    from app.bot.nav_input import ask_text
+
+    await state.update_data(category_id=None)
+    categories = await list_categories(session, current_shop_reseller_id())
+    if categories:
+        buttons = [InlineKeyboardButton(text=c.title, callback_data=f"support:cat:{c.id}") for c in categories]
+        rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+        rows.append([kb.back_button(await get_all_settings(session), "nv:s:home")])
+        message = target.message if isinstance(target, CallbackQuery) else target
+        text, markup = "دستهٔ تیکت را انتخاب کنید:", InlineKeyboardMarkup(inline_keyboard=rows)
+        if edit:
+            await safe_edit_text(message, text, reply_markup=markup)
+        else:
+            await message.answer(text, reply_markup=markup)
+        return
+    await ask_text(target, state, prompt="موضوع تیکت را بنویسید:", cancel_code="s_subj",
+                   fsm_state=SupportStates.subject, edit=edit)
+
+
+@router.callback_query(F.data.regexp(r"^support:cat:\d{1,12}$"))
+async def support_category(callback: CallbackQuery, session: AsyncSession, state: FSMContext):
+    """Keep the chosen category only when it is this bot's desk's, then ask the subject."""
+    from app.bot.nav_input import ask_text
+
+    try:
+        category_id = await desk_category_id(session, current_shop_reseller_id(), callback.data.rsplit(":", 1)[-1])
+    except CategoryError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    await callback.answer()
+    await state.update_data(category_id=category_id)
+    await ask_text(callback, state, prompt="موضوع تیکت را بنویسید:", cancel_code="s_subj",
+                   fsm_state=SupportStates.subject, edit=True)
 
 @router.message(SupportStates.subject)
 async def support_subject(
@@ -207,7 +236,8 @@ async def support_body(
     actor = SupportActor.of(db_user, shop_id=reseller_owner_id)
     try:
         ticket = await open_customer_ticket(
-            session, actor, subject=data.get("subject") or "پشتیبانی", body=body, rules=rules
+            session, actor, subject=data.get("subject") or "پشتیبانی", body=body, rules=rules,
+            category=data.get("category_id"),
         )
     except SupportError as exc:
         # Too many open tickets or messages: the step ends with the reason.

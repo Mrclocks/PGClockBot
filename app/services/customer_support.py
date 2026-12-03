@@ -23,6 +23,7 @@ from app.services.formatting import ticket_status_fa
 from app.services.notifications import notify_new_ticket, notify_ticket_message
 from app.services.rich_text import visible_text
 from app.services.support_contacts import active_support_contacts, parse_support_contacts, support_chat_url
+from app.services.ticket_categories import CategoryError, desk_category_id
 from app.services.ticket_rules import SUBJECT_MAX, TICKETS_CLOSED_TEXT, TicketRules
 from app.services.tickets import create_ticket, reply_ticket
 
@@ -43,7 +44,7 @@ def _iso(value: datetime | None) -> str | None:
     return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
 
 
-def support_overview(ui: dict, rules: TicketRules) -> dict[str, Any]:
+def support_overview(ui: dict, rules: TicketRules, categories: list | None = None) -> dict[str, Any]:
     """Support intro text, the t.me contacts the Mini App can open and the desk's ticket rules."""
     contacts = []
     for contact in active_support_contacts(parse_support_contacts(ui.get("support_contacts"))):
@@ -57,6 +58,7 @@ def support_overview(ui: dict, rules: TicketRules) -> dict[str, Any]:
         "accepts_new": rules.accepts_new,
         "subject_max": SUBJECT_MAX,
         "body_max": rules.body_max,
+        "categories": [{"id": int(c.id), "title": c.title} for c in categories or []],
     }
 
 
@@ -195,7 +197,7 @@ class SupportActor:
 
 async def open_customer_ticket(
     session: AsyncSession, actor: SupportActor, *, subject: object, body: object, rules: TicketRules,
-    now: datetime | None = None,
+    category: object = None, now: datetime | None = None,
 ) -> Ticket:
     """Create a ticket at the actor's desk; raises ``SupportError`` before writing anything."""
     if not rules.accepts_new:
@@ -210,9 +212,14 @@ async def open_customer_ticket(
     )
     if int(open_count or 0) >= rules.open_limit:
         raise SupportError("چند تیکت باز دارید؛ در همان تیکت‌ها ادامه دهید")
+    try:
+        category_id = await desk_category_id(session, actor.shop_id, category)
+    except CategoryError as exc:
+        raise SupportError(str(exc)) from None
     # create_ticket reads None as "the current shop"; the platform desk only runs without one.
     return await create_ticket(
-        session, actor.user_id, subject_text, message_text, actor.telegram_id, reseller_id=actor.shop_id
+        session, actor.user_id, subject_text, message_text, actor.telegram_id, reseller_id=actor.shop_id,
+        category_id=category_id,
     )
 
 

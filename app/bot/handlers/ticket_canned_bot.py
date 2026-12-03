@@ -1,4 +1,4 @@
-"""«پشتیبان‌ها › پاسخ‌های آماده» in the owner and shop bots: list, delete, and add in two text steps.
+"""«پشتیبان‌ها › پاسخ‌های آماده / دسته‌های تیکت» in the owner and shop bots: list, delete and add.
 
 The desk is re-resolved on every step (the platform Owner, or a shop operator with ``shop_settings``),
 like the web support settings; a reply id in a callback is only a lookup key inside that desk.
@@ -20,6 +20,7 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.ticket_canned import VARIABLES_HELP, add_canned, delete_canned, list_canned
+from app.services.ticket_categories import CategoryError, add_category, delete_category, list_categories
 
 router = Router(name="ticket_canned_bot")
 
@@ -30,6 +31,7 @@ LIST = "cnd:l"
 class CannedStates(StatesGroup):
     title = State()
     body = State()
+    category = State()
 
 
 async def _desk(event, session: AsyncSession, db_user: BotUser, ctx: dict) -> tuple[bool, int | None]:
@@ -117,3 +119,67 @@ async def canned_body(
         return
     await state.clear()
     await _show_list(message, session, shop_id, edit=False)
+
+
+async def _show_categories(target: Message, session: AsyncSession, shop_id: int | None, *, edit: bool) -> None:
+    categories = await list_categories(session, shop_id)
+    rows = [[InlineKeyboardButton(text=f"🗑 {c.title}"[:40], callback_data=f"tcat:d:{c.id}")] for c in categories]
+    rows.append([InlineKeyboardButton(text="➕ افزودن دسته", callback_data="tcat:a")])
+    rows.append([kb.back_button(None, _back(shop_id))])
+    text = "🗂 <b>دسته‌های تیکت</b>\n" + (
+        "مشتری موقع ساخت تیکت یکی را انتخاب می‌کند. برای حذف روی هر مورد بزنید." if categories
+        else "بدون دسته، مشتری مستقیم موضوع تیکت را می‌نویسد."
+    )
+    markup = InlineKeyboardMarkup(inline_keyboard=rows)
+    if edit:
+        await safe_edit_text(target, text, reply_markup=markup)
+    else:
+        await target.answer(text, reply_markup=markup)
+
+
+@router.callback_query(F.data.regexp(r"^tcat:(l|a|d:\d{1,12})$"))
+async def category_action(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+) -> None:
+    allowed, shop_id = await _desk(callback, session, db_user, _ctx(is_reseller_bot, reseller_owner_id))
+    if not allowed:
+        await callback.answer(feedback.NO_ACCESS, show_alert=True)
+        return
+    data = callback.data or ""
+    if data == "tcat:a":
+        await callback.answer()
+        await state.set_state(CannedStates.category)
+        if callback.message:
+            await callback.message.answer("نام دسته را بنویسید (حداکثر ۳۰ حرف):")
+        return
+    if data.startswith("tcat:d:"):
+        await delete_category(session, shop_id, int(data.rsplit(":", 1)[-1]))
+        await callback.answer("حذف شد")
+    else:
+        await callback.answer()
+    if callback.message:
+        await _show_categories(callback.message, session, shop_id, edit=True)
+
+
+@router.message(CannedStates.category)
+async def category_title(
+    message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+) -> None:
+    if kb.is_cancel_text(message.text):
+        await state.clear()
+        await message.answer(feedback.CANCELLED)
+        return
+    allowed, shop_id = await _desk(message, session, db_user, _ctx(is_reseller_bot, reseller_owner_id))
+    if not allowed:
+        await state.clear()
+        await message.answer(feedback.NO_ACCESS)
+        return
+    try:
+        await add_category(session, shop_id, message.text)
+    except CategoryError as exc:
+        await message.answer(html.escape(str(exc)))
+        return
+    await state.clear()
+    await _show_categories(message, session, shop_id, edit=False)

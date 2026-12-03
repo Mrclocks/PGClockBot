@@ -1309,7 +1309,9 @@
     }
     await guarded("ticket-new", form.querySelector("button[type=submit]"), async () => {
       try {
-        const res = await core.api("/api/mini/support/tickets", { method: "POST", body: { subject, body } });
+        const picked = form.elements && form.elements.category;
+        const payload = picked && Number(picked.value) > 0 ? { subject, body, category: Number(picked.value) } : { subject, body };
+        const res = await core.api("/api/mini/support/tickets", { method: "POST", body: payload });
         core.toast(res.message || "تیکت ثبت شد");
         invalidate("support");
         go("ticket", { ticketId: res.ticket_id });
