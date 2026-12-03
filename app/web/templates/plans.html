@@ -23,6 +23,7 @@
 {# flash_ok / flash_err rendered once in base.html #}
 {% if pg_error %}<div class="flash warn">پاسارگارد: {{ pg_error }} — پلن‌ها را می‌توانید ذخیره کنید ولی تحویل نیاز به اتصال دارد.</div>{% endif %}
 {% if role_blocked_plans %}<div class="flash warn">نقش پاسارگارد این حساب فقط ساخت سرویس با تمپلیت را مجاز می‌داند، پس این پلن‌های گروهی تحویل داده نمی‌شوند تا روی تمپلیت تنظیم شوند: {{ role_blocked_plans | join('، ') }}</div>{% endif %}
+{% if uncategorized_notice is defined and uncategorized_notice %}<div class="flash warn" role="status">{{ uncategorized_notice.text }} <a href="#plan-cat-other">دیدن پلن‌های بدون دسته</a></div>{% endif %}
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
 {{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف حساب پاسارگارد', caption='', box_captions=false) }}
 
@@ -53,7 +54,7 @@
       {% endfor %}
       <tr class="plan-cat-add"><td colspan="8"><div class="plan-cat-cell"><button type="button" class="plan-cat-add-btn" data-modal-open="modal-plan-categories" data-category-new data-category-back="list">{{ icon('plus', 'ico') }}دستهٔ جدید</button></div></td></tr>
       {% if board.other_plans %}
-        <tr class="plan-cat-head" data-tone="default">
+        <tr class="plan-cat-head" data-tone="default" id="plan-cat-other">
           <td colspan="8"><div class="plan-cat-cell">
             <div class="plan-cat-head-row">
               <span class="plan-cat-name">{{ board.other_title }}</span>
@@ -627,7 +628,7 @@
                           title="ابتدا بسته‌های این برچسب را به «عمومی» منتقل یا حذف کنید">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
                   {% else %}
                   <form method="post" action="/plans/categories/{{ c.id }}/delete"
-                        data-confirm="این برچسب حذف شود؟ پلن‌هایش بدون برچسب می‌مانند."
+                        data-confirm="{{ (category_delete_texts if category_delete_texts is defined else {}).get(c.id) or 'این برچسب حذف شود؟ پلن‌هایش بدون برچسب می‌مانند.' }}"
                         data-confirm-title="حذف برچسب دسته"
                         data-confirm-danger="1"
                         data-confirm-label="حذف">
@@ -1498,7 +1499,7 @@
         {% endif %}
         <form method="post" action="/plans/categories/{{ c.id }}/toggle"><input type="hidden" name="back" value="list" /><button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if c.is_active %}خاموش کردن{% else %}روشن کردن{% endif %}</button></form>
         <form method="post" action="/plans/categories/{{ c.id }}/delete"
-              data-confirm="دستهٔ «{{ c.name }}» حذف شود؟ پلن‌هایش بدون دسته می‌مانند و در ربات زیر «سایر» می‌آیند."
+              data-confirm="{{ (category_delete_texts if category_delete_texts is defined else {}).get(c.id) or ('دستهٔ «' ~ c.name ~ '» حذف شود؟ پلن‌هایش بدون دسته می‌مانند و در ربات زیر «سایر» می‌آیند.') }}"
               data-confirm-title="حذف دسته"
               data-confirm-danger="1"
               data-confirm-label="حذف دسته"><input type="hidden" name="back" value="list" /><button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف دسته</button></form>

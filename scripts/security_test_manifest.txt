@@ -701,3 +701,6 @@ tests/test_checkout_invoice_texts.py
 # Editable bot texts: each shop edits only its own copy, stale or forged editor input refused.
 tests/test_bot_texts.py
 tests/test_channel_forward.py
+# Plan category impact and plan copies: counts and copies stay inside the shop's own catalog.
+tests/test_plan_category_impact.py
+tests/test_plan_clone.py

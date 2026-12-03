@@ -1,4 +1,9 @@
-"""Copy a sales plan, inside the same catalog."""
+"""Copy a sales plan, inside the same catalog.
+
+The copy is the same product, inactive until the shop turns it on: it keeps the category (a
+service bought with it renews within that category), the rich description, the button style and
+the extra-purchase prices.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +32,7 @@ async def clone_plan(session: AsyncSession, plan_id: int, *, owner_reseller_id: 
     copy = Plan(
         name=f"{src.name} (کپی)",
         description=src.description,
+        description_rich=src.description_rich,
         price=int(src.price or 0),
         duration_days=int(src.duration_days or 30),
         data_limit_gb=src.data_limit_gb,
@@ -36,9 +42,14 @@ async def clone_plan(session: AsyncSession, plan_id: int, *, owner_reseller_id: 
         pg_username_prefix=src.pg_username_prefix,
         pg_username_suffix=src.pg_username_suffix,
         pg_username_pattern=src.pg_username_pattern,
+        button_style=src.button_style,
+        category_id=src.category_id,
         owner_reseller_id=src.owner_reseller_id,
         is_active=False,
         is_trial=bool(src.is_trial),
+        allow_buy_extra=bool(src.allow_buy_extra),
+        extra_gb_price=int(src.extra_gb_price or 0),
+        extra_month_price=int(src.extra_month_price or 0),
         sort_order=int(src.sort_order or 0),
     )
     set_plan_carry(copy, volume=plan_carries(src, CARRY_VOLUME), time=plan_carries(src, CARRY_TIME))

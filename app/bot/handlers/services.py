@@ -28,7 +28,7 @@ from app.config import get_settings
 from app.db.models import BotUser, UserService
 from app.services.formatting import format_message, format_toman, service_card
 from app.services.orders import get_catalog_plan
-from app.services.renewal_category import RENEWAL_UNAVAILABLE
+from app.services.renewal_category import renewal_unavailable_text
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_cancellation_settings import cancellation_policy
 from app.services.bot_text_render import text_html
@@ -737,11 +737,11 @@ async def svc_renew(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     if svc is None:
         return
     choices, categories = await _renewal_choices(session, svc)
+    ui = await get_all_settings(session)
     if not choices.options:
-        await callback.answer(RENEWAL_UNAVAILABLE, show_alert=True)
+        await callback.answer(renewal_unavailable_text(ui), show_alert=True)
         return
     await callback.answer()
-    ui = await get_all_settings(session)
     hint = RENEWAL_GROUPED_HINT if choices.categories and choices.current else RENEWAL_HINT
     described = [*choices.categories, choices.current] if choices.categories and choices.current else (choices.categories or choices.options)
     if callback.message:

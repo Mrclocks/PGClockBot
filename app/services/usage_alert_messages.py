@@ -34,6 +34,8 @@ DEFAULT_TIME_TEXT = (
 DEFAULT_TRAFFIC_TEXT = "📉 حجم سرویس <b>{service_name}</b> رو به پایان است: {traffic_used} مصرف شده است."
 RENEW_HINT = "برای تمدید، دکمهٔ زیر را بزنید."
 NO_BUTTON_HINT = "از «سرویس‌های من» تمدید کنید."
+# The service's plan category has no plan left (renewal_category): the alert offers a new purchase.
+NOT_RENEWABLE_HINT = "این سرویس دیگر قابل تمدید نیست؛ برای ادامه، سرویس جدید بخرید."
 
 
 def alerts_off_settings_page(ui: dict, *, is_owner: bool, can_edit_shop: bool) -> str | None:
@@ -59,7 +61,15 @@ def _template(ui: dict, key: str, default: str) -> str:
     return rich_setting_html(ui.get(key)).strip() or default
 
 
-def time_alert_text(ui: dict, *, service_name: str, expire: datetime, now: datetime, renew_button: bool) -> str:
+def _time_hint(*, renew_button: bool, renewable: bool) -> str:
+    if not renewable:
+        return NOT_RENEWABLE_HINT
+    return RENEW_HINT if renew_button else NO_BUTTON_HINT
+
+
+def time_alert_text(
+    ui: dict, *, service_name: str, expire: datetime, now: datetime, renew_button: bool, renewable: bool = True
+) -> str:
     left = days_left(expire, now)
     body = render_message_template(
         _template(ui, TIME_TEXT_KEY, DEFAULT_TIME_TEXT),
@@ -69,7 +79,7 @@ def time_alert_text(ui: dict, *, service_name: str, expire: datetime, now: datet
         expire_date=to_fa_digits(format_jalali_parts(expire)["date"]),
         shop_title=rich_plain_text(ui.get("shop_title")),
     )
-    return f"{body}\n{RENEW_HINT if renew_button else NO_BUTTON_HINT}"
+    return f"{body}\n{_time_hint(renew_button=renew_button, renewable=renewable)}"
 
 
 def traffic_alert_text(ui: dict, *, service_name: str, used: float, limit: float) -> str:
