@@ -7,7 +7,8 @@ import logging
 from typing import Any
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -300,6 +301,20 @@ async def notify_enabled(
 
 
 @keeps_sent
+async def _rich_unless_refused(
+    bot: Bot, chat_id: int, rich: InputRichMessage, markup: InlineKeyboardMarkup | None
+) -> Message | None:
+    """The sent rich message, or None when Telegram refuses it and the text should go instead.
+
+    Any other error is raised: the message may be in the chat, so it is not sent again as text.
+    """
+    try:
+        return await bot.send_rich_message(chat_id=chat_id, rich_message=rich, reply_markup=markup)
+    except TelegramBadRequest:
+        logger.warning("rich notice refused chat_id=%s; sending the text", chat_id, exc_info=True)
+        return None
+
+
 async def _send_to_chats(
     bot: Bot,
     chat_ids: list[int],
@@ -308,7 +323,9 @@ async def _send_to_chats(
     markup: InlineKeyboardMarkup | None = None,
     photo: str | None = None,
     sent_messages: list[Message] | None = None,
+    rich: InputRichMessage | None = None,
 ) -> int:
+    """Send ``text`` to each chat once; with ``rich`` the rich message first and ``text`` only where it is refused."""
     import asyncio
     import logging
 
@@ -336,7 +353,8 @@ async def _send_to_chats(
     async def _one(admin_id: int) -> None:
         nonlocal ok
         try:
-            if photo:
+            message = await _rich_unless_refused(bot, admin_id, rich, markup) if rich is not None else None
+            if message is None and photo:
                 message = await bot.send_photo(
                     admin_id,
                     photo=photo,
@@ -344,7 +362,7 @@ async def _send_to_chats(
                     reply_markup=markup,
                     parse_mode="HTML",
                 )
-            else:
+            elif message is None:
                 message = await bot.send_message(
                     admin_id, text, reply_markup=markup, parse_mode="HTML"
                 )
@@ -515,8 +533,11 @@ async def _dispatch_dual_notify(
     platform: bool = True,
     shop: bool = True,
     replace_key: str | None = None,
+    rich: InputRichMessage | None = None,
 ) -> int:
     """Route staff notifications with hard shop isolation.
+
+    With ``rich`` each chat gets that rich message, and ``text`` only where Telegram refuses it.
 
     With ``replace_key`` the message replaces the previous one of that key in each chat
     (``replaceable_notices``) instead of piling up.
@@ -534,7 +555,7 @@ async def _dispatch_dual_notify(
 
     async def _send(send_bot: Bot, targets: list[int]) -> int:
         sent_messages: list[Message] = []
-        kwargs = {"markup": markup, "photo": photo}
+        kwargs = {"markup": markup, "photo": photo, "rich": rich}
         if (key == "notify_pending_approval" and payment is not None) or replace_key:
             kwargs["sent_messages"] = sent_messages
         count = await _send_to_chats(send_bot, targets, text, **kwargs)

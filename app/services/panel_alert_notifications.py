@@ -10,14 +10,18 @@ from __future__ import annotations
 
 import html
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from aiogram.types import InputRichMessage
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import DeliveryFailure, PanelAlertState
+from app.services.formatting import format_bytes
+from app.services.numbers import to_fa_digits
+from app.services.rich_report import RichSection, build_rich_report
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +43,10 @@ REPEAT_AFTER = timedelta(hours=6)  # a growing alert is repeated at most this of
 CAPACITY_RECHECK = timedelta(minutes=30)
 CAPACITY_HYSTERESIS_PCT = 5.0
 DEFAULT_CAPACITY_WARN_PCT = 80.0
+CAPACITY_TITLE_WORDS = "ظرفیت پنل فروشگاه رو به پایان است"
+CAPACITY_NEXT_STEP = "از وب‌پنل ← خانه وضعیت سهمیه را بررسی کنید."
+TRAFFIC_LEFT_LABEL = "🔋 حجم باقی‌مانده"
+USERS_LEFT_LABEL = "👥 کاربر قابل ساخت"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +63,8 @@ class Signal:
     # Quiet period after any announcement, also across a clear and a return; ``None`` keeps the default rules.
     min_interval: timedelta | None = None
     button_label: str = ""  # text of the panel button; empty uses the generic label
+    # The same alert as a rich message; ``text`` is sent where Telegram refuses it.
+    rich: InputRichMessage | None = field(default=None, compare=False)
 
 
 def scope_key(shop_id: int | None) -> str:
@@ -233,8 +243,16 @@ def update_signal(info: dict | None) -> Signal | None:
     )
 
 
-def capacity_percent(admin: dict | None) -> float | None:
-    """Highest used share of the admin's user and traffic limits, ``None`` when nothing is limited."""
+@dataclass(frozen=True, slots=True)
+class CapacityLeft:
+    """What the shop's panel admin can still use: bytes and users, ``None`` where nothing is limited."""
+
+    traffic: int | None = None
+    users: int | None = None
+
+
+def _capacity_meters(admin: dict | None) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """``((used_users, max_users), (used_traffic, data_limit))`` of the admin; a limit of 0 is unlimited."""
     from app.services.pg_quota import _as_int, extract_admin_capacity
 
     if not isinstance(admin, dict):
@@ -243,20 +261,57 @@ def capacity_percent(admin: dict | None) -> float | None:
     data_limit, max_users = extract_admin_capacity(admin, role)
     used_users = _as_int(admin.get("total_users")) or _as_int(admin.get("users_count")) or 0
     used_traffic = _as_int(admin.get("used_traffic")) or _as_int(admin.get("traffic_used")) or 0
-    shares = [100.0 * used / limit for used, limit in ((used_users, max_users), (used_traffic, data_limit)) if limit > 0]
+    return (used_users, max_users), (used_traffic, data_limit)
+
+
+def capacity_percent(admin: dict | None) -> float | None:
+    """Highest used share of the admin's user and traffic limits, ``None`` when nothing is limited."""
+    meters = _capacity_meters(admin)
+    if meters is None:
+        return None
+    shares = [100.0 * used / limit for used, limit in meters if limit > 0]
     return max(shares) if shares else None
 
 
-def capacity_signal(shop_id: int, percent: float | None, threshold: float) -> Signal | None:
-    """``None`` means «leave the state as it is» (inside the hysteresis band)."""
+def capacity_left(admin: dict | None) -> CapacityLeft:
+    meters = _capacity_meters(admin)
+    if meters is None:
+        return CapacityLeft()
+    (used_users, max_users), (used_traffic, data_limit) = meters
+    return CapacityLeft(
+        traffic=max(0, data_limit - used_traffic) if data_limit > 0 else None,
+        users=max(0, max_users - used_users) if max_users > 0 else None,
+    )
+
+
+def _capacity_rows(left: CapacityLeft) -> list[tuple[str, str]]:
+    rows = []
+    if left.traffic is not None:
+        rows.append((TRAFFIC_LEFT_LABEL, format_bytes(left.traffic)))
+    if left.users is not None:
+        rows.append((USERS_LEFT_LABEL, str(left.users)))
+    return rows
+
+
+def capacity_signal(
+    shop_id: int, percent: float | None, threshold: float, *, left: CapacityLeft | None = None
+) -> Signal | None:
+    """``None`` means «leave the state as it is» (inside the hysteresis band).
+
+    The message says what is left of each limited meter, not how much was used of it.
+    """
     if percent is None or percent < threshold - CAPACITY_HYSTERESIS_PCT:
         count = 0
     elif percent >= threshold:
         count = 1
     else:
         return None
-    text = (
-        f"⚠️ ظرفیت پنل پاسارگارد فروشگاه نزدیک پر شدن است ({percent or 0:.0f}٪ از سقف).\n"
-        "از وب‌پنل ← خانه وضعیت سهمیه را بررسی کنید."
+    rows = _capacity_rows(left or CapacityLeft())
+    lines = [f"⚠️ <b>{CAPACITY_TITLE_WORDS}</b>"]
+    lines += [f"{label}: <b>{to_fa_digits(value)}</b>" for label, value in rows]
+    lines.append(CAPACITY_NEXT_STEP)
+    rich = build_rich_report(f"⚠️ {CAPACITY_TITLE_WORDS}", [RichSection(rows=list(rows))], footer=CAPACITY_NEXT_STEP)
+    return Signal(
+        shop_id=shop_id, alert=ALERT_CAPACITY, notify_key=KEY_CAPACITY, count=count,
+        text="\n".join(lines), path="/home", rich=rich if rows else None,
     )
-    return Signal(shop_id=shop_id, alert=ALERT_CAPACITY, notify_key=KEY_CAPACITY, count=count, text=text, path="/home")
