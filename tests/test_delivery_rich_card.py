@@ -24,6 +24,7 @@ from app.services.delivery_card import (
     GUIDES_FROM_DELIVERY_CALLBACK,
     LINK_HEADING,
     LINK_HEADING_WITH_COPY,
+    RTL_MARK,
     DeliveryCard,
     build_delivery_rich,
     mentions_number,
@@ -32,7 +33,7 @@ from app.services.delivery_card import (
     validity_text,
     volume_text,
 )
-from app.services.rich_report import LTR_ISOLATE, POP_ISOLATE, Verbatim
+from app.services.rich_report import LTR_ISOLATE, LTR_MARK, POP_ISOLATE, RTL_ISOLATE, Verbatim
 
 GIB = 1024**3
 SUB_URL = "https://p.example:8000/sub/tok123"
@@ -126,13 +127,27 @@ class DeliveryRichLayoutTests(unittest.TestCase):
         hostile = "<b>x</b> & <a href='tg://x'>y</a>"
         rich = build_delivery_rich(_card(body=hostile), QR_PNG)
         bodies = [b.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, str)]
-        self.assertIn(hostile, bodies)
+        self.assertIn(RTL_MARK + hostile, bodies)
         self.assertFalse(rich.html)
 
     def test_qr_photo_carries_the_caption(self):
         rich = build_delivery_rich(_card(qr_caption="اسکن کنید"), QR_PNG)
         photo = _folded(rich)[0]
-        self.assertEqual(photo.caption.text, "اسکن کنید")
+        self.assertEqual(photo.caption.text, RTL_MARK + "اسکن کنید")
+
+    def test_every_caption_and_body_line_starts_right_to_left(self):
+        rich = build_delivery_rich(_card(body="#59 ok\n\nپرداخت", qr_caption="📱 QR اشتراک\nImport کنید"), QR_PNG)
+        self.assertEqual(_folded(rich)[0].caption.text, f"{RTL_MARK}📱 QR اشتراک\n{RTL_MARK}Import کنید")
+        bodies = [b.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, str)]
+        self.assertIn(f"{RTL_MARK}#59 ok\n\n{RTL_MARK}پرداخت", bodies)
+
+    def test_table_labels_stay_on_one_line_and_values_sit_at_the_left_edge(self):
+        rich = build_delivery_rich(_card(details=[("👤 نام کاربری", Verbatim("u_1", ltr=True)), ("💳 قیمت خرید", "150 تومان")]), QR_PNG)
+        (label, user), (price_label, price) = _folded(rich)[1].cells
+        self.assertEqual(label.text, "👤\u00a0نام\u00a0کاربری")
+        self.assertEqual(price_label.text, "💳\u00a0قیمت\u00a0خرید")
+        self.assertEqual(user.text, f"{LTR_MARK}{LTR_ISOLATE}u_1{POP_ISOLATE}")
+        self.assertEqual(price.text.text, f"{LTR_MARK}{RTL_ISOLATE}۱۵۰ تومان{POP_ISOLATE}")
 
 
 class DeliverySummaryTests(unittest.TestCase):
@@ -180,7 +195,7 @@ class DeliverySummaryTests(unittest.TestCase):
         )
         self.assertEqual(rows["👤 نام کاربری"], Verbatim("12-ali_x", ltr=True))
         self.assertEqual(rows["🛒 سفارش"], "59")
-        self.assertEqual(rows["💳 مبلغ"], "150,000 تومان")
+        self.assertEqual(rows["💳 قیمت خرید"], "150,000 تومان")
         self.assertIn("📅 تاریخ خرید", rows)
         self.assertFalse({"📦 حجم کل", "📅 تاریخ انقضا", "📦 حجم"} & set(rows))
 
@@ -299,11 +314,29 @@ class DeliveryFlowTests(unittest.IsolatedAsyncioTestCase):
         photo, table = _folded(rich)
         self.assertIsInstance(photo, InputRichBlockPhoto)
         cells = [cell.text for row in table.cells for cell in row]
-        self.assertIn(f"{LTR_ISOLATE}vip_u1{POP_ISOLATE}", cells)
+        self.assertIn(f"{LTR_MARK}{LTR_ISOLATE}vip_u1{POP_ISOLATE}", cells)
         flat = repr(cells)
         self.assertIn("۵۹", flat)
         self.assertNotIn("#", flat)
         self.assertNotIn("RichTextCode", flat)
+
+    async def _price_cell(self, amount) -> str | None:
+        bot = AsyncMock()
+        await self._deliver(bot, order=_order(amount=amount))
+        rich = bot.send_rich_message.await_args.kwargs["rich_message"]
+        rows = {row[0].text.replace("\u00a0", " "): row[1].text for row in _folded(rich)[1].cells}
+        price = rows.get("💳 قیمت خرید")
+        return None if price is None else price.text.strip(f"{LTR_MARK}{RTL_ISOLATE}{POP_ISOLATE}")
+
+    async def test_details_show_the_price_paid(self):
+        price = await self._price_cell(150000)
+        self.assertIn("۱۵۰", price)
+        self.assertNotIn("150", price)
+
+    async def test_a_free_order_says_free_and_an_unknown_amount_shows_nothing(self):
+        self.assertEqual(await self._price_cell(0), "رایگان")
+        self.assertIsNone(await self._price_cell(None))
+        self.assertIsNone(await self._price_cell(True))
 
     async def test_details_do_not_repeat_the_summary_or_the_order_in_the_text(self):
         bot = AsyncMock()
@@ -314,7 +347,7 @@ class DeliveryFlowTests(unittest.IsolatedAsyncioTestCase):
         (details,) = _blocks_of(InputRichBlockDetails, rich)
         self.assertEqual(details.summary, DETAILS_SUMMARY)
         _photo, table = _folded(rich)
-        labels = [row[0].text for row in table.cells]
+        labels = [row[0].text.replace("\u00a0", " ") for row in table.cells]
         self.assertNotIn("🛒 سفارش", labels)
         self.assertIn("📅 تاریخ خرید", labels)
         self.assertFalse([label for label in labels if "حجم" in label or "انقضا" in label])

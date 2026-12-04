@@ -33,7 +33,10 @@ SECTION_SIZE = 4
 EMPTY_VALUE = "—"
 # Unicode left-to-right isolate and its closing mark: invisible, they only fix the reading order.
 LTR_ISOLATE = "\u2066"
+RTL_ISOLATE = "\u2067"
 POP_ISOLATE = "\u2069"
+LTR_MARK = "\u200e"
+NO_BREAK_SPACE = "\u00a0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +136,31 @@ def key_value_table(rows: Sequence[tuple[str | list[Any], RichValue]]) -> InputR
     A label may be rich-text pieces (an edited label with premium emoji); it is shown as given.
     """
     return _table([_key_value_row(label, value) for label, value in rows])
+
+
+def edge_aligned_table(rows: Sequence[tuple[str | list[Any], RichValue]]) -> InputRichBlockTable:
+    """Like ``key_value_table``, with each label on one line at the right and each value at the left.
+
+    Telegram lays a cell out by the direction of its own text, so a Persian value or a date sat
+    against its label and a long value squeezed the label onto two lines. A left-to-right mark
+    pins the value to the left edge; the value itself is isolated so it keeps its reading order.
+    """
+    return key_value_table([(_unbroken(label), _left_edge(value)) for label, value in rows])
+
+
+def _unbroken(label: str | list[Any]) -> str | list[Any]:
+    return label.replace(" ", NO_BREAK_SPACE) if isinstance(label, str) else label
+
+
+def _left_edge(value: RichValue) -> RichValue:
+    if isinstance(value, Verbatim):
+        text = value.text.strip()
+        if not text:
+            return value
+        isolate = LTR_ISOLATE if value.ltr else RTL_ISOLATE
+        return Verbatim(f"{LTR_MARK}{isolate}{text}{POP_ISOLATE}", code=value.code)
+    shown = str(value).strip()
+    return f"{LTR_MARK}{RTL_ISOLATE}{shown}{POP_ISOLATE}" if shown else value
 
 
 def grid_table(grid: RichGrid) -> InputRichBlockTable:
