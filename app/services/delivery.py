@@ -35,9 +35,10 @@ from app.services.delivery_card import (
     QR_CAPTION_DEFAULT,
     DeliveryCard,
     build_delivery_rich,
+    record_details,
     service_summary,
 )
-from app.services.rich_report import RichValue, Verbatim
+from app.services.rich_report import RichValue
 from app.services.users import get_all_settings, on
 from app.services.wireguard_delivery import service_has_wireguard
 from app.services.wireguard_send import deliver_wireguard
@@ -718,16 +719,14 @@ def _card_plan_label(order) -> str:
     return f"{name} ({kind})" if name else kind
 
 
-def _card_details(order, info: dict | None, body: str) -> list[tuple[str, RichValue]]:
-    details: list[tuple[str, RichValue]] = []
-    username = (info or {}).get("username")
-    if username:
-        details.append(("👤 نام کاربری", Verbatim(str(username), code=True)))
-    order_id = getattr(order, "id", None)
-    # The success text often names the order already; the details do not repeat it.
-    if order_id is not None and f"#{order_id}" not in body:
-        details.append(("🛒 شماره سفارش", str(order_id)))
-    return details
+def _card_details(order, info: dict | None) -> list[tuple[str, RichValue]]:
+    amount = getattr(order, "amount", None)
+    paid = isinstance(amount, int) and not isinstance(amount, bool) and amount > 0
+    return record_details(
+        info,
+        order_id=getattr(order, "id", None),
+        amount=format_toman(amount, get_settings().currency) if paid else None,
+    )
 
 
 async def _guides_on_delivery(session: AsyncSession, order, shop_rid: int | None) -> bool:
@@ -760,7 +759,7 @@ async def _delivery_card(
         sub_url=sub_url,
         body=body,
         summary=service_summary(info, plan_name=_card_plan_label(order)),
-        details=_card_details(order, info, body),
+        details=_card_details(order, info),
         show_link=on(ui.get("show_sub_link_in_text", "1")),
         qr_caption=render_message_template(qr_template, domain=DOMAIN_QR, html=False, url=sub_url)
         or QR_CAPTION_DEFAULT,

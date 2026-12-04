@@ -1,9 +1,11 @@
 """The delivery of one subscription as a single Telegram rich message.
 
 One message replaces the QR photo, its long caption and the separate «آموزش اتصال» bubble: the
-title and the admin's success text, a short summary table, the link as tap-to-copy code with a
-copy button and the guides button, the QR for a second device, and the record details
-(username, order) folded away. Rich blocks carry plain text, so nothing here is HTML-escaped.
+title and the admin's success text, a short summary table, the link with a copy button and the
+guides button, then one folded section with the QR for a second device and the record details
+(username, order, total volume, expiry). Code text in a rich message is not copied on tap, so the
+link heading points at the copy button instead. Rich blocks carry plain text, so nothing here is
+HTML-escaped.
 """
 
 from __future__ import annotations
@@ -28,12 +30,14 @@ from aiogram.types import (
     RichTextCode,
 )
 
+from app.services.date_display import date_parts
 from app.services.formatting import (
     format_bytes,
-    format_bytes_ratio,
+    format_bytes_left,
     format_expire_short,
     hold_duration_from_info,
     is_on_hold_status,
+    parse_expire,
     status_label_plain,
 )
 from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, key_value_table
@@ -43,8 +47,9 @@ GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
 COPY_LINK_LABEL = "📋 کپی لینک اشتراک"
 GUIDES_LABEL_DEFAULT = "📘 آموزش اتصال"
 QR_CAPTION_DEFAULT = "برای اتصال دستگاه دیگر، این QR را اسکن کنید."
-DETAILS_SUMMARY = "🧾 جزئیات سفارش"
-LINK_HEADING = "🔗 لینک اشتراک (لمس کنید تا کپی شود)"
+DETAILS_SUMMARY = "📲 QR کد و جزئیات بیشتر"
+LINK_HEADING = "🔗 لینک اشتراک"
+LINK_HEADING_WITH_COPY = "🔗 لینک اشتراک (برای کپی، دکمهٔ «کپی لینک اشتراک» را بزنید)"
 UNLIMITED = "نامحدود"
 # Telegram's CopyTextButton takes 1-256 characters.
 COPY_TEXT_LIMIT = 256
@@ -68,14 +73,18 @@ class DeliveryCard:
 
 
 def volume_text(info: Mapping[str, Any]) -> str:
-    """«۱۰ گیگ» for a fresh service; «used از limit» once traffic was used; «نامحدود» without a cap."""
+    """The service's total volume, «۱۰ گیگ», or «نامحدود» without a cap."""
     limit = info.get("data_limit")
-    if not limit:
-        return UNLIMITED
+    return format_bytes(limit) if limit else UNLIMITED
+
+
+def volume_left_text(info: Mapping[str, Any]) -> str | None:
+    """What is still left once some traffic was used; None for a fresh or unlimited service."""
+    limit = info.get("data_limit")
     used = info.get("used_traffic") or 0
-    if used > 0:
-        return format_bytes_ratio(used, limit, joiner=" از ")
-    return format_bytes(limit)
+    if not limit or used <= 0:
+        return None
+    return format_bytes_left(used, limit)
 
 
 def validity_text(info: Mapping[str, Any]) -> str:
@@ -97,6 +106,9 @@ def service_summary(info: Mapping[str, Any] | None, *, plan_name: str) -> list[t
     if not info:
         return rows
     rows.append(("📦 حجم", volume_text(info)))
+    left = volume_left_text(info)
+    if left:
+        rows.append(("🔋 حجم باقی‌مانده", left))
     rows.append(("⏱ اعتبار", validity_text(info)))
     status = str(info.get("status") or "").strip().lower()
     if status and status != ACTIVE_STATUS and not is_on_hold_status(status):
@@ -104,9 +116,33 @@ def service_summary(info: Mapping[str, Any] | None, *, plan_name: str) -> list[t
     return rows
 
 
+def record_details(
+    info: Mapping[str, Any] | None, *, order_id: int | None, amount: str | None = None
+) -> list[tuple[str, RichValue]]:
+    """The folded record: username, order number, price paid, total volume and expiry date."""
+    rows: list[tuple[str, RichValue]] = []
+    username = str((info or {}).get("username") or "").strip()
+    if username:
+        rows.append(("👤 نام کاربری", Verbatim(username, ltr=True)))
+    if order_id is not None:
+        rows.append(("🛒 شماره سفارش", str(order_id)))
+    if amount:
+        rows.append(("💳 مبلغ", amount))
+    if info:
+        rows.append(("📦 حجم کل", volume_text(info)))
+        expires_at = parse_expire(info.get("expire"))
+        if expires_at is not None:
+            rows.append(("📅 تاریخ انقضا", date_parts(expires_at)["date"]))
+    return rows
+
+
+def _has_copy_button(card: DeliveryCard) -> bool:
+    return card.show_link and 0 < len(card.sub_url) <= COPY_TEXT_LIMIT
+
+
 def _action_buttons(card: DeliveryCard) -> list[RichMessageButton]:
     buttons: list[RichMessageButton] = []
-    if card.show_link and 0 < len(card.sub_url) <= COPY_TEXT_LIMIT:
+    if _has_copy_button(card):
         buttons.append(
             RichMessageButton(text=COPY_LINK_LABEL, style="primary", copy_text=CopyTextButton(text=card.sub_url))
         )
@@ -122,24 +158,26 @@ def _action_buttons(card: DeliveryCard) -> list[RichMessageButton]:
 
 
 def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
-    """Summary first, then the link and actions, then the QR, then the folded record details."""
+    """Summary first, then the link and actions, then the QR and the record details folded together."""
     blocks: list[Any] = [InputRichBlockSectionHeading(text=card.title, size=TITLE_SIZE)]
     if card.body.strip():
         blocks.append(InputRichBlockParagraph(text=card.body.strip()))
     if card.summary:
         blocks.append(key_value_table(card.summary))
     if card.show_link:
-        blocks.append(InputRichBlockParagraph(text=RichTextBold(text=LINK_HEADING)))
+        heading = LINK_HEADING_WITH_COPY if _has_copy_button(card) else LINK_HEADING
+        blocks.append(InputRichBlockParagraph(text=RichTextBold(text=heading)))
         blocks.append(InputRichBlockParagraph(text=RichTextCode(text=card.sub_url)))
     buttons = _action_buttons(card)
     if buttons:
         blocks.append(InputRichBlockButtons(buttons=buttons, align="center"))
-    blocks.append(
+    folded: list[Any] = [
         InputRichBlockPhoto(
             photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)),
             caption=RichBlockCaption(text=card.qr_caption.strip() or QR_CAPTION_DEFAULT),
         )
-    )
+    ]
     if card.details:
-        blocks.append(InputRichBlockDetails(summary=DETAILS_SUMMARY, blocks=[key_value_table(card.details)]))
+        folded.append(key_value_table(card.details))
+    blocks.append(InputRichBlockDetails(summary=DETAILS_SUMMARY, blocks=folded))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
