@@ -221,7 +221,9 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "cancel_flash_err": request.query_params.get("error"),
             "can_emergency": can_manage_emergencies(staff),
         }
-        ctx.update(export_context(staff, open_modal=request.query_params.get("export") == "1"))
+        ctx.update(export_context(
+            staff, open_modal=request.query_params.get("export") == "1", entered=request.query_params,
+        ))
 
         if can_finance_settings:
             # Owner/platform settings only for real Owner. Scoped staff without
