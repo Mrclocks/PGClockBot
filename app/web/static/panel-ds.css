@@ -182,9 +182,8 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .ds-card-flush { padding: 0; gap: 0; overflow: hidden; }
 .ds .ds-divider { height: 1px; background: var(--line); margin: 0 calc(-1 * var(--box-pad)); }
 .ds .ds-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap) var(--g3); align-items: start; }
-/* A date or time input keeps its native minimum width and would push past a half-width column. */
+/* A field in a half column may shrink below its content width (date and time fields: see panel.css). */
 .ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
-.ds .ds-grid-2 input[type="date"], .ds .ds-grid-2 input[type="time"] { width: 100%; }
 /* Side by side, a label that wraps to two lines would push its input below its neighbour's. A plain field (label
    text, one control, an optional hint) shares three rows with the field beside it, so labels, inputs and hints line
    up. A field with any other structure keeps its own column layout. */

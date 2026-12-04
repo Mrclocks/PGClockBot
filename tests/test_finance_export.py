@@ -183,6 +183,29 @@ class FinanceExportRouteTests(RoutesHarness):
         self.assertIn("export=1", response.headers["location"])
         self.assertEqual(await self.audit_count(), 0)
 
+    async def test_a_refused_export_reopens_the_form_with_the_callers_choices(self) -> None:
+        refused = await self.call(
+            OWNER_SESSION, "GET", "/finance/export?dataset=payments&from=2026-12-03&to=2026-11-01&format=csv",
+        )
+        self.assertEqual(refused.status_code, 303)
+        page = await self.call(OWNER_SESSION, "GET", refused.headers["location"])
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('name="from" value="2026-12-03"', page.text)
+        self.assertIn('name="to" value="2026-11-01"', page.text)
+        self.assertIn('<option value="payments" selected>', page.text)
+        self.assertIn('<option value="csv" selected>', page.text)
+        self.assertIn("تاریخ پایان باید بعد از تاریخ شروع باشد", page.text)
+
+    async def test_hostile_values_sent_back_to_the_form_fall_back_to_the_defaults(self) -> None:
+        page = await self.call(
+            OWNER_SESSION, "GET", "/finance?export=1&dataset=%3Cx%3E&format=exe&from=%22%3E%3Cb&to=2026-13-40",
+        )
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("<x>", page.text)
+        self.assertNotIn('"><b', page.text)
+        self.assertIn('<option value="orders" selected>', page.text)
+        self.assertIn('<option value="xlsx" selected>', page.text)
+
     async def test_the_finance_page_offers_the_export_in_its_more_menu(self) -> None:
         response = await self.call(OWNER_SESSION, "GET", "/finance?export=1")
         self.assertEqual(response.status_code, 200)

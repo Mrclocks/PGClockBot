@@ -1701,6 +1701,21 @@ input:active, select:active, textarea:active {
 input {
   padding: 0 var(--space-2);
 }
+/* Date and time fields: iOS draws them natively with a minimum width wider than a half column, so two of them side
+   by side spilled out of their card. Without the native look they take the column's width like any field, still open
+   the system picker, and show the value from the right like the other fields. */
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  text-align: right;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"])::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: right;
+}
 /* Wide / multi-line editors — same corner language as cards, never full pill */
 textarea,
 select[multiple],

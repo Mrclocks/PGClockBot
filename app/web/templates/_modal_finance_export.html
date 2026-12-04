@@ -10,7 +10,7 @@
         <div class="form-field">
           <span class="ds-label-text">داده</span>
           <select name="dataset" id="export-dataset" data-ui-select="1" hidden>
-            {% for key, title in export_datasets %}<option value="{{ key }}"{% if loop.first %} selected{% endif %}>{{ title }}</option>{% endfor %}
+            {% for key, title in export_datasets %}<option value="{{ key }}"{% if key == export_dataset %} selected{% endif %}>{{ title }}</option>{% endfor %}
           </select>
           <div class="sales-seg ds-seg" role="radiogroup" aria-label="دادهٔ خروجی" data-ds-choice data-ds-target="#export-dataset">
             {% for key, title in export_datasets %}<button type="button" role="radio" data-value="{{ key }}">{{ title }}</button>{% endfor %}
@@ -19,7 +19,7 @@
       {% endcall %}
       {% call ds_sec('بازهٔ زمانی') %}
         <div class="ds-grid-2">
-          <label class="form-field">از تاریخ <input type="date" name="from" value="{{ export_from }}" required dir="ltr"></label>
+          <label class="form-field">از تاریخ <input type="date" name="from" value="{{ export_from }}" max="{{ export_today }}" required dir="ltr"></label>
           <label class="form-field">تا تاریخ <input type="date" name="to" value="{{ export_to }}" required dir="ltr"></label>
         </div>
         <small class="muted">حداکثر {{ export_max_days|num }} روز. زمان‌ها در فایل به وقت تهران و تاریخ شمسی‌اند.</small>
@@ -27,7 +27,7 @@
       {% call ds_sec('قالب فایل') %}
         <div class="form-field">
           <select name="format" id="export-format" data-ui-select="1" hidden>
-            <option value="xlsx" selected>xlsx</option><option value="csv">csv</option>
+            <option value="xlsx"{% if export_format == 'xlsx' %} selected{% endif %}>xlsx</option><option value="csv"{% if export_format == 'csv' %} selected{% endif %}>csv</option>
           </select>
           <div class="sales-seg ds-seg" role="radiogroup" aria-label="قالب فایل" data-ds-choice data-ds-target="#export-format">
             <button type="button" role="radio" data-value="xlsx">اکسل (xlsx)</button>

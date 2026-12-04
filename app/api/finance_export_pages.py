@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, datetime, timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import RedirectResponse, Response
@@ -16,6 +16,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.finance_export import (
     DATASETS,
     DISPLAY_ZONE,
+    FORMATS,
     MAX_RANGE_DAYS,
     ExportRequest,
     csv_bytes,
@@ -33,6 +34,8 @@ EXPORT_PATH = "/finance/export"
 EXPORT_PERM = "finance_export"
 FINANCE_PAGE = "/finance"
 DEFAULT_DAYS = 30
+FORM_KEYS = ("dataset", "from", "to", "format")
+FORM_VALUE_MAX = 32
 MEDIA_TYPES = {
     "csv": "text/csv; charset=utf-8",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -59,21 +62,47 @@ def can_export(staff: dict) -> bool:
     return True
 
 
-def export_context(staff: dict, *, open_modal: bool, today: date | None = None) -> dict:
-    """What the finance page's «خروجی اکسل» modal needs: the datasets this caller may export."""
+def _iso_day(value: str | None) -> str | None:
+    try:
+        return date.fromisoformat(str(value or "").strip()).isoformat()
+    except ValueError:
+        return None
+
+
+def export_context(
+    staff: dict, *, open_modal: bool, today: date | None = None, entered: Mapping[str, str] | None = None,
+) -> dict:
+    """What the finance page's «خروجی اکسل» modal needs: the datasets this caller may export.
+
+    ``entered`` is the form the caller sent back after a refused export, so the modal reopens with their choices
+    instead of the defaults; a value that is not one of the offered choices falls back to the default.
+    """
     if not can_export(staff):
         return {"export_datasets": [], "open_export": False}
     authz = authz_from_staff(staff)
     today = today or datetime.now(DISPLAY_ZONE).date()
+    entered = entered or {}
     datasets = [(d.key, d.label) for d in DATASETS.values() if can_shop(authz, d.perm)]
+    dataset_keys = [key for key, _ in datasets]
+    chosen_dataset = entered.get("dataset", "")
+    chosen_format = entered.get("format", "")
     return {
         "export_datasets": datasets,
         "open_export": open_modal and bool(datasets),
         "export_action": EXPORT_PATH,
-        "export_from": (today - timedelta(days=DEFAULT_DAYS - 1)).isoformat(),
-        "export_to": today.isoformat(),
+        "export_dataset": chosen_dataset if chosen_dataset in dataset_keys else (dataset_keys or [""])[0],
+        "export_format": chosen_format if chosen_format in FORMATS else "xlsx",
+        "export_from": _iso_day(entered.get("from")) or (today - timedelta(days=DEFAULT_DAYS - 1)).isoformat(),
+        "export_to": _iso_day(entered.get("to")) or today.isoformat(),
+        "export_today": today.isoformat(),
         "export_max_days": MAX_RANGE_DAYS,
     }
+
+
+def _form_again_url(params: Mapping[str, str], error: str) -> str:
+    """The finance page with the export modal open, the caller's choices kept and the reason shown."""
+    kept = {key: str(params.get(key, ""))[:FORM_VALUE_MAX] for key in FORM_KEYS}
+    return f"{FINANCE_PAGE}?{urlencode({'export': '1', **kept, 'err': error})}"
 
 
 async def _build_file(session: AsyncSession, request: ExportRequest) -> tuple[bytes, int]:
@@ -101,7 +130,7 @@ def register_finance_export_pages(app: FastAPI, *, require_staff: Callable, get_
         except PermissionError as exc:
             return RedirectResponse(f"{FINANCE_PAGE}?err={quote(str(exc))}", status_code=303)
         except ValueError as exc:
-            return RedirectResponse(f"{FINANCE_PAGE}?export=1&err={quote(str(exc))}", status_code=303)
+            return RedirectResponse(_form_again_url(params, str(exc)), status_code=303)
         content, count = await _build_file(session, export)
         add_staff_action(
             session, actor_from_staff(staff, shop_id=shop_id), action="finance_export", target_type="export",
