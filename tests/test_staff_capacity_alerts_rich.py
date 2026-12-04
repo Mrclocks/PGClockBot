@@ -10,6 +10,7 @@ from aiogram.types import InputRichBlockTable
 
 from app.jobs import panel_alert_notifications as job
 from app.services import panel_alert_notifications as svc
+from app.services.chat_records import is_keeping
 from app.services.notifications import _send_to_chats
 from app.services.rich_report import build_rich_report
 from app.services.volume_allocation import VOLUME_LEFT_LABEL, _threshold_rich, _threshold_text
@@ -88,6 +89,20 @@ class RichFanOutTests(unittest.IsolatedAsyncioTestCase):
         await _send_to_chats(bot, [1], "text")
         bot.send_rich_message.assert_not_awaited()
         bot.send_message.assert_awaited_once()
+
+    async def test_staff_notices_are_kept_in_the_chat_rich_or_text(self):
+        seen: list[bool] = []
+
+        async def record(*args, **kwargs):
+            seen.append(is_keeping())
+            return MagicMock()
+
+        bot = AsyncMock()
+        bot.send_rich_message.side_effect = record
+        bot.send_message.side_effect = record
+        await _send_to_chats(bot, [1], "text", rich=self.RICH)
+        await _send_to_chats(bot, [2], "text")
+        self.assertEqual(seen, [True, True])
 
     async def test_announce_hands_the_rich_message_to_the_dispatcher(self):
         signal = svc.capacity_signal(5, 90.0, 80.0, left=svc.CapacityLeft(users=1))

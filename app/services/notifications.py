@@ -300,7 +300,6 @@ async def notify_enabled(
     return bool(prefs.get(key, False))
 
 
-@keeps_sent
 async def _rich_unless_refused(
     bot: Bot, chat_id: int, rich: InputRichMessage, markup: InlineKeyboardMarkup | None
 ) -> Message | None:
@@ -315,6 +314,7 @@ async def _rich_unless_refused(
         return None
 
 
+@keeps_sent
 async def _send_to_chats(
     bot: Bot,
     chat_ids: list[int],
