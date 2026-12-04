@@ -69,8 +69,12 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
   padding: 0 var(--g4) calc(var(--modal-save-footer-h, 0px) + var(--g4));
   scrollbar-gutter: auto;
 }
-/* The last content ends 16 above the footer line, like the 16 below it; without a footer, 16 above the edge. */
+/* The last content ends 16 above the footer line, like the 16 below it. Without a footer (the user and reseller card)
+   it ends 24 above the edge, safe area included, so the last box does not sit on the bottom of the sheet. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: var(--g4); }
+.ui-modal.ds:not(.ds-dialog) .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll:not(:has(.ds-foot)) {
+  padding-bottom: calc(var(--g6) + var(--safe-bottom));
+}
 /* A dialog's footer sits in its form: no extra space under it, and 16 between the message and the footer line. */
 .ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: 0; }
 /* A dialog without a footer (a progress dialog) ends 16 above the edge, safe area included. */
