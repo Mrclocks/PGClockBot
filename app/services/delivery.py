@@ -27,14 +27,13 @@ from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_period import period_view
 from app.services.qrcode_gen import make_shop_qr
 from app.services.support_button import support_markup
-from app.services.message_variables import DOMAIN_ORDER, DOMAIN_QR, DOMAIN_WALLET, render_message_template
+from app.services.message_variables import DOMAIN_ORDER, DOMAIN_WALLET, render_message_template
 from app.services.button_styles import style_or_none
 from app.services.connection_guides import get_connection_guides, guides_for_audience
 from app.services.db_safe import rollback_quiet
 from app.services.delivery_card import (
     FREE_PRICE,
     GUIDES_LABEL_DEFAULT,
-    QR_CAPTION_DEFAULT,
     DeliveryCard,
     PurchaseRecord,
     build_delivery_rich,
@@ -762,7 +761,6 @@ async def _delivery_card(
     shop_rid: int | None,
 ) -> DeliveryCard:
     body = _purchase_success_plain(ui, order)
-    qr_template = rich_plain_text(ui.get("qr_caption")).strip()
     with_guides = await _guides_on_delivery(session, order, shop_rid)
     return DeliveryCard(
         title=rich_plain_text(ui.get("delivery_title")).strip() or DELIVERY_TITLE_DEFAULT,
@@ -770,8 +768,6 @@ async def _delivery_card(
         body=body,
         rows=_card_rows(order, info, body),
         show_link=on(ui.get("show_sub_link_in_text", "1")),
-        qr_caption=render_message_template(qr_template, domain=DOMAIN_QR, html=False, url=sub_url)
-        or QR_CAPTION_DEFAULT,
         guides_label=(rich_plain_text(ui.get("btn_guides")).strip() or GUIDES_LABEL_DEFAULT) if with_guides else None,
         guides_style=style_or_none(ui, "guides"),
     )
