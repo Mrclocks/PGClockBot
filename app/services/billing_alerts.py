@@ -8,20 +8,21 @@ that admin once per episode.
 
 from __future__ import annotations
 
-import html
 import logging
 from datetime import datetime, timezone
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage
 from sqlalchemy import or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import BotUser, OrgPrincipal, ResellerProfile
 from app.py_compat import StrEnum
+from app.services.formatting import format_toman
 from app.services.org_principals import DEPTH_OWNER, get_principal_by_reseller_profile
 from app.services.platform_identity import deliverable_telegram_id
 from app.services.reseller_access import parse_telegram_ids
+from app.services.staff_notice_card import NoticeCard, NoticeRow
 
 # Opens the shop operator's billing screen (the reseller hub entry ``res_billing``).
 BILLING_SCREEN_CALLBACK = "nv:res:ra:res_billing"
@@ -188,8 +189,8 @@ async def report_tick_issue(
     if not await _claim_issue(session, profile, issue):
         return False
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
-    await _send(
-        session, owner_shop_id, owner_chat_ids, _tick_issue_text(profile, issue),
+    await _send_card(
+        session, owner_shop_id, owner_chat_ids, _tick_issue_card(profile, issue),
         markup=_reseller_card_markup(profile, owner_shop_id),
     )
     return True
@@ -216,10 +217,22 @@ async def clear_tick_issue(
     await session.refresh(profile)
 
 
-WALLET_SHORT_RESELLER_TEXT = (
-    "⚠️ <b>موجودی کیف پول برای هزینهٔ PAYG کافی نیست</b>\n"
-    "فروش و تحویل سرویس تازه تا شارژ کیف پول انجام نمی‌شود."
-)
+WALLET_SHORT_TITLE = "⚠️ موجودی کیف پول برای هزینهٔ PAYG کافی نیست"
+WALLET_SHORT_RESELLER_NOTE = "فروش و تحویل سرویس تازه تا شارژ کیف پول انجام نمی‌شود."
+RESELLER_ICON = "🤝"
+RESELLER_LABEL = "نماینده"
+
+
+def _billing_markup() -> InlineKeyboardMarkup:
+    """The reseller's own way to their billing screen and top-up."""
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="💳 صورتحساب و شارژ", callback_data=BILLING_SCREEN_CALLBACK),
+    ]])
+
+
+def _reseller_row(profile: ResellerProfile) -> NoticeRow:
+    name = profile.pg_admin_username or profile.web_username or f"#{profile.user_id}"
+    return NoticeRow(RESELLER_ICON, RESELLER_LABEL, str(name), code=True, ltr=True)
 
 
 async def announce_wallet_short(session: AsyncSession, profile: ResellerProfile) -> bool:
@@ -229,55 +242,46 @@ async def announce_wallet_short(session: AsyncSession, profile: ResellerProfile)
     reseller = await session.get(BotUser, int(profile.user_id))
     reseller_tid = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
     if reseller_tid is not None:
-        await _send(
-            session, int(profile.user_id), [reseller_tid], WALLET_SHORT_RESELLER_TEXT,
-            markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="💳 صورتحساب و شارژ", callback_data=BILLING_SCREEN_CALLBACK),
-            ]]),
+        await _send_card(
+            session, int(profile.user_id), [reseller_tid],
+            NoticeCard(WALLET_SHORT_TITLE, [], notes=[WALLET_SHORT_RESELLER_NOTE]), markup=_billing_markup(),
         )
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
-    await _send(
-        session, owner_shop_id, owner_chat_ids,
-        "⚠️ <b>موجودی نماینده PAYG کافی نیست</b>\n"
-        f"نماینده: <code>{_reseller_label(profile)}</code>\n"
-        "فروش و تحویل سرویس تازهٔ این نماینده تا شارژ کیف پول متوقف است.",
-        markup=_reseller_card_markup(profile, owner_shop_id),
+    owner_card = NoticeCard(
+        "⚠️ موجودی نماینده PAYG کافی نیست",
+        [_reseller_row(profile)],
+        notes=["فروش و تحویل سرویس تازهٔ این نماینده تا شارژ کیف پول متوقف است."],
     )
+    await _send_card(session, owner_shop_id, owner_chat_ids, owner_card, markup=_reseller_card_markup(profile, owner_shop_id))
     return True
 
 
-def _tick_issue_text(profile: ResellerProfile, issue: TickIssue) -> str:
-    return (
-        "⚠️ <b>مصرف نماینده PAYG حساب نمی‌شود</b>\n"
-        f"نماینده: <code>{_reseller_label(profile)}</code>\n"
-        f"{_TICK_ISSUE_TEXT[issue]}."
+def _tick_issue_card(profile: ResellerProfile, issue: TickIssue) -> NoticeCard:
+    return NoticeCard(
+        "⚠️ مصرف نماینده PAYG حساب نمی‌شود", [_reseller_row(profile)], notes=[f"{_TICK_ISSUE_TEXT[issue]}."]
     )
 
 
-def _reseller_label(profile: ResellerProfile) -> str:
-    name = profile.pg_admin_username or profile.web_username or f"#{profile.user_id}"
-    return html.escape(str(name))
+def _balance_rows(level: int, balance: int) -> list[NoticeRow]:
+    return [
+        NoticeRow("💰", "موجودی فعلی", format_toman(balance)),
+        NoticeRow("📉", "حد هشدار", f"کمتر از {format_toman(level)}"),
+    ]
 
 
-def _reseller_text(level: int, balance: int) -> str:
-    from app.services.formatting import format_toman
-
-    return (
-        "⚠️ <b>موجودی کیف پول شما رو به اتمام است</b>\n"
-        f"موجودی فعلی: <b>{format_toman(balance)}</b> (کمتر از {format_toman(level)})\n"
-        "مصرف PAYG از همین کیف پول کسر می‌شود. با تمام‌شدن موجودی، "
-        "سرویس‌های شما قطع می‌شوند؛ لطفاً شارژ کنید."
+def _reseller_card(level: int, balance: int) -> NoticeCard:
+    return NoticeCard(
+        "⚠️ موجودی کیف پول شما رو به اتمام است",
+        _balance_rows(level, balance),
+        notes=["مصرف PAYG از همین کیف پول کسر می‌شود. با تمام‌شدن موجودی، سرویس‌های شما قطع می‌شوند؛ لطفاً شارژ کنید."],
     )
 
 
-def _owner_text(profile: ResellerProfile, level: int, balance: int) -> str:
-    from app.services.formatting import format_toman
-
-    return (
-        "⚠️ <b>موجودی نماینده PAYG کم است</b>\n"
-        f"نماینده: <code>{_reseller_label(profile)}</code>\n"
-        f"موجودی فعلی: <b>{format_toman(balance)}</b> (کمتر از {format_toman(level)})\n"
-        "در صورت تمام‌شدن موجودی، سرویس‌های این نماینده قطع می‌شود."
+def _owner_card(profile: ResellerProfile, level: int, balance: int) -> NoticeCard:
+    return NoticeCard(
+        "⚠️ موجودی نماینده PAYG کم است",
+        [_reseller_row(profile), *_balance_rows(level, balance)],
+        notes=["در صورت تمام‌شدن موجودی، سرویس‌های این نماینده قطع می‌شود."],
     )
 
 
@@ -292,14 +296,11 @@ async def notify_low_balance(
     reseller_tid = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
     if reseller_tid is not None:
-        await _send(
-            session, int(profile.user_id), [reseller_tid], _reseller_text(level, balance),
-            markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="💳 صورتحساب و شارژ", callback_data=BILLING_SCREEN_CALLBACK),
-            ]]),
+        await _send_card(
+            session, int(profile.user_id), [reseller_tid], _reseller_card(level, balance), markup=_billing_markup()
         )
-    await _send(
-        session, owner_shop_id, owner_chat_ids, _owner_text(profile, level, balance),
+    await _send_card(
+        session, owner_shop_id, owner_chat_ids, _owner_card(profile, level, balance),
         markup=_reseller_card_markup(profile, owner_shop_id),
     )
 
@@ -313,6 +314,17 @@ def _reseller_card_markup(profile: ResellerProfile, owner_shop_id: int | None) -
     ]])
 
 
+async def _send_card(
+    session: AsyncSession,
+    shop_user_id: int | None,
+    chat_ids: list[int],
+    card: NoticeCard,
+    *,
+    markup: InlineKeyboardMarkup | None = None,
+) -> None:
+    await _send(session, shop_user_id, chat_ids, card.text(), markup=markup, rich=card.rich())
+
+
 async def _send(
     session: AsyncSession,
     shop_user_id: int | None,
@@ -320,7 +332,9 @@ async def _send(
     text: str,
     *,
     markup: InlineKeyboardMarkup | None = None,
+    rich: InputRichMessage | None = None,
 ) -> None:
+    """Send through the shop's bot (the platform bot for the platform); ``rich`` first, ``text`` where refused."""
     if not chat_ids:
         return
     from app.bot import create_bot
@@ -333,7 +347,7 @@ async def _send(
     if bot is None:
         bot, owned = create_bot(), True
     try:
-        await _send_to_chats(bot, chat_ids, text, markup=markup)
+        await _send_to_chats(bot, chat_ids, text, markup=markup, rich=rich)
     finally:
         if owned:
             await bot.session.close()
@@ -341,33 +355,29 @@ async def _send(
 
 async def notify_credit_use(session: AsyncSession, profile: ResellerProfile, *, level: int, used: int, limit: int) -> None:
     """Tell the reseller and their owner how much of the credit line is used (sent once per level)."""
-    from app.services.formatting import format_toman
-
     headline = "اعتبار شما تمام شد" if level >= 100 else f"{level}٪ از اعتبار شما استفاده شده"
-    detail = f"استفاده‌شده: {format_toman(used)} از {format_toman(limit)}"
+    usage = [NoticeRow("📊", "استفاده‌شده", format_toman(used)), NoticeRow("💳", "سقف اعتبار", format_toman(limit))]
     reseller = await session.get(BotUser, int(profile.user_id))
     reseller_tid = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
     if reseller_tid is not None:
-        await _send(
-            session, int(profile.user_id), [reseller_tid], f"⚠️ <b>{headline}</b>\n{detail}",
-            markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="💳 صورتحساب و شارژ", callback_data=BILLING_SCREEN_CALLBACK),
-            ]]),
+        await _send_card(
+            session, int(profile.user_id), [reseller_tid], NoticeCard(f"⚠️ {headline}", usage), markup=_billing_markup()
         )
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
-    await _send(
+    await _send_card(
         session, owner_shop_id, owner_chat_ids,
-        f"⚠️ <b>اعتبار نماینده: {level}٪</b>\nنماینده: <code>{_reseller_label(profile)}</code>\n{detail}",
+        NoticeCard(f"⚠️ اعتبار نماینده: {level}٪", [_reseller_row(profile), *usage]),
         markup=_reseller_card_markup(profile, owner_shop_id),
     )
 
 
-STATEMENT_NOTICES: dict[int, str] = {
-    1: "🧾 <b>صورت‌حساب اعتبار صادر شد</b>",
-    2: "⏰ <b>سررسید صورت‌حساب گذشت</b>\nتا پرداخت، اعتبار تازه‌ای داده نمی‌شود.",
-    3: "⛔️ <b>ساخت کاربر تازه بسته شد</b>\nبه دلیل بدهی سررسیدگذشته.",
-    4: "⛔️ <b>تمدید و تغییر کاربران بسته شد</b>\nبه دلیل بدهی سررسیدگذشته.",
-    5: "🚫 <b>حساب مسدود شد</b>\nبه دلیل بدهی سررسیدگذشته؛ با پرداخت خودکار باز می‌شود.",
+# The title of each statement step and, when it needs one, what it means for the reseller.
+STATEMENT_NOTICES: dict[int, tuple[str, str]] = {
+    1: ("🧾 صورت‌حساب اعتبار صادر شد", ""),
+    2: ("⏰ سررسید صورت‌حساب گذشت", "تا پرداخت، اعتبار تازه‌ای داده نمی‌شود."),
+    3: ("⛔️ ساخت کاربر تازه بسته شد", "به دلیل بدهی سررسیدگذشته."),
+    4: ("⛔️ تمدید و تغییر کاربران بسته شد", "به دلیل بدهی سررسیدگذشته."),
+    5: ("🚫 حساب مسدود شد", "به دلیل بدهی سررسیدگذشته؛ با پرداخت خودکار باز می‌شود."),
 }
 
 
@@ -375,24 +385,20 @@ async def notify_statement(
     session: AsyncSession, profile: ResellerProfile, *, notice: int, amount_due: int, due_text: str
 ) -> None:
     """Tell the reseller and their owner about a statement step (the caller claims it first)."""
-    from app.services.formatting import format_toman
-
-    headline = STATEMENT_NOTICES.get(int(notice))
-    if headline is None:
+    step = STATEMENT_NOTICES.get(int(notice))
+    if step is None:
         return
-    detail = f"مبلغ: {format_toman(int(amount_due))} · سررسید: <span dir=\"ltr\">{html.escape(due_text)}</span>"
+    title, meaning = step
+    due = [NoticeRow("💰", "مبلغ", format_toman(int(amount_due))), NoticeRow("📅", "سررسید", due_text, verbatim=True, ltr=True)]
     reseller = await session.get(BotUser, int(profile.user_id))
     reseller_tid = deliverable_telegram_id(getattr(reseller, "telegram_id", None))
     if reseller_tid is not None:
-        await _send(
-            session, int(profile.user_id), [reseller_tid], f"{headline}\n{detail}",
-            markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="💳 صورتحساب و شارژ", callback_data=BILLING_SCREEN_CALLBACK),
-            ]]),
+        await _send_card(
+            session, int(profile.user_id), [reseller_tid], NoticeCard(title, due, notes=[meaning]),
+            markup=_billing_markup(),
         )
     owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
-    await _send(
-        session, owner_shop_id, owner_chat_ids,
-        f"{headline}\nنماینده: <code>{_reseller_label(profile)}</code>\n{detail}",
+    await _send_card(
+        session, owner_shop_id, owner_chat_ids, NoticeCard(title, [_reseller_row(profile), *due], notes=[meaning]),
         markup=_reseller_card_markup(profile, owner_shop_id),
     )
