@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,8 @@ from app.services.qrcode_gen import (
     qr_size_value,
 )
 from app.services.users import DEFAULT_SETTINGS, SETTING_GROUPS
+from tests.test_tools_area import ToolsAreaHarness
+from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION
 
 URL = "https://p.example:8000/sub/tok123"
 
@@ -112,6 +115,20 @@ def _red_share(image: Image.Image) -> float:
         blue.point(lambda v: 255 if v < 90 else 0),
     )
     return mask.histogram()[255] / (image.size[0] * image.size[1])
+
+
+
+class QrSizeWebFieldTests(ToolsAreaHarness):
+    async def test_owner_and_shop_qr_pages_offer_the_size_with_large_selected(self) -> None:
+        await self.grant_shop("dashboard", "shop_settings")
+        for base, session in (("/settings", OWNER_SESSION), ("/shop-settings", SHOP_SESSION)):
+            with self.subTest(base=base):
+                page = await self.get(session, f"{base}?tab=qr")
+                self.assertEqual(page.status_code, 200)
+                select = re.search(r'<select name="s_qr_size"[^>]*>(.*?)</select>', page.text, re.S)
+                self.assertIsNotNone(select)
+                options = re.findall(r'<option value="(\w+)"\s*(selected)?\s*>', select.group(1))
+                self.assertEqual(options, [("large", "selected"), ("medium", ""), ("small", "")])
 
 
 if __name__ == "__main__":
