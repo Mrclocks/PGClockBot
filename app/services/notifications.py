@@ -555,7 +555,9 @@ async def _dispatch_dual_notify(
 
     async def _send(send_bot: Bot, targets: list[int]) -> int:
         sent_messages: list[Message] = []
-        kwargs = {"markup": markup, "photo": photo, "rich": rich}
+        kwargs: dict[str, Any] = {"markup": markup, "photo": photo}
+        if rich is not None:
+            kwargs["rich"] = rich
         if (key == "notify_pending_approval" and payment is not None) or replace_key:
             kwargs["sent_messages"] = sent_messages
         count = await _send_to_chats(send_bot, targets, text, **kwargs)
