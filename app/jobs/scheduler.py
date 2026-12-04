@@ -54,18 +54,13 @@ from app.services.alert_thresholds import (
 from app.services.finance_monthly_report import deliver_monthly_reports
 from app.services.daily_report_delivery import deliver_daily_reports
 from app.services.job_trigger import register_job_interval_setter, register_job_runner
-from app.services.service_period import period_usage
 from app.services.formatting import parse_expire
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
 from app.services.job_metrics import install_job_error_handler, job_metrics, tracked_job
 from app.services.lite_mode import apply_lite_mode, lite_mode_on
 from app.services.panel_user_batch import panel_infos
 from app.services.pasarguard import get_pg
-from app.services.usage_alert_messages import (
-    send_alert_with_default_fallback,
-    time_alert_text,
-    traffic_alert_text,
-)
+from app.services.usage_alert_rich import UsageFacts, period_traffic, send_usage_alert
 from app.services.webhook_watch import WEBHOOK_CHECK_MINUTES
 from app.services.usage_alerts import (
     ALERT_CHECK_INTERVAL_HOURS,
@@ -76,8 +71,6 @@ from app.services.usage_alerts import (
     period_seconds,
     plan_durations,
     replace_previous_alerts,
-    time_alert_markup,
-    traffic_alert_markup,
     usage_alert_key,
 )
 
@@ -260,70 +253,40 @@ async def check_expiring_services(bot: Bot) -> None:
                     continue  # the shop's own bot is not running: never alert its customers from the platform bot
                 extras = extras_by_shop[shop_rid]
 
+                expire = parse_expire(info.get("expire"))
+                traffic = period_traffic(svc, info)
+                facts = UsageFacts(service_id=svc.id, service_name=svc.pg_username or "", expire=expire, traffic=traffic)
+
                 # --- remaining TIME ---
-                if not svc.notified_expire:
-                    expire = parse_expire(info.get("expire"))
+                if not svc.notified_expire and expire:
                     created = svc.created_at
                     if created and created.tzinfo is None:
                         created = created.replace(tzinfo=timezone.utc)
-                    if expire:
-                        period = period_seconds(
-                            plan_days=plan_days.get(int(svc.plan_id)) if svc.plan_id else None,
-                            created_at=created,
-                            expire=expire,
-                        )
-                        if time_is_low((expire - now).total_seconds(), period, time_limit):
-                            try:
-                                one_tap = on(_ui.get("one_tap_renew_enabled", "1"))
-                                markup = time_alert_markup(_ui, svc.id, extras)
-                                alert = await send_alert_with_default_fallback(
-                                    send_bot,
-                                    user.telegram_id,
-                                    _ui,
-                                    lambda ui, name=svc.pg_username or "", end=expire, button=one_tap,
-                                    renewable=svc.id not in extras.not_renewable: time_alert_text(
-                                        ui, service_name=name, expire=end, now=now, renew_button=button,
-                                        renewable=renewable,
-                                    ),
-                                    note=extras.note_for(svc.id),
-                                    markup=markup,
-                                )
-                                svc.notified_expire = True
-                                sent_alerts.append((send_bot, usage_alert_key(ALERT_TIME, svc.id), alert))
-                            except Exception:
-                                logger.debug(
-                                    "expire alert send failed tg=%s", user.telegram_id, exc_info=True
-                                )
+                    period = period_seconds(
+                        plan_days=plan_days.get(int(svc.plan_id)) if svc.plan_id else None,
+                        created_at=created,
+                        expire=expire,
+                    )
+                    if time_is_low((expire - now).total_seconds(), period, time_limit):
+                        try:
+                            alert = await send_usage_alert(
+                                send_bot, user.telegram_id, _ui, ALERT_TIME, facts, now=now, extras=extras
+                            )
+                            svc.notified_expire = True
+                            sent_alerts.append((send_bot, usage_alert_key(ALERT_TIME, svc.id), alert))
+                        except Exception:
+                            logger.debug("expire alert send failed tg=%s", user.telegram_id, exc_info=True)
 
                 # --- remaining TRAFFIC ---
-                if not svc.notified_traffic:
-                    used = float(info.get("used_traffic") or 0)
-                    limit = info.get("data_limit")
-                    if limit:
-                        try:
-                            limit_f = float(limit)
-                        except (TypeError, ValueError):
-                            limit_f = 0
-                        # This period's share: a renewal adds fresh volume on top of lifetime usage.
-                        used, limit_f = period_usage(svc, used, limit_f, info.get("lifetime_used_traffic"))
-                        if traffic_is_low(used, limit_f, traffic_limit):
-                            try:
-                                alert = await send_alert_with_default_fallback(
-                                    send_bot,
-                                    user.telegram_id,
-                                    _ui,
-                                    lambda ui, name=svc.pg_username or "", used=used, limit=limit_f: traffic_alert_text(
-                                        ui, service_name=name, used=used, limit=limit
-                                    ),
-                                    note=extras.note_for(svc.id),
-                                    markup=traffic_alert_markup(_ui, svc.id, extras),
-                                )
-                                svc.notified_traffic = True
-                                sent_alerts.append((send_bot, usage_alert_key(ALERT_TRAFFIC, svc.id), alert))
-                            except Exception:
-                                logger.debug(
-                                    "traffic alert send failed tg=%s", user.telegram_id, exc_info=True
-                                )
+                if not svc.notified_traffic and traffic and traffic_is_low(*traffic, traffic_limit):
+                    try:
+                        alert = await send_usage_alert(
+                            send_bot, user.telegram_id, _ui, ALERT_TRAFFIC, facts, now=now, extras=extras
+                        )
+                        svc.notified_traffic = True
+                        sent_alerts.append((send_bot, usage_alert_key(ALERT_TRAFFIC, svc.id), alert))
+                    except Exception:
+                        logger.debug("traffic alert send failed tg=%s", user.telegram_id, exc_info=True)
 
             await session.commit()
             await replace_previous_alerts(session, sent_alerts)

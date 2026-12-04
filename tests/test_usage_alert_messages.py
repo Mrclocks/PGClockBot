@@ -76,10 +76,16 @@ class TextTests(unittest.TestCase):
         self.assertTrue(text.startswith("&lt;b&gt;x&lt;/b&gt; — ۱ — {unknown}"))
         self.assertIn("سرویس‌های من", text)
 
-    def test_traffic_text(self) -> None:
+    def test_default_traffic_text_says_what_is_left(self) -> None:
         text = traffic_alert_text({}, service_name="ali", used=45 * GB, limit=50 * GB)
         self.assertIn("ali", text)
-        self.assertIn("از", text)
+        self.assertIn("۵ گیگ باقی مانده", text)
+        self.assertNotIn("۴۵", text)
+
+    def test_shop_text_can_still_show_used_of_total_or_what_is_left(self) -> None:
+        ui = {"user_alert_traffic_text": "{traffic_used} | {traffic_left}"}
+        text = traffic_alert_text(ui, service_name="ali", used=45 * GB, limit=50 * GB)
+        self.assertEqual(text, "45 از 50 گیگ | ۵ گیگ")
 
 
 class ReminderTests(unittest.TestCase):

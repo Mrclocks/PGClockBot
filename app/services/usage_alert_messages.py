@@ -17,7 +17,7 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardMarkup, Message
 
-from app.services.formatting import format_bytes_ratio
+from app.services.formatting import format_bytes_left, format_bytes_ratio
 from app.services.message_variables import DOMAIN_USAGE_ALERT, render_message_template
 from app.services.numbers import to_fa_digits
 from app.services.rich_text import rich_plain_text, rich_setting_html
@@ -31,7 +31,7 @@ TRAFFIC_TEXT_KEY = "user_alert_traffic_text"
 DEFAULT_TIME_TEXT = (
     "⏰ سرویس <b>{service_name}</b> رو به پایان است: {days_left} روز دیگر، تا {expire_date}، اعتبار دارد."
 )
-DEFAULT_TRAFFIC_TEXT = "📉 حجم سرویس <b>{service_name}</b> رو به پایان است: {traffic_used} مصرف شده است."
+DEFAULT_TRAFFIC_TEXT = "📉 حجم سرویس <b>{service_name}</b> رو به پایان است: فقط {traffic_left} باقی مانده است."
 RENEW_HINT = "برای تمدید، دکمهٔ زیر را بزنید."
 NO_BUTTON_HINT = "از «سرویس‌های من» تمدید کنید."
 # The service's plan category has no plan left (renewal_category): the alert offers a new purchase.
@@ -61,7 +61,7 @@ def _template(ui: dict, key: str, default: str) -> str:
     return rich_setting_html(ui.get(key)).strip() or default
 
 
-def _time_hint(*, renew_button: bool, renewable: bool) -> str:
+def renewal_hint(*, renew_button: bool, renewable: bool) -> str:
     if not renewable:
         return NOT_RENEWABLE_HINT
     return RENEW_HINT if renew_button else NO_BUTTON_HINT
@@ -79,7 +79,7 @@ def time_alert_text(
         expire_date=to_fa_digits(date_parts(expire)["date"]),
         shop_title=rich_plain_text(ui.get("shop_title")),
     )
-    return f"{body}\n{_time_hint(renew_button=renew_button, renewable=renewable)}"
+    return f"{body}\n{renewal_hint(renew_button=renew_button, renewable=renewable)}"
 
 
 def traffic_alert_text(ui: dict, *, service_name: str, used: float, limit: float) -> str:
@@ -88,6 +88,7 @@ def traffic_alert_text(ui: dict, *, service_name: str, used: float, limit: float
         domain=DOMAIN_USAGE_ALERT,
         service_name=service_name,
         traffic_used=format_bytes_ratio(used, limit, joiner=" از "),
+        traffic_left=to_fa_digits(format_bytes_left(used, limit)),
         shop_title=rich_plain_text(ui.get("shop_title")),
     )
 

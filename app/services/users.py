@@ -1757,7 +1757,7 @@ SETTING_GROUPS = {
             "user_alert_traffic_text",
             "متن هشدار کمبود حجم",
             "textarea",
-            "خالی = متن پیش‌فرض. متغیرها: {service_name} {traffic_used} {shop_title}",
+            "خالی = متن پیش‌فرض. متغیرها: {service_name} {traffic_left} {traffic_used} {shop_title}",
         ),
         (
             "user_alert_price_preview_enabled",
