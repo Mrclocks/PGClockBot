@@ -518,6 +518,16 @@ async def _shop_recipient_chat_ids(
     return ids
 
 
+def _send_kwargs(
+    markup: InlineKeyboardMarkup | None, photo: str | None, rich: InputRichMessage | None
+) -> dict[str, Any]:
+    """Keyword arguments for ``_send_to_chats``; ``rich`` only when there is one."""
+    kwargs: dict[str, Any] = {"markup": markup, "photo": photo}
+    if rich is not None:
+        kwargs["rich"] = rich
+    return kwargs
+
+
 async def _dispatch_dual_notify(
     bot: Bot,
     session: AsyncSession,
@@ -555,9 +565,7 @@ async def _dispatch_dual_notify(
 
     async def _send(send_bot: Bot, targets: list[int]) -> int:
         sent_messages: list[Message] = []
-        kwargs: dict[str, Any] = {"markup": markup, "photo": photo}
-        if rich is not None:
-            kwargs["rich"] = rich
+        kwargs = _send_kwargs(markup, photo, rich)
         if (key == "notify_pending_approval" and payment is not None) or replace_key:
             kwargs["sent_messages"] = sent_messages
         count = await _send_to_chats(send_bot, targets, text, **kwargs)
