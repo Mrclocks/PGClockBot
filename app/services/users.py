@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import BotUser, Order, Role, Setting, UserService
+from app.services.qrcode_gen import QR_SIZE_CHOICES
 from app.services.button_styles import default_settings as button_style_defaults
 from app.services.screen_titles import SCREEN_TEXT_TAB, screen_text_defaults, screen_text_setting_groups
 from app.services.settings_button_labels import appearance_button_subs, shop_button_subs
@@ -947,6 +948,7 @@ DEFAULT_SETTINGS = {
     "qr_enabled": "1",
     "qr_caption": "📱 QR اشتراک\nبا دوربین گوشی اسکن کنید یا در کلاینت Import کنید.",
     "qr_background": "",
+    "qr_size": "large",
     "show_sub_link_in_text": "1",
     # Admin Telegram notification toggles (settings → اعلان‌ها)
     "notify_new_subscription": "1",
@@ -1914,6 +1916,13 @@ SETTING_GROUPS = {
         ("show_sub_link_in_text", "نمایش لینک در کپشن QR", "toggle", "لینک متنی هم در کپشن QR باشد"),
         ("qr_caption", "کپشن عکس QR", "textarea", "جزئیات لینک/حجم/زمان خودکار اضافه می‌شود. متغیر: {url} یا {sub_link}"),
         ("qr_background", "عکس پس‌زمینه QR", "image", "اختیاری — PNG/JPG"),
+        (
+            "qr_size",
+            "اندازه QR",
+            "select",
+            "بزرگ: مثل قبل. متوسط و کوچک: کد در همان عکس کوچک‌تر می‌شود تا حاشیه و عکس پس‌زمینه بیشتر دیده شود.",
+            list(QR_SIZE_CHOICES),
+        ),
     ],
     # Payment settings: one section per payment method, its switch first.
     "کیف پول": [

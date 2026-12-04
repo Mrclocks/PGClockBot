@@ -24,7 +24,7 @@ from app.bot import keyboards as kb
 from app.config import get_settings
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_period import period_view
-from app.services.qrcode_gen import make_subscription_qr
+from app.services.qrcode_gen import make_shop_qr
 from app.services.support_button import support_markup
 from app.services.message_variables import DOMAIN_ORDER, DOMAIN_QR, DOMAIN_WALLET, render_message_template
 from app.services.button_styles import style_or_none
@@ -784,9 +784,7 @@ async def _send_rich_delivery(
 ) -> RichDeliveryOutcome:
     """Send the card as one rich message; it carries the main keyboard as well."""
     try:
-        qr = await asyncio.to_thread(
-            make_subscription_qr, card.sub_url, background=ui.get("qr_background") or None
-        )
+        qr = await asyncio.to_thread(make_shop_qr, card.sub_url, ui)
         rich = build_delivery_rich(card, qr.getvalue())
     except (DataOverflowError, OSError, ValueError, ValidationError):
         logger.warning("rich delivery not built; sending the photo", exc_info=True)
@@ -1023,11 +1021,7 @@ async def send_subscription_qr_photo(
 
         import asyncio
 
-        buf = await asyncio.to_thread(
-            make_subscription_qr,
-            sub_url,
-            background=(ui.get("qr_background") if ui else None) or None,
-        )
+        buf = await asyncio.to_thread(make_shop_qr, sub_url, ui)
         caption, caption_kw = build_qr_caption(
             sub_url=sub_url,
             ui=ui,
