@@ -630,6 +630,7 @@
   "qr_background": "",
   "qr_caption": "📱 QR اشتراک\nبا دوربین گوشی اسکن کنید یا در کلاینت Import کنید.",
   "qr_enabled": "1",
+  "qr_size": "large",
   "receipt_auto_match_enabled": "1",
   "receipt_dup_policy": "warn",
   "receipt_match_window_minutes": "120",
