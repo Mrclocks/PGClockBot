@@ -96,7 +96,7 @@ class SendPathTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.bot.create_bot", return_value=bot), \
                 patch.object(reseller_purchase_notify, "_dispatch_dual_notify", AsyncMock(return_value=1)) as dispatch:
             await reseller_purchase_notify.notify_owner_of_reseller_purchase(
-                MagicMock(), buyer=buyer, title="➕ ظرفیت", detail_lines=[], amount=1000,
+                MagicMock(), buyer=buyer, title="➕ ظرفیت", detail_rows=[], amount=1000,
             )
         self.assertEqual(_callbacks(dispatch.await_args.kwargs["markup"]), ["nto:adm:resellers:view:44"])
 

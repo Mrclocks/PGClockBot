@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 import logging
 
 from aiogram import Bot
@@ -11,8 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Plan
-from app.services.formatting import format_message, info_block, kv_line
 from app.services.notifications import customer_markup, _dispatch_dual_notify
+from app.services.staff_notice_card import NoticeCard, NoticeRow
 
 logger = logging.getLogger(__name__)
 
@@ -20,18 +19,15 @@ NOTIFY_KEY = "notify_trial_claimed"
 NO_USERNAME = "ندارد"
 
 
-def trial_claimed_text(*, user: BotUser, plan_name: str, order_id: int) -> str:
+def trial_claimed_card(*, user: BotUser, plan_name: str, order_id: int) -> NoticeCard:
     username = (user.username or "").strip().lstrip("@")
-    return format_message(
-        "🧪 دریافت اکانت تست",
-        info_block([
-            kv_line("👤", "نام", html.escape((user.full_name or "").strip() or "—")),
-            kv_line("🔗", "یوزرنیم", f"@{html.escape(username)}" if username else NO_USERNAME),
-            kv_line("🆔", "آیدی تلگرام", f"<code>{int(user.telegram_id or 0)}</code>"),
-            kv_line("📦", "پلن", html.escape(plan_name or "—")),
-            kv_line("🛒", "سفارش", f"#{int(order_id)}"),
-        ]),
-    )
+    return NoticeCard("🧪 دریافت اکانت تست", [
+        NoticeRow("👤", "نام", (user.full_name or "").strip() or "—", verbatim=True),
+        NoticeRow("🔗", "یوزرنیم", f"@{username}", ltr=True) if username else NoticeRow("🔗", "یوزرنیم", NO_USERNAME),
+        NoticeRow("🆔", "آیدی تلگرام", str(int(user.telegram_id or 0)), code=True, ltr=True),
+        NoticeRow("📦", "پلن", plan_name or "—", verbatim=True),
+        NoticeRow("🛒", "سفارش", f"#{int(order_id)}"),
+    ])
 
 
 async def notify_trial_claimed(bot: Bot, session: AsyncSession, *, order: Order, user: BotUser) -> int:
@@ -45,7 +41,7 @@ async def notify_trial_claimed(bot: Bot, session: AsyncSession, *, order: Order,
     row = (await session.execute(select(Plan.name, Plan.is_trial).where(Plan.id == int(order.plan_id)))).one_or_none()
     if row is None or not row.is_trial:
         return 0
-    text = trial_claimed_text(user=user, plan_name=row.name, order_id=int(order.id))
+    card = trial_claimed_card(user=user, plan_name=row.name, order_id=int(order.id))
     markup = customer_markup(
         user_id=int(user.id),
         service_id=order.service_id,
@@ -53,7 +49,7 @@ async def notify_trial_claimed(bot: Bot, session: AsyncSession, *, order: Order,
     )
     try:
         return await _dispatch_dual_notify(
-            bot, session, NOTIFY_KEY, text, markup=markup, order=order
+            bot, session, NOTIFY_KEY, card.text(), markup=markup, order=order, rich=card.rich()
         )
     except (TelegramAPIError, OSError, TimeoutError):
         logger.warning("trial claimed notice failed order=%s", order.id, exc_info=True)

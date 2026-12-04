@@ -25,7 +25,7 @@ class TicketNoticeTests(NoticeCase):
         self.next_id = iter(range(100, 200))
 
     async def notify(self, ticket_id: int, *, first: bool) -> None:
-        async def send_to_chats(send_bot, targets, text, *, markup=None, photo=None, sent_messages=None):
+        async def send_to_chats(send_bot, targets, text, *, markup=None, photo=None, sent_messages=None, rich=None):
             for chat_id in targets:
                 sent_messages.append(SimpleNamespace(chat=SimpleNamespace(id=chat_id), message_id=next(self.next_id)))
             return len(targets)

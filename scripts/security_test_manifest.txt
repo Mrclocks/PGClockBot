@@ -737,3 +737,5 @@ tests/test_category_custom_bot.py
 tests/test_category_custom_pane.py
 tests/test_club_bot_text_safety.py
 tests/test_club_rich.py
+# Rich staff notices: escaping of customer text, and review cards edited only through their own bot.
+tests/test_staff_notices_rich.py
