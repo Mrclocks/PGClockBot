@@ -25,6 +25,7 @@ from app.db.models import (
     Role,
 )
 from app.db.session import SessionLocal
+from app.api.fastapi_telemetry import telemetry_options
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view, register_guide_media_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
@@ -550,7 +551,9 @@ def create_api_app(lifespan=None) -> FastAPI:
     ``login_guard``) rather than growing this file further. Domain page
     routers already live under ``register_*_pages``.
     """
-    app = FastAPI(title="PGClockBot Panel", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(
+        title="PGClockBot Panel", docs_url=None, redoc_url=None, lifespan=lifespan, **telemetry_options()
+    )
     # GZipMiddleware is registered LAST (outermost) near ``return app`` so CSP
     # nonce injection sees uncompressed HTML. Adding it here compresses first and
     # silently breaks every bare <script> under a nonce-based CSP.
