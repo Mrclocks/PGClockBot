@@ -1,11 +1,13 @@
 {# «مالی» › «⋯» › «خروجی اکسل»: one dataset of the caller's own shop for a date range. A GET form: it changes nothing. #}
-{% from "_ds.html" import ds_modal_head, ds_sec, ds_foot %}
+{% from "_ds.html" import ds_modal_head, ds_sec %}
+{% from "_icons.html" import icon %}
 <div class="ui-modal ds{% if open_export %} open{% endif %}" id="modal-finance-export"{% if not open_export %} hidden{% endif %}>
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-finance-export-title">
     {{ ds_modal_head('download', 'خروجی اکسل', 'modal-finance-export-title') }}
-    <form method="get" action="{{ export_action }}" class="form-stack ds-body">
+    <form method="get" action="{{ export_action }}" class="form-stack ds-body" data-finance-export>
       {% if open_export and flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+      <div class="flash err" data-export-error role="alert" hidden></div>
       {% call ds_sec('چه چیزی', extra_class='ds-sec-first') %}
         <div class="form-field">
           <span class="ds-label-text">داده</span>
@@ -35,7 +37,14 @@
           </div>
         </div>
       {% endcall %}
-      {{ ds_foot('دریافت فایل') }}
+      {# On a phone that can share files, panel script builds the file first and the second button hands it to the
+         share sheet, so an installed panel never navigates away to the file preview. Only one button shows. #}
+      <div class="ui-modal-sticky-save ds-foot">
+        <div class="ds-foot-btns">
+          <button type="submit" class="btn" data-export-build>{{ icon('download', 'btn-ico') }}<span data-export-build-label>دریافت فایل</span></button>
+          <button type="button" class="btn" data-export-share hidden>{{ icon('upload', 'btn-ico') }}ذخیره یا ارسال فایل</button>
+        </div>
+      </div>
     </form>
   </div>
 </div>

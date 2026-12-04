@@ -23,7 +23,9 @@
   {% if can_emergency %}<a class="btn btn-ghost" href="/emergency">{{ act_label('سرویس‌های اضطراری', icon_name='alert') }}</a>{% endif %}
   {%- endif %}
 {% endcall %}
-{% if export_datasets %}{% include "_modal_finance_export.html" %}{% endif %}
+{% if export_datasets %}{% include "_modal_finance_export.html" %}
+<script src="/static/finance-export.js?v={{ asset_v('finance-export.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{% endif %}
 
 {{ finance_tabs(finance_tab, can_orders=can_orders, can_payments=can_payments, cancel_alert=cancel_alert, staff=staff) }}
 

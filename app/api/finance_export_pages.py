@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import quote, urlencode
 
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.authz import authz_from_staff, can_shop
@@ -105,6 +105,17 @@ def _form_again_url(params: Mapping[str, str], error: str) -> str:
     return f"{FINANCE_PAGE}?{urlencode({'export': '1', **kept, 'err': error})}"
 
 
+def _wants_json(request: Request) -> bool:
+    """The modal's script fetches the file to hand it to the phone's share sheet; it reads a refusal as JSON."""
+    return "application/json" in request.headers.get("accept", "")
+
+
+def _refusal(request: Request, error: str, *, status_code: int, form_url: str) -> Response:
+    if _wants_json(request):
+        return JSONResponse({"error": error}, status_code=status_code, headers={"Cache-Control": "no-store"})
+    return RedirectResponse(form_url, status_code=303)
+
+
 async def _build_file(session: AsyncSession, request: ExportRequest) -> tuple[bytes, int]:
     columns = request.dataset.columns
     rows = [typed_row(columns, row) async for row in export_rows(session, request)]
@@ -128,9 +139,9 @@ def register_finance_export_pages(app: FastAPI, *, require_staff: Callable, get_
             if not can_shop(authz_from_staff(staff), export.dataset.perm):
                 raise PermissionError("به این بخش مالی دسترسی ندارید")
         except PermissionError as exc:
-            return RedirectResponse(f"{FINANCE_PAGE}?err={quote(str(exc))}", status_code=303)
+            return _refusal(request, str(exc), status_code=403, form_url=f"{FINANCE_PAGE}?err={quote(str(exc))}")
         except ValueError as exc:
-            return RedirectResponse(_form_again_url(params, str(exc)), status_code=303)
+            return _refusal(request, str(exc), status_code=400, form_url=_form_again_url(params, str(exc)))
         content, count = await _build_file(session, export)
         add_staff_action(
             session, actor_from_staff(staff, shop_id=shop_id), action="finance_export", target_type="export",
