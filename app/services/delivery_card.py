@@ -1,11 +1,10 @@
 """The delivery of one subscription as a single Telegram rich message.
 
 One message replaces the QR photo, its long caption and the separate «آموزش اتصال» bubble: the
-title and the admin's success text, a short summary table, the link with a copy button and the
-guides button, then one folded section with the QR for a second device and the record details
-(username, order, total volume, expiry). Code text in a rich message is not copied on tap, so the
-link heading points at the copy button instead. Rich blocks carry plain text, so nothing here is
-HTML-escaped.
+title and the admin's success text (which names the order), the QR right under it, one table with
+everything about the service and the purchase, then the link with a copy button and the guides
+button. Code text in a rich message is not copied on tap, so the link heading points at the copy
+button instead. Rich blocks carry plain text, so nothing here is HTML-escaped.
 """
 
 from __future__ import annotations
@@ -21,7 +20,6 @@ from aiogram.types import (
     CopyTextButton,
     InputMediaPhoto,
     InputRichBlockButtons,
-    InputRichBlockDetails,
     InputRichBlockParagraph,
     InputRichBlockPhoto,
     InputRichBlockSectionHeading,
@@ -48,11 +46,10 @@ from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_align
 GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
 COPY_LINK_LABEL = "📋 کپی لینک اشتراک"
 GUIDES_LABEL_DEFAULT = "📘 آموزش اتصال"
-QR_CAPTION_DEFAULT = "برای اتصال دستگاه دیگر، این QR را اسکن کنید."
-# Starts with a Persian word (and a right-to-left mark): a leading «QR» made Telegram lay the line out left to right.
+QR_CAPTION_DEFAULT = "برای اتصال، این QR را در برنامهٔ اتصال اسکن کنید."
+# Starts a line right to left: a line opening with «QR» or a Latin word was laid out left to right.
 RTL_MARK = "\u200f"
-DETAILS_SUMMARY = f"{RTL_MARK}📲 کد QR و جزئیات بیشتر"
-USERNAME_LABEL = "👤 نام کاربری"
+SERVICE_NAME_LABEL = "🏷 نام اشتراک"
 ORDER_LABEL = "🛒 سفارش"
 PRICE_LABEL = "💳 قیمت خرید"
 PURCHASE_DATE_LABEL = "📅 تاریخ خرید"
@@ -67,14 +64,24 @@ ACTIVE_STATUS = "active"
 
 
 @dataclass(frozen=True, slots=True)
+class PurchaseRecord:
+    """The purchase behind a delivery, as the table shows it; ``price`` is already formatted."""
+
+    service_name: str
+    plan_name: str
+    order_id: int | None
+    price: str | None
+    purchased_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class DeliveryCard:
     """What the buyer sees once a single subscription is ready."""
 
     title: str
     sub_url: str
     body: str = ""
-    summary: list[tuple[str, RichValue]] = field(default_factory=list)
-    details: list[tuple[str, RichValue]] = field(default_factory=list)
+    rows: list[tuple[str, RichValue]] = field(default_factory=list)
     show_link: bool = True
     qr_caption: str = QR_CAPTION_DEFAULT
     guides_label: str | None = None
@@ -125,22 +132,22 @@ def service_summary(info: Mapping[str, Any] | None, *, plan_name: str) -> list[t
     return rows
 
 
-def record_details(
-    username: str, *, order_id: int | None, body: str = "", amount: str | None = None, purchased_at: datetime
+def delivery_rows(
+    record: PurchaseRecord, info: Mapping[str, Any] | None, *, body: str = ""
 ) -> list[tuple[str, RichValue]]:
-    """The folded record: what the summary and the success text do not show already.
+    """The one table under the QR: the service first, then the purchase.
 
-    The summary carries the plan, volume and expiry; the shop's success text usually names the
-    order, so the order number is listed only when that text does not mention it.
+    The order number is listed only when the shop's success text above does not name it already.
     """
     rows: list[tuple[str, RichValue]] = []
-    if username.strip():
-        rows.append((USERNAME_LABEL, Verbatim(username.strip(), ltr=True)))
-    if order_id is not None and not mentions_number(body, order_id):
-        rows.append((ORDER_LABEL, str(order_id)))
-    if amount:
-        rows.append((PRICE_LABEL, amount))
-    rows.append((PURCHASE_DATE_LABEL, date_parts(purchased_at)["date"]))
+    if record.service_name.strip():
+        rows.append((SERVICE_NAME_LABEL, Verbatim(record.service_name.strip(), ltr=True)))
+    rows.extend(service_summary(info, plan_name=record.plan_name))
+    if record.order_id is not None and not mentions_number(body, record.order_id):
+        rows.append((ORDER_LABEL, str(record.order_id)))
+    if record.price:
+        rows.append((PRICE_LABEL, record.price))
+    rows.append((PURCHASE_DATE_LABEL, date_parts(record.purchased_at)["date"]))
     return rows
 
 
@@ -177,12 +184,18 @@ def _action_buttons(card: DeliveryCard) -> list[RichMessageButton]:
 
 
 def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
-    """Summary first, then the link and actions, then the QR and the record details folded together."""
+    """Title and success text, the QR under them, one table with the details, then the link and the actions."""
     blocks: list[Any] = [InputRichBlockSectionHeading(text=card.title, size=TITLE_SIZE)]
     if card.body.strip():
         blocks.append(InputRichBlockParagraph(text=right_to_left_lines(card.body.strip())))
-    if card.summary:
-        blocks.append(edge_aligned_table(card.summary))
+    blocks.append(
+        InputRichBlockPhoto(
+            photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)),
+            caption=RichBlockCaption(text=right_to_left_lines(card.qr_caption.strip() or QR_CAPTION_DEFAULT)),
+        )
+    )
+    if card.rows:
+        blocks.append(edge_aligned_table(card.rows))
     if card.show_link:
         heading = LINK_HEADING_WITH_COPY if _has_copy_button(card) else LINK_HEADING
         blocks.append(InputRichBlockParagraph(text=RichTextBold(text=heading)))
@@ -190,13 +203,4 @@ def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
     buttons = _action_buttons(card)
     if buttons:
         blocks.append(InputRichBlockButtons(buttons=buttons, align="center"))
-    folded: list[Any] = [
-        InputRichBlockPhoto(
-            photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)),
-            caption=RichBlockCaption(text=right_to_left_lines(card.qr_caption.strip() or QR_CAPTION_DEFAULT)),
-        )
-    ]
-    if card.details:
-        folded.append(edge_aligned_table(card.details))
-    blocks.append(InputRichBlockDetails(summary=DETAILS_SUMMARY, blocks=folded))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)

@@ -36,9 +36,9 @@ from app.services.delivery_card import (
     GUIDES_LABEL_DEFAULT,
     QR_CAPTION_DEFAULT,
     DeliveryCard,
+    PurchaseRecord,
     build_delivery_rich,
-    record_details,
-    service_summary,
+    delivery_rows,
 )
 from app.services.rich_report import RichValue
 from app.services.users import get_all_settings, on
@@ -728,14 +728,15 @@ def _card_price(amount: object) -> str | None:
     return format_toman(amount, get_settings().currency) if amount else FREE_PRICE
 
 
-def _card_details(order, info: dict | None, body: str) -> list[tuple[str, RichValue]]:
-    return record_details(
-        str((info or {}).get("username") or ""),
+def _card_rows(order, info: dict | None, body: str) -> list[tuple[str, RichValue]]:
+    record = PurchaseRecord(
+        service_name=str((info or {}).get("username") or ""),
+        plan_name=_card_plan_label(order),
         order_id=getattr(order, "id", None),
-        body=body,
-        amount=_card_price(getattr(order, "amount", None)),
+        price=_card_price(getattr(order, "amount", None)),
         purchased_at=datetime.now(timezone.utc),
     )
+    return delivery_rows(record, info, body=body)
 
 
 async def _guides_on_delivery(session: AsyncSession, order, shop_rid: int | None) -> bool:
@@ -767,8 +768,7 @@ async def _delivery_card(
         title=rich_plain_text(ui.get("delivery_title")).strip() or DELIVERY_TITLE_DEFAULT,
         sub_url=sub_url,
         body=body,
-        summary=service_summary(info, plan_name=_card_plan_label(order)),
-        details=_card_details(order, info, body),
+        rows=_card_rows(order, info, body),
         show_link=on(ui.get("show_sub_link_in_text", "1")),
         qr_caption=render_message_template(qr_template, domain=DOMAIN_QR, html=False, url=sub_url)
         or QR_CAPTION_DEFAULT,
