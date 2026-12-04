@@ -70,8 +70,20 @@ def _labels(table) -> list[str]:
     return [row[0].text.replace("\u00a0", " ") for row in table.cells]
 
 
+def _pieces(rich) -> list:
+    """Every rich-text piece of the paragraphs, a paragraph made of several pieces flattened."""
+    pieces: list = []
+    for block in _blocks_of(InputRichBlockParagraph, rich):
+        pieces.extend(block.text if isinstance(block.text, list) else [block.text])
+    return pieces
+
+
 def _headings(rich) -> list[str]:
-    return [b.text.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, RichTextBold)]
+    return [piece.text for piece in _pieces(rich) if isinstance(piece, RichTextBold)]
+
+
+def _codes(rich) -> list[str]:
+    return [piece.text for piece in _pieces(rich) if isinstance(piece, RichTextCode)]
 
 
 def _buttons(rich) -> list:
@@ -90,7 +102,6 @@ class DeliveryRichLayoutTests(unittest.TestCase):
                 "InputRichBlockParagraph",
                 "InputRichBlockPhoto",
                 "InputRichBlockTable",
-                "InputRichBlockParagraph",
                 "InputRichBlockParagraph",
                 "InputRichBlockButtons",
             ],
@@ -120,13 +131,18 @@ class DeliveryRichLayoutTests(unittest.TestCase):
 
     def test_link_is_tap_to_copy_code(self):
         rich = build_delivery_rich(_card(), QR_PNG)
-        codes = [b.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, RichTextCode)]
-        self.assertEqual([code.text for code in codes], [SUB_URL])
+        self.assertEqual(_codes(rich), [SUB_URL])
+
+    def test_an_empty_line_separates_the_link_heading_from_the_link(self):
+        link_block = build_delivery_rich(_card(), QR_PNG).blocks[-2]
+        heading, gap, link = link_block.text
+        self.assertEqual(heading.text, LINK_HEADING_WITH_COPY)
+        self.assertEqual(gap, "\n\n")
+        self.assertEqual(link.text, SUB_URL)
 
     def test_hidden_link_has_neither_code_nor_copy_button(self):
         rich = build_delivery_rich(_card(show_link=False, guides_label=None), QR_PNG)
-        paragraphs = _blocks_of(InputRichBlockParagraph, rich)
-        self.assertFalse(any(isinstance(b.text, RichTextCode) for b in paragraphs))
+        self.assertEqual(_codes(rich), [])
         self.assertEqual(_buttons(rich), [])
         self.assertIsInstance(rich.blocks[-1], InputRichBlockTable)
 
@@ -134,8 +150,7 @@ class DeliveryRichLayoutTests(unittest.TestCase):
         long_url = "https://p.example/sub/" + "x" * COPY_TEXT_LIMIT
         rich = build_delivery_rich(_card(sub_url=long_url, guides_label=None), QR_PNG)
         self.assertEqual(_buttons(rich), [])
-        codes = [b.text.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, RichTextCode)]
-        self.assertEqual(codes, [long_url])
+        self.assertEqual(_codes(rich), [long_url])
 
     def test_hostile_text_stays_plain_text(self):
         hostile = "<b>x</b> & <a href='tg://x'>y</a>"
@@ -144,13 +159,11 @@ class DeliveryRichLayoutTests(unittest.TestCase):
         self.assertIn(RTL_MARK + hostile, bodies)
         self.assertFalse(rich.html)
 
-    def test_qr_photo_carries_the_caption(self):
-        rich = build_delivery_rich(_card(qr_caption="اسکن کنید"), QR_PNG)
-        self.assertEqual(_photo(rich).caption.text, RTL_MARK + "اسکن کنید")
+    def test_the_qr_has_no_caption(self):
+        self.assertIsNone(_photo(build_delivery_rich(_card(), QR_PNG)).caption)
 
-    def test_every_caption_and_body_line_starts_right_to_left(self):
-        rich = build_delivery_rich(_card(body="#59 ok\n\nپرداخت", qr_caption="📱 QR اشتراک\nImport کنید"), QR_PNG)
-        self.assertEqual(_photo(rich).caption.text, f"{RTL_MARK}📱 QR اشتراک\n{RTL_MARK}Import کنید")
+    def test_every_body_line_starts_right_to_left(self):
+        rich = build_delivery_rich(_card(body="#59 ok\n\nپرداخت"), QR_PNG)
         bodies = [b.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, str)]
         self.assertIn(f"{RTL_MARK}#59 ok\n\n{RTL_MARK}پرداخت", bodies)
 

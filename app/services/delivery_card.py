@@ -24,7 +24,6 @@ from aiogram.types import (
     InputRichBlockPhoto,
     InputRichBlockSectionHeading,
     InputRichMessage,
-    RichBlockCaption,
     RichMessageButton,
     RichTextBold,
     RichTextCode,
@@ -46,7 +45,6 @@ from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_align
 GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
 COPY_LINK_LABEL = "📋 کپی لینک اشتراک"
 GUIDES_LABEL_DEFAULT = "📘 آموزش اتصال"
-QR_CAPTION_DEFAULT = "برای اتصال، این QR را در برنامهٔ اتصال اسکن کنید."
 # Starts a line right to left: a line opening with «QR» or a Latin word was laid out left to right.
 RTL_MARK = "\u200f"
 SERVICE_NAME_LABEL = "🏷 نام اشتراک"
@@ -56,6 +54,9 @@ PURCHASE_DATE_LABEL = "📅 تاریخ خرید"
 FREE_PRICE = "رایگان"
 LINK_HEADING = "🔗 لینک اشتراک"
 LINK_HEADING_WITH_COPY = "🔗 لینک اشتراک (برای کپی، دکمهٔ «کپی لینک اشتراک» را بزنید)"
+# Separate paragraph blocks are drawn with no space between them, so the heading and the link share
+# one paragraph with an empty line between.
+LINK_GAP = "\n\n"
 UNLIMITED = "نامحدود"
 # Telegram's CopyTextButton takes 1-256 characters.
 COPY_TEXT_LIMIT = 256
@@ -83,7 +84,6 @@ class DeliveryCard:
     body: str = ""
     rows: list[tuple[str, RichValue]] = field(default_factory=list)
     show_link: bool = True
-    qr_caption: str = QR_CAPTION_DEFAULT
     guides_label: str | None = None
     guides_style: str | None = None
 
@@ -191,15 +191,15 @@ def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
     blocks.append(
         InputRichBlockPhoto(
             photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)),
-            caption=RichBlockCaption(text=right_to_left_lines(card.qr_caption.strip() or QR_CAPTION_DEFAULT)),
         )
     )
     if card.rows:
         blocks.append(edge_aligned_table(card.rows))
     if card.show_link:
         heading = LINK_HEADING_WITH_COPY if _has_copy_button(card) else LINK_HEADING
-        blocks.append(InputRichBlockParagraph(text=RichTextBold(text=heading)))
-        blocks.append(InputRichBlockParagraph(text=RichTextCode(text=card.sub_url)))
+        blocks.append(
+            InputRichBlockParagraph(text=[RichTextBold(text=heading), LINK_GAP, RichTextCode(text=card.sub_url)])
+        )
     buttons = _action_buttons(card)
     if buttons:
         blocks.append(InputRichBlockButtons(buttons=buttons, align="center"))
