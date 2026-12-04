@@ -154,15 +154,15 @@
   </div>
   {% elif kind == 'crypto_asset_rates' %}
   {# One row per wallet asset (crypto_rate_rules.web_view); crypto-rates.js keeps the hidden JSON in step. #}
-  {% set rate_view = crypto_rate_view(values, crypto_rate_scope|default(none)) %}
+  {% set rate_view = crypto_rate_view(values, crypto_rate_scope|default(none)) if crypto_rate_view is defined else none %}
   {% set rate_modes = [('off', 'خاموش'), ('manual', 'نرخ دستی'), ('api', 'نرخ از API')] %}
-  <div class="pay-dest-list crypto-rates" data-crypto-rates>
+  <div class="pay-dest-list" data-crypto-rates>
     <div class="pay-dest-head">
       <strong class="pay-dest-title">{{ label }}</strong>
       {{ setting_help(help, class_name='pay-dest-help') }}
     </div>
-    <input type="hidden" name="s_{{ key }}" value="{{ rate_view.rules_json }}" data-crypto-rates-json />
-    {% if rate_view.rows %}
+    <input type="hidden" name="s_{{ key }}" value="{{ rate_view.rules_json if rate_view else values.get(key, '') }}" data-crypto-rates-json />
+    {% if rate_view and rate_view.rows %}
     <div class="pay-dest-rows">
       {% for row in rate_view.rows %}
       {% set rid = 'cr-' ~ (row.asset|lower) %}
@@ -203,13 +203,13 @@
             <label class="form-field">رقم اعشار
               <select data-field="decimals">
                 <option value="">خودکار</option>
-                {% for places in range(7) %}<option value="{{ places }}"{% if row.rule.decimals == places|string %} selected{% endif %}>{{ places|fa }} رقم</option>{% endfor %}
+                {% for value, text in rate_view.decimal_choices %}<option value="{{ value }}"{% if row.rule.decimals == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
               </select>
             </label>
           </div>
         </div>
         {% if row.problem %}<small class="muted">{{ row.problem }}</small>
-        {% elif row.rate is not none %}<small class="muted">نرخ فعلی {{ row.rate|rate }} تومان، {{ row.source_text|fa }}؛ {{ rate_view.sample_toman|money }} تومان = <bdi dir="ltr">{{ row.sample_amount|fa|replace('.', '٫') }} {{ row.asset }}</bdi></small>{% endif %}
+        {% elif row.rate is not none %}<small class="muted">{{ row.web_rate_text }} <bdi dir="ltr">{{ row.web_sample_text }} {{ row.asset }}</bdi></small>{% endif %}
       </div>
       {% endfor %}
     </div>

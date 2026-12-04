@@ -485,6 +485,7 @@
   "credit_due_days": "7",
   "crypto_address": "",
   "crypto_asset": "USDT",
+  "crypto_asset_rates": "",
   "crypto_network": "TRC20",
   "crypto_pay_text": "مبلغ تقریبی سفارش: <b>{amount}</b>\nرمزارز: <b>{asset}</b> ({network})\nآدرس ولت:\n<code>{address}</code>\n\nپس از واریز، عکس رسید/هش تراکنش را در همین گفتگو بفرستید.",
   "crypto_quote_minutes": "15",

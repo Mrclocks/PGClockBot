@@ -19,12 +19,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import crypto_rates as cr
 from app.services.crypto_rate_fetch import MAX_PATH_PARTS
-from app.services.numbers import normalize_digits
+from app.services.formatting import format_money
+from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.payment_destinations import parse_payment_crypto_wallets
 from app.services.url_safety import UnsafeUrlError, validate_public_https_url
 from app.services.users import clear_settings_cache, get_all_settings, set_setting
+from app.services.web_numbers import persian_display
 
 SAMPLE_TOMAN = 1_000_000
+# The web list's figures read like the rest of the panel (Persian digits and separators, DESIGN_SYSTEM.md §2).
+_fa_rate = persian_display(cr.format_rate)
+_fa_money = persian_display(format_money)
+_fa_text = persian_display(str)
+# The fixed decimal places an asset can use; a blank value means the automatic choice.
+DECIMAL_CHOICES: tuple[tuple[str, str], ...] = tuple(
+    (str(places), f"{to_fa_digits(places)} رقم") for places in range(cr.MAX_DECIMALS + 1)
+)
 MODE_LABELS = {cr.MODE_OFF: "خاموش", cr.MODE_MANUAL: "نرخ دستی", cr.MODE_API: "نرخ از API"}
 FIELD_LABELS = {
     "manual": "نرخ دستی (تومان برای هر واحد)",
@@ -73,6 +83,19 @@ class AssetStatus:
         """«1,000,000 تومان = 10.16 USDT» for the bot; blank without a rate."""
         return f"{SAMPLE_TOMAN:,} تومان = {self.sample_amount} {self.asset}" if self.sample_amount else ""
 
+    @property
+    def web_rate_text(self) -> str:
+        """«نرخ فعلی ۹۸٬۵۰۰ تومان، نرخ دستی؛ ۱٬۰۰۰٬۰۰۰ تومان =» in Persian digits; blank without a rate."""
+        if self.rate is None:
+            return ""
+        rate = _fa_rate(self.rate)
+        return f"نرخ فعلی {rate} تومان، {_fa_text(rate_source_text(self))}؛ {_fa_money(SAMPLE_TOMAN)} تومان ="
+
+    @property
+    def web_sample_text(self) -> str:
+        """The converted sample in Persian digits («۱۰٫۱۶»); the template adds the asset."""
+        return _fa_text(self.sample_amount)
+
 
 @dataclass(frozen=True, slots=True)
 class RulesView:
@@ -80,7 +103,7 @@ class RulesView:
 
     rules_json: str
     rows: list[AssetStatus]
-    sample_toman: int = SAMPLE_TOMAN
+    decimal_choices: tuple[tuple[str, str], ...] = DECIMAL_CHOICES
 
 
 def wallet_assets(ui: Mapping[str, str]) -> list[str]:
