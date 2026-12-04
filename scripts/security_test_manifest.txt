@@ -739,3 +739,5 @@ tests/test_club_bot_text_safety.py
 tests/test_club_rich.py
 # Rich staff notices: escaping of customer text, and review cards edited only through their own bot.
 tests/test_staff_notices_rich.py
+# Entry approval card: hostile names stay plain in the rich card, every copy shows the decision.
+tests/test_entry_approval_rich.py
