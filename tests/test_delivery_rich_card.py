@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
@@ -19,11 +20,13 @@ from aiogram.types import (
 
 from app.services.delivery_card import (
     COPY_TEXT_LIMIT,
+    DETAILS_SUMMARY,
     GUIDES_FROM_DELIVERY_CALLBACK,
     LINK_HEADING,
     LINK_HEADING_WITH_COPY,
     DeliveryCard,
     build_delivery_rich,
+    mentions_number,
     record_details,
     service_summary,
     validity_text,
@@ -169,22 +172,41 @@ class DeliverySummaryTests(unittest.TestCase):
         limited = service_summary({"data_limit": GIB, "status": "limited"}, plan_name="پلن")
         self.assertIn("📶 وضعیت", [label for label, _ in limited])
 
-    def test_record_details_list_username_order_price_volume_and_expiry(self):
+    def test_record_details_add_what_the_summary_does_not_show(self):
         rows = dict(
             record_details(
-                {"username": "12-ali_x", "data_limit": 10 * GIB, "expire": self._future(30)},
-                order_id=59,
-                amount="150,000 تومان",
+                "12-ali_x", order_id=59, amount="150,000 تومان", purchased_at=datetime(2026, 11, 17, tzinfo=timezone.utc)
             )
         )
         self.assertEqual(rows["👤 نام کاربری"], Verbatim("12-ali_x", ltr=True))
-        self.assertEqual(rows["🛒 شماره سفارش"], "59")
+        self.assertEqual(rows["🛒 سفارش"], "59")
         self.assertEqual(rows["💳 مبلغ"], "150,000 تومان")
-        self.assertEqual(rows["📦 حجم کل"], "10 گیگ")
-        self.assertIn("📅 تاریخ انقضا", rows)
+        self.assertIn("📅 تاریخ خرید", rows)
+        self.assertFalse({"📦 حجم کل", "📅 تاریخ انقضا", "📦 حجم"} & set(rows))
 
-    def test_record_details_without_panel_info_keep_the_order(self):
-        self.assertEqual(record_details(None, order_id=7), [("🛒 شماره سفارش", "7")])
+    def test_order_number_already_in_the_success_text_is_not_repeated(self):
+        now = datetime(2026, 11, 17, tzinfo=timezone.utc)
+        for body in ("شماره سفارش: #59", "سفارش ۵۹ ثبت شد"):
+            with self.subTest(body=body):
+                labels = [label for label, _ in record_details("u", order_id=59, body=body, purchased_at=now)]
+                self.assertNotIn("🛒 سفارش", labels)
+        labels = [label for label, _ in record_details("u", order_id=59, body="سفارش 590", purchased_at=now)]
+        self.assertIn("🛒 سفارش", labels)
+
+    def test_mentions_number_matches_whole_numbers_in_either_digit_set(self):
+        self.assertTrue(mentions_number("#61", 61))
+        self.assertTrue(mentions_number("سفارش ۶۱.", 61))
+        self.assertFalse(mentions_number("سفارش 610", 61))
+        self.assertFalse(mentions_number("", 61))
+
+    def test_record_details_without_a_username_keep_the_order_and_date(self):
+        labels = [label for label, _ in record_details(" ", order_id=7, purchased_at=datetime.now(timezone.utc))]
+        self.assertEqual(labels, ["🛒 سفارش", "📅 تاریخ خرید"])
+
+    def test_details_title_starts_right_to_left(self):
+        self.assertEqual(DETAILS_SUMMARY[0], "\u200f")
+        first_letter = next(char for char in DETAILS_SUMMARY if char.isalpha())
+        self.assertNotIn(first_letter, "QR")
 
     def test_panel_read_failure_keeps_only_the_plan(self):
         rows = service_summary(None, plan_name="بسته ویژه")
@@ -282,6 +304,20 @@ class DeliveryFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("۵۹", flat)
         self.assertNotIn("#", flat)
         self.assertNotIn("RichTextCode", flat)
+
+    async def test_details_do_not_repeat_the_summary_or_the_order_in_the_text(self):
+        bot = AsyncMock()
+        self.ui = {**self.ui, "purchase_success_text": "پرداخت تأیید شد.\nشماره سفارش: #{order_id}"}
+        await self._deliver(bot)
+
+        rich = bot.send_rich_message.await_args.kwargs["rich_message"]
+        (details,) = _blocks_of(InputRichBlockDetails, rich)
+        self.assertEqual(details.summary, DETAILS_SUMMARY)
+        _photo, table = _folded(rich)
+        labels = [row[0].text for row in table.cells]
+        self.assertNotIn("🛒 سفارش", labels)
+        self.assertIn("📅 تاریخ خرید", labels)
+        self.assertFalse([label for label in labels if "حجم" in label or "انقضا" in label])
 
     async def test_generic_plan_kind_is_not_shown(self):
         bot = AsyncMock()

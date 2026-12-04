@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
@@ -719,13 +720,15 @@ def _card_plan_label(order) -> str:
     return f"{name} ({kind})" if name else kind
 
 
-def _card_details(order, info: dict | None) -> list[tuple[str, RichValue]]:
+def _card_details(order, info: dict | None, body: str) -> list[tuple[str, RichValue]]:
     amount = getattr(order, "amount", None)
     paid = isinstance(amount, int) and not isinstance(amount, bool) and amount > 0
     return record_details(
-        info,
+        str((info or {}).get("username") or ""),
         order_id=getattr(order, "id", None),
+        body=body,
         amount=format_toman(amount, get_settings().currency) if paid else None,
+        purchased_at=datetime.now(timezone.utc),
     )
 
 
@@ -759,7 +762,7 @@ async def _delivery_card(
         sub_url=sub_url,
         body=body,
         summary=service_summary(info, plan_name=_card_plan_label(order)),
-        details=_card_details(order, info),
+        details=_card_details(order, info, body),
         show_link=on(ui.get("show_sub_link_in_text", "1")),
         qr_caption=render_message_template(qr_template, domain=DOMAIN_QR, html=False, url=sub_url)
         or QR_CAPTION_DEFAULT,
