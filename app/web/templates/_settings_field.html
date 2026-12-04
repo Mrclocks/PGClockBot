@@ -8,7 +8,7 @@
 {% set options = field[4] if field|length > 4 else [] %}
 {% set val = values.get(key, '') %}
 {# Full-span kinds + lone payment/text keys that look half-empty in a 2-col modal grid #}
-{% set full_kinds = ['textarea', 'image', 'toggle', 'btn_color', 'force_channels', 'connection_guides', 'payment_cards', 'payment_gateways', 'payment_crypto_wallets', 'psp_gateways'] %}
+{% set full_kinds = ['textarea', 'image', 'toggle', 'btn_color', 'force_channels', 'connection_guides', 'payment_cards', 'payment_gateways', 'payment_crypto_wallets', 'crypto_asset_rates', 'psp_gateways'] %}
 {% set full_keys = [
   'referral_bonus',
   'btn_pay_card', 'btn_pay_gateway', 'btn_pay_crypto', 'btn_pay_stars',
@@ -152,6 +152,72 @@
     <input type="hidden" name="s_payment_crypto_wallets" value="{{ values.get('payment_crypto_wallets', '[]') }}" data-pay-dest-json />
     <div class="pay-dest-rows" data-pay-dest-list></div>
   </div>
+  {% elif kind == 'crypto_asset_rates' %}
+  {# One row per wallet asset (crypto_rate_rules.web_view); crypto-rates.js keeps the hidden JSON in step. #}
+  {% set rate_view = crypto_rate_view(values, crypto_rate_scope|default(none)) %}
+  {% set rate_modes = [('off', 'خاموش'), ('manual', 'نرخ دستی'), ('api', 'نرخ از API')] %}
+  <div class="pay-dest-list crypto-rates" data-crypto-rates>
+    <div class="pay-dest-head">
+      <strong class="pay-dest-title">{{ label }}</strong>
+      {{ setting_help(help, class_name='pay-dest-help') }}
+    </div>
+    <input type="hidden" name="s_{{ key }}" value="{{ rate_view.rules_json }}" data-crypto-rates-json />
+    {% if rate_view.rows %}
+    <div class="pay-dest-rows">
+      {% for row in rate_view.rows %}
+      {% set rid = 'cr-' ~ (row.asset|lower) %}
+      {% set mode = row.rule.mode %}
+      <div class="pay-dest-row" data-crypto-rate-row data-asset="{{ row.asset }}">
+        <div class="ds-label-row">
+          <strong dir="ltr">{{ row.asset }}</strong>
+          {% if row.problem %}<span class="ds-badge" data-tone="warn">بدون نرخ</span>
+          {% elif mode == 'off' %}<span class="badge neutral">خاموش</span>
+          {% else %}<span class="badge ok">{{ row.mode_label }}</span>{% endif %}
+        </div>
+        <select id="{{ rid }}-mode" data-field="mode" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+          {% for value, text in rate_modes %}<option value="{{ value }}"{% if value == mode %} selected{% endif %}>{{ text }}</option>{% endfor %}
+        </select>
+        <div class="sales-seg ds-seg" role="radiogroup" aria-label="تبدیل {{ row.asset }}" data-ds-choice data-ds-target="#{{ rid }}-mode">
+          {% for value, text in rate_modes %}<button type="button" role="radio" data-value="{{ value }}">{{ text }}</button>{% endfor %}
+        </div>
+        {# Long values (path, address) take a full row; short numbers pair up (DESIGN_SYSTEM.md §2, one or two columns). #}
+        <div class="form-stack" data-ds-show-when="#{{ rid }}-mode:manual,api"{% if mode == 'off' %} hidden{% endif %}>
+          <label class="form-field" data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>مسیر عدد در JSON
+            <input type="text" data-field="path" value="{{ row.rule.path }}" maxlength="520" placeholder="stats.{{ row.asset|lower }}-rls.latest" dir="ltr" autocomplete="off" />
+          </label>
+          <label class="form-field" data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>آدرس API این ارز
+            <input type="url" data-field="url" value="{{ row.rule.url }}" maxlength="2048" placeholder="خالی: آدرس مشترک" dir="ltr" autocomplete="off" />
+          </label>
+          <div class="ds-grid-2">
+            <label class="form-field">نرخ دستی
+              <span class="ds-unit"><input type="text" data-field="manual" value="{{ row.rule.manual }}" maxlength="19" inputmode="decimal" dir="ltr" autocomplete="off" /><span class="ds-unit-label">تومان</span></span>
+            </label>
+            <label class="form-field">حاشیه
+              <span class="ds-unit"><input type="text" data-field="margin" value="{{ row.rule.margin }}" maxlength="9" inputmode="decimal" placeholder="{{ values.get('crypto_rate_margin_percent') or '0' }}" dir="ltr" autocomplete="off" /><span class="ds-unit-label">٪</span></span>
+            </label>
+          </div>
+          <div class="ds-grid-2">
+            <label class="form-field" data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>تقسیم‌کننده
+              <input type="text" data-field="divisor" value="{{ row.rule.divisor }}" maxlength="14" inputmode="decimal" placeholder="{{ values.get('crypto_rate_api_divisor') or '1' }}" dir="ltr" autocomplete="off" />
+            </label>
+            <label class="form-field">رقم اعشار
+              <select data-field="decimals">
+                <option value="">خودکار</option>
+                {% for places in range(7) %}<option value="{{ places }}"{% if row.rule.decimals == places|string %} selected{% endif %}>{{ places|fa }} رقم</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+        </div>
+        {% if row.problem %}<small class="muted">{{ row.problem }}</small>
+        {% elif row.rate is not none %}<small class="muted">نرخ فعلی {{ row.rate|rate }} تومان، {{ row.source_text|fa }}؛ {{ rate_view.sample_toman|money }} تومان = <bdi dir="ltr">{{ row.sample_amount|fa|replace('.', '٫') }} {{ row.asset }}</bdi></small>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="ds-note" role="note">{{ icon('info') }}<span>هنوز آدرس ولتی ثبت نشده. بعد از افزودن و ذخیرهٔ آدرس ولت، ارز آن اینجا می‌آید.</span></div>
+    {% endif %}
+  </div>
+  <script src="/static/crypto-rates.js?v={{ asset_v('crypto-rates.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   {% elif kind == 'list' %}
   {{ list_input('s_' ~ key, label, val, kind='money' if key == 'wallet_topup_presets' else 'text', help=help, placeholder={'wallet_topup_presets': '50000', 'service_import_paths': '/sub', 'service_import_admins': 'admin'}.get(key, '')) }}
   {% elif kind == 'textarea' %}

@@ -574,6 +574,7 @@ tests/test_editable_service_notices.py
 tests/test_bot_backup_settings.py
 tests/test_bot_profile_texts.py
 tests/test_bot_crypto_rate_settings.py
+tests/test_crypto_rate_rules.py
 tests/test_bot_topup_presets.py
 tests/test_bot_payment_destinations.py
 # PostgreSQL test isolation (one schema or database per test) and the PostgreSQL-only check.

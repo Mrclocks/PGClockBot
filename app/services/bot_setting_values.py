@@ -97,11 +97,6 @@ SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     IMPORT_KEY_PLACEMENT: IMPORT_PLACEMENT_CHOICES,
     **CANCEL_CHOICES,
     **ALERT_UNIT_OPTIONS,
-    crypto_rates.MODE_KEY: (
-        (crypto_rates.MODE_OFF, "خاموش"),
-        (crypto_rates.MODE_MANUAL, "نرخ دستی"),
-        (crypto_rates.MODE_API, "نرخ از API"),
-    ),
     QR_SIZE_KEY: QR_SIZE_CHOICES,
     # Same choices as the web; the new count applies when the next backup prunes the old ones.
     BACKUP_KEEP_KEY: tuple((str(count), f"{to_fa_digits(count)} بکاپ") for count in BACKUP_KEEP_CHOICES),
@@ -194,14 +189,8 @@ def text_template_hint(key: str, *, actor: str = "owner") -> str:
 
 
 # Typed texts saved through their service rule instead of rich-text packing; ValueError = refuse.
-CRYPTO_TEXT_KEYS = (
-    crypto_rates.ASSET_KEY,
-    crypto_rates.MANUAL_KEY,
-    crypto_rates.MARGIN_KEY,
-    crypto_rates.URL_KEY,
-    crypto_rates.PATH_KEY,
-)
-CLEARABLE_KEYS: frozenset[str] = frozenset({crypto_rates.MANUAL_KEY, crypto_rates.URL_KEY, crypto_rates.PATH_KEY})
+CRYPTO_TEXT_KEYS = (crypto_rates.MARGIN_KEY, crypto_rates.URL_KEY)
+CLEARABLE_KEYS: frozenset[str] = frozenset({crypto_rates.URL_KEY})
 
 
 def _crypto_normalizer(key: str) -> Callable[[str], str]:

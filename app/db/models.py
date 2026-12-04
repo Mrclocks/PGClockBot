@@ -420,6 +420,9 @@ class Payment(Base):
     crypto_amount_micro: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     crypto_rate_scaled: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     crypto_quote_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The wallet the customer was sent to, so staff know which one to check the receipt against.
+    crypto_network: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    crypto_address: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     reviewed_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     review_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_wallet_topup: Mapped[bool] = mapped_column(Boolean, default=False)

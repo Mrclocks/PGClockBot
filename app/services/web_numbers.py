@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from app.services.crypto_rates import format_rate
 from app.services.date_display import format_date, format_month
 from app.services.formatting import (
     format_bytes,
@@ -71,6 +72,7 @@ WEB_NUMBER_FILTERS: dict[str, Callable[..., str]] = {
     "bytes_ratio": persian_display(format_bytes_ratio),
     "expire": persian_display(format_expire_short),
     "fa": to_fa_digits,
+    "rate": persian_display(format_rate),
     "date": display_date,
     "datetime": display_datetime,
     "month": display_month,

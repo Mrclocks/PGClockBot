@@ -751,8 +751,12 @@
       rows.push(`<p class="sm">پرداخت از طریق ${esc(t.gateway_name || "درگاه")}</p>`);
       if (t.gateway_link) rows.push(`<button type="button" class="btn block ghost" data-action="open-topup-link">ورود به ${esc(t.gateway_name || "درگاه")}</button>`);
     } else if (t.method === "crypto") {
+      if (t.crypto_amount) rows.push(copyRow(`مقدار ${t.crypto_asset || ""}`, t.crypto_amount));
       rows.push(`<p class="sm">${esc(t.crypto_asset || "")}${t.crypto_network ? "، شبکهٔ " + esc(t.crypto_network) : ""}</p>`);
       rows.push(copyRow("آدرس کیف پول", t.crypto_address || ""));
+      if (t.crypto_amount && t.crypto_quote_expires_at) {
+        rows.push(`<p class="muted sm">این مقدار تا ${esc(core.formatDateTime(t.crypto_quote_expires_at))} معتبر است؛ بعد از آن رسید با نرخ جدید بررسی می‌شود.</p>`);
+      }
     } else if (t.method === "psp") {
       rows.push(t.checkout_url
         ? '<button type="button" class="btn block" data-action="open-topup-link">ورود به درگاه پرداخت</button>'
