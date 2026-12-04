@@ -50,6 +50,7 @@ from app.services.settings_button_labels import (
     BTN_PAY_WALLET_DISCOUNT,
     button_label_subs,
 )
+from app.services.qrcode_gen import QR_SIZE_KEY
 from app.services.bot_setting_values import (
     NUMBER_UNLIMITED_VALUES,
     SELECT_OPTIONS,
@@ -261,6 +262,7 @@ SECTIONS: dict[str, dict] = {
                 ("qr_enabled", "ارسال خودکار QR", "toggle"),
                 ("show_sub_link_in_text", "لینک در کپشن", "toggle"),
                 ("qr_caption", "کپشن QR", "textarea"),
+                (QR_SIZE_KEY, "اندازه QR", "select"),
             ]),
             # Same keys as the web «افزودن سرویس قبلی» tab; paths and panel admins stay with the Owner.
             ("import", "افزودن سرویس قبلی", [

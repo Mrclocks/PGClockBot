@@ -106,7 +106,7 @@ SETTING_DOMAIN: dict[str, str] = {
 # Naming uses the catalog directly; daily reports additionally filter by role.
 _SETTING_CONTEXT_KEYS: dict[str, frozenset[str]] = {
     "user_alert_time_text": frozenset({"service_name", "days_left", "expire_date", "shop_title"}),
-    "user_alert_traffic_text": frozenset({"service_name", "traffic_used", "shop_title"}),
+    "user_alert_traffic_text": frozenset({"service_name", "traffic_used", "traffic_left", "shop_title"}),
     "welcome_text": frozenset({"user_name", "user_id", "username", "shop_title"}),
     "purchase_success_text": frozenset({"order_id", "plan_name", "plan_type", "shop_title", "url"}),
     "wallet_success_text": frozenset({"amount", "payment_id", "shop_title"}),
@@ -198,6 +198,13 @@ _VARS: tuple[MessageVar, ...] = (
         title_fa="حجم مصرف‌شده از کل",
         description_fa="مصرف و سقف حجم سرویس، مثلاً «۴۵ گیگ از ۵۰ گیگ».",
         example="۴۵ GB از ۵۰ GB",
+        domains=frozenset({DOMAIN_USAGE_ALERT}),
+    ),
+    MessageVar(
+        key="traffic_left",
+        title_fa="حجم باقی‌مانده",
+        description_fa="حجمی که از سرویس مانده است، مثلاً «۵ گیگ».",
+        example="۵ گیگ",
         domains=frozenset({DOMAIN_USAGE_ALERT}),
     ),
     MessageVar(

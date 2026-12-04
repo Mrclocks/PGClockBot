@@ -72,6 +72,7 @@ from app.services.settings_message_texts import (
     MESSAGE_TEXT_SUBS,
     PROFILE_BOT_FIELDS,
 )
+from app.services.qrcode_gen import QR_SIZE_KEY
 from app.services.bot_setting_values import (
     NUMBER_BOUNDS,
     NUMBER_UNLIMITED_VALUES,
@@ -404,6 +405,7 @@ SECTIONS: dict[str, dict] = {
                 ("qr_enabled", "ارسال خودکار QR", "toggle"),
                 ("show_sub_link_in_text", "لینک در کپشن", "toggle"),
                 ("qr_caption", "کپشن QR", "textarea"),
+                (QR_SIZE_KEY, "اندازه QR", "select"),
             ]),
             # Allowed paths and panel admins describe the one panel and stay on the web.
             ("import", "افزودن سرویس قبلی", [

@@ -31,17 +31,23 @@ from app.services.numbers import to_fa_digits
 TITLE_SIZE = 2
 SECTION_SIZE = 4
 EMPTY_VALUE = "—"
+# Unicode left-to-right isolate and its closing mark: invisible, they only fix the reading order.
+LTR_ISOLATE = "\u2066"
+POP_ISOLATE = "\u2069"
 
 
 @dataclass(frozen=True, slots=True)
 class Verbatim:
     """A table value shown exactly as written: a username, a plan or shop name, an error.
 
-    ``code`` shows it as tap-to-copy code. Plain values get Persian digits; these never do.
+    ``code`` shows it as code. ``ltr`` keeps a Latin value (a username) in its own left-to-right
+    run, so a name that starts with a digit or holds «-» and «_» is not reordered inside the
+    right-to-left message. Plain values get Persian digits; these never do.
     """
 
     text: str
     code: bool = False
+    ltr: bool = False
 
 
 RichValue = str | Verbatim
@@ -167,6 +173,8 @@ def _grid_cell(grid: RichGrid, index: int, value: str) -> RichBlockTableCell:
 
 def _verbatim_cell(value: Verbatim, *, align: str) -> RichBlockTableCell:
     shown = value.text.strip() or EMPTY_VALUE
+    if value.ltr and shown != EMPTY_VALUE:
+        shown = f"{LTR_ISOLATE}{shown}{POP_ISOLATE}"
     content: Any = RichTextCode(text=shown) if value.code and shown != EMPTY_VALUE else shown
     return RichBlockTableCell(text=content, align=align, valign="middle")
 

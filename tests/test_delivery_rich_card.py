@@ -1,4 +1,4 @@
-"""One rich message delivers a single subscription: summary, link, actions, QR and folded details."""
+"""One rich message delivers a single subscription: summary, link, actions, then the QR and details folded together."""
 
 from __future__ import annotations
 
@@ -13,19 +13,23 @@ from aiogram.types import (
     InputRichBlockPhoto,
     InputRichBlockTable,
     ReplyKeyboardMarkup,
+    RichTextBold,
     RichTextCode,
 )
 
 from app.services.delivery_card import (
     COPY_TEXT_LIMIT,
     GUIDES_FROM_DELIVERY_CALLBACK,
+    LINK_HEADING,
+    LINK_HEADING_WITH_COPY,
     DeliveryCard,
     build_delivery_rich,
+    record_details,
     service_summary,
     validity_text,
     volume_text,
 )
-from app.services.rich_report import Verbatim
+from app.services.rich_report import LTR_ISOLATE, POP_ISOLATE, Verbatim
 
 GIB = 1024**3
 SUB_URL = "https://p.example:8000/sub/tok123"
@@ -49,18 +53,44 @@ def _blocks_of(kind, rich) -> list:
     return [block for block in rich.blocks if isinstance(block, kind)]
 
 
+def _folded(rich) -> list:
+    (details,) = _blocks_of(InputRichBlockDetails, rich)
+    return details.blocks
+
+
+def _headings(rich) -> list[str]:
+    return [b.text.text for b in _blocks_of(InputRichBlockParagraph, rich) if isinstance(b.text, RichTextBold)]
+
+
 def _buttons(rich) -> list:
     return [button for block in _blocks_of(InputRichBlockButtons, rich) for button in block.buttons]
 
 
 class DeliveryRichLayoutTests(unittest.TestCase):
-    def test_summary_and_link_come_before_the_qr_and_details_come_last(self):
+    def test_summary_and_link_come_first_and_the_qr_is_folded_with_the_details(self):
         rich = build_delivery_rich(_card(), QR_PNG)
         kinds = [type(block) for block in rich.blocks]
         self.assertTrue(rich.is_rtl)
-        self.assertLess(kinds.index(InputRichBlockTable), kinds.index(InputRichBlockPhoto))
-        self.assertLess(kinds.index(InputRichBlockButtons), kinds.index(InputRichBlockPhoto))
+        self.assertLess(kinds.index(InputRichBlockTable), kinds.index(InputRichBlockButtons))
         self.assertIs(kinds[-1], InputRichBlockDetails)
+        self.assertEqual(_blocks_of(InputRichBlockPhoto, rich), [])
+        folded = _folded(rich)
+        self.assertIsInstance(folded[0], InputRichBlockPhoto)
+        self.assertIsInstance(folded[1], InputRichBlockTable)
+
+    def test_folded_section_keeps_the_qr_without_details(self):
+        rich = build_delivery_rich(_card(details=[]), QR_PNG)
+        (photo,) = _folded(rich)
+        self.assertIsInstance(photo, InputRichBlockPhoto)
+
+    def test_link_heading_points_at_the_copy_button_not_at_a_tap(self):
+        self.assertEqual(_headings(build_delivery_rich(_card(), QR_PNG)), [LINK_HEADING_WITH_COPY])
+        self.assertNotIn("لمس", LINK_HEADING_WITH_COPY)
+
+    def test_link_without_copy_button_has_the_plain_heading(self):
+        long_url = "https://p.example/sub/" + "x" * COPY_TEXT_LIMIT
+        rich = build_delivery_rich(_card(sub_url=long_url), QR_PNG)
+        self.assertEqual(_headings(rich), [LINK_HEADING])
 
     def test_copy_button_copies_the_link_and_guides_button_opens_a_new_list(self):
         rich = build_delivery_rich(_card(), QR_PNG)
@@ -80,7 +110,7 @@ class DeliveryRichLayoutTests(unittest.TestCase):
         paragraphs = _blocks_of(InputRichBlockParagraph, rich)
         self.assertFalse(any(isinstance(b.text, RichTextCode) for b in paragraphs))
         self.assertEqual(_buttons(rich), [])
-        self.assertEqual(len(_blocks_of(InputRichBlockPhoto, rich)), 1)
+        self.assertIsInstance(_folded(rich)[0], InputRichBlockPhoto)
 
     def test_link_longer_than_copy_limit_keeps_code_but_drops_copy_button(self):
         long_url = "https://p.example/sub/" + "x" * COPY_TEXT_LIMIT
@@ -98,7 +128,7 @@ class DeliveryRichLayoutTests(unittest.TestCase):
 
     def test_qr_photo_carries_the_caption(self):
         rich = build_delivery_rich(_card(qr_caption="اسکن کنید"), QR_PNG)
-        (photo,) = _blocks_of(InputRichBlockPhoto, rich)
+        photo = _folded(rich)[0]
         self.assertEqual(photo.caption.text, "اسکن کنید")
 
 
@@ -111,8 +141,16 @@ class DeliverySummaryTests(unittest.TestCase):
     def test_fresh_service_shows_the_limit_not_zero_used(self):
         self.assertEqual(volume_text({"data_limit": 10 * GIB, "used_traffic": 0}), "10 گیگ")
 
-    def test_used_service_shows_used_of_limit(self):
-        self.assertEqual(volume_text({"data_limit": 10 * GIB, "used_traffic": 1.5 * GIB}), "1.5 از 10 گیگ")
+    def test_used_service_shows_the_total_and_what_is_left(self):
+        info = {"data_limit": 10 * GIB, "used_traffic": 1.5 * GIB, "status": "active"}
+        self.assertEqual(volume_text(info), "10 گیگ")
+        rows = dict(service_summary(info, plan_name=""))
+        self.assertEqual(rows["🔋 حجم باقی‌مانده"], "8.5 گیگ")
+        self.assertNotIn("از", repr(rows))
+
+    def test_fresh_service_has_no_left_row(self):
+        rows = dict(service_summary({"data_limit": 10 * GIB, "used_traffic": 0}, plan_name=""))
+        self.assertNotIn("🔋 حجم باقی‌مانده", rows)
 
     def test_no_limit_is_unlimited(self):
         self.assertEqual(volume_text({"data_limit": 0}), "نامحدود")
@@ -130,6 +168,23 @@ class DeliverySummaryTests(unittest.TestCase):
         self.assertNotIn("📶 وضعیت", [label for label, _ in active])
         limited = service_summary({"data_limit": GIB, "status": "limited"}, plan_name="پلن")
         self.assertIn("📶 وضعیت", [label for label, _ in limited])
+
+    def test_record_details_list_username_order_price_volume_and_expiry(self):
+        rows = dict(
+            record_details(
+                {"username": "12-ali_x", "data_limit": 10 * GIB, "expire": self._future(30)},
+                order_id=59,
+                amount="150,000 تومان",
+            )
+        )
+        self.assertEqual(rows["👤 نام کاربری"], Verbatim("12-ali_x", ltr=True))
+        self.assertEqual(rows["🛒 شماره سفارش"], "59")
+        self.assertEqual(rows["💳 مبلغ"], "150,000 تومان")
+        self.assertEqual(rows["📦 حجم کل"], "10 گیگ")
+        self.assertIn("📅 تاریخ انقضا", rows)
+
+    def test_record_details_without_panel_info_keep_the_order(self):
+        self.assertEqual(record_details(None, order_id=7), [("🛒 شماره سفارش", "7")])
 
     def test_panel_read_failure_keeps_only_the_plan(self):
         rows = service_summary(None, plan_name="بسته ویژه")
@@ -214,17 +269,19 @@ class DeliveryFlowTests(unittest.IsolatedAsyncioTestCase):
         bot.send_message.assert_not_awaited()
         self.wireguard.assert_awaited_once()
 
-    async def test_details_hold_username_and_order_without_hash(self):
+    async def test_details_hold_the_qr_username_and_order_without_hash(self):
         bot = AsyncMock()
         await self._deliver(bot)
 
         rich = bot.send_rich_message.await_args.kwargs["rich_message"]
-        (details,) = _blocks_of(InputRichBlockDetails, rich)
-        cells = [cell.text for row in details.blocks[0].cells for cell in row]
+        photo, table = _folded(rich)
+        self.assertIsInstance(photo, InputRichBlockPhoto)
+        cells = [cell.text for row in table.cells for cell in row]
+        self.assertIn(f"{LTR_ISOLATE}vip_u1{POP_ISOLATE}", cells)
         flat = repr(cells)
-        self.assertIn("vip_u1", flat)
         self.assertIn("۵۹", flat)
         self.assertNotIn("#", flat)
+        self.assertNotIn("RichTextCode", flat)
 
     async def test_generic_plan_kind_is_not_shown(self):
         bot = AsyncMock()

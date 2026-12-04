@@ -720,7 +720,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         service_id: int, request: Request, session: AsyncSession = Depends(get_db)
     ):
         from app.services.pasarguard import absolutize_subscription_url
-        from app.services.qrcode_gen import make_subscription_qr
+        from app.services.qrcode_gen import make_shop_qr
 
         user = await load_mini_user(session, request)
         _require_commerce(user)
@@ -734,9 +734,8 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         ui = await get_all_settings(session, reseller_id=shop_id)
         if not on(ui.get("qr_enabled", "1")):
             raise HTTPException(403, "qr disabled")
-        bg = (ui.get("qr_background") or "").strip() or None
         try:
-            buf = make_subscription_qr(url, background=bg, box_size=8, border=2)
+            buf = await asyncio.to_thread(make_shop_qr, url, ui, box_size=8)
         except Exception:
             log.exception("miniapp qr failed service=%s", service_id)
             raise HTTPException(500, "qr failed") from None

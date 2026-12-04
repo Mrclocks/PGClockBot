@@ -14,6 +14,7 @@ from app.services.approval_rule import MAX_MINUTES as APPROVAL_MAX_MINUTES
 from app.services.backup_settings import KEEP_CHOICES as BACKUP_KEEP_CHOICES, KEEP_KEY as BACKUP_KEEP_KEY
 from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
+from app.services.qrcode_gen import QR_SIZE_CHOICES, QR_SIZE_KEY
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
 from app.services.wallet_topup import normalize_topup_presets
 from app.services.bot_texts import BOT_TEXT_KEYS
@@ -101,6 +102,7 @@ SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
         (crypto_rates.MODE_MANUAL, "نرخ دستی"),
         (crypto_rates.MODE_API, "نرخ از API"),
     ),
+    QR_SIZE_KEY: QR_SIZE_CHOICES,
     # Same choices as the web; the new count applies when the next backup prunes the old ones.
     BACKUP_KEEP_KEY: tuple((str(count), f"{to_fa_digits(count)} بکاپ") for count in BACKUP_KEEP_CHOICES),
 }

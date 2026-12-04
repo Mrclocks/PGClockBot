@@ -52,6 +52,13 @@ async def replace_previous_alerts(session: AsyncSession, sent: list[SentAlert]) 
 PRICE_PREVIEW_KEY = "user_alert_price_preview_enabled"
 # The wallet's preset-amount callback; the top-up flow validates the amount again.
 TOPUP_AMOUNT_PREFIX = "nv:w:amt:"
+RENEW_PRICE_LABEL = "💳 تمدید همین پلن"
+WALLET_LABEL = "👛 کیف پول شما"
+SHORTFALL_LABEL = "➖ کسری برای تمدید"
+AUTO_RENEW_SHORT_WARNING = (
+    "⚠️ تمدید خودکار فعال است ولی موجودی کیف پول برای تمدید کافی نیست؛ "
+    "برای جلوگیری از قطع شدن، کیف پول را شارژ کنید."
+)
 # The smallest top-up the wallet accepts (orders.MIN_TOPUP_AMOUNT); a smaller shortfall rounds up to it.
 TOPUP_STEP = 1000
 
@@ -66,6 +73,14 @@ class RenewQuote:
     @property
     def shortfall(self) -> int:
         return 0 if self.balance is None else max(0, self.price - max(0, self.balance))
+
+
+@dataclass(frozen=True, slots=True)
+class RenewalView:
+    """The renewal price and wallet as label/value rows, and the warning when automatic renewal will fail."""
+
+    rows: list[tuple[str, str]] = field(default_factory=list)
+    warning: str = ""
 
 
 @dataclass(slots=True)
@@ -88,6 +103,31 @@ class AlertExtras:
             return shortfall_note(price)
         quote = self.renew_quotes.get(service_id)
         return quote_note(quote) if quote is not None else ""
+
+    def renewal_view(self, service_id: int) -> RenewalView:
+        """The same facts as ``note_for``, for a rich alert's table."""
+        if service_id in self.not_renewable:
+            return RenewalView()
+        price = self.renew_shortfalls.get(service_id)
+        if price is not None:
+            balance = max(0, self.wallet_balances.get(service_id, 0))
+            return RenewalView(
+                rows=[
+                    (RENEW_PRICE_LABEL, format_toman(price)),
+                    (WALLET_LABEL, format_toman(balance)),
+                    (SHORTFALL_LABEL, format_toman(max(0, price - balance))),
+                ],
+                warning=AUTO_RENEW_SHORT_WARNING,
+            )
+        quote = self.renew_quotes.get(service_id)
+        if quote is None:
+            return RenewalView()
+        rows = [(RENEW_PRICE_LABEL, format_toman(quote.price))]
+        if quote.balance is not None:
+            rows.append((WALLET_LABEL, format_toman(max(0, quote.balance))))
+        if quote.shortfall:
+            rows.append((SHORTFALL_LABEL, format_toman(quote.shortfall)))
+        return RenewalView(rows=rows)
 
     def topup_amount(self, service_id: int) -> int | None:
         """The exact top-up the alert offers, or None when the wallet can already pay."""

@@ -24,7 +24,7 @@ from app.bot import keyboards as kb
 from app.config import get_settings
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_period import period_view
-from app.services.qrcode_gen import make_subscription_qr
+from app.services.qrcode_gen import make_shop_qr
 from app.services.support_button import support_markup
 from app.services.message_variables import DOMAIN_ORDER, DOMAIN_QR, DOMAIN_WALLET, render_message_template
 from app.services.button_styles import style_or_none
@@ -35,9 +35,10 @@ from app.services.delivery_card import (
     QR_CAPTION_DEFAULT,
     DeliveryCard,
     build_delivery_rich,
+    record_details,
     service_summary,
 )
-from app.services.rich_report import RichValue, Verbatim
+from app.services.rich_report import RichValue
 from app.services.users import get_all_settings, on
 from app.services.wireguard_delivery import service_has_wireguard
 from app.services.wireguard_send import deliver_wireguard
@@ -718,16 +719,14 @@ def _card_plan_label(order) -> str:
     return f"{name} ({kind})" if name else kind
 
 
-def _card_details(order, info: dict | None, body: str) -> list[tuple[str, RichValue]]:
-    details: list[tuple[str, RichValue]] = []
-    username = (info or {}).get("username")
-    if username:
-        details.append(("👤 نام کاربری", Verbatim(str(username), code=True)))
-    order_id = getattr(order, "id", None)
-    # The success text often names the order already; the details do not repeat it.
-    if order_id is not None and f"#{order_id}" not in body:
-        details.append(("🛒 شماره سفارش", str(order_id)))
-    return details
+def _card_details(order, info: dict | None) -> list[tuple[str, RichValue]]:
+    amount = getattr(order, "amount", None)
+    paid = isinstance(amount, int) and not isinstance(amount, bool) and amount > 0
+    return record_details(
+        info,
+        order_id=getattr(order, "id", None),
+        amount=format_toman(amount, get_settings().currency) if paid else None,
+    )
 
 
 async def _guides_on_delivery(session: AsyncSession, order, shop_rid: int | None) -> bool:
@@ -760,7 +759,7 @@ async def _delivery_card(
         sub_url=sub_url,
         body=body,
         summary=service_summary(info, plan_name=_card_plan_label(order)),
-        details=_card_details(order, info, body),
+        details=_card_details(order, info),
         show_link=on(ui.get("show_sub_link_in_text", "1")),
         qr_caption=render_message_template(qr_template, domain=DOMAIN_QR, html=False, url=sub_url)
         or QR_CAPTION_DEFAULT,
@@ -785,9 +784,7 @@ async def _send_rich_delivery(
 ) -> RichDeliveryOutcome:
     """Send the card as one rich message; it carries the main keyboard as well."""
     try:
-        qr = await asyncio.to_thread(
-            make_subscription_qr, card.sub_url, background=ui.get("qr_background") or None
-        )
+        qr = await asyncio.to_thread(make_shop_qr, card.sub_url, ui)
         rich = build_delivery_rich(card, qr.getvalue())
     except (DataOverflowError, OSError, ValueError, ValidationError):
         logger.warning("rich delivery not built; sending the photo", exc_info=True)
@@ -1024,11 +1021,7 @@ async def send_subscription_qr_photo(
 
         import asyncio
 
-        buf = await asyncio.to_thread(
-            make_subscription_qr,
-            sub_url,
-            background=(ui.get("qr_background") if ui else None) or None,
-        )
+        buf = await asyncio.to_thread(make_shop_qr, sub_url, ui)
         caption, caption_kw = build_qr_caption(
             sub_url=sub_url,
             ui=ui,
