@@ -42,7 +42,7 @@ from app.services.formatting import (
     status_label_plain,
 )
 from app.services.numbers import to_fa_digits
-from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, key_value_table
+from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_aligned_table
 
 # The guides list opened from a delivery is sent as a new message; editing would replace the card.
 GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
@@ -50,7 +50,13 @@ COPY_LINK_LABEL = "📋 کپی لینک اشتراک"
 GUIDES_LABEL_DEFAULT = "📘 آموزش اتصال"
 QR_CAPTION_DEFAULT = "برای اتصال دستگاه دیگر، این QR را اسکن کنید."
 # Starts with a Persian word (and a right-to-left mark): a leading «QR» made Telegram lay the line out left to right.
-DETAILS_SUMMARY = "\u200f📲 کد QR و جزئیات بیشتر"
+RTL_MARK = "\u200f"
+DETAILS_SUMMARY = f"{RTL_MARK}📲 کد QR و جزئیات بیشتر"
+USERNAME_LABEL = "👤 نام کاربری"
+ORDER_LABEL = "🛒 سفارش"
+PRICE_LABEL = "💳 قیمت خرید"
+PURCHASE_DATE_LABEL = "📅 تاریخ خرید"
+FREE_PRICE = "رایگان"
 LINK_HEADING = "🔗 لینک اشتراک"
 LINK_HEADING_WITH_COPY = "🔗 لینک اشتراک (برای کپی، دکمهٔ «کپی لینک اشتراک» را بزنید)"
 UNLIMITED = "نامحدود"
@@ -129,13 +135,18 @@ def record_details(
     """
     rows: list[tuple[str, RichValue]] = []
     if username.strip():
-        rows.append(("👤 نام کاربری", Verbatim(username.strip(), ltr=True)))
+        rows.append((USERNAME_LABEL, Verbatim(username.strip(), ltr=True)))
     if order_id is not None and not mentions_number(body, order_id):
-        rows.append(("🛒 سفارش", str(order_id)))
+        rows.append((ORDER_LABEL, str(order_id)))
     if amount:
-        rows.append(("💳 مبلغ", amount))
-    rows.append(("📅 تاریخ خرید", date_parts(purchased_at)["date"]))
+        rows.append((PRICE_LABEL, amount))
+    rows.append((PURCHASE_DATE_LABEL, date_parts(purchased_at)["date"]))
     return rows
+
+
+def right_to_left_lines(text: str) -> str:
+    """Start every line right to left: a line opening with «QR», a link or a Latin word was laid out left to right."""
+    return "\n".join(f"{RTL_MARK}{line}" if line.strip() else line for line in text.split("\n"))
 
 
 def mentions_number(text: str, number: int) -> bool:
@@ -169,9 +180,9 @@ def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
     """Summary first, then the link and actions, then the QR and the record details folded together."""
     blocks: list[Any] = [InputRichBlockSectionHeading(text=card.title, size=TITLE_SIZE)]
     if card.body.strip():
-        blocks.append(InputRichBlockParagraph(text=card.body.strip()))
+        blocks.append(InputRichBlockParagraph(text=right_to_left_lines(card.body.strip())))
     if card.summary:
-        blocks.append(key_value_table(card.summary))
+        blocks.append(edge_aligned_table(card.summary))
     if card.show_link:
         heading = LINK_HEADING_WITH_COPY if _has_copy_button(card) else LINK_HEADING
         blocks.append(InputRichBlockParagraph(text=RichTextBold(text=heading)))
@@ -182,10 +193,10 @@ def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
     folded: list[Any] = [
         InputRichBlockPhoto(
             photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)),
-            caption=RichBlockCaption(text=card.qr_caption.strip() or QR_CAPTION_DEFAULT),
+            caption=RichBlockCaption(text=right_to_left_lines(card.qr_caption.strip() or QR_CAPTION_DEFAULT)),
         )
     ]
     if card.details:
-        folded.append(key_value_table(card.details))
+        folded.append(edge_aligned_table(card.details))
     blocks.append(InputRichBlockDetails(summary=DETAILS_SUMMARY, blocks=folded))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)

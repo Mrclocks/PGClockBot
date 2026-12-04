@@ -32,6 +32,7 @@ from app.services.button_styles import style_or_none
 from app.services.connection_guides import get_connection_guides, guides_for_audience
 from app.services.db_safe import rollback_quiet
 from app.services.delivery_card import (
+    FREE_PRICE,
     GUIDES_LABEL_DEFAULT,
     QR_CAPTION_DEFAULT,
     DeliveryCard,
@@ -720,14 +721,19 @@ def _card_plan_label(order) -> str:
     return f"{name} ({kind})" if name else kind
 
 
+def _card_price(amount: object) -> str | None:
+    """What the buyer paid; «رایگان» for a free or staff checkout, nothing when the amount is unknown."""
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+        return None
+    return format_toman(amount, get_settings().currency) if amount else FREE_PRICE
+
+
 def _card_details(order, info: dict | None, body: str) -> list[tuple[str, RichValue]]:
-    amount = getattr(order, "amount", None)
-    paid = isinstance(amount, int) and not isinstance(amount, bool) and amount > 0
     return record_details(
         str((info or {}).get("username") or ""),
         order_id=getattr(order, "id", None),
         body=body,
-        amount=format_toman(amount, get_settings().currency) if paid else None,
+        amount=_card_price(getattr(order, "amount", None)),
         purchased_at=datetime.now(timezone.utc),
     )
 
