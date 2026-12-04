@@ -10,8 +10,10 @@ HTML-escaped.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from aiogram.types import (
@@ -37,9 +39,9 @@ from app.services.formatting import (
     format_expire_short,
     hold_duration_from_info,
     is_on_hold_status,
-    parse_expire,
     status_label_plain,
 )
+from app.services.numbers import to_fa_digits
 from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, key_value_table
 
 # The guides list opened from a delivery is sent as a new message; editing would replace the card.
@@ -47,7 +49,8 @@ GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
 COPY_LINK_LABEL = "📋 کپی لینک اشتراک"
 GUIDES_LABEL_DEFAULT = "📘 آموزش اتصال"
 QR_CAPTION_DEFAULT = "برای اتصال دستگاه دیگر، این QR را اسکن کنید."
-DETAILS_SUMMARY = "📲 QR کد و جزئیات بیشتر"
+# Starts with a Persian word (and a right-to-left mark): a leading «QR» made Telegram lay the line out left to right.
+DETAILS_SUMMARY = "\u200f📲 کد QR و جزئیات بیشتر"
 LINK_HEADING = "🔗 لینک اشتراک"
 LINK_HEADING_WITH_COPY = "🔗 لینک اشتراک (برای کپی، دکمهٔ «کپی لینک اشتراک» را بزنید)"
 UNLIMITED = "نامحدود"
@@ -117,23 +120,28 @@ def service_summary(info: Mapping[str, Any] | None, *, plan_name: str) -> list[t
 
 
 def record_details(
-    info: Mapping[str, Any] | None, *, order_id: int | None, amount: str | None = None
+    username: str, *, order_id: int | None, body: str = "", amount: str | None = None, purchased_at: datetime
 ) -> list[tuple[str, RichValue]]:
-    """The folded record: username, order number, price paid, total volume and expiry date."""
+    """The folded record: what the summary and the success text do not show already.
+
+    The summary carries the plan, volume and expiry; the shop's success text usually names the
+    order, so the order number is listed only when that text does not mention it.
+    """
     rows: list[tuple[str, RichValue]] = []
-    username = str((info or {}).get("username") or "").strip()
-    if username:
-        rows.append(("👤 نام کاربری", Verbatim(username, ltr=True)))
-    if order_id is not None:
-        rows.append(("🛒 شماره سفارش", str(order_id)))
+    if username.strip():
+        rows.append(("👤 نام کاربری", Verbatim(username.strip(), ltr=True)))
+    if order_id is not None and not mentions_number(body, order_id):
+        rows.append(("🛒 سفارش", str(order_id)))
     if amount:
         rows.append(("💳 مبلغ", amount))
-    if info:
-        rows.append(("📦 حجم کل", volume_text(info)))
-        expires_at = parse_expire(info.get("expire"))
-        if expires_at is not None:
-            rows.append(("📅 تاریخ انقضا", date_parts(expires_at)["date"]))
+    rows.append(("📅 تاریخ خرید", date_parts(purchased_at)["date"]))
     return rows
+
+
+def mentions_number(text: str, number: int) -> bool:
+    """True when ``text`` holds ``number`` as a whole number, in Latin or Persian digits."""
+    forms = {str(int(number)), to_fa_digits(int(number))}
+    return any(re.search(rf"(?<!\d){form}(?!\d)", text or "") for form in forms)
 
 
 def _has_copy_button(card: DeliveryCard) -> bool:
