@@ -125,13 +125,26 @@ class TestAutoApproveAfterPayment(unittest.TestCase):
         self.assertIn("approve_application", chunk)
         self.assertIn("_reseller_app_creds", chunk)
 
-    def test_notify_loads_reseller_plan_for_app_orders(self):
-        src = (ROOT / "app/services/notifications.py").read_text(encoding="utf-8")
-        chunk = src.split('if note.startswith("reseller_app:")', 1)[1].split(
-            'if note.startswith("renew:")', 1
-        )[0]
-        self.assertIn("ResellerPlan", chunk)
-        self.assertIn("format_reseller_plan_apply_detail", chunk)
+
+
+class TestResellerApplicationNotice(unittest.IsolatedAsyncioTestCase):
+    async def test_notify_shows_the_requested_reseller_plan_for_app_orders(self):
+        from types import SimpleNamespace
+
+        from app.db.models import Order, ResellerApplication, ResellerPlan
+        from app.services.notifications import _pending_order_detail_rows
+
+        plan = ResellerPlan(id=4, name="طرح نقره", billing_mode="fixed", price=90_000, plan_kind="subscription")
+        rows_by_model = {ResellerApplication: SimpleNamespace(plan_id=4), ResellerPlan: plan}
+        session = MagicMock()
+        session.get = AsyncMock(side_effect=lambda model, _id: rows_by_model.get(model))
+        order = Order(id=1, user_id=2, amount=90_000, note="reseller_app:7")
+        with patch("app.services.notifications.get_settings", return_value=SimpleNamespace(currency="تومان")):
+            kind, rows = await _pending_order_detail_rows(session, order, None)
+        self.assertEqual(kind, "درخواست نمایندگی")
+        shown = {row.label: row.value for row in rows}
+        self.assertEqual(shown["پلن"], "طرح نقره")
+        self.assertIn("نوع", shown)
 
 
 class TestUiPolish(unittest.TestCase):
