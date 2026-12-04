@@ -438,7 +438,8 @@ class AlertJobTests(AlertCase):
             labels = {row[0].text for row in table.cells}
             self.assertTrue({TRAFFIC_LEFT_LABEL, TIME_LEFT_LABEL} <= labels, labels)
         self.assertEqual(buttons(calls[0]["reply_markup"])[-2:], HELP)
-        service = await self.Session().get(UserService, 10)
+        async with self.Session() as session:
+            service = await session.get(UserService, 10)
         self.assertTrue(service.notified_expire and service.notified_traffic)
 
     async def test_a_shop_customer_is_not_alerted_from_the_platform_bot(self):
