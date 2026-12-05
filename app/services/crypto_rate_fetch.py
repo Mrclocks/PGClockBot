@@ -58,8 +58,9 @@ class RateFetchError(cr.RateUnavailable):
 
 
 _client: httpx.AsyncClient | None = None
-# (scope, asset) -> why its last API read failed; cleared when a rate is stored. Scope 0 is the platform.
-_FAILURES: dict[tuple[int, str], str] = {}
+# (scope, asset) -> (why its last API read failed, AssetRate.rate_source); cleared when a rate is stored.
+# Scope 0 is the platform. A reason of an address, path or divisor the shop has since changed is not shown.
+_FAILURES: dict[tuple[int, str], tuple[str, str]] = {}
 
 
 def _http() -> httpx.AsyncClient:
@@ -71,24 +72,25 @@ def _http() -> httpx.AsyncClient:
     return _client
 
 
-def last_failure(scope: int | None, asset: str) -> str:
-    """Why the asset's last API read failed (blank when it succeeded or never ran)."""
-    return _FAILURES.get((int(scope or 0), asset), "")
+def last_failure(scope: int | None, rule: cr.AssetRate) -> str:
+    """Why the last API read with the rule's current setup failed (blank when it succeeded or never ran)."""
+    failure = _FAILURES.get((int(scope or 0), rule.asset))
+    return failure[0] if failure and failure[1] == rule.rate_source else ""
 
 
 def forget_failures() -> None:
     _FAILURES.clear()
 
 
-def _note_failure(scope: int, asset: str, reason: str) -> None:
-    _FAILURES[(scope, asset)] = reason
+def _note_failure(scope: int, rule: cr.AssetRate, reason: str) -> None:
+    _FAILURES[(scope, rule.asset)] = (reason, rule.rate_source)
 
 
-def _store(scope: int, asset: str, rate: Decimal) -> bool:
-    if not cr.store_api_rate(scope, asset, rate):
-        _note_failure(scope, asset, JUMPED)
+def _store(scope: int, rule: cr.AssetRate, rate: Decimal) -> bool:
+    if not cr.store_api_rate(scope, rule.asset, rate, source=rule.rate_source):
+        _note_failure(scope, rule, JUMPED)
         return False
-    _FAILURES.pop((scope, asset), None)
+    _FAILURES.pop((scope, rule.asset), None)
     return True
 
 
@@ -168,7 +170,7 @@ def api_assets(config: cr.RateConfig | None) -> dict[str, list[cr.AssetRate]]:
     """The API-mode assets of a shop grouped by the address they are read from."""
     groups: dict[str, list[cr.AssetRate]] = {}
     for rule in (config.assets.values() if config is not None else ()):
-        if rule.mode == cr.MODE_API and rule.api_url and rule.api_path:
+        if rule.reads_api:
             groups.setdefault(rule.api_url, []).append(rule)
     return groups
 
@@ -179,10 +181,10 @@ def _store_from(payload: object, rules: list[cr.AssetRate], scope: int) -> int:
         try:
             rate = rate_from_payload(payload, rule)
         except RateFetchError as exc:
-            _note_failure(scope, rule.asset, exc.reason)
+            _note_failure(scope, rule, exc.reason)
             logger.warning("crypto rate missing in API answer scope=%s asset=%s", scope, rule.asset)
             continue
-        stored += _store(scope, rule.asset, rate)
+        stored += _store(scope, rule, rate)
     return stored
 
 
@@ -212,7 +214,7 @@ async def _refresh_address(url: str, readers: list[tuple[int, list[cr.AssetRate]
     except RateFetchError as exc:
         for scope, rules in readers:
             for rule in rules:
-                _note_failure(scope, rule.asset, exc.reason)
+                _note_failure(scope, rule, exc.reason)
         logger.warning("crypto rate fetch failed shops=%s", len(readers))
         return 0
     return sum(_store_from(payload, rules, scope) for scope, rules in readers)
@@ -242,15 +244,15 @@ async def check_asset_now(ui: Mapping[str, str], *, scope: int | None, asset: st
     """
     config = cr.config_from_settings(ui)
     rule = config.assets.get(asset) if config is not None else None
-    if rule is None or rule.mode != cr.MODE_API or not rule.api_url or not rule.api_path:
+    if rule is None or not rule.reads_api:
         raise RateFetchError(NOT_API)
     key = int(scope or 0)
     try:
         rate = rate_from_payload(await fetch_payload(rule.api_url), rule)
     except RateFetchError as exc:
-        _note_failure(key, asset, exc.reason)
+        _note_failure(key, rule, exc.reason)
         raise
-    if not _store(key, asset, rate):
+    if not _store(key, rule, rate):
         raise RateFetchError(JUMPED)
     return rate
 

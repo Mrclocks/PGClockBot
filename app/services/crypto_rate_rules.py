@@ -148,10 +148,10 @@ def _problem(rule: cr.AssetRule, resolved: cr.AssetRate | None, rate: Decimal | 
 def _status(asset: str, rule: cr.AssetRule, ui: Mapping[str, str], scope: int, now: float) -> AssetStatus:
     config = cr.config_from_settings(ui)
     resolved = config.assets.get(asset) if config is not None else None
-    cached = cr.cached_rate(scope, asset, now=now) if resolved and resolved.mode == cr.MODE_API else None
+    cached = cr.api_rate(resolved, scope, now=now) if resolved else None
     rate = cached[0] if cached else (resolved.manual_rate if resolved else None)
     source = "api" if cached else ("manual" if rate is not None else "")
-    api_error = last_failure(scope, asset) if rule.mode == cr.MODE_API else ""
+    api_error = last_failure(scope, resolved) if resolved and resolved.reads_api else ""
     sample = ""
     if resolved is not None and rate is not None:
         micro = cr.amount_micro(SAMPLE_TOMAN, rate, resolved.margin_bps, decimals=cr.step_decimals(rate, resolved.decimals))

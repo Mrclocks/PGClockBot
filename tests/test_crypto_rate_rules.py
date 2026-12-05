@@ -36,6 +36,11 @@ def ui(**extra: str) -> dict[str, str]:
     return {"payment_crypto_wallets": WALLETS, **extra}
 
 
+def source_in(settings: dict, asset: str) -> str:
+    """Where the asset's API rate is read from under these settings."""
+    return cr.config_from_settings(settings).assets[asset].rate_source
+
+
 class FieldTests(unittest.TestCase):
     def test_valid_values_are_stored_in_the_form_the_reader_uses(self) -> None:
         cases = {
@@ -104,7 +109,7 @@ class StatusTests(unittest.TestCase):
         self.assertEqual((usdt.rate, usdt.source, usdt.sample_text), (Decimal("98500"), "manual", "1,000,000 تومان = 10.16 USDT"))
         self.assertEqual((ton.rate, ton.sample_amount), (None, ""))
         self.assertIn("هنوز نرخی از API", ton.problem)
-        cr.store_api_rate(SHOP_A, "TON", Decimal("240000"), now=900.0)
+        cr.store_api_rate(SHOP_A, "TON", Decimal("240000"), source=source_in(settings, "TON"), now=900.0)
         ton = rules.asset_statuses(settings, scope=SHOP_A, now=1000.0)[1]
         self.assertEqual((ton.rate, ton.source, ton.problem, rules.rate_source_text(ton)), (Decimal("240000"), "api", "", "از API، 1 دقیقه پیش"))
         self.assertIsNotNone(rules.asset_statuses(settings, scope=SHOP_B, now=1000.0)[1].problem, "another shop's rate is not used")
@@ -232,8 +237,8 @@ class TopupConversionTests(unittest.IsolatedAsyncioTestCase):
             session.add(ResellerProfile(user_id=SHOP_A, is_active=True))
             await session.commit()
         settings = {**self._ui(USDT={"mode": "api", "path": "p"}), "crypto_rate_api_url": "https://a.example/p"}
-        cr.store_api_rate(0, "USDT", Decimal("50000"))
-        cr.store_api_rate(SHOP_A, "USDT", Decimal("98500"))
+        cr.store_api_rate(0, "USDT", Decimal("50000"), source=source_in(settings, "USDT"))
+        cr.store_api_rate(SHOP_A, "USDT", Decimal("98500"), source=source_in(settings, "USDT"))
         self.assertEqual((await self._start(settings, shop_id=SHOP_A)).crypto_amount, "10.00")
 
 
@@ -288,13 +293,27 @@ class WebFormTests(unittest.TestCase):
         stored = json.dumps({"USDT": {"mode": "api", "path": "p", "url": "https://x.example/p"},
                              "TON": {"mode": "api", "path": "p", "url": "https://x.example/p", "manual": "240000"}})
         self.addCleanup(fetch.forget_failures)
-        fetch._note_failure(0, "USDT", fetch.TOO_LARGE)
-        fetch._note_failure(0, "TON", fetch.NO_NUMBER)
+        config = cr.config_from_settings(ui(**{cr.ASSETS_KEY: stored}))
+        fetch._note_failure(0, config.assets["USDT"], fetch.TOO_LARGE)
+        fetch._note_failure(0, config.assets["TON"], fetch.NO_NUMBER)
         html = self._render(ui(**{cr.ASSETS_KEY: stored}))
         self.assertIn(f"{fetch.TOO_LARGE} نرخ پشتیبان هم نیست", html, "no rate at all: the reason is the problem")
         self.assertIn(f"خطای API: {fetch.NO_NUMBER}", html, "a backup rate is used: the reason is still shown")
+        fixed = stored.replace('"path": "p", "url": "https://x.example/p", "manual"', '"path": "q", "url": "https://x.example/p", "manual"')
+        self.assertNotIn("خطای API", self._render(ui(**{cr.ASSETS_KEY: fixed})), "a reason of the old path is not shown")
         fetch.forget_failures()
         self.assertNotIn("خطای API", self._render(ui(**{cr.ASSETS_KEY: stored})))
+
+    def test_a_rate_of_an_old_setup_is_not_shown_as_the_current_rate(self) -> None:
+        self.addCleanup(cr.forget_rates)
+        before = ui(**{cr.ASSETS_KEY: json.dumps({"TON": {"mode": "api", "path": "p", "url": "https://x.example/p", "manual": "260000"}})})
+        cr.store_api_rate(0, "TON", Decimal("2222220"), source=source_in(before, "TON"))
+        cleared = ui(**{cr.ASSETS_KEY: json.dumps({"TON": {"mode": "api", "manual": "260000"}})})
+        ton = rules.asset_statuses(cleared, scope=None)[1]
+        self.assertEqual((ton.rate, ton.source), (Decimal("260000"), "manual"))
+        self.assertNotIn("از API،", self._render(cleared), "no «از API، … پیش» for a rate of the old setup")
+        self.assertIn("از API،", self._render(before), "the same rate is shown while the setup is unchanged")
+        self.assertIn("۲۶۰٬۰۰۰", self._render(cleared))
 
     def test_stored_text_is_escaped(self) -> None:
         stored = json.dumps({"USDT": {"mode": "api", "path": '"><script>alert(1)</script>'}})
