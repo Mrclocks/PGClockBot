@@ -23,7 +23,7 @@ from app.bot.renewal_keyboards import (
     renewal_category_keyboard,
     renewal_keyboard,
 )
-from app.bot.tg_utils import safe_edit_text
+from app.bot.tg_utils import answer_rich_or_text, safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, UserService
 from app.services.formatting import format_message, format_toman, service_card
@@ -34,6 +34,9 @@ from app.services.service_cancellation_settings import cancellation_policy
 from app.services.bot_text_render import text_html
 from app.services.rich_screens import SERVICE_CARD, shows_rich
 from app.services.service_card_rich import build_service_card_rich
+from app.services.delivery import RichDeliveryOutcome, send_subscription_qr_photo
+from app.services.renewal_preview_rich import build_renewal_preview_rich
+from app.services.subscription_link_card import send_link_card
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
 from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_freeze import freeze_button
@@ -68,7 +71,7 @@ logger = logging.getLogger(__name__)
 router = Router(name="services")
 
 QR_DELETE_CALLBACK = "svc:qrdel"
-QR_DELETE_LABEL = "🗑 پاک کردن پیام"
+QR_BACK_PREFIX = "svc:qrback:"
 QR_DELETE_TOO_OLD = "این پیام قدیمی است و تلگرام اجازهٔ پاک کردنش را نمی‌دهد؛ می‌توانید خودتان آن را پاک کنید."
 WIREGUARD_NONE = "این سرویس فایل WireGuard ندارد."
 WIREGUARD_SEND_FAILED = "ارسال فایل انجام نشد. دوباره امتحان کنید."
@@ -541,6 +544,29 @@ async def svc_view(
     db_user: BotUser,
     state: FSMContext | None = None,
 ):
+    await _open_service_card(callback, session, db_user, state, replace=False)
+
+
+@router.callback_query(F.data.startswith(QR_BACK_PREFIX))
+async def svc_qr_back(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext | None = None,
+) -> None:
+    """Back from the link card: the card is dropped and the service card is sent in its place."""
+    await _open_service_card(callback, session, db_user, state, replace=True)
+
+
+async def _open_service_card(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext | None,
+    *,
+    replace: bool,
+) -> None:
+    """Show the service card over the current screen, or, with ``replace``, drop that screen and send the card."""
     ui = await get_all_settings(session)
     svc_id = int(callback.data.split(":")[-1])
     svc = await session.get(UserService, svc_id)
@@ -565,12 +591,13 @@ async def svc_view(
     if callback.message:
         from app.bot.nav_inline import service_card_keyboard
 
-        await safe_edit_text(
-            callback.message,
-            text,
-            reply_markup=service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc)),
-            rich_message=build_service_card_rich(info, ui=ui) if shows_rich(ui, SERVICE_CARD) else None,
-        )
+        markup = service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc))
+        rich = build_service_card_rich(info, ui=ui) if shows_rich(ui, SERVICE_CARD) else None
+        if replace:
+            await _drop_message(callback.message)
+            await answer_rich_or_text(callback.message, text, rich_message=rich, reply_markup=markup)
+        else:
+            await safe_edit_text(callback.message, text, reply_markup=markup, rich_message=rich)
     if state is not None:
         from app.bot import menu_nav as nav
 
@@ -617,9 +644,7 @@ async def svc_guide(callback: CallbackQuery, session: AsyncSession, db_user: Bot
 
 @router.callback_query(F.data.startswith("svc:link:"))
 async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
-    from app.services.delivery import send_subscription_qr_photo
-    from app.services.users import on
-
+    """The link and QR as one throwaway card in place of the current screen; its back button restores the service."""
     ui = await get_all_settings(session)
     svc_id = int(callback.data.split(":")[-1])
     svc = await session.get(UserService, svc_id)
@@ -628,11 +653,54 @@ async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         return
     await callback.answer()
     url = svc.subscription_url or ""
-    sub_info = await fetch_live_service_info(svc, client_factory=get_pg)
+    back = link_card_markup(svc_id, ui)
+    if url:
+        outcome = await send_link_card(callback.bot, db_user.telegram_id, url, ui, reply_markup=back)
+        if outcome is RichDeliveryOutcome.SENT:
+            await _drop_message(callback.message)
+        if outcome is not RichDeliveryOutcome.REFUSED:
+            return
+    info = await fetch_live_service_info(svc, client_factory=get_pg)
+    if url and await _send_link_photo(callback, svc, url, ui, info, chat_id=db_user.telegram_id, markup=back):
+        await _drop_message(callback.message)
+        return
+    await _show_link_text(callback, svc, url, ui, info)
+
+
+def link_card_markup(svc_id: int, ui: dict | None) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(ui, f"{QR_BACK_PREFIX}{svc_id}")]])
+
+
+async def _send_link_photo(
+    callback: CallbackQuery,
+    svc: UserService,
+    url: str,
+    ui: dict,
+    info: dict,
+    *,
+    chat_id: int,
+    markup: InlineKeyboardMarkup,
+) -> bool:
+    """The QR photo with the link in its caption, for a client that refuses the rich card."""
+    return await send_subscription_qr_photo(
+        callback.bot,
+        chat_id,
+        url,
+        ui,
+        info=info if not info.get("error") else None,
+        username=svc.pg_username,
+        reply_markup=markup,
+    )
+
+
+async def _show_link_text(callback: CallbackQuery, svc: UserService, url: str, ui: dict, info: dict) -> None:
+    """The link as text over the current screen, when there is no link or neither card could be sent."""
+    from app.services.formatting import copyable
+    from app.services.users import on
+
+    sub_info = dict(info)
     parts = ["🔗 لینک و QR اشتراک"]
     if url and on(ui.get("show_sub_link_in_text", "1")):
-        from app.services.formatting import copyable
-
         parts.append(copyable(url))
     elif not url:
         parts.append("لینک موجود نیست.")
@@ -640,35 +708,21 @@ async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotU
     parts.append(service_card(period_view(sub_info, svc)))
     text = format_message("📱 اشتراک", "\n\n".join(parts))
     if callback.message:
-        markup = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    kb.back_button(ui, f"svc:view:{svc_id}")
-                ]
-            ]
-        )
-        try:
-            await safe_edit_text(callback.message, text, reply_markup=markup)
-        except Exception:
-            await callback.message.answer(text, reply_markup=markup)
-    if url:
-        await send_subscription_qr_photo(
-            callback.bot,
-            db_user.telegram_id,
-            url,
-            ui,
-            info=sub_info if not sub_info.get("error") else None,
-            username=svc.pg_username,
-            reply_markup=qr_message_markup(ui),
-        )
+        markup = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(ui, f"svc:view:{svc.id}")]])
+        await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
-def qr_message_markup(ui: dict | None) -> InlineKeyboardMarkup:
-    """The QR photo stays in the chat after the card moves on, so it can be removed or left for the menu."""
-    delete = kb._ikb(QR_DELETE_LABEL, callback_data=QR_DELETE_CALLBACK, ui=ui, style_id="svc_qr_delete", style_fallback="danger")
-    return InlineKeyboardMarkup(inline_keyboard=[[delete], [kb.home_button(ui)]])
+async def _drop_message(message: Message | None) -> None:
+    """Remove a screen being replaced; past Telegram's delete window it simply stays in the chat."""
+    if message is None:
+        return
+    try:
+        await message.delete()
+    except TelegramAPIError:
+        logger.warning("replaced screen not deleted", exc_info=True)
 
 
+# Link photos sent before the back-button card carry this button; it still removes them.
 @router.callback_query(F.data == QR_DELETE_CALLBACK)
 async def svc_qr_delete(callback: CallbackQuery) -> None:
     """Remove the QR photo the button sits on; past Telegram's delete window the customer is told why not."""
@@ -801,13 +855,21 @@ async def svc_renew_preview(
     # Warnings first: a plan that drops the remaining quota must be read before the numbers.
     warnings = [*preview["warnings"], ""] if preview["warnings"] else []
     lines = [f"پلن: {plan.name}", *warnings, *preview["lines"], "", preview["notice"]]
+    quote, currency = displayed_quote(plan), get_settings().currency
+    rich = None
+    if shows_rich(await get_all_settings(session), SERVICE_CARD):
+        rich = build_renewal_preview_rich(
+            plan_name=plan.name, rows=preview["rows"], warnings=preview["warnings"], notice=preview["notice"],
+            quote=quote, currency=currency,
+        )
     if callback.message:
         await safe_edit_text(
-            callback.message, format_message("🔄 پیش‌نمایش تمدید", html.escape("\n".join(lines)) + "\nمبلغ: " + price_html(displayed_quote(plan), get_settings().currency)),
+            callback.message, format_message("🔄 پیش‌نمایش تمدید", html.escape("\n".join(lines)) + "\nمبلغ: " + price_html(quote, currency)),
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="تأیید و ادامه", callback_data=f"svc:renewconfirm:{svc.id}:{plan.id}")],
                 [InlineKeyboardButton(text="انتخاب پلن دیگر", callback_data=f"svc:renew:{svc.id}")],
             ]),
+            rich_message=rich,
         )
     await callback.answer()
 

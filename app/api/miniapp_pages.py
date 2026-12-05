@@ -1000,7 +1000,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         )
         plan = await get_catalog_plan(session, plan_id)
         try:
-            return _no_store(await preview_renewal(session, user_id=user.id, service=svc, plan=plan))
+            preview = await preview_renewal(session, user_id=user.id, service=svc, plan=plan)
+            preview.pop("rows", None)  # the bot's table; the Mini App shows ``lines``
+            return _no_store(preview)
         except ValueError as exc:
             raise HTTPException(400, _safe_client_message(exc, fallback="دریافت پیش‌نمایش ناموفق")) from exc
         except Exception:
