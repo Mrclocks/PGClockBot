@@ -20,7 +20,7 @@ import math
 import re
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, Decimal
 
@@ -29,7 +29,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, PaymentStatus
 from app.services.numbers import normalize_digits
-from app.services.url_safety import validate_public_https_url
 
 logger = logging.getLogger(__name__)
 
@@ -177,8 +176,31 @@ def _legacy_rules(settings: Mapping[str, str]) -> dict[str, AssetRule]:
     }
 
 
+def _non_default(raw: object, default: str) -> str:
+    text = str(raw or "").strip()
+    return "" if text in {"", default} else text
+
+
+def _with_shop_values(rule: AssetRule, settings: Mapping[str, str]) -> AssetRule:
+    """The rule with the shop-wide API address, divisor and margin of earlier releases written into its blanks.
+
+    Those values are no longer edited on their own: each asset shows and saves its own, so a shop
+    that set them once keeps them, and the next save stores them in the asset's rule.
+    """
+    return replace(
+        rule,
+        url=rule.url or _non_default(settings.get(URL_KEY), ""),
+        divisor=rule.divisor or _non_default(settings.get(DIVISOR_KEY), "1"),
+        margin=rule.margin or _non_default(settings.get(MARGIN_KEY), "0"),
+    )
+
+
 def stored_rules(settings: Mapping[str, str]) -> dict[str, AssetRule]:
     """Every asset rule a shop saved, by symbol; the single-asset setup when none was saved yet."""
+    return {asset: _with_shop_values(rule, settings) for asset, rule in _saved_rules(settings).items()}
+
+
+def _saved_rules(settings: Mapping[str, str]) -> dict[str, AssetRule]:
     raw = settings.get(ASSETS_KEY)
     if raw is None or not str(raw).strip():
         return _legacy_rules(settings)
@@ -206,18 +228,15 @@ def dump_rules(rules: Mapping[str, AssetRule]) -> str:
     return json.dumps(data, ensure_ascii=False, sort_keys=True)
 
 
-def _resolve(asset: str, rule: AssetRule, settings: Mapping[str, str]) -> AssetRate:
-    shared_divisor = parse_decimal(settings.get(DIVISOR_KEY) or "1", maximum=MAX_DIVISOR) or Decimal(1)
-    shared_margin = margin_bps(settings.get(MARGIN_KEY) or "0") or 0
-    own_margin = margin_bps(rule.margin) if rule.margin else None
+def _resolve(asset: str, rule: AssetRule) -> AssetRate:
     return AssetRate(
         asset=asset,
         mode=rule.mode,
         manual_rate=parse_decimal(normalize_digits(rule.manual)),
-        api_url=rule.url or str(settings.get(URL_KEY) or "").strip(),
+        api_url=rule.url,
         api_path=rule.path,
-        divisor=parse_decimal(rule.divisor, maximum=MAX_DIVISOR) or shared_divisor,
-        margin_bps=shared_margin if own_margin is None else own_margin,
+        divisor=parse_decimal(rule.divisor, maximum=MAX_DIVISOR) or Decimal(1),
+        margin_bps=margin_bps(rule.margin or "0") or 0,
         decimals=parse_decimals(rule.decimals),
     )
 
@@ -225,7 +244,7 @@ def _resolve(asset: str, rule: AssetRule, settings: Mapping[str, str]) -> AssetR
 def config_from_settings(settings: Mapping[str, str]) -> RateConfig | None:
     """The shop's conversion setup, or None while it converts no asset."""
     assets = {
-        asset: _resolve(asset, rule, settings)
+        asset: _resolve(asset, rule)
         for asset, rule in stored_rules(settings).items()
         if rule.mode in {MODE_MANUAL, MODE_API}
     }
@@ -235,28 +254,8 @@ def config_from_settings(settings: Mapping[str, str]) -> RateConfig | None:
     return RateConfig(assets=assets, quote_minutes=minutes)
 
 
-# Optional texts a bot admin clears by typing one of these.
+# Optional rule fields a bot admin clears by typing one of these.
 CLEAR_WORDS = frozenset({"-", "پیش‌فرض", "پیشفرض"})
-_DECIMAL_HINT = "با رقم و حداکثر ۶ رقم اعشار بفرستید؛ مثلاً 98500 یا 1.5"
-
-
-def normalize_rate_setting(key: str, raw: object) -> str:
-    """The stored form of one typed shop-wide conversion setting; ``ValueError`` carries a Persian message.
-
-    The same rules ``config_from_settings`` and the rate job apply when they read the value, so a
-    value saved from the bot is never silently ignored later.
-    """
-    text = normalize_digits(str(raw or "")).strip() if key == MARGIN_KEY else str(raw or "").strip()
-    if key == URL_KEY:
-        if text in CLEAR_WORDS:
-            return ""
-        url, _host = validate_public_https_url(text)
-        return url
-    if key == MARGIN_KEY:
-        if margin_bps(text) is None:
-            raise ValueError(f"حاشیه بین ۰ و ۲۰ درصد است؛ {_DECIMAL_HINT}")
-        return text
-    raise ValueError("این تنظیم قابل ویرایش نیست")
 
 
 # (scope, asset) -> (rate, monotonic seconds when it was read); scope 0 is the platform.

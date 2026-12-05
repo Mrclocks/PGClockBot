@@ -261,6 +261,28 @@ class WebFormTests(unittest.TestCase):
         for removed in ("s_crypto_rate_mode", "s_crypto_rate_asset", "s_crypto_rate_manual", "s_crypto_rate_api_path"):
             self.assertNotIn(removed, html)
 
+    def test_wallets_of_one_asset_share_one_row_that_names_them(self) -> None:
+        same_network = json.dumps([
+            {"id": "w1", "asset": "USDT", "network": "TRC20", "address": "TXaddress000000001"},
+            {"id": "w2", "asset": "USDT", "network": "TRC20", "address": "TXaddress000000002"},
+        ])
+        html = self._render({"payment_crypto_wallets": same_network})
+        self.assertEqual(re.findall(r'data-crypto-rate-row data-asset="([A-Z0-9]+)"', html), ["USDT"])
+        self.assertIn("۲ ولت · TRC20", html)
+        usdt = rules.asset_statuses(ui(), scope=None)[0]
+        self.assertEqual((usdt.networks, usdt.wallets_text), (("TRC20", "BEP20"), "۲ ولت · TRC20، BEP20"))
+        self.assertEqual(rules.asset_statuses(ui(), scope=None)[1].wallets_text, "", "TON on TON says nothing new")
+
+    def test_values_once_shared_by_all_assets_show_in_each_asset_row(self) -> None:
+        earlier = {"crypto_rate_api_url": "https://all.example/stats", "crypto_rate_margin_percent": "1.5"}
+        html = self._render(ui(**earlier, **{cr.ASSETS_KEY: json.dumps({"USDT": {"mode": "api", "path": "p"}})}))
+        for key in ("s_crypto_rate_api_url", "s_crypto_rate_api_divisor", "s_crypto_rate_margin_percent"):
+            self.assertNotIn(key, html)
+        self.assertIn('data-field="url" value="https://all.example/stats"', html)
+        self.assertIn('data-field="margin" value="1.5"', html)
+        saved = json.loads(re.search(r'name="s_crypto_asset_rates" value="([^"]*)"', html).group(1).replace("&#34;", '"'))
+        self.assertEqual(saved["USDT"]["url"], "https://all.example/stats", "the next save keeps it in the asset's rule")
+
     def test_stored_text_is_escaped(self) -> None:
         stored = json.dumps({"USDT": {"mode": "api", "path": '"><script>alert(1)</script>'}})
         html = self._render(ui(**{cr.ASSETS_KEY: stored}))
@@ -348,14 +370,14 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         actor = editor.Actor("r", SHOP_A)
         manual, api = self._statuses(USDT={"mode": "manual", "manual": "98500"}, TON={"mode": "api", "path": "p"})
         for status, present, absent in ((manual, "نرخ دستی", "مسیر عدد"), (api, "مسیر عدد", "zz-none")):
-            text, markup = editor.item_view(actor, status, ui())
+            text, markup = editor.item_view(actor, status)
             labels = " ".join(button.text for row in markup.inline_keyboard for button in row)
             self.assertIn(present, labels)
             self.assertNotIn(absent, labels)
             for row in markup.inline_keyboard:
                 for button in row:
                     self.assertLessEqual(len(button.callback_data.encode()), 64)
-        self.assertIn("خواندن نرخ از API", " ".join(b.text for r in editor.item_view(actor, api, ui())[1].inline_keyboard for b in r))
+        self.assertIn("خواندن نرخ از API", " ".join(b.text for r in editor.item_view(actor, api)[1].inline_keyboard for b in r))
         text, markup = editor.list_view(actor, [manual, api])
         self.assertEqual([row[0].callback_data for row in markup.inline_keyboard[:2]], ["cre:r:i:USDT", "cre:r:i:TON"])
         self.assertIn("⚠️", markup.inline_keyboard[1][0].text)

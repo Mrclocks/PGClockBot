@@ -102,23 +102,18 @@ def list_view(actor: Actor, statuses: list[rules.AssetStatus]) -> tuple[str, Inl
     return f"💱 <b>نرخ تبدیل هر ارز</b>\n{body}", InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _value_text(field: str, rule: cr.AssetRule, ui: dict[str, str]) -> str:
-    value = getattr(rule, field)
-    if value:
-        return value
-    if field == "decimals":
-        return "خودکار"
-    if field == "margin":
-        return f"مشترک ({ui.get(cr.MARGIN_KEY) or '0'}٪)"
-    if field == "divisor":
-        return f"مشترک ({ui.get(cr.DIVISOR_KEY) or '1'})"
-    if field == "url":
-        return "آدرس مشترک"
-    return "—"
+# What a blank field means, shown on its button.
+_BLANK_VALUES = {"decimals": "خودکار", "margin": "0", "divisor": "1"}
+
+
+def _value_text(field: str, rule: cr.AssetRule) -> str:
+    return getattr(rule, field) or _BLANK_VALUES.get(field, "—")
 
 
 def _status_lines(status: rules.AssetStatus) -> list[str]:
     lines = [f"حالت: {status.mode_label}"]
+    if status.wallets_text:
+        lines.append(f"ولت‌ها: {status.wallets_text}")
     if status.rate is not None:
         source = rules.rate_source_text(status)
         lines.append(f"نرخ فعلی: {cr.format_rate(status.rate)} تومان" + (f" ({source})" if source else ""))
@@ -128,7 +123,7 @@ def _status_lines(status: rules.AssetStatus) -> list[str]:
     return lines
 
 
-def item_view(actor: Actor, status: rules.AssetStatus, ui: dict[str, str]) -> tuple[str, InlineKeyboardMarkup]:
+def item_view(actor: Actor, status: rules.AssetStatus) -> tuple[str, InlineKeyboardMarkup]:
     asset, rule = status.asset, status.rule
     modes = [
         _button(("✅ " if rule.mode == mode else "") + rules.MODE_LABELS[mode], actor.data("m", asset, code))
@@ -140,7 +135,7 @@ def item_view(actor: Actor, status: rules.AssetStatus, ui: dict[str, str]) -> tu
             if field in _API_ONLY and rule.mode != cr.MODE_API:
                 continue
             label = rules.FIELD_LABELS[field]
-            rows.append([_button(f"✏️ {label}: {_value_text(field, rule, ui)}", actor.data("f", asset, code))])
+            rows.append([_button(f"✏️ {label}: {_value_text(field, rule)}", actor.data("f", asset, code))])
     if rule.mode == cr.MODE_API:
         rows.append([_button("🧪 خواندن نرخ از API", actor.data("t", asset))])
     rows.append([kb.back_button(None, actor.data("l"))])
@@ -156,7 +151,7 @@ async def _screen(session: AsyncSession, actor: Actor, asset: str = "") -> tuple
     ui = await _ui(session, actor)
     statuses = rules.asset_statuses(ui, scope=actor.shop_id)
     status = _find(statuses, asset) if asset else None
-    return item_view(actor, status, ui) if status else list_view(actor, statuses)
+    return item_view(actor, status) if status else list_view(actor, statuses)
 
 
 async def _show(callback: CallbackQuery, view: tuple[str, InlineKeyboardMarkup]) -> None:

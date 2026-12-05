@@ -27,6 +27,39 @@
     return JSON.stringify(rules);
   }
 
+  const MODE_BADGES = {
+    off: { className: "badge neutral", text: "خاموش" },
+    manual: { className: "badge ok", text: "نرخ دستی" },
+    api: { className: "badge ok", text: "نرخ از API" },
+  };
+
+  /** The badge for a mode chosen but not saved yet; null while the saved mode is chosen (the page's badge holds). */
+  function pendingBadge(savedMode, chosenMode) {
+    if (chosenMode === savedMode) return null;
+    return MODE_BADGES[chosenMode] || null;
+  }
+
+  /** The badge and status line describe the saved rule; after a mode change they show the choice instead. */
+  function showChosenMode(row) {
+    const select = row.querySelector('[data-field="mode"]');
+    const badge = row.querySelector("[data-crypto-rate-badge]");
+    if (!select || !badge) return;
+    if (!("savedText" in badge.dataset)) {
+      badge.dataset.savedText = badge.textContent;
+      badge.dataset.savedClass = badge.className;
+      badge.dataset.savedTone = badge.getAttribute("data-tone") || "";
+    }
+    const pending = pendingBadge(row.getAttribute("data-saved-mode"), select.value);
+    badge.textContent = pending ? pending.text : badge.dataset.savedText;
+    badge.className = pending ? pending.className : badge.dataset.savedClass;
+    const tone = pending ? "" : badge.dataset.savedTone;
+    if (tone) badge.setAttribute("data-tone", tone);
+    else badge.removeAttribute("data-tone");
+    row.querySelectorAll("[data-crypto-rate-status]").forEach((line) => {
+      line.hidden = Boolean(pending);
+    });
+  }
+
   function readRow(row) {
     const values = {};
     row.querySelectorAll("[data-field]").forEach((el) => {
@@ -38,8 +71,9 @@
   function sync(editor) {
     const hidden = editor.querySelector("[data-crypto-rates-json]");
     if (!hidden) return;
-    const rows = Array.from(editor.querySelectorAll("[data-crypto-rate-row]")).map(readRow);
-    hidden.value = mergeRules(hidden.value, rows);
+    const rowEls = Array.from(editor.querySelectorAll("[data-crypto-rate-row]"));
+    rowEls.forEach(showChosenMode);
+    hidden.value = mergeRules(hidden.value, rowEls.map(readRow));
   }
 
   function bind(doc) {
@@ -53,7 +87,7 @@
     });
   }
 
-  const api = { mergeRules, sync, bind };
+  const api = { mergeRules, pendingBadge, sync, bind };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {
