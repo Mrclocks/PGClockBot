@@ -162,16 +162,33 @@ def mentions_number(text: str, number: int) -> bool:
     return any(re.search(rf"(?<!\d){form}(?!\d)", text or "") for form in forms)
 
 
+def fits_copy_button(sub_url: str) -> bool:
+    """Telegram copies at most ``COPY_TEXT_LIMIT`` characters; a longer link is shown without the button."""
+    return 0 < len(sub_url) <= COPY_TEXT_LIMIT
+
+
+def copy_link_button(sub_url: str) -> RichMessageButton:
+    return RichMessageButton(text=COPY_LINK_LABEL, style="primary", copy_text=CopyTextButton(text=sub_url))
+
+
+def qr_photo_block(qr_png: bytes) -> InputRichBlockPhoto:
+    return InputRichBlockPhoto(photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)))
+
+
+def link_paragraph(sub_url: str, *, with_copy_button: bool) -> InputRichBlockParagraph:
+    """The link under a bold heading; code text is not copied on tap, so the heading names the button."""
+    heading = LINK_HEADING_WITH_COPY if with_copy_button else LINK_HEADING
+    return InputRichBlockParagraph(text=[RichTextBold(text=heading), LINK_GAP, RichTextCode(text=sub_url)])
+
+
 def _has_copy_button(card: DeliveryCard) -> bool:
-    return card.show_link and 0 < len(card.sub_url) <= COPY_TEXT_LIMIT
+    return card.show_link and fits_copy_button(card.sub_url)
 
 
 def _action_buttons(card: DeliveryCard) -> list[RichMessageButton]:
     buttons: list[RichMessageButton] = []
     if _has_copy_button(card):
-        buttons.append(
-            RichMessageButton(text=COPY_LINK_LABEL, style="primary", copy_text=CopyTextButton(text=card.sub_url))
-        )
+        buttons.append(copy_link_button(card.sub_url))
     if card.guides_label:
         buttons.append(
             RichMessageButton(
@@ -188,18 +205,11 @@ def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
     blocks: list[Any] = [InputRichBlockSectionHeading(text=card.title, size=TITLE_SIZE)]
     if card.body.strip():
         blocks.append(InputRichBlockParagraph(text=right_to_left_lines(card.body.strip())))
-    blocks.append(
-        InputRichBlockPhoto(
-            photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)),
-        )
-    )
+    blocks.append(qr_photo_block(qr_png))
     if card.rows:
         blocks.append(edge_aligned_table(card.rows))
     if card.show_link:
-        heading = LINK_HEADING_WITH_COPY if _has_copy_button(card) else LINK_HEADING
-        blocks.append(
-            InputRichBlockParagraph(text=[RichTextBold(text=heading), LINK_GAP, RichTextCode(text=card.sub_url)])
-        )
+        blocks.append(link_paragraph(card.sub_url, with_copy_button=_has_copy_button(card)))
     buttons = _action_buttons(card)
     if buttons:
         blocks.append(InputRichBlockButtons(buttons=buttons, align="center"))
