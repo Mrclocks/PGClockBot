@@ -123,6 +123,7 @@ from app.services.users import (
 )
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
 from app.services.service_actions_page import SERVICE_ACTION_TABS, normalize_service_action_values, service_actions_context
+from app.services.crypto_rate_rules import normalize_rules_form, web_view as crypto_rate_web_view
 from app.services.web_auth import (
     admin_session_version,
     load_web_admin,
@@ -204,6 +205,7 @@ templates.env.filters["pg_user_status"] = pg_user_status_fa
 templates.env.globals["app_version"] = local_version()
 templates.env.globals["date_calendar"] = browser_calendar
 templates.env.globals["psp_gateways_form_json"] = psp_gateways_form_json
+templates.env.globals["crypto_rate_view"] = crypto_rate_web_view
 templates.env.globals["miniapp_accent_presets"] = ACCENT_PRESETS
 templates.env.globals["setting_visibility"] = SETTING_VISIBILITY
 templates.env.globals["setting_risk_notes"] = SETTING_RISK_NOTES
@@ -3266,6 +3268,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 payload[key] = val
         normalize_threshold_form(payload)
         normalize_service_action_values(payload)
+        normalize_rules_form(payload)
         if tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,

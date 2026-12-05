@@ -861,14 +861,16 @@ async def notify_new_subscription(
 
 
 def _crypto_quote_lines(payment: Payment) -> list[str]:
-    """What the customer was asked to pay in crypto, to check the receipt against."""
-    from app.services.crypto_rates import quote_lines
+    """The wallet and the crypto amount the customer was asked to pay, to check the receipt against."""
+    from app.services.crypto_rates import quote_lines, wallet_line
 
+    wallet = wallet_line(payment)
+    lines = [kv_line("👛", "ولت", html.escape(wallet))] if wallet else []
     quote = quote_lines(payment)
     if quote is None:
-        return []
+        return lines
     amount, rate, validity = quote
-    lines = [kv_line("💎", "مبلغ مورد انتظار", html.escape(amount)), kv_line("📈", "نرخ (تومان)", html.escape(rate))]
+    lines += [kv_line("💎", "مبلغ مورد انتظار", html.escape(amount)), kv_line("📈", "نرخ (تومان)", html.escape(rate))]
     if validity:
         lines.append(kv_line("⏳", "اعتبار نرخ", html.escape(validity)))
     return lines

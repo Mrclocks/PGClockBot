@@ -454,8 +454,8 @@ async def run_scheduled_receipt_approvals() -> None:
 
 
 async def run_crypto_rate_refresh() -> None:
-    """Every minute: read the API rate of each shop that converts crypto amounts with one."""
-    from app.services.crypto_rates import api_rate_scopes, refresh_api_rates
+    """Every minute: read the API rates of each shop whose crypto asset rules use one."""
+    from app.services.crypto_rate_fetch import api_rate_scopes, refresh_api_rates
     from app.services.users import get_all_settings
 
     async with SessionLocal() as session:
