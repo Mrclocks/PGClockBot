@@ -60,7 +60,7 @@ class RenewTimingTests(unittest.TestCase):
     def test_settings_exist_on_web_and_bot_with_bounds(self) -> None:
         keys = [field[0] for field in SETTING_GROUPS[timing.GROUP_TITLE]]
         self.assertEqual(keys, list(timing.TIMING_DEFAULTS))
-        self.assertIn(timing.GROUP_TITLE, TAB_SETTING_GROUPS["notifications"])
+        self.assertIn(timing.GROUP_TITLE, TAB_SETTING_GROUPS["customer_alerts"])
         for key, bounds in timing.TIMING_BOUNDS.items():
             self.assertEqual(NUMBER_BOUNDS[key], bounds)
             self.assertEqual(DEFAULT_SETTINGS[key], timing.TIMING_DEFAULTS[key])
