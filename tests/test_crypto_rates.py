@@ -59,6 +59,24 @@ def _rule(asset: str = "USDT", **changes) -> cr.AssetRate:
     return cr.AssetRate(**base)
 
 
+# The source of the default _rule(): where a rate stored for it was read from.
+SOURCE = _rule().rate_source
+
+
+def _rule_in(settings: dict, asset: str) -> cr.AssetRate:
+    return config_from_settings(settings).assets[asset]
+
+
+def _api_rate_in(scope: int, settings: dict, asset: str) -> Decimal | None:
+    """The API rate the shop would quote this asset with under these settings."""
+    hit = cr.api_rate(_rule_in(settings, asset), scope)
+    return hit[0] if hit else None
+
+
+def _failure_in(scope: int, settings: dict, asset: str) -> str:
+    return fetch.last_failure(scope, _rule_in(settings, asset))
+
+
 def _config(*rates: cr.AssetRate, minutes: int = 15) -> cr.RateConfig:
     rates = rates or (_rule(),)
     return cr.RateConfig(assets={rate.asset: rate for rate in rates}, quote_minutes=minutes)
@@ -241,23 +259,51 @@ class RateCacheTests(unittest.TestCase):
 
     def test_api_mode_uses_a_fresh_cached_rate_then_falls_back_to_the_manual_one(self) -> None:
         rule = _rule(mode="api")
-        store_api_rate(0, "USDT", Decimal("99000"), now=1000.0)
+        store_api_rate(0, "USDT", Decimal("99000"), source=SOURCE, now=1000.0)
         self.assertEqual(current_rate(rule, 0, now=1100.0), Decimal("99000"))
         self.assertEqual(current_rate(rule, 0, now=1000.0 + cr.RATE_MAX_AGE_SECONDS + 1), Decimal("98500"))
         self.assertIsNone(current_rate(_rule(mode="api", manual_rate=None), 0, now=1000.0 + cr.RATE_MAX_AGE_SECONDS + 1))
         self.assertEqual(current_rate(_rule(mode="manual"), 0, now=1100.0), Decimal("98500"))
 
     def test_a_sudden_jump_is_ignored_until_it_has_lasted(self) -> None:
-        self.assertTrue(store_api_rate(0, "USDT", Decimal("100000"), now=0.0))
-        self.assertFalse(store_api_rate(0, "USDT", Decimal("160000"), now=60.0))
-        self.assertFalse(store_api_rate(0, "USDT", Decimal("60000"), now=120.0))
-        self.assertTrue(store_api_rate(0, "USDT", Decimal("110000"), now=180.0))
-        self.assertTrue(store_api_rate(0, "USDT", Decimal("200000"), now=180.0 + cr.JUMP_GUARD_SECONDS + 1))
+        self.assertTrue(store_api_rate(0, "USDT", Decimal("100000"), source=SOURCE, now=0.0))
+        self.assertFalse(store_api_rate(0, "USDT", Decimal("160000"), source=SOURCE, now=60.0))
+        self.assertFalse(store_api_rate(0, "USDT", Decimal("60000"), source=SOURCE, now=120.0))
+        self.assertTrue(store_api_rate(0, "USDT", Decimal("110000"), source=SOURCE, now=180.0))
+        self.assertTrue(store_api_rate(0, "USDT", Decimal("200000"), source=SOURCE, now=180.0 + cr.JUMP_GUARD_SECONDS + 1))
+
+    def test_a_rate_read_before_the_address_path_or_divisor_changed_is_never_quoted(self) -> None:
+        old = _rule(mode="api", manual_rate=Decimal("260000"))
+        store_api_rate(0, "USDT", Decimal("2222220"), source=old.rate_source, now=0.0)
+        self.assertEqual(current_rate(old, 0, now=60.0), Decimal("2222220"))
+        changed = {
+            "path": _rule(mode="api", manual_rate=Decimal("260000"), api_path="result.symbols.USDTTMN.stats.lastPrice"),
+            "address": _rule(mode="api", manual_rate=Decimal("260000"), api_url="https://other.example/p"),
+            "divisor": _rule(mode="api", manual_rate=Decimal("260000"), divisor=Decimal(10)),
+            "cleared address": _rule(mode="api", manual_rate=Decimal("260000"), api_url=""),
+            "cleared path": _rule(mode="api", manual_rate=Decimal("260000"), api_path=""),
+        }
+        for label, rule in changed.items():
+            with self.subTest(label):
+                self.assertEqual(current_rate(rule, 0, now=60.0), Decimal("260000"), "the backup rate is used instead")
+                self.assertIsNone(cr.api_rate(rule, 0, now=60.0))
+
+    def test_margin_and_decimals_do_not_discard_a_rate(self) -> None:
+        store_api_rate(0, "USDT", Decimal("99000"), source=SOURCE, now=0.0)
+        self.assertEqual(current_rate(_rule(mode="api", margin_bps=150, decimals=3), 0, now=60.0), Decimal("99000"))
+
+    def test_a_corrected_setup_is_not_held_back_by_the_jump_guard_of_the_wrong_one(self) -> None:
+        wrong = _rule(mode="api", api_path="stats.wrong")
+        right = _rule(mode="api", api_path="stats.right")
+        self.assertTrue(store_api_rate(0, "USDT", Decimal("2222220"), source=wrong.rate_source, now=0.0))
+        self.assertTrue(store_api_rate(0, "USDT", Decimal("98500"), source=right.rate_source, now=60.0))
+        self.assertEqual(current_rate(right, 0, now=61.0), Decimal("98500"))
+        self.assertIsNone(cr.api_rate(wrong, 0, now=61.0))
 
     def test_each_shop_and_each_asset_has_its_own_rate_and_jump_guard(self) -> None:
-        store_api_rate(0, "USDT", Decimal("100000"), now=0.0)
-        store_api_rate(7, "USDT", Decimal("90000"), now=0.0)
-        self.assertTrue(store_api_rate(0, "TON", Decimal("240000"), now=1.0), "another asset is not a jump")
+        store_api_rate(0, "USDT", Decimal("100000"), source=SOURCE, now=0.0)
+        store_api_rate(7, "USDT", Decimal("90000"), source=SOURCE, now=0.0)
+        self.assertTrue(store_api_rate(0, "TON", Decimal("240000"), source=SOURCE, now=1.0), "another asset is not a jump")
         usdt = _rule(mode="api", manual_rate=None)
         self.assertEqual(current_rate(usdt, 0, now=10.0), Decimal("100000"))
         self.assertEqual(current_rate(usdt, 7, now=10.0), Decimal("90000"))
@@ -306,18 +352,31 @@ class QuoteTests(unittest.TestCase):
         quote = quote_for_wallet(ui, scope=None, wallet=WALLET, toman=985_000)
         self.assertEqual(format_amount(quote.amount_micro), "10.00")
         self.assertIsNone(quote_for_wallet(ui, scope=4, wallet={**WALLET, "asset": "TON"}, toman=985_000))
-        store_api_rate(4, "USDT", Decimal("100000"))
-        api_ui = rules(USDT={"mode": "api", "path": "p"})
+        api_ui = rules(USDT={"mode": "api", "path": "p", "url": "https://rates.example/p"})
+        store_api_rate(4, "USDT", Decimal("100000"), source=_rule_in(api_ui, "USDT").rate_source)
         self.assertEqual(format_amount(quote_for_wallet(api_ui, scope=4, wallet=WALLET, toman=1_000_000).amount_micro), "10.00")
         with self.assertRaises(RateUnavailable):
             quote_for_wallet(api_ui, scope=5, wallet=WALLET, toman=1_000_000)
+
+
+def _whole_market(markets: int = 1200) -> dict:
+    """An answer shaped like an exchange's every-market endpoint: several hundred KB, the asked number deep inside."""
+    symbols = {
+        f"COIN{index}TMN": {"symbol": f"COIN{index}TMN", "stats": {"lastPrice": str(1000 + index), "volume": "123456.789"},
+                            "description": "x" * 300}
+        for index in range(markets)
+    }
+    symbols["USDTTMN"] = {"symbol": "USDTTMN", "stats": {"lastPrice": "98500", "volume": "1"}}
+    return {"result": {"symbols": symbols}, "success": True}
 
 
 class FetchTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.calls: list[str] = []
         cr.forget_rates()
+        fetch.forget_failures()
         self.addCleanup(cr.forget_rates)
+        self.addCleanup(fetch.forget_failures)
 
     def _client(self, handler) -> httpx.AsyncClient:
         def wrapped(request: httpx.Request) -> httpx.Response:
@@ -349,18 +408,46 @@ class FetchTests(unittest.IsolatedAsyncioTestCase):
         rate = await self._rate(lambda r: httpx.Response(200, json={"data": {"price": "100000000000"}}), divisor=Decimal(10))
         self.assertEqual(rate, Decimal("10000000000"))
 
-    async def test_every_bad_answer_is_unavailable_not_a_crash(self) -> None:
+    async def test_every_bad_answer_is_unavailable_with_its_reason_not_a_crash(self) -> None:
         cases = {
-            "status": httpx.Response(503, json={}),
-            "redirect": httpx.Response(302, headers={"location": "http://10.0.0.1/"}),
-            "not json": httpx.Response(200, content=b"<html>hi</html>"),
-            "no number": httpx.Response(200, json={"data": {}}),
-            "absurd": httpx.Response(200, json={"data": {"price": "99999999999999"}}),
-            "too large": httpx.Response(200, content=b"[" + b"1," * (fetch.MAX_RESPONSE_BYTES // 2) + b"1]"),
+            "status": (httpx.Response(503, json={}), "API جواب خطا داد (کد ۵۰۳)."),
+            "redirect": (httpx.Response(302, headers={"location": "http://10.0.0.1/"}), "API جواب خطا داد (کد ۳۰۲)."),
+            "not json": (httpx.Response(200, content=b"<html>hi</html>"), fetch.NOT_JSON),
+            "too deep": (httpx.Response(200, content=b"[" * 100_000 + b"]" * 100_000), fetch.NOT_JSON),
+            "no number": (httpx.Response(200, json={"data": {}}), fetch.NO_NUMBER),
+            "absurd": (httpx.Response(200, json={"data": {"price": "99999999999999"}}), fetch.OUT_OF_RANGE),
+            "too large": (httpx.Response(200, content=b"[" + b"1," * (fetch.MAX_RESPONSE_BYTES // 2) + b"1]"), fetch.TOO_LARGE),
         }
-        for label, response in cases.items():
-            with self.subTest(label), self.assertRaises(RateUnavailable):
+        for label, (response, reason) in cases.items():
+            with self.subTest(label), self.assertRaises(fetch.RateFetchError) as caught:
                 await self._rate(lambda r, response=response: response)
+            self.assertEqual(caught.exception.reason, reason)
+            self.assertEqual(str(caught.exception), cr.UNAVAILABLE_TEXT, "the customer still sees the safe text")
+
+    async def test_a_whole_market_answer_of_several_hundred_kb_is_read(self) -> None:
+        body = json.dumps(_whole_market()).encode()
+        self.assertGreater(len(body), 400_000)
+        self.assertLess(len(body), fetch.MAX_RESPONSE_BYTES)
+        with patch.object(fetch.asyncio, "to_thread", wraps=asyncio.to_thread) as off_loop:
+            rate = await self._rate(lambda r: httpx.Response(200, content=body), api_path="result.symbols.USDTTMN.stats.lastPrice")
+        self.assertEqual(rate, Decimal("98500"))
+        self.assertIn(fetch._parse_json, [call.args[0] for call in off_loop.call_args_list], "the JSON is parsed off the event loop")
+
+    async def test_an_answer_declared_too_large_is_refused_before_its_body_is_read(self) -> None:
+        def huge(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, headers={"content-length": str(fetch.MAX_RESPONSE_BYTES + 1)}, content=b"{}")
+
+        with self.assertRaises(fetch.RateFetchError) as caught:
+            await self._rate(huge)
+        self.assertEqual(caught.exception.reason, fetch.TOO_LARGE)
+
+    async def test_a_transport_failure_says_the_api_did_not_answer(self) -> None:
+        def down(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectTimeout("slow", request=request)
+
+        with self.assertRaises(fetch.RateFetchError) as caught:
+            await self._rate(down)
+        self.assertEqual(caught.exception.reason, fetch.NO_ANSWER)
 
     async def test_a_redirect_is_never_followed(self) -> None:
         with self.assertRaises(RateUnavailable):
@@ -371,41 +458,78 @@ class FetchTests(unittest.IsolatedAsyncioTestCase):
         for url in ("http://rates.example/p", "https://127.0.0.1/p", "https://rates.example:8443/p", "https://user:pw@rates.example/p"):
             with self.subTest(url=url), self.assertRaises(RateUnavailable):
                 await self._rate(lambda r: httpx.Response(200, json={"data": {"price": 1}}), api_url=url)
-        with patch.object(url_safety, "_resolve", return_value=["10.0.0.9"]), self.assertRaises(RateUnavailable):
+        with patch.object(url_safety, "_resolve", return_value=["10.0.0.9"]), self.assertRaises(fetch.RateFetchError) as caught:
             await fetch.fetch_payload("https://rates.example/price")
+        self.assertEqual(caught.exception.reason, fetch.UNSAFE_ADDRESS)
         self.assertEqual(self.calls, [])
 
     async def test_assets_behind_one_address_cost_one_request(self) -> None:
-        config = config_from_settings({
+        settings = {
             "crypto_rate_api_url": "https://all.example/stats", "crypto_rate_api_divisor": "10",
             **rules(USDT={"mode": "api", "path": "stats.usdt"}, TON={"mode": "api", "path": "stats.ton"},
                     BTC={"mode": "api", "path": "stats.missing", "manual": "1"},
                     TRX={"mode": "api", "path": "trx", "url": "https://trx.example/p", "divisor": "1"}),
-        })
+        }
 
         def answer(request: httpx.Request) -> httpx.Response:
             if request.url.host == "trx.example":
                 return httpx.Response(200, json={"trx": "30000"})
             return httpx.Response(200, json={"stats": {"usdt": "985000", "ton": "2400000"}})
 
-        stored = await self._run(answer, lambda: fetch.refresh_scope(6, config, asyncio.Semaphore(2)))
+        stored = await self._run(answer, lambda: fetch.refresh_api_rates(AsyncMock(return_value=settings), [6]))
         self.assertEqual(stored, 3)
         self.assertEqual(sorted(self.calls), ["https://all.example/stats", "https://trx.example/p"])
-        self.assertEqual([cr.cached_rate(6, a)[0] for a in ("USDT", "TON", "TRX")], [Decimal("98500"), Decimal("240000"), Decimal("30000")])
-        self.assertIsNone(cr.cached_rate(6, "BTC"), "a wrong path fails alone")
+        self.assertEqual([_api_rate_in(6, settings, a) for a in ("USDT", "TON", "TRX")], [Decimal("98500"), Decimal("240000"), Decimal("30000")])
+        self.assertIsNone(_api_rate_in(6, settings, "BTC"), "a wrong path fails alone")
+        self.assertEqual((_failure_in(6, settings, "BTC"), _failure_in(6, settings, "USDT")), (fetch.NO_NUMBER, ""))
+
+    async def test_shops_on_one_address_share_one_request_and_keep_their_own_rules(self) -> None:
+        url = "https://exchange.example/v1/markets"
+        settings = {
+            7: rules(USDT={"mode": "api", "url": url, "path": "result.symbols.USDTTMN.stats.lastPrice"}),
+            8: rules(USDT={"mode": "api", "url": url, "path": "result.symbols.USDTTMN.stats.lastPrice", "divisor": "10"}),
+            9: rules(USDT={"mode": "api", "url": url, "path": "result.symbols.NOPE.stats.lastPrice"}),
+        }
+        body = json.dumps(_whole_market()).encode()
+
+        async def settings_for(shop_id):
+            return settings[shop_id]
+
+        stored = await self._run(lambda r: httpx.Response(200, content=body), lambda: fetch.refresh_api_rates(settings_for, [7, 8, 9]))
+        self.assertEqual((stored, self.calls), (2, [url]))
+        self.assertEqual((_api_rate_in(7, settings[7], "USDT"), _api_rate_in(8, settings[8], "USDT")), (Decimal("98500"), Decimal("9850")))
+        self.assertIsNone(_api_rate_in(9, settings[9], "USDT"))
+        self.assertEqual((_failure_in(9, settings[9], "USDT"), _failure_in(7, settings[7], "USDT")), (fetch.NO_NUMBER, ""))
+
+    async def test_a_failed_address_marks_every_shop_reading_it_and_success_clears_it(self) -> None:
+        url = "https://exchange.example/v1/markets"
+        ui = rules(USDT={"mode": "api", "url": url, "path": "p"})
+        await self._run(lambda r: httpx.Response(200, content=b"x" * (fetch.MAX_RESPONSE_BYTES + 1)),
+                        lambda: fetch.refresh_api_rates(AsyncMock(return_value=ui), [3, 4]))
+        self.assertEqual([_failure_in(s, ui, "USDT") for s in (3, 4)], [fetch.TOO_LARGE, fetch.TOO_LARGE])
+        await self._run(lambda r: httpx.Response(200, json={"p": "98000"}), lambda: fetch.refresh_api_rates(AsyncMock(return_value=ui), [3]))
+        self.assertEqual([_failure_in(s, ui, "USDT") for s in (3, 4)], ["", fetch.TOO_LARGE])
+        await self._run(lambda r: httpx.Response(200, json={"p": "198000"}), lambda: fetch.refresh_api_rates(AsyncMock(return_value=ui), [3]))
+        self.assertEqual((_failure_in(3, ui, "USDT"), _api_rate_in(3, ui, "USDT")), (fetch.JUMPED, Decimal("98000")))
 
     async def test_an_admin_test_reads_and_stores_one_asset(self) -> None:
         ui = {"crypto_rate_api_url": "https://all.example/stats", **rules(TON={"mode": "api", "path": "ton"}, USDT={"mode": "manual", "manual": "1"})}
         rate = await self._run(lambda r: httpx.Response(200, json={"ton": "240000"}), lambda: fetch.check_asset_now(ui, scope=9, asset="TON"))
-        self.assertEqual((rate, cr.cached_rate(9, "TON")[0]), (Decimal("240000"), Decimal("240000")))
-        with self.assertRaises(RateUnavailable):
+        self.assertEqual((rate, _api_rate_in(9, ui, "TON")), (Decimal("240000"), Decimal("240000")))
+        with self.assertRaises(fetch.RateFetchError) as caught:
             await fetch.check_asset_now(ui, scope=9, asset="USDT")
+        self.assertEqual(caught.exception.reason, fetch.NOT_API)
+        with self.assertRaises(fetch.RateFetchError) as caught:
+            await self._run(lambda r: httpx.Response(200, json={}), lambda: fetch.check_asset_now(ui, scope=9, asset="TON"))
+        self.assertEqual((caught.exception.reason, _failure_in(9, ui, "TON")), (fetch.NO_NUMBER, fetch.NO_NUMBER))
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         cr.forget_rates()
+        fetch.forget_failures()
         self.addCleanup(cr.forget_rates)
+        self.addCleanup(fetch.forget_failures)
 
     async def test_only_shops_with_api_assets_are_fetched_and_one_failure_does_not_stop_the_rest(self) -> None:
         api = {"mode": "api", "path": "p"}
@@ -423,14 +547,43 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
 
         async def fake_fetch(url):
             if "broken" in url:
-                raise RateUnavailable("down")
+                raise fetch.RateFetchError(fetch.NO_ANSWER)
             return {"p": "99000" if "a.example" in url else "97000"}
 
         with patch.object(fetch, "fetch_payload", side_effect=fake_fetch) as fetched:
             stored = await fetch.refresh_api_rates(settings_for, [None, 1, 2, 3, 4, 5])
         self.assertEqual((stored, fetched.await_count), (3, 4))
-        rule = _rule(mode="api", manual_rate=None)
-        self.assertEqual([current_rate(rule, s) for s in (0, 1, 2, 3, 5)], [Decimal("99000"), None, None, Decimal("97000"), Decimal("97000")])
+        rates = [_api_rate_in(0 if s is None else s, settings[s], "USDT") for s in (None, 2, 3, 5)]
+        self.assertEqual(rates, [Decimal("99000"), None, Decimal("97000"), Decimal("97000")])
+        self.assertFalse(_rule_in(settings[1], "USDT").reads_api, "a manual shop reads no API")
+
+
+class RateJobTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_job_closes_its_database_session_before_calling_any_api(self) -> None:
+        from app.jobs import scheduler
+
+        events: list[str] = []
+
+        class FakeSession:
+            async def __aenter__(self):
+                events.append("open")
+                return self
+
+            async def __aexit__(self, *exc):
+                events.append("closed")
+
+        async def refresh(settings_for, scopes):
+            events.append(f"refresh {scopes}")
+            self.assertEqual(await settings_for(4), {"k": "4"})
+
+        with (
+            patch.object(scheduler, "SessionLocal", FakeSession),
+            patch.object(fetch, "api_rate_scopes", AsyncMock(return_value=[None, 4])),
+            patch("app.services.users.get_all_settings", AsyncMock(side_effect=lambda s, reseller_id: {"k": str(reseller_id)})),
+            patch.object(fetch, "refresh_api_rates", side_effect=refresh),
+        ):
+            await scheduler.run_crypto_rate_refresh()
+        self.assertEqual(events, ["open", "closed", "refresh [None, 4]"])
 
 
 class ApiRateScopeTests(unittest.IsolatedAsyncioTestCase):
