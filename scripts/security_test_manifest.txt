@@ -744,3 +744,4 @@ tests/test_staff_notices_rich.py
 tests/test_entry_approval_rich.py
 # Link and QR card: another customer's service is neither shown nor replaced.
 tests/test_service_link_card.py
+tests/test_customer_alerts_tab.py

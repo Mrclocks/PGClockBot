@@ -46,8 +46,8 @@ def alerts_off_settings_page(ui: dict, *, is_owner: bool, can_edit_shop: bool) -
     if not ui or str(ui.get("user_alert_low_enabled", "0")).strip().lower() in ("1", "true", "on", "yes"):
         return None
     if is_owner:
-        return "/settings?tab=notifications"
-    return "/shop-settings?tab=notifications" if can_edit_shop else None
+        return "/settings?tab=customer_alerts"
+    return "/shop-settings?tab=customer_alerts" if can_edit_shop else None
 
 
 def days_left(expire: datetime, now: datetime) -> float | None:

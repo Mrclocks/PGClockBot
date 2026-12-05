@@ -20,7 +20,7 @@ FULL_CONTEXT = {
     "ticket_alert": {"title": "یک تیکت خوانده‌نشده", "detail": "پیام جدید", "href": "/tickets", "ticket_id": 42},
     "shop_maintenance": True,
     "capacity_warn": True,
-    "customer_alerts_off": "/shop-settings?tab=notifications",
+    "customer_alerts_off": "/shop-settings?tab=customer_alerts",
     "payg_risk": {"suspended": [{"label": "الف"}], "review": 2, "low": [{"label": "ب"}, {"label": "پ"}]},
     "action_center": {"entries": [
         {"key": "pending", "title": "3 رسید در انتظار", "detail": "تأیید یا رد", "href": "/finance?tab=payments", "tone": "warn"},
@@ -94,7 +94,7 @@ class InboxPanelRouteTests(unittest.TestCase):
         self.assertIn('data-inbox-entity="42"', html)
         self.assertIn("۳ رسید در انتظار", html)
         self.assertIn("۲ اعلان مخفی شده", html)
-        self.assertIn('href="/shop-settings?tab=notifications"', html)
+        self.assertIn('href="/shop-settings?tab=customer_alerts"', html)
 
     def test_panel_is_built_for_the_signed_in_staff_only(self) -> None:
         built = AsyncMock(return_value={})

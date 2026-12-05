@@ -64,8 +64,8 @@ DOMAIN_SETTINGS_PATH: dict[str, str] = {
     DOMAIN_NAMING: "?tab=naming",
     DOMAIN_QR: "?tab=qr",
     DOMAIN_DAILY_REPORT: "?tab=daily_report",
-    DOMAIN_USAGE_ALERT: "?tab=notifications",
-    DOMAIN_SERVICE_NOTICE: "?tab=notifications",
+    DOMAIN_USAGE_ALERT: "?tab=customer_alerts",
+    DOMAIN_SERVICE_NOTICE: "?tab=customer_alerts",
 }
 
 
