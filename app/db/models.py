@@ -451,6 +451,8 @@ class PaymentReviewMessage(Base):
     )
     text: Mapped[str] = mapped_column(Text)
     is_photo: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The card's rich message as JSON, so a decision edits it as rich; NULL for an HTML card.
+    rich: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class SettlementStatus(str, Enum):

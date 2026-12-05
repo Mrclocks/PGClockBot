@@ -8,7 +8,6 @@ decision. Sending is best effort: the request is stored and listed in the web pa
 
 from __future__ import annotations
 
-import html
 import logging
 
 from aiogram import Bot
@@ -30,11 +29,12 @@ from app.services.entry_approval_config import (
     NOTIFY_KEY,
     read_config,
 )
-from app.services.formatting import format_message, format_user_label, info_block, kv_line
+from app.services.formatting import identity_text
 from app.services.notifications import _dispatch_dual_notify
 from app.services.payer_notify import notify_payer
 from app.services.referral_scope import is_referral_of_shop
 from app.services.replaceable_notices import settle_notices
+from app.services.staff_notice_card import NoticeCard, NoticeRow
 from app.services.support_button import support_markup
 from app.services.users import get_all_settings
 
@@ -90,42 +90,48 @@ def _admin_markup(approval_id: int, *, shop: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _customer_lines(user: BotUser) -> list[str]:
+def _customer_rows(user: BotUser) -> list[NoticeRow]:
     name = (user.full_name or "").strip()
-    return [
-        kv_line("👤", "کاربر", format_user_label(user)),
-        kv_line("📝", "نام", html.escape(name)) if name and user.username else "",
-        kv_line("🆔", "آیدی عددی", f"<code>{int(user.telegram_id)}</code>"),
-    ]
+    label = identity_text(full_name=user.full_name, username=user.username, telegram_id=user.telegram_id)
+    rows = [NoticeRow("👤", "کاربر", label, verbatim=True)]
+    if name and user.username:
+        rows.append(NoticeRow("📝", "نام", name, verbatim=True))
+    rows.append(NoticeRow("🆔", "آیدی عددی", str(int(user.telegram_id)), code=True, ltr=True))
+    return rows
+
+
+def request_card(user: BotUser, *, shop_key: int, phone: str | None = None) -> NoticeCard:
+    rows = _customer_rows(user)
+    if phone:
+        rows.append(NoticeRow("📱", "شماره تماس", phone[:32], code=True, ltr=True))
+    if is_referral_of_shop(user, shop_key or None):
+        rows.append(NoticeRow("🤝", "معرف", "دارد"))
+    return NoticeCard(REQUEST_TITLE, rows)
 
 
 def request_text(user: BotUser, *, shop_key: int, phone: str | None = None) -> str:
-    lines = _customer_lines(user)
-    if phone:
-        lines.append(kv_line("📱", "شماره تماس", f"<code>{html.escape(phone[:32])}</code>"))
-    if is_referral_of_shop(user, shop_key or None):
-        lines.append(kv_line("🤝", "معرف", "دارد"))
-    return format_message(REQUEST_TITLE, info_block(lines))
+    return request_card(user, shop_key=shop_key, phone=phone).text()
 
 
-def decided_text(user: BotUser | None, status: str, *, actor: str) -> str:
-    lines = _customer_lines(user) if user is not None else []
-    lines.append(kv_line("📌", "نتیجه", DECISION_LABELS.get(status, status)))
+def decided_card(user: BotUser | None, status: str, *, actor: str) -> NoticeCard:
+    rows = _customer_rows(user) if user is not None else []
+    rows.append(NoticeRow("📌", "نتیجه", DECISION_LABELS.get(status, status)))
     if actor:
-        lines.append(kv_line("🧑‍💼", "توسط", html.escape(actor)))
-    return format_message(REQUEST_TITLE, info_block(lines))
+        rows.append(NoticeRow("🧑‍💼", "توسط", actor, verbatim=True))
+    return NoticeCard(REQUEST_TITLE, rows)
 
 
 async def notify_admins(
     bot: Bot, session: AsyncSession, *, user: BotUser, approval_id: int, shop_key: int, phone: str | None = None
 ) -> int:
     """Send the request card; returns how many chats got it (0 when nobody could be reached)."""
+    card = request_card(user, shop_key=shop_key, phone=phone)
     try:
         return await _dispatch_dual_notify(
-            bot, session, NOTIFY_KEY, request_text(user, shop_key=shop_key, phone=phone),
+            bot, session, NOTIFY_KEY, card.text(),
             markup=_admin_markup(approval_id, shop=bool(shop_key)),
             ticket_user_id=int(user.id), ticket_reseller_id=shop_key or None,
-            replace_key=replace_key(approval_id),
+            replace_key=replace_key(approval_id), rich=card.rich(),
         )
     except (TelegramAPIError, OSError, TimeoutError):
         logger.warning("entry approval notice failed approval=%s", approval_id, exc_info=True)
@@ -135,7 +141,8 @@ async def notify_admins(
 async def settle_admin_cards(session: AsyncSession, bot: Bot, decision: Decision, *, actor: str) -> None:
     """Show the decision on every admin's copy of the request card."""
     user = await session.get(BotUser, decision.user_id)
-    await settle_notices(session, bot, replace_key(decision.approval_id), decided_text(user, decision.status, actor=actor))
+    card = decided_card(user, decision.status, actor=actor)
+    await settle_notices(session, bot, replace_key(decision.approval_id), card.text(), rich=card.rich())
 
 
 def _customer_markup(status: str, *, show_support: bool) -> InlineKeyboardMarkup | None:

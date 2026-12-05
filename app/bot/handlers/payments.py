@@ -20,6 +20,7 @@ from app.services.orders import (
     reject_payment,
     stars_amount_for_toman,
 )
+from app.services.payment_review_messages import append_to_rich_review_card
 from app.services.resellers import reseller_can_review_payment
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
 from app.services.reject_reasons import (
@@ -325,13 +326,18 @@ async def _payrev_load(
     return payment
 
 
-async def _payrev_finish(callback: CallbackQuery, result) -> None:
+async def _payrev_finish(callback: CallbackQuery, session: AsyncSession, result) -> None:
     await callback.answer(result.alert_fa, show_alert=True)
     # Approval cards are edited together from their stored references. Recovery
     # cards still finish locally after resume/resend, preserving their old flow.
     if (
         callback.data.split(":")[1] not in {"go", "send"}
         or not result.ok or not result.message_suffix or not callback.message
+    ):
+        return
+    if await append_to_rich_review_card(
+        session, callback.bot, chat_id=callback.message.chat.id,
+        message_id=callback.message.message_id, note_html=result.message_suffix,
     ):
         return
     try:
@@ -363,7 +369,7 @@ async def pay_approve(callback: CallbackQuery, session: AsyncSession, db_user: B
         reviewer_tg=int(db_user.telegram_id),
         bot=callback.bot,
     )
-    await _payrev_finish(callback, result)
+    await _payrev_finish(callback, session, result)
 
 
 @router.callback_query(F.data.startswith("payrev:go:"))
@@ -380,7 +386,7 @@ async def pay_resume(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         reviewer_tg=int(db_user.telegram_id),
         bot=callback.bot,
     )
-    await _payrev_finish(callback, result)
+    await _payrev_finish(callback, session, result)
 
 
 @router.callback_query(F.data.startswith("payrev:send:"))
@@ -397,7 +403,7 @@ async def pay_resend(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         reviewer_tg=int(db_user.telegram_id),
         bot=callback.bot,
     )
-    await _payrev_finish(callback, result)
+    await _payrev_finish(callback, session, result)
 
 
 @router.callback_query(F.data.startswith("payrev:no:"))
