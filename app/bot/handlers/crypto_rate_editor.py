@@ -26,7 +26,7 @@ from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services import crypto_rate_rules as rules
 from app.services import crypto_rates as cr
-from app.services.crypto_rate_fetch import check_asset_now
+from app.services.crypto_rate_fetch import RateFetchError, check_asset_now
 from app.services.user_errors import domain_error_text
 from app.services.users import clear_settings_cache, get_all_settings
 
@@ -42,10 +42,7 @@ _STATE_KEY = "cre_edit"
 _MODE_CODES = {"o": cr.MODE_OFF, "m": cr.MODE_MANUAL, "p": cr.MODE_API}
 _FIELD_CODES = {"m": "manual", "p": "path", "u": "url", "d": "divisor", "g": "margin", "x": "decimals"}
 _API_ONLY = frozenset({"path", "url", "divisor"})
-TEST_FAILED = (
-    "نرخی از API خوانده نشد، یا با نرخ قبلی بیش از ۲۵٪ فرق داشت. "
-    "آدرس API، مسیر عدد و تقسیم‌کننده را بررسی کنید."
-)
+TEST_FAILED = "❌ نرخ از API خوانده نشد."
 LIST_INTRO = (
     "برای هر ارزِ آدرس‌های ولت، مبلغ تومان با نرخ همان ارز تبدیل می‌شود. "
     "ولت‌های یک ارز در شبکه‌های مختلف نرخ مشترک دارند."
@@ -120,6 +117,8 @@ def _status_lines(status: rules.AssetStatus) -> list[str]:
         lines.append(f"نمونه: {status.sample_text}")
     if status.problem:
         lines.append(f"⚠️ {status.problem}")
+    elif status.api_error:
+        lines.append(f"⚠️ خطای API: {status.api_error}")
     return lines
 
 
@@ -162,6 +161,8 @@ async def _show(callback: CallbackQuery, view: tuple[str, InlineKeyboardMarkup])
 async def _test_rate(session: AsyncSession, actor: Actor, asset: str) -> str:
     try:
         rate = await check_asset_now(await _ui(session, actor), scope=actor.shop_id, asset=asset)
+    except RateFetchError as exc:
+        raise ValueError(f"{TEST_FAILED} {exc.reason}") from exc
     except cr.RateUnavailable as exc:
         raise ValueError(TEST_FAILED) from exc
     return f"✅ نرخ {asset}: {cr.format_rate(rate)} تومان"
