@@ -16,13 +16,13 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BufferedInputFile
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, PaymentMethod, PaymentStatus
@@ -30,6 +30,7 @@ from app.services.crypto_rates import CryptoQuote, RateUnavailable, format_amoun
 from app.services.db_safe import rollback_quiet
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
 from app.services.orders import MAX_TOPUP_AMOUNT, MIN_TOPUP_AMOUNT, create_wallet_topup
+from app.services.payment_limits import PaymentLimitError, assert_review_room
 from app.services.payment_destinations import (
     card_by_id,
     crypto_by_id,
@@ -73,9 +74,6 @@ METHOD_LABELS = {
 }
 DEFAULT_TOPUP_PRESETS: tuple[int, ...] = (50_000, 100_000, 200_000, 500_000)
 PRESET_LIMIT = 8
-# Unpaid top-ups without a receipt a customer may hold at once (stale ones expire).
-OPEN_TOPUP_LIMIT = 3
-OPEN_TOPUP_WINDOW = timedelta(days=1)
 RECENT_TOPUP_LIMIT = 5
 # Telegram accepts photos up to 10 MB; stay below it.
 RECEIPT_MAX_BYTES = 8 * 1024 * 1024
@@ -280,23 +278,6 @@ def _purse(shop_id: int | None):
     return Payment.wallet_shop_id.is_(None) if shop_id is None else Payment.wallet_shop_id == int(shop_id)
 
 
-async def _assert_open_topup_room(session: AsyncSession, user_id: int, shop_id: int | None, now: datetime) -> None:
-    open_count = await session.scalar(
-        select(func.count())
-        .select_from(Payment)
-        .where(
-            Payment.user_id == int(user_id),
-            Payment.is_wallet_topup.is_(True),
-            _purse(shop_id),
-            Payment.status == PaymentStatus.PENDING.value,
-            Payment.receipt_file_id.is_(None),
-            Payment.created_at >= now - OPEN_TOPUP_WINDOW,
-        )
-    )
-    if int(open_count or 0) >= OPEN_TOPUP_LIMIT:
-        raise TopupError("چند شارژ پرداخت‌نشده دارید؛ ابتدا رسید یکی را بفرستید یا کمی بعد دوباره تلاش کنید")
-
-
 def _gateway_link(item: dict[str, Any], payment: Payment) -> str | None:
     link = str(item.get("link") or "").strip()
     if not link:
@@ -320,7 +301,6 @@ async def start_topup(
     method: object,
     dest_id: object,
     ui: dict,
-    now: datetime | None = None,
 ) -> TopupStart:
     """Create one top-up payment for the ``shop_id`` purse and return how to pay it.
 
@@ -337,9 +317,11 @@ async def start_topup(
         raise TopupError("این روش پرداخت غیرفعال است")
     value = _validate_amount(amount)
     destination = _choose_destination(method, ui, dest_id, f"topup:{user_id}:{value}")
-    await _assert_open_topup_room(session, user_id, shop_id, now or datetime.now(timezone.utc))
     quote = _crypto_quote(ui, shop_id, destination, value) if method == "crypto" else None
-    payment = await create_wallet_topup(session, int(user_id), value, method=payment_method, wallet_shop_id=shop_id)
+    try:
+        payment = await create_wallet_topup(session, int(user_id), value, method=payment_method, wallet_shop_id=shop_id)
+    except PaymentLimitError as exc:
+        raise TopupError(str(exc)) from exc
     payment_id = int(payment.id)
     try:
         return await _prepare_payment(session, payment, method, destination, ui, quote=quote)
@@ -468,7 +450,12 @@ async def submit_topup_receipt(
     if kind is None:
         raise TopupError("فقط تصویر JPG یا PNG رسید را بفرستید")
     payment = await _receipt_payment(session, user_id=user_id, shop_id=shop_id, payment_id=payment_id)
-    # End the read transaction before talking to Telegram.
+    try:
+        await assert_review_room(session, user_id=int(user_id), shop_id=shop_id, payment_id=int(payment.id))
+    except PaymentLimitError as exc:
+        await session.commit()
+        raise TopupError(str(exc)) from exc
+    # End the read transaction, and the customer lock the check took, before talking to Telegram.
     await session.commit()
     try:
         sent = await bot.send_photo(
@@ -483,7 +470,7 @@ async def submit_topup_receipt(
     if photo is None:
         raise TopupError("ارسال رسید ناموفق بود؛ دوباره تلاش کنید")
     try:
-        await submit_receipt(
+        answer = await submit_receipt(
             session, payment, bot=bot, file_id=photo.file_id,
             file_unique_id=photo.file_unique_id, user_tg_id=int(telegram_id), first_only=True,
         )
@@ -491,8 +478,8 @@ async def submit_topup_receipt(
         raise TopupError("رسید این پرداخت قبلاً ثبت شده یا پرداخت دیگر باز نیست") from exc
     await session.refresh(payment)
     if not payment.receipt_file_id:
-        # Blocked by the duplicate-receipt policy: nothing was attached.
-        raise TopupError("این تصویر قبلاً برای پرداخت دیگری ثبت شده است")
+        # Refused by the duplicate-receipt policy or the review cap: nothing was attached.
+        raise TopupError(visible_text(answer) or "رسید ثبت نشد؛ دوباره تلاش کنید")
     if payment.status == PaymentStatus.APPROVED.value:
         return ReceiptResult(status="approved", message="کیف پول شارژ شد")
     return ReceiptResult(status="pending", message="رسید ثبت شد؛ پس از تأیید، کیف پول شارژ می‌شود")
