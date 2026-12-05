@@ -16,13 +16,16 @@ from app.services.backup import (
     create_backup,
     delete_backup,
     get_backup_path,
+    MAX_UPLOAD_BYTES,
+    new_upload_temp_path,
     resolve_stale_restore_status,
-    save_uploaded_backup,
+    save_uploaded_backup_file,
     start_restore_async,
 )
 from app.services.backup_settings import prune_to_configured_retention
 from app.services.backup_telegram import BackupTelegramError, send_backup, send_test_message
 from app.services.redact import user_safe_error
+from app.services.web_numbers import display_datetime
 
 logger = logging.getLogger(__name__)
 
@@ -54,13 +57,31 @@ async def _after_manual_backup(session: AsyncSession, result: dict) -> str:
     try:
         sent = await send_backup(
             session, Path(str(result.get("path"))), include_env=bool(result.get("include_env")),
-            caption=f"💾 بکاپ PGClockBot — {result.get('created_at', '')[:16]}",
+            caption=f"💾 بکاپ PGClockBot — {display_datetime(result.get('created_at'))}",
         )
     except Exception:  # noqa: BLE001 - a failed delivery must not hide a good backup
         logger.exception("manual backup telegram delivery failed")
         return " — ارسال به تلگرام ناموفق بود"
     return {"ok": " — برای تلگرام هم ارسال شد", "skipped": " — برای تلگرام ارسال نشد؛ دلیل در «وضعیت ارسال به تلگرام» آمده است",
             "error": " — ارسال به تلگرام ناموفق بود"}.get(sent, "")
+
+
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+
+
+async def _receive_upload(file: UploadFile, dest: Path) -> bool:
+    """Stream the upload to ``dest`` in chunks; True when it is larger than allowed (and stops early)."""
+    handle = await asyncio.to_thread(dest.open, "wb")
+    received = 0
+    try:
+        while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+            received += len(chunk)
+            if received > MAX_UPLOAD_BYTES:
+                return True
+            await asyncio.to_thread(handle.write, chunk)
+    finally:
+        await asyncio.to_thread(handle.close)
+    return False
 
 
 def register_backup_pages(app, *, render, require_admin, get_db):
@@ -239,16 +260,25 @@ def register_backup_pages(app, *, render, require_admin, get_db):
         staff: dict = Depends(require_admin),
         file: UploadFile = File(...),
     ):
-        max_bytes = 500 * 1024 * 1024
-        raw = await file.read(max_bytes + 1)
-        if len(raw) > max_bytes:
+        received = await asyncio.to_thread(new_upload_temp_path)
+        try:
+            too_large = await _receive_upload(file, received)
+        except OSError:
+            logger.warning("receiving a backup upload failed", exc_info=True)
+            await asyncio.to_thread(received.unlink, missing_ok=True)
+            return RedirectResponse(
+                "/settings?tab=backup&err=" + quote("ذخیرهٔ فایل آپلودشده روی سرور ممکن نشد؛ فضای دیسک را بررسی کنید."),
+                status_code=303,
+            )
+        if too_large:
+            await asyncio.to_thread(received.unlink, missing_ok=True)
             return RedirectResponse(
                 "/settings?tab=backup&err=" + quote("حجم بکاپ بیش از ۵۰۰ مگابایت است"),
                 status_code=303,
             )
         result = await asyncio.to_thread(
-            save_uploaded_backup,
-            raw,
+            save_uploaded_backup_file,
+            received,
             filename=file.filename or "",
         )
         if not result.get("ok"):

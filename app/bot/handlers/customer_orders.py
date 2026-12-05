@@ -6,9 +6,10 @@ do next (send the receipt, wait for review, contact support with the order numbe
 from __future__ import annotations
 
 import html
+from collections.abc import Callable
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.nav_inline import with_inline_back
@@ -17,9 +18,12 @@ from app.config import get_settings
 from app.db.models import BotUser, OrderStatus
 from app.services import bot_feedback_texts as feedback
 from app.services.checkout_cancel import is_customer_cancellable
+from app.services.customer_order_view import order_card_rich
 from app.services.customer_orders import CustomerOrder, get_customer_order, list_customer_orders
 from app.services.formatting import format_toman
+from app.services.rich_screens import ORDER_CARD, shows_rich
 from app.services.users import current_shop_reseller_id, get_all_settings
+from app.services.date_display import format_date
 
 router = Router(name="customer_orders")
 
@@ -60,10 +64,15 @@ def _hint(item: CustomerOrder) -> str | None:
     return None
 
 
-async def _show(callback: CallbackQuery, session: AsyncSession, text: str, rows: list, back: str) -> None:
-    markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), await get_all_settings(session), back)
+async def _show(
+    callback: CallbackQuery, session: AsyncSession, text: str, rows: list, back: str,
+    *, rich: Callable[[dict], InputRichMessage | None] | None = None,
+) -> None:
+    """``rich`` builds the rich layout from the desk's settings; the text is the fallback."""
+    ui = await get_all_settings(session)
+    markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, back)
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=markup)
+        await safe_edit_text(callback.message, text, reply_markup=markup, rich_message=rich(ui) if rich else None)
 
 
 @router.callback_query(F.data.regexp(rf"^myord:(l|m:{ID})$"))
@@ -95,7 +104,7 @@ async def order_card(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         f"وضعیت: <b>{item.status_text}</b>",
     ]
     if item.created_at:
-        lines.append(f"ثبت: {item.created_at:%Y-%m-%d %H:%M}")
+        lines.append(f"ثبت: {format_date(item.created_at, with_time=True)}")
     hint = _hint(item)
     if hint:
         lines.append(f"\n{hint}")
@@ -105,4 +114,9 @@ async def order_card(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         rows.append([InlineKeyboardButton(text=CANCEL_LABEL, callback_data=f"myord:x:{item.order_id}")])
     if item.status not in NO_SUPPORT_STATUSES:
         rows.append([InlineKeyboardButton(text="✉️ تماس با پشتیبانی", callback_data=SUPPORT_CALLBACK)])
-    await _show(callback, session, "\n".join(lines), rows, LIST_CALLBACK)
+    currency = get_settings().currency
+
+    def rich(ui: dict) -> InputRichMessage | None:
+        return order_card_rich(item, currency=currency, hint=hint) if shows_rich(ui, ORDER_CARD) else None
+
+    await _show(callback, session, "\n".join(lines), rows, LIST_CALLBACK, rich=rich)

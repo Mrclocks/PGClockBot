@@ -1,11 +1,15 @@
-"""Turn a toman price into a crypto amount at a rate the shop chose, and lock it on the payment.
+"""Turn a toman price into a crypto amount at the rate a shop set for that asset, and lock it on the payment.
 
-Each shop (``None`` = the platform) sets its own mode: off (the customer sees the toman price, as
-before), a manual rate, or a rate read from its own HTTPS JSON API. A background job fetches API
-rates, so a customer's tap never waits on a network call; an API rate that is stale, absurd or a
-sudden jump is not used and the manual rate, if any, takes over. Amounts are integers in millionths
-of the asset; no float is used for money. The quote (amount, rate, expiry) is saved on the payment
-so staff review it against what the customer was shown, whatever the rate does afterwards.
+Each shop (``None`` = the platform) keeps one rule per asset: off (the customer sees the toman
+price), a manual rate, or a rate read from an HTTPS JSON API. Wallets of one asset on different
+networks share its rule. The API address, divisor and margin are shop-wide defaults a rule may
+override. A background job fetches API rates (``crypto_rate_fetch``), so a customer's tap never
+waits on a network call; an API rate that is stale, absurd or a sudden jump is not used and the
+asset's manual rate, if any, takes over. An asset without a usable rate stops only its own wallets.
+
+Amounts are integers in millionths of the asset, rounded up to the asset's step so the customer
+never underpays; no float is used for money. The quote (amount, rate, expiry) and the wallet paid to
+are saved on the payment, so staff review a receipt against what the customer was shown.
 """
 
 from __future__ import annotations
@@ -16,46 +20,51 @@ import math
 import re
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_DOWN, Decimal
 
-import httpx
-from sqlalchemy import func, select, update
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute
-from sqlalchemy.sql.elements import ColumnElement
 
-from app.db.models import Payment, PaymentStatus, ResellerProfile, ResellerSetting, Setting
+from app.db.models import Payment, PaymentStatus
 from app.services.numbers import normalize_digits
-from app.services.url_safety import UnsafeUrlError, ensure_host_resolves_public, validate_public_https_url
 
 logger = logging.getLogger(__name__)
 
-MODE_KEY = "crypto_rate_mode"
-ASSET_KEY = "crypto_rate_asset"
-MANUAL_KEY = "crypto_rate_manual"
+# Shop-wide settings: defaults every asset rule inherits.
 URL_KEY = "crypto_rate_api_url"
-PATH_KEY = "crypto_rate_api_path"
 DIVISOR_KEY = "crypto_rate_api_divisor"
 MARGIN_KEY = "crypto_rate_margin_percent"
 MINUTES_KEY = "crypto_quote_minutes"
+# One JSON object: asset symbol -> its rule (see ``AssetRule``).
+ASSETS_KEY = "crypto_asset_rates"
+# The single-asset conversion saved before per-asset rules; read only while ASSETS_KEY is unset.
+MODE_KEY = "crypto_rate_mode"
+ASSET_KEY = "crypto_rate_asset"
+MANUAL_KEY = "crypto_rate_manual"
+PATH_KEY = "crypto_rate_api_path"
 MODE_OFF, MODE_MANUAL, MODE_API = "off", "manual", "api"
+MODES = (MODE_OFF, MODE_MANUAL, MODE_API)
 
 AMOUNT_SCALE = 10**6
+MAX_DECIMALS = 6  # one millionth, the stored precision
+LEGACY_DECIMALS = 2  # what the single-asset conversion always showed
+# An automatic step is the coarsest whose value stays at or under this many toman.
+AUTO_STEP_TOMAN = Decimal(1000)
 RATE_SCALE = 10**4
-DISPLAY_STEP = AMOUNT_SCALE // 100  # amounts are shown, and asked for, to two decimals
-MAX_RATE = Decimal(10_000_000)
-MAX_MARGIN_BPS = 2000
+MAX_RATE = Decimal(10**12)
+MAX_AMOUNT_MICRO = 10**15  # a billion units: anything larger means a broken rate
+MAX_MARGIN = Decimal(20)
+MAX_DIVISOR = Decimal(1_000_000)
+MAX_ASSETS = 20
+RULE_TEXT_MAX = 2048
 DEFAULT_MINUTES, MIN_MINUTES, MAX_MINUTES = 15, 1, 120
-FETCH_TIMEOUT_SECONDS = 5.0
-MAX_RESPONSE_BYTES = 64 * 1024
 RATE_MAX_AGE_SECONDS = 30 * 60
 JUMP_GUARD_SECONDS = 60 * 60
 MAX_JUMP_RATIO = Decimal("0.25")
-MAX_PATH_PARTS = 8
 _NUMBER = re.compile(r"^[0-9]{1,12}(\.[0-9]{1,6})?$")
-_ASSET = re.compile(r"^[A-Za-z0-9]{2,16}$")
+_ASSET = re.compile(r"^[A-Z0-9]{2,16}$")
 
 
 class RateUnavailable(ValueError):
@@ -66,14 +75,40 @@ UNAVAILABLE_TEXT = "نرخ ارز فعلاً در دسترس نیست؛ کمی �
 
 
 @dataclass(frozen=True, slots=True)
-class RateConfig:
-    mode: str
+class AssetRule:
+    """One asset's rule as the shop saved it; a blank override means «use the shop-wide value»."""
+
+    mode: str = MODE_OFF
+    manual: str = ""
+    path: str = ""
+    url: str = ""
+    divisor: str = ""
+    margin: str = ""
+    decimals: str = ""  # blank = automatic
+
+
+RULE_FIELDS: tuple[str, ...] = AssetRule.__slots__
+
+
+@dataclass(frozen=True, slots=True)
+class AssetRate:
+    """An asset rule resolved against the shop-wide defaults: what quoting and fetching use."""
+
     asset: str
+    mode: str
     manual_rate: Decimal | None
     api_url: str
     api_path: str
     divisor: Decimal
     margin_bps: int
+    decimals: int | None  # None = automatic, from the rate
+
+
+@dataclass(frozen=True, slots=True)
+class RateConfig:
+    """The assets a shop converts (mode manual or api) and how long a quote holds."""
+
+    assets: Mapping[str, AssetRate]
     quote_minutes: int
 
 
@@ -94,147 +129,149 @@ def parse_decimal(raw: object, *, maximum: Decimal = MAX_RATE) -> Decimal | None
     return value if 0 < value <= maximum else None
 
 
+def normalize_asset(raw: object) -> str | None:
+    """The asset symbol in its stored form (upper case, 2 to 16 letters or digits), else None."""
+    text = str(raw or "").strip().upper()
+    return text if _ASSET.match(text) else None
+
+
 def _bounded_int(raw: object, *, default: int, low: int, high: int) -> int:
     text = str(raw or "").strip()
     return min(max(int(text), low), high) if text.isascii() and text.isdigit() and len(text) <= 6 else default
 
 
-def config_from_settings(settings: Mapping[str, str]) -> RateConfig | None:
-    """The shop's conversion setup, or None while conversion is off or its asset is malformed."""
+def margin_bps(raw: object) -> int | None:
+    """A margin percent (0 to 20) in hundredths of a percent; None when blank or malformed."""
+    text = str(raw or "").strip()
+    if text == "0":
+        return 0
+    value = parse_decimal(text, maximum=MAX_MARGIN)
+    return int(value * 100) if value is not None else None
+
+
+def parse_decimals(raw: object) -> int | None:
+    """A fixed number of decimals (0 to 6); None means automatic."""
+    text = str(raw or "").strip()
+    return int(text) if len(text) == 1 and text.isdigit() and int(text) <= MAX_DECIMALS else None
+
+
+def _rule_from(entry: Mapping[str, object]) -> AssetRule:
+    values = {field: str(entry.get(field) if entry.get(field) is not None else "").strip()[:RULE_TEXT_MAX] for field in RULE_FIELDS}
+    values["mode"] = values["mode"].lower() if values["mode"].lower() in MODES else MODE_OFF
+    return AssetRule(**values)
+
+
+def _legacy_rules(settings: Mapping[str, str]) -> dict[str, AssetRule]:
     mode = str(settings.get(MODE_KEY) or MODE_OFF).strip().lower()
-    asset = str(settings.get(ASSET_KEY) or "USDT").strip().upper()
-    if mode not in {MODE_MANUAL, MODE_API} or not _ASSET.match(asset):
-        return None
-    margin = parse_decimal(settings.get(MARGIN_KEY) or "0", maximum=Decimal(20))
-    divisor = parse_decimal(settings.get(DIVISOR_KEY) or "1", maximum=Decimal(1_000_000)) or Decimal(1)
-    return RateConfig(
-        mode=mode,
-        asset=asset,
-        manual_rate=parse_decimal(settings.get(MANUAL_KEY)),
-        api_url=str(settings.get(URL_KEY) or "").strip(),
-        api_path=str(settings.get(PATH_KEY) or "").strip(),
-        divisor=divisor,
-        margin_bps=int(margin * 100) if margin else 0,
-        quote_minutes=_bounded_int(settings.get(MINUTES_KEY), default=DEFAULT_MINUTES, low=MIN_MINUTES, high=MAX_MINUTES),
+    asset = normalize_asset(settings.get(ASSET_KEY) or "USDT")
+    if mode not in {MODE_MANUAL, MODE_API} or asset is None:
+        return {}
+    return {
+        asset: AssetRule(
+            mode=mode,
+            manual=normalize_digits(str(settings.get(MANUAL_KEY) or "")).strip(),
+            path=str(settings.get(PATH_KEY) or "").strip(),
+            decimals=str(LEGACY_DECIMALS),
+        )
+    }
+
+
+def _non_default(raw: object, default: str) -> str:
+    text = str(raw or "").strip()
+    return "" if text in {"", default} else text
+
+
+def _with_shop_values(rule: AssetRule, settings: Mapping[str, str]) -> AssetRule:
+    """The rule with the shop-wide API address, divisor and margin of earlier releases written into its blanks.
+
+    Those values are no longer edited on their own: each asset shows and saves its own, so a shop
+    that set them once keeps them, and the next save stores them in the asset's rule.
+    """
+    return replace(
+        rule,
+        url=rule.url or _non_default(settings.get(URL_KEY), ""),
+        divisor=rule.divisor or _non_default(settings.get(DIVISOR_KEY), "1"),
+        margin=rule.margin or _non_default(settings.get(MARGIN_KEY), "0"),
     )
 
 
-# Optional texts a bot admin clears by typing one of these.
+def stored_rules(settings: Mapping[str, str]) -> dict[str, AssetRule]:
+    """Every asset rule a shop saved, by symbol; the single-asset setup when none was saved yet."""
+    return {asset: _with_shop_values(rule, settings) for asset, rule in _saved_rules(settings).items()}
+
+
+def _saved_rules(settings: Mapping[str, str]) -> dict[str, AssetRule]:
+    raw = settings.get(ASSETS_KEY)
+    if raw is None or not str(raw).strip():
+        return _legacy_rules(settings)
+    try:
+        data = json.loads(str(raw))
+    except ValueError:
+        logger.warning("crypto asset rules are not valid JSON; conversion is off")
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    rules: dict[str, AssetRule] = {}
+    for key, entry in data.items():
+        asset = normalize_asset(key)
+        if asset and isinstance(entry, dict) and len(rules) < MAX_ASSETS:
+            rules[asset] = _rule_from(entry)
+    return rules
+
+
+def dump_rules(rules: Mapping[str, AssetRule]) -> str:
+    """The stored form of a set of rules; fields left blank are not written."""
+    data = {
+        asset: {field: getattr(rule, field) for field in RULE_FIELDS if getattr(rule, field)}
+        for asset, rule in list(rules.items())[:MAX_ASSETS]
+    }
+    return json.dumps(data, ensure_ascii=False, sort_keys=True)
+
+
+def _resolve(asset: str, rule: AssetRule) -> AssetRate:
+    return AssetRate(
+        asset=asset,
+        mode=rule.mode,
+        manual_rate=parse_decimal(normalize_digits(rule.manual)),
+        api_url=rule.url,
+        api_path=rule.path,
+        divisor=parse_decimal(rule.divisor, maximum=MAX_DIVISOR) or Decimal(1),
+        margin_bps=margin_bps(rule.margin or "0") or 0,
+        decimals=parse_decimals(rule.decimals),
+    )
+
+
+def config_from_settings(settings: Mapping[str, str]) -> RateConfig | None:
+    """The shop's conversion setup, or None while it converts no asset."""
+    assets = {
+        asset: _resolve(asset, rule)
+        for asset, rule in stored_rules(settings).items()
+        if rule.mode in {MODE_MANUAL, MODE_API}
+    }
+    if not assets:
+        return None
+    minutes = _bounded_int(settings.get(MINUTES_KEY), default=DEFAULT_MINUTES, low=MIN_MINUTES, high=MAX_MINUTES)
+    return RateConfig(assets=assets, quote_minutes=minutes)
+
+
+# Optional rule fields a bot admin clears by typing one of these.
 CLEAR_WORDS = frozenset({"-", "پیش‌فرض", "پیشفرض"})
-_PATH = re.compile(r"^[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64}){0,%d}$" % (MAX_PATH_PARTS - 1))
-_DECIMAL_HINT = "با رقم و حداکثر ۶ رقم اعشار بفرستید؛ مثلاً 98500 یا 1.5"
 
 
-def normalize_rate_setting(key: str, raw: object) -> str:
-    """The stored form of one typed conversion setting; ``ValueError`` carries a Persian message.
-
-    The same rules ``config_from_settings`` and the rate job apply when they read the value, so a
-    value saved from the bot is never silently ignored later.
-    """
-    text = str(raw or "").strip()
-    if key in (MANUAL_KEY, MARGIN_KEY):
-        # Persian digits and thousand separators, as in every other bot number field.
-        text = normalize_digits(text)
-    if key in (MANUAL_KEY, URL_KEY, PATH_KEY) and text in CLEAR_WORDS:
-        return ""
-    if key == ASSET_KEY:
-        if not _ASSET.match(text):
-            raise ValueError("نماد ارز ۲ تا ۱۶ حرف یا رقم انگلیسی است؛ مثلاً USDT")
-        return text.upper()
-    if key == MANUAL_KEY:
-        if parse_decimal(text) is None:
-            raise ValueError(f"نرخ دستی (تومان) را {_DECIMAL_HINT}")
-        return text
-    if key == MARGIN_KEY:
-        if text != "0" and parse_decimal(text, maximum=Decimal(20)) is None:
-            raise ValueError(f"حاشیه بین ۰ و ۲۰ درصد است؛ {_DECIMAL_HINT}")
-        return text
-    if key == URL_KEY:
-        url, _host = validate_public_https_url(text)
-        return url
-    if key == PATH_KEY:
-        if not _PATH.match(text):
-            raise ValueError("مسیر عدد را با نقطه و حروف انگلیسی بفرستید؛ مثلاً data.0.price")
-        return text
-    raise ValueError("این تنظیم قابل ویرایش نیست")
+# (scope, asset) -> (rate, monotonic seconds when it was read); scope 0 is the platform.
+_RATES: dict[tuple[int, str], tuple[Decimal, float]] = {}
 
 
-def extract_number(payload: object, path: str) -> Decimal:
-    """The number at a dotted path of a JSON document (list positions as digits), or RateUnavailable."""
-    parts = [part for part in path.split(".") if part]
-    if not parts or len(parts) > MAX_PATH_PARTS:
-        raise RateUnavailable(UNAVAILABLE_TEXT)
-    node = payload
-    for part in parts:
-        if isinstance(node, dict) and part in node:
-            node = node[part]
-        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
-            node = node[int(part)]
-        else:
-            raise RateUnavailable(UNAVAILABLE_TEXT)
-    if isinstance(node, bool) or not isinstance(node, (int, float, str)):
-        raise RateUnavailable(UNAVAILABLE_TEXT)
-    try:
-        value = Decimal(str(node).strip())
-    except InvalidOperation as exc:
-        raise RateUnavailable(UNAVAILABLE_TEXT) from exc
-    if not value.is_finite() or value <= 0:
-        raise RateUnavailable(UNAVAILABLE_TEXT)
-    return value
-
-
-_client: httpx.AsyncClient | None = None
-
-
-def _http() -> httpx.AsyncClient:
-    global _client
-    if _client is None:
-        _client = httpx.AsyncClient(
-            timeout=FETCH_TIMEOUT_SECONDS, follow_redirects=False, headers={"Accept": "application/json"}
-        )
-    return _client
-
-
-async def fetch_api_rate(config: RateConfig) -> Decimal:
-    """Read the rate from the shop's API: public https only, no redirects, bounded in size and time."""
-    try:
-        url, host = validate_public_https_url(config.api_url)
-        await ensure_host_resolves_public(host)
-    except UnsafeUrlError as exc:
-        raise RateUnavailable(UNAVAILABLE_TEXT) from exc
-    try:
-        async with _http().stream("GET", url) as response:
-            if response.status_code != 200:
-                raise RateUnavailable(UNAVAILABLE_TEXT)
-            body = b""
-            async for chunk in response.aiter_bytes():
-                body += chunk
-                if len(body) > MAX_RESPONSE_BYTES:
-                    raise RateUnavailable(UNAVAILABLE_TEXT)
-        payload = json.loads(body)
-    except RateUnavailable:
-        raise
-    except (httpx.HTTPError, ValueError) as exc:
-        raise RateUnavailable(UNAVAILABLE_TEXT) from exc
-    rate = extract_number(payload, config.api_path) / config.divisor
-    if not 0 < rate <= MAX_RATE:
-        raise RateUnavailable(UNAVAILABLE_TEXT)
-    return rate
-
-
-# scope (0 = platform) -> (rate, monotonic seconds when it was read)
-_RATES: dict[int, tuple[Decimal, float]] = {}
-
-
-def store_api_rate(scope: int, rate: Decimal, *, now: float | None = None) -> bool:
-    """Remember an API rate unless it jumped implausibly from a recent one; True when stored."""
+def store_api_rate(scope: int, asset: str, rate: Decimal, *, now: float | None = None) -> bool:
+    """Remember an asset's API rate unless it jumped implausibly from a recent one; True when stored."""
     moment = time.monotonic() if now is None else now
-    previous = _RATES.get(scope)
+    key = (int(scope), asset)
+    previous = _RATES.get(key)
     if previous and moment - previous[1] < JUMP_GUARD_SECONDS:
         if abs(rate - previous[0]) / previous[0] > MAX_JUMP_RATIO:
-            logger.warning("crypto rate jump ignored scope=%s", scope)
+            logger.warning("crypto rate jump ignored scope=%s asset=%s", scope, asset)
             return False
-    _RATES[scope] = (rate, moment)
+    _RATES[key] = (rate, moment)
     return True
 
 
@@ -242,52 +279,92 @@ def forget_rates() -> None:
     _RATES.clear()
 
 
-def current_rate(config: RateConfig, scope: int, *, now: float | None = None) -> Decimal | None:
+def cached_rate(scope: int, asset: str, *, now: float | None = None) -> tuple[Decimal, float] | None:
+    """The asset's last API rate and its age in seconds, while it is fresh enough to quote with."""
+    cached = _RATES.get((int(scope), asset))
+    if cached is None:
+        return None
+    age = (time.monotonic() if now is None else now) - cached[1]
+    return (cached[0], age) if age <= RATE_MAX_AGE_SECONDS else None
+
+
+def current_rate(rule: AssetRate, scope: int, *, now: float | None = None) -> Decimal | None:
     """The rate to quote with: a fresh API rate in API mode, else the manual rate, else None."""
-    moment = time.monotonic() if now is None else now
-    if config.mode == MODE_API:
-        cached = _RATES.get(scope)
-        if cached and moment - cached[1] <= RATE_MAX_AGE_SECONDS:
+    if rule.mode == MODE_API:
+        cached = cached_rate(scope, rule.asset, now=now)
+        if cached is not None:
             return cached[0]
-    return config.manual_rate
+    return rule.manual_rate
 
 
-def amount_micro(toman: int, rate: Decimal, margin_bps: int) -> int:
-    """The crypto amount for a toman price, rounded up to two decimals so the customer never underpays."""
-    units = Decimal(int(toman)) / rate * Decimal(10_000 + int(margin_bps)) / Decimal(10_000)
+def step_decimals(rate: Decimal, fixed: int | None) -> int:
+    """The decimals an amount is rounded up to: the fixed ones, or the fewest whose step costs at most ~1000 toman."""
+    if fixed is not None:
+        return fixed
+    for places in range(MAX_DECIMALS + 1):
+        if rate / (10**places) <= AUTO_STEP_TOMAN:
+            return places
+    return MAX_DECIMALS
+
+
+def amount_micro(toman: int, rate: Decimal, margin: int, *, decimals: int) -> int:
+    """The crypto amount for a toman price, rounded up to ``decimals`` so the customer never underpays."""
+    units = Decimal(int(toman)) / rate * Decimal(10_000 + int(margin)) / Decimal(10_000)
     micro = math.ceil(units * AMOUNT_SCALE)
-    return -(-micro // DISPLAY_STEP) * DISPLAY_STEP
+    step = 10 ** (MAX_DECIMALS - min(max(int(decimals), 0), MAX_DECIMALS))
+    return -(-micro // step) * step
 
 
 def format_amount(micro: int) -> str:
-    return f"{Decimal(int(micro)) / AMOUNT_SCALE:.2f}"
+    """An amount as typed into a wallet: no trailing zeros past the second decimal."""
+    whole, _, fraction = f"{Decimal(int(micro)) / AMOUNT_SCALE:.6f}".partition(".")
+    return f"{whole}.{fraction.rstrip('0').ljust(2, '0')}"
+
+
+def format_rate(rate: Decimal) -> str:
+    """A toman rate for staff and admins: thousands grouped, at most four decimals."""
+    exact = rate.quantize(Decimal("0.0001"), rounding=ROUND_DOWN)
+    text = f"{exact:,.4f}".rstrip("0").rstrip(".")
+    return text or "0"
 
 
 def quote_for(
     config: RateConfig | None, *, scope: int, wallet_asset: str, toman: int, now: datetime | None = None
 ) -> CryptoQuote | None:
     """None when this shop does not convert this asset; RateUnavailable when it should but has no rate."""
-    if config is None or str(wallet_asset or "").strip().upper() != config.asset:
+    asset = normalize_asset(wallet_asset)
+    rule = config.assets.get(asset) if config is not None and asset else None
+    if rule is None:
         return None
-    rate = current_rate(config, scope)
+    rate = current_rate(rule, scope)
     if rate is None or int(toman) <= 0:
+        raise RateUnavailable(UNAVAILABLE_TEXT)
+    micro = amount_micro(toman, rate, rule.margin_bps, decimals=step_decimals(rate, rule.decimals))
+    if not 0 < micro <= MAX_AMOUNT_MICRO:
+        logger.warning("crypto amount out of range scope=%s asset=%s", scope, asset)
         raise RateUnavailable(UNAVAILABLE_TEXT)
     moment = now or datetime.now(timezone.utc)
     return CryptoQuote(
-        asset=config.asset,
-        amount_micro=amount_micro(toman, rate, config.margin_bps),
+        asset=rule.asset,
+        amount_micro=micro,
         rate_scaled=int(rate * RATE_SCALE),
         expires_at=moment + timedelta(minutes=config.quote_minutes),
     )
 
 
-def quote_from_settings(ui: Mapping[str, str], *, wallet_asset: str, toman: int) -> CryptoQuote | None:
-    """The quote for the current shop (from the bot's shop context) and a wallet's asset."""
-    from app.services.users import current_shop_reseller_id
+def wallet_asset(wallet: Mapping[str, object] | None) -> str:
+    return str((wallet or {}).get("asset") or "USDT")
 
-    return quote_for(
-        config_from_settings(ui), scope=current_shop_reseller_id() or 0, wallet_asset=wallet_asset, toman=toman
-    )
+
+def quote_for_wallet(
+    ui: Mapping[str, str], *, scope: int | None, wallet: Mapping[str, object] | None, toman: int
+) -> CryptoQuote | None:
+    """The quote for paying ``toman`` to this wallet of the shop ``scope`` (None = platform), or None.
+
+    The one entry point for every crypto payment (bot orders, bot and Mini App top-ups), so they
+    all show the same amount. Raises ``RateUnavailable`` before anything is created.
+    """
+    return quote_for(config_from_settings(ui), scope=int(scope or 0), wallet_asset=wallet_asset(wallet), toman=toman)
 
 
 def display_amount(quote: CryptoQuote, toman_text: str) -> str:
@@ -300,20 +377,58 @@ def validity_note(quote: CryptoQuote, *, now: datetime | None = None) -> str:
     return f"\n⏳ این مبلغ تا {minutes} دقیقه معتبر است؛ بعد از آن ادمین ممکن است رسید را با نرخ جدید بررسی کند."
 
 
-async def attach_quote(session: AsyncSession, payment_id: int, quote: CryptoQuote) -> None:
-    """Save the quote on a payment that is still undecided."""
-    await session.execute(
-        update(Payment)
-        .where(Payment.id == int(payment_id), Payment.status == PaymentStatus.PENDING.value)
-        .values(
+def _wallet_values(wallet: Mapping[str, object] | None) -> dict[str, str | None]:
+    asset = str((wallet or {}).get("asset") or "").strip()
+    network = str((wallet or {}).get("network") or "").strip()
+    address = str((wallet or {}).get("address") or "").strip()
+    return {
+        "crypto_asset": (normalize_asset(asset) or asset[:16]) or None,
+        "crypto_network": network[:32] or None,
+        "crypto_address": address[:256] or None,
+    }
+
+
+async def record_crypto_payment(
+    session: AsyncSession, payment_id: int, *, wallet: Mapping[str, object] | None, quote: CryptoQuote | None
+) -> None:
+    """Save the wallet the customer was sent to and the quote they were shown, on an undecided payment.
+
+    A payment whose receipt has arrived keeps what the customer saw when they paid: tapping the
+    method again later does not move the amount staff check the receipt against.
+    """
+    values: dict[str, object] = {
+        **_wallet_values(wallet),
+        "crypto_amount_micro": None,
+        "crypto_rate_scaled": None,
+        "crypto_quote_expires_at": None,
+    }
+    if quote is not None:
+        values.update(
             crypto_asset=quote.asset,
             crypto_amount_micro=quote.amount_micro,
             crypto_rate_scaled=quote.rate_scaled,
             crypto_quote_expires_at=quote.expires_at,
         )
+    await session.execute(
+        update(Payment)
+        .where(
+            Payment.id == int(payment_id),
+            Payment.status == PaymentStatus.PENDING.value,
+            Payment.receipt_file_id.is_(None),
+        )
+        .values(**values)
         .execution_options(synchronize_session=False)
     )
     await session.commit()
+
+
+def wallet_line(payment: Payment) -> str | None:
+    """«USDT · TRC20 · …a1b2c3»: the wallet a crypto payment was sent to, for staff."""
+    address = str(getattr(payment, "crypto_address", None) or "")
+    if not address:
+        return None
+    parts = [getattr(payment, "crypto_asset", None), getattr(payment, "crypto_network", None), f"…{address[-8:]}"]
+    return " · ".join(str(part) for part in parts if part)
 
 
 def quote_lines(payment: Payment, *, now: datetime | None = None) -> tuple[str, str, str] | None:
@@ -323,7 +438,7 @@ def quote_lines(payment: Payment, *, now: datetime | None = None) -> tuple[str, 
     if not amount_micro_saved or not asset:
         return None
     amount = f"{format_amount(amount_micro_saved)} {asset}"
-    rate = f"{Decimal(getattr(payment, 'crypto_rate_scaled', None) or 0) / RATE_SCALE:,.2f}"
+    rate = format_rate(Decimal(getattr(payment, "crypto_rate_scaled", None) or 0) / RATE_SCALE)
     validity = ""
     expires = getattr(payment, "crypto_quote_expires_at", None)
     if expires is not None:
@@ -331,62 +446,3 @@ def quote_lines(payment: Payment, *, now: datetime | None = None) -> tuple[str, 
         remaining = (aware - (now or datetime.now(timezone.utc))).total_seconds()
         validity = "منقضی شده" if remaining <= 0 else f"{math.ceil(remaining / 60)} دقیقه دیگر"
     return amount, rate, validity
-
-
-REFRESH_CONCURRENCY = 5
-
-
-def _is_api_mode(column: InstrumentedAttribute[str]) -> ColumnElement[bool]:
-    return func.lower(func.trim(column)) == MODE_API
-
-
-async def api_rate_scopes(session: AsyncSession) -> list[int | None]:
-    """The platform (``None``) and active shops whose saved mode is API: the only ones the job reads.
-
-    The default mode is off, so a scope without a saved ``api`` row never fetches a rate and its
-    settings need not be loaded at all.
-    """
-    scopes: list[int | None] = []
-    platform = await session.scalar(
-        select(Setting.id).where(Setting.key == MODE_KEY, _is_api_mode(Setting.value)).limit(1)
-    )
-    if platform is not None:
-        scopes.append(None)
-    shop_ids = await session.scalars(
-        select(ResellerSetting.reseller_user_id)
-        .join(ResellerProfile, ResellerProfile.user_id == ResellerSetting.reseller_user_id)
-        .where(
-            ResellerSetting.key == MODE_KEY,
-            _is_api_mode(ResellerSetting.value),
-            ResellerProfile.is_active.is_(True),
-        )
-        .order_by(ResellerSetting.reseller_user_id)
-    )
-    scopes.extend(int(shop_id) for shop_id in shop_ids)
-    return scopes
-
-
-async def refresh_api_rates(settings_for, shop_ids: list[int | None]) -> int:
-    """Fetch the API rate of every shop in API mode (settings read here, fetches in parallel); returns how many stored."""
-    import asyncio
-
-    todo: list[tuple[int, RateConfig]] = []
-    for shop_id in shop_ids:
-        config = config_from_settings(await settings_for(shop_id))
-        if config is not None and config.mode == MODE_API and config.api_url:
-            todo.append((0 if shop_id is None else int(shop_id), config))
-    gate = asyncio.Semaphore(REFRESH_CONCURRENCY)
-
-    async def one(scope: int, config: RateConfig) -> bool:
-        async with gate:
-            try:
-                return store_api_rate(scope, await fetch_api_rate(config))
-            except RateUnavailable:
-                logger.warning("crypto rate fetch failed scope=%s", scope)
-                return False
-            except Exception:
-                logger.exception("crypto rate refresh failed scope=%s", scope)
-                return False
-
-    results = await asyncio.gather(*(one(scope, config) for scope, config in todo))
-    return sum(results)

@@ -5,6 +5,9 @@
 {% set rows = [
   {'key': 'contacts', 'label': 'پشتیبان‌های تلگرام', 'desc': 'حساب‌هایی که پیام‌های پشتیبانی را جواب می‌دهند', 'icon': 'users', 'url': 'supports=1&stab=contacts'},
   {'key': 'text', 'label': 'متن پشتیبانی', 'desc': 'پیامی که کاربر در بخش پشتیبانی می‌بیند', 'icon': 'message', 'url': 'supports=1&stab=text'},
+  {'key': 'canned', 'label': 'پاسخ‌های آماده', 'desc': 'متن‌های آماده‌ای که پشتیبان با یک لمس می‌فرستد', 'icon': 'message', 'url': 'supports=1&stab=canned'},
+  {'key': 'categories', 'label': 'دسته‌های تیکت', 'desc': 'مشتری موقع ساخت تیکت یکی را انتخاب می‌کند', 'icon': 'tag', 'url': 'supports=1&stab=categories'},
+  {'key': 'rules', 'label': 'قوانین تیکت', 'desc': 'سقف تیکت و پیام مشتری و بازگشایی تیکت بسته', 'icon': 'limits', 'url': 'supports=1&stab=rules'},
 ] %}
 {% set shown = modal_shown_section(rows, request.query_params.get('stab', '') if request is defined else '') %}
 
@@ -40,6 +43,18 @@
         {% set settings_form_action = support_text_action %}
         {% set tab_groups = support_text_tab_groups %}
         {% set groups = support_text_groups %}
+        {% include "_domain_settings_form.html" %}
+      </div>
+      <div class="modal-tab-panel" data-modal-tab-panel="canned" {% if shown != 'canned' %}hidden{% endif %}>
+        {% include "_ticket_canned_editor.html" %}
+      </div>
+      <div class="modal-tab-panel" data-modal-tab-panel="categories" {% if shown != 'categories' %}hidden{% endif %}>
+        {% include "_ticket_categories_editor.html" %}
+      </div>
+      <div class="modal-tab-panel" data-modal-tab-panel="rules" {% if shown != 'rules' %}hidden{% endif %}>
+        {% set settings_form_action = ticket_rules_action %}
+        {% set tab_groups = ticket_rules_tab_groups %}
+        {% set groups = ticket_rules_groups %}
         {% include "_domain_settings_form.html" %}
       </div>
     </div>

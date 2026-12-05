@@ -38,6 +38,7 @@ from app.services.account_hold_guard import assert_service_not_held
 from app.services.service_freeze_guard import assert_not_frozen
 from app.services.plans_catalog import require_catalog_owner_id
 from app.services.cashback import grant_after_delivery
+from app.services.referral_rewards import reward_after_delivery
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
     SHORTFALL_FOR_CUSTOMER,
@@ -166,23 +167,21 @@ def category_ids_equal(a: int | None, b: int | None) -> bool:
 def pack_matches_service_category(
     pack: ServiceAddonPack | None, service_category_id: int | None
 ) -> bool:
-    """A pack without a category fits every category of its shop; a categorised pack only its own.
+    """A pack without a category fits every service of its shop; a categorised pack its own category.
 
     «Without a category» is decided by ``category_id`` alone, so a pack whose category was
     removed (or whose ``is_general`` flag was never set) is still offered everywhere instead of
-    vanishing. Cross-category purchase of a category pack stays fail-closed.
-    Plan-scoped packs are not judged here — use ``pack_matches_service``.
+    vanishing. A service whose plan has no category (a custom «پلن دلخواه» order) belongs to no
+    category, so every category's pack fits it. A categorised service cannot buy another
+    category's pack. Plan-scoped packs are not judged here — use ``pack_matches_service``.
     """
     if not pack:
         return False
     if getattr(pack, "plan_id", None) is not None:
         return False
-    if pack.is_general or pack.category_id is None:
+    if pack.is_general or pack.category_id is None or service_category_id is None:
         return True
-    return category_ids_equal(
-        int(pack.category_id),
-        int(service_category_id) if service_category_id is not None else None,
-    )
+    return category_ids_equal(int(pack.category_id), int(service_category_id))
 
 
 def pack_matches_service(
@@ -316,7 +315,7 @@ async def list_shop_packs(
 ) -> list[ServiceAddonPack]:
     """List shop packs. Pass ``service_category_id`` to get what a service of that plan
     category may buy: the general packs plus the packs tied to that category (``None``
-    means a service without a category, which only sees general packs).
+    means a service without a category, which sees the packs of every category).
 
     Omit it (default) to return every shop pack (admin lists).
     """
@@ -337,12 +336,15 @@ async def list_shop_packs(
     if service_category_id is not ...:
         # Plan-scoped packs are offered only via list_packs_for_plan / list_packs_for_service.
         q = q.where(ServiceAddonPack.plan_id.is_(None))
-        fits = or_(ServiceAddonPack.is_general.is_(True), ServiceAddonPack.category_id.is_(None))
         if service_category_id is not None:
-            fits = or_(fits, ServiceAddonPack.category_id == int(service_category_id))
-        q = q.where(fits)
+            q = q.where(or_(
+                ServiceAddonPack.is_general.is_(True),
+                ServiceAddonPack.category_id.is_(None),
+                ServiceAddonPack.category_id == int(service_category_id),
+            ))
     packs = list((await session.execute(q)).scalars().all())
-    if service_category_id is not ...:
+    if service_category_id not in (..., None):
+        # One category's price replaces the general one; across every category both stay listed.
         packs = prefer_category_packs(packs)
     await annotate_prices(session, packs, shop_id=rid)
     return packs
@@ -1354,6 +1356,7 @@ async def apply_service_addon(
         await session.commit()
         await session.refresh(order)
         await grant_after_delivery(session, order)
+        await reward_after_delivery(session, order)
         return order
     except Exception:
         if not pg_applied:

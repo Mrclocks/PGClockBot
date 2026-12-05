@@ -27,6 +27,8 @@ from app.services.customer_support import (
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
+from app.services.ticket_categories import list_categories
+from app.services.ticket_rules import TicketRules, ticket_rules
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +65,10 @@ async def _alert_staff(session: AsyncSession, user: BotUser, actor: SupportActor
             await bot.session.close()
 
 
+async def _desk_rules(session: AsyncSession, request: Request) -> TicketRules:
+    return ticket_rules(await _scope_ui(session, request))
+
+
 def register_miniapp_support(app: FastAPI, *, get_db) -> None:
     @app.get("/api/mini/support")
     async def mini_support(request: Request, session: AsyncSession = Depends(get_db)):
@@ -70,7 +76,8 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         _require_commerce(user)
         ui = await _scope_ui(session, request)
         tickets = await list_customer_tickets(session, int(user.id), shop_id=mini_scope(request).shop_id)
-        return _no_store({**support_overview(ui), "tickets": tickets})
+        categories = await list_categories(session, mini_scope(request).shop_id)
+        return _no_store({**support_overview(ui, ticket_rules(ui), categories), "tickets": tickets})
 
     @app.get("/api/mini/support/tickets/{ticket_id}")
     async def mini_support_ticket(ticket_id: int, request: Request, session: AsyncSession = Depends(get_db)):
@@ -78,7 +85,8 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         _require_commerce(user)
         try:
             thread = await customer_ticket_thread(
-                session, int(user.id), _ticket_id(ticket_id), shop_id=mini_scope(request).shop_id
+                session, int(user.id), _ticket_id(ticket_id), shop_id=mini_scope(request).shop_id,
+                rules=await _desk_rules(session, request),
             )
         except SupportError as exc:
             raise HTTPException(404, str(exc)) from None
@@ -91,7 +99,10 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         actor = SupportActor.of(user, shop_id=mini_scope(request).shop_id)
         body = await _json_object(request)
         try:
-            ticket = await open_customer_ticket(session, actor, subject=body.get("subject"), body=body.get("body"))
+            ticket = await open_customer_ticket(
+                session, actor, subject=body.get("subject"), body=body.get("body"),
+                rules=await _desk_rules(session, request), category=body.get("category"),
+            )
         except SupportError as exc:
             raise HTTPException(400, str(exc)) from None
         await _alert_staff(session, user, actor, ticket, None)
@@ -104,7 +115,10 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         actor = SupportActor.of(user, shop_id=mini_scope(request).shop_id)
         payload = await _json_object(request)
         try:
-            ticket = await reply_customer_ticket(session, actor, _ticket_id(ticket_id), body=payload.get("body"))
+            ticket = await reply_customer_ticket(
+                session, actor, _ticket_id(ticket_id), body=payload.get("body"),
+                rules=await _desk_rules(session, request),
+            )
         except SupportError as exc:
             raise HTTPException(400, str(exc)) from None
         await _alert_staff(session, user, actor, ticket, str(payload.get("body") or "").strip())

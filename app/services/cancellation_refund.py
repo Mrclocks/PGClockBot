@@ -57,29 +57,41 @@ def _utc(moment: datetime | None) -> datetime | None:
     return moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment
 
 
-async def period_payment(session: AsyncSession, service: UserService) -> PeriodPayment:
-    """What the owner paid for the current period, newest orders first.
-
-    A purchase or a renewal carries a plan and opens a period; an add-on pack has no plan and adds
-    to the period it was bought in. A purchase of several services is shared between them.
-    """
+async def _period_orders(session: AsyncSession, service: UserService) -> list[Any]:
+    """The owner's delivered orders of the current period, newest first: add-on packs, then the
+    purchase or renewal that opened the period (the first row with a plan)."""
     purchase_id = _purchase_order_id(service)
     linked = Order.service_id == int(service.id)
     if purchase_id is not None:
         linked = or_(linked, Order.id == purchase_id)
     rows = (await session.execute(
-        select(Order.plan_id, Order.amount, Order.quantity, Order.delivered_at, Order.created_at)
+        select(Order.id, Order.plan_id, Order.amount, Order.quantity, Order.delivered_at, Order.created_at)
         .where(linked, Order.user_id == int(service.bot_user_id), Order.status == OrderStatus.DELIVERED.value)
         .order_by(Order.id.desc())
         .limit(PERIOD_ORDER_LIMIT)
     )).all()
-    total = 0
-    for plan_id, amount, quantity, delivered_at, created_at in rows:
-        share = max(int(amount or 0), 0) // max(int(quantity or 1), 1)
-        total += share
-        if plan_id is not None:
-            return PeriodPayment(total, _utc(delivered_at or created_at))
-    return PeriodPayment(total, None)
+    for index, row in enumerate(rows):
+        if row.plan_id is not None:
+            return list(rows[: index + 1])
+    return list(rows)
+
+
+async def period_payment(session: AsyncSession, service: UserService) -> PeriodPayment:
+    """What the owner paid for the current period.
+
+    A purchase or a renewal carries a plan and opens a period; an add-on pack has no plan and adds
+    to the period it was bought in. A purchase of several services is shared between them.
+    """
+    rows = await _period_orders(session, service)
+    total = sum(max(int(row.amount or 0), 0) // max(int(row.quantity or 1), 1) for row in rows)
+    opener = rows[-1] if rows and rows[-1].plan_id is not None else None
+    started_at = _utc(opener.delivered_at or opener.created_at) if opener is not None else None
+    return PeriodPayment(total, started_at)
+
+
+async def period_order_ids(session: AsyncSession, service: UserService) -> list[int]:
+    """Ids of the orders a cancellation refund pays back: the current period's, never older ones."""
+    return [int(row.id) for row in await _period_orders(session, service)]
 
 
 def _time_share(info: Mapping[str, Any], started_at: datetime | None, now: datetime) -> Fraction:

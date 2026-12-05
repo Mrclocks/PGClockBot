@@ -29,7 +29,9 @@ from app.jobs.customer_notices import run_customer_notices
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
+from app.jobs.service_activity import SWEEP_MINUTES as ACTIVITY_SWEEP_MINUTES, run_service_activity
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
+from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
 from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
@@ -38,6 +40,7 @@ from app.jobs.switch_reverts import run_switch_reverts
 from app.jobs.user_photo_cache import run_user_photo_prune
 from app.jobs.volume_external_sync import run_volume_external_sync
 from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
+from app.services.referral_rewards import mature_rewards as mature_referral_rewards
 from app.jobs.channel_posts import CHANNEL_POSTS_CHECK_MINUTES, run_channel_posts_tick
 from app.jobs.webhook_watch import run_webhook_watch
 from app.services.alert_rearm import Thresholds, rearm_flagged_alerts
@@ -48,20 +51,16 @@ from app.services.alert_thresholds import (
     traffic_is_low,
     traffic_threshold,
 )
+from app.services.finance_monthly_report import deliver_monthly_reports
 from app.services.daily_report_delivery import deliver_daily_reports
 from app.services.job_trigger import register_job_interval_setter, register_job_runner
-from app.services.service_period import period_usage
 from app.services.formatting import parse_expire
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
 from app.services.job_metrics import install_job_error_handler, job_metrics, tracked_job
 from app.services.lite_mode import apply_lite_mode, lite_mode_on
 from app.services.panel_user_batch import panel_infos
 from app.services.pasarguard import get_pg
-from app.services.usage_alert_messages import (
-    send_alert_with_default_fallback,
-    time_alert_text,
-    traffic_alert_text,
-)
+from app.services.usage_alert_rich import UsageFacts, period_traffic, send_usage_alert
 from app.services.webhook_watch import WEBHOOK_CHECK_MINUTES
 from app.services.usage_alerts import (
     ALERT_CHECK_INTERVAL_HOURS,
@@ -72,8 +71,6 @@ from app.services.usage_alerts import (
     period_seconds,
     plan_durations,
     replace_previous_alerts,
-    time_alert_markup,
-    traffic_alert_markup,
     usage_alert_key,
 )
 
@@ -256,68 +253,40 @@ async def check_expiring_services(bot: Bot) -> None:
                     continue  # the shop's own bot is not running: never alert its customers from the platform bot
                 extras = extras_by_shop[shop_rid]
 
+                expire = parse_expire(info.get("expire"))
+                traffic = period_traffic(svc, info)
+                facts = UsageFacts(service_id=svc.id, service_name=svc.pg_username or "", expire=expire, traffic=traffic)
+
                 # --- remaining TIME ---
-                if not svc.notified_expire:
-                    expire = parse_expire(info.get("expire"))
+                if not svc.notified_expire and expire:
                     created = svc.created_at
                     if created and created.tzinfo is None:
                         created = created.replace(tzinfo=timezone.utc)
-                    if expire:
-                        period = period_seconds(
-                            plan_days=plan_days.get(int(svc.plan_id)) if svc.plan_id else None,
-                            created_at=created,
-                            expire=expire,
-                        )
-                        if time_is_low((expire - now).total_seconds(), period, time_limit):
-                            try:
-                                one_tap = on(_ui.get("one_tap_renew_enabled", "1"))
-                                markup = time_alert_markup(_ui, svc.id, extras)
-                                alert = await send_alert_with_default_fallback(
-                                    send_bot,
-                                    user.telegram_id,
-                                    _ui,
-                                    lambda ui, name=svc.pg_username or "", end=expire, button=one_tap: time_alert_text(
-                                        ui, service_name=name, expire=end, now=now, renew_button=button
-                                    ),
-                                    note=extras.note_for(svc.id),
-                                    markup=markup,
-                                )
-                                svc.notified_expire = True
-                                sent_alerts.append((send_bot, usage_alert_key(ALERT_TIME, svc.id), alert))
-                            except Exception:
-                                logger.debug(
-                                    "expire alert send failed tg=%s", user.telegram_id, exc_info=True
-                                )
+                    period = period_seconds(
+                        plan_days=plan_days.get(int(svc.plan_id)) if svc.plan_id else None,
+                        created_at=created,
+                        expire=expire,
+                    )
+                    if time_is_low((expire - now).total_seconds(), period, time_limit):
+                        try:
+                            alert = await send_usage_alert(
+                                send_bot, user.telegram_id, _ui, ALERT_TIME, facts, now=now, extras=extras
+                            )
+                            svc.notified_expire = True
+                            sent_alerts.append((send_bot, usage_alert_key(ALERT_TIME, svc.id), alert))
+                        except Exception:
+                            logger.debug("expire alert send failed tg=%s", user.telegram_id, exc_info=True)
 
                 # --- remaining TRAFFIC ---
-                if not svc.notified_traffic:
-                    used = float(info.get("used_traffic") or 0)
-                    limit = info.get("data_limit")
-                    if limit:
-                        try:
-                            limit_f = float(limit)
-                        except (TypeError, ValueError):
-                            limit_f = 0
-                        # This period's share: a renewal adds fresh volume on top of lifetime usage.
-                        used, limit_f = period_usage(svc, used, limit_f, info.get("lifetime_used_traffic"))
-                        if traffic_is_low(used, limit_f, traffic_limit):
-                            try:
-                                alert = await send_alert_with_default_fallback(
-                                    send_bot,
-                                    user.telegram_id,
-                                    _ui,
-                                    lambda ui, name=svc.pg_username or "", used=used, limit=limit_f: traffic_alert_text(
-                                        ui, service_name=name, used=used, limit=limit
-                                    ),
-                                    note=extras.note_for(svc.id),
-                                    markup=traffic_alert_markup(_ui, svc.id, extras),
-                                )
-                                svc.notified_traffic = True
-                                sent_alerts.append((send_bot, usage_alert_key(ALERT_TRAFFIC, svc.id), alert))
-                            except Exception:
-                                logger.debug(
-                                    "traffic alert send failed tg=%s", user.telegram_id, exc_info=True
-                                )
+                if not svc.notified_traffic and traffic and traffic_is_low(*traffic, traffic_limit):
+                    try:
+                        alert = await send_usage_alert(
+                            send_bot, user.telegram_id, _ui, ALERT_TRAFFIC, facts, now=now, extras=extras
+                        )
+                        svc.notified_traffic = True
+                        sent_alerts.append((send_bot, usage_alert_key(ALERT_TRAFFIC, svc.id), alert))
+                    except Exception:
+                        logger.debug("traffic alert send failed tg=%s", user.telegram_id, exc_info=True)
 
             await session.commit()
             await replace_previous_alerts(session, sent_alerts)
@@ -382,6 +351,17 @@ async def run_cashback_mature_job() -> None:
                 logger.info("cashback credited %s", credited)
         except Exception:
             logger.exception("cashback maturity failed")
+
+
+async def run_referral_reward_job() -> None:
+    """Every 5 minutes: credit referral rewards whose wait has passed, once each."""
+    async with SessionLocal() as session:
+        try:
+            credited = await mature_referral_rewards(session)
+            if credited:
+                logger.info("referral rewards credited %s", credited)
+        except Exception:
+            logger.exception("referral reward maturity failed")
 
 
 async def run_coupon_winback_job() -> None:
@@ -474,8 +454,8 @@ async def run_scheduled_receipt_approvals() -> None:
 
 
 async def run_crypto_rate_refresh() -> None:
-    """Every minute: read the API rate of each shop that converts crypto amounts with one."""
-    from app.services.crypto_rates import api_rate_scopes, refresh_api_rates
+    """Every minute: read the API rates of each shop whose crypto asset rules use one."""
+    from app.services.crypto_rate_fetch import api_rate_scopes, refresh_api_rates
     from app.services.users import get_all_settings
 
     async with SessionLocal() as session:
@@ -505,8 +485,12 @@ async def run_scheduled_backup() -> None:
 
 async def run_admin_daily_report(bot: Bot, *, now: datetime | None = None) -> None:
     """Send nightly ops summary to platform admins and opted-in shops."""
+    now = now or datetime.now(timezone.utc)
     async with SessionLocal() as session:
-        await deliver_daily_reports(session, bot, now=now or datetime.now(timezone.utc))
+        await deliver_daily_reports(session, bot, now=now)
+    # Same hour and recipients: on the first of a month, last month's finance workbook follows.
+    async with SessionLocal() as session:
+        await deliver_monthly_reports(session, bot, now=now)
 
 
 async def run_pg_admin_subscription_tick() -> None:
@@ -675,6 +659,7 @@ def start_background_scheduler() -> None:
         ("billing_tick", run_reseller_billing_tick, {"minutes": 1}, 120),
         ("credit_cycle", run_credit_cycle_job, {"hours": 1}, 3600),
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
+        ("referral_reward_mature", run_referral_reward_job, {"minutes": 5}, 300),
         # Idempotent per lapse and bounded per shop, so a restart that runs it again is harmless.
         ("coupon_win_back", run_coupon_winback_job, {"hours": 6}, 3600),
         ("pg_admin_subscription", run_pg_admin_subscription_tick, {"minutes": 5}, 300),
@@ -704,6 +689,8 @@ def start_background_scheduler() -> None:
         ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
         # Reads the panel for customer link changes whose answer was lost; never revokes again.
         ("service_link_resets", run_service_link_resets, {"minutes": 2}, 240),
+        # Caches each service's connection and period usage for audience segments; batched panel reads, no bot.
+        ("service_activity", run_service_activity, {"minutes": ACTIVITY_SWEEP_MINUTES}, 1800),
         # Timed quick switches; one indexed query when nothing is due.
         ("switch_reverts", run_switch_reverts, {"minutes": 1}, 120),
     )
@@ -795,6 +782,11 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_ticket_reminders, "interval", minutes=10, args=[bot], id="ticket_reminders",
         max_instances=1, coalesce=True, misfire_grace_time=600, replace_existing=True,
+    )
+    # Off until a desk sets ticket_auto_close_days; two small queries when nothing is due.
+    _add_job(
+        run_ticket_auto_close, "interval", minutes=30, args=[bot], id="ticket_auto_close",
+        max_instances=1, coalesce=True, misfire_grace_time=1800, replace_existing=True,
     )
     _add_job(
         run_targeted_campaigns_tick, "interval", minutes=1, args=[bot], id="targeted_campaigns",

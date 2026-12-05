@@ -1,7 +1,7 @@
 """«حالت سبک»: one owner switch that runs a few housekeeping jobs less often, so a small server works less.
 
-Only jobs whose lateness costs nothing are spaced out: panel alerts, the first-use reminder, the cleanups and the
-bot profile photo. Payments, settlements, billing, renewals, deliveries, customer notices, campaigns, freezes,
+Only jobs whose lateness costs nothing are spaced out: panel alerts, the first-use reminder, the activity cache,
+the cleanups and the bot profile photo. Payments, settlements, billing, renewals, deliveries, customer notices, campaigns, freezes,
 transfers and backups keep their own timers. Every relaxed job still runs, so no feature stops. The switch is
 saved in settings and applied again each time the scheduler starts.
 """
@@ -25,6 +25,7 @@ LITE_MODE_KEY = "lite_mode_enabled"
 RELAXED_JOBS: dict[str, int] = {
     "panel_alert_notifications": 15 * 60,
     "first_use_nudge": 90 * 60,
+    "service_activity": 90 * 60,
     "service_cleanup": 2 * 3600,
     "chat_message_purge": 3 * 3600,
     "order_purge": 3 * 3600,

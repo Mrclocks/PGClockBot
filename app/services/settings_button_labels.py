@@ -248,6 +248,7 @@ BTN_SERVICE_MORE: list[Field] = [
 BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_freeze", "توقف موقت سرویس", "text"),
     ("btn_svc_unfreeze", "ادامهٔ سرویس", "text"),
+    ("btn_svc_emergency", "سرویس اضطراری", "text"),
     ("btn_svc_transfer", "انتقال به شخص دیگر", "text"),
     ("btn_svc_transfer_cancel", "لغو لینک انتقال", "text"),
     ("btn_svc_link_reset", "تغییر لینک اشتراک", "text"),

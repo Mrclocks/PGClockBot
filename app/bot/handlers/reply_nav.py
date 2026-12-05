@@ -35,6 +35,7 @@ from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
 from app.services.service_list_status import load_service_list
+from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
@@ -563,6 +564,7 @@ async def open_wallet_tx(message: Message, session: AsyncSession, db_user: BotUs
     from app.bot.nav_inline import present_inline_only, wallet_hub_keyboard
     from app.config import get_settings
     from app.services.wallet import list_activity
+    from app.services.rich_screens import WALLET_HISTORY, shows_rich
     from app.services.wallet_activity_view import ACTIVITY_LIMIT, activity_rich, activity_text
 
     ui = await get_all_settings(session)
@@ -572,7 +574,7 @@ async def open_wallet_tx(message: Message, session: AsyncSession, db_user: BotUs
         message,
         text=activity_text(txs, currency=currency),
         inline=with_orders_button(wallet_hub_keyboard(ui)),
-        rich_message=activity_rich(txs, currency=currency),
+        rich_message=activity_rich(txs, currency=currency) if shows_rich(ui, WALLET_HISTORY) else None,
     )
 
 async def open_support_home(
@@ -626,17 +628,12 @@ async def open_support_home(
 async def open_support_new(
     message: Message, session: AsyncSession, state: FSMContext
 ) -> None:
-    from app.bot.handlers.support import SupportStates
-    from app.bot.nav_input import ask_text
+    from app.bot.handlers.support import ask_category_or_subject
 
-    _ = session
-    await ask_text(
-        message,
-        state,
-        prompt="موضوع تیکت را بنویسید:",
-        cancel_code="s_subj",
-        fsm_state=SupportStates.subject,
-    )
+    if not ticket_rules(await get_all_settings(session)).accepts_new:
+        await message.answer(TICKETS_CLOSED_TEXT)
+        return
+    await ask_category_or_subject(message, session, state, edit=False)
 
 async def open_support_list(
     message: Message, session: AsyncSession, db_user: BotUser

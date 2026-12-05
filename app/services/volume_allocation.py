@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
+from aiogram.types import InputRichMessage
 from sqlalchemy import Select, case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -28,6 +29,8 @@ from sqlalchemy.orm import aliased
 from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerPlan, ResellerProfile, UserService, VolumeHold
 from app.services.billing import BILLING_MODE_PAYG, GB, is_payg
 from app.services.formatting import format_bytes
+from app.services.numbers import to_fa_digits
+from app.services.rich_report import RichSection, build_rich_report
 from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
 
 logger = logging.getLogger(__name__)
@@ -635,11 +638,29 @@ def threshold_level(allocated_bytes: int, ceiling_bytes: int) -> int:
     return 1 if allocated_bytes * 100 >= ceiling_bytes * 80 else 0
 
 
-def _threshold_text(level: int, allocated_bytes: int, ceiling_bytes: int) -> str:
-    amounts = f"({format_bytes(allocated_bytes)} از {format_bytes(ceiling_bytes)})"
+VOLUME_FULL_TITLE = "⛔ سقف حجم فروشگاه پر شد"
+VOLUME_NEAR_TITLE = "⚠️ سقف حجم فروشگاه رو به پایان است"
+VOLUME_FULL_NOTE = "تا آزاد شدن حجم یا افزایش سقف، فروش جدید ممکن نیست."
+VOLUME_NEAR_NOTE = "بیش از ۸۰٪ سقف حجم فروشگاه فروخته شده است."
+VOLUME_LEFT_LABEL = "🔋 حجم باقی‌مانده برای فروش"
+
+
+def _threshold_parts(level: int, allocated_bytes: int, ceiling_bytes: int) -> tuple[str, str, str]:
+    """Title, the sentence under it, and the volume still left to sell."""
+    left = format_bytes(max(0, ceiling_bytes - allocated_bytes))
     if level >= 2:
-        return f"⛔ سقف حجم فروشگاه شما پر شد {amounts}؛ تا آزاد شدن یا افزایش سقف، فروش جدید ممکن نیست."
-    return f"⚠️ ۸۰٪ سقف حجم فروشگاه شما فروخته شده است {amounts}."
+        return VOLUME_FULL_TITLE, VOLUME_FULL_NOTE, left
+    return VOLUME_NEAR_TITLE, VOLUME_NEAR_NOTE, left
+
+
+def _threshold_text(level: int, allocated_bytes: int, ceiling_bytes: int) -> str:
+    title, note, left = _threshold_parts(level, allocated_bytes, ceiling_bytes)
+    return f"<b>{title}</b>\n{VOLUME_LEFT_LABEL}: <b>{to_fa_digits(left)}</b>\n{note}"
+
+
+def _threshold_rich(level: int, allocated_bytes: int, ceiling_bytes: int) -> InputRichMessage:
+    title, note, left = _threshold_parts(level, allocated_bytes, ceiling_bytes)
+    return build_rich_report(title, [RichSection(rows=[(VOLUME_LEFT_LABEL, left)])], footer=note)
 
 
 async def volume_threshold_signals(session: AsyncSession) -> list[Any]:
@@ -658,6 +679,7 @@ async def volume_threshold_signals(session: AsyncSession) -> list[Any]:
             count=(level := threshold_level(allocated, ceiling)),
             text=_threshold_text(level, allocated, ceiling),
             path="/resellers",
+            rich=_threshold_rich(level, allocated, ceiling) if level else None,
         )
         for sid, allocated, ceiling in await gated_allocations(session)
     ]

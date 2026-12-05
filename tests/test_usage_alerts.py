@@ -2,7 +2,10 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import InputRichBlockTable
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -11,6 +14,7 @@ from app.db.models import (
     Base,
     BotUser,
     Plan,
+    PlanCategory,
     ResellerProfile,
     ServiceAddonPack,
     ServiceAutomation,
@@ -21,6 +25,7 @@ from app.jobs import scheduler as jobs
 from app.services.alert_thresholds import AlertThreshold
 from app.services.service_automation import TOPUP_CALLBACK, notify_once
 from app.services.support_button import SUPPORT_NOTICE_CALLBACK
+from app.services.usage_alert_rich import TIME_LEFT_LABEL, TRAFFIC_LEFT_LABEL
 from app.services.usage_alerts import AlertExtras, RenewQuote, alert_extras, quote_note, time_alert_markup, traffic_alert_markup
 
 # Every alert ends with the customer's services and support (customer_notice_buttons.help_row).
@@ -29,6 +34,13 @@ HELP = ["nto:svc:list", SUPPORT_NOTICE_CALLBACK]
 TOPUP_1000 = "nv:w:amt:1000"
 from app.services.users import _SETTINGS_CACHE, clear_settings_cache, set_setting
 from tests.postgres_support import scoped_async_engine
+
+
+def text_only_bot() -> AsyncMock:
+    """A bot whose chat refuses rich messages, so the job sends the HTML alert these tests read."""
+    bot = AsyncMock()
+    bot.send_rich_message.side_effect = TelegramBadRequest(method=MagicMock(), message="rich messages are not supported")
+    return bot
 
 
 def buttons(markup) -> list[str]:
@@ -129,6 +141,40 @@ class AlertExtrasTests(AlertCase):
         await self.session.commit()
         self.assertEqual((await alert_extras(self.session, [await self.service(11)], shop_id=2)).renew_shortfalls, {})
 
+    async def categorize(self, *, active: dict[int, bool]) -> None:
+        """Puts shop 2's plan 2 in category 20 and adds plans 4/5 to it, active as asked."""
+        self.session.add(PlanCategory(id=20, name="حجمی", owner_reseller_id=2, audience="users"))
+        await self.session.flush()
+        (await self.session.get(Plan, 2)).category_id = 20
+        self.session.add_all([
+            Plan(id=4, name="Shop plan 50", price=400, duration_days=30, data_limit_gb=50, owner_reseller_id=2,
+                 category_id=20, is_active=active.get(4, False)),
+            # Another shop's plan in the same category id never makes shop 2's service renewable.
+            Plan(id=5, name="Shop3 copy", price=400, duration_days=30, data_limit_gb=50, owner_reseller_id=3,
+                 category_id=20, is_active=True),
+        ])
+        await self.session.commit()
+
+    async def test_a_service_whose_category_has_no_active_plan_is_not_renewable(self):
+        await self.categorize(active={})
+        (await self.session.get(Plan, 2)).is_active = False
+        await self.session.commit()
+        extras = await alert_extras(self.session, [await self.service(11)], shop_id=2)
+        self.assertEqual(extras.not_renewable, {11})
+
+    async def test_another_active_plan_in_the_category_keeps_the_service_renewable(self):
+        await self.categorize(active={4: True})
+        (await self.session.get(Plan, 2)).is_active = False
+        await self.session.commit()
+        extras = await alert_extras(self.session, [await self.service(11)], shop_id=2)
+        self.assertEqual(extras.not_renewable, set())
+
+    async def test_an_uncategorized_plan_is_always_renewable(self):
+        (await self.session.get(Plan, 2)).is_active = False
+        await self.session.commit()
+        extras = await alert_extras(self.session, [await self.service(11)], shop_id=2)
+        self.assertEqual(extras.not_renewable, set())
+
     async def test_a_batch_costs_a_fixed_number_of_queries(self):
         services = [await self.service(11)] * 1
         statements = []
@@ -202,6 +248,14 @@ class AlertMarkupTests(unittest.TestCase):
         )
         self.assertEqual(buttons(traffic_alert_markup({"one_tap_renew_enabled": "0"}, 7, AlertExtras())), HELP)
 
+    def test_a_service_that_cannot_be_renewed_is_offered_a_new_purchase(self):
+        stranded = AlertExtras(sells_volume_packs=True, renew_shortfalls={7: 100}, not_renewable={7})
+        self.assertEqual(buttons(time_alert_markup(self.UI, 7, stranded)), ["nto:shop:list", *HELP])
+        self.assertEqual(
+            buttons(traffic_alert_markup(self.UI, 7, stranded)), ["nto:svc:addon:7:volume", "nto:shop:list", *HELP]
+        )
+        self.assertEqual(buttons(time_alert_markup(self.UI, 8, stranded)), ["nto:svc:renew:8", *HELP])
+
     def test_only_the_short_service_gets_the_wallet_note(self):
         extras = AlertExtras(renew_shortfalls={7: 100})
         self.assertIn("کیف پول", extras.note_for(7))
@@ -239,7 +293,7 @@ class AlertJobTests(AlertCase):
             await set_setting(session, "one_tap_renew_enabled", "1")
         clear_settings_cache()
         pg = SimpleNamespace(list_users_by_ids=AsyncMock(return_value={"users": []}), subscription_info=AsyncMock(side_effect=lambda token: self.info(traffic_low=traffic_low)))
-        bot = AsyncMock()
+        bot = text_only_bot()
         with patch.object(jobs, "SessionLocal", self.Session), patch.object(jobs, "get_pg", return_value=pg):
             await jobs.check_expiring_services(bot)
         return bot
@@ -254,7 +308,7 @@ class AlertJobTests(AlertCase):
                 await set_setting(session, key, value)
         clear_settings_cache()
         pg = SimpleNamespace(list_users_by_ids=AsyncMock(return_value={"users": []}), subscription_info=AsyncMock(return_value=info))
-        bot = AsyncMock()
+        bot = text_only_bot()
         with patch.object(jobs, "SessionLocal", self.Session), patch.object(jobs, "get_pg", return_value=pg):
             await jobs.check_expiring_services(bot)
         return [c.args[1] for c in bot.send_message.await_args_list if c.args[0] == 1001]
@@ -272,7 +326,7 @@ class AlertJobTests(AlertCase):
             list_users_by_ids=AsyncMock(side_effect=list_users_by_ids),
             subscription_info=AsyncMock(side_effect=AssertionError("one lookup per service")),
         )
-        bot = AsyncMock()
+        bot = text_only_bot()
         with patch.object(jobs, "SessionLocal", self.Session), patch.object(jobs, "get_pg", return_value=pg):
             await jobs.check_expiring_services(bot)
         # One list call for the alert pass and one for the re-arm sweep that follows it.
@@ -308,7 +362,7 @@ class AlertJobTests(AlertCase):
             return SimpleNamespace(message_id=len(seen["telegram"]))
 
         pg = SimpleNamespace(list_users_by_ids=AsyncMock(return_value={"users": []}), subscription_info=AsyncMock(side_effect=subscription_info))
-        bot = AsyncMock()
+        bot = text_only_bot()
         bot.send_message.side_effect = send_message
         await self.session.close()  # the fixture's own session must not count as held by the job
         with patch.object(jobs, "SessionLocal", self.Session), patch.object(jobs, "get_pg", return_value=pg):
@@ -362,6 +416,32 @@ class AlertJobTests(AlertCase):
             self.assertFalse([b for b in buttons(call.kwargs["reply_markup"]) if b.startswith("nv:w:")])
             self.assertNotIn("کیف پول برای تمدید", call.args[1])
 
+    async def test_alerts_go_out_as_rich_messages_that_say_what_is_left(self):
+        async with self.Session() as session:
+            await set_setting(session, "user_alert_low_enabled", "1")
+            await set_setting(session, "one_tap_renew_enabled", "1")
+        clear_settings_cache()
+        pg = SimpleNamespace(list_users_by_ids=AsyncMock(return_value={"users": []}), subscription_info=AsyncMock(side_effect=lambda token: self.info(traffic_low=True)))
+        bot = AsyncMock()
+        bot.id = 1
+        ids = iter(range(100, 200))
+        bot.send_rich_message.side_effect = lambda chat_id, **kwargs: SimpleNamespace(
+            chat=SimpleNamespace(id=chat_id), message_id=next(ids)
+        )
+        with patch.object(jobs, "SessionLocal", self.Session), patch.object(jobs, "get_pg", return_value=pg):
+            await jobs.check_expiring_services(bot)
+        bot.send_message.assert_not_awaited()
+        calls = [c.kwargs for c in bot.send_rich_message.await_args_list if c.kwargs["chat_id"] == 1001]
+        self.assertEqual(len(calls), 2)
+        for call in calls:
+            (table,) = [b for b in call["rich_message"].blocks if isinstance(b, InputRichBlockTable)]
+            labels = {row[0].text for row in table.cells}
+            self.assertTrue({TRAFFIC_LEFT_LABEL, TIME_LEFT_LABEL} <= labels, labels)
+        self.assertEqual(buttons(calls[0]["reply_markup"])[-2:], HELP)
+        async with self.Session() as session:
+            service = await session.get(UserService, 10)
+        self.assertTrue(service.notified_expire and service.notified_traffic)
+
     async def test_a_shop_customer_is_not_alerted_from_the_platform_bot(self):
         bot = await self.run_job()
         self.assertEqual({c.args[0] for c in bot.send_message.await_args_list}, {1001})
@@ -376,7 +456,7 @@ class AlertJobTests(AlertCase):
             await set_setting(session, "one_tap_renew_enabled", "1", reseller_id=2)
             await session.commit()
         clear_settings_cache()
-        shop_bot = AsyncMock()
+        shop_bot = text_only_bot()
         pg = SimpleNamespace(list_users_by_ids=AsyncMock(return_value={"users": []}), subscription_info=AsyncMock(side_effect=lambda token: self.info(traffic_low=True)))
         with patch.object(jobs, "SessionLocal", self.Session), patch.object(jobs, "get_pg", return_value=pg), \
                 patch.object(jobs, "_resolve_send_bot", lambda main, rid, profiles: shop_bot if rid == 2 else None):
@@ -388,8 +468,23 @@ class AlertJobTests(AlertCase):
             buttons(traffic.kwargs["reply_markup"]), ["nto:svc:addon:11:volume", "nto:svc:renew:11", TOPUP_1000, *HELP]
         )
 
+    async def test_the_alert_of_a_service_that_cannot_be_renewed_offers_a_new_purchase(self):
+        async with self.Session() as session:
+            session.add(PlanCategory(id=30, name="حجمی", owner_reseller_id=None, audience="users"))
+            await session.flush()
+            plan = await session.get(Plan, 1)
+            plan.category_id, plan.is_active = 30, False
+            await session.commit()
+        bot = await self.run_job()
+        alerts = [c for c in bot.send_message.await_args_list if c.args[0] == 1001]
+        time_alert = next(c for c in alerts if "⏰" in c.args[1])
+        self.assertIn("سرویس جدید بخرید", time_alert.args[1])
+        for alert in alerts:
+            self.assertNotIn("nto:svc:renew:10", buttons(alert.kwargs["reply_markup"]))
+            self.assertIn("nto:shop:list", buttons(alert.kwargs["reply_markup"]))
+
     def numbered_bot(self) -> AsyncMock:
-        bot = AsyncMock()
+        bot = text_only_bot()
         bot.id = 1
         ids = iter(range(100, 200))
         bot.send_message.side_effect = lambda chat_id, *a, **k: SimpleNamespace(
@@ -445,7 +540,7 @@ class AlertThresholdCorrectnessTests(AlertJobTests):
             await set_setting(session, "user_alert_low_enabled", "1")
         clear_settings_cache()
         pg = SimpleNamespace(list_users_by_ids=AsyncMock(return_value={"users": []}), subscription_info=AsyncMock(side_effect=self.time_info(days_left)))
-        bot = AsyncMock()
+        bot = text_only_bot()
         with patch.object(jobs, "SessionLocal", self.Session), patch.object(jobs, "get_pg", return_value=pg):
             await jobs.check_expiring_services(bot)
         return [c for c in bot.send_message.await_args_list if c.args[0] == 1001 and "⏰" in c.args[1]]

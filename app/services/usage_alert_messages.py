@@ -17,11 +17,11 @@ from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardMarkup, Message
 
-from app.services.daily_report import format_jalali_parts
-from app.services.formatting import format_bytes_ratio
+from app.services.formatting import format_bytes_left, format_bytes_ratio
 from app.services.message_variables import DOMAIN_USAGE_ALERT, render_message_template
 from app.services.numbers import to_fa_digits
 from app.services.rich_text import rich_plain_text, rich_setting_html
+from app.services.date_display import date_parts
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +31,11 @@ TRAFFIC_TEXT_KEY = "user_alert_traffic_text"
 DEFAULT_TIME_TEXT = (
     "⏰ سرویس <b>{service_name}</b> رو به پایان است: {days_left} روز دیگر، تا {expire_date}، اعتبار دارد."
 )
-DEFAULT_TRAFFIC_TEXT = "📉 حجم سرویس <b>{service_name}</b> رو به پایان است: {traffic_used} مصرف شده است."
+DEFAULT_TRAFFIC_TEXT = "📉 حجم سرویس <b>{service_name}</b> رو به پایان است: فقط {traffic_left} باقی مانده است."
 RENEW_HINT = "برای تمدید، دکمهٔ زیر را بزنید."
 NO_BUTTON_HINT = "از «سرویس‌های من» تمدید کنید."
+# The service's plan category has no plan left (renewal_category): the alert offers a new purchase.
+NOT_RENEWABLE_HINT = "این سرویس دیگر قابل تمدید نیست؛ برای ادامه، سرویس جدید بخرید."
 
 
 def alerts_off_settings_page(ui: dict, *, is_owner: bool, can_edit_shop: bool) -> str | None:
@@ -59,17 +61,25 @@ def _template(ui: dict, key: str, default: str) -> str:
     return rich_setting_html(ui.get(key)).strip() or default
 
 
-def time_alert_text(ui: dict, *, service_name: str, expire: datetime, now: datetime, renew_button: bool) -> str:
+def renewal_hint(*, renew_button: bool, renewable: bool) -> str:
+    if not renewable:
+        return NOT_RENEWABLE_HINT
+    return RENEW_HINT if renew_button else NO_BUTTON_HINT
+
+
+def time_alert_text(
+    ui: dict, *, service_name: str, expire: datetime, now: datetime, renew_button: bool, renewable: bool = True
+) -> str:
     left = days_left(expire, now)
     body = render_message_template(
         _template(ui, TIME_TEXT_KEY, DEFAULT_TIME_TEXT),
         domain=DOMAIN_USAGE_ALERT,
         service_name=service_name,
         days_left=to_fa_digits(max(0, math.ceil(left or 0))),
-        expire_date=to_fa_digits(format_jalali_parts(expire)["date"]),
+        expire_date=to_fa_digits(date_parts(expire)["date"]),
         shop_title=rich_plain_text(ui.get("shop_title")),
     )
-    return f"{body}\n{RENEW_HINT if renew_button else NO_BUTTON_HINT}"
+    return f"{body}\n{renewal_hint(renew_button=renew_button, renewable=renewable)}"
 
 
 def traffic_alert_text(ui: dict, *, service_name: str, used: float, limit: float) -> str:
@@ -78,6 +88,7 @@ def traffic_alert_text(ui: dict, *, service_name: str, used: float, limit: float
         domain=DOMAIN_USAGE_ALERT,
         service_name=service_name,
         traffic_used=format_bytes_ratio(used, limit, joiner=" از "),
+        traffic_left=to_fa_digits(format_bytes_left(used, limit)),
         shop_title=rich_plain_text(ui.get("shop_title")),
     )
 

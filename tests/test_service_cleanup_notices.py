@@ -19,6 +19,7 @@ from app.services.pasarguard import PasarGuardError
 from app.services.customer_action_notices import CLEANUP_NOTICE_TEXTS, SERVICE_GONE_ACTIONS, deliver_notice, notice_text
 from app.services.service_cleanup import KIND_TIME, KIND_VOLUME, CleanupPolicy
 from app.services.users import clear_settings_cache
+from app.services.date_display import format_date
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
 NOW = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
@@ -105,7 +106,7 @@ class TimeStageTests(NoticeCase):
         await self.scan(panel)
         rows = await self.queued()
         self.assertEqual([(r.action, r.service_id, r.shop_id, r.telegram_id) for r in rows], [("cleanup_expired", 1, SHOP, 120)])
-        self.assertEqual(rows[0].reason, (expire + timedelta(days=7)).strftime("%Y-%m-%d"))
+        self.assertEqual(rows[0].reason, format_date(expire + timedelta(days=7)))
         self.assertEqual(await self.stage(1), 1)
 
     async def test_each_warning_is_sent_when_its_day_comes_and_not_again(self) -> None:
@@ -147,7 +148,7 @@ class TimeStageTests(NoticeCase):
         fresh = policy(time_enabled_at=NOW)
         await self.scan(FakePanel({1001: user_info(expire=expire)}), pol=fresh)
         rows = await self.queued()
-        self.assertEqual(rows[0].reason, (NOW + timedelta(days=7)).strftime("%Y-%m-%d"))
+        self.assertEqual(rows[0].reason, format_date(NOW + timedelta(days=7)))
 
     async def test_an_expiring_service_that_is_not_expired_yet_is_ignored(self) -> None:
         await self.add(1, quota_expire_at=NOW + timedelta(days=2))
@@ -280,7 +281,7 @@ class VolumeStageTests(NoticeCase):
         await self.scan(panel, kind=KIND_VOLUME)
         rows = await self.queued()
         self.assertEqual([r.action for r in rows], ["cleanup_volume_finished"])
-        self.assertEqual(rows[0].reason, (since + timedelta(days=30)).strftime("%Y-%m-%d"))
+        self.assertEqual(rows[0].reason, format_date(since + timedelta(days=30)))
         self.assertEqual((await self.stage(1, volume=True), await self.stage(1)), (1, 0))
 
     async def test_a_service_that_got_volume_back_is_not_warned_and_its_stage_resets(self) -> None:
@@ -328,7 +329,7 @@ class HoldTests(NoticeCase):
         await self.add(1, quota_expire_at=expire, cleanup_hold_until=hold, cleanup_warn_stage=1)
         await self.scan(FakePanel({1001: user_info(expire=expire)}))
         rows = await self.queued()
-        self.assertEqual([(r.action, r.reason) for r in rows], [("cleanup_warning", hold.strftime("%Y-%m-%d"))])
+        self.assertEqual([(r.action, r.reason) for r in rows], [("cleanup_warning", format_date(hold))])
         self.assertEqual(await self.stage(1), 2)
 
     async def test_a_service_held_far_into_the_future_is_not_warned_yet(self) -> None:

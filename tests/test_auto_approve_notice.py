@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import InputRichBlockPhoto, InputRichBlockTable
 
 
 from sqlalchemy import select
@@ -207,10 +210,14 @@ class DeliveryToStaffTests(NoticeTestCase):
 
     ADMIN_CHAT = 111
 
-    def _bot(self, *, photo_works: bool = True) -> AsyncMock:
+    def _bot(self, *, photo_works: bool = True, rich_works: bool = False) -> AsyncMock:
         bot = AsyncMock()
         reply = SimpleNamespace(message_id=5, chat=SimpleNamespace(id=self.ADMIN_CHAT))
         bot.send_message.return_value = reply
+        if rich_works:
+            bot.send_rich_message.return_value = reply
+        else:
+            bot.send_rich_message.side_effect = TelegramBadRequest(method=MagicMock(), message="rich messages are not supported")
         if photo_works:
             bot.send_photo.return_value = reply
         else:
@@ -233,6 +240,19 @@ class DeliveryToStaffTests(NoticeTestCase):
         self.assertEqual((bot.send_photo.await_args.args[0], kwargs["photo"]), (self.ADMIN_CHAT, FILE_ID))
         self.assertIn("خودکار تأیید شد", kwargs["caption"])
         self.assertEqual(_callbacks(kwargs["reply_markup"]), [f"nto:adm:users:view:{self.user_id}", f"nto:payvoid:v:{self.payment_id}"])
+        bot.send_message.assert_not_awaited()
+
+    async def test_the_admin_gets_one_rich_card_with_the_receipt_table_and_buttons(self) -> None:
+        bot = self._bot(rich_works=True)
+        await self._deliver(bot)
+        bot.send_rich_message.assert_awaited_once()
+        kwargs = bot.send_rich_message.await_args.kwargs
+        blocks = kwargs["rich_message"].blocks
+        photos = [block for block in blocks if isinstance(block, InputRichBlockPhoto)]
+        self.assertEqual([photo.photo.media for photo in photos], [FILE_ID])
+        self.assertTrue(any(isinstance(block, InputRichBlockTable) for block in blocks))
+        self.assertEqual(_callbacks(kwargs["reply_markup"]), [f"nto:adm:users:view:{self.user_id}", f"nto:payvoid:v:{self.payment_id}"])
+        bot.send_photo.assert_not_awaited()
         bot.send_message.assert_not_awaited()
 
     async def test_when_telegram_rejects_the_photo_the_text_notice_still_arrives_with_buttons(self) -> None:

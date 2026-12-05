@@ -13,6 +13,26 @@ from tests import network_guard
 # No test may reach another machine (AGENTS.md §10); see tests/network_guard.py.
 network_guard.install()
 
+
+def _silence_opentelemetry_logs() -> None:
+    """Give OpenTelemetry a no-op logger provider, so FastAPI apps built in tests log nothing to it.
+
+    Many tests build a bare ``FastAPI()``. FastAPI 0.165.1 mistakes OpenTelemetry 1.46's default
+    logger provider for a configured one and then calls its logger API with an older signature,
+    failing every request. The panel app turns this off itself (``app.api.fastapi_telemetry``).
+    """
+    try:
+        from opentelemetry import logs as otel_logs
+    except ImportError:  # OpenTelemetry before 1.46 has only the private module.
+        try:
+            from opentelemetry import _logs as otel_logs
+        except ImportError:  # FastAPI releases without telemetry do not install OpenTelemetry.
+            return
+    otel_logs.set_logger_provider(otel_logs.NoOpLoggerProvider())
+
+
+_silence_opentelemetry_logs()
+
 # The app builds its engine from DATABASE_URL at import time. Point it at the
 # test server before any app module loads, so no test can reach a database
 # named in a developer's .env.

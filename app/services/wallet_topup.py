@@ -26,6 +26,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, PaymentMethod, PaymentStatus
+from app.services.crypto_rates import CryptoQuote, RateUnavailable, format_amount, quote_for_wallet, record_crypto_payment
 from app.services.db_safe import rollback_quiet
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
 from app.services.orders import MAX_TOPUP_AMOUNT, MIN_TOPUP_AMOUNT, create_wallet_topup
@@ -239,6 +240,9 @@ class TopupStart:
     crypto_asset: str | None = None
     crypto_network: str | None = None
     crypto_address: str | None = None
+    # The converted amount to send (in ``crypto_asset``) and until when it holds, when the shop converts this asset.
+    crypto_amount: str | None = None
+    crypto_quote_expires_at: str | None = None
     checkout_url: str | None = None
     settlement_id: int | None = None
     note: str | None = None
@@ -334,13 +338,22 @@ async def start_topup(
     value = _validate_amount(amount)
     destination = _choose_destination(method, ui, dest_id, f"topup:{user_id}:{value}")
     await _assert_open_topup_room(session, user_id, shop_id, now or datetime.now(timezone.utc))
+    quote = _crypto_quote(ui, shop_id, destination, value) if method == "crypto" else None
     payment = await create_wallet_topup(session, int(user_id), value, method=payment_method, wallet_shop_id=shop_id)
     payment_id = int(payment.id)
     try:
-        return await _prepare_payment(session, payment, method, destination, ui)
+        return await _prepare_payment(session, payment, method, destination, ui, quote=quote)
     except ValueError:
         await _close_unshown_topup(session, payment_id)
         raise
+
+
+def _crypto_quote(ui: dict, shop_id: int | None, wallet: dict[str, Any], amount: int) -> CryptoQuote | None:
+    """The same converted amount the bot shows for this wallet; no payment is created without a rate."""
+    try:
+        return quote_for_wallet(ui, scope=shop_id, wallet=wallet, toman=amount)
+    except RateUnavailable as exc:
+        raise TopupError(str(exc)) from exc
 
 
 async def _close_unshown_topup(session: AsyncSession, payment_id: int) -> None:
@@ -359,7 +372,13 @@ async def _close_unshown_topup(session: AsyncSession, payment_id: int) -> None:
 
 
 async def _prepare_payment(
-    session: AsyncSession, payment: Payment, method: str, destination: dict[str, Any] | None, ui: dict
+    session: AsyncSession,
+    payment: Payment,
+    method: str,
+    destination: dict[str, Any] | None,
+    ui: dict,
+    *,
+    quote: CryptoQuote | None = None,
 ) -> TopupStart:
     value = int(payment.amount)
     start = TopupStart(
@@ -385,6 +404,10 @@ async def _prepare_payment(
         start.crypto_asset = str(destination.get("asset") or "USDT")
         start.crypto_network = str(destination.get("network") or "") or None
         start.crypto_address = str(destination.get("address") or "")
+        await record_crypto_payment(session, int(payment.id), wallet=destination, quote=quote)
+        if quote is not None:
+            start.crypto_amount = format_amount(quote.amount_micro)
+            start.crypto_quote_expires_at = quote.expires_at.isoformat()
     return start
 
 

@@ -69,8 +69,12 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
   padding: 0 var(--g4) calc(var(--modal-save-footer-h, 0px) + var(--g4));
   scrollbar-gutter: auto;
 }
-/* The last content ends 16 above the footer line, like the 16 below it; without a footer, 16 above the edge. */
+/* The last content ends 16 above the footer line, like the 16 below it. Without a footer (the user and reseller card)
+   it ends 24 above the edge, safe area included, so the last box does not sit on the bottom of the sheet. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: var(--g4); }
+.ui-modal.ds:not(.ds-dialog) .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll:not(:has(.ds-foot)) {
+  padding-bottom: calc(var(--g6) + var(--safe-bottom));
+}
 /* A dialog's footer sits in its form: no extra space under it, and 16 between the message and the footer line. */
 .ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: 0; }
 /* A dialog without a footer (a progress dialog) ends 16 above the edge, safe area included. */
@@ -182,6 +186,18 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .ds-card-flush { padding: 0; gap: 0; overflow: hidden; }
 .ds .ds-divider { height: 1px; background: var(--line); margin: 0 calc(-1 * var(--box-pad)); }
 .ds .ds-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap) var(--g3); align-items: start; }
+/* A field in a half column may shrink below its content width (date and time fields: see panel.css). */
+.ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
+/* Side by side, a label that wraps to two lines would push its input below its neighbour's. A plain field (label
+   text, one control, an optional hint) shares three rows with the field beside it, so labels, inputs and hints line
+   up. A field with any other structure keeps its own column layout. */
+@supports (grid-template-rows: subgrid) {
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) {
+    display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--g2); align-content: start;
+  }
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) { align-items: end; }
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) > small { align-self: start; }
+}
 /* Two-column field grids: a field left without a partner takes the whole row instead of half a row beside an empty
    half (panel-ds.js marks it, counting only the fields on screen). */
 .ds-row-alone { grid-column: 1 / -1; }
@@ -1248,3 +1264,11 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .upd-hero:not([data-tone="ok"]) .upd-status .ico { display: none; }
 /* While installing, the progress line names the step, so the status capsule would repeat it. */
 .ds.upd[data-show-ops="1"] .upd-hero:not([data-tone="err"]) .upd-status { display: none; }
+
+/* Ticket internal note: staff only, set apart from replies by a dashed edge in the warning tone. */
+.ticket-msg--note { border-style: dashed; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, transparent); }
+.ticket-note-form .ds-acc > summary { cursor: pointer; }
+/* Canned replies: two titles per row on a phone, a row of their own in the settings list. */
+.ds .canned-chips { --ds-chip-cols: 2; }
+.ds .canned-row { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); }
+.ds .canned-row-text { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }

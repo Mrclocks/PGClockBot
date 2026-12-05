@@ -87,6 +87,8 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("service_import", "تأیید افزودن سرویس قبلی"),
     ("service_import_assign", "افزودن سرویس قبلی به مشتری توسط ادمین"),
     ("orders_purge", "حذف کامل سفارش‌ها و پرداخت‌ها"),
+    ("finance_export", "خروجی اکسل سفارش‌ها، پرداخت‌ها و کیف پول"),
+    ("emergency_service", "تأیید سرویس اضطراری مشتری"),
     ("service_cleanup", "پاکسازی خودکار سرویس‌های منقضی"),
     ("miniapp", "مینی‌اپ فروشگاه برای مشتریان"),
     ("free_checkout", "دریافت رایگان سفارش خود توسط مالک فروشگاه"),
@@ -120,7 +122,7 @@ FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
                                    "discount_rules", "loyalty")),
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
-    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "service_cleanup", "free_checkout",
+    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "finance_export", "emergency_service", "service_cleanup", "free_checkout",
                             "accounts_disable")),
 )
 
@@ -163,6 +165,7 @@ SHOP_SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "payment": "/finance?tab=orders&settings=payment",
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "supports": "/tickets?supports=1",
+    "ticket_rules": "/tickets?supports=1&stab=rules",
     "loyalty": "/loyalty?settings=referral",
     "forcejoin": "/shop-settings?tab=limits",
     "terms": "/shop-settings?tab=limits",

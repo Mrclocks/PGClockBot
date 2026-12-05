@@ -1,4 +1,5 @@
-"""The Mini App lists a customer's service packs; a pack without a category reaches every service."""
+"""The Mini App lists a customer's service packs; a pack without a category reaches every service,
+and a service without a category sees every category's packs."""
 
 from __future__ import annotations
 
@@ -24,10 +25,13 @@ class MiniAddonPackTests(unittest.IsolatedAsyncioTestCase):
             BotUser(id=1, telegram_id=101, referral_code="u1", role="user"),
             BotUser(id=2, telegram_id=102, referral_code="u2", role="user"),
             PlanCategory(id=1, name="VIP", audience="users"),
+            PlanCategory(id=2, name="Eco", audience="users"),
             Plan(id=1, name="vip", price=1, category_id=1),
             Plan(id=2, name="bare", price=1),
+            Plan(id=3, name="eco", price=1, category_id=2),
             UserService(id=10, bot_user_id=1, plan_id=1, pg_user_id=1, pg_username="vip-svc"),
             UserService(id=11, bot_user_id=1, plan_id=2, pg_user_id=2, pg_username="bare-svc"),
+            UserService(id=12, bot_user_id=1, plan_id=3, pg_user_id=3, pg_username="eco-svc"),
             ServiceAddonPack(id=1, name="flagged", kind="volume", amount=5, price=800, is_general=True),
             ServiceAddonPack(id=2, name="unflagged", kind="duration", amount=7, price=700, is_general=False),
             ServiceAddonPack(id=3, name="vip only", kind="volume", amount=9, price=900, category_id=1, is_general=False),
@@ -63,9 +67,10 @@ class MiniAddonPackTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("flagged", await self.names(service_id, "volume"))
             self.assertEqual(await self.names(service_id, "duration"), ["unflagged"])
 
-    async def test_a_category_pack_shows_only_for_its_category(self) -> None:
+    async def test_a_category_pack_shows_for_its_category_and_services_without_one(self) -> None:
         self.assertIn("vip only", await self.names(10, "volume"))
-        self.assertNotIn("vip only", await self.names(11, "volume"))
+        self.assertIn("vip only", await self.names(11, "volume"))
+        self.assertNotIn("vip only", await self.names(12, "volume"))
 
     async def test_another_customers_service_is_not_listed(self) -> None:
         self.user_id = 2

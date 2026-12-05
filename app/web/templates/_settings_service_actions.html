@@ -40,4 +40,21 @@
     </div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ تغییر لینک</button></div>
   {% endcall %}
+  {% call ds_toggle_sec('سرویس اضطراری', 'مشتری‌ای که حجم یا زمان سرویسش تمام شده، کمی حجم و زمان رایگان می‌گیرد تا تمدید کند.', 's_service_emergency_enabled', 'se-enabled', is_on('service_emergency_enabled')) %}
+    <p class="ds-desc">از «⚙️ بیشتر» همان سرویس درخواست می‌شود و فقط وقتی پنل بگوید حجم یا زمان تمام شده پذیرفته می‌شود. پلن تست شامل نمی‌شود. درخواست‌ها در «مالی › ⋯ › سرویس‌های اضطراری» و در هشدار ربات تأیید یا رد می‌شوند.</p>
+    <div class="ds-rows">{{ ds_switch('s_service_emergency_auto', 'تأیید خودکار', help='روشن: درخواستی که شرط‌ها را دارد بی‌درنگ اعمال می‌شود. خاموش: منتظر تأیید ادمین می‌ماند.', checked=is_on('service_emergency_auto'), id='se-auto') }}</div>
+    {{ plan_scope_field('service_emergency_plans', 'se-plans') }}
+    <div class="ds-grid-2">
+      {{ number_field('service_emergency_gb', 'حجم اضطراری', 'گیگ', 'به حجم مصرف‌شدهٔ همان لحظه اضافه می‌شود') }}
+      {{ number_field('service_emergency_hours', 'زمان اضطراری', 'ساعت', 'از همین حالا یا از انقضای فعلی، هر کدام دیرتر') }}
+      {{ number_field('service_emergency_cooldown_days', 'فاصلهٔ دو درخواست هر سرویس', 'روز') }}
+      {{ number_field('service_emergency_min_orders', 'حداقل خرید موفق مشتری', 'خرید', '۰ یعنی بدون حداقل') }}
+      {{ number_field('service_emergency_daily_cap', 'سقف روزانهٔ فروشگاه', 'سرویس') }}
+      {{ number_field('service_emergency_price', 'هزینه', 'تومان', '۰ یعنی رایگان؛ هنگام تأیید از کیف پول مشتری کم می‌شود') }}
+    </div>
+    {% if not settings_action.startswith('/shop-settings') %}
+    <div class="ds-rows">{{ ds_switch('s_service_emergency_shops', 'اجازه به فروشگاه‌های نماینده', help='خاموش: سرویس اضطراری فقط در ربات اصلی کار می‌کند، حتی اگر نماینده آن را روشن کرده باشد.', checked=is_on('service_emergency_shops'), id='se-shops') }}</div>
+    {% endif %}
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ سرویس اضطراری</button></div>
+  {% endcall %}
 </form>

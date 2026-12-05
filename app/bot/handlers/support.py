@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+from datetime import datetime, timezone
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -18,8 +19,25 @@ from app.services.support_contacts import (
     parse_support_contacts,
     support_chat_url,
 )
-from app.services.tickets import create_ticket, get_ticket, list_user_tickets, reply_ticket
-from app.services.users import get_all_settings
+from app.services.customer_support import (
+    DOCUMENT,
+    DOCUMENT_TYPES,
+    PHOTO,
+    SupportActor,
+    SupportError,
+    body_with_attachment,
+    check_attachment,
+    can_reopen,
+    clean_subject,
+    open_customer_ticket,
+    reply_customer_ticket,
+)
+from app.services.ticket_categories import CategoryError, desk_category_id, list_categories
+from app.services.rich_screens import TICKET_THREAD, shows_rich
+from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
+from app.services.ticket_thread_view import ticket_thread_rich
+from app.services.tickets import TicketAttachment, customer_visible, get_ticket, list_user_tickets
+from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_title_raw
 import logging
@@ -32,6 +50,21 @@ class SupportStates(StatesGroup):
     subject = State()
     body = State()
     reply = State()
+
+def message_attachment(message: Message) -> TicketAttachment | None:
+    """The customer's photo or file, as the bot's file id; None for a text message.
+
+    A file of a type staff cannot open safely gets the kind «other», which the desk's rules refuse.
+    """
+    if message.photo:
+        photo = message.photo[-1]
+        return TicketAttachment(photo.file_id, PHOTO, None, int(photo.file_size or 1))
+    document = message.document
+    if document is not None:
+        kind = DOCUMENT if (document.mime_type or "") in DOCUMENT_TYPES else "other"
+        return TicketAttachment(document.file_id, kind, document.file_name, int(document.file_size or 1))
+    return None
+
 
 def _active_contacts_from_ui(ui: dict) -> list[dict]:
     return active_support_contacts(parse_support_contacts(ui.get("support_contacts")))
@@ -91,19 +124,50 @@ async def support_tickets_home(callback: CallbackQuery, session: AsyncSession):
         return
 
 @router.callback_query(F.data == "support:new")
-async def support_new(callback: CallbackQuery, state: FSMContext):
-    from app.bot.nav_input import ask_text
-
+async def support_new(callback: CallbackQuery, state: FSMContext, session: AsyncSession):
+    if not ticket_rules(await get_all_settings(session)).accepts_new:
+        await callback.answer(TICKETS_CLOSED_TEXT, show_alert=True)
+        return
     await callback.answer()
     if callback.message:
-        await ask_text(
-            callback,
-            state,
-            prompt="موضوع تیکت را بنویسید:",
-            cancel_code="s_subj",
-            fsm_state=SupportStates.subject,
-            edit=True,
-        )
+        await ask_category_or_subject(callback, session, state, edit=True)
+
+
+async def ask_category_or_subject(target, session: AsyncSession, state: FSMContext, *, edit: bool) -> None:
+    """First step of a new ticket: the desk's categories when it has any, else the subject."""
+    from app.bot.nav_input import ask_text
+
+    await state.update_data(category_id=None)
+    categories = await list_categories(session, current_shop_reseller_id())
+    if categories:
+        buttons = [InlineKeyboardButton(text=c.title, callback_data=f"support:cat:{c.id}") for c in categories]
+        rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+        rows.append([kb.back_button(await get_all_settings(session), "nv:s:home")])
+        message = target.message if isinstance(target, CallbackQuery) else target
+        text, markup = "دستهٔ تیکت را انتخاب کنید:", InlineKeyboardMarkup(inline_keyboard=rows)
+        if edit:
+            await safe_edit_text(message, text, reply_markup=markup)
+        else:
+            await message.answer(text, reply_markup=markup)
+        return
+    await ask_text(target, state, prompt="موضوع تیکت را بنویسید:", cancel_code="s_subj",
+                   fsm_state=SupportStates.subject, edit=edit)
+
+
+@router.callback_query(F.data.regexp(r"^support:cat:\d{1,12}$"))
+async def support_category(callback: CallbackQuery, session: AsyncSession, state: FSMContext):
+    """Keep the chosen category only when it is this bot's desk's, then ask the subject."""
+    from app.bot.nav_input import ask_text
+
+    try:
+        category_id = await desk_category_id(session, current_shop_reseller_id(), callback.data.rsplit(":", 1)[-1])
+    except CategoryError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    await callback.answer()
+    await state.update_data(category_id=category_id)
+    await ask_text(callback, state, prompt="موضوع تیکت را بنویسید:", cancel_code="s_subj",
+                   fsm_state=SupportStates.subject, edit=True)
 
 @router.message(SupportStates.subject)
 async def support_subject(
@@ -136,9 +200,10 @@ async def support_subject(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    subject = (message.text or "").strip()
-    if not subject:
-        await message.answer("موضوع را به‌صورت متن بفرستید.")
+    try:
+        subject = clean_subject(message.text)
+    except SupportError as exc:
+        await message.answer(str(exc))
         return
     await state.update_data(subject=subject)
     from app.bot.nav_input import ask_text
@@ -182,20 +247,32 @@ async def support_body(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    body = (message.text or "").strip()
-    if not body:
-        await message.answer("متن پیام را به‌صورت متن بفرستید.")
+    rules = ticket_rules(await get_all_settings(session))
+    attachment = message_attachment(message)
+    try:
+        check_attachment(attachment, rules)
+        body = body_with_attachment(message.caption if attachment else message.text, attachment, rules)
+    except SupportError as exc:
+        await message.answer(str(exc))
         return
     data = await state.get_data()
+    actor = SupportActor.of(db_user, shop_id=reseller_owner_id)
+    try:
+        ticket = await open_customer_ticket(
+            session, actor, subject=data.get("subject") or "پشتیبانی", body=body, rules=rules,
+            category=data.get("category_id"), attachment=attachment,
+        )
+    except SupportError as exc:
+        # Too many open tickets or messages: the step ends with the reason.
+        await state.clear()
+        from app.bot.menu_nav import restore_main_reply
+
+        await restore_main_reply(
+            message, session, db_user, text=html.escape(str(exc)), state=state,
+            is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
+        )
+        return
     await state.clear()
-    ticket = await create_ticket(
-        session,
-        db_user.id,
-        data.get("subject") or "پشتیبانی",
-        body,
-        db_user.telegram_id,
-        reseller_id=reseller_owner_id,
-    )
     from app.bot.menu_nav import restore_main_reply
 
     delivered = 0
@@ -306,13 +383,32 @@ async def support_view(
         f"<b>{html.escape(ticket.subject or '')}</b>",
         "",
     ]
-    for m in ticket.messages[-10:]:
+    for m in customer_visible(ticket.messages)[-10:]:
         who = "پشتیبانی" if m.is_staff else "شما"
-        lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
+        clip = " 📎" if m.attachment_file_id else ""
+        lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}{clip}")
+    preview = "\n".join(lines)
+    if ticket.status == TicketStatus.CLOSED.value and not can_reopen(
+        ticket, ticket_rules(await get_all_settings(session)), datetime.now(timezone.utc)
+    ):
+        back = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(await get_all_settings(session), "support:list")]])
+        await safe_edit_text(
+            callback.message, preview + "\n\n" + html.escape(feedback.TICKET_ALREADY_CLOSED), reply_markup=back
+        )
+        return
+    ui = await get_all_settings(session)
+    if shows_rich(ui, TICKET_THREAD):
+        # The thread stays on screen as a table; «✍️ پاسخ» opens the reply step in a new message.
+        markup = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="✍️ پاسخ", callback_data=f"support:rep:{ticket.id}")],
+            [kb.back_button(ui, "support:list")],
+        ])
+        rich = ticket_thread_rich(ticket, customer_visible(ticket.messages), status_text=ticket_status_fa(ticket.status))
+        await safe_edit_text(callback.message, preview, reply_markup=markup, rich_message=rich)
+        return
     await state.update_data(ticket_id=ticket.id)
     from app.bot.nav_input import ask_text
 
-    preview = "\n".join(lines)
     await ask_text(
         callback,
         state,
@@ -321,6 +417,28 @@ async def support_view(
         fsm_state=SupportStates.reply,
         edit=True,
     )
+
+
+@router.callback_query(F.data.regexp(r"^support:rep:\d{1,12}$"))
+async def start_rich_thread_reply(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    reseller_owner_id: int | None = None,
+):
+    """Start the reply step under a rich thread; the ticket is re-checked against this customer and desk."""
+    from app.bot.nav_input import ask_text
+
+    ticket = await get_ticket(session, int(callback.data.rsplit(":", 1)[-1]))
+    desk = int(reseller_owner_id) if reseller_owner_id else None
+    if not ticket or ticket.user_id != db_user.id or (int(ticket.reseller_id) if ticket.reseller_id else None) != desk:
+        await callback.answer(feedback.NOT_FOUND, show_alert=True)
+        return
+    await callback.answer()
+    await state.update_data(ticket_id=ticket.id)
+    await ask_text(callback, state, prompt="پاسخ خود را بنویسید یا انصراف بزنید:", cancel_code="s_reply",
+                   fsm_state=SupportStates.reply, edit=False)
 
 @router.message(SupportStates.reply)
 async def support_reply(
@@ -367,18 +485,26 @@ async def support_reply(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    if ticket.status == TicketStatus.CLOSED.value:
+    rules = ticket_rules(await get_all_settings(session))
+    attachment = message_attachment(message)
+    try:
+        check_attachment(attachment, rules)
+        body = body_with_attachment(message.caption if attachment else message.text, attachment, rules)
+    except SupportError as exc:
+        await message.answer(str(exc))
+        return
+    try:
+        ticket = await reply_customer_ticket(
+            session, SupportActor.of(db_user, shop_id=reseller_owner_id), int(ticket.id), body=body, rules=rules,
+            attachment=attachment,
+        )
+    except SupportError as exc:
+        # Closed, gone or over the message limit: the step ends with the reason.
         await restore_main_reply(
-            message,
-            session,
-            db_user,
-            text=feedback.TICKET_ALREADY_CLOSED,
-            state=state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
+            message, session, db_user, text=html.escape(str(exc)), state=state,
+            is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
         )
         return
-    await reply_ticket(session, ticket, message.text or "", db_user.telegram_id, is_staff=False)
     await state.clear()
     try:
         from app.services.notifications import notify_ticket_message
@@ -388,7 +514,7 @@ async def support_reply(
             session,
             ticket_id=ticket.id,
             subject=ticket.subject,
-            body=message.text or "",
+            body=body,
             from_staff=False,
             ticket_user_id=ticket.user_id,
             actor_name=db_user.full_name or db_user.username,

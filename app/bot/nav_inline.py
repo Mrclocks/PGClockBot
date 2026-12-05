@@ -44,6 +44,7 @@ from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
 from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
+from app.services.ticket_rules import ticket_rules
 from app.bot.broadcast_segments import PLATFORM_LIST, TARGETED_LABEL
 from app.bot.reseller_hub_groups import (
     RESELLER_GROUPS,
@@ -479,24 +480,24 @@ def support_hub_keyboard(
                 )
             ]
         )
-    rows.append(
-        [
-            _ikb(
-                _t(ui, "btn_support_new") or "✉️ تیکت جدید",
-                callback_data="nv:s:new",
-                ui=ui,
-                label_key="btn_support_new",
-                style_id="support_new", style_fallback="primary",
-            ),
-            _ikb(
-                _t(ui, "btn_support_list") or "📋 تیکت‌های من",
-                callback_data="nv:s:list",
-                ui=ui,
-                label_key="btn_support_list",
-                style_id="support_list",
-            ),
-        ]
-    )
+    ticket_row = [
+        _ikb(
+            _t(ui, "btn_support_list") or "📋 تیکت‌های من",
+            callback_data="nv:s:list",
+            ui=ui,
+            label_key="btn_support_list",
+            style_id="support_list",
+        ),
+    ]
+    if ticket_rules(ui or {}).accepts_new:
+        ticket_row.insert(0, _ikb(
+            _t(ui, "btn_support_new") or "✉️ تیکت جدید",
+            callback_data="nv:s:new",
+            ui=ui,
+            label_key="btn_support_new",
+            style_id="support_new", style_fallback="primary",
+        ))
+    rows.append(ticket_row)
     rows = arrange_buttons(rows, ui)
     if contact_rows:
         rows.extend(contact_rows)
@@ -1561,7 +1562,7 @@ def service_card_keyboard(service_id: int, ui: dict | None = None, *, ended: boo
 @editable_screen("c.service_more")
 def service_more_keyboard(
     service_id: int, ui: dict | None = None, *, external: bool = False, cancel: bool = True, wireguard: bool = False,
-    freeze: str | None = None, transfer: str | None = None, link_reset: bool = False,
+    freeze: str | None = None, transfer: str | None = None, link_reset: bool = False, emergency: bool = False,
 ) -> InlineKeyboardMarkup:
     """«⚙️ بیشتر» of a service card: refresh, WireGuard, automation, link change, freeze, transfer, cancellation, delete.
 
@@ -1576,6 +1577,9 @@ def service_more_keyboard(
     ]
     if wireguard:
         rows.append([_service_button(ui, "btn_svc_wireguard", "🔐 فایل WireGuard", f"svc:wg:{sid}", "svc_wireguard")])
+    # From service_emergency.shows_button; the request itself checks that the service ran out.
+    if emergency:
+        rows.append([_service_button(ui, "btn_svc_emergency", "🆘 سرویس اضطراری", f"svc:emg:{sid}", "svc_emergency")])
     rows.append([_service_button(ui, "btn_svc_auto", "⚙️ تنظیمات خودکار", f"svc:auto:{sid}", "svc_auto")])
     # From service_link_reset.link_reset_button; False when the shop has it off for the service.
     if link_reset:
