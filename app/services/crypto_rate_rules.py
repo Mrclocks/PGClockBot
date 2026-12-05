@@ -18,7 +18,7 @@ from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import crypto_rates as cr
-from app.services.crypto_rate_fetch import MAX_PATH_PARTS
+from app.services.crypto_rate_fetch import MAX_PATH_PARTS, last_failure
 from app.services.formatting import format_money
 from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.payment_destinations import parse_payment_crypto_wallets
@@ -70,6 +70,7 @@ class AssetStatus:
     sample_amount: str  # what SAMPLE_TOMAN converts to («10.16»), blank without a rate
     problem: str  # why the asset's wallets refuse payments, blank when fine
     networks: tuple[str, ...] = ()  # the network of each of the asset's wallets, in wallet order
+    api_error: str = ""  # why its last API read failed, in API mode; blank otherwise
 
     @property
     def mode_label(self) -> str:
@@ -132,14 +133,16 @@ def wallet_assets(ui: Mapping[str, str]) -> list[str]:
     return list(wallet_networks(ui))
 
 
-def _problem(rule: cr.AssetRule, resolved: cr.AssetRate | None, rate: Decimal | None) -> str:
+def _problem(rule: cr.AssetRule, resolved: cr.AssetRate | None, rate: Decimal | None, api_error: str) -> str:
     if rule.mode == cr.MODE_OFF or rate is not None:
         return ""
     if rule.mode == cr.MODE_MANUAL:
         return "نرخ دستی وارد نشده؛ ولت‌های این ارز پرداخت نمی‌گیرند."
     if resolved is None or not resolved.api_url or not resolved.api_path:
-        return "آدرس API یا مسیر عدد خالی است و نرخ دستی هم نیست؛ ولت‌های این ارز پرداخت نمی‌گیرند."
-    return "هنوز نرخی از API خوانده نشده و نرخ دستی هم نیست؛ ولت‌های این ارز فعلاً پرداخت نمی‌گیرند."
+        return "آدرس API یا مسیر عدد خالی است و نرخ پشتیبان هم نیست؛ ولت‌های این ارز پرداخت نمی‌گیرند."
+    if api_error:
+        return f"{api_error} نرخ پشتیبان هم نیست؛ ولت‌های این ارز فعلاً پرداخت نمی‌گیرند."
+    return "هنوز نرخی از API خوانده نشده و نرخ پشتیبان هم نیست؛ ولت‌های این ارز فعلاً پرداخت نمی‌گیرند."
 
 
 def _status(asset: str, rule: cr.AssetRule, ui: Mapping[str, str], scope: int, now: float) -> AssetStatus:
@@ -148,6 +151,7 @@ def _status(asset: str, rule: cr.AssetRule, ui: Mapping[str, str], scope: int, n
     cached = cr.cached_rate(scope, asset, now=now) if resolved and resolved.mode == cr.MODE_API else None
     rate = cached[0] if cached else (resolved.manual_rate if resolved else None)
     source = "api" if cached else ("manual" if rate is not None else "")
+    api_error = last_failure(scope, asset) if rule.mode == cr.MODE_API else ""
     sample = ""
     if resolved is not None and rate is not None:
         micro = cr.amount_micro(SAMPLE_TOMAN, rate, resolved.margin_bps, decimals=cr.step_decimals(rate, resolved.decimals))
@@ -159,7 +163,8 @@ def _status(asset: str, rule: cr.AssetRule, ui: Mapping[str, str], scope: int, n
         source=source,
         age_seconds=int(cached[1]) if cached else None,
         sample_amount=sample,
-        problem=_problem(rule, resolved, rate),
+        problem=_problem(rule, resolved, rate, api_error),
+        api_error=api_error,
     )
 
 

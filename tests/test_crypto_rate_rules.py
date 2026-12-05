@@ -15,6 +15,7 @@ from app.bot.handlers import crypto_rate_editor as editor
 from app.bot.handlers import payment_destinations_editor as destinations
 from app.db.models import Base, BotUser
 from app.services import bot_feedback_texts as feedback
+from app.services import crypto_rate_fetch as fetch
 from app.services import crypto_rate_rules as rules
 from app.services import crypto_rates as cr
 from app.services.users import DEFAULT_SETTINGS, SETTING_GROUPS, clear_settings_cache, get_all_settings, set_setting
@@ -283,6 +284,18 @@ class WebFormTests(unittest.TestCase):
         saved = json.loads(re.search(r'name="s_crypto_asset_rates" value="([^"]*)"', html).group(1).replace("&#34;", '"'))
         self.assertEqual(saved["USDT"]["url"], "https://all.example/stats", "the next save keeps it in the asset's rule")
 
+    def test_an_api_asset_shows_why_its_rate_was_not_read(self) -> None:
+        stored = json.dumps({"USDT": {"mode": "api", "path": "p", "url": "https://x.example/p"},
+                             "TON": {"mode": "api", "path": "p", "url": "https://x.example/p", "manual": "240000"}})
+        self.addCleanup(fetch.forget_failures)
+        fetch._note_failure(0, "USDT", fetch.TOO_LARGE)
+        fetch._note_failure(0, "TON", fetch.NO_NUMBER)
+        html = self._render(ui(**{cr.ASSETS_KEY: stored}))
+        self.assertIn(f"{fetch.TOO_LARGE} نرخ پشتیبان هم نیست", html, "no rate at all: the reason is the problem")
+        self.assertIn(f"خطای API: {fetch.NO_NUMBER}", html, "a backup rate is used: the reason is still shown")
+        fetch.forget_failures()
+        self.assertNotIn("خطای API", self._render(ui(**{cr.ASSETS_KEY: stored})))
+
     def test_stored_text_is_escaped(self) -> None:
         stored = json.dumps({"USDT": {"mode": "api", "path": '"><script>alert(1)</script>'}})
         html = self._render(ui(**{cr.ASSETS_KEY: stored}))
@@ -365,6 +378,19 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         ):
             await editor.owner_rates(callback, MagicMock(), AsyncMock())
         callback.answer.assert_awaited_once_with(editor.TEST_FAILED, show_alert=True)
+
+    async def test_a_failed_api_test_names_the_reason_within_the_alert_limit(self) -> None:
+        for reason in (fetch.TOO_LARGE, fetch.OUT_OF_RANGE, fetch.NOT_API, fetch.BAD_STATUS.format(status="۵۰۳")):
+            callback = self.callback("cre:a:t:USDT")
+            with (
+                self.subTest(reason=reason),
+                patch.object(editor, "get_all_settings", AsyncMock(return_value=ui())),
+                patch.object(editor, "check_asset_now", AsyncMock(side_effect=fetch.RateFetchError(reason))),
+            ):
+                await editor.owner_rates(callback, MagicMock(), AsyncMock())
+                alert = callback.answer.await_args.args[0]
+                self.assertIn(reason, alert)
+                self.assertLessEqual(len(alert), 200, "Telegram cuts alerts at 200 characters")
 
     def test_views_show_only_the_fields_the_mode_uses_and_fit_callback_limits(self) -> None:
         actor = editor.Actor("r", SHOP_A)
