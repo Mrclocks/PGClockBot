@@ -1,7 +1,7 @@
 """Keep the rich form of a payment review card.
 
-Revision ID: 0158_payment_review_rich
-Revises: 0157_plan_category_sales
+Revision ID: 0159_payment_review_rich
+Revises: 0158_payment_crypto_wallet
 
 ``payment_review_messages.rich`` holds the card's rich message as JSON, so the decision edits every
 admin's copy as a rich message. Nullable: existing rows are HTML cards and keep working as before.
@@ -15,8 +15,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0158_payment_review_rich"
-down_revision: Union[str, None] = "0157_plan_category_sales"
+revision: str = "0159_payment_review_rich"
+down_revision: Union[str, None] = "0158_payment_crypto_wallet"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

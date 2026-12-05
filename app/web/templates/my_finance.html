@@ -37,7 +37,7 @@
   <div class="card" id="topup-instructions">
     <h2>پرداخت <span dir="ltr">{{ topup.amount | money }}</span></h2>
     {% if topup.card_number %}<p>به کارت <b dir="ltr">{{ topup.card_number }}</b>{% if topup.card_holder %} به نام {{ topup.card_holder }}{% endif %} واریز کنید و تصویر رسید را بفرستید.</p>{% endif %}
-    {% if topup.crypto_address %}<p>{{ topup.crypto_asset }} ({{ topup.crypto_network }}) به آدرس <b dir="ltr">{{ topup.crypto_address }}</b></p>{% endif %}
+    {% if topup.crypto_address %}<p>{% if topup.crypto_amount %}<b dir="ltr">{{ topup.crypto_amount }}</b> {% endif %}{{ topup.crypto_asset }} ({{ topup.crypto_network }}) به آدرس <b dir="ltr">{{ topup.crypto_address }}</b></p>{% endif %}
     {% if topup.gateway_link %}<p><a class="btn" href="{{ topup.gateway_link }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}پرداخت در {{ topup.gateway_name or 'درگاه' }}</a></p>{% endif %}
     {% if topup.checkout_url %}<p><a class="btn" href="{{ topup.checkout_url }}" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}رفتن به درگاه پرداخت</a></p>{% endif %}
     {% if topup.note %}<p class="muted">{{ topup.note }}</p>{% endif %}

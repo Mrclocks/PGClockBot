@@ -213,7 +213,7 @@ class ReviewRichMigrationTests(unittest.TestCase):
 
     def test_upgrade_twice_keeps_rows_and_downgrade_drops_only_the_column(self) -> None:
         table = self._load("0035_payment_review_messages")
-        column = self._load("0158_payment_review_rich")
+        column = self._load("0159_payment_review_rich")
         engine = scoped_sync_engine()
         try:
             with engine.begin() as conn:

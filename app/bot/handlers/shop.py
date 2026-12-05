@@ -46,7 +46,7 @@ from app.services.bbc_settlement import CUSTOMER_UNAVAILABLE, BbcNotReady, ensur
 from app.services.db_safe import rollback_quiet
 from app.services.redact import user_safe_error
 from app.services.trial_notify import notify_trial_claimed
-from app.services.crypto_rates import attach_quote, display_amount, quote_from_settings, validity_note
+from app.services.crypto_rates import display_amount, quote_for_wallet, record_crypto_payment, validity_note
 from app.services.purchase_contact import verified_contact_phone_hash
 from app.services.checkout_summary import checkout_summary
 from app.services.delivery import send_delivery_to_user
@@ -2402,15 +2402,14 @@ async def pay_crypto_cb(
     asset = wallet.get("asset") or "USDT"
     try:
         # The rate is read from memory (a job refreshes it), so no network call waits here.
-        quote = quote_from_settings(ui, wallet_asset=asset, toman=int(order.amount))
+        quote = quote_for_wallet(ui, scope=current_shop_reseller_id(), wallet=wallet, toman=int(order.amount))
         payment = await start_method_payment(
             session, order, db_user.id, PaymentMethod.CRYPTO.value
         )
     except ValueError as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    if quote is not None:
-        await attach_quote(session, payment.id, quote)
+    await record_crypto_payment(session, payment.id, wallet=wallet, quote=quote)
     await callback.answer()
     amount = format_toman(order.amount, get_settings().currency)
     if quote is not None:

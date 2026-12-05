@@ -894,14 +894,16 @@ PENDING_REVIEW_HINT = "از دکمه‌های زیر تأیید یا رد کنی
 
 
 def _crypto_quote_rows(payment: Payment) -> list[NoticeRow]:
-    """What the customer was asked to pay in crypto, to check the receipt against."""
-    from app.services.crypto_rates import quote_lines
+    """The wallet and the crypto amount the customer was asked to pay, to check the receipt against."""
+    from app.services.crypto_rates import quote_lines, wallet_line
 
+    wallet = wallet_line(payment)
+    rows = [NoticeRow("👛", "ولت", wallet, ltr=True)] if wallet else []
     quote = quote_lines(payment)
     if quote is None:
-        return []
+        return rows
     amount, rate, validity = quote
-    rows = [NoticeRow("💎", "مبلغ مورد انتظار", amount, ltr=True), NoticeRow("📈", "نرخ (تومان)", rate)]
+    rows += [NoticeRow("💎", "مبلغ مورد انتظار", amount, ltr=True), NoticeRow("📈", "نرخ (تومان)", rate)]
     if validity:
         rows.append(NoticeRow("⏳", "اعتبار نرخ", validity))
     return rows
