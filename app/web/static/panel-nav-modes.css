@@ -1006,9 +1006,9 @@
 /* —— Moving between pages on phones (DESIGN_SYSTEM.md §7-1): the header shapes turn into the next page's shapes
    on the same side instead of being swapped. The search circle and a page title share one name (the right edge),
    the brand and a page's actions capsule another (the left edge); the back circle, the action center and the
-   search field keep their own, and so does the bottom bar's capsule. Only shapes that carry their glass themselves
-   are named: a named element stops the glass of anything inside it from blurring the page, so the bar's outer box
-   (.bottom-dock) stays unnamed and the capsule inside it, which holds the glass, is named. Browsers without
+   search field keep their own. The bottom bar is never named: its capsule is an absolute child of a fixed,
+   transformed box, and iOS Safari could leave a named capsule where the page was after the transition, halfway up
+   the screen until a reload; the same on both pages, it simply holds still in the page's cross-fade. Browsers without
    cross-document view transitions, desktop widths, phones turned sideways (the title stays in the page there)
    and reduced motion simply change page as before. The shapes need :active-view-transition to be pictured
    cleanly, so a browser without it gets no morph rather than shapes that carry a frozen square of blur. —— */
@@ -1023,31 +1023,22 @@
   .topbar .topbar-inbox { view-transition-name: hdr-inbox; }
   /* The magnifier rides above its circle; without its own name the moving circle would cover it at once. */
   .topbar .side-search.topbar-search { view-transition-name: hdr-search; }
-  /* The bottom bar holds its glass itself, so it can be named without stopping that glass from blurring the page. */
-  .bottom-dock-bar { view-transition-name: dock-bar; }
 
   ::view-transition-group(*) { animation-duration: var(--dock-morph); animation-timing-function: var(--ease-standard); }
   /* Each shape is pictured whole, with its own edge, highlight and shadow, and nothing stands in for any of them:
      the last picture is the live shape itself, so nothing appears or changes when the transition ends. Only the
      blur cannot be pictured (a picture keeps neither the live backdrop nor the round outline, and showed a frozen
      square), so for those frames the shapes wear --dock-glass-solid, the colour the live glass has over the bare
-     page where every new page opens. The outgoing page is pictured before :active-view-transition applies to it,
-     so header-motion.js sets .hdr-swapping on it in pageswap. */
+     page where every new page opens. The bottom bar is pictured inside the page's own picture, which Safari takes
+     without its blur (see-through for the transition, then matte at once), so it wears the same solid glass while
+     pictured. The outgoing page is pictured before :active-view-transition applies to it, so header-motion.js sets
+     .hdr-swapping on it in pageswap. */
   html:is(:active-view-transition, .hdr-swapping) :is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass),
-  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title, .page-head-actions) {
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title, .page-head-actions),
+  html:is(:active-view-transition, .hdr-swapping) .bottom-dock-bar {
     background-color: var(--dock-glass-solid);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-  }
-  /* The bottom bar sits over the page's content, where no solid colour matches its live glass: pictured, it showed
-     either no blur (see-through, then matte at once) or a solid colour (matte, then see-through). It is pictured as
-     it is, glass tint and items, and its blur goes on its transition layer: the browser carries a named element's
-     backdrop-filter onto that layer (stated here too, for an engine that does not), and the layer gets the bar's
-     round outline, so behind the picture the page is blurred live exactly as under the live bar. */
-  ::view-transition-group(dock-bar) {
-    border-radius: calc(var(--dock-h) / 2);
-    backdrop-filter: var(--dock-glass-blur);
-    -webkit-backdrop-filter: var(--dock-glass-blur);
   }
   /* A shape whose width changes shows both pictures at their own size, anchored to its edge of the screen, so
      text never stretches; the width change reads as one capsule dissolving into the other. */

@@ -366,13 +366,13 @@ class FloatingHeaderTests(unittest.TestCase):
 
         for theme in ("dark", "light"):
             live, swapping, brand, bar = self._run(probe, theme=theme, motion="no-preference")
-            self.assertEqual(_alpha(brand["background"]), 1, f"{theme}: opaque while pictured")
-            self.assertEqual(brand["blur"], "none", theme)
+            # The bottom bar is pictured inside the page's own picture, which Safari takes without the blur: it wears
+            # the same solid glass, or it would be see-through for the whole transition.
+            for name, box in (("brand", brand), ("bar", bar)):
+                self.assertEqual(_alpha(box["background"]), 1, f"{theme}: {name} opaque while pictured")
+                self.assertEqual(box["blur"], "none", f"{theme}: {name}")
+            self.assertEqual(brand["background"], bar["background"], theme)
             self.assertEqual(live, swapping, f"{theme}: the same colour as the live glass at the top of the page")
-            # The bottom bar, over the page's content, keeps its live glass: its transition layer carries the blur
-            # (tests/test_header_motion_browser_e2e.py).
-            self.assertAlmostEqual(_alpha(bar["background"]), 0.52, places=2, msg=theme)
-            self.assertNotEqual(bar["blur"], "none", theme)
 
     def test_every_shape_uses_the_bottom_bars_glass_in_both_themes(self) -> None:
         for theme in ("dark", "light"):
@@ -546,8 +546,9 @@ class FloatingHeaderTests(unittest.TestCase):
 
         dashboard = self._run(names, motion="no-preference")
         detail = self._run(lambda page: (page.evaluate(ACTIONS), names(page))[1], dashboard=False, motion="no-preference")
-        self.assertEqual(dashboard, ["dock-bar", "hdr-actions", "hdr-inbox", "hdr-search", "hdr-title"])
-        self.assertEqual(detail, ["dock-bar", "hdr-actions", "hdr-back", "hdr-title"])
+        # The bottom bar is never named: iOS Safari could leave a named capsule halfway up the screen afterwards.
+        self.assertEqual(dashboard, ["hdr-actions", "hdr-inbox", "hdr-search", "hdr-title"])
+        self.assertEqual(detail, ["hdr-actions", "hdr-back", "hdr-title"])
         # Reduced motion keeps plain page changes: nothing is named.
         self.assertEqual(self._run(names), [])
 
