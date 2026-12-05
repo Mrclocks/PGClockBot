@@ -15,6 +15,7 @@ from app.bot.handlers import crypto_rate_editor as editor
 from app.bot.handlers import payment_destinations_editor as destinations
 from app.db.models import Base, BotUser
 from app.services import bot_feedback_texts as feedback
+from app.services import crypto_rate_fetch as fetch
 from app.services import crypto_rate_rules as rules
 from app.services import crypto_rates as cr
 from app.services.users import DEFAULT_SETTINGS, SETTING_GROUPS, clear_settings_cache, get_all_settings, set_setting
@@ -33,6 +34,11 @@ WALLETS = json.dumps([
 
 def ui(**extra: str) -> dict[str, str]:
     return {"payment_crypto_wallets": WALLETS, **extra}
+
+
+def source_in(settings: dict, asset: str) -> str:
+    """Where the asset's API rate is read from under these settings."""
+    return cr.config_from_settings(settings).assets[asset].rate_source
 
 
 class FieldTests(unittest.TestCase):
@@ -103,7 +109,7 @@ class StatusTests(unittest.TestCase):
         self.assertEqual((usdt.rate, usdt.source, usdt.sample_text), (Decimal("98500"), "manual", "1,000,000 تومان = 10.16 USDT"))
         self.assertEqual((ton.rate, ton.sample_amount), (None, ""))
         self.assertIn("هنوز نرخی از API", ton.problem)
-        cr.store_api_rate(SHOP_A, "TON", Decimal("240000"), now=900.0)
+        cr.store_api_rate(SHOP_A, "TON", Decimal("240000"), source=source_in(settings, "TON"), now=900.0)
         ton = rules.asset_statuses(settings, scope=SHOP_A, now=1000.0)[1]
         self.assertEqual((ton.rate, ton.source, ton.problem, rules.rate_source_text(ton)), (Decimal("240000"), "api", "", "از API، 1 دقیقه پیش"))
         self.assertIsNotNone(rules.asset_statuses(settings, scope=SHOP_B, now=1000.0)[1].problem, "another shop's rate is not used")
@@ -231,8 +237,8 @@ class TopupConversionTests(unittest.IsolatedAsyncioTestCase):
             session.add(ResellerProfile(user_id=SHOP_A, is_active=True))
             await session.commit()
         settings = {**self._ui(USDT={"mode": "api", "path": "p"}), "crypto_rate_api_url": "https://a.example/p"}
-        cr.store_api_rate(0, "USDT", Decimal("50000"))
-        cr.store_api_rate(SHOP_A, "USDT", Decimal("98500"))
+        cr.store_api_rate(0, "USDT", Decimal("50000"), source=source_in(settings, "USDT"))
+        cr.store_api_rate(SHOP_A, "USDT", Decimal("98500"), source=source_in(settings, "USDT"))
         self.assertEqual((await self._start(settings, shop_id=SHOP_A)).crypto_amount, "10.00")
 
 
@@ -282,6 +288,32 @@ class WebFormTests(unittest.TestCase):
         self.assertIn('data-field="margin" value="1.5"', html)
         saved = json.loads(re.search(r'name="s_crypto_asset_rates" value="([^"]*)"', html).group(1).replace("&#34;", '"'))
         self.assertEqual(saved["USDT"]["url"], "https://all.example/stats", "the next save keeps it in the asset's rule")
+
+    def test_an_api_asset_shows_why_its_rate_was_not_read(self) -> None:
+        stored = json.dumps({"USDT": {"mode": "api", "path": "p", "url": "https://x.example/p"},
+                             "TON": {"mode": "api", "path": "p", "url": "https://x.example/p", "manual": "240000"}})
+        self.addCleanup(fetch.forget_failures)
+        config = cr.config_from_settings(ui(**{cr.ASSETS_KEY: stored}))
+        fetch._note_failure(0, config.assets["USDT"], fetch.TOO_LARGE)
+        fetch._note_failure(0, config.assets["TON"], fetch.NO_NUMBER)
+        html = self._render(ui(**{cr.ASSETS_KEY: stored}))
+        self.assertIn(f"{fetch.TOO_LARGE} نرخ پشتیبان هم نیست", html, "no rate at all: the reason is the problem")
+        self.assertIn(f"خطای API: {fetch.NO_NUMBER}", html, "a backup rate is used: the reason is still shown")
+        fixed = stored.replace('"path": "p", "url": "https://x.example/p", "manual"', '"path": "q", "url": "https://x.example/p", "manual"')
+        self.assertNotIn("خطای API", self._render(ui(**{cr.ASSETS_KEY: fixed})), "a reason of the old path is not shown")
+        fetch.forget_failures()
+        self.assertNotIn("خطای API", self._render(ui(**{cr.ASSETS_KEY: stored})))
+
+    def test_a_rate_of_an_old_setup_is_not_shown_as_the_current_rate(self) -> None:
+        self.addCleanup(cr.forget_rates)
+        before = ui(**{cr.ASSETS_KEY: json.dumps({"TON": {"mode": "api", "path": "p", "url": "https://x.example/p", "manual": "260000"}})})
+        cr.store_api_rate(0, "TON", Decimal("2222220"), source=source_in(before, "TON"))
+        cleared = ui(**{cr.ASSETS_KEY: json.dumps({"TON": {"mode": "api", "manual": "260000"}})})
+        ton = rules.asset_statuses(cleared, scope=None)[1]
+        self.assertEqual((ton.rate, ton.source), (Decimal("260000"), "manual"))
+        self.assertNotIn("از API،", self._render(cleared), "no «از API، … پیش» for a rate of the old setup")
+        self.assertIn("از API،", self._render(before), "the same rate is shown while the setup is unchanged")
+        self.assertIn("۲۶۰٬۰۰۰", self._render(cleared))
 
     def test_stored_text_is_escaped(self) -> None:
         stored = json.dumps({"USDT": {"mode": "api", "path": '"><script>alert(1)</script>'}})
@@ -365,6 +397,19 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         ):
             await editor.owner_rates(callback, MagicMock(), AsyncMock())
         callback.answer.assert_awaited_once_with(editor.TEST_FAILED, show_alert=True)
+
+    async def test_a_failed_api_test_names_the_reason_within_the_alert_limit(self) -> None:
+        for reason in (fetch.TOO_LARGE, fetch.OUT_OF_RANGE, fetch.NOT_API, fetch.BAD_STATUS.format(status="۵۰۳")):
+            callback = self.callback("cre:a:t:USDT")
+            with (
+                self.subTest(reason=reason),
+                patch.object(editor, "get_all_settings", AsyncMock(return_value=ui())),
+                patch.object(editor, "check_asset_now", AsyncMock(side_effect=fetch.RateFetchError(reason))),
+            ):
+                await editor.owner_rates(callback, MagicMock(), AsyncMock())
+                alert = callback.answer.await_args.args[0]
+                self.assertIn(reason, alert)
+                self.assertLessEqual(len(alert), 200, "Telegram cuts alerts at 200 characters")
 
     def test_views_show_only_the_fields_the_mode_uses_and_fit_callback_limits(self) -> None:
         actor = editor.Actor("r", SHOP_A)
