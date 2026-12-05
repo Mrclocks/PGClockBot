@@ -212,6 +212,7 @@
         </div>
         {% if row.problem %}<small class="muted" data-crypto-rate-status>{{ row.problem }}</small>
         {% elif row.rate is not none %}<small class="muted" data-crypto-rate-status>{{ row.web_rate_text }} <bdi dir="ltr">{{ row.web_sample_text }} {{ row.asset }}</bdi></small>{% endif %}
+        {% if row.api_error and not row.problem %}<small class="muted" data-crypto-rate-status>خطای API: {{ row.api_error }}</small>{% endif %}
       </div>
       {% endfor %}
     </div>

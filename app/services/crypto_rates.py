@@ -103,6 +103,15 @@ class AssetRate:
     margin_bps: int
     decimals: int | None  # None = automatic, from the rate
 
+    @property
+    def rate_source(self) -> str:
+        """What an API rate of this rule is read from; a rate read with other settings is never used for it."""
+        return f"{self.api_url}\n{self.api_path}\n{self.divisor}"
+
+    @property
+    def reads_api(self) -> bool:
+        return self.mode == MODE_API and bool(self.api_url and self.api_path)
+
 
 @dataclass(frozen=True, slots=True)
 class RateConfig:
@@ -258,20 +267,22 @@ def config_from_settings(settings: Mapping[str, str]) -> RateConfig | None:
 CLEAR_WORDS = frozenset({"-", "پیش‌فرض", "پیشفرض"})
 
 
-# (scope, asset) -> (rate, monotonic seconds when it was read); scope 0 is the platform.
-_RATES: dict[tuple[int, str], tuple[Decimal, float]] = {}
+# (scope, asset) -> (rate, monotonic seconds when it was read, AssetRate.rate_source); scope 0 is the platform.
+# The source is kept so a rate read before the shop changed or cleared the address, path or divisor is
+# never quoted, and a corrected setup is not held back by the jump guard of the wrong one.
+_RATES: dict[tuple[int, str], tuple[Decimal, float, str]] = {}
 
 
-def store_api_rate(scope: int, asset: str, rate: Decimal, *, now: float | None = None) -> bool:
-    """Remember an asset's API rate unless it jumped implausibly from a recent one; True when stored."""
+def store_api_rate(scope: int, asset: str, rate: Decimal, *, source: str, now: float | None = None) -> bool:
+    """Remember an asset's API rate unless it jumped implausibly from a recent one of the same source; True when stored."""
     moment = time.monotonic() if now is None else now
     key = (int(scope), asset)
     previous = _RATES.get(key)
-    if previous and moment - previous[1] < JUMP_GUARD_SECONDS:
+    if previous and previous[2] == source and moment - previous[1] < JUMP_GUARD_SECONDS:
         if abs(rate - previous[0]) / previous[0] > MAX_JUMP_RATIO:
             logger.warning("crypto rate jump ignored scope=%s asset=%s", scope, asset)
             return False
-    _RATES[key] = (rate, moment)
+    _RATES[key] = (rate, moment, source)
     return True
 
 
@@ -279,22 +290,26 @@ def forget_rates() -> None:
     _RATES.clear()
 
 
-def cached_rate(scope: int, asset: str, *, now: float | None = None) -> tuple[Decimal, float] | None:
-    """The asset's last API rate and its age in seconds, while it is fresh enough to quote with."""
+def cached_rate(scope: int, asset: str, *, source: str, now: float | None = None) -> tuple[Decimal, float] | None:
+    """The asset's last API rate from this source and its age in seconds, while it is fresh enough to quote with."""
     cached = _RATES.get((int(scope), asset))
-    if cached is None:
+    if cached is None or cached[2] != source:
         return None
     age = (time.monotonic() if now is None else now) - cached[1]
     return (cached[0], age) if age <= RATE_MAX_AGE_SECONDS else None
 
 
+def api_rate(rule: AssetRate, scope: int, *, now: float | None = None) -> tuple[Decimal, float] | None:
+    """The fresh API rate read with this rule's current address, path and divisor, and its age; None otherwise."""
+    if not rule.reads_api:
+        return None
+    return cached_rate(scope, rule.asset, source=rule.rate_source, now=now)
+
+
 def current_rate(rule: AssetRate, scope: int, *, now: float | None = None) -> Decimal | None:
-    """The rate to quote with: a fresh API rate in API mode, else the manual rate, else None."""
-    if rule.mode == MODE_API:
-        cached = cached_rate(scope, rule.asset, now=now)
-        if cached is not None:
-            return cached[0]
-    return rule.manual_rate
+    """The rate to quote with: a fresh API rate of the current setup in API mode, else the manual rate, else None."""
+    cached = api_rate(rule, scope, now=now)
+    return cached[0] if cached is not None else rule.manual_rate
 
 
 def step_decimals(rate: Decimal, fixed: int | None) -> int:

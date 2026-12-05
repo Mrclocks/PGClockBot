@@ -458,18 +458,24 @@ async def run_crypto_rate_refresh() -> None:
     from app.services.crypto_rate_fetch import api_rate_scopes, refresh_api_rates
     from app.services.users import get_all_settings
 
+    # Settings are read first and the session closed, so no transaction stays open while the APIs answer.
     async with SessionLocal() as session:
         try:
             scopes = await api_rate_scopes(session)
-            if not scopes:
-                return
-
-            async def settings_for(shop_id: int | None) -> dict[str, str]:
-                return await get_all_settings(session, reseller_id=shop_id)
-
-            await refresh_api_rates(settings_for, scopes)
+            settings = {scope: await get_all_settings(session, reseller_id=scope) for scope in scopes}
         except Exception:
             logger.exception("crypto rate refresh failed")
+            return
+    if not settings:
+        return
+
+    async def settings_for(shop_id: int | None) -> dict[str, str]:
+        return settings[shop_id]
+
+    try:
+        await refresh_api_rates(settings_for, list(settings))
+    except Exception:
+        logger.exception("crypto rate refresh failed")
 
 
 async def run_scheduled_backup() -> None:

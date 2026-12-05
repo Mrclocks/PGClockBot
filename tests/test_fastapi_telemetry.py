@@ -25,7 +25,9 @@ class PanelTelemetryTests(unittest.IsolatedAsyncioTestCase):
         except ImportError:
             self.skipTest("this FastAPI release has no built-in telemetry")
         app = create_api_app()
-        with patch.object(_asgi._logs, "get_logger_provider", return_value=_BrokenLoggerProvider()):
+        # FastAPI 0.165.1 reads the provider through ``_asgi._logs``; 0.165.2 imports the function itself.
+        provider_owner = getattr(_asgi, "_logs", _asgi)
+        with patch.object(provider_owner, "get_logger_provider", return_value=_BrokenLoggerProvider()):
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(transport=transport, base_url="http://panel.test") as client:
                 response = await client.get("/health")
