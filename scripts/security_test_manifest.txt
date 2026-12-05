@@ -121,6 +121,7 @@ tests/test_pg_outage_access_revoke.py
 tests/test_pg_access_safe_probe_error.py
 tests/test_pg_quota.py
 tests/test_pg_reseller_client_cache_key.py
+tests/test_pg_single_login.py
 tests/test_pg_staff_reseller_parity.py
 tests/test_pg_web_access_guards.py
 tests/test_phase0_phase1_hardening.py
@@ -744,4 +745,6 @@ tests/test_staff_notices_rich.py
 tests/test_entry_approval_rich.py
 # Link and QR card: another customer's service is neither shown nor replaced.
 tests/test_service_link_card.py
+# Per-customer caps on open top-ups and pending receipts, scoped to one purse, safe under concurrent taps.
+tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py

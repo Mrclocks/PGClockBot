@@ -118,6 +118,48 @@ class PackagesFirstTests(unittest.TestCase):
         self.assertEqual(self._head(), self.old_head)
 
 
+class SingleBranchCloneTests(unittest.TestCase):
+    """``get.sh`` clones only ``main``; updating to the dev channel must still reach ``origin/dev``."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        upstream = base / "upstream"
+        upstream.mkdir()
+        _git(upstream, "init", "-q", "-b", "main")
+        self.main_head = _commit(upstream, version="0.9.2", requirements=OLD_REQUIREMENTS)
+        _git(upstream, "checkout", "-q", "-b", "dev")
+        self.dev_head = _commit(upstream, version="0.9.3", requirements=NEW_REQUIREMENTS)
+        _git(upstream, "checkout", "-q", "main")
+        _git(base, "clone", "-q", "-b", "main", "--single-branch", str(upstream), "install")
+        self.root = base / "install"
+        self.workdir = base / "work"
+        self.workdir.mkdir()
+        for patch in (
+            mock.patch.object(panel_update, "_repo_root", return_value=self.root),
+            mock.patch.object(panel_update, "_append_log"),
+            mock.patch.object(panel_update, "_set_step"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_dev_channel_update_works_on_a_clone_that_tracks_only_main(self) -> None:
+        installed: list[str] = []
+
+        def pip(requirements: Path) -> tuple[int, str]:
+            installed.append(requirements.read_text(encoding="utf-8"))
+            return 0, ""
+
+        with mock.patch.object(panel_update, "_pip_install", side_effect=pip), \
+                mock.patch.object(panel_update, "_download_archive") as archive:
+            panel_update._apply_new_code(self.root, git="git", branch="dev", workdir=self.workdir)
+        archive.assert_not_called()
+        self.assertEqual(installed, [NEW_REQUIREMENTS])
+        self.assertEqual(_git(self.root, "rev-parse", "HEAD"), self.dev_head)
+        self.assertEqual(_git(self.root, "rev-parse", "origin/main"), self.main_head)
+
+
 class ArchivePackagesFirstTests(unittest.TestCase):
     """Without git the new version is unpacked aside, and its packages go in before any file is copied."""
 
