@@ -559,9 +559,14 @@ def _backup_env(root: Path) -> None:
 
 
 def _git_fetch(git: str, root: Path, branch: str) -> str | None:
-    """``origin/<branch>`` once fetched, or None to fall back to the GitHub archive."""
+    """``origin/<branch>`` once fetched, or None to fall back to the GitHub archive.
+
+    The refspec is explicit because ``get.sh`` clones with ``--single-branch``: a bare
+    ``git fetch origin dev`` then only fills FETCH_HEAD and ``origin/dev`` never exists.
+    """
     _set_step("fetch", f"git fetch origin {branch}…")
-    code, out = _run([git, "fetch", "--no-tags", "--prune", "origin", branch], cwd=root, timeout=120)
+    refspec = f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+    code, out = _run([git, "fetch", "--no-tags", "--prune", "origin", refspec], cwd=root, timeout=120)
     if out:
         _append_log(_last_line(out))
     if code != 0:
