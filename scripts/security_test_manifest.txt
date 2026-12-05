@@ -745,3 +745,5 @@ tests/test_staff_notices_rich.py
 tests/test_entry_approval_rich.py
 # Link and QR card: another customer's service is neither shown nor replaced.
 tests/test_service_link_card.py
+# Per-customer caps on open top-ups and pending receipts, scoped to one purse, safe under concurrent taps.
+tests/test_payment_limits.py

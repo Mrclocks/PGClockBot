@@ -26,6 +26,7 @@ from app.services.payment_receipts import EXTRA_RECEIPT_WINDOW
 from app.services.redact import user_safe_error
 from app.services.formatting import format_message, format_toman, kv_line
 from app.services.orders import MIN_TOPUP_AMOUNT, create_wallet_topup
+from app.services.payment_limits import PaymentLimitError
 from app.services.psp_gateways import gateway_choices
 from app.bot.nav_input import retire_prompt_buttons
 from app.services.receipts import submit_receipt
@@ -489,8 +490,8 @@ async def _show_psp_topup(
         return
     # Answer before the gateway call so Telegram does not expire the tap.
     await callback.answer("در حال آماده‌سازی درگاه…")
-    payment = await create_wallet_topup(session, db_user.id, amount, method=method)
     try:
+        payment = await create_wallet_topup(session, db_user.id, amount, method=method)
         settlement = await create_psp_checkout(
             session, payment, description=f"شارژ کیف پول #{payment.id}", gateway_id=gateway_id
         )
@@ -551,10 +552,10 @@ async def _show_bbc_topup(
         logger.warning("bezanbecard top-up refused: %s", exc)
         await callback.answer(CUSTOMER_UNAVAILABLE, show_alert=True)
         return
-    payment = await reusable_bbc_topup(
-        session, int(db_user.id), amount, shop_id=current_shop_reseller_id()
-    ) or await create_wallet_topup(session, db_user.id, amount, method=method)
     try:
+        payment = await reusable_bbc_topup(
+            session, int(db_user.id), amount, shop_id=current_shop_reseller_id()
+        ) or await create_wallet_topup(session, db_user.id, amount, method=method)
         checkout = await start_bbc_checkout(session, payment, description=f"شارژ کیف پول #{payment.id}")
     except BbcNotReady as exc:
         logger.warning("bezanbecard top-up refused: %s", exc)
@@ -695,7 +696,11 @@ async def wtop_choose_method(
         except ValueError as e:
             await callback.answer(user_safe_error(e), show_alert=True)
             return
-    payment = await create_wallet_topup(session, db_user.id, amount, method=method)
+    try:
+        payment = await create_wallet_topup(session, db_user.id, amount, method=method)
+    except PaymentLimitError as e:
+        await callback.answer(user_safe_error(e), show_alert=True)
+        return
     if key == "crypto":
         await record_crypto_payment(session, payment.id, wallet=wallet, quote=quote)
     if key == "card" and on(ui.get("pay_card_auto_enabled")):
