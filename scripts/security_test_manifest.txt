@@ -121,6 +121,7 @@ tests/test_pg_outage_access_revoke.py
 tests/test_pg_access_safe_probe_error.py
 tests/test_pg_quota.py
 tests/test_pg_reseller_client_cache_key.py
+tests/test_pg_single_login.py
 tests/test_pg_staff_reseller_parity.py
 tests/test_pg_web_access_guards.py
 tests/test_phase0_phase1_hardening.py
