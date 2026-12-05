@@ -61,7 +61,6 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     "auto_approve_after_max_amount": (0, MAX_PRICE),
     "admin_daily_report_hour": (0, DAILY_REPORT_LAST_HOUR),
     "backup_schedule_hour": (0, 23),
-    crypto_rates.DIVISOR_KEY: (1, 1_000_000),
     crypto_rates.MINUTES_KEY: (crypto_rates.MIN_MINUTES, crypto_rates.MAX_MINUTES),
     # Money and catalog numbers: never negative, never above the catalog price cap.
     "referral_bonus": (0, MAX_PRICE),
@@ -183,22 +182,10 @@ def text_template_hint(key: str, *, actor: str = "owner") -> str:
         lines.append(f"متغیرها: {tokens}")
     if key in EMPTY_MEANS_DEFAULT_KEYS:
         lines.append("برای برگشت به متن پیش‌فرض بنویسید: «پیش‌فرض»")
-    elif key in CLEARABLE_KEYS:
-        lines.append("برای خالی کردن بنویسید: «-»")
     return "\n".join(lines)
-
-
-# Typed texts saved through their service rule instead of rich-text packing; ValueError = refuse.
-CRYPTO_TEXT_KEYS = (crypto_rates.MARGIN_KEY, crypto_rates.URL_KEY)
-CLEARABLE_KEYS: frozenset[str] = frozenset({crypto_rates.URL_KEY})
-
-
-def _crypto_normalizer(key: str) -> Callable[[str], str]:
-    return lambda text: crypto_rates.normalize_rate_setting(key, text)
 
 
 VALUE_NORMALIZERS: dict[str, Callable[[str], str]] = {
     MINIAPP_NOTICE: normalize_notice,
     TOPUP_PRESETS_KEY: normalize_topup_presets,
-    **{key: _crypto_normalizer(key) for key in CRYPTO_TEXT_KEYS},
 }

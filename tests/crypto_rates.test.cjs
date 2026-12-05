@@ -1,7 +1,7 @@
 "use strict";
 // Per-asset crypto rate rows: the hidden JSON keeps the saved rules of assets without a row.
 const assert = require("node:assert/strict");
-const { mergeRules } = require("../app/web/static/crypto-rates.js");
+const { mergeRules, pendingBadge } = require("../app/web/static/crypto-rates.js");
 
 const saved = JSON.stringify({ USDT: { mode: "manual", manual: "98500" }, BTC: { mode: "api", path: "btc" } });
 
@@ -21,5 +21,12 @@ for (const bad of ["", "{", "[1,2]", "null", "\"USDT\""]) {
 }
 // A row without an asset is ignored.
 assert.deepEqual(JSON.parse(mergeRules("{}", [{ asset: "", values: { mode: "manual" } }])), {});
+
+// The badge shows the saved state until another mode is chosen, then the chosen mode.
+assert.equal(pendingBadge("off", "off"), null);
+assert.equal(pendingBadge("api", "api"), null);
+assert.deepEqual(pendingBadge("off", "api"), { className: "badge ok", text: "نرخ از API" });
+assert.deepEqual(pendingBadge("api", "off"), { className: "badge neutral", text: "خاموش" });
+assert.equal(pendingBadge("off", "bogus"), null);
 
 console.log("crypto_rates.test.cjs ok");

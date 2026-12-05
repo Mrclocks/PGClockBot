@@ -39,17 +39,17 @@ MODE_LABELS = {cr.MODE_OFF: "خاموش", cr.MODE_MANUAL: "نرخ دستی", cr.
 FIELD_LABELS = {
     "manual": "نرخ دستی (تومان برای هر واحد)",
     "path": "مسیر عدد در JSON",
-    "url": "آدرس API جدا (اختیاری)",
-    "divisor": "تقسیم‌کنندهٔ نرخ (اختیاری)",
-    "margin": "حاشیه (٪، اختیاری)",
+    "url": "آدرس API",
+    "divisor": "تقسیم‌کنندهٔ نرخ",
+    "margin": "حاشیه (٪)",
     "decimals": "رقم اعشار",
 }
 FIELD_PROMPTS = {
     "manual": "نرخ هر واحد را به تومان بفرستید؛ مثلاً 98500. در حالت API وقتی API جواب ندهد همین به کار می‌رود.",
     "path": "مسیر عدد در جواب JSON را با نقطه بفرستید؛ مثلاً stats.usdt-rls.latest یا data.0.price",
-    "url": "آدرس API این ارز را بفرستید (فقط https عمومی). برای استفاده از آدرس مشترک فروشگاه «-» بفرستید.",
-    "divisor": "اگر API این ارز ریال می‌دهد 10 بفرستید. برای استفاده از تقسیم‌کنندهٔ مشترک «-» بفرستید.",
-    "margin": "درصدی که مشتری بیشتر از نرخ می‌پردازد (۰ تا ۲۰)؛ مثلاً 1.5. برای حاشیهٔ مشترک «-» بفرستید.",
+    "url": "آدرس API این ارز را بفرستید (فقط https عمومی و پاسخ JSON). برای خالی کردن «-» بفرستید.",
+    "divisor": "اگر API این ارز ریال می‌دهد 10 بفرستید تا تومان شود. برای برگشت به 1 «-» بفرستید.",
+    "margin": "درصدی که مشتری بیشتر از نرخ می‌پردازد (۰ تا ۲۰)؛ مثلاً 1.5. برای صفر «-» بفرستید.",
     "decimals": "تعداد رقم اعشار مبلغ را بفرستید (۰ تا ۶). برای انتخاب خودکار از روی نرخ «-» بفرستید.",
 }
 EDITABLE_FIELDS = tuple(FIELD_LABELS)
@@ -69,6 +69,7 @@ class AssetStatus:
     age_seconds: int | None
     sample_amount: str  # what SAMPLE_TOMAN converts to («10.16»), blank without a rate
     problem: str  # why the asset's wallets refuse payments, blank when fine
+    networks: tuple[str, ...] = ()  # the network of each of the asset's wallets, in wallet order
 
     @property
     def mode_label(self) -> str:
@@ -82,6 +83,15 @@ class AssetStatus:
     def sample_text(self) -> str:
         """«1,000,000 تومان = 10.16 USDT» for the bot; blank without a rate."""
         return f"{SAMPLE_TOMAN:,} تومان = {self.sample_amount} {self.asset}" if self.sample_amount else ""
+
+    @property
+    def wallets_text(self) -> str:
+        """«TRC20» for one wallet, «۲ ولت · TRC20، TON» for more: which wallets share this asset's rate."""
+        names = "، ".join(dict.fromkeys(network for network in self.networks if network))
+        if len(self.networks) <= 1:
+            return "" if names == self.asset else names
+        count = f"{to_fa_digits(len(self.networks))} ولت"
+        return f"{count} · {names}" if names else count
 
     @property
     def web_rate_text(self) -> str:
@@ -106,14 +116,20 @@ class RulesView:
     decimal_choices: tuple[tuple[str, str], ...] = DECIMAL_CHOICES
 
 
-def wallet_assets(ui: Mapping[str, str]) -> list[str]:
-    """The distinct valid asset symbols of the shop's wallets (on or off), in wallet order."""
-    seen: list[str] = []
+def wallet_networks(ui: Mapping[str, str]) -> dict[str, list[str]]:
+    """Each valid asset symbol of the shop's wallets (on or off), in wallet order, with the network of each wallet."""
+    networks: dict[str, list[str]] = {}
     for wallet in parse_payment_crypto_wallets(ui.get("payment_crypto_wallets")):
         asset = cr.normalize_asset(wallet.get("asset"))
-        if asset and asset not in seen:
-            seen.append(asset)
-    return seen[: cr.MAX_ASSETS]
+        if not asset or (asset not in networks and len(networks) >= cr.MAX_ASSETS):
+            continue
+        networks.setdefault(asset, []).append(str(wallet.get("network") or "").strip())
+    return networks
+
+
+def wallet_assets(ui: Mapping[str, str]) -> list[str]:
+    """The distinct valid asset symbols of the shop's wallets (on or off), in wallet order."""
+    return list(wallet_networks(ui))
 
 
 def _problem(rule: cr.AssetRule, resolved: cr.AssetRate | None, rate: Decimal | None) -> str:
@@ -151,7 +167,10 @@ def asset_statuses(ui: Mapping[str, str], *, scope: int | None, now: float | Non
     """One status per wallet asset, with its saved rule (off when it has none)."""
     rules = cr.stored_rules(ui)
     moment = time.monotonic() if now is None else now
-    return [_status(asset, rules.get(asset, cr.AssetRule()), ui, int(scope or 0), moment) for asset in wallet_assets(ui)]
+    return [
+        replace(_status(asset, rules.get(asset, cr.AssetRule()), ui, int(scope or 0), moment), networks=tuple(networks))
+        for asset, networks in wallet_networks(ui).items()
+    ]
 
 
 def web_view(ui: Mapping[str, str], scope: int | None) -> RulesView:

@@ -174,10 +174,10 @@ class AssetRuleConfigTests(unittest.TestCase):
         saved = {"USDT": cr.AssetRule(mode="api", path="a.b", margin="1.5"), "TON": cr.AssetRule()}
         self.assertEqual(cr.stored_rules({cr.ASSETS_KEY: cr.dump_rules(saved)}), saved)
 
-    def test_the_settings_group_offers_the_rules_and_the_shared_values_only(self) -> None:
+    def test_the_settings_group_offers_the_per_asset_rules_and_the_quote_validity_only(self) -> None:
         keys = {item[0] for item in SETTING_GROUPS["رمزارز"]}
-        self.assertTrue({cr.ASSETS_KEY, cr.URL_KEY, cr.DIVISOR_KEY, cr.MARGIN_KEY, cr.MINUTES_KEY} <= keys)
-        self.assertFalse({cr.MODE_KEY, cr.ASSET_KEY, cr.MANUAL_KEY, cr.PATH_KEY} & keys)
+        self.assertTrue({cr.ASSETS_KEY, cr.MINUTES_KEY} <= keys)
+        self.assertFalse({cr.MODE_KEY, cr.ASSET_KEY, cr.MANUAL_KEY, cr.PATH_KEY, cr.URL_KEY, cr.DIVISOR_KEY, cr.MARGIN_KEY} & keys)
 
 
 class JsonPathTests(unittest.TestCase):

@@ -167,12 +167,13 @@
       {% for row in rate_view.rows %}
       {% set rid = 'cr-' ~ (row.asset|lower) %}
       {% set mode = row.rule.mode %}
-      <div class="pay-dest-row" data-crypto-rate-row data-asset="{{ row.asset }}">
+      <div class="pay-dest-row" data-crypto-rate-row data-asset="{{ row.asset }}" data-saved-mode="{{ mode }}">
         <div class="ds-label-row">
-          <strong dir="ltr">{{ row.asset }}</strong>
-          {% if row.problem %}<span class="ds-badge" data-tone="warn">بدون نرخ</span>
-          {% elif mode == 'off' %}<span class="badge neutral">خاموش</span>
-          {% else %}<span class="badge ok">{{ row.mode_label }}</span>{% endif %}
+          <span><strong dir="ltr">{{ row.asset }}</strong>{% if row.wallets_text %} <small class="muted">{{ row.wallets_text }}</small>{% endif %}</span>
+          {# The saved state; crypto-rates.js shows the chosen mode instead until the form is saved. #}
+          {% if row.problem %}<span class="ds-badge" data-tone="warn" data-crypto-rate-badge>بدون نرخ</span>
+          {% elif mode == 'off' %}<span class="badge neutral" data-crypto-rate-badge>خاموش</span>
+          {% else %}<span class="badge ok" data-crypto-rate-badge>{{ row.mode_label }}</span>{% endif %}
         </div>
         <select id="{{ rid }}-mode" data-field="mode" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
           {% for value, text in rate_modes %}<option value="{{ value }}"{% if value == mode %} selected{% endif %}>{{ text }}</option>{% endfor %}
@@ -182,23 +183,24 @@
         </div>
         {# Long values (path, address) take a full row; short numbers pair up (DESIGN_SYSTEM.md §2, one or two columns). #}
         <div class="form-stack" data-ds-show-when="#{{ rid }}-mode:manual,api"{% if mode == 'off' %} hidden{% endif %}>
+          <label class="form-field" data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>آدرس API
+            <input type="url" data-field="url" value="{{ row.rule.url }}" maxlength="2048" placeholder="https://" dir="ltr" autocomplete="off" />
+          </label>
           <label class="form-field" data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>مسیر عدد در JSON
             <input type="text" data-field="path" value="{{ row.rule.path }}" maxlength="520" placeholder="stats.{{ row.asset|lower }}-rls.latest" dir="ltr" autocomplete="off" />
           </label>
-          <label class="form-field" data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>آدرس API این ارز
-            <input type="url" data-field="url" value="{{ row.rule.url }}" maxlength="2048" placeholder="خالی: آدرس مشترک" dir="ltr" autocomplete="off" />
-          </label>
           <div class="ds-grid-2">
-            <label class="form-field">نرخ دستی
+            {# One label element, so the field still lines up with its neighbour (panel-ds.css, ds-grid-2 subgrid). #}
+            <label class="form-field"><span><span data-ds-show-when="#{{ rid }}-mode:manual,off"{% if mode == 'api' %} hidden{% endif %}>نرخ دستی</span><span data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>نرخ پشتیبان</span></span>
               <span class="ds-unit"><input type="text" data-field="manual" value="{{ row.rule.manual }}" maxlength="19" inputmode="decimal" dir="ltr" autocomplete="off" /><span class="ds-unit-label">تومان</span></span>
             </label>
             <label class="form-field">حاشیه
-              <span class="ds-unit"><input type="text" data-field="margin" value="{{ row.rule.margin }}" maxlength="9" inputmode="decimal" placeholder="{{ values.get('crypto_rate_margin_percent') or '0' }}" dir="ltr" autocomplete="off" /><span class="ds-unit-label">٪</span></span>
+              <span class="ds-unit"><input type="text" data-field="margin" value="{{ row.rule.margin }}" maxlength="9" inputmode="decimal" placeholder="0" dir="ltr" autocomplete="off" /><span class="ds-unit-label">٪</span></span>
             </label>
           </div>
           <div class="ds-grid-2">
             <label class="form-field" data-ds-show-when="#{{ rid }}-mode:api"{% if mode != 'api' %} hidden{% endif %}>تقسیم‌کننده
-              <input type="text" data-field="divisor" value="{{ row.rule.divisor }}" maxlength="14" inputmode="decimal" placeholder="{{ values.get('crypto_rate_api_divisor') or '1' }}" dir="ltr" autocomplete="off" />
+              <input type="text" data-field="divisor" value="{{ row.rule.divisor }}" maxlength="14" inputmode="decimal" placeholder="1" dir="ltr" autocomplete="off" />
             </label>
             <label class="form-field">رقم اعشار
               <select data-field="decimals">
@@ -208,8 +210,8 @@
             </label>
           </div>
         </div>
-        {% if row.problem %}<small class="muted">{{ row.problem }}</small>
-        {% elif row.rate is not none %}<small class="muted">{{ row.web_rate_text }} <bdi dir="ltr">{{ row.web_sample_text }} {{ row.asset }}</bdi></small>{% endif %}
+        {% if row.problem %}<small class="muted" data-crypto-rate-status>{{ row.problem }}</small>
+        {% elif row.rate is not none %}<small class="muted" data-crypto-rate-status>{{ row.web_rate_text }} <bdi dir="ltr">{{ row.web_sample_text }} {{ row.asset }}</bdi></small>{% endif %}
       </div>
       {% endfor %}
     </div>

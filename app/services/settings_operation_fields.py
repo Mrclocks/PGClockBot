@@ -78,11 +78,8 @@ STARS_FIELDS: list[Field] = [
     ("stars_description", "توضیح فاکتور", "text"),
 ]
 
-# The shop-wide conversion defaults of the web «رمزارز» settings; each asset's own rule has its editor.
+# The one conversion setting shared by every asset; each asset's own rule has its editor (crypto_rate_editor).
 CRYPTO_RATE_FIELDS: list[Field] = [
-    ("crypto_rate_api_url", "آدرس API مشترک (HTTPS)", "text"),
-    ("crypto_rate_api_divisor", "تقسیم‌کنندهٔ نرخ API", "number"),
-    ("crypto_rate_margin_percent", "حاشیه روی مبلغ (٪)", "text"),
     ("crypto_quote_minutes", "اعتبار نرخ (دقیقه)", "number"),
 ]
 

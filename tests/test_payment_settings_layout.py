@@ -22,9 +22,12 @@ PAYMENT_KEYS_BEFORE = {
     "receipt_auto_match_enabled", "receipt_match_window_minutes", "payment_reject_reasons",
 }
 
-# The single-asset conversion fields became one per-asset editor; their saved values are still read
-# as its rule until the editor is first saved (see crypto_rates.stored_rules).
-PER_ASSET_RATE_KEYS_REPLACED = {"crypto_rate_mode", "crypto_rate_asset", "crypto_rate_manual", "crypto_rate_api_path"}
+# The conversion fields became one per-asset editor; their saved values are still read into each
+# asset's rule (see crypto_rates.stored_rules), and the next save stores them there.
+PER_ASSET_RATE_KEYS_REPLACED = {
+    "crypto_rate_mode", "crypto_rate_asset", "crypto_rate_manual", "crypto_rate_api_path",
+    "crypto_rate_api_url", "crypto_rate_api_divisor", "crypto_rate_margin_percent",
+}
 
 METHOD_SWITCH = {
     "کیف پول": "pay_wallet_enabled",
