@@ -50,6 +50,7 @@ from app.db.models import (
     ResellerCharge,
 )
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
+from app.services.payment_limits import assert_open_topup_room
 from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
 from app.services.pg_read_resilience import outside_web_read_budget
@@ -2808,6 +2809,7 @@ async def create_wallet_topup(
     if wallet_shop_id is None:
         wallet_shop_id = current_shop_reseller_id()
     shop_id = int(wallet_shop_id) if wallet_shop_id else None
+    await assert_open_topup_room(session, user_id=int(user_id), shop_id=shop_id)
     payment = Payment(
         user_id=user_id,
         amount=amount,
