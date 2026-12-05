@@ -2,8 +2,9 @@
 
 - While the header search has the keyboard, the page holds still and only the results list scrolls: following the
   page's scroll from script lagged a frame behind on iOS, so the open search shook and then settled.
-- Through a page transition the bottom bar is never named and never see-through, and afterwards it is back at the
-  bottom of the screen: named, iOS Safari could leave it halfway up the page until a reload.
+- Through a page transition the bottom bar keeps its live blur from the first frame to the last (pictured with its
+  blur stripped it showed a solid colour, then turned see-through), and afterwards it is unnamed and back at the
+  bottom of the screen: named for good, iOS Safari could leave it halfway up the page until a reload.
 
 The pages are the real settings template with the stylesheets read from disk and header-motion.js; the page
 transition runs between two such pages served by a small local server (cross-document view transitions need an
@@ -34,7 +35,8 @@ STRIPES = ('body::after{content:"";position:fixed;inset:0;z-index:1;pointer-even
            'background:repeating-linear-gradient(90deg,#000 0 6px,#fff 6px 12px)}')
 
 # Along a short row inside the bottom bar: the spread (brightest minus darkest), large when hard stripes behind it show
-# through and about zero when the glass blurs them or a solid stand-in covers them.
+# through and about zero when the glass blurs them, the mean, which tells live glass over the stripes (their blurred
+# grey through the tint) from a solid stand-in colour, and where the bar is.
 BAR_SPREAD = """async (src) => {
   const img = new Image();
   img.src = src;
@@ -46,9 +48,13 @@ BAR_SPREAD = """async (src) => {
   ctx.drawImage(img, 0, 0);
   const bar = document.querySelector('.bottom-dock-bar').getBoundingClientRect();
   const row = ctx.getImageData(Math.round(bar.left + 20), Math.round(bar.top + 4), 30, 1).data;
-  let lo = 255, hi = 0;
-  for (let i = 0; i < row.length; i += 4) { lo = Math.min(lo, row[i]); hi = Math.max(hi, row[i]); }
-  return { spread: hi - lo, bottom: Math.round(bar.bottom), screen: innerHeight };
+  let lo = 255, hi = 0, sum = 0;
+  for (let i = 0; i < row.length; i += 4) { lo = Math.min(lo, row[i]); hi = Math.max(hi, row[i]); sum += row[i]; }
+  return {
+    spread: hi - lo, mean: Math.round(sum / (row.length / 4)), bottom: Math.round(bar.bottom), screen: innerHeight,
+    name: getComputedStyle(document.querySelector('.bottom-dock-bar')).viewTransitionName,
+    reseating: document.documentElement.classList.contains('dock-reseat'),
+  };
 }"""
 # Freezes a page transition at sessionStorage.freezeT (ms) as soon as the new page shows it.
 FREEZE = """() => {
@@ -60,6 +66,14 @@ FREEZE = """() => {
       document.title = 'FROZEN';
     });
   });
+}"""
+# Counts in sessionStorage how often the bar is set afresh (the class header-motion.js puts on <html> for a frame).
+COUNT_RESEATS = """() => {
+  // The init script can run before <html> exists, so the whole document is watched.
+  new MutationObserver((records) => {
+    if (!records.some((r) => r.target === document.documentElement && r.target.classList.contains('dock-reseat'))) return;
+    sessionStorage.setItem('reseats', String(Number(sessionStorage.getItem('reseats') || 0) + 1));
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
 }"""
 CLICK = """(href) => { const a = Object.assign(document.createElement('a'), { href }); document.body.append(a); a.click(); }"""
 
@@ -145,19 +159,18 @@ class HeaderMotionTests(unittest.TestCase):
         self.assertGreater(results_moved, 0, "the results list scrolls itself")
         self.assertGreater(page_after, 0, "with the search closed the page scrolls again")
 
-    def test_the_bottom_bar_stays_at_the_bottom_and_covered_through_a_page_transition(self) -> None:
+    def test_the_bottom_bar_keeps_its_glass_and_its_place_through_a_page_transition(self) -> None:
         html = _html(script_src="/static/header-motion.js", extra_css=STRIPES)
         with _Server(html) as server, self._sync_playwright() as playwright:
             browser = _launch(playwright)
             try:
                 context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True, device_scale_factor=1)
                 context.add_init_script(f"({FREEZE})()")
+                context.add_init_script(f"({COUNT_RESEATS})()")
                 page = context.new_page()
                 base = f"http://127.0.0.1:{server.port}"
                 page.goto(f"{base}/one")
                 page.wait_for_timeout(400)
-                names = page.evaluate("() => [...document.querySelectorAll('.bottom-dock, .bottom-dock *')]"
-                                      ".map((el) => getComputedStyle(el).viewTransitionName).filter((n) => n !== 'none')")
                 before = page.evaluate(BAR_SPREAD, "data:image/png;base64," + base64.b64encode(page.screenshot()).decode())
                 spreads = {}
                 for at in (0, 40, 200):
@@ -168,20 +181,30 @@ class HeaderMotionTests(unittest.TestCase):
                     shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
                     spreads[at] = page.evaluate(BAR_SPREAD, shot)
                     page.evaluate("() => sessionStorage.removeItem('freezeT')")
+                page.evaluate(CLICK, "/one")
+                page.wait_for_timeout(1200)
                 # Leave from a scrolled page, where a bar pictured on its own could be left where the page was.
                 page.evaluate("() => scrollTo(0, 400)")
                 page.wait_for_timeout(200)
-                page.evaluate(CLICK, "/one")
+                page.evaluate("() => sessionStorage.setItem('reseats', '0')")
+                page.evaluate(CLICK, "/two")
                 page.wait_for_timeout(1200)
                 live = page.evaluate(BAR_SPREAD, "data:image/png;base64," + base64.b64encode(page.screenshot()).decode())
+                reseats = page.evaluate("() => Number(sessionStorage.getItem('reseats'))")
             finally:
                 browser.close()
-        self.assertEqual(names, [], "the bottom bar holds still in the page's own picture")
         self.assertLess(live["spread"], 8, "the live bar blurs the stripes")
+        self.assertEqual(reseats, 1, "once the transition ends the bar is set afresh, once")
+        for state in (before, live):
+            self.assertEqual(state["name"], "none", "at rest the bar is not named")
+            self.assertFalse(state["reseating"], "the bar is set afresh for one frame only")
         self.assertEqual(live["bottom"], before["bottom"], "after the transition the bar is back at the bottom")
         self.assertGreater(live["bottom"], live["screen"] * 0.85, "the bar sits at the bottom of the screen")
         for at, got in spreads.items():
-            self.assertLess(got["spread"], 8, f"{at}ms in: the bar is never see-through ({spreads}, live {live})")
+            self.assertEqual(got["name"], "dock-bar", f"{at}ms in: the bar is pictured on its own layer")
+            self.assertLess(got["spread"], 8, f"{at}ms in: the bar still blurs the stripes ({spreads}, live {live})")
+            self.assertLessEqual(abs(got["mean"] - live["mean"]), 6,
+                                 f"{at}ms in: the bar looks like the live glass, not a stand-in ({spreads}, live {live})")
             self.assertEqual(got["bottom"], before["bottom"], f"{at}ms in: the bar holds still ({spreads})")
 
 
