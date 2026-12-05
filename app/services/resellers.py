@@ -155,6 +155,7 @@ RESELLER_SETTINGS_TABS: list[tuple[str, str]] = [
     ("service_cancel", "لغو سرویس"),
     ("guides", "آموزش اتصال"),
     ("naming", "قالب نام‌گذاری"),
+    ("customer_alerts", "اعلان‌های مشتری"),
     ("notifications", "هشدارها"),
     ("daily_report", "گزارش روزانه"),
     ("bot", "ربات اختصاصی"),

@@ -41,7 +41,8 @@ TAB_DESCRIPTIONS: dict[str, str] = {
     "service_actions": "کارهایی که مشتری خودش روی سرویسش انجام می‌دهد: توقف موقت و انتقال به مشتری دیگر",
     "service_cancel": "لغو سرویس توسط مشتری: روش تأیید و مبلغ برگشتی به کیف پول",
     "customer_services": "افزودن سرویس قبلی، توقف موقت، انتقال و لغو سرویس توسط مشتری",
-    "notifications": "هشدارهای ربات به ادمین‌ها",
+    "notifications": "پیام‌هایی که ربات دربارهٔ رویدادها برای شما در تلگرام می‌فرستد",
+    "customer_alerts": "هشدار حجم و زمان، تمدید خودکار و پیام‌هایی که مشتری دربارهٔ سرویسش می‌گیرد",
     "daily_report": "گزارش روزانهٔ فروش",
     "bot": "توکن و اتصال ربات اختصاصی فروشگاه",
 }
@@ -71,6 +72,7 @@ TAB_ICONS: dict[str, str] = {
     "service_cancel": "wallet",
     "customer_services": "download",
     "notifications": "inbox",
+    "customer_alerts": "expiring",
     "daily_report": "sales",
     "bot": "bot",
 }

@@ -91,8 +91,8 @@ class TextTests(unittest.TestCase):
 class ReminderTests(unittest.TestCase):
     def test_reminder_only_while_off_and_only_for_staff_who_can_switch_it(self) -> None:
         off = {"user_alert_low_enabled": "0"}
-        self.assertEqual(alerts_off_settings_page(off, is_owner=True, can_edit_shop=False), "/settings?tab=notifications")
-        self.assertEqual(alerts_off_settings_page(off, is_owner=False, can_edit_shop=True), "/shop-settings?tab=notifications")
+        self.assertEqual(alerts_off_settings_page(off, is_owner=True, can_edit_shop=False), "/settings?tab=customer_alerts")
+        self.assertEqual(alerts_off_settings_page(off, is_owner=False, can_edit_shop=True), "/shop-settings?tab=customer_alerts")
         self.assertIsNone(alerts_off_settings_page(off, is_owner=False, can_edit_shop=False))
         self.assertIsNone(alerts_off_settings_page({"user_alert_low_enabled": "1"}, is_owner=True, can_edit_shop=True))
         self.assertIsNone(alerts_off_settings_page({}, is_owner=True, can_edit_shop=True))

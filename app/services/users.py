@@ -1377,6 +1377,11 @@ DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 DEFAULT_SETTINGS.update(notice_text_defaults())
 DEFAULT_SETTINGS.update(BOT_TEXT_DEFAULTS)
 
+# Low traffic / time alerts sent to the customer about their own service.
+USAGE_ALERT_GROUP = "هشدار سرویس کاربر"
+# The settings tab of the «مشتری و سرویس» area that holds every message the customer gets about a service.
+CUSTOMER_ALERTS_TAB = "customer_alerts"
+
 # field kinds: text | textarea | toggle | select | number | image
 # (key, label, kind, help?, options?)
 # Tabs for /settings?tab=... (order matches product IA)
@@ -1397,6 +1402,7 @@ SETTINGS_TABS: list[tuple[str, str]] = [
     ("service_actions", "کارهای مشتری روی سرویس"),
     ("service_cancel", "لغو سرویس"),
     ("guides", "آموزش اتصال"),
+    (CUSTOMER_ALERTS_TAB, "اعلان‌های مشتری"),
     ("notifications", "هشدارها"),
     ("daily_report", "گزارش روزانه"),
 ]
@@ -1721,7 +1727,7 @@ SETTING_GROUPS = {
             "از این روز حساب نماینده تعلیق می‌شود؛ با پرداخت خودکار باز می‌شود",
         ),
     ],
-    "هشدار سرویس کاربر": [
+    USAGE_ALERT_GROUP: [
         (
             "user_alert_low_enabled",
             "ارسال خودکار هشدار کمبود به کاربر",
@@ -2360,14 +2366,9 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "forcejoin": ["کانال اجباری"],
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
     "billing": ["مدیریت PAYG"],
-    "notifications": [
-        "هشدار سرویس کاربر",
-        AUTO_RENEW_GROUP,
-        NOTICE_STAFF_ACTION_GROUP,
-        NOTICE_CLEANUP_GROUP,
-        OPERATIONS_GROUP,
-        PG_LINK_HEALTH_GROUP,
-    ],
+    # What the customer is told about their own service; the staff's own alerts stay on «notifications».
+    CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, AUTO_RENEW_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
+    "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],
     "daily_report": ["گزارش روزانه"],
     "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
     "pwa": [],
