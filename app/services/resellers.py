@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.services.redact import user_safe_error
+from app.services.shop_usernames import check_chosen_shop_username
 from app.db.models import (
     BotUser,
     Order,
@@ -1205,11 +1206,13 @@ async def provision_reseller(
     pg_role_id: int | None = None,
     panel_base_url: str = "",
     reuse_existing: bool = False,
+    shop_username: str | None = None,
 ) -> dict:
     """Activate reseller: PG admin + web panel creds + optional bot-token setup link.
 
     Manual grant paths keep ``reuse_existing=False`` so an already-active shop raises
     instead of silently returning without secrets. Approve retries pass ``True``.
+    ``shop_username`` is the admin's chosen login; empty means a generated one.
     """
     from app.services.pasarguard import get_pg
     from app.services.pg_admin_subscription import (
@@ -1307,8 +1310,14 @@ async def provision_reseller(
 
     shared_username = None
     shared_password = None
-    if do_pg or do_web:
+    chosen_username = (shop_username or "").strip()
+    if (do_pg or do_web) and chosen_username:
+        shared_username = await check_chosen_shop_username(
+            session, chosen_username, panel=get_pg() if do_pg else None
+        )
+    elif do_pg or do_web:
         shared_username = await _unique_web_username(session, "shop")
+    if shared_username:
         shared_password = _rand_password(14)
 
     pg_username = None

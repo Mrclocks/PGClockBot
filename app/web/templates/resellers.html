@@ -305,6 +305,10 @@
           </label>
         </div>
       </div>
+      <label class="form-field">نام کاربری نماینده (اختیاری)
+        <input name="shop_username" dir="ltr" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
+        <small class="muted">همان یوزر وب‌پنل و ادمین پاسارگارد؛ بعداً قابل تغییر نیست. ۳ تا ۱۲۸ کاراکتر: حروف انگلیسی، عدد و - _ @ . — خالی = نام خودکار</small>
+      </label>
       <label class="form-field">پلن نمایندگی
         <select name="plan_id" required {% if not reseller_plans %}disabled{% endif %}>
           <option value="">— انتخاب پلن —</option>
