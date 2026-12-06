@@ -17,8 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.gift_code_pages import legacy_gift_modal_redirect
 from app.db.models import Plan
-from app.services.category_sales import CUSTOM_POSITIONS, custom_terms
-from app.services.category_sales_admin import category_custom_views
+from app.services.category_sales import CUSTOM_POSITIONS
+from app.services.category_sales_admin import category_sales_rows, tier_rows
+from app.services.custom_plan_places import custom_plan_board
 from app.services.plan_category_impact import category_delete_confirms, uncategorized_plans_notice
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
@@ -103,11 +104,6 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         trial_group_ids = set()
         if trial and trial.pg_group_ids:
             trial_group_ids = {x.strip() for x in trial.pg_group_ids.split(",") if x.strip()}
-        custom_group_ids = {
-            x.strip()
-            for x in (values.get("custom_plan_group_ids") or "").split(",")
-            if x.strip()
-        }
         reseller_plans = []
         feature_perms = []
         pg_roles = []
@@ -158,7 +154,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         category_delete_texts: dict = {}
         uncategorized_notice = None
         service_addon_packs: list = []
-        custom_scope_views: list = []
+        custom_board = None
+        sales_rows: dict = {}
         try:
             from app.services.plan_categories import (
                 category_map_for_plans,
@@ -170,7 +167,10 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
 
             if is_platform_admin(staff) or rid:
                 plan_categories = await list_categories(session, staff)
-                plan_board = build_plan_board(sale_plans, plan_categories, ui=values)
+                custom_board = await custom_plan_board(session, values, shop_id=rid, categories=plan_categories)
+                plan_board = build_plan_board(
+                    sale_plans, plan_categories, ui=values, custom=custom_board.by_category
+                )
                 uncategorized_notice = await uncategorized_plans_notice(session, plan_board)
                 category_delete_texts = await category_delete_confirms(session, plan_categories, owner_reseller_id=rid)
                 plan_category_tones = category_tones(plan_categories, values)
@@ -184,7 +184,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 category_linked_plans = await category_plans_map(
                     session, staff, plan_categories
                 )
-                custom_scope_views = await category_custom_views(session, plan_categories)
+                sales_rows = await category_sales_rows(session, [v.category for v in custom_board.by_category.values()])
                 service_addon_packs = await list_packs(session, staff)
                 if service_addon_packs:
                     plan_category_map.update(
@@ -207,7 +207,6 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "plans": sale_plans,
                 "trial": trial,
                 "trial_group_ids": trial_group_ids,
-                "custom_group_ids": custom_group_ids,
                 "values": values,
                 "templates": templates,
                 "pg_live_template_ids": pg_live_template_ids,
@@ -239,9 +238,11 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "category_delete_texts": category_delete_texts,
                 "uncategorized_notice": uncategorized_notice,
                 "service_addon_packs": service_addon_packs,
-                "custom_scope_views": custom_scope_views,
+                "custom_board": custom_board,
                 "custom_position_labels": CUSTOM_POSITIONS,
-                "shop_custom_terms": custom_terms(values),
+                "category_sales_rows": sales_rows,
+                "category_tier_rows": {cid: tier_rows(row.wholesale_tiers) for cid, row in sales_rows.items()},
+                "empty_tier_rows": tier_rows(None),
                 "pg_limit_snapshot": limit_snapshot,
                 "pg_limit_cards": limit_snapshot_cards(limit_snapshot),
                 "plan_limit_issues": plan_limit_issues,
@@ -557,113 +558,6 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         await session.commit()
         return RedirectResponse(
             f"/plans?ok={quote('تنظیمات پلن تست ذخیره شد')}",
-            status_code=303,
-        )
-
-    @app.post("/plans/custom")
-    async def plans_custom_save(
-        request: Request,
-        staff: dict = Depends(require_perm("plans")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from urllib.parse import quote
-
-        from app.services.pg_quota import PgQuotaError, assert_custom_plan_range_within_limits
-        from app.services.plans_catalog import (
-            parse_group_ids_from_form,
-            plan_groups_denial,
-            plan_template_denial,
-            require_catalog_owner_id,
-        )
-        from app.services.shop_scope import ShopScopeError
-
-        form = await request.form()
-        try:
-            owner_id = require_catalog_owner_id(staff)
-        except ShopScopeError as e:
-            return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
-        enabled = str(form.get("custom_plan_enabled") or "") in {"1", "on", "true", "yes"}
-        try:
-            await assert_custom_plan_range_within_limits(
-                staff,
-                min_gb=float(str(form.get("custom_plan_min_gb") or "1") or "1"),
-                max_gb=float(str(form.get("custom_plan_max_gb") or "500") or "500"),
-                min_days=max(1, int(float(str(form.get("custom_plan_min_days") or "1") or "1"))),
-                max_days=max(1, int(float(str(form.get("custom_plan_max_days") or "365") or "365"))),
-                session=session,
-            )
-        except (PgQuotaError, ValueError) as e:
-            return RedirectResponse(
-                f"/plans?err={quote(getattr(e, 'message', str(e)))}",
-                status_code=303,
-            )
-        await set_setting(
-            session, "custom_plan_enabled", "1" if enabled else "0", reseller_id=owner_id
-        )
-        for key in (
-            "custom_plan_price_per_gb",
-            "custom_plan_price_per_day",
-            "custom_plan_min_gb",
-            "custom_plan_max_gb",
-            "custom_plan_min_days",
-            "custom_plan_max_days",
-        ):
-            raw = str(form.get(key) or "").strip()
-            if raw:
-                await set_setting(session, key, raw, reseller_id=owner_id)
-        mode = str(form.get("mode") or "custom")
-        if mode == "template":
-            tpl = str(form.get("custom_plan_template_id") or "").strip()
-            template_denial = plan_template_denial(staff, int(tpl)) if tpl.isdigit() else None
-            if template_denial:
-                return RedirectResponse(
-                    f"/plans?err={quote(template_denial)}",
-                    status_code=303,
-                )
-            await set_setting(session, "custom_plan_template_id", tpl, reseller_id=owner_id)
-            await set_setting(session, "custom_plan_group_ids", "", reseller_id=owner_id)
-        else:
-            ids = parse_group_ids_from_form(form)
-            groups_denial = plan_groups_denial(staff, ids) if ids else None
-            if groups_denial:
-                return RedirectResponse(
-                    f"/plans?err={quote(groups_denial)}",
-                    status_code=303,
-                )
-            await set_setting(
-                session,
-                "custom_plan_group_ids",
-                ",".join(str(i) for i in ids),
-                reseller_id=owner_id,
-            )
-            await set_setting(session, "custom_plan_template_id", "", reseller_id=owner_id)
-        from app.services.orders import parse_naming_form
-        from app.services.button_styles import parse_custom_plan_button_style_form
-
-        c_prefix, c_suffix, c_pattern = parse_naming_form(
-            form,
-            prefix_key="custom_plan_username_prefix",
-            suffix_key="custom_plan_username_suffix",
-            pattern_key="custom_plan_username_pattern",
-        )
-        custom_btn_style = parse_custom_plan_button_style_form(form)
-        await set_setting(
-            session,
-            "custom_plan_button_style",
-            "" if custom_btn_style is None else custom_btn_style,
-            reseller_id=owner_id,
-        )
-        await set_setting(
-            session, "custom_plan_username_prefix", c_prefix or "", reseller_id=owner_id
-        )
-        await set_setting(
-            session, "custom_plan_username_suffix", c_suffix or "", reseller_id=owner_id
-        )
-        await set_setting(
-            session, "custom_plan_username_pattern", c_pattern or "", reseller_id=owner_id
-        )
-        return RedirectResponse(
-            f"/plans?ok={quote('تنظیمات پلن دلخواه ذخیره شد')}",
             status_code=303,
         )
 
