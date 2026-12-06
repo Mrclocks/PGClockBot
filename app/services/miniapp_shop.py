@@ -91,6 +91,10 @@ SHOP_ROUTES: frozenset[str] = frozenset({
     "/api/mini/review/{payment_id}/receipt",
     "/api/mini/review/{payment_id}/approve",
     "/api/mini/review/{payment_id}/reject",
+    "/api/mini/desk/tickets",
+    "/api/mini/desk/tickets/{ticket_id}",
+    "/api/mini/desk/tickets/{ticket_id}/reply",
+    "/api/mini/desk/tickets/{ticket_id}/close",
 })
 # What a shop's Mini App shows so far; the page hides every other section.
 SHOP_SECTIONS = ("services", "guides", "activity", "shop", "topup", "support", "codes", "club")

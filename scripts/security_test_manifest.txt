@@ -751,6 +751,7 @@ tests/test_service_link_card.py
 tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py
 tests/test_miniapp_club_extras.py
+tests/test_miniapp_staff_desk.py
 # Shop usernames: platform-only prefix/suffix, no reuse of another shop's or staff login, panel clash refused.
 tests/test_shop_chosen_username.py
 tests/test_shop_username_requests.py

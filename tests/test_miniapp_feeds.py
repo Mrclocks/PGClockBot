@@ -230,6 +230,21 @@ class OpsFeedTests(MiniAppFeedTestCase):
         self.assertNotIn("shop", body)
 
 
+    async def test_today_is_scoped_to_the_callers_desk_and_says_who_answers_tickets(self) -> None:
+        self.session.add(ResellerProfile(user_id=3, web_permissions='["orders"]'))
+        await self.session.commit()
+        today = AsyncMock(return_value={"revenue": 5, "orders": 1, "yesterday": 0, "change_pct": None})
+        with patch("app.api.miniapp_feeds.today_summary", today), \
+                patch("app.api.home_pages._reseller_shop_stats", AsyncMock(return_value={})):
+            self.as_user(3)
+            shop = (await self.client.get("/api/mini/ops")).json()
+            self.assertEqual(today.await_args.kwargs["reseller_id"], 3)
+            self.as_user(4)
+            platform = (await self.client.get("/api/mini/ops")).json()
+            self.assertIsNone(today.await_args.kwargs["reseller_id"])
+        self.assertEqual(platform["today"]["revenue"], 5)
+        self.assertEqual((shop["can_tickets"], platform["can_tickets"]), (False, True))
+
 class HomeSummaryTests(MiniAppFeedTestCase):
     async def test_attention_lists_ending_services_soonest_first(self) -> None:
         synced = {"quota_synced_at": NOW}
