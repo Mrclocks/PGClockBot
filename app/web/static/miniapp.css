@@ -779,6 +779,13 @@ div.list-row { cursor: default; }
   flex: 1; min-width: 0; min-height: var(--ctl-h); padding: 0 var(--space-2);
   border-radius: var(--control-radius); border: 1px dashed var(--accent-line); background: var(--box-bg); color: var(--fg);
 }
+/* Custom plan volume/length: − field + */
+.stepper { display: flex; align-items: center; gap: var(--space-1); }
+.stepper input {
+  flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--space-1_5); text-align: center; font-weight: 700;
+  border-radius: var(--control-radius); border: 1px solid var(--border); background: var(--card-2); color: var(--fg);
+}
+.stepper .icon-btn { font-weight: 700; }
 .is-plus { color: var(--ok); }
 
 /* ---------- states ---------- */

@@ -18,6 +18,7 @@ from app.services.numbers import to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
 from app.services.notice_links import notice_markup
+from app.services.order_target_service import is_renewal_order, order_service_labels, renewal_service_label
 from app.services.formatting import (
     format_bytes,
     format_bytes_ratio,
@@ -886,7 +887,18 @@ async def _order_rows(
         return [*rows, NoticeRow("📦", "نوع", kind), *details], kind
     if plan_name:
         rows.append(NoticeRow("💎", "پلن", plan_name, verbatim=True))
-    return rows, None
+    return [*rows, *await _renewal_service_rows(session, order)], None
+
+
+def _service_row(label: str) -> NoticeRow:
+    """«سرویس» row; a real username keeps its own left-to-right run, a bare ``#id`` does not."""
+    return NoticeRow("🔗", "سرویس", label, ltr=not label.startswith("#"))
+
+
+async def _renewal_service_rows(session: AsyncSession, order: Order) -> list[NoticeRow]:
+    """Which of the customer's services a renewal extends, so several services are not confused."""
+    label = await renewal_service_label(session, order)
+    return [_service_row(label)] if label else []
 
 
 PENDING_REVIEW_TITLE = "⏳ نیاز به تأیید"
@@ -996,7 +1008,7 @@ async def _addon_order_detail_rows(
     session: AsyncSession, order: Order
 ) -> tuple[str, list[NoticeRow]] | None:
     """Describe the purchased entitlement from its snapshot, including its service."""
-    from app.db.models import ServiceAddonPack, UserService
+    from app.db.models import ServiceAddonPack
     from app.services.service_addons import (
         format_amount_label,
         kind_label,
@@ -1036,13 +1048,11 @@ async def _addon_order_detail_rows(
     rows.append(NoticeRow("📦", "بسته", pack_name, verbatim=True))
     if kind in {"volume", "duration"} and amount is not None:
         rows.append(NoticeRow("➕", "مقدار افزایش", format_amount_label(kind, amount)))
-    svc = await session.get(UserService, service_id) if service_id else None
-    if svc and svc.bot_user_id != order.user_id:
-        svc = None
-    service_name = (svc.pg_username if svc else None) or (
-        f"#{service_id}" if service_id else "—"
-    )
-    rows.append(NoticeRow("🔗", "سرویس", service_name, ltr=bool(svc)))
+    if service_id:
+        labels = await order_service_labels(session, [(order, int(service_id))])
+        rows.append(_service_row(labels[0]))
+    else:
+        rows.append(NoticeRow("🔗", "سرویس", "—"))
     return label, [*rows, *_payment_method_row(order)]
 
 
@@ -1078,11 +1088,15 @@ async def _reseller_app_detail_rows(session: AsyncSession, note: str) -> list[No
         return [*rows, NoticeRow("💎", "پلن", "—")]
     rows.append(NoticeRow("💎", "پلن", rplan.name or "—", verbatim=True))
     rows.append(NoticeRow("🏷", "نوع", reseller_billing_mode_label(reseller_plan_mode_of(rplan))))
+    if app.requested_username:
+        rows.append(NoticeRow("🪪", "نام کاربری درخواستی", app.requested_username, code=True, ltr=True))
     detail = format_reseller_plan_apply_detail(rplan, currency=get_settings().currency)
     return [*rows, *_plain_detail_rows(detail)]
 
 
-def _plan_purchase_rows(order: Order, plan: Any, qty: int) -> tuple[str, list[NoticeRow]]:
+def _plan_purchase_rows(
+    order: Order, plan: Any, qty: int, *, renewed_service: str | None = None
+) -> tuple[str, list[NoticeRow]]:
     """Kind and rows for a plan purchase, renewal or wholesale order."""
     from app.services.formatting import format_plan_duration_days
 
@@ -1090,7 +1104,10 @@ def _plan_purchase_rows(order: Order, plan: Any, qty: int) -> tuple[str, list[No
     note = (order.note or "").strip()
     if note.startswith("renew:"):
         kind = "تمدید اشتراک"
-        rows = [NoticeRow("📝", "بابت", f"تمدید سرویس با پلن «{plan_name}»", verbatim=True)]
+        target = f"سرویس {renewed_service}" if renewed_service else "سرویس"
+        rows = [NoticeRow("📝", "بابت", f"تمدید {target} با پلن «{plan_name}»", verbatim=True)]
+        if renewed_service:
+            rows.append(_service_row(renewed_service))
     elif qty > 1 or note.startswith("wholesale:"):
         kind = "خرید عمده"
         rows = [
@@ -1127,7 +1144,8 @@ async def _pending_order_detail_rows(
     if note.startswith("reseller_app:"):
         return "درخواست نمایندگی", await _reseller_app_detail_rows(session, note)
     plan = await session.get(Plan, order.plan_id) if order.plan_id else None
-    return _plan_purchase_rows(order, plan, order_quantity(order))
+    renewed = await renewal_service_label(session, order)
+    return _plan_purchase_rows(order, plan, order_quantity(order), renewed_service=renewed)
 
 
 async def _pending_order_detail_lines(
@@ -1672,10 +1690,11 @@ async def notify_auto_recovery_closed(
     """
     settings = get_settings()
     user = await session.get(BotUser, order.user_id) if order.user_id else None
-    kind = "تمدید" if (order.note or "").startswith("renew:") else "خرید سرویس"
+    kind = "تمدید" if is_renewal_order(order) else "خرید سرویس"
     rows = [
         NoticeRow("🛒", "سفارش", f"#{order.id}"),
         NoticeRow("📦", "نوع", kind),
+        *await _renewal_service_rows(session, order),
         *_buyer_rows(user),
         NoticeRow("📝", "علت", reason, verbatim=True),
     ]
