@@ -33,6 +33,7 @@ from app.db.models import (
 )
 from app.services.customer_notice_buttons import customer_notice_markup
 from app.services.delivery_recovery_policy import missing_delivery_clause
+from app.services.order_target_service import renewal_service_labels
 from app.services.orders import is_mutation_order_note
 from app.services.payer_notify import notify_payer
 from app.services.shop_scope import assert_order_retry_in_scope
@@ -245,6 +246,7 @@ class StuckReason:
     kind: str  # «خرید» / «تمدید» / ...
     reason: str
     can_refund: bool
+    service: str | None = None  # the renewed service, so a customer's several services are not confused
 
 
 APPLICATION_REASONS = {
@@ -300,6 +302,7 @@ async def describe_stuck_orders(session: AsyncSession, orders: list[Order]) -> d
     if app_ids:
         rows = await session.scalars(select(ResellerApplication).where(ResellerApplication.id.in_(set(app_ids.values()))))
         apps = {int(a.id): a for a in rows}
+    services = await renewal_service_labels(session, orders)
     out: dict[int, StuckReason] = {}
     for order in orders:
         app = apps.get(app_ids.get(int(order.id), 0))
@@ -308,6 +311,7 @@ async def describe_stuck_orders(session: AsyncSession, orders: list[Order]) -> d
             reason=_reason_text(order, app),
             can_refund=not mutation_may_be_applied(order)
             and not (app is not None and app.status == ResellerApplicationStatus.APPROVED.value),
+            service=services.get(int(order.id)),
         )
     return out
 
