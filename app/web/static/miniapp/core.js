@@ -112,8 +112,9 @@
     return (Number(value) || 0).toLocaleString("fa-IR");
   }
 
+  /** An amount as the web panel shows it: Persian digits, «٬» between thousands, then the currency. */
   function money(value) {
-    return num(value).replace(/٬/g, ",") + " " + settings.currency;
+    return num(value) + " " + settings.currency;
   }
 
   /** Persian/Arabic digits to ASCII, separators and spaces removed; "" when not a whole number. */
@@ -127,6 +128,11 @@
 
   function setCurrency(value) {
     settings.currency = String(value || "تومان");
+  }
+
+  /** The currency word money() adds, for layouts that show it apart from the figure. */
+  function currency() {
+    return settings.currency;
   }
 
   /** Persian digits in labels the server builds with ASCII digits ("27.9 از 30 گیگ"). */
@@ -539,7 +545,7 @@
   }
 
   const core = Object.freeze({
-    webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, formatDateTime, formatDate, formatRelative, faDigits,
+    webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, currency, formatDateTime, formatDate, formatRelative, faDigits,
     haptic, toast, confirmAction, openExternal, openTelegramLink, api, ApiError, onAuthLost, onGate, isGateError, closeApp, copyText, markCopied,
     applyTheme, applyBrand, inkFor, initTelegram, requestWriteAccessOnce,
     onHomeScreenChange, canAddToHomeScreen, addToHomeScreen,

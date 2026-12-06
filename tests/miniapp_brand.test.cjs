@@ -212,7 +212,7 @@ test("ticket numbers and reward amounts keep their direction; reward rows do not
   const club = R.clubHtml({ enabled: true, points: 10, month_points: 0, tier: {}, referral: {}, discounts: [], history: [],
     rewards: [{ id: 1, name: "اعتبار کیف پول", type: "wallet_credit", value: 50000, cost: 2000, affordable: false }] }, { items: [], hasMore: false });
   assert.equal(club.split("اعتبار کیف پول").length - 1, 1, "the reward name appears once");
-  assert.ok(club.includes("<bdi>۵۰,۰۰۰ تومان</bdi>"));
+  assert.ok(club.includes("<bdi>۵۰٬۰۰۰ تومان</bdi>"));
 });
 
 test("tapping a tab gives a selection tick; other buttons that switch screens do not", async () => {
