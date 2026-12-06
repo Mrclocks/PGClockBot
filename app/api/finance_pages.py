@@ -32,6 +32,7 @@ from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, extra_receipt_counts, receipt_file_id
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.shop_scope import is_platform_admin, payment_shop_id, shop_owner_id
+from app.services.order_target_service import renewal_service_labels
 from app.services.stuck_order_resolution import describe_stuck_orders
 from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
 
@@ -365,6 +366,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     if p.order_id is not None and p.order_id not in payments_by_order:
                         payments_by_order[p.order_id] = p
             ctx["orders"] = orders
+            ctx["order_renewal_services"] = await renewal_service_labels(session, list(orders))
             ctx["payments_by_order"] = payments_by_order
             ctx["extra_receipts"] = await extra_receipt_counts(
                 session, [int(p.id) for p in payments_by_order.values()]
@@ -557,6 +559,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["delivery_diag_by_order"] = diag_by_order
                 ctx["delivery_payments_by_order"] = payments_by_order
                 ctx["stuck_reasons"] = await describe_stuck_orders(session, stuck)
+                ctx["renewal_services"] = await renewal_service_labels(session, list(orders_by_id.values()))
             except Exception:
                 logger.exception("delivery failures tab failed")
                 await rollback_quiet(session)

@@ -203,6 +203,8 @@ async def _card(callback: CallbackQuery, session: AsyncSession, staff: dict, ord
         kv_line("🏷", "پلن", html.escape(plan.name) if plan else "—"),
         kv_line("💰", "مبلغ", format_toman(order.amount, get_settings().currency)),
     ]
+    if reason and reason.service:
+        lines.append(kv_line("🔗", "سرویس تمدیدی", html.escape(reason.service)))
     if still_stuck and reason:
         lines += [kv_line("🔖", "نوع", html.escape(reason.kind)), kv_line("⚠️", "علت", html.escape(reason.reason))]
     if failure:

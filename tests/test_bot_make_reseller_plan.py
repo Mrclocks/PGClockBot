@@ -1,4 +1,4 @@
-"""«ساخت نماینده» in the bot asks for a reseller package before creating the PasarGuard admin."""
+"""«ساخت نماینده» in the bot asks for a reseller package and a username before creating the PasarGuard admin."""
 
 from __future__ import annotations
 
@@ -41,8 +41,12 @@ class FakeState:
 
 
 class FakePanel:
-    def __init__(self) -> None:
+    def __init__(self, existing: tuple[str, ...] = ()) -> None:
         self.create_admin = AsyncMock(return_value={})
+        self.existing = set(existing)
+
+    async def get_admin_gate(self, username: str) -> tuple[str, dict | None]:
+        return ("ok", {"username": username}) if username in self.existing else ("missing", None)
 
     async def get_admin_roles(self) -> list[dict]:
         return list(ROLES)
@@ -98,6 +102,23 @@ class MakeResellerPlanFlowTests(unittest.IsolatedAsyncioTestCase):
                 await flow.make_reseller_with_plan(callback, state=state, session=session, db_user=admin)
         return callback
 
+    async def _auto_name(self, state: FakeState, pg: FakePanel) -> SimpleNamespace:
+        callback = _callback(flow.AUTO_NAME_CALLBACK)
+        async with self.Session() as session:
+            admin = await session.get(BotUser, 1)
+            with patch("app.services.pasarguard.get_pg", return_value=pg):
+                await flow.make_reseller_auto_name(callback, state=state, session=session, db_user=admin)
+        return callback
+
+    async def _type_name(self, state: FakeState, text: str, pg: FakePanel) -> SimpleNamespace:
+        message = SimpleNamespace(text=text, answer=AsyncMock(), bot=SimpleNamespace(send_message=AsyncMock()))
+        async with self.Session() as session:
+            admin = await session.get(BotUser, 1)
+            with patch("app.services.pasarguard.get_pg", return_value=pg), \
+                    patch("app.services.shop_usernames.load_web_admin", return_value={"username": "root"}):
+                await flow.make_reseller_named(message, state=state, session=session, db_user=admin)
+        return message
+
     async def _profile(self) -> ResellerProfile | None:
         async with self.Session() as session:
             return await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == 5))
@@ -112,10 +133,39 @@ class MakeResellerPlanFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.state, flow.MakeResellerPlan.choosing)
         self.assertTrue(all(len(c.encode()) <= 64 for c in callbacks))
 
+    async def test_choosing_a_package_asks_for_a_username_before_creating_anything(self) -> None:
+        state, _ = await self._ask()
+        pg = FakePanel()
+        callback = await self._choose(state, "mkres:p:3", pg)
+        pg.create_admin.assert_not_awaited()
+        self.assertEqual(state.state, flow.MakeResellerPlan.naming)
+        markup = callback.message.answer.await_args.kwargs["reply_markup"]
+        self.assertEqual(markup.inline_keyboard[0][0].callback_data, flow.AUTO_NAME_CALLBACK)
+
+    async def test_a_typed_username_names_the_panel_admin_and_the_web_login(self) -> None:
+        state, _ = await self._ask()
+        pg = FakePanel()
+        await self._choose(state, "mkres:p:3", pg)
+        await self._type_name(state, "Xcel_Ali", pg)
+        self.assertEqual(pg.create_admin.await_args.args[0]["username"], "xcel_ali")
+        profile = await self._profile()
+        self.assertEqual((profile.pg_admin_username, profile.web_username), ("xcel_ali", "xcel_ali"))
+        self.assertIsNone(state.state)
+
+    async def test_a_taken_username_keeps_the_naming_step_and_creates_nothing(self) -> None:
+        state, _ = await self._ask()
+        pg = FakePanel(existing=("ali",))
+        await self._choose(state, "mkres:p:3", pg)
+        message = await self._type_name(state, "ali", pg)
+        pg.create_admin.assert_not_awaited()
+        self.assertEqual(state.state, flow.MakeResellerPlan.naming)
+        self.assertIn("پاسارگارد", message.answer.await_args.args[0])
+
     async def test_choosing_a_package_creates_the_admin_with_its_role(self) -> None:
         state, _ = await self._ask()
         pg = FakePanel()
         await self._choose(state, "mkres:p:3", pg)
+        await self._auto_name(state, pg)
         self.assertEqual(pg.create_admin.await_args.args[0]["role_id"], 7)
         profile = await self._profile()
         self.assertEqual(profile.plan_id, 3)
@@ -124,7 +174,8 @@ class MakeResellerPlanFlowTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_package_on_a_panel_with_several_roles_explains_and_creates_nothing(self) -> None:
         state, _ = await self._ask()
         pg = FakePanel()
-        callback = await self._choose(state, "mkres:p:0", pg)
+        await self._choose(state, "mkres:p:0", pg)
+        callback = await self._auto_name(state, pg)
         pg.create_admin.assert_not_awaited()
         self.assertIsNone(await self._profile())
         self.assertIn("پلن", callback.message.answer.await_args.args[0])

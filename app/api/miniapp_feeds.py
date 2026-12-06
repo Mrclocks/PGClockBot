@@ -27,6 +27,7 @@ from app.api.miniapp_pages import (
 )
 from app.db.models import Plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote
+from app.services.custom_plan_offer import custom_plan_offers
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
@@ -50,6 +51,7 @@ async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = 
     """Active plans of this Mini App's shop (its trial first) with their displayed quote.
 
     ``shop_id`` None is the platform catalog; a shop sees only the plans it sells.
+    ``custom_plans`` lists the custom plans on sale (the shop's, then each category's) with their ranges.
     """
     ui = await get_all_settings(session, reseller_id=shop_id)
     owner = Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
@@ -68,6 +70,7 @@ async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = 
     return {
         "wallet_pay_enabled": on(ui.get("pay_wallet_enabled")),
         "plans": [catalog_plan_row(p) for p in (([trial] if trial else []) + plans)],
+        "custom_plans": await custom_plan_offers(session, ui, shop_id=shop_id, plans=plans),
     }
 
 

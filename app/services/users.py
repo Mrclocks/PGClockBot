@@ -1217,6 +1217,8 @@ DEFAULT_SETTINGS = {
     "pg_username_prefix": "clk",
     "pg_username_suffix": "",
     "pg_username_pattern": "{prefix}_{random}{suffix}",
+    "shop_username_prefix": "",
+    "shop_username_suffix": "",
     "custom_plan_enabled": "0",
     "custom_plan_price_per_gb": "1000",
     "custom_plan_price_per_day": "500",
@@ -1461,6 +1463,8 @@ SETTING_RISK_NOTES: dict[str, str] = {
 
 # Main-bot switch only: a shop gets the name step from its package permission instead.
 CUSTOM_SERVICE_NAME_GROUP = "نام دلخواه سرویس"
+# Shop logins are platform-wide names on the one panel; a shop never names another shop.
+SHOP_USERNAME_GROUP = "نام کاربری نماینده"
 # Only the main bot's Owner configures connection monitoring, so these prompts never reach a shop.
 MONITOR_ADMIN_TEXTS_GROUP = "متن‌های مدیریت وضعیت اتصال"
 # The one panel link is watched and reported platform-wide; a shop value would change nothing.
@@ -1470,8 +1474,8 @@ OPERATIONS_GROUP = "گزارش و عملیات"
 # Only the Owner decides whether shops may give free emergency traffic on the one panel.
 SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
-    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP, DATE_DISPLAY_GROUP,
-     SERVICE_EMERGENCY_OWNER_GROUP}
+    {CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP,
+     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -2136,6 +2140,21 @@ SETTING_GROUPS = {
             "نام دلخواه خریدار جای {random} می‌نشیند (بدون {random}: الگوی پیش‌فرض).",
         ),
     ],
+    SHOP_USERNAME_GROUP: [
+        (
+            "shop_username_prefix",
+            "پیشوند نام نماینده",
+            "text",
+            "اختیاری، مثلاً xcel — به اول یوزر هر نماینده‌ی جدید (وب‌پنل و ادمین پاسارگارد) اضافه می‌شود. "
+            "فقط حروف انگلیسی، عدد و - _ @ . — اگر جداکننده نگذارید «_» گذاشته می‌شود.",
+        ),
+        (
+            "shop_username_suffix",
+            "پسوند نام نماینده",
+            "text",
+            "اختیاری — به ته یوزر هر نماینده‌ی جدید اضافه می‌شود. روی نماینده‌های فعلی اثری ندارد.",
+        ),
+    ],
     CUSTOM_SERVICE_NAME_GROUP: [
         (
             "custom_service_name_enabled",
@@ -2342,7 +2361,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     # Its own save unit: the support-text form would otherwise reset the «ثبت تیکت تازه» switch.
     TICKET_RULES_TAB: [TICKET_RULES_GROUP],
     "loyalty": ["متن دعوت دوستان"],
-    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP],
+    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP],
     "limits": [
         # Right under the requests list it controls.
         ENTRY_APPROVAL_GROUP,

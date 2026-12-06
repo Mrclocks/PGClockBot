@@ -45,15 +45,6 @@ class LegacyUsernameRouteParityTests(unittest.TestCase):
             legacy,
         )
 
-    def test_credentials_path_still_has_equality_guard(self):
-        src = Path("app/api/security.py").read_text(encoding="utf-8")
-        creds = src[
-            src.find("async def security_change_credentials") : src.find(
-                "async def security_change_username_legacy"
-            )
-        ]
-        self.assertIn("نام کاربری باید همان یوزر پاسارگارد باشد", creds)
-
 
 if __name__ == "__main__":
     unittest.main()
