@@ -90,7 +90,8 @@ class Checkout:
         }
 
 
-def _checkout(order: Order) -> Checkout:
+def order_checkout(order: Order) -> Checkout:
+    """The checkout card of an unpaid order: its amount and any reserved code."""
     discount = int(order.discount_amount or 0)
     return Checkout(
         order_id=int(order.id), amount=int(order.amount), original_amount=int(order.amount) + discount,
@@ -131,18 +132,23 @@ async def start_discounted_checkout(
         session, user_id=int(user_id), plan_id=int(plan_id), expected_price=expected_price,
         apply_automatic_discount=False,
     )
+    return await reserve_code_on_order(session, order, user_id=user_id, code=clean)
+
+
+async def reserve_code_on_order(session: AsyncSession, order: Order, *, user_id: int, code: str) -> Checkout:
+    """Reserve a cleaned code on a new unpaid order; a refused code cancels the order and counts a failure."""
     order_id = int(order.id)
     try:
-        order = await apply_discount_to_order(session, order, clean)
+        order = await apply_discount_to_order(session, order, code)
     except ValueError as exc:
         record_code_failure(user_id)
         await rollback_quiet(session)
         await cancel_order(session, await session.get(Order, order_id), note="mini app discount code rejected")
         raise CodeError(str(exc) or "کد تخفیف نامعتبر است") from exc
-    return _checkout(order)
+    return order_checkout(order)
 
 
-async def _own_open_order(session: AsyncSession, user_id: int, shop_id: int | None, order_id: int) -> Order:
+async def own_open_order(session: AsyncSession, user_id: int, shop_id: int | None, order_id: int) -> Order:
     order = await session.get(Order, int(order_id))
     if (
         order is None
@@ -157,7 +163,7 @@ async def _own_open_order(session: AsyncSession, user_id: int, shop_id: int | No
 
 async def pay_checkout(session: AsyncSession, *, user: BotUser, shop_id: int | None, order_id: int) -> Order:
     """Pay the customer's own order in this shop from this shop's purse; a repeat returns the same order."""
-    order = await _own_open_order(session, int(user.id), shop_id, order_id)
+    order = await own_open_order(session, int(user.id), shop_id, order_id)
     if order.status == OrderStatus.PENDING.value:
         await session.refresh(user)
         if int(order.amount) > await get_wallet_balance(session, user, shop_id=shop_id):
@@ -167,7 +173,7 @@ async def pay_checkout(session: AsyncSession, *, user: BotUser, shop_id: int | N
 
 async def cancel_checkout(session: AsyncSession, *, user_id: int, shop_id: int | None, order_id: int) -> None:
     """Cancel the customer's own unpaid order in this shop and release its code."""
-    order = await _own_open_order(session, user_id, shop_id, order_id)
+    order = await own_open_order(session, user_id, shop_id, order_id)
     if order.status != OrderStatus.PENDING.value:
         raise CodeError("این سفارش دیگر قابل لغو نیست")
     await cancel_order(session, order, note="mini app checkout cancelled")

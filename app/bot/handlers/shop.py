@@ -21,8 +21,6 @@ from app.services.category_sales import (
     CustomScope,
     category_wholesale_ui,
     custom_category_ids,
-    custom_link,
-    custom_scope,
     custom_terms,
     is_users_category_of_shop,
 )
@@ -32,6 +30,7 @@ from app.services.plan_categories import (
     shop_category_map,
     uncategorized_fixed_plans,
 )
+from app.services.custom_plan_offer import available_custom_scope
 from app.services.catalog_pricing import PriceTarget, active_discounts, displayed_quote, price_html, quote_price, sale_price
 from app.bot import bbc_checkout_view as bbc_view
 from app.bot import keyboards as kb
@@ -244,23 +243,11 @@ async def _custom_scope_if_available(
 ) -> CustomScope | None:
     """The custom plan the customer may buy: the shop's, or the one inside ``category_id``.
 
-    Mirrors create_custom_order: switched on, linked to PasarGuard (a shop never inherits the
-    platform's link), and the shop-wide one only next to at least one catalog plan.
+    The Mini App sells it under the same rules (``available_custom_scope``).
     """
-    shop_rid = current_shop_reseller_id()
-    try:
-        scope = await custom_scope(session, ui, category_id=category_id, shop_id=shop_rid)
-    except ValueError:
-        return None
-    if category_id is None and not on(ui.get("custom_plan_enabled")):
-        return None
-    if not (await custom_link(session, scope, shop_id=shop_rid)).is_set:
-        return None
-    if category_id is not None:
-        return scope
-    if plans is None:
-        plans = await list_active_plans(session, include_trial=True)
-    return scope if any(not p.is_trial for p in plans) else None
+    return await available_custom_scope(
+        session, ui, shop_id=current_shop_reseller_id(), category_id=category_id, plans=plans
+    )
 
 async def _custom_available_for_users(
     session: AsyncSession,
