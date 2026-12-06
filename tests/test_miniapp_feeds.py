@@ -149,6 +149,14 @@ class ServicesFeedTests(MiniAppFeedTestCase):
         self.assertEqual([r["id"] for r in last["items"]], [1])
         self.assertIsNone(last["next_before_id"])
 
+    async def test_the_first_page_says_whether_this_shop_offers_adding_an_old_service(self) -> None:
+        await self.add_services(*(svc(i) for i in range(1, 3)))
+        self.assertIs((await self.client.get("/api/mini/services")).json()["can_import"], False)
+        offered = {"service_import_enabled": "1", "service_import_button_placement": "services"}
+        with patch("app.api.miniapp_pages.get_all_settings", AsyncMock(return_value=offered)):
+            self.assertIs((await self.client.get("/api/mini/services")).json()["can_import"], True)
+            self.assertNotIn("can_import", (await self.client.get("/api/mini/services?before_id=2")).json())
+
     async def test_search_narrows_by_name(self) -> None:
         await self.add_services(svc(1, name="home-net"), svc(2, name="WORK-net"), svc(3, name="phone"))
         body = (await self.client.get("/api/mini/services?q=work")).json()

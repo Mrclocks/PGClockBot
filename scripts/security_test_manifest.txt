@@ -96,6 +96,8 @@ tests/test_miniapp_frontend.py
 tests/test_miniapp_topup.py
 tests/test_wallet_custom_topup_bot.py
 tests/test_miniapp_support.py
+tests/test_miniapp_customer_tools.py
+tests/test_miniapp_service_controls.py
 tests/test_miniapp_codes.py
 tests/test_miniapp_guides.py
 tests/test_miniapp_loyalty.py

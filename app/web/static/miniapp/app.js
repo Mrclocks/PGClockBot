@@ -38,6 +38,8 @@
     checkout: null,
     addonPacks: [],
     clubHistory: null,
+    // The customer's orders: pages loaded so far and the cursor of the next older page.
+    orders: null,
     // The onboarding step on screen (referral, channels or terms), and the code typed for it.
     onboarding: null,
     onboardingCode: "",
@@ -133,10 +135,11 @@
     ["support", { parent: "account", tab: "account", label: "حساب" }],
     ["club", { parent: "account", tab: "account", label: "حساب" }],
     ["ticket", { parent: "support", tab: "account", label: "پشتیبانی" }],
+    ["orders", { parent: "account", tab: "account", label: "حساب" }],
   ]);
 
   // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
-  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"]]);
+  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["orders", "activity"]]);
 
   /** Receipt review sits under the admin dashboard or the reseller's shop tab. */
   function reviewSubView() {
@@ -309,6 +312,8 @@
     if (state.ticketId) state.tickets.delete(state.ticketId);
     // Purchases carry the generation of the load, so each visit reads the package again.
     if (next === "subscription") invalidate("resub");
+    // A visit shows the orders as they are now (a pending one may have been delivered meanwhile).
+    if (next === "orders") state.orders = null;
     state.then = options.then || null;
     if (next === "service" && !state.serviceId) state.view = "services";
     if (next === "ticket" && !state.ticketId) state.view = "support";
@@ -428,11 +433,14 @@
 
   const ROLE_LABELS = { admin: "ادمین", reseller: "نماینده", user: "مشتری" };
 
-  function brandHeaderHtml() {
+  /** ``withSupport`` adds the support circle, with its count, when this Mini App has support open. */
+  function brandHeaderHtml({ withSupport = false } = {}) {
     const name = (state.me.user && state.me.user.name) || "";
+    const badges = customer().badges || {};
     return R.brandHeaderHtml(brand(), {
       greeting: name ? "سلام، " + name : "سلام",
       role: ROLE_LABELS[persona()] || ROLE_LABELS.user,
+      support: withSupport && can("support") ? { count: badges.support } : null,
     });
   }
 
@@ -489,7 +497,7 @@
   function customerHomeHtml() {
     const c = customer();
     const home = c.home || { service_count: 0, attention: [], recent: [] };
-    return brandHeaderHtml()
+    return brandHeaderHtml({ withSupport: true })
       + R.walletCardHtml(c, { actions: true, features: features() })
       + (home.attention || []).map(R.attentionCardHtml).join("")
       + R.noticeBannerHtml(brand().notice)
@@ -544,7 +552,7 @@
     const s = ops.stats || {};
     return brandHeaderHtml()
       + R.heroHtml({
-        label: "درآمد پلتفرم", value: core.money(s.revenue),
+        label: "درآمد پلتفرم", value: core.num(s.revenue), unit: core.currency(),
         sub: `${core.num(s.users)} کاربر، ${core.num(s.resellers)} نماینده`,
       })
       + attentionCard(ops)
@@ -561,7 +569,9 @@
     return R.heroHtml({
       label: "درآمد فروشگاه",
       chip: shop.active ? "ربات فعال" : "ربات غیرفعال",
-      value: core.money((ops.stats || {}).revenue),
+      chipTone: shop.active ? "ok" : "danger",
+      value: core.num((ops.stats || {}).revenue),
+      unit: core.currency(),
       footer: credit,
       aria: "فروشگاه من",
     });
@@ -598,16 +608,18 @@
     const s = state.services;
     if (!s || (s.status === "loading" && !s.items.length)) return R.loadingHtml(3);
     if (s.status === "error" && !s.items.length) return R.errorHtml(s.error, "retry");
+    const add = s.canImport && !s.q
+      ? `<button type="button" class="btn ghost block" data-action="service-import">${R.icon("plus", 20)}افزودن سرویس قبلی</button>` : "";
     if (!s.items.length) {
       return s.q
         ? R.emptyHtml("سرویسی با این نام پیدا نشد.")
-        : R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید سرویس"));
+        : R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
     }
     const more = s.next
       ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
       : "";
     const err = s.status === "error" ? R.errorHtml(s.error) : "";
-    return `<div class="svc-list">${s.items.map(R.serviceRowHtml).join("")}</div>${err}${more}`;
+    return `<div class="svc-list">${s.items.map(R.serviceRowHtml).join("")}</div>${err}${more}${add}`;
   }
 
   async function loadServices(reset) {
@@ -628,6 +640,7 @@
       if (state.services !== page || page.seq !== seq) return;
       page.items = page.items.concat(data.items || []);
       page.next = data.next_before_id || null;
+      if (typeof data.can_import === "boolean") page.canImport = data.can_import;
       page.status = "ready";
     } catch (err) {
       if (state.services !== page || page.seq !== seq) return;
@@ -718,6 +731,8 @@
     const canMore = !body && state.activityLimit < ACTIVITY_MORE && (r.data.items || []).length >= state.activityLimit;
     const topups = can("topup") ? resource("topup") : null;
     const links = [
+      can("activity") ? `<button type="button" class="list-row" data-action="goto" data-view="orders">
+          ${R.icon("receipt")}<span class="list-row-label">سفارش‌های من</span>${R.icon("chevron", 16)}</button>` : "",
       can("support") ? `<button type="button" class="list-row" data-action="goto" data-view="support">
           ${R.icon("chat")}<span class="list-row-label">پشتیبانی و تیکت‌ها</span>${R.icon("chevron", 16)}</button>` : "",
       can("club") ? `<button type="button" class="list-row" data-action="goto" data-view="club">
@@ -731,6 +746,37 @@
       + (links ? `<section class="card list-card" aria-label="میانبرهای حساب">${links}</section>` : "")
       + `<section class="card" aria-label="تراکنش‌ها"><h2 class="card-title">تراکنش‌ها</h2>${rows}
           ${canMore ? '<button type="button" class="btn ghost block" data-action="activity-more">تراکنش‌های بیشتر</button>' : ""}</section>`;
+  }
+
+  function ordersViewHtml() {
+    const o = state.orders;
+    if (!o) {
+      loadOrders(true);
+      return viewHead("سفارش‌های من") + R.loadingHtml(3);
+    }
+    if (o.status === "error" && !o.items.length) return viewHead("سفارش‌های من") + R.errorHtml(o.error, "retry");
+    if (o.status === "loading" && !o.items.length) return viewHead("سفارش‌های من") + R.loadingHtml(3);
+    return viewHead("سفارش‌های من") + R.ordersHtml(o.items, o.next != null);
+  }
+
+  /** First page (``fresh``) or the next older one; a newer visit drops the answer of an older request. */
+  async function loadOrders(fresh) {
+    const prev = fresh ? null : state.orders;
+    if (prev && (prev.status === "loading" || prev.next == null)) return;
+    const seq = ((state.orders && state.orders.seq) || 0) + 1;
+    state.orders = { items: prev ? prev.items : [], next: prev ? prev.next : null, status: "loading", seq };
+    const query = prev ? "?before=" + encodeURIComponent(prev.next) : "";
+    let next;
+    try {
+      const data = await core.api("/api/mini/orders" + query);
+      next = { items: state.orders.items.concat(data.items || []), next: data.next_before ?? null, status: "ready", seq };
+    } catch (err) {
+      next = { ...state.orders, status: "error", error: err.message };
+      if (prev) core.toast(err.message, "err");
+    }
+    if (!state.orders || state.orders.seq !== seq) return;
+    state.orders = next;
+    if (state.view === "orders") renderView();
   }
 
   function supportViewHtml() {
@@ -859,6 +905,7 @@
     review: reviewViewHtml,
     ticket: ticketViewHtml,
     subscription: subscriptionViewHtml,
+    orders: ordersViewHtml,
   };
 
   function renderView() {
@@ -1060,6 +1107,181 @@
         // Keep the preview: a retry re-sends its request key, which the server
         // applies at most once, so a lost response can never charge twice.
         core.toast(err.status === 0 ? ADDON_UNKNOWN_OUTCOME : err.message, "err");
+      }
+    });
+  }
+
+  function showServiceName(id) {
+    const row = detailRow(id);
+    if (!row) return;
+    openSheet("service-name", "نام سرویس", R.serviceNameFormHtml(row), { serviceId: id });
+    const input = els.sheetBody.querySelector("input[name=name]");
+    if (input) input.focus();
+  }
+
+  /** A saved name changes every list that shows the service, so they are read again. */
+  async function saveServiceName(form) {
+    const id = intAttr(form, "data-id");
+    const name = textField(form, "name");
+    await guarded("service-name:" + id, form.querySelector("button[type=submit]"), async () => {
+      try {
+        const res = await core.api("/api/mini/service/" + id + "/name", { method: "POST", body: { name } });
+        const row = detailRow(id);
+        if (row) row.display_name = res.display_name || null;
+        state.services = null;
+        core.toast(res.message || "ذخیره شد");
+        closeSheet();
+        renderView();
+        reloadMe().catch(() => {});
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  /** The switch shows the new state only after the server saved it. */
+  async function toggleServiceAlerts(id, el) {
+    const row = detailRow(id);
+    if (!row) return;
+    const enabled = !!row.alerts_muted;
+    await guarded("alerts:" + id, el, async () => {
+      try {
+        const res = await core.api("/api/mini/service/" + id + "/alerts", { method: "POST", body: { enabled } });
+        row.alerts_muted = !!res.alerts_muted;
+        core.haptic("select");
+        core.toast(res.message || "ذخیره شد");
+        if (state.view === "service" && state.serviceId === id) renderView();
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  /** After a control changed the service on the server, read its detail again. */
+  function reloadDetail(id) {
+    state.details.delete(id);
+    state.services = null;
+    if (state.view === "service" && state.serviceId === id) loadDetail(id);
+  }
+
+  function showFreeze(id) {
+    const row = detailRow(id);
+    if (row) openSheet("service-freeze", "توقف موقت سرویس", R.freezeSheetHtml(row), { serviceId: id });
+  }
+
+  async function startFreeze(form) {
+    const id = intAttr(form, "data-id");
+    const days = Number(form.elements.days && form.elements.days.value);
+    if (!Number.isInteger(days) || days < 1) return;
+    await guarded("freeze:" + id, form.querySelector("button[type=submit]"), async () => {
+      if (!(await core.confirmAction(`سرویس ${core.num(days)} روز متوقف شود؟ در این مدت وصل نمی‌شود.`))) return;
+      try {
+        const res = await core.api(`/api/mini/service/${id}/freeze`, { method: "POST", body: { days } });
+        core.toast(res.message || "ثبت شد");
+        closeSheet();
+        reloadDetail(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  async function resumeService(id, trigger) {
+    await guarded("resume:" + id, trigger, async () => {
+      if (!(await core.confirmAction("سرویس همین حالا دوباره فعال شود؟ روزهای باقی‌مانده از همین حالا ادامه پیدا می‌کند."))) return;
+      try {
+        const res = await core.api(`/api/mini/service/${id}/resume`, { method: "POST", body: {} });
+        core.toast(res.message || "ثبت شد");
+        reloadDetail(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  // The one-time transfer link of the open sheet; kept off the page's attributes.
+  let transferLink = null;
+
+  function showTransfer(id) {
+    const row = detailRow(id);
+    if (!row) return;
+    transferLink = null;
+    openSheet("service-transfer", "انتقال سرویس", R.transferSheetHtml(row), { serviceId: id });
+  }
+
+  async function makeTransfer(id, trigger) {
+    const seq = state.sheetSeq;
+    await guarded("transfer:" + id, trigger, async () => {
+      try {
+        const res = await core.api(`/api/mini/service/${id}/transfer`, { method: "POST", body: {} });
+        const row = detailRow(id);
+        transferLink = { id, link: R.safeTelegramLink(res.link) };
+        if (row) row.controls = { ...(row.controls || {}), transfer: "cancel" };
+        setSheetBody(seq, R.transferSheetHtml(row || { id }, res));
+        state.details.delete(id);
+        state.services = null;
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  function currentTransferLink(id) {
+    return transferLink && transferLink.id === id ? transferLink.link : "";
+  }
+
+  async function copyTransferLink(id, trigger) {
+    const link = currentTransferLink(id);
+    if (link && (await core.copyText(link))) core.markCopied(trigger);
+    else core.toast("کپی نشد", "err");
+  }
+
+  function shareTransferLink(id) {
+    const link = currentTransferLink(id);
+    const text = "این لینک انتقال سرویس است؛ آن را در ربات باز کنید و بپذیرید.";
+    if (!link || !core.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent(text))) {
+      core.toast("ارسال لینک ممکن نشد", "err");
+    }
+  }
+
+  async function cancelTransfer(id, trigger) {
+    await guarded("transfer:" + id, trigger, async () => {
+      if (!(await core.confirmAction("لینک انتقال لغو شود؟ لینکی که فرستاده‌اید دیگر کار نمی‌کند."))) return;
+      try {
+        const res = await core.api(`/api/mini/service/${id}/transfer/cancel`, { method: "POST", body: {} });
+        core.toast(res.message || "لغو شد");
+        transferLink = null;
+        reloadDetail(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  function showServiceImport() {
+    openSheet("service-import", "افزودن سرویس قبلی", R.serviceImportFormHtml(), {});
+    const input = els.sheetBody.querySelector("input[name=link]");
+    if (input) input.focus();
+  }
+
+  /** The link is a bearer secret: it is sent once and cleared from the field whatever the answer. */
+  async function importService(form) {
+    const field = form.elements.link;
+    const link = textField(form, "link");
+    if (!link) return;
+    await guarded("service-import", form.querySelector("button[type=submit]"), async () => {
+      try {
+        const res = await core.api("/api/mini/services/import", { method: "POST", body: { link } });
+        if (field) field.value = "";
+        core.toast(res.message || "ثبت شد");
+        closeSheet();
+        state.services = null;
+        reloadMe().catch(() => {});
+        if (res.service_id) go("service", { serviceId: Number(res.service_id) });
+        else renderView();
+      } catch (err) {
+        if (field) field.value = "";
+        core.toast(err.message, "err");
       }
     });
   }
@@ -1731,6 +1953,8 @@
       state.details.delete(state.serviceId);
     } else if (state.view === "ticket") {
       state.tickets.delete(state.ticketId);
+    } else if (state.view === "orders") {
+      state.orders = null;
     } else {
       for (const name of Object.keys(state.resources)) {
         if (state.resources[name].status === "error") invalidate(name);
@@ -1771,6 +1995,23 @@
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),
     "services-more": () => loadServices(false),
+    "orders-more": () => loadOrders(false),
+    "service-name": (el) => showServiceName(intAttr(el, "data-id")),
+    "service-name-clear": (el) => {
+      const form = el.closest && el.closest("form");
+      if (!form) return;
+      form.elements.name.value = "";
+      saveServiceName(form);
+    },
+    "service-alerts": (el) => toggleServiceAlerts(intAttr(el, "data-id"), el),
+    "service-freeze": (el) => showFreeze(intAttr(el, "data-id")),
+    "service-resume": (el) => resumeService(intAttr(el, "data-id"), el),
+    "service-transfer": (el) => showTransfer(intAttr(el, "data-id")),
+    "service-transfer-make": (el) => makeTransfer(intAttr(el, "data-id"), el),
+    "service-transfer-cancel": (el) => cancelTransfer(intAttr(el, "data-id"), el),
+    "transfer-copy": (el) => copyTransferLink(intAttr(el, "data-id"), el),
+    "transfer-share": (el) => shareTransferLink(intAttr(el, "data-id")),
+    "service-import": () => showServiceImport(),
     "activity-more": () => {
       state.activityLimit = ACTIVITY_MORE;
       invalidate("activity");
@@ -1854,7 +2095,7 @@
     renderCheckout();
   }
 
-  const FORMS = { automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, discount: applyDiscount, gift: redeemGift };
 
   function formHandler(form) {
@@ -2101,6 +2342,7 @@
     for (const name of Object.keys(state.resources)) invalidate(name);
     state.tickets.clear();
     state.clubHistory = null;
+    state.orders = null;
     try {
       await reloadMe();
       core.haptic("ok");
