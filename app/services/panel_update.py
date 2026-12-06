@@ -204,7 +204,6 @@ PACKAGES_FAILED_MESSAGE = (
     "پکیج‌های پایتون نسخهٔ جدید نصب نشد و کد فعلی دست نخورد؛ پنل با همین نسخه کار می‌کند. "
     "اگر سرور از سرویس پنل به PyPI دسترسی ندارد، آپدیت را از ترمینال سرور با «pgclock update» بزنید. ({detail})"
 )
-TARGET_REQUIREMENTS_MESSAGE = "فهرست پکیج‌های نسخهٔ جدید خوانده نشد و کد فعلی دست نخورد. ({detail})"
 
 
 def _requirements_digest(requirements: Path) -> str | None:
@@ -558,6 +557,26 @@ def _backup_env(root: Path) -> None:
         _append_log(f"پشتیبان env: {bak.name}")
 
 
+def _remember_channel_refspec(git: str, root: Path, refspec: str) -> None:
+    """Make every later fetch fill ``origin/<branch>``, including fetches by older updaters.
+
+    ``get.sh`` clones with ``--single-branch``, so ``remote.origin.fetch`` maps only ``main``.
+    Updaters up to 0.9.2 run a bare ``git fetch origin dev``; with the mapping stored here
+    that fetch creates ``origin/dev`` as well, so a later bug of that kind cannot block an update.
+    """
+    code, out = _run([git, "config", "--get-all", "remote.origin.fetch"], cwd=root, timeout=30)
+    if code == 0 and refspec in out.splitlines():
+        return
+    code, out = _run([git, "config", "--add", "remote.origin.fetch", refspec], cwd=root, timeout=30)
+    if code != 0:
+        _append_log(f"ثبت refspec کانال ناموفق: {_last_line(out)}")
+
+
+def _git_ref_commit(git: str, root: Path, ref: str) -> bool:
+    code, _ = _run([git, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=root, timeout=30)
+    return code == 0
+
+
 def _git_fetch(git: str, root: Path, branch: str) -> str | None:
     """``origin/<branch>`` once fetched, or None to fall back to the GitHub archive.
 
@@ -566,20 +585,26 @@ def _git_fetch(git: str, root: Path, branch: str) -> str | None:
     """
     _set_step("fetch", f"git fetch origin {branch}…")
     refspec = f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+    _remember_channel_refspec(git, root, refspec)
     code, out = _run([git, "fetch", "--no-tags", "--prune", "origin", refspec], cwd=root, timeout=120)
     if out:
         _append_log(_last_line(out))
     if code != 0:
         _append_log(f"git fetch ناموفق — سوییچ به zip: {(out or '')[:160]}")
         return None
-    return f"origin/{branch}"
+    remote_ref = f"origin/{branch}"
+    if not _git_ref_commit(git, root, remote_ref):
+        _append_log(f"{remote_ref} بعد از fetch پیدا نشد — سوییچ به zip")
+        return None
+    return remote_ref
 
 
-def _git_target_requirements(git: str, root: Path, remote_ref: str, workdir: Path) -> Path:
-    """The new version's requirements.txt, read from the fetched commit without checking it out."""
+def _git_target_requirements(git: str, root: Path, remote_ref: str, workdir: Path) -> Path | None:
+    """The new version's requirements.txt, read from the fetched commit; None to fall back to the archive."""
     code, out = _run([git, "show", f"{remote_ref}:requirements.txt"], cwd=root, timeout=60)
     if code != 0:
-        raise RuntimeError(TARGET_REQUIREMENTS_MESSAGE.format(detail=_last_line(out)))
+        _append_log(f"خواندن requirements از {remote_ref} ناموفق — سوییچ به zip: {_last_line(out)}")
+        return None
     requirements = workdir / "requirements.txt"
     requirements.write_text(out + "\n", encoding="utf-8")
     return requirements
@@ -607,17 +632,29 @@ def _git_switch(git: str, root: Path, branch: str, remote_ref: str) -> bool:
     return True
 
 
+def _apply_from_git(root: Path, *, git: str, branch: str, workdir: Path) -> bool:
+    """Switch to the channel tip through git; False when any git step fails and the archive must be used.
+
+    A package failure is not a git failure: it still stops the update with the current code in place.
+    """
+    remote_ref = _git_fetch(git, root, branch)
+    if not remote_ref:
+        return False
+    requirements = _git_target_requirements(git, root, remote_ref, workdir)
+    if requirements is None:
+        return False
+    _install_packages(requirements)
+    return _git_switch(git, root, branch, remote_ref)
+
+
 def _apply_new_code(root: Path, *, git: str | None, branch: str, workdir: Path) -> None:
     """Install the new version's packages, then put its code in place.
 
     The packages come first: when they cannot be installed the current code stays and the running
     panel keeps working, instead of leaving code on disk that cannot start.
     """
-    remote_ref = _git_fetch(git, root, branch) if git and (root / ".git").exists() else None
-    if remote_ref:
-        _install_packages(_git_target_requirements(git, root, remote_ref, workdir))
-        if _git_switch(git, root, branch, remote_ref):
-            return
+    if git and (root / ".git").exists() and _apply_from_git(root, git=git, branch=branch, workdir=workdir):
+        return
     _set_step("fetch", "دانلود نسخه جدید…")
     src = _download_archive(branch, workdir)
     _install_packages(src / "requirements.txt")
