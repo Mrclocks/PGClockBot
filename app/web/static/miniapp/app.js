@@ -43,6 +43,8 @@
     clubHistory: null,
     // The customer's orders: pages loaded so far and the cursor of the next older page.
     orders: null,
+    // Published server checks: pages loaded so far and the cursor of the next one.
+    servers: null,
     // The onboarding step on screen (referral, channels or terms), and the code typed for it.
     onboarding: null,
     onboardingCode: "",
@@ -139,10 +141,11 @@
     ["club", { parent: "account", tab: "account", label: "حساب" }],
     ["ticket", { parent: "support", tab: "account", label: "پشتیبانی" }],
     ["orders", { parent: "account", tab: "account", label: "حساب" }],
+    ["servers", { parent: "support", tab: "account", label: "پشتیبانی" }],
   ]);
 
   // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
-  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["orders", "activity"]]);
+  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["orders", "activity"], ["servers", "support"]]);
 
   /** Receipt review sits under the admin dashboard or the reseller's shop tab. */
   function reviewSubView() {
@@ -197,6 +200,8 @@
     support: () => core.api("/api/mini/support"),
     guides: () => core.api("/api/mini/guides"),
     club: () => core.api("/api/mini/club"),
+    wheel: () => core.api("/api/mini/club/wheel"),
+    cashback: () => core.api("/api/mini/cashback"),
     review: () => core.api("/api/mini/review"),
     resub: () => core.api("/api/mini/reseller/subscription"),
   };
@@ -244,6 +249,7 @@
 
   function invalidateCommerce() {
     invalidate("activity");
+    invalidate("cashback");
     state.services = null;
     state.details.clear();
   }
@@ -317,6 +323,7 @@
     if (next === "subscription") invalidate("resub");
     // A visit shows the orders as they are now (a pending one may have been delivered meanwhile).
     if (next === "orders") state.orders = null;
+    if (next === "servers") state.servers = null;
     state.then = options.then || null;
     if (next === "service" && !state.serviceId) state.view = "services";
     if (next === "ticket" && !state.ticketId) state.view = "support";
@@ -928,41 +935,57 @@
     ].join("");
     return viewHead(user.name || "حساب من", "حساب")
       + R.walletCardHtml(customer(), { features: features() })
+      + cashbackHtml()
       + (topups && topups.status === "ready" ? R.recentTopupsHtml(topups.data.recent) : "")
       + (links ? `<section class="card list-card" aria-label="میانبرهای حساب">${links}</section>` : "")
       + `<section class="card" aria-label="تراکنش‌ها"><h2 class="card-title">تراکنش‌ها</h2>${rows}
           ${canMore ? '<button type="button" class="btn ghost block" data-action="activity-more">تراکنش‌های بیشتر</button>' : ""}</section>`;
   }
 
-  function ordersViewHtml() {
-    const o = state.orders;
-    if (!o) {
-      loadOrders(true);
-      return viewHead("سفارش‌های من") + R.loadingHtml(3);
+  // Keyset-paged lists: the state key, the route, its cursor parameter and the answer's fields.
+  const PAGED = {
+    orders: { url: "/api/mini/orders", param: "before", items: "items", cursor: "next_before" },
+    servers: { url: "/api/mini/connection-status", param: "after", items: "servers", cursor: "next_after" },
+  };
+
+  function pagedViewHtml(key, title, render) {
+    const page = state[key];
+    if (!page) {
+      loadPage(key, true);
+      return viewHead(title) + R.loadingHtml(3);
     }
-    if (o.status === "error" && !o.items.length) return viewHead("سفارش‌های من") + R.errorHtml(o.error, "retry");
-    if (o.status === "loading" && !o.items.length) return viewHead("سفارش‌های من") + R.loadingHtml(3);
-    return viewHead("سفارش‌های من") + R.ordersHtml(o.items, o.next != null);
+    if (page.status === "error" && !page.items.length) return viewHead(title) + R.errorHtml(page.error, "retry");
+    if (page.status === "loading" && !page.items.length) return viewHead(title) + R.loadingHtml(3);
+    return viewHead(title) + render(page.items, page.next != null);
   }
 
-  /** First page (``fresh``) or the next older one; a newer visit drops the answer of an older request. */
-  async function loadOrders(fresh) {
-    const prev = fresh ? null : state.orders;
+  function ordersViewHtml() {
+    return pagedViewHtml("orders", "سفارش‌های من", R.ordersHtml);
+  }
+
+  function serversViewHtml() {
+    return pagedViewHtml("servers", "وضعیت سرورها", R.serversHtml);
+  }
+
+  /** First page (``fresh``) or the next one; a newer visit drops the answer of an older request. */
+  async function loadPage(key, fresh) {
+    const spec = PAGED[key];
+    const prev = fresh ? null : state[key];
     if (prev && (prev.status === "loading" || prev.next == null)) return;
-    const seq = ((state.orders && state.orders.seq) || 0) + 1;
-    state.orders = { items: prev ? prev.items : [], next: prev ? prev.next : null, status: "loading", seq };
-    const query = prev ? "?before=" + encodeURIComponent(prev.next) : "";
+    const seq = ((state[key] && state[key].seq) || 0) + 1;
+    state[key] = { items: prev ? prev.items : [], next: prev ? prev.next : null, status: "loading", seq };
+    const query = prev ? `?${spec.param}=` + encodeURIComponent(prev.next) : "";
     let next;
     try {
-      const data = await core.api("/api/mini/orders" + query);
-      next = { items: state.orders.items.concat(data.items || []), next: data.next_before ?? null, status: "ready", seq };
+      const data = await core.api(spec.url + query);
+      next = { items: state[key].items.concat(data[spec.items] || []), next: data[spec.cursor] ?? null, status: "ready", seq };
     } catch (err) {
-      next = { ...state.orders, status: "error", error: err.message };
+      next = { ...state[key], status: "error", error: err.message };
       if (prev) core.toast(err.message, "err");
     }
-    if (!state.orders || state.orders.seq !== seq) return;
-    state.orders = next;
-    if (state.view === "orders") renderView();
+    if (!state[key] || state[key].seq !== seq) return;
+    state[key] = next;
+    if (state.view === key) renderView();
   }
 
   function supportViewHtml() {
@@ -975,7 +998,9 @@
     const body = settled(r, 4, "retry");
     if (body) return viewHead("باشگاه مشتریان") + body;
     if (!state.clubHistory) state.clubHistory = { items: r.data.club.history || [], hasMore: !!r.data.club.history_more };
-    return viewHead("باشگاه مشتریان") + R.clubHtml(r.data.club, state.clubHistory);
+    const wheel = resource("wheel");
+    return viewHead("باشگاه مشتریان")
+      + R.clubHtml(r.data.club, state.clubHistory, wheel.status === "ready" ? R.wheelCardHtml(wheel.data) : "");
   }
 
   function reviewViewHtml() {
@@ -1092,6 +1117,7 @@
     ticket: ticketViewHtml,
     subscription: subscriptionViewHtml,
     orders: ordersViewHtml,
+    servers: serversViewHtml,
   };
 
   function renderView() {
@@ -1894,10 +1920,39 @@
     return club ? (club.rewards || []).find((r) => r.id === id) || null : null;
   }
 
+  /** Cashback sits under the wallet; it stays hidden while it loads or when the shop has none. */
+  function cashbackHtml() {
+    const r = resource("cashback");
+    return r.status === "ready" ? R.cashbackCardHtml(r.data) : "";
+  }
+
+  /** The server picks the spin's key, so a double tap, or the bot at the same time, spins once. */
+  async function spinWheel(trigger) {
+    await guarded("wheel-spin", trigger, async () => {
+      try {
+        const res = await core.api("/api/mini/club/wheel/spin", { method: "POST", body: {} });
+        state.resources.wheel = { status: "ready", data: { ...(resource("wheel").data || {}), wheel: res.wheel } };
+        invalidate("club");
+        state.clubHistory = null;
+        core.haptic(res.result && res.result.won ? "ok" : "select");
+        openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(res.result));
+        renderView();
+        reloadMe().catch(() => {});
+      } catch (err) {
+        invalidate("wheel");
+        core.toast(err.message, "err");
+        renderView();
+      }
+    });
+  }
+
   function shareInvite() {
     const club = clubData();
     const link = club && core.safeUrl(club.referral && club.referral.link);
-    if (!link || !core.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(link))) {
+    const shop = String((state.me && state.me.brand && state.me.brand.name) || "").trim();
+    const text = (shop ? `من از «${shop}» سرویس می‌گیرم. ` : "") + "با لینک من عضو شوید؛ هر دو امتیاز می‌گیریم.";
+    const url = "https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent(text);
+    if (!link || !core.openTelegramLink(url)) {
       core.toast("لینک دعوت در دسترس نیست", "err");
     }
   }
@@ -2140,8 +2195,8 @@
       state.details.delete(state.serviceId);
     } else if (state.view === "ticket") {
       state.tickets.delete(state.ticketId);
-    } else if (state.view === "orders") {
-      state.orders = null;
+    } else if (state.view === "orders" || state.view === "servers") {
+      state[state.view] = null;
     } else {
       for (const name of Object.keys(state.resources)) {
         if (state.resources[name].status === "error") invalidate(name);
@@ -2182,7 +2237,9 @@
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),
     "services-more": () => loadServices(false),
-    "orders-more": () => loadOrders(false),
+    "orders-more": () => loadPage("orders", false),
+    "servers-more": () => loadPage("servers", false),
+    "wheel-spin": (el) => spinWheel(el),
     "service-name": (el) => showServiceName(intAttr(el, "data-id")),
     "service-name-clear": (el) => {
       const form = el.closest && el.closest("form");
@@ -2542,6 +2599,7 @@
     state.tickets.clear();
     state.clubHistory = null;
     state.orders = null;
+    state.servers = null;
     try {
       await reloadMe();
       core.haptic("ok");

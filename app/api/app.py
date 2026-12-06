@@ -1661,6 +1661,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         require_staff=require_staff,
         get_db=get_db,
     )
+    from app.api.miniapp_club_extras import register_miniapp_club_extras
     from app.api.miniapp_codes import register_miniapp_codes
     from app.api.miniapp_custom_plan import register_miniapp_custom_plan
     from app.api.miniapp_feeds import register_miniapp_feeds
@@ -1690,6 +1691,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_custom_plan(app, get_db=get_db)
     register_miniapp_guides(app, get_db=get_db)
     register_miniapp_loyalty(app, get_db=get_db)
+    register_miniapp_club_extras(app, get_db=get_db)
     register_miniapp_reseller(app, get_db=get_db)
     register_miniapp_review(app, get_db=get_db)
     register_miniapp_onboarding(app, get_db=get_db)

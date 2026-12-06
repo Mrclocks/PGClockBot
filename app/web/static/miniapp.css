@@ -591,6 +591,10 @@ div.list-row { cursor: default; }
 .faq-item > summary > svg:last-child { color: var(--muted-fg); flex-shrink: 0; transition: transform var(--motion-fast) var(--ease-out); }
 .faq-item[open] > summary > svg:last-child { transform: rotate(-90deg); }
 .faq-answer { margin: 0; padding: 0 0 var(--space-2); color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.8; }
+/* Lucky wheel: the prizes as a wrapping row of badges, and the result with its icon square. */
+.prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.result-head { display: flex; align-items: center; gap: var(--space-1_5); }
+.result-head > div { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-3); }
 .count {
   min-width: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1);
   display: inline-flex; align-items: center; justify-content: center; border-radius: var(--control-radius);

@@ -69,8 +69,11 @@ test("club screen escapes every customer and admin text and disables unaffordabl
 test("invites are shared through Telegram and an unsafe link is never shown or opened", async () => {
   let env = await boot();
   env.mini.app.ACTIONS["share-invite"]();
-  assert.deepEqual(env.calls.filter((c) => c.method === "TG_LINK").map((c) => c.url),
-    ["https://t.me/share/url?url=" + encodeURIComponent("https://t.me/ClockBot?start=ref_REF1")]);
+  const shared = env.calls.filter((c) => c.method === "TG_LINK").map((c) => new URL(c.url));
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].origin + shared[0].pathname, "https://t.me/share/url");
+  assert.equal(shared[0].searchParams.get("url"), "https://t.me/ClockBot?start=ref_REF1");
+  assert.ok(shared[0].searchParams.get("text").includes("با لینک من عضو شوید"), "the invite carries a ready message");
   env = await boot([], { club: clubBody({ referral: { code: "REF1", link: "javascript:alert(1)", invited: 0, earned_points: 0 } }) });
   assert.ok(!env.element("root").innerHTML.includes("javascript:"));
   env.mini.app.ACTIONS["share-invite"]();
