@@ -1,12 +1,14 @@
 /* Mini App — mobile-first, built to the web panel's design rules (docs/DESIGN_SYSTEM.md, «مینی‌اپ»):
    the same type scale, control sizes, radii, button style and floating glass header and bar.
-   Surfaces and text follow the Telegram theme so the app blends with Telegram's header; the accent
-   is the shop's brand colour (set from /api/mini/me as --brand-custom), else the panel's orange. */
+   Page, cards, borders and text use the panel's palette; Telegram decides only light or dark, and
+   core.js paints Telegram's header and bars with the page colour. The accent is the shop's brand
+   colour (set from /api/mini/me as --brand-custom), else the panel's orange. */
 :root {
   --background: #09090b;
   --foreground: #fafafa;
   --surface: #0c0c0e;
   --surface-2: #18181b;
+  --line: #27272a;
   --hint: #a1a1aa;
   --brand: #f97316;
   --brand-fg: #fb923c;
@@ -16,20 +18,20 @@
   --on-solid: #ffffff;
   --ink-dark: #1c1007;
 
-  /* Telegram's grouped layout: the page uses secondary_bg, sections (cards) section_bg. */
-  --bg: var(--tg-theme-secondary-bg-color, var(--tg-theme-bg-color, var(--background)));
-  --fg: var(--tg-theme-text-color, var(--foreground));
-  --card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, var(--surface)));
+  /* The panel's page, card (--bg-card), control and border colours (panel.css). */
+  --bg: var(--background);
+  --fg: var(--foreground);
+  --card: var(--surface);
   --card-2: var(--surface-2);
-  --muted-fg: var(--tg-theme-hint-color, var(--hint));
+  --muted-fg: var(--hint);
   --accent: var(--brand-custom, var(--brand));
   /* Text on a solid accent; app.js picks dark ink or white for a custom colour by contrast. */
   --accent-fg: var(--accent-ink, var(--ink-dark));
   --accent-soft: rgba(249, 115, 22, 0.16);
   --accent-line: rgba(249, 115, 22, 0.4);
   --link: var(--brand-fg);
-  --danger: var(--tg-theme-destructive-text-color, var(--danger-base));
-  --border: rgba(255, 255, 255, 0.09);
+  --danger: var(--danger-base);
+  --border: var(--line);
   --track: rgba(255, 255, 255, 0.1);
   --ok-soft: rgba(34, 197, 94, 0.16);
   --warn-soft: rgba(234, 179, 8, 0.16);
@@ -102,18 +104,18 @@
 }
 
 :root[data-theme="light"] {
-  --background: #f4f4f5;
+  --background: #fafafa;
   --foreground: #18181b;
   --surface: #ffffff;
   --surface-2: #f4f4f5;
-  --hint: #52525b;
+  --line: #e4e4e7;
+  --hint: #71717a;
   /* The brand orange stays the same as in the dark theme; only text links get darker
      (here and in the color-mix block) so they keep their contrast on white. */
   --brand-fg: #c2410c;
   --ok: #16a34a;
   --warn: #ca8a04;
   --danger-base: #dc2626;
-  --border: rgba(0, 0, 0, 0.08);
   --track: rgba(0, 0, 0, 0.08);
   --ok-soft: rgba(22, 163, 74, 0.12);
   --warn-soft: rgba(202, 138, 4, 0.14);
@@ -138,15 +140,13 @@
 /* Tints of the (possibly custom) accent. Without color-mix the panel orange tints above stay. */
 @supports (color: color-mix(in srgb, red 50%, blue)) {
   :root {
-    --border: color-mix(in srgb, var(--fg) 11%, transparent);
-    --card-2: color-mix(in srgb, var(--fg) 5%, var(--card));
     --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
     --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
     --link: color-mix(in srgb, var(--accent) 72%, #ffffff);
     --sel-bg: color-mix(in srgb, var(--accent) 10%, transparent);
     --sel-line: color-mix(in srgb, var(--accent) 72%, transparent);
     --box-bg: color-mix(in srgb, var(--fg) 3%, transparent);
-    /* The glass sits on Telegram's own section colour, so it follows the user's Telegram theme. */
+    /* The panel's dock glass: the card colour, a touch lighter, half see-through. */
     --glass-bg: color-mix(in srgb, color-mix(in srgb, #ffffff 5%, var(--card)) 52%, transparent);
   }
   :root[data-theme="light"] {
@@ -619,6 +619,10 @@ div.list-row { cursor: default; }
 
 /* ---------- services ---------- */
 .svc-list { display: flex; flex-direction: column; gap: var(--space-1); }
+/* The services tab: the list, then «more», «add an old service» and «buy», a section gap apart. */
+.svc-stack { display: flex; flex-direction: column; gap: var(--space-2); }
+/* A slot that is empty for now (e.g. no low-balance notice) must not add a second gap. */
+:is(.view, .card, .svc-stack, .ticket-form) > div:empty { display: none; }
 .svc-row {
   width: 100%; display: flex; align-items: center; gap: var(--space-1_5);
   padding: var(--space-2); border-radius: var(--radius);

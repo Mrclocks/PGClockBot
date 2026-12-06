@@ -412,7 +412,9 @@
     els.sheetBody.innerHTML = bodyHtml;
     els.sheet.hidden = false;
     doc.body.classList.add("has-sheet");
-    els.sheetClose.focus();
+    // Focus goes to the close button, never a field: a field would raise the keyboard while the
+    // sheet slides in, and the resize makes the opening stutter.
+    els.sheetClose.focus({ preventScroll: true });
     syncTelegramBackButton();
     return state.sheetSeq;
   }
@@ -631,7 +633,7 @@
       + subscriptionCardHtml()
       + `<label class="search-field">${R.icon("search", 18)}<span class="visually-hidden">جست‌وجوی نام سرویس</span>
           <input type="search" data-input="service-search" maxlength="64" placeholder="جست‌وجوی نام سرویس" value="${core.esc(q)}" dir="auto"></label>
-        <div id="svc-list">${serviceListHtml()}</div>`;
+        <div id="svc-list" class="svc-stack">${serviceListHtml()}</div>`;
   }
 
   function serviceListHtml() {
@@ -649,7 +651,13 @@
       ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
       : "";
     const err = s.status === "error" ? R.errorHtml(s.error) : "";
-    return `<div class="svc-list">${s.items.map(R.serviceRowHtml).join("")}</div>${err}${more}${add}`;
+    return `<div class="svc-list">${s.items.map(R.serviceRowHtml).join("")}</div>${err}${more}${add}${s.q ? "" : buyButtonHtml()}`;
+  }
+
+  /** Under a list of services: buy another one, where this person may buy. */
+  function buyButtonHtml() {
+    const cta = buyCta("خرید سرویس");
+    return cta ? `<button type="button" class="btn block" data-action="goto" data-view="${core.esc(cta.view)}">${R.icon("shop", 20)}${core.esc(cta.label)}</button>` : "";
   }
 
   async function loadServices(reset) {
@@ -1059,7 +1067,6 @@
     const box = form && form.elements ? form.elements.body : null;
     if (!reply || !box) return;
     box.value = String(reply.body || "");
-    if (box.focus) box.focus();
   }
 
   function deskChanged(id) {
@@ -1443,8 +1450,6 @@
     const row = detailRow(id);
     if (!row) return;
     openSheet("service-name", "نام سرویس", R.serviceNameFormHtml(row), { serviceId: id });
-    const input = els.sheetBody.querySelector("input[name=name]");
-    if (input) input.focus();
   }
 
   /** A saved name changes every list that shows the service, so they are read again. */
@@ -1588,8 +1593,6 @@
 
   function showServiceImport() {
     openSheet("service-import", "افزودن سرویس قبلی", R.serviceImportFormHtml(), {});
-    const input = els.sheetBody.querySelector("input[name=link]");
-    if (input) input.focus();
   }
 
   /** The link is a bearer secret: it is sent once and cleared from the field whatever the answer. */

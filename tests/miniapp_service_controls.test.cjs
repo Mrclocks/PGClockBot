@@ -25,14 +25,14 @@ function service(controls) {
 function routes(s) {
   return async (method, url, body) => {
     s.calls.push([method, url, body]);
-    if (url === "/api/mini/me") return { status: 200, body: me() };
+    if (url === "/api/mini/me") return { status: 200, body: { ...me(), ...(s.sections ? { sections: s.sections } : {}) } };
     if (url === "/api/mini/service/7") return { status: 200, body: { service: service(s.controls) } };
     if (url === "/api/mini/service/7/freeze") return { status: 200, body: { frozen: true, message: "ok" } };
     if (url === "/api/mini/service/7/resume") return { status: 200, body: { resumed: true, message: "ok" } };
     if (url === "/api/mini/service/7/transfer") return { status: 200, body: { link: s.link || LINK, expires_at: null } };
     if (url === "/api/mini/service/7/transfer/cancel") return { status: 200, body: { cancelled: true, message: "ok" } };
     if (url === "/api/mini/services/import") return s.importReply || { status: 200, body: { outcome: "added", service_id: 7, message: "ok" } };
-    if (url.startsWith("/api/mini/services")) return { status: 200, body: { items: [], next_before_id: null, can_import: s.canImport } };
+    if (url.startsWith("/api/mini/services")) return { status: 200, body: { items: s.items || [], next_before_id: null, can_import: s.canImport } };
     return { status: 404, body: { detail: "not found" } };
   };
 }
@@ -160,6 +160,32 @@ test("the import button follows the server, and the link field is cleared on suc
   await settle();
   assert.equal(again.value, "", "and after a refusal");
   assert.equal(posts(s, "/api/mini/services/import").length, 2);
+});
+
+const ROW = { id: 7, username: "svc-7", status: "active", status_fa: "فعال", traffic: "1 از 10 گیگ", traffic_pct: 10 };
+
+test("under the services, «add an old service» then «buy service», and no buy button where buying is off", async () => {
+  const { env } = await boot({ canImport: true, items: [ROW] });
+  env.mini.app.go("services");
+  await settle();
+  const html = env.element("svc-list").innerHTML;
+  const add = html.indexOf('data-action="service-import"');
+  const buy = html.indexOf('data-action="goto" data-view="shop"');
+  assert.ok(add > 0 && buy > add, "the buy button follows the import button");
+  const closed = await boot({ canImport: true, items: [ROW], sections: ["services"] });
+  closed.env.mini.app.go("services");
+  await settle();
+  assert.ok(!closed.env.element("svc-list").innerHTML.includes('data-view="shop"'), "no buy button without the shop");
+});
+
+test("opening a form sheet does not focus its field, so no keyboard slides up with the sheet", async () => {
+  const { env } = await boot({ canImport: true });
+  const input = { focused: 0, focus() { this.focused += 1; } };
+  env.element("sheet-body").querySelector = () => input;
+  env.mini.app.ACTIONS["service-import"](trigger({}));
+  await settle();
+  assert.equal(env.mini.app.state.sheet.kind, "service-import");
+  assert.equal(input.focused, 0, "the link field waits for a tap");
 });
 
 (async () => {

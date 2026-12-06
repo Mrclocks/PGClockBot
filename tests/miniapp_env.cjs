@@ -63,7 +63,9 @@ function loadMiniApp({ routes, initData = "query_id=x&hash=y", confirm = () => t
   const dispatch = (type, target) => (listeners[type] || []).forEach((fn) => fn({ type, target, preventDefault() {} }));
   const tg = telegram ? {
     initData, colorScheme: "dark", ready() {}, expand() {},
+    version: "8.0", isVersionAtLeast(v) { return Number(this.version) >= Number(v); },
     colors: {}, setHeaderColor(c) { this.colors.header = c; }, setBackgroundColor(c) { this.colors.background = c; },
+    setBottomBarColor(c) { this.colors.bottomBar = c; },
     events: {}, onEvent(name, fn) { this.events[name] = fn; },
     BackButton: { show() { back.visible = true; }, hide() { back.visible = false; }, onClick(fn) { back.handler = fn; } },
     HapticFeedback: { notificationOccurred() {}, selectionChanged() {} },

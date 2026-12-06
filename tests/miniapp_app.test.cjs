@@ -80,9 +80,21 @@ test("service times and usage read in Persian digits and calendar", async () => 
   assert.ok(html.includes("۱۴۰۵"), "dates use the Persian calendar");
 });
 
-test("Telegram's header and overscroll use the page colour", async () => {
+test("Telegram's header, overscroll and bottom bar use the panel's page colour", async () => {
   const env = await boot({ routes: router() });
-  assert.deepEqual(env.context.Telegram.WebApp.colors, { header: "secondary_bg_color", background: "secondary_bg_color" });
+  assert.deepEqual(env.context.Telegram.WebApp.colors, { header: "#09090b", background: "#09090b", bottomBar: "#09090b" });
+  const tg = env.context.Telegram.WebApp;
+  tg.colorScheme = "light";
+  tg.events.themeChanged();
+  assert.deepEqual(tg.colors, { header: "#fafafa", background: "#fafafa", bottomBar: "#fafafa" });
+});
+
+test("a Telegram app before Bot API 6.9 gets its own theme key instead of a colour", async () => {
+  const env = loadMiniApp({ routes: router() });
+  env.context.Telegram.WebApp.version = "6.1";
+  env.mini.app.start();
+  await settle();
+  assert.deepEqual(env.context.Telegram.WebApp.colors, { header: "bg_color", background: "bg_color" });
 });
 
 test("Telegram's top insets apply only while the app is fullscreen", async () => {
