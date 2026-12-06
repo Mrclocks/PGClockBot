@@ -205,11 +205,14 @@ class SinglePurchaseReceiptTests(unittest.IsolatedAsyncioTestCase):
             await notify_pending_approval(AsyncMock(), session, payment, 111)
 
         text = dispatch.await_args.args[3]
-        self.assertIn("<b>کاربر:</b> @buyer1", text)
+        self.assertIn("<b>پرداخت:</b> #898 · سفارش #916", text)
+        self.assertIn("<b>مبلغ:</b> ", text)
+        self.assertIn(" · کارت به کارت", text)
+        self.assertIn("<b>کاربر:</b> Buyer · @buyer1", text)
         self.assertIn("<b>آیدی:</b> 111", text)
         self.assertIn("<b>پلن:</b> 20 گیگ &lt;30&gt; روزه", text)
         self.assertEqual(text.count("20 گیگ"), 1)
-        for repeated in ("بابت", "حجم پلن", "مدت پلن", "یوزرنیم", "Buyer"):
+        for repeated in ("بابت", "حجم پلن", "مدت پلن", "یوزرنیم", "روش", "<b>سفارش:</b>"):
             self.assertNotIn(repeated, text)
 
 

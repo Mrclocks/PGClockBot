@@ -1,4 +1,4 @@
-"""Staff reports about a buyer show their @username (name as fallback) and plain numeric Telegram id."""
+"""Staff reports about a buyer show name and @username on one line and the plain numeric Telegram id."""
 
 from __future__ import annotations
 
@@ -80,14 +80,13 @@ class NumericIdInReportsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(f"<code>{BUYER_TG}</code>", text)
                 self.assertNotIn("یوزرنیم", text, "the username is already the buyer's label")
 
-    async def test_username_is_the_label_and_the_id_sits_beneath_it(self) -> None:
+    async def test_name_and_username_share_a_line_and_the_id_sits_beneath_it(self) -> None:
         await notify_new_subscription(None, self.session, order=await self.session.get(Order, 2), user_tg_id=None,
                                       user_name="Farid <b>Ghaderi</b>")
         text = self.last_text()
-        self.assertIn("<b>کاربر:</b> @farid_g", text)
+        self.assertIn("<b>کاربر:</b> Farid &lt;b&gt;Ghaderi&lt;/b&gt; · @farid_g", text)
         self.assertIn("<b>آیدی:</b> 987654321", text)
         self.assertNotIn("یوزرنیم", text)
-        self.assertNotIn("Ghaderi", text)
         self.assertLess(text.index("کاربر"), text.index("آیدی"))
 
     async def test_without_a_username_the_escaped_name_is_the_label(self) -> None:
@@ -114,7 +113,7 @@ class NumericIdInReportsTests(unittest.IsolatedAsyncioTestCase):
             ticket_reseller_id=None,
         )
         text = self.last_text()
-        self.assertIn("<b>کاربر:</b> @farid_g", text)
+        self.assertIn("<b>کاربر:</b> Farid &lt;b&gt;Ghaderi&lt;/b&gt; · @farid_g", text)
         self.assertIn("<b>آیدی:</b> 987654321", text)
         markup = self.dispatch.await_args.kwargs.get("markup")
         flat = [btn.callback_data for row in markup.inline_keyboard for btn in row]

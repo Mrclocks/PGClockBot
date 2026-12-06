@@ -16,6 +16,7 @@ from app.db.models import BotUser, Order, OrderStatus, Payment
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
 from app.services.notice_links import notice_markup
+from app.services.payment_method_labels import payment_method_fa
 from app.services.formatting import (
     format_bytes,
     format_bytes_ratio,
@@ -727,13 +728,36 @@ def _payment_customer_shop_id(
     return order.reseller_id if order is not None else None
 
 
-def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[str]:
-    """Who the report is about: one label and the numeric Telegram id beneath it.
+def _joined(*parts: str) -> str:
+    """Several short values on one report row, skipping the empty ones."""
+    return " · ".join(part for part in parts if part)
 
-    The label is the @username, which staff can tap; the display name is only the
-    fallback when there is no username. Built from the user row and escaped here, so a
-    customer's name can never break the staff message. The id is plain text (no <code>)
-    so Telegram offers it for copying; a synthetic placeholder id is not shown.
+
+def _method_label(method: str | None) -> str:
+    return html.escape(payment_method_fa(method)) if method else ""
+
+
+def _reference_line(*, payment_id: int | None = None, order_id: int | None = None) -> str:
+    """Payment and order numbers share one row; the order alone when there is no payment."""
+    if payment_id is None:
+        return kv_line("🧾", "سفارش", f"#{order_id}")
+    order_ref = f"سفارش #{order_id}" if order_id else ""
+    return kv_line("🧾", "پرداخت", _joined(f"#{payment_id}", order_ref))
+
+
+def _amount_line(amount: int, method: str | None, *, emoji: str = "💰") -> str:
+    """The amount with how it was paid, so the method needs no row of its own."""
+    value = _joined(format_toman(amount, get_settings().currency), _method_label(method))
+    return kv_line(emoji, "مبلغ", value)
+
+
+def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[str]:
+    """Who the report is about: name and @username on one line, the numeric id beneath it.
+
+    Either part may be missing (many customers have no username), so the line shows
+    whichever exists. Built from the user row and escaped here, so a customer's name can
+    never break the staff message. The id is plain text (no <code>) so Telegram offers it
+    for copying; a synthetic placeholder id is not shown.
     """
     from app.services.platform_identity import deliverable_telegram_id
 
@@ -741,7 +765,8 @@ def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[s
     username = (getattr(user, "username", None) or "").strip().lstrip("@")
     raw = telegram_id if telegram_id else getattr(user, "telegram_id", None)
     tid = deliverable_telegram_id(raw) if raw else None
-    label = f"@{html.escape(username)}" if username else (html.escape(name) if name else (str(tid) if tid else "—"))
+    parts = [html.escape(name) if name else "", f"@{html.escape(username)}" if username else ""]
+    label = _joined(*parts) or (str(tid) if tid else "—")
     lines = [kv_line("👤", "کاربر", label)]
     if tid:
         lines.append(kv_line("🆔", "آیدی", str(tid)))
@@ -768,13 +793,12 @@ async def notify_new_subscription(
     if not needs_approval and order.status != OrderStatus.DELIVERED.value:
         logger.warning("delivered notice skipped: order=%s status=%s", order.id, order.status)
         return
-    settings = get_settings()
     user = await session.get(BotUser, order.user_id) if order.user_id else None
     _ = user_name  # kept for callers; the report is built from the user row
     lines = [
-        kv_line("🧾", "سفارش", f"#{order.id}"),
+        _reference_line(order_id=order.id),
         *_buyer_lines(user, user_tg_id),
-        kv_line("💰", "مبلغ", format_toman(order.amount, settings.currency)),
+        _amount_line(order.amount, order.payment_method),
     ]
     addon_details = await _addon_order_detail_lines(session, order)
     if addon_details:
@@ -783,10 +807,6 @@ async def notify_new_subscription(
         lines.extend(details)
     elif plan_name:
         lines.append(kv_line("💎", "پلن", plan_name))
-    if order.payment_method and not addon_details:
-        from app.services.payment_method_labels import payment_method_fa
-
-        lines.append(kv_line("💳", "پرداخت", payment_method_fa(order.payment_method)))
     lines.append(kv_line("📌", "وضعیت", "نیاز به تأیید" if needs_approval else "تحویل‌شده"))
     if after_retry:
         lines.append(kv_line("🔁", "پیگیری", "بعد از قطعی موقت پنل، با تلاش خودکار انجام شد"))
@@ -833,6 +853,20 @@ def _crypto_quote_lines(payment: Payment) -> list[str]:
     return lines
 
 
+def _payment_head_lines(
+    payment: Payment, order: Order | None, user: BotUser | None, telegram_id: int | None = None
+) -> list[str]:
+    """Reference, amount with its method, crypto quote and buyer: the top of a receipt report."""
+    order_id = None if payment.is_wallet_topup else payment.order_id
+    method = getattr(payment, "method", None) or (order.payment_method if order else None)
+    return [
+        _reference_line(payment_id=payment.id, order_id=order_id),
+        _amount_line(payment.amount, method),
+        *_crypto_quote_lines(payment),
+        *_buyer_lines(user, telegram_id),
+    ]
+
+
 async def notify_pending_approval(
     bot: Bot,
     session: AsyncSession,
@@ -842,27 +876,17 @@ async def notify_pending_approval(
     user_name: str | None = None,
     extra_note: str | None = None,
 ) -> None:
-    settings = get_settings()
     user = await session.get(BotUser, payment.user_id) if payment.user_id else None
     _ = user_name  # kept for callers; the report is built from the user row
     order: Order | None = None
-
-    lines = [
-        kv_line("🧾", "پرداخت", f"#{payment.id}"),
-        kv_line("💰", "مبلغ", format_toman(payment.amount, settings.currency)),
-        *_crypto_quote_lines(payment),
-        *_buyer_lines(user, user_tg_id),
-    ]
-
+    if payment.order_id and not payment.is_wallet_topup:
+        order = await session.get(Order, payment.order_id)
+    lines = _payment_head_lines(payment, order, user, user_tg_id)
     if payment.is_wallet_topup:
         lines.append(kv_line("📦", "نوع", "شارژ کیف پول"))
     else:
-        if payment.order_id:
-            order = await session.get(Order, payment.order_id)
         kind, detail_lines = await _pending_order_detail_lines(session, order, payment)
         lines.append(kv_line("📦", "نوع", kind))
-        if payment.order_id:
-            lines.append(kv_line("🛒", "سفارش", f"#{payment.order_id}"))
         lines.extend(detail_lines)
 
     note = (extra_note or "").strip()
@@ -889,7 +913,7 @@ async def notify_pending_approval(
     )
 
 
-def _capacity_order_detail_lines(order: Order, note: str) -> tuple[str, list[str]]:
+def _capacity_order_detail_lines(note: str) -> tuple[str, list[str]]:
     """Kind and kv lines for a reseller capacity order, from its frozen entitlement."""
     from app.services.reseller_capacity_orders import describe, parse_note
 
@@ -898,14 +922,10 @@ def _capacity_order_detail_lines(order: Order, note: str) -> tuple[str, list[str
     parsed = parse_note(note)
     if parsed is not None:
         lines.append(kv_line("➕", "مقدار افزایش", describe(parsed)))
-    if order.payment_method:
-        from app.services.payment_method_labels import payment_method_fa
-
-        lines.append(kv_line("💳", "روش", html.escape(payment_method_fa(order.payment_method))))
     return label, lines
 
 
-def _package_order_detail_lines(order: Order, note: str) -> tuple[str, list[str]]:
+def _package_order_detail_lines(note: str) -> tuple[str, list[str]]:
     """Kind and kv lines for a reseller package renew/upgrade order."""
     from app.services.reseller_package_orders import parse_note
 
@@ -914,10 +934,6 @@ def _package_order_detail_lines(order: Order, note: str) -> tuple[str, list[str]
     parsed = parse_note(note)
     if parsed is not None:
         lines.append(kv_line("📦", "شناسه بسته", str(parsed[0])))
-    if order.payment_method:
-        from app.services.payment_method_labels import payment_method_fa
-
-        lines.append(kv_line("💳", "روش", html.escape(payment_method_fa(order.payment_method))))
     return label, lines
 
 
@@ -936,9 +952,9 @@ async def _addon_order_detail_lines(
 
     note = (order.note or "").strip()
     if note.startswith("res_cap:"):
-        return _capacity_order_detail_lines(order, note)
+        return _capacity_order_detail_lines(note)
     if note.startswith("res_pkg:"):
-        return _package_order_detail_lines(order, note)
+        return _package_order_detail_lines(note)
     if not note.startswith("svc_addon:"):
         return None
     parsed = parse_addon_note(note)
@@ -974,16 +990,6 @@ async def _addon_order_detail_lines(
         f"#{service_id}" if service_id else "—"
     )
     lines.append(kv_line("🔗", "سرویس", html_mod.escape(service_name)))
-    if order.payment_method:
-        from app.services.payment_method_labels import payment_method_fa
-
-        lines.append(
-            kv_line(
-                "💳",
-                "روش",
-                html_mod.escape(payment_method_fa(order.payment_method)),
-            )
-        )
     return label, lines
 
 
@@ -1072,16 +1078,6 @@ async def _pending_order_detail_lines(
         kind = "خرید اشتراک"
 
     extras.append(kv_line("💎", "پلن", html.escape(plan_name)))
-    if order.payment_method:
-        from app.services.payment_method_labels import payment_method_fa
-
-        extras.append(
-            kv_line(
-                "💳",
-                "روش",
-                payment_method_fa(order.payment_method),
-            )
-        )
     return kind, extras
 
 
@@ -1093,12 +1089,11 @@ async def notify_new_order(
     user_tg_id: int | None,
     plan_name: str | None = None,
 ) -> None:
-    settings = get_settings()
     user = await session.get(BotUser, order.user_id) if order.user_id else None
     lines = [
-        kv_line("🧾", "سفارش", f"#{order.id}"),
+        _reference_line(order_id=order.id),
         *_buyer_lines(user, user_tg_id),
-        kv_line("💰", "مبلغ", format_toman(order.amount, settings.currency)),
+        _amount_line(order.amount, order.payment_method),
     ]
     addon_details = await _addon_order_detail_lines(session, order)
     if addon_details:
@@ -1407,11 +1402,7 @@ async def notify_auto_approve(
     if order is not None:
         # Delivery set the service id after this session first loaded the order.
         await session.refresh(order)
-    lines = [
-        kv_line("🧾", "پرداخت", f"#{payment.id}"),
-        kv_line("💰", "مبلغ", format_toman(payment.amount, get_settings().currency)),
-        *_buyer_lines(user),
-    ]
+    lines = _payment_head_lines(payment, order, user)
     if payment.is_wallet_topup:
         lines.append(kv_line("📦", "نوع", "شارژ کیف پول"))
     else:
@@ -1465,12 +1456,10 @@ async def notify_settlement_review(
     settings = get_settings()
     user = await session.get(BotUser, payment.user_id) if payment.user_id else None
     lines = [
-        kv_line("🧾", "پرداخت", f"#{payment.id}"),
+        _reference_line(payment_id=payment.id, order_id=payment.order_id),
         kv_line("💰", "مبلغ", format_toman(payment.amount, settings.currency)),
         *_buyer_lines(user),
     ]
-    if payment.order_id:
-        lines.append(kv_line("🛒", "سفارش", f"#{payment.order_id}"))
     text = format_message(title, info_block(lines) + f"\n\n{reason}")
     # No payment= : avoid remember_review_message / commit mid-notice for a non-receipt flow.
     markup = customer_markup(user_id=payment.user_id, service_id=None, shop_id=shop_id)
@@ -1595,14 +1584,12 @@ async def notify_approved_delivery_stuck(
         else "پرداخت دوباره‌تأیید نمی‌شود — فقط تحویل/شارژ ناقص ادامه می‌یابد."
     )
     lines = [
-        kv_line("🧾", "پرداخت", f"#{payment.id}"),
+        _reference_line(payment_id=payment.id, order_id=payment.order_id),
         kv_line("💰", "مبلغ", format_toman(payment.amount, settings.currency)),
         *_buyer_lines(user, user_tg_id),
         kv_line("✅", "وضعیت پرداخت", "تأیید شده"),
         kv_line("⚠️", "تشخیص", diag.label_fa),
     ]
-    if payment.order_id:
-        lines.append(kv_line("🛒", "سفارش", f"#{payment.order_id}"))
     if err:
         lines.append(kv_line("📝", "خطا", err))
     follow_up = f"\n\n{staff_follow_up_note(order, payment)}" if order is not None else ""
