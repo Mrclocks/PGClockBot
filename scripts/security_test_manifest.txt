@@ -750,3 +750,5 @@ tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py
 # A renewal report names only the customer's own service of the same shop; others are shown by id.
 tests/test_renewal_service_name.py
+# Mini App custom plan: the bot's rules, quote equals charge, paid once, other customers and shops locked out.
+tests/test_miniapp_custom_plan.py
