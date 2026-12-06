@@ -428,11 +428,14 @@
 
   const ROLE_LABELS = { admin: "ادمین", reseller: "نماینده", user: "مشتری" };
 
-  function brandHeaderHtml() {
+  /** ``withSupport`` adds the support circle, with its count, when this Mini App has support open. */
+  function brandHeaderHtml({ withSupport = false } = {}) {
     const name = (state.me.user && state.me.user.name) || "";
+    const badges = customer().badges || {};
     return R.brandHeaderHtml(brand(), {
       greeting: name ? "سلام، " + name : "سلام",
       role: ROLE_LABELS[persona()] || ROLE_LABELS.user,
+      support: withSupport && can("support") ? { count: badges.support } : null,
     });
   }
 
@@ -489,7 +492,7 @@
   function customerHomeHtml() {
     const c = customer();
     const home = c.home || { service_count: 0, attention: [], recent: [] };
-    return brandHeaderHtml()
+    return brandHeaderHtml({ withSupport: true })
       + R.walletCardHtml(c, { actions: true, features: features() })
       + (home.attention || []).map(R.attentionCardHtml).join("")
       + R.noticeBannerHtml(brand().notice)
@@ -544,7 +547,7 @@
     const s = ops.stats || {};
     return brandHeaderHtml()
       + R.heroHtml({
-        label: "درآمد پلتفرم", value: core.money(s.revenue),
+        label: "درآمد پلتفرم", value: core.num(s.revenue), unit: core.currency(),
         sub: `${core.num(s.users)} کاربر، ${core.num(s.resellers)} نماینده`,
       })
       + attentionCard(ops)
@@ -561,7 +564,9 @@
     return R.heroHtml({
       label: "درآمد فروشگاه",
       chip: shop.active ? "ربات فعال" : "ربات غیرفعال",
-      value: core.money((ops.stats || {}).revenue),
+      chipTone: shop.active ? "ok" : "danger",
+      value: core.num((ops.stats || {}).revenue),
+      unit: core.currency(),
       footer: credit,
       aria: "فروشگاه من",
     });

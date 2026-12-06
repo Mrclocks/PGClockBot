@@ -105,7 +105,7 @@ test("launch reads only /me and escapes customer text", async () => {
   const html = env.element("root").innerHTML;
   assert.ok(html.includes("&lt;img src=x"));
   assert.ok(!html.includes("<img src=x"));
-  assert.ok(html.includes("۵۰۰,۰۰۰ تومان"));
+  assert.ok(html.includes('<bdi>۵۰۰٬۰۰۰</bdi><span class="hero-unit">تومان</span>'), "the balance with its unit beside it");
   assert.ok(env.element("nav").innerHTML.includes('aria-current="page"'));
 });
 
@@ -337,7 +337,7 @@ test("cancellation sheet follows the shop's settings and escapes the server's re
   await settle();
   let html = env.element("sheet-body").innerHTML;
   assert.ok(html.includes('data-auto="1"'), "automatic mode is marked on the form for the confirm text");
-  assert.ok(html.includes("۴۵,۰۰۰"), "the quoted amount is shown");
+  assert.ok(html.includes("۴۵٬۰۰۰"), "the quoted amount is shown");
   assert.ok(html.includes("برگشت‌پذیر نیست"), "automatic cancellation warns that it cannot be undone");
 
   offer = { can_request: false, blocked_reason: HOSTILE, auto: false, refund: "remaining", fee_percent: 0, quote: null };
