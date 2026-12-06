@@ -87,7 +87,7 @@ test("picking an offer quotes its smallest size from the server and enables «ا
   const env = await openCustom("custom");
   assert.equal(quotes(env).length, 1);
   assert.equal(quotes(env)[0].url, "/api/mini/custom-plan/quote?gb=1&days=1");
-  assert.ok(env.element("custom-quote").innerHTML.includes("۱,۵۰۰"));
+  assert.ok(env.element("custom-quote").innerHTML.includes("۱٬۵۰۰"));
   assert.equal(env.element("custom-submit").disabled, false);
 });
 
