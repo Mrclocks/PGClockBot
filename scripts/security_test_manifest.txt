@@ -751,3 +751,5 @@ tests/test_customer_alerts_tab.py
 # Shop usernames: platform-only prefix/suffix, no reuse of another shop's or staff login, panel clash refused.
 tests/test_shop_chosen_username.py
 tests/test_shop_username_requests.py
+# A shop's login is its own PasarGuard admin: no unlink, relink needs that admin's credentials, no login takeover.
+tests/test_shop_identity.py

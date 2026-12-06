@@ -122,7 +122,7 @@ class ProvisionWithoutPlanTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             user = await session.get(BotUser, 5)
             with patch("app.services.pasarguard.get_pg", return_value=pg):
-                return await provision_reseller(session, user=user, create_pg_admin=True)
+                return await provision_reseller(session, user=user)
 
     async def test_role_change_to_reseller_sends_the_only_shop_role(self) -> None:
         pg = FakeRoleClient([OWNER_ROLE, SHOP_ROLE])
@@ -155,7 +155,7 @@ class ProvisionWithoutPlanTests(unittest.IsolatedAsyncioTestCase):
             plan = await grantable_reseller_plan(session, 3)
             user = await session.get(BotUser, 5)
             with patch("app.services.pasarguard.get_pg", return_value=pg):
-                await provision_reseller(session, user=user, plan=plan, create_pg_admin=True)
+                await provision_reseller(session, user=user, plan=plan)
         self.assertEqual(pg.create_admin.await_args.args[0]["role_id"], 7)
 
     async def test_inactive_or_addon_packages_cannot_be_granted(self) -> None:
@@ -225,7 +225,7 @@ class ProvisionWithoutPlanTests(unittest.IsolatedAsyncioTestCase):
             plan = await grantable_reseller_plan(session, 3)
             user = await session.get(BotUser, 5)
             with patch("app.services.pasarguard.get_pg", return_value=pg):
-                await provision_reseller(session, user=user, plan=plan, create_pg_admin=True)
+                await provision_reseller(session, user=user, plan=plan)
         self.assertEqual(pg.create_admin.await_args.args[0]["role_id"], 7)
 
 

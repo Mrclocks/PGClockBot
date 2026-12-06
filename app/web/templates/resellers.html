@@ -103,6 +103,24 @@
 </div>
 {% endif %}
 
+{% if owner_view and identity_issues %}
+<div class="flash warn">
+  <p>این نماینده‌ها ورود یکپارچه ندارند. خودکار چیزی عوض نمی‌شود؛ از صفحهٔ ویرایش اصلاح کنید.</p>
+  <ul>
+    {% for item in identity_issues %}
+    <li>
+      <a href="/resellers/{{ item.user_id }}/edit">#{{ item.user_id }}</a>
+      {% if item.issue == 'no_pg_admin' %}
+      — ادمین پاسارگارد ندارد و سرویس تحویل نمی‌دهد{% if item.web_username %} (یوزر وب <bdi dir="ltr">{{ item.web_username }}</bdi>){% endif %}؛ یوزرنیم پاسارگارد و رمز جدید را در ویرایش وارد کنید.
+      {% else %}
+      — یوزر وب <bdi dir="ltr">{{ item.web_username }}</bdi> با یوزر پاسارگارد <bdi dir="ltr">{{ item.pg_username }}</bdi> یکی نیست؛ نماینده با اولین تغییر رمز در «حساب و امنیت» یکسان می‌شود.
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
 <div class="card card-flush">
   <h2>لیست نمایندگان</h2>
   <form method="get" action="/resellers" class="search-bar search-bar--with-tag">
@@ -333,7 +351,6 @@
       <section class="ds-sec">
         <div class="ds-sec-head"><h3 class="ds-sec-title">پاسارگارد</h3></div>
         <div class="ds-card"><div class="ui-switch-list">
-          {{ switch('create_pg_admin', 'ساخت ادمین پاسارگارد', checked=true, help='برای مالکیت کاربران لازم است — حتی اگر لینک پنل ارسال نشود') }}
           {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='اگر خاموش باشد، نماینده فقط از وب‌پنل ربات مدیریت می‌کند') }}
           {% if owner_view %}{{ oversell_create_switch() }}{% endif %}
         </div></div>

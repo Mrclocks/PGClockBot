@@ -44,6 +44,7 @@ from app.services.volume_allocation import apply_create_form_oversell, apply_ove
 from app.services.pasarguard import get_pg
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
+from app.services.shop_identity import list_shop_identity_issues, relink_pg_admin
 from app.services.support_button import support_markup
 from app.services.telegram_target import find_target_user
 from app.services.resellers import (
@@ -416,6 +417,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "rows": rows,
                 "reseller_usage": reseller_usage,
                 "oversold_shop_ids": oversold_shop_ids,
+                "identity_issues": await list_shop_identity_issues(session) if owner_view else [],
                 "tabs": _tabs("list"),
                 "tab": "list",
                 "feature_perms": FEATURE_PERMS,
@@ -501,7 +503,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 status_code=303,
             )
         perms = _feature_perms_from_form(form)
-        create_pg = bool(form.get("create_pg_admin"))
         share_pg = bool(form.get("share_pg_panel_url"))
         pg_role_raw = str(form.get("pg_role_id") or "").strip()
         pg_role_id = int(pg_role_raw) if pg_role_raw.isdigit() else None
@@ -517,7 +518,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 plan=plan,
                 web_permissions=perms,
                 bot_permissions=perms,
-                create_pg_admin=create_pg,
                 share_pg_panel_url=share_pg,
                 pg_role_id=pg_role_id,
                 panel_base_url=panel_url,
@@ -889,16 +889,17 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         pg_role_raw = str(form.get("pg_role_id") or "").strip()
         new_pg_role_id = int(pg_role_raw) if pg_role_raw.isdigit() else None
         profile.pg_role_id = new_pg_role_id
-        pg_user = str(form.get("pg_admin_username") or "").strip()
-        if pg_user:
-            from app.services.pg_staff_access import conflict_message_for_reseller_link
-
-            link_err = await conflict_message_for_reseller_link(
-                session, pg_user, exclude_profile_id=int(profile.id)
+        try:
+            await relink_pg_admin(
+                session,
+                profile,
+                str(form.get("pg_admin_username") or ""),
+                has_new_credentials=bool(
+                    str(form.get("web_password") or "").strip() or str(form.get("pg_api_key") or "").strip()
+                ),
             )
-            if link_err:
-                return _redirect_reseller_edit(user_id, err=link_err)
-        profile.pg_admin_username = pg_user or None
+        except ValueError as e:
+            return _redirect_reseller_edit(user_id, err=str(e))
         # Push role to PasarGuard so edit is not local-only (limited roles depend on live role).
         if profile.pg_admin_username and new_pg_role_id is not None:
             from app.services.pasarguard import PasarGuardError, get_pg
@@ -1469,7 +1470,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             can_approve_receipts="payments" in parse_perms(perms),
             web_permissions=perms,
             bot_permissions=perms,
-            create_pg_admin=bool(form.get("create_pg_admin")),
+            create_pg_admin=True,
             create_web_access=True,
             share_pg_panel_url=bool(form.get("share_pg_panel_url")),
             allow_pg_panel_access=bool(form.get("allow_pg_panel_access")),
@@ -1781,7 +1782,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         plan.web_permissions = perms
         plan.bot_permissions = perms
         plan.can_approve_receipts = "payments" in parse_perms(perms)
-        plan.create_pg_admin = bool(form.get("create_pg_admin"))
         plan.share_pg_panel_url = bool(form.get("share_pg_panel_url"))
         plan.allow_pg_panel_access = bool(form.get("allow_pg_panel_access"))
         plan.renew_price = _parse_nonneg_int(form, "renew_price")
