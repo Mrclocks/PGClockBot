@@ -42,6 +42,11 @@
     orders: null,
     // Published server checks: pages loaded so far and the cursor of the next one.
     servers: null,
+    // Staff ticket desk: the list tab, its pages, and the open ticket with its load state.
+    desk: null,
+    deskTab: "waiting",
+    deskTicketId: null,
+    deskTicket: null,
     // The onboarding step on screen (referral, channels or terms), and the code typed for it.
     onboarding: null,
     onboardingCode: "",
@@ -152,7 +157,9 @@
   }
 
   function subView(view) {
-    return view === "review" ? reviewSubView() : SUB_VIEWS.get(view);
+    if (view === "review" || view === "desk") return reviewSubView();
+    if (view === "desk-ticket") return { parent: "desk", tab: reviewSubView().tab, label: "تیکت‌ها" };
+    return SUB_VIEWS.get(view);
   }
 
   function navTab(view) {
@@ -162,7 +169,7 @@
 
   function viewAllowed(view) {
     // The server decides who reviews; the screen shows its answer (including a refusal).
-    if (view === "review") return persona() === "admin" || persona() === "reseller";
+    if (view === "review" || view === "desk" || view === "desk-ticket") return persona() === "admin" || persona() === "reseller";
     if (view === "subscription") return persona() === "reseller" && commerce();
     if (VIEW_SECTIONS.has(view) && !can(VIEW_SECTIONS.get(view))) return false;
     if (SUB_VIEWS.has(view)) return commerce();
@@ -299,8 +306,9 @@
 
   function hashRoute() {
     const raw = routeHash();
-    const match = /^(service|ticket)\/(\d{1,10})$/.exec(raw);
+    const match = /^(service|ticket|desk-ticket)\/(\d{1,10})$/.exec(raw);
     if (match && match[1] === "service") return { view: "service", serviceId: Number(match[2]) };
+    if (match && match[1] === "desk-ticket") return { view: "desk-ticket", ticketId: Number(match[2]) };
     if (match) return { view: "ticket", ticketId: Number(match[2]) };
     return { view: LEGACY_VIEWS.get(raw) || raw || "home" };
   }
@@ -321,11 +329,16 @@
     // A visit shows the orders as they are now (a pending one may have been delivered meanwhile).
     if (next === "orders") state.orders = null;
     if (next === "servers") state.servers = null;
+    if (next === "desk") state.desk = null;
+    state.deskTicketId = next === "desk-ticket" ? Number(options.ticketId) || null : null;
+    state.deskTicket = null;
     state.then = options.then || null;
     if (next === "service" && !state.serviceId) state.view = "services";
     if (next === "ticket" && !state.ticketId) state.view = "support";
+    if (next === "desk-ticket" && !state.deskTicketId) state.view = "desk";
     const hash = state.view === "service" ? "service/" + state.serviceId
-      : state.view === "ticket" ? "ticket/" + state.ticketId : state.view;
+      : state.view === "ticket" ? "ticket/" + state.ticketId
+        : state.view === "desk-ticket" ? "desk-ticket/" + state.deskTicketId : state.view;
     // Until the SDK has loaded or failed, the address still holds the parameters it reads.
     if (!core.sdkPending() && String(root.location.hash || "").replace(/^#/, "") !== hash) {
       root.history.replaceState(null, "", "#" + hash);
@@ -524,11 +537,14 @@
   ];
   const ATTENTION = [
     ["pending", "رسیدهای در انتظار تأیید", "finance", "review", "receipt", "amber"],
-    ["tickets", "تیکت‌های باز", "tickets", null, "headset", "pink"],
+    ["tickets", "تیکت‌های باز", "tickets", "desk", "headset", "pink"],
   ];
 
   function inAppAttention(ops) {
-    return new Set(ops && ops.can_review ? ["review"] : []);
+    const views = [];
+    if (ops && ops.can_review) views.push("review");
+    if (ops && ops.can_tickets) views.push("desk");
+    return new Set(views);
   }
 
   function attentionCard(ops) {
@@ -538,17 +554,19 @@
     </section>`;
   }
 
-  /** In-app operations; receipt review only when the server says this account may review. */
+  /** In-app operations, each only when the server says this account may use it here. */
   function opsShortcuts(ops) {
-    return ops.can_review
-      ? [{ action: "goto", attrs: { view: "review" }, icon: "receipt", tone: "amber", label: "بررسی رسیدها", badge: (ops.stats || {}).pending }]
-      : [];
+    const stats = ops.stats || {};
+    const tiles = [];
+    if (ops.can_review) tiles.push({ action: "goto", attrs: { view: "review" }, icon: "receipt", tone: "amber", label: "بررسی رسیدها", badge: stats.pending });
+    if (ops.can_tickets) tiles.push({ action: "goto", attrs: { view: "desk" }, icon: "headset", tone: "pink", label: "پاسخ به تیکت‌ها", badge: stats.tickets });
+    return tiles;
   }
 
-  /** Open tickets on the panel's tickets tile; receipts show on «بررسی رسیدها» instead when reviewed here. */
+  /** Counts on the panel's tiles, unless the same work is done here (receipts and tickets have their own tiles). */
   function opsPanelBadges(ops) {
     const stats = ops.stats || {};
-    return { tickets: stats.tickets, finance: ops.can_review ? 0 : stats.pending };
+    return { tickets: ops.can_tickets ? 0 : stats.tickets, finance: ops.can_review ? 0 : stats.pending };
   }
 
   function adminHomeHtml() {
@@ -562,6 +580,7 @@
         label: "درآمد پلتفرم", value: core.num(s.revenue), unit: core.currency(),
         sub: `${core.num(s.users)} کاربر، ${core.num(s.resellers)} نماینده`,
       })
+      + R.todayCardHtml(ops.today)
       + attentionCard(ops)
       + R.panelShortcutsHtml(ops.panel_links, { leading: opsShortcuts(ops), badges: opsPanelBadges(ops) })
       + `<section class="card" aria-label="نمای کلی"><h2 class="card-title">نمای کلی پلتفرم</h2>${R.statsHtml(s, ADMIN_STATS, { columns: 2 })}</section>`;
@@ -588,6 +607,7 @@
     const shop = ops.shop || {};
     return viewHead("فروشگاه من", shop.bot_username ? "@" + shop.bot_username : "", { subtitleLtr: true })
       + resellerHeroHtml(ops)
+      + R.todayCardHtml(ops.today)
       + attentionCard(ops)
       + R.panelShortcutsHtml(ops.panel_links, { leading: opsShortcuts(ops), badges: opsPanelBadges(ops) })
       + `<section class="card" aria-label="آمار فروشگاه"><h2 class="card-title">آمار فروشگاه</h2>${R.statsHtml(ops.stats, RESELLER_STATS, { columns: 2 })}</section>`;
@@ -760,6 +780,7 @@
   const PAGED = {
     orders: { url: "/api/mini/orders", param: "before", items: "items", cursor: "next_before" },
     servers: { url: "/api/mini/connection-status", param: "after", items: "servers", cursor: "next_after" },
+    desk: { url: () => "/api/mini/desk/tickets?tab=" + encodeURIComponent(state.deskTab), param: "before", items: "items", cursor: "next_before" },
   };
 
   function pagedViewHtml(key, title, render) {
@@ -788,10 +809,11 @@
     if (prev && (prev.status === "loading" || prev.next == null)) return;
     const seq = ((state[key] && state[key].seq) || 0) + 1;
     state[key] = { items: prev ? prev.items : [], next: prev ? prev.next : null, status: "loading", seq };
-    const query = prev ? `?${spec.param}=` + encodeURIComponent(prev.next) : "";
+    const base = typeof spec.url === "function" ? spec.url() : spec.url;
+    const query = prev ? `${base.includes("?") ? "&" : "?"}${spec.param}=` + encodeURIComponent(prev.next) : "";
     let next;
     try {
-      const data = await core.api(spec.url + query);
+      const data = await core.api(base + query);
       next = { items: state[key].items.concat(data[spec.items] || []), next: data[spec.cursor] ?? null, status: "ready", seq };
     } catch (err) {
       next = { ...state[key], status: "error", error: err.message };
@@ -800,6 +822,98 @@
     if (!state[key] || state[key].seq !== seq) return;
     state[key] = next;
     if (state.view === key) renderView();
+  }
+
+  /* ---------- staff ticket desk ---------- */
+
+  function deskViewHtml() {
+    return pagedViewHtml("desk", "تیکت‌های پشتیبانی", (items, hasMore) => R.deskListHtml(items, hasMore, state.deskTab));
+  }
+
+  function switchDeskTab(tab) {
+    if (!["waiting", "answered"].includes(tab) || tab === state.deskTab) return;
+    state.deskTab = tab;
+    state.desk = null;
+    renderView();
+  }
+
+  function deskTicketViewHtml() {
+    const id = state.deskTicketId;
+    const row = state.deskTicket;
+    if (!row || row.id !== id) {
+      loadDeskTicket(id);
+      return R.loadingHtml(3);
+    }
+    if (row.status === "loading") return R.loadingHtml(3);
+    if (row.status === "error") return viewHead("تیکت") + R.errorHtml(row.error, "retry");
+    return R.deskThreadHtml(row.data);
+  }
+
+  /** A newer load of the same or another ticket drops the answer of an older one. */
+  async function loadDeskTicket(id) {
+    if (!id) return;
+    const seq = ((state.deskTicket && state.deskTicket.seq) || 0) + 1;
+    state.deskTicket = { id, status: "loading", seq };
+    let next;
+    try {
+      next = { id, status: "ready", seq, data: await core.api("/api/mini/desk/tickets/" + id) };
+    } catch (err) {
+      next = { id, status: "error", seq, error: err.message };
+    }
+    if (!state.deskTicket || state.deskTicket.seq !== seq || state.deskTicketId !== id) return;
+    state.deskTicket = next;
+    if (state.view === "desk-ticket") renderView();
+  }
+
+  /** A canned reply fills the box, already completed by the server; staff can still edit it before sending. */
+  function fillCannedReply(trigger, index) {
+    const row = state.deskTicket;
+    const reply = row && row.status === "ready" && Number.isInteger(index) ? (row.data.canned || [])[index] : null;
+    const form = trigger && trigger.closest ? trigger.closest("form") : null;
+    const box = form && form.elements ? form.elements.body : null;
+    if (!reply || !box) return;
+    box.value = String(reply.body || "");
+    if (box.focus) box.focus();
+  }
+
+  function deskChanged(id) {
+    state.desk = null;
+    invalidate("ops");
+    return loadDeskTicket(id);
+  }
+
+  async function submitDeskReply(form) {
+    const id = intAttr(form, "data-id");
+    const body = textField(form, "body");
+    if (!id || !body) {
+      core.toast("متن پاسخ را بنویسید", "err");
+      return;
+    }
+    await guarded("desk-reply:" + id, form.querySelector("button[type=submit]"), async () => {
+      try {
+        const res = await core.api(`/api/mini/desk/tickets/${id}/reply`, { method: "POST", body: { body } });
+        core.toast(res.message || "پاسخ ثبت شد");
+        await deskChanged(id);
+      } catch (err) {
+        // An unknown outcome is read back instead of resent; the server also refuses an identical repeat.
+        core.toast(err.status === 0 ? "نتیجه مشخص نشد؛ گفتگو دوباره خوانده شد." : err.message, "err");
+        if (err.status === 0) await loadDeskTicket(id);
+      }
+    });
+  }
+
+  async function closeDeskTicket(id, trigger) {
+    if (!id) return;
+    await guarded("desk-close:" + id, trigger, async () => {
+      if (!(await core.confirmAction("این تیکت بسته شود؟ مشتری دیگر نمی‌تواند در آن پاسخ دهد مگر در مهلت بازگشایی."))) return;
+      try {
+        const res = await core.api(`/api/mini/desk/tickets/${id}/close`, { method: "POST", body: {} });
+        core.toast(res.message || "تیکت بسته شد");
+        await deskChanged(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
   }
 
   function supportViewHtml() {
@@ -932,6 +1046,8 @@
     subscription: subscriptionViewHtml,
     orders: ordersViewHtml,
     servers: serversViewHtml,
+    desk: deskViewHtml,
+    "desk-ticket": deskTicketViewHtml,
   };
 
   function renderView() {
@@ -2008,8 +2124,10 @@
       state.details.delete(state.serviceId);
     } else if (state.view === "ticket") {
       state.tickets.delete(state.ticketId);
-    } else if (state.view === "orders" || state.view === "servers") {
+    } else if (state.view === "orders" || state.view === "servers" || state.view === "desk") {
       state[state.view] = null;
+    } else if (state.view === "desk-ticket") {
+      state.deskTicket = null;
     } else {
       for (const name of Object.keys(state.resources)) {
         if (state.resources[name].status === "error") invalidate(name);
@@ -2052,6 +2170,12 @@
     "services-more": () => loadServices(false),
     "orders-more": () => loadPage("orders", false),
     "servers-more": () => loadPage("servers", false),
+    "desk-tab": (el) => switchDeskTab(el.getAttribute("data-tab")),
+    "desk-more": () => loadPage("desk", false),
+    "open-desk-ticket": (el) => go("desk-ticket", { ticketId: intAttr(el, "data-id") }),
+    "desk-refresh": (el) => loadDeskTicket(intAttr(el, "data-id")),
+    "desk-canned": (el) => fillCannedReply(el, Number(el.getAttribute("data-index"))),
+    "desk-close": (el) => closeDeskTicket(intAttr(el, "data-id"), el),
     "wheel-spin": (el) => spinWheel(el),
     "service-name": (el) => showServiceName(intAttr(el, "data-id")),
     "service-name-clear": (el) => {
@@ -2153,7 +2277,7 @@
   }
 
   const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
-    "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, discount: applyDiscount, gift: redeemGift };
+    "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, "desk-reply": submitDeskReply, discount: applyDiscount, gift: redeemGift };
 
   function formHandler(form) {
     const kind = form.getAttribute && form.getAttribute("data-form");
@@ -2401,6 +2525,8 @@
     state.clubHistory = null;
     state.orders = null;
     state.servers = null;
+    state.desk = null;
+    state.deskTicket = null;
     try {
       await reloadMe();
       core.haptic("ok");

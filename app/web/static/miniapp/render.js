@@ -981,6 +981,68 @@
       </section>`;
   }
 
+  /** Today's delivered sales of this desk's shop against yesterday; the line under it says the change. */
+  function todayCardHtml(t) {
+    if (!t) return "";
+    const pct = t.change_pct == null ? null : Number(t.change_pct);
+    let change = "";
+    if (pct != null && Number.isFinite(pct)) {
+      change = pct === 0 ? "برابر با دیروز" : `${num(Math.abs(pct))}٪ ${pct > 0 ? "بیشتر" : "کمتر"} از دیروز`;
+    } else if (Number(t.revenue) > 0) {
+      change = "دیروز فروشی نبود";
+    }
+    return `<section class="card" aria-label="امروز"><div class="card-head"><h2 class="card-title">امروز</h2>
+        ${change ? badge(change, pct > 0 ? "ok" : pct < 0 ? "warn" : "") : ""}</div>
+      ${statsHtml(t, [["revenue", `فروش امروز از ${num(t.orders)} سفارش`, true, "wallet", "green"]])}
+    </section>`;
+  }
+
+  const DESK_TABS = [["waiting", "منتظر پاسخ"], ["answered", "پاسخ‌داده"]];
+
+  /** The desk's tickets in one tab; the segmented control switches between waiting and answered. */
+  function deskListHtml(items, hasMore, tab) {
+    const seg = `<div class="seg" role="group" aria-label="فهرست تیکت‌ها">${DESK_TABS.map(([id, label]) =>
+      `<button type="button" data-action="desk-tab" data-tab="${id}" aria-pressed="${id === tab}">${label}</button>`).join("")}</div>`;
+    if (!items || !items.length) {
+      return seg + emptyHtml(tab === "answered" ? "تیکت پاسخ‌داده‌ای باز نیست." : "تیکتی منتظر پاسخ نیست.");
+    }
+    const rows = items.map((t) => `<button type="button" class="list-row" data-action="open-desk-ticket" data-id="${Number(t.id) || 0}">
+        <span class="tx-meta"><strong>${esc(t.subject)}</strong>
+          <span class="muted sm"><bdi dir="auto">${esc(t.customer)}</bdi>، <bdi>#${esc(num(t.id))}</bdi>${t.updated_at ? "، " + esc(core.formatRelative(t.updated_at)) : ""}</span></span>
+        ${icon("chevron", 16)}</button>`).join("");
+    return `${seg}<section class="card list-card" aria-label="تیکت‌ها">${rows}</section>
+      ${hasMore ? '<button type="button" class="btn ghost block" data-action="desk-more">تیکت‌های قدیمی‌تر</button>' : ""}`;
+  }
+
+  function deskBubbleHtml(m) {
+    const who = m.internal ? "یادداشت داخلی" : m.from_staff ? "پشتیبانی" : "مشتری";
+    const cls = m.internal ? " is-staff is-note" : m.from_staff ? " is-staff" : " is-mine";
+    return `<li class="bubble${cls}"><span class="bubble-who muted sm">${who}، ${esc(core.formatDateTime(m.created_at))}</span>
+      <p class="pre-line">${esc(m.body)}</p>${m.attachment ? '<span class="muted sm">📎 پیوست در ربات یا پنل دیده می‌شود</span>' : ""}</li>`;
+  }
+
+  /** A desk ticket: the thread, canned replies that fill the box, one primary «ارسال پاسخ», and closing as a row below. */
+  function deskThreadHtml(t) {
+    const id = Number(t.id) || 0;
+    const canned = (t.canned || []).filter((c) => c && c.title);
+    const head = `<header class="view-head">
+        <div><span class="muted sm"><bdi dir="auto">${esc(t.customer)}</bdi>، تیکت <bdi>#${esc(num(id))}</bdi></span><h1>${esc(t.subject)}</h1></div>
+        <button type="button" class="icon-btn" data-action="desk-refresh" data-id="${id}" aria-label="به‌روزرسانی گفتگو">${icon("refresh")}</button>
+      </header>
+      <div class="card-head">${badge(t.status_fa, TICKET_TONES[t.status] || "")}</div>
+      <ol class="thread" aria-label="پیام‌ها">${(t.messages || []).map(deskBubbleHtml).join("")}</ol>`;
+    if (t.is_closed) return head + '<p class="muted sm center">این تیکت بسته شده است.</p>';
+    return head + `<form class="ticket-form" data-form="desk-reply" data-id="${id}">
+        ${canned.length ? `<div class="canned-list" aria-label="پاسخ‌های آماده">${canned.map((c, i) =>
+          `<button type="button" class="btn ghost" data-action="desk-canned" data-index="${i}">${esc(c.title)}</button>`).join("")}</div>` : ""}
+        <label class="form-field"><span class="visually-hidden">پاسخ</span><textarea name="body" rows="4" maxlength="${limitOf(t.reply_max, 3500)}" placeholder="پاسخ خود را بنویسید"></textarea></label>
+        <button type="submit" class="btn block">ارسال پاسخ</button>
+      </form>
+      <section class="card list-card" aria-label="بستن تیکت">
+        ${actionRow("desk-close", id, "close", "بستن تیکت", { danger: true })}
+      </section>`;
+  }
+
   /** Positive whole number or ``fallback``: the server's limit, the old default if it sent none. */
   function limitOf(value, fallback) {
     const n = Number(value);
@@ -1435,7 +1497,7 @@
     attentionCardHtml, serviceDetailHtml, serviceNameFormHtml, freezeSheetHtml, transferSheetHtml, serviceImportFormHtml, safeTelegramLink, ordersHtml, faqHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, cashbackCardHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
+    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, cashbackCardHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);

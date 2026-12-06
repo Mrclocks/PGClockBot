@@ -751,3 +751,4 @@ tests/test_service_link_card.py
 tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py
 tests/test_miniapp_club_extras.py
+tests/test_miniapp_staff_desk.py

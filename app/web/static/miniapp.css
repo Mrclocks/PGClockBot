@@ -602,8 +602,6 @@ div.list-row { cursor: default; }
 }
 .seg button[aria-pressed="true"] { background: var(--sel-bg); color: var(--link); font-weight: 600; }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Staff desk: an internal note reads as a note, never as a reply the customer saw. */
-.bubble.is-note { background: var(--box-bg); border: 1px dashed var(--border); }
 .canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* Lucky wheel: the prizes as a wrapping row of badges, and the result with its icon square. */
 .prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
@@ -771,6 +769,8 @@ div.list-row { cursor: default; }
 .bubble.is-mine { align-self: flex-start; border-end-start-radius: var(--bubble-tail-radius); }
 .bubble.is-staff { align-self: flex-end; background: var(--sel-bg); border-color: transparent; border-end-end-radius: var(--bubble-tail-radius); }
 .bubble-who { display: block; margin-bottom: 2px; }
+/* Staff desk: an internal note reads as a note, never as a reply the customer saw. */
+.bubble.is-note { background: var(--box-bg); border-color: var(--border); border-style: dashed; var(--border); }
 
 /* ---------- codes ---------- */
 .code-form { display: flex; flex-direction: column; gap: var(--space-1_5); }
