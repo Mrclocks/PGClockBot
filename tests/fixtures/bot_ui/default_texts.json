@@ -764,6 +764,8 @@
   "shop_maintenance_enabled": "0",
   "shop_maintenance_text": "فروشگاه موقتاً در حال به‌روزرسانی است.\nتمدید و پشتیبانی فعال است — کمی بعد دوباره سر بزنید.",
   "shop_title": "کلاک بات",
+  "shop_username_prefix": "",
+  "shop_username_suffix": "",
   "show_faq": "0",
   "show_gregorian_dates": "0",
   "show_guide": "0",

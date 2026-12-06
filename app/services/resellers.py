@@ -7,11 +7,20 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.services.redact import user_safe_error
+from app.services.shop_usernames import (
+    USERNAME_TAKEN,
+    AdminLookup,
+    PanelUnreachableError,
+    UsernameTakenError,
+    check_chosen_shop_username,
+    generate_shop_username,
+    load_shop_username_affixes,
+)
 from app.db.models import (
     BotUser,
     Order,
@@ -502,39 +511,6 @@ async def apply_reseller_pg_api_key(
         logger.debug("apply_reseller_pg_api_key: ignored failure", exc_info=True)
 
 
-def _rand_username(prefix: str = "res") -> str:
-    return f"{prefix}_{secrets.token_hex(3)}"
-
-
-async def _unique_web_username(session: AsyncSession, prefix: str = "web") -> str:
-    """Unique username usable for both web panel and Pasarguard admin."""
-    from app.db.models import PgStaffAccess
-    from app.services.web_auth import load_web_admin
-
-    admin_u = (load_web_admin().get("username") or "").strip().lower()
-    for _ in range(12):
-        uname = _rand_username(prefix)
-        if admin_u and uname == admin_u:
-            continue
-        clash = await session.execute(
-            select(ResellerProfile).where(ResellerProfile.web_username == uname)
-        )
-        if clash.scalar_one_or_none() is not None:
-            continue
-        clash_pg = await session.execute(
-            select(ResellerProfile).where(ResellerProfile.pg_admin_username == uname)
-        )
-        if clash_pg.scalar_one_or_none() is not None:
-            continue
-        clash_staff = await session.execute(
-            select(PgStaffAccess).where(PgStaffAccess.web_username == uname)
-        )
-        if clash_staff.scalar_one_or_none() is not None:
-            continue
-        return uname
-    return f"{prefix}_{secrets.token_hex(6)}"
-
-
 async def get_reseller_profile(session: AsyncSession, user_id: int) -> ResellerProfile | None:
     from sqlalchemy.orm import selectinload
 
@@ -995,13 +971,42 @@ async def cancel_application_for_order(
     return app
 
 
+async def _check_requested_username(session: AsyncSession, raw: str | None) -> str | None:
+    """Refuse a name already used or asked for in another open application.
+
+    The panel is asked too, but only approval needs it to answer: approval checks again.
+    """
+    if not (raw or "").strip():
+        return None
+    affixes = await load_shop_username_affixes(session)
+    try:
+        username = await check_chosen_shop_username(
+            session, str(raw), affixes=affixes, panel=pasarguard.get_pg()
+        )
+    except PanelUnreachableError:
+        username = await check_chosen_shop_username(session, str(raw), affixes=affixes, panel=None)
+    asked_before = await session.scalar(
+        select(ResellerApplication.id)
+        .where(
+            func.lower(ResellerApplication.requested_username) == username,
+            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
+        )
+        .limit(1)
+    )
+    if asked_before is not None:
+        raise UsernameTakenError(USERNAME_TAKEN)
+    return username
+
+
 async def create_application(
     session: AsyncSession,
     *,
     user: BotUser,
     plan: ResellerPlan,
     note: str | None = None,
+    requested_username: str | None = None,
 ) -> tuple[ResellerApplication, Order | None]:
+    """Open an application; ``requested_username`` is the final shop name the applicant chose."""
     if user.role == Role.RESELLER.value:
         raise ValueError("شما هم‌اکنون نماینده هستید")
     if user.role == Role.ADMIN.value:
@@ -1029,10 +1034,12 @@ async def create_application(
     )
     if existing.scalar_one_or_none():
         raise ValueError("یک درخواست باز دارید؛ تا رسیدگی صبر کنید")
+    username = await _check_requested_username(session, requested_username)
 
     app = ResellerApplication(
         user_id=user.id,
         plan_id=plan.id,
+        requested_username=username,
         note=note,
         status=(
             ResellerApplicationStatus.PENDING_PAYMENT.value
@@ -1191,6 +1198,15 @@ async def _start_new_subscription(
         await session.refresh(profile)
 
 
+async def _new_shop_username(
+    session: AsyncSession, *, chosen: str | None, panel: AdminLookup | None
+) -> str:
+    affixes = await load_shop_username_affixes(session)
+    if (chosen or "").strip():
+        return await check_chosen_shop_username(session, str(chosen), affixes=affixes, panel=panel)
+    return await generate_shop_username(session, affixes=affixes)
+
+
 async def provision_reseller(
     session: AsyncSession,
     *,
@@ -1205,11 +1221,13 @@ async def provision_reseller(
     pg_role_id: int | None = None,
     panel_base_url: str = "",
     reuse_existing: bool = False,
+    shop_username: str | None = None,
 ) -> dict:
     """Activate reseller: PG admin + web panel creds + optional bot-token setup link.
 
     Manual grant paths keep ``reuse_existing=False`` so an already-active shop raises
     instead of silently returning without secrets. Approve retries pass ``True``.
+    ``shop_username`` is the admin's chosen login; empty means a generated one.
     """
     from app.services.pasarguard import get_pg
     from app.services.pg_admin_subscription import (
@@ -1308,7 +1326,9 @@ async def provision_reseller(
     shared_username = None
     shared_password = None
     if do_pg or do_web:
-        shared_username = await _unique_web_username(session, "shop")
+        shared_username = await _new_shop_username(
+            session, chosen=shop_username, panel=get_pg() if do_pg else None
+        )
         shared_password = _rand_password(14)
 
     pg_username = None
@@ -1416,6 +1436,8 @@ def format_credentials_message(creds: dict) -> str:
         "✅ <b>نمایندگی فعال شد</b>",
         "",
     ]
+    if creds.get("requested_username_unavailable"):
+        lines += ["ℹ️ نام کاربری درخواستی شما تا زمان تأیید گرفته شده بود؛ نام زیر برایتان ساخته شد.", ""]
     if plan_name:
         lines.append(f"📦 <b>پلن</b>\n{plan_name}")
         lines.append("")
@@ -2278,6 +2300,30 @@ async def _creds_from_existing_profile(
     )
 
 
+async def _provision_for_application(
+    session: AsyncSession,
+    *,
+    user: BotUser,
+    plan: ResellerPlan,
+    panel_base_url: str,
+    requested_username: str | None,
+) -> dict:
+    """Use the applicant's name while it is free; once taken, a generated name, said in the message."""
+    if requested_username:
+        try:
+            return await provision_reseller(
+                session, user=user, plan=plan, panel_base_url=panel_base_url,
+                reuse_existing=True, shop_username=requested_username,
+            )
+        except UsernameTakenError:
+            logger.warning("requested shop username no longer free user_id=%s", user.id)
+    creds = await provision_reseller(
+        session, user=user, plan=plan, panel_base_url=panel_base_url, reuse_existing=True,
+    )
+    creds["requested_username_unavailable"] = bool(requested_username)
+    return creds
+
+
 async def approve_application(
     session: AsyncSession,
     app: ResellerApplication,
@@ -2315,12 +2361,9 @@ async def approve_application(
         )
 
     try:
-        creds = await provision_reseller(
-            session,
-            user=user,
-            plan=plan,
-            panel_base_url=panel_base_url,
-            reuse_existing=True,
+        creds = await _provision_for_application(
+            session, user=user, plan=plan, panel_base_url=panel_base_url,
+            requested_username=app.requested_username,
         )
     except Exception:
         # Leave ``provisioning`` for retry when the panel outcome is unknown; reclaim

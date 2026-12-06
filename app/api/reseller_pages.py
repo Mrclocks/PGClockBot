@@ -521,6 +521,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 share_pg_panel_url=share_pg,
                 pg_role_id=pg_role_id,
                 panel_base_url=panel_url,
+                shop_username=str(form.get("shop_username") or ""),
             )
         except Exception as e:
             return RedirectResponse(f"/resellers?err={_q(str(e))}", status_code=303)
