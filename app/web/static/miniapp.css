@@ -409,7 +409,7 @@ svg { flex-shrink: 0; }
 
 .usage-card { align-items: stretch; }
 .usage-ring { display: flex; justify-content: center; padding-block: var(--space-1); }
-/* Three narrow tiles: «۴۴ دقیقه پیش» or a long date wraps instead of being cut off. */
+/* A long value («۴۴ دقیقه پیش», a date) wraps instead of being cut off. */
 .usage-card .tile strong { white-space: normal; line-height: 1.4; }
 .usage-ring .ring-center { gap: 0; }
 .usage-ring .ring-center strong { font-size: var(--fs-5); font-weight: 700; line-height: 1.3; }
@@ -508,8 +508,9 @@ svg { flex-shrink: 0; }
 :is(.card, .sheet-body, .topup-form, .receipt-form, .ticket-form, .code-form) > :is(.btn, .btn-row, .btn-col):not(:first-child) {
   margin-top: var(--space-1);
 }
-.btn-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-1); }
-.btn-row .btn { min-width: 0; padding-inline: var(--space-1_5); }
+/* Equal buttons in one row while their labels fit; a button that would be squeezed moves to the next row instead. */
+.btn-row { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.btn-row .btn { flex: 1 1 0; min-width: min(100%, max-content); padding-inline: var(--space-1_5); white-space: nowrap; }
 .btn-col { display: flex; flex-direction: column; gap: var(--space-1); }
 /* A circle is always a button, 44 like every control. */
 .icon-btn {
@@ -877,8 +878,17 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* Narrow phones: the three service tiles become two columns (the third spans the row), and on the
+   narrowest one tile per row with the label and value side by side, so no value breaks into three lines. */
+@media (max-width: 420px) {
+  .usage-card .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-card .tile-grid > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 @media (max-width: 340px) {
   .shortcut-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .usage-card .tile-grid { grid-template-columns: minmax(0, 1fr); }
+  .usage-card .tile { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--space-1); }
+  .usage-card .tile strong { text-align: end; }
 }
 @media (min-width: 592px) {
   body { max-width: 592px; margin-inline: auto; }
