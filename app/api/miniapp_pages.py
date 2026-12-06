@@ -82,6 +82,7 @@ from app.services.miniapp_shop import (
 from app.services.pasarguard import get_pg
 from app.services.service_live_info import fetch_subscription_info, service_info_error, validate_service_info
 from app.services.service_cancellations import CancellationOffer, cancellation_offer, request_cancellation
+from app.services.service_controls import service_controls
 from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_link_reset import link_reset_button
 from app.services.shop_maintenance import maintenance_plain_text
@@ -723,6 +724,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         ui = await _scope_ui(session, request)
         row["link_reset_allowed"] = await link_reset_button(session, svc, ui)
         row["emergency_allowed"] = await emergency_shows_button(session, svc, await desk_policy(session, ui, shop_id))
+        row["controls"] = (await service_controls(session, svc, ui)).as_dict()
         return _no_store({"service": row})
 
     @app.get("/api/mini/service/{service_id}/qr")

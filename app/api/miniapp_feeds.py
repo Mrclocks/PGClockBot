@@ -23,6 +23,7 @@ from app.api.miniapp_pages import (
     _no_store,
     _require_commerce,
     _reseller_ops_payload,
+    _scope_ui,
 )
 from app.db.models import Plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote
@@ -31,6 +32,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.receipt_review import may_review_receipts
+from app.services.service_controls import import_offered
 from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, page_customer_services
 from app.services.users import get_all_settings, on
 from app.services.wallet import list_activity
@@ -111,10 +113,11 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
         rows = await _enrich_services(services, session=session)
         for row, svc in zip(rows, services, strict=True):
             row["addons_allowed"] = _addons_allowed(user, svc)
-        return _no_store({
-            "items": rows,
-            "next_before_id": int(services[-1].id) if has_more and services else None,
-        })
+        payload = {"items": rows, "next_before_id": int(services[-1].id) if has_more and services else None}
+        if before_id is None:
+            # The «افزودن سرویس قبلی» button sits above the first page only.
+            payload["can_import"] = import_offered(await _scope_ui(session, request))
+        return _no_store(payload)
 
     @app.get("/api/mini/plans")
     async def mini_plans(request: Request, session: AsyncSession = Depends(get_db)):
