@@ -753,3 +753,7 @@ tests/test_shop_chosen_username.py
 tests/test_shop_username_requests.py
 # A shop's login is its own PasarGuard admin: no unlink, relink needs that admin's credentials, no login takeover.
 tests/test_shop_identity.py
+# A renewal report names only the customer's own service of the same shop; others are shown by id.
+tests/test_renewal_service_name.py
+# Mini App custom plan: the bot's rules, quote equals charge, paid once, other customers and shops locked out.
+tests/test_miniapp_custom_plan.py

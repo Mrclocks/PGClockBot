@@ -101,6 +101,8 @@
           {% if o.user and o.user.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
           {% if o.id in (stuck_order_ids or []) %}<span class="li-only badge warn">گیرکرده</span>{% endif %}
           <span>{{ pname }}</span>
+          {% set renewed = (order_renewal_services or {}).get(o.id) %}
+          {% if renewed %}<small class="muted text-block">تمدید سرویس <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
           <span class="li-only">· {% if o.payment_method=='card' %}کارت به کارت{% elif o.payment_method=='wallet' %}کیف پول{% elif o.payment_method=='psp' %}درگاه آنلاین{% elif o.payment_method=='bbc' %}بزن به کارت{% elif o.payment_method=='gateway' %}درگاه لینک{% elif o.payment_method=='crypto' %}رمزارز{% elif o.payment_method=='stars' %}استارز{% else %}{{ o.payment_method or "—" }}{% endif %} · <bdi dir="ltr">{{ o.created_at | datetime }}</bdi></span>
         </td>
         <td class="mono li-value" data-sort-value="{{ o.amount }}">{{ o.amount | money }}</td>
@@ -377,6 +379,8 @@
           <span class="li-only badge warn">گیرکرده</span>
           {% set why = (stuck_reasons or {}).get(oid) %}
           <span class="badge warn badge-inline" title="{{ diag.detail_fa if diag else '' }}">{{ why.kind if why else (diag.label_fa if diag else 'تحویل ناقص') }}</span>
+          {% set renewed = (renewal_services or {}).get(oid) %}
+          {% if renewed %}<small class="muted text-block">سرویس: <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
           {% if diag and diag.payment_status %}
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
@@ -417,6 +421,8 @@
           {% else %}
           <span class="badge warn badge-inline">تحویل ناموفق</span>
           {% endif %}
+          {% set renewed = (renewal_services or {}).get(f.order_id) %}
+          {% if renewed %}<small class="muted text-block">سرویس: <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
           {% if diag and diag.payment_status %}
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
