@@ -25,6 +25,7 @@ def order_card_rich(item: CustomerOrder, *, currency: str, hint: str | None) -> 
     """Rich values are plain text (never parsed as markup), so a plan name cannot become formatting."""
     rows: list[tuple[str, str | Verbatim]] = [
         ("نوع", item.kind),
+        *([("سرویس", Verbatim(item.service_name, ltr=True))] if item.service_name else []),
         ("پلن", Verbatim(item.plan_name) if item.plan_name else "—"),
         ("مبلغ", format_toman(item.amount, currency)),
         ("وضعیت", item.status_text),

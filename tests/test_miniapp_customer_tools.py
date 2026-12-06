@@ -232,7 +232,7 @@ class ServicePreferencesMigrationTests(unittest.TestCase):
         from alembic.operations import Operations
 
         spec = importlib.util.spec_from_file_location(
-            "service_prefs_migration", ROOT / "alembic/versions/0160_service_nickname_alert_mute.py"
+            "service_prefs_migration", ROOT / "alembic/versions/0161_service_nickname_alert_mute.py"
         )
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)

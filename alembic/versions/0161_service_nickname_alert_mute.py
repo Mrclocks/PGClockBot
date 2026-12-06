@@ -1,7 +1,7 @@
 """Let a customer name a service and silence its low-volume and low-time alerts.
 
-Revision ID: 0160_service_nickname_alert_mute
-Revises: 0159_payment_review_rich
+Revision ID: 0161_service_nickname_alert_mute
+Revises: 0160_reseller_app_username
 
 ``user_services.display_name`` is the customer's own label for a service (the panel username does not
 change). ``user_services.alerts_muted`` keeps the usage-alert job from messaging about that service.
@@ -16,8 +16,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0160_service_nickname_alert_mute"
-down_revision: Union[str, None] = "0159_payment_review_rich"
+revision: str = "0161_service_nickname_alert_mute"
+down_revision: Union[str, None] = "0160_reseller_app_username"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

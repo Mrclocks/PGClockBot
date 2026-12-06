@@ -1662,6 +1662,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         get_db=get_db,
     )
     from app.api.miniapp_codes import register_miniapp_codes
+    from app.api.miniapp_custom_plan import register_miniapp_custom_plan
     from app.api.miniapp_feeds import register_miniapp_feeds
     from app.api.miniapp_guides import register_miniapp_guides
     from app.api.miniapp_loyalty import register_miniapp_loyalty
@@ -1685,6 +1686,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_topup(app, get_db=get_db)
     register_miniapp_support(app, get_db=get_db)
     register_miniapp_codes(app, get_db=get_db)
+    register_miniapp_custom_plan(app, get_db=get_db)
     register_miniapp_guides(app, get_db=get_db)
     register_miniapp_loyalty(app, get_db=get_db)
     register_miniapp_reseller(app, get_db=get_db)

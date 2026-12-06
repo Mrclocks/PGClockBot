@@ -56,12 +56,15 @@ class ResellerApplyMessageTests(unittest.IsolatedAsyncioTestCase):
         edit = AsyncMock()
         callback = self._callback("resapply:buy:3")
         user = BotUser(id=7, telegram_id=555, full_name=HOSTILE_APPLICANT, role=Role.USER.value)
-        create = AsyncMock(return_value=(SimpleNamespace(id=9), order))
+        create = AsyncMock(return_value=(SimpleNamespace(id=9, requested_username=None), order))
         pay = AsyncMock()
         with self._patches(self._plan(), edit, create_application=create), patch(
-            "app.bot.handlers.terms.prompt_terms_if_needed", AsyncMock(return_value=False)
-        ), patch("app.bot.menu_nav.present_order_pay", pay):
-            await reseller.resapply_buy(callback, AsyncMock(), user, AsyncMock())
+            "app.bot.menu_nav.present_order_pay", pay
+        ):
+            # After the username step, the application is opened here.
+            await reseller.submit_reseller_application(
+                callback, AsyncMock(), user, AsyncMock(), plan_id=3, requested_username=None,
+            )
         self.edit, self.pay = edit, pay
         return edit, callback.bot.send_message
 

@@ -214,7 +214,6 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                     plan=plan,
                     web_permissions=perms,
                     bot_permissions=perms,
-                    create_pg_admin=True,
                     panel_base_url=await get_reseller_panel_base_url(session),
                 )
             except Exception as e:

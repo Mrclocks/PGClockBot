@@ -48,8 +48,12 @@ def with_orders_button(markup: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
 
 
 def _line(item: CustomerOrder) -> str:
-    plan = f" · {item.plan_name}" if item.plan_name else ""
-    return f"#{item.order_id} · {item.kind}{plan} · {item.status_text}"[:64]
+    """A renewal names its service instead of the plan, so a customer's several renewals differ."""
+    if item.service_name:
+        what = f" {item.service_name}"
+    else:
+        what = f" · {item.plan_name}" if item.plan_name else ""
+    return f"#{item.order_id} · {item.kind}{what} · {item.status_text}"[:64]
 
 
 def _hint(item: CustomerOrder) -> str | None:
@@ -103,6 +107,8 @@ async def order_card(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         f"مبلغ: {format_toman(item.amount, get_settings().currency)}",
         f"وضعیت: <b>{item.status_text}</b>",
     ]
+    if item.service_name:
+        lines.insert(1, f"سرویس: <code>{html.escape(item.service_name)}</code>")
     if item.created_at:
         lines.append(f"ثبت: {format_date(item.created_at, with_time=True)}")
     hint = _hint(item)
