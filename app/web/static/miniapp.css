@@ -544,6 +544,53 @@ svg { flex-shrink: 0; }
 .kv-list { display: grid; gap: var(--space-1); }
 .kv-list p { margin: 0; display: flex; justify-content: space-between; gap: var(--space-1); }
 div.list-row { cursor: default; }
+/* A row whose only control is a switch: label and a one-line state underneath, the switch at the end. */
+.switch-row .list-row-label { display: flex; flex-direction: column; gap: 0; }
+.switch-row .list-row-label .muted { font-weight: 400; }
+/* The panel's switch: a 44×26 track (green when on) inside a 44-high hit area; only the thumb moves. */
+.switch {
+  --sw-travel: 18px;
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  width: var(--ctl-h); height: var(--ctl-h); padding: 0; border: 0; background: none; cursor: pointer;
+}
+.switch-track {
+  position: relative; width: 44px; height: 26px; border-radius: var(--control-radius);
+  background: var(--track); box-shadow: inset 0 0 0 1px var(--border);
+}
+.switch-thumb {
+  position: absolute; top: 3px; inset-inline-start: 3px; width: 20px; height: 20px;
+  border-radius: var(--control-radius); background: var(--on-solid);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.switch[aria-checked="true"] .switch-track { background: var(--ok); box-shadow: none; }
+.switch[aria-checked="true"] .switch-thumb { transform: translateX(calc(-1 * var(--sw-travel))); }
+.switch[aria-checked="true"]:dir(ltr) .switch-thumb { transform: translateX(var(--sw-travel)); }
+.switch:disabled { opacity: 0.6; cursor: progress; }
+.switch:focus-visible .switch-track { outline: 2px solid var(--sel-line); outline-offset: 2px; }
+
+/* Orders: what and when on one side, the amount and its state on the other. */
+.order-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5);
+  padding-block: var(--space-1_5); border-bottom: 1px solid var(--border); font-size: var(--fs-3);
+}
+.order-row:last-child { border-bottom: 0; }
+.order-row .tx-meta strong { font-weight: 600; }
+.order-side { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-0); }
+.order-amt { font-weight: 700; white-space: nowrap; }
+.order-hint { color: var(--warn); font-size: var(--fs-2); }
+
+/* Frequent questions: one row per question, the answer opens under it; only the chevron turns. */
+.faq-item { border-bottom: 1px solid var(--border); }
+.faq-item:last-child { border-bottom: 0; }
+.faq-item > summary {
+  min-height: 56px; display: flex; align-items: center; gap: var(--space-1_5);
+  padding: var(--space-1) 0; font-size: var(--fs-3); cursor: pointer; list-style: none;
+}
+.faq-item > summary::-webkit-details-marker { display: none; }
+.faq-item > summary > svg:last-child { color: var(--muted-fg); flex-shrink: 0; transition: transform var(--motion-fast) var(--ease-out); }
+.faq-item[open] > summary > svg:last-child { transform: rotate(-90deg); }
+.faq-answer { margin: 0; padding: 0 0 var(--space-2); color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.8; }
 .count {
   min-width: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1);
   display: inline-flex; align-items: center; justify-content: center; border-radius: var(--control-radius);

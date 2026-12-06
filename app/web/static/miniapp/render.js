@@ -33,6 +33,9 @@
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+    bell: '<path d="M18 16v-5a6 6 0 0 0-12 0v5l-2 2h16z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+    help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5"/><path d="M12 17v.01"/>',
     megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/>',
     tag: '<path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8.5h.01"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -210,12 +213,18 @@
     return `<span class="svc-days">${icon("clock", 14)}${daysHtml(text, days)}</span>`;
   }
 
+  /** The customer's own label for a service when they set one, else the panel username (left to right). */
+  function serviceNameHtml(s) {
+    const own = String((s && s.display_name) || "").trim();
+    return own ? `<strong dir="auto">${esc(own)}</strong>` : `<strong dir="ltr">${esc((s && s.username) || "—")}</strong>`;
+  }
+
   function serviceRowHtml(s) {
     const id = Number(s.id) || 0;
     return `<button type="button" class="svc-row" data-action="open-service" data-id="${id}">
       ${ringHtml(s.traffic_pct)}
       <span class="svc-row-body">
-        <span class="svc-row-head"><strong dir="ltr">${esc(s.username || "—")}</strong>${serviceStatusBadge(s)}</span>
+        <span class="svc-row-head">${serviceNameHtml(s)}${serviceStatusBadge(s)}</span>
         <span class="svc-row-meta"><span>${esc(faDigits(s.traffic || "—"))}</span>${svcDaysHtml(expireDaysLabel(s), s.expire_days)}</span>
         ${serviceErrorHtml(s)}
       </span>
@@ -228,7 +237,7 @@
     return `<button type="button" class="svc-row is-glance" data-action="open-service" data-id="${id}">
       <span class="svc-avatar${tone ? " is-" + tone : ""}">${icon("svc", 22)}</span>
       <span class="svc-row-body">
-        <span class="svc-row-head"><strong dir="ltr">${esc(g.username || "—")}</strong>${serviceStatusBadge(g)}</span>
+        <span class="svc-row-head">${serviceNameHtml(g)}${serviceStatusBadge(g)}</span>
         <span class="svc-row-meta">${svcDaysHtml(faDigits(g.remaining_label || "—"), g.days_left)}${icon("chevron", 16)}</span>
       </span>
     </button>`;
@@ -240,7 +249,7 @@
     const title = ended ? "سرویس به پایان رسیده" : "سرویس رو به پایان است";
     return `<div class="notice is-warn" role="status">
       <span class="notice-icon">${icon("clock", 20)}</span>
-      <div class="notice-body"><strong>${esc(title)}: <bdi class="notice-name" dir="ltr">${esc(g.username || "—")}</bdi></strong>
+      <div class="notice-body"><strong>${esc(title)}: <bdi class="notice-name" dir="${g.display_name ? "auto" : "ltr"}">${esc(g.display_name || g.username || "—")}</bdi></strong>
         <span>${esc(faDigits(g.remaining_label || ""))}</span></div>
       <button type="button" class="btn sm is-warn" data-action="open-service" data-id="${id}" data-then="renew">تمدید</button>
     </div>`;
@@ -311,6 +320,28 @@
     </button>`;
   }
 
+  /** On/off for the service's low-volume and low-time alerts; the switch is the row's only control. */
+  function alertSwitchHtml(s) {
+    const id = Number(s.id) || 0;
+    const on = !s.alerts_muted;
+    return `<div class="list-row switch-row">
+      <span class="row-icon tone-amber">${icon("bell")}</span>
+      <span class="list-row-label" id="alerts-label-${id}">هشدار کم شدن حجم و زمان<span class="muted sm">${on ? "پیش از تمام شدن خبرتان می‌کنیم" : "برای این سرویس پیامی نمی‌فرستیم"}</span></span>
+      <button type="button" class="switch" role="switch" aria-checked="${on}" aria-labelledby="alerts-label-${id}" data-action="service-alerts" data-id="${id}"><span class="switch-track"><span class="switch-thumb"></span></span></button>
+    </div>`;
+  }
+
+  function serviceNameFormHtml(s) {
+    const current = String((s && s.display_name) || "");
+    return `<form class="code-form" data-form="service-name" data-id="${Number(s.id) || 0}">
+      <p class="muted sm">نامی که فقط خودتان می‌بینید؛ نام سرویس در پنل (<bdi dir="ltr">${esc(s.username || "—")}</bdi>) و لینک اشتراک عوض نمی‌شود.</p>
+      <label class="form-field"><span>نام سرویس</span>
+        <input type="text" name="name" maxlength="32" autocomplete="off" dir="auto" value="${esc(current)}" placeholder="مثلاً گوشی مامان"></label>
+      <button type="submit" class="btn block">ذخیره</button>
+      ${current ? '<button type="button" class="btn ghost block" data-action="service-name-clear">برداشتن نام</button>' : ""}
+    </form>`;
+  }
+
   function serviceActionsHtml(s, features) {
     const id = Number(s.id) || 0;
     const open = !s.is_cancelled && !s.cancellation_pending;
@@ -324,6 +355,12 @@
       if (open) rows.push(actionRow("automation", id, "auto", "تمدید خودکار", { tone: "teal" }));
       if (open && s.link_reset_allowed) rows.push(actionRow("link-reset", id, "link", "تغییر لینک اشتراک", { tone: "blue" }));
       if (open && s.emergency_allowed) rows.push(actionRow("emergency", id, "gift", "سرویس اضطراری", { tone: "amber" }));
+    }
+    if (open) {
+      rows.push(actionRow("service-name", id, "pencil", s.display_name ? "تغییر نام سرویس" : "نام‌گذاری سرویس", { tone: "pink" }));
+      rows.push(alertSwitchHtml(s));
+    }
+    if (features.manage !== false) {
       rows.push(actionRow("cancellation", id, "cancel", s.is_cancelled || s.cancellation_pending ? "وضعیت درخواست لغو" : "درخواست لغو سرویس", { danger: true }));
     }
     return rows.length ? `<section class="card list-card" aria-label="عملیات سرویس"><h2 class="card-title">مدیریت سرویس</h2>${rows.join("")}</section>` : "";
@@ -332,7 +369,9 @@
   function serviceDetailHtml(s, features) {
     const id = Number(s.id) || 0;
     return `<header class="view-head">
-        <div><span class="muted sm">جزئیات سرویس</span><h1 dir="ltr">${esc(s.username || "—")}</h1></div>
+        <div>${s.display_name
+          ? `<span class="muted sm" dir="ltr">${esc(s.username || "—")}</span><h1 dir="auto">${esc(s.display_name)}</h1>`
+          : `<span class="muted sm">جزئیات سرویس</span><h1 dir="ltr">${esc(s.username || "—")}</h1>`}</div>
         <button type="button" class="icon-btn" data-action="refresh-service" data-id="${id}" aria-label="به‌روزرسانی اطلاعات از پنل">${icon("refresh")}</button>
       </header>
       ${serviceUsageHtml(s)}
@@ -798,6 +837,26 @@
     }).join("");
   }
 
+  // Order states as a tone: done, failed, waiting on the customer; the rest (in progress) stay neutral.
+  const ORDER_TONES = { delivered: "ok", rejected: "danger", cancelled: "danger", pending: "warn", awaiting_receipt: "warn" };
+
+  /** The customer's orders, newest first; ``hasMore`` adds the button for the next older page. */
+  function ordersHtml(items, hasMore) {
+    if (!items || !items.length) return emptyHtml("هنوز سفارشی ثبت نکرده‌اید.");
+    const rows = items.map((o) => {
+      const title = [o.kind, o.plan_name].filter(Boolean).join("، ");
+      const hint = o.delayed ? "بیش از معمول طول کشیده؛ اگر تا چند دقیقهٔ دیگر تحویل نشد، تیکت بزنید." : "";
+      return `<div class="order-row">
+        <span class="tx-meta"><strong>${esc(title || "سفارش")}</strong>
+          <span class="muted sm"><bdi>#${esc(num(o.id))}</bdi>، ${esc(core.formatDateTime(o.created_at))}</span>
+          ${hint ? `<span class="order-hint">${esc(hint)}</span>` : ""}</span>
+        <span class="order-side"><bdi class="order-amt">${esc(money(o.amount))}</bdi>${badge(o.status_text, ORDER_TONES[o.status] || "")}</span>
+      </div>`;
+    }).join("");
+    return `<section class="card list-card" aria-label="سفارش‌های من">${rows}</section>
+      ${hasMore ? '<button type="button" class="btn ghost block" data-action="orders-more">سفارش‌های قدیمی‌تر</button>' : ""}`;
+  }
+
   /** ``features`` (from the app) hides the buttons of sections a shop's Mini App has not opened. */
   function walletCardHtml(customer, { actions, features } = {}) {
     const c = customer || {};
@@ -932,10 +991,21 @@
 
   const TICKET_TONES = { open: "warn", answered: "ok", closed: "" };
 
+  /** The shop's frequent questions as an accordion; answers are plain text from the server. */
+  function faqHtml(items) {
+    if (!items || !items.length) return "";
+    return `<section class="card list-card" aria-label="سؤال‌های پرتکرار"><h2 class="card-title">سؤال‌های پرتکرار</h2>
+      ${items.map((q) => `<details class="faq-item">
+        <summary><span class="row-icon tone-sky">${icon("help")}</span><span class="list-row-label">${esc(q.question)}</span>${icon("chevron", 16)}</summary>
+        <p class="faq-answer pre-line">${esc(q.answer)}</p>
+      </details>`).join("")}
+    </section>`;
+  }
+
   function supportHtml(data) {
     const contacts = (data && data.contacts) || [];
     const tickets = (data && data.tickets) || [];
-    return `<section class="card" aria-label="پشتیبانی">
+    return `${faqHtml(data && data.faq)}<section class="card" aria-label="پشتیبانی">
         <p class="pre-line">${esc(data.text || "")}</p>
         ${data.accepts_new === false
           ? '<p class="muted sm">ثبت تیکت تازه فعلاً بسته است؛ از راه‌های ارتباطی زیر استفاده کنید.</p>'
@@ -1323,7 +1393,7 @@
   root.PGMini.render = Object.freeze({
     icon, badge, isOnHoldStatus, statusTone, expireDaysLabel, ringHtml, serviceRowHtml, glanceRowHtml,
     brandHeaderHtml, noticeBannerHtml, shortcutsHtml, panelShortcutsHtml, heroHtml,
-    attentionCardHtml, serviceDetailHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
+    attentionCardHtml, serviceDetailHtml, serviceNameFormHtml, ordersHtml, faqHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
