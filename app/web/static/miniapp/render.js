@@ -109,14 +109,24 @@
     return `<span class="brand-logo" aria-hidden="true"><span class="brand-initial">${esc(brandInitial(b.name))}</span>${logo ? `<img src="${esc(logo)}" alt="" data-brand-logo="1">` : ""}</span>`;
   }
 
-  /** Top of every home screen: logo, shop name and caption, then the greeting and role. */
-  function brandHeaderHtml(brand, { greeting, role } = {}) {
+  /** The support circle at the header's end, with the count of answers waiting to be read. */
+  function supportButtonHtml(count) {
+    const counter = badgeCountHtml(count, "head-count");
+    return `<button type="button" class="head-btn" data-action="goto" data-view="support" aria-label="پشتیبانی">${icon("headset", 20)}${counter}</button>`;
+  }
+
+  /**
+   * Top of every home screen: the brand capsule (logo, shop name, and the caption or else the role
+   * under it), the support circle when ``support`` is given, then the greeting.
+   */
+  function brandHeaderHtml(brand, { greeting, role, support } = {}) {
     const b = brand || {};
+    const line = String(b.tagline || "").trim() || role || "";
     return `<header class="brand-head">
       <div class="brand-id">${brandLogoHtml(b)}
-        <div class="brand-text"><strong>${esc(b.name || "مینی‌اپ")}</strong>${b.tagline ? `<span class="muted sm">${esc(b.tagline)}</span>` : ""}</div>
+        <div class="brand-text"><strong>${esc(b.name || "مینی‌اپ")}</strong>${line ? `<span class="brand-sub"><i class="brand-dot" aria-hidden="true"></i><span>${esc(line)}</span></span>` : ""}</div>
       </div>
-      ${role ? `<span class="role-chip">${esc(role)}</span>` : ""}
+      ${support ? supportButtonHtml(support.count) : ""}
     </header>
     ${greeting ? `<p class="greeting"><span class="muted sm">خوش آمدید</span><strong>${esc(greeting)}</strong></p>` : ""}`;
   }
@@ -133,12 +143,12 @@
   /** One shortcut tile; ``item.attrs`` are extra data-* pairs for the click handler. */
   const BADGE_MAX = 99;
 
-  /** A count on a tile («۳», or «۹۹+»); nothing for zero or a bad value. */
-  function badgeCountHtml(count) {
+  /** A count on a tile or a header circle («۳», or «۹۹+»); nothing for zero or a bad value. */
+  function badgeCountHtml(count, className = "shortcut-badge") {
     const n = Math.floor(Number(count));
     if (!Number.isFinite(n) || n <= 0) return "";
     const text = n > BADGE_MAX ? num(BADGE_MAX) + "+" : num(n);
-    return `<span class="shortcut-badge" aria-hidden="true">${esc(text)}</span><span class="visually-hidden">، ${esc(text)} مورد</span>`;
+    return `<span class="${className}" aria-hidden="true">${esc(text)}</span><span class="visually-hidden">، ${esc(text)} مورد</span>`;
   }
 
   function shortcutHtml(item) {
@@ -146,7 +156,7 @@
     const attrs = Object.entries(item.attrs || {})
       .map(([key, value]) => ` data-${esc(key)}="${esc(value)}"`).join("");
     return `<button type="button" class="shortcut" data-action="${esc(item.action)}"${attrs}>
-      <span class="shortcut-icon tone-${tone}">${icon(item.icon, 24)}${badgeCountHtml(item.badge)}</span>
+      <span class="shortcut-icon tone-${tone}">${icon(item.icon, 22)}</span>${badgeCountHtml(item.badge)}
       <span class="shortcut-label">${esc(item.label)}</span>
     </button>`;
   }
@@ -195,13 +205,18 @@
     return `<span class="days${tone ? " is-" + tone : ""}">${esc(text)}</span>`;
   }
 
+  /** Time left in a service row, after a clock. */
+  function svcDaysHtml(text, days) {
+    return `<span class="svc-days">${icon("clock", 14)}${daysHtml(text, days)}</span>`;
+  }
+
   function serviceRowHtml(s) {
     const id = Number(s.id) || 0;
     return `<button type="button" class="svc-row" data-action="open-service" data-id="${id}">
       ${ringHtml(s.traffic_pct)}
       <span class="svc-row-body">
         <span class="svc-row-head"><strong dir="ltr">${esc(s.username || "—")}</strong>${serviceStatusBadge(s)}</span>
-        <span class="svc-row-meta"><span>${esc(faDigits(s.traffic || "—"))}</span>${daysHtml(expireDaysLabel(s), s.expire_days)}</span>
+        <span class="svc-row-meta"><span>${esc(faDigits(s.traffic || "—"))}</span>${svcDaysHtml(expireDaysLabel(s), s.expire_days)}</span>
         ${serviceErrorHtml(s)}
       </span>
     </button>`;
@@ -214,7 +229,7 @@
       <span class="svc-avatar${tone ? " is-" + tone : ""}">${icon("svc", 22)}</span>
       <span class="svc-row-body">
         <span class="svc-row-head"><strong dir="ltr">${esc(g.username || "—")}</strong>${serviceStatusBadge(g)}</span>
-        <span class="svc-row-meta">${daysHtml(faDigits(g.remaining_label || "—"), g.days_left)}${icon("chevron", 16)}</span>
+        <span class="svc-row-meta">${svcDaysHtml(faDigits(g.remaining_label || "—"), g.days_left)}${icon("chevron", 16)}</span>
       </span>
     </button>`;
   }
@@ -646,30 +661,37 @@
     const f = features || {};
     const loyaltyOn = !!c.loyalty_enabled;
     const buttons = [
-      f.topup !== false ? `<button type="button" class="btn on-hero" data-action="topup">${icon("plus", 18)}شارژ کیف پول</button>` : "",
+      f.topup !== false ? `<button type="button" class="btn" data-action="topup">${icon("plus", 20)}شارژ کیف پول</button>` : "",
       actions
-        ? (f.shop !== false ? `<button type="button" class="btn hero-ghost" data-action="goto" data-view="shop">${icon("shop", 18)}خرید سرویس</button>` : "")
-        : (f.gift !== false ? `<button type="button" class="btn hero-ghost" data-action="gift-code">${icon("gift", 18)}کد هدیه</button>` : ""),
+        ? (f.shop !== false ? `<button type="button" class="btn ghost" data-action="goto" data-view="shop">${icon("shop", 20)}خرید سرویس</button>` : "")
+        : (f.gift !== false ? `<button type="button" class="btn ghost" data-action="gift-code">${icon("gift", 20)}کد هدیه</button>` : ""),
       loyaltyOn && f.club !== false
-        ? `<button type="button" class="btn hero-ghost" data-action="goto" data-view="club">${icon("gift", 18)}باشگاه</button>`
+        ? `<button type="button" class="btn ghost" data-action="goto" data-view="club">${icon("gift", 20)}باشگاه</button>`
         : "",
     ].join("");
     return heroHtml({
       label: "موجودی کیف پول",
       chip: c.wallet_pay_enabled ? "پرداخت فعال" : "فقط مشاهده",
-      value: money(c.wallet),
+      chipTone: c.wallet_pay_enabled ? "ok" : "",
+      value: num(c.wallet),
+      unit: core.currency(),
       sub: loyaltyOn ? `${num(c.points)} امتیاز` : "",
       footer: buttons ? `<div class="btn-row">${buttons}</div>` : "",
       aria: "کیف پول",
     });
   }
 
-  /** The brand-coloured card at the top of a home screen. ``footer`` is trusted markup. */
-  function heroHtml({ label, chip, value, sub, footer, aria }) {
+  const HERO_CHIP_TONES = new Set(["ok", "danger"]);
+
+  /**
+   * The card at the top of a home screen: a label with its state, the figure (with its unit beside it),
+   * and the actions. ``chipTone`` is "ok", "danger" or neutral; ``footer`` is trusted markup.
+   */
+  function heroHtml({ label, chip, chipTone, value, unit, sub, footer, aria }) {
+    const tone = HERO_CHIP_TONES.has(chipTone) ? ` is-${chipTone}` : "";
     return `<section class="hero-card" aria-label="${esc(aria || label)}">
-      <span class="hero-deco" aria-hidden="true"></span>
-      <div class="hero-head"><span>${esc(label)}</span>${chip ? `<span class="hero-chip">${esc(chip)}</span>` : ""}</div>
-      <p class="hero-value"><bdi>${esc(value)}</bdi></p>
+      <div class="hero-head"><span>${esc(label)}</span>${chip ? `<span class="hero-chip${tone}">${esc(chip)}</span>` : ""}</div>
+      <p class="hero-value"><bdi>${esc(value)}</bdi>${unit ? `<span class="hero-unit">${esc(unit)}</span>` : ""}</p>
       ${sub ? `<p class="hero-sub">${esc(sub)}</p>` : ""}
       ${footer || ""}
     </section>`;
@@ -1119,8 +1141,8 @@
         <p class="muted sm">مدت بسته اضافه و مصرف خود ادمین صفر می‌شود؛ مصرف مشتریان شما دست‌نخورده می‌ماند.</p>`
       : (d.renew_note ? `<p class="muted sm">${esc(d.renew_note)}</p>` : "");
     return heroHtml({
-      label: "موجودی کیف پول", value: money(d.wallet), aria: "کیف پول",
-      footer: '<div class="btn-row"><button type="button" class="btn on-hero" data-action="topup">شارژ کیف پول</button></div>',
+      label: "موجودی کیف پول", value: num(d.wallet), unit: core.currency(), aria: "کیف پول",
+      footer: `<div class="btn-row"><button type="button" class="btn" data-action="topup">${icon("plus", 20)}شارژ کیف پول</button></div>`,
     }) + notice + resellerStatusCardHtml(d) + (renew ? `<section class="card">${renew}</section>` : "")
       + resellerPacksHtml(d.packs) + resellerUnitHtml("حجم اضافه", "gb", "گیگ", d.unit_gb)
       + resellerUnitHtml("کاربر اضافه", "users", "کاربر", d.unit_users);

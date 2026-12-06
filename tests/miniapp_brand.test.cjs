@@ -226,6 +226,43 @@ test("tapping a tab gives a selection tick; other buttons that switch screens do
   assert.equal(ticks, 1);
 });
 
+const SUPPORT_CIRCLE = 'class="head-btn" data-action="goto" data-view="support"';
+
+test("the home header carries a support circle with the unread count only when support is open", async () => {
+  const customer = (badges) => ({ ...me("user").customer, badges });
+  let env = await boot(me("user", { customer: customer({ support: 2 }) }));
+  let html = env.element("root").innerHTML;
+  assert.ok(html.includes(SUPPORT_CIRCLE), "support circle in the header");
+  assert.ok(html.includes('<span class="head-count" aria-hidden="true">۲</span>'), "unread count on the circle");
+  env = await boot(me("user", { customer: customer({ support: 250 }) }));
+  assert.ok(env.element("root").innerHTML.includes('class="head-count" aria-hidden="true">۹۹+<'), "large counts are capped");
+  env = await boot(me("user", { customer: customer({ support: 0 }) }));
+  html = env.element("root").innerHTML;
+  assert.ok(html.includes(SUPPORT_CIRCLE) && !html.includes("head-count"), "no count when nothing is waiting");
+  env = await boot(me("user", { sections: ["services", "shop"], shop: { name: "s" } }), { pathname: `/miniapp/s/${KEY}/` });
+  assert.ok(!env.element("root").innerHTML.includes(SUPPORT_CIRCLE), "no circle when the shop has support closed");
+});
+
+test("the brand capsule shows the caption, or the role when the shop has none", async () => {
+  let env = await boot(me("user", { brand: { name: "Nova", tagline: "VPN پرسرعت", logo_url: "", accent: "", notice: "" } }));
+  let html = env.element("root").innerHTML;
+  assert.ok(html.includes('<i class="brand-dot" aria-hidden="true"></i><span>VPN پرسرعت</span>'));
+  env = await boot(me("user", { brand: { name: "Nova", tagline: "  ", logo_url: "", accent: "", notice: "" } }));
+  html = env.element("root").innerHTML;
+  assert.ok(html.includes('<i class="brand-dot" aria-hidden="true"></i><span>مشتری</span>'));
+});
+
+test("the wallet card shows the balance with its unit and marks whether payments are open", async () => {
+  let env = await boot(me("user"));
+  let html = env.element("root").innerHTML;
+  assert.ok(html.includes('<bdi>۱٬۰۰۰</bdi><span class="hero-unit">تومان</span>'), "Persian digits, «٬» and the unit apart");
+  assert.ok(html.includes("hero-chip is-ok"), "open payments read as a positive state");
+  const customer = { ...me("user").customer, wallet_pay_enabled: false };
+  env = await boot(me("user", { customer }));
+  html = env.element("root").innerHTML;
+  assert.ok(html.includes('class="hero-chip"') && !html.includes("hero-chip is-ok"), "view-only stays neutral");
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     try { await fn(); } catch (err) { console.error("FAILED:", name); throw err; }

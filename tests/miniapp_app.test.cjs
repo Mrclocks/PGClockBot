@@ -105,7 +105,7 @@ test("launch reads only /me and escapes customer text", async () => {
   const html = env.element("root").innerHTML;
   assert.ok(html.includes("&lt;img src=x"));
   assert.ok(!html.includes("<img src=x"));
-  assert.ok(html.includes("۵۰۰٬۰۰۰ تومان"));
+  assert.ok(html.includes('<bdi>۵۰۰٬۰۰۰</bdi><span class="hero-unit">تومان</span>'), "the balance with its unit beside it");
   assert.ok(env.element("nav").innerHTML.includes('aria-current="page"'));
 });
 
