@@ -39,6 +39,9 @@
     megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M18 9a4 4 0 0 1 0 6"/>',
     tag: '<path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8.5h.01"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+    play: '<path d="M8 5v14l11-7z"/>',
+    swap: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
     external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   };
 
@@ -356,6 +359,7 @@
       if (open && s.link_reset_allowed) rows.push(actionRow("link-reset", id, "link", "تغییر لینک اشتراک", { tone: "blue" }));
       if (open && s.emergency_allowed) rows.push(actionRow("emergency", id, "gift", "سرویس اضطراری", { tone: "amber" }));
     }
+    rows.push(...serviceControlRows(s));
     if (open) {
       rows.push(actionRow("service-name", id, "pencil", s.display_name ? "تغییر نام سرویس" : "نام‌گذاری سرویس", { tone: "pink" }));
       rows.push(alertSwitchHtml(s));
@@ -366,6 +370,77 @@
     return rows.length ? `<section class="card list-card" aria-label="عملیات سرویس"><h2 class="card-title">مدیریت سرویس</h2>${rows.join("")}</section>` : "";
   }
 
+  /** Transfer and freeze rows, only as the server offers them for this service right now. */
+  function serviceControlRows(s) {
+    const c = s.controls || {};
+    const id = Number(s.id) || 0;
+    const rows = [];
+    if (c.freeze === "pause") rows.push(actionRow("service-freeze", id, "pause", "توقف موقت سرویس", { tone: "sky" }));
+    if (c.transfer === "start") rows.push(actionRow("service-transfer", id, "swap", "انتقال به شخص دیگر", { tone: "purple" }));
+    if (c.transfer === "cancel") rows.push(actionRow("service-transfer-cancel", id, "swap", "لغو لینک انتقال", { tone: "purple" }));
+    return rows;
+  }
+
+  /** A paused service says until when and offers to go on now; a change still being applied says so. */
+  function freezeNoticeHtml(s) {
+    const state = s.controls && s.controls.freeze_state;
+    if (!state) return "";
+    if (!state.frozen) {
+      return `<div class="notice" role="status"><span class="notice-icon">${icon("pause", 20)}</span>
+        <div class="notice-body"><strong>تغییر وضعیت توقف در حال اعمال است</strong><span>تا چند دقیقهٔ دیگر روی سرویس اعمال می‌شود.</span></div></div>`;
+    }
+    const until = core.formatDate(state.resume_by);
+    const resume = s.controls.freeze === "resume"
+      ? `<button type="button" class="btn sm" data-action="service-resume" data-id="${Number(s.id) || 0}">ادامه</button>` : "";
+    return `<div class="notice" role="status"><span class="notice-icon">${icon("pause", 20)}</span>
+      <div class="notice-body"><strong>سرویس متوقف است</strong><span>${until ? `روز ${esc(until)} خودکار ادامه پیدا می‌کند؛ ` : ""}روزهای باقی‌مانده حفظ شده‌اند.</span></div>${resume}</div>`;
+  }
+
+  /** Days to pause for, as chips with one primary submit; the server checks the range again. */
+  function freezeSheetHtml(s) {
+    const id = Number(s.id) || 0;
+    const days = ((s.controls && s.controls.freeze_days) || []).map(Number).filter((d) => Number.isInteger(d) && d > 0);
+    if (!days.length) return errorHtml("توقف موقت برای این سرویس در دسترس نیست.");
+    return `<form class="topup-form" data-form="service-freeze" data-id="${id}">
+      <p class="muted sm">در مدت توقف سرویس وصل نمی‌شود و روزهای باقی‌مانده‌اش حفظ می‌شود. هر وقت بخواهید از صفحهٔ سرویس ادامه‌اش می‌دهید؛ در پایان مهلت هم خودکار فعال می‌شود.</p>
+      <fieldset class="field-group"><legend>چند روز متوقف شود؟</legend>
+        <div class="chip-grid">${days.map((d, i) => `<label class="chip"><input type="radio" name="days" value="${d}"${i === 0 ? " checked" : ""}><span>${esc(num(d))} روز</span></label>`).join("")}</div>
+      </fieldset>
+      <button type="submit" class="btn block">توقف سرویس</button>
+    </form>`;
+  }
+
+  /** Before the link: what a transfer does. After: the one-time link to copy or share. */
+  function transferSheetHtml(s, result) {
+    const id = Number(s.id) || 0;
+    if (!result) {
+      const hours = Number(s.controls && s.controls.transfer_hours) || 0;
+      return `<p class="muted sm">یک لینک یک‌بارمصرف ساخته می‌شود${hours ? ` که ${esc(num(hours))} ساعت اعتبار دارد` : ""}. هر کس آن را در همین ربات باز کند و بپذیرد صاحب سرویس می‌شود و سرویس از فهرست شما برداشته می‌شود. تمدید خودکار سرویس خاموش می‌شود.</p>
+        <button type="button" class="btn block" data-action="service-transfer-make" data-id="${id}">ساخت لینک انتقال</button>`;
+    }
+    const link = safeTelegramLink(result.link);
+    if (!link) return errorHtml("لینک انتقال ساخته نشد؛ دوباره تلاش کنید.");
+    return `<p class="muted sm">این لینک را فقط برای کسی بفرستید که سرویس را به او می‌دهید. تا پذیرفته نشده، از صفحهٔ سرویس لغوش می‌کنید.</p>
+      <div class="link-box" dir="ltr">${icon("link", 16)}<span>${esc(link)}</span></div>
+      <button type="button" class="btn block" data-action="transfer-copy" data-id="${id}">کپی لینک</button>
+      <button type="button" class="btn ghost block" data-action="transfer-share" data-id="${id}">ارسال در تلگرام</button>`;
+  }
+
+  /** Only a t.me link to a bot start goes on screen or into a share. */
+  function safeTelegramLink(raw) {
+    const text = String(raw || "");
+    return /^https:\/\/t\.me\/[A-Za-z0-9_]{3,64}\?start=[A-Za-z0-9_-]{1,64}$/.test(text) ? text : "";
+  }
+
+  function serviceImportFormHtml() {
+    return `<form class="code-form" data-form="service-import">
+      <p class="muted sm">لینک اشتراک سرویسی را که بیرون از ربات گرفته‌اید وارد کنید. فقط سرویس‌های همین فروشگاه که به حساب دیگری وصل نیستند اضافه می‌شوند.</p>
+      <label class="form-field"><span>لینک اشتراک</span>
+        <input type="url" name="link" maxlength="2048" autocomplete="off" spellcheck="false" dir="ltr" inputmode="url" placeholder="https://…" required></label>
+      <button type="submit" class="btn block">افزودن سرویس</button>
+    </form>`;
+  }
+
   function serviceDetailHtml(s, features) {
     const id = Number(s.id) || 0;
     return `<header class="view-head">
@@ -374,6 +449,7 @@
           : `<span class="muted sm">جزئیات سرویس</span><h1 dir="ltr">${esc(s.username || "—")}</h1>`}</div>
         <button type="button" class="icon-btn" data-action="refresh-service" data-id="${id}" aria-label="به‌روزرسانی اطلاعات از پنل">${icon("refresh")}</button>
       </header>
+      ${freezeNoticeHtml(s)}
       ${serviceUsageHtml(s)}
       ${serviceLinkHtml(s, features)}
       ${serviceActionsHtml(s, features)}`;
@@ -1275,7 +1351,7 @@
   root.PGMini.render = Object.freeze({
     icon, badge, isOnHoldStatus, statusTone, expireDaysLabel, ringHtml, serviceRowHtml, glanceRowHtml,
     brandHeaderHtml, noticeBannerHtml, shortcutsHtml, panelShortcutsHtml, heroHtml,
-    attentionCardHtml, serviceDetailHtml, serviceNameFormHtml, ordersHtml, faqHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
+    attentionCardHtml, serviceDetailHtml, serviceNameFormHtml, freezeSheetHtml, transferSheetHtml, serviceImportFormHtml, safeTelegramLink, ordersHtml, faqHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
     backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, ticketNewFormHtml, ticketThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,

@@ -608,16 +608,18 @@
     const s = state.services;
     if (!s || (s.status === "loading" && !s.items.length)) return R.loadingHtml(3);
     if (s.status === "error" && !s.items.length) return R.errorHtml(s.error, "retry");
+    const add = s.canImport && !s.q
+      ? `<button type="button" class="btn ghost block" data-action="service-import">${R.icon("plus", 20)}افزودن سرویس قبلی</button>` : "";
     if (!s.items.length) {
       return s.q
         ? R.emptyHtml("سرویسی با این نام پیدا نشد.")
-        : R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید سرویس"));
+        : R.emptyHtml("هنوز سرویسی ندارید.", buyCta("خرید سرویس")) + add;
     }
     const more = s.next
       ? `<button type="button" class="btn ghost block" data-action="services-more"${s.status === "loading" ? " disabled" : ""}>${s.status === "loading" ? "در حال دریافت…" : "سرویس‌های بیشتر"}</button>`
       : "";
     const err = s.status === "error" ? R.errorHtml(s.error) : "";
-    return `<div class="svc-list">${s.items.map(R.serviceRowHtml).join("")}</div>${err}${more}`;
+    return `<div class="svc-list">${s.items.map(R.serviceRowHtml).join("")}</div>${err}${more}${add}`;
   }
 
   async function loadServices(reset) {
@@ -638,6 +640,7 @@
       if (state.services !== page || page.seq !== seq) return;
       page.items = page.items.concat(data.items || []);
       page.next = data.next_before_id || null;
+      if (typeof data.can_import === "boolean") page.canImport = data.can_import;
       page.status = "ready";
     } catch (err) {
       if (state.services !== page || page.seq !== seq) return;
@@ -1149,6 +1152,135 @@
         core.toast(res.message || "ذخیره شد");
         if (state.view === "service" && state.serviceId === id) renderView();
       } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  /** After a control changed the service on the server, read its detail again. */
+  function reloadDetail(id) {
+    state.details.delete(id);
+    state.services = null;
+    if (state.view === "service" && state.serviceId === id) loadDetail(id);
+  }
+
+  function showFreeze(id) {
+    const row = detailRow(id);
+    if (row) openSheet("service-freeze", "توقف موقت سرویس", R.freezeSheetHtml(row), { serviceId: id });
+  }
+
+  async function startFreeze(form) {
+    const id = intAttr(form, "data-id");
+    const days = Number(form.elements.days && form.elements.days.value);
+    if (!Number.isInteger(days) || days < 1) return;
+    await guarded("freeze:" + id, form.querySelector("button[type=submit]"), async () => {
+      if (!(await core.confirmAction(`سرویس ${core.num(days)} روز متوقف شود؟ در این مدت وصل نمی‌شود.`))) return;
+      try {
+        const res = await core.api(`/api/mini/service/${id}/freeze`, { method: "POST", body: { days } });
+        core.toast(res.message || "ثبت شد");
+        closeSheet();
+        reloadDetail(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  async function resumeService(id, trigger) {
+    await guarded("resume:" + id, trigger, async () => {
+      if (!(await core.confirmAction("سرویس همین حالا دوباره فعال شود؟ روزهای باقی‌مانده از همین حالا ادامه پیدا می‌کند."))) return;
+      try {
+        const res = await core.api(`/api/mini/service/${id}/resume`, { method: "POST", body: {} });
+        core.toast(res.message || "ثبت شد");
+        reloadDetail(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  // The one-time transfer link of the open sheet; kept off the page's attributes.
+  let transferLink = null;
+
+  function showTransfer(id) {
+    const row = detailRow(id);
+    if (!row) return;
+    transferLink = null;
+    openSheet("service-transfer", "انتقال سرویس", R.transferSheetHtml(row), { serviceId: id });
+  }
+
+  async function makeTransfer(id, trigger) {
+    const seq = state.sheetSeq;
+    await guarded("transfer:" + id, trigger, async () => {
+      try {
+        const res = await core.api(`/api/mini/service/${id}/transfer`, { method: "POST", body: {} });
+        const row = detailRow(id);
+        transferLink = { id, link: R.safeTelegramLink(res.link) };
+        if (row) row.controls = { ...(row.controls || {}), transfer: "cancel" };
+        setSheetBody(seq, R.transferSheetHtml(row || { id }, res));
+        state.details.delete(id);
+        state.services = null;
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  function currentTransferLink(id) {
+    return transferLink && transferLink.id === id ? transferLink.link : "";
+  }
+
+  async function copyTransferLink(id, trigger) {
+    const link = currentTransferLink(id);
+    if (link && (await core.copyText(link))) core.markCopied(trigger);
+    else core.toast("کپی نشد", "err");
+  }
+
+  function shareTransferLink(id) {
+    const link = currentTransferLink(id);
+    const text = "این لینک انتقال سرویس است؛ آن را در ربات باز کنید و بپذیرید.";
+    if (!link || !core.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent(text))) {
+      core.toast("ارسال لینک ممکن نشد", "err");
+    }
+  }
+
+  async function cancelTransfer(id, trigger) {
+    await guarded("transfer:" + id, trigger, async () => {
+      if (!(await core.confirmAction("لینک انتقال لغو شود؟ لینکی که فرستاده‌اید دیگر کار نمی‌کند."))) return;
+      try {
+        const res = await core.api(`/api/mini/service/${id}/transfer/cancel`, { method: "POST", body: {} });
+        core.toast(res.message || "لغو شد");
+        transferLink = null;
+        reloadDetail(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  function showServiceImport() {
+    openSheet("service-import", "افزودن سرویس قبلی", R.serviceImportFormHtml(), {});
+    const input = els.sheetBody.querySelector("input[name=link]");
+    if (input) input.focus();
+  }
+
+  /** The link is a bearer secret: it is sent once and cleared from the field whatever the answer. */
+  async function importService(form) {
+    const field = form.elements.link;
+    const link = textField(form, "link");
+    if (!link) return;
+    await guarded("service-import", form.querySelector("button[type=submit]"), async () => {
+      try {
+        const res = await core.api("/api/mini/services/import", { method: "POST", body: { link } });
+        if (field) field.value = "";
+        core.toast(res.message || "ثبت شد");
+        closeSheet();
+        state.services = null;
+        reloadMe().catch(() => {});
+        if (res.service_id) go("service", { serviceId: Number(res.service_id) });
+        else renderView();
+      } catch (err) {
+        if (field) field.value = "";
         core.toast(err.message, "err");
       }
     });
@@ -1872,6 +2004,14 @@
       saveServiceName(form);
     },
     "service-alerts": (el) => toggleServiceAlerts(intAttr(el, "data-id"), el),
+    "service-freeze": (el) => showFreeze(intAttr(el, "data-id")),
+    "service-resume": (el) => resumeService(intAttr(el, "data-id"), el),
+    "service-transfer": (el) => showTransfer(intAttr(el, "data-id")),
+    "service-transfer-make": (el) => makeTransfer(intAttr(el, "data-id"), el),
+    "service-transfer-cancel": (el) => cancelTransfer(intAttr(el, "data-id"), el),
+    "transfer-copy": (el) => copyTransferLink(intAttr(el, "data-id"), el),
+    "transfer-share": (el) => shareTransferLink(intAttr(el, "data-id")),
+    "service-import": () => showServiceImport(),
     "activity-more": () => {
       state.activityLimit = ACTIVITY_MORE;
       invalidate("activity");
@@ -1955,7 +2095,7 @@
     renderCheckout();
   }
 
-  const FORMS = { "service-name": saveServiceName, automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, discount: applyDiscount, gift: redeemGift };
 
   function formHandler(form) {
