@@ -728,11 +728,12 @@ def _payment_customer_shop_id(
 
 
 def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[str]:
-    """Who the report is about: name, @username and numeric Telegram id, each on its own line.
+    """Who the report is about: one label and the numeric Telegram id beneath it.
 
-    Built from the user row and escaped here, so a customer's name can never break the
-    staff message. The id is plain text (no <code>) so Telegram offers it for copying
-    like any other number; a synthetic placeholder id is not shown.
+    The label is the @username, which staff can tap; the display name is only the
+    fallback when there is no username. Built from the user row and escaped here, so a
+    customer's name can never break the staff message. The id is plain text (no <code>)
+    so Telegram offers it for copying; a synthetic placeholder id is not shown.
     """
     from app.services.platform_identity import deliverable_telegram_id
 
@@ -740,10 +741,8 @@ def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[s
     username = (getattr(user, "username", None) or "").strip().lstrip("@")
     raw = telegram_id if telegram_id else getattr(user, "telegram_id", None)
     tid = deliverable_telegram_id(raw) if raw else None
-    label = html.escape(name) if name else (f"@{html.escape(username)}" if username else (str(tid) if tid else "—"))
+    label = f"@{html.escape(username)}" if username else (html.escape(name) if name else (str(tid) if tid else "—"))
     lines = [kv_line("👤", "کاربر", label)]
-    if username and name:
-        lines.append(kv_line("🔗", "یوزرنیم", f"@{html.escape(username)}"))
     if tid:
         lines.append(kv_line("🆔", "آیدی", str(tid)))
     return lines
@@ -857,7 +856,6 @@ async def notify_pending_approval(
 
     if payment.is_wallet_topup:
         lines.append(kv_line("📦", "نوع", "شارژ کیف پول"))
-        lines.append(kv_line("📝", "بابت", "افزایش موجودی کیف پول کاربر"))
     else:
         if payment.order_id:
             order = await session.get(Order, payment.order_id)
@@ -896,7 +894,7 @@ def _capacity_order_detail_lines(order: Order, note: str) -> tuple[str, list[str
     from app.services.reseller_capacity_orders import describe, parse_note
 
     label = "خرید ظرفیت نمایندگی"
-    lines = [kv_line("📝", "بابت", label)]
+    lines: list[str] = []
     parsed = parse_note(note)
     if parsed is not None:
         lines.append(kv_line("➕", "مقدار افزایش", describe(parsed)))
@@ -912,7 +910,7 @@ def _package_order_detail_lines(order: Order, note: str) -> tuple[str, list[str]
     from app.services.reseller_package_orders import parse_note
 
     label = "تمدید بسته نمایندگی"
-    lines = [kv_line("📝", "بابت", label)]
+    lines: list[str] = []
     parsed = parse_note(note)
     if parsed is not None:
         lines.append(kv_line("📦", "شناسه بسته", str(parsed[0])))
@@ -964,7 +962,7 @@ async def _addon_order_detail_lines(
         if kind in {"volume", "duration"}
         else "افزایش حجم یا زمان"
     )
-    lines = [kv_line("📝", "بابت", label + " سرویس")]
+    lines: list[str] = []
     pack_name = pack.name if pack else (f"#{pack_id}" if pack_id else "—")
     lines.append(kv_line("📦", "بسته", html_mod.escape(pack_name)))
     if kind in {"volume", "duration"} and amount is not None:
@@ -999,7 +997,7 @@ async def _pending_order_detail_lines(
     from app.services.orders import order_quantity
 
     if order is None:
-        return "خرید اشتراک", [kv_line("📝", "بابت", "رسید خرید — جزئیات سفارش در دسترس نیست")]
+        return "خرید اشتراک", [kv_line("ℹ️", "جزئیات", "سفارش در دسترس نیست")]
 
     addon_details = await _addon_order_detail_lines(session, order)
     if addon_details:
@@ -1013,7 +1011,6 @@ async def _pending_order_detail_lines(
 
     if note.startswith("reseller_app:"):
         kind = "درخواست نمایندگی"
-        extras.append(kv_line("📝", "بابت", "پرداخت هزینه پلن نمایندگی"))
         plan_name = "—"
         try:
             app_id = int(note.split(":", 1)[1])
@@ -1065,28 +1062,16 @@ async def _pending_order_detail_lines(
         extras.append(kv_line("💎", "پلن", plan_name))
         return kind, extras
 
+    # The plan name already carries its volume and duration, so they are not repeated.
     if note.startswith("renew:"):
         kind = "تمدید اشتراک"
-        extras.append(kv_line("📝", "بابت", f"تمدید سرویس با پلن «{plan_name}»"))
     elif qty > 1 or note.startswith("wholesale:"):
         kind = "خرید عمده"
-        extras.append(
-            kv_line("📝", "بابت", f"خرید عمده {qty} سرویس از پلن «{plan_name}»")
-        )
         extras.append(kv_line("📦", "تعداد", str(qty)))
     else:
         kind = "خرید اشتراک"
-        extras.append(kv_line("📝", "بابت", f"خرید پلن «{plan_name}»"))
 
-    extras.append(kv_line("💎", "پلن", plan_name))
-    if plan is not None:
-        if plan.data_limit_gb is not None:
-            extras.append(kv_line("📶", "حجم پلن", f"{plan.data_limit_gb} گیگابایت"))
-        from app.services.formatting import format_plan_duration_days
-
-        extras.append(
-            kv_line("📅", "مدت پلن", format_plan_duration_days(plan.duration_days))
-        )
+    extras.append(kv_line("💎", "پلن", html.escape(plan_name)))
     if order.payment_method:
         from app.services.payment_method_labels import payment_method_fa
 

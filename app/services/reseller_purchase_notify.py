@@ -78,7 +78,7 @@ async def notify_capacity_wallet_purchase(
     pack_name: str | None = None,
 ) -> int:
     """Owner report after a wallet capacity / pack purchase."""
-    details = [kv_line("📝", "بابت", "خرید ظرفیت نمایندگی")]
+    details: list[str] = []
     if pack_name:
         details.append(kv_line("📦", "بسته", html.escape(str(pack_name))))
     parts = [
@@ -107,7 +107,7 @@ async def notify_package_wallet_renew(
 ) -> int:
     """Owner report after a wallet renew / upgrade of the reseller's own package."""
     title = "🔄 ارتقا بسته نمایندگی" if changed else "🔄 تمدید بسته نمایندگی"
-    details = [kv_line("📝", "بابت", "تمدید بسته نمایندگی")]
+    details: list[str] = []
     if plan_name:
         details.append(kv_line("💎", "بسته", html.escape(str(plan_name))))
     return await notify_owner_of_reseller_purchase(
