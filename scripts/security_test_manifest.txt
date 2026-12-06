@@ -750,3 +750,4 @@ tests/test_service_link_card.py
 # Per-customer caps on open top-ups and pending receipts, scoped to one purse, safe under concurrent taps.
 tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py
+tests/test_miniapp_club_extras.py

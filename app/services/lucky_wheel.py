@@ -556,6 +556,36 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
     )
 
 
+def _replayed(row: LuckyWheelSpin) -> SpinResult:
+    return SpinResult(
+        spin=row,
+        prize_type=row.prize_type,
+        prize_value=int(row.prize_value or 0),
+        prize_label=row.prize_label_snapshot or "",
+        cost_points=int(row.cost_points or 0),
+        used_free_spin=bool(row.used_free_spin),
+        replayed=True,
+        discount_code=row.discount_code,
+    )
+
+
+async def _stored_spin_row(session: AsyncSession, key: str) -> LuckyWheelSpin | None:
+    return (
+        await session.execute(select(LuckyWheelSpin).where(LuckyWheelSpin.idempotency_key == key))
+    ).scalar_one_or_none()
+
+
+async def _stored_spin(session: AsyncSession, user: BotUser, key: str, scope: int | None) -> SpinResult | None:
+    """The spin already saved under ``key``, replayed; None when this key has not spun yet."""
+    existing = await _stored_spin_row(session, key)
+    if existing is None:
+        return None
+    # The slot key counts spins in every bot; a replay never shows another customer's or club's spin.
+    if int(existing.user_id) != int(user.id) or (existing.reseller_id or None) != (scope or None):
+        raise ValueError("چند لحظه بعد دوباره تلاش کنید")
+    return _replayed(existing)
+
+
 async def spin(
     session: AsyncSession,
     user: BotUser,
@@ -570,25 +600,9 @@ async def spin(
         raise ValueError("کلید یکتایی نامعتبر است")
 
     scope = shop_prize_scope(user)
-    existing = (
-        await session.execute(
-            select(LuckyWheelSpin).where(LuckyWheelSpin.idempotency_key == key)
-        )
-    ).scalar_one_or_none()
-    if existing:
-        # The slot key counts spins in every bot; a replay never shows another customer's or club's spin.
-        if int(existing.user_id) != int(user.id) or (existing.reseller_id or None) != (scope or None):
-            raise ValueError("چند لحظه بعد دوباره تلاش کنید")
-        return SpinResult(
-            spin=existing,
-            prize_type=existing.prize_type,
-            prize_value=int(existing.prize_value or 0),
-            prize_label=existing.prize_label_snapshot or "",
-            cost_points=int(existing.cost_points or 0),
-            used_free_spin=bool(existing.used_free_spin),
-            replayed=True,
-            discount_code=existing.discount_code,
-        )
+    replay = await _stored_spin(session, user, key, scope)
+    if replay:
+        return replay
 
     if not await wheel_feature_enabled(session, reseller_id=scope):
         raise ValueError("چرخ شانس غیرفعال است")
@@ -671,7 +685,13 @@ async def spin(
         idempotency_key=key,
     )
     session.add(spin_row)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError:
+        # A second tap computed the same key and lost the race: drop its debit and show the stored spin.
+        await session.rollback()
+        await session.refresh(user)
+        return await spin(session, user, idempotency_key=key, service_id=service_id, random_fn=random_fn)
 
     discount_code: str | None = None
     meta: dict[str, Any] = {"prize_id": prize.id}
@@ -739,22 +759,9 @@ async def spin(
         await session.refresh(user)
     except IntegrityError:
         await session.rollback()
-        again = (
-            await session.execute(
-                select(LuckyWheelSpin).where(LuckyWheelSpin.idempotency_key == key)
-            )
-        ).scalar_one_or_none()
+        again = await _stored_spin_row(session, key)
         if again:
-            return SpinResult(
-                spin=again,
-                prize_type=again.prize_type,
-                prize_value=int(again.prize_value or 0),
-                prize_label=again.prize_label_snapshot or "",
-                cost_points=int(again.cost_points or 0),
-                used_free_spin=bool(again.used_free_spin),
-                replayed=True,
-                discount_code=again.discount_code,
-            )
+            return _replayed(again)
         raise
     except Exception:
         await session.rollback()
@@ -770,6 +777,16 @@ async def spin(
         replayed=False,
         discount_code=discount_code,
     )
+
+
+async def next_spin_key(session: AsyncSession, user_id: int) -> str:
+    """The slot key of the customer's next spin, as the bot builds it.
+
+    Two requests that race (a double tap, or the bot and the Mini App at once) get the same key, so
+    ``spin`` runs once and the other request replays its result.
+    """
+    done = await session.scalar(select(func.count(LuckyWheelSpin.id)).where(LuckyWheelSpin.user_id == int(user_id)))
+    return f"tg:wheel:{int(user_id)}:{int(done or 0)}"
 
 
 async def list_recent_spins(

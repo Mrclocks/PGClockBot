@@ -963,7 +963,10 @@
   function supportHtml(data) {
     const contacts = (data && data.contacts) || [];
     const tickets = (data && data.tickets) || [];
-    return `${faqHtml(data && data.faq)}<section class="card" aria-label="پشتیبانی">
+    return `${faqHtml(data && data.faq)}<section class="card list-card" aria-label="وضعیت اتصال">
+        <button type="button" class="list-row" data-action="goto" data-view="servers">
+          <span class="row-icon tone-green">${icon("chart")}</span><span class="list-row-label">وضعیت سرورها</span>${icon("chevron", 16)}</button>
+      </section><section class="card" aria-label="پشتیبانی">
         <p class="pre-line">${esc(data.text || "")}</p>
         ${data.accepts_new === false
           ? '<p class="muted sm">ثبت تیکت تازه فعلاً بسته است؛ از راه‌های ارتباطی زیر استفاده کنید.</p>'
@@ -1210,11 +1213,89 @@
     </section>`;
   }
 
-  function clubHtml(club, history) {
+  /** What a spin costs now: a free spin first, then points; and how many are left today. */
+  function wheelCostText(w) {
+    const parts = [];
+    if (Number(w.free_spins_left) > 0) parts.push(`${num(w.free_spins_left)} چرخش رایگان دارید`);
+    else if (Number(w.spin_cost) > 0) parts.push(`هر چرخش ${num(w.spin_cost)} امتیاز؛ امتیاز شما ${num(w.points)}`);
+    else parts.push("چرخش رایگان است");
+    if (Number(w.daily_limit) > 0) parts.push(`امروز ${num(w.spins_today)} از ${num(w.daily_limit)} چرخش`);
+    return parts.join("، ");
+  }
+
+  /** The wheel in the club: what can be won, what a spin costs, and the spin button or why not. */
+  function wheelCardHtml(data) {
+    const w = data && data.wheel;
+    if (!w || !w.enabled) return "";
+    const prizes = ((data && data.prizes) || []).filter(Boolean);
+    return `<section class="card" aria-label="چرخ شانس"><h2 class="card-title">چرخ شانس</h2>
+      <p class="muted sm">${esc(wheelCostText(w))}</p>
+      ${prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => badge(p, "")).join("")}</div>` : ""}
+      ${w.can_spin
+        ? '<button type="button" class="btn ghost block" data-action="wheel-spin">بچرخان</button>'
+        : `<p class="muted sm">${esc(w.block_reason || "الان امکان چرخش نیست.")}</p>`}
+    </section>`;
+  }
+
+  function wheelResultHtml(r) {
+    const res = r || {};
+    const won = !!res.won;
+    const cost = res.used_free_spin ? "چرخش رایگان" : Number(res.cost_points) > 0 ? `${num(res.cost_points)} امتیاز` : "رایگان";
+    return `<div class="result-head"><span class="row-icon tone-${won ? "amber" : "sky"}">${icon("gift")}</span>
+        <div><strong>${esc(res.prize_label || (won ? "جایزه" : "این بار جایزه‌ای نبود"))}</strong>
+        <span class="muted sm">${won && res.type_label ? esc(res.type_label) + "، " : ""}هزینه: ${esc(cost)}</span></div></div>
+      ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}`;
+  }
+
+  function cashbackOfferText(o) {
+    const value = o.percent != null ? `${num(Number(o.percent).toFixed(2).replace(/\.?0+$/, ""))}٪` : money(o.fixed_amount);
+    const parts = [`${value} کش‌بک${o.events && o.events.length ? " برای " + o.events.join(" و ") : ""}`];
+    if (o.max_per_order != null) parts.push(`تا سقف ${money(o.max_per_order)}`);
+    if (Number(o.min_order_amount) > 0) parts.push(`از خرید ${money(o.min_order_amount)} به بالا`);
+    if (o.first_purchase_only) parts.push("فقط اولین خرید");
+    const until = core.formatDate(o.ends_at);
+    if (until) parts.push(`تا ${until}`);
+    return parts.join("، ");
+  }
+
+  /** Cashback offers running now and the customer's cashback still on its way; nothing when both are empty. */
+  function cashbackCardHtml(c) {
+    if (!c || !c.enabled) return "";
+    const offers = c.offers || [];
+    const pending = c.pending || [];
+    if (!offers.length && !pending.length) return "";
+    return `<section class="card list-card" aria-label="کش‌بک"><h2 class="card-title">کش‌بک</h2>
+      ${offers.map((o) => `<div class="order-row"><span class="tx-meta"><strong>${esc(o.name)}</strong>
+        <span class="muted sm">${esc(cashbackOfferText(o))}</span></span></div>`).join("")}
+      ${pending.length ? `<div class="order-row"><span class="tx-meta"><strong>در راه کیف پول شما</strong>
+        <span class="muted sm">بعد از پایان مهلت بررسی به موجودی اضافه می‌شود.</span></span>
+        <span class="order-side"><bdi class="order-amt">${esc(money(c.pending_total))}</bdi></span></div>
+      ${pending.map((p) => `<div class="order-row"><span class="tx-meta"><span>${esc(faDigits(p.label))}</span>
+        <span class="muted sm">از ${esc(core.formatDate(p.available_at) || "—")}</span></span>
+        <span class="order-side"><bdi class="order-amt">${esc(money(p.amount))}</bdi></span></div>`).join("")}` : ""}
+    </section>`;
+  }
+
+  const SERVER_TONES = { healthy: "ok", degraded: "warn", down: "danger" };
+
+  /** Published server checks, as the shop's staff chose to show them; never a probe started from here. */
+  function serversHtml(items, hasMore) {
+    if (!items || !items.length) return emptyHtml("وضعیت سرورها هنوز منتشر نشده است.");
+    const rows = items.map((s) => `<div class="order-row">
+        <span class="tx-meta"><strong dir="auto">${esc(s.name)}</strong>
+          <span class="muted sm">${s.checked_at ? "آخرین بررسی " + esc(core.formatDateTime(s.checked_at)) : "هنوز بررسی نشده"}${s.stale ? "، ممکن است قدیمی باشد" : ""}</span></span>
+        <span class="order-side">${badge(s.label || "نامشخص", SERVER_TONES[s.status] || "")}</span>
+      </div>`).join("");
+    return `<section class="card list-card" aria-label="وضعیت سرورها">${rows}</section>
+      ${hasMore ? '<button type="button" class="btn ghost block" data-action="servers-more">سرورهای بیشتر</button>' : ""}`;
+  }
+
+  /** ``wheelHtml`` is the wheel card, drawn by the caller from its own request. */
+  function clubHtml(club, history, wheelHtml) {
     if (!club.enabled) {
       return clubReferralHtml(club.referral) + '<section class="card"><p class="muted">امتیاز و جوایز فعلاً غیرفعال است.</p></section>';
     }
-    return clubPointsHtml(club) + clubReferralHtml(club.referral) + clubRewardsHtml(club.rewards)
+    return clubPointsHtml(club) + (wheelHtml || "") + clubReferralHtml(club.referral) + clubRewardsHtml(club.rewards)
       + clubDiscountsHtml(club.discounts) + clubHistoryHtml(history.items, history.hasMore);
   }
 
@@ -1354,7 +1435,7 @@
     attentionCardHtml, serviceDetailHtml, serviceNameFormHtml, freezeSheetHtml, transferSheetHtml, serviceImportFormHtml, safeTelegramLink, ordersHtml, faqHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, ticketNewFormHtml, ticketThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
+    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, cashbackCardHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);
