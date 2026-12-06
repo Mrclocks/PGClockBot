@@ -1,0 +1,45 @@
+name: Update rehearsal
+
+# Every update runs with the updater of the version being replaced, so a broken updater is only found
+# once servers can no longer update past it. This job updates throwaway get.sh-style installs before a
+# change merges: this version's updater onto a newer commit on both channels, and the stable updater
+# onto this version. See scripts/update_rehearsal.py.
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+concurrency:
+  group: update-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the stable branch
+        run: git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      # The rehearsal runs offline, so the installs' updaters find every startup package here.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: This version's updater, main and dev channels
+        run: python scripts/update_rehearsal.py
+
+      # Stable releases up to 0.8.5 reach the dev channel only through the GitHub archive, which the
+      # offline rehearsal blocks, so the stable updater is rehearsed on the channel its servers use.
+      - name: The stable updater onto this version
+        run: python scripts/update_rehearsal.py --from origin/main --to HEAD --channel main

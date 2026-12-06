@@ -146,6 +146,7 @@ bash scripts/run_security_tests.sh               # what CI runs
 scripts/lint_changed.sh                          # lint ratchet, see section 11
 python scripts/postgres_only_check.py            # no SQLite anywhere, see section 2
 python scripts/design_check.py --details         # design ratchet for templates and CSS, see section 9
+python scripts/update_rehearsal.py               # in-panel update on throwaway installs, see section 12
 python -m pytest tests -q -p no:cacheprovider    # full suite before opening the PR
 ```
 
@@ -172,7 +173,7 @@ scripts/lint_changed.sh --details  # also prints the findings of the failing fil
 - Commit subjects use a type prefix (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `perf:`, `chore:`) and state the behavior. The body explains the problem, the behavior after the change, and anything a reviewer must know (migrations, permissions, settings).
 - A pull request description **MUST** cover: what problem it solves, how it works (data model, flows, concurrency and failure handling), migrations, new permissions or settings, how it was tested (with counts), and what is intentionally out of scope. State any new known limitation honestly.
 - Do not bump `VERSION`, `app/version.py` or release notes in a feature pull request; the maintainers cut releases.
-- **Updates.** A fix to the updater (`app/services/panel_update.py`, `pgclock.sh update`) only takes effect from the next update, because every update runs with the old version's updater. So the new code must cope with what an older updater leaves behind (see the package rule in section 5). The panel update **MUST** install the new version's packages before it changes any code, and **MUST** put the previous code back when anything fails after the switch and before the restart; `tests/test_panel_update_packages_first.py` covers both. Check a change to the update path by updating a real install of the last stable release.
+- **Updates.** A fix to the updater (`app/services/panel_update.py`, `pgclock.sh update`) only takes effect from the next update, because every update runs with the old version's updater. So the new code must cope with what an older updater leaves behind (see the package rule in section 5). The panel update **MUST** install the new version's packages before it changes any code, and **MUST** put the previous code back when anything fails after the switch and before the restart; `tests/test_panel_update_packages_first.py` covers both. `scripts/update_rehearsal.py` updates throwaway `get.sh`-style installs offline and CI runs it on every pull request (`update-rehearsal.yml`); it **MUST** stay green. Check a change to the update path also by updating a real install of the last stable release.
 - Never commit secrets, `.env` files, database files, backups, logs, local tooling output or editor files. Check `git status` before committing and delete scratch files you created.
 - Never force-push a shared branch, rewrite merged history, or merge your own pull request.
 - Keep license notices and attributions for third-party code and assets intact.
