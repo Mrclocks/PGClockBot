@@ -45,6 +45,7 @@ from app.services.purchase_notices import notify_purchase_outside_bot
 from app.services.trial_notify import notify_trial_claimed_outside_bot
 from app.services.formatting import (
     expire_remaining_days,
+    format_bytes,
     format_bytes_left,
     format_bytes_ratio,
     format_expire_short,
@@ -262,6 +263,13 @@ def _iso_time(value: object) -> str | None:
     return moment.astimezone(timezone.utc).isoformat() if moment else None
 
 
+def _traffic_text(used: int | float | None, limit: int | float | None) -> str:
+    """«۱۷ از ۵۰ گیگ»; with no limit, «۱۷ گیگ از نامحدود» instead of an infinity sign."""
+    if not limit:
+        return f"{format_bytes(used or 0)} از نامحدود"
+    return format_bytes_ratio(used, limit, joiner=" از ")
+
+
 def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
     info = period_view(validate_service_info(info), svc)
     # Only our sentinel may appear as ``error`` — never raw upstream strings.
@@ -291,15 +299,15 @@ def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
         "is_cancelled": bool(getattr(svc, "is_cancelled", False)),
         "cancellation_pending": bool(getattr(svc, "cancellation_pending", False)),
         "username": svc.pg_username or "",
+        "display_name": getattr(svc, "display_name", None) or None,
+        "alerts_muted": bool(getattr(svc, "alerts_muted", False)),
         "subscription_url": sub_url,
         "plan_id": svc.plan_id,
         "status": status_raw or "—",
         "status_fa": status_label_plain(status_raw)
         if status_raw
         else ("—" if not info or upstream_err else "نامشخص"),
-        "traffic": format_bytes_ratio(used, limit, joiner=" از ")
-        if volume_known
-        else "—",
+        "traffic": _traffic_text(used, limit) if volume_known else "—",
         "traffic_pct": _traffic_pct(used, limit) if volume_known else None,
         "traffic_left": format_bytes_left(used, limit) if volume_known else "—",
         "expire": format_expire_short(expire, status=status_raw, expire_duration=hold_dur)
@@ -324,6 +332,8 @@ def _unavailable_service_row(svc: UserService) -> dict:
     """A local row remains visible even if upstream formatting fails."""
     return {
         "id": svc.id, "username": svc.pg_username or "", "plan_id": svc.plan_id,
+        "display_name": getattr(svc, "display_name", None) or None,
+        "alerts_muted": bool(getattr(svc, "alerts_muted", False)),
         "is_cancelled": bool(getattr(svc, "is_cancelled", False)),
         "cancellation_pending": bool(getattr(svc, "cancellation_pending", False)),
         "subscription_url": "", "status": "—", "status_fa": "—",

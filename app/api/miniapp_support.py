@@ -24,6 +24,7 @@ from app.services.customer_support import (
     reply_customer_ticket,
     support_overview,
 )
+from app.services.faq import customer_faq
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
@@ -77,7 +78,11 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         ui = await _scope_ui(session, request)
         tickets = await list_customer_tickets(session, int(user.id), shop_id=mini_scope(request).shop_id)
         categories = await list_categories(session, mini_scope(request).shop_id)
-        return _no_store({**support_overview(ui, ticket_rules(ui), categories), "tickets": tickets})
+        faq = [
+            {"id": entry.item_id, "question": entry.question, "answer": entry.answer}
+            for entry in await customer_faq(session, reseller_id=mini_scope(request).shop_id)
+        ]
+        return _no_store({**support_overview(ui, ticket_rules(ui), categories), "tickets": tickets, "faq": faq})
 
     @app.get("/api/mini/support/tickets/{ticket_id}")
     async def mini_support_ticket(ticket_id: int, request: Request, session: AsyncSession = Depends(get_db)):
