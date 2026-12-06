@@ -96,6 +96,8 @@ tests/test_miniapp_frontend.py
 tests/test_miniapp_topup.py
 tests/test_wallet_custom_topup_bot.py
 tests/test_miniapp_support.py
+tests/test_miniapp_customer_tools.py
+tests/test_miniapp_service_controls.py
 tests/test_miniapp_codes.py
 tests/test_miniapp_guides.py
 tests/test_miniapp_loyalty.py
@@ -748,3 +750,4 @@ tests/test_service_link_card.py
 # Per-customer caps on open top-ups and pending receipts, scoped to one purse, safe under concurrent taps.
 tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py
+tests/test_miniapp_club_extras.py

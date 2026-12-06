@@ -15,8 +15,9 @@ from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_support import register_miniapp_support
-from app.db.models import Base, BotUser, Ticket, TicketMessage
+from app.db.models import Base, BotUser, FaqItem, Ticket, TicketMessage
 from app.services.customer_support import THREAD_MESSAGE_LIMIT, support_overview
+from app.services.miniapp_shop import MiniScope
 from app.services.ticket_rules import DEFAULT_RULES, SUBJECT_MAX, ticket_rules
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine
@@ -106,6 +107,28 @@ class SupportTicketTests(MiniAppSupportTestCase):
                          [(False, HOSTILE), (False, "any news?"), (True, "fixed")])
         listed = (await self.client.get("/api/mini/support")).json()["tickets"]
         self.assertEqual([t["id"] for t in listed], [ticket_id])
+
+    async def add_faq(self) -> None:
+        self.session.add_all([
+            FaqItem(id=1, reseller_id=None, question="How to connect?", answer="<b>Open</b> the <a href='https://x.example'>app</a> &amp; tap", sort_order=2),
+            FaqItem(id=2, reseller_id=None, question="Hidden", answer="old", is_active=False, sort_order=0),
+            FaqItem(id=3, reseller_id=None, question="Prices?", answer="See the shop", sort_order=1),
+            FaqItem(id=4, reseller_id=3, question="Shop only", answer="shop answer"),
+        ])
+        await self.session.commit()
+
+    async def test_support_lists_the_active_faq_of_this_bot_in_order_as_plain_text(self) -> None:
+        await self.add_faq()
+        faq = (await self.client.get("/api/mini/support")).json()["faq"]
+        self.assertEqual([item["id"] for item in faq], [3, 1])
+        self.assertEqual(faq[1]["answer"], "Open the app & tap")
+        self.assertNotIn("<", "".join(item["answer"] for item in faq))
+
+    async def test_a_shops_mini_app_shows_only_that_shops_faq(self) -> None:
+        await self.add_faq()
+        with patch("app.api.miniapp_support.mini_scope", return_value=MiniScope(shop_id=3)):
+            faq = (await self.client.get("/api/mini/support")).json()["faq"]
+        self.assertEqual([(item["id"], item["question"]) for item in faq], [(4, "Shop only")])
 
     async def test_other_customers_and_shop_tickets_are_invisible(self) -> None:
         self.session.add_all([

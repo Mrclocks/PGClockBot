@@ -576,6 +576,10 @@ class UserService(Base):
     )
     pg_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
     pg_username: Mapped[str] = mapped_column(String(128))
+    # The customer's own label for the service; the panel username never changes. Cleared on transfer.
+    display_name: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    # The customer turned off this service's low-volume and low-time alerts. Cleared on transfer.
+    alerts_muted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     cancellation_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     is_cancelled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     subscription_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

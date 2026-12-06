@@ -301,6 +301,16 @@ class AlertJobTests(AlertCase):
     def sent(self, bot):
         return {call.args[0]: call for call in bot.send_message.await_args_list}
 
+    async def test_a_service_whose_alerts_the_customer_muted_gets_no_message_and_stays_armed(self):
+        await self.session.execute(UserService.__table__.update().where(UserService.id == 10).values(alerts_muted=True))
+        await self.session.commit()
+        bot = await self.run_job()
+        self.assertEqual([c for c in bot.send_message.await_args_list if c.args[0] == 1001], [])
+        async with self.Session() as session:
+            service = await session.get(UserService, 10)
+            self.assertFalse(service.notified_traffic)
+            self.assertFalse(service.notified_expire)
+
     async def run_with_thresholds(self, *, info: dict, settings: dict[str, str]) -> list[str]:
         async with self.Session() as session:
             await set_setting(session, "user_alert_low_enabled", "1")
