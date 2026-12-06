@@ -70,6 +70,7 @@ from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
     get_owned_service,
+    platform_service_customer,
     service_snapshot,
     snapshot_telegram_lines,
 )
@@ -841,6 +842,16 @@ async def _platform_shop_user(
     user = await session.get(BotUser, int(user_id))
     return user, _deny_if_outside_platform_shop(user)
 
+
+async def _platform_service_customer(
+    session: AsyncSession, user_id: int, service_id: int
+) -> tuple[BotUser | None, str | None]:
+    """Service screens follow the service's shop, so a platform sale opens for a shop-attributed customer."""
+    try:
+        return await platform_service_customer(session, bot_user_id=user_id, service_id=service_id), None
+    except ValueError as exc:
+        return None, user_safe_error(exc, limit=160)
+
 @router.callback_query(F.data.startswith("adm:users:list:"))
 @require_bot_owner_handler
 async def adm_users_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
@@ -1430,7 +1441,7 @@ async def adm_users_service_one(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1465,7 +1476,7 @@ async def adm_users_service_link(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1502,7 +1513,7 @@ async def adm_users_service_renew(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1561,7 +1572,7 @@ async def adm_users_service_delete_ask(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1613,7 +1624,7 @@ async def adm_users_service_delete(
         return
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1780,7 +1791,7 @@ async def adm_users_service_adjust(
     except ValueError:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return

@@ -866,6 +866,21 @@ async def get_owned_service(
     return svc
 
 
+async def platform_service_customer(
+    session: AsyncSession, *, bot_user_id: int, service_id: int
+) -> BotUser:
+    """The customer of a service the platform sold, for the owner's service screens.
+
+    The service's shop decides, not the customer's home shop: a customer attributed to a
+    shop may still have bought from the platform bot, and that service is the platform's.
+    """
+    user = await session.get(BotUser, int(bot_user_id))
+    if user is None:
+        raise ValueError("کاربر یافت نشد")
+    await get_owned_service(session, bot_user_id=int(bot_user_id), service_id=int(service_id), shop_id=None)
+    return user
+
+
 def _cache_quota_status(service: UserService, info: dict[str, Any]) -> None:
     """Remember the panel status so audience queries need no live panel call."""
     status = info.get("status")
