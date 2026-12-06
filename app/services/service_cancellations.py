@@ -95,7 +95,7 @@ class CancellationOffer:
 
 
 def shows_cancel_button(service: UserService, ui: Mapping[str, Any]) -> bool:
-    """The service's «⚙️ بیشتر» shows the cancel entry while the shop allows it or a request is open."""
+    """The service card shows the cancel entry while the shop allows it or a request is open."""
     if not service.pg_user_id or is_external_service(service):
         return False
     return bool(service.cancellation_pending or service.is_cancelled) or cancellation_policy(ui).allows_plan(service.plan_id)

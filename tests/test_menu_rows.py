@@ -228,10 +228,10 @@ class RealMenuTests(unittest.TestCase):
         self.assertEqual(_keys(hubs.loyalty_hub_keyboard(ui)), _keys(hubs.loyalty_hub_keyboard(default_ui())))
 
     def test_service_card_layout_applies_to_every_service(self) -> None:
-        ui = _with_layout("c.service", [["svc:renew:#"], ["svc:addon:#", "svc:link:#", "guide:svc:#"], ["svc:more:#"]])
+        ui = _with_layout("c.service", [["svc:renew:#"], ["svc:addon:#", "svc:link:#", "guide:svc:#"], ["svc:auto:#"]])
         rows = hubs.service_card_keyboard(42, ui).inline_keyboard
         self.assertEqual([[b.callback_data for b in row] for row in rows[:3]], [
-            ["svc:renew:42"], ["svc:addon:42", "svc:link:42", "guide:svc:42"], ["svc:more:42"],
+            ["svc:renew:42"], ["svc:addon:42", "svc:link:42", "guide:svc:42"], ["svc:auto:42"],
         ])
 
     def test_hidden_button_shortens_its_row_at_run_time(self) -> None:

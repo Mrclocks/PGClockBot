@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 
 from app.bot.handlers import services as services_handlers
-from app.bot.nav_inline import service_more_keyboard
+from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
 from app.db.models import BotUser, UserService
 from tests.test_service_import import ImportCase
 
@@ -24,12 +24,12 @@ def _callback(data: str):
 
 
 class ServiceCardKeyboardTests(unittest.TestCase):
-    def test_a_sold_service_offers_cancellation(self):
-        self.assertIn("svc:cancel:7", _callbacks(service_more_keyboard(7)))
+    def test_a_service_that_may_be_cancelled_offers_cancellation(self):
+        self.assertIn("svc:cancel:7", _callbacks(service_card_keyboard(7, options=ServiceCardOptions(cancel=True))))
 
-    def test_an_external_service_has_no_cancel_button_but_keeps_everything_else(self):
-        sold = _callbacks(service_more_keyboard(7))
-        external = _callbacks(service_more_keyboard(7, external=True))
+    def test_without_cancellation_the_card_keeps_everything_else(self):
+        sold = _callbacks(service_card_keyboard(7, options=ServiceCardOptions(cancel=True)))
+        external = _callbacks(service_card_keyboard(7))
         self.assertNotIn("svc:cancel:7", external)
         self.assertEqual([c for c in sold if c != "svc:cancel:7"], external)
 
@@ -89,24 +89,19 @@ class ImportedServiceCardTests(ImportCase):
         self.assertTrue(any(c.startswith("svc:renew:") for c in callbacks))
         self.assertFalse(any(c.startswith("svc:cancel:") for c in callbacks))
 
-    async def test_more_hides_cancel_for_imported_but_not_for_sold_services(self):
+    async def test_card_hides_cancel_for_imported_but_not_for_sold_services(self):
         async with self.Session() as session:
             session.add_all([
                 UserService(id=901, bot_user_id=1, pg_user_id=901, pg_username="sold", remark="order:1"),
                 UserService(id=903, bot_user_id=1, pg_user_id=903, pg_username="new", remark="imported"),
             ])
             await session.commit()
-            user = await session.get(BotUser, 1)
             shown = {}
             for service_id in (901, 903):
-                with (
-                    patch.object(services_handlers, "get_all_settings", AsyncMock(return_value={})),
-                    patch.object(services_handlers, "safe_edit_text", AsyncMock()) as edit,
-                ):
-                    await services_handlers.svc_more(_callback(f"svc:more:{service_id}"), session, user)
-                shown[service_id] = _callbacks(edit.await_args.kwargs["reply_markup"])
-        self.assertIn("svc:cancel:901", shown[901])
-        self.assertNotIn("svc:cancel:903", shown[903])
+                svc = await session.get(UserService, service_id)
+                shown[service_id] = await services_handlers._card_options(session, svc, {}, wireguard=False)
+        self.assertTrue(shown[901].cancel)
+        self.assertFalse(shown[903].cancel)
 
 
 if __name__ == "__main__":

@@ -330,7 +330,7 @@ async def notify_once(
                     *_topup_rows(code, topup_amount),
                     [
                         InlineKeyboardButton(
-                            text="⚙️ تنظیمات خودکار سرویس",
+                            text="🔂 تمدید خودکار سرویس",
                             callback_data=notice_open_data(f"svc:auto:{service.id}"),
                         ),
                     ],
@@ -538,7 +538,7 @@ async def _process_locked(session, row, service, user, bot) -> None:
                 action,
                 "unavailable",
                 "⚠️ پلن یا بسته انتخاب‌شده حذف یا غیرفعال شده است. "
-                "از تنظیمات خودکار سرویس، پلن یا بسته جدید انتخاب کنید؛ این گزینه تا آن زمان اجرا نمی‌شود.",
+                "از «تمدید خودکار» کارت سرویس، پلن یا بسته جدید انتخاب کنید؛ این گزینه تا آن زمان اجرا نمی‌شود.",
             )
         else:
             choices[action] = choice

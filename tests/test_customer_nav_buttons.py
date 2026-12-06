@@ -127,9 +127,41 @@ class AutomationBackTests(unittest.IsolatedAsyncioTestCase):
         ):
             await services._show_automation(callback, AsyncMock(), MagicMock(), 5)
         back = last(edit.await_args.kwargs["reply_markup"])
-        self.assertEqual(back.callback_data, "svc:more:5")
+        self.assertEqual(back.callback_data, "svc:view:5")
         self.assertEqual(back.text, BACK)
         self.assertEqual(back.style, "success")
+
+    async def _screen(self, *, ahead_hours: str, pack_offered: bool) -> str:
+        service = SimpleNamespace(pg_username="<b>ali</b>")
+        row = SimpleNamespace(
+            needs_review=False, renew_enabled=True, renew_notice=None, duration_enabled=False,
+            duration_notice=None, volume_enabled=False, volume_notice=None,
+            renew_plan_id=3, duration_pack_id=None, volume_pack_id=None,
+        )
+        chosen = SimpleNamespace(name="ماهانه", carry_remaining_time=True, carry_remaining_volume=True)
+        choices = {"renew": [chosen], "duration": [object()] if pack_offered else [], "volume": []}
+        callback = MagicMock(message=MagicMock())
+        with (
+            patch.object(services, "get_all_settings", AsyncMock(return_value={**UI, "auto_renew_ahead_hours": ahead_hours})),
+            patch("app.services.service_automation.owned_automation_service", AsyncMock(return_value=service)),
+            patch("app.services.service_automation.get_automation", AsyncMock(return_value=row)),
+            patch("app.services.service_automation.automation_choices", AsyncMock(return_value=choices)),
+            patch("app.services.service_automation.selected_choice", AsyncMock(side_effect=lambda _s, _r, a: chosen if a == "renew" else None)),
+            patch.object(services, "sale_price", return_value=180_000),
+            patch.object(services, "safe_edit_text", new_callable=AsyncMock) as edit,
+        ):
+            await services._show_automation(callback, AsyncMock(), MagicMock(), 5)
+        return edit.await_args.args[1]
+
+    async def test_screen_says_renewal_runs_ahead_when_the_shop_renews_early(self) -> None:
+        text = await self._screen(ahead_hours="6", pack_offered=False)
+        self.assertIn("حدود 6 ساعت پیش از پایان زمان", text)
+        self.assertNotIn("پس از پایان زمان یا حجم", text)
+        self.assertIn("&lt;b&gt;ali&lt;/b&gt;", text)
+
+    async def test_priority_note_only_when_an_extra_purchase_is_shown(self) -> None:
+        self.assertNotIn(services.AUTOMATION_PRIORITY_NOTE, await self._screen(ahead_hours="0", pack_offered=False))
+        self.assertIn(services.AUTOMATION_PRIORITY_NOTE, await self._screen(ahead_hours="0", pack_offered=True))
 
 
 if __name__ == "__main__":

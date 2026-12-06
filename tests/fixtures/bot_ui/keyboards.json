@@ -1249,8 +1249,15 @@
       ],
       [
         {
-          "callback_data": "svc:more:7",
-          "text": "⚙️ بیشتر"
+          "callback_data": "svc:auto:7",
+          "text": "🔂 تمدید خودکار"
+        }
+      ],
+      [
+        {
+          "callback_data": "svc:delask:7",
+          "style": "danger",
+          "text": "🗑 حذف سرویس"
         }
       ],
       [
@@ -1262,21 +1269,62 @@
     ],
     "kind": "inline"
   },
-  "hub.service_more": {
+  "hub.service_card_every_option": {
     "inline_keyboard": [
       [
         {
-          "callback_data": "svc:view:7",
-          "text": "♻️ رفرش وضعیت"
+          "callback_data": "svc:renew:7",
+          "style": "primary",
+          "text": "🔄 تمدید"
+        },
+        {
+          "callback_data": "svc:addon:7",
+          "style": "primary",
+          "text": "➕ حجم / زمان"
+        }
+      ],
+      [
+        {
+          "callback_data": "svc:link:7",
+          "text": "🔗 لینک و QR"
+        },
+        {
+          "callback_data": "guide:svc:7",
+          "style": "primary",
+          "text": "📘 آموزش اتصال"
         }
       ],
       [
         {
           "callback_data": "svc:auto:7",
-          "text": "⚙️ تنظیمات خودکار"
+          "text": "🔂 تمدید خودکار"
         }
       ],
       [
+        {
+          "callback_data": "svc:wg:7",
+          "text": "🔐 فایل WireGuard"
+        },
+        {
+          "callback_data": "svc:emg:7",
+          "text": "🆘 سرویس اضطراری"
+        }
+      ],
+      [
+        {
+          "callback_data": "svc:lnk:7",
+          "text": "🔗 تغییر لینک اشتراک"
+        },
+        {
+          "callback_data": "svc:frz:7",
+          "text": "⏸ توقف موقت سرویس"
+        }
+      ],
+      [
+        {
+          "callback_data": "svc:trn:7",
+          "text": "🔁 انتقال به شخص دیگر"
+        },
         {
           "callback_data": "svc:cancel:7",
           "text": "📝 درخواست لغو سرویس"
@@ -1291,37 +1339,7 @@
       ],
       [
         {
-          "callback_data": "svc:view:7",
-          "text": "⬅️ بازگشت"
-        }
-      ]
-    ],
-    "kind": "inline"
-  },
-  "hub.service_more_external": {
-    "inline_keyboard": [
-      [
-        {
-          "callback_data": "svc:view:7",
-          "text": "♻️ رفرش وضعیت"
-        }
-      ],
-      [
-        {
-          "callback_data": "svc:auto:7",
-          "text": "⚙️ تنظیمات خودکار"
-        }
-      ],
-      [
-        {
-          "callback_data": "svc:delask:7",
-          "style": "danger",
-          "text": "🗑 حذف سرویس"
-        }
-      ],
-      [
-        {
-          "callback_data": "svc:view:7",
+          "callback_data": "svc:list",
           "text": "⬅️ بازگشت"
         }
       ]
@@ -4606,13 +4624,10 @@
           "text": "➕ حجم / زمان"
         },
         {
-          "text": "⚙️ تنظیمات خودکار"
+          "text": "🔂 تمدید خودکار"
         }
       ],
       [
-        {
-          "text": "♻️ رفرش وضعیت"
-        },
         {
           "style": "danger",
           "text": "🗑 حذف سرویس"
