@@ -38,6 +38,8 @@
     checkout: null,
     addonPacks: [],
     clubHistory: null,
+    // The customer's orders: pages loaded so far and the cursor of the next older page.
+    orders: null,
     // The onboarding step on screen (referral, channels or terms), and the code typed for it.
     onboarding: null,
     onboardingCode: "",
@@ -133,10 +135,11 @@
     ["support", { parent: "account", tab: "account", label: "حساب" }],
     ["club", { parent: "account", tab: "account", label: "حساب" }],
     ["ticket", { parent: "support", tab: "account", label: "پشتیبانی" }],
+    ["orders", { parent: "account", tab: "account", label: "حساب" }],
   ]);
 
   // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
-  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"]]);
+  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["orders", "activity"]]);
 
   /** Receipt review sits under the admin dashboard or the reseller's shop tab. */
   function reviewSubView() {
@@ -309,6 +312,8 @@
     if (state.ticketId) state.tickets.delete(state.ticketId);
     // Purchases carry the generation of the load, so each visit reads the package again.
     if (next === "subscription") invalidate("resub");
+    // A visit shows the orders as they are now (a pending one may have been delivered meanwhile).
+    if (next === "orders") state.orders = null;
     state.then = options.then || null;
     if (next === "service" && !state.serviceId) state.view = "services";
     if (next === "ticket" && !state.ticketId) state.view = "support";
@@ -723,6 +728,8 @@
     const canMore = !body && state.activityLimit < ACTIVITY_MORE && (r.data.items || []).length >= state.activityLimit;
     const topups = can("topup") ? resource("topup") : null;
     const links = [
+      can("activity") ? `<button type="button" class="list-row" data-action="goto" data-view="orders">
+          ${R.icon("receipt")}<span class="list-row-label">سفارش‌های من</span>${R.icon("chevron", 16)}</button>` : "",
       can("support") ? `<button type="button" class="list-row" data-action="goto" data-view="support">
           ${R.icon("chat")}<span class="list-row-label">پشتیبانی و تیکت‌ها</span>${R.icon("chevron", 16)}</button>` : "",
       can("club") ? `<button type="button" class="list-row" data-action="goto" data-view="club">
@@ -736,6 +743,37 @@
       + (links ? `<section class="card list-card" aria-label="میانبرهای حساب">${links}</section>` : "")
       + `<section class="card" aria-label="تراکنش‌ها"><h2 class="card-title">تراکنش‌ها</h2>${rows}
           ${canMore ? '<button type="button" class="btn ghost block" data-action="activity-more">تراکنش‌های بیشتر</button>' : ""}</section>`;
+  }
+
+  function ordersViewHtml() {
+    const o = state.orders;
+    if (!o) {
+      loadOrders(true);
+      return viewHead("سفارش‌های من") + R.loadingHtml(3);
+    }
+    if (o.status === "error" && !o.items.length) return viewHead("سفارش‌های من") + R.errorHtml(o.error, "retry");
+    if (o.status === "loading" && !o.items.length) return viewHead("سفارش‌های من") + R.loadingHtml(3);
+    return viewHead("سفارش‌های من") + R.ordersHtml(o.items, o.next != null);
+  }
+
+  /** First page (``fresh``) or the next older one; a newer visit drops the answer of an older request. */
+  async function loadOrders(fresh) {
+    const prev = fresh ? null : state.orders;
+    if (prev && (prev.status === "loading" || prev.next == null)) return;
+    const seq = ((state.orders && state.orders.seq) || 0) + 1;
+    state.orders = { items: prev ? prev.items : [], next: prev ? prev.next : null, status: "loading", seq };
+    const query = prev ? "?before=" + encodeURIComponent(prev.next) : "";
+    let next;
+    try {
+      const data = await core.api("/api/mini/orders" + query);
+      next = { items: state.orders.items.concat(data.items || []), next: data.next_before ?? null, status: "ready", seq };
+    } catch (err) {
+      next = { ...state.orders, status: "error", error: err.message };
+      if (prev) core.toast(err.message, "err");
+    }
+    if (!state.orders || state.orders.seq !== seq) return;
+    state.orders = next;
+    if (state.view === "orders") renderView();
   }
 
   function supportViewHtml() {
@@ -864,6 +902,7 @@
     review: reviewViewHtml,
     ticket: ticketViewHtml,
     subscription: subscriptionViewHtml,
+    orders: ordersViewHtml,
   };
 
   function renderView() {
@@ -1065,6 +1104,52 @@
         // Keep the preview: a retry re-sends its request key, which the server
         // applies at most once, so a lost response can never charge twice.
         core.toast(err.status === 0 ? ADDON_UNKNOWN_OUTCOME : err.message, "err");
+      }
+    });
+  }
+
+  function showServiceName(id) {
+    const row = detailRow(id);
+    if (!row) return;
+    openSheet("service-name", "نام سرویس", R.serviceNameFormHtml(row), { serviceId: id });
+    const input = els.sheetBody.querySelector("input[name=name]");
+    if (input) input.focus();
+  }
+
+  /** A saved name changes every list that shows the service, so they are read again. */
+  async function saveServiceName(form) {
+    const id = intAttr(form, "data-id");
+    const name = textField(form, "name");
+    await guarded("service-name:" + id, form.querySelector("button[type=submit]"), async () => {
+      try {
+        const res = await core.api("/api/mini/service/" + id + "/name", { method: "POST", body: { name } });
+        const row = detailRow(id);
+        if (row) row.display_name = res.display_name || null;
+        state.services = null;
+        core.toast(res.message || "ذخیره شد");
+        closeSheet();
+        renderView();
+        reloadMe().catch(() => {});
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  /** The switch shows the new state only after the server saved it. */
+  async function toggleServiceAlerts(id, el) {
+    const row = detailRow(id);
+    if (!row) return;
+    const enabled = !!row.alerts_muted;
+    await guarded("alerts:" + id, el, async () => {
+      try {
+        const res = await core.api("/api/mini/service/" + id + "/alerts", { method: "POST", body: { enabled } });
+        row.alerts_muted = !!res.alerts_muted;
+        core.haptic("select");
+        core.toast(res.message || "ذخیره شد");
+        if (state.view === "service" && state.serviceId === id) renderView();
+      } catch (err) {
+        core.toast(err.message, "err");
       }
     });
   }
@@ -1736,6 +1821,8 @@
       state.details.delete(state.serviceId);
     } else if (state.view === "ticket") {
       state.tickets.delete(state.ticketId);
+    } else if (state.view === "orders") {
+      state.orders = null;
     } else {
       for (const name of Object.keys(state.resources)) {
         if (state.resources[name].status === "error") invalidate(name);
@@ -1776,6 +1863,15 @@
     "res-renew": (el) => renewResellerPackage(el),
     "open-panel": (el) => openPanelPath(el.getAttribute("data-path")),
     "services-more": () => loadServices(false),
+    "orders-more": () => loadOrders(false),
+    "service-name": (el) => showServiceName(intAttr(el, "data-id")),
+    "service-name-clear": (el) => {
+      const form = el.closest && el.closest("form");
+      if (!form) return;
+      form.elements.name.value = "";
+      saveServiceName(form);
+    },
+    "service-alerts": (el) => toggleServiceAlerts(intAttr(el, "data-id"), el),
     "activity-more": () => {
       state.activityLimit = ACTIVITY_MORE;
       invalidate("activity");
@@ -1859,7 +1955,7 @@
     renderCheckout();
   }
 
-  const FORMS = { automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { "service-name": saveServiceName, automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, discount: applyDiscount, gift: redeemGift };
 
   function formHandler(form) {
@@ -2106,6 +2202,7 @@
     for (const name of Object.keys(state.resources)) invalidate(name);
     state.tickets.clear();
     state.clubHistory = null;
+    state.orders = null;
     try {
       await reloadMe();
       core.haptic("ok");

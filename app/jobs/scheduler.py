@@ -174,6 +174,8 @@ async def check_expiring_services(bot: Bot) -> None:
                 select(UserService)
                 .where(
                     UserService.subscription_token.is_not(None),
+                    # The customer turned this service's alerts off in the Mini App.
+                    UserService.alerts_muted.is_(False),
                     or_(
                         UserService.notified_expire.is_(False),
                         UserService.notified_traffic.is_(False),

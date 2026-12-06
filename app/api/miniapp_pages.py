@@ -299,6 +299,8 @@ def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
         "is_cancelled": bool(getattr(svc, "is_cancelled", False)),
         "cancellation_pending": bool(getattr(svc, "cancellation_pending", False)),
         "username": svc.pg_username or "",
+        "display_name": getattr(svc, "display_name", None) or None,
+        "alerts_muted": bool(getattr(svc, "alerts_muted", False)),
         "subscription_url": sub_url,
         "plan_id": svc.plan_id,
         "status": status_raw or "—",
@@ -330,6 +332,8 @@ def _unavailable_service_row(svc: UserService) -> dict:
     """A local row remains visible even if upstream formatting fails."""
     return {
         "id": svc.id, "username": svc.pg_username or "", "plan_id": svc.plan_id,
+        "display_name": getattr(svc, "display_name", None) or None,
+        "alerts_muted": bool(getattr(svc, "alerts_muted", False)),
         "is_cancelled": bool(getattr(svc, "is_cancelled", False)),
         "cancellation_pending": bool(getattr(svc, "cancellation_pending", False)),
         "subscription_url": "", "status": "—", "status_fa": "—",
