@@ -183,7 +183,6 @@ async def _create_shop(
             can_approve_receipts=can_approve,
             web_permissions=None if plan is not None else perms,
             bot_permissions=None if plan is not None else perms,
-            create_pg_admin=True,
             panel_base_url=await get_reseller_panel_base_url(session),
             shop_username=shop_username,
         )

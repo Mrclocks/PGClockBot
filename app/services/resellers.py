@@ -1215,7 +1215,6 @@ async def provision_reseller(
     can_approve_receipts: bool | None = None,
     web_permissions: str | None = None,
     bot_permissions: str | None = None,
-    create_pg_admin: bool | None = None,
     create_web_access: bool | None = None,
     share_pg_panel_url: bool | None = None,
     pg_role_id: int | None = None,
@@ -1261,13 +1260,9 @@ async def provision_reseller(
         perms = join_perms(parse_perms(perms) + ["payments"])
     approve = "payments" in parse_perms(perms)
 
+    # Every shop sells through its own PasarGuard admin: delivery, limits, billing and suspension
+    # all run as that admin, so a new shop always gets one.
     role_id = pg_role_id if pg_role_id is not None else (plan.pg_role_id if plan else None)
-    if create_pg_admin is not None:
-        do_pg = bool(create_pg_admin)
-    elif plan is not None:
-        do_pg = bool(plan.create_pg_admin) or bool(role_id)
-    else:
-        do_pg = True
 
     do_web = True if create_web_access is None else bool(create_web_access)
     if share_pg_panel_url is not None:
@@ -1286,10 +1281,7 @@ async def provision_reseller(
     already_provisioned = bool(
         existing
         and existing.is_active
-        and (
-            (do_pg and (existing.pg_admin_username or "").strip())
-            or (not do_pg and setup_is_complete(existing))
-        )
+        and (existing.pg_admin_username or "").strip()
     )
     if already_provisioned:
         if not reuse_existing:
@@ -1315,7 +1307,7 @@ async def provision_reseller(
             "web_password": None,
             "panel_username": existing.web_username or pg_username,
             "panel_password": None,
-            "unified_credentials": bool(do_pg and do_web and existing.web_username and pg_username),
+            "unified_credentials": bool(do_web and existing.web_username and pg_username),
             "panel_url": base,
             "permissions": existing.web_permissions or perms,
             "plan_name": (plan.name if plan else None) or None,
@@ -1323,49 +1315,40 @@ async def provision_reseller(
             "already_provisioned": True,
         }
 
-    shared_username = None
-    shared_password = None
-    if do_pg or do_web:
-        shared_username = await _new_shop_username(
-            session, chosen=shop_username, panel=get_pg() if do_pg else None
-        )
-        shared_password = _rand_password(14)
+    shared_username = await _new_shop_username(session, chosen=shop_username, panel=get_pg())
+    shared_password = _rand_password(14)
 
-    pg_username = None
-    pg_password = None
-    pg_password_enc = None
-    if do_pg:
-        pg_username = shared_username
-        # Closed access: the panel password is never the web password and never sent.
-        pg_password = shared_password if allow_pg_access else _rand_password(PRIVATE_PG_PASSWORD_LENGTH)
-        pg_password_enc = encrypt_secret(pg_password)
-        if not pg_password_enc:
-            raise ValueError("رمز‌گذاری رمز پاسارگارد ناموفق بود — دوباره تلاش کنید")
-        payload: dict = {
-            "username": pg_username,
-            "password": pg_password,
-            "note": f"PGClockBot reseller #{user.id}",
-        }
-        from app.services.platform_identity import deliverable_telegram_id
+    pg_username = shared_username
+    # Closed access: the panel password is never the web password and never sent.
+    pg_password = shared_password if allow_pg_access else _rand_password(PRIVATE_PG_PASSWORD_LENGTH)
+    pg_password_enc = encrypt_secret(pg_password)
+    if not pg_password_enc:
+        raise ValueError("رمز‌گذاری رمز پاسارگارد ناموفق بود — دوباره تلاش کنید")
+    payload: dict = {
+        "username": pg_username,
+        "password": pg_password,
+        "note": f"PGClockBot reseller #{user.id}",
+    }
+    from app.services.platform_identity import deliverable_telegram_id
 
-        tid = deliverable_telegram_id(getattr(user, "telegram_id", None))
-        if tid is not None:
-            payload["telegram_id"] = tid
-        role_id = await resolve_new_admin_role_id(get_pg(), int(role_id) if role_id else None)
-        apply_admin_role(payload, role_id)
-        if plan is not None and is_subscription_plan(plan):
-            # Refuse before anything exists, and create the admin with the package's limits:
-            # a PasarGuard admin without ``data_limit`` is unlimited until something sets one.
-            await assert_new_admin_fits_owner_budget(session, plan, pg_username)
-            payload.update(plan_admin_limits(plan))
-        try:
-            await get_pg().create_admin(payload)
-        except Exception as e:
-            if role_id is None and is_missing_role_rejection(e):
-                # The role list was unreadable, so no role was sent; the panel created nothing.
-                raise ValueError(ROLE_LIST_UNREADABLE) from e
-            # No second create: the first one may have succeeded on the panel.
-            raise ValueError(f"ساخت ادمین پاسارگارد ناموفق: {user_safe_error(e)}") from e
+    tid = deliverable_telegram_id(getattr(user, "telegram_id", None))
+    if tid is not None:
+        payload["telegram_id"] = tid
+    role_id = await resolve_new_admin_role_id(get_pg(), int(role_id) if role_id else None)
+    apply_admin_role(payload, role_id)
+    if plan is not None and is_subscription_plan(plan):
+        # Refuse before anything exists, and create the admin with the package's limits:
+        # a PasarGuard admin without ``data_limit`` is unlimited until something sets one.
+        await assert_new_admin_fits_owner_budget(session, plan, pg_username)
+        payload.update(plan_admin_limits(plan))
+    try:
+        await get_pg().create_admin(payload)
+    except Exception as e:
+        if role_id is None and is_missing_role_rejection(e):
+            # The role list was unreadable, so no role was sent; the panel created nothing.
+            raise ValueError(ROLE_LIST_UNREADABLE) from e
+        # No second create: the first one may have succeeded on the panel.
+        raise ValueError(f"ساخت ادمین پاسارگارد ناموفق: {user_safe_error(e)}") from e
 
     web_username = None
     web_password = None
@@ -1402,7 +1385,7 @@ async def provision_reseller(
     if not base:
         base = await get_reseller_panel_base_url(session)
     pg_panel = await get_reseller_pg_panel_base_url(session) if share_pg else ""
-    unified = bool(allow_pg_access and do_pg and do_web and shared_username and shared_password)
+    unified = bool(allow_pg_access and do_web and shared_username and shared_password)
 
     return {
         "profile": profile,
