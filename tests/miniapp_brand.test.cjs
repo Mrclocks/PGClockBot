@@ -263,6 +263,29 @@ test("the wallet card shows the balance with its unit and marks whether payments
   assert.ok(html.includes('class="hero-chip"') && !html.includes("hero-chip is-ok"), "view-only stays neutral");
 });
 
+test("with loyalty on, the wallet card keeps two buttons and reaches the club from the points line", async () => {
+  const customer = { ...me("user").customer, loyalty_enabled: true, points: 1500 };
+  const html = (await boot(me("user", { customer }))).element("root").innerHTML;
+  const card = html.slice(html.indexOf('class="hero-card"'), html.indexOf("</section>", html.indexOf('class="hero-card"')));
+  assert.equal(card.split('<button type="button" class="btn').length - 1, 2, "never a third button that would not fit a phone");
+  assert.ok(card.includes('class="hero-sub hero-link" data-action="goto" data-view="club">۱٬۵۰۰ امتیاز در باشگاه'));
+});
+
+test("an on-hold service says when its time starts, and no «·» sits between Persian digits", async () => {
+  const R = (await boot(me("user"))).mini.render;
+  const base = { id: 1, username: "s", status: "on_hold", traffic: "0 بایت از نامحدود", traffic_left: "نامحدود", subscription_url: "" };
+  let html = R.serviceDetailHtml({ ...base, pending_start: true, expire: "30 روز · در انتظار اتصال" }, { walletPay: false, qr: false });
+  assert.ok(html.includes("<strong>پس از اولین اتصال</strong>"));
+  html = R.serviceDetailHtml({ ...base, status: "active", expire: "30 روز · منقضی" }, { walletPay: false, qr: false });
+  assert.ok(html.includes("<strong>۳۰ روز، منقضی</strong>") && !html.includes("·"));
+});
+
+test("a long service name in a renewal notice is cut with «…», never broken at a hyphen", async () => {
+  const R = (await boot(me("user"))).mini.render;
+  const html = R.attentionCardHtml({ id: 2, username: "office-vpn-very-long", status: "active", remaining_label: "2 روز" });
+  assert.ok(html.includes('<bdi class="notice-name" dir="ltr">office-vpn-very-long</bdi>'));
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     try { await fn(); } catch (err) { console.error("FAILED:", name); throw err; }

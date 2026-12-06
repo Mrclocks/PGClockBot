@@ -320,6 +320,13 @@ svg { flex-shrink: 0; }
 }
 .hero-unit { color: var(--muted-fg); font-size: var(--fs-3); font-weight: 600; }
 .hero-sub { color: var(--muted-fg); font-size: var(--fs-2); }
+/* The points line doubles as the way into the club: text-sized, with a chevron, no button chrome. */
+.hero-link {
+  display: inline-flex; align-items: center; gap: var(--space-0); align-self: flex-start;
+  min-height: var(--lbl-h); padding: 0; border: 0; background: none; color: var(--link);
+  font: inherit; font-size: var(--fs-2); font-weight: 600; cursor: pointer;
+}
+.hero-link:active { opacity: 0.7; }
 .hero-card .btn-row { padding-top: var(--space-2); border-top: 1px dashed var(--border); }
 
 /* ---------- shortcuts: the tile is the button, the tinted square inside is its sign ---------- */
@@ -464,6 +471,11 @@ svg { flex-shrink: 0; }
 }
 .notice-body { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-3); }
 .notice-body > span { color: var(--muted-fg); font-size: var(--fs-2); }
+/* A long service name ends in «…» on its own line instead of breaking at a hyphen. */
+.notice-name {
+  display: inline-block; max-width: 100%; vertical-align: bottom;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 /* ---------- buttons ----------
    One style for every button, as in the panel: a 1.5 outline in the button's tone over a faint wash of
@@ -605,7 +617,7 @@ div.list-row { cursor: default; }
 .plan-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .plan-meta strong { font-size: var(--fs-3); font-weight: 700; }
 .plan-meta .badge { align-self: flex-start; }
-.plan-price { text-align: end; font-size: var(--fs-3); font-weight: 700; }
+.plan-price { flex-shrink: 0; text-align: end; font-size: var(--fs-3); font-weight: 700; white-space: nowrap; }
 .plan-price s { color: var(--muted-fg); font-weight: 400; font-size: var(--fs-2); }
 .sum-row { display: flex; justify-content: space-between; gap: var(--space-1); font-size: var(--fs-3); }
 .sum-row.is-total { padding-top: var(--space-1); border-top: 1px solid var(--border); font-size: var(--fs-4); font-weight: 700; }

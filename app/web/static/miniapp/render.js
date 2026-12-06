@@ -240,7 +240,7 @@
     const title = ended ? "سرویس به پایان رسیده" : "سرویس رو به پایان است";
     return `<div class="notice is-warn" role="status">
       <span class="notice-icon">${icon("clock", 20)}</span>
-      <div class="notice-body"><strong>${esc(title)}: <span dir="ltr">${esc(g.username || "—")}</span></strong>
+      <div class="notice-body"><strong>${esc(title)}: <bdi class="notice-name" dir="ltr">${esc(g.username || "—")}</bdi></strong>
         <span>${esc(faDigits(g.remaining_label || ""))}</span></div>
       <button type="button" class="btn sm is-warn" data-action="open-service" data-id="${id}" data-then="renew">تمدید</button>
     </div>`;
@@ -248,7 +248,12 @@
 
   /** Expiry in the Persian calendar; the server's label only for cases without a date (on hold). */
   function expireDateText(s) {
-    return core.formatDate(s.expire_at) || faDigits(s.expire || "—");
+    const date = core.formatDate(s.expire_at);
+    if (date) return date;
+    // On hold the clock starts at the first connection; the days left sit in the tile beside this one.
+    if (s.pending_start) return "پس از اولین اتصال";
+    // «·» between Persian digits reads as «۰», so the server's separator becomes «،».
+    return faDigits(String(s.expire || "—").replace(/\s*·\s*/g, "، "));
   }
 
   function serviceUsageHtml(s) {
@@ -470,7 +475,7 @@
   function renewPlanButton(p, serviceId) {
     const relation = RENEWAL_RELATIONS[p.relation];
     return `<button type="button" class="plan-option" data-action="preview-renew" data-id="${Number(serviceId) || 0}" data-plan="${Number(p.id) || 0}">
-        <span class="plan-meta"><strong>${relation ? badge(relation[0], relation[1]) + " " : ""}${esc(p.name)}</strong><span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
+        <span class="plan-meta"><strong>${esc(p.name)}</strong>${relation ? badge(relation[0], relation[1]) : ""}<span class="muted sm">${esc(planMetaText(p))}</span>${p.description ? `<span class="muted sm pre-line">${esc(p.description)}</span>` : ""}</span>
         <span class="plan-price">${priceHtml(p)}</span>
       </button>`;
   }
@@ -685,17 +690,20 @@
       actions
         ? (f.shop !== false ? `<button type="button" class="btn ghost" data-action="goto" data-view="shop">${icon("shop", 20)}خرید سرویس</button>` : "")
         : (f.gift !== false ? `<button type="button" class="btn ghost" data-action="gift-code">${icon("gift", 20)}کد هدیه</button>` : ""),
-      loyaltyOn && f.club !== false
-        ? `<button type="button" class="btn ghost" data-action="goto" data-view="club">${icon("gift", 20)}باشگاه</button>`
-        : "",
     ].join("");
+    // The club is reached from the points line, so the card never needs a third button.
+    const points = `${num(c.points)} امتیاز`;
+    const pointsHtml = !loyaltyOn ? ""
+      : f.club !== false
+        ? `<button type="button" class="hero-sub hero-link" data-action="goto" data-view="club">${esc(points)} در باشگاه${icon("chevron", 16)}</button>`
+        : `<p class="hero-sub">${esc(points)}</p>`;
     return heroHtml({
       label: "موجودی کیف پول",
       chip: c.wallet_pay_enabled ? "پرداخت فعال" : "فقط مشاهده",
       chipTone: c.wallet_pay_enabled ? "ok" : "",
       value: num(c.wallet),
       unit: core.currency(),
-      sub: loyaltyOn ? `${num(c.points)} امتیاز` : "",
+      subHtml: pointsHtml,
       footer: buttons ? `<div class="btn-row">${buttons}</div>` : "",
       aria: "کیف پول",
     });
@@ -705,14 +713,14 @@
 
   /**
    * The card at the top of a home screen: a label with its state, the figure (with its unit beside it),
-   * and the actions. ``chipTone`` is "ok", "danger" or neutral; ``footer`` is trusted markup.
+   * and the actions. ``chipTone`` is "ok", "danger" or neutral; ``subHtml`` and ``footer`` are trusted markup.
    */
-  function heroHtml({ label, chip, chipTone, value, unit, sub, footer, aria }) {
+  function heroHtml({ label, chip, chipTone, value, unit, sub, subHtml, footer, aria }) {
     const tone = HERO_CHIP_TONES.has(chipTone) ? ` is-${chipTone}` : "";
     return `<section class="hero-card" aria-label="${esc(aria || label)}">
       <div class="hero-head"><span>${esc(label)}</span>${chip ? `<span class="hero-chip${tone}">${esc(chip)}</span>` : ""}</div>
       <p class="hero-value"><bdi>${esc(value)}</bdi>${unit ? `<span class="hero-unit">${esc(unit)}</span>` : ""}</p>
-      ${sub ? `<p class="hero-sub">${esc(sub)}</p>` : ""}
+      ${subHtml || (sub ? `<p class="hero-sub">${esc(sub)}</p>` : "")}
       ${footer || ""}
     </section>`;
   }
