@@ -211,7 +211,7 @@
   <ul class="payg-meta">
     <li>
       <span class="payg-meta-label">انقضا</span>
-      <span class="payg-meta-value">{% if pg_subscription.expires_at %}{{ pg_subscription.expires_at }}{% else %}نامحدود{% endif %}</span>
+      <span class="payg-meta-value">{% if pg_subscription.expires_at %}{{ pg_subscription.expires_at | datetime }}{% else %}نامحدود{% endif %}</span>
     </li>
     <li>
       <span class="payg-meta-label">حجم کل</span>
@@ -391,9 +391,9 @@
     <tbody>
     {% for st in credit.statements %}
       <tr>
-        <td class="li-title"><bdi dir="ltr">{{ st.period_start.strftime('%Y-%m') }}</bdi></td>
+        <td class="li-title"><bdi dir="ltr">{{ st.period_start | month }}</bdi></td>
         <td class="cell-tight li-value"><bdi dir="ltr">{{ st.amount_due | money }}</bdi></td>
-        <td class="col-hide-sm li-sub"><bdi dir="ltr">{{ st.due_at.strftime('%Y-%m-%d') }}</bdi></td>
+        <td class="col-hide-sm li-sub"><bdi dir="ltr">{{ st.due_at | date }}</bdi></td>
         <td class="cell-tight li-badge"><span class="badge {{ statement_tones.get(st.status, 'neutral') }}">{{ statement_labels.get(st.status, st.status) }}</span></td>
         <td class="col-actions">{% if st.status == 'issued' %}
           {% call row_actions() %}
@@ -419,7 +419,7 @@
           <span class="muted wallet-tx-reason">{{ {'limit': 'سقف', 'temp_limit': 'سقف موقت', 'status': 'وضعیت'}.get(e.kind, e.kind) }}{% if e.note %} · {{ e.note }}{% endif %}</span>
         </div>
         <div class="wallet-tx-side">
-          <span class="mono muted" dir="ltr">{{ e.created_at.strftime('%Y-%m-%d') if e.created_at else '' }}</span>
+          <span class="mono muted" dir="ltr">{{ e.created_at | date if e.created_at else '' }}</span>
           {% if e.actor %}<span>{{ e.actor }}</span>{% endif %}
         </div>
       </li>

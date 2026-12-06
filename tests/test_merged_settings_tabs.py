@@ -30,8 +30,8 @@ class MergedTabTests(unittest.TestCase):
             for member in ("welcome", "appearance", "colors", "naming", "qr", "guides"):
                 self.assertNotIn(member, by_key)
 
-    def test_owner_bot_settings_shrink_to_thirteen_tabs(self) -> None:
-        self.assertEqual(len(tabs_by_key([*SETTINGS_TABS, MESSAGE_VARIABLES_TAB])), 13)
+    def test_owner_bot_settings_shrink_to_fourteen_tabs(self) -> None:
+        self.assertEqual(len(tabs_by_key([*SETTINGS_TABS, MESSAGE_VARIABLES_TAB])), 14)
 
     def test_merged_tab_is_active_on_any_of_its_sections(self) -> None:
         for active in ("naming", "qr", "guides"):

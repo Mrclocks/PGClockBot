@@ -75,7 +75,8 @@ class FigureTests(ReportCase):
         async with self.Session() as session:
             text = rows_csv(await shop_finance_rows(session, month_start=MONTH))
         self.assertIn("'=HYPERLINK(1)", text)
-        self.assertIn("'-7000", text)
+        self.assertIn(",-7000,", text, "a negative balance stays a number")
+        self.assertNotIn("'-7000", text)
         self.assertNotIn(",=HYPERLINK", text)
 
 

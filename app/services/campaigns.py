@@ -30,7 +30,7 @@ from app.services.shop_membership import shop_member_clause
 AUDIENCES = {
     "trial": "کاربران تست بدون خرید",
     "expiring": "سرویس‌های نزدیک انقضا",
-    "inactive": "مشتریان بدون خرید در بازهٔ انتخابی",
+    "inactive": "مشتریان بدون خرید و تمدید در بازهٔ انتخابی",
     "active": "دارندگان سرویس فعال",
     "all": "همهٔ مشتریان فروشگاه",
 }

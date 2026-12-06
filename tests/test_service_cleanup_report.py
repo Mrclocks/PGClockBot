@@ -119,7 +119,7 @@ class ReasonSummaryTests(ReportCase):
             session.add(ServiceAutomation(service_id=2, shop_id=SHOP, renew_enabled=True, renew_plan_id=None))
             await session.commit()
         self.assertEqual(await self.summary(), {
-            ERROR_PANEL_UNREADABLE: (1, "2026-11-10"),
+            ERROR_PANEL_UNREADABLE: (1, "1405/08/19"),
             report.OPEN_ORDER: (1, ""),
             report.AUTO_RENEW: (1, ""),
             report.CUSTOMER_BLOCKED: (1, ""),
@@ -135,7 +135,7 @@ class ReasonSummaryTests(ReportCase):
         async with self.Session() as session:
             items = await report.reason_summary(session, shop_id=SHOP, policy=policy(), now=NOW)
         self.assertEqual([(i.code, i.count, i.last_at, i.tone) for i in items], [
-            (ERROR_DELETE_FAILED, 2, "2026-11-09", "danger"),
+            (ERROR_DELETE_FAILED, 2, "1405/08/18", "danger"),
             (report.NEXT_RUN, 1, "", "info"),
         ])
 

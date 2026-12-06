@@ -81,6 +81,7 @@ from app.services.miniapp_shop import (
 from app.services.pasarguard import get_pg
 from app.services.service_live_info import fetch_subscription_info, service_info_error, validate_service_info
 from app.services.service_cancellations import CancellationOffer, cancellation_offer, request_cancellation
+from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_link_reset import link_reset_button
 from app.services.shop_maintenance import maintenance_plain_text
 from app.services.users import current_shop_reseller_id, get_all_settings, on
@@ -709,7 +710,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         # Never return raw PG payload — allowlisted summary only
         row = _serialize_service(svc, info)
         row["addons_allowed"] = _addons_allowed(user, svc)
-        row["link_reset_allowed"] = await link_reset_button(session, svc, await _scope_ui(session, request))
+        ui = await _scope_ui(session, request)
+        row["link_reset_allowed"] = await link_reset_button(session, svc, ui)
+        row["emergency_allowed"] = await emergency_shows_button(session, svc, await desk_policy(session, ui, shop_id))
         return _no_store({"service": row})
 
     @app.get("/api/mini/service/{service_id}/qr")
@@ -717,7 +720,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         service_id: int, request: Request, session: AsyncSession = Depends(get_db)
     ):
         from app.services.pasarguard import absolutize_subscription_url
-        from app.services.qrcode_gen import make_subscription_qr
+        from app.services.qrcode_gen import make_shop_qr
 
         user = await load_mini_user(session, request)
         _require_commerce(user)
@@ -731,9 +734,8 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         ui = await get_all_settings(session, reseller_id=shop_id)
         if not on(ui.get("qr_enabled", "1")):
             raise HTTPException(403, "qr disabled")
-        bg = (ui.get("qr_background") or "").strip() or None
         try:
-            buf = make_subscription_qr(url, background=bg, box_size=8, border=2)
+            buf = await asyncio.to_thread(make_shop_qr, url, ui, box_size=8)
         except Exception:
             log.exception("miniapp qr failed service=%s", service_id)
             raise HTTPException(500, "qr failed") from None
@@ -998,7 +1000,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         )
         plan = await get_catalog_plan(session, plan_id)
         try:
-            return _no_store(await preview_renewal(session, user_id=user.id, service=svc, plan=plan))
+            preview = await preview_renewal(session, user_id=user.id, service=svc, plan=plan)
+            preview.pop("rows", None)  # the bot's table; the Mini App shows ``lines``
+            return _no_store(preview)
         except ValueError as exc:
             raise HTTPException(400, _safe_client_message(exc, fallback="دریافت پیش‌نمایش ناموفق")) from exc
         except Exception:

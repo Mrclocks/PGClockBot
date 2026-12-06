@@ -5,9 +5,10 @@ from __future__ import annotations
 import importlib.util
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import sqlalchemy as sa
+from aiogram.exceptions import TelegramBadRequest
 
 from app.db.models import BotUser, Order, OrderStatus
 from app.services import purchase_notices
@@ -29,6 +30,10 @@ class MiniPurchaseNoticeTests(ShopExtrasFixture):
             await session.commit()
             return order
 
+        # The notice text is read below, so the shop's chat refuses the rich card and gets the HTML one.
+        self.shop_notify_bot.send_rich_message.side_effect = TelegramBadRequest(
+            method=MagicMock(), message="rich messages are not supported"
+        )
         delivery = patch("app.services.orders.fulfill_paid_order", AsyncMock(side_effect=deliver))
         delivery.start()
         self.patches.append(delivery)

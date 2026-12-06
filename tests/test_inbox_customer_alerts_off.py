@@ -27,7 +27,7 @@ def _dismissal(mode: str = MODE_FOREVER) -> SimpleNamespace:
 class CustomerAlertsOffInboxTests(unittest.TestCase):
     def test_owner_sees_notice_while_alerts_are_off(self):
         page = _customer_alerts_off_page({"role": "admin"}, ALERTS_OFF, is_owner=True)
-        self.assertEqual(page, "/settings?tab=notifications")
+        self.assertEqual(page, "/settings?tab=customer_alerts")
         self.assertEqual(inbox_alert_count({"customer_alerts_off": page}), 1)
 
     def test_no_notice_when_alerts_are_on_or_settings_unreadable(self):
@@ -39,7 +39,7 @@ class CustomerAlertsOffInboxTests(unittest.TestCase):
         self.assertIsNone(_customer_alerts_off_page(staff, ALERTS_OFF, is_owner=False))
 
     def test_forever_dismiss_hides_notice_while_alerts_stay_off(self):
-        ctx = {"customer_alerts_off": "/settings?tab=notifications"}
+        ctx = {"customer_alerts_off": "/settings?tab=customer_alerts"}
         filtered = filter_inbox_context(ctx, [_dismissal()])
         self.assertFalse(filtered["customer_alerts_off"])
         self.assertEqual(filtered["inbox_count"], 0)

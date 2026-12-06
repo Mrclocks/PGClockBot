@@ -124,8 +124,8 @@ class WalletActivityTests(unittest.TestCase):
         ]
         (grid,) = tables(activity_rich(rows, currency=CURRENCY))
         self.assertEqual(grid[0], [["تاریخ"], ["مبلغ"], ["شرح"]])
-        self.assertEqual(grid[1], [["۲۰۲۶/۱۱/۲۸ ۲۳:۳۰"], [fa(format_toman(-2000, CURRENCY))], ["<b>خرید</b>"]])
-        self.assertEqual(grid[2][0], ["۲۰۲۶/۱۱/۲۸ ۲۳:۳۰"])
+        self.assertEqual(grid[1], [["۱۴۰۵/۰۹/۰۷ ۲۳:۳۰"], [fa(format_toman(-2000, CURRENCY))], ["<b>خرید</b>"]])
+        self.assertEqual(grid[2][0], ["۱۴۰۵/۰۹/۰۷ ۲۳:۳۰"])
         self.assertEqual(grid[3][0], ["—"])
 
     def test_reasons_and_shop_names_keep_their_own_digits(self) -> None:

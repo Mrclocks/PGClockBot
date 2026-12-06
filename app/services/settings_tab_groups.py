@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.services.authz import authz_from_staff, can_shop
+from app.services.users import CUSTOMER_ALERTS_TAB
 
 FALLBACK_GROUP_KEY = "more"
 FALLBACK_GROUP_LABEL = "سایر"
@@ -44,7 +45,11 @@ _GROUP_LAYOUT: GroupLayout = (
 # The «مشتری و سرویس» area: what the customer may do, and how a service reaches them and is handled later.
 _CUSTOMER_GROUP_LAYOUT: GroupLayout = (
     ("customer", "مشتری", ("links", "limits", FAQ_TAB_KEY)),
-    ("service", "سرویس", ("naming", "qr", "guides", "service_import", "service_actions", "service_cancel")),
+    (
+        "service",
+        "سرویس",
+        ("naming", "qr", "guides", "service_import", "service_actions", "service_cancel", CUSTOMER_ALERTS_TAB),
+    ),
 )
 _AREA_LAYOUTS: dict[str, GroupLayout] = {BOT_AREA: _GROUP_LAYOUT, CUSTOMER_AREA: _CUSTOMER_GROUP_LAYOUT}
 _CUSTOMER_TAB_KEYS = frozenset(key for _group, _label, keys in _CUSTOMER_GROUP_LAYOUT for key in keys)

@@ -9,20 +9,17 @@ from __future__ import annotations
 
 import html
 from collections.abc import Sequence
-from datetime import timezone
-from zoneinfo import ZoneInfo
 
 from aiogram.types import InputRichMessage
 
 from app.services.formatting import format_message, format_toman
 from app.services.rich_report import RichGrid, RichSection, build_rich_report
 from app.services.wallet import ActivityLine
+from app.services.date_display import format_date
 
 TITLE = "📜 تراکنش‌ها"
 EMPTY_TEXT = "تراکنشی ثبت نشده."
 ACTIVITY_LIMIT = 15
-_TEHRAN = ZoneInfo("Asia/Tehran")
-_DATE_FORMAT = "%Y/%m/%d %H:%M"
 _NO_DATE = "—"
 # The reason is written text (plan and service names); the date and amount are values.
 _REASON_COLUMN = 2
@@ -53,6 +50,4 @@ def _when(line: ActivityLine) -> str:
     created = line.created_at
     if created is None:
         return _NO_DATE
-    if created.tzinfo is None:
-        created = created.replace(tzinfo=timezone.utc)
-    return created.astimezone(_TEHRAN).strftime(_DATE_FORMAT)
+    return format_date(created, with_time=True)

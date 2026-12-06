@@ -52,7 +52,7 @@
   <p class="muted update-card-caption">
     <span class="badge {% if tg_kind == 'ok' %}active{% elif tg_kind == 'skipped' %}warn{% else %}danger{% endif %}">{% if tg_kind == 'ok' %}موفق{% elif tg_kind == 'skipped' %}ارسال نشد{% else %}خطا{% endif %}</span>
     {{ tg_status.split(':', 1)[1].strip() if ':' in tg_status else tg_status }}
-    {% if values.get('backup_telegram_last_at') %}<span class="mono" dir="ltr">· {{ values.get('backup_telegram_last_at')[:16] }}</span>{% endif %}
+    {% if values.get('backup_telegram_last_at') %}<span class="mono" dir="ltr">· {{ values.get('backup_telegram_last_at') | datetime }}</span>{% endif %}
   </p>
   {% else %}
   <p class="muted update-card-caption">هنوز بکاپی به تلگرام ارسال نشده است. بعد از ذخیرهٔ تنظیمات، با دکمهٔ زیر اتصال را بسنجید.</p>
@@ -75,7 +75,7 @@
       <div><span class="muted">دیتابیس</span> <strong class="mono" dir="ltr">{{ db_label }}</strong></div>
       <div><span class="muted">تعداد بکاپ‌ها</span> <strong>{{ backups|length }}</strong></div>
       {% if values.get('backup_last_ok_at') %}
-      <div><span class="muted">آخرین بکاپ خودکار</span> <strong class="mono" dir="ltr">{{ values.get('backup_last_ok_at') }}</strong></div>
+      <div><span class="muted">آخرین بکاپ خودکار</span> <strong class="mono" dir="ltr">{{ values.get('backup_last_ok_at') | datetime }}</strong></div>
       {% endif %}
     </div>
 
@@ -193,8 +193,9 @@
       <li data-step="validate"><span class="step-dot" aria-hidden="true"></span>بررسی بکاپ</li>
       <li data-step="safety"><span class="step-dot" aria-hidden="true"></span>پشتیبان ایمنی</li>
       <li data-step="db"><span class="step-dot" aria-hidden="true"></span>بازیابی دیتابیس</li>
-      <li data-step="uploads"><span class="step-dot" aria-hidden="true"></span>بازیابی فایل‌ها</li>
+      <li data-step="migrate"><span class="step-dot" aria-hidden="true"></span>به‌روزرسانی ساختار دیتابیس</li>
       <li data-step="env"><span class="step-dot" aria-hidden="true"></span>بازیابی .env</li>
+      <li data-step="uploads"><span class="step-dot" aria-hidden="true"></span>بازیابی فایل‌ها</li>
       <li data-step="restart"><span class="step-dot" aria-hidden="true"></span>راه‌اندازی مجدد سرویس</li>
       <li data-step="done"><span class="step-dot" aria-hidden="true"></span>تمام شد</li>
     </ol>
@@ -221,7 +222,7 @@
           {% endif %}
         {% endif %}
         <small class="muted text-block">
-          {{ b.created_at }} · {{ b.size_human }} · v{{ b.app_version }}
+          {{ b.created_at | datetime }} · {{ b.size_human }} · v{{ b.app_version }}
           {% if b.note %} · {{ b.note }}{% endif %}
         </small>
         {% if b.include_env %}
@@ -297,6 +298,8 @@
     <li class="done"><span class="step-dot"></span><span>پیش‌فرض بدون <code dir="ltr">.env</code> است؛ بکاپ با اسرار فقط با تأیید دو مرحله‌ای.</span></li>
     <li class="done"><span class="step-dot"></span><span>حتی بدون .env، رمز ورود وب‌پنل (<code dir="ltr">web_admin.json</code>) داخل آرشیو است — دانلود را جای امن نگه دارید.</span></li>
     <li class="done"><span class="step-dot"></span><span>ریستور سرویس را ری‌استارت می‌کند تا دیتابیس جدید لود شود.</span></li>
+    <li class="done"><span class="step-dot"></span><span>اگر ریستور در هر مرحله‌ای ناموفق شود یا سرویس با داده‌های بکاپ بالا نیاید، همه‌چیز خودکار به بکاپ ایمنی برمی‌گردد.</span></li>
+    <li class="done"><span class="step-dot"></span><span>هر بکاپ کلید رمزگذاری پنل (<code dir="ltr">WEB_SECRET</code>) را دارد تا ریستور روی سرور جدید رمزهای پاسارگارد را بخواند؛ فایل بکاپ را مثل رمز عبور نگه دارید.</span></li>
     <li class="done"><span class="step-dot"></span><span>بکاپ کامل پلتفرم فقط برای مالک است؛ نماینده مسیر بکاپ سرور ندارد.</span></li>
   </ol>
 </div>
@@ -353,7 +356,7 @@
   let baselineBoot = null;
   let baselinePid = null;
   let blockLeave = false;
-  const STEP_ORDER = ['validate', 'safety', 'db', 'uploads', 'env', 'restart', 'done'];
+  const STEP_ORDER = ['validate', 'safety', 'db', 'migrate', 'env', 'uploads', 'rollback', 'restart', 'done'];
   const RESTART_MSG = 'سرویس در حال راه‌اندازی مجدد است — ممکن است چند دقیقه طول بکشد. از صفحه خارج نشوید و رفرش نکنید.';
   const STAY_WARN = 'لطفاً تا پایان عملیات از این صفحه خارج نشوید و صفحه را رفرش نکنید.';
 
@@ -468,7 +471,9 @@
     if (!d || !d.state || d.state === 'idle') return;
     if (d.safety_id && safetyEl) {
       safetyEl.hidden = false;
-      safetyEl.innerHTML = 'بکاپ ایمنی: <code>' + d.safety_id + '</code>';
+      const code = document.createElement('code');
+      code.textContent = String(d.safety_id);
+      safetyEl.replaceChildren('بکاپ ایمنی: ', code);
     }
     if (d.pre_boot_id && !baselineBoot) baselineBoot = String(d.pre_boot_id);
 

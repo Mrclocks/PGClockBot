@@ -21,6 +21,7 @@ import shutil
 import tempfile
 import threading
 import zipfile
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -30,20 +31,22 @@ from sqlalchemy import make_url
 
 from app.config import DATA_DIR, ROOT_DIR, get_settings
 from app.db.alembic_runner import alembic_config, current_revision
-from app.services.backup_env import (
-    UNREADABLE_SECRETS_WARNING,
-    env_value,
-    merge_restored_env,
-    stored_secrets_readable,
-    write_private_bytes,
-    write_private_file,
+from app.services.backup_env import env_value, write_private_bytes, write_private_file
+from app.services.backup_postgres import BackupDatabaseError, dump_database
+from app.services.backup_restore import (
+    NOT_POSTGRES_BACKUP_MESSAGE,
+    PENDING_RESTORE_MESSAGE,
+    WEB_SECRET_MEMBER,
+    BackupRestoreRefused,
+    RestoreIncomplete,
+    RestorePaths,
+    RestoreRequest,
+    RestoreRollbackFailed,
+    RestoreRolledBack,
+    run_restore,
 )
-from app.services.backup_postgres import (
-    BackupDatabaseError,
-    check_dump_readable,
-    dump_database,
-    restore_database,
-)
+from app.services.restore_gate import open_gate
+from app.services.restore_journal import load_journal
 from app.services.updates import is_newer, local_version
 
 log = logging.getLogger(__name__)
@@ -62,8 +65,10 @@ RESTORE_STEPS = [
     ("validate", "بررسی بکاپ", 10),
     ("safety", "پشتیبان ایمنی", 25),
     ("db", "بازیابی دیتابیس", 55),
-    ("uploads", "بازیابی فایل‌ها", 75),
-    ("env", "بازیابی .env", 90),
+    ("migrate", "به‌روزرسانی ساختار دیتابیس", 65),
+    ("env", "بازیابی .env", 72),
+    ("uploads", "بازیابی فایل‌ها", 80),
+    ("rollback", "بازگرداندن به حالت قبل", 90),
     ("restart", "راه‌اندازی مجدد سرویس", 98),
     ("done", "تمام شد", 100),
 ]
@@ -74,7 +79,6 @@ AWAITING_RESTART_TIMEOUT_SEC = 12 * 60
 STALE_RUNNING_TIMEOUT_SEC = 20 * 60
 POSTGRES_DUMP_MEMBER = "data/postgres.dump"
 DB_ENGINE = "postgresql"
-NOT_POSTGRES_BACKUP_MESSAGE = "این بکاپ دیتابیس PostgreSQL ندارد و قابل ریستور نیست."
 
 # RLock: restore creates a safety backup while already holding the lock.
 _lock = threading.RLock()
@@ -123,10 +127,10 @@ NEWER_BACKUP_MESSAGE = (
     "اول پنل را به همان نسخه یا جدیدتر به‌روز کنید و بعد ریستور کنید."
 )
 RESTORE_FAILED_MESSAGE = "ریستور انجام نشد؛ جزئیات در لاگ سرور ثبت شد."
-
-
-class BackupRestoreRefused(ValueError):
-    """The archive cannot be restored here; the message is safe to show to the admin."""
+# Failures whose message already says what happened and is safe to show.
+_SAFE_RESTORE_ERRORS = (
+    BackupDatabaseError, BackupRestoreRefused, RestoreRolledBack, RestoreRollbackFailed, RestoreIncomplete,
+)
 
 
 def _schema_revision() -> str | None:
@@ -162,7 +166,7 @@ def ensure_backup_not_newer(manifest: dict[str, Any]) -> None:
 
 
 def _restore_error_text(exc: Exception) -> str:
-    if isinstance(exc, (BackupDatabaseError, BackupRestoreRefused)):
+    if isinstance(exc, _SAFE_RESTORE_ERRORS):
         return str(exc)
     return RESTORE_FAILED_MESSAGE
 
@@ -281,6 +285,26 @@ def validate_backup_archive(zip_path: Path) -> tuple[bool, str, dict[str, Any] |
         return False, "بکاپ قابل بررسی نیست؛ فایل آسیب‌دیده یا ناقص است.", None
 
 
+def _current_web_secret() -> str:
+    env_path = ROOT_DIR / ".env"
+    try:
+        env_text = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
+    except OSError:
+        env_text = ""
+    return (env_value(env_text, "WEB_SECRET") or get_settings().web_secret or "").strip()
+
+
+def _add_web_secret(tmp_root: Path) -> dict[str, Any] | None:
+    """Carry the key of the stored panel secrets, so a restore on a new server can read them."""
+    secret = _current_web_secret()
+    if not secret:
+        return None
+    dest = tmp_root / WEB_SECRET_MEMBER
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    write_private_file(dest, secret + "\n")
+    return {"path": WEB_SECRET_MEMBER, "sha256": _sha256_file(dest), "size": dest.stat().st_size}
+
+
 def create_backup(
     *,
     note: str = "",
@@ -307,7 +331,7 @@ def create_backup(
             data_tmp.mkdir(parents=True, exist_ok=True)
 
             dump_copy = data_tmp / "postgres.dump"
-            dump_database(dump_copy)
+            dumped = dump_database(dump_copy)
             db_member = POSTGRES_DUMP_MEMBER
             files_meta: list[dict[str, Any]] = [
                 {
@@ -380,6 +404,10 @@ def create_backup(
                 )
                 include_env_ok = True
 
+            secret_meta = _add_web_secret(tmp_root)
+            if secret_meta:
+                files_meta.append(secret_meta)
+
             manifest = {
                 "magic": MAGIC,
                 "created_at": _now_iso(),
@@ -392,6 +420,8 @@ def create_backup(
                 "db_path": db_member,
                 # Lets a restore refuse an archive from a newer schema than this code knows.
                 "alembic_revision": _schema_revision(),
+                # Exact counts from the dump's snapshot; a restore commits only when they match.
+                "table_rows": dumped.table_rows,
                 "files": files_meta,
                 "file_count": len(files_meta),
             }
@@ -459,6 +489,11 @@ def delete_backup(backup_id: str) -> bool:
 def _restore_is_active() -> bool:
     status = read_restore_status()
     return bool(status.get("state") == "running" or status.get("awaiting_restart"))
+
+
+def restore_pending() -> bool:
+    """A restore journal exists: a restore is running, awaiting its first start, or must be rolled back."""
+    return load_journal(DATA_DIR) is not None
 
 
 def restore_in_progress() -> bool:
@@ -755,6 +790,8 @@ def start_restore_async(
                 "error": "ریستور قبلی در انتظار راه‌اندازی مجدد است. تا پایان صبر کنید یا سرویس را دستی ری‌استارت کنید.",
                 "status": st,
             }
+        if restore_pending():
+            return {"ok": False, "error": PENDING_RESTORE_MESSAGE, "status": st}
         _replace_restore_status(
             {
                 "state": "running",
@@ -789,18 +826,6 @@ def start_restore_async(
     return {"ok": True, "status": read_restore_status()}
 
 
-def _restore_env_file(env_src: Path) -> None:
-    """Install the backed-up .env but keep this server's database and listen settings."""
-    env_dest = ROOT_DIR / ".env"
-    current = env_dest.read_text(encoding="utf-8") if env_dest.is_file() else ""
-    if current:
-        bak = ROOT_DIR / f".env.bak.restore.{_utcnow_stamp()}"
-        shutil.copy2(env_dest, bak)
-        bak.chmod(0o600)
-    merged = merge_restored_env(env_src.read_text(encoding="utf-8"), current)
-    write_private_file(env_dest, merged)
-
-
 def _write_restore_notice(warnings: list[str]) -> None:
     notice = RESTORE_NOTICE_FILE
     if not warnings:
@@ -821,33 +846,62 @@ def read_restore_notice() -> list[str]:
     return [str(item) for item in data.get("warnings") or [] if str(item).strip()]
 
 
-def _secrets_warnings() -> list[str]:
-    """Warn when the restored secrets will not open with the WEB_SECRET in effect after restart."""
-    env_path = ROOT_DIR / ".env"
-    env_text = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
-    web_secret = env_value(env_text, "WEB_SECRET") or get_settings().web_secret or ""
-    try:
-        readable = stored_secrets_readable(get_settings().database_url, web_secret)
-    except Exception:  # noqa: BLE001 - the check is advisory; the restore already succeeded
-        log.warning("could not check restored secrets", exc_info=True)
-        return []
-    return [UNREADABLE_SECRETS_WARNING] if readable is False else []
+def _restore_paths() -> RestorePaths:
+    return RestorePaths(data_dir=DATA_DIR, root_dir=ROOT_DIR, backup_dir=BACKUP_DIR)
 
 
-def _prepare_archive(source_copy: Path, extract_root: Path, manifest: dict[str, Any]) -> None:
-    """Extract the archive and check its PostgreSQL dump can be restored here."""
-    extract_root.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(source_copy, "r") as zf:
-        for info in zf.infolist():
-            name = info.filename
-            if name.startswith("/") or ".." in Path(name).parts:
-                raise BackupRestoreRefused("مسیر نامعتبر داخل بکاپ")
-        zf.extractall(extract_root)
-    extracted_pg = extract_root / "data" / "postgres.dump"
-    archive_engine = str(manifest.get("db_engine") or DB_ENGINE).strip().lower()
-    if archive_engine != DB_ENGINE or not extracted_pg.is_file():
-        raise BackupRestoreRefused(NOT_POSTGRES_BACKUP_MESSAGE)
-    check_dump_readable(extracted_pg)
+def _safety_backup_maker(zip_path: Path, actor: str) -> Callable[[], dict[str, Any]]:
+    def make() -> dict[str, Any]:
+        return create_backup(
+            note=f"safety before restore from {zip_path.name}", include_env=True, created_by=f"safety:{actor}",
+        )
+
+    return make
+
+
+def _schedule_restart_after_restore(result: dict[str, Any], *, actor: str, zip_path: Path) -> None:
+    from app.services.service_control import schedule_panel_restart  # deferred: service_control imports backup
+
+    result["restart_scheduled"] = schedule_panel_restart(delay_sec=2.0, reason="backup restore")
+    common = {"actor": actor, "safety_id": result.get("safety_id"), "source": str(zip_path)}
+    if result["restart_scheduled"]:
+        _finish_restore_ok(
+            "ریستور انجام شد — سرویس در حال راه‌اندازی مجدد است. "
+            "ممکن است چند دقیقه طول بکشد؛ از صفحه خارج نشوید و رفرش نکنید. "
+            "صفحه به‌صورت خودکار تازه می‌شود.",
+            awaiting_restart=True,
+            **common,
+        )
+        return
+    # Data restored but auto-restart unavailable — do not claim clean success. Customers are not
+    # held until someone restarts by hand; the next start still confirms (or rolls back) the restore.
+    open_gate()
+    _finish_restore_ok(
+        "ریستور داده انجام شد؛ ریستارت خودکار ممکن نشد. یک‌بار روی سرور: sudo systemctl restart pgclockbot",
+        restart_required=True,
+        **common,
+    )
+    result["restart_required"] = True
+
+
+def _refusal(zip_path: Path) -> tuple[str | None, dict[str, Any] | None]:
+    """Why the archive cannot be restored here (None when it can), and its manifest."""
+    ok, err, manifest = validate_backup_archive(zip_path)
+    if ok and manifest:
+        try:
+            ensure_backup_not_newer(manifest)
+        except BackupRestoreRefused as exc:
+            return str(exc), None
+        return None, manifest
+    return err or "بکاپ نامعتبر", None
+
+
+def _schedule_rollback_retry() -> None:
+    """A rollback that did not finish is retried by the next start; ask for that start now."""
+    from app.services.service_control import schedule_panel_restart  # deferred: service_control imports backup
+
+    if not schedule_panel_restart(delay_sec=2.0, reason="restore rollback retry"):
+        log.error("restore rollback must be retried, but no restart could be scheduled")
 
 
 def restore_backup(
@@ -858,190 +912,89 @@ def restore_backup(
     restart: bool = True,
     actor: str = "panel",
 ) -> dict[str, Any]:
-    """Restore from a validated backup archive.
+    """Restore a backup archive completely or leave everything as it was (see ``backup_restore``).
 
-    Always creates a safety backup first (unless disabled). Schedules service restart.
+    A restore that fails after the database changed is rolled back to the safety backup by itself.
+    With ``restart`` the service restarts afterwards and confirms the restore once it is up.
     """
-    ok, err, manifest = validate_backup_archive(zip_path)
-    if ok and manifest:
-        try:
-            ensure_backup_not_newer(manifest)
-        except BackupRestoreRefused as exc:
-            ok, err = False, str(exc)
-    if not ok or not manifest:
-        _finish_restore_error(err or "بکاپ نامعتبر", actor=actor, source=str(zip_path))
-        return {"ok": False, "error": err}
+    refusal, manifest = _refusal(zip_path)
+    if refusal or not manifest:
+        _finish_restore_error(refusal or "بکاپ نامعتبر", actor=actor, source=str(zip_path))
+        return {"ok": False, "error": refusal}
+    if restore_pending():
+        _finish_restore_error(PENDING_RESTORE_MESSAGE, actor=actor, source=str(zip_path))
+        return {"ok": False, "error": PENDING_RESTORE_MESSAGE}
 
     with _lock:
-        started = _now_iso()
-        _set_restore_step(
-            "validate",
-            "در حال بررسی بکاپ…",
-            actor=actor,
-            source=str(zip_path),
-        )
-        # Preserve true op start (do not rewrite on every step).
-        _set_restore_status({"started_at": started})
-        safety_id = None
+        _set_restore_step("validate", "در حال بررسی بکاپ…", actor=actor, source=str(zip_path))
+        _set_restore_status({"started_at": _now_iso()})
+
+        def report(step: str, **extra: Any) -> None:
+            _set_restore_step(step, actor=actor, **extra)
+
+        request = RestoreRequest(zip_path=zip_path, manifest=manifest, restore_env=restore_env, actor=actor)
         try:
-            # Keep a private copy so safety-backup pruning cannot delete the source zip.
-            with tempfile.TemporaryDirectory(prefix="pgclock-restore-") as tmp:
-                tmp_root = Path(tmp)
-                source_copy = tmp_root / "source.zip"
-                shutil.copy2(zip_path, source_copy)
-
-                # Extract and check everything before the safety backup and before
-                # any live data is touched, so a bad archive changes nothing.
-                tmp_root = tmp_root / "extract"
-                _prepare_archive(source_copy, tmp_root, manifest)
-                extracted_pg = tmp_root / "data" / "postgres.dump"
-
-                if safety_backup:
-                    _set_restore_step(
-                        "safety",
-                        "پشتیبان ایمنی قبل از ریستور…",
-                        actor=actor,
-                    )
-                    safety = create_backup(
-                        note=f"safety before restore from {zip_path.name}",
-                        include_env=True,
-                        created_by=f"safety:{actor}",
-                    )
-                    safety_id = safety.get("id")
-
-                _set_restore_step(
-                    "db",
-                    "بازیابی دیتابیس…",
-                    actor=actor,
-                    safety_id=safety_id,
-                    db_engine=DB_ENGINE,
-                )
-                DATA_DIR.mkdir(parents=True, exist_ok=True)
-                restore_database(extracted_pg)
-
-                # web_admin.json
-                auth_src = tmp_root / "data" / "web_admin.json"
-                if auth_src.is_file():
-                    shutil.copy2(auth_src, DATA_DIR / "web_admin.json")
-                    try:
-                        (DATA_DIR / "web_admin.json").chmod(0o600)
-                    except OSError:
-                        pass
-
-                # flags
-                for flag_name in ("setup_complete.flag", "setup_in_progress.flag"):
-                    src = tmp_root / "data" / flag_name
-                    dest = DATA_DIR / flag_name
-                    if src.is_file():
-                        shutil.copy2(src, dest)
-                        try:
-                            dest.chmod(0o600)
-                        except OSError:
-                            pass
-                    elif flag_name == "setup_in_progress.flag" and dest.exists():
-                        dest.unlink(missing_ok=True)
-
-                # uploads + private attachments: replace trees
-                _set_restore_step(
-                    "uploads",
-                    "بازیابی فایل‌های آپلود…",
-                    actor=actor,
-                    safety_id=safety_id,
-                )
-                for tree_name in ("uploads", "private"):
-                    tree_src = tmp_root / "data" / tree_name
-                    tree_dest = DATA_DIR / tree_name
-                    if tree_src.is_dir():
-                        if tree_dest.exists():
-                            shutil.rmtree(tree_dest)
-                        shutil.copytree(tree_src, tree_dest)
-                    elif tree_name == "uploads" and tree_dest.exists():
-                        # Backup had no uploads — clear existing to match snapshot
-                        shutil.rmtree(tree_dest)
-                        tree_dest.mkdir(parents=True, exist_ok=True)
-                try:
-                    DATA_DIR.chmod(0o700)
-                    priv = DATA_DIR / "private"
-                    if priv.is_dir():
-                        priv.chmod(0o700)
-                except OSError:
-                    pass
-
-                env_src = tmp_root / "env" / ".env"
-                env_restored = bool(restore_env and env_src.is_file())
-                if env_restored:
-                    _set_restore_step("env", "بازیابی تنظیمات .env…", actor=actor, safety_id=safety_id)
-                    _restore_env_file(env_src)
-                warnings = _secrets_warnings()
-                _write_restore_notice(warnings)
-
-            result = {
-                "ok": True,
-                "warnings": warnings,
-                "message": "ریستور انجام شد",
-                "safety_id": safety_id,
-                "app_version_in_backup": manifest.get("app_version"),
-                "include_env_restored": env_restored,
-                "restart_scheduled": False,
-            }
-
-            if restart:
-                from app.services.service_control import schedule_panel_restart
-
-                result["restart_scheduled"] = schedule_panel_restart(
-                    delay_sec=2.0,
-                    reason="backup restore",
-                )
-
-            if result["restart_scheduled"]:
-                _finish_restore_ok(
-                    "ریستور انجام شد — سرویس در حال راه‌اندازی مجدد است. "
-                    "ممکن است چند دقیقه طول بکشد؛ از صفحه خارج نشوید و رفرش نکنید. "
-                    "صفحه به‌صورت خودکار تازه می‌شود.",
-                    awaiting_restart=True,
-                    actor=actor,
-                    safety_id=safety_id,
-                    source=str(zip_path),
-                )
-            elif restart:
-                # Data restored but auto-restart unavailable — do not claim clean success.
-                _finish_restore_ok(
-                    "ریستور داده انجام شد؛ ریستارت خودکار ممکن نشد. "
-                    "یک‌بار روی سرور: sudo systemctl restart pgclockbot",
-                    restart_required=True,
-                    actor=actor,
-                    safety_id=safety_id,
-                    source=str(zip_path),
-                )
-                result["restart_required"] = True
-            else:
-                _finish_restore_ok(
-                    "ریستور موفق",
-                    actor=actor,
-                    safety_id=safety_id,
-                    source=str(zip_path),
-                )
-            return result
-        except Exception as e:
+            outcome = run_restore(
+                request, _restore_paths(), report=report,
+                safety_backup=_safety_backup_maker(zip_path, actor) if safety_backup else None,
+            )
+        except Exception as e:  # noqa: BLE001 - run_restore already undid what it changed
             message = _restore_error_text(e)
             log.warning("restore_backup failed", exc_info=True)
-            _finish_restore_error(message, actor=actor, safety_id=safety_id)
-            return {"ok": False, "error": message, "safety_id": safety_id}
+            _finish_restore_error(message, actor=actor)
+            if isinstance(e, RestoreRollbackFailed):
+                _schedule_rollback_retry()
+            return {"ok": False, "error": message}
+
+        _write_restore_notice(outcome.warnings)
+        result: dict[str, Any] = {
+            "ok": True,
+            "warnings": outcome.warnings,
+            "message": "ریستور انجام شد",
+            "safety_id": outcome.safety_id,
+            "app_version_in_backup": manifest.get("app_version"),
+            "include_env_restored": outcome.env_restored,
+            "web_secret_adopted": outcome.secret_adopted,
+            "restart_scheduled": False,
+        }
+        if restart:
+            _schedule_restart_after_restore(result, actor=actor, zip_path=zip_path)
+            return result
+        # Without a restart this process keeps running on the restored data now.
+        from app.services.restore_recovery import confirm_restore_boot  # deferred: recovery imports backup
+
+        confirm_restore_boot()
+        open_gate()
+        _finish_restore_ok("ریستور موفق", actor=actor, safety_id=outcome.safety_id, source=str(zip_path))
+        return result
 
 
-def save_uploaded_backup(content: bytes, *, filename: str = "") -> dict[str, Any]:
-    """Store an uploaded zip into backups dir after validation."""
-    if not content or len(content) < 64:
-        return {"ok": False, "error": "فایل خالی یا خیلی کوچک است"}
-    if len(content) > 500 * 1024 * 1024:
-        return {"ok": False, "error": "حجم بکاپ بیش از حد مجاز است (۵۰۰ مگابایت)"}
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+MIN_UPLOAD_BYTES = 64
+UPLOAD_TOO_SMALL_MESSAGE = "فایل خالی یا خیلی کوچک است"
+UPLOAD_TOO_LARGE_MESSAGE = "حجم بکاپ بیش از حد مجاز است (۵۰۰ مگابایت)"
 
+
+def new_upload_temp_path() -> Path:
+    """A private place in the backups folder to receive an upload, so keeping it is a rename."""
     ensure_backup_dir()
-    stamp = _utcnow_stamp()
-    backup_id = f"upload-{stamp}-{uuid4().hex[:8]}"
-    dest = BACKUP_DIR / f"{BACKUP_PREFIX}{backup_id}.zip"
-    # An uploaded archive may carry .env; it is never readable by other users of the server.
-    write_private_bytes(dest, content)
+    return BACKUP_DIR / f".upload-{uuid4().hex}.part"
+
+
+def save_uploaded_backup_file(received: Path, *, filename: str = "") -> dict[str, Any]:
+    """Validate a received archive and keep it among the backups; ``received`` is moved or deleted."""
+    try:
+        size = received.stat().st_size
+        if size < MIN_UPLOAD_BYTES or size > MAX_UPLOAD_BYTES:
+            return {"ok": False, "error": UPLOAD_TOO_SMALL_MESSAGE if size < MIN_UPLOAD_BYTES else UPLOAD_TOO_LARGE_MESSAGE}
+        ensure_backup_dir()
+        backup_id = f"upload-{_utcnow_stamp()}-{uuid4().hex[:8]}"
+        dest = BACKUP_DIR / f"{BACKUP_PREFIX}{backup_id}.zip"
+        # An uploaded archive may carry .env; it is never readable by other users of the server.
+        received.chmod(0o600)
+        received.replace(dest)
+    finally:
+        received.unlink(missing_ok=True)
 
     ok, err, manifest = validate_backup_archive(dest)
     if not ok:
@@ -1066,6 +1019,17 @@ def save_uploaded_backup(content: bytes, *, filename: str = "") -> dict[str, Any
         "app_version": meta.get("app_version"),
         "include_env": bool(meta.get("include_env")),
     }
+
+
+def save_uploaded_backup(content: bytes, *, filename: str = "") -> dict[str, Any]:
+    """Store an uploaded zip held in memory (bot uploads are small) after validation."""
+    if not content or len(content) < MIN_UPLOAD_BYTES:
+        return {"ok": False, "error": UPLOAD_TOO_SMALL_MESSAGE}
+    if len(content) > MAX_UPLOAD_BYTES:
+        return {"ok": False, "error": UPLOAD_TOO_LARGE_MESSAGE}
+    received = new_upload_temp_path()
+    write_private_bytes(received, content)
+    return save_uploaded_backup_file(received, filename=filename)
 
 
 def _human_size(n: int) -> str:

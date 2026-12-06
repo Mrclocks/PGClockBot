@@ -11,6 +11,8 @@ from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.api.finance_export_pages import export_context
+from app.api.emergency_pages import can_manage_emergencies
 from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP_SAVE_PATH
 from app.services.order_purge import purge_panel_context
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
@@ -217,7 +219,11 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "automation_missing_bots": [],
             "automation_flash_err": request.query_params.get("error"),
             "cancel_flash_err": request.query_params.get("error"),
+            "can_emergency": can_manage_emergencies(staff),
         }
+        ctx.update(export_context(
+            staff, open_modal=request.query_params.get("export") == "1", entered=request.query_params,
+        ))
 
         if can_finance_settings:
             # Owner/platform settings only for real Owner. Scoped staff without
@@ -248,6 +254,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 rid = shop_owner_id(staff)
                 if rid:
                     ctx["values"] = await get_all_settings(session, reseller_id=rid)
+                    ctx["crypto_rate_scope"] = rid
                     ctx["payment_settings_action"] = (
                         f"/shop-settings?tab=payment&next={quote(next_base + '&settings=payment')}"
                     )
@@ -563,6 +570,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["stuck_reasons"] = {}
 
         elif tab == "cancellations" and can_orders:
+            from app.services.cancellation_snapshot import facts_by_request
             from app.services.service_cancellations import (
                 STATUS_LABELS,
                 list_cancellation_requests,
@@ -580,6 +588,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, scope, before=before, limit=50
             )
             ctx["cancel_requests"] = rows
+            ctx["cancel_facts"] = facts_by_request(row for row, _username in rows)
             ctx["cancel_next_before"] = next_before
             ctx["cancel_labels"] = STATUS_LABELS
             ctx["can_approve_cancel"] = can_payments

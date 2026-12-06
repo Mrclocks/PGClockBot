@@ -11,22 +11,20 @@ from unittest.mock import AsyncMock, patch
 import httpx
 from fastapi import FastAPI
 from sqlalchemy import func, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_support import register_miniapp_support
 from app.db.models import Base, BotUser, Ticket, TicketMessage
-from app.services.customer_support import (
-    BODY_MAX,
-    MESSAGE_RATE_LIMIT,
-    OPEN_TICKET_LIMIT,
-    SUBJECT_MAX,
-    THREAD_MESSAGE_LIMIT,
-    support_overview,
-)
+from app.services.customer_support import THREAD_MESSAGE_LIMIT, support_overview
+from app.services.ticket_rules import DEFAULT_RULES, SUBJECT_MAX, ticket_rules
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine
 
 HOSTILE = "<b onmouseover=alert(1)>hi</b>"
+BODY_MAX = DEFAULT_RULES.body_max
+MESSAGE_RATE_LIMIT = DEFAULT_RULES.rate_limit
+OPEN_TICKET_LIMIT = DEFAULT_RULES.open_limit
 
 
 class MiniAppSupportTestCase(unittest.IsolatedAsyncioTestCase):
@@ -45,6 +43,7 @@ class MiniAppSupportTestCase(unittest.IsolatedAsyncioTestCase):
         ])
         await self.session.commit()
         self.shop_token = set_shop_reseller_id(None)
+        self.settings: dict[str, str] = {}
         self.bot = SimpleNamespace(session=SimpleNamespace(close=AsyncMock()))
         self.notify_new = AsyncMock(return_value=1)
         self.notify_message = AsyncMock()
@@ -54,7 +53,7 @@ class MiniAppSupportTestCase(unittest.IsolatedAsyncioTestCase):
 
         self.patches = [
             patch("app.api.miniapp_support.load_mini_user", AsyncMock(side_effect=load_user)),
-            patch("app.api.miniapp_pages.get_all_settings", AsyncMock(return_value={})),
+            patch("app.api.miniapp_pages.get_all_settings", AsyncMock(side_effect=lambda *_a, **_k: self.settings)),
             patch("app.api.miniapp_support.open_notify_bot_for_user", AsyncMock(return_value=(self.bot, True))),
             patch("app.services.customer_support.notify_new_ticket", self.notify_new),
             patch("app.services.customer_support.notify_ticket_message", self.notify_message),
@@ -180,6 +179,81 @@ class SupportTicketTests(MiniAppSupportTestCase):
         self.assertEqual(await self.count(Ticket), 0)
 
 
+class DeskTicketRuleTests(MiniAppSupportTestCase):
+    async def reply(self, ticket_id: int, body: str = "hello") -> httpx.Response:
+        return await self.client.post(f"/api/mini/support/tickets/{ticket_id}/messages", json={"body": body})
+
+    async def test_the_desks_open_ticket_limit_and_message_length_apply(self) -> None:
+        self.settings = {"ticket_open_limit": "2", "ticket_body_max": "100"}
+        self.assertEqual((await self.open_ticket(body="x" * 101)).status_code, 400)
+        for i in range(2):
+            self.assertEqual((await self.open_ticket(subject=f"t{i}", body="x" * 100)).status_code, 200)
+        self.assertEqual((await self.open_ticket()).status_code, 400)
+        self.assertEqual(await self.count(Ticket), 2)
+
+    async def test_new_tickets_off_keeps_replies_on_open_tickets(self) -> None:
+        self.assertEqual((await self.open_ticket()).status_code, 200)
+        ticket_id = (await self.client.get("/api/mini/support")).json()["tickets"][0]["id"]
+        self.settings = {"tickets_enabled": "0"}
+        overview = (await self.client.get("/api/mini/support")).json()
+        self.assertFalse(overview["accepts_new"])
+        self.assertEqual((await self.open_ticket()).status_code, 400)
+        self.assertEqual((await self.reply(ticket_id)).status_code, 200)
+        self.assertEqual(await self.count(Ticket), 1)
+
+    async def closed_ticket(self, ticket_id: int, *, closed_days_ago: float) -> None:
+        self.session.add(Ticket(id=ticket_id, user_id=1, subject="old", status="closed"))
+        await self.session.commit()
+        await self.session.execute(sa_update(Ticket).where(Ticket.id == ticket_id).values(
+            updated_at=datetime.now(timezone.utc) - timedelta(days=closed_days_ago)))
+        await self.session.commit()
+
+    async def test_reply_within_the_reopen_window_opens_the_ticket_again(self) -> None:
+        self.settings = {"ticket_reopen_days": "3"}
+        await self.closed_ticket(30, closed_days_ago=1)
+        thread = (await self.client.get("/api/mini/support/tickets/30")).json()["ticket"]
+        self.assertTrue(thread["can_reply"])
+        self.assertEqual((await self.reply(30)).status_code, 200)
+        self.session.expire_all()
+        self.assertEqual((await self.session.get(Ticket, 30)).status, "open")
+        self.notify_message.assert_awaited()
+
+    async def test_reply_after_the_reopen_window_or_with_reopening_off_is_refused(self) -> None:
+        self.settings = {"ticket_reopen_days": "3"}
+        await self.closed_ticket(31, closed_days_ago=4)
+        self.assertFalse((await self.client.get("/api/mini/support/tickets/31")).json()["ticket"]["can_reply"])
+        self.assertEqual((await self.reply(31)).status_code, 400)
+        self.settings = {}
+        await self.closed_ticket(32, closed_days_ago=0)
+        self.assertEqual((await self.reply(32)).status_code, 400)
+        self.session.expire_all()
+        self.assertEqual({(await self.session.get(Ticket, i)).status for i in (31, 32)}, {"closed"})
+        self.assertEqual(await self.count(TicketMessage), 0)
+
+    async def test_reopen_reaches_only_the_customers_own_ticket(self) -> None:
+        self.settings = {"ticket_reopen_days": "3"}
+        self.session.add(Ticket(id=33, user_id=2, subject="theirs", status="closed"))
+        self.session.add(Ticket(id=34, user_id=1, subject="other desk", status="closed", reseller_id=3))
+        await self.session.commit()
+        for ticket_id in (33, 34):
+            self.assertIn((await self.reply(ticket_id)).status_code, (400, 404))
+        self.session.expire_all()
+        self.assertEqual({(await self.session.get(Ticket, i)).status for i in (33, 34)}, {"closed"})
+
+
+class TicketRuleParsingTests(unittest.TestCase):
+    def test_unknown_or_out_of_range_values_read_as_the_defaults(self) -> None:
+        for raw in ("", "abc", "-1", "0", "51", "1e3", "٣", "2.5", " 9999999999 "):
+            with self.subTest(raw=raw):
+                self.assertEqual(ticket_rules({"ticket_open_limit": raw}).open_limit, DEFAULT_RULES.open_limit)
+        self.assertEqual(ticket_rules({"ticket_open_limit": " 7 "}).open_limit, 7)
+        self.assertEqual(ticket_rules({"ticket_body_max": "99"}).body_max, DEFAULT_RULES.body_max)
+        self.assertIsNone(ticket_rules({"ticket_reopen_days": "0"}).reopen_window)
+        self.assertEqual(ticket_rules({"ticket_reopen_days": "2"}).reopen_window, timedelta(days=2))
+        self.assertTrue(ticket_rules({}).accepts_new)
+        self.assertFalse(ticket_rules({"tickets_enabled": "0"}).accepts_new)
+
+
 class SupportOverviewTests(unittest.TestCase):
     def test_only_public_telegram_links_are_offered(self) -> None:
         contacts = json.dumps([
@@ -187,7 +261,8 @@ class SupportOverviewTests(unittest.TestCase):
             {"title": "By id", "telegram": "123456"},
             {"title": "Off", "telegram": "@off", "enabled": False},
         ])
-        overview = support_overview({"support_contacts": contacts, "support_text": "<b>سلام</b>"})
+        ui = {"support_contacts": contacts, "support_text": "<b>سلام</b>"}
+        overview = support_overview(ui, ticket_rules(ui))
         self.assertEqual(overview["contacts"], [{"title": "Main", "url": "https://t.me/support_team"}])
         self.assertNotIn("<b>", overview["text"])
 

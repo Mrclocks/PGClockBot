@@ -16,7 +16,7 @@ from alembic.operations import Operations
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import Base, BotUser, CashbackGrant, CashbackRule, Order, OrderStatus, Plan, ShopWallet
+from app.db.models import Base, BotUser, CashbackGrant, CashbackRule, Order, OrderStatus, Plan, ShopWallet, UserService
 from app.services.cashback import (
     Purchase,
     combine,
@@ -24,6 +24,7 @@ from app.services.cashback import (
     mature_grants,
     order_event,
     reverse_order_cashback,
+    reverse_service_cashback,
     rule_amount,
 )
 from app.services.users import set_setting
@@ -193,6 +194,25 @@ class MatureAndReverseTests(CashbackCase):
         [grant] = await self.grants()
         self.assertEqual((grant.status, grant.reversed_amount, grant.unrecoverable_amount), ("reversed", 4_000, 6_000))
         self.assertEqual(await self.shop_wallet(), 0)
+
+
+    async def test_cancelling_a_service_reverses_only_the_current_periods_cashback(self) -> None:
+        # Order 1 bought the service, 2 and 3 renewed it, 6 is an add-on pack in the period 3 opened.
+        async with self.Session() as session:
+            session.add(UserService(id=40, bot_user_id=BUYER, plan_id=3, pg_user_id=700, pg_username="svc",
+                                    remark="order:1", shop_id=SHOP_A))
+            await session.flush()
+            for order_id in (2, 3):
+                (await session.get(Order, order_id)).service_id = 40
+            session.add(Order(id=6, user_id=BUYER, plan_id=None, amount=50_000, reseller_id=SHOP_A, service_id=40,
+                              status=OrderStatus.DELIVERED.value, payment_method="card"))
+            await session.commit()
+        for order_id in (1, 2, 3, 6):
+            await self.grant(order_id)
+        async with self.Session() as session:
+            self.assertEqual(await reverse_service_cashback(session, 40, reason="cancel"), 2)
+        statuses = {int(g.order_id): g.status for g in await self.grants()}
+        self.assertEqual(statuses, {1: "pending", 2: "pending", 3: "cancelled", 6: "cancelled"})
 
 
 class MigrationTests(unittest.TestCase):

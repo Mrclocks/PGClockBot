@@ -5,8 +5,8 @@ from __future__ import annotations
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from sqlalchemy import select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Ticket
@@ -29,10 +29,16 @@ from app.services.panel_tickets import (
     unread_from_tickets,
 )
 from app.services.redact import user_safe_error
+from app.services.ticket_attachments import AttachmentUnavailable, attachment_media, download_ticket_attachment
+from app.services.ticket_categories import list_categories
+from app.services.ticket_canned import VARIABLES_HELP as CANNED_VARIABLES_HELP, fill_canned, list_canned
+from app.services.ticket_rules import GROUP_TITLE as TICKET_RULES_GROUP, TAB_KEY as TICKET_RULES_TAB
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 import logging
 
 logger = logging.getLogger(__name__)
+
+TICKET_RULES_NEXT = "/tickets?supports=1&stab=rules"
 
 _OK_FLASH = {
     "created": "تیکت ثبت شد",
@@ -40,6 +46,7 @@ _OK_FLASH = {
     "status": "وضعیت تیکت به‌روز شد",
     "tg_replied": "پاسخ به کاربر در تلگرام ارسال شد",
     "tg_closed": "تیکت کاربر بسته شد",
+    "tg_noted": "یادداشت داخلی ثبت شد",
 }
 
 
@@ -110,6 +117,14 @@ async def _notify_bot_ticket_staff_reply(
             logger.debug("_notify_bot_ticket_staff_reply: ignored failure", exc_info=True)
 
 
+def _ticket_rules_form(setting_groups: dict) -> dict:
+    """The «قوانین تیکت» section of the support settings modal."""
+    return {
+        "ticket_rules_tab_groups": [TICKET_RULES_GROUP],
+        "ticket_rules_groups": {TICKET_RULES_GROUP: setting_groups[TICKET_RULES_GROUP]},
+    }
+
+
 def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db) -> None:
     @app.get("/tickets", response_class=HTMLResponse)
     async def tickets_page(
@@ -129,13 +144,16 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
         tg_tickets: list[Ticket] = []
         tg_users: dict[int, BotUser] = {}
         show_tg = _staff_can_manage_bot_tickets(staff)
+        chosen_category = request.query_params.get("cat", "")
+        # A category id only narrows the desk's own list; another desk's id simply matches nothing.
+        category_clause = Ticket.category_id == int(chosen_category) if chosen_category.isdigit() else true()
         if show_tg:
             if is_platform_admin(staff):
                 tg_tickets = list(
                     (
                         await session.execute(
                             select(Ticket)
-                            .where(ticket_shop_clause(None))
+                            .where(ticket_shop_clause(None), category_clause)
                             .order_by(Ticket.id.desc())
                             .limit(100)
                         )
@@ -150,7 +168,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                         (
                             await session.execute(
                                 select(Ticket)
-                                .where(ticket_shop_clause(rid))
+                                .where(ticket_shop_clause(rid), category_clause)
                                 .order_by(Ticket.id.desc())
                                 .limit(100)
                             )
@@ -177,6 +195,14 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                             row.owner_unread = active_ticket.owner_unread
                             break
 
+        canned_replies: list = []
+        canned_prefill = ""
+        ticket_categories: list = []
+        if show_tg:
+            desk = None if is_platform_admin(staff) else shop_owner_id(staff)
+            canned_replies = await list_canned(session, desk)
+            ticket_categories = await list_categories(session, desk)
+
         active_tg_ticket = None
         active_tg_user = None
         if tg is not None and show_tg:
@@ -186,6 +212,10 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                     active_tg_ticket = None
                 else:
                     active_tg_user = await session.get(BotUser, int(active_tg_ticket.user_id))
+                    chosen = request.query_params.get("canned", "")
+                    reply = next((r for r in canned_replies if chosen.isdigit() and r.id == int(chosen)), None)
+                    if reply is not None:
+                        canned_prefill = await fill_canned(session, reply, active_tg_ticket)
 
         tickets_unread = unread_from_tickets(panel_tickets, staff)
         request.state.panel_tickets_unread = tickets_unread
@@ -197,7 +227,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
 
         open_supports = request.query_params.get("supports") in {"1", "true", "yes"}
         supports_modal_tab = (request.query_params.get("stab") or "contacts").strip()
-        if supports_modal_tab not in {"contacts", "text"}:
+        if supports_modal_tab not in {"contacts", "text", "rules", "canned", "categories"}:
             supports_modal_tab = "contacts"
 
         can_manage_supports = staff.get("role") == "admin" or (
@@ -251,6 +281,15 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                 "/settings?tab=supports&next="
                 + quote("/tickets?supports=1&stab=text")
             ),
+            "canned_replies": canned_replies,
+            "ticket_categories": ticket_categories,
+            "category_titles": {int(c.id): c.title for c in ticket_categories},
+            "category_filter": request.query_params.get("cat", ""),
+            "canned_prefill": canned_prefill,
+            "canned_variables": CANNED_VARIABLES_HELP,
+            "ticket_rules_tab_groups": [],
+            "ticket_rules_groups": {},
+            "ticket_rules_action": f"/settings?tab={TICKET_RULES_TAB}&next=" + quote(TICKET_RULES_NEXT),
         }
 
         if can_manage_supports:
@@ -273,6 +312,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                 ctx["support_text_groups"] = {
                     n: SETTING_GROUPS[n] for n in names if n in SETTING_GROUPS
                 }
+                ctx.update(_ticket_rules_form(SETTING_GROUPS))
             else:
                 rid = shop_owner_id(staff)
                 if rid:
@@ -292,6 +332,10 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
                     ctx["support_text_action"] = (
                         "/shop-settings?tab=supports&next="
                         + quote("/tickets?supports=1&stab=text")
+                    )
+                    ctx.update(_ticket_rules_form(SETTING_GROUPS))
+                    ctx["ticket_rules_action"] = (
+                        f"/shop-settings?tab={TICKET_RULES_TAB}&next=" + quote(TICKET_RULES_NEXT)
                     )
                 # else: leave empty defaults — fail-closed
 
@@ -454,6 +498,59 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
         return RedirectResponse(
             f"/tickets?ok=tg_replied&tg={ticket_id}", status_code=303
         )
+
+    @app.get("/tickets/bot/{ticket_id}/attachment/{message_id}")
+    async def tickets_bot_attachment(
+        ticket_id: int,
+        message_id: int,
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ):
+        """A customer's photo or file, fetched from Telegram by the desk's own bot; always a download."""
+        from app.services import tickets as bot_tickets
+
+        if not _staff_can_manage_bot_tickets(staff):
+            raise HTTPException(403, "forbidden")
+        ticket = await bot_tickets.get_ticket(session, int(ticket_id))
+        if not ticket or not await _bot_ticket_in_scope(session, staff, ticket):
+            raise HTTPException(404, "not found")
+        msg = next((m for m in ticket.messages or [] if int(m.id) == int(message_id) and m.attachment_file_id), None)
+        if msg is None:
+            raise HTTPException(404, "not found")
+        try:
+            content = await download_ticket_attachment(session, ticket.reseller_id, msg.attachment_file_id)
+        except AttachmentUnavailable:
+            raise HTTPException(404, "فایل در دسترس نیست") from None
+        media_type, extension = attachment_media(msg.attachment_kind, msg.attachment_name)
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="ticket-{int(ticket.id)}-{int(msg.id)}.{extension}"',
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @app.post("/tickets/bot/{ticket_id}/note")
+    async def tickets_bot_note(
+        ticket_id: int,
+        staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+        body: str = Form(""),
+    ):
+        from app.services import tickets as bot_tickets
+
+        if not _staff_can_manage_bot_tickets(staff):
+            return RedirectResponse("/tickets?err=" + quote("دسترسی ندارید"), status_code=303)
+        ticket = await bot_tickets.get_ticket(session, int(ticket_id))
+        if not ticket or not await _bot_ticket_in_scope(session, staff, ticket):
+            return RedirectResponse("/tickets?err=" + quote("تیکت یافت نشد"), status_code=303)
+        try:
+            await bot_tickets.add_internal_note(session, ticket, body, await _staff_sender_tg(session, staff))
+        except ValueError as exc:
+            return RedirectResponse(f"/tickets?err={quote(str(exc))}&tg={ticket_id}", status_code=303)
+        return RedirectResponse(f"/tickets?ok=tg_noted&tg={ticket_id}", status_code=303)
 
     @app.post("/tickets/bot/{ticket_id}/close")
     async def tickets_bot_close(

@@ -20,6 +20,15 @@ from sqlalchemy.orm import selectinload
 
 from app.services.auto_renew_offer import queue_auto_renew_offer
 from app.services.custom_plans import discard_unsold_custom_plan
+from app.services.category_sales import (
+    CUSTOM_PLAN_UNCONFIGURED,
+    CustomLink,
+    CustomTerms,
+    category_wholesale_ui,
+    custom_link,
+    custom_scope,
+    custom_terms,
+)
 from app.services.db_safe import rollback_and_reload
 from app.services.panel_user_note import build_panel_user_note
 from app.services.funnel_events import STEP_DELIVERED, STEP_RECEIPT, record_order_funnel
@@ -41,6 +50,7 @@ from app.db.models import (
     ResellerCharge,
 )
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
+from app.services.payment_limits import assert_open_topup_room
 from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
 from app.services.pg_read_resilience import outside_web_read_budget
@@ -60,6 +70,7 @@ from app.services.discount_rules import apply_automatic_discounts, release_rule_
 from app.services.trial_guard import assert_trial_account_age
 from app.services.shop_membership import ensure_member
 from app.services.cashback import grant_after_delivery
+from app.services.referral_rewards import reward_after_delivery
 from app.services.coupon_programs import issue_after_delivery, issue_referral_reward
 from app.services.cashback_topup import grant_after_topup
 from app.services.payg_gate import (
@@ -838,7 +849,6 @@ def calc_custom_plan_price(
 
 
 CUSTOM_ORDER_NOTE = "custom"
-CUSTOM_PLAN_UNCONFIGURED = "پلن دلخواه فعلاً در دسترس نیست؛ لطفاً یکی از پلن‌های آماده را انتخاب کنید"
 
 
 async def _assert_shop_can_deliver_custom(
@@ -869,6 +879,50 @@ async def _assert_shop_can_deliver_custom(
         raise ValueError(exc.message) from exc
 
 
+async def _assert_shop_custom_plan_open(session: AsyncSession, ui: dict) -> None:
+    """The shop-wide custom plan: switched on and next to at least one active catalog plan."""
+    from app.services.users import on
+
+    if not on(ui.get("custom_plan_enabled")):
+        raise ValueError("پلن دلخواه فعال نیست")
+    if not await list_active_plans(session, include_trial=False):
+        raise ValueError("پلن دلخواه بدون پلن فعال در فروشگاه در دسترس نیست")
+
+
+def _checked_custom_size(terms: CustomTerms, data_limit_gb: float, duration_days: int) -> tuple[float, int]:
+    gb = float(data_limit_gb)
+    days = int(duration_days)
+    if not math.isfinite(gb) or gb < terms.min_gb or gb > terms.max_gb:
+        raise ValueError(f"حجم باید بین {terms.min_gb} تا {terms.max_gb} گیگابایت باشد")
+    if days < terms.min_days or days > terms.max_days:
+        raise ValueError(f"مدت باید بین {terms.min_days} تا {terms.max_days} روز باشد")
+    return gb, days
+
+
+def _assert_custom_link(link: CustomLink, shop_rid: int | None) -> None:
+    """Delivery needs a template or groups; refuse before payment, not after it."""
+    if shop_rid and not link.is_set:
+        raise ValueError("برای پلن دلخواه، تمپلیت یا گروه پاسارگارد اختصاصی فروشگاه را در تنظیمات مشخص کنید")
+    if not link.template_id and not parse_group_ids(link.group_ids):
+        raise ValueError(CUSTOM_PLAN_UNCONFIGURED)
+
+
+async def _custom_naming(session: AsyncSession, ui: dict, shop_rid: int | None) -> tuple[str | None, ...]:
+    """(prefix, suffix, pattern) of custom usernames; a shop uses only the values it saved."""
+    keys = ("custom_plan_username_prefix", "custom_plan_username_suffix", "custom_plan_username_pattern")
+    values = ui
+    if shop_rid:
+        from app.db.models import ResellerSetting
+
+        own = await session.scalars(
+            select(ResellerSetting).where(
+                ResellerSetting.reseller_user_id == int(shop_rid), ResellerSetting.key.in_(keys)
+            )
+        )
+        values = {row.key: row.value for row in own.all()}
+    return tuple((str(values.get(key) or "").strip() or None) for key in keys)
+
+
 async def create_custom_order(
     session: AsyncSession,
     *,
@@ -877,86 +931,37 @@ async def create_custom_order(
     duration_days: int,
     reseller_id: int | None = None,
     discount_code: str | None = None,
+    category_id: int | None = None,
 ) -> Order:
-    """Create an order for a user-chosen GB/days combo via an inactive temp Plan."""
+    """Create an order for a user-chosen GB/days combo via an inactive temp Plan.
+
+    With ``category_id`` the category's custom-plan terms apply and the service belongs to that
+    category, so its renewals and add-on packs follow the category.
+    """
     await require_purchase_contact(session, user_id)
-    from app.services.users import get_all_settings, on
+    from app.services.users import get_all_settings
 
-    ui = await get_all_settings(session)
-    if not on(ui.get("custom_plan_enabled")):
-        raise ValueError("پلن دلخواه فعال نیست")
-    # Require at least one active catalog plan (non-trial)
-    catalog = await list_active_plans(session, include_trial=False)
-    if not catalog:
-        raise ValueError("پلن دلخواه بدون پلن فعال در فروشگاه در دسترس نیست")
-
-    min_gb = int(float(ui.get("custom_plan_min_gb") or 1))
-    max_gb = int(float(ui.get("custom_plan_max_gb") or 500))
-    min_days = int(float(ui.get("custom_plan_min_days") or 1))
-    max_days = int(float(ui.get("custom_plan_max_days") or 365))
-    price_per_gb = int(float(ui.get("custom_plan_price_per_gb") or 1000))
-    price_per_day = int(float(ui.get("custom_plan_price_per_day") or 500))
-
-    gb = float(data_limit_gb)
-    days = int(duration_days)
-    if gb < min_gb or gb > max_gb:
-        raise ValueError(f"حجم باید بین {min_gb} تا {max_gb} گیگابایت باشد")
-    if days < min_days or days > max_days:
-        raise ValueError(f"مدت باید بین {min_days} تا {max_days} روز باشد")
-
-    amount = calc_custom_plan_price(
-        gb=gb,
-        days=days,
-        price_per_gb=price_per_gb,
-        price_per_day=price_per_day,
-    )
-    tpl_raw = (ui.get("custom_plan_template_id") or "").strip()
-    tpl_id = int(tpl_raw) if tpl_raw.isdigit() else None
-    group_ids = (ui.get("custom_plan_group_ids") or "").strip() or None
-    name_prefix = (ui.get("custom_plan_username_prefix") or "").strip() or None
-    name_suffix = (ui.get("custom_plan_username_suffix") or "").strip() or None
-    name_pattern = (ui.get("custom_plan_username_pattern") or "").strip() or None
     shop_rid = _shop_reseller_id()
     _ = reseller_id  # sticky user attribution must not override shop context
-    if shop_rid:
-        # Do not inherit platform PG template/groups for reseller custom plans
-        from app.db.models import ResellerSetting
-
-        own = await session.execute(
-            select(ResellerSetting).where(
-                ResellerSetting.reseller_user_id == int(shop_rid),
-                ResellerSetting.key.in_(
-                    (
-                        "custom_plan_template_id",
-                        "custom_plan_group_ids",
-                        "custom_plan_username_prefix",
-                        "custom_plan_username_suffix",
-                        "custom_plan_username_pattern",
-                    )
-                ),
-            )
-        )
-        own_map = {r.key: (r.value or "").strip() for r in own.scalars().all()}
-        tpl_raw = own_map.get("custom_plan_template_id") or ""
-        group_ids = own_map.get("custom_plan_group_ids") or None
-        tpl_id = int(tpl_raw) if tpl_raw.isdigit() else None
-        name_prefix = own_map.get("custom_plan_username_prefix") or None
-        name_suffix = own_map.get("custom_plan_username_suffix") or None
-        name_pattern = own_map.get("custom_plan_username_pattern") or None
-        if not tpl_id and not group_ids:
-            raise ValueError(
-                "برای پلن دلخواه، تمپلیت یا گروه پاسارگارد اختصاصی فروشگاه را در تنظیمات مشخص کنید"
-            )
-    elif not tpl_id and not parse_group_ids(group_ids):
-        # Delivery needs a template or groups; refuse before payment, not after it.
-        raise ValueError(CUSTOM_PLAN_UNCONFIGURED)
+    ui = await get_all_settings(session)
+    scope = await custom_scope(session, ui, category_id=category_id, shop_id=shop_rid)
+    if scope.category_id is None:
+        await _assert_shop_custom_plan_open(session, ui)
+    terms = custom_terms(scope.ui)
+    gb, days = _checked_custom_size(terms, data_limit_gb, duration_days)
+    amount = calc_custom_plan_price(
+        gb=gb, days=days, price_per_gb=terms.price_per_gb, price_per_day=terms.price_per_day,
+    )
+    link = await custom_link(session, scope, shop_id=shop_rid)
+    _assert_custom_link(link, shop_rid)
+    name_prefix, name_suffix, name_pattern = await _custom_naming(session, ui, shop_rid)
     if shop_rid:
         await _assert_shop_can_deliver_custom(
             session,
             shop_rid=int(shop_rid),
             data_limit_gb=gb,
             duration_days=days,
-            from_template=bool(tpl_id),
+            from_template=bool(link.template_id),
         )
 
     plan = Plan(
@@ -965,12 +970,13 @@ async def create_custom_order(
         price=amount,
         duration_days=days,
         data_limit_gb=gb,
-        pg_template_id=tpl_id,
-        pg_group_ids=group_ids,
+        pg_template_id=link.template_id,
+        pg_group_ids=link.group_ids,
         pg_username_prefix=name_prefix,
         pg_username_suffix=name_suffix,
         pg_username_pattern=name_pattern,
         owner_reseller_id=shop_rid,
+        category_id=scope.category_id,
         is_active=False,
         is_trial=False,
         sort_order=9999,
@@ -1223,6 +1229,8 @@ async def create_wholesale_order(
     plan = await get_catalog_plan(session, plan_id)
     if not plan or not plan.is_active or plan.is_trial:
         raise ValueError("پلن برای فروش عمده در دسترس نیست")
+    # The plan's category may have its own quantity range and discount tiers.
+    ui = await category_wholesale_ui(session, ui, category_id=plan.category_id)
 
     mn, mx = wholesale_bounds(ui)
     qty = int(quantity)
@@ -2735,6 +2743,7 @@ async def deliver_order(
             logger.warning("loyalty on_order_delivered failed order=%s", order_id, exc_info=True)
             await rollback_and_reload(session, order)
         await grant_after_delivery(session, order)
+        await reward_after_delivery(session, order)
         await issue_after_delivery(session, order)
         await _issue_referrer_coupon(session, order)
         await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")
@@ -2800,6 +2809,7 @@ async def create_wallet_topup(
     if wallet_shop_id is None:
         wallet_shop_id = current_shop_reseller_id()
     shop_id = int(wallet_shop_id) if wallet_shop_id else None
+    await assert_open_topup_room(session, user_id=int(user_id), shop_id=shop_id)
     payment = Payment(
         user_id=user_id,
         amount=amount,
@@ -3104,6 +3114,7 @@ async def _notify_renewal_delivered(session: AsyncSession, order: Order) -> None
     except Exception:
         logger.warning("loyalty on_order_delivered renew failed order=%s", order.id, exc_info=True)
     await grant_after_delivery(session, order)
+    await reward_after_delivery(session, order)
     await issue_after_delivery(session, order)
     await queue_auto_renew_offer(session, order)
 

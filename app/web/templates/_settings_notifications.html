@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon as btn_icon %}
-{# Admin Telegram prefs + user low-usage alerts #}
+{# The Owner's own Telegram alerts, operations and panel-link settings; customer alerts live on «customer_alerts». #}
 <form method="post" action="/notifications" class="settings-form notify-form">
   <div class="card settings-card">
     <h2>هشدارهای ادمین اصلی</h2>
@@ -24,34 +24,21 @@
   </div>
 </form>
 
-<form method="post" action="/settings?tab=notifications" enctype="multipart/form-data" class="settings-form" id="settings-form-user-alerts">
+{% if tab_groups %}
+<form method="post" action="/settings?tab=notifications" enctype="multipart/form-data" class="settings-form" id="settings-form-operations">
   {% for group_name in tab_groups %}
   {% set fields = groups[group_name] %}
   <div class="card settings-card">
     <h2>{{ group_name }}</h2>
-    {% if group_name == 'هشدار سرویس کاربر' %}
-      <p class="muted update-card-caption">
-      هشدار خودکار برای مشتری‌ها وقتی حجم یا زمان سرویس‌شان رو به اتمام است.
-      درصد را طوری تنظیم کنید که قبل از قطع سرویس به کاربر یادآوری شود.
-      </p>
-    {% elif group_name == 'تمدید خودکار سرویس' %}
-      <p class="muted update-card-caption">برای مشتری‌هایی که تمدید خودکار را روشن کرده‌اند: تمدید پیش از قطع، و یادآوری وقتی کیف پول برای تمدید کافی نیست.</p>
-    {% elif group_name in ['متن اعلان کار کارکنان روی سرویس', 'متن اعلان پاکسازی سرویس'] %}
-      <p class="muted update-card-caption">متن پیامی که مشتری دربارهٔ سرویسش می‌گیرد. خالی بماند، متن پیش‌فرض فرستاده می‌شود.</p>
-    {% endif %}
     <div class="settings-grid">
     {% for field in fields %}
       {% include "_settings_field.html" %}
     {% endfor %}
     </div>
   </div>
-  {% else %}
-  <div class="card settings-card">
-    <h2>هشدار سرویس کاربر</h2>
-    <p class="muted">گروه تنظیمات یافت نشد.</p>
-  </div>
   {% endfor %}
   <div class="actions sticky-actions">
-    <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره هشدار کمبود</button>
+    <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره گزارش و عملیات</button>
   </div>
 </form>
+{% endif %}

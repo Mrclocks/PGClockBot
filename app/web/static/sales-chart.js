@@ -99,8 +99,9 @@
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var PAD = 14;
   var dayFormat = null;
-  // Persian calendar and month names with Latin digits, like every other figure in the panel.
-  try { dayFormat = new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn', { day: 'numeric', month: 'short' }); } catch (e) { dayFormat = null; }
+  // The Owner's chosen calendar (Jalali by default) and Persian month names with Latin digits.
+  var dayLocale = (numbers && numbers.dateLocale ? numbers.dateLocale() : 'fa-IR-u-ca-persian') + '-nu-latn';
+  try { dayFormat = new Intl.DateTimeFormat(dayLocale, { day: 'numeric', month: 'short' }); } catch (e) { dayFormat = null; }
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
