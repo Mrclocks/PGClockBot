@@ -135,7 +135,7 @@ class TestResellerApplicationNotice(unittest.IsolatedAsyncioTestCase):
         from app.services.notifications import _pending_order_detail_rows
 
         plan = ResellerPlan(id=4, name="طرح نقره", billing_mode="fixed", price=90_000, plan_kind="subscription")
-        rows_by_model = {ResellerApplication: SimpleNamespace(plan_id=4), ResellerPlan: plan}
+        rows_by_model = {ResellerApplication: SimpleNamespace(plan_id=4, requested_username=None), ResellerPlan: plan}
         session = MagicMock()
         session.get = AsyncMock(side_effect=lambda model, _id: rows_by_model.get(model))
         order = Order(id=1, user_id=2, amount=90_000, note="reseller_app:7")
