@@ -3127,8 +3127,9 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
         f"وضعیت: <b>{status_fa.get(app.status, app.status)}</b>\n"
         f"کاربر: {u.full_name or u.username or u.telegram_id if u else '—'}\n"
         f"تلگرام: <code>{u.telegram_id if u else '—'}</code>\n"
-        f"نوع: <b>{mode_label}</b>\n\n"
-        f"{detail}"
+        f"نوع: <b>{mode_label}</b>\n"
+        + (f"نام کاربری درخواستی: <code>{html.escape(app.requested_username)}</code>\n" if app.requested_username else "")
+        + f"\n{detail}"
     )
     if callback.message:
         pending_pay = app.status == ResellerApplicationStatus.PENDING_PAYMENT.value

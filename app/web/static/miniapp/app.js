@@ -36,6 +36,9 @@
     addonPreview: null,
     topupCurrent: null,
     checkout: null,
+    // The custom plan being chosen: {gb, days, quote, seq}; kept while the shop screen is open.
+    custom: null,
+    customTimer: null,
     addonPacks: [],
     clubHistory: null,
     // The customer's orders: pages loaded so far and the cursor of the next older page.
@@ -696,15 +699,17 @@
       return head + `<section class="card"><p class="muted">پرداخت با کیف پول در تنظیمات ربات غیرفعال است؛ خرید را از داخل ربات انجام دهید.</p></section>`;
     }
     const plans = r.data.plans || [];
-    if (!plans.some((p) => p.id === state.selectedPlanId)) {
+    const offers = r.data.custom_plans || [];
+    if (!customOffer() && !plans.some((p) => p.id === state.selectedPlanId)) {
       const firstPaid = plans.find((p) => !p.is_trial) || plans[0];
-      state.selectedPlanId = firstPaid ? firstPaid.id : null;
+      state.selectedPlanId = firstPaid ? firstPaid.id : offers.length ? R.customKey(offers[0]) : null;
     }
-    return head + R.planOptionsHtml(plans, state.selectedPlanId)
+    return head + R.planOptionsHtml(plans, state.selectedPlanId, offers)
       + `<div id="checkout">${checkoutCardHtml()}</div>`;
   }
 
   function checkoutCardHtml() {
+    if (R.isCustomKey(state.selectedPlanId)) return customCardHtml();
     const plan = selectedPlan();
     const wallet = customer().wallet;
     return state.checkout && plan && state.checkout.planId === plan.id
@@ -715,6 +720,187 @@
   function renderCheckout() {
     const host = doc.getElementById("checkout");
     if (host) host.innerHTML = checkoutCardHtml();
+  }
+
+  /* ---------- custom plan (پلن دلخواه) ---------- */
+
+  /** The picked custom plan (the shop's or a category's) with its ranges, or null. */
+  function customOffer() {
+    const r = state.resources.plans;
+    const offers = (r && r.status === "ready" && r.data.custom_plans) || [];
+    return offers.find((o) => R.customKey(o) === state.selectedPlanId) || null;
+  }
+
+  function inCustomRange(offer, field, value) {
+    const [min, max] = R.customFieldRange(offer, field);
+    return Number.isInteger(value) && value >= min && value <= max;
+  }
+
+  /** The draft of this offer, started at the smallest size and restarted when its ranges no longer hold it. */
+  function customDraft(offer) {
+    const draft = state.custom;
+    const key = R.customKey(offer);
+    if (draft && draft.key === key && inCustomRange(offer, "gb", draft.gb) && inCustomRange(offer, "days", draft.days)) {
+      return draft;
+    }
+    state.custom = { key, categoryId: Number(offer.category_id) || null, gb: offer.min_gb, days: offer.min_days, quote: null, seq: 0 };
+    return state.custom;
+  }
+
+  function customCardHtml() {
+    const offer = customOffer();
+    if (!offer) return "";
+    const wallet = customer().wallet;
+    if (state.checkout && state.checkout.planId === state.selectedPlanId) {
+      return R.customCheckoutHtml(state.checkout, offer, wallet, checkoutOptions());
+    }
+    const draft = customDraft(offer);
+    if (!draft.quote) requestCustomQuote(0);
+    return R.customPlanFormHtml(offer, draft, wallet, features(), checkoutOptions());
+  }
+
+  /** Ask the server for the price of the current draft; only the latest answer is shown. */
+  function requestCustomQuote(delay) {
+    const draft = state.custom;
+    if (!draft) return;
+    draft.quote = { status: "loading" };
+    draft.seq += 1;
+    const seq = draft.seq;
+    root.clearTimeout(state.customTimer);
+    state.customTimer = root.setTimeout(() => loadCustomQuote(draft, seq), delay);
+  }
+
+  async function loadCustomQuote(draft, seq) {
+    let quote;
+    try {
+      const category = draft.categoryId ? `&category_id=${Number(draft.categoryId)}` : "";
+      const data = await core.api(`/api/mini/custom-plan/quote?gb=${Number(draft.gb)}&days=${Number(draft.days)}${category}`);
+      quote = { status: "ready", data };
+    } catch (err) {
+      quote = { status: "error", error: err.message };
+    }
+    if (state.custom !== draft || draft.seq !== seq) return;
+    draft.quote = quote;
+    renderCustomQuote();
+  }
+
+  /** Update the price, the low-balance note and the button in place, so typing keeps its focus. */
+  function renderCustomQuote() {
+    const draft = state.custom;
+    if (!draft) return;
+    const wallet = customer().wallet;
+    const price = doc.getElementById("custom-quote");
+    if (price) price.innerHTML = R.customQuoteHtml(draft.quote);
+    const low = doc.getElementById("custom-low");
+    if (low) low.innerHTML = R.customLowBalanceHtml(draft.quote, wallet, features());
+    const submit = doc.getElementById("custom-submit");
+    if (submit) submit.disabled = !R.customPayState(draft.quote, wallet).enough;
+  }
+
+  function customField(el) {
+    const field = el.getAttribute("data-field");
+    return field === "gb" || field === "days" ? field : null;
+  }
+
+  function stepCustom(el) {
+    const offer = customOffer();
+    const field = customField(el);
+    const step = Number(el.getAttribute("data-step"));
+    if (!offer || !state.custom || !field || (step !== 1 && step !== -1)) return;
+    const next = R.stepCustomSize(offer, state.custom, field, step)[field];
+    if (next === state.custom[field]) return;
+    state.custom[field] = next;
+    const input = doc.getElementById("custom-" + field);
+    if (input) input.value = core.num(next);
+    core.haptic("select");
+    requestCustomQuote(SEARCH_DEBOUNCE_MS);
+    renderCustomQuote();
+  }
+
+  /** Typed volume or length: a valid number is quoted (debounced), anything else says the range. */
+  function typeCustomSize(el) {
+    const offer = customOffer();
+    const field = customField(el);
+    if (!offer || !state.custom || !field) return;
+    const [min, max] = R.customFieldRange(offer, field);
+    const value = R.customSizeValue(el.value, min, max);
+    if (value === null) {
+      root.clearTimeout(state.customTimer);
+      state.custom.seq += 1;
+      state.custom.quote = { status: "error", error: R.customRangeError(offer, field) };
+    } else {
+      state.custom[field] = value;
+      requestCustomQuote(SEARCH_DEBOUNCE_MS);
+    }
+    renderCustomQuote();
+  }
+
+  /** Leaving the field puts back the last valid number, so the screen shows what is quoted. */
+  function settleCustomSize(el) {
+    const field = customField(el);
+    if (!state.custom || !field) return;
+    el.value = core.num(state.custom[field]);
+    if (!state.custom.quote || state.custom.quote.status === "error") {
+      requestCustomQuote(0);
+      renderCustomQuote();
+    }
+  }
+
+  const CUSTOM_UNKNOWN_OUTCOME = "نتیجه مشخص نشد؛ دوباره «ادامه خرید» را بزنید. ثبت سفارش چیزی از کیف پول کم نمی‌کند.";
+
+  async function submitCustomPlan(form) {
+    const draft = state.custom;
+    const offer = customOffer();
+    if (!offer || !draft || draft.key !== R.customKey(offer) || !commerce()) return;
+    if (!R.customPayState(draft.quote, customer().wallet).enough) return;
+    const code = textField(form, "code");
+    const body = { category_id: draft.categoryId, gb: draft.gb, days: draft.days, price: Number(draft.quote.data.price) };
+    if (code) body.code = code;
+    await guarded("custom-checkout", form.querySelector("button[type=submit]"), async () => {
+      try {
+        const res = await core.api("/api/mini/custom-plan/checkout", { method: "POST", body });
+        const checkout = { ...res.checkout, planId: draft.key };
+        if (state.view !== "shop" || state.selectedPlanId !== draft.key || state.checkout) {
+          // The buyer moved on while the order was being made: release it.
+          core.api(`/api/mini/checkout/${Number(checkout.order_id)}/cancel`, { method: "POST", body: {} }).catch(() => {});
+          return;
+        }
+        state.checkout = checkout;
+        core.haptic("ok");
+        renderCheckout();
+      } catch (err) {
+        core.toast(err.status === 0 ? CUSTOM_UNKNOWN_OUTCOME : err.message, "err");
+        // A changed price or range: show the current one before the next try.
+        if (err.status !== 0 && state.custom === draft) {
+          requestCustomQuote(0);
+          renderCustomQuote();
+        }
+      }
+    });
+  }
+
+  /** Shop staff with free checkout take the custom order without paying. */
+  async function takeCustomFree(trigger) {
+    const checkout = state.checkout;
+    const offer = customOffer();
+    if (!checkout || !offer || checkout.planId !== R.customKey(offer) || !commerce() || !checkoutOptions().staffFree) return;
+    const serviceName = serviceNameForPurchase();
+    if (serviceName === null) return;
+    await guarded("custom-free", trigger, async () => {
+      const ok = await core.confirmAction(`دریافت رایگان «${offer.name || "پلن دلخواه"}» برای خودتان؟`);
+      if (!ok) return;
+      try {
+        const body = { service_name: serviceName };
+        await core.api(`/api/mini/custom-plan/${Number(checkout.order_id)}/free`, { method: "POST", body });
+        state.checkout = null;
+        state.custom = null;
+        state.serviceName = "";
+        await afterPurchase("سرویس تحویل شد", { view: "services" });
+      } catch (err) {
+        core.toast(err.status === 0 ? UNKNOWN_OUTCOME : err.message, "err");
+        if (err.status === 0) await showFreshState({ view: "services" });
+      }
+    });
   }
 
   function selectedPlan() {
@@ -1872,6 +2058,7 @@
         const body = { service_name: serviceName };
         const res = await core.api(`/api/mini/checkout/${checkout.order_id}/pay`, { method: "POST", body });
         state.checkout = null;
+        if (R.isCustomKey(checkout.planId)) state.custom = null;
         state.serviceName = "";
         await afterPurchase(res.message || "خرید انجام شد", { view: "services" });
       } catch (err) {
@@ -2041,6 +2228,8 @@
     "club-history-more": (el) => loadMoreClubHistory(el),
     "checkout-pay": (el) => payCheckout(el),
     "checkout-cancel": (el) => cancelCheckout(el),
+    "custom-step": (el) => stepCustom(el),
+    "custom-free": (el) => takeCustomFree(el),
     "gift-code": () => openSheet("gift", "کد هدیه", R.giftFormHtml()),
     "ticket-new": () => openSheet("ticket-new", "تیکت جدید", R.ticketNewFormHtml((resource("support") || {}).data)),
     "open-ticket": (el) => go("ticket", { ticketId: intAttr(el, "data-id") }),
@@ -2085,8 +2274,13 @@
       if (label) label.textContent = file ? "تصویر انتخاب‌شده: " + file.name : "انتخاب تصویر رسید";
       return;
     }
+    if (el.matches && el.matches("[data-input=custom-size]")) {
+      settleCustomSize(el);
+      return;
+    }
     if (!el.matches || !el.matches("input[data-action=select-plan]")) return;
-    state.selectedPlanId = intAttr(el, "data-id");
+    const picked = el.getAttribute("data-id");
+    state.selectedPlanId = R.isCustomKey(picked) ? picked : intAttr(el, "data-id");
     core.haptic("select");
     doc.querySelectorAll(".plan-option").forEach((label) => {
       label.classList.toggle("is-selected", label.contains(el));
@@ -2096,7 +2290,8 @@
   }
 
   const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
-    "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, discount: applyDiscount, gift: redeemGift };
+    "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, discount: applyDiscount, gift: redeemGift,
+    "custom-plan": submitCustomPlan };
 
   function formHandler(form) {
     const kind = form.getAttribute && form.getAttribute("data-form");
@@ -2123,6 +2318,10 @@
     }
     if (el.matches && el.matches("[data-input=topup-custom]")) {
       syncTopupAmount(el);
+      return;
+    }
+    if (el.matches && el.matches("[data-input=custom-size]")) {
+      typeCustomSize(el);
       return;
     }
     if (!el.matches || !el.matches("[data-input=service-search]")) return;

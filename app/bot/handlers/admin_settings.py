@@ -503,6 +503,10 @@ SECTIONS: dict[str, dict] = {
                 ("pg_username_suffix", "پسوند", "text"),
                 ("pg_username_pattern", "الگو", "text"),
             ]),
+            ("shopname", "نام نماینده", [
+                ("shop_username_prefix", "پیشوند نام نماینده", "text"),
+                ("shop_username_suffix", "پسوند نام نماینده", "text"),
+            ]),
             ("trial", "پلن تست", "trial"),
             ("custom", "پلن دلخواه", "custom"),
         ],

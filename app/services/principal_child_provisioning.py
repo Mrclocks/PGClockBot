@@ -29,6 +29,7 @@ from app.services.org_principals import (
 from app.services.org_scope import visible_principal_ids
 from app.services.pg_admin_roles import AdminRoleError, resolve_new_admin_role_id
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.shop_usernames import wrap_representative_username
 
 log = logging.getLogger(__name__)
 
@@ -381,6 +382,10 @@ async def provision_level2_child(
     )
     if cerr:
         raise ChildProvisionError(cerr, code="credentials_invalid")
+    try:
+        uname = await wrap_representative_username(session, uname)
+    except ValueError as exc:
+        raise ChildProvisionError(str(exc), code="credentials_invalid") from exc
 
     owner_pg = _owner_env_pg_username()
     if owner_pg and uname.strip().lower() == owner_pg.lower():
