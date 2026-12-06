@@ -591,6 +591,20 @@ div.list-row { cursor: default; }
 .faq-item > summary > svg:last-child { color: var(--muted-fg); flex-shrink: 0; transition: transform var(--motion-fast) var(--ease-out); }
 .faq-item[open] > summary > svg:last-child { transform: rotate(-90deg); }
 .faq-answer { margin: 0; padding: 0 0 var(--space-2); color: var(--muted-fg); font-size: var(--fs-3); line-height: 1.8; }
+/* Segmented control: the panel's ds-seg track; the chosen part takes the selected fill. */
+.seg {
+  display: flex; gap: var(--space-1); min-height: var(--ctl-h); padding: 3px;
+  border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--box-bg);
+}
+.seg button {
+  flex: 1 1 0; min-height: var(--cmp-h); border: 0; border-radius: var(--control-radius); background: transparent;
+  color: var(--muted-fg); font: inherit; font-size: var(--fs-3); font-weight: 500; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--sel-bg); color: var(--link); font-weight: 600; }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Staff desk: an internal note reads as a note, never as a reply the customer saw. */
+.bubble.is-note { background: var(--box-bg); border: 1px dashed var(--border); }
+.canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* Lucky wheel: the prizes as a wrapping row of badges, and the result with its icon square. */
 .prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .result-head { display: flex; align-items: center; gap: var(--space-1_5); }
