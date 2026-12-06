@@ -10,7 +10,7 @@
   {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 
   {% call ds_toggle_sec('لغو سرویس', 'مشتری با نوشتن دلیل، لغو سرویسش را درخواست می‌کند و مبلغ برگشتی به کیف پول همین فروشگاه واریز می‌شود.', 's_service_cancel_enabled', 'sc-enabled', is_on('service_cancel_enabled')) %}
-    <p class="ds-desc">از «⚙️ بیشتر» سرویس ثبت می‌شود و مشتری پیش از ثبت، مبلغ برگشتی را می‌بیند. با لغو، سرویس در پنل غیرفعال و تمدید خودکارش خاموش می‌شود.</p>
+    <p class="ds-desc">از کارت سرویس ثبت می‌شود و مشتری پیش از ثبت، مبلغ برگشتی را می‌بیند. با لغو، سرویس در پنل غیرفعال و تمدید خودکارش خاموش می‌شود.</p>
     {{ plan_scope_field('service_cancel_plans', 'sc-plans') }}
 
     {% call choice_field('service_cancel_approval', 'روش تأیید', 'sc-approval') %}

@@ -1,4 +1,4 @@
-"""Customer freeze of a service: choose the days, confirm, and resume early from «⚙️ بیشتر»."""
+"""Customer freeze of a service: choose the days, confirm, and resume early from the service card."""
 
 from __future__ import annotations
 
@@ -25,12 +25,12 @@ router = Router(name="service_freeze")
 ASK_TEXT = (
     "سرویس <b>{name}</b> چند روز متوقف شود؟\n"
     "در این مدت سرویس وصل نمی‌شود و روزهای باقی‌مانده‌اش حفظ می‌شود. هر وقت بخواهید با «▶️ ادامهٔ سرویس» "
-    "از همان «⚙️ بیشتر» دوباره فعالش کنید؛ در پایان مهلت هم خودکار فعال می‌شود."
+    "از کارت همان سرویس دوباره فعالش کنید؛ در پایان مهلت هم خودکار فعال می‌شود."
 )
 
 
 def _back(service_id: int, ui: dict | None) -> list[InlineKeyboardButton]:
-    return [kb.back_button(ui, f"svc:more:{int(service_id)}")]
+    return [kb.back_button(ui, f"svc:view:{int(service_id)}")]
 
 
 async def _service_for(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, service_id: int) -> UserService | None:

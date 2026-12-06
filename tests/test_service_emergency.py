@@ -258,11 +258,12 @@ class EmergencyPlacementTests(unittest.TestCase):
         self.assertNotIn("service_emergency_shops", [f[0] for f in shop[2]])
         self.assertEqual(owner[2][0][0], "service_emergency_enabled", "the on/off switch comes first")
 
-    def test_the_more_menu_shows_the_button_only_when_offered(self) -> None:
-        from app.bot.nav_inline import service_more_keyboard
+    def test_the_service_card_shows_the_button_only_when_offered(self) -> None:
+        from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
 
         def callbacks(**kw) -> list[str]:
-            return [b.callback_data for row in service_more_keyboard(10, {}, **kw).inline_keyboard for b in row]
+            markup = service_card_keyboard(10, {}, options=ServiceCardOptions(**kw))
+            return [b.callback_data for row in markup.inline_keyboard for b in row]
 
         self.assertNotIn("svc:emg:10", callbacks())
         self.assertIn("svc:emg:10", callbacks(emergency=True))

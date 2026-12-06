@@ -17,6 +17,30 @@ def plan(*, time: bool = True, volume: bool = True) -> SimpleNamespace:
     return SimpleNamespace(carry_remaining_time=time, carry_remaining_volume=volume)
 
 
+class RunTimeTextTests(unittest.TestCase):
+    """The automation screen says when each purchase runs, as the renewal job decides it."""
+
+    def test_without_a_window_everything_waits_for_the_expiry(self) -> None:
+        schedule = timing.RenewTiming(ahead_hours=0, reminder_hours=())
+        self.assertEqual(timing.run_time_text("renew", plan(), schedule), "با پایان زمان، یا با تمام شدن حجم")
+        self.assertEqual(timing.run_time_text("duration", object(), schedule), "با پایان زمان")
+
+    def test_a_lossless_renewal_runs_ahead_of_the_expiry(self) -> None:
+        schedule = timing.RenewTiming(ahead_hours=6, reminder_hours=())
+        self.assertEqual(
+            timing.run_time_text("renew", plan(), schedule), "حدود 6 ساعت پیش از پایان زمان، یا با تمام شدن حجم"
+        )
+        self.assertEqual(timing.run_time_text("duration", object(), schedule), "حدود 6 ساعت پیش از پایان زمان")
+
+    def test_a_renewal_that_drops_leftovers_still_waits_for_the_expiry(self) -> None:
+        schedule = timing.RenewTiming(ahead_hours=6, reminder_hours=())
+        self.assertEqual(timing.run_time_text("renew", plan(volume=False), schedule), "با پایان زمان، یا با تمام شدن حجم")
+
+    def test_volume_always_waits_until_the_volume_runs_out(self) -> None:
+        schedule = timing.RenewTiming(ahead_hours=6, reminder_hours=())
+        self.assertEqual(timing.run_time_text("volume", object(), schedule), "با تمام شدن حجم")
+
+
 class RenewTimingTests(unittest.TestCase):
     def test_defaults_keep_renewal_at_expiry_and_remind_at_24_and_6_hours(self) -> None:
         schedule = timing.renew_timing({})

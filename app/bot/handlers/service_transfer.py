@@ -30,7 +30,7 @@ EXPLAIN = (
 )
 LINK_TEXT = (
     "لینک انتقال ساخته شد. آن را فقط برای کسی بفرستید که سرویس را به او می‌دهید:\n\n<code>{link}</code>\n\n"
-    "تا وقتی پذیرفته نشده، می‌توانید از «⚙️ بیشتر» لینک را لغو کنید."
+    "تا وقتی پذیرفته نشده، می‌توانید از کارت سرویس لینک را لغو کنید."
 )
 OFFER_TEXT = (
     "سرویس <b>{name}</b> برای شما فرستاده شده است.\n"
@@ -39,7 +39,7 @@ OFFER_TEXT = (
 
 
 def _back(service_id: int, ui: dict | None) -> list[InlineKeyboardButton]:
-    return [kb.back_button(ui, f"svc:more:{int(service_id)}")]
+    return [kb.back_button(ui, f"svc:view:{int(service_id)}")]
 
 
 async def _service_for(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, service_id: int) -> UserService | None:

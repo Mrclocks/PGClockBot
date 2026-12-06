@@ -1,4 +1,4 @@
-"""Customer change of a service's subscription link from «⚙️ بیشتر»: warn, confirm, show the new link."""
+"""Customer change of a service's subscription link from the service card: warn, confirm, show the new link."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def _service_id(callback: CallbackQuery) -> int:
 
 
 def _back(service_id: int, ui: dict | None) -> list[InlineKeyboardButton]:
-    return [kb.back_button(ui, f"svc:more:{int(service_id)}")]
+    return [kb.back_button(ui, f"svc:view:{int(service_id)}")]
 
 
 async def _service_for(

@@ -1,6 +1,6 @@
 """Emergency service: a little free traffic and time for a customer whose service ran out.
 
-The customer asks from the service's «⚙️ بیشتر»; staff approve (or the desk approves
+The customer asks from the service card; staff approve (or the desk approves
 automatically). Approval reads the panel, saves the absolute expiry and data limit it will write,
 claims the request and commits, and only then calls the panel. The targets are absolute, so a
 retry after a lost answer writes the same numbers and never gives the gift twice. A lost answer
@@ -89,7 +89,7 @@ async def open_emergency(session: AsyncSession, service_id: int) -> ServiceEmerg
 
 
 async def shows_button(session: AsyncSession, service: UserService, policy: EmergencyPolicy) -> bool:
-    """Whether the service's «⚙️ بیشتر» offers «سرویس اضطراری»; the request checks the panel itself."""
+    """Whether the service card offers «سرویس اضطراری»; the request checks the panel itself."""
     # Cheap checks first: an off desk or a service it cannot serve needs no plan lookup.
     if not policy.enabled or not can_be_frozen(service) or not policy.allows_plan(service.plan_id):
         return False

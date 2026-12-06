@@ -67,7 +67,7 @@ BUTTON_CANCEL = "cancel"
 
 
 async def transfer_button(session: AsyncSession, service: UserService, ui: Mapping[str, Any]) -> str | None:
-    """Which transfer button the service's «⚙️ بیشتر» shows, if any."""
+    """Which transfer button the service card shows, if any."""
     if not is_self_service(service):
         return None
     row = await open_transfer(session, int(service.id))

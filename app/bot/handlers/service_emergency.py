@@ -1,4 +1,4 @@
-"""Emergency service in the bot: the customer asks from «⚙️ بیشتر», staff approve or reject from the alert.
+"""Emergency service in the bot: the customer asks from the service card, staff approve or reject from the alert.
 
 Every step re-resolves the customer's service or the operator's shop and permission; an id in a
 callback is only a lookup key inside that scope.
@@ -49,7 +49,7 @@ PENDING_TEXT = "درخواست سرویس اضطراری ثبت شد؛ بعد ا
 
 
 def _back(service_id: int, ui: dict | None) -> list[InlineKeyboardButton]:
-    return [kb.back_button(ui, f"svc:more:{int(service_id)}")]
+    return [kb.back_button(ui, f"svc:view:{int(service_id)}")]
 
 
 async def _own_service(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> UserService | None:

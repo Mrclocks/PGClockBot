@@ -269,7 +269,7 @@ tests/test_settings_regroup.py
 tests/test_cancel_one_step.py
 tests/test_reseller_panel_groups.py
 tests/test_long_lists.py
-tests/test_service_card_more.py
+tests/test_service_card_actions.py
 tests/test_admin_tweaks.py
 tests/test_chat_cleanup.py
 tests/test_chat_cleanup_forms.py
