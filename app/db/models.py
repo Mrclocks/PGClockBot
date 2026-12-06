@@ -1958,6 +1958,8 @@ class ResellerApplication(Base):
         String(32), default=ResellerApplicationStatus.AWAITING_APPROVAL.value, index=True
     )
     order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id"), nullable=True)
+    # Final shop name the applicant chose; approval uses it while it is still free.
+    requested_username: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     admin_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     reviewed_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)

@@ -1088,6 +1088,8 @@ async def _reseller_app_detail_rows(session: AsyncSession, note: str) -> list[No
         return [*rows, NoticeRow("💎", "پلن", "—")]
     rows.append(NoticeRow("💎", "پلن", rplan.name or "—", verbatim=True))
     rows.append(NoticeRow("🏷", "نوع", reseller_billing_mode_label(reseller_plan_mode_of(rplan))))
+    if app.requested_username:
+        rows.append(NoticeRow("🪪", "نام کاربری درخواستی", app.requested_username, code=True, ltr=True))
     detail = format_reseller_plan_apply_detail(rplan, currency=get_settings().currency)
     return [*rows, *_plain_detail_rows(detail)]
 

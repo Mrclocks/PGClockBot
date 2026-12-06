@@ -748,6 +748,9 @@ tests/test_service_link_card.py
 # Per-customer caps on open top-ups and pending receipts, scoped to one purse, safe under concurrent taps.
 tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py
+# Shop usernames: platform-only prefix/suffix, no reuse of another shop's or staff login, panel clash refused.
+tests/test_shop_chosen_username.py
+tests/test_shop_username_requests.py
 # A renewal report names only the customer's own service of the same shop; others are shown by id.
 tests/test_renewal_service_name.py
 # Mini App custom plan: the bot's rules, quote equals charge, paid once, other customers and shops locked out.

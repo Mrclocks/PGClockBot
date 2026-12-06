@@ -136,6 +136,7 @@ def bot_routers() -> list[Router]:
         customer_orders,
         checkout_cancel,
         custom_service_name,
+        reseller_apply_name,
         service_freeze,
         ticket_canned_bot,
         finance_export_bot,
@@ -254,6 +255,8 @@ def bot_routers() -> list[Router]:
         purchase_contact.router,
         loyalty.router,
         custom_service_name.router,
+        # Before reseller.router: its «resapply:plan:» back button must leave the name step first.
+        reseller_apply_name.router,
         service_freeze.router,
         ticket_canned_bot.router,
         finance_export_bot.router,

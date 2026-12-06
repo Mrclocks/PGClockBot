@@ -1,4 +1,4 @@
-"""Second step of «ساخت نماینده» in the bot: choose the reseller package.
+"""Second and third steps of «ساخت نماینده» in the bot: the reseller package, then the shop username.
 
 A package carries the PasarGuard role, limits, billing mode and permissions. Without
 one, a panel with several roles cannot tell which role the new admin should get.
@@ -29,6 +29,7 @@ from app.services.resellers import (
     list_active_reseller_plans,
     provision_reseller,
 )
+from app.services.shop_usernames import load_shop_username_affixes, naming_hint
 
 logger = logging.getLogger(__name__)
 router = Router(name="make_reseller_plan")
@@ -38,10 +39,12 @@ NO_PLAN = 0
 BASIC_PERMS = "dashboard,orders,tickets,stats"
 APPROVER_PERMS = "dashboard,orders,payments,tickets,stats"
 PLAN_BUTTON_LIMIT = 40
+AUTO_NAME_CALLBACK = "mkres:auto"
 
 
 class MakeResellerPlan(StatesGroup):
     choosing = State()
+    naming = State()
 
 
 def _plan_keyboard(plans: list, ui: dict[str, str]) -> InlineKeyboardMarkup:
@@ -99,10 +102,80 @@ async def make_reseller_with_plan(
         await state.clear()
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
+    try:
+        if plan_id != NO_PLAN:
+            await grantable_reseller_plan(session, plan_id)
+        affixes = await load_shop_username_affixes(session)
+    except ValueError as exc:
+        await callback.answer(user_safe_error(exc), show_alert=True)
+        return
+    await state.update_data(mkres_plan_id=plan_id)
+    await state.set_state(MakeResellerPlan.naming)
+    await callback.answer()
+    if callback.message:
+        await callback.message.answer(
+            "نام کاربری نماینده را بفرستید (همان یوزر وب‌پنل و ادمین پاسارگارد).\n"
+            f"<i>{html.escape(naming_hint(affixes))}</i>",
+            parse_mode="HTML",
+            reply_markup=_naming_keyboard(await get_all_settings(session)),
+        )
+
+
+def _naming_keyboard(ui: dict[str, str]) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎲 نام خودکار", callback_data=AUTO_NAME_CALLBACK)],
+        [kb.back_button(ui, "adm:resellers")],
+    ])
+
+
+@router.callback_query(MakeResellerPlan.naming, F.data == AUTO_NAME_CALLBACK)
+@require_bot_owner_handler
+@require_platform_rep_mgmt
+async def make_reseller_auto_name(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
+) -> None:
+    await callback.answer()
+    if callback.message:
+        await _create_shop(callback.message, state, session, db_user, shop_username=None)
+
+
+@router.message(MakeResellerPlan.naming, F.text)
+@require_bot_owner_handler
+@require_platform_rep_mgmt
+async def make_reseller_named(
+    message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
+) -> None:
+    if kb.is_cancel_text(message.text):
+        await state.clear()
+        await message.answer(feedback.CANCELLED)
+        return
+    await _create_shop(message, state, session, db_user, shop_username=message.text)
+
+
+async def _create_shop(
+    message: Message,
+    state: FSMContext,
+    session: AsyncSession,
+    db_user: BotUser,
+    *,
+    shop_username: str | None,
+) -> None:
+    """Provision the shop; any refusal keeps the naming step so the admin can retry."""
+    if not is_platform_admin(db_user):
+        await state.clear()
+        await message.answer(feedback.NOT_ADMIN)
+        return
+    data = await state.get_data()
+    user = await session.get(BotUser, int(data.get("mkres_user_id") or 0))
+    plan_id = data.get("mkres_plan_id")
+    if user is None or plan_id is None:
+        await state.clear()
+        await message.answer(feedback.NOT_FOUND)
+        return
     can_approve = bool(data.get("mkres_approve"))
     perms = APPROVER_PERMS if can_approve else BASIC_PERMS
     try:
-        plan = await grantable_reseller_plan(session, plan_id) if plan_id != NO_PLAN else None
+        plan = await grantable_reseller_plan(session, int(plan_id)) if int(plan_id) != NO_PLAN else None
         creds = await provision_reseller(
             session,
             user=user,
@@ -112,24 +185,25 @@ async def make_reseller_with_plan(
             bot_permissions=None if plan is not None else perms,
             create_pg_admin=True,
             panel_base_url=await get_reseller_panel_base_url(session),
+            shop_username=shop_username,
         )
     except Exception as exc:
         logger.warning("make reseller from bot failed user_id=%s", user.id, exc_info=True)
-        await callback.answer()
         # A message, not an alert: the role hint is longer than an alert allows.
-        if callback.message:
-            await callback.message.answer(f"خطا: {html.escape(user_safe_error(exc))}")
+        await message.answer(
+            f"خطا: {html.escape(user_safe_error(exc))}\n"
+            "نام دیگری بفرستید یا «🎲 نام خودکار» را بزنید.",
+            parse_mode="HTML",
+        )
         return
     await state.clear()
-    await callback.answer()
     try:
         with keep_sent():  # a notice or review item, never a temporary panel
-            await callback.bot.send_message(
+            await message.bot.send_message(
                 user.telegram_id, format_credentials_message(creds), parse_mode="HTML"
             )
     except Exception:
         logger.debug("make reseller: credentials message not delivered", exc_info=True)
-    if callback.message:
-        await callback.message.answer(
-            f"کاربر {int(user.telegram_id)} نماینده شد ✅ — اطلاعات ورود ارسال شد"
-        )
+    await message.answer(
+        f"کاربر {int(user.telegram_id)} نماینده شد ✅ — اطلاعات ورود ارسال شد"
+    )
