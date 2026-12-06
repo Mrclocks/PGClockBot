@@ -21,7 +21,7 @@ RESELLER_PLAN_EDIT_FIELDS = {
     "plan_kind", "name", "price", "billing_mode", "price_per_gb", "duration_days", "included_gb", "included_users",
     "addon_gb", "addon_users", "renew_price", "renew_pricing_mode", "carry_remaining_period", "keep_extra_gb_on_renew", "keep_extra_users_on_renew",
     "allow_buy_extra", "extra_gb_price", "extra_user_price", "extra_gb_amount", "extra_user_amount", "group_1",
-    "pg_role_id", "create_pg_admin", "share_pg_panel_url", "category_id", "description", "sort_order", "button_style",
+    "pg_role_id", "share_pg_panel_url", "category_id", "description", "sort_order", "button_style",
     "is_active",
 }
 SELECTED = {"dashboard", "orders", "wallet_adjust"}

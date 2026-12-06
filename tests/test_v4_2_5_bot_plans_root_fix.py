@@ -87,7 +87,8 @@ class ParityGapTests(unittest.TestCase):
         self.assertIn("adm:plan:edit:suffix:", PLAN_EDITOR)
 
     def test_reseller_pg_flags(self):
-        self.assertIn("adm:resplan:flag:pgadmin:", ADMIN_PLANS)
+        # Every shop gets its own PasarGuard admin, so the bot has no switch to skip it.
+        self.assertNotIn("adm:resplan:flag:pgadmin:", ADMIN_PLANS)
         self.assertIn("adm:resplan:flag:sharepg:", ADMIN_PLANS)
 
 
