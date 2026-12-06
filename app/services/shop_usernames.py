@@ -172,3 +172,14 @@ def naming_hint(affixes: ShopUsernameAffixes) -> str:
     if affixes.prefix or affixes.suffix:
         hint += f"\nنام نهایی به این شکل ساخته می‌شود: {affixes.apply('name')}"
     return hint + "\nاین نام بعداً قابل تغییر نیست."
+
+
+async def wrap_representative_username(session: AsyncSession, username: str) -> str:
+    """A representative's typed PasarGuard name with the main admin's prefix and suffix.
+
+    Without a prefix or suffix the name is kept exactly as typed, as before.
+    """
+    affixes = await load_shop_username_affixes(session)
+    if not (affixes.prefix or affixes.suffix):
+        return username
+    return preview_shop_username(username, affixes)
