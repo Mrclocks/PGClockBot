@@ -129,12 +129,14 @@
       if (field) create(field);
       return;
     }
-    // «پلن در این دسته»: the plan modal opens on the fixed form; preselect the category once it has switched.
+    // «پلن در این دسته» / «پلن دلخواه در این دسته»: the plan modal opens on the fixed or custom form; preselect
+    // the category (the custom plan's place) once it has switched.
     var startIn = event.target.closest('[data-plan-category]');
     if (startIn) {
       var id = startIn.getAttribute('data-plan-category');
+      var selectId = startIn.getAttribute('data-plan-kind') === 'custom' ? 'ucp-place' : 'user-plan-category';
       root.setTimeout(function () {
-        var select = doc.getElementById('user-plan-category');
+        var select = doc.getElementById(selectId);
         if (select && Array.prototype.some.call(select.options, function (o) { return o.value === id; })) pick(select, id);
       }, 0);
       return;

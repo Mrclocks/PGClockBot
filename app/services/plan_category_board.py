@@ -10,10 +10,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from app.db.models import Plan, PlanCategory
 from app.services.button_styles import resolve_category_button_style
 from app.services.plan_categories import AUDIENCE_USERS, normalize_audience
+
+if TYPE_CHECKING:
+    from app.services.custom_plan_places import CustomPlanView
 
 # Telegram button style -> panel tone, so a group wears the colour of its bot button.
 STYLE_TONES = {"primary": "primary", "success": "success", "danger": "danger"}
@@ -32,6 +36,8 @@ class CategoryGroup:
     tone: str
     # Why the category has no button in the bot; None while it has one.
     bot_note: str | None
+    # The custom plan sold inside this category, when it sells one.
+    custom: CustomPlanView | None = None
 
     @property
     def in_bot(self) -> bool:
@@ -62,9 +68,11 @@ def category_tones(categories: Sequence[PlanCategory], ui: Mapping[str, object] 
     }
 
 
-def _bot_note(category: PlanCategory, plans: Sequence[Plan]) -> str | None:
+def _bot_note(category: PlanCategory, plans: Sequence[Plan], *, sells_custom: bool = False) -> str | None:
     if not category.is_active:
         return NOTE_CATEGORY_OFF
+    if sells_custom:
+        return None
     if not plans:
         return NOTE_NO_PLANS
     if not any(plan.is_active for plan in plans):
@@ -83,11 +91,13 @@ def build_plan_board(
     categories: Sequence[PlanCategory],
     *,
     ui: Mapping[str, object] | None = None,
+    custom: Mapping[int, CustomPlanView] | None = None,
 ) -> PlanBoard:
     """Group sale plans under their user-audience categories, in the bot's order.
 
     ``categories`` must already be the staff shop's own; plans keep their given order inside each group. A plan
     whose category is not one of them (another audience, or gone) is listed with the plans that have none.
+    ``custom`` maps a category id to its custom plan; a category that sells one is in the bot even without plans.
     """
     user_categories = sorted(
         (c for c in categories if normalize_audience(c.audience) == AUDIENCE_USERS),
@@ -100,12 +110,14 @@ def build_plan_board(
     for plan in plans:
         bucket = by_category.get(int(plan.category_id)) if plan.category_id is not None else None
         (bucket if bucket is not None else other_plans).append(plan)
+    sold = {cid: view for cid, view in (custom or {}).items() if view.enabled}
     groups = [
         CategoryGroup(
             category=c,
             plans=by_category[int(c.id)],
             tone=category_tone(ui, c),
-            bot_note=_bot_note(c, by_category[int(c.id)]),
+            bot_note=_bot_note(c, by_category[int(c.id)], sells_custom=int(c.id) in sold),
+            custom=sold.get(int(c.id)),
         )
         for c in user_categories
     ]

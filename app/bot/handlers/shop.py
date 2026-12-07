@@ -352,6 +352,49 @@ def _shop_picker_copy(*, use_categories: bool) -> tuple[str, str]:
         "نوع پلن:",
     )
 
+def single_menu_category(categories: list | None, *, include_uncategorized: bool):
+    """The one category the shop menu would list, or None.
+
+    With a single category (and no «سایر» for plans without one) a category step only adds a
+    tap, so the shop opens on that category's plans instead.
+    """
+    cats = list(categories or [])
+    return cats[0] if len(cats) == 1 and not include_uncategorized else None
+
+
+async def _single_category_shop_screen(
+    session: AsyncSession,
+    ui: dict,
+    category,
+    fixed_plans: list,
+    *,
+    trial_on: bool,
+    custom_on: bool,
+) -> tuple[str, InlineKeyboardMarkup]:
+    """The shop's first screen when it has one category: that category's plans and sale buttons.
+
+    The main-menu kinds the shop also sells (trial, the main menu's custom plan) sit above them;
+    wholesale is the category's own button. Back returns to the home menu like the kind picker.
+    """
+    plans = plans_in_category(fixed_plans, int(category.id))
+    leading, below = await _category_sale_rows(session, ui, int(category.id), has_plans=bool(plans))
+    if trial_on or custom_on:
+        kinds = kb.shop_kind_keyboard(ui, trial_on=trial_on, custom_on=custom_on).inline_keyboard[:-1]
+        leading = [*kinds, *leading]
+    body = CATEGORY_PICK_TEXT if plans else CATEGORY_CUSTOM_ONLY_TEXT
+    markup = kb.plans_keyboard(
+        plans,
+        ui,
+        back_callback="menu:home",
+        kind="fixed",
+        categories={int(category.id): category},
+        edit_list=f"c{int(category.id)}",
+        leading_rows=leading,
+        extra_rows=below,
+    )
+    return format_message("🛒 فروشگاه", with_descriptions(body, plans)), markup
+
+
 async def present_shop_kind_picker(
     message: Message,
     *,
@@ -364,8 +407,13 @@ async def present_shop_kind_picker(
     categories: list | None = None,
     include_uncategorized: bool = False,
     mode: str = "send",
+    session: AsyncSession | None = None,
+    fixed_plans: list | None = None,
 ) -> None:
     """Show shop kind/category picker with inline buttons on the shop bubble.
+
+    Given ``session`` and ``fixed_plans``, a shop with a single category opens on that
+    category's plans (``single_menu_category``) instead of a one-button category step.
 
     Telegram allows only one ``reply_markup`` per message, so ReplyKeyboard and
     InlineKeyboard cannot share the shop bubble. Contract:
@@ -379,16 +427,22 @@ async def present_shop_kind_picker(
     """
     from app.bot.nav_inline import present_inline_only
 
-    text = format_message("🛒 فروشگاه", with_descriptions(body, categories or []))
-    inline = kb.shop_kind_keyboard(
-        ui,
-        fixed_on=fixed_on,
-        trial_on=trial_on,
-        custom_on=custom_on,
-        wholesale_on=wholesale_on,
-        categories=categories,
-        include_uncategorized=include_uncategorized,
-    )
+    only = single_menu_category(categories, include_uncategorized=include_uncategorized)
+    if only is not None and session is not None and fixed_plans is not None:
+        text, inline = await _single_category_shop_screen(
+            session, ui, only, fixed_plans, trial_on=trial_on, custom_on=custom_on
+        )
+    else:
+        text = format_message("🛒 فروشگاه", with_descriptions(body, categories or []))
+        inline = kb.shop_kind_keyboard(
+            ui,
+            fixed_on=fixed_on,
+            trial_on=trial_on,
+            custom_on=custom_on,
+            wholesale_on=wholesale_on,
+            categories=categories,
+            include_uncategorized=include_uncategorized,
+        )
     if mode == "edit":
         await safe_edit_text(message, text, reply_markup=inline)
         return
@@ -434,6 +488,8 @@ async def shop_list(callback: CallbackQuery, session: AsyncSession, db_user: Bot
             categories=cats,
             include_uncategorized=include_other,
             mode="edit",
+            session=session,
+            fixed_plans=fixed_plans,
         )
 
 @router.callback_query(F.data == "shop:kind:fixed")
@@ -458,18 +514,19 @@ async def shop_kind_fixed(
             session, db_user
         )
         if callback.message:
-            await safe_edit_text(
+            await present_shop_kind_picker(
                 callback.message,
-                format_message("🛒 فروشگاه", with_descriptions(body, cats)),
-                reply_markup=kb.shop_kind_keyboard(
-                    ui,
-                    fixed_on=True,
-                    trial_on=trial_on,
-                    custom_on=custom_on,
-                    wholesale_on=wholesale_on,
-                    categories=cats,
-                    include_uncategorized=include_other,
-                ),
+                ui=ui,
+                body=body,
+                fixed_on=True,
+                trial_on=trial_on,
+                custom_on=custom_on,
+                wholesale_on=wholesale_on,
+                categories=cats,
+                include_uncategorized=include_other,
+                mode="edit",
+                session=session,
+                fixed_plans=fixed_plans,
             )
         return
     from app.services.plan_categories import list_shop_categories
@@ -501,7 +558,20 @@ async def shop_category_pick(
 
     await nav.set_shop_step(state, "plans")
     raw = (callback.data or "").split(":")[-1]
-    ui, _fixed_on, *_rest, fixed_plans, _trial = await _shop_kind_flags(session, db_user)
+    ui, _fixed_on, trial_on, custom_on, _wholesale_on, _plans, fixed_plans, _trial = await _shop_kind_flags(
+        session, db_user
+    )
+    menu_cats, include_other = await _shop_category_menu(session, fixed_plans)
+    only = single_menu_category(menu_cats, include_uncategorized=include_other)
+    if only is not None and raw == str(int(only.id)):
+        # The shop's first screen already is this category; show it, not a copy whose Back leads to it.
+        await callback.answer()
+        if callback.message:
+            text, markup = await _single_category_shop_screen(
+                session, ui, only, fixed_plans, trial_on=trial_on, custom_on=custom_on
+            )
+            await safe_edit_text(callback.message, text, reply_markup=markup)
+        return
     from app.services.plan_categories import (
         category_matches_shop,
         list_shop_categories,
@@ -1017,6 +1087,12 @@ async def _wholesale_menu(session: AsyncSession, ui: dict, plans: list) -> tuple
     categories = await shop_categories_for_menu(session, fixed_plans=plans)
     if categories:
         include_other = bool(uncategorized_fixed_plans(plans))
+        only = single_menu_category(categories, include_uncategorized=include_other)
+        if only is not None:
+            # One category: its plans straight away, as the shop itself opens.
+            return await _wholesale_category_screen(
+                session, ui, only, plans_in_category(plans, int(only.id)), back_callback="shop:list"
+            )
         return (
             format_message("📦 فروش عمده", with_descriptions(WHOLESALE_PICK_CATEGORY, categories)),
             sales_kb.wholesale_categories_keyboard(categories, ui, include_other=include_other),
@@ -1051,16 +1127,29 @@ async def wholesale_pick_category(callback: CallbackQuery, session: AsyncSession
         return
     await callback.answer()
     await state.update_data(wholesale_plan_id=None, wholesale_qty=None)
-    terms = await category_wholesale_ui(session, ui, category_id=category_id)
-    title = "سایر" if category is None else kb._category_button_label(category)
+    # With one category the wholesale start screen is this one, so Back skips it.
+    menu = await shop_categories_for_menu(session, fixed_plans=await list_active_plans(session, include_trial=False))
+    single = category is not None and single_menu_category(
+        menu, include_uncategorized=bool(uncategorized_fixed_plans(plans))
+    ) is not None
+    text, markup = await _wholesale_category_screen(
+        session, ui, category, plans, back_callback="shop:list" if single else "shop:wholesale"
+    )
     if callback.message:
-        await safe_edit_text(
-            callback.message,
-            format_message(f"📦 فروش عمده — {title}", wholesale_description(terms) + "\n\n" + WHOLESALE_PICK_PLAN),
-            reply_markup=kb.wholesale_plans_keyboard(
-                plans, ui, back_callback="shop:wholesale", categories=await shop_category_map(session)
-            ),
-        )
+        await safe_edit_text(callback.message, text, reply_markup=markup)
+
+async def _wholesale_category_screen(
+    session: AsyncSession, ui: dict, category: PlanCategory | None, plans: list, *, back_callback: str
+) -> tuple[str, InlineKeyboardMarkup]:
+    """Wholesale of one category's plans («سایر» when ``category`` is None), with its own terms."""
+    terms = await category_wholesale_ui(session, ui, category_id=None if category is None else int(category.id))
+    title = "سایر" if category is None else kb._category_button_label(category)
+    return (
+        format_message(f"📦 فروش عمده — {title}", wholesale_description(terms) + "\n\n" + WHOLESALE_PICK_PLAN),
+        kb.wholesale_plans_keyboard(
+            plans, ui, back_callback=back_callback, categories=await shop_category_map(session)
+        ),
+    )
 
 @router.callback_query(F.data.startswith("shop:wholesale:plan:"))
 async def wholesale_pick_plan(callback: CallbackQuery, session: AsyncSession, state: FSMContext):

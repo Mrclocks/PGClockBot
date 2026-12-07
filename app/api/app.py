@@ -166,6 +166,7 @@ from app.api.trial_users_pages import register_trial_users_pages
 from app.api.gift_code_pages import register_gift_code_pages
 from app.api.plan_pages import register_plan_pages
 from app.api.category_sales_pages import register_category_sales_pages
+from app.api.custom_plan_pages import register_custom_plan_pages
 from app.api.setup_pages import register_setup_pages
 from app.api.update_routes import register_update_routes
 from app.api.user_list_pages import register_user_list_pages
@@ -2383,7 +2384,8 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_plan_pages(
         app, render=render, redirect_msg=_redirect_msg, require_perm=require_perm, get_db=get_db
     )
-    register_category_sales_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    register_category_sales_pages(app, require_perm=require_perm, get_db=get_db)
+    register_custom_plan_pages(app, render=render, require_perm=require_perm, get_db=get_db)
 
 
     register_order_review_pages(app, get_db=get_db, redirect_msg=_redirect_msg, require_perm=require_perm)

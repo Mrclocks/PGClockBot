@@ -22,7 +22,6 @@ from app.db.models import (
     PlanCategory,
     PlanCategorySales,
     ResellerSetting,
-    UserService,
 )
 from app.services.category_sales import (
     CUSTOM_POSITION_TOP,
@@ -31,12 +30,7 @@ from app.services.category_sales import (
     custom_category_ids,
     custom_scope,
 )
-from app.services.category_sales_admin import (
-    adopt_legacy_custom_services,
-    legacy_custom_service_count,
-    parse_category_sales_form,
-    save_category_sales,
-)
+from app.services.category_sales_admin import parse_category_wholesale_form, save_category_wholesale
 from app.services.orders import create_custom_order, create_wholesale_order
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import add_rows, scoped_async_engine, scoped_sync_engine
@@ -162,100 +156,57 @@ class CategoryCustomSalesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ui["wholesale_min_qty"], "2")
 
 
-class CategorySalesFormTests(unittest.TestCase):
+class CategoryWholesaleFormTests(unittest.TestCase):
     def test_empty_form_keeps_every_shop_value(self) -> None:
-        data = parse_category_sales_form({}, group_ids=[])
-        self.assertFalse(data.custom_enabled)
-        self.assertTrue(all(value is None for value in data.numbers.values()))
-        self.assertIsNone(data.wholesale_tiers)
+        data = parse_category_wholesale_form({})
+        self.assertEqual((data.min_qty, data.max_qty, data.tiers), (None, None, None))
 
     def test_hostile_and_out_of_range_numbers_are_refused(self) -> None:
-        for field, raw in (
-            ("custom_price_per_gb", "-1"),
-            ("custom_price_per_gb", "nan"),
-            ("custom_max_gb", "1e9"),
-            ("custom_min_days", "abc"),
-            ("wholesale_max_qty", "0"),
-        ):
-            with self.subTest(field=field, raw=raw), self.assertRaises(ValueError):
-                parse_category_sales_form({field: raw}, group_ids=[])
-
-    def test_max_below_min_and_unknown_choices_are_refused(self) -> None:
         for form in (
-            {"custom_min_gb": "10", "custom_max_gb": "5"},
-            {"custom_position": "left"},
-            {"link_mode": "panel2"},
-            {"link_mode": "template"},
-            {"link_mode": "groups"},
+            {"wholesale_max_qty": "0"},
+            {"wholesale_min_qty": "nan"},
+            {"wholesale_min_qty": "1e9"},
+            {"wholesale_min_qty": "-3"},
+            {"wholesale_min_qty": "10", "wholesale_max_qty": "5"},
             {"wholesale_own_tiers": "1", "tier_min_1": "5"},
             {"wholesale_own_tiers": "1", "tier_min_1": "5", "tier_pct_1": "101"},
         ):
             with self.subTest(form=form), self.assertRaises(ValueError):
-                parse_category_sales_form(form, group_ids=[])
+                parse_category_wholesale_form(form)
 
     def test_valid_form_is_parsed(self) -> None:
-        data = parse_category_sales_form(
-            {
-                "custom_enabled": "1", "custom_position": "top", "custom_min_gb": "2",
-                "link_mode": "groups", "wholesale_own_tiers": "1", "tier_min_1": "3", "tier_pct_1": "10",
-            },
-            group_ids=[4, 2, 4],
+        data = parse_category_wholesale_form(
+            {"wholesale_min_qty": "3", "wholesale_own_tiers": "1", "tier_min_1": "3", "tier_pct_1": "10"}
         )
-        self.assertTrue(data.custom_enabled)
-        self.assertEqual(data.custom_position, "top")
-        self.assertEqual(data.numbers["custom_min_gb"], 2)
-        self.assertEqual(data.group_ids, [2, 4])
-        self.assertEqual(json.loads(data.wholesale_tiers), [{"min": 3, "percent": 10}])
+        self.assertEqual(data.min_qty, 3)
+        self.assertEqual(json.loads(data.tiers), [{"min": 3, "percent": 10}])
 
 
-class CategorySalesAdminTests(unittest.IsolatedAsyncioTestCase):
+class CategoryWholesaleSaveTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.engine = scoped_async_engine()
         async with self.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         self.session = async_sessionmaker(self.engine, expire_on_commit=False)()
-        rows: list[object] = [
+        await add_rows(self.session, [
             BotUser(id=SHOP, telegram_id=102, referral_code="shop", role="reseller"),
-            BotUser(id=OTHER_SHOP, telegram_id=103, referral_code="other", role="reseller"),
-            BotUser(id=1, telegram_id=101, referral_code="buyer", reseller_id=SHOP),
             PlanCategory(id=10, name="اقتصادی", audience="users", owner_reseller_id=SHOP, is_active=True),
-        ]
-        # Plans 1 and 2 are older custom plans of each shop; plan 3 is a fixed plan of the shop.
-        for plan_id, owner in ((1, SHOP), (2, OTHER_SHOP), (3, SHOP)):
-            custom = plan_id != 3
-            rows.append(Plan(id=plan_id, name="پلن دلخواه", price=1, duration_days=1, data_limit_gb=1,
-                             owner_reseller_id=owner, is_active=not custom))
-            rows.append(Order(id=plan_id, user_id=1, plan_id=plan_id, reseller_id=owner, amount=1,
-                              status="paid", note="custom" if custom else None))
-            rows.append(UserService(bot_user_id=1, plan_id=plan_id,
-                                    pg_username=f"svc{plan_id}"))
-        await add_rows(self.session, rows)
+            PlanCategorySales(category_id=10, custom_enabled=True, custom_price_per_gb=70),
+        ])
         await self.session.commit()
 
     async def asyncTearDown(self) -> None:
         await self.session.close()
         await self.engine.dispose()
 
-    async def test_adopt_moves_only_the_own_shops_older_custom_services(self) -> None:
+    async def test_saving_wholesale_terms_keeps_the_categorys_custom_plan(self) -> None:
         category = await self.session.get(PlanCategory, 10)
-        self.assertEqual(await legacy_custom_service_count(self.session, owner_id=SHOP), 1)
-        self.assertEqual(await adopt_legacy_custom_services(self.session, category), 1)
-        categories = dict((await self.session.execute(select(Plan.id, Plan.category_id))).all())
-        self.assertEqual(categories, {1: 10, 2: None, 3: None})
-        self.assertEqual(await adopt_legacy_custom_services(self.session, category), 0)
-        self.assertEqual(await legacy_custom_service_count(self.session, owner_id=OTHER_SHOP), 1)
-
-    async def test_save_creates_then_updates_one_row(self) -> None:
-        category = await self.session.get(PlanCategory, 10)
-        await save_category_sales(self.session, category, parse_category_sales_form(
-            {"custom_enabled": "1", "custom_price_per_gb": "70"}, group_ids=[]))
-        await save_category_sales(self.session, category, parse_category_sales_form(
-            {"custom_position": "top"}, group_ids=[]))
+        await save_category_wholesale(self.session, category, parse_category_wholesale_form({"wholesale_min_qty": "4"}))
+        await save_category_wholesale(self.session, category, parse_category_wholesale_form({"wholesale_max_qty": "9"}))
         rows = (await self.session.scalars(select(PlanCategorySales))).all()
         self.assertEqual(len(rows), 1)
-        self.assertFalse(rows[0].custom_enabled)
-        self.assertEqual(rows[0].custom_position, "top")
-        self.assertIsNone(rows[0].custom_price_per_gb)
+        self.assertEqual((rows[0].wholesale_min_qty, rows[0].wholesale_max_qty), (None, 9))
+        self.assertEqual((rows[0].custom_enabled, rows[0].custom_price_per_gb), (True, 70))
 
 
 class CategorySalesMigrationTests(unittest.TestCase):

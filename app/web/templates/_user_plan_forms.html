@@ -3,7 +3,7 @@
 {% from "_ds.html" import ds_sec, ds_switch, ds_foot_warn, ico %}
 {% from "_icons.html" import label_icon %}
 {% from "_plan_category_field.html" import plan_category_field %}
-{% from "_category_custom_fields.html" import category_custom_sections %}
+{% from "_custom_plan_form.html" import custom_plan_fields, first_free_place with context %}
 
 {% macro group_tags(selected=(), panel_groups=false) -%}
 <div class="ds-tags">
@@ -207,111 +207,84 @@
 </div>
 
 {# —— User custom —— #}
+{# A new custom plan: the shop has one per place (main menu or a category); an existing one is edited from its row. #}
 <div id="panel-user-custom" class="plan-panel" hidden>
-  {# Whose custom plan: the whole shop's, or one category's (its services then renew and buy packs there).
-     The chips drive a hidden select, like the category chips of a fixed plan; each choice shows its own form. #}
-  {% set scope_views = custom_scope_views or [] %}
-  {% if scope_views %}
-  <div class="ds-body form-stack">
-    <div class="form-field plan-cat-field">
-      <span class="ds-label-text" id="custom-scope-label">پلن دلخواه برای</span>
-      <select id="custom-scope" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
-        <option value="shop" selected>کل فروشگاه</option>
-        {% for view in scope_views %}<option value="{{ view.category.id }}">{{ view.category.name }}</option>{% endfor %}
-      </select>
-      <div class="ds-chips plan-cat-chips" role="radiogroup" aria-labelledby="custom-scope-label" data-ds-choice data-ds-target="#custom-scope">
-        <button type="button" role="radio" data-value="shop">کل فروشگاه</button>
-        {% for view in scope_views %}
-        <button type="button" role="radio" data-value="{{ view.category.id }}" data-tone="{{ (plan_category_tones or {}).get(view.category.id, 'default') }}" title="{{ view.category.name }}">
-          <span class="plan-cat-dot" aria-hidden="true"></span><span class="plan-cat-chip-name" dir="auto">{{ view.category.name }}</span><span class="plan-cat-chip-note">{{ view.status }}</span>
-        </button>
-        {% endfor %}
-      </div>
-      <small class="muted">«کل فروشگاه» در منوی اصلی ربات است. پلن دلخواه یک دسته داخل صفحهٔ همان دسته می‌آید و سرویسش با پلن‌ها و بسته‌های همان دسته تمدید و شارژ می‌شود.</small>
-    </div>
-  </div>
-  {% endif %}
-  {% for view in scope_views %}
-  {% set form_id = 'cat-custom-form-' ~ view.category.id %}
-  <div data-ds-show-when="#custom-scope:{{ view.category.id }}" hidden>
-    <form method="post" action="/plans/categories/{{ view.category.id }}/sales" class="form-stack ds-body" id="{{ form_id }}" data-ds-form>
-      <input type="hidden" name="part" value="custom" />
-      <input type="hidden" name="back" value="plans" />
-      {{ category_custom_sections(view.row, 'cc' ~ view.category.id, templates=templates, groups=groups, pg_template_only=pg_template_only, position_labels=custom_position_labels or {}, shop_custom=shop_custom_terms) }}
-      {{ foot(form_id, 'ذخیره پلن دلخواه دسته') }}
-    </form>
-  </div>
-  {% endfor %}
-  <div{% if scope_views %} data-ds-show-when="#custom-scope:shop"{% endif %}>
+  {% if custom_board %}
+  {% set new_place = first_free_place(custom_board) | trim %}
+  {% if new_place %}
   <form method="post" action="/plans/custom" class="form-stack ds-body" id="custom-plan-form" data-ds-form>
-    {% call ds_sec('پلن دلخواه', sid='ucp-sec-price') %}
-      <p class="ds-desc">کاربر در ربات حجم و روز دلخواه می‌چیند؛ قیمت از روی هر گیگ و هر روز حساب می‌شود.</p>
-      {% if custom_limit_issue %}<div class="flash warn">{{ custom_limit_issue }}</div>{% endif %}
-      <div class="ds-rows">{{ ds_switch('custom_plan_enabled', 'فعال در فروشگاه', checked=custom_on) }}</div>
-      <div class="ds-grid-2">
-        <label class="form-field">قیمت هر گیگ
-          <span class="ds-unit"><input name="custom_plan_price_per_gb" type="number" data-money min="0" value="{{ values.get('custom_plan_price_per_gb','1000') }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-        </label>
-        <label class="form-field">قیمت هر روز
-          <span class="ds-unit"><input name="custom_plan_price_per_day" type="number" data-money min="0" value="{{ values.get('custom_plan_price_per_day','500') }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-        </label>
-      </div>
-    {% endcall %}
-    {% call ds_sec('محدودهٔ انتخاب کاربر', sid='ucp-sec-range') %}
-      <div class="ds-grid-2">
-        <label class="form-field">حداقل حجم
-          <span class="ds-unit"><input name="custom_plan_min_gb" type="number" min="1" value="{{ values.get('custom_plan_min_gb','1') }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
-        </label>
-        <label class="form-field">حداکثر حجم
-          <span class="ds-unit"><input name="custom_plan_max_gb" type="number" min="1" value="{{ values.get('custom_plan_max_gb','500') }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
-          {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_data_max %}<small class="muted">سقف زنده: {{ pg_limit_snapshot.per_user_data_max | bytes }}</small>{% endif %}
-        </label>
-        <label class="form-field">حداقل مدت
-          <span class="ds-unit"><input name="custom_plan_min_days" type="number" min="1" value="{{ values.get('custom_plan_min_days','1') }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
-        </label>
-        <label class="form-field">حداکثر مدت
-          <span class="ds-unit"><input name="custom_plan_max_days" type="number" min="1" value="{{ values.get('custom_plan_max_days','365') }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
-          {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_expire_max %}<small class="muted">سقف زنده: {{ ((pg_limit_snapshot.per_user_expire_max // 86400) or 1) | fa }} روز</small>{% endif %}
-        </label>
-      </div>
-    {% endcall %}
-    {% call ds_sec('اتصال پاسارگارد', sid='ucp-sec-pg') %}
-      {{ pg_mode('custom-mode', 'mode', values.get('custom_plan_template_id'), 'گروه اینباند', 'تمپلیت', template_only=pg_template_only) }}
-      <div id="custom-mode-groups" class="form-stack">
-        <div class="form-field"><span class="ds-label-text">گروه‌ها</span>{{ group_tags(custom_group_ids) }}</div>
-      </div>
-      <div id="custom-mode-template" class="form-stack" hidden>
-        <label class="form-field">تمپلیت
-          <select name="custom_plan_template_id">
-            <option value="">انتخاب کنید…</option>
-            {% for t in templates %}
-            <option value="{{ t.get('id') }}" {% if values.get('custom_plan_template_id')|string == t.get('id')|string %}selected{% endif %}>#{{ t.get('id') }} — {{ t.get('name') or 'بدون نام' }}</option>
-            {% endfor %}
-          </select>
-        </label>
-      </div>
-      <div class="ds-divider"></div>
-      {% set naming_prefix = values.get('custom_plan_username_prefix','') %}{% set naming_suffix = values.get('custom_plan_username_suffix','') %}{% set naming_pattern = values.get('custom_plan_username_pattern','') %}
-      {% set naming_prefix_name = 'custom_plan_username_prefix' %}{% set naming_suffix_name = 'custom_plan_username_suffix' %}{% set naming_pattern_name = 'custom_plan_username_pattern' %}
-      {% set naming_preview_id = 'custom-naming-sample' %}
-      {% set global_prefix = values.get('pg_username_prefix','clk') %}{% set global_suffix = values.get('pg_username_suffix','') %}{% set global_pattern = values.get('pg_username_pattern','{prefix}_{random}{suffix}') %}
-      {% include "_plan_naming_fields.html" %}
-    {% endcall %}
-    {% call ds_sec('نمایش در ربات', sid='ucp-sec-bot') %}
-      {% set button_style_name = 'custom_plan_button_style' %}
-      {% set raw_custom_style = values.get('custom_plan_button_style') %}
-      {% if raw_custom_style is none or raw_custom_style == '' or raw_custom_style == 'inherit' %}{% set plan_button_style = 'inherit' %}{% else %}{% set plan_button_style = raw_custom_style %}{% endif %}
-      {% if plan_button_style not in ['inherit', 'primary', 'success', 'danger', ''] %}{% set plan_button_style = 'inherit' %}{% endif %}
-      {% set plan_color_compact = true %}
-      <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}</div>
-    {% endcall %}
+    {% if custom_limit_issue %}<div class="flash warn">{{ custom_limit_issue }}</div>{% endif %}
+    {{ custom_plan_fields('ucp', custom_board.shop, custom_board, new_place, templates=templates, groups=groups, pg_template_only=pg_template_only, position_labels=custom_position_labels or {}, tones=plan_category_tones or {}, values=values, limit_snapshot=pg_limit_snapshot) }}
     {{ foot('custom-plan-form', 'ذخیره پلن دلخواه') }}
   </form>
-  </div>
+  {% else %}
+  <div class="ds-body"><p class="ds-desc">منوی اصلی و همهٔ دسته‌ها پلن دلخواه دارند. هر کدام را از ردیف خودش در فهرست پلن‌ها ویرایش کنید.</p></div>
+  {% endif %}
+  {% endif %}
 </div>
 
 {# —— User wholesale —— #}
+{# The shop's wholesale, and optional own terms for the plans of one category (empty fields keep the shop's). #}
 <div id="panel-user-wholesale" class="plan-panel" hidden>
+  {% set wholesale_cats = (custom_board.by_category.values() | list) if custom_board else [] %}
+  {% if wholesale_cats %}
+  <div class="ds-body form-stack">
+    <div class="form-field plan-cat-field">
+      <span class="ds-label-text" id="wholesale-scope-label">شرایط برای</span>
+      <select id="wholesale-scope" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
+        <option value="shop" selected>همهٔ پلن‌ها</option>
+        {% for cv in wholesale_cats if cv.category.is_active %}<option value="{{ cv.place }}">{{ cv.category.name }}</option>{% endfor %}
+      </select>
+      <div class="ds-chips plan-cat-chips" role="radiogroup" aria-labelledby="wholesale-scope-label" data-ds-choice data-ds-target="#wholesale-scope">
+        <button type="button" role="radio" data-value="shop">همهٔ پلن‌ها</button>
+        {% for cv in wholesale_cats if cv.category.is_active %}
+        {% set wrow = (category_sales_rows or {}).get(cv.category.id) %}
+        {% set own = wrow is not none and (wrow.wholesale_min_qty is not none or wrow.wholesale_max_qty is not none or wrow.wholesale_tiers is not none) %}
+        <button type="button" role="radio" data-value="{{ cv.place }}" data-tone="{{ (plan_category_tones or {}).get(cv.category.id, 'default') }}" title="{{ cv.category.name }}">
+          <span class="plan-cat-dot" aria-hidden="true"></span><span class="plan-cat-chip-name" dir="auto">{{ cv.category.name }}</span>{% if own %}<span class="plan-cat-chip-note">شرایط جدا</span>{% endif %}
+        </button>
+        {% endfor %}
+      </div>
+      <small class="muted">روشن/خاموش بودن فروش عمده برای کل فروشگاه است. برای یک دسته می‌توانید تعداد و پله‌های تخفیف جدا بگذارید.</small>
+    </div>
+  </div>
+  {% for cv in wholesale_cats if cv.category.is_active %}
+  {% set wrow = (category_sales_rows or {}).get(cv.category.id) %}
+  {% set own_tiers = wrow is not none and wrow.wholesale_tiers is not none %}
+  {% set wp = 'cw' ~ cv.category.id %}
+  <div data-ds-show-when="#wholesale-scope:{{ cv.place }}" hidden>
+    <form method="post" action="/plans/categories/{{ cv.category.id }}/wholesale" class="form-stack ds-body" id="{{ wp }}-form" data-ds-form>
+      {% call ds_sec('فروش عمده در دستهٔ «' ~ cv.category.name ~ '»', sid=wp ~ '-sec') %}
+        <p class="ds-desc">خالی: همان تنظیم کلی فروش عمده ({{ values.get('wholesale_min_qty','5') | fa }} تا {{ values.get('wholesale_max_qty','20') | fa }} عدد).</p>
+        <div class="ds-grid-2">
+          <label class="form-field">حداقل تعداد
+            <input name="wholesale_min_qty" type="number" min="1" value="{{ wrow.wholesale_min_qty if wrow and wrow.wholesale_min_qty is not none else '' }}" inputmode="numeric" dir="ltr" />
+          </label>
+          <label class="form-field">حداکثر تعداد
+            <input name="wholesale_max_qty" type="number" min="1" value="{{ wrow.wholesale_max_qty if wrow and wrow.wholesale_max_qty is not none else '' }}" inputmode="numeric" dir="ltr" />
+          </label>
+        </div>
+        <div class="ds-rows">{{ ds_switch('wholesale_own_tiers', 'پله‌های تخفیف مخصوص این دسته', help='خاموش: همان پله‌های تخفیف کلی فروش عمده.', checked=own_tiers, id=wp ~ '-own-tiers') }}</div>
+        <div class="form-stack" data-ds-show-when="#{{ wp }}-own-tiers:1"{% if not own_tiers %} hidden{% endif %}>
+          {% for tier in (category_tier_rows or {}).get(cv.category.id) or empty_tier_rows or [] %}
+          <div class="ds-grid-2">
+            <label class="form-field">از تعداد
+              <input name="tier_min_{{ loop.index }}" type="number" min="1" value="{{ tier.get('min', '') }}" inputmode="numeric" dir="ltr" />
+            </label>
+            <label class="form-field">درصد تخفیف
+              <input name="tier_pct_{{ loop.index }}" type="number" min="0" max="100" value="{{ tier.get('percent', '') }}" inputmode="numeric" dir="ltr" />
+            </label>
+          </div>
+          {% endfor %}
+          <small class="muted">ردیف خالی نادیده گرفته می‌شود؛ بدون هیچ پله‌ای، فروش عمدهٔ این دسته تخفیف ندارد.</small>
+        </div>
+      {% endcall %}
+      {{ foot(wp ~ '-form', 'ذخیره فروش عمدهٔ دسته') }}
+    </form>
+  </div>
+  {% endfor %}
+  {% endif %}
+  <div{% if wholesale_cats %} data-ds-show-when="#wholesale-scope:shop"{% endif %}>
   <form method="post" action="/plans/wholesale" class="form-stack ds-body" id="wholesale-form" data-ds-form>
     {% call ds_sec('فروش عمده', sid='uws-sec-basic') %}
       <p class="ds-desc">کاربر در ربات نوع سرویس و تعداد را انتخاب می‌کند؛ تخفیف پله‌ای بر اساس تعداد اعمال می‌شود.</p>
@@ -338,6 +311,7 @@
     {% endcall %}
     {{ foot('wholesale-form', 'ذخیره فروش عمده') }}
   </form>
+  </div>
 </div>
 
 {# —— User service addon packs (volume / duration) —— #}

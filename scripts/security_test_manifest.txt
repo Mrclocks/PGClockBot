@@ -736,9 +736,8 @@ tests/test_cancellation_snapshot.py
 tests/test_service_activity.py
 # Custom plan and wholesale per category: another shop's category is refused in the bot, the service and the panel.
 tests/test_category_custom_sales.py
-tests/test_category_sales_pages.py
 tests/test_category_custom_bot.py
-tests/test_category_custom_pane.py
+tests/test_custom_plan_places.py
 tests/test_club_bot_text_safety.py
 tests/test_club_rich.py
 # Rich staff notices: escaping of customer text, and review cards edited only through their own bot.
@@ -761,3 +760,4 @@ tests/test_shop_identity.py
 tests/test_renewal_service_name.py
 # Mini App custom plan: the bot's rules, quote equals charge, paid once, other customers and shops locked out.
 tests/test_miniapp_custom_plan.py
+tests/test_shop_single_category.py
