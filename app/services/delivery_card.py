@@ -4,7 +4,8 @@ One message replaces the QR photo, its long caption and the separate «آموز�
 title and the admin's success text (which names the order), the QR right under it, one table with
 everything about the service and the purchase, then the link with a copy button and the guides
 button. Code text in a rich message is not copied on tap, so the link heading points at the copy
-button instead. Rich blocks carry plain text, so nothing here is HTML-escaped.
+button; a link too long for that button is a link, which a long press copies. Rich blocks carry
+plain text, so nothing here is HTML-escaped.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from aiogram.types import (
     RichMessageButton,
     RichTextBold,
     RichTextCode,
+    RichTextUrl,
 )
 
 from app.services.date_display import date_parts
@@ -39,7 +41,7 @@ from app.services.formatting import (
     status_label_plain,
 )
 from app.services.numbers import to_fa_digits
-from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_aligned_table
+from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_aligned_table, fits_copy_text
 
 # The guides list opened from a delivery is sent as a new message; editing would replace the card.
 GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
@@ -58,8 +60,7 @@ LINK_HEADING_WITH_COPY = "🔗 لینک اشتراک (برای کپی، دکمه
 # one paragraph with an empty line between.
 LINK_GAP = "\n\n"
 UNLIMITED = "نامحدود"
-# Telegram's CopyTextButton takes 1-256 characters.
-COPY_TEXT_LIMIT = 256
+LINK_SCHEMES = ("https://", "http://")
 QR_FILENAME = "subscription_qr.png"
 ACTIVE_STATUS = "active"
 
@@ -163,8 +164,8 @@ def mentions_number(text: str, number: int) -> bool:
 
 
 def fits_copy_button(sub_url: str) -> bool:
-    """Telegram copies at most ``COPY_TEXT_LIMIT`` characters; a longer link is shown without the button."""
-    return 0 < len(sub_url) <= COPY_TEXT_LIMIT
+    """Telegram's copy button holds a limited length; a longer link is shown without the button."""
+    return fits_copy_text(sub_url)
 
 
 def copy_link_button(sub_url: str) -> RichMessageButton:
@@ -176,9 +177,18 @@ def qr_photo_block(qr_png: bytes) -> InputRichBlockPhoto:
 
 
 def link_paragraph(sub_url: str, *, with_copy_button: bool) -> InputRichBlockParagraph:
-    """The link under a bold heading; code text is not copied on tap, so the heading names the button."""
+    """The link under a bold heading; code text is not copied on tap, so the heading names the button.
+
+    Without the button a web link is a real link, so a long press still offers to copy it.
+    """
     heading = LINK_HEADING_WITH_COPY if with_copy_button else LINK_HEADING
-    return InputRichBlockParagraph(text=[RichTextBold(text=heading), LINK_GAP, RichTextCode(text=sub_url)])
+    return InputRichBlockParagraph(text=[RichTextBold(text=heading), LINK_GAP, _link_text(sub_url, with_copy_button)])
+
+
+def _link_text(sub_url: str, with_copy_button: bool) -> RichTextCode | RichTextUrl:
+    if not with_copy_button and sub_url.lower().startswith(LINK_SCHEMES):
+        return RichTextUrl(text=sub_url, url=sub_url)
+    return RichTextCode(text=sub_url)
 
 
 def _has_copy_button(card: DeliveryCard) -> bool:

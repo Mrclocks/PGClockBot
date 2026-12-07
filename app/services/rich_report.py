@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aiogram.types import (
+    CopyTextButton,
     InputRichBlockFooter,
     InputRichBlockList,
     InputRichBlockListItem,
@@ -22,7 +23,9 @@ from aiogram.types import (
     InputRichBlockTable,
     InputRichMessage,
     RichBlockTableCell,
+    RichMessageButton,
     RichTextBold,
+    RichTextButton,
     RichTextCode,
 )
 
@@ -37,15 +40,18 @@ RTL_ISOLATE = "\u2067"
 POP_ISOLATE = "\u2069"
 LTR_MARK = "\u200e"
 NO_BREAK_SPACE = "\u00a0"
+# Telegram's CopyTextButton takes 1-256 characters.
+COPY_TEXT_LIMIT = 256
+_BIDI_MARKS = str.maketrans("", "", LTR_MARK + LTR_ISOLATE + RTL_ISOLATE + POP_ISOLATE)
 
 
 @dataclass(frozen=True, slots=True)
 class Verbatim:
     """A table value shown exactly as written: a username, a plan or shop name, an error.
 
-    ``code`` shows it as code. ``ltr`` keeps a Latin value (a username) in its own left-to-right
-    run, so a name that starts with a digit or holds «-» and «_» is not reordered inside the
-    right-to-left message. Plain values get Persian digits; these never do.
+    ``code`` makes it copyable (see :func:`copyable_rich`). ``ltr`` keeps a Latin value (a username)
+    in its own left-to-right run, so a name that starts with a digit or holds «-» and «_» is not
+    reordered inside the right-to-left message. Plain values get Persian digits; these never do.
     """
 
     text: str
@@ -199,11 +205,30 @@ def _grid_cell(grid: RichGrid, index: int, value: str) -> RichBlockTableCell:
     return _cell(value, align="center", bold=is_value, fa_digits=is_value)
 
 
+def fits_copy_text(text: str) -> bool:
+    """Whether Telegram's copy button can hold ``text``."""
+    return 0 < len(text) <= COPY_TEXT_LIMIT
+
+
+def copyable_rich(shown: str) -> Any:
+    """A value the reader copies (an id, a username, a link, an address) as rich text.
+
+    Code text in a rich message is only drawn monowidth: unlike a code entity in a plain message
+    it is not copied on tap, and rich text cannot be selected. So the value is a button labelled
+    with the value itself that copies it. Bidi marks only fix the layout and are not copied; a value
+    longer than Telegram's copy limit stays code.
+    """
+    copied = shown.translate(_BIDI_MARKS).strip()
+    if not fits_copy_text(copied):
+        return RichTextCode(text=shown) if copied else shown
+    return RichTextButton(button=RichMessageButton(text=shown, copy_text=CopyTextButton(text=copied)))
+
+
 def _verbatim_cell(value: Verbatim, *, align: str) -> RichBlockTableCell:
     shown = value.text.strip() or EMPTY_VALUE
     if value.ltr and shown != EMPTY_VALUE:
         shown = f"{LTR_ISOLATE}{shown}{POP_ISOLATE}"
-    content: Any = RichTextCode(text=shown) if value.code and shown != EMPTY_VALUE else shown
+    content: Any = copyable_rich(shown) if value.code and shown != EMPTY_VALUE else shown
     return RichBlockTableCell(text=content, align=align, valign="middle")
 
 

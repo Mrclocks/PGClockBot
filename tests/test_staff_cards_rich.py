@@ -39,6 +39,11 @@ def table_rows(rich: InputRichMessage) -> list[list[dict]]:
     return table["cells"]
 
 
+def copy_button(value: str) -> dict:
+    """A value the reader copies: a button labelled with the value that copies it."""
+    return {"type": "button", "button": {"text": value, "copy_text": {"text": value}}}
+
+
 def value_of(rich: InputRichMessage, label: str) -> dict:
     row = next(r for r in table_rows(rich) if len(r) == 2 and texts(r[0]["text"]) == [label])
     return row[1]["text"]
@@ -78,7 +83,7 @@ class ResellerCardTests(unittest.IsolatedAsyncioTestCase):
         rich = rcard.reseller_service_card_rich(await self.load(OVERVIEW))
         headings = [texts(r[0]["text"]) for r in table_rows(rich) if r[0].get("is_header")]
         self.assertEqual(headings, [[rcard.ACCOUNT], [rcard.CAPACITY]])
-        self.assertEqual(value_of(rich, "🛡 ادمین پاسارگارد"), {"type": "code", "text": "mix_02"})
+        self.assertEqual(value_of(rich, "🛡 ادمین پاسارگارد"), copy_button("mix_02"))
         self.assertEqual(texts(value_of(rich, "💎 پلن")), ["پلن <50> گیگ"])
         self.assertEqual(texts(value_of(rich, "🎭 نقش")), ["نقش 2"])
         self.assertEqual(texts(value_of(rich, "📉 باقی‌مانده حجم")), ["۹۰ گیگ"])
@@ -129,8 +134,8 @@ class AdminUserCardTests(unittest.IsolatedAsyncioTestCase):
     def test_rich_card_keeps_ids_copyable_and_shows_values_in_persian(self) -> None:
         rich = facts(alert_line="🔔 اعلان: انقضا 2 روز").rich(note="⚠️ حذف")
         self.assertEqual(texts(dumped(rich)["blocks"][0]), ["🟢 <Ali>"])
-        self.assertEqual(value_of(rich, "🆔 آیدی تلگرام"), {"type": "code", "text": "123456"})
-        self.assertEqual(value_of(rich, "👤 یوزرنیم"), {"type": "code", "text": "@ali_99"})
+        self.assertEqual(value_of(rich, "🆔 آیدی تلگرام"), copy_button("123456"))
+        self.assertEqual(value_of(rich, "👤 یوزرنیم"), copy_button("@ali_99"))
         self.assertEqual(texts(value_of(rich, "📦 سرویس‌ها")), ["۳"])
         self.assertIn("⚠️ حذف", texts(dumped(rich)))
 
