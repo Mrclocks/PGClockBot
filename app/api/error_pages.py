@@ -9,12 +9,12 @@ Telegram.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
 
 from fastapi import Request
 from starlette.responses import Response
 
 from app.api.status_render import render_status_page
+from app.py_compat import StrEnum
 
 PANEL_SESSION_COOKIE = "session"
 
