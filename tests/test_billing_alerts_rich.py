@@ -27,9 +27,7 @@ def _rows(rich) -> dict[str, str]:
     (table,) = [block for block in rich.blocks if isinstance(block, InputRichBlockTable)]
     cells = {}
     for label, value in table.cells:
-        text = value.text if isinstance(value.text, str) else getattr(value.text, "text", None)
-        if text is None:  # a copyable value is a copy button labelled with the value
-            text = value.text.button.text
+        text = value.text if isinstance(value.text, str) else value.text.text
         cells[str(label.text).replace(" ", " ")] = text
     return cells
 

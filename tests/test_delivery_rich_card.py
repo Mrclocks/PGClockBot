@@ -15,11 +15,10 @@ from aiogram.types import (
     ReplyKeyboardMarkup,
     RichTextBold,
     RichTextCode,
-    RichTextUrl,
 )
 
-from app.services.rich_report import COPY_TEXT_LIMIT
 from app.services.delivery_card import (
+    COPY_TEXT_LIMIT,
     GUIDES_FROM_DELIVERY_CALLBACK,
     LINK_HEADING,
     LINK_HEADING_WITH_COPY,
@@ -147,13 +146,11 @@ class DeliveryRichLayoutTests(unittest.TestCase):
         self.assertEqual(_buttons(rich), [])
         self.assertIsInstance(rich.blocks[-1], InputRichBlockTable)
 
-    def test_link_longer_than_copy_limit_is_a_long_press_copyable_link(self):
+    def test_link_longer_than_copy_limit_keeps_code_but_drops_copy_button(self):
         long_url = "https://p.example/sub/" + "x" * COPY_TEXT_LIMIT
         rich = build_delivery_rich(_card(sub_url=long_url, guides_label=None), QR_PNG)
         self.assertEqual(_buttons(rich), [])
-        link = rich.blocks[-1].text[-1]
-        self.assertIsInstance(link, RichTextUrl)
-        self.assertEqual((link.text, link.url), (long_url, long_url))
+        self.assertEqual(_codes(rich), [long_url])
 
     def test_hostile_text_stays_plain_text(self):
         hostile = "<b>x</b> & <a href='tg://x'>y</a>"

@@ -63,7 +63,7 @@ class ClubRichBuilderTests(unittest.TestCase):
         entitlement = SimpleNamespace(percent=15, code="CLUB-AB12", min_purchase_toman=0, max_discount_toman=None,
                                       expires_at=datetime(2026, 12, 20, tzinfo=timezone.utc))
         rich = json.dumps(dumped(discounts_rich([entitlement], "تومان")), ensure_ascii=False)
-        self.assertIn('"copy_text": {"text": "CLUB-AB12"}', rich)
+        self.assertIn('{"type": "code", "text": "CLUB-AB12"}', rich)
         self.assertIn("۱۵٪ تخفیف", rich)
         self.assertIn("بدون سقف", rich)
         self.assertIn("تخفیف فعالی ندارید", json.dumps(dumped(discounts_rich([], "تومان")), ensure_ascii=False))

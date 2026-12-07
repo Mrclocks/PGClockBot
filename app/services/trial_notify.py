@@ -23,7 +23,7 @@ def trial_claimed_card(*, user: BotUser, plan_name: str, order_id: int) -> Notic
     username = (user.username or "").strip().lstrip("@")
     return NoticeCard("🧪 دریافت اکانت تست", [
         NoticeRow("👤", "نام", (user.full_name or "").strip() or "—", verbatim=True),
-        NoticeRow("🔗", "یوزرنیم", f"@{username}", code=True, ltr=True) if username else NoticeRow("🔗", "یوزرنیم", NO_USERNAME),
+        NoticeRow("🔗", "یوزرنیم", f"@{username}", ltr=True) if username else NoticeRow("🔗", "یوزرنیم", NO_USERNAME),
         NoticeRow("🆔", "آیدی تلگرام", str(int(user.telegram_id or 0)), code=True, ltr=True),
         NoticeRow("📦", "پلن", plan_name or "—", verbatim=True),
         NoticeRow("🛒", "سفارش", f"#{int(order_id)}"),

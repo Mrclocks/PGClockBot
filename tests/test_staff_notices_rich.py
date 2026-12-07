@@ -11,7 +11,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import sqlalchemy as sa
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import (
-    RichTextButton,
     InputRichBlockParagraph,
     InputRichBlockPhoto,
     InputRichBlockSectionHeading,
@@ -37,10 +36,7 @@ REFUSED = TelegramBadRequest(method=MagicMock(), message="rich messages are not 
 
 def _cell_text(cell) -> str:
     text = cell.text
-    if isinstance(text, str):
-        return text
-    # A copyable value is a copy button labelled with the value.
-    return text.button.text if isinstance(text, RichTextButton) else text.text
+    return text if isinstance(text, str) else text.text
 
 
 def _table(rich: InputRichMessage) -> dict[str, str]:

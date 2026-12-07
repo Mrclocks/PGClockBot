@@ -19,8 +19,7 @@ from aiogram.types import (
 from app.bot.handlers import services
 from app.services import subscription_link_card as link_card
 from app.services.delivery import RichDeliveryOutcome
-from app.services.delivery_card import LINK_HEADING, LINK_HEADING_WITH_COPY
-from app.services.rich_report import COPY_TEXT_LIMIT
+from app.services.delivery_card import COPY_TEXT_LIMIT, LINK_HEADING, LINK_HEADING_WITH_COPY
 
 SUB_URL = "https://p.example:8000/sub/tok123"
 QR_PNG = b"\x89PNG-fake"

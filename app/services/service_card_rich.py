@@ -18,6 +18,7 @@ from aiogram.types import (
     InputRichBlockParagraph,
     InputRichBlockSectionHeading,
     InputRichMessage,
+    RichTextCode,
 )
 
 from app.services.formatting import (
@@ -32,7 +33,7 @@ from app.services.formatting import (
     status_label,
 )
 from app.services.bot_text_render import RichPiece, text_rich
-from app.services.rich_report import EMPTY_VALUE, copyable_rich, key_value_table
+from app.services.rich_report import EMPTY_VALUE, key_value_table
 from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
 
@@ -56,10 +57,10 @@ def build_service_card_rich(
     if info.get("error_message"):
         return None
     labels = _Labels(ui)
-    username = str(info.get("username") or "").strip()
+    username = str(info.get("username") or EMPTY_VALUE)
     blocks: list[Any] = [
         InputRichBlockSectionHeading(text=title or labels("service_card_title"), size=TITLE_SIZE),
-        InputRichBlockParagraph(text=["👤 ", copyable_rich(username) if username else EMPTY_VALUE, "   ", status_label(info.get("status"))]),
+        InputRichBlockParagraph(text=["👤 ", RichTextCode(text=username), "   ", status_label(info.get("status"))]),
         key_value_table(_volume_rows(info, labels) + _expire_rows(info, labels)),
     ]
     online = info.get("online_at")
