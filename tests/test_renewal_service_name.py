@@ -120,7 +120,8 @@ class StaffNoticeTests(RenewalServiceNameCase):
         payment = await self.session.get(Payment, 70)
         await notify_pending_approval(None, self.session, payment, None)
         text = self.sent_text()
-        self.assertIn("تمدید سرویس test", text)
+        self.assertIn("<b>نوع:</b> تمدید اشتراک", text)
+        self.assertIn("<b>سرویس:</b> test", text)
         self.assertNotIn("main_account", text)
 
     async def test_stopped_auto_delivery_names_the_renewed_service(self) -> None:

@@ -33,7 +33,8 @@ class EntryCardTests(unittest.TestCase):
         rows = _rows(card.rich())
         self.assertIn("<b>x</b>", rows["👤 کاربر"])
         self.assertIn("+98<912>", rows["📱 شماره تماس"])
-        self.assertIn("102", rows["🆔 آیدی عددی"])
+        self.assertIn("a<b", rows["👤 کاربر"])
+        self.assertIn("102", rows["🆔 آیدی"])
         self.assertNotIn("<b>x</b>", card.text())
 
     def test_the_decided_card_says_the_result_and_who_decided(self) -> None:

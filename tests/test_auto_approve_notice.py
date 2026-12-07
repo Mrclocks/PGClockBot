@@ -101,7 +101,7 @@ class AutoApproveNoticeTests(NoticeTestCase):
         text = args[3]
         self.assertEqual(kwargs["photo"], FILE_ID)
         self.assertIs(kwargs["payment"], payment)
-        for expected in ("تأیید خودکار", f"#{payment.id}", "@sara", "خودکار تأیید شد"):
+        for expected in ("تأیید خودکار", f"#{payment.id}", "@sara", "کارت به کارت"):
             self.assertIn(expected, text)
         self.assertEqual(args[2], "notify_auto_approve")
 
@@ -238,7 +238,7 @@ class DeliveryToStaffTests(NoticeTestCase):
         bot.send_photo.assert_awaited_once()
         kwargs = bot.send_photo.await_args.kwargs
         self.assertEqual((bot.send_photo.await_args.args[0], kwargs["photo"]), (self.ADMIN_CHAT, FILE_ID))
-        self.assertIn("خودکار تأیید شد", kwargs["caption"])
+        self.assertIn("تأیید خودکار", kwargs["caption"])
         self.assertEqual(_callbacks(kwargs["reply_markup"]), [f"nto:adm:users:view:{self.user_id}", f"nto:payvoid:v:{self.payment_id}"])
         bot.send_message.assert_not_awaited()
 
