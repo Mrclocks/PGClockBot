@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import uuid
 from html import escape
 from typing import Any, Callable
 
@@ -19,7 +20,15 @@ from fastapi import Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.error_pages import PAYMENT_TRACKING, render_customer_error
 from app.db.models import SettlementStatus
+from app.services.bot_links import (
+    bot_deep_link,
+    bot_tg_resolve_link,
+    shop_bot_chat_url,
+    shop_bot_https_url,
+)
+from app.services.db_safe import rollback_quiet
 
 logger = logging.getLogger(__name__)
 
@@ -46,8 +55,6 @@ async def _bot_return_href(
     shop_owner_id: int | None,
 ) -> str:
     """``tg://resolve?domain=…`` (or https t.me fallback) for the return CTA."""
-    from app.services.bot_links import bot_deep_link, bot_tg_resolve_link, shop_bot_chat_url
-
     if session is not None:
         return (await shop_bot_chat_url(session, shop_owner_id=shop_owner_id)) or ""
     from app.config import get_settings
@@ -166,6 +173,38 @@ async def _request_callback_params(request: Request) -> dict[str, str]:
     for key, value in form.multi_items():
         params[str(key)] = str(value)
     return params
+
+
+async def _payment_tracking_page(
+    request: Request,
+    session: AsyncSession,
+    *,
+    shop_owner_id: int | None,
+    settlement_id: int,
+) -> Response:
+    """Page for a payment return that failed unexpectedly after the gateway was paid.
+
+    Settling commits its own state before anything that can fail (the claim is
+    reverted to awaiting, or the approved payment is queued for delivery), and the
+    settlement poller re-verifies open payments. So the payer is told the payment is
+    being followed up, with a reference that matches the server log.
+    """
+    ref = uuid.uuid4().hex[:8]
+    logger.exception(
+        "payment return failed ref=%s settlement=%s path=%s",
+        ref,
+        settlement_id,
+        request.url.path,
+    )
+    await rollback_quiet(session)
+    return render_customer_error(
+        request,
+        status_code=202,
+        ref=ref,
+        text=PAYMENT_TRACKING,
+        bot_href=await shop_bot_chat_url(session, shop_owner_id=shop_owner_id) or "",
+        bot_https_href=await shop_bot_https_url(session, shop_owner_id=shop_owner_id) or "",
+    )
 
 
 def _register_checkout_go(app: Any, get_db: Callable[..., Any]) -> None:
@@ -482,6 +521,10 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             )
         except ValueError:
             return await _psp_return_unverified_page(request, session, settlement_id, params)
+        except Exception:
+            return await _payment_tracking_page(
+                request, session, shop_owner_id=reseller_id, settlement_id=settlement_id
+            )
         if settlement.status == SettlementStatus.SETTLED.value:
             try:
                 await deliver_psp_once(session, settlement)
@@ -641,6 +684,18 @@ def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
                     watermark="404",
                 )
             return JSONResponse({"ok": False}, status_code=404)
+        except Exception:
+            if as_html:
+                return await _payment_tracking_page(
+                    request,
+                    session,
+                    shop_owner_id=int(tenant_key) if int(tenant_key) > 0 else None,
+                    settlement_id=settlement_id,
+                )
+            # Server-to-server callback: the payer never sees it, and the BBC poller settles anyway.
+            logger.exception("bbc callback failed settlement=%s", settlement_id)
+            await rollback_quiet(session)
+            return JSONResponse({"ok": False}, status_code=500)
         if not as_html:
             return JSONResponse({"ok": True})
         kind, title, message = _bbc_return_page(settlement)

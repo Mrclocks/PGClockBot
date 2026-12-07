@@ -761,3 +761,5 @@ tests/test_shop_identity.py
 tests/test_renewal_service_name.py
 # Mini App custom plan: the bot's rules, quote equals charge, paid once, other customers and shops locked out.
 tests/test_miniapp_custom_plan.py
+# Customer-facing error pages never show the seller panel's sign-in links, brand or version.
+tests/test_customer_error_pages.py

@@ -41,11 +41,13 @@ def render_status_page(
     footer: str | None = None,
     show_close_button: bool = False,
     close_button_label: str = "بستن",
+    audience: str = "panel",
 ):
     """Render ``panel_status.html``.
 
     ``kind`` is the ``data-status`` tone: numeric HTTP codes or ``ok`` / ``warn`` /
-    ``pending`` / ``error``.
+    ``pending`` / ``error``. ``audience="customer"`` drops the panel brand and version
+    for pages a bot customer can reach.
     """
     from app.version import __version__ as app_version
 
@@ -93,6 +95,7 @@ def render_status_page(
             or "اگر مشکل ادامه داشت، از حساب خارج شوید و دوباره وارد شوید.",
             "app_version": app_version,
             "pwa_name": pname,
+            "audience": audience,
         },
         status_code=int(http_status),
     )

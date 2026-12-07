@@ -6,7 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark light" />
   <meta name="theme-color" content="#09090b" id="meta-theme-color" />
-  <title>{{ title }} · {{ pwa_name|default('MrClockBot') }}</title>
+  {% set is_customer = audience|default('panel') == 'customer' %}
+  <title>{{ title }}{% if not is_customer %} · {{ pwa_name|default('MrClockBot') }}{% endif %}</title>
   <script>
   (function () {
     try {
@@ -32,6 +33,8 @@
       <span class="panel-status-grid"></span>
     </div>
 
+    {# Customers share this host with the seller panel: no panel brand, version or sign-in links. #}
+    {% if not is_customer %}
     <header class="panel-status-brand">
       <img class="panel-status-logo" src="/static/logo-64.png" alt="" width="40" height="40" />
       <div class="panel-status-brand-text">
@@ -39,6 +42,7 @@
         <span class="muted" dir="ltr">v{{ app_version }}</span>
       </div>
     </header>
+    {% endif %}
 
     <main class="panel-status-stage">
       <article class="panel-status-card" aria-labelledby="panel-status-title">
@@ -61,7 +65,11 @@
         <div class="panel-status-body-html">{{ body_html | safe }}</div>
         {% endif %}
         {% if ref %}
+        {% if is_customer %}
+        <p class="panel-status-ref"><span class="muted">کد پیگیری</span> <span dir="ltr">{{ ref }}</span></p>
+        {% else %}
         <p class="panel-status-ref" dir="ltr"><span class="muted">ref</span> {{ ref }}</p>
+        {% endif %}
         {% endif %}
 
         {% if guide_heading or guide_steps or code_block or guide_note %}
