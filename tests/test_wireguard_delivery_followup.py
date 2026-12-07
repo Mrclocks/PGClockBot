@@ -7,7 +7,7 @@ import unittest
 import zipfile
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
+from app.bot.nav_inline import ServiceCardOptions, service_more_keyboard
 from app.services import wireguard_send
 from app.services import wireguard_delivery
 from app.services.pasarguard import PasarGuardError, WireGuardResponse
@@ -197,35 +197,25 @@ class ServicePageTests(unittest.IsolatedAsyncioTestCase):
         return [button.callback_data for row in markup.inline_keyboard for button in row]
 
     def test_the_button_shows_only_for_a_wireguard_service(self) -> None:
-        with_peer = service_card_keyboard(7, {}, options=ServiceCardOptions(wireguard=True))
-        self.assertIn("svc:wg:7", self._callbacks(with_peer))
-        self.assertNotIn("svc:wg:7", self._callbacks(service_card_keyboard(7, {})))
+        self.assertIn("svc:wg:7", self._callbacks(service_more_keyboard(7, {}, options=ServiceCardOptions(wireguard=True))))
+        self.assertNotIn("svc:wg:7", self._callbacks(service_more_keyboard(7, {})))
 
     async def _more(self, *, panel_user: dict) -> list[str]:
-        """The service card's buttons, opened the way «سرویس‌های من» opens it."""
         from app.bot.handlers import services
 
-        callback = MagicMock(data="svc:view:7", answer=AsyncMock(), message=MagicMock())
+        callback = MagicMock(data="svc:more:7", answer=AsyncMock(), message=MagicMock())
         svc = MagicMock(id=7, pg_user_id=7, pg_username="u1")
         panel = MagicMock(get_user_by_id=AsyncMock(return_value=panel_user))
         with (
             patch.object(services, "customer_may_use_service", AsyncMock(return_value=True)),
             patch.object(services, "get_all_settings", AsyncMock(return_value={})),
-            patch.object(services, "fetch_live_service_info", AsyncMock(return_value={})),
-            patch.object(services, "period_view", side_effect=lambda info, _svc: info),
-            patch.object(services, "with_stored_quota", side_effect=lambda info, _svc: info),
-            patch.object(services, "service_card", return_value=""),
-            patch.object(services, "is_service_ended", AsyncMock(return_value=False)),
             patch.object(services, "is_external_service", return_value=False),
-            patch.object(services, "desk_policy", AsyncMock(return_value=None)),
-            patch.object(services, "emergency_shows_button", AsyncMock(return_value=False)),
-            patch.object(services, "link_reset_button", AsyncMock(return_value=False)),
             patch.object(services, "freeze_button", AsyncMock(return_value=None)),
             patch.object(services, "transfer_button", AsyncMock(return_value=None)),
             patch.object(wireguard_delivery, "get_pg", return_value=panel),
             patch.object(services, "safe_edit_text", AsyncMock()) as shown,
         ):
-            await services.svc_view(callback, MagicMock(get=AsyncMock(return_value=svc)), MagicMock(id=1))
+            await services.svc_more(callback, MagicMock(get=AsyncMock(return_value=svc)), MagicMock(id=1))
         return self._callbacks(shown.await_args.kwargs["reply_markup"])
 
     async def test_my_services_offers_the_files_for_a_wireguard_service(self) -> None:

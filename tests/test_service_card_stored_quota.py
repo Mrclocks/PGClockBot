@@ -21,7 +21,6 @@ def _service(**overrides) -> SimpleNamespace:
     values = {
         "id": 7,
         "pg_username": "user7",
-        "pg_user_id": None,
         "quota_synced_at": datetime(2026, 10, 1, 8, 30, tzinfo=timezone.utc),
         "quota_expire_at": datetime.now(timezone.utc) + timedelta(days=10),
         "quota_data_limit_bytes": 50 * GB,
@@ -123,8 +122,6 @@ class ServiceViewHandlerTests(unittest.IsolatedAsyncioTestCase):
             patch.object(handlers, "is_service_ended", new=AsyncMock(return_value=False)),
             patch.object(handlers, "safe_edit_text", new=edit),
             patch.object(handlers, "service_card_keyboard", return_value=None),
-            patch.object(handlers, "service_has_wireguard", new=AsyncMock(return_value=False)),
-            patch.object(handlers, "_card_options", new=AsyncMock(return_value=None)),
             patch("app.services.bot_user_admin.sync_service_quota_cache", new=sync),
         ):
             await handlers.svc_view(callback, session, SimpleNamespace(id=1))

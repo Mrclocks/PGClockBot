@@ -10,17 +10,22 @@ from app.services.service_list_status import ServiceListView
 
 class ServiceCardKeyboardTests(unittest.TestCase):
     def test_callbacks_reuse_svc_prefix(self):
-        from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
+        from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard, service_more_keyboard
 
         ui = {"btn_renew": "تمدید", "btn_sub_link": "لینک"}
-        markup = service_card_keyboard(42, ui, options=ServiceCardOptions(cancel=True))
-        data = [b.callback_data for row in markup.inline_keyboard for b in row]
+        # The card and its «⚙️ بیشتر» screen together.
+        data = [
+            b.callback_data
+            for kb in (service_card_keyboard(42, ui), service_more_keyboard(42, ui, options=ServiceCardOptions(cancel=True)))
+            for row in kb.inline_keyboard
+            for b in row
+        ]
         self.assertIn("svc:renew:42", data)
         self.assertIn("svc:addon:42", data)
         self.assertIn("svc:link:42", data)
         self.assertIn("svc:auto:42", data)
         self.assertIn("svc:delask:42", data)
-        self.assertNotIn("svc:view:42", data)  # no refresh: opening the card already reads the panel
+        self.assertIn("svc:view:42", data)  # «⚙️ بیشتر» backs up to the card
         self.assertIn("guide:svc:42", data)
         self.assertIn("svc:cancel:42", data)
         self.assertIn("svc:list", data)
