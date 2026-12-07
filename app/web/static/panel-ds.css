@@ -1272,3 +1272,41 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .canned-chips { --ds-chip-cols: 2; }
 .ds .canned-row { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); }
 .ds .canned-row-text { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+
+/* ===================================================================== Outage reports (outage_reports.html)
+   Operator and province tags sit side by side: each operator keeps its own colour (--op-* tokens), every
+   province takes the panel's brand colour, so the two kinds read apart at a glance. */
+.ds .og-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); }
+.ds .badge.og-tag {
+  border-color: color-mix(in srgb, var(--tag-color) 45%, transparent);
+  background: color-mix(in srgb, var(--tag-color) 14%, transparent);
+  color: var(--tag-color);
+  white-space: nowrap;
+}
+.ds .og-tag-count { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.ds .og-province { --tag-color: var(--brand-fg); }
+.ds .og-op-mci { --tag-color: var(--op-mci); }
+.ds .og-op-irancell { --tag-color: var(--op-irancell); }
+.ds .og-op-rightel { --tag-color: var(--op-rightel); }
+.ds .og-op-tci { --tag-color: var(--op-tci); }
+.ds .og-op-shatel { --tag-color: var(--op-shatel); }
+.ds .og-op-mobinnet { --tag-color: var(--op-mobinnet); }
+.ds .og-op-asiatech { --tag-color: var(--op-asiatech); }
+.ds :is(.og-op-hiweb, .og-op-parsonline) { --tag-color: var(--op-red); }
+.ds .og-op-other { --tag-color: var(--op-other); }
+/* Desktop: the config name with its reporters under it, the count with the last report under it, and the
+   tags taking the remaining width so they wrap as rows of chips rather than a column. */
+.ds .og-table td.og-config { min-width: 9rem; max-width: 14rem; white-space: normal; }
+.ds .og-config-name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds .og-people { display: block; margin-top: var(--g1); font-size: var(--fs-2); line-height: 1.5; color: var(--muted-fg); }
+.ds .og-count { white-space: nowrap; }
+.ds .og-count > small { display: block; margin-top: var(--g1); font-size: var(--fs-1); }
+.ds .og-table td.og-tags-cell { width: 100%; min-width: 12rem; white-space: normal; }
+.ds .og-table .li-child > .li-value { font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
+@media (max-width: 880px) {
+  /* In the phone list the tags are chips of line two itself, so they scroll sideways with it. */
+  .ds .table-list-sm td.li-sub .og-tags,
+  .ds .table-list-sm .li-child .og-tags { display: contents; }
+  .ds .table-list-sm .og-tags > * { flex: 0 0 auto; }
+  .ds .table-list-sm .li-child > .li-sub { display: flex; align-items: center; gap: var(--g1); overflow-x: auto; scrollbar-width: none; }
+}

@@ -148,6 +148,19 @@ class PageTests(OutagePageCase):
         too_large = await self.call(SHOP_STAFF, "POST", f"{OUTAGE_PAGE}/9999999999/resolve")
         self.assertEqual(too_large.status_code, 400)
 
+    async def test_rows_name_the_reporters_and_colour_operator_and_province_tags(self) -> None:
+        async with self.Session() as session:
+            user = await session.get(BotUser, 600)
+            user.full_name = "<i>سارا</i>"
+            await session.commit()
+        await self.report()
+        page = (await self.call(SHOP_STAFF, "GET", OUTAGE_PAGE)).text
+        self.assertIn("&lt;i&gt;سارا&lt;/i&gt;", page)
+        self.assertNotIn("<i>سارا</i>", page)
+        self.assertIn('class="badge og-tag og-op-irancell"', page)
+        self.assertIn('class="badge og-tag og-province"', page)
+        self.assertIn('aria-controls="og-people-', page)
+
     async def test_owner_sees_reports_of_every_shop(self) -> None:
         await self.report("هلند")
         page = await self.call(OWNER, "GET", OUTAGE_PAGE)

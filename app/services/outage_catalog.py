@@ -72,6 +72,7 @@ PROVINCES: tuple[OutageChoice, ...] = (
 
 _OPERATOR_LABELS = {choice.key: choice.label for choice in OPERATORS}
 _PROVINCE_LABELS = {choice.key: choice.label for choice in PROVINCES}
+_TAG_LABELS = {choice.key: choice.button for choice in (*OPERATORS, *PROVINCES)}
 
 
 def operator_label(key: str) -> str:
@@ -80,6 +81,11 @@ def operator_label(key: str) -> str:
 
 def province_label(key: str) -> str:
     return _PROVINCE_LABELS.get(key, key)
+
+
+def tag_label(key: str) -> str:
+    """The short name of an operator or province, for tags and the staff alert."""
+    return _TAG_LABELS.get(key, key)
 
 
 def pick(choices: tuple[OutageChoice, ...], keys: object) -> tuple[OutageChoice, ...]:

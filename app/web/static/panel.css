@@ -42,6 +42,16 @@
   /* Bot / PG solid chrome — no gradient borders */
   --bot-line: #e08a3c;
   --pg-line: #3d8fd1;
+  /* Internet operator tags on the outage page; the light theme darkens each for contrast on white. */
+  --op-mci: #2dd4bf;
+  --op-irancell: #facc15;
+  --op-rightel: #f472b6;
+  --op-tci: #60a5fa;
+  --op-shatel: #c084fc;
+  --op-mobinnet: #4ade80;
+  --op-asiatech: #818cf8;
+  --op-red: #f87171;
+  --op-other: #f4f4f5;
   /* Motion — visible but calm */
   --motion-fast: 180ms;
   --motion-med: 280ms;
@@ -6204,6 +6214,15 @@ html[data-theme="light"] {
   --ok-text: #15803d;
   --danger-text: #b91c1c;
   --warn-text: #a16207;
+  --op-mci: #0f766e;
+  --op-irancell: #a16207;
+  --op-rightel: #be185d;
+  --op-tci: #1d4ed8;
+  --op-shatel: #7e22ce;
+  --op-mobinnet: #15803d;
+  --op-asiatech: #1e3a8a;
+  --op-red: #b91c1c;
+  --op-other: #3f3f46;
   --modal-frost-bg: color-mix(in srgb, var(--bg-card) 58%, transparent);
   --modal-frost-bg-fallback: color-mix(in srgb, var(--bg-card) 94%, transparent);
 }
