@@ -1409,8 +1409,7 @@ SETTINGS_TABS: list[tuple[str, str]] = [
     ("naming", "قالب نام‌گذاری"),
     ("limits", "قوانین و محدودیت‌ها"),
     ("service_import", "افزودن سرویس قبلی"),
-    ("service_actions", "کارهای مشتری روی سرویس"),
-    ("service_cancel", "لغو سرویس"),
+    ("service_actions", "تنظیمات سرویس"),
     ("guides", "آموزش اتصال"),
     (CUSTOMER_ALERTS_TAB, "اعلان‌های مشتری"),
     ("notifications", "هشدارها"),
@@ -2388,9 +2387,8 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
     "service_actions": [
         SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
-        SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP, SERVICE_RESERVATION_GROUP,
+        SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP, SERVICE_RESERVATION_GROUP, SERVICE_CANCEL_GROUP,
     ],
-    "service_cancel": [SERVICE_CANCEL_GROUP],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
