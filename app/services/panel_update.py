@@ -155,8 +155,9 @@ def _set_step(key: str, message: str | None = None) -> None:
     _append_log(message or meta[1])
 
 
-def _run(cmd: list[str], *, cwd: Path | None = None, timeout: int = 300) -> tuple[int, str]:
-    return update_runner.run_command(cmd, cwd=cwd or _repo_root(), timeout=timeout)
+def _run(cmd: list[str], *, cwd: Path | None = None, timeout: int = 300,
+         extra_env: dict[str, str] | None = None) -> tuple[int, str]:
+    return update_runner.run_command(cmd, cwd=cwd or _repo_root(), timeout=timeout, extra_env=extra_env)
 
 
 _last_line = update_runner.last_line
@@ -525,7 +526,9 @@ def _run_second_stage(runner_dir: Path, *, root: Path, new: NewVersion, git: str
         "--result", str(result_path), "--git", git or "", "--git-ref", new.git_ref or "",
         "--previous-head", previous_head or "",
     ]
-    code, out = _run(command, cwd=runner_dir, timeout=RUNNER_TIMEOUT_SEC)
+    # The runner imports from runner_dir; PYTHONSAFEPATH would keep the working directory off sys.path.
+    code, out = _run(command, cwd=runner_dir, timeout=RUNNER_TIMEOUT_SEC,
+                     extra_env={"PYTHONPATH": str(runner_dir), "PYTHONSAFEPATH": ""})
     try:
         result = json.loads(result_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):

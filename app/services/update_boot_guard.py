@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -25,6 +26,8 @@ logger = logging.getLogger(__name__)
 BOOT_MARKER_NAME = "update_boot.json"
 MAX_FAILED_BOOTS = 3
 GIT_TIMEOUT_SEC = 120
+# The marker's commit goes to `git reset`; anything but a hash could be read as an option.
+_COMMIT_HASH = re.compile(r"[0-9a-f]{7,64}")
 ROLLED_BACK_MESSAGE = (
     "نسخهٔ جدید روی این سرور بالا نیامد و کد قبلی خودکار برگردانده شد؛ پنل با نسخهٔ قبلی کار می‌کند. "
     "جزئیات خطا در journalctl -u pgclockbot است."
@@ -81,7 +84,7 @@ def check_boot(root: Path = _DEFAULT_ROOT) -> bool:
     if data is None:
         return False
     previous_head = str(data.get("previous_head") or "")
-    if not previous_head:
+    if not _COMMIT_HASH.fullmatch(previous_head):
         marker.unlink(missing_ok=True)
         return False
     counted = data.get("boots")

@@ -63,6 +63,7 @@ _STARTUP_CHECK_SCRIPT = (
     "import app.main, app.bot, app.api.app"
 )
 _KEEP_ON_OVERLAY = {".env", "data", ".venv", ".git"}
+_BOOT_GUARD_FILE = Path("app") / "services" / "update_boot_guard.py"
 
 
 class UpdateStepError(RuntimeError):
@@ -124,7 +125,8 @@ def last_line(text: str | None, limit: int = 200) -> str:
     return lines[-1][:limit] if lines else ""
 
 
-def run_command(cmd: list[str], *, cwd: Path, timeout: int = 300) -> tuple[int, str]:
+def run_command(cmd: list[str], *, cwd: Path, timeout: int = 300,
+                extra_env: dict[str, str] | None = None) -> tuple[int, str]:
     """Run a command with a PATH that finds system binaries under systemd; never raises."""
     exe = cmd[0]
     if "/" not in exe and not Path(exe).exists():
@@ -134,7 +136,8 @@ def run_command(cmd: list[str], *, cwd: Path, timeout: int = 300) -> tuple[int, 
         cmd = [resolved, *cmd[1:]]
     try:
         proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout,
-                              env=env_with_path(DEBIAN_FRONTEND="noninteractive", GIT_TERMINAL_PROMPT="0"))
+                              env=env_with_path(DEBIAN_FRONTEND="noninteractive", GIT_TERMINAL_PROMPT="0",
+                                                **(extra_env or {})))
     except FileNotFoundError as exc:
         return 1, f"فایل/دستور پیدا نشد: {exc.filename or exc}"
     except subprocess.TimeoutExpired:
@@ -259,13 +262,25 @@ def verify_new_code(job: UpdateJob) -> None:
     raise UpdateStepError(f"کد جدید روی این سرور بالا نمی‌آید. ({detail})")
 
 
-def write_boot_marker(job: UpdateJob) -> None:
-    """Let the next boot put the previous commit back if the new code never gets as far as starting."""
-    if not (job.git and job.previous_head):
+def _boot_marker(job: UpdateJob) -> Path:
+    return job.root / "data" / BOOT_MARKER_NAME
+
+
+def arm_boot_guard(job: UpdateJob) -> None:
+    """Before the code changes: if the process dies halfway or the new code never starts, boot rolls back.
+
+    Only a version that ships the guard reads the marker; an older one would leave it behind, and a later
+    version would then take it for its own update.
+    """
+    if not (job.git and job.previous_head and (job.source / _BOOT_GUARD_FILE).is_file()):
         return
-    marker = job.root / "data" / BOOT_MARKER_NAME
+    marker = _boot_marker(job)
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"previous_head": job.previous_head, "boots": 0}), encoding="utf-8")
+
+
+def disarm_boot_guard(job: UpdateJob) -> None:
+    _boot_marker(job).unlink(missing_ok=True)
 
 
 def _failure_message(job: UpdateJob, exc: BaseException) -> str:
@@ -273,6 +288,8 @@ def _failure_message(job: UpdateJob, exc: BaseException) -> str:
         detail = str(exc) if isinstance(exc, UpdateStepError) else f"{type(exc).__name__}: {exc}"
         return detail if "کد فعلی دست نخورد" in detail else f"آپدیت ناموفق بود و کد فعلی دست نخورد. ({detail[:240]})"
     restored = restore_previous_code(job)
+    if restored:
+        disarm_boot_guard(job)
     outcome = "کد قبلی برگردانده شد و سرویس ریستارت نشد" if restored else (
         "سرویس ریستارت نشد و فایل‌ها به حالت قبل برنگشتند؛ آپدیت را از ترمینال با «bash pgclock.sh update» بزنید")
     detail = str(exc) if isinstance(exc, UpdateStepError) else f"{type(exc).__name__}: {exc}"
@@ -282,6 +299,7 @@ def _failure_message(job: UpdateJob, exc: BaseException) -> str:
 def apply_update(job: UpdateJob) -> None:
     """Packages first, then the code, then the checks; any failure after the switch restores the old commit."""
     install_packages(job)
+    arm_boot_guard(job)
     job.code_switched = True
     if not git_switch(job):
         overlay_files(job)
@@ -290,7 +308,6 @@ def apply_update(job: UpdateJob) -> None:
         setup_updated_monitor_core(job.root, runner=run_command, log=job.status.log)
     except Exception as exc:  # optional core: anything it raises is reported, never fatal to the old code
         raise UpdateStepError(f"آماده‌سازی نسخهٔ جدید ناموفق بود. ({str(exc)[:160]})") from exc
-    write_boot_marker(job)
 
 
 def run(job: UpdateJob) -> tuple[int, str]:

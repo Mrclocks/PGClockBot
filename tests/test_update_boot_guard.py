@@ -73,6 +73,13 @@ class BootGuardTests(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertEqual(self._version(), "0.9.4")
 
+    def test_a_marker_whose_commit_is_not_a_hash_is_dropped_without_running_git(self) -> None:
+        self.marker.write_text(json.dumps({"previous_head": "--help", "boots": 9}), encoding="utf-8")
+        with mock.patch.object(update_boot_guard.subprocess, "run") as run:
+            self.assertEqual(self._boot(1), [False])
+        run.assert_not_called()
+        self.assertFalse(self.marker.exists())
+
     def test_an_unreadable_marker_does_not_stop_the_boot(self) -> None:
         self.marker.write_text("{not json", encoding="utf-8")
         self.assertEqual(self._boot(5), [False] * 5)
@@ -111,8 +118,10 @@ class RunnerLeavesMarkerTests(unittest.TestCase):
         self.root = Path(tmp.name) / "install"
         self.source = Path(tmp.name) / "new"
         self.root.mkdir()
-        self.source.mkdir()
+        (self.source / "app" / "services").mkdir(parents=True)
+        (self.source / "app" / "services" / "update_boot_guard.py").write_text("", encoding="utf-8")
         self.status = update_runner.StatusFile(Path(tmp.name) / "status.json")
+        self.marker = self.root / "data" / update_boot_guard.BOOT_MARKER_NAME
         for patch in (
             mock.patch.object(update_runner, "pip_install", return_value=(0, "")),
             mock.patch.object(update_runner, "verify_new_code"),
@@ -121,11 +130,14 @@ class RunnerLeavesMarkerTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
+    def _job(self, *, git: str | None, previous_head: str | None) -> update_runner.UpdateJob:
+        return update_runner.UpdateJob(root=self.root, source=self.source, git=git, git_ref=None,
+                                       previous_head=previous_head, status=self.status)
+
     def _run(self, *, git: str | None, previous_head: str | None) -> Path:
-        job = update_runner.UpdateJob(root=self.root, source=self.source, git=git, git_ref=None,
-                                      previous_head=previous_head, status=self.status)
-        self.assertEqual(update_runner.run(job)[0], update_runner.EXIT_READY)
-        return self.root / "data" / update_boot_guard.BOOT_MARKER_NAME
+        self.assertEqual(update_runner.run(self._job(git=git, previous_head=previous_head))[0],
+                         update_runner.EXIT_READY)
+        return self.marker
 
     def test_a_git_update_leaves_the_previous_commit_for_the_guard(self) -> None:
         marker = self._run(git="git", previous_head="a" * 40)
@@ -134,6 +146,35 @@ class RunnerLeavesMarkerTests(unittest.TestCase):
 
     def test_an_update_without_git_leaves_no_marker(self) -> None:
         self.assertFalse(self._run(git=None, previous_head=None).exists())
+
+    def test_the_guard_is_armed_before_the_code_changes(self) -> None:
+        seen: list[bool] = []
+
+        def switch(job: update_runner.UpdateJob) -> bool:
+            seen.append(self.marker.exists())
+            return True
+
+        with mock.patch.object(update_runner, "git_switch", side_effect=switch):
+            self._run(git="git", previous_head="a" * 40)
+        self.assertEqual(seen, [True])
+
+    def test_a_new_version_without_the_guard_gets_no_marker(self) -> None:
+        (self.source / "app" / "services" / "update_boot_guard.py").unlink()
+        self.assertFalse(self._run(git="git", previous_head="a" * 40).exists())
+
+    def test_a_failure_the_runner_undid_removes_the_marker(self) -> None:
+        with mock.patch.object(update_runner, "verify_new_code", side_effect=update_runner.UpdateStepError("x")), \
+                mock.patch.object(update_runner, "restore_previous_code", return_value=True):
+            code, _ = update_runner.run(self._job(git="git", previous_head="a" * 40))
+        self.assertEqual(code, update_runner.EXIT_FAILED)
+        self.assertFalse(self.marker.exists())
+
+    def test_a_failure_that_could_not_be_undone_keeps_the_marker_for_the_next_boot(self) -> None:
+        with mock.patch.object(update_runner, "verify_new_code", side_effect=update_runner.UpdateStepError("x")), \
+                mock.patch.object(update_runner, "restore_previous_code", return_value=False):
+            code, _ = update_runner.run(self._job(git="git", previous_head="a" * 40))
+        self.assertEqual(code, update_runner.EXIT_FAILED)
+        self.assertTrue(self.marker.exists())
 
 
 if __name__ == "__main__":

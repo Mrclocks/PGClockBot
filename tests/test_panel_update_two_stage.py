@@ -8,6 +8,7 @@ version ships; these tests pin down which runner is used and what happens when o
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -113,6 +114,13 @@ class SecondStageProcessTests(unittest.TestCase):
         self.assertEqual((self.root / "VERSION").read_text(encoding="utf-8").strip(), "0.9.4")
         status = json.loads((self.root / "data" / "panel_update.json").read_text(encoding="utf-8"))
         self.assertTrue(any("بررسی راه‌اندازی کد جدید موفق بود" in line for line in status["log"]))
+
+    def test_the_runner_still_starts_when_the_server_sets_pythonsafepath(self) -> None:
+        new = panel_update.NewVersion(source=self.source, git_ref=None)
+        with mock.patch.object(panel_update, "_append_log"), mock.patch.dict(os.environ, {"PYTHONSAFEPATH": "1"}):
+            result = panel_update._run_second_stage(REPO_ROOT, root=self.root, new=new, git=None,
+                                                    previous_head=None, result_path=self.result)
+        self.assertEqual((result or {}).get("outcome"), "ready", result)
 
     def test_an_unknown_protocol_changes_nothing(self) -> None:
         code = update_runner.main(["--protocol", "99", "--root", str(self.root), "--source", str(self.source),
