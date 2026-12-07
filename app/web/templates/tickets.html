@@ -2,6 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import tkt_status, page_header, act_label, panel_tkt_status, panel_tkt_priority, table_select_head, table_select_cell, table_bulk_bar, modal_title, empty_state %}
 {% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_hint, user_card_modals with context %}
+{% from "_support_tabs.html" import support_tabs as support_tab_strip %}
 {% block title %}پشتیبانی{% endblock %}
 {% block content %}
 {% call(slot) page_header('tickets', 'پشتیبانی', help='tickets') %}
@@ -13,6 +14,7 @@
   <button type="button" class="btn btn-ghost" data-modal-open="modal-supports-settings">{{ icon('user', 'more-ico') }}پشتیبان‌ها</button>
   {%- endif %}
 {% endcall %}
+{{ support_tab_strip(support_tabs, 'tickets') }}
 
 {# Two lists on one page each carry their own heading (DESIGN_SYSTEM.md §6-3). #}
 {% if show_tg %}<h2 class="section-title">تیکت‌های پنل</h2>{% endif %}

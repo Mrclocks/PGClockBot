@@ -18,13 +18,9 @@ def hrefs(base: str, keys: list[str]) -> list[str]:
 
 
 def area_rows(base: str) -> list[str]:
-    """The area's rows in order; «سوالات متداول» and «گزارش قطعی» sit in the «مشتری» group and open their own pages.
-
-    The test shop's plan predates the ``outage_reports`` permission, so only the owner has that row.
-    """
+    """The area's rows in order; «سوالات متداول» sits in the «مشتری» group and opens its own page."""
     pages = hrefs(base, CUSTOMER_PAGES)
-    own_pages = ["/faq", "/outage-reports"] if base == "/settings" else ["/faq"]
-    return [*pages[:2], *own_pages, *pages[2:]]
+    return [*pages[:2], "/faq", *pages[2:]]
 
 
 class CustomerAreaListTests(ToolsAreaHarness):

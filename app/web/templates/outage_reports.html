@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state %}
 {% from "_ds.html" import ico, ds_switch, ds_sec, ds_modal_head, ds_foot %}
-{% from "_settings_hub.html" import settings_menu %}
+{% from "_support_tabs.html" import support_tabs as support_tab_strip %}
 
 {# A coloured tag: operators by their own colour, provinces in the panel's brand colour. #}
 {% macro place_tag(tag, kind, with_count=true) -%}
@@ -92,13 +92,13 @@
 {% block title %}گزارش قطعی{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
-<div class="ds ds-settings">
-{% call(slot) page_header(settings_area.icon, 'گزارش قطعی', help=settings_area.help, back=settings_area.list_href, back_label=settings_area.title) %}
+<div class="ds">
+{% call(slot) page_header('tickets', 'پشتیبانی' if support_tabs.has_strip else 'گزارش قطعی') %}
   {%- if slot == 'primary' and can_edit_settings %}
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="{{ settings_modal }}">{{ act_label('تنظیمات', icon_name='settings') }}</button>
   {%- endif %}
 {% endcall %}
-{% if tab_nav %}{{ settings_menu(settings_nav(tab_nav, settings_base, 'outage', area_icon=settings_area.icon)) }}{% endif %}
+{{ support_tab_strip(support_tabs, 'outage') }}
 
 <p class="muted page-intro">مشتری از «پشتیبانی ← گزارش قطعی» کانفیگی را که وصل نمی‌شود، با اینترنت و استانش گزارش می‌دهد. هر نفر روی هر کانفیگ یک بار شمرده می‌شود و گزارش‌ها تا {{ policy.window_minutes | num }} دقیقه بعد از آخرین گزارش کنار هم می‌مانند.{% if is_platform %} این فهرست گزارش مشتریان همهٔ فروشگاه‌ها را دارد.{% endif %}</p>
 

@@ -34,6 +34,7 @@ from app.services.ticket_categories import list_categories
 from app.services.ticket_canned import VARIABLES_HELP as CANNED_VARIABLES_HELP, fill_canned, list_canned
 from app.services.ticket_rules import GROUP_TITLE as TICKET_RULES_GROUP, TAB_KEY as TICKET_RULES_TAB
 from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.support_nav import support_tabs
 import logging
 
 logger = logging.getLogger(__name__)
@@ -264,6 +265,7 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             "priority_badge": PRIORITY_BADGE,
             "is_owner": is_platform_admin(staff),
             "can_create": staff.get("role") in {"reseller", "pg_staff"},
+            "support_tabs": support_tabs(staff),
             "flash_ok": flash_ok,
             "flash_err": request.query_params.get("err"),
             "tickets_unread": tickets_unread,

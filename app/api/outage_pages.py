@@ -1,4 +1,4 @@
-"""«گزارش قطعی» page in the «مشتری و سرویس» settings area: open incidents, recently closed ones, settings.
+"""«گزارش قطعی» tab of the «پشتیبانی» area: open incidents, recently closed ones, settings.
 
 The scope comes from the signed-in staff only: the platform owner sees every shop's reports on the
 platform's incidents, a shop's staff with ``outage_reports`` see their own shop's. Changing the
@@ -21,18 +21,9 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.outage_catalog import OPERATORS, PROVINCES
 from app.services.outage_reports import OutageError, incident_board, resolve_incident
 from app.services.outage_settings import OUTAGE_BOUNDS, OutageForm, OutageSettingsError, settings_from_form
-from app.services.resellers import RESELLER_SETTINGS_TABS
-from app.services.settings_tab_groups import (
-    CUSTOMER_AREA,
-    OUTAGE_PAGE,
-    OUTAGE_PERMISSION,
-    OUTAGE_TAB_KEY,
-    group_settings_tabs,
-    settings_area,
-    tabs_with_page_tabs,
-)
 from app.services.shop_scope import is_platform_admin, shop_owner_id
-from app.services.users import SETTINGS_TABS, set_settings_bulk
+from app.services.support_nav import OUTAGE_PAGE, OUTAGE_PERMISSION, support_tabs
+from app.services.users import set_settings_bulk
 
 logger = logging.getLogger(__name__)
 
@@ -50,17 +41,16 @@ RESULTS = {
 
 @dataclass(frozen=True, slots=True)
 class OutageScope:
-    """The shop a staff member works in (``None`` = platform) and where its settings live."""
+    """The shop a staff member works in; ``None`` is the platform."""
 
     reseller_id: int | None
-    settings_base: str
 
 
 def outage_scope(staff: dict) -> OutageScope | None:
     if is_platform_admin(staff):
-        return OutageScope(None, "/settings")
+        return OutageScope(None)
     shop = shop_owner_id(staff)
-    return OutageScope(shop, "/shop-settings") if shop else None
+    return OutageScope(shop) if shop else None
 
 
 def can_edit_settings(staff: dict) -> bool:
@@ -103,7 +93,6 @@ def register_outage_pages(
         error: str | None = None, reopen_settings: bool = False, status_code: int = 200,
     ) -> HTMLResponse:
         board = await incident_board(session, scope.reseller_id)
-        tabs = SETTINGS_TABS if scope.reseller_id is None else RESELLER_SETTINGS_TABS
         context = {
             "staff": staff,
             "board": board,
@@ -115,9 +104,7 @@ def register_outage_pages(
             "is_platform": scope.reseller_id is None,
             "settings_modal": SETTINGS_MODAL,
             "reopen_settings": reopen_settings,
-            "tab_nav": group_settings_tabs(tabs_with_page_tabs(tabs, staff), OUTAGE_TAB_KEY, area=CUSTOMER_AREA),
-            "settings_area": settings_area(CUSTOMER_AREA, base=scope.settings_base, bot_title="تنظیمات ربات"),
-            "settings_base": scope.settings_base,
+            "support_tabs": support_tabs(staff),
             "flash_ok": None if error else RESULTS.get(request.query_params.get("ok") or ""),
             "flash_err": error,
         }

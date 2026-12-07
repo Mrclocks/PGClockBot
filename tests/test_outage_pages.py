@@ -1,4 +1,4 @@
-"""«گزارش قطعی» web page: access, shop scope, settings form, resolving and escaping."""
+"""«گزارش قطعی» tab of «پشتیبانی»: access, shop scope, the tab strip, settings form, resolving and escaping."""
 
 from __future__ import annotations
 
@@ -12,15 +12,17 @@ from app.services import outage_reports
 from app.services.authz import authz_from_staff, can_shop
 from app.services.outage_reports import ReportDraft
 from app.services.outage_settings import ENABLED_KEY, THRESHOLD_KEY, WINDOW_KEY
+from app.services.panel_nav import build_sidebar, viewer_from_context
 from app.services.resellers import RESELLER_SETTINGS_TABS
-from app.services.settings_tab_groups import OUTAGE_PAGE, group_settings_tabs, tabs_with_page_tabs
+from app.services.settings_tab_groups import group_settings_tabs, tabs_with_page_tabs
+from app.services.support_nav import OUTAGE_PAGE, support_tabs
 from app.services.users import SETTINGS_TABS, clear_settings_cache, set_settings_bulk
 from tests.postgres_support import PostgresTestCase, add_shop_users
 
 SHOP = 41
 OTHER = 42
 OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
-SHOP_STAFF = {"role": "reseller", "permissions": ["outage_reports", "shop_settings"], "bot_user_id": SHOP}
+SHOP_STAFF = {"role": "reseller", "permissions": ["outage_reports", "shop_settings", "tickets"], "bot_user_id": SHOP}
 VIEW_ONLY = {"role": "reseller", "permissions": ["outage_reports"], "bot_user_id": SHOP}
 NO_PERMISSION = {"role": "reseller", "permissions": ["shop_settings"], "bot_user_id": SHOP}
 OTHER_STAFF = {"role": "reseller", "permissions": ["outage_reports", "shop_settings"], "bot_user_id": OTHER}
@@ -86,12 +88,28 @@ class ScopeTests(OutagePageCase):
         self.assertEqual(outage_scope(SHOP_STAFF).reseller_id, SHOP)
         self.assertIsNone(outage_scope({"role": "admin", "permissions": []}))
 
-    def test_row_in_the_customer_area_follows_the_permission(self) -> None:
+    def test_the_page_is_no_longer_a_row_of_the_customer_area(self) -> None:
         for staff, tabs in ((OWNER, SETTINGS_TABS), (VIEW_ONLY, RESELLER_SETTINGS_TABS)):
-            groups = group_settings_tabs(tabs_with_page_tabs(tabs, staff), "outage", area="customer")
-            self.assertIn(OUTAGE_PAGE, [tab.href for g in groups for tab in g.tabs], staff)
-        groups = group_settings_tabs(tabs_with_page_tabs(RESELLER_SETTINGS_TABS, NO_PERMISSION), "outage", area="customer")
-        self.assertNotIn(OUTAGE_PAGE, [tab.href for g in groups for tab in g.tabs])
+            groups = group_settings_tabs(tabs_with_page_tabs(tabs, staff), "links", area="customer")
+            self.assertNotIn(OUTAGE_PAGE, [tab.href for g in groups for tab in g.tabs], staff)
+
+    def test_support_tabs_follow_the_permissions(self) -> None:
+        self.assertEqual((support_tabs(OWNER).tickets, support_tabs(OWNER).outage), (True, True))
+        self.assertTrue(support_tabs(SHOP_STAFF).has_strip)
+        self.assertFalse(support_tabs(NO_PERMISSION).outage)
+        self.assertFalse(support_tabs(VIEW_ONLY).tickets)
+        self.assertFalse(support_tabs(NO_PERMISSION).has_strip)
+        self.assertFalse(support_tabs({"role": "pg_staff", "permissions": []}).outage)
+
+    def test_sidebar_support_item_leads_to_the_outage_tab_when_that_is_all_the_staff_may_open(self) -> None:
+        def support_items(staff: dict, path: str) -> list[tuple[str, bool]]:
+            viewer = viewer_from_context(staff, {}, is_owner=staff is OWNER)
+            items = [i for sec in build_sidebar(viewer, path=path) for i in sec.items]
+            return [(i.href, i.active) for i in items if i.label == "پشتیبانی"]
+
+        self.assertEqual(support_items(OWNER, OUTAGE_PAGE), [("/tickets", True)])
+        self.assertEqual(support_items(VIEW_ONLY, OUTAGE_PAGE), [(OUTAGE_PAGE, True)])
+        self.assertEqual(support_items(NO_PERMISSION, OUTAGE_PAGE), [])
 
 
 class PageTests(OutagePageCase):
@@ -128,6 +146,13 @@ class PageTests(OutagePageCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("دست‌کم یک اپراتور", response.text)
         self.assertIn('class="ui-modal ds open"', response.text)
+
+    async def test_page_shows_the_support_tab_strip_only_with_both_tabs(self) -> None:
+        both = (await self.call(SHOP_STAFF, "GET", OUTAGE_PAGE)).text
+        self.assertIn('aria-label="پشتیبانی"', both)
+        self.assertIn('href="/tickets"', both)
+        self.assertIn('href="/outage-reports" aria-current="page"', both)
+        self.assertNotIn("settings-nav-item", both)
 
     async def test_view_only_staff_cannot_change_settings(self) -> None:
         response = await self.call(VIEW_ONLY, "POST", OUTAGE_PAGE + "/settings", data=SETTINGS)
