@@ -18,15 +18,16 @@ import logging
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select, text, update
+from sqlalchemy import ColumnElement, and_, delete, distinct, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, OutageIncident, OutageReport
 from app.services.customer_notice_queue import add_notice
 from app.services.numbers import to_fa_digits
-from app.services.outage_catalog import operator_label, province_label
+from app.services.outage_catalog import OPERATORS, PROVINCES, tag_label
 from app.services.outage_settings import RESOLVED_ACTION, OutagePolicy, outage_policy
 from app.services.users import get_all_settings
 
@@ -44,6 +45,8 @@ BOARD_OPEN_LIMIT = 50
 BOARD_CLOSED_LIMIT = 20
 BOARD_CLOSED_AGE = timedelta(days=7)
 BREAKDOWN_TOP = 3
+# Reporters listed under each incident on the web page, newest first; the count shows the rest.
+REPORTERS_SHOWN = 10
 MAX_HOSTS_PER_REPORT = 40
 NOT_OPEN = "این مورد دیگر باز نیست؛ صفحه را تازه کنید."
 INVALID_CHOICE = "انتخاب‌ها معتبر نیستند؛ فرم را از اول پر کنید."
@@ -70,12 +73,30 @@ class SubmitResult:
     repeated: int
 
 
+class TagCount(NamedTuple):
+    """An operator or province of an incident: catalog key (it picks the tag colour), label, customers."""
+
+    key: str
+    label: str
+    count: int
+
+
 @dataclass(slots=True)
 class IncidentStats:
     customers: int = 0
     bulk_customers: int = 0
-    operators: list[tuple[str, int]] = field(default_factory=list)
-    provinces: list[tuple[str, int]] = field(default_factory=list)
+    operators: list[TagCount] = field(default_factory=list)
+    provinces: list[TagCount] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class Reporter:
+    """One customer who reported an incident: plain-text name, what they chose, their latest report."""
+
+    name: str
+    operators: tuple[TagCount, ...]
+    provinces: tuple[TagCount, ...]
+    reported_at: datetime
 
 
 def _now() -> datetime:
@@ -217,11 +238,11 @@ async def last_choices(session: AsyncSession, user_id: int) -> tuple[tuple[str, 
     return (operators, str(rows[0][1])) if rows else None
 
 
-def _top(rows: Iterable[tuple[int, str, int]], label: Callable[[str], str]) -> dict[int, list[tuple[str, int]]]:
-    grouped: dict[int, list[tuple[str, int]]] = {}
+def _top(rows: Iterable[tuple[int, str, int]], label: Callable[[str], str]) -> dict[int, list[TagCount]]:
+    grouped: dict[int, list[TagCount]] = {}
     for incident_id, key, count in rows:
-        grouped.setdefault(int(incident_id), []).append((label(key), int(count)))
-    return {key: sorted(items, key=lambda item: -item[1]) for key, items in grouped.items()}
+        grouped.setdefault(int(incident_id), []).append(TagCount(str(key), label(key), int(count)))
+    return {key: sorted(items, key=lambda item: -item.count) for key, items in grouped.items()}
 
 
 async def incident_stats_many(session: AsyncSession, incident_ids: Sequence[int]) -> dict[int, IncidentStats]:
@@ -238,13 +259,69 @@ async def incident_stats_many(session: AsyncSession, incident_ids: Sequence[int]
     for incident_id, total in await session.execute(bulk):
         stats[int(incident_id)].bulk_customers = int(total)
     for column, attr, label in (
-        (OutageReport.operator, "operators", operator_label),
-        (OutageReport.province, "provinces", province_label),
+        (OutageReport.operator, "operators", tag_label),
+        (OutageReport.province, "provinces", tag_label),
     ):
         rows = await session.execute(joined.add_columns(column, people).group_by(OutageIncident.id, column))
         for incident_id, items in _top(rows, label).items():
             setattr(stats[incident_id], attr, items)
     return stats
+
+
+_OPERATOR_ORDER = {choice.key: index for index, choice in enumerate(OPERATORS)}
+_PROVINCE_ORDER = {choice.key: index for index, choice in enumerate(PROVINCES)}
+
+
+def reporter_name(full_name: str | None, username: str | None, telegram_id: int | None) -> str:
+    """The name staff know the customer by: Telegram name, else @username, else the numeric id."""
+    name = (full_name or "").strip()
+    handle = (username or "").strip().lstrip("@")
+    return name or (f"@{handle}" if handle else str(telegram_id or "—"))
+
+
+def _tags(keys: Iterable[str] | None, order: dict[str, int]) -> tuple[TagCount, ...]:
+    ordered = sorted({str(key) for key in keys or ()}, key=lambda key: order.get(key, len(order)))
+    return tuple(TagCount(key, tag_label(key), 1) for key in ordered)
+
+
+async def incident_reporters_many(session: AsyncSession, incident_ids: Sequence[int]) -> dict[int, list[Reporter]]:
+    """The newest ``REPORTERS_SHOWN`` reporters of each incident, with their names, in one query."""
+    ids = [int(i) for i in incident_ids]
+    found: dict[int, list[Reporter]] = {incident_id: [] for incident_id in ids}
+    if not ids:
+        return found
+    per_customer = (
+        select(
+            OutageIncident.id.label("incident_id"),
+            OutageReport.bot_user_id.label("user_id"),
+            func.max(OutageReport.created_at).label("last_at"),
+            func.array_agg(distinct(OutageReport.operator)).label("operators"),
+            func.array_agg(distinct(OutageReport.province)).label("provinces"),
+        )
+        .join(OutageReport, _incident_reports())
+        .where(OutageIncident.id.in_(ids))
+        .group_by(OutageIncident.id, OutageReport.bot_user_id)
+        .subquery()
+    )
+    rank = func.row_number().over(partition_by=per_customer.c.incident_id, order_by=per_customer.c.last_at.desc())
+    ranked = select(per_customer, rank.label("rank")).subquery()
+    rows = await session.execute(
+        select(
+            ranked.c.incident_id, ranked.c.last_at, ranked.c.operators, ranked.c.provinces,
+            BotUser.full_name, BotUser.username, BotUser.telegram_id,
+        )
+        .join(BotUser, BotUser.id == ranked.c.user_id)
+        .where(ranked.c.rank <= REPORTERS_SHOWN)
+        .order_by(ranked.c.incident_id, ranked.c.last_at.desc())
+    )
+    for incident_id, last_at, operators, provinces, full_name, username, telegram_id in rows:
+        found[int(incident_id)].append(Reporter(
+            name=reporter_name(full_name, username, telegram_id),
+            operators=_tags(operators, _OPERATOR_ORDER),
+            provinces=_tags(provinces, _PROVINCE_ORDER),
+            reported_at=last_at,
+        ))
+    return found
 
 
 async def incident_for_scope(session: AsyncSession, incident_id: int, scope: int | None) -> OutageIncident | None:
@@ -345,6 +422,7 @@ class BoardRow:
     incident: OutageIncident
     stats: IncidentStats
     is_quiet: bool
+    reporters: list[Reporter] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,17 +446,19 @@ async def incident_board(session: AsyncSession, scope: int | None) -> IncidentBo
             in_scope, OutageIncident.status != STATUS_OPEN, OutageIncident.last_report_at >= now - BOARD_CLOSED_AGE
         ).order_by(OutageIncident.last_report_at.desc()).limit(BOARD_CLOSED_LIMIT)
     ))
-    stats = await incident_stats_many(session, [row.id for row in (*active, *closed)])
+    ids = [row.id for row in (*active, *closed)]
+    stats = await incident_stats_many(session, ids)
+    reporters = await incident_reporters_many(session, ids)
     quiet_before = now - policy.window
     return IncidentBoard(
-        active=[BoardRow(row, stats[row.id], row.last_report_at < quiet_before) for row in active],
-        closed=[BoardRow(row, stats[row.id], False) for row in closed],
+        active=[BoardRow(row, stats[row.id], row.last_report_at < quiet_before, reporters[row.id]) for row in active],
+        closed=[BoardRow(row, stats[row.id], False, reporters[row.id]) for row in closed],
         policy=policy,
     )
 
 
-def _breakdown(items: list[tuple[str, int]]) -> str:
-    shown = " · ".join(f"{html.escape(label)} {to_fa_digits(count)}" for label, count in items[:BREAKDOWN_TOP])
+def _breakdown(items: list[TagCount]) -> str:
+    shown = " · ".join(f"{html.escape(item.label)} {to_fa_digits(item.count)}" for item in items[:BREAKDOWN_TOP])
     rest = len(items) - BREAKDOWN_TOP
     return shown + (f" · و {to_fa_digits(rest)} مورد دیگر" if rest > 0 else "")
 

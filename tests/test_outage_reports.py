@@ -343,9 +343,37 @@ class BoardTests(OutageCase):
         self.assertEqual([row.incident.pg_host_id for row in board.active], [7])
         stats = board.active[0].stats
         self.assertEqual((stats.customers, stats.bulk_customers), (2, 1))
-        self.assertEqual(stats.operators, [("همراه اول", 2), ("ایرانسل", 1)])
-        self.assertEqual(sorted(stats.provinces), [("اصفهان", 1), ("تهران", 1)])
+        self.assertEqual([(t.key, t.label, t.count) for t in stats.operators], [("mci", "همراه اول", 2), ("irancell", "ایرانسل", 1)])
+        self.assertEqual(sorted((t.key, t.count) for t in stats.provinces), [("esf", 1), ("thr", 1)])
         self.assertEqual(sorted(row.incident.pg_host_id for row in platform.active), [7, 9])
+
+    async def test_board_lists_reporters_by_name_newest_first_within_the_shop(self) -> None:
+        named = await self.customer(533, SHOP)
+        handle = await self.customer(534, SHOP)
+        other_shop = await self.customer(535, OTHER_SHOP)
+        async with self.Session() as session:
+            await session.execute(update(BotUser).where(BotUser.id == named).values(full_name="  مریم  "))
+            await session.execute(update(BotUser).where(BotUser.id == handle).values(username="@ali"))
+            await session.commit()
+        await self.submit(named, SHOP, operators=("tci", "mci"), province="esf")
+        await self.submit(handle, SHOP)
+        await self.submit(other_shop, OTHER_SHOP)
+        async with self.Session() as session:
+            shop_board = await outage_reports.incident_board(session, SHOP)
+            platform = await outage_reports.incident_board(session, None)
+        people = shop_board.active[0].reporters
+        self.assertEqual([p.name for p in people], ["@ali", "مریم"])
+        self.assertEqual([t.key for t in people[1].operators], ["mci", "tci"])
+        self.assertEqual([t.label for t in people[1].provinces], ["اصفهان"])
+        self.assertEqual(len(platform.active[0].reporters), 3)
+
+    async def test_reporter_list_is_bounded(self) -> None:
+        for user_id in range(540, 540 + outage_reports.REPORTERS_SHOWN + 2):
+            await self.submit(await self.customer(user_id, SHOP), SHOP)
+        async with self.Session() as session:
+            row = (await outage_reports.incident_board(session, SHOP)).active[0]
+        self.assertEqual(row.stats.customers, outage_reports.REPORTERS_SHOWN + 2)
+        self.assertEqual(len(row.reporters), outage_reports.REPORTERS_SHOWN)
 
     async def test_expire_and_purge(self) -> None:
         await self.submit(await self.customer(533, SHOP), SHOP)

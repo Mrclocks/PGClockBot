@@ -4,18 +4,41 @@
 {% from "_ds.html" import ico, ds_switch, ds_sec, ds_modal_head, ds_foot %}
 {% from "_settings_hub.html" import settings_menu %}
 
-{# One incident row; ``row`` is a BoardRow (incident, stats, is_quiet). #}
+{# A coloured tag: operators by their own colour, provinces in the panel's brand colour. #}
+{% macro place_tag(tag, kind, with_count=true) -%}
+<span class="badge og-tag {{ 'og-op-' ~ tag.key if kind == 'op' else 'og-province' }}">{{ tag.label }}{% if with_count %} <span class="og-tag-count">{{ tag.count | num }}</span>{% endif %}</span>
+{%- endmacro %}
+
+{% macro place_tags(operators, provinces, with_count=true) -%}
+<div class="og-tags">
+  {%- for tag in operators %}{{ place_tag(tag, 'op', with_count) }}{% endfor -%}
+  {%- for tag in provinces %}{{ place_tag(tag, 'province', with_count) }}{% endfor -%}
+</div>
+{%- endmacro %}
+
+{# One incident row; ``row`` is a BoardRow (incident, stats, is_quiet, reporters). #}
 {% macro incident_row(row, can_resolve) %}
 {% set inc = row.incident %}
 {% set st = row.stats %}
+{% set people_id = 'og-people-' ~ inc.id %}
 <tr>
-  <td class="li-title cell-wrap"><bdi dir="auto">{{ inc.host_name or ('کانفیگ ' ~ inc.pg_host_id) }}</bdi></td>
-  <td class="cell-tight">{{ st.customers | num }} مشتری{% if st.bulk_customers %}<small class="muted li-sub"> · {{ st.bulk_customers | num }} «همه»</small>{% endif %}</td>
-  <td class="col-hide-sm li-sub cell-wrap">
-    {%- for label, count in st.operators[:2] %}{{ label }} {{ count | num }}{% if not loop.last %} · {% endif %}{% endfor %}
-    {%- if st.provinces %}<br>{% for label, count in st.provinces[:2] %}{{ label }} {{ count | num }}{% if not loop.last %} · {% endif %}{% endfor %}{% endif -%}
+  <td class="li-title og-config">
+    <bdi dir="auto" class="og-config-name">{{ inc.host_name or ('کانفیگ ' ~ inc.pg_host_id) }}</bdi>
+    {%- if row.reporters %}
+    <span class="og-people li-hide">
+      {%- for person in row.reporters[:3] %}<bdi dir="auto">{{ person.name }}</bdi>{% if not loop.last %}، {% endif %}{% endfor -%}
+      {%- if st.customers > 3 %} و {{ (st.customers - 3) | num }} نفر دیگر{% endif -%}
+    </span>
+    {%- endif %}
   </td>
-  <td class="col-hide-sm muted"><bdi dir="ltr">{{ inc.last_report_at | datetime }}</bdi></td>
+  <td class="li-value cell-tight og-count">
+    <span>{{ st.customers | num }} مشتری</span>
+    <small class="muted li-hide"><bdi dir="ltr">{{ inc.last_report_at | datetime }}</bdi>{% if st.bulk_customers %} · {{ st.bulk_customers | num }} «همه»{% endif %}</small>
+  </td>
+  <td class="li-sub og-tags-cell">
+    {%- if row.reporters %}<button type="button" class="li-only li-expand" aria-expanded="false" aria-controls="{{ people_id }}">افراد{{ btn_icon('chev-down') }}</button>{% endif -%}
+    {{ place_tags(st.operators, st.provinces) }}
+  </td>
   <td class="cell-tight li-badge">
     {%- if inc.status == 'resolved' %}<span class="badge ok">رفع شد</span>
     {%- elif inc.status == 'expired' %}<span class="badge neutral">پایان یافت</span>
@@ -32,21 +55,36 @@
     {% endcall %}
     {%- endif %}
   </td>
+  {% if row.reporters %}
+  {#- Phones only: who reported, opened from «افراد» on the second line. -#}
+  <td class="li-more">
+    <div class="li-children" id="{{ people_id }}" hidden>
+      {% for person in row.reporters %}
+      <div class="li-child">
+        <span class="li-title"><bdi dir="auto">{{ person.name }}</bdi></span>
+        <span class="li-value muted"><bdi dir="ltr">{{ person.reported_at | datetime }}</bdi></span>
+        <span class="li-sub">{{ place_tags(person.operators, person.provinces, false) }}</span>
+      </div>
+      {% endfor %}
+      {% if st.customers > row.reporters | length %}<div class="li-child"><span class="li-sub">و {{ (st.customers - row.reporters | length) | num }} نفر دیگر</span></div>{% endif %}
+    </div>
+  </td>
+  {% endif %}
 </tr>
 {% endmacro %}
 
 {% macro incident_table(rows, can_resolve, empty_text) %}
-<div class="table-wrap"><table class="table-compact table-list-sm">
+<div class="table-wrap"><table class="table-compact table-list-sm og-table">
   {% if rows %}
   <thead><tr>
-    <th>کانفیگ</th><th class="cell-tight">گزارش</th><th class="col-hide-sm">اپراتور و استان</th>
-    <th class="col-hide-sm">آخرین گزارش</th><th class="col-status">وضعیت</th>
+    <th>کانفیگ و گزارش‌دهندگان</th><th class="cell-tight">گزارش</th>
+    <th>اپراتور و استان</th><th class="col-status">وضعیت</th>
     <th class="col-actions"><span class="sr-only">اقدام</span></th>
     <th class="li-head" scope="col"><span class="li-count">{{ rows | length | num }} مورد</span></th>
   </tr></thead>
   {% endif %}
   <tbody>
-  {% for row in rows %}{{ incident_row(row, can_resolve) }}{% else %}{{ empty_state(empty_text, 'pulse', colspan=6) }}{% endfor %}
+  {% for row in rows %}{{ incident_row(row, can_resolve) }}{% else %}{{ empty_state(empty_text, 'pulse', colspan=5) }}{% endfor %}
   </tbody>
 </table></div>
 {% endmacro %}
