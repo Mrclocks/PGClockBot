@@ -44,6 +44,8 @@ class DeletePostOnly405Tests(unittest.TestCase):
                 "headers": [
                     (b"host", b"example.test"),
                     (b"referer", b"https://example.test/pg/admins"),
+                    # A signed-in operator; without a session the customer page is shown.
+                    (b"cookie", b"session=operator"),
                 ],
                 "client": ("127.0.0.1", 123),
                 "server": ("example.test", 443),
