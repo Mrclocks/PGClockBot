@@ -54,6 +54,11 @@ from app.services.service_transfer_settings import (
     TRANSFER_DEFAULTS,
     WEB_FIELDS as SERVICE_TRANSFER_FIELDS,
 )
+from app.services.service_reservation_settings import (
+    GROUP_TITLE as SERVICE_RESERVATION_GROUP,
+    RESERVATION_DEFAULTS,
+    WEB_FIELDS as SERVICE_RESERVATION_FIELDS,
+)
 from app.services.service_link_reset_settings import (
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
     LINK_RESET_DEFAULTS,
@@ -1110,6 +1115,7 @@ DEFAULT_SETTINGS = {
     "btn_svc_transfer": "🔁 انتقال به شخص دیگر",
     "btn_svc_transfer_cancel": "✖️ لغو لینک انتقال",
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
+    "btn_svc_reserve": "📌 رزرو بسته",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",
     "btn_adm_plans_view": "📋 مشاهده پلن‌ها",
@@ -1368,6 +1374,7 @@ DEFAULT_SETTINGS.update(RICH_SCREEN_DEFAULTS)
 DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
 DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
+DEFAULT_SETTINGS.update(RESERVATION_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
@@ -2305,6 +2312,7 @@ SETTING_GROUPS[RICH_SCREENS_GROUP] = list(RICH_SCREENS_FIELDS)
 SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
 SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
+SETTING_GROUPS[SERVICE_RESERVATION_GROUP] = list(SERVICE_RESERVATION_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
 SETTING_GROUPS[AUTO_RENEW_GROUP] = list(AUTO_RENEW_FIELDS)
@@ -2376,7 +2384,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
     "service_actions": [
         SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
-        SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP,
+        SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP, SERVICE_RESERVATION_GROUP,
     ],
     "service_cancel": [SERVICE_CANCEL_GROUP],
     # Legacy aliases — redirected to limits

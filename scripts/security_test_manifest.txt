@@ -761,3 +761,5 @@ tests/test_shop_identity.py
 tests/test_renewal_service_name.py
 # Mini App custom plan: the bot's rules, quote equals charge, paid once, other customers and shops locked out.
 tests/test_miniapp_custom_plan.py
+# Plan reservation: shop wallet only, one debit and one refund, own service only, staff permission and shop scope.
+tests/test_service_reservations.py

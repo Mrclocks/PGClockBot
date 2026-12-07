@@ -1024,6 +1024,51 @@ class ServiceLinkReset(Base):
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ServiceReservation(Base):
+    """A plan the customer paid for now, applied once to the service when its time or volume runs out.
+
+    ``reserved`` (money held) -> ``activating`` (moved into a paid renewal order) -> ``done`` /
+    ``failed`` (the order was refunded by delivery recovery); ``reserved`` -> ``cancelled`` (refunded
+    to the payer's wallet). ``terms`` are the frozen renewal terms written to the order. At most one
+    open reservation per service (partial unique index). ``service_id`` and ``plan_id`` survive a
+    deleted row as NULL so the money record stays and the job can refund it.
+    """
+
+    __tablename__ = "service_reservations"
+    __table_args__ = (
+        Index(
+            "uq_service_reservations_open",
+            "service_id",
+            unique=True,
+            postgresql_where=text("status IN ('reserved', 'activating')"),
+        ),
+        Index("ix_service_reservations_open_id", "id", postgresql_where=text("status IN ('reserved', 'activating')")),
+        Index("ix_service_reservations_shop_id", "shop_id", "id"),
+        Index("ix_service_reservations_user_id", "user_id"),
+        CheckConstraint("amount >= 0", name="ck_service_reservations_amount"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("user_services.id", ondelete="SET NULL"), nullable=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"), nullable=True)
+    plan_name: Mapped[str] = mapped_column(String(128))
+    amount: Mapped[int] = mapped_column(Integer)
+    terms: Mapped[str] = mapped_column(Text)
+    other_category: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    status: Mapped[str] = mapped_column(String(16), default="reserved", server_default="reserved")
+    order_id: Mapped[Optional[int]] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), nullable=True)
+    # The last reminder sent for this reservation, so a period is reminded once.
+    notice: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    closed_reason: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    activated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Ticket(Base):
     __tablename__ = "tickets"
 

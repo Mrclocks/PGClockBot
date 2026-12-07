@@ -32,12 +32,18 @@ from app.services.customer_notice_queue import (
 from app.services.auto_renew_offer import ACTION as AUTO_RENEW_OFFER, OFFER_TEXT as AUTO_RENEW_OFFER_TEXT
 from app.services.service_freeze_settings import RESUMED_ACTION as FREEZE_RESUMED, RESUMED_TEXT as FREEZE_RESUMED_TEXT
 from app.services.service_transfer_settings import DONE_ACTION as TRANSFER_DONE, DONE_TEXT as TRANSFER_DONE_TEXT
+from app.services.service_reservation_settings import (
+    NOTICE_REMINDER as RESERVATION_REMINDER,
+    NOTICE_RESERVED as RESERVATION_RESERVED,
+    NOTICE_TEXTS as RESERVATION_NOTICE_TEXTS,
+)
 from app.services.order_expiry_texts import EXPIRED_ACTION as ORDER_EXPIRED, EXPIRED_TEXT as ORDER_EXPIRED_TEXT
 from app.services.customer_notice_buttons import (
     auto_renew_button,
     buy_new_button,
     help_row,
     renew_button,
+    reservation_button,
     services_button,
     support_button,
     volume_pack_button,
@@ -138,6 +144,9 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     template = CLEANUP_NOTICE_TEXTS.get(action)
     if template is not None:
         return template.format(name=html.escape(service_name or "—"), date=html.escape(reason or "—"))
+    template = RESERVATION_NOTICE_TEXTS.get(action)
+    if template is not None:
+        return template.format(name=html.escape(service_name or "—"), detail=html.escape(reason or "—"))
     title = ACTION_NOTICE_TITLES[action]
     lines = [f"<b>{title}</b>", f"سرویس: <code>{html.escape(service_name or '—')}</code>", f"علت: {html.escape(reason)}"]
     hint = ACTION_NOTICE_HINTS.get(action)
@@ -252,6 +261,8 @@ def _way_out_rows(notice: CustomerNotice, *, sells_volume_packs: bool) -> list[l
         return []
     if notice.action == AUTO_RENEW_OFFER:
         return [[auto_renew_button(int(notice.service_id))]]
+    if notice.action in (RESERVATION_RESERVED, RESERVATION_REMINDER):
+        return [[reservation_button(int(notice.service_id))]]
     rows = []
     if notice.action in VOLUME_PACK_ACTIONS and sells_volume_packs:
         rows.append([volume_pack_button(int(notice.service_id))])

@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.finance_export_pages import export_context
 from app.api.emergency_pages import can_manage_emergencies
+from app.api.reservation_pages import can_manage_reservations
 from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP_SAVE_PATH
 from app.services.order_purge import purge_panel_context
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
@@ -221,6 +222,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "automation_flash_err": request.query_params.get("error"),
             "cancel_flash_err": request.query_params.get("error"),
             "can_emergency": can_manage_emergencies(staff),
+            "can_reservations": can_manage_reservations(staff),
         }
         ctx.update(export_context(
             staff, open_modal=request.query_params.get("export") == "1", entered=request.query_params,

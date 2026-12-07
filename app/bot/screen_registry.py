@@ -39,7 +39,7 @@ Markup = InlineKeyboardMarkup | ReplyKeyboardMarkup
 SCREEN_ID_MAX_LENGTH = 24
 # The card editor shows the card with every optional action, though no single service has them all.
 EVERY_CARD_OPTION = hubs.ServiceCardOptions(
-    wireguard=True, emergency=True, link_reset=True, freeze="pause", transfer="start", cancel=True
+    wireguard=True, emergency=True, link_reset=True, freeze="pause", transfer="start", cancel=True, reserve=True
 )
 
 

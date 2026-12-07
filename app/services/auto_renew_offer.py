@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, Order, OrderStatus, ServiceAutomation, UserService
 from app.services.customer_notice_queue import add_notice
 from app.services.db_safe import rollback_quiet
+from app.services.service_reservation_guard import has_open_reservation
 from app.services.service_scope import service_shop_id
 from app.services.users import get_all_settings, on
 
@@ -85,6 +86,9 @@ async def _is_offer_due(session: AsyncSession, order: Order, service: UserServic
         return False
     ui = await get_all_settings(session, reseller_id=int(order.reseller_id) if order.reseller_id else 0)
     if not on(ui.get(SETTING_KEY, "1")) or not on(ui.get("pay_wallet_enabled", "1")):
+        return False
+    # A paid reservation already decides what comes next, and automatic renewal is refused beside it.
+    if await has_open_reservation(session, int(service.id)):
         return False
     return await _manual_renewal_count(session, int(service.id)) >= MANUAL_RENEWALS_BEFORE_OFFER
 

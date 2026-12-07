@@ -1542,6 +1542,15 @@ class ServiceCardOptions:
     freeze: str | None = None
     transfer: str | None = None
     cancel: bool = False
+    reserve: bool = False
+
+
+def _automation_row(sid: int, ui: dict | None, options: ServiceCardOptions) -> list[InlineKeyboardButton]:
+    """Automatic renewal, with the one-time reservation beside it when the shop offers it."""
+    row = [_service_button(ui, "btn_svc_auto", "🔂 تمدید خودکار", f"svc:auto:{sid}", "svc_auto")]
+    if options.reserve:
+        row.append(_service_button(ui, "btn_svc_reserve", "📌 رزرو بسته", f"svc:rsv:{sid}", "svc_reserve"))
+    return row
 
 
 def _service_option_buttons(sid: int, ui: dict | None, options: ServiceCardOptions) -> list[InlineKeyboardButton]:
@@ -1585,6 +1594,7 @@ def service_card_keyboard(
     green by default, since renewing is what the customer came for.
     """
     sid = int(service_id)
+    options = options or ServiceCardOptions()
     renew_style = (INACTIVE_RENEW_STYLE_ID, "success") if ended else ("svc_renew", "primary")
     actions: list[list[InlineKeyboardButton]] = [
         [
@@ -1600,8 +1610,8 @@ def service_card_keyboard(
                 style_fallback="primary",
             ),
         ],
-        [_service_button(ui, "btn_svc_auto", "🔂 تمدید خودکار", f"svc:auto:{sid}", "svc_auto")],
-        *_pairs(_service_option_buttons(sid, ui, options or ServiceCardOptions())),
+        _automation_row(sid, ui, options),
+        *_pairs(_service_option_buttons(sid, ui, options)),
         [_service_button(ui, "btn_svc_delete", "🗑 حذف سرویس", f"svc:delask:{sid}", "svc_delete", style_fallback="danger")],
     ]
     rows = arrange_buttons(actions, ui)

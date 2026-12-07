@@ -37,6 +37,7 @@ from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as
 from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_emergency_settings import EMERGENCY_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
+from app.services.service_reservation_settings import RESERVATION_BOUNDS
 from app.services.service_link_reset_settings import LINK_RESET_BOUNDS
 from app.services.lucky_wheel_settings import WHEEL_NUMBER_BOUNDS
 from app.services.ticket_rules import TICKET_RULE_BOUNDS
@@ -76,6 +77,7 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     **FREEZE_BOUNDS,
     **EMERGENCY_BOUNDS,
     **TRANSFER_BOUNDS,
+    **RESERVATION_BOUNDS,
     **LINK_RESET_BOUNDS,
     **CANCEL_BOUNDS,
     **REFERRAL_REWARD_BOUNDS,

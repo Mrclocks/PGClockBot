@@ -31,6 +31,7 @@ NOTICE_SCREEN_PREFIXES: tuple[str, ...] = (
     "cnrv:v:",
     "payvoid:v:",
     "svc:auto:",
+    "svc:rsv:",
     "svc:renew:",
     "svc:addon:",
 )
