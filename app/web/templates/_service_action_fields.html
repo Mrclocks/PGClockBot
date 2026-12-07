@@ -1,4 +1,4 @@
-{# Fields shared by the customer service-action sections («توقف و انتقال», «لغو سرویس»): a switch value, a plan
+{# Fields shared by the customer service-action cards of «تنظیمات سرویس»: a switch value, a plan
    list and a bounded number. Import «with context»: they read values, plan_scope_choices and service_action_bounds. #}
 {% macro is_on(key) -%}{{ '1' if (values.get(key, '')|string|lower) in ['1', 'true', 'yes', 'on'] else '' }}{%- endmacro %}
 

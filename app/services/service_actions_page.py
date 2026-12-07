@@ -1,4 +1,4 @@
-"""What the web «توقف و انتقال» and «لغو سرویس» settings sections need, and how their values are kept valid.
+"""What the web «تنظیمات سرویس» settings section needs, and how its values are kept valid.
 
 The sections are the customer's own actions on a service. The page shows the shop's plans for each
 action's plan list and the bounds of each number; saving clamps every number to the same bounds
@@ -21,7 +21,7 @@ from app.services.service_link_reset_settings import LINK_RESET_BOUNDS
 
 NUMBER_BOUNDS: dict[str, tuple[int, int]] = {**FREEZE_BOUNDS, **TRANSFER_BOUNDS, **LINK_RESET_BOUNDS, **CANCEL_BOUNDS}
 # Settings tabs rendered with service_actions_context.
-SERVICE_ACTION_TABS = frozenset({"service_actions", "service_cancel"})
+SERVICE_ACTION_TABS = frozenset({"service_actions"})
 
 
 async def service_actions_context(session: AsyncSession, shop_id: int | None) -> dict[str, Any]:
