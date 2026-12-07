@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from app.services.connection_monitor_install_update import setup_updated_monitor_core
+from app.services.update_boot_guard import BOOT_MARKER_NAME
 from app.util_which import env_with_path, which
 
 logger = logging.getLogger(__name__)
@@ -258,6 +259,15 @@ def verify_new_code(job: UpdateJob) -> None:
     raise UpdateStepError(f"کد جدید روی این سرور بالا نمی‌آید. ({detail})")
 
 
+def write_boot_marker(job: UpdateJob) -> None:
+    """Let the next boot put the previous commit back if the new code never gets as far as starting."""
+    if not (job.git and job.previous_head):
+        return
+    marker = job.root / "data" / BOOT_MARKER_NAME
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"previous_head": job.previous_head, "boots": 0}), encoding="utf-8")
+
+
 def _failure_message(job: UpdateJob, exc: BaseException) -> str:
     if not job.code_switched:
         detail = str(exc) if isinstance(exc, UpdateStepError) else f"{type(exc).__name__}: {exc}"
@@ -280,6 +290,7 @@ def apply_update(job: UpdateJob) -> None:
         setup_updated_monitor_core(job.root, runner=run_command, log=job.status.log)
     except Exception as exc:  # optional core: anything it raises is reported, never fatal to the old code
         raise UpdateStepError(f"آماده‌سازی نسخهٔ جدید ناموفق بود. ({str(exc)[:160]})") from exc
+    write_boot_marker(job)
 
 
 def run(job: UpdateJob) -> tuple[int, str]:

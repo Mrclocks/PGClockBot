@@ -123,13 +123,13 @@ class SecondStageProcessTests(unittest.TestCase):
 
 
 class StdlibOnlyTests(unittest.TestCase):
-    """The runner starts from an unpacked version that has no .env and no data."""
+    """The runner starts from an unpacked version with no .env, and the guard runs before the app exists."""
 
-    def test_runner_loads_no_settings_and_no_third_party_package(self) -> None:
+    def test_runner_and_boot_guard_load_no_settings_and_no_third_party_package(self) -> None:
         probe = (
             "import sys\n"
             "before = set(sys.modules)\n"
-            "import app.services.update_runner\n"
+            "import app.services.update_runner, app.services.update_boot_guard\n"
             "loaded = set(sys.modules) - before\n"
             "stdlib = set(sys.stdlib_module_names)\n"
             "print(sorted(m for m in loaded if m.split('.')[0] not in stdlib and m.split('.')[0] != 'app'))\n"
