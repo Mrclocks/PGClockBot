@@ -24,15 +24,15 @@ class TicketOpenerIdentityTests(unittest.TestCase):
         opener = SimpleNamespace(full_name="Sara", username="sara", telegram_id=555)
         text = _ticket_thread_text(ticket, opener)
         self.assertIn("<b>کاربر:</b> Sara", text)
-        self.assertIn("<b>یوزرنیم:</b> @sara", text)
-        self.assertIn("<b>آیدی:</b> 555", text)
+        self.assertIn("<b>یوزرنیم:</b> <code>@sara</code>", text)
+        self.assertIn("<b>آیدی:</b> <code>555</code>", text)
 
     def test_staff_reply_preview_includes_opener_identity(self) -> None:
         ticket = SimpleNamespace(id=4, subject="سوال", messages=[])
         opener = SimpleNamespace(full_name=None, username="buyer", telegram_id=123456789)
         text = _thread_preview(ticket, as_staff=True, opener=opener)
-        self.assertIn("<b>کاربر:</b> @buyer", text)
-        self.assertIn("<b>آیدی:</b> 123456789", text)
+        self.assertIn("<b>کاربر:</b> <code>@buyer</code>", text)
+        self.assertIn("<b>آیدی:</b> <code>123456789</code>", text)
         customer_text = _thread_preview(ticket, as_staff=False, opener=opener)
         self.assertNotIn("آیدی", customer_text)
 

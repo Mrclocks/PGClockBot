@@ -1,4 +1,4 @@
-"""Staff reports about a buyer show their name, @username and plain numeric Telegram id."""
+"""Staff reports about a buyer show their name and a copyable @username and numeric Telegram id."""
 
 from __future__ import annotations
 
@@ -75,9 +75,8 @@ class NumericIdInReportsTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(report=name):
                 await report
                 text = self.last_text()
-                self.assertIn("<b>کاربر:</b> @buyer", text)
-                self.assertIn(f"<b>آیدی:</b> {BUYER_TG}", text, "plain text, so Telegram offers it for copying")
-                self.assertNotIn(f"<code>{BUYER_TG}</code>", text)
+                self.assertIn("<b>کاربر:</b> <code>@buyer</code>", text)
+                self.assertIn(f"<b>آیدی:</b> <code>{BUYER_TG}</code>", text, "code, so a tap copies it")
                 self.assertNotIn("یوزرنیم", text, "the username is already the buyer's label")
 
     async def test_name_username_and_id_each_have_a_line_and_the_name_is_escaped(self) -> None:
@@ -85,8 +84,8 @@ class NumericIdInReportsTests(unittest.IsolatedAsyncioTestCase):
                                       user_name="Farid <b>Ghaderi</b>")
         text = self.last_text()
         self.assertIn("<b>کاربر:</b> Farid &lt;b&gt;Ghaderi&lt;/b&gt;", text)
-        self.assertIn("<b>یوزرنیم:</b> @farid_g", text)
-        self.assertIn("<b>آیدی:</b> 987654321", text)
+        self.assertIn("<b>یوزرنیم:</b> <code>@farid_g</code>", text)
+        self.assertIn("<b>آیدی:</b> <code>987654321</code>", text)
         self.assertLess(text.index("کاربر"), text.index("یوزرنیم"))
         self.assertLess(text.index("یوزرنیم"), text.index("آیدی"))
 
@@ -106,8 +105,8 @@ class NumericIdInReportsTests(unittest.IsolatedAsyncioTestCase):
         )
         text = self.last_text()
         self.assertIn("<b>کاربر:</b> Farid &lt;b&gt;Ghaderi&lt;/b&gt;", text)
-        self.assertIn("<b>یوزرنیم:</b> @farid_g", text)
-        self.assertIn("<b>آیدی:</b> 987654321", text)
+        self.assertIn("<b>یوزرنیم:</b> <code>@farid_g</code>", text)
+        self.assertIn("<b>آیدی:</b> <code>987654321</code>", text)
         markup = self.dispatch.await_args.kwargs.get("markup")
         flat = [btn.callback_data for row in markup.inline_keyboard for btn in row]
         self.assertIn("adm:users:view:3", flat)
@@ -126,8 +125,8 @@ class NumericIdInReportsTests(unittest.IsolatedAsyncioTestCase):
             ticket_reseller_id=None,
         )
         text = self.last_text()
-        self.assertIn("<b>کاربر:</b> @buyer", text)
-        self.assertIn(f"<b>آیدی:</b> {BUYER_TG}", text)
+        self.assertIn("<b>کاربر:</b> <code>@buyer</code>", text)
+        self.assertIn(f"<b>آیدی:</b> <code>{BUYER_TG}</code>", text)
 
     def test_ticket_action_markup_adds_shop_customer_button(self) -> None:
         markup = ticket_action_markup(5, user_id=11, shop_id=22)
