@@ -23,6 +23,7 @@
 {# flash_ok / flash_err rendered once in base.html #}
 {% if pg_error %}<div class="flash warn">پاسارگارد: {{ pg_error }} — پلن‌ها را می‌توانید ذخیره کنید ولی تحویل نیاز به اتصال دارد.</div>{% endif %}
 {% if role_blocked_plans %}<div class="flash warn">نقش پاسارگارد این حساب فقط ساخت سرویس با تمپلیت را مجاز می‌داند، پس این پلن‌های گروهی تحویل داده نمی‌شوند تا روی تمپلیت تنظیم شوند: {{ role_blocked_plans | join('، ') }}</div>{% endif %}
+{% if uncategorized_notice is defined and uncategorized_notice %}<div class="flash warn" role="status">{{ uncategorized_notice.text }} <a href="#plan-cat-other">دیدن پلن‌های بدون دسته</a></div>{% endif %}
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
 {{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف حساب پاسارگارد', caption='', box_captions=false) }}
 
@@ -53,7 +54,7 @@
       {% endfor %}
       <tr class="plan-cat-add"><td colspan="8"><div class="plan-cat-cell"><button type="button" class="plan-cat-add-btn" data-modal-open="modal-plan-categories" data-category-new data-category-back="list">{{ icon('plus', 'ico') }}دستهٔ جدید</button></div></td></tr>
       {% if board.other_plans %}
-        <tr class="plan-cat-head" data-tone="default">
+        <tr class="plan-cat-head" data-tone="default" id="plan-cat-other">
           <td colspan="8"><div class="plan-cat-cell">
             <div class="plan-cat-head-row">
               <span class="plan-cat-name">{{ board.other_title }}</span>
@@ -442,8 +443,14 @@
         ('custom-plan-form', 'users:custom', [('ucp-sec-price', 'قیمت'), ('ucp-sec-range', 'محدوده'), ('ucp-sec-pg', 'پاسارگارد'), ('ucp-sec-bot', 'نمایش')]),
         ('trial-plan-form', 'users:trial', [('utp-sec-basic', 'مشخصات'), ('utp-sec-pg', 'پاسارگارد'), ('utp-sec-bot', 'نمایش')]),
         ('wholesale-form', 'users:wholesale', [('uws-sec-basic', 'تعداد'), ('uws-sec-tiers', 'پله‌های تخفیف'), ('uws-sec-bot', 'نمایش')])] %}
-      <nav class="ds-steps" data-ds-form="{{ form_id }}" data-plan-steps="{{ kinds }}" aria-label="بخش‌های فرم" hidden>
+      <nav class="ds-steps" data-ds-form="{{ form_id }}" data-plan-steps="{{ kinds }}"{% if form_id == 'custom-plan-form' %} data-plan-scope="shop"{% endif %} aria-label="بخش‌های فرم" hidden>
         {% for anchor, label in links %}<a href="#{{ anchor }}">{{ label }}</a>{% endfor %}
+      </nav>
+      {% endfor %}
+      {# The «دلخواه» pane shows one form per category; data-plan-scope keeps only the chosen one's shortcuts. #}
+      {% for view in custom_scope_views or [] %}
+      <nav class="ds-steps" data-ds-form="cat-custom-form-{{ view.category.id }}" data-plan-steps="users:custom" data-plan-scope="{{ view.category.id }}" aria-label="بخش‌های فرم" hidden>
+        <a href="#cc{{ view.category.id }}-sec-custom">پلن دلخواه</a><a href="#cc{{ view.category.id }}-sec-pg">پاسارگارد</a>
       </nav>
       {% endfor %}
       {% if is_platform_admin %}
@@ -627,7 +634,7 @@
                           title="ابتدا بسته‌های این برچسب را به «عمومی» منتقل یا حذف کنید">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
                   {% else %}
                   <form method="post" action="/plans/categories/{{ c.id }}/delete"
-                        data-confirm="این برچسب حذف شود؟ پلن‌هایش بدون برچسب می‌مانند."
+                        data-confirm="{{ (category_delete_texts if category_delete_texts is defined else {}).get(c.id) or 'این برچسب حذف شود؟ پلن‌هایش بدون برچسب می‌مانند.' }}"
                         data-confirm-title="حذف برچسب دسته"
                         data-confirm-danger="1"
                         data-confirm-label="حذف">
@@ -1119,8 +1126,12 @@
     if (resellerKinds) resellerKinds.hidden = !isReseller;
     if (packKind) packKind.hidden = !(isReseller && kind.indexOf('addon_') === 0);
     const stepsKey = audience + ':' + kind;
+    const customScope = document.getElementById('custom-scope');
+    const scope = customScope ? customScope.value : 'shop';
     document.querySelectorAll('#modal-plan-unified [data-plan-steps]').forEach((nav) => {
-      nav.hidden = nav.getAttribute('data-plan-steps').split(' ').indexOf(stepsKey) < 0;
+      const navScope = nav.getAttribute('data-plan-scope');
+      nav.hidden = nav.getAttribute('data-plan-steps').split(' ').indexOf(stepsKey) < 0
+        || (navScope !== null && navScope !== scope);
     });
     updateResellerSummary();
     const modal = document.getElementById('modal-plan-unified');
@@ -1160,6 +1171,8 @@
     });
   }
   if (kindSel) kindSel.addEventListener('change', syncAudienceAndKind);
+  const customScopeSel = document.getElementById('custom-scope');
+  if (customScopeSel) customScopeSel.addEventListener('change', dsSync);
 
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-modal-open="modal-plan-unified"]');
@@ -1490,6 +1503,9 @@
                 data-audience="{{ c.audience or 'users' }}"
                 data-description="{{ c.description or '' }}"
                 data-button-style="{% if c.button_style is none %}inherit{% else %}{{ c.button_style }}{% endif %}">{{ btn_icon('edit', 'btn-ico') }}ویرایش نام و رنگ</button>
+        {% if (c.audience or 'users') == 'users' %}
+        <a class="btn btn-ghost btn-sm" href="/plans/categories/{{ c.id }}/sales">{{ btn_icon('tag', 'btn-ico') }}فروش دلخواه و عمده</a>
+        {% endif %}
         {% if not is_first %}
         <form method="post" action="/plans/categories/{{ c.id }}/move"><input type="hidden" name="direction" value="up" /><button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('chev-up', 'btn-ico') }}بالاتر در ربات</button></form>
         {% endif %}
@@ -1498,7 +1514,7 @@
         {% endif %}
         <form method="post" action="/plans/categories/{{ c.id }}/toggle"><input type="hidden" name="back" value="list" /><button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if c.is_active %}خاموش کردن{% else %}روشن کردن{% endif %}</button></form>
         <form method="post" action="/plans/categories/{{ c.id }}/delete"
-              data-confirm="دستهٔ «{{ c.name }}» حذف شود؟ پلن‌هایش بدون دسته می‌مانند و در ربات زیر «سایر» می‌آیند."
+              data-confirm="{{ (category_delete_texts if category_delete_texts is defined else {}).get(c.id) or ('دستهٔ «' ~ c.name ~ '» حذف شود؟ پلن‌هایش بدون دسته می‌مانند و در ربات زیر «سایر» می‌آیند.') }}"
               data-confirm-title="حذف دسته"
               data-confirm-danger="1"
               data-confirm-label="حذف دسته"><input type="hidden" name="back" value="list" /><button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف دسته</button></form>

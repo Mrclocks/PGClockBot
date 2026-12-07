@@ -262,6 +262,11 @@ class PendingApprovalNoticeCommitTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.bot.send_photo = AsyncMock()
+        self.bot.send_rich_message = AsyncMock(
+            return_value=SimpleNamespace(
+                message_id=77, chat=SimpleNamespace(id=9001), photo=None, html_text="", rich_message=object(),
+            )
+        )
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -281,7 +286,8 @@ class PendingApprovalNoticeCommitTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payment.status, PaymentStatus.PENDING.value)
             count = await session.scalar(select(func.count()).select_from(PaymentReviewMessage))
             self.assertEqual(int(count or 0), 1)
-            self.assertEqual(self.bot.send_message.await_count, 2)
+            self.assertEqual(self.bot.send_rich_message.await_count, 2)
+            self.bot.send_message.assert_not_awaited()
 
 
 if __name__ == "__main__":

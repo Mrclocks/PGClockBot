@@ -89,6 +89,18 @@ def merge_restored_env(backup_text: str, current_text: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def with_env_value(text: str, key: str, value: str) -> str:
+    """``text`` with ``key`` set to ``value``: the last assignment is replaced, or one is appended."""
+    line = f'{key}="{value}"'
+    lines = text.splitlines()
+    for index in range(len(lines) - 1, -1, -1):
+        match = _ASSIGNMENT.match(lines[index])
+        if match and match.group(1) == key:
+            lines[index] = line
+            return "\n".join(lines) + "\n"
+    return "\n".join([*lines, line]) + "\n"
+
+
 def write_private_bytes(path: Path, content: bytes) -> None:
     """Never leave a half-written file: write a private (0600) temp file, then rename it."""
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))

@@ -1219,6 +1219,8 @@ def reply_action_map(
             # Legacy service-action reply labels (stale keyboards after Wave B)
             for key, text in _service_action_entries(ui):
                 mapping.setdefault((text or "").strip(), key)
+            for text, key in _RETIRED_SERVICE_ACTION_LABELS:
+                mapping.setdefault(text, key)
 
         if platform_admin:
             for key, text in _wallet_submenu_entries(ui):
@@ -1348,6 +1350,13 @@ def reseller_apply_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup
     )
 
 
+# Labels older keyboards still carry: refresh (now opening the card again) and the former automation name.
+_RETIRED_SERVICE_ACTION_LABELS: tuple[tuple[str, str], ...] = (
+    ("♻️ رفرش وضعیت", REPLY_ACTION_SVC_REFRESH),
+    ("⚙️ تنظیمات خودکار", REPLY_ACTION_SVC_AUTO),
+)
+
+
 def _service_action_entries(ui: dict | None = None) -> list[tuple[str, str]]:
     return [
         (REPLY_ACTION_SVC_LINK, _t(ui, "btn_sub_link")),
@@ -1355,8 +1364,7 @@ def _service_action_entries(ui: dict | None = None) -> list[tuple[str, str]]:
         (REPLY_ACTION_SVC_CANCEL, "📝 درخواست لغو سرویس"),
         (REPLY_ACTION_SVC_RENEW, _t(ui, "btn_renew")),
         (REPLY_ACTION_SVC_ADDON, _t(ui, "btn_svc_addon") or "➕ حجم / زمان"),
-        (REPLY_ACTION_SVC_AUTO, "⚙️ تنظیمات خودکار"),
-        (REPLY_ACTION_SVC_REFRESH, "♻️ رفرش وضعیت"),
+        (REPLY_ACTION_SVC_AUTO, _t(ui, "btn_svc_auto") or "🔂 تمدید خودکار"),
         (REPLY_ACTION_SVC_DELETE, "🗑 حذف سرویس"),
     ]
 

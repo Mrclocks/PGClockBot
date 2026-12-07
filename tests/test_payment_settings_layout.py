@@ -22,6 +22,13 @@ PAYMENT_KEYS_BEFORE = {
     "receipt_auto_match_enabled", "receipt_match_window_minutes", "payment_reject_reasons",
 }
 
+# The conversion fields became one per-asset editor; their saved values are still read into each
+# asset's rule (see crypto_rates.stored_rules), and the next save stores them there.
+PER_ASSET_RATE_KEYS_REPLACED = {
+    "crypto_rate_mode", "crypto_rate_asset", "crypto_rate_manual", "crypto_rate_api_path",
+    "crypto_rate_api_url", "crypto_rate_api_divisor", "crypto_rate_margin_percent",
+}
+
 METHOD_SWITCH = {
     "کیف پول": "pay_wallet_enabled",
     "کارت به کارت": "pay_card_enabled",
@@ -37,7 +44,8 @@ METHOD_SWITCH = {
 
 class PaymentSettingsLayoutTests(unittest.TestCase):
     def test_no_payment_setting_is_lost_or_duplicated(self) -> None:
-        self.assertEqual(keys_for_tab("payment"), PAYMENT_KEYS_BEFORE - {"referral_bonus"})
+        expected = (PAYMENT_KEYS_BEFORE - {"referral_bonus"} - PER_ASSET_RATE_KEYS_REPLACED) | {"crypto_asset_rates"}
+        self.assertEqual(keys_for_tab("payment"), expected)
         keys = [row[0] for name in TAB_SETTING_GROUPS["payment"] for row in SETTING_GROUPS[name]]
         self.assertEqual(len(keys), len(set(keys)))
 

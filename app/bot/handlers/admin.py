@@ -30,6 +30,7 @@ from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.home_overview import bot_dashboard_summary
 from app.services.ssl_certs import public_panel_base_url
+from app.bot.handlers.finance_export_bot import export_button
 from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
     bot_user_panel_label,
@@ -60,7 +61,7 @@ from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
-from app.services.tickets import get_ticket, reply_ticket
+from app.services.tickets import get_ticket, reply_ticket, staff_side_label
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
@@ -69,6 +70,7 @@ from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
     get_owned_service,
+    platform_service_customer,
     service_snapshot,
     snapshot_telegram_lines,
 )
@@ -259,6 +261,7 @@ def _admin_ticket_actions_markup(
             ),
         ]
     )
+    rows.append([_ikb("📝 یادداشت داخلی", callback_data=f"tkt:note:{ticket_id}", ui=ui)])
     return with_inline_back(
         InlineKeyboardMarkup(inline_keyboard=rows), ui, "adm:tickets"
     )
@@ -391,6 +394,7 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
             )
         )
     rows.append(period_row)
+    rows.append([export_button()])
     if callback.message:
         from app.bot.nav_inline import with_inline_back
 
@@ -837,6 +841,16 @@ async def _platform_shop_user(
 ) -> tuple[BotUser | None, str | None]:
     user = await session.get(BotUser, int(user_id))
     return user, _deny_if_outside_platform_shop(user)
+
+
+async def _platform_service_customer(
+    session: AsyncSession, user_id: int, service_id: int
+) -> tuple[BotUser | None, str | None]:
+    """Service screens follow the service's shop, so a platform sale opens for a shop-attributed customer."""
+    try:
+        return await platform_service_customer(session, bot_user_id=user_id, service_id=service_id), None
+    except ValueError as exc:
+        return None, user_safe_error(exc, limit=160)
 
 @router.callback_query(F.data.startswith("adm:users:list:"))
 @require_bot_owner_handler
@@ -1427,7 +1441,7 @@ async def adm_users_service_one(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1462,7 +1476,7 @@ async def adm_users_service_link(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1499,7 +1513,7 @@ async def adm_users_service_renew(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1558,7 +1572,7 @@ async def adm_users_service_delete_ask(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1610,7 +1624,7 @@ async def adm_users_service_delete(
         return
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1777,7 +1791,7 @@ async def adm_users_service_adjust(
     except ValueError:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -3124,8 +3138,9 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
         f"وضعیت: <b>{status_fa.get(app.status, app.status)}</b>\n"
         f"کاربر: {u.full_name or u.username or u.telegram_id if u else '—'}\n"
         f"تلگرام: <code>{u.telegram_id if u else '—'}</code>\n"
-        f"نوع: <b>{mode_label}</b>\n\n"
-        f"{detail}"
+        f"نوع: <b>{mode_label}</b>\n"
+        + (f"نام کاربری درخواستی: <code>{html.escape(app.requested_username)}</code>\n" if app.requested_username else "")
+        + f"\n{detail}"
     )
     if callback.message:
         pending_pay = app.status == ResellerApplicationStatus.PENDING_PAYMENT.value
@@ -3302,7 +3317,7 @@ def _ticket_thread_text(ticket: Ticket, opener: BotUser | None = None) -> str:
         "",
     ]
     for m in (ticket.messages or [])[-12:]:
-        who = "پشتیبانی" if m.is_staff else "کاربر"
+        who = staff_side_label(m)
         lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
     return "\n".join(lines)
 

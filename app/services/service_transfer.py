@@ -34,6 +34,7 @@ from app.services.service_freeze import (
     is_on_paid_plan,
     open_freeze,
 )
+from app.services.service_preferences import owner_reset_values
 from app.services.service_scope import service_shop_id
 from app.services.subscription_link_store import LinkScope, link_after_revoke, save_links
 from app.services.service_transfer_settings import (
@@ -66,7 +67,7 @@ BUTTON_CANCEL = "cancel"
 
 
 async def transfer_button(session: AsyncSession, service: UserService, ui: Mapping[str, Any]) -> str | None:
-    """Which transfer button the service's «⚙️ بیشتر» shows, if any."""
+    """Which transfer button the service card shows, if any."""
     if not is_self_service(service):
         return None
     row = await open_transfer(session, int(service.id))
@@ -206,7 +207,7 @@ async def _claim(
         update(UserService).where(
             UserService.id == int(row.service_id), UserService.bot_user_id == int(row.from_user_id),
             UserService.is_cancelled.is_(False), UserService.cancellation_pending.is_(False),
-        ).values(bot_user_id=int(recipient.id)).execution_options(synchronize_session=False)
+        ).values(bot_user_id=int(recipient.id), **owner_reset_values()).execution_options(synchronize_session=False)
     )
     if claimed.rowcount != 1 or moved.rowcount != 1:
         await session.rollback()

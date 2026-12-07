@@ -27,6 +27,7 @@ from aiogram.methods import (
     SendDocument,
     SendMessage,
     SendPhoto,
+    SendRichMessage,
     TelegramMethod,
 )
 from aiogram.types import (
@@ -45,7 +46,7 @@ from tests.postgres_support import scoped_async_engine
 BOT_ID = 777000
 TOKEN = "123456:TEST"
 SHOP_TOKEN = "654321:SHOP"
-_SEND_TYPES = (SendMessage, SendPhoto, SendDocument)
+_SEND_TYPES = (SendMessage, SendRichMessage, SendPhoto, SendDocument)
 
 
 @dataclass

@@ -23,6 +23,7 @@ from app.services.panel_alert_notifications import (
     KEY_CAPACITY,
     Signal,
     capacity_due,
+    capacity_left,
     capacity_percent,
     capacity_signal,
     claim_signal,
@@ -82,7 +83,7 @@ async def announce(bot: Bot, session: AsyncSession, signal: Signal) -> None:
         delivered = await _dispatch_dual_notify(
             bot, session, signal.notify_key, signal.text,
             markup=await _markup(signal), ticket_reseller_id=signal.shop_id,
-            replace_key=alert_replace_key(signal.alert),
+            replace_key=alert_replace_key(signal.alert), rich=signal.rich,
         )
     except (TelegramAPIError, OSError, TimeoutError):
         logger.warning("panel alert delivery failed alert=%s shop=%s", signal.alert, signal.shop_id, exc_info=True)
@@ -142,7 +143,7 @@ async def _check_capacity(session: AsyncSession, bot: Bot, shop_id: int, admin_n
         threshold = float(ui.get("capacity_warn_pct") or DEFAULT_CAPACITY_WARN_PCT)
     except (TypeError, ValueError):
         threshold = DEFAULT_CAPACITY_WARN_PCT
-    signal = capacity_signal(shop_id, capacity_percent(admin), threshold)
+    signal = capacity_signal(shop_id, capacity_percent(admin), threshold, left=capacity_left(admin))
     if signal is not None:
         await announce(bot, session, signal)
 

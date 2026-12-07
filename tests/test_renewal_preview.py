@@ -64,6 +64,12 @@ class RenewalArithmeticTests(unittest.TestCase):
         self.assertEqual(result["payload"]["expire"], 1_700_000_000 + 35 * DAY)
         self.assertTrue(result["carry_remaining"])
 
+    def test_rows_and_lines_show_the_same_figures(self):
+        result = self.result()
+        self.assertEqual(result["lines"], [f"{label}: {value}" for label, value in result["rows"]])
+        self.assertEqual(result["rows"][0][0], "حجم مانده")
+        self.assertIn("انقضای جدید", [label for label, _value in result["rows"]])
+
     def test_disabled_carry_uses_only_plan_quota_from_now(self):
         result = self.result(carry_remaining_quota=False)
         self.assertEqual(result["remaining_bytes"], 7 * GB)
@@ -437,6 +443,12 @@ class MiniAppRenewalTests(RenewalFixture):
         self.assertIn("no-store", response.headers["cache-control"])
         preview = response.json()
         return {"terms": preview["terms"], "price": preview["price"], "request_key": preview["request_key"]}
+
+    async def test_api_preview_sends_lines_not_the_bot_table(self):
+        response = await self.client.get("/api/mini/service/1/renewal-preview?plan_id=1")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("lines", response.json())
+        self.assertNotIn("rows", response.json())
 
     async def test_api_preview_then_wallet_delivery(self):
         quote = await self.quote()

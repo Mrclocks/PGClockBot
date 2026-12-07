@@ -13,6 +13,7 @@ from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
+from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
 from app.services.user_errors import domain_error_text
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
@@ -49,6 +50,7 @@ from app.services.settings_button_labels import (
     BTN_PAY_WALLET_DISCOUNT,
     button_label_subs,
 )
+from app.services.qrcode_gen import QR_SIZE_KEY
 from app.services.bot_setting_values import (
     NUMBER_UNLIMITED_VALUES,
     SELECT_OPTIONS,
@@ -77,6 +79,9 @@ from app.services.settings_message_texts import (
 from app.services.receipt_risk import BOT_FIELDS as RECEIPT_RISK_BOT_FIELDS
 from app.services.service_cancellation_settings import BOT_FIELDS as SERVICE_CANCEL_BOT_FIELDS, GROUP_TITLE as SERVICE_CANCEL_GROUP
 from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS, GROUP_TITLE as WHEEL_GROUP
+from app.services.ticket_rules import BOT_FIELDS as TICKET_RULES_BOT_FIELDS, GROUP_TITLE as TICKET_RULES_GROUP
+from app.services.rich_screens import BOT_FIELDS as RICH_SCREENS_BOT_FIELDS, GROUP_TITLE as RICH_SCREENS_GROUP
+from app.services.service_emergency_settings import GROUP_TITLE as SERVICE_EMERGENCY_GROUP, BOT_FIELDS as SERVICE_EMERGENCY_BOT_FIELDS
 from app.services.service_freeze_settings import BOT_FIELDS as SERVICE_FREEZE_BOT_FIELDS, GROUP_TITLE as SERVICE_FREEZE_GROUP
 from app.services.service_transfer_settings import (
     BOT_FIELDS as SERVICE_TRANSFER_BOT_FIELDS,
@@ -114,6 +119,7 @@ from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
     labels_audience_panel,
     labels_home_panel,
+    support_sub_rows,
     resolve_sub,
     sub_back,
 )
@@ -145,15 +151,15 @@ SECTIONS: dict[str, dict] = {
                 ("welcome_text", "پیام /start", "textarea"),
             ]),
             ("texts", "متن‌های ضروری", [
-                ("support_text", "متن پشتیبانی", "textarea"),
-                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
                 ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
+            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
             ("invite", "دعوت دوستان", [
                 ("referral_text", "متن دعوت", "textarea"),
                 ("referral_bonus", "پاداش دعوت", "number"),
+                *REFERRAL_REWARD_BOT_FIELDS,
             ]),
             ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,
@@ -240,6 +246,14 @@ SECTIONS: dict[str, dict] = {
     "support": {
         "title": "پشتیبان‌ها",
         "kind": "supports",
+        # Same three parts as the web support modal: contacts (the panel itself), text, ticket rules.
+        "subs": [
+            ("suptext", "متن پشتیبانی", [
+                ("support_text", "متن پشتیبانی", "textarea"),
+                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
+            ]),
+            ("tkrules", TICKET_RULES_GROUP, TICKET_RULES_BOT_FIELDS),
+        ],
     },
     "access": {
         "title": "تحویل سرویس",
@@ -248,6 +262,7 @@ SECTIONS: dict[str, dict] = {
                 ("qr_enabled", "ارسال خودکار QR", "toggle"),
                 ("show_sub_link_in_text", "لینک در کپشن", "toggle"),
                 ("qr_caption", "کپشن QR", "textarea"),
+                (QR_SIZE_KEY, "اندازه QR", "select"),
             ]),
             # Same keys as the web «افزودن سرویس قبلی» tab; paths and panel admins stay with the Owner.
             ("import", "افزودن سرویس قبلی", [
@@ -258,6 +273,7 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
+            ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
             ("linkreset", SERVICE_LINK_RESET_GROUP, SERVICE_LINK_RESET_BOT_FIELDS),
             ("svccancel", SERVICE_CANCEL_GROUP, SERVICE_CANCEL_BOT_FIELDS),
@@ -342,6 +358,7 @@ SECTIONS: dict[str, dict] = {
             ("daily", "گزارش روزانه", [
                 ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
                 ("subordinate_report_enabled", "گزارش نمایندگان زیرمجموعه", "toggle"),
+                ("finance_monthly_report_enabled", "گزارش ماهانهٔ مالی (اکسل)", "toggle"),
                 ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، به وقت تهران)", "number"),
             ]),
             ("usage_alerts", "هشدار سرویس کاربر", USAGE_ALERT_FIELDS),
@@ -607,6 +624,7 @@ async def _section_panel(session: AsyncSession, sec_id: str, reseller_id: int) -
             rows.append(
                 [InlineKeyboardButton(text="➕ پشتیبان جدید", callback_data="res:st:sup:add")]
             )
+            rows.extend(support_sub_rows("res"))
             rows.append([faq_entry_button(for_reseller=True)])
             rows.append([kb.back_button(None, "res:st:hub")])
             body = "پشتیبان فعال نیست." if not contacts else "برای حذف روی مورد بزنید."

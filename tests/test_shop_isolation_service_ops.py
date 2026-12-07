@@ -7,7 +7,7 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, UserService
-from app.services.bot_user_admin import get_owned_service
+from app.services.bot_user_admin import get_owned_service, platform_service_customer
 from app.services.service_scope import SERVICE_OUTSIDE_SHOP_MESSAGE
 from app.services.users_quick import quick_renew_user
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
@@ -78,6 +78,40 @@ class ServiceShopGuardTests(RoutesHarness):
             # The shop's service list does not contain the platform service at all.
             with self.assertRaises(ValueError):
                 await quick_renew_user(session, customer, service_id=PLATFORM_SVC, shop_id=SHOP_ID)
+
+    async def platform_customer(self, service_id: int, *, customer_id: int = CUSTOMER_ID) -> BotUser:
+        async with AsyncSession(bind=self.engine) as session:
+            return await platform_service_customer(session, bot_user_id=customer_id, service_id=service_id)
+
+    async def test_the_owner_opens_a_platform_sale_of_a_shop_attributed_customer(self):
+        customer = await self.platform_customer(PLATFORM_SVC)
+        self.assertEqual(customer.id, CUSTOMER_ID)
+        self.assertEqual(customer.reseller_id, SHOP_ID)
+
+    async def test_the_owner_still_cannot_open_the_shops_sale_of_that_customer(self):
+        for service_id in (SHOP_SVC, IMPORTED_SVC, BROKEN_SVC):
+            with self.assertRaises(ValueError):
+                await self.platform_customer(service_id)
+
+    async def test_the_owner_cannot_open_a_service_through_another_customer(self):
+        async with AsyncSession(bind=self.engine) as session:
+            session.add(BotUser(id=8, telegram_id=108, referral_code="other", role="user"))
+            await session.commit()
+        with self.assertRaisesRegex(ValueError, "سرویس یافت نشد"):
+            await self.platform_customer(PLATFORM_SVC, customer_id=8)
+        with self.assertRaisesRegex(ValueError, "کاربر یافت نشد"):
+            await self.platform_customer(PLATFORM_SVC, customer_id=404)
+
+    async def test_the_bot_service_screen_check_follows_the_service_not_the_customer(self):
+        from app.bot.handlers.admin import _platform_service_customer
+
+        async with AsyncSession(bind=self.engine) as session:
+            customer, deny = await _platform_service_customer(session, CUSTOMER_ID, PLATFORM_SVC)
+            self.assertIsNone(deny)
+            self.assertEqual(customer.id, CUSTOMER_ID)
+            customer, deny = await _platform_service_customer(session, CUSTOMER_ID, SHOP_SVC)
+        self.assertIsNone(customer)
+        self.assertEqual(deny, SERVICE_OUTSIDE_SHOP_MESSAGE)
 
     async def get_as(self, session_payload: dict, path: str):
         cookie = f"session={self.signer.dumps(session_payload)}; csrf=token"

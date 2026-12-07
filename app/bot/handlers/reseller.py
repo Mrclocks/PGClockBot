@@ -27,6 +27,7 @@ from app.bot.message_button_picker import ask_for_buttons, register_flow
 from app.services.customer_marks import marks_for, marks_of
 from app.bot.handlers.reseller_customer_tools import customer_tool_rows
 from app.services.customer_service_lines import service_lines
+from app.bot.handlers.finance_export_bot import export_button
 from app.services.staff_rich_screens import finance_report_rich, shop_dashboard_rich
 from app.services.home_overview import reseller_shop_summary
 from app.services.formatting import (
@@ -56,11 +57,13 @@ from app.bot.handlers.reseller_package import change_button, renew_button
 from app.bot.handlers.subscription_lookup import ASK_CALLBACK
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.tg_utils import safe_edit_text
+from app.bot.reseller_apply_name_step import ask_requested_username
 from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 import logging
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
@@ -761,6 +764,7 @@ async def res_reports(
             )
         )
     rows.append(period_row)
+    rows.append([export_button()])
     rows.extend(_group_back("res_reports").inline_keyboard)
     if callback.message:
         await safe_edit_text(
@@ -1443,12 +1447,41 @@ async def resapply_buy(
     if not plan:
         await callback.answer("این پلن پیدا نشد", show_alert=True)
         return
+    await callback.answer()
+    if callback.message:
+        await ask_requested_username(callback.message, state, session, plan_id=int(plan.id), ui=ui)
+
+
+async def submit_reseller_application(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    *,
+    plan_id: int,
+    requested_username: str | None,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> bool:
+    """Open the application after the name step; ``False`` when it was refused."""
+    owner_id, _profile = await _actor(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    deny = _can_start_reseller_apply(db_user, owner_id)
+    plans = {p.id: p for p in await list_active_reseller_plans(session)}
+    plan = plans.get(int(plan_id))
+    if deny or not plan:
+        await callback.answer(deny or "این پلن پیدا نشد", show_alert=True)
+        return False
     try:
-        app, order = await create_application(session, user=db_user, plan=plan)
+        app, order = await create_application(
+            session, user=db_user, plan=plan, requested_username=requested_username
+        )
     except ValueError as e:
         await callback.answer(user_safe_error(e), show_alert=True)
-        return
+        return False
 
+    ui = await get_all_settings(session)
     await callback.answer()
     mode_label = reseller_billing_mode_label(reseller_plan_mode_of(plan))
     if order is None:
@@ -1467,6 +1500,7 @@ async def resapply_buy(
             f"کاربر: {html.escape(db_user.full_name or str(db_user.telegram_id))}\n"
             f"نوع: {mode_label}\n"
             f"پلن: {html.escape(plan.name)}"
+            + (f"\nنام کاربری درخواستی: <code>{html.escape(app.requested_username)}</code>" if app.requested_username else "")
         )
         for aid in get_settings().admin_ids:
             try:
@@ -1478,7 +1512,7 @@ async def resapply_buy(
                     )
             except Exception:
                 logger.debug("resapply_buy: ignored failure", exc_info=True)
-        return
+        return True
 
     if not kb.any_checkout_method_enabled(ui):
         if callback.message:
@@ -1487,7 +1521,7 @@ async def resapply_buy(
                 format_message("⚠️ پرداخت غیرفعال", "روش پرداختی فعال نیست. با پشتیبانی تماس بگیرید."),
                 reply_markup=kb.back_home(ui),
             )
-        return
+        return True
 
     summary = format_message(
         f"🧾 سفارش نمایندگی #{order.id}",
@@ -1507,6 +1541,7 @@ async def resapply_buy(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
+    return True
 
 
 async def _capacity_context(
@@ -1582,7 +1617,7 @@ async def res_renew(
     exp_line = ""
     if exp is not None:
         try:
-            exp_line = f"\nانقضای فعلی: <b>{exp.strftime('%Y-%m-%d %H:%M')}</b> UTC"
+            exp_line = f"\nانقضای فعلی: <b>{format_date(exp, with_time=True)}</b>"
         except Exception:
             exp_line = ""
     explain = (RENEW_EXPLAIN + f"\n{WALLET_PAY_HINT}") if timed else NO_TIME_RENEWAL

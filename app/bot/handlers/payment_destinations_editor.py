@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.handlers.button_colors import shop_settings_shop_id
+from app.bot.handlers.crypto_rate_editor import entry_button as crypto_rate_entry_button
 from app.bot.nav_input import ask_text, delete_user_message, finish_text_step
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
@@ -34,6 +35,8 @@ ROOT = "pde"
 # Settings subsection (same ids in the owner and shop settings) that each list belongs to.
 SETTINGS_SUB = {"c": "card", "g": "gateway", "w": "crypto"}
 _SETTINGS_PREFIX = {"a": "adm:st:sub:pay", "r": "res:st:sub:pay"}
+# Subsections that also open the per-asset rate editor: the wallets and the shop-wide conversion values.
+CRYPTO_RATE_SUBS = frozenset({"crypto", "crypto_rate"})
 _CANCEL_CODES = {"a": "adm_set", "r": "rs_set"}
 _STATE_KEY = "pde_new"
 DELETE_CONFIRM = "⚠️ «{label}» از فهرست حذف شود؟ مشتری‌ها دیگر آن را نمی‌بینند."
@@ -69,11 +72,14 @@ def entry_button(kind: str, *, for_reseller: bool) -> InlineKeyboardButton:
 
 
 def destination_list_rows(sec_id: str, sub_id: str, *, for_reseller: bool) -> list[list[InlineKeyboardButton]]:
-    """The list-editor row for the settings subsection that owns a destination list, else none."""
+    """The list-editor rows of a payment settings subsection: its destination list and the per-asset rates."""
     if sec_id != "pay":
         return []
     kind = next((code for code, sub in SETTINGS_SUB.items() if sub == sub_id), None)
-    return [[entry_button(kind, for_reseller=for_reseller)]] if kind else []
+    rows = [[entry_button(kind, for_reseller=for_reseller)]] if kind else []
+    if sub_id in CRYPTO_RATE_SUBS:
+        rows.append([crypto_rate_entry_button(for_reseller=for_reseller)])
+    return rows
 
 
 def _button(text: str, data: str) -> InlineKeyboardButton:
@@ -88,6 +94,9 @@ def list_view(actor: Actor, kind: str, items: list[dict]) -> tuple[str, InlineKe
     ]
     if len(items) < MAX_ITEMS:
         rows.append([_button("➕ افزودن", actor.data(kind, "n"))])
+    if kind == "w" and items:
+        # A new wallet's asset starts unconverted; its rate is one tap away.
+        rows.append([crypto_rate_entry_button(for_reseller=actor.audience == "r")])
     rows.append([kb.back_button(None, f"{_SETTINGS_PREFIX[actor.audience]}:{SETTINGS_SUB[kind]}")])
     title = f"📋 <b>{edits.KINDS[kind].title}</b>"
     body = "برای ویرایش روی یک مورد بزنید. ترتیب همین فهرست، ترتیب نمایش به مشتری است." if items else "هنوز موردی ندارید."

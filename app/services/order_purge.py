@@ -405,7 +405,7 @@ def _last_run_view(settings: Mapping[str, str]) -> dict[str, object] | None:
     orders, _, payments = str(settings.get(KEY_LAST_COUNT) or "0,0").partition(",")
     kind = "دستی" if settings.get(KEY_LAST_KIND) == "manual" else "خودکار"
     return {
-        "at": raw.replace("T", " ")[:16],
+        "at": raw,
         "kind": kind,
         "orders": int(orders) if orders.isdigit() else 0,
         "payments": int(payments) if payments.isdigit() else 0,

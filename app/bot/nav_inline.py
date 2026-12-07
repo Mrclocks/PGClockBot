@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection
+from dataclasses import dataclass
 from typing import Any
 
 from aiogram.exceptions import TelegramBadRequest
@@ -44,6 +45,7 @@ from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
 from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
+from app.services.ticket_rules import ticket_rules
 from app.bot.broadcast_segments import PLATFORM_LIST, TARGETED_LABEL
 from app.bot.reseller_hub_groups import (
     RESELLER_GROUPS,
@@ -479,24 +481,24 @@ def support_hub_keyboard(
                 )
             ]
         )
-    rows.append(
-        [
-            _ikb(
-                _t(ui, "btn_support_new") or "✉️ تیکت جدید",
-                callback_data="nv:s:new",
-                ui=ui,
-                label_key="btn_support_new",
-                style_id="support_new", style_fallback="primary",
-            ),
-            _ikb(
-                _t(ui, "btn_support_list") or "📋 تیکت‌های من",
-                callback_data="nv:s:list",
-                ui=ui,
-                label_key="btn_support_list",
-                style_id="support_list",
-            ),
-        ]
-    )
+    ticket_row = [
+        _ikb(
+            _t(ui, "btn_support_list") or "📋 تیکت‌های من",
+            callback_data="nv:s:list",
+            ui=ui,
+            label_key="btn_support_list",
+            style_id="support_list",
+        ),
+    ]
+    if ticket_rules(ui or {}).accepts_new:
+        ticket_row.insert(0, _ikb(
+            _t(ui, "btn_support_new") or "✉️ تیکت جدید",
+            callback_data="nv:s:new",
+            ui=ui,
+            label_key="btn_support_new",
+            style_id="support_new", style_fallback="primary",
+        ))
+    rows.append(ticket_row)
     rows = arrange_buttons(rows, ui)
     if contact_rows:
         rows.extend(contact_rows)
@@ -1527,13 +1529,60 @@ def _service_button(ui: dict | None, label_key: str, fallback: str, callback_dat
     )
 
 
+@dataclass(frozen=True, slots=True)
+class ServiceCardOptions:
+    """The per-service actions a card may show; each stays hidden unless the service and the shop allow it.
+
+    ``freeze`` is «pause» or «resume» and ``transfer`` is «start» or «cancel», as their services decide.
+    """
+
+    wireguard: bool = False
+    emergency: bool = False
+    link_reset: bool = False
+    freeze: str | None = None
+    transfer: str | None = None
+    cancel: bool = False
+
+
+def _service_option_buttons(sid: int, ui: dict | None, options: ServiceCardOptions) -> list[InlineKeyboardButton]:
+    """The optional actions in their default order, only those this service has."""
+    buttons: list[InlineKeyboardButton] = []
+    if options.wireguard:
+        buttons.append(_service_button(ui, "btn_svc_wireguard", "🔐 فایل WireGuard", f"svc:wg:{sid}", "svc_wireguard"))
+    if options.emergency:
+        buttons.append(_service_button(ui, "btn_svc_emergency", "🆘 سرویس اضطراری", f"svc:emg:{sid}", "svc_emergency"))
+    if options.link_reset:
+        buttons.append(
+            _service_button(ui, "btn_svc_link_reset", "🔗 تغییر لینک اشتراک", f"svc:lnk:{sid}", "svc_link_reset")
+        )
+    if options.freeze == "pause":
+        buttons.append(_service_button(ui, "btn_svc_freeze", "⏸ توقف موقت سرویس", f"svc:frz:{sid}", "svc_freeze"))
+    elif options.freeze == "resume":
+        buttons.append(_service_button(ui, "btn_svc_unfreeze", "▶️ ادامهٔ سرویس", f"svc:frzres:{sid}", "svc_freeze"))
+    if options.transfer == "start":
+        buttons.append(_service_button(ui, "btn_svc_transfer", "🔁 انتقال به شخص دیگر", f"svc:trn:{sid}", "svc_transfer"))
+    elif options.transfer == "cancel":
+        buttons.append(
+            _service_button(ui, "btn_svc_transfer_cancel", "✖️ لغو لینک انتقال", f"svc:trnx:{sid}", "svc_transfer")
+        )
+    if options.cancel:
+        buttons.append(_service_button(ui, "btn_svc_cancel", "📝 درخواست لغو", f"svc:cancel:{sid}", "svc_cancel"))
+    return buttons
+
+
 @editable_screen("c.service")
-def service_card_keyboard(service_id: int, ui: dict | None = None, *, ended: bool = False) -> InlineKeyboardMarkup:
-    """Inline actions for one service card: the daily ones, then «⚙️ بیشتر» for the rest.
+def service_card_keyboard(
+    service_id: int,
+    ui: dict | None = None,
+    *,
+    ended: bool = False,
+    options: ServiceCardOptions | None = None,
+) -> InlineKeyboardMarkup:
+    """Every action of one service card on one screen: the daily ones, automatic renewal, the
+    optional ones this service has, then delete on its own row so it is never tapped by mistake.
 
     An ``ended`` service (expired, volume finished, disabled) gets «تمدید» in its own color,
     green by default, since renewing is what the customer came for.
-    Reuses existing ``svc:*`` / ``guide:svc:*`` callbacks — no duplicated business logic.
     """
     sid = int(service_id)
     renew_style = (INACTIVE_RENEW_STYLE_ID, "success") if ended else ("svc_renew", "primary")
@@ -1551,51 +1600,12 @@ def service_card_keyboard(service_id: int, ui: dict | None = None, *, ended: boo
                 style_fallback="primary",
             ),
         ],
-        [_service_button(ui, "btn_svc_more", "⚙️ بیشتر", f"svc:more:{sid}", "svc_more")],
+        [_service_button(ui, "btn_svc_auto", "🔂 تمدید خودکار", f"svc:auto:{sid}", "svc_auto")],
+        *_pairs(_service_option_buttons(sid, ui, options or ServiceCardOptions())),
+        [_service_button(ui, "btn_svc_delete", "🗑 حذف سرویس", f"svc:delask:{sid}", "svc_delete", style_fallback="danger")],
     ]
     rows = arrange_buttons(actions, ui)
     rows.append([_service_button(ui, "btn_back", "⬅️ بازگشت", SERVICES_LIST_CALLBACK, "back")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-@editable_screen("c.service_more")
-def service_more_keyboard(
-    service_id: int, ui: dict | None = None, *, external: bool = False, cancel: bool = True, wireguard: bool = False,
-    freeze: str | None = None, transfer: str | None = None, link_reset: bool = False,
-) -> InlineKeyboardMarkup:
-    """«⚙️ بیشتر» of a service card: refresh, WireGuard, automation, link change, freeze, transfer, cancellation, delete.
-
-    The WireGuard button shows only for a service the panel gave a WireGuard address (``wireguard``).
-    Cancel sits above delete so destructive delete stays visually separated. A service that was
-    not sold by the bot (``external``) can never be cancelled for a refund, so it has no cancel button;
-    the card also hides it when ``cancel`` is False (the shop turned cancellation off for the service).
-    """
-    sid = int(service_id)
-    rows: list[list[InlineKeyboardButton]] = [
-        [_service_button(ui, "btn_svc_refresh", "♻️ رفرش وضعیت", f"svc:view:{sid}", "svc_refresh")]
-    ]
-    if wireguard:
-        rows.append([_service_button(ui, "btn_svc_wireguard", "🔐 فایل WireGuard", f"svc:wg:{sid}", "svc_wireguard")])
-    rows.append([_service_button(ui, "btn_svc_auto", "⚙️ تنظیمات خودکار", f"svc:auto:{sid}", "svc_auto")])
-    # From service_link_reset.link_reset_button; False when the shop has it off for the service.
-    if link_reset:
-        rows.append([_service_button(ui, "btn_svc_link_reset", "🔗 تغییر لینک اشتراک", f"svc:lnk:{sid}", "svc_link_reset")])
-    # «pause» or «resume» from service_freeze.freeze_button; None when the shop has it off.
-    if freeze == "pause":
-        rows.append([_service_button(ui, "btn_svc_freeze", "⏸ توقف موقت سرویس", f"svc:frz:{sid}", "svc_freeze")])
-    elif freeze == "resume":
-        rows.append([_service_button(ui, "btn_svc_unfreeze", "▶️ ادامهٔ سرویس", f"svc:frzres:{sid}", "svc_freeze")])
-    # «start» or «cancel» from service_transfer.transfer_button; None when the shop has it off.
-    if transfer == "start":
-        rows.append([_service_button(ui, "btn_svc_transfer", "🔁 انتقال به شخص دیگر", f"svc:trn:{sid}", "svc_transfer")])
-    elif transfer == "cancel":
-        rows.append([_service_button(ui, "btn_svc_transfer_cancel", "✖️ لغو لینک انتقال", f"svc:trnx:{sid}", "svc_transfer")])
-    if cancel and not external:
-        rows.append([_service_button(ui, "btn_svc_cancel", "📝 درخواست لغو", f"svc:cancel:{sid}", "svc_cancel")])
-    rows.append(
-        [_service_button(ui, "btn_svc_delete", "🗑 حذف سرویس", f"svc:delask:{sid}", "svc_delete", style_fallback="danger")]
-    )
-    rows.append([_service_button(ui, "btn_back", "⬅️ بازگشت", f"svc:view:{sid}", "back")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

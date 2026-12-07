@@ -228,11 +228,33 @@ class RealMenuTests(unittest.TestCase):
         self.assertEqual(_keys(hubs.loyalty_hub_keyboard(ui)), _keys(hubs.loyalty_hub_keyboard(default_ui())))
 
     def test_service_card_layout_applies_to_every_service(self) -> None:
-        ui = _with_layout("c.service", [["svc:renew:#"], ["svc:addon:#", "svc:link:#", "guide:svc:#"], ["svc:more:#"]])
+        ui = _with_layout("c.service", [["svc:renew:#"], ["svc:addon:#", "svc:link:#", "guide:svc:#"], ["svc:auto:#"]])
         rows = hubs.service_card_keyboard(42, ui).inline_keyboard
         self.assertEqual([[b.callback_data for b in row] for row in rows[:3]], [
-            ["svc:renew:42"], ["svc:addon:42", "svc:link:42", "guide:svc:42"], ["svc:more:42"],
+            ["svc:renew:42"], ["svc:addon:42", "svc:link:42", "guide:svc:42"], ["svc:auto:42"],
         ])
+
+    def test_saved_service_card_layout_keeps_optional_buttons_and_drops_the_ones_a_service_lacks(self) -> None:
+        ui = _with_layout("c.service", [
+            ["svc:delask:#"], ["svc:renew:#", "svc:addon:#"], ["svc:auto:#", "svc:wg:#"],
+            ["svc:frz:#", "svc:cancel:#"], ["svc:link:#", "guide:svc:#"],
+        ])
+        every = hubs.ServiceCardOptions(wireguard=True, freeze="pause", cancel=True)
+        self.assertEqual(_keys(hubs.service_card_keyboard(9, ui, options=every)), [
+            ["svc:delask:#"], ["svc:renew:#", "svc:addon:#"], ["svc:auto:#", "svc:wg:#"],
+            ["svc:frz:#", "svc:cancel:#"], ["svc:link:#", "guide:svc:#"], ["svc:list"],
+        ])
+        self.assertEqual(_keys(hubs.service_card_keyboard(9, ui)), [
+            ["svc:delask:#"], ["svc:renew:#", "svc:addon:#"], ["svc:auto:#"], ["svc:link:#", "guide:svc:#"], ["svc:list"],
+        ])
+
+    def test_a_card_layout_saved_with_more_still_shows_every_action(self) -> None:
+        ui = _with_layout("c.service", [["svc:renew:#"], ["svc:addon:#", "svc:link:#", "guide:svc:#"], ["svc:more:#"]])
+        keys = [key for row in _keys(hubs.service_card_keyboard(9, ui)) for key in row]
+        self.assertEqual(keys[:4], ["svc:renew:#", "svc:addon:#", "svc:link:#", "guide:svc:#"])
+        self.assertIn("svc:auto:#", keys)
+        self.assertIn("svc:delask:#", keys)
+        self.assertNotIn("svc:more:#", keys)
 
     def test_hidden_button_shortens_its_row_at_run_time(self) -> None:
         ui = _with_layout("c.support", [["faq:l", "nv:s:new", "nv:s:list"]])

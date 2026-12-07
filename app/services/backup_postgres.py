@@ -1,57 +1,112 @@
 """PostgreSQL dump and restore for full backups.
 
-A restore runs in one transaction and stops at the first error, so it either
-replaces the whole database or leaves it exactly as it was. Tool output is
-logged on the server; callers only see the Persian message of
-``BackupDatabaseError``.
+A dump is taken from one exported snapshot together with the row count of every table, so a restore
+can prove it brought back exactly what was saved.
+
+A restore replaces every object the panel's role owns with the dump's content in one transaction
+(see ``backup_sql_stream``) and commits only when the whole dump applied and every row count
+matches. It therefore either replaces the whole database or leaves it exactly as it was. A restore
+that loses a lock race (lock timeout, deadlock) is retried by itself. Tool output is logged on the
+server; callers only see the Persian message of ``BackupDatabaseError``.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import re
 import shutil
 import subprocess
 import tempfile
 import threading
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO
 
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import get_settings
 from app.db.engine_url import pg_connection_parts, to_sync_url
+from app.services.backup_sql_stream import (
+    VERIFY_ERROR_MARKER,
+    HostileDumpError,
+    filter_dump,
+    prelude,
+    verify_rows_sql,
+)
 
 log = logging.getLogger(__name__)
 
-DUMP_TIMEOUT_SEC = 600
-RESTORE_TIMEOUT_SEC = 900
+DUMP_BASE_TIMEOUT_SEC = 600
+DUMP_SEC_PER_DB_MB = 2
+RESTORE_BASE_TIMEOUT_SEC = 900
+RESTORE_SEC_PER_DUMP_MB = 20
+MAX_TOOL_TIMEOUT_SEC = 6 * 3600
 CHECK_TIMEOUT_SEC = 120
+CONNECT_TIMEOUT_SEC = 15
+# Pauses before each new attempt of a restore that lost a lock race.
+TRANSIENT_RETRY_DELAYS_SEC = (5, 15, 30)
 _TOOL_DIRS = (Path("/usr/bin"), Path("/usr/local/bin"), Path("/bin"))
 # Debian and Ubuntu keep each installed PostgreSQL version's client tools under <dir>/<major>/bin.
 _VERSIONED_TOOL_ROOT = Path("/usr/lib/postgresql")
 SERVER_VERSION_TIMEOUT_SEC = 15
+_MB = 1024 * 1024
 
 MISSING_TOOL_MESSAGE = "ابزار {tool} روی سرور نصب نیست؛ بستهٔ postgresql-client را نصب کنید."
 DUMP_FAILED_MESSAGE = "ساخت نسخهٔ دیتابیس ناموفق بود؛ جزئیات در لاگ سرور ثبت شد."
 VERSION_MESSAGE = (
-    "نسخهٔ ابزار PostgreSQL این سرور با این بکاپ یا با سرور دیتابیس سازگار نیست؛ "
-    "بستهٔ postgresql-client هم‌نسخهٔ سرور دیتابیس را نصب کنید."
+    "این بکاپ با نسخهٔ جدیدتری از PostgreSQL ساخته شده و هیچ‌کدام از ابزارهای نصب‌شده روی این سرور "
+    "آن را نمی‌خوانند؛ بستهٔ postgresql-client هم‌نسخهٔ سرور مبدأ را نصب کنید."
 )
 UNREADABLE_MESSAGE = "فایل دیتابیس داخل بکاپ خوانده نشد؛ بکاپ ناقص یا آسیب‌دیده است."
 BUSY_MESSAGE = (
-    "دیتابیس مشغول بود و ریستور انجام نشد؛ هیچ تغییری اعمال نشد. چند دقیقه بعد دوباره تلاش کنید."
+    "دیتابیس با چند بار تلاش هم آزاد نشد و ریستور انجام نشد؛ هیچ تغییری اعمال نشد. "
+    "چند دقیقه بعد دوباره تلاش کنید."
 )
 RESTORE_FAILED_MESSAGE = (
     "ریستور دیتابیس انجام نشد و دیتابیس بدون تغییر ماند؛ جزئیات در لاگ سرور ثبت شد."
 )
 TIMEOUT_MESSAGE = "عملیات دیتابیس بیش از حد طول کشید و متوقف شد؛ دیتابیس بدون تغییر ماند."
+VERIFY_MESSAGE = (
+    "داده‌های بازیابی‌شده با آمار ثبت‌شده در بکاپ یکی نبود و ریستور انجام نشد؛ دیتابیس بدون تغییر ماند. "
+    "بکاپ ناقص یا دست‌کاری‌شده است."
+)
+HOSTILE_MESSAGE = "فایل دیتابیس بکاپ دستوری دارد که بکاپ‌های پنل هرگز ندارند؛ ریستور انجام نشد."
+FOREIGN_OBJECT_MESSAGE = (
+    "در دیتابیس جدولی هست که متعلق به کاربر پنل نیست و جای بکاپ را گرفته است؛ هیچ تغییری اعمال نشد. "
+    "جزئیات در لاگ سرور ثبت شد."
+)
+PERMISSION_MESSAGE = (
+    "کاربر دیتابیس پنل اجازهٔ جایگزینی همهٔ جدول‌ها را ندارد؛ هیچ تغییری اعمال نشد. جزئیات در لاگ سرور ثبت شد."
+)
+DISK_FULL_MESSAGE = "فضای دیسک سرور دیتابیس تمام شد و ریستور انجام نشد؛ دیتابیس بدون تغییر ماند."
+
+# Signs in tool output of a lock race another attempt can win.
+TRANSIENT_MARKERS = (
+    "deadlock detected",
+    "lock timeout",
+    "could not obtain lock",
+    "could not serialize access",
+    "terminating connection due to administrator command",
+    "server closed the connection unexpectedly",
+)
 
 
 class BackupDatabaseError(RuntimeError):
     """A database backup or restore step failed; the message is safe to show to the admin."""
+
+
+class _TransientRestoreError(BackupDatabaseError):
+    """A restore attempt lost a lock race; nothing changed and another attempt may succeed."""
+
+
+@dataclass(slots=True)
+class DumpResult:
+    size: int
+    table_rows: dict[str, int] = field(default_factory=dict)
 
 
 def _executable(path: Path) -> bool:
@@ -59,6 +114,16 @@ def _executable(path: Path) -> bool:
         return path.is_file() and os.access(path, os.X_OK)
     except OSError:
         return False
+
+
+def _versioned_tools(name: str) -> list[Path]:
+    """Every installed version's copy of ``name``, newest first."""
+    try:
+        found = [p for p in _VERSIONED_TOOL_ROOT.glob(f"*/bin/{name}") if p.parent.parent.name.isdigit()]
+    except OSError:
+        log.debug("listing %s failed", _VERSIONED_TOOL_ROOT, exc_info=True)
+        return []
+    return sorted(found, key=lambda p: int(p.parent.parent.name), reverse=True)
 
 
 def find_tool(name: str, *, server_major: int | None = None) -> str | None:
@@ -75,18 +140,26 @@ def find_tool(name: str, *, server_major: int | None = None) -> str | None:
     found = shutil.which(name)
     if found:
         return found
-    candidates = [directory / name for directory in _TOOL_DIRS]
-    try:
-        candidates += sorted(_VERSIONED_TOOL_ROOT.glob(f"*/bin/{name}"), reverse=True)
-    except OSError:
-        log.debug("listing %s failed", _VERSIONED_TOOL_ROOT, exc_info=True)
-    for path in candidates:
-        try:
-            if path.is_file() and os.access(path, os.X_OK):
-                return str(path)
-        except OSError:
-            continue
+    for path in [directory / name for directory in _TOOL_DIRS] + _versioned_tools(name):
+        if _executable(path):
+            return str(path)
     return None
+
+
+def _candidate_tools(name: str, *, server_major: int | None) -> list[str]:
+    """Every distinct installed ``name``: the server's own version first, then newest to oldest."""
+    ordered: list[str] = []
+    preferred = find_tool(name, server_major=server_major)
+    for path in [preferred] + [str(p) for p in _versioned_tools(name) if _executable(p)]:
+        if path and path not in ordered:
+            ordered.append(path)
+    return ordered
+
+
+def _sync_engine():
+    return create_engine(
+        to_sync_url(get_settings().database_url), connect_args={"connect_timeout": CONNECT_TIMEOUT_SEC},
+    )
 
 
 def server_major_version() -> int | None:
@@ -139,57 +212,113 @@ def _run(cmd: list[str], env: dict[str, str], *, timeout: int, step: str) -> sub
         raise BackupDatabaseError(MISSING_TOOL_MESSAGE.format(tool=Path(cmd[0]).name)) from exc
 
 
+_FAILURE_CAUSES = (
+    (("unsupported version", "server version mismatch", "aborting because of server version",
+      "unrecognized configuration parameter"), VERSION_MESSAGE),
+    ((VERIFY_ERROR_MARKER,), VERIFY_MESSAGE),
+    (("no space left on device", "could not extend file"), DISK_FULL_MESSAGE),
+    (("already exists",), FOREIGN_OBJECT_MESSAGE),
+    (("must be owner", "permission denied"), PERMISSION_MESSAGE),
+    (TRANSIENT_MARKERS, BUSY_MESSAGE),
+)
+
+
 def _failure_message(stderr: str, default: str) -> str:
-    text = (stderr or "").lower()
-    if (
-        "unsupported version" in text
-        or "server version mismatch" in text
-        or "aborting because of server version" in text
-        # A dump from a newer client sets parameters an older server does not know.
-        or "unrecognized configuration parameter" in text
-    ):
-        return VERSION_MESSAGE
-    if "lock timeout" in text or "canceling statement due to lock timeout" in text:
-        return BUSY_MESSAGE
+    lowered = (stderr or "").lower()
+    for markers, message in _FAILURE_CAUSES:
+        if any(marker in lowered for marker in markers):
+            return message
     return default
 
 
-def dump_database(dest: Path) -> int:
-    """Write a custom-format dump of the configured database; returns its size in bytes."""
+def _is_transient(stderr: str) -> bool:
+    lowered = (stderr or "").lower()
+    return VERIFY_ERROR_MARKER not in lowered and any(marker in lowered for marker in TRANSIENT_MARKERS)
+
+
+def _bounded_timeout(base: int, extra: float) -> int:
+    return int(min(MAX_TOOL_TIMEOUT_SEC, base + max(0.0, extra)))
+
+
+def _count_rows(conn: Connection) -> dict[str, int]:
+    """Exact row count of every ordinary and partitioned table in ``public``, in one query."""
+    names = list(conn.execute(text(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') ORDER BY c.relname"
+    )).scalars())
+    if not names:
+        return {}
+    quote = conn.dialect.identifier_preparer.quote
+    parts = [f"SELECT :t{i} AS name, count(*) AS n FROM public.{quote(name)}" for i, name in enumerate(names)]
+    rows = conn.execute(text(" UNION ALL ".join(parts)), {f"t{i}": name for i, name in enumerate(names)})
+    return {str(name): int(count) for name, count in rows}
+
+
+def dump_database(dest: Path) -> DumpResult:
+    """Write a custom-format dump and count every table's rows from the same snapshot.
+
+    The counting transaction exports its snapshot and pg_dump reads that snapshot, so the counts
+    describe exactly the rows in the dump even while the panel keeps writing.
+    """
     pg_dump = _require_tool("pg_dump", server_major=server_major_version())
     target, env = _connection()
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.unlink(missing_ok=True)
-    cmd = [pg_dump, "--format=custom", "--no-owner", "--no-acl", "--file", str(dest), *target]
-    proc = _run(cmd, env, timeout=DUMP_TIMEOUT_SEC, step="pg_dump")
+    engine = _sync_engine()
+    try:
+        with engine.connect() as conn:
+            conn = conn.execution_options(isolation_level="REPEATABLE READ")
+            with conn.begin():
+                snapshot = str(conn.execute(text("SELECT pg_export_snapshot()")).scalar_one())
+                db_mb = int(conn.execute(text("SELECT pg_database_size(current_database())")).scalar_one()) / _MB
+                table_rows = _count_rows(conn)
+                cmd = [pg_dump, "--format=custom", "--no-owner", "--no-acl", f"--snapshot={snapshot}",
+                       "--file", str(dest), *target]
+                timeout = _bounded_timeout(DUMP_BASE_TIMEOUT_SEC, db_mb * DUMP_SEC_PER_DB_MB)
+                proc = _run(cmd, env, timeout=timeout, step="pg_dump")
+    except SQLAlchemyError as exc:
+        log.warning("could not open the snapshot for pg_dump", exc_info=True)
+        raise BackupDatabaseError(DUMP_FAILED_MESSAGE) from exc
+    finally:
+        engine.dispose()
     if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size < 1:
         log.warning("pg_dump failed code=%s: %s", proc.returncode, (proc.stderr or proc.stdout or "")[:2000])
         raise BackupDatabaseError(_failure_message(proc.stderr, DUMP_FAILED_MESSAGE))
-    return dest.stat().st_size
+    return DumpResult(size=dest.stat().st_size, table_rows=table_rows)
 
 
-def check_dump_readable(dump_path: Path) -> None:
-    """Read the dump's table of contents without touching the database."""
-    pg_restore = _require_tool("pg_restore")
-    proc = _run([pg_restore, "--list", str(dump_path)], os.environ.copy(), timeout=CHECK_TIMEOUT_SEC, step="pg_restore --list")
-    if proc.returncode != 0 or not (proc.stdout or "").strip():
-        log.warning("pg_restore --list failed code=%s: %s", proc.returncode, (proc.stderr or "")[:2000])
-        raise BackupDatabaseError(_failure_message(proc.stderr, UNREADABLE_MESSAGE))
+def find_dump_reader(dump_path: Path, *, server_major: int | None) -> str:
+    """The first installed pg_restore that can read this dump.
+
+    A dump made by a newer pg_dump is unreadable to an older pg_restore, so every installed version is
+    tried (the server's own first). Any of them can turn the dump into SQL for this server.
+    """
+    candidates = _candidate_tools("pg_restore", server_major=server_major)
+    if not candidates:
+        raise BackupDatabaseError(MISSING_TOOL_MESSAGE.format(tool="pg_restore"))
+    messages: list[str] = []
+    for tool in candidates:
+        proc = _run([tool, "--list", str(dump_path)], os.environ.copy(), timeout=CHECK_TIMEOUT_SEC,
+                    step="pg_restore --list")
+        if proc.returncode == 0 and (proc.stdout or "").strip():
+            return tool
+        log.info("%s cannot read the dump: %s", tool, (proc.stderr or "")[:500])
+        messages.append(_failure_message(proc.stderr, UNREADABLE_MESSAGE))
+    raise BackupDatabaseError(VERSION_MESSAGE if VERSION_MESSAGE in messages else UNREADABLE_MESSAGE)
+
+
+def check_dump_readable(dump_path: Path) -> str:
+    """Read the dump's table of contents without touching the database; returns the reader used."""
+    return find_dump_reader(dump_path, server_major=server_major_version())
 
 
 def end_other_sessions() -> int:
     """Close the panel's other sessions on this database so the restore is not blocked.
 
-    A dump resets ``lock_timeout`` to zero, so a session left idle in a
-    transaction would otherwise make the restore wait forever. Only sessions of
-    the panel's own role are closed (PostgreSQL allows nothing else without
+    Only sessions of the panel's own role are closed (PostgreSQL allows nothing else without
     superuser); the service restarts right after a restore in any case.
     """
-    from sqlalchemy import create_engine, text
-
-    from app.db.engine_url import to_sync_url
-
-    engine = create_engine(to_sync_url(get_settings().database_url), connect_args={"connect_timeout": 15})
+    engine = _sync_engine()
     try:
         with engine.begin() as conn:
             rows = conn.execute(
@@ -199,7 +328,7 @@ def end_other_sessions() -> int:
                     "AND pid <> pg_backend_pid()"
                 )
             ).all()
-    except Exception as exc:  # noqa: BLE001 - driver errors vary; the restore must not start blind
+    except SQLAlchemyError as exc:
         log.warning("could not close other database sessions before restore", exc_info=True)
         raise BackupDatabaseError(RESTORE_FAILED_MESSAGE) from exc
     finally:
@@ -207,68 +336,61 @@ def end_other_sessions() -> int:
     return sum(1 for (closed,) in rows if closed)
 
 
-# Settings a newer pg_dump writes into every dump that an older server rejects. Leaving them out keeps
-# the restore identical: they only bound how long the restore session may run.
-NEWER_CLIENT_ONLY_SETTINGS = ("SET transaction_timeout",)
-_VERSION_LINE = re.compile(r"\b(\d+)(?:\.\d+)*\b")
-
-
-def client_major_version(tool: str) -> int | None:
-    """Major version of a PostgreSQL client tool (``pg_restore (PostgreSQL) 17.2`` -> 17)."""
+def restore_timeout_for(dump_path: Path) -> int:
+    """Time allowed for one restore attempt, growing with the dump."""
     try:
-        proc = subprocess.run([tool, "--version"], capture_output=True, text=True, timeout=CHECK_TIMEOUT_SEC, check=False)
-    except (OSError, subprocess.SubprocessError):
-        log.debug("could not read %s --version", tool, exc_info=True)
-        return None
-    match = _VERSION_LINE.search(proc.stdout or "")
-    return int(match.group(1)) if match else None
+        size_mb = dump_path.stat().st_size / _MB
+    except OSError:
+        size_mb = 0.0
+    return _bounded_timeout(RESTORE_BASE_TIMEOUT_SEC, size_mb * RESTORE_SEC_PER_DUMP_MB)
 
 
-def restore_database(dump_path: Path) -> None:
-    """Replace the configured database with the dump, all or nothing."""
-    server_major = server_major_version()
-    pg_restore = _require_tool("pg_restore", server_major=server_major)
-    client_major = client_major_version(pg_restore)
-    target, env = _connection()
-    closed = end_other_sessions()
-    if closed:
-        log.info("closed %s panel database sessions before restore", closed)
-    if server_major is not None and client_major is not None and client_major > server_major:
-        log.info("pg_restore %s is newer than the server (%s); restoring through psql", client_major, server_major)
-        _restore_through_psql(pg_restore, dump_path, target, env, server_major=server_major)
-        return
-    cmd = [
-        pg_restore,
-        "--clean",
-        "--if-exists",
-        "--no-owner",
-        "--no-acl",
-        "--single-transaction",
-        "--exit-on-error",
-        *target,
-        str(dump_path),
-    ]
-    proc = _run(cmd, env, timeout=RESTORE_TIMEOUT_SEC, step="pg_restore")
-    if proc.returncode != 0:
-        log.warning("pg_restore failed code=%s: %s", proc.returncode, (proc.stderr or proc.stdout or "")[:2000])
-        raise BackupDatabaseError(_failure_message(proc.stderr, RESTORE_FAILED_MESSAGE))
+def restore_database(dump_path: Path, *, table_rows: Mapping[str, int] | None = None) -> None:
+    """Replace the configured database with the dump, all or nothing.
 
-
-def _pump_sql(producer: subprocess.Popen[bytes], sink: IO[bytes]) -> None:
-    """Feed the dump's SQL to psql inside one transaction that commits only on a complete dump.
-
-    psql gets BEGIN, the SQL without the settings an older server rejects, and COMMIT only after
-    pg_restore exited cleanly. A dump that breaks off part-way ends the session without COMMIT, so
-    PostgreSQL rolls everything back and the database stays as it was.
+    ``table_rows`` (from the backup's manifest) makes the restore commit only when every table has
+    exactly that many rows. A lost lock race is retried after a pause; nothing changes in between.
     """
-    skip = tuple(setting.encode() for setting in NEWER_CLIENT_ONLY_SETTINGS)
+    server_major = server_major_version()
+    reader = find_dump_reader(dump_path, server_major=server_major)
+    psql = _require_tool("psql", server_major=server_major)
+    target, env = _connection()
+    timeout = restore_timeout_for(dump_path)
+    delays = (0, *TRANSIENT_RETRY_DELAYS_SEC)
+    for attempt, delay in enumerate(delays, start=1):
+        if delay:
+            time.sleep(delay)
+        closed = end_other_sessions()
+        if closed:
+            log.info("closed %s panel database sessions before restore", closed)
+        try:
+            _apply_dump(reader, dump_path, target, env, psql=psql, timeout=timeout, table_rows=table_rows)
+            return
+        except _TransientRestoreError:
+            log.warning("restore attempt %s of %s lost a lock race", attempt, len(delays))
+    raise BackupDatabaseError(BUSY_MESSAGE)
+
+
+@dataclass(slots=True)
+class _PumpOutcome:
+    hostile: bool = False
+
+
+def _pump_sql(
+    producer: subprocess.Popen[bytes], sink: IO[bytes], outcome: _PumpOutcome, *, verify: bytes,
+) -> None:
+    """Feed psql the prelude, the filtered dump and the checks; COMMIT only after a complete dump."""
     try:
-        sink.write(b"BEGIN;\n")
-        for line in producer.stdout or ():
-            if not line.lstrip().startswith(skip):
-                sink.write(line)
+        sink.write(prelude())
+        for line in filter_dump(producer.stdout or ()):
+            sink.write(line)
         if producer.wait() == 0:
+            sink.write(verify)
             sink.write(b"COMMIT;\n")
+    except HostileDumpError:
+        outcome.hostile = True
+        log.warning("restore refused: the dump carries a psql meta-command")
+        producer.kill()
     except (BrokenPipeError, ValueError):
         # psql stopped at an error and closed its input; its exit code reports the failure.
         log.debug("psql closed its input during restore", exc_info=True)
@@ -279,29 +401,34 @@ def _pump_sql(producer: subprocess.Popen[bytes], sink: IO[bytes]) -> None:
             log.debug("closing psql input failed", exc_info=True)
 
 
-def _restore_through_psql(
-    pg_restore: str, dump_path: Path, target: list[str], env: dict[str, str], *, server_major: int,
+def _apply_dump(
+    pg_restore: str,
+    dump_path: Path,
+    target: list[str],
+    env: dict[str, str],
+    *,
+    psql: str,
+    timeout: int,
+    table_rows: Mapping[str, int] | None = None,
 ) -> None:
-    """The same all-or-nothing restore, for a client newer than the server.
-
-    pg_restore only turns the dump into SQL (no database connection); the settings an older server
-    does not know are left out, and psql runs the rest in one transaction (see ``_pump_sql``),
-    stopping at the first error.
-    """
-    psql = _require_tool("psql", server_major=server_major)
-    to_sql = [pg_restore, "--clean", "--if-exists", "--no-owner", "--no-acl", "--file", "-", str(dump_path)]
+    """One restore attempt: pg_restore turns the dump into SQL, psql applies it in one transaction."""
+    to_sql = [pg_restore, "--no-owner", "--no-acl", "--file", "-", str(dump_path)]
     apply_sql = [psql, "--no-psqlrc", "--quiet", "--set", "ON_ERROR_STOP=1", "--output", os.devnull, *target]
+    verify = verify_rows_sql(table_rows) if table_rows else b""
+    outcome = _PumpOutcome()
     with tempfile.TemporaryFile() as restore_err, tempfile.TemporaryFile() as psql_err:
         try:
             producer = subprocess.Popen(to_sql, env=env, stdout=subprocess.PIPE, stderr=restore_err)
             consumer = subprocess.Popen(apply_sql, env=env, stdin=subprocess.PIPE, stderr=psql_err)
         except OSError as exc:
-            log.warning("restore through psql could not start", exc_info=True)
+            log.warning("restore could not start its tools", exc_info=True)
             raise BackupDatabaseError(MISSING_TOOL_MESSAGE.format(tool="psql")) from exc
-        pump = threading.Thread(target=_pump_sql, args=(producer, consumer.stdin), daemon=True)
+        pump = threading.Thread(
+            target=_pump_sql, args=(producer, consumer.stdin, outcome), kwargs={"verify": verify}, daemon=True,
+        )
         pump.start()
         try:
-            consumer.wait(timeout=RESTORE_TIMEOUT_SEC)
+            consumer.wait(timeout=timeout)
             if producer.poll() is None:
                 # psql stopped at an error and no longer reads: the converter's output is not needed.
                 producer.kill()
@@ -309,7 +436,7 @@ def _restore_through_psql(
         except subprocess.TimeoutExpired as exc:
             for proc in (producer, consumer):
                 proc.kill()
-            log.warning("restore through psql timed out after %ss", RESTORE_TIMEOUT_SEC)
+            log.warning("restore timed out after %ss", timeout)
             raise BackupDatabaseError(TIMEOUT_MESSAGE) from exc
         finally:
             pump.join(timeout=5)
@@ -318,7 +445,11 @@ def _restore_through_psql(
         restore_err.seek(0)
         psql_err.seek(0)
         stderr = (restore_err.read() + psql_err.read()).decode("utf-8", "replace")
-    if consumer.returncode != 0 or producer.returncode != 0:
-        log.warning("restore through psql failed pg_restore=%s psql=%s: %s",
-                    producer.returncode, consumer.returncode, stderr[:2000])
-        raise BackupDatabaseError(_failure_message(stderr, RESTORE_FAILED_MESSAGE))
+    if outcome.hostile:
+        raise BackupDatabaseError(HOSTILE_MESSAGE)
+    if consumer.returncode == 0 and producer.returncode == 0:
+        return
+    log.warning("restore failed pg_restore=%s psql=%s: %s", producer.returncode, consumer.returncode, stderr[:2000])
+    if _is_transient(stderr):
+        raise _TransientRestoreError(BUSY_MESSAGE)
+    raise BackupDatabaseError(_failure_message(stderr, RESTORE_FAILED_MESSAGE))

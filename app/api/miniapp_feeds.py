@@ -23,14 +23,19 @@ from app.api.miniapp_pages import (
     _no_store,
     _require_commerce,
     _reseller_ops_payload,
+    _scope_ui,
 )
 from app.db.models import Plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote
+from app.services.custom_plan_offer import custom_plan_offers
+from app.services.dashboard_trend import today_summary
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
 from app.services.miniapp_shop import SHOP_OWNER_ONLY, is_shop_miniapp_owner, mini_scope
 from app.services.receipt_review import may_review_receipts
+from app.services.service_controls import import_offered
 from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, page_customer_services
+from app.services.staff_ticket_desk import has_staff_desk
 from app.services.users import get_all_settings, on
 from app.services.wallet import list_activity
 
@@ -48,6 +53,7 @@ async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = 
     """Active plans of this Mini App's shop (its trial first) with their displayed quote.
 
     ``shop_id`` None is the platform catalog; a shop sees only the plans it sells.
+    ``custom_plans`` lists the custom plans on sale (the shop's, then each category's) with their ranges.
     """
     ui = await get_all_settings(session, reseller_id=shop_id)
     owner = Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
@@ -66,6 +72,7 @@ async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = 
     return {
         "wallet_pay_enabled": on(ui.get("pay_wallet_enabled")),
         "plans": [catalog_plan_row(p) for p in (([trial] if trial else []) + plans)],
+        "custom_plans": await custom_plan_offers(session, ui, shop_id=shop_id, plans=plans),
     }
 
 
@@ -79,6 +86,14 @@ def catalog_plan_row(plan: Plan) -> dict:
         "days": plan.duration_days,
         "gb": plan.data_limit_gb,
         "is_trial": bool(plan.is_trial),
+    }
+
+
+async def _ops_extras(session: AsyncSession, user, *, shop_id: int | None, shop_scope_id: int | None) -> dict:
+    """Today's sales of this desk's shop and whether this account answers tickets here."""
+    return {
+        "today": await today_summary(session, reseller_id=shop_id),
+        "can_tickets": await has_staff_desk(session, user, shop_scope_id=shop_scope_id),
     }
 
 
@@ -108,10 +123,11 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
         rows = await _enrich_services(services, session=session)
         for row, svc in zip(rows, services, strict=True):
             row["addons_allowed"] = _addons_allowed(user, svc)
-        return _no_store({
-            "items": rows,
-            "next_before_id": int(services[-1].id) if has_more and services else None,
-        })
+        payload = {"items": rows, "next_before_id": int(services[-1].id) if has_more and services else None}
+        if before_id is None:
+            # The «افزودن سرویس قبلی» button sits above the first page only.
+            payload["can_import"] = import_offered(await _scope_ui(session, request))
+        return _no_store(payload)
 
     @app.get("/api/mini/plans")
     async def mini_plans(request: Request, session: AsyncSession = Depends(get_db)):
@@ -149,13 +165,16 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
                 raise HTTPException(403, SHOP_OWNER_ONLY)
             payload = await _reseller_ops_payload(session, profile, user=user)
             can_review = await may_review_receipts(session, user, shop_scope_id=int(scope.shop_id))
-            return _no_store({**payload, "can_review": can_review})
+            extras = await _ops_extras(session, user, shop_id=int(scope.shop_id), shop_scope_id=int(scope.shop_id))
+            return _no_store({**payload, "can_review": can_review, **extras})
         persona = resolve_mini_persona(user)
         if persona == "admin":
-            payload = await _admin_ops_payload(session)
+            payload, shop_id = await _admin_ops_payload(session), None
         elif persona == "reseller":
             profile = await load_reseller_profile(session, user)
             payload = await _reseller_ops_payload(session, profile, user=user)
+            shop_id = int(user.id)  # a reseller's shop is keyed by their own account
         else:
             raise HTTPException(403, "این بخش برای حساب شما فعال نیست")
-        return _no_store({**payload, "can_review": await may_review_receipts(session, user)})
+        extras = await _ops_extras(session, user, shop_id=shop_id, shop_scope_id=None)
+        return _no_store({**payload, "can_review": await may_review_receipts(session, user), **extras})

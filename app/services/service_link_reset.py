@@ -1,4 +1,4 @@
-"""A customer changes the subscription link of their own service from «⚙️ بیشتر».
+"""A customer changes the subscription link of their own service from the service card.
 
 The change is claimed in the database (one open change per service) and committed before the panel
 is called. When the panel answers, the new link is saved on the service. When its answer is lost,
@@ -113,7 +113,7 @@ async def _panel(session: AsyncSession, shop_id: int | None) -> Any:
 
 
 async def link_reset_button(session: AsyncSession, service: UserService, ui: Mapping[str, Any]) -> bool:
-    """Whether «⚙️ بیشتر» offers the change: a paid service of a chosen plan that the bot sold."""
+    """Whether the service card offers the change: a paid service of a chosen plan that the bot sold."""
     if not can_be_frozen(service) or not link_reset_policy(ui).allows_plan(service.plan_id):
         return False
     return await is_on_paid_plan(session, service)

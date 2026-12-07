@@ -112,8 +112,9 @@
     return (Number(value) || 0).toLocaleString("fa-IR");
   }
 
+  /** An amount as the web panel shows it: Persian digits, «٬» between thousands, then the currency. */
   function money(value) {
-    return num(value).replace(/٬/g, ",") + " " + settings.currency;
+    return num(value) + " " + settings.currency;
   }
 
   /** Persian/Arabic digits to ASCII, separators and spaces removed; "" when not a whole number. */
@@ -129,20 +130,31 @@
     settings.currency = String(value || "تومان");
   }
 
+  /** The currency word money() adds, for layouts that show it apart from the figure. */
+  function currency() {
+    return settings.currency;
+  }
+
   /** Persian digits in labels the server builds with ASCII digits ("27.9 از 30 گیگ"). */
   function faDigits(value) {
     return String(value == null ? "" : value).replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]).replace(/\./g, "٫");
   }
 
-  /** A date in the reader's Persian calendar, without the time. */
+  /** The Intl date locale for the Owner's chosen calendar (fa-number.js); plain Persian when it is missing. */
+  function dateLocale() {
+    const numbers = root.PanelNumbers;
+    return numbers && numbers.dateLocale ? numbers.dateLocale() : "fa-IR";
+  }
+
+  /** A date in the Owner's chosen calendar (Jalali by default), without the time. */
   function formatDate(iso) {
     if (!iso) return "";
     const d = new Date(iso);
     if (!Number.isFinite(d.getTime())) return "";
     try {
-      return new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" }).format(d);
+      return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }).format(d);
     } catch (_) {
-      return d.toLocaleDateString("fa-IR");
+      return d.toLocaleDateString(dateLocale());
     }
   }
 
@@ -151,9 +163,9 @@
     const d = new Date(iso);
     if (!Number.isFinite(d.getTime())) return "";
     try {
-      return new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" }).format(d);
+      return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium", timeStyle: "short" }).format(d);
     } catch (_) {
-      return d.toLocaleString("fa-IR");
+      return d.toLocaleString(dateLocale());
     }
   }
 
@@ -539,7 +551,7 @@
   }
 
   const core = Object.freeze({
-    webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, formatDateTime, formatDate, formatRelative, faDigits,
+    webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, currency, formatDateTime, formatDate, formatRelative, faDigits,
     haptic, toast, confirmAction, openExternal, openTelegramLink, api, ApiError, onAuthLost, onGate, isGateError, closeApp, copyText, markCopied,
     applyTheme, applyBrand, inkFor, initTelegram, requestWriteAccessOnce,
     onHomeScreenChange, canAddToHomeScreen, addToHomeScreen,

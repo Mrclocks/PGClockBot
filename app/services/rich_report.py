@@ -31,17 +31,26 @@ from app.services.numbers import to_fa_digits
 TITLE_SIZE = 2
 SECTION_SIZE = 4
 EMPTY_VALUE = "—"
+# Unicode left-to-right isolate and its closing mark: invisible, they only fix the reading order.
+LTR_ISOLATE = "\u2066"
+RTL_ISOLATE = "\u2067"
+POP_ISOLATE = "\u2069"
+LTR_MARK = "\u200e"
+NO_BREAK_SPACE = "\u00a0"
 
 
 @dataclass(frozen=True, slots=True)
 class Verbatim:
     """A table value shown exactly as written: a username, a plan or shop name, an error.
 
-    ``code`` shows it as tap-to-copy code. Plain values get Persian digits; these never do.
+    ``code`` shows it as code. ``ltr`` keeps a Latin value (a username) in its own left-to-right
+    run, so a name that starts with a digit or holds «-» and «_» is not reordered inside the
+    right-to-left message. Plain values get Persian digits; these never do.
     """
 
     text: str
     code: bool = False
+    ltr: bool = False
 
 
 RichValue = str | Verbatim
@@ -129,6 +138,31 @@ def key_value_table(rows: Sequence[tuple[str | list[Any], RichValue]]) -> InputR
     return _table([_key_value_row(label, value) for label, value in rows])
 
 
+def edge_aligned_table(rows: Sequence[tuple[str | list[Any], RichValue]]) -> InputRichBlockTable:
+    """Like ``key_value_table``, with each label on one line at the right and each value at the left.
+
+    Telegram lays a cell out by the direction of its own text, so a Persian value or a date sat
+    against its label and a long value squeezed the label onto two lines. A left-to-right mark
+    pins the value to the left edge; the value itself is isolated so it keeps its reading order.
+    """
+    return key_value_table([(_unbroken(label), _left_edge(value)) for label, value in rows])
+
+
+def _unbroken(label: str | list[Any]) -> str | list[Any]:
+    return label.replace(" ", NO_BREAK_SPACE) if isinstance(label, str) else label
+
+
+def _left_edge(value: RichValue) -> RichValue:
+    if isinstance(value, Verbatim):
+        text = value.text.strip()
+        if not text:
+            return value
+        isolate = LTR_ISOLATE if value.ltr else RTL_ISOLATE
+        return Verbatim(f"{LTR_MARK}{isolate}{text}{POP_ISOLATE}", code=value.code)
+    shown = str(value).strip()
+    return f"{LTR_MARK}{RTL_ISOLATE}{shown}{POP_ISOLATE}" if shown else value
+
+
 def grid_table(grid: RichGrid) -> InputRichBlockTable:
     """The header row over the data rows; values are centred under their column."""
     head = [_cell(text, align="center", header=True, fa_digits=True) for text in grid.header]
@@ -167,6 +201,8 @@ def _grid_cell(grid: RichGrid, index: int, value: str) -> RichBlockTableCell:
 
 def _verbatim_cell(value: Verbatim, *, align: str) -> RichBlockTableCell:
     shown = value.text.strip() or EMPTY_VALUE
+    if value.ltr and shown != EMPTY_VALUE:
+        shown = f"{LTR_ISOLATE}{shown}{POP_ISOLATE}"
     content: Any = RichTextCode(text=shown) if value.code and shown != EMPTY_VALUE else shown
     return RichBlockTableCell(text=content, align=align, valign="middle")
 

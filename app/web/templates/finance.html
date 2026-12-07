@@ -18,8 +18,14 @@
 {% call(slot) page_header('orders', 'مالی', help='finance') %}
   {%- if slot == 'primary' and can_finance_settings %}
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-finance-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
+  {%- elif slot == 'more' and (export_datasets or can_emergency) %}
+  {% if export_datasets %}<button type="button" class="btn btn-ghost" data-modal-open="modal-finance-export">{{ act_label('خروجی اکسل', icon_name='download') }}</button>{% endif %}
+  {% if can_emergency %}<a class="btn btn-ghost" href="/emergency">{{ act_label('سرویس‌های اضطراری', icon_name='alert') }}</a>{% endif %}
   {%- endif %}
 {% endcall %}
+{% if export_datasets %}{% include "_modal_finance_export.html" %}
+<script src="/static/finance-export.js?v={{ asset_v('finance-export.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{% endif %}
 
 {{ finance_tabs(finance_tab, can_orders=can_orders, can_payments=can_payments, cancel_alert=cancel_alert, staff=staff) }}
 
@@ -95,7 +101,9 @@
           {% if o.user and o.user.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
           {% if o.id in (stuck_order_ids or []) %}<span class="li-only badge warn">گیرکرده</span>{% endif %}
           <span>{{ pname }}</span>
-          <span class="li-only">· {% if o.payment_method=='card' %}کارت به کارت{% elif o.payment_method=='wallet' %}کیف پول{% elif o.payment_method=='psp' %}درگاه آنلاین{% elif o.payment_method=='bbc' %}بزن به کارت{% elif o.payment_method=='gateway' %}درگاه لینک{% elif o.payment_method=='crypto' %}رمزارز{% elif o.payment_method=='stars' %}استارز{% else %}{{ o.payment_method or "—" }}{% endif %} · <bdi dir="ltr">{{ (o.created_at|string)[:16] }}</bdi></span>
+          {% set renewed = (order_renewal_services or {}).get(o.id) %}
+          {% if renewed %}<small class="muted text-block">تمدید سرویس <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
+          <span class="li-only">· {% if o.payment_method=='card' %}کارت به کارت{% elif o.payment_method=='wallet' %}کیف پول{% elif o.payment_method=='psp' %}درگاه آنلاین{% elif o.payment_method=='bbc' %}بزن به کارت{% elif o.payment_method=='gateway' %}درگاه لینک{% elif o.payment_method=='crypto' %}رمزارز{% elif o.payment_method=='stars' %}استارز{% else %}{{ o.payment_method or "—" }}{% endif %} · <bdi dir="ltr">{{ o.created_at | datetime }}</bdi></span>
         </td>
         <td class="mono li-value" data-sort-value="{{ o.amount }}">{{ o.amount | money }}</td>
         <td class="li-badge" data-sort-value="{{ o.status }}">
@@ -107,7 +115,7 @@
           {% endif %}
         </td>
         <td class="col-hide-sm" data-sort-value="{{ o.payment_method or '' }}">{% if o.payment_method=='card' %}کارت به کارت{% elif o.payment_method=='wallet' %}کیف پول{% elif o.payment_method=='psp' %}درگاه آنلاین{% elif o.payment_method=='bbc' %}بزن به کارت{% elif o.payment_method=='gateway' %}درگاه لینک{% elif o.payment_method=='crypto' %}رمزارز{% elif o.payment_method=='stars' %}استارز{% else %}{{ o.payment_method or "—" }}{% endif %}</td>
-        <td class="muted col-hide-sm" data-sort-value="{{ o.created_at }}">{{ o.created_at }}</td>
+        <td class="muted col-hide-sm" data-sort-value="{{ o.created_at }}">{{ o.created_at | datetime }}</td>
         <td class="col-actions">
           {% set has_receipt = pay and pay.receipt_file_id and not (pay.receipt_file_id|string).startswith('stars:') %}
           {% set can_act = (pay and pay.status == 'pending') or o.status in ['paid','awaiting_approval','pending','awaiting_receipt','rejected'] %}
@@ -371,6 +379,8 @@
           <span class="li-only badge warn">گیرکرده</span>
           {% set why = (stuck_reasons or {}).get(oid) %}
           <span class="badge warn badge-inline" title="{{ diag.detail_fa if diag else '' }}">{{ why.kind if why else (diag.label_fa if diag else 'تحویل ناقص') }}</span>
+          {% set renewed = (renewal_services or {}).get(oid) %}
+          {% if renewed %}<small class="muted text-block">سرویس: <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
           {% if diag and diag.payment_status %}
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}
@@ -411,6 +421,8 @@
           {% else %}
           <span class="badge warn badge-inline">تحویل ناموفق</span>
           {% endif %}
+          {% set renewed = (renewal_services or {}).get(f.order_id) %}
+          {% if renewed %}<small class="muted text-block">سرویس: <bdi dir="ltr">{{ renewed }}</bdi></small>{% endif %}
           {% if diag and diag.payment_status %}
           <small class="muted text-block">پرداخت: {{ pay_status(diag.payment_status) }}{% if diag.order_status %} · سفارش: {{ ord_status(diag.order_status) }}{% endif %}</small>
           {% endif %}

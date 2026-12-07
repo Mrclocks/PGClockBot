@@ -235,10 +235,8 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
 ]
 
 BTN_SERVICE_MORE: list[Field] = [
-    ("btn_svc_refresh", "رفرش وضعیت", "text"),
-    ("btn_svc_more", "بیشتر", "text"),
     ("btn_svc_wireguard", "فایل WireGuard", "text"),
-    ("btn_svc_auto", "تنظیمات خودکار", "text"),
+    ("btn_svc_auto", "تمدید خودکار", "text"),
     ("btn_svc_cancel", "درخواست لغو سرویس", "text"),
     ("btn_svc_delete", "حذف سرویس", "text"),
     ("btn_svc_add_existing", "اتصال اشتراک قبلی", "text"),
@@ -248,6 +246,7 @@ BTN_SERVICE_MORE: list[Field] = [
 BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_freeze", "توقف موقت سرویس", "text"),
     ("btn_svc_unfreeze", "ادامهٔ سرویس", "text"),
+    ("btn_svc_emergency", "سرویس اضطراری", "text"),
     ("btn_svc_transfer", "انتقال به شخص دیگر", "text"),
     ("btn_svc_transfer_cancel", "لغو لینک انتقال", "text"),
     ("btn_svc_link_reset", "تغییر لینک اشتراک", "text"),

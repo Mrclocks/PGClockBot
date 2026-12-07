@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import BotUser, Order, Role, Setting, UserService
+from app.services.qrcode_gen import QR_SIZE_CHOICES
 from app.services.button_styles import default_settings as button_style_defaults
 from app.services.screen_titles import SCREEN_TEXT_TAB, screen_text_defaults, screen_text_setting_groups
 from app.services.settings_button_labels import appearance_button_subs, shop_button_subs
@@ -58,11 +59,35 @@ from app.services.service_link_reset_settings import (
     LINK_RESET_DEFAULTS,
     WEB_FIELDS as SERVICE_LINK_RESET_FIELDS,
 )
+from app.services.date_display import (
+    DATE_DISPLAY_DEFAULTS,
+    GROUP_TITLE as DATE_DISPLAY_GROUP,
+    WEB_FIELDS as DATE_DISPLAY_FIELDS,
+    apply_date_display_setting,
+)
+from app.services.ticket_rules import (
+    GROUP_TITLE as TICKET_RULES_GROUP,
+    TAB_KEY as TICKET_RULES_TAB,
+    TICKET_RULE_DEFAULTS,
+    WEB_FIELDS as TICKET_RULES_FIELDS,
+)
+from app.services.rich_screens import (
+    GROUP_TITLE as RICH_SCREENS_GROUP,
+    RICH_SCREEN_DEFAULTS,
+    WEB_FIELDS as RICH_SCREENS_FIELDS,
+)
+from app.services.service_emergency_settings import (
+    EMERGENCY_DEFAULTS,
+    GROUP_TITLE as SERVICE_EMERGENCY_GROUP,
+    OWNER_FIELDS as SERVICE_EMERGENCY_OWNER_FIELDS,
+    WEB_FIELDS as SERVICE_EMERGENCY_FIELDS,
+)
 from app.services.service_freeze_settings import (
     FREEZE_DEFAULTS,
     GROUP_TITLE as SERVICE_FREEZE_GROUP,
     WEB_FIELDS as SERVICE_FREEZE_FIELDS,
 )
+from app.services.referral_reward_settings import REFERRAL_REWARD_DEFAULTS, REFERRAL_REWARD_FIELDS
 from app.services.service_cancellation_settings import (
     CANCEL_DEFAULTS,
     GROUP_TITLE as SERVICE_CANCEL_GROUP,
@@ -705,6 +730,7 @@ async def set_setting(
     await session.commit()
     # Only invalidate platform cache — do not flush isolated shop caches
     clear_settings_cache(0)
+    apply_date_display_setting(writes)
 
 
 async def _keep_saved_psp_credentials(
@@ -795,6 +821,7 @@ async def set_settings_bulk(
             session.add(Setting(key=key, value=value))
     await session.commit()
     clear_settings_cache(0)
+    apply_date_display_setting(values)
 
 
 DEFAULT_SETTINGS = {
@@ -872,6 +899,8 @@ DEFAULT_SETTINGS = {
     "crypto_rate_api_divisor": "1",
     "crypto_rate_margin_percent": "0",
     "crypto_quote_minutes": "15",
+    # Per-asset conversion rules (crypto_rates.ASSETS_KEY); blank keeps reading the single-asset keys above.
+    "crypto_asset_rates": "",
     "auto_approve_after_minutes": "0",
     "auto_approve_after_max_amount": "0",
     "auto_approve_after_returning_only": "1",
@@ -921,6 +950,7 @@ DEFAULT_SETTINGS = {
     "qr_enabled": "1",
     "qr_caption": "📱 QR اشتراک\nبا دوربین گوشی اسکن کنید یا در کلاینت Import کنید.",
     "qr_background": "",
+    "qr_size": "large",
     "show_sub_link_in_text": "1",
     # Admin Telegram notification toggles (settings → اعلان‌ها)
     "notify_new_subscription": "1",
@@ -1070,17 +1100,16 @@ DEFAULT_SETTINGS = {
     "btn_res_st_notify": "اعلان‌ها",
     "btn_res_st_bot": "ربات",
     "btn_res_st_panel": "🌐 وب‌پنل",
-    "btn_svc_refresh": "♻️ رفرش وضعیت",
     "btn_svc_wireguard": "🔐 فایل WireGuard",
-    "btn_svc_auto": "⚙️ تنظیمات خودکار",
+    "btn_svc_auto": "🔂 تمدید خودکار",
     "btn_svc_cancel": "📝 درخواست لغو سرویس",
     "btn_svc_delete": "🗑 حذف سرویس",
     "btn_svc_freeze": "⏸ توقف موقت سرویس",
+    "btn_svc_emergency": "🆘 سرویس اضطراری",
     "btn_svc_unfreeze": "▶️ ادامهٔ سرویس",
     "btn_svc_transfer": "🔁 انتقال به شخص دیگر",
     "btn_svc_transfer_cancel": "✖️ لغو لینک انتقال",
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
-    "btn_svc_more": "⚙️ بیشتر",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",
     "btn_adm_plans_view": "📋 مشاهده پلن‌ها",
@@ -1186,6 +1215,8 @@ DEFAULT_SETTINGS = {
     "pg_username_prefix": "clk",
     "pg_username_suffix": "",
     "pg_username_pattern": "{prefix}_{random}{suffix}",
+    "shop_username_prefix": "",
+    "shop_username_suffix": "",
     "custom_plan_enabled": "0",
     "custom_plan_price_per_gb": "1000",
     "custom_plan_price_per_day": "500",
@@ -1331,14 +1362,25 @@ DEFAULT_SETTINGS.update(screen_text_defaults())
 DEFAULT_SETTINGS.update(MONITOR_TEXT_DEFAULTS)
 DEFAULT_SETTINGS.update(ENTRY_APPROVAL_DEFAULTS)
 DEFAULT_SETTINGS.update(FREEZE_DEFAULTS)
+DEFAULT_SETTINGS.update(DATE_DISPLAY_DEFAULTS)
+DEFAULT_SETTINGS.update(TICKET_RULE_DEFAULTS)
+DEFAULT_SETTINGS.update(RICH_SCREEN_DEFAULTS)
+DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
+DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
+DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 DEFAULT_SETTINGS.update(notice_text_defaults())
 DEFAULT_SETTINGS.update(BOT_TEXT_DEFAULTS)
+
+# Low traffic / time alerts sent to the customer about their own service.
+USAGE_ALERT_GROUP = "هشدار سرویس کاربر"
+# The settings tab of the «مشتری و سرویس» area that holds every message the customer gets about a service.
+CUSTOMER_ALERTS_TAB = "customer_alerts"
 
 # field kinds: text | textarea | toggle | select | number | image
 # (key, label, kind, help?, options?)
@@ -1360,6 +1402,7 @@ SETTINGS_TABS: list[tuple[str, str]] = [
     ("service_actions", "کارهای مشتری روی سرویس"),
     ("service_cancel", "لغو سرویس"),
     ("guides", "آموزش اتصال"),
+    (CUSTOMER_ALERTS_TAB, "اعلان‌های مشتری"),
     ("notifications", "هشدارها"),
     ("daily_report", "گزارش روزانه"),
 ]
@@ -1371,6 +1414,7 @@ SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "finance": "/finance?tab=orders&settings=payment",
     "supports": "/tickets?supports=1",
+    TICKET_RULES_TAB: "/tickets?supports=1&stab=rules",
     "loyalty": "/loyalty?settings=referral",
     "reseller": "/resellers",
     # Merged into «قوانین و محدودیت‌ها»
@@ -1402,13 +1446,6 @@ SETTING_VISIBILITY: dict[str, tuple[str, tuple[str, ...]]] = {
     "auto_approve_after_minutes": ("auto_approve_payments", ("1",)),
     "auto_approve_after_max_amount": ("auto_approve_payments", ("1",)),
     "auto_approve_after_returning_only": ("auto_approve_payments", ("1",)),
-    "crypto_rate_asset": ("crypto_rate_mode", ("manual", "api")),
-    "crypto_rate_manual": ("crypto_rate_mode", ("manual", "api")),
-    "crypto_rate_margin_percent": ("crypto_rate_mode", ("manual", "api")),
-    "crypto_quote_minutes": ("crypto_rate_mode", ("manual", "api")),
-    "crypto_rate_api_url": ("crypto_rate_mode", ("api",)),
-    "crypto_rate_api_path": ("crypto_rate_mode", ("api",)),
-    "crypto_rate_api_divisor": ("crypto_rate_mode", ("api",)),
     "backup_telegram_allow_env": ("backup_telegram_enabled", ("1",)),
     **entry_approval_visibility(),
 }
@@ -1424,14 +1461,19 @@ SETTING_RISK_NOTES: dict[str, str] = {
 
 # Main-bot switch only: a shop gets the name step from its package permission instead.
 CUSTOM_SERVICE_NAME_GROUP = "نام دلخواه سرویس"
+# Shop logins are platform-wide names on the one panel; a shop never names another shop.
+SHOP_USERNAME_GROUP = "نام کاربری نماینده"
 # Only the main bot's Owner configures connection monitoring, so these prompts never reach a shop.
 MONITOR_ADMIN_TEXTS_GROUP = "متن‌های مدیریت وضعیت اتصال"
 # The one panel link is watched and reported platform-wide; a shop value would change nothing.
 PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 # Action center, one-tap renew, capacity warning and funnel tracking are the Owner's operations settings.
 OPERATIONS_GROUP = "گزارش و عملیات"
+# Only the Owner decides whether shops may give free emergency traffic on the one panel.
+SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
-    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP}
+    {CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP,
+     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -1554,6 +1596,7 @@ SETTING_GROUPS = {
     ],
     "متن دعوت دوستان": [
         ("referral_bonus", "پاداش دعوت (تومان)", "number", "هدیه به معرف بعد از خرید موفق دعوت‌شده"),
+        *REFERRAL_REWARD_FIELDS,
         ("referral_text", "متن دعوت دوستان", "textarea", "متغیرها: {code} {link} — فهرست: /message-variables"),
     ],
     BUTTON_LABELS_GROUP: [
@@ -1686,7 +1729,7 @@ SETTING_GROUPS = {
             "از این روز حساب نماینده تعلیق می‌شود؛ با پرداخت خودکار باز می‌شود",
         ),
     ],
-    "هشدار سرویس کاربر": [
+    USAGE_ALERT_GROUP: [
         (
             "user_alert_low_enabled",
             "ارسال خودکار هشدار کمبود به کاربر",
@@ -1717,7 +1760,7 @@ SETTING_GROUPS = {
             "user_alert_traffic_text",
             "متن هشدار کمبود حجم",
             "textarea",
-            "خالی = متن پیش‌فرض. متغیرها: {service_name} {traffic_used} {shop_title}",
+            "خالی = متن پیش‌فرض. متغیرها: {service_name} {traffic_left} {traffic_used} {shop_title}",
         ),
         (
             "user_alert_price_preview_enabled",
@@ -1750,6 +1793,13 @@ SETTING_GROUPS = {
             "گزارش نمایندگان زیرمجموعه",
             "toggle",
             "همان ساعت، خلاصهٔ عملکرد هر نمایندهٔ مستقیم (کاربر، خرید، فروش، حجم) برایتان فرستاده می‌شود.",
+        ),
+        (
+            # The key is read by finance_monthly_report, which imports this module.
+            "finance_monthly_report_enabled",
+            "گزارش ماهانهٔ مالی (اکسل)",
+            "toggle",
+            "روز اول هر ماه، همان ساعت، فایل اکسل سفارش‌ها، پرداخت‌ها و کیف پول ماه قبل برای همین گیرنده‌ها فرستاده می‌شود.",
         ),
         (
             "admin_daily_report_hour",
@@ -1869,6 +1919,13 @@ SETTING_GROUPS = {
         ("show_sub_link_in_text", "نمایش لینک در کپشن QR", "toggle", "لینک متنی هم در کپشن QR باشد"),
         ("qr_caption", "کپشن عکس QR", "textarea", "جزئیات لینک/حجم/زمان خودکار اضافه می‌شود. متغیر: {url} یا {sub_link}"),
         ("qr_background", "عکس پس‌زمینه QR", "image", "اختیاری — PNG/JPG"),
+        (
+            "qr_size",
+            "اندازه QR",
+            "select",
+            "بزرگ: مثل قبل. متوسط و کوچک: کد در همان عکس کوچک‌تر می‌شود تا حاشیه و عکس پس‌زمینه بیشتر دیده شود.",
+            list(QR_SIZE_CHOICES),
+        ),
     ],
     # Payment settings: one section per payment method, its switch first.
     "کیف پول": [
@@ -1971,18 +2028,13 @@ SETTING_GROUPS = {
         ),
         ("crypto_pay_text", "راهنمای رمزارز", "textarea", "متغیرها: {amount} {asset} {network} {address}"),
         (
-            "crypto_rate_mode",
-            "تبدیل مبلغ تومان به رمزارز",
-            "select",
-            "خاموش: مبلغ تومان نمایش داده می‌شود. نرخ دستی یا API: مبلغ به ارز مبنا تبدیل و با نرخ قفل‌شده روی پرداخت ثبت می‌شود.",
-            [("off", "خاموش"), ("manual", "نرخ دستی"), ("api", "نرخ از API")],
+            "crypto_asset_rates",
+            "تبدیل تومان به هر ارز",
+            "crypto_asset_rates",
+            "هر ارزِ آدرس‌های ولت یک ردیف دارد: خاموش (فقط مبلغ تومان)، نرخ دستی یا نرخ از API. "
+            "چند ولتِ یک ارز، حتی در شبکه‌های مختلف، همان یک نرخ را دارند. "
+            "مبلغ با نرخ همان ارز تبدیل و روی پرداخت قفل می‌شود.",
         ),
-        ("crypto_rate_asset", "ارز مبنای تبدیل", "text", "مثلاً USDT؛ فقط آدرس‌هایی که همین ارز را دارند تبدیل می‌شوند."),
-        ("crypto_rate_manual", "نرخ دستی (تومان برای هر واحد)", "text", "مثلاً 98500. در حالت API، پشتیبان وقتی API پاسخ نمی‌دهد."),
-        ("crypto_rate_api_url", "آدرس API نرخ (HTTPS)", "text", "فقط https عمومی؛ پاسخ باید JSON باشد. نرخ هر دقیقه خوانده می‌شود."),
-        ("crypto_rate_api_path", "مسیر عدد در JSON", "text", "با نقطه، مثلاً stats.usdt-rls.latest یا data.0.price"),
-        ("crypto_rate_api_divisor", "تقسیم‌کنندهٔ نرخ API", "number", "اگر API ریال می‌دهد 10 بگذارید تا به تومان تبدیل شود. پیش‌فرض 1."),
-        ("crypto_rate_margin_percent", "حاشیه روی مبلغ (٪)", "text", "مثلاً 1.5: مشتری این درصد بیشتر از نرخ بازار می‌پردازد. 0 تا 20."),
         ("crypto_quote_minutes", "اعتبار نرخ (دقیقه)", "number", "مدتی که نرخ برای مشتری معتبر است؛ ۱ تا ۱۲۰. پیش‌فرض ۱۵."),
         ("btn_pay_crypto", "متن دکمه رمزارز", "text", ""),
     ],
@@ -2084,6 +2136,21 @@ SETTING_GROUPS = {
             "text",
             "متغیرها: {prefix} {random} {suffix} {id} {plan_volume} {plan_unit} {username} — پیش‌فرض: {prefix}_{random}{suffix}. "
             "نام دلخواه خریدار جای {random} می‌نشیند (بدون {random}: الگوی پیش‌فرض).",
+        ),
+    ],
+    SHOP_USERNAME_GROUP: [
+        (
+            "shop_username_prefix",
+            "پیشوند نام نماینده",
+            "text",
+            "اختیاری، مثلاً xcel — به اول یوزر هر نماینده‌ی جدید (وب‌پنل و ادمین پاسارگارد) اضافه می‌شود. "
+            "فقط حروف انگلیسی، عدد و - _ @ . — اگر جداکننده نگذارید «_» گذاشته می‌شود.",
+        ),
+        (
+            "shop_username_suffix",
+            "پسوند نام نماینده",
+            "text",
+            "اختیاری — به ته یوزر هر نماینده‌ی جدید اضافه می‌شود. روی نماینده‌های فعلی اثری ندارد.",
         ),
     ],
     CUSTOM_SERVICE_NAME_GROUP: [
@@ -2232,6 +2299,11 @@ SETTING_GROUPS = {
 SETTING_GROUPS.update(screen_text_setting_groups())
 SETTING_GROUPS[ENTRY_APPROVAL_GROUP] = entry_approval_setting_fields()
 SETTING_GROUPS[SERVICE_FREEZE_GROUP] = list(SERVICE_FREEZE_FIELDS)
+SETTING_GROUPS[DATE_DISPLAY_GROUP] = list(DATE_DISPLAY_FIELDS)
+SETTING_GROUPS[TICKET_RULES_GROUP] = list(TICKET_RULES_FIELDS)
+SETTING_GROUPS[RICH_SCREENS_GROUP] = list(RICH_SCREENS_FIELDS)
+SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
+SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
@@ -2264,8 +2336,8 @@ SETTING_GROUPS.update(BOT_TEXT_WEB_GROUPS)
 # Map tab id → which SETTING_GROUPS cards to show (menu/notifications/update/naming special)
 TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "menu": [],
-    "welcome": ["خوش‌آمد و هویت"],
-    "messages": ["متن پیام‌ها", *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
+    "welcome": ["خوش‌آمد و هویت", DATE_DISPLAY_GROUP],
+    "messages": ["متن پیام‌ها", RICH_SCREENS_GROUP, *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
     "buttons": [BUTTON_LABELS_GROUP, *BUTTON_LABEL_GROUPS_MORE],
     SCREEN_TEXT_TAB: list(screen_text_setting_groups()),
     "colors": ["رنگ دکمه‌ها"],
@@ -2284,8 +2356,10 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "وضعیت فروش",
     ],
     "supports": ["متن پشتیبانی ربات"],
+    # Its own save unit: the support-text form would otherwise reset the «ثبت تیکت تازه» switch.
+    TICKET_RULES_TAB: [TICKET_RULES_GROUP],
     "loyalty": ["متن دعوت دوستان"],
-    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP],
+    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP],
     "limits": [
         # Right under the requests list it controls.
         ENTRY_APPROVAL_GROUP,
@@ -2300,20 +2374,18 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     ],
     "guides": ["آموزش اتصال"],
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
-    "service_actions": [SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP],
+    "service_actions": [
+        SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
+        SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP,
+    ],
     "service_cancel": [SERVICE_CANCEL_GROUP],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
     "billing": ["مدیریت PAYG"],
-    "notifications": [
-        "هشدار سرویس کاربر",
-        AUTO_RENEW_GROUP,
-        NOTICE_STAFF_ACTION_GROUP,
-        NOTICE_CLEANUP_GROUP,
-        OPERATIONS_GROUP,
-        PG_LINK_HEALTH_GROUP,
-    ],
+    # What the customer is told about their own service; the staff's own alerts stay on «notifications».
+    CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, AUTO_RENEW_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
+    "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],
     "daily_report": ["گزارش روزانه"],
     "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
     "pwa": [],
@@ -2459,6 +2531,7 @@ async def get_all_settings(
 
     data = enrich_payment_settings(refresh_retired_defaults(readable_monitor_texts(data), DEFAULT_SETTINGS))
     apply_legacy_alert_days(data)
+    apply_date_display_setting(data)
     _SETTINGS_CACHE[cache_key] = (now, dict(data))
     return data
 

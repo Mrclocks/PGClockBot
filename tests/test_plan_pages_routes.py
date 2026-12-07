@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import BotUser, Order, OrderStatus, Plan, UserService
+from app.db.models import BotUser, Order, OrderStatus, Plan, PlanCategory, UserService
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
 LEAKY = "password=hunter2 at /app/services/resellers.py line 7"
@@ -66,6 +66,26 @@ class PlansPageTests(PlanPagesHarness):
         self.assertIn("ماهانه", response.text)
         self.assertNotIn("hunter2", response.text)
         self.assertNotIn("/app/services", response.text)
+
+    async def test_plans_without_a_category_are_warned_about_once_the_shop_has_categories(self) -> None:
+        self.assertNotIn("پلن بدون دسته است", (await self.call(OWNER_SESSION, "GET", "/plans")).text)
+        async with self.Session() as session:
+            session.add(PlanCategory(id=3, name="<script>x</script>", audience="users"))
+            await session.flush()
+            session.add(Plan(id=8, name="حجمی", price=1, duration_days=30, data_limit_gb=5, category_id=3,
+                             is_active=True, pg_template_id=1))
+            await session.flush()
+            session.add_all([
+                UserService(id=80, bot_user_id=1, plan_id=7, pg_username="u80"),
+                UserService(id=81, bot_user_id=1, plan_id=8, pg_username="u81"),
+            ])
+            await session.commit()
+        page = (await self.call(OWNER_SESSION, "GET", "/plans")).text
+        self.assertIn("۱ پلن بدون دسته است و ۱ سرویس فعال روی آن‌هاست", page)
+        self.assertIn('href="#plan-cat-other"', page)
+        self.assertIn('id="plan-cat-other"', page)
+        self.assertIn("۱ سرویس این دسته از این پس با هر پلنی تمدید می‌شود", page)
+        self.assertNotIn("<script>x</script>", page)
 
     async def plans_page_with_live_templates(self, template_ids: list[int]) -> str:
         options = AsyncMock(return_value=([{"id": tid, "name": f"t{tid}"} for tid in template_ids], [], None))

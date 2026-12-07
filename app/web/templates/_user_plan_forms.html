@@ -3,6 +3,7 @@
 {% from "_ds.html" import ds_sec, ds_switch, ds_foot_warn, ico %}
 {% from "_icons.html" import label_icon %}
 {% from "_plan_category_field.html" import plan_category_field %}
+{% from "_category_custom_fields.html" import category_custom_sections %}
 
 {% macro group_tags(selected=(), panel_groups=false) -%}
 <div class="ds-tags">
@@ -207,6 +208,41 @@
 
 {# —— User custom —— #}
 <div id="panel-user-custom" class="plan-panel" hidden>
+  {# Whose custom plan: the whole shop's, or one category's (its services then renew and buy packs there).
+     The chips drive a hidden select, like the category chips of a fixed plan; each choice shows its own form. #}
+  {% set scope_views = custom_scope_views or [] %}
+  {% if scope_views %}
+  <div class="ds-body form-stack">
+    <div class="form-field plan-cat-field">
+      <span class="ds-label-text" id="custom-scope-label">پلن دلخواه برای</span>
+      <select id="custom-scope" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
+        <option value="shop" selected>کل فروشگاه</option>
+        {% for view in scope_views %}<option value="{{ view.category.id }}">{{ view.category.name }}</option>{% endfor %}
+      </select>
+      <div class="ds-chips plan-cat-chips" role="radiogroup" aria-labelledby="custom-scope-label" data-ds-choice data-ds-target="#custom-scope">
+        <button type="button" role="radio" data-value="shop">کل فروشگاه</button>
+        {% for view in scope_views %}
+        <button type="button" role="radio" data-value="{{ view.category.id }}" data-tone="{{ (plan_category_tones or {}).get(view.category.id, 'default') }}" title="{{ view.category.name }}">
+          <span class="plan-cat-dot" aria-hidden="true"></span><span class="plan-cat-chip-name" dir="auto">{{ view.category.name }}</span><span class="plan-cat-chip-note">{{ view.status }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      <small class="muted">«کل فروشگاه» در منوی اصلی ربات است. پلن دلخواه یک دسته داخل صفحهٔ همان دسته می‌آید و سرویسش با پلن‌ها و بسته‌های همان دسته تمدید و شارژ می‌شود.</small>
+    </div>
+  </div>
+  {% endif %}
+  {% for view in scope_views %}
+  {% set form_id = 'cat-custom-form-' ~ view.category.id %}
+  <div data-ds-show-when="#custom-scope:{{ view.category.id }}" hidden>
+    <form method="post" action="/plans/categories/{{ view.category.id }}/sales" class="form-stack ds-body" id="{{ form_id }}" data-ds-form>
+      <input type="hidden" name="part" value="custom" />
+      <input type="hidden" name="back" value="plans" />
+      {{ category_custom_sections(view.row, 'cc' ~ view.category.id, templates=templates, groups=groups, pg_template_only=pg_template_only, position_labels=custom_position_labels or {}, shop_custom=shop_custom_terms) }}
+      {{ foot(form_id, 'ذخیره پلن دلخواه دسته') }}
+    </form>
+  </div>
+  {% endfor %}
+  <div{% if scope_views %} data-ds-show-when="#custom-scope:shop"{% endif %}>
   <form method="post" action="/plans/custom" class="form-stack ds-body" id="custom-plan-form" data-ds-form>
     {% call ds_sec('پلن دلخواه', sid='ucp-sec-price') %}
       <p class="ds-desc">کاربر در ربات حجم و روز دلخواه می‌چیند؛ قیمت از روی هر گیگ و هر روز حساب می‌شود.</p>
@@ -271,6 +307,7 @@
     {% endcall %}
     {{ foot('custom-plan-form', 'ذخیره پلن دلخواه') }}
   </form>
+  </div>
 </div>
 
 {# —— User wholesale —— #}

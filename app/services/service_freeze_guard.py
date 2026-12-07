@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ServiceFreeze, UserService
 from app.services.service_freeze_settings import OPEN_STATUSES, STATUS_CLOSED
 
-FROZEN_REFUSAL = "این سرویس متوقف است؛ اول از «⚙️ بیشتر» آن را از حالت توقف خارج کنید"
+FROZEN_REFUSAL = "این سرویس متوقف است؛ اول از کارت سرویس آن را از حالت توقف خارج کنید"
 
 
 async def is_frozen(session: AsyncSession, service_id: int | None) -> bool:

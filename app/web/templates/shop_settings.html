@@ -23,6 +23,10 @@
   {% if tab == 'notifications' %}
     {% include "_shop_settings_notifications.html" %}
 
+  {% elif tab == 'customer_alerts' %}
+    {% set settings_action = '/shop-settings?tab=customer_alerts' %}
+    {% include "_settings_customer_alerts.html" %}
+
   {% elif tab == 'daily_report' %}
     {% set settings_action = '/shop-settings?tab=daily_report' %}
     {% include "_settings_daily_report.html" %}

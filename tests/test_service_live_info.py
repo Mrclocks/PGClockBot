@@ -326,10 +326,13 @@ def test_bot_handlers_read_custom_link_and_display_result(svc, handler_name, fai
         patch.object(handlers, "customer_may_use_service", new=AsyncMock(return_value=True)),
         patch.object(handlers, "get_all_settings", new=AsyncMock(return_value={})),
         patch.object(handlers, "get_pg", return_value=pg),
+        # The card's own buttons are not what this test is about.
+        patch.object(handlers, "service_has_wireguard", new=AsyncMock(return_value=False)),
+        patch.object(handlers, "_card_options", new=AsyncMock(return_value=None)),
         patch.object(handlers, "safe_edit_text", new=AsyncMock()) as edit,
-        patch(
-            "app.services.delivery.send_subscription_qr_photo", new=AsyncMock()
-        ) as qr,
+        # A client that refuses the rich card and the photo: the link screen falls back to text.
+        patch.object(handlers, "send_link_card", new=AsyncMock(return_value=handlers.RichDeliveryOutcome.REFUSED)),
+        patch.object(handlers, "send_subscription_qr_photo", new=AsyncMock(return_value=False)) as qr,
     ):
         asyncio.run(
             getattr(handlers, handler_name)(

@@ -51,7 +51,7 @@ class TickIssueTests(unittest.IsolatedAsyncioTestCase):
         self.sent: list[tuple[list[int], str]] = []
         self.markups: list[object] = []
 
-        async def fake_send(_session, _shop_user_id, chat_ids, text, *, markup=None) -> None:
+        async def fake_send(_session, _shop_user_id, chat_ids, text, *, markup=None, rich=None) -> None:
             self.sent.append((list(chat_ids), text))
             self.markups.append(markup)
 

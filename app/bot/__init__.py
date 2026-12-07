@@ -13,6 +13,7 @@ from app.bot.chat_screen import ChatScreenMiddleware, install_screen_rules
 from app.bot.edit_mode import EditModeMiddleware
 from app.bot.entry_gate import EntryApprovalMiddleware
 from app.bot.panel_history import PanelHistoryMiddleware
+from app.bot.restore_gate import RestoreGateMiddleware
 from app.bot.screen_replay import install_replay_guard, set_dispatcher
 from app.bot.slow_updates import SlowUpdateMiddleware
 from app.bot.middlewares import (
@@ -135,7 +136,11 @@ def bot_routers() -> list[Router]:
         customer_orders,
         checkout_cancel,
         custom_service_name,
+        reseller_apply_name,
         service_freeze,
+        ticket_canned_bot,
+        finance_export_bot,
+        service_emergency,
         service_transfer,
         service_link_reset,
         entry_approval,
@@ -143,6 +148,7 @@ def bot_routers() -> list[Router]:
         faq_editor,
         start_watch,
         payment_destinations_editor,
+        crypto_rate_editor,
         loyalty,
         nav_hubs,
         notice_panels,
@@ -249,7 +255,12 @@ def bot_routers() -> list[Router]:
         purchase_contact.router,
         loyalty.router,
         custom_service_name.router,
+        # Before reseller.router: its «resapply:plan:» back button must leave the name step first.
+        reseller_apply_name.router,
         service_freeze.router,
+        ticket_canned_bot.router,
+        finance_export_bot.router,
+        service_emergency.router,
         service_transfer.router,
         service_link_reset.router,
         shop.router,
@@ -304,6 +315,8 @@ def bot_routers() -> list[Router]:
         start_watch.router,
         payment_destinations_editor.owner_router,
         payment_destinations_editor.shop_router,
+        crypto_rate_editor.owner_router,
+        crypto_rate_editor.shop_router,
         admin_backup.router,
         admin_pg_users.router,
         admin_pg_nodes.router,
@@ -323,6 +336,7 @@ def bot_routers() -> list[Router]:
 
 def create_dispatcher() -> Dispatcher:
     dp = Dispatcher(storage=MemoryStorage())
+    dp.update.outer_middleware(RestoreGateMiddleware())
     dp.update.middleware(SlowUpdateMiddleware())
     dp.update.middleware(ErrorLogMiddleware())
     dp.update.middleware(RateLimitMiddleware())
@@ -361,6 +375,7 @@ def create_dispatcher() -> Dispatcher:
         faq_editor,
         start_watch,
         payment_destinations_editor,
+        crypto_rate_editor,
         reseller_plan_extra_packs_admin,
         screen_editor,
         menu_rows_editor,
@@ -382,6 +397,7 @@ def create_dispatcher() -> Dispatcher:
         faq_editor.owner_router,
         start_watch.router,
         payment_destinations_editor.owner_router,
+        crypto_rate_editor.owner_router,
         screen_editor.owner_router,
         catalog_row_editor.owner_router,
         menu_rows_editor.owner_router,

@@ -14,6 +14,7 @@ from app.services.approval_rule import MAX_MINUTES as APPROVAL_MAX_MINUTES
 from app.services.backup_settings import KEEP_CHOICES as BACKUP_KEEP_CHOICES, KEEP_KEY as BACKUP_KEEP_KEY
 from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
+from app.services.qrcode_gen import QR_SIZE_CHOICES, QR_SIZE_KEY
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
 from app.services.wallet_topup import normalize_topup_presets
 from app.services.bot_texts import BOT_TEXT_KEYS
@@ -31,11 +32,14 @@ from app.services.service_import_config import (
     UNLIMITED_VALUE as IMPORT_UNLIMITED_VALUE,
     UNLIMITED_WORDS as IMPORT_UNLIMITED_WORDS,
 )
+from app.services.referral_reward_settings import REFERRAL_REWARD_BOUNDS
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as CANCEL_CHOICES
 from app.services.service_freeze_settings import FREEZE_BOUNDS
+from app.services.service_emergency_settings import EMERGENCY_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
 from app.services.service_link_reset_settings import LINK_RESET_BOUNDS
 from app.services.lucky_wheel_settings import WHEEL_NUMBER_BOUNDS
+from app.services.ticket_rules import TICKET_RULE_BOUNDS
 from app.services.ticket_reminders import MAX_HOURS as TICKET_REMINDER_MAX_HOURS, SETTING_KEY as TICKET_REMINDER_KEY
 from app.services.settings_operation_fields import ALERT_UNIT_OPTIONS, OPERATION_NUMBER_BOUNDS
 
@@ -57,7 +61,6 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     "auto_approve_after_max_amount": (0, MAX_PRICE),
     "admin_daily_report_hour": (0, DAILY_REPORT_LAST_HOUR),
     "backup_schedule_hour": (0, 23),
-    crypto_rates.DIVISOR_KEY: (1, 1_000_000),
     crypto_rates.MINUTES_KEY: (crypto_rates.MIN_MINUTES, crypto_rates.MAX_MINUTES),
     # Money and catalog numbers: never negative, never above the catalog price cap.
     "referral_bonus": (0, MAX_PRICE),
@@ -71,12 +74,15 @@ NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     **OPERATION_NUMBER_BOUNDS,
     IMPORT_KEY_MAX_PER_USER: (IMPORT_MIN_PER_USER, IMPORT_MAX_PER_USER_LIMIT),
     **FREEZE_BOUNDS,
+    **EMERGENCY_BOUNDS,
     **TRANSFER_BOUNDS,
     **LINK_RESET_BOUNDS,
     **CANCEL_BOUNDS,
+    **REFERRAL_REWARD_BOUNDS,
     **ENTRY_APPROVAL_NUMBER_BOUNDS,
     **WHEEL_NUMBER_BOUNDS,
     TICKET_REMINDER_KEY: (0, TICKET_REMINDER_MAX_HOURS),
+    **TICKET_RULE_BOUNDS,
 }
 
 # Number settings that also take «نامحدود» (stored as the value here), like the web field's button.
@@ -90,11 +96,7 @@ SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     IMPORT_KEY_PLACEMENT: IMPORT_PLACEMENT_CHOICES,
     **CANCEL_CHOICES,
     **ALERT_UNIT_OPTIONS,
-    crypto_rates.MODE_KEY: (
-        (crypto_rates.MODE_OFF, "خاموش"),
-        (crypto_rates.MODE_MANUAL, "نرخ دستی"),
-        (crypto_rates.MODE_API, "نرخ از API"),
-    ),
+    QR_SIZE_KEY: QR_SIZE_CHOICES,
     # Same choices as the web; the new count applies when the next backup prunes the old ones.
     BACKUP_KEEP_KEY: tuple((str(count), f"{to_fa_digits(count)} بکاپ") for count in BACKUP_KEEP_CHOICES),
 }
@@ -180,28 +182,10 @@ def text_template_hint(key: str, *, actor: str = "owner") -> str:
         lines.append(f"متغیرها: {tokens}")
     if key in EMPTY_MEANS_DEFAULT_KEYS:
         lines.append("برای برگشت به متن پیش‌فرض بنویسید: «پیش‌فرض»")
-    elif key in CLEARABLE_KEYS:
-        lines.append("برای خالی کردن بنویسید: «-»")
     return "\n".join(lines)
-
-
-# Typed texts saved through their service rule instead of rich-text packing; ValueError = refuse.
-CRYPTO_TEXT_KEYS = (
-    crypto_rates.ASSET_KEY,
-    crypto_rates.MANUAL_KEY,
-    crypto_rates.MARGIN_KEY,
-    crypto_rates.URL_KEY,
-    crypto_rates.PATH_KEY,
-)
-CLEARABLE_KEYS: frozenset[str] = frozenset({crypto_rates.MANUAL_KEY, crypto_rates.URL_KEY, crypto_rates.PATH_KEY})
-
-
-def _crypto_normalizer(key: str) -> Callable[[str], str]:
-    return lambda text: crypto_rates.normalize_rate_setting(key, text)
 
 
 VALUE_NORMALIZERS: dict[str, Callable[[str], str]] = {
     MINIAPP_NOTICE: normalize_notice,
     TOPUP_PRESETS_KEY: normalize_topup_presets,
-    **{key: _crypto_normalizer(key) for key in CRYPTO_TEXT_KEYS},
 }

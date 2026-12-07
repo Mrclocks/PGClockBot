@@ -37,6 +37,10 @@ Markup = InlineKeyboardMarkup | ReplyKeyboardMarkup
 
 # Screen ids travel in callback data (64-byte limit), so keep them short.
 SCREEN_ID_MAX_LENGTH = 24
+# The card editor shows the card with every optional action, though no single service has them all.
+EVERY_CARD_OPTION = hubs.ServiceCardOptions(
+    wireguard=True, emergency=True, link_reset=True, freeze="pause", transfer="start", cancel=True
+)
 
 
 class Audience(StrEnum):
@@ -114,8 +118,8 @@ def _customer_screens() -> list[ScreenSpec]:
             "svc:list",
         ),
         # The card belongs to one service; the editor returns to the service list.
-        customer("c.service", "کارت سرویس", lambda ctx: hubs.service_card_keyboard(0, ctx.ui), "svc:list"),
-        customer("c.service_more", "بیشتر سرویس", lambda ctx: hubs.service_more_keyboard(0, ctx.ui, wireguard=True, freeze="pause", transfer="start", link_reset=True), "svc:list"),
+        # Every optional action on, so each one can be renamed, recolored and placed.
+        customer("c.service", "کارت سرویس", lambda ctx: hubs.service_card_keyboard(0, ctx.ui, options=EVERY_CARD_OPTION), "svc:list"),
         # The shop's first step with every entry on, so each one can be renamed and recolored, and with
         # the shop's own categories when the editor loaded them.
         customer(

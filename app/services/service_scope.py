@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -93,11 +93,14 @@ SERVICE_SEARCH_MAX_LENGTH = 64
 
 
 def _service_name_clause(text: str) -> ColumnElement[bool]:
-    """Case-insensitive "name contains" filter; rejects empty or oversized search text."""
+    """Case-insensitive "name contains" filter on the panel username or the customer's own label."""
     needle = (text or "").strip().lower()
     if not needle or len(needle) > SERVICE_SEARCH_MAX_LENGTH:
         raise ValueError("بخشی از نام سرویس را بفرستید (حداکثر ۶۴ حرف).")
-    return func.lower(UserService.pg_username).contains(needle, autoescape=True)
+    return or_(
+        func.lower(UserService.pg_username).contains(needle, autoescape=True),
+        func.lower(UserService.display_name).contains(needle, autoescape=True),
+    )
 
 
 async def search_customer_services(

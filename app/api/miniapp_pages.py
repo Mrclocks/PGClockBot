@@ -45,6 +45,7 @@ from app.services.purchase_notices import notify_purchase_outside_bot
 from app.services.trial_notify import notify_trial_claimed_outside_bot
 from app.services.formatting import (
     expire_remaining_days,
+    format_bytes,
     format_bytes_left,
     format_bytes_ratio,
     format_expire_short,
@@ -81,6 +82,8 @@ from app.services.miniapp_shop import (
 from app.services.pasarguard import get_pg
 from app.services.service_live_info import fetch_subscription_info, service_info_error, validate_service_info
 from app.services.service_cancellations import CancellationOffer, cancellation_offer, request_cancellation
+from app.services.service_controls import service_controls
+from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_link_reset import link_reset_button
 from app.services.shop_maintenance import maintenance_plain_text
 from app.services.users import current_shop_reseller_id, get_all_settings, on
@@ -261,6 +264,13 @@ def _iso_time(value: object) -> str | None:
     return moment.astimezone(timezone.utc).isoformat() if moment else None
 
 
+def _traffic_text(used: int | float | None, limit: int | float | None) -> str:
+    """«۱۷ از ۵۰ گیگ»; with no limit, «۱۷ گیگ از نامحدود» instead of an infinity sign."""
+    if not limit:
+        return f"{format_bytes(used or 0)} از نامحدود"
+    return format_bytes_ratio(used, limit, joiner=" از ")
+
+
 def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
     info = period_view(validate_service_info(info), svc)
     # Only our sentinel may appear as ``error`` — never raw upstream strings.
@@ -290,15 +300,15 @@ def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
         "is_cancelled": bool(getattr(svc, "is_cancelled", False)),
         "cancellation_pending": bool(getattr(svc, "cancellation_pending", False)),
         "username": svc.pg_username or "",
+        "display_name": getattr(svc, "display_name", None) or None,
+        "alerts_muted": bool(getattr(svc, "alerts_muted", False)),
         "subscription_url": sub_url,
         "plan_id": svc.plan_id,
         "status": status_raw or "—",
         "status_fa": status_label_plain(status_raw)
         if status_raw
         else ("—" if not info or upstream_err else "نامشخص"),
-        "traffic": format_bytes_ratio(used, limit, joiner=" از ")
-        if volume_known
-        else "—",
+        "traffic": _traffic_text(used, limit) if volume_known else "—",
         "traffic_pct": _traffic_pct(used, limit) if volume_known else None,
         "traffic_left": format_bytes_left(used, limit) if volume_known else "—",
         "expire": format_expire_short(expire, status=status_raw, expire_duration=hold_dur)
@@ -323,6 +333,8 @@ def _unavailable_service_row(svc: UserService) -> dict:
     """A local row remains visible even if upstream formatting fails."""
     return {
         "id": svc.id, "username": svc.pg_username or "", "plan_id": svc.plan_id,
+        "display_name": getattr(svc, "display_name", None) or None,
+        "alerts_muted": bool(getattr(svc, "alerts_muted", False)),
         "is_cancelled": bool(getattr(svc, "is_cancelled", False)),
         "cancellation_pending": bool(getattr(svc, "cancellation_pending", False)),
         "subscription_url": "", "status": "—", "status_fa": "—",
@@ -709,7 +721,10 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         # Never return raw PG payload — allowlisted summary only
         row = _serialize_service(svc, info)
         row["addons_allowed"] = _addons_allowed(user, svc)
-        row["link_reset_allowed"] = await link_reset_button(session, svc, await _scope_ui(session, request))
+        ui = await _scope_ui(session, request)
+        row["link_reset_allowed"] = await link_reset_button(session, svc, ui)
+        row["emergency_allowed"] = await emergency_shows_button(session, svc, await desk_policy(session, ui, shop_id))
+        row["controls"] = (await service_controls(session, svc, ui)).as_dict()
         return _no_store({"service": row})
 
     @app.get("/api/mini/service/{service_id}/qr")
@@ -717,7 +732,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         service_id: int, request: Request, session: AsyncSession = Depends(get_db)
     ):
         from app.services.pasarguard import absolutize_subscription_url
-        from app.services.qrcode_gen import make_subscription_qr
+        from app.services.qrcode_gen import make_shop_qr
 
         user = await load_mini_user(session, request)
         _require_commerce(user)
@@ -731,9 +746,8 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         ui = await get_all_settings(session, reseller_id=shop_id)
         if not on(ui.get("qr_enabled", "1")):
             raise HTTPException(403, "qr disabled")
-        bg = (ui.get("qr_background") or "").strip() or None
         try:
-            buf = make_subscription_qr(url, background=bg, box_size=8, border=2)
+            buf = await asyncio.to_thread(make_shop_qr, url, ui, box_size=8)
         except Exception:
             log.exception("miniapp qr failed service=%s", service_id)
             raise HTTPException(500, "qr failed") from None
@@ -998,7 +1012,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         )
         plan = await get_catalog_plan(session, plan_id)
         try:
-            return _no_store(await preview_renewal(session, user_id=user.id, service=svc, plan=plan))
+            preview = await preview_renewal(session, user_id=user.id, service=svc, plan=plan)
+            preview.pop("rows", None)  # the bot's table; the Mini App shows ``lines``
+            return _no_store(preview)
         except ValueError as exc:
             raise HTTPException(400, _safe_client_message(exc, fallback="دریافت پیش‌نمایش ناموفق")) from exc
         except Exception:

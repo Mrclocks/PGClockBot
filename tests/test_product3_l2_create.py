@@ -324,6 +324,25 @@ class Product3L2CreateHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(payload["username"], _OWNER_ENV_PG)
         self.assertNotIn("password", payload)
 
+    async def test_the_main_admin_prefix_and_suffix_wrap_a_sub_representative_name(self) -> None:
+        from app.db.models import Setting
+
+        _, a, _, _ = await self._seed()
+        async with self.Session() as session:
+            session.add_all([
+                Setting(key="shop_username_prefix", value="xcel"),
+                Setting(key="shop_username_suffix", value="vip"),
+            ])
+            await session.commit()
+        async with self._client(_l1_staff(a)) as client:
+            resp = await client.post(
+                "/principals/create-l2", data=self._form(username="child_own2"), follow_redirects=False,
+            )
+        self.assertEqual(resp.status_code, 303)
+        self.assertEqual(await self._count_by_username("xcel_child_own2_vip"), 1)
+        self.assertEqual(await self._count_by_username("child_own2"), 0)
+        self.assertEqual(self._parent_pg.create_admin.await_args.args[0]["username"], "xcel_child_own2_vip")
+
     async def test_l1_cannot_create_under_another_l1(self) -> None:
         _, a, b, _ = await self._seed()
         async with self._client(_l1_staff(a)) as client:

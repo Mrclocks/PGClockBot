@@ -141,7 +141,7 @@ class StaffAuditStoreTests(AuditDbHarness):
             created_at=datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc),
         )
         view = staff_action_views([row])[0]
-        self.assertEqual(view.when, "2026-01-01 15:30")
+        self.assertEqual(view.when, "1404/10/11 15:30")
         self.assertEqual((view.action, view.target, view.actor_kind), ("ساخت کد هدیه", "کد هدیه #9", "صاحب فروشگاه"))
 
 

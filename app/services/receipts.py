@@ -24,6 +24,7 @@ from app.services.notifications import (
 from app.services.delivery_recovery_policy import PENDING_STAFF_NOTE, is_delivered, pending_buyer_note
 from app.services.orders import DeliveryAttempt, approve_payment, attach_receipt, hold_unknown_delivery_for_review
 from app.services.pasarguard import failure_text
+from app.services.payment_limits import PaymentLimitError, assert_review_room
 from app.services.payment_receipts import (
     EXTRA_ADDED,
     accepts_extra_receipt,
@@ -97,6 +98,9 @@ async def submit_receipt(
             "اگر اشتباه است با پشتیبانی تماس بگیرید.",
         )
 
+    refusal = await _review_room_refusal(session, payment, shop_id=shop_rid)
+    if refusal:
+        return refusal
     try:
         await attach_receipt(session, payment, file_id, first_only=True)
     except ValueError:
@@ -141,6 +145,22 @@ async def submit_receipt(
     # Photos of the same payment that arrived while its review cards were being sent.
     await _forward_extras(session, payment_id, bot=bot)
     return answer
+
+
+async def _review_room_refusal(session: AsyncSession, payment: Payment, *, shop_id: int | None) -> str | None:
+    """Customer text when this receipt would open one review too many; None lets it through.
+
+    A photo joining a review already open is never refused. Commits after a refusal,
+    so the customer's row lock taken by the check is not held while the bot replies.
+    """
+    if accepts_extra_receipt(payment, now=datetime.now(timezone.utc)):
+        return None
+    try:
+        await assert_review_room(session, user_id=int(payment.user_id), shop_id=shop_id, payment_id=int(payment.id))
+    except PaymentLimitError as exc:
+        await session.commit()
+        return format_message("⏳ رسید ثبت نشد", str(exc))
+    return None
 
 
 async def _add_extra(

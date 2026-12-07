@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import html
 
 from aiogram import F, Router
@@ -17,23 +18,29 @@ from app.services.catalog_pricing import displayed_quote, price_html, quote_prod
 from app.bot import cancellation_screen, keyboards as kb
 from app.bot.chat_cleanup import keep_message
 from app.bot.list_pages import page_line, page_number
+from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
 from app.bot.renewal_keyboards import (
     OTHER_CATEGORY_CODE,
     OTHER_CATEGORY_LABEL,
     renewal_category_keyboard,
     renewal_keyboard,
 )
-from app.bot.tg_utils import safe_edit_text
+from app.bot.tg_utils import answer_rich_or_text, safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, UserService
 from app.services.formatting import format_message, format_toman, service_card
 from app.services.orders import get_catalog_plan
-from app.services.renewal_category import RENEWAL_UNAVAILABLE
+from app.services.renewal_category import renewal_unavailable_text
 from app.services.pasarguard import absolutize_subscription_url, get_pg
 from app.services.service_cancellation_settings import cancellation_policy
 from app.services.bot_text_render import text_html
+from app.services.rich_screens import SERVICE_CARD, shows_rich
 from app.services.service_card_rich import build_service_card_rich
+from app.services.delivery import RichDeliveryOutcome, send_subscription_qr_photo
+from app.services.renewal_preview_rich import build_renewal_preview_rich
+from app.services.subscription_link_card import send_link_card
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
+from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_freeze import freeze_button
 from app.services.service_transfer import transfer_button
 from app.services.service_link_reset import link_reset_button
@@ -66,7 +73,7 @@ logger = logging.getLogger(__name__)
 router = Router(name="services")
 
 QR_DELETE_CALLBACK = "svc:qrdel"
-QR_DELETE_LABEL = "🗑 پاک کردن پیام"
+QR_BACK_PREFIX = "svc:qrback:"
 QR_DELETE_TOO_OLD = "این پیام قدیمی است و تلگرام اجازهٔ پاک کردنش را نمی‌دهد؛ می‌توانید خودتان آن را پاک کنید."
 WIREGUARD_NONE = "این سرویس فایل WireGuard ندارد."
 WIREGUARD_SEND_FAILED = "ارسال فایل انجام نشد. دوباره امتحان کنید."
@@ -79,8 +86,24 @@ class CancellationStates(StatesGroup):
     reason = State()
 
 
-def more_callback(service_id: int) -> str:
-    return f"svc:more:{int(service_id)}"
+def card_callback(service_id: int) -> str:
+    """Screens opened from a service card back up to that card."""
+    return f"svc:view:{int(service_id)}"
+
+
+async def _card_options(
+    session: AsyncSession, svc: UserService, ui: dict, *, wireguard: bool
+) -> ServiceCardOptions:
+    """Which optional actions this service's card shows, each as its own service decides."""
+    policy = await desk_policy(session, ui, current_shop_reseller_id())
+    return ServiceCardOptions(
+        wireguard=wireguard,
+        emergency=await emergency_shows_button(session, svc, policy),
+        link_reset=await link_reset_button(session, svc, ui),
+        freeze=await freeze_button(session, svc, ui),
+        transfer=await transfer_button(session, svc, ui),
+        cancel=shows_cancel_button(svc, ui) and not is_external_service(svc),
+    )
 
 
 def service_back_markup(service_id: int, ui: dict | None = None) -> InlineKeyboardMarkup:
@@ -223,43 +246,54 @@ async def campaign_optin(callback: CallbackQuery, session: AsyncSession, db_user
     await set_marketing_preference(session, db_user.id, shop_id=current_shop_reseller_id(), enabled=True)
     await callback.answer("دریافت پیام‌های پیشنهادی فعال شد.", show_alert=True)
 
-async def _show_automation(callback, session, db_user, service_id):
+AUTOMATION_TITLE = "🔂 تمدید خودکار سرویس"
+AUTOMATION_PRIORITY_NOTE = "اگر افزایش خودکار زمان یا حجم هم روشن باشد، برای همان مورد بستهٔ انتخاب‌شده اولویت دارد."
+
+
+async def _show_automation(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, service_id: int) -> None:
+    from app.services.auto_renew_timing import renew_timing, run_time_text
     from app.services.service_automation import (
         ACTIONS, CHOICE_FIELDS, LABELS, automation_choices,
         get_automation, owned_automation_service, selected_choice,
     )
     service = await owned_automation_service(session, db_user, service_id)
     ui = await get_all_settings(session)
+    timing = renew_timing(ui)
     row = await get_automation(session, service)
     choices = await automation_choices(session, service)
     await session.commit()
     lines = [
-        f"سرویس: <b>{html.escape(service.pg_username)}</b>",
+        f"سرویس: <code>{html.escape(service.pg_username)}</code>",
         "هزینه با قیمت فعلی پلن یا بسته، فقط از کیف پول همین فروشگاه پرداخت می‌شود.",
-        "تمدید کامل پس از پایان زمان یا حجم انجام می‌شود. اگر افزایش خودکار همان مورد روشن باشد، بسته انتخاب‌شده اولویت دارد.",
     ]
     buttons = []
     if row.needs_review:
         lines.append(f"⚠️ سفارش #{row.pending_order_id} نیاز به بررسی پشتیبانی دارد؛ اجرای خودکار متوقف است.")
+    shown: list[str] = []
     for action in ACTIONS:
         enabled = getattr(row, f"{action}_enabled")
         choice_id = getattr(row, CHOICE_FIELDS[action])
         # Keep stale settings reachable even after the last pack is removed.
         if action != "renew" and not (choices[action] or enabled or choice_id or getattr(row, f"{action}_notice")):
             continue
+        shown.append(action)
         choice = await selected_choice(session, row, action)
         label = f"{html.escape(choice.name)} — {format_toman(sale_price(choice))}" if choice else "انتخاب نشده / در دسترس نیست"
         lines.append(f"\n{'✅' if enabled else '▫️'} <b>{LABELS[action]}</b>\n{label}")
+        if choice:
+            lines.append(f"⏱ زمان اجرا: {run_time_text(action, choice, timing)}")
         if enabled and not choice:
             lines.append("⚠️ پلن یا بسته قبلی حذف یا غیرفعال شده؛ گزینه جدید انتخاب کنید.")
         buttons.append([
             InlineKeyboardButton(text=f"{'☑️' if enabled else '⬜️'} {LABELS[action]}", callback_data=f"svc:autotoggle:{service_id}:{action}"),
             InlineKeyboardButton(text="انتخاب پلن" if action == "renew" else "انتخاب بسته", callback_data=f"svc:autopick:{service_id}:{action}"),
         ])
+    if len(shown) > 1:
+        lines.append(AUTOMATION_PRIORITY_NOTE)
     lines.append("\nبا روشن کردن هر گزینه، خرید تکرارشونده از کیف پول را فعال می‌کنید. موجودی ناکافی باعث خرید نمی‌شود؛ پس از شارژ دوباره تلاش می‌شود.")
-    buttons.append([kb.back_button(ui, more_callback(service_id))])
+    buttons.append([kb.back_button(ui, card_callback(service_id))])
     if callback.message:
-        await safe_edit_text(callback.message, format_message("⚙️ تنظیمات خودکار سرویس", "\n".join(lines)), reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+        await safe_edit_text(callback.message, format_message(AUTOMATION_TITLE, "\n".join(lines)), reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
 
 @router.callback_query(F.data.startswith("svc:auto:"))
 async def svc_auto(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
@@ -307,7 +341,7 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
     ui = await get_all_settings(session)
     back_callback = f"svc:auto:{service_id}"
     title = f"⚙️ {LABELS[action]}"
-    body = "با انتخاب گزینه، این قابلیت روشن می‌شود و در هر بار پایان زمان یا حجم، هزینه از کیف پول پرداخت خواهد شد."
+    body = "با انتخاب گزینه، این قابلیت روشن می‌شود و هر بار که موعدش برسد، هزینه از کیف پول پرداخت می‌شود."
     if action == "renew":
         menu_categories = await shop_categories_for_menu(session, fixed_plans=choices)
         if menu_categories and category_raw is None:
@@ -539,6 +573,29 @@ async def svc_view(
     db_user: BotUser,
     state: FSMContext | None = None,
 ):
+    await _open_service_card(callback, session, db_user, state, replace=False)
+
+
+@router.callback_query(F.data.startswith(QR_BACK_PREFIX))
+async def svc_qr_back(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext | None = None,
+) -> None:
+    """Back from the link card: the card is dropped and the service card is sent in its place."""
+    await _open_service_card(callback, session, db_user, state, replace=True)
+
+
+async def _open_service_card(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext | None,
+    *,
+    replace: bool,
+) -> None:
+    """Show the service card over the current screen, or, with ``replace``, drop that screen and send the card."""
     ui = await get_all_settings(session)
     svc_id = int(callback.data.split(":")[-1])
     svc = await session.get(UserService, svc_id)
@@ -546,7 +603,11 @@ async def svc_view(
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
-    info = await fetch_live_service_info(svc, client_factory=get_pg)
+    # The WireGuard check needs the admin API; run it beside the subscription read, not after it.
+    info, has_wireguard = await asyncio.gather(
+        fetch_live_service_info(svc, client_factory=get_pg),
+        service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username),
+    )
     if info.get("error_code") == "subscription_not_found" and await _panel_user_is_gone(session, svc):
         await _show_missing_service(callback, svc, ui)
         return
@@ -561,14 +622,18 @@ async def svc_view(
     info.setdefault("username", svc.pg_username)
     text = format_message(text_html(ui, "service_card_title"), service_card(info))
     if callback.message:
-        from app.bot.nav_inline import service_card_keyboard
-
-        await safe_edit_text(
-            callback.message,
-            text,
-            reply_markup=service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc)),
-            rich_message=build_service_card_rich(info, ui=ui),
+        markup = service_card_keyboard(
+            svc_id,
+            ui,
+            ended=await is_service_ended(session, svc),
+            options=await _card_options(session, svc, ui, wireguard=has_wireguard),
         )
+        rich = build_service_card_rich(info, ui=ui) if shows_rich(ui, SERVICE_CARD) else None
+        if replace:
+            await _drop_message(callback.message)
+            await answer_rich_or_text(callback.message, text, rich_message=rich, reply_markup=markup)
+        else:
+            await safe_edit_text(callback.message, text, reply_markup=markup, rich_message=rich)
     if state is not None:
         from app.bot import menu_nav as nav
 
@@ -615,9 +680,7 @@ async def svc_guide(callback: CallbackQuery, session: AsyncSession, db_user: Bot
 
 @router.callback_query(F.data.startswith("svc:link:"))
 async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
-    from app.services.delivery import send_subscription_qr_photo
-    from app.services.users import on
-
+    """The link and QR as one throwaway card in place of the current screen; its back button restores the service."""
     ui = await get_all_settings(session)
     svc_id = int(callback.data.split(":")[-1])
     svc = await session.get(UserService, svc_id)
@@ -626,11 +689,54 @@ async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         return
     await callback.answer()
     url = svc.subscription_url or ""
-    sub_info = await fetch_live_service_info(svc, client_factory=get_pg)
+    back = link_card_markup(svc_id, ui)
+    if url:
+        outcome = await send_link_card(callback.bot, db_user.telegram_id, url, ui, reply_markup=back)
+        if outcome is RichDeliveryOutcome.SENT:
+            await _drop_message(callback.message)
+        if outcome is not RichDeliveryOutcome.REFUSED:
+            return
+    info = await fetch_live_service_info(svc, client_factory=get_pg)
+    if url and await _send_link_photo(callback, svc, url, ui, info, chat_id=db_user.telegram_id, markup=back):
+        await _drop_message(callback.message)
+        return
+    await _show_link_text(callback, svc, url, ui, info)
+
+
+def link_card_markup(svc_id: int, ui: dict | None) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(ui, f"{QR_BACK_PREFIX}{svc_id}")]])
+
+
+async def _send_link_photo(
+    callback: CallbackQuery,
+    svc: UserService,
+    url: str,
+    ui: dict,
+    info: dict,
+    *,
+    chat_id: int,
+    markup: InlineKeyboardMarkup,
+) -> bool:
+    """The QR photo with the link in its caption, for a client that refuses the rich card."""
+    return await send_subscription_qr_photo(
+        callback.bot,
+        chat_id,
+        url,
+        ui,
+        info=info if not info.get("error") else None,
+        username=svc.pg_username,
+        reply_markup=markup,
+    )
+
+
+async def _show_link_text(callback: CallbackQuery, svc: UserService, url: str, ui: dict, info: dict) -> None:
+    """The link as text over the current screen, when there is no link or neither card could be sent."""
+    from app.services.formatting import copyable
+    from app.services.users import on
+
+    sub_info = dict(info)
     parts = ["🔗 لینک و QR اشتراک"]
     if url and on(ui.get("show_sub_link_in_text", "1")):
-        from app.services.formatting import copyable
-
         parts.append(copyable(url))
     elif not url:
         parts.append("لینک موجود نیست.")
@@ -638,35 +744,21 @@ async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotU
     parts.append(service_card(period_view(sub_info, svc)))
     text = format_message("📱 اشتراک", "\n\n".join(parts))
     if callback.message:
-        markup = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    kb.back_button(ui, f"svc:view:{svc_id}")
-                ]
-            ]
-        )
-        try:
-            await safe_edit_text(callback.message, text, reply_markup=markup)
-        except Exception:
-            await callback.message.answer(text, reply_markup=markup)
-    if url:
-        await send_subscription_qr_photo(
-            callback.bot,
-            db_user.telegram_id,
-            url,
-            ui,
-            info=sub_info if not sub_info.get("error") else None,
-            username=svc.pg_username,
-            reply_markup=qr_message_markup(ui),
-        )
+        markup = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(ui, f"svc:view:{svc.id}")]])
+        await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
-def qr_message_markup(ui: dict | None) -> InlineKeyboardMarkup:
-    """The QR photo stays in the chat after the card moves on, so it can be removed or left for the menu."""
-    delete = kb._ikb(QR_DELETE_LABEL, callback_data=QR_DELETE_CALLBACK, ui=ui, style_id="svc_qr_delete", style_fallback="danger")
-    return InlineKeyboardMarkup(inline_keyboard=[[delete], [kb.home_button(ui)]])
+async def _drop_message(message: Message | None) -> None:
+    """Remove a screen being replaced; past Telegram's delete window it simply stays in the chat."""
+    if message is None:
+        return
+    try:
+        await message.delete()
+    except TelegramAPIError:
+        logger.warning("replaced screen not deleted", exc_info=True)
 
 
+# Link photos sent before the back-button card carry this button; it still removes them.
 @router.callback_query(F.data == QR_DELETE_CALLBACK)
 async def svc_qr_delete(callback: CallbackQuery) -> None:
     """Remove the QR photo the button sits on; past Telegram's delete window the customer is told why not."""
@@ -737,11 +829,11 @@ async def svc_renew(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     if svc is None:
         return
     choices, categories = await _renewal_choices(session, svc)
+    ui = await get_all_settings(session)
     if not choices.options:
-        await callback.answer(RENEWAL_UNAVAILABLE, show_alert=True)
+        await callback.answer(renewal_unavailable_text(ui), show_alert=True)
         return
     await callback.answer()
-    ui = await get_all_settings(session)
     hint = RENEWAL_GROUPED_HINT if choices.categories and choices.current else RENEWAL_HINT
     described = [*choices.categories, choices.current] if choices.categories and choices.current else (choices.categories or choices.options)
     if callback.message:
@@ -799,13 +891,21 @@ async def svc_renew_preview(
     # Warnings first: a plan that drops the remaining quota must be read before the numbers.
     warnings = [*preview["warnings"], ""] if preview["warnings"] else []
     lines = [f"پلن: {plan.name}", *warnings, *preview["lines"], "", preview["notice"]]
+    quote, currency = displayed_quote(plan), get_settings().currency
+    rich = None
+    if shows_rich(await get_all_settings(session), SERVICE_CARD):
+        rich = build_renewal_preview_rich(
+            plan_name=plan.name, rows=preview["rows"], warnings=preview["warnings"], notice=preview["notice"],
+            quote=quote, currency=currency,
+        )
     if callback.message:
         await safe_edit_text(
-            callback.message, format_message("🔄 پیش‌نمایش تمدید", html.escape("\n".join(lines)) + "\nمبلغ: " + price_html(displayed_quote(plan), get_settings().currency)),
+            callback.message, format_message("🔄 پیش‌نمایش تمدید", html.escape("\n".join(lines)) + "\nمبلغ: " + price_html(quote, currency)),
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="تأیید و ادامه", callback_data=f"svc:renewconfirm:{svc.id}:{plan.id}")],
                 [InlineKeyboardButton(text="انتخاب پلن دیگر", callback_data=f"svc:renew:{svc.id}")],
             ]),
+            rich_message=rich,
         )
     await callback.answer()
 
@@ -1122,33 +1222,14 @@ async def svc_addon_pay(
         )
 
 @router.callback_query(F.data.startswith("svc:more:"))
-async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
-    from app.bot.nav_inline import service_more_keyboard
-
-    try:
-        svc_id = int((callback.data or "").rsplit(":", 1)[-1])
-    except ValueError:
+async def svc_more(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext | None = None
+) -> None:
+    """«⚙️ بیشتر» of cards sent before every action moved onto the card: opens the card itself."""
+    if not (callback.data or "").rsplit(":", 1)[-1].isdigit():
         await callback.answer(feedback.INVALID, show_alert=True)
         return
-    svc = await session.get(UserService, svc_id)
-    if not await customer_may_use_service(session, svc, db_user.id, current_shop_reseller_id()):
-        await callback.answer(feedback.NOT_FOUND, show_alert=True)
-        return
-    await callback.answer()
-    ui = await get_all_settings(session)
-    label = html.escape(svc.pg_username or f"#{svc_id}")
-    if callback.message:
-        await safe_edit_text(
-            callback.message,
-            format_message("⚙️ گزینه‌های بیشتر", f"سرویس <b>{label}</b>"),
-            reply_markup=service_more_keyboard(
-                svc_id, ui, external=is_external_service(svc), cancel=shows_cancel_button(svc, ui),
-                wireguard=await service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username),
-                freeze=await freeze_button(session, svc, ui),
-                transfer=await transfer_button(session, svc, ui),
-                link_reset=await link_reset_button(session, svc, ui),
-            ),
-        )
+    await _open_service_card(callback, session, db_user, state, replace=False)
 
 
 @router.callback_query(F.data.startswith("svc:delask:"))
@@ -1172,7 +1253,7 @@ async def svc_delete_ask(
                 ),
                 InlineKeyboardButton(
                     text="انصراف",
-                    callback_data=more_callback(svc_id),
+                    callback_data=card_callback(svc_id),
                 ),
             ]
         ]

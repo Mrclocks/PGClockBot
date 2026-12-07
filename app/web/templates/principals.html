@@ -58,7 +58,7 @@
         </td>
         <td class="col-hide-sm" data-sort-value="{{ row.web_identity_status }}">{{ row.web_identity_label }}</td>
         <td class="col-hide-sm">—</td>
-        <td class="mono col-hide-sm" data-sort-value="{{ row.created_at or '' }}"><bdi dir="ltr">{{ row.created_at or '—' }}</bdi></td>
+        <td class="mono col-hide-sm" data-sort-value="{{ row.created_at or '' }}"><bdi dir="ltr">{{ row.created_at | datetime }}</bdi></td>
         <td class="col-actions">
           {% call row_actions() %}
             <a class="btn btn-ghost btn-sm" href="/principals?detail={{ row.principal_id }}">{{ icon('eye', 'btn-ico') }}جزئیات</a>
@@ -90,7 +90,7 @@
         </td>
         <td class="col-hide-sm" data-sort-value="{{ child.web_identity_status }}">{{ child.web_identity_label }}</td>
         <td class="col-hide-sm">{{ child.bot_binding_label }}</td>
-        <td class="mono col-hide-sm" data-sort-value="{{ child.created_at or '' }}"><bdi dir="ltr">{{ child.created_at or '—' }}</bdi></td>
+        <td class="mono col-hide-sm" data-sort-value="{{ child.created_at or '' }}"><bdi dir="ltr">{{ child.created_at | datetime }}</bdi></td>
         <td class="col-actions">
           {% call row_actions() %}
             <a class="btn btn-ghost btn-sm" href="/principals?detail={{ child.principal_id }}">{{ icon('eye', 'btn-ico') }}جزئیات</a>
@@ -127,7 +127,7 @@
         </td>
         <td class="col-hide-sm" data-sort-value="{{ child.web_identity_status }}">{{ child.web_identity_label }}</td>
         <td class="col-hide-sm">{{ child.bot_binding_label }}</td>
-        <td class="mono col-hide-sm" data-sort-value="{{ child.created_at or '' }}"><bdi dir="ltr">{{ child.created_at or '—' }}</bdi></td>
+        <td class="mono col-hide-sm" data-sort-value="{{ child.created_at or '' }}"><bdi dir="ltr">{{ child.created_at | datetime }}</bdi></td>
         <td class="col-actions">
           {% call row_actions() %}
             <a class="btn btn-ghost btn-sm" href="/principals?detail={{ child.principal_id }}">{{ icon('eye', 'btn-ico') }}جزئیات</a>
@@ -158,6 +158,7 @@
       <p class="muted">نام کاربری و رمز پنل همان نام کاربری و رمز پاسارگارد است. نقش پاسارگارد فقط پروفایل قابلیت است.</p>
       <label class="form-field">نام کاربری پاسارگارد
         <input name="pg_username" required dir="ltr" autocomplete="off" />
+        <small class="muted">اگر ادمین اصلی پیشوند یا پسوند نام نماینده تعیین کرده باشد، به این نام اضافه می‌شود.</small>
       </label>
       <label class="form-field">رمز پاسارگارد
         <input name="pg_password" type="password" required dir="ltr" autocomplete="new-password" />
@@ -199,6 +200,7 @@
       <p class="muted">نام کاربری و رمز پنل همان نام کاربری و رمز پاسارگارد است. نقش از پاسارگارد شما انتخاب می‌شود.</p>
       <label class="form-field">نام کاربری پاسارگارد
         <input name="pg_username" required dir="ltr" autocomplete="off" />
+        <small class="muted">اگر ادمین اصلی پیشوند یا پسوند نام نماینده تعیین کرده باشد، به این نام اضافه می‌شود.</small>
       </label>
       <label class="form-field">رمز پاسارگارد
         <input name="pg_password" type="password" required dir="ltr" autocomplete="new-password" />
@@ -260,7 +262,7 @@
         {% endif %}
       </p>
       <p>هویت وب: {{ detail.web_identity_label }}</p>
-      <p>ایجاد: <span class="mono" dir="ltr">{{ detail.created_at or '—' }}</span></p>
+      <p>ایجاد: <span class="mono" dir="ltr">{{ detail.created_at | datetime }}</span></p>
       {% if resource_count is not none %}
       <p>منابع وابسته: <span class="mono" dir="ltr">{{ resource_count }}</span></p>
       {% endif %}

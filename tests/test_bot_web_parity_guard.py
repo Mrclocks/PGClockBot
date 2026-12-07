@@ -119,6 +119,7 @@ BOT_OTHER_EDITORS: dict[str, str] = {
         "payment_cards", "payment_gateways", "payment_crypto_wallets",
     )},
     "connection_guides": "تنظیمات › آموزش اتصال (ویرایشگر آموزش‌ها، gde:*)",
+    "crypto_asset_rates": "پرداخت › رمزارز › نرخ تبدیل هر ارز (ویرایشگر cre:*)",
 }
 
 # Web settings that stay on the web for both bots, and why.

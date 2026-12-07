@@ -26,15 +26,17 @@ from app.services.payment_receipts import EXTRA_RECEIPT_WINDOW
 from app.services.redact import user_safe_error
 from app.services.formatting import format_message, format_toman, kv_line
 from app.services.orders import MIN_TOPUP_AMOUNT, create_wallet_topup
+from app.services.payment_limits import PaymentLimitError
 from app.services.psp_gateways import gateway_choices
 from app.bot.nav_input import retire_prompt_buttons
 from app.services.receipts import submit_receipt
 from app.services.action_center import payment_shop_clause
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import list_activity
+from app.services.rich_screens import WALLET_HISTORY, shows_rich
 from app.services.wallet_activity_view import ACTIVITY_LIMIT, activity_rich, activity_text
 from app.services.wallet_topup import TOPUP_METHODS, TopupError, parse_typed_topup_amount
-from app.services.crypto_rates import CryptoQuote, attach_quote, display_amount, quote_from_settings, validity_note
+from app.services.crypto_rates import CryptoQuote, display_amount, quote_for_wallet, record_crypto_payment, validity_note
 from app.services.bot_text_render import label_row
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
 from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html
@@ -246,7 +248,7 @@ async def wallet_tx(callback: CallbackQuery, session: AsyncSession, db_user: Bot
             callback.message,
             activity_text(txs, currency=currency),
             reply_markup=with_orders_button(wallet_hub_keyboard(ui)),
-            rich_message=activity_rich(txs, currency=currency),
+            rich_message=activity_rich(txs, currency=currency) if shows_rich(ui, WALLET_HISTORY) else None,
         )
 
 @router.callback_query(F.data == "wallet:topup")
@@ -488,8 +490,8 @@ async def _show_psp_topup(
         return
     # Answer before the gateway call so Telegram does not expire the tap.
     await callback.answer("در حال آماده‌سازی درگاه…")
-    payment = await create_wallet_topup(session, db_user.id, amount, method=method)
     try:
+        payment = await create_wallet_topup(session, db_user.id, amount, method=method)
         settlement = await create_psp_checkout(
             session, payment, description=f"شارژ کیف پول #{payment.id}", gateway_id=gateway_id
         )
@@ -550,10 +552,10 @@ async def _show_bbc_topup(
         logger.warning("bezanbecard top-up refused: %s", exc)
         await callback.answer(CUSTOMER_UNAVAILABLE, show_alert=True)
         return
-    payment = await reusable_bbc_topup(
-        session, int(db_user.id), amount, shop_id=current_shop_reseller_id()
-    ) or await create_wallet_topup(session, db_user.id, amount, method=method)
     try:
+        payment = await reusable_bbc_topup(
+            session, int(db_user.id), amount, shop_id=current_shop_reseller_id()
+        ) or await create_wallet_topup(session, db_user.id, amount, method=method)
         checkout = await start_bbc_checkout(session, payment, description=f"شارژ کیف پول #{payment.id}")
     except BbcNotReady as exc:
         logger.warning("bezanbecard top-up refused: %s", exc)
@@ -690,13 +692,17 @@ async def wtop_choose_method(
     quote = None
     if key == "crypto":
         try:
-            quote = quote_from_settings(ui, wallet_asset=(wallet or {}).get("asset") or "USDT", toman=int(amount))
+            quote = quote_for_wallet(ui, scope=current_shop_reseller_id(), wallet=wallet, toman=int(amount))
         except ValueError as e:
             await callback.answer(user_safe_error(e), show_alert=True)
             return
-    payment = await create_wallet_topup(session, db_user.id, amount, method=method)
-    if quote is not None:
-        await attach_quote(session, payment.id, quote)
+    try:
+        payment = await create_wallet_topup(session, db_user.id, amount, method=method)
+    except PaymentLimitError as e:
+        await callback.answer(user_safe_error(e), show_alert=True)
+        return
+    if key == "crypto":
+        await record_crypto_payment(session, payment.id, wallet=wallet, quote=quote)
     if key == "card" and on(ui.get("pay_card_auto_enabled")):
         try:
             from app.services.payment_settlement import create_card_auto_awaiting

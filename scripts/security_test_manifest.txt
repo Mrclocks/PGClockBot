@@ -96,6 +96,8 @@ tests/test_miniapp_frontend.py
 tests/test_miniapp_topup.py
 tests/test_wallet_custom_topup_bot.py
 tests/test_miniapp_support.py
+tests/test_miniapp_customer_tools.py
+tests/test_miniapp_service_controls.py
 tests/test_miniapp_codes.py
 tests/test_miniapp_guides.py
 tests/test_miniapp_loyalty.py
@@ -121,6 +123,7 @@ tests/test_pg_outage_access_revoke.py
 tests/test_pg_access_safe_probe_error.py
 tests/test_pg_quota.py
 tests/test_pg_reseller_client_cache_key.py
+tests/test_pg_single_login.py
 tests/test_pg_staff_reseller_parity.py
 tests/test_pg_web_access_guards.py
 tests/test_phase0_phase1_hardening.py
@@ -233,6 +236,7 @@ tests/test_stuck_order_resolution.py
 tests/test_connection_status_web.py
 tests/test_shop_isolation_owner_routes.py
 tests/test_shop_isolation_tickets.py
+tests/test_bot_support_limits.py
 tests/test_shop_isolation_order_payment.py
 tests/test_shop_isolation_service_ops.py
 tests/test_shop_isolation_customer_services.py
@@ -265,7 +269,7 @@ tests/test_settings_regroup.py
 tests/test_cancel_one_step.py
 tests/test_reseller_panel_groups.py
 tests/test_long_lists.py
-tests/test_service_card_more.py
+tests/test_service_card_actions.py
 tests/test_admin_tweaks.py
 tests/test_chat_cleanup.py
 tests/test_chat_cleanup_forms.py
@@ -493,6 +497,8 @@ tests/test_shop_credit.py
 tests/test_credit_statements.py
 # Cashback: one grant per order, shop-isolated purse, budget atomic, credited and reversed once.
 tests/test_cashback.py
+# Percentage referral reward: one per order, inviting shop purse only, cancelled inside the wait, reversed once.
+tests/test_referral_rewards.py
 # Cashback management: permission, shop isolation of rules and settings.
 tests/test_cashback_pages.py
 # Reseller finance pages: owner only, own purse and own rows only.
@@ -571,6 +577,7 @@ tests/test_editable_service_notices.py
 tests/test_bot_backup_settings.py
 tests/test_bot_profile_texts.py
 tests/test_bot_crypto_rate_settings.py
+tests/test_crypto_rate_rules.py
 tests/test_bot_topup_presets.py
 tests/test_bot_payment_destinations.py
 # PostgreSQL test isolation (one schema or database per test) and the PostgreSQL-only check.
@@ -583,6 +590,10 @@ tests/test_backup_postgres_restore.py
 tests/test_backup_tool_version.py
 tests/test_backup_restore_newer_client.py
 tests/test_backup_env_restore.py
+# A failed or interrupted restore puts database, files and .env back; traffic is held meanwhile.
+tests/test_backup_restore_recovery.py
+tests/test_restore_gate.py
+tests/test_backup_upload_stream.py
 # Startup: PostgreSQL DATABASE_URL only; a refused URL is never echoed.
 tests/test_database_url_startup.py
 tests/test_command_center.py
@@ -701,3 +712,52 @@ tests/test_checkout_invoice_texts.py
 # Editable bot texts: each shop edits only its own copy, stale or forged editor input refused.
 tests/test_bot_texts.py
 tests/test_channel_forward.py
+# Plan category impact and plan copies: counts and copies stay inside the shop's own catalog.
+tests/test_plan_category_impact.py
+tests/test_plan_clone.py
+
+tests/test_date_display.py
+
+tests/test_ticket_internal_notes.py
+tests/test_ticket_canned.py
+tests/test_ticket_categories.py
+tests/test_ticket_attachments.py
+
+tests/test_finance_export.py
+tests/test_finance_export_bot.py
+tests/test_finance_monthly_report.py
+
+tests/test_service_emergency.py
+tests/test_service_emergency_bot.py
+
+# Cancellation connection snapshot: hostile client text escaped, refunds counted per shop, a shop sees only its requests.
+tests/test_cancellation_snapshot.py
+# Activity audiences: «بدون اتصال اخیر» and «حجم رو به اتمام» stay inside one shop and ignore a stale cache.
+tests/test_service_activity.py
+# Custom plan and wholesale per category: another shop's category is refused in the bot, the service and the panel.
+tests/test_category_custom_sales.py
+tests/test_category_sales_pages.py
+tests/test_category_custom_bot.py
+tests/test_category_custom_pane.py
+tests/test_club_bot_text_safety.py
+tests/test_club_rich.py
+# Rich staff notices: escaping of customer text, and review cards edited only through their own bot.
+tests/test_staff_notices_rich.py
+# Entry approval card: hostile names stay plain in the rich card, every copy shows the decision.
+tests/test_entry_approval_rich.py
+# Link and QR card: another customer's service is neither shown nor replaced.
+tests/test_service_link_card.py
+# Per-customer caps on open top-ups and pending receipts, scoped to one purse, safe under concurrent taps.
+tests/test_payment_limits.py
+tests/test_customer_alerts_tab.py
+tests/test_miniapp_club_extras.py
+tests/test_miniapp_staff_desk.py
+# Shop usernames: platform-only prefix/suffix, no reuse of another shop's or staff login, panel clash refused.
+tests/test_shop_chosen_username.py
+tests/test_shop_username_requests.py
+# A shop's login is its own PasarGuard admin: no unlink, relink needs that admin's credentials, no login takeover.
+tests/test_shop_identity.py
+# A renewal report names only the customer's own service of the same shop; others are shown by id.
+tests/test_renewal_service_name.py
+# Mini App custom plan: the bot's rules, quote equals charge, paid once, other customers and shops locked out.
+tests/test_miniapp_custom_plan.py
