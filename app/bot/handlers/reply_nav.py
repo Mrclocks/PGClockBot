@@ -411,6 +411,8 @@ async def open_shop_list(
         categories=cats,
         include_uncategorized=include_other,
         mode="send",
+        session=session,
+        fixed_plans=fixed_plans,
     )
 
 async def open_services_list(
