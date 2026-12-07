@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from qrcode.exceptions import DataOverflowError
 
 from app.services.delivery import RichDeliveryOutcome
-from app.services.delivery_card import copy_link_button, fits_copy_button, link_paragraph, qr_photo_block
+from app.services.delivery_card import copy_link_button, link_paragraph, qr_photo_block, require_copyable_link
 from app.services.qrcode_gen import make_shop_qr
 from app.services.rich_report import TITLE_SIZE
 from app.services.users import on
@@ -28,19 +28,22 @@ LINK_CARD_TITLE = "🔗 لینک و QR اشتراک"
 
 
 def build_link_card_rich(sub_url: str, qr_png: bytes | None, *, show_link: bool) -> InputRichMessage:
-    """Title, then the QR when there is one, then the link and its copy button when the shop shows the link."""
+    """Title, then the QR when there is one, then the link and its copy button when the shop shows the link.
+
+    Raises ``ValueError`` when there is nothing to show or the shown link is too long for its copy button.
+    """
     if not sub_url:
         raise ValueError("subscription link is empty")
     if qr_png is None and not show_link:
         raise ValueError("nothing to show without the QR and the link")
+    if show_link:
+        require_copyable_link(sub_url)
     blocks: list[Any] = [InputRichBlockSectionHeading(text=LINK_CARD_TITLE, size=TITLE_SIZE)]
     if qr_png is not None:
         blocks.append(qr_photo_block(qr_png))
     if show_link:
-        with_copy = fits_copy_button(sub_url)
-        blocks.append(link_paragraph(sub_url, with_copy_button=with_copy))
-        if with_copy:
-            blocks.append(InputRichBlockButtons(buttons=[copy_link_button(sub_url)], align="center"))
+        blocks.append(link_paragraph(sub_url))
+        blocks.append(InputRichBlockButtons(buttons=[copy_link_button(sub_url)], align="center"))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
 
 

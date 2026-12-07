@@ -3,8 +3,9 @@
 One message replaces the QR photo, its long caption and the separate «آموزش اتصال» bubble: the
 title and the admin's success text (which names the order), the QR right under it, one table with
 everything about the service and the purchase, then the link with a copy button and the guides
-button. Code text in a rich message is not copied on tap, so the link heading points at the copy
-button instead. Rich blocks carry plain text, so nothing here is HTML-escaped.
+button. Code text in a rich message is not copied on tap on every app, so the link heading points
+at the copy button; a link too long for that button is not drawn rich, so the plain message with
+tap-to-copy code goes out instead. Rich blocks carry plain text, so nothing here is HTML-escaped.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from app.services.formatting import (
     status_label_plain,
 )
 from app.services.numbers import to_fa_digits
-from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_aligned_table
+from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_aligned_table, fits_copy_text
 
 # The guides list opened from a delivery is sent as a new message; editing would replace the card.
 GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
@@ -52,14 +53,11 @@ ORDER_LABEL = "🛒 سفارش"
 PRICE_LABEL = "💳 قیمت خرید"
 PURCHASE_DATE_LABEL = "📅 تاریخ خرید"
 FREE_PRICE = "رایگان"
-LINK_HEADING = "🔗 لینک اشتراک"
 LINK_HEADING_WITH_COPY = "🔗 لینک اشتراک (برای کپی، دکمهٔ «کپی لینک اشتراک» را بزنید)"
 # Separate paragraph blocks are drawn with no space between them, so the heading and the link share
 # one paragraph with an empty line between.
 LINK_GAP = "\n\n"
 UNLIMITED = "نامحدود"
-# Telegram's CopyTextButton takes 1-256 characters.
-COPY_TEXT_LIMIT = 256
 QR_FILENAME = "subscription_qr.png"
 ACTIVE_STATUS = "active"
 
@@ -162,9 +160,13 @@ def mentions_number(text: str, number: int) -> bool:
     return any(re.search(rf"(?<!\d){form}(?!\d)", text or "") for form in forms)
 
 
-def fits_copy_button(sub_url: str) -> bool:
-    """Telegram copies at most ``COPY_TEXT_LIMIT`` characters; a longer link is shown without the button."""
-    return 0 < len(sub_url) <= COPY_TEXT_LIMIT
+def require_copyable_link(sub_url: str) -> None:
+    """Refuse the rich layout for a link the copy button cannot hold; the caller sends the plain message.
+
+    Code text in a rich message is not copied on tap on iPhone, so a shown link needs its copy button.
+    """
+    if not fits_copy_text(sub_url):
+        raise ValueError("subscription link does not fit a copy button")
 
 
 def copy_link_button(sub_url: str) -> RichMessageButton:
@@ -175,19 +177,15 @@ def qr_photo_block(qr_png: bytes) -> InputRichBlockPhoto:
     return InputRichBlockPhoto(photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)))
 
 
-def link_paragraph(sub_url: str, *, with_copy_button: bool) -> InputRichBlockParagraph:
+def link_paragraph(sub_url: str) -> InputRichBlockParagraph:
     """The link under a bold heading; code text is not copied on tap, so the heading names the button."""
-    heading = LINK_HEADING_WITH_COPY if with_copy_button else LINK_HEADING
-    return InputRichBlockParagraph(text=[RichTextBold(text=heading), LINK_GAP, RichTextCode(text=sub_url)])
-
-
-def _has_copy_button(card: DeliveryCard) -> bool:
-    return card.show_link and fits_copy_button(card.sub_url)
+    heading = RichTextBold(text=LINK_HEADING_WITH_COPY)
+    return InputRichBlockParagraph(text=[heading, LINK_GAP, RichTextCode(text=sub_url)])
 
 
 def _action_buttons(card: DeliveryCard) -> list[RichMessageButton]:
     buttons: list[RichMessageButton] = []
-    if _has_copy_button(card):
+    if card.show_link:
         buttons.append(copy_link_button(card.sub_url))
     if card.guides_label:
         buttons.append(
@@ -201,7 +199,12 @@ def _action_buttons(card: DeliveryCard) -> list[RichMessageButton]:
 
 
 def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
-    """Title and success text, the QR under them, one table with the details, then the link and the actions."""
+    """Title and success text, the QR under them, one table with the details, then the link and the actions.
+
+    Raises ``ValueError`` for a shown link too long for its copy button.
+    """
+    if card.show_link:
+        require_copyable_link(card.sub_url)
     blocks: list[Any] = [InputRichBlockSectionHeading(text=card.title, size=TITLE_SIZE)]
     if card.body.strip():
         blocks.append(InputRichBlockParagraph(text=right_to_left_lines(card.body.strip())))
@@ -209,7 +212,7 @@ def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
     if card.rows:
         blocks.append(edge_aligned_table(card.rows))
     if card.show_link:
-        blocks.append(link_paragraph(card.sub_url, with_copy_button=_has_copy_button(card)))
+        blocks.append(link_paragraph(card.sub_url))
     buttons = _action_buttons(card)
     if buttons:
         blocks.append(InputRichBlockButtons(buttons=buttons, align="center"))

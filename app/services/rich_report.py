@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aiogram.types import (
+    CopyTextButton,
+    InputRichBlockButtons,
     InputRichBlockFooter,
     InputRichBlockList,
     InputRichBlockListItem,
@@ -22,6 +24,7 @@ from aiogram.types import (
     InputRichBlockTable,
     InputRichMessage,
     RichBlockTableCell,
+    RichMessageButton,
     RichTextBold,
     RichTextCode,
 )
@@ -37,13 +40,18 @@ RTL_ISOLATE = "\u2067"
 POP_ISOLATE = "\u2069"
 LTR_MARK = "\u200e"
 NO_BREAK_SPACE = "\u00a0"
+# Telegram's CopyTextButton takes 1-256 characters.
+COPY_TEXT_LIMIT = 256
+COPY_BUTTON_PREFIX = "📋 کپی "
+COPY_BUTTONS_PER_ROW = 2
+BUTTON_TEXT_LIMIT = 64
 
 
 @dataclass(frozen=True, slots=True)
 class Verbatim:
     """A table value shown exactly as written: a username, a plan or shop name, an error.
 
-    ``code`` shows it as code. ``ltr`` keeps a Latin value (a username) in its own left-to-right
+    ``code`` shows it as code and gives it a copy button under the card. ``ltr`` keeps a Latin value (a username) in its own left-to-right
     run, so a name that starts with a digit or holds «-» and «_» is not reordered inside the
     right-to-left message. Plain values get Persian digits; these never do.
     """
@@ -54,6 +62,14 @@ class Verbatim:
 
 
 RichValue = str | Verbatim
+
+
+@dataclass(frozen=True, slots=True)
+class CopyItem:
+    """A value the reader copies (an id, a username, an address) and the name its copy button shows."""
+
+    label: str
+    value: str
 
 
 @dataclass(slots=True)
@@ -99,9 +115,62 @@ def build_rich_report(title: str, sections: list[RichSection], *, footer: Any = 
         blocks.extend(_section_blocks(section))
     if shared_rows:
         blocks.append(_table(shared_rows))
+    blocks.extend(copy_button_rows(_copy_items(sections)))
     if footer:
         blocks.append(InputRichBlockFooter(text=footer))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
+
+
+def fits_copy_text(text: str) -> bool:
+    """Whether Telegram's copy button can hold ``text``."""
+    return 0 < len(text) <= COPY_TEXT_LIMIT
+
+
+def copy_button_rows(items: Sequence[CopyItem]) -> list[InputRichBlockButtons]:
+    """Copy buttons for ``items``, two to a row, in the card under its content.
+
+    Code text in a rich message is only drawn monowidth; whether a tap copies it is up to the app
+    (Android copies it in a paragraph, iPhone does not, and neither does inside a table). A copy
+    button copies on every app, so each value the reader copies gets one. An empty value, a repeated
+    one and one longer than Telegram's copy limit get none.
+    """
+    buttons: list[RichMessageButton] = []
+    seen: set[str] = set()
+    for item in items:
+        value = item.value.strip()
+        if value == EMPTY_VALUE or value in seen or not fits_copy_text(value):
+            continue
+        seen.add(value)
+        text = f"{COPY_BUTTON_PREFIX}{item.label.strip()}"[:BUTTON_TEXT_LIMIT]
+        buttons.append(RichMessageButton(text=text, copy_text=CopyTextButton(text=value)))
+    step = COPY_BUTTONS_PER_ROW
+    return [InputRichBlockButtons(buttons=buttons[i : i + step], align="center") for i in range(0, len(buttons), step)]
+
+
+def plain_label(label: str | list[Any]) -> str:
+    """A row label without its leading emoji, to name a copy button: «🆔 آیدی تلگرام» → «آیدی تلگرام»."""
+    text = label if isinstance(label, str) else "".join(piece for piece in label if isinstance(piece, str))
+    words = text.split()
+    while words and not any(ch.isalnum() for ch in words[0]):
+        words.pop(0)
+    return " ".join(words)
+
+
+def _copy_items(sections: Sequence[RichSection]) -> list[CopyItem]:
+    """The code values of every section; a label used in several sections is told apart by its heading."""
+    found = [
+        (plain_label(label), section.heading, value.text)
+        for section in sections
+        for label, value in section.rows
+        if isinstance(value, Verbatim) and value.code
+    ]
+    counts: dict[str, int] = {}
+    for label, _, _ in found:
+        counts[label] = counts.get(label, 0) + 1
+    return [
+        CopyItem(f"{label} {heading}" if counts[label] > 1 and heading else label, value)
+        for label, heading, value in found
+    ]
 
 
 def _rows_only(section: RichSection) -> bool:

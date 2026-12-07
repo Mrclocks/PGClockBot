@@ -18,9 +18,7 @@ from aiogram.types import (
 )
 
 from app.services.delivery_card import (
-    COPY_TEXT_LIMIT,
     GUIDES_FROM_DELIVERY_CALLBACK,
-    LINK_HEADING,
     LINK_HEADING_WITH_COPY,
     RTL_MARK,
     SERVICE_NAME_LABEL,
@@ -33,6 +31,7 @@ from app.services.delivery_card import (
     validity_text,
     volume_text,
 )
+from app.services.rich_report import COPY_TEXT_LIMIT
 from app.services.rich_report import LTR_ISOLATE, LTR_MARK, POP_ISOLATE, RTL_ISOLATE, Verbatim
 
 GIB = 1024**3
@@ -116,10 +115,15 @@ class DeliveryRichLayoutTests(unittest.TestCase):
         self.assertEqual(_headings(build_delivery_rich(_card(), QR_PNG)), [LINK_HEADING_WITH_COPY])
         self.assertNotIn("لمس", LINK_HEADING_WITH_COPY)
 
-    def test_link_without_copy_button_has_the_plain_heading(self):
+    def test_a_shown_link_too_long_to_copy_is_not_drawn_rich(self):
         long_url = "https://p.example/sub/" + "x" * COPY_TEXT_LIMIT
-        rich = build_delivery_rich(_card(sub_url=long_url), QR_PNG)
-        self.assertEqual(_headings(rich), [LINK_HEADING])
+        with self.assertRaises(ValueError):
+            build_delivery_rich(_card(sub_url=long_url), QR_PNG)
+
+    def test_a_hidden_long_link_still_gets_the_rich_card(self):
+        long_url = "https://p.example/sub/" + "x" * COPY_TEXT_LIMIT
+        rich = build_delivery_rich(_card(sub_url=long_url, show_link=False, guides_label=None), QR_PNG)
+        self.assertEqual(_codes(rich), [])
 
     def test_copy_button_copies_the_link_and_guides_button_opens_a_new_list(self):
         rich = build_delivery_rich(_card(), QR_PNG)
@@ -145,12 +149,6 @@ class DeliveryRichLayoutTests(unittest.TestCase):
         self.assertEqual(_codes(rich), [])
         self.assertEqual(_buttons(rich), [])
         self.assertIsInstance(rich.blocks[-1], InputRichBlockTable)
-
-    def test_link_longer_than_copy_limit_keeps_code_but_drops_copy_button(self):
-        long_url = "https://p.example/sub/" + "x" * COPY_TEXT_LIMIT
-        rich = build_delivery_rich(_card(sub_url=long_url, guides_label=None), QR_PNG)
-        self.assertEqual(_buttons(rich), [])
-        self.assertEqual(_codes(rich), [long_url])
 
     def test_hostile_text_stays_plain_text(self):
         hostile = "<b>x</b> & <a href='tg://x'>y</a>"
