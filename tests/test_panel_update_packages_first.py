@@ -160,6 +160,50 @@ class SingleBranchCloneTests(unittest.TestCase):
         self.assertEqual(_git(self.root, "rev-parse", "origin/main"), self.main_head)
 
 
+    def _fetch_refspecs(self) -> list[str]:
+        return _git(self.root, "config", "--get-all", "remote.origin.fetch").splitlines()
+
+    def test_the_dev_mapping_is_stored_once_so_older_updaters_reach_origin_dev(self) -> None:
+        with mock.patch.object(panel_update, "_pip_install", return_value=(0, "")):
+            panel_update._apply_new_code(self.root, git="git", branch="dev", workdir=self.workdir)
+            panel_update._apply_new_code(self.root, git="git", branch="dev", workdir=self.workdir)
+        dev_refspec = "+refs/heads/dev:refs/remotes/origin/dev"
+        self.assertEqual(self._fetch_refspecs().count(dev_refspec), 1)
+        upstream = self.root.parent / "upstream"
+        _git(upstream, "checkout", "-q", "dev")
+        next_dev = _commit(upstream, version="0.9.4", requirements=NEW_REQUIREMENTS)
+        # The bare fetch an updater up to 0.9.2 runs.
+        _git(self.root, "fetch", "--no-tags", "--prune", "origin", "dev")
+        self.assertEqual(_git(self.root, "rev-parse", "origin/dev"), next_dev)
+
+    def test_unreadable_requirements_in_the_fetched_commit_fall_back_to_the_archive(self) -> None:
+        upstream = self.root.parent / "upstream"
+        _git(upstream, "checkout", "-q", "dev")
+        _git(upstream, "rm", "-q", "requirements.txt")
+        _git(upstream, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "no reqs")
+        archive_src = self.root.parent / "archive" / "PGClockBot-dev"
+        archive_src.mkdir(parents=True)
+        (archive_src / "VERSION").write_text("0.9.3\n", encoding="utf-8")
+        (archive_src / "requirements.txt").write_text(NEW_REQUIREMENTS, encoding="utf-8")
+        with mock.patch.object(panel_update, "_pip_install", return_value=(0, "")) as pip, \
+                mock.patch.object(panel_update, "_download_archive", return_value=archive_src) as archive:
+            panel_update._apply_new_code(self.root, git="git", branch="dev", workdir=self.workdir)
+        archive.assert_called_once()
+        pip.assert_called_once_with(archive_src / "requirements.txt")
+        self.assertEqual((self.root / "VERSION").read_text(encoding="utf-8").strip(), "0.9.3")
+
+    def test_a_channel_missing_on_the_remote_falls_back_to_the_archive(self) -> None:
+        archive_src = self.root.parent / "archive" / "PGClockBot-beta"
+        archive_src.mkdir(parents=True)
+        (archive_src / "VERSION").write_text("0.9.3\n", encoding="utf-8")
+        (archive_src / "requirements.txt").write_text(OLD_REQUIREMENTS, encoding="utf-8")
+        with mock.patch.object(panel_update, "_pip_install", return_value=(0, "")), \
+                mock.patch.object(panel_update, "_download_archive", return_value=archive_src) as archive:
+            panel_update._apply_new_code(self.root, git="git", branch="beta", workdir=self.workdir)
+        archive.assert_called_once()
+        self.assertEqual(_git(self.root, "rev-parse", "HEAD"), self.main_head)
+
+
 class ArchivePackagesFirstTests(unittest.TestCase):
     """Without git the new version is unpacked aside, and its packages go in before any file is copied."""
 
