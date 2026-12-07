@@ -1,9 +1,8 @@
 """The customer's outage report form: its state between taps and the screen of each step.
 
 The form is one message edited in place: categories -> configs -> operators -> province ->
-summary. A step with a single possible answer is skipped, and a customer who reported before
-starts with their last operators and province already filled (they can change them on the
-summary). The state holds indexes into the options read when the form opened, never ids typed
+summary. A step with a single possible answer is skipped; everything else starts empty on every
+report, so a customer never sends an earlier report's operators or province by mistake. The state holds indexes into the options read when the form opened, never ids typed
 by the customer; the handler checks the chosen configs again before storing the report.
 """
 
@@ -47,10 +46,9 @@ class ReportFlow:
     picked_configs: list[int] = field(default_factory=list)
     operators: list[str] = field(default_factory=list)
     province: str = ""
-    location_remembered: bool = False
 
     @classmethod
-    def start(cls, options: OutageOptions, policy: OutagePolicy, last: tuple[tuple[str, ...], str] | None) -> ReportFlow:
+    def start(cls, options: OutageOptions) -> ReportFlow:
         flow = cls(
             categories=[c.name for c in options.categories],
             category_configs=[list(c.config_indexes) for c in options.categories],
@@ -60,10 +58,6 @@ class ReportFlow:
         if len(flow.categories) == 1:
             flow.picked_categories = [0]
         flow.keep_reachable_configs()
-        if last:
-            operators = [key for key in last[0] if key in {c.key for c in policy.operators}]
-            if operators and last[1] in {c.key for c in policy.provinces}:
-                flow.operators, flow.province, flow.location_remembered = operators, last[1], True
         return flow
 
     @classmethod
@@ -93,9 +87,7 @@ class ReportFlow:
             shown.append(CATEGORIES)
         if len(self.config_names) > 1:
             shown.append(CONFIGS)
-        if not self.location_remembered:
-            shown += [OPERATORS, PROVINCE]
-        return shown
+        return [*shown, OPERATORS, PROVINCE]
 
     def first_step(self) -> str:
         shown = self.steps()
@@ -217,7 +209,6 @@ def summary_screen(flow: ReportFlow, ui: dict | None, *, notify_reporters: bool)
     )
     rows = [
         [InlineKeyboardButton(text="✅ ثبت گزارش", callback_data=_cb("send"), style="success")],
-        [InlineKeyboardButton(text="✏️ تغییر اینترنت یا استان", callback_data=_cb("e"))],
         [kb.back_button(ui, _back(flow, SUMMARY))],
     ]
     return text, InlineKeyboardMarkup(inline_keyboard=rows)

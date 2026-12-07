@@ -2,7 +2,7 @@
 
 The shop is the bot the update arrived on (``reseller_owner_id``), never a value from a callback.
 Callback data (``otg:``): ``s`` start, ``t:<step>:<i>`` toggle or pick choice ``i``, ``a:<step>``
-all or none, ``n:<step>`` next, ``b:<step>`` back, ``e`` change operator and province, ``send``.
+all or none, ``n:<step>`` next, ``b:<step>`` back, ``send``.
 Choice indexes point into the form state; the chosen configs are read again from the customer's
 active services before the report is stored.
 """
@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.outage_report_view import (
     EMPTY_PICK,
-    OPERATORS,
     PROVINCE,
     STATE_KEY,
     SUMMARY,
@@ -32,7 +31,7 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.outage_options import OutageOptionsError, customer_outage_options
-from app.services.outage_reports import OutageError, ReportDraft, last_choices, submit_report
+from app.services.outage_reports import OutageError, ReportDraft, submit_report
 from app.services.outage_settings import OutagePolicy, outage_policy
 from app.services.users import get_all_settings
 
@@ -87,7 +86,7 @@ async def outage_start(
         await callback.answer(str(exc), show_alert=True)
         return
     await callback.answer()
-    flow = ReportFlow.start(options, policy, await last_choices(session, int(db_user.id)))
+    flow = ReportFlow.start(options)
     await _save(state, flow)
     await _show(callback, flow, flow.first_step(), ui, policy)
 
@@ -151,18 +150,6 @@ async def outage_back(callback: CallbackQuery, session: AsyncSession, state: FSM
     await callback.answer()
     ui, policy = await _policy(session)
     await _show(callback, flow, previous, ui, policy)
-
-
-@router.callback_query(F.data == "otg:e")
-async def outage_edit_location(callback: CallbackQuery, session: AsyncSession, state: FSMContext) -> None:
-    flow = await _load(callback, state)
-    if flow is None:
-        return
-    await callback.answer()
-    flow.location_remembered = False
-    await _save(state, flow)
-    ui, policy = await _policy(session)
-    await _show(callback, flow, OPERATORS, ui, policy)
 
 
 @router.callback_query(F.data == "otg:send")

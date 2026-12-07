@@ -1,4 +1,4 @@
-"""Outage report form in the bot: steps, skipping, remembered choices, submit, and the staff alert buttons."""
+"""Outage report form in the bot: steps, skipping, a fresh form each time, submit, and the staff alert buttons."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from app.bot.nav_inline import support_hub_keyboard
 from app.bot.outage_report_view import CATEGORIES, CONFIGS, OPERATORS, PROVINCE, SUMMARY, ReportFlow
 from app.db.models import BotUser, OutageIncident, OutageReport
 from app.services.outage_options import CategoryOption, ConfigOption, OutageOptions, OutageOptionsError
-from app.services.outage_settings import ENABLED_KEY, THRESHOLD_KEY, outage_policy
+from app.services.outage_settings import ENABLED_KEY, THRESHOLD_KEY
 from app.services.users import clear_settings_cache, set_settings_bulk
 from tests.postgres_support import PostgresTestCase, add_shop_users
 
@@ -27,7 +27,6 @@ OPTIONS = OutageOptions(
     configs=(ConfigOption("🇩🇪 آلمان", (7, 8)), ConfigOption("<b>هلند</b>", (9,))),
 )
 ONE = OutageOptions(categories=(CategoryOption("اقتصادی", (0,)),), configs=(ConfigOption("آلمان", (7,)),))
-POLICY = outage_policy({ENABLED_KEY: "1"})
 
 
 def _callback(data: str) -> MagicMock:
@@ -53,20 +52,18 @@ def _buttons(callback: MagicMock) -> list[tuple[str, str]]:
 class FlowTests(PostgresTestCase):
     create_tables = False
 
-    def test_single_answers_are_skipped_and_location_is_remembered(self) -> None:
-        flow = ReportFlow.start(ONE, POLICY, (("mci", "gone"), "thr"))
+    def test_single_answers_are_skipped_but_operator_and_province_are_always_asked(self) -> None:
+        flow = ReportFlow.start(ONE)
         self.assertEqual((flow.picked_categories, flow.picked_configs), ([0], [0]))
-        self.assertEqual((flow.operators, flow.province), (["mci"], "thr"))
-        self.assertEqual(flow.first_step(), SUMMARY)
-        self.assertIsNone(flow.previous_step(SUMMARY))
+        self.assertEqual((flow.operators, flow.province), ([], ""))
+        self.assertEqual(flow.steps(), [OPERATORS, PROVINCE])
+        self.assertEqual(flow.previous_step(SUMMARY), PROVINCE)
 
-    def test_unknown_remembered_province_is_not_used(self) -> None:
-        flow = ReportFlow.start(OPTIONS, POLICY, (("mci",), "atlantis"))
-        self.assertEqual(flow.steps(), [CATEGORIES, CONFIGS, OPERATORS, PROVINCE])
-        self.assertFalse(flow.location_remembered)
+    def test_every_step_is_shown_when_there_is_a_choice(self) -> None:
+        self.assertEqual(ReportFlow.start(OPTIONS).steps(), [CATEGORIES, CONFIGS, OPERATORS, PROVINCE])
 
     def test_dropping_a_category_drops_its_configs(self) -> None:
-        flow = ReportFlow.start(OPTIONS, POLICY, None)
+        flow = ReportFlow.start(OPTIONS)
         flow.toggle(CATEGORIES, 1)
         flow.toggle_all(CONFIGS, [0, 1])
         self.assertTrue(flow.is_bulk())
@@ -107,8 +104,6 @@ class BotCase(PostgresTestCase):
                 await handlers.outage_start(callback, session, self.state, self.user, reseller_owner_id=SHOP)
             elif data == "otg:send":
                 await handlers.outage_send(callback, session, self.state, self.user, reseller_owner_id=SHOP)
-            elif data == "otg:e":
-                await handlers.outage_edit_location(callback, session, self.state)
             else:
                 kind = data.split(":")[1]
                 handler = {"t": handlers.outage_toggle, "a": handlers.outage_toggle_all,
@@ -141,7 +136,17 @@ class FormTests(BotCase):
         self.assertIn("گزارش شما ثبت شد", _shown(done))
         self.assertEqual(await self.reports(), 3)
         again = await self.tap("otg:s")
+        self.assertIn("مرحله ۱ از ۴", _shown(again))
+
+    async def test_a_new_report_starts_with_nothing_chosen(self) -> None:
+        self.options = ONE
+        for data in ("otg:s", "otg:t:o:0", "otg:n:o", "otg:t:p:0", "otg:send"):
+            await self.tap(data)
+        again = await self.tap("otg:s")
         self.assertIn("مرحله ۱ از ۲", _shown(again))
+        self.assertTrue(all(not text.startswith("✅ ") for text, _data in _buttons(again)[1:-2]))
+        refused = await self.tap("otg:n:o")
+        refused.answer.assert_awaited_with(handlers.EMPTY_PICK, show_alert=True)
 
     async def test_next_without_a_choice_is_refused(self) -> None:
         await self.tap("otg:s")
