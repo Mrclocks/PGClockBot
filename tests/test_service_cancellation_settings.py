@@ -31,7 +31,7 @@ from app.services.service_cancellation_settings import (
     REFUND_REMAINING,
     cancellation_policy,
 )
-from app.services.settings_tab_groups import group_settings_tabs
+from app.services.settings_tab_groups import CUSTOMER_AREA, group_settings_tabs, resolve_merged_tab, settings_area_of
 from app.services.users import SETTINGS_TABS, _SETTINGS_CACHE, get_all_settings, reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
@@ -105,12 +105,17 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(payload["service_cancel_fee_percent"], "100")
         self.assertNotIn("service_cancel_window_days", payload)
 
-    def test_the_tab_is_a_section_of_customer_services(self) -> None:
-        groups = group_settings_tabs(SETTINGS_TABS, "service_cancel")
+    def test_cancellation_shares_the_service_settings_section_of_customer_services(self) -> None:
+        groups = group_settings_tabs(SETTINGS_TABS, "service_actions")
         merged = [tab for group in groups for tab in group.tabs if tab.key == "customer_services"]
         self.assertEqual(len(merged), 1)
-        self.assertIn("service_cancel", [section.key for section in merged[0].sections])
-        self.assertTrue(merged[0].shows("service_cancel"))
+        sections = {section.key: section.label for section in merged[0].sections}
+        self.assertEqual(sections, {"service_import": "افزودن سرویس قبلی", "service_actions": "تنظیمات سرویس"})
+        self.assertTrue(merged[0].shows("service_actions"))
+
+    def test_the_old_cancellation_tab_opens_service_settings(self) -> None:
+        self.assertEqual(resolve_merged_tab("service_cancel"), "service_actions")
+        self.assertEqual(settings_area_of("service_cancel"), CUSTOMER_AREA)
 
 
 class QuoteMathTests(unittest.TestCase):
@@ -420,16 +425,34 @@ class SettingsPageTests(RoutesHarness):
         async with async_sessionmaker(self.engine)() as session:
             return await get_all_settings(session, reseller_id=shop_id)
 
-    async def test_owner_and_shop_pages_show_the_section_inside_customer_services(self) -> None:
-        for session_payload, path in ((OWNER_SESSION, "/settings?tab=service_cancel"), (SHOP_SESSION, "/shop-settings?tab=service_cancel")):
+    async def test_owner_and_shop_pages_show_cancellation_inside_service_settings(self) -> None:
+        pages = (
+            (OWNER_SESSION, "/settings?tab=service_actions"), (SHOP_SESSION, "/shop-settings?tab=service_actions"),
+            (OWNER_SESSION, "/settings?tab=service_cancel"), (SHOP_SESSION, "/shop-settings?tab=service_cancel"),
+        )
+        for session_payload, path in pages:
             with self.subTest(path=path):
                 response = await self.send(session_payload, path)
                 self.assertEqual(response.status_code, 200)
-                for marker in ('name="s_service_cancel_enabled"', 'id="sc-approval"', 'name="s_service_cancel_auto_max"', "ذخیرهٔ لغو سرویس"):
+                for marker in ('name="s_service_freeze_enabled"', 'name="s_service_cancel_enabled"', 'id="sc-approval"',
+                               'name="s_service_cancel_auto_max"', "ذخیرهٔ لغو سرویس"):
                     self.assertIn(marker, response.text)
+                self.assertEqual(response.text.count('id="settings-form"'), 1, "one form holds every card")
+
+    async def test_one_save_keeps_freeze_and_cancellation_together(self) -> None:
+        response = await self.send(SHOP_SESSION, "/shop-settings?tab=service_actions", {
+            "s_service_freeze_enabled": "1", "s_service_freeze_plans_mode": "all",
+            "s_service_cancel_enabled": "1", "s_service_cancel_plans_mode": "all",
+            "s_service_cancel_approval": APPROVAL_AUTO, "s_service_cancel_refund": "remaining",
+        })
+        self.assertEqual(response.status_code, 303)
+        values = await self.settings(5)
+        self.assertEqual(values["service_freeze_enabled"], "1")
+        self.assertEqual(values["service_cancel_enabled"], "1")
+        self.assertEqual(values["service_cancel_approval"], APPROVAL_AUTO)
 
     async def test_saving_keeps_values_valid_and_each_shop_keeps_its_own(self) -> None:
-        owner = await self.send(OWNER_SESSION, "/settings?tab=service_cancel", {
+        owner = await self.send(OWNER_SESSION, "/settings?tab=service_actions", {
             "s_service_cancel_enabled": "1", "s_service_cancel_plans_mode": "all",
             "s_service_cancel_approval": "<script>", "s_service_cancel_refund": "full",
             "s_service_cancel_fee_percent": "900", "s_service_cancel_window_days": "7", "s_service_cancel_auto_max": "0",
@@ -439,7 +462,7 @@ class SettingsPageTests(RoutesHarness):
         self.assertEqual(platform["service_cancel_approval"], APPROVAL_MANUAL)
         self.assertEqual(platform["service_cancel_refund"], REFUND_FULL)
         self.assertEqual(platform["service_cancel_fee_percent"], "100")
-        shop = await self.send(SHOP_SESSION, "/shop-settings?tab=service_cancel", {
+        shop = await self.send(SHOP_SESSION, "/shop-settings?tab=service_actions", {
             "s_service_cancel_plans_mode": "all", "s_service_cancel_approval": APPROVAL_AUTO,
             "s_service_cancel_refund": "remaining", "s_service_cancel_fee_percent": "5",
             "s_service_cancel_window_days": "0", "s_service_cancel_auto_max": "50000",
