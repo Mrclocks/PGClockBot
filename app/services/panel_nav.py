@@ -64,7 +64,7 @@ DOCK_PRIORITY: tuple[str, ...] = (
 # first key also brings the others, so the setting works for the owner, shops and PasarGuard staff alike.
 DOCK_ALIASES: dict[str, tuple[str, ...]] = {
     "users": ("users", "customers"),
-    "tickets": ("tickets", "pg_tickets"),
+    "tickets": ("tickets", "pg_tickets", "outage_support"),
     "resellers": ("resellers", "my_resellers"),
     "bot_settings": ("bot_settings", "shop_settings"),
     "customer_settings": ("customer_settings", "shop_customer_settings"),
@@ -263,7 +263,11 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
               _starts("/finance", "/orders", "/payments", "/service-cancellations"), DOT_CANCEL),
     _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans")),
     _ItemSpec("tickets", "پشتیبانی", "/tickets", "ticket",
-              lambda v: v.is_owner or "tickets" in v.perms, _starts("/tickets"), DOT_TICKETS),
+              lambda v: v.is_owner or "tickets" in v.perms, _starts("/tickets", "/outage-reports"), DOT_TICKETS),
+    # A shop's staff with only the outage permission still reach «پشتیبانی», on its outage tab.
+    _ItemSpec("outage_support", "پشتیبانی", "/outage-reports", "ticket",
+              lambda v: not v.is_owner and "tickets" not in v.perms and "outage_reports" in v.perms,
+              _starts("/outage-reports", "/tickets")),
     # Placeholders: href and visibility come from marketing_nav (see _broadcast_item and _marketing_item).
     _ItemSpec(BROADCAST_KEY, "پیام گروهی", "", "broadcast", lambda v: False, lambda loc: False),
     _ItemSpec(MARKETING_KEY, "بازاریابی", "", "megaphone", lambda v: False, lambda loc: False),
