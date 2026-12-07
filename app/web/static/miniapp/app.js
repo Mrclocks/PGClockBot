@@ -34,6 +34,8 @@
     renewPreview: null,
     renewChoices: null,
     addonPreview: null,
+    // The open reservation sheet: {serviceId, data}, so a picked plan shows its confirm step.
+    reservation: null,
     topupCurrent: null,
     checkout: null,
     // The custom plan being chosen: {gb, days, quote, seq}; kept while the shop screen is open.
@@ -1649,6 +1651,56 @@
     });
   }
 
+  async function showReservation(id) {
+    const seq = openSheet("reservation", "رزرو بسته", R.loadingHtml(2), { serviceId: id });
+    try {
+      const data = await core.api(`/api/mini/service/${id}/reservation`);
+      state.reservation = { serviceId: id, data };
+      setSheetBody(seq, R.reservationHtml(data, id));
+    } catch (err) {
+      setSheetBody(seq, R.errorHtml(err.message));
+    }
+  }
+
+  function pickReservation(id, planId) {
+    const saved = state.reservation && state.reservation.serviceId === id ? state.reservation.data : null;
+    if (!saved || !state.sheet || state.sheet.kind !== "reservation") return;
+    setSheetBody(state.sheetSeq, R.reservationConfirmHtml(saved, id, planId));
+  }
+
+  async function submitReservation(form) {
+    const id = intAttr(form, "data-id");
+    const planId = intAttr(form, "data-plan");
+    const price = Number(form.getAttribute("data-price"));
+    if (!id || !planId || !Number.isInteger(price) || price < 0) return;
+    await guarded("reservation:" + id, form.querySelector("button[type=submit]"), async () => {
+      const ok = await core.confirmAction("مبلغ همین حالا از کیف پول کم شود و این پلن برای بعد از تمام شدن سرویس رزرو شود؟");
+      if (!ok) return;
+      try {
+        await core.api(`/api/mini/service/${id}/reservation`, { method: "POST", body: { plan_id: planId, price } });
+        core.toast("رزرو شد");
+        if (state.sheet && state.sheet.kind === "reservation") showReservation(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
+  async function submitReservationCancel(form) {
+    const id = intAttr(form, "data-id");
+    await guarded("reservation:" + id, form.querySelector("button[type=submit]"), async () => {
+      const ok = await core.confirmAction("رزرو لغو شود؟ مبلغ رزرو به کیف پول برمی‌گردد.");
+      if (!ok) return;
+      try {
+        await core.api(`/api/mini/service/${id}/reservation/cancel`, { method: "POST", body: {} });
+        core.toast("رزرو لغو شد و مبلغ به کیف پول برگشت");
+        if (state.sheet && state.sheet.kind === "reservation") showReservation(id);
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+    });
+  }
+
   async function showCancellation(id) {
     const seq = openSheet("cancellation", "درخواست لغو", R.loadingHtml(2), { serviceId: id });
     try {
@@ -2346,6 +2398,8 @@
     "preview-addon": (el) => previewAddon(intAttr(el, "data-id"), intAttr(el, "data-pack")),
     "confirm-addon": (el) => confirmAddon(intAttr(el, "data-id"), intAttr(el, "data-pack"), el),
     automation: (el) => showAutomation(intAttr(el, "data-id")),
+    reservation: (el) => showReservation(intAttr(el, "data-id")),
+    "reservation-pick": (el) => pickReservation(intAttr(el, "data-id"), intAttr(el, "data-plan")),
     cancellation: (el) => showCancellation(intAttr(el, "data-id")),
     "link-reset": (el) => showLinkReset(intAttr(el, "data-id")),
     emergency: (el) => showEmergency(intAttr(el, "data-id")),
@@ -2473,7 +2527,7 @@
     renderCheckout();
   }
 
-  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
+  const FORMS = { "service-name": saveServiceName, "service-freeze": startFreeze, "service-import": importService, automation: saveAutomation, reservation: submitReservation, "reservation-cancel": submitReservationCancel, cancellation: submitCancellation, "link-reset": submitLinkReset, emergency: submitEmergency, topup: startTopup, receipt: uploadReceipt,
     "ticket-new": submitNewTicket, "ticket-reply": submitTicketReply, "desk-reply": submitDeskReply, discount: applyDiscount, gift: redeemGift,
     "custom-plan": submitCustomPlan };
 

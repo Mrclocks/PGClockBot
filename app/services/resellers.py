@@ -99,6 +99,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("orders_purge", "حذف کامل سفارش‌ها و پرداخت‌ها"),
     ("finance_export", "خروجی اکسل سفارش‌ها، پرداخت‌ها و کیف پول"),
     ("emergency_service", "تأیید سرویس اضطراری مشتری"),
+    ("reservations", "رزرو بسته مشتریان: مشاهده و لغو با برگشت مبلغ"),
     ("service_cleanup", "پاکسازی خودکار سرویس‌های منقضی"),
     ("miniapp", "مینی‌اپ فروشگاه برای مشتریان"),
     ("free_checkout", "دریافت رایگان سفارش خود توسط مالک فروشگاه"),
@@ -133,7 +134,7 @@ FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
                                    "discount_rules", "loyalty")),
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
-    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "finance_export", "emergency_service", "service_cleanup", "free_checkout",
+    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "finance_export", "emergency_service", "reservations", "service_cleanup", "free_checkout",
                             "accounts_disable")),
 )
 

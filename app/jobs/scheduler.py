@@ -558,6 +558,38 @@ async def run_service_automation_tick(bot: Bot) -> None:
                         await send_bot.session.close()
 
 
+async def run_service_reservation_tick(bot: Bot) -> None:
+    """Apply, follow or refund each open service reservation; one bad row never stops the batch."""
+    from app.services.reseller_bots import open_notify_bot_for_reseller
+    from app.services.service_reservation_runner import open_reservation_ids, process_reservation
+
+    last_id = 0
+    unreachable_shops: set[int] = set()
+    while True:
+        async with SessionLocal() as session:
+            rows = await open_reservation_ids(session, after_id=last_id)
+        if not rows:
+            return
+        for reservation_id, shop_id in rows:
+            last_id = reservation_id
+            async with SessionLocal() as session:
+                send_bot, should_close = bot, False
+                try:
+                    if shop_id:
+                        send_bot, should_close = await open_notify_bot_for_reseller(session, shop_id)
+                        if send_bot is None:
+                            if shop_id not in unreachable_shops:
+                                unreachable_shops.add(shop_id)
+                                logger.warning("service reservations skipped: shop %s has no bot token", shop_id)
+                            continue
+                    await process_reservation(session, reservation_id, send_bot)
+                except Exception:
+                    logger.exception("service reservation tick failed reservation=%s", reservation_id)
+                finally:
+                    if should_close and send_bot is not None:
+                        await send_bot.session.close()
+
+
 async def run_targeted_campaigns_tick(bot: Bot) -> None:
     from app.db.models import TargetedCampaign
     from app.services.campaigns import process_campaign
@@ -820,6 +852,12 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_service_automation_tick,
         "interval", minutes=1, args=[bot], id="service_automation",
+        max_instances=1, coalesce=True, misfire_grace_time=120,
+        replace_existing=True,
+    )
+    _add_job(
+        run_service_reservation_tick,
+        "interval", minutes=1, args=[bot], id="service_reservations",
         max_instances=1, coalesce=True, misfire_grace_time=120,
         replace_existing=True,
     )

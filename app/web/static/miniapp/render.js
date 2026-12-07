@@ -356,6 +356,7 @@
     }
     if (features.manage !== false) {
       if (open) rows.push(actionRow("automation", id, "auto", "تمدید خودکار", { tone: "teal" }));
+      if (open && s.reservation_allowed) rows.push(actionRow("reservation", id, "clock", "رزرو بسته", { tone: "green" }));
       if (open && s.link_reset_allowed) rows.push(actionRow("link-reset", id, "link", "تغییر لینک اشتراک", { tone: "blue" }));
       if (open && s.emergency_allowed) rows.push(actionRow("emergency", id, "gift", "سرویس اضطراری", { tone: "amber" }));
     }
@@ -843,6 +844,55 @@
         <button type="submit" class="btn block is-danger">${auto ? "لغو سرویس" : "ثبت درخواست لغو"}</button>
       </form>` : "";
     return `${statusHtml}${blocked}${form}`;
+  }
+
+  const RESERVATION_NOTE = "پلنی را انتخاب کنید که بعد از تمام شدن حجم یا زمان این سرویس، یک بار خودکار فعال شود. مبلغ همین حالا از کیف پول پرداخت می‌شود و تا پیش از فعال شدن، با لغو رزرو برمی‌گردد.";
+
+  // ``data`` is the server's sheet: the open reservation, why none can be made, or the plans to choose from.
+  function reservationHtml(data, serviceId) {
+    const sid = Number(serviceId) || 0;
+    const d = data || {};
+    if (!d.offered) return emptyHtml(d.message || "رزرو بسته برای این سرویس فعال نیست.");
+    const r = d.reservation;
+    if (r) {
+      const warning = r.other_category ? `<p class="muted sm">${esc(d.other_category_warning || "")}</p>` : "";
+      const cancel = r.can_cancel ? `<form data-form="reservation-cancel" data-id="${sid}">
+          <button type="submit" class="btn ghost block is-danger">لغو رزرو و برگشت مبلغ</button>
+        </form>` : "";
+      return `<div class="card inset"><strong>${esc(r.plan_name)}</strong>
+          <p class="sm">مبلغ پرداخت‌شده: ${esc(money(r.amount))}</p>
+          <p class="muted sm">${esc(r.status_label)}</p>${warning}</div>${cancel}`;
+    }
+    if (d.blocked_reason) {
+      return `<p class="inline-error">${esc(d.blocked_reason)}</p>
+        <button type="button" class="btn ghost block" data-action="automation" data-id="${sid}">تمدید خودکار</button>`;
+    }
+    const plans = Array.isArray(d.plans) ? d.plans : [];
+    if (!plans.length) return emptyHtml("پلنی برای رزرو این سرویس در دسترس نیست.");
+    return `<p class="muted sm">${esc(RESERVATION_NOTE)}</p>
+      <section class="card list-card" aria-label="پلن‌های قابل رزرو">${plans.map((p) => `<button type="button" class="list-row" data-action="reservation-pick" data-id="${sid}" data-plan="${Number(p.id) || 0}">
+        <span class="list-row-label">${esc(p.name)}<span class="muted sm">${esc(money(p.price))}${p.other_category ? " · دستهٔ دیگر" : ""}</span></span>${icon("chevron", 16)}
+      </button>`).join("")}</section>`;
+  }
+
+  // The confirm step for one plan of the sheet; the form carries the price shown so a change is refused.
+  function reservationConfirmHtml(data, serviceId, planId) {
+    const sid = Number(serviceId) || 0;
+    const d = data || {};
+    const plan = (Array.isArray(d.plans) ? d.plans : []).find((p) => Number(p.id) === Number(planId));
+    if (!plan) return errorHtml("این پلن برای رزرو در دسترس نیست.");
+    const pid = Number(plan.id) || 0;
+    const price = Math.max(Number(plan.price) || 0, 0);
+    const warning = plan.other_category ? `<p class="sm" role="alert">${esc(d.other_category_warning || "")}</p>` : "";
+    return `<div class="card inset"><strong>${esc(plan.name)}</strong>
+        <p class="sm">مبلغ: ${esc(money(price))} (همین حالا از کیف پول)</p>
+        <p class="muted sm">موجودی کیف پول: ${esc(money(Math.max(Number(d.wallet) || 0, 0)))}</p></div>
+      ${warning}
+      <p class="muted sm">با تمام شدن حجم یا زمان سرویس، این پلن یک بار خودکار فعال می‌شود.</p>
+      <form data-form="reservation" data-id="${sid}" data-plan="${pid}" data-price="${price}">
+        <button type="submit" class="btn block">پرداخت و رزرو</button>
+      </form>
+      <button type="button" class="btn ghost block" data-action="reservation" data-id="${sid}">انتخاب پلن دیگر</button>`;
   }
 
   const LINK_RESET_NOTE = "لینک فعلی همین لحظه از کار می‌افتد و همهٔ دستگاه‌هایی که با آن وصل‌اند قطع می‌شوند. لینک جدید را باید روی هر دستگاه دوباره وارد کنید.";
@@ -1615,7 +1665,7 @@
     attentionCardHtml, serviceDetailHtml, serviceNameFormHtml, freezeSheetHtml, transferSheetHtml, serviceImportFormHtml, safeTelegramLink, ordersHtml, faqHtml, planOptionsHtml, checkoutHtml, buyConfirmHtml, discountedCheckoutHtml,
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
-    renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
+    renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
     backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, cashbackCardHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });

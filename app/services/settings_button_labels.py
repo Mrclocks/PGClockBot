@@ -252,6 +252,7 @@ BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_transfer", "انتقال به شخص دیگر", "text"),
     ("btn_svc_transfer_cancel", "لغو لینک انتقال", "text"),
     ("btn_svc_link_reset", "تغییر لینک اشتراک", "text"),
+    ("btn_svc_reserve", "رزرو بسته", "text"),
 ]
 
 BTN_ADMIN_PLAN_KINDS: list[Field] = [

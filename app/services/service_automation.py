@@ -33,6 +33,7 @@ from app.services.renewal_category import may_renew_onto, offered_plans
 from app.services.service_renewals import current_plan_of
 from app.services.account_hold_guard import is_service_held
 from app.services.service_freeze_guard import is_frozen
+from app.services.service_reservation_guard import assert_no_open_reservation
 from app.services.service_scope import service_shop_id
 from app.services.notice_links import notice_open_data
 from app.services.support_button import support_row
@@ -253,6 +254,8 @@ async def configure_automation(
                 raise ValueError("پرداخت با کیف پول غیرفعال است")
             if row.needs_review or row.pending_order_id:
                 raise ValueError("سفارش خودکار قبلی نیاز به بررسی دارد")
+            # Checked under the automation lock, which a reservation also takes before it is paid.
+            await assert_no_open_reservation(session, service_id)
             if await selected_choice(session, row, action) is None:
                 raise ValueError("پلن یا بسته در دسترس نیست؛ گزینه جدید انتخاب کنید")
             if service.quota_synced_at is not None:

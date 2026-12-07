@@ -773,6 +773,8 @@ async def admin_adjust_user_wallet(
             expected_sign = 1 if direction == "credit" else -1
             if int(existing.amount) * expected_sign <= 0:
                 raise ValueError("کلید یکتای عملیات نامعتبر است")
+            # The peer that wrote this key may have committed after ``user`` was loaded.
+            await session.refresh(user, attribute_names=["wallet_balance"])
             balance = await get_wallet_balance(session, int(user.id), shop_id=shop_id)
             return AdminWalletChange(
                 user=user,

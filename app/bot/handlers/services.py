@@ -43,6 +43,7 @@ from app.services.service_emergency import desk_policy, shows_button as emergenc
 from app.services.service_freeze import freeze_button
 from app.services.service_transfer import transfer_button
 from app.services.service_link_reset import link_reset_button
+from app.services.service_reservations import shows_reservation_button
 from app.services.service_import import is_external_service
 from app.services.service_panel_presence import (
     ABSENT,
@@ -107,6 +108,7 @@ async def _more_options(
         freeze=await freeze_button(session, svc, ui),
         transfer=await transfer_button(session, svc, ui),
         cancel=shows_cancel_button(svc, ui) and not is_external_service(svc),
+        reserve=shows_reservation_button(svc, ui),
     )
 
 

@@ -372,6 +372,27 @@ class PlatformWalletIdempotencyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(int(count or 0), 1)
         self.assertTrue(all(b == 13_000 for b in balances))
 
+    async def test_replay_after_a_peer_committed_reports_the_current_balance(self):
+        """A repeat whose user was loaded before the first submit committed must not show the old balance."""
+        import secrets
+
+        from app.db.models import BotUser
+        from app.services.bot_user_admin import admin_adjust_user_wallet
+
+        key = secrets.token_hex(8)
+        async with self.Session() as late:
+            stale_user = await late.get(BotUser, 1)
+            await late.commit()
+            async with self.Session() as first:
+                await admin_adjust_user_wallet(
+                    first, await first.get(BotUser, 1), 3_000, mode="credit", actor="a", note="race", request_key=key
+                )
+            change = await admin_adjust_user_wallet(
+                late, stale_user, 3_000, mode="credit", actor="a", note="race", request_key=key
+            )
+        self.assertTrue(change.replayed)
+        self.assertEqual(change.balance_after, 13_000)
+
     async def test_same_nonce_does_not_collide_across_users_or_shops(self):
         """Identical form nonces for different users/shops must not share a ledger key."""
         from app.db.models import BotUser, ShopWallet, WalletTransaction

@@ -767,3 +767,5 @@ tests/test_miniapp_custom_plan.py
 tests/test_shop_single_category.py
 # Customer-facing error pages never show the seller panel's sign-in links, brand or version.
 tests/test_customer_error_pages.py
+# Plan reservation: shop wallet only, one debit and one refund, own service only, staff permission and shop scope.
+tests/test_service_reservations.py

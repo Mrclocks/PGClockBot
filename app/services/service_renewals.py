@@ -157,6 +157,14 @@ def renewal_terms(plan) -> dict:
     }
 
 
+def terms_group_ids(terms: dict) -> list[int]:
+    """The panel groups frozen on the terms (only a reservation from another category has them)."""
+    raw = terms.get("group_ids")
+    if not isinstance(raw, list):
+        return []
+    return [int(g) for g in raw if type(g) is int and g > 0]
+
+
 def terms_carry(terms: dict) -> tuple[bool, bool]:
     """``(volume, time)`` carry of frozen terms; orders paid before the split hold one flag."""
     both = bool(terms.get("carry_remaining", True))
@@ -238,6 +246,10 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
     payload = {"status": "on_hold" if pending_start else "active", "data_limit": limit or 0, "expire": target_expire or 0}
     if pending_start:
         payload["on_hold_expire_duration"] = new_seconds
+    group_ids = terms_group_ids(terms)
+    if group_ids:
+        # A reservation from another category moves the user onto the new plan's groups.
+        payload["group_ids"] = group_ids
     volume_label = lambda value: "نامحدود" if value is None else format_bytes(value)
     time_label = lambda value: "نامحدود" if value is None else f"{value / 86400:.2f}".rstrip("0").rstrip(".") + " روز"
     carry_note = {True: " (منتقل می‌شود)", False: " (از بین می‌رود)"}

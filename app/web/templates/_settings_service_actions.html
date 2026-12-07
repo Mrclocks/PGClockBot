@@ -32,6 +32,17 @@
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ انتقال سرویس</button></div>
   {% endcall %}
 
+  {% call ds_toggle_sec('رزرو بسته', 'مشتری پلنی را برای بعد از تمام شدن سرویس رزرو می‌کند و همان لحظه از کیف پول می‌پردازد.', 's_service_reservation_enabled', 'sr-enabled', is_on('service_reservation_enabled')) %}
+    <p class="ds-desc">از کارت سرویس رزرو می‌شود و با تمام شدن حجم یا زمان، یک بار خودکار فعال می‌شود. تا پیش از فعال شدن، مشتری رزرو را لغو می‌کند و مبلغ به کیف پولش برمی‌گردد. با تمدید خودکار روشن، رزرو ممکن نیست. رزروها در «مالی › ⋯ › رزرو بسته» دیده می‌شوند.</p>
+    {{ plan_scope_field('service_reservation_plans', 'sr-plans') }}
+    <div class="ds-rows">{{ ds_switch('s_service_reservation_other_category', 'رزرو از دسته‌های دیگر', help='روشن: پلن هر دسته‌ای رزرو می‌شود و سرویس با گروه‌های پلن جدید از نو شروع می‌شود؛ باقی‌ماندهٔ قبلی منتقل نمی‌شود. خاموش: فقط پلن‌های دستهٔ خود سرویس.', checked=is_on('service_reservation_other_category'), id='sr-other') }}</div>
+    <div class="ds-grid-2">
+      {{ number_field('service_reservation_ahead_hours', 'فعال‌سازی پیش از انقضا', 'ساعت', 'فقط پلن همان دسته که مانده را منتقل می‌کند؛ ۰ یعنی هنگام اتمام') }}
+      {{ number_field('service_reservation_reminder_hours', 'یادآوری پیش از فعال شدن', 'ساعت', '۰ یعنی بدون یادآوری') }}
+    </div>
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ رزرو بسته</button></div>
+  {% endcall %}
+
   {% call ds_toggle_sec('تغییر لینک اشتراک', 'مشتری وقتی لینکش به دست کس دیگری افتاده، خودش لینک اشتراک را عوض می‌کند.', 's_service_link_reset_enabled', 'slr-enabled', is_on('service_link_reset_enabled')) %}
     <p class="ds-desc">از «⚙️ بیشتر» سرویس عوض می‌شود. لینک قبلی همان لحظه از کار می‌افتد و همهٔ دستگاه‌ها باید لینک جدید را وارد کنند. سرویس آزمایشی، متوقف، در حال انتقال یا با سفارش باز شامل نمی‌شود.</p>
     {{ plan_scope_field('service_link_reset_plans', 'slr-plans') }}

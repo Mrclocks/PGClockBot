@@ -24,7 +24,7 @@ RESELLER_FORM_FIELDS = {
     "extra_gb_style", "extra_user_amount", "extra_user_style", "pg_role_id", "is_active", "button_style",
 }
 RISKY = {"payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "service_cleanup", "free_checkout",
-         "accounts_disable", "finance_export", "emergency_service"}
+         "accounts_disable", "finance_export", "emergency_service", "reservations"}
 
 
 def render_reseller_form() -> str:
