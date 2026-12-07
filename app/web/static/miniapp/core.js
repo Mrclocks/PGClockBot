@@ -381,19 +381,30 @@
     }, 1400);
   }
 
-  /** Follow the Telegram light/dark theme; CSS reads Telegram's --tg-theme-* variables. */
+  // The panel's page colour in each theme (miniapp.css --background).
+  const PAGE_COLOR = Object.freeze({ dark: "#09090b", light: "#fafafa" });
+
+  /** Telegram's header, overscroll and bottom bar in the page colour, so no grey band frames the app. */
+  function paintTelegramChrome(tg, color) {
+    // Bot API 6.9 takes any colour for the header; older apps only know their own theme keys.
+    const anyColor = typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.9");
+    try {
+      tg.setHeaderColor(anyColor ? color : "bg_color");
+      tg.setBackgroundColor(anyColor ? color : "bg_color");
+    } catch (_) {}
+    try {
+      if (typeof tg.setBottomBarColor === "function" && tg.isVersionAtLeast("7.10")) tg.setBottomBarColor(color);
+    } catch (_) {}
+  }
+
+  /** Follow Telegram's light or dark mode; the colours themselves are the web panel's. */
   function applyTheme() {
     const doc = root.document;
     if (!doc || !doc.documentElement) return;
     const tg = webApp();
     const scheme = tg && tg.colorScheme === "light" ? "light" : "dark";
     doc.documentElement.setAttribute("data-theme", scheme);
-    if (!tg) return;
-    try {
-      // The page uses secondary_bg (see miniapp.css), so Telegram's header and overscroll match it.
-      tg.setHeaderColor("secondary_bg_color");
-      tg.setBackgroundColor("secondary_bg_color");
-    } catch (_) {}
+    if (tg) paintTelegramChrome(tg, PAGE_COLOR[scheme]);
   }
 
   const ACCENT_HEX = /^#[0-9a-f]{6}$/i;
