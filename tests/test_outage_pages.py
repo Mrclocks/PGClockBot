@@ -145,6 +145,8 @@ class PageTests(OutagePageCase):
         self.assertEqual((done.status_code, done.headers["location"]), (303, f"{OUTAGE_PAGE}?ok=resolved_notified"))
         bad = await self.call(SHOP_STAFF, "POST", f"{OUTAGE_PAGE}/abc/resolve")
         self.assertEqual(bad.status_code, 400)
+        too_large = await self.call(SHOP_STAFF, "POST", f"{OUTAGE_PAGE}/9999999999/resolve")
+        self.assertEqual(too_large.status_code, 400)
 
     async def test_owner_sees_reports_of_every_shop(self) -> None:
         await self.report("هلند")

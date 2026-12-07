@@ -301,6 +301,36 @@ class ResolveTests(OutageCase):
         self.assertEqual((await self.resolve(shop_incident.id, SHOP)).notified, 0)
         self.assertEqual(await self.notices(), [])
 
+    async def test_platform_resolution_respects_a_shop_that_turned_messages_off(self) -> None:
+        await self.configure(SHOP, notify=False)
+        await self.submit(await self.customer(525, SHOP), SHOP)
+        await self.submit(await self.customer(526, OTHER_SHOP), OTHER_SHOP)
+        platform = next(i for i in await self.incidents() if i.reseller_id is None)
+        self.assertEqual((await self.resolve(platform.id, None)).notified, 1)
+        self.assertEqual([n.shop_id for n in await self.notices()], [OTHER_SHOP])
+
+    async def test_customer_can_report_again_after_the_fix(self) -> None:
+        user = await self.customer(527, SHOP)
+        await self.submit(user, SHOP)
+        shop_incident = next(i for i in await self.incidents() if i.reseller_id == SHOP)
+        await self.resolve(shop_incident.id, SHOP)
+        self.assertEqual((await self.submit(user, SHOP)).added, 1)
+        self.assertIn((SHOP, "open"), [(i.reseller_id, i.status) for i in await self.incidents()])
+
+    async def test_resolving_an_old_incident_leaves_the_newer_outage_alone(self) -> None:
+        await self.submit(await self.customer(528, SHOP), SHOP)
+        hours_ago = datetime.now(timezone.utc) - timedelta(hours=3)
+        async with self.Session() as session:
+            await session.execute(update(OutageIncident).values(opened_at=hours_ago, last_report_at=hours_ago))
+            await session.execute(update(OutageReport).values(created_at=hours_ago))
+            await session.commit()
+        await self.submit(await self.customer(529, SHOP), SHOP)
+        old_platform = next(i for i in await self.incidents() if i.reseller_id is None and i.status == "expired")
+        self.assertEqual((await self.resolve(old_platform.id, None)).notified, 1)
+        self.assertEqual([n.bot_user_id for n in await self.notices()], [528])
+        open_now = sorted(i.reseller_id or 0 for i in await self.incidents() if i.status == "open")
+        self.assertEqual(open_now, [0, SHOP])
+
 
 class BoardTests(OutageCase):
     async def test_board_shows_only_the_scope_with_breakdowns(self) -> None:

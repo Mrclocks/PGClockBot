@@ -69,7 +69,7 @@ def can_edit_settings(staff: dict) -> bool:
 
 def parse_incident_id(raw: object) -> int | None:
     text = str(raw or "")
-    return int(text) if text.isdigit() and len(text) <= 10 else None
+    return int(text) if text.isdigit() and len(text) <= 9 else None
 
 
 async def submitted_settings(request: Request) -> OutageForm:

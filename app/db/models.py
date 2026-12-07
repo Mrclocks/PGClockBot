@@ -3391,8 +3391,9 @@ class OutageReport(Base):
     A report form with several configs and operators stores one row per (config, operator), so
     counts by config, operator and province stay plain ``COUNT(DISTINCT bot_user_id)`` queries.
     ``reseller_id`` is the shop whose bot took the report (``NULL`` = platform bot).
-    ``is_bulk`` marks a report where the customer ticked every config they have. ``notified_at``
-    is the atomic claim of the «fixed» message, so a reporter hears it once per report.
+    ``is_bulk`` marks a report where the customer ticked every config they have. ``closed_at``
+    is set when staff resolve the outage it belongs to: the atomic claim of the «fixed» message (a
+    reporter hears it once per report), and the customer may report that config again after it.
     """
 
     __tablename__ = "outage_reports"
@@ -3412,7 +3413,7 @@ class OutageReport(Base):
     province: Mapped[str] = mapped_column(String(16))
     is_bulk: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OutageIncident(Base):

@@ -6,8 +6,9 @@ counts every shop's customers, because all shops sell from the one panel. A repo
 Concurrency: a customer's submissions run one at a time (row lock on the customer), so the
 «already reported in this window» check and the insert cannot race. An incident is opened with
 ``INSERT .. ON CONFLICT`` on the one-open-per-scope-and-config index, the alert is raised with a
-conditional ``UPDATE`` (``alert_status = 'none'``), and the «fixed» message claims each report
-with ``UPDATE .. WHERE notified_at IS NULL``. So repeating any step never alerts or notifies twice.
+conditional ``UPDATE`` (``alert_status = 'none'``), and resolving claims each report with
+``UPDATE .. WHERE closed_at IS NULL``. So repeating any step never alerts or notifies twice.
+Incident rows are always touched in config order, so two submissions cannot deadlock.
 """
 
 from __future__ import annotations
@@ -135,7 +136,7 @@ def _incident_reports() -> ColumnElement[bool]:
         OutageReport.pg_host_id == OutageIncident.pg_host_id,
         or_(OutageIncident.reseller_id.is_(None), OutageReport.reseller_id == OutageIncident.reseller_id),
         OutageReport.created_at >= OutageIncident.opened_at,
-        OutageReport.created_at <= func.coalesce(OutageIncident.resolved_at, OutageIncident.last_report_at),
+        OutageReport.created_at <= OutageIncident.last_report_at,
     )
 
 
@@ -177,10 +178,11 @@ async def submit_report(session: AsyncSession, *, user_id: int, shop_id: int | N
                 OutageReport.bot_user_id == int(user_id),
                 OutageReport.pg_host_id.in_(list(draft.hosts)),
                 OutageReport.created_at >= now - policy.window,
+                OutageReport.closed_at.is_(None),
             )
         )
     )
-    new_hosts = {host_id: name for host_id, name in draft.hosts.items() if host_id not in recent}
+    new_hosts = {host_id: draft.hosts[host_id] for host_id in sorted(draft.hosts) if host_id not in recent}
     for host_id, name in new_hosts.items():
         for operator in draft.operators:
             session.add(OutageReport(
@@ -260,24 +262,30 @@ class ResolveResult:
     notified: int
 
 
-async def _queue_fixed_notices(session: AsyncSession, incident: OutageIncident, now: datetime) -> int:
-    """Claim the incident's unnotified reports and queue one «fixed» message per customer and shop."""
+async def _close_reports(session: AsyncSession, incident: OutageIncident, now: datetime) -> set[tuple[int, int | None]]:
+    """Claim the incident's open reports; (customer, shop) pairs claimed by this call only."""
     conditions = [
         OutageReport.pg_host_id == incident.pg_host_id,
         OutageReport.created_at >= incident.opened_at,
-        OutageReport.created_at <= now,
-        OutageReport.notified_at.is_(None),
+        # Reports after the incident's last one belong to a newer incident on the same config.
+        OutageReport.created_at <= incident.last_report_at,
+        OutageReport.closed_at.is_(None),
     ]
     if incident.reseller_id is not None:
-        # A shop tells only its own customers; the platform's incident covers every shop.
+        # A shop closes only its own customers' reports; the platform's incident covers every shop.
         conditions.append(OutageReport.reseller_id == int(incident.reseller_id))
     claimed = await session.execute(
-        update(OutageReport)
-        .where(*conditions)
-        .values(notified_at=now)
+        update(OutageReport).where(*conditions).values(closed_at=now)
         .returning(OutageReport.bot_user_id, OutageReport.reseller_id)
     )
-    pairs = {(int(user_id), shop) for user_id, shop in claimed}
+    return {(int(user_id), shop) for user_id, shop in claimed}
+
+
+async def _queue_fixed_notices(session: AsyncSession, incident: OutageIncident, pairs: set[tuple[int, int | None]]) -> int:
+    """One «fixed» message per customer and shop, only where that shop's setting allows it."""
+    shops = {shop for _user_id, shop in pairs}
+    telling = {shop for shop in shops if (await scope_policy(session, shop)).notify_reporters}
+    pairs = {pair for pair in pairs if pair[1] in telling}
     if not pairs:
         return 0
     users = dict(
@@ -285,17 +293,19 @@ async def _queue_fixed_notices(session: AsyncSession, incident: OutageIncident, 
             select(BotUser.id, BotUser.telegram_id).where(BotUser.id.in_({uid for uid, _shop in pairs}))
         )).all()
     )
-    for user_id, shop in sorted(pairs, key=lambda pair: pair[0]):
+    queued = 0
+    for user_id, shop in sorted(pairs, key=lambda pair: (pair[0], pair[1] or 0)):
         if users.get(user_id):
             add_notice(
                 session, shop_id=shop, bot_user_id=user_id, telegram_id=int(users[user_id]),
                 action=RESOLVED_ACTION, service_name=incident.host_name, reason="",
             )
-    return len(pairs)
+            queued += 1
+    return queued
 
 
 async def resolve_incident(session: AsyncSession, incident_id: int, *, scope: int | None) -> ResolveResult:
-    """Mark the incident fixed and, when the scope's setting says so, tell its reporters; commits.
+    """Mark the incident fixed, close its reports and tell reporters whose shop allows it; commits.
 
     The platform's resolution also closes every shop's open incident on the same config.
     """
@@ -315,12 +325,17 @@ async def resolve_incident(session: AsyncSession, incident_id: int, *, scope: in
     if scope is None:
         await session.execute(
             update(OutageIncident)
-            .where(OutageIncident.pg_host_id == incident.pg_host_id, OutageIncident.status == STATUS_OPEN)
+            .where(
+                OutageIncident.pg_host_id == incident.pg_host_id,
+                OutageIncident.reseller_id.is_not(None),
+                OutageIncident.status == STATUS_OPEN,
+                # A shop incident opened after this one's last report is a newer outage.
+                OutageIncident.opened_at <= incident.last_report_at,
+            )
             .values(status=STATUS_RESOLVED, resolved_at=now)
         )
-    notified = 0
-    if (await scope_policy(session, scope)).notify_reporters:
-        notified = await _queue_fixed_notices(session, incident, now)
+    pairs = await _close_reports(session, incident, now)
+    notified = await _queue_fixed_notices(session, incident, pairs) if pairs else 0
     await session.commit()
     return ResolveResult(host_name=incident.host_name, notified=notified)
 

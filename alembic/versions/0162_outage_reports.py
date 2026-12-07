@@ -40,7 +40,7 @@ def _create_reports() -> None:
         sa.Column("province", sa.String(16), nullable=False),
         sa.Column("is_bulk", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("notified_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_outage_reports_host_time", REPORTS, ["pg_host_id", "created_at"])
     op.create_index("ix_outage_reports_shop_host_time", REPORTS, ["reseller_id", "pg_host_id", "created_at"])

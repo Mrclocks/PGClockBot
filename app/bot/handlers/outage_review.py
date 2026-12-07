@@ -62,7 +62,7 @@ async def _redraw(callback: CallbackQuery, session: AsyncSession, incident_id: i
     return True
 
 
-@router.callback_query(F.data.regexp(r"^oga:[rx]:\d{1,12}$"))
+@router.callback_query(F.data.regexp(r"^oga:[rx]:\d{1,9}$"))
 async def outage_alert_action(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
