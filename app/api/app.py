@@ -25,6 +25,7 @@ from app.db.models import (
     Role,
 )
 from app.db.session import SessionLocal
+from app.api.error_pages import ErrorAudience, render_customer_error, request_error_audience
 from app.api.fastapi_telemetry import telemetry_options
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view, register_guide_media_pages
@@ -1152,6 +1153,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                             {"ok": False, "error": message},
                             status_code=403,
                         )
+                    if request_error_audience(request) is ErrorAudience.CUSTOMER:
+                        return render_customer_error(request, status_code=403)
                     return render_panel_status(
                         request,
                         code=403,
@@ -1412,6 +1415,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         if wants_json:
             detail = exc.detail if isinstance(exc.detail, (str, dict, list)) else "خطا"
             return JSONResponse({"detail": detail}, status_code=exc.status_code)
+        if request_error_audience(request) is ErrorAudience.CUSTOMER:
+            return render_customer_error(request, status_code=exc.status_code)
         if exc.status_code == 404:
             return _status_page(
                 request,
@@ -1508,6 +1513,8 @@ def create_api_app(lifespan=None) -> FastAPI:
             return JSONResponse(
                 {"detail": "خطای داخلی سرور", "ref": ref}, status_code=500
             )
+        if request_error_audience(request) is ErrorAudience.CUSTOMER:
+            return render_customer_error(request, status_code=500, ref=ref)
         return _status_page(
             request,
             code=500,

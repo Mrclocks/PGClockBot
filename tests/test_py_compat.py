@@ -31,6 +31,12 @@ class StrEnumTests(unittest.TestCase):
         self.assertEqual(f"{ServiceListState.EXPIRED}", "expired")
         self.assertIs(ServiceListState("on_hold"), ServiceListState.ON_HOLD)
 
+    def test_error_page_audience_loads_and_reads_as_its_value(self) -> None:
+        from app.api.error_pages import ErrorAudience
+
+        self.assertEqual(ErrorAudience.CUSTOMER, "customer")
+        self.assertEqual(f"{ErrorAudience.PANEL}", "panel")
+
 
 class TimeoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_slow_block_raises_the_builtin_timeout_error(self) -> None:
