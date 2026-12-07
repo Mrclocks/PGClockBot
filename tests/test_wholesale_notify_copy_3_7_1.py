@@ -179,7 +179,41 @@ class PendingApprovalDetailTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("@buyer1", text)
         self.assertIn("خرید عمده", text)
         self.assertIn("الماس ۳۰ گیگ", text)
-        self.assertIn("بابت", text)
+        self.assertNotIn("بابت", text, "the kind and plan lines already say what it is for")
+
+
+class SinglePurchaseReceiptTests(unittest.IsolatedAsyncioTestCase):
+    async def test_receipt_shows_the_plan_once_without_repeated_rows(self):
+        from app.db.models import BotUser, Order, Plan
+        from app.services.notifications import notify_pending_approval
+
+        user = SimpleNamespace(id=3, username="buyer1", full_name="Buyer", telegram_id=111)
+        plan = SimpleNamespace(id=9, name="20 گیگ <30> روزه", data_limit_gb=20, duration_days=30)
+        order = SimpleNamespace(
+            id=916, plan_id=9, note="", quantity=1, payment_method="card",
+            user_id=3, amount=160000, reseller_id=None,
+        )
+        payment = SimpleNamespace(
+            id=898, amount=160000, is_wallet_topup=False, order_id=916,
+            user_id=3, receipt_file_id=None,
+        )
+        rows = {BotUser: user, Order: order, Plan: plan}
+        session = AsyncMock()
+        session.get = AsyncMock(side_effect=lambda model, pk: rows.get(model))
+        dispatch = AsyncMock()
+        with patch("app.services.notifications._dispatch_dual_notify", new=dispatch):
+            await notify_pending_approval(AsyncMock(), session, payment, 111)
+
+        text = dispatch.await_args.args[3]
+        self.assertIn("<b>پرداخت:</b> #898 · سفارش #916", text)
+        self.assertIn("<b>مبلغ:</b> ", text)
+        self.assertIn(" · کارت به کارت", text)
+        self.assertIn("<b>کاربر:</b> Buyer · @buyer1", text)
+        self.assertIn("<b>آیدی:</b> 111", text)
+        self.assertIn("<b>پلن:</b> 20 گیگ &lt;30&gt; روزه", text)
+        self.assertEqual(text.count("20 گیگ"), 1)
+        for repeated in ("بابت", "حجم پلن", "مدت پلن", "یوزرنیم", "روش", "<b>سفارش:</b>"):
+            self.assertNotIn(repeated, text)
 
 
 if __name__ == "__main__":

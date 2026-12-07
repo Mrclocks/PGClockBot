@@ -14,10 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import BotUser, Order, OrderStatus, Payment, ServiceEmergency, UserService
-from app.services.numbers import to_fa_digits
+from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
 from app.services.notice_links import notice_markup
+from app.services.payment_method_labels import payment_method_fa
 from app.services.order_target_service import is_renewal_order, order_service_labels, renewal_service_label
 from app.services.formatting import (
     format_bytes,
@@ -776,12 +777,31 @@ def _payment_customer_shop_id(
     return order.reseller_id if order is not None else None
 
 
-def _buyer_rows(user: BotUser | None, telegram_id: int | None = None) -> list[NoticeRow]:
-    """Who the report is about: name, @username and numeric Telegram id, each on its own row.
+def _joined(*parts: str) -> str:
+    """Several short values on one report row, skipping the empty ones."""
+    return " · ".join(part for part in parts if part)
 
-    Built from the user row as plain text, so a customer's name can never break the staff
-    message. The id is plain digits (no code) so Telegram offers it for copying like any
-    other number; a synthetic placeholder id is not shown.
+
+def _reference_row(*, payment_id: int | None = None, order_id: int | None = None) -> NoticeRow:
+    """Payment and order numbers share one row; the order alone when there is no payment."""
+    if payment_id is None:
+        return NoticeRow("🧾", "سفارش", f"#{order_id}")
+    return NoticeRow("🧾", "پرداخت", _joined(f"#{payment_id}", f"سفارش #{order_id}" if order_id else ""))
+
+
+def _amount_row(amount: int, method: str | None, *, icon: str = "💰") -> NoticeRow:
+    """The amount with how it was paid, so the method needs no row of its own."""
+    shown = format_toman(amount, get_settings().currency)
+    return NoticeRow(icon, "مبلغ", _joined(shown, payment_method_fa(method) if method else ""))
+
+
+def _buyer_rows(user: BotUser | None, telegram_id: int | None = None) -> list[NoticeRow]:
+    """Who the report is about: name and @username on one row, the numeric Telegram id beneath.
+
+    Many customers have no username and some have no name, so the row shows whichever
+    exists. Built from the user row as plain text, so a customer's name can never break
+    the staff message. The id is plain digits (no code) so Telegram offers it for copying
+    like any other number; a synthetic placeholder id is not shown.
     """
     from app.services.platform_identity import deliverable_telegram_id
 
@@ -789,14 +809,13 @@ def _buyer_rows(user: BotUser | None, telegram_id: int | None = None) -> list[No
     username = (getattr(user, "username", None) or "").strip().lstrip("@")
     raw = telegram_id if telegram_id else getattr(user, "telegram_id", None)
     tid = deliverable_telegram_id(raw) if raw else None
+    handle = f"@{username}" if username else ""
     if name:
-        rows = [NoticeRow("👤", "کاربر", name, verbatim=True)]
-    elif username:
-        rows = [NoticeRow("👤", "کاربر", f"@{username}", ltr=True)]
+        rows = [NoticeRow("👤", "کاربر", _joined(name, handle), verbatim=True)]
+    elif handle:
+        rows = [NoticeRow("👤", "کاربر", handle, ltr=True)]
     else:
         rows = [NoticeRow("👤", "کاربر", str(tid) if tid else "—", ltr=bool(tid))]
-    if username and name:
-        rows.append(NoticeRow("🔗", "یوزرنیم", f"@{username}", ltr=True))
     if tid:
         rows.append(NoticeRow("🆔", "آیدی", str(tid), ltr=True))
     return rows
@@ -829,11 +848,10 @@ async def notify_new_subscription(
         return
     user = await session.get(BotUser, order.user_id) if order.user_id else None
     _ = user_name  # kept for callers; the report is built from the user row
-    rows, addon_details = await _order_rows(session, order, user, user_tg_id, plan_name=plan_name)
-    if order.payment_method and not addon_details:
-        from app.services.payment_method_labels import payment_method_fa
-
-        rows.append(NoticeRow("💳", "پرداخت", payment_method_fa(order.payment_method), verbatim=True))
+    # An add-on's kind is already the title, so it gets no «نوع» row here.
+    rows, addon_details = await _order_rows(
+        session, order, user, user_tg_id, plan_name=plan_name, show_kind=False
+    )
     rows.append(NoticeRow("📌", "وضعیت", "نیاز به تأیید" if needs_approval else "تحویل‌شده"))
     if after_retry:
         rows.append(NoticeRow("🔁", "پیگیری", "بعد از قطعی موقت پنل، با تلاش خودکار انجام شد"))
@@ -874,17 +892,19 @@ async def _order_rows(
     user_tg_id: int | None,
     *,
     plan_name: str | None,
+    show_kind: bool = True,
 ) -> tuple[list[NoticeRow], str | None]:
-    """The order, its buyer, amount and what was bought; also the add-on kind when it is one."""
+    """The order, its amount and buyer and what was bought; also the add-on kind when it is one."""
     rows = [
-        NoticeRow("🧾", "سفارش", f"#{order.id}"),
+        _reference_row(order_id=order.id),
+        _amount_row(order.amount, order.payment_method),
         *_buyer_rows(user, user_tg_id),
-        NoticeRow("💰", "مبلغ", format_toman(order.amount, get_settings().currency)),
     ]
     addon_details = await _addon_order_detail_rows(session, order)
     if addon_details:
         kind, details = addon_details
-        return [*rows, NoticeRow("📦", "نوع", kind), *details], kind
+        kind_rows = [NoticeRow("📦", "نوع", kind)] if show_kind else []
+        return [*rows, *kind_rows, *details], kind
     if plan_name:
         rows.append(NoticeRow("💎", "پلن", plan_name, verbatim=True))
     return [*rows, *await _renewal_service_rows(session, order)], None
@@ -921,6 +941,28 @@ def _crypto_quote_rows(payment: Payment) -> list[NoticeRow]:
     return rows
 
 
+def _payment_head_rows(
+    payment: Payment, order: Order | None, user: BotUser | None, telegram_id: int | None = None
+) -> list[NoticeRow]:
+    """Reference, amount with its method, crypto quote and buyer: the top of a receipt report."""
+    order_id = None if payment.is_wallet_topup else payment.order_id
+    method = getattr(payment, "method", None) or (order.payment_method if order is not None else None)
+    return [
+        _reference_row(payment_id=payment.id, order_id=order_id),
+        _amount_row(payment.amount, method),
+        *_crypto_quote_rows(payment),
+        *_buyer_rows(user, telegram_id),
+    ]
+
+
+async def _payment_purpose_rows(session: AsyncSession, payment: Payment, order: Order | None) -> list[NoticeRow]:
+    """«نوع» and what was bought; a wallet top-up needs nothing more than its kind."""
+    if payment.is_wallet_topup:
+        return [NoticeRow("📦", "نوع", "شارژ کیف پول")]
+    kind, detail_rows = await _pending_order_detail_rows(session, order, payment)
+    return [NoticeRow("📦", "نوع", kind), *detail_rows]
+
+
 async def notify_pending_approval(
     bot: Bot,
     session: AsyncSession,
@@ -933,21 +975,7 @@ async def notify_pending_approval(
     user = await session.get(BotUser, payment.user_id) if payment.user_id else None
     _ = user_name  # kept for callers; the report is built from the user row
     order = await session.get(Order, payment.order_id) if payment.order_id and not payment.is_wallet_topup else None
-    rows = [
-        NoticeRow("🧾", "پرداخت", f"#{payment.id}"),
-        NoticeRow("💰", "مبلغ", format_toman(payment.amount, get_settings().currency)),
-        *_crypto_quote_rows(payment),
-        *_buyer_rows(user, user_tg_id),
-    ]
-    if payment.is_wallet_topup:
-        rows.append(NoticeRow("📦", "نوع", "شارژ کیف پول"))
-        rows.append(NoticeRow("📝", "بابت", "افزایش موجودی کیف پول کاربر"))
-    else:
-        kind, detail_rows = await _pending_order_detail_rows(session, order, payment)
-        rows.append(NoticeRow("📦", "نوع", kind))
-        if payment.order_id:
-            rows.append(NoticeRow("🛒", "سفارش", f"#{payment.order_id}"))
-        rows.extend(detail_rows)
+    rows = [*_payment_head_rows(payment, order, user, user_tg_id), *await _payment_purpose_rows(session, payment, order)]
     card = NoticeCard(
         PENDING_REVIEW_TITLE, rows, notes=[extra_note or "", PENDING_REVIEW_HINT], photo=_receipt_photo(payment)
     )
@@ -971,37 +999,22 @@ async def notify_pending_approval(
     )
 
 
-def _payment_method_row(order: Order) -> list[NoticeRow]:
-    """«روش» of the order, when it has one."""
-    if not order.payment_method:
-        return []
-    from app.services.payment_method_labels import payment_method_fa
-
-    return [NoticeRow("💳", "روش", payment_method_fa(order.payment_method), verbatim=True)]
-
-
-def _capacity_order_detail_rows(order: Order, note: str) -> tuple[str, list[NoticeRow]]:
+def _capacity_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
     """Kind and rows for a reseller capacity order, from its frozen entitlement."""
     from app.services.reseller_capacity_orders import describe, parse_note
 
-    label = "خرید ظرفیت نمایندگی"
-    rows = [NoticeRow("📝", "بابت", label)]
     parsed = parse_note(note)
-    if parsed is not None:
-        rows.append(NoticeRow("➕", "مقدار افزایش", describe(parsed)))
-    return label, [*rows, *_payment_method_row(order)]
+    rows = [NoticeRow("➕", "مقدار افزایش", describe(parsed))] if parsed is not None else []
+    return "خرید ظرفیت نمایندگی", rows
 
 
-def _package_order_detail_rows(order: Order, note: str) -> tuple[str, list[NoticeRow]]:
+def _package_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
     """Kind and rows for a reseller package renew/upgrade order."""
     from app.services.reseller_package_orders import parse_note
 
-    label = "تمدید بسته نمایندگی"
-    rows = [NoticeRow("📝", "بابت", label)]
     parsed = parse_note(note)
-    if parsed is not None:
-        rows.append(NoticeRow("📦", "شناسه بسته", str(parsed[0])))
-    return label, [*rows, *_payment_method_row(order)]
+    rows = [NoticeRow("📦", "شناسه بسته", str(parsed[0]))] if parsed is not None else []
+    return "تمدید بسته نمایندگی", rows
 
 
 async def _addon_order_detail_rows(
@@ -1017,9 +1030,9 @@ async def _addon_order_detail_rows(
 
     note = (order.note or "").strip()
     if note.startswith("res_cap:"):
-        return _capacity_order_detail_rows(order, note)
+        return _capacity_order_detail_rows(note)
     if note.startswith("res_pkg:"):
-        return _package_order_detail_rows(order, note)
+        return _package_order_detail_rows(note)
     if not note.startswith("svc_addon:"):
         return None
     parsed = parse_addon_note(note)
@@ -1043,17 +1056,26 @@ async def _addon_order_detail_rows(
         if kind in {"volume", "duration"}
         else "افزایش حجم یا زمان"
     )
-    rows = [NoticeRow("📝", "بابت", label + " سرویس")]
     pack_name = pack.name if pack else (f"#{pack_id}" if pack_id else "—")
-    rows.append(NoticeRow("📦", "بسته", pack_name, verbatim=True))
-    if kind in {"volume", "duration"} and amount is not None:
-        rows.append(NoticeRow("➕", "مقدار افزایش", format_amount_label(kind, amount)))
+    amount_text = format_amount_label(kind, amount) if kind in {"volume", "duration"} and amount is not None else ""
+    rows = [_pack_row(pack_name, amount_text)]
     if service_id:
         labels = await order_service_labels(session, [(order, int(service_id))])
         rows.append(_service_row(labels[0]))
     else:
         rows.append(NoticeRow("🔗", "سرویس", "—"))
-    return label, [*rows, *_payment_method_row(order)]
+    return label, rows
+
+
+def _compact(text: str) -> str:
+    return "".join(normalize_digits(text).split()).replace("\u200c", "")
+
+
+def _pack_row(pack_name: str, amount_text: str) -> NoticeRow:
+    """The bought pack and its amount on one row; a name like «10 گیگ» already states the amount."""
+    if amount_text and _compact(amount_text) not in _compact(pack_name):
+        return NoticeRow("📦", "بسته", _joined(pack_name, amount_text), verbatim=True)
+    return NoticeRow("📦", "بسته", pack_name, verbatim=True)
 
 
 def _plain_detail_rows(detail_html: str) -> list[NoticeRow]:
@@ -1077,7 +1099,7 @@ async def _reseller_app_detail_rows(session: AsyncSession, note: str) -> list[No
         reseller_plan_mode_of,
     )
 
-    rows = [NoticeRow("📝", "بابت", "پرداخت هزینه پلن نمایندگی")]
+    rows: list[NoticeRow] = []
     try:
         app_id = int(note.split(":", 1)[1])
     except ValueError:
@@ -1097,32 +1119,23 @@ async def _reseller_app_detail_rows(session: AsyncSession, note: str) -> list[No
 def _plan_purchase_rows(
     order: Order, plan: Any, qty: int, *, renewed_service: str | None = None
 ) -> tuple[str, list[NoticeRow]]:
-    """Kind and rows for a plan purchase, renewal or wholesale order."""
-    from app.services.formatting import format_plan_duration_days
+    """Kind and rows for a plan purchase, renewal or wholesale order.
 
+    The plan name already carries its volume and duration, so they get no rows of their own.
+    """
     plan_name = (plan.name if plan else None) or "—"
     note = (order.note or "").strip()
+    rows: list[NoticeRow] = []
     if note.startswith("renew:"):
         kind = "تمدید اشتراک"
-        target = f"سرویس {renewed_service}" if renewed_service else "سرویس"
-        rows = [NoticeRow("📝", "بابت", f"تمدید {target} با پلن «{plan_name}»", verbatim=True)]
         if renewed_service:
             rows.append(_service_row(renewed_service))
     elif qty > 1 or note.startswith("wholesale:"):
         kind = "خرید عمده"
-        rows = [
-            NoticeRow("📝", "بابت", f"خرید عمده {qty} سرویس از پلن «{plan_name}»", verbatim=True),
-            NoticeRow("📦", "تعداد", str(qty)),
-        ]
+        rows.append(NoticeRow("📦", "تعداد", str(qty)))
     else:
         kind = "خرید اشتراک"
-        rows = [NoticeRow("📝", "بابت", f"خرید پلن «{plan_name}»", verbatim=True)]
-    rows.append(NoticeRow("💎", "پلن", plan_name, verbatim=True))
-    if plan is not None:
-        if plan.data_limit_gb is not None:
-            rows.append(NoticeRow("📶", "حجم پلن", f"{plan.data_limit_gb} گیگابایت"))
-        rows.append(NoticeRow("📅", "مدت پلن", format_plan_duration_days(plan.duration_days)))
-    return kind, [*rows, *_payment_method_row(order)]
+    return kind, [*rows, NoticeRow("💎", "پلن", plan_name, verbatim=True)]
 
 
 async def _pending_order_detail_rows(
@@ -1136,7 +1149,7 @@ async def _pending_order_detail_rows(
 
     _ = payment  # kept for callers; the order says what was bought
     if order is None:
-        return "خرید اشتراک", [NoticeRow("📝", "بابت", "رسید خرید — جزئیات سفارش در دسترس نیست")]
+        return "خرید اشتراک", [NoticeRow("ℹ️", "جزئیات", "سفارش در دسترس نیست")]
     addon_details = await _addon_order_detail_rows(session, order)
     if addon_details:
         return addon_details
@@ -1203,8 +1216,8 @@ async def notify_wallet_topup_ok(
     card = NoticeCard(
         "💰 شارژ کیف پول",
         [
-            NoticeRow("🧾", "پرداخت", f"#{payment.id}"),
-            NoticeRow("💵", "مبلغ", format_toman(payment.amount, get_settings().currency)),
+            _reference_row(payment_id=payment.id),
+            _amount_row(payment.amount, getattr(payment, "method", None), icon="💵"),
             *_buyer_rows(user, user_tg_id),
             NoticeRow("✅", "وضعیت", "تأیید و واریز شد"),
         ],
@@ -1454,18 +1467,8 @@ async def notify_auto_approve(
     if order is not None:
         # Delivery set the service id after this session first loaded the order.
         await session.refresh(order)
-    rows = [
-        NoticeRow("🧾", "پرداخت", f"#{payment.id}"),
-        NoticeRow("💰", "مبلغ", format_toman(payment.amount, get_settings().currency)),
-        *_buyer_rows(user),
-    ]
-    if payment.is_wallet_topup:
-        rows.append(NoticeRow("📦", "نوع", "شارژ کیف پول"))
-    else:
-        kind, detail_rows = await _pending_order_detail_rows(session, order, payment)
-        rows.append(NoticeRow("📦", "نوع", kind))
-        rows.extend(detail_rows)
-    rows.append(NoticeRow("✅", "نتیجه", "خودکار تأیید شد"))
+    # The title already says it was approved automatically, so no «نتیجه» row repeats it.
+    rows = [*_payment_head_rows(payment, order, user), *await _payment_purpose_rows(session, payment, order)]
     if reason:
         rows.append(NoticeRow("⏱", "علت", reason, verbatim=True))
     card = NoticeCard("⚡ تأیید خودکار", rows, photo=_receipt_photo(payment))
@@ -1513,12 +1516,10 @@ async def notify_settlement_review(
 
     user = await session.get(BotUser, payment.user_id) if payment.user_id else None
     rows = [
-        NoticeRow("🧾", "پرداخت", f"#{payment.id}"),
+        _reference_row(payment_id=payment.id, order_id=payment.order_id),
         NoticeRow("💰", "مبلغ", format_toman(payment.amount, get_settings().currency)),
         *_buyer_rows(user),
     ]
-    if payment.order_id:
-        rows.append(NoticeRow("🛒", "سفارش", f"#{payment.order_id}"))
     card = NoticeCard(title, rows, notes=[reason])
     # No payment= : avoid remember_review_message / commit mid-notice for a non-receipt flow.
     markup = customer_markup(user_id=payment.user_id, service_id=None, shop_id=shop_id)
@@ -1644,14 +1645,12 @@ async def notify_approved_delivery_stuck(
         else "پرداخت دوباره‌تأیید نمی‌شود — فقط تحویل/شارژ ناقص ادامه می‌یابد."
     )
     rows = [
-        NoticeRow("🧾", "پرداخت", f"#{payment.id}"),
+        _reference_row(payment_id=payment.id, order_id=payment.order_id),
         NoticeRow("💰", "مبلغ", format_toman(payment.amount, settings.currency)),
         *_buyer_rows(user, user_tg_id),
         NoticeRow("✅", "وضعیت پرداخت", "تأیید شده"),
         NoticeRow("⚠️", "تشخیص", diag.label_fa),
     ]
-    if payment.order_id:
-        rows.append(NoticeRow("🛒", "سفارش", f"#{payment.order_id}"))
     if err:
         rows.append(NoticeRow("📝", "خطا", err, verbatim=True))
     follow_up = staff_follow_up_note(order, payment) if order is not None else ""

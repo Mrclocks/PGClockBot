@@ -29,8 +29,7 @@ from app.services.entry_approval_config import (
     NOTIFY_KEY,
     read_config,
 )
-from app.services.formatting import identity_text
-from app.services.notifications import _dispatch_dual_notify
+from app.services.notifications import _buyer_rows, _dispatch_dual_notify
 from app.services.payer_notify import notify_payer
 from app.services.referral_scope import is_referral_of_shop
 from app.services.replaceable_notices import settle_notices
@@ -90,18 +89,8 @@ def _admin_markup(approval_id: int, *, shop: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _customer_rows(user: BotUser) -> list[NoticeRow]:
-    name = (user.full_name or "").strip()
-    label = identity_text(full_name=user.full_name, username=user.username, telegram_id=user.telegram_id)
-    rows = [NoticeRow("👤", "کاربر", label, verbatim=True)]
-    if name and user.username:
-        rows.append(NoticeRow("📝", "نام", name, verbatim=True))
-    rows.append(NoticeRow("🆔", "آیدی عددی", str(int(user.telegram_id)), code=True, ltr=True))
-    return rows
-
-
 def request_card(user: BotUser, *, shop_key: int, phone: str | None = None) -> NoticeCard:
-    rows = _customer_rows(user)
+    rows = _buyer_rows(user)
     if phone:
         rows.append(NoticeRow("📱", "شماره تماس", phone[:32], code=True, ltr=True))
     if is_referral_of_shop(user, shop_key or None):
@@ -114,7 +103,7 @@ def request_text(user: BotUser, *, shop_key: int, phone: str | None = None) -> s
 
 
 def decided_card(user: BotUser | None, status: str, *, actor: str) -> NoticeCard:
-    rows = _customer_rows(user) if user is not None else []
+    rows = _buyer_rows(user) if user is not None else []
     rows.append(NoticeRow("📌", "نتیجه", DECISION_LABELS.get(status, status)))
     if actor:
         rows.append(NoticeRow("🧑‍💼", "توسط", actor, verbatim=True))

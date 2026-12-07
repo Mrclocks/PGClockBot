@@ -214,8 +214,7 @@ def _pending_order_payload(ui: dict[str, str], payment: Payment | None, order, m
     )
     body = info_block(
         [
-            kv_line("🧾", "پرداخت", f"#{payment.id if payment else '—'}"),
-            kv_line("🛒", "سفارش", f"#{order.id}"),
+            kv_line("🧾", "پرداخت", f"#{payment.id if payment else '—'} · سفارش #{order.id}"),
             state_line,
         ]
     ) + f"\n\n{pending_buyer_note(order, payment)}"

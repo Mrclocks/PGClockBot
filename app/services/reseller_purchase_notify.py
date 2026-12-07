@@ -12,10 +12,8 @@ import logging
 from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.db.models import BotUser, ResellerPlan
-from app.services.formatting import format_toman
-from app.services.notifications import _buyer_rows, _dispatch_dual_notify
+from app.services.notifications import _amount_row, _buyer_rows, _dispatch_dual_notify, _pack_row
 from app.services.staff_notice_card import NoticeCard, NoticeRow
 from app.services.staff_notice_buttons import reseller_card_markup
 
@@ -31,16 +29,15 @@ async def notify_owner_of_reseller_purchase(
     title: str,
     detail_rows: list[NoticeRow],
     amount: int,
-    payment_label: str = "کیف پول",
+    payment_method: str = "wallet",
 ) -> int:
     """Best-effort staff report to the platform owner; returns chats reached."""
     from app.bot import create_bot
 
     card = NoticeCard(title, [
+        _amount_row(int(amount or 0), payment_method),
         *_buyer_rows(buyer),
-        NoticeRow("💰", "مبلغ", format_toman(int(amount or 0), get_settings().currency)),
         *detail_rows,
-        NoticeRow("💳", "پرداخت", payment_label, verbatim=True),
         NoticeRow("📌", "وضعیت", "تحویل‌شده"),
     ])
     bot = create_bot()
@@ -76,15 +73,15 @@ async def notify_capacity_wallet_purchase(
     pack_name: str | None = None,
 ) -> int:
     """Owner report after a wallet capacity / pack purchase."""
-    details = [NoticeRow("📝", "بابت", "خرید ظرفیت نمایندگی")]
-    if pack_name:
-        details.append(NoticeRow("📦", "بسته", str(pack_name), verbatim=True))
     parts = [
         f"{int(gb)} گیگ حجم" if int(gb or 0) else "",
         f"{int(users)} کاربر" if int(users or 0) else "",
     ]
     joined = " و ".join(p for p in parts if p)
-    if joined:
+    details: list[NoticeRow] = []
+    if pack_name:
+        details.append(_pack_row(str(pack_name), joined))
+    elif joined:
         details.append(NoticeRow("➕", "مقدار افزایش", joined))
     return await notify_owner_of_reseller_purchase(
         session,
@@ -105,9 +102,7 @@ async def notify_package_wallet_renew(
 ) -> int:
     """Owner report after a wallet renew / upgrade of the reseller's own package."""
     title = "🔄 ارتقا بسته نمایندگی" if changed else "🔄 تمدید بسته نمایندگی"
-    details = [NoticeRow("📝", "بابت", "تمدید بسته نمایندگی")]
-    if plan_name:
-        details.append(NoticeRow("💎", "بسته", str(plan_name), verbatim=True))
+    details = [NoticeRow("💎", "بسته", str(plan_name), verbatim=True)] if plan_name else []
     return await notify_owner_of_reseller_purchase(
         session,
         buyer=buyer,

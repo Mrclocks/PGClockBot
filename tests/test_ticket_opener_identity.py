@@ -23,8 +23,7 @@ class TicketOpenerIdentityTests(unittest.TestCase):
         ticket = SimpleNamespace(id=3, subject="موضوع", messages=[])
         opener = SimpleNamespace(full_name="Sara", username="sara", telegram_id=555)
         text = _ticket_thread_text(ticket, opener)
-        self.assertIn("<b>کاربر:</b> Sara", text)
-        self.assertIn("<b>یوزرنیم:</b> @sara", text)
+        self.assertIn("<b>کاربر:</b> Sara · @sara", text)
         self.assertIn("<b>آیدی:</b> 555", text)
 
     def test_staff_reply_preview_includes_opener_identity(self) -> None:
