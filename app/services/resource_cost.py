@@ -70,6 +70,7 @@ JOB_LABELS: dict[str, str] = {
     "user_photo_prune": "پاکسازی عکس کاربران",
     "cancellation_notifications": "اعلان لغو سرویس",
     "customer_notices": "اعلان‌های مشتری",
+    "outage_alerts": "هشدار و بستن گزارش‌های قطعی",
     "panel_alert_notifications": "هشدارهای پنل",
     "ticket_reminders": "یادآوری تیکت‌های بی‌پاسخ",
     "ticket_auto_close": "بستن خودکار تیکت‌های بی‌پاسخ مشتری",
