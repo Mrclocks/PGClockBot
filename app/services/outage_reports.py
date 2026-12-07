@@ -222,22 +222,6 @@ async def submit_report(session: AsyncSession, *, user_id: int, shop_id: int | N
     return SubmitResult(added=len(new_hosts), repeated=len(draft.hosts) - len(new_hosts))
 
 
-async def last_choices(session: AsyncSession, user_id: int) -> tuple[tuple[str, ...], str] | None:
-    """The operators and province of the customer's latest report, to fill the next form."""
-    latest = await session.scalar(
-        select(func.max(OutageReport.created_at)).where(OutageReport.bot_user_id == int(user_id))
-    )
-    if latest is None:
-        return None
-    rows = (await session.execute(
-        select(OutageReport.operator, OutageReport.province)
-        .where(OutageReport.bot_user_id == int(user_id), OutageReport.created_at == latest)
-        .distinct()
-    )).all()
-    operators = tuple(dict.fromkeys(str(operator) for operator, _province in rows))
-    return (operators, str(rows[0][1])) if rows else None
-
-
 def _top(rows: Iterable[tuple[int, str, int]], label: Callable[[str], str]) -> dict[int, list[TagCount]]:
     grouped: dict[int, list[TagCount]] = {}
     for incident_id, key, count in rows:
