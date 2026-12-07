@@ -20,6 +20,7 @@ from app.jobs.scheduler import run_lite_mode_apply, start_background_scheduler, 
 from app.services.home_overview import close_bot_probe_client
 from app.services.optional_packages import start_background_install
 from app.services.restore_recovery import confirm_restore_boot, recover_interrupted_restore
+from app.services.update_boot_guard import confirm_update_boot
 from app.services.pasarguard import get_pg
 from app.services.shop_bot_webhook import shop_webhook_config
 from app.services.terminal_text import install_english_logging
@@ -104,6 +105,8 @@ def main() -> None:
     async def lifespan(app):
         # A restore cut off by a crash, or restored data the service cannot start on, is undone here
         # before the database is opened. A rollback that put the previous .env back needs a new process.
+        # The updated code got this far, so a crash from here on is not the update's to undo.
+        await asyncio.to_thread(confirm_update_boot)
         if await asyncio.to_thread(recover_interrupted_restore):
             raise SystemExit("Backup restore rolled back — restarting with the previous settings")
         # uvicorn binds ONLY after this startup finishes. A hung Postgres

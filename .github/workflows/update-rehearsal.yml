@@ -43,3 +43,8 @@ jobs:
       # offline rehearsal blocks, so the stable updater is rehearsed on the channel its servers use.
       - name: The stable updater onto this version
         run: python scripts/update_rehearsal.py --from origin/main --to HEAD --channel main
+
+      # The new version applies itself with its own second stage, so a bug in the installed one cannot
+      # block the update that fixes it.
+      - name: A broken installed runner does not block the update
+        run: python scripts/update_rehearsal.py --break-installed-runner

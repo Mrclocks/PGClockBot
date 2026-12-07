@@ -11,6 +11,7 @@ through git, without the GitHub archive.
 
     python scripts/update_rehearsal.py                       # this checkout's updater, both channels
     python scripts/update_rehearsal.py --from origin/main    # the last stable updater, onto this checkout
+    python scripts/update_rehearsal.py --break-installed-runner   # the new version's own runner does the work
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CHANNELS = ("main", "dev")
 REHEARSAL_VERSION = "999.0.0"
 UPDATE_TIMEOUT_SEC = 900
+INSTALLED_RUNNER = Path("app") / "services" / "update_runner.py"
 # Nothing listens here, so any download fails at once; git reaches the local upstream by path.
 UNREACHABLE_PROXY = "http://127.0.0.1:9"
 # Runs inside the install, so it drives whichever updater that version ships.
@@ -51,6 +53,7 @@ class Scenario:
     installed_ref: str
     target_ref: str
     channel: str
+    break_installed_runner: bool = False
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -131,12 +134,28 @@ def _failures(install: Path, next_commit: str, status: dict[str, object]) -> lis
     return problems
 
 
+def _break_installed_runner(install: Path) -> None:
+    """Make the installed second stage fail every update: it must still land through the new version's own runner."""
+    runner = install / INSTALLED_RUNNER
+    if not runner.is_file():
+        raise SystemExit(f"{INSTALLED_RUNNER} is not in the installed version; nothing to break")
+    text = runner.read_text(encoding="utf-8")
+    entry = '\n\nif __name__ == "__main__":'
+    if entry not in text:
+        raise SystemExit(f"{INSTALLED_RUNNER} has no script entry point to break before")
+    broken = ("\n\ndef apply_update(job):\n"
+              "    raise UpdateStepError('installed update runner broken on purpose')\n")
+    runner.write_text(text.replace(entry, broken + entry, 1), encoding="utf-8")
+
+
 def rehearse(scenario: Scenario) -> list[str]:
     """Run one update and return what went wrong; an empty list means it landed."""
     with tempfile.TemporaryDirectory(prefix="pgclock-rehearsal-") as tmp:
         base = Path(tmp)
         upstream, next_commit = _build_upstream(base, scenario)
         install = _install_like_get_sh(base, upstream, scenario.channel)
+        if scenario.break_installed_runner:
+            _break_installed_runner(install)
         done = _run_update(install)
         status = _read_status(install)
         problems = _failures(install, next_commit, status)
@@ -153,14 +172,17 @@ def main() -> int:
     parser.add_argument("--from", dest="installed_ref", default="HEAD",
                         help="the installed version whose updater runs (default: this checkout)")
     parser.add_argument("--to", dest="target_ref", default="HEAD", help="the version updated to (default: this checkout)")
+    parser.add_argument("--break-installed-runner", action="store_true",
+                        help="break the installed second stage; the new version's own must apply the update")
     parser.add_argument("--channel", choices=CHANNELS, action="append",
                         help="update channel to rehearse; repeat for more (default: both)")
     args = parser.parse_args()
     failed = False
     for channel in args.channel or CHANNELS:
-        scenario = Scenario(installed_ref=args.installed_ref, target_ref=args.target_ref, channel=channel)
+        scenario = Scenario(installed_ref=args.installed_ref, target_ref=args.target_ref, channel=channel,
+                            break_installed_runner=args.break_installed_runner)
         problems = rehearse(scenario)
-        label = f"{args.installed_ref} -> {args.target_ref} on {channel}"
+        label = f"{args.installed_ref} -> {args.target_ref} on {channel}" + (" (installed runner broken)" if args.break_installed_runner else "")
         if problems:
             failed = True
             print(f"FAIL  {label}")
