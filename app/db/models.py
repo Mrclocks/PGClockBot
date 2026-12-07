@@ -3383,3 +3383,69 @@ class StartWatch(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OutageReport(Base):
+    """One customer saying one config does not connect on one operator (an outage report).
+
+    A report form with several configs and operators stores one row per (config, operator), so
+    counts by config, operator and province stay plain ``COUNT(DISTINCT bot_user_id)`` queries.
+    ``reseller_id`` is the shop whose bot took the report (``NULL`` = platform bot).
+    ``is_bulk`` marks a report where the customer ticked every config they have. ``notified_at``
+    is the atomic claim of the «fixed» message, so a reporter hears it once per report.
+    """
+
+    __tablename__ = "outage_reports"
+    __table_args__ = (
+        Index("ix_outage_reports_host_time", "pg_host_id", "created_at"),
+        Index("ix_outage_reports_shop_host_time", "reseller_id", "pg_host_id", "created_at"),
+        Index("ix_outage_reports_user_host_time", "bot_user_id", "pg_host_id", "created_at"),
+        Index("ix_outage_reports_created", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reseller_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id"), nullable=True)
+    bot_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    pg_host_id: Mapped[int] = mapped_column(Integer)
+    host_name: Mapped[str] = mapped_column(String(128), server_default="")
+    operator: Mapped[str] = mapped_column(String(16))
+    province: Mapped[str] = mapped_column(String(16))
+    is_bulk: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OutageIncident(Base):
+    """Reports on one config grouped while they keep coming, for one shop or the whole platform.
+
+    ``reseller_id`` ``NULL`` is the platform's incident, which counts every shop's reports (the panel
+    is shared); a shop's incident counts only its own customers. At most one ``open`` incident per
+    scope and config (partial unique index). It ends ``resolved`` by staff or ``expired`` when no
+    report arrived within the shop's counting window. ``alert_status`` moves ``none`` -> ``pending``
+    (threshold reached) -> ``sending`` (claimed before Telegram) -> ``sent``; a crash mid-send leaves
+    ``review`` and is never sent again.
+    """
+
+    __tablename__ = "outage_incidents"
+    __table_args__ = (
+        Index(
+            "uq_outage_incidents_open",
+            text("coalesce(reseller_id, 0)"),
+            "pg_host_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        Index("ix_outage_incidents_alert", "alert_status", "id"),
+        Index("ix_outage_incidents_scope", "reseller_id", "status", "last_report_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reseller_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id"), nullable=True)
+    pg_host_id: Mapped[int] = mapped_column(Integer)
+    host_name: Mapped[str] = mapped_column(String(128), server_default="")
+    status: Mapped[str] = mapped_column(String(16), default="open", server_default="open")
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_report_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    alert_status: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
+    alert_attempted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

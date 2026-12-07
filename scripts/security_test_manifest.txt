@@ -662,6 +662,10 @@ tests/test_login_brand.py
 tests/test_faq_service.py
 tests/test_faq_bot.py
 tests/test_faq_pages.py
+# Outage reports: shop isolation, idempotent alerts, the bot form and the web page.
+tests/test_outage_reports.py
+tests/test_outage_bot.py
+tests/test_outage_pages.py
 # Main bot token check before saving (format, shop tokens) and webhook auto-repair.
 tests/test_webhook_watch.py
 # Naming a person by id or @username: ambiguity refusal, shop scope, start watches claimed once.

@@ -44,6 +44,7 @@ from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
+from app.services.outage_settings import outage_policy
 from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
 from app.services.ticket_rules import ticket_rules
 from app.bot.broadcast_segments import PLATFORM_LIST, TARGETED_LABEL
@@ -499,6 +500,16 @@ def support_hub_keyboard(
             style_id="support_new", style_fallback="primary",
         ))
     rows.append(ticket_row)
+    if outage_policy(ui or {}).enabled:
+        rows.append([
+            _ikb(
+                _t(ui, "btn_outage_report") or "🚨 گزارش قطعی",
+                callback_data="otg:s",
+                ui=ui,
+                label_key="btn_outage_report",
+                style_id="outage_report",
+            )
+        ])
     rows = arrange_buttons(rows, ui)
     if contact_rows:
         rows.extend(contact_rows)

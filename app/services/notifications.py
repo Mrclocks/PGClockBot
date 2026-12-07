@@ -100,6 +100,12 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "1",
     ),
     (
+        "notify_outage_report",
+        "گزارش قطعی مشتریان",
+        "وقتی تعداد مشتریانی که قطعی یک کانفیگ را گزارش داده‌اند به آستانهٔ «گزارش قطعی» می‌رسد؛ برای هر مورد یک بار",
+        "1",
+    ),
+    (
         "notify_service_emergency",
         "درخواست سرویس اضطراری",
         "وقتی مشتری برای سرویس تمام‌شده‌اش سرویس اضطراری می‌خواهد و تأیید شما لازم است",
@@ -191,6 +197,7 @@ PLATFORM_NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
 SHOP_NOTIFY_PERM_MAP: dict[str, frozenset[str]] = {
     "notify_service_cancellation": frozenset({"orders"}),
     "notify_service_emergency": frozenset({"emergency_service"}),
+    "notify_outage_report": frozenset({"outage_reports"}),
     "notify_panel_capacity": frozenset({"dashboard"}),
     "notify_panel_delivery_failures": frozenset({"orders"}),
     "notify_service_panel_missing": frozenset({"orders"}),

@@ -66,6 +66,7 @@ BTN_WALLET_SUB: list[Field] = [
 BTN_SUPPORT_SUB: list[Field] = [
     ("btn_support_new", "تیکت جدید", "text"),
     ("btn_support_list", "تیکت‌های من", "text"),
+    ("btn_outage_report", "گزارش قطعی", "text"),
 ]
 
 BTN_LOYALTY_SUB: list[Field] = [
