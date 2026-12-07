@@ -235,6 +235,7 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
 ]
 
 BTN_SERVICE_MORE: list[Field] = [
+    ("btn_svc_more", "بیشتر", "text"),
     ("btn_svc_wireguard", "فایل WireGuard", "text"),
     ("btn_svc_auto", "تمدید خودکار", "text"),
     ("btn_svc_cancel", "درخواست لغو سرویس", "text"),

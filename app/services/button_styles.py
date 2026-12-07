@@ -96,6 +96,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "svc_freeze", "label": "توقف موقت / ادامهٔ سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_emergency", "label": "سرویس اضطراری", "group": "زیرمنوها", "default": ""},
     {"id": "svc_transfer", "label": "انتقال سرویس / لغو لینک انتقال", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_more", "label": "بیشتر (کارت سرویس)", "group": "زیرمنوها", "default": ""},
     {"id": "svc_cancel", "label": "درخواست لغو سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_delete", "label": "حذف سرویس", "group": "زیرمنوها", "default": "danger"},
     {"id": "svc_add_existing", "label": "افزودن سرویس قبلی", "group": "زیرمنوها", "default": ""},

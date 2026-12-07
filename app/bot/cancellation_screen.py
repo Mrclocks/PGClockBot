@@ -79,7 +79,7 @@ def offer_screen(
         rows.append([InlineKeyboardButton(text="به‌روزرسانی وضعیت", callback_data=view_callback(service_id))])
     else:
         parts.append(html.escape(offer.blocked_reason or ""))
-    rows.append([kb.back_button(ui, f"svc:view:{int(service_id)}")])
+    rows.append([kb.back_button(ui, f"svc:more:{int(service_id)}")])
     return "\n\n".join(parts), InlineKeyboardMarkup(inline_keyboard=rows)
 
 

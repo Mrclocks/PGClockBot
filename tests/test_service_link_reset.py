@@ -282,14 +282,14 @@ class LinkResetBotTests(LinkResetHarness):
     def callback(self, data: str) -> SimpleNamespace:
         return SimpleNamespace(data=data, answer=AsyncMock(), message=SimpleNamespace())
 
-    async def test_the_service_card_shows_the_button_only_when_offered(self) -> None:
-        from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
+    async def test_the_more_menu_shows_the_button_only_when_offered(self) -> None:
+        from app.bot.nav_inline import ServiceCardOptions, service_more_keyboard
 
         def callbacks(markup) -> list[str]:
             return [button.callback_data for row in markup.inline_keyboard for button in row]
 
-        self.assertIn("svc:lnk:10", callbacks(service_card_keyboard(10, {}, options=ServiceCardOptions(link_reset=True))))
-        self.assertNotIn("svc:lnk:10", callbacks(service_card_keyboard(10, {})))
+        self.assertIn("svc:lnk:10", callbacks(service_more_keyboard(10, {}, options=ServiceCardOptions(link_reset=True))))
+        self.assertNotIn("svc:lnk:10", callbacks(service_more_keyboard(10, {})))
 
     async def test_the_warning_escapes_the_service_name_and_the_confirm_shows_the_new_link(self) -> None:
         from app.bot.handlers import service_link_reset as screen

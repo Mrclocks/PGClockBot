@@ -113,7 +113,7 @@ class SendLinkCardTests(unittest.IsolatedAsyncioTestCase):
 
 
 def _svc() -> SimpleNamespace:
-    return SimpleNamespace(id=7, subscription_url=SUB_URL, pg_username="ali", pg_user_id=None)
+    return SimpleNamespace(id=7, subscription_url=SUB_URL, pg_username="ali")
 
 
 class LinkScreenTests(unittest.IsolatedAsyncioTestCase):
@@ -187,8 +187,6 @@ class LinkCardBackTests(unittest.IsolatedAsyncioTestCase):
             patch.object(services, "is_service_ended", AsyncMock(return_value=False)),
             patch.object(services, "build_service_card_rich", return_value=card_rich),
             patch.object(services, "service_card_keyboard", return_value=card_markup),
-            patch.object(services, "service_has_wireguard", AsyncMock(return_value=False)),
-            patch.object(services, "_card_options", AsyncMock(return_value=None)),
             patch.object(services, "answer_rich_or_text", new_callable=AsyncMock) as answer,
             patch.object(services, "safe_edit_text", new_callable=AsyncMock) as edit,
         ):

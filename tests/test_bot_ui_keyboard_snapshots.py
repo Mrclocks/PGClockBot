@@ -237,7 +237,8 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
             services, ui, allow_import=True, reseller_capacity_label="ظرفیت: ۳ از ۱۰"
         ),
         "hub.service_card": lambda: hubs.service_card_keyboard(7, ui),
-        "hub.service_card_every_option": lambda: hubs.service_card_keyboard(
+        "hub.service_more": lambda: hubs.service_more_keyboard(7, ui),
+        "hub.service_more_every_option": lambda: hubs.service_more_keyboard(
             7,
             ui,
             options=hubs.ServiceCardOptions(

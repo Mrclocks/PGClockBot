@@ -1531,7 +1531,7 @@ def _service_button(ui: dict | None, label_key: str, fallback: str, callback_dat
 
 @dataclass(frozen=True, slots=True)
 class ServiceCardOptions:
-    """The per-service actions a card may show; each stays hidden unless the service and the shop allow it.
+    """The per-service actions «⚙️ بیشتر» may show; each stays hidden unless the service and the shop allow it.
 
     ``freeze`` is «pause» or «resume» and ``transfer`` is «start» or «cancel», as their services decide.
     """
@@ -1571,15 +1571,8 @@ def _service_option_buttons(sid: int, ui: dict | None, options: ServiceCardOptio
 
 
 @editable_screen("c.service")
-def service_card_keyboard(
-    service_id: int,
-    ui: dict | None = None,
-    *,
-    ended: bool = False,
-    options: ServiceCardOptions | None = None,
-) -> InlineKeyboardMarkup:
-    """Every action of one service card on one screen: the daily ones, automatic renewal, the
-    optional ones this service has, then delete on its own row so it is never tapped by mistake.
+def service_card_keyboard(service_id: int, ui: dict | None = None, *, ended: bool = False) -> InlineKeyboardMarkup:
+    """The main actions of one service card; the rest of them live on «⚙️ بیشتر».
 
     An ``ended`` service (expired, volume finished, disabled) gets «تمدید» in its own color,
     green by default, since renewing is what the customer came for.
@@ -1600,12 +1593,28 @@ def service_card_keyboard(
                 style_fallback="primary",
             ),
         ],
-        [_service_button(ui, "btn_svc_auto", "🔂 تمدید خودکار", f"svc:auto:{sid}", "svc_auto")],
-        *_pairs(_service_option_buttons(sid, ui, options or ServiceCardOptions())),
-        [_service_button(ui, "btn_svc_delete", "🗑 حذف سرویس", f"svc:delask:{sid}", "svc_delete", style_fallback="danger")],
+        [
+            _service_button(ui, "btn_svc_auto", "🔂 تمدید خودکار", f"svc:auto:{sid}", "svc_auto"),
+            _service_button(ui, "btn_svc_more", "⚙️ بیشتر", f"svc:more:{sid}", "svc_more"),
+        ],
     ]
     rows = arrange_buttons(actions, ui)
     rows.append([_service_button(ui, "btn_back", "⬅️ بازگشت", SERVICES_LIST_CALLBACK, "back")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@editable_screen("c.service_more")
+def service_more_keyboard(
+    service_id: int, ui: dict | None = None, *, options: ServiceCardOptions | None = None
+) -> InlineKeyboardMarkup:
+    """«⚙️ بیشتر» of a service card: the optional actions this service has, then delete on its own row."""
+    sid = int(service_id)
+    actions = [[button] for button in _service_option_buttons(sid, ui, options or ServiceCardOptions())]
+    actions.append(
+        [_service_button(ui, "btn_svc_delete", "🗑 حذف سرویس", f"svc:delask:{sid}", "svc_delete", style_fallback="danger")]
+    )
+    rows = arrange_buttons(actions, ui)
+    rows.append([_service_button(ui, "btn_back", "⬅️ بازگشت", f"svc:view:{sid}", "back")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

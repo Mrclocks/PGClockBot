@@ -15,7 +15,7 @@ from alembic.operations import Operations
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
+from app.bot.nav_inline import ServiceCardOptions, service_more_keyboard
 from app.db.models import Base, BotUser, Order, Plan, ServiceCancellation, ShopWallet, UserService, WalletTransaction
 from app.services import service_cancellations as cancellations
 from app.services.cancellation_context import cancellation_detail_lines
@@ -302,7 +302,7 @@ class CancellationFlowTests(FlowCase):
         renewed = await period_payment(self.session, await self.session.get(UserService, 10))
         self.assertEqual(renewed.amount, 280_000, "a renewal opens a new period")
 
-    async def test_offer_shows_quote_and_the_service_card_follows_the_switch(self) -> None:
+    async def test_offer_shows_quote_and_the_more_menu_follows_the_switch(self) -> None:
         user = await self.session.get(BotUser, CUSTOMER)
         offer = await cancellations.cancellation_offer(self.session, user, 10, shop_id=None, ui=AUTO)
         self.assertTrue(offer.can_request)
@@ -313,8 +313,8 @@ class CancellationFlowTests(FlowCase):
         service = await self.session.get(UserService, 10)
         self.assertTrue(cancellations.shows_cancel_button(service, {}))
         self.assertFalse(cancellations.shows_cancel_button(service, {"service_cancel_enabled": "0"}))
-        self.assertNotIn("svc:cancel:10", _callbacks(service_card_keyboard(10, {}, options=ServiceCardOptions())))
-        self.assertIn("svc:cancel:10", _callbacks(service_card_keyboard(10, {}, options=ServiceCardOptions(cancel=True))))
+        self.assertNotIn("svc:cancel:10", _callbacks(service_more_keyboard(10, {}, options=ServiceCardOptions(cancel=False))))
+        self.assertIn("svc:cancel:10", _callbacks(service_more_keyboard(10, {}, options=ServiceCardOptions(cancel=True))))
         service.cancellation_pending = True
         self.assertTrue(cancellations.shows_cancel_button(service, {"service_cancel_enabled": "0"}),
                         "an open request stays reachable after the shop turns the feature off")

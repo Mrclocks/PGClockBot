@@ -345,12 +345,10 @@ class FreezeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await frozen_pg_user_ids(session, [500]), set())
         self.assertEqual([r.status for r in await self.rows()], ["closed"])
 
-    def test_the_service_card_carries_the_freeze_button(self) -> None:
-        from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
+    def test_the_more_keyboard_carries_the_freeze_button(self) -> None:
+        from app.bot.nav_inline import ServiceCardOptions, service_more_keyboard
 
-        def data(freeze_state: str | None) -> list[str]:
-            markup = service_card_keyboard(10, {}, options=ServiceCardOptions(freeze=freeze_state))
-            return [b.callback_data for row in markup.inline_keyboard for b in row]
+        data = lambda freeze_state: [b.callback_data for row in service_more_keyboard(10, {}, options=ServiceCardOptions(freeze=freeze_state)).inline_keyboard for b in row]  # noqa: E731
         self.assertIn("svc:frz:10", data("pause"))
         self.assertIn("svc:frzres:10", data("resume"))
         self.assertFalse([d for d in data(None) if d.startswith("svc:frz")])

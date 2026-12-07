@@ -97,7 +97,7 @@ async def is_on_paid_plan(session: AsyncSession, service: UserService) -> bool:
 
 
 async def freeze_button(session: AsyncSession, service: UserService, ui: Mapping[str, Any]) -> str | None:
-    """Which freeze button the service card shows, if any."""
+    """Which freeze button the service's «⚙️ بیشتر» shows, if any."""
     if not can_be_frozen(service):
         return None
     row = await open_freeze(session, int(service.id))

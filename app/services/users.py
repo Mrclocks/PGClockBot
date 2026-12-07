@@ -1110,6 +1110,7 @@ DEFAULT_SETTINGS = {
     "btn_svc_transfer": "🔁 انتقال به شخص دیگر",
     "btn_svc_transfer_cancel": "✖️ لغو لینک انتقال",
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
+    "btn_svc_more": "⚙️ بیشتر",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",
     "btn_adm_plans_view": "📋 مشاهده پلن‌ها",

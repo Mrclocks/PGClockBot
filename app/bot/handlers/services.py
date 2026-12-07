@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import html
 
 from aiogram import F, Router
@@ -18,7 +17,7 @@ from app.services.catalog_pricing import displayed_quote, price_html, quote_prod
 from app.bot import cancellation_screen, keyboards as kb
 from app.bot.chat_cleanup import keep_message
 from app.bot.list_pages import page_line, page_number
-from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard
+from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard, service_more_keyboard
 from app.bot.renewal_keyboards import (
     OTHER_CATEGORY_CODE,
     OTHER_CATEGORY_LABEL,
@@ -87,14 +86,19 @@ class CancellationStates(StatesGroup):
 
 
 def card_callback(service_id: int) -> str:
-    """Screens opened from a service card back up to that card."""
+    """Screens opened from the service card itself back up to that card."""
     return f"svc:view:{int(service_id)}"
 
 
-async def _card_options(
+def more_callback(service_id: int) -> str:
+    """Screens opened from «⚙️ بیشتر» back up to it."""
+    return f"svc:more:{int(service_id)}"
+
+
+async def _more_options(
     session: AsyncSession, svc: UserService, ui: dict, *, wireguard: bool
 ) -> ServiceCardOptions:
-    """Which optional actions this service's card shows, each as its own service decides."""
+    """Which optional actions this service's «⚙️ بیشتر» shows, each as its own service decides."""
     policy = await desk_policy(session, ui, current_shop_reseller_id())
     return ServiceCardOptions(
         wireguard=wireguard,
@@ -603,11 +607,7 @@ async def _open_service_card(
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
-    # The WireGuard check needs the admin API; run it beside the subscription read, not after it.
-    info, has_wireguard = await asyncio.gather(
-        fetch_live_service_info(svc, client_factory=get_pg),
-        service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username),
-    )
+    info = await fetch_live_service_info(svc, client_factory=get_pg)
     if info.get("error_code") == "subscription_not_found" and await _panel_user_is_gone(session, svc):
         await _show_missing_service(callback, svc, ui)
         return
@@ -622,12 +622,7 @@ async def _open_service_card(
     info.setdefault("username", svc.pg_username)
     text = format_message(text_html(ui, "service_card_title"), service_card(info))
     if callback.message:
-        markup = service_card_keyboard(
-            svc_id,
-            ui,
-            ended=await is_service_ended(session, svc),
-            options=await _card_options(session, svc, ui, wireguard=has_wireguard),
-        )
+        markup = service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc))
         rich = build_service_card_rich(info, ui=ui) if shows_rich(ui, SERVICE_CARD) else None
         if replace:
             await _drop_message(callback.message)
@@ -1222,14 +1217,27 @@ async def svc_addon_pay(
         )
 
 @router.callback_query(F.data.startswith("svc:more:"))
-async def svc_more(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext | None = None
-) -> None:
-    """«⚙️ بیشتر» of cards sent before every action moved onto the card: opens the card itself."""
-    if not (callback.data or "").rsplit(":", 1)[-1].isdigit():
+async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
+    try:
+        svc_id = int((callback.data or "").rsplit(":", 1)[-1])
+    except ValueError:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
-    await _open_service_card(callback, session, db_user, state, replace=False)
+    svc = await session.get(UserService, svc_id)
+    if not await customer_may_use_service(session, svc, db_user.id, current_shop_reseller_id()):
+        await callback.answer(feedback.NOT_FOUND, show_alert=True)
+        return
+    await callback.answer()
+    ui = await get_all_settings(session)
+    has_wireguard = await service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username)
+    options = await _more_options(session, svc, ui, wireguard=has_wireguard)
+    label = html.escape(svc.pg_username or f"#{svc_id}")
+    if callback.message:
+        await safe_edit_text(
+            callback.message,
+            format_message("⚙️ گزینه‌های بیشتر", f"سرویس <b>{label}</b>"),
+            reply_markup=service_more_keyboard(svc_id, ui, options=options),
+        )
 
 
 @router.callback_query(F.data.startswith("svc:delask:"))
@@ -1253,7 +1261,7 @@ async def svc_delete_ask(
                 ),
                 InlineKeyboardButton(
                     text="انصراف",
-                    callback_data=card_callback(svc_id),
+                    callback_data=more_callback(svc_id),
                 ),
             ]
         ]
