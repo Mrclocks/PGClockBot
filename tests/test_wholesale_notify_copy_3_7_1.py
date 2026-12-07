@@ -208,11 +208,12 @@ class SinglePurchaseReceiptTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<b>پرداخت:</b> #898 · سفارش #916", text)
         self.assertIn("<b>مبلغ:</b> ", text)
         self.assertIn(" · کارت به کارت", text)
-        self.assertIn("<b>کاربر:</b> Buyer · @buyer1", text)
-        self.assertIn("<b>آیدی:</b> 111", text)
+        self.assertIn("<b>کاربر:</b> Buyer", text)
+        self.assertEqual(text.count("@buyer1"), 1, "the username is shown once, on its own copyable row")
+        self.assertIn("<b>آیدی:</b> <code>111</code>", text)
         self.assertIn("<b>پلن:</b> 20 گیگ &lt;30&gt; روزه", text)
         self.assertEqual(text.count("20 گیگ"), 1)
-        for repeated in ("بابت", "حجم پلن", "مدت پلن", "یوزرنیم", "روش", "<b>سفارش:</b>"):
+        for repeated in ("بابت", "حجم پلن", "مدت پلن", "روش", "<b>سفارش:</b>"):
             self.assertNotIn(repeated, text)
 
 

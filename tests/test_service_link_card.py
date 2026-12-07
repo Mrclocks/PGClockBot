@@ -19,7 +19,8 @@ from aiogram.types import (
 from app.bot.handlers import services
 from app.services import subscription_link_card as link_card
 from app.services.delivery import RichDeliveryOutcome
-from app.services.delivery_card import COPY_TEXT_LIMIT, LINK_HEADING, LINK_HEADING_WITH_COPY
+from app.services.delivery_card import LINK_HEADING_WITH_COPY
+from app.services.rich_report import COPY_TEXT_LIMIT
 
 SUB_URL = "https://p.example:8000/sub/tok123"
 QR_PNG = b"\x89PNG-fake"
@@ -59,12 +60,10 @@ class LinkCardLayoutTests(unittest.TestCase):
         self.assertEqual(blocks_of(InputRichBlockPhoto, rich), [])
         self.assertIn(SUB_URL, link_text(rich))
 
-    def test_a_link_too_long_to_copy_has_no_copy_button(self) -> None:
+    def test_a_shown_link_too_long_to_copy_is_not_drawn_rich(self) -> None:
         long_url = "https://p.example/sub/" + "a" * COPY_TEXT_LIMIT
-        rich = link_card.build_link_card_rich(long_url, QR_PNG, show_link=True)
-        self.assertEqual(blocks_of(InputRichBlockButtons, rich), [])
-        self.assertIn(LINK_HEADING, link_text(rich))
-        self.assertNotIn(LINK_HEADING_WITH_COPY, link_text(rich))
+        with self.assertRaises(ValueError):
+            link_card.build_link_card_rich(long_url, QR_PNG, show_link=True)
 
     def test_a_link_is_shown_as_written_not_escaped(self) -> None:
         url = "https://p.example/sub/a?x=1&y=<2>"

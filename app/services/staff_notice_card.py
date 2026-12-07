@@ -27,7 +27,7 @@ from aiogram.types import (
 
 from app.services.delivery_card import right_to_left_lines
 from app.services.formatting import format_message, info_block, kv_line
-from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_aligned_table
+from app.services.rich_report import TITLE_SIZE, CopyItem, RichValue, Verbatim, copy_button_rows, edge_aligned_table
 from app.services.rich_text import visible_text
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,7 @@ class NoticeRow:
     """One «label: value» row in plain text.
 
     ``verbatim`` keeps a name or free text as written (no Persian digits); ``code`` shows the value
-    as code; ``ltr`` keeps a Latin value (a username, a Telegram id) in its own left-to-right run.
+    as code and gives the rich card a copy button for it; ``ltr`` keeps a Latin value (a username, a Telegram id) in its own left-to-right run.
     """
 
     icon: str
@@ -84,6 +84,7 @@ class NoticeCard:
             blocks.append(InputRichBlockPhoto(photo=InputMediaPhoto(media=self.photo)))
         if self.rows:
             blocks.append(edge_aligned_table([row.rich() for row in self.rows]))
+            blocks.extend(copy_button_rows([CopyItem(row.label, row.value) for row in self.rows if row.code]))
         blocks.extend(note_paragraph(note) for note in self.notes if note and visible_text(note))
         return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
 

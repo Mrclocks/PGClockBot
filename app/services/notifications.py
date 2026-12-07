@@ -796,12 +796,10 @@ def _amount_row(amount: int, method: str | None, *, icon: str = "💰") -> Notic
 
 
 def _buyer_rows(user: BotUser | None, telegram_id: int | None = None) -> list[NoticeRow]:
-    """Who the report is about: name and @username on one row, the numeric Telegram id beneath.
+    """Who the report is about: name, @username and numeric Telegram id, each on its own row.
 
-    Many customers have no username and some have no name, so the row shows whichever
-    exists. Built from the user row as plain text, so a customer's name can never break
-    the staff message. The id is plain digits (no code) so Telegram offers it for copying
-    like any other number; a synthetic placeholder id is not shown.
+    Built from the user row as plain text, so a customer's name can never break the staff
+    message. The @username and the id are copyable; a synthetic placeholder id is not shown.
     """
     from app.services.platform_identity import deliverable_telegram_id
 
@@ -809,15 +807,16 @@ def _buyer_rows(user: BotUser | None, telegram_id: int | None = None) -> list[No
     username = (getattr(user, "username", None) or "").strip().lstrip("@")
     raw = telegram_id if telegram_id else getattr(user, "telegram_id", None)
     tid = deliverable_telegram_id(raw) if raw else None
-    handle = f"@{username}" if username else ""
     if name:
-        rows = [NoticeRow("👤", "کاربر", _joined(name, handle), verbatim=True)]
-    elif handle:
-        rows = [NoticeRow("👤", "کاربر", handle, ltr=True)]
+        rows = [NoticeRow("👤", "کاربر", name, verbatim=True)]
+    elif username:
+        rows = [NoticeRow("👤", "کاربر", f"@{username}", code=True, ltr=True)]
     else:
-        rows = [NoticeRow("👤", "کاربر", str(tid) if tid else "—", ltr=bool(tid))]
+        rows = [NoticeRow("👤", "کاربر", str(tid) if tid else "—", code=bool(tid), ltr=bool(tid))]
+    if username and name:
+        rows.append(NoticeRow("🔗", "یوزرنیم", f"@{username}", code=True, ltr=True))
     if tid:
-        rows.append(NoticeRow("🆔", "آیدی", str(tid), ltr=True))
+        rows.append(NoticeRow("🆔", "آیدی", str(tid), code=True, ltr=True))
     return rows
 
 
@@ -926,11 +925,14 @@ PENDING_REVIEW_HINT = "از دکمه‌های زیر تأیید یا رد کنی
 
 
 def _crypto_quote_rows(payment: Payment) -> list[NoticeRow]:
-    """The wallet and the crypto amount the customer was asked to pay, to check the receipt against."""
+    """The wallet, its full copyable address and the crypto amount asked for, to check the receipt against."""
     from app.services.crypto_rates import quote_lines, wallet_line
 
     wallet = wallet_line(payment)
     rows = [NoticeRow("👛", "ولت", wallet, ltr=True)] if wallet else []
+    address = str(getattr(payment, "crypto_address", None) or "").strip()
+    if address:
+        rows.append(NoticeRow("📍", "آدرس ولت", address, code=True, ltr=True))
     quote = quote_lines(payment)
     if quote is None:
         return rows

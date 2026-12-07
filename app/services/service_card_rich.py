@@ -33,11 +33,12 @@ from app.services.formatting import (
     status_label,
 )
 from app.services.bot_text_render import RichPiece, text_rich
-from app.services.rich_report import EMPTY_VALUE, key_value_table
+from app.services.rich_report import EMPTY_VALUE, CopyItem, copy_button_rows, key_value_table
 from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
 
 TITLE_SIZE = 2
+SERVICE_NAME_COPY_LABEL = "نام سرویس"
 EXPIRED_LABEL = "منقضی"
 UNKNOWN_USAGE = "نامشخص"
 STORED_NOTE = "🕒 حجم و انقضا از آخرین اطلاعات ذخیره‌شده ({at}) است و ممکن است به‌روز نباشد."
@@ -62,6 +63,7 @@ def build_service_card_rich(
         InputRichBlockSectionHeading(text=title or labels("service_card_title"), size=TITLE_SIZE),
         InputRichBlockParagraph(text=["👤 ", RichTextCode(text=username), "   ", status_label(info.get("status"))]),
         key_value_table(_volume_rows(info, labels) + _expire_rows(info, labels)),
+        *copy_button_rows([CopyItem(SERVICE_NAME_COPY_LABEL, username)]),
     ]
     online = info.get("online_at")
     if online:

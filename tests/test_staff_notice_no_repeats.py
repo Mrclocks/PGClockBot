@@ -58,9 +58,10 @@ class PaymentRowsTests(NoticeTextCase):
         text = await self.render(notify_pending_approval, None, session, _payment(order), None)
         self.assertIn("<b>پرداخت:</b> #898 · سفارش #916", text)
         self.assertIn(" · کارت به کارت", text)
-        self.assertIn("<b>کاربر:</b> Amu &lt;b&gt;S&lt;/b&gt; · @amu", text)
-        self.assertIn("<b>آیدی:</b> 411114812", text)
-        for repeated in ("بابت", "حجم پلن", "مدت پلن", "یوزرنیم", "روش", "<b>سفارش:</b>"):
+        self.assertIn("<b>کاربر:</b> Amu &lt;b&gt;S&lt;/b&gt;", text)
+        self.assertEqual(text.count("@amu"), 1, "the username is shown once, on its own copyable row")
+        self.assertIn("<b>آیدی:</b> <code>411114812</code>", text)
+        for repeated in ("بابت", "حجم پلن", "مدت پلن", "روش", "<b>سفارش:</b>"):
             self.assertNotIn(repeated, text)
 
     async def test_auto_approval_does_not_restate_its_title(self) -> None:
@@ -102,12 +103,12 @@ class VolumePurchaseTests(NoticeTextCase):
 
 
 class OtherNoticeTests(unittest.TestCase):
-    def test_trial_notice_uses_one_identity_row(self) -> None:
+    def test_trial_notice_uses_the_shared_identity_rows(self) -> None:
         text = trial_claimed_card(user=BotUser(**{k: v for k, v in vars(BUYER).items() if k != "id"}),
                                   plan_name="تست", order_id=917).text()
-        self.assertIn("<b>کاربر:</b> Amu &lt;b&gt;S&lt;/b&gt; · @amu", text)
-        self.assertIn("<b>آیدی:</b> 411114812", text)
-        self.assertNotIn("یوزرنیم", text)
+        self.assertIn("<b>کاربر:</b> Amu &lt;b&gt;S&lt;/b&gt;", text)
+        self.assertEqual(text.count("@amu"), 1)
+        self.assertEqual(text.count("411114812"), 1)
         self.assertNotIn("<b>نام:</b>", text)
 
     def test_entry_request_does_not_repeat_the_name(self) -> None:
