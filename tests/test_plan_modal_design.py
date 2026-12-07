@@ -57,7 +57,7 @@ class FeaturePermGroupTests(unittest.TestCase):
     def test_suggested_defaults_match_the_server_default(self) -> None:
         on = {p.key for g in feature_perm_groups() for p in g.perms if p.default}
         self.assertEqual(on, set(DEFAULT_FEATURE_PERMS.split(",")))
-        self.assertEqual(len(on), 14)
+        self.assertEqual(len(on), 15)
 
     def test_money_and_purge_actions_are_one_risky_group_that_starts_off(self) -> None:
         risky = [g for g in feature_perm_groups() if g.risky]

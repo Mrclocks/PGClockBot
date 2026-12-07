@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import row_actions, page_header, act_label, empty_state %}
+{% from "_ds.html" import ico, ds_switch, ds_sec, ds_modal_head, ds_foot %}
+{% from "_settings_hub.html" import settings_menu %}
+
+{# One incident row; ``row`` is a BoardRow (incident, stats, is_quiet). #}
+{% macro incident_row(row, can_resolve) %}
+{% set inc = row.incident %}
+{% set st = row.stats %}
+<tr>
+  <td class="li-title cell-wrap"><bdi dir="auto">{{ inc.host_name or ('کانفیگ ' ~ inc.pg_host_id) }}</bdi></td>
+  <td class="cell-tight">{{ st.customers | num }} مشتری{% if st.bulk_customers %}<small class="muted li-sub"> · {{ st.bulk_customers | num }} «همه»</small>{% endif %}</td>
+  <td class="col-hide-sm li-sub cell-wrap">
+    {%- for label, count in st.operators[:2] %}{{ label }} {{ count | num }}{% if not loop.last %} · {% endif %}{% endfor %}
+    {%- if st.provinces %}<br>{% for label, count in st.provinces[:2] %}{{ label }} {{ count | num }}{% if not loop.last %} · {% endif %}{% endfor %}{% endif -%}
+  </td>
+  <td class="col-hide-sm muted"><bdi dir="ltr">{{ inc.last_report_at | datetime }}</bdi></td>
+  <td class="cell-tight li-badge">
+    {%- if inc.status == 'resolved' %}<span class="badge ok">رفع شد</span>
+    {%- elif inc.status == 'expired' %}<span class="badge neutral">پایان یافت</span>
+    {%- elif row.is_quiet %}<span class="badge warn">بدون گزارش تازه</span>
+    {%- else %}<span class="badge danger">باز</span>{% endif -%}
+  </td>
+  <td class="col-actions">
+    {%- if can_resolve %}
+    {% call row_actions() %}
+    <form method="post" action="/outage-reports/{{ inc.id }}/resolve" data-confirm="قطعی «{{ inc.host_name }}» رفع شده ثبت شود؟{% if policy.notify_reporters %} به مشتریانی که گزارش داده‌اند پیام «مشکل برطرف شد» فرستاده می‌شود.{% endif %}{% if is_platform %} گزارش‌های باز همهٔ فروشگاه‌ها روی این کانفیگ هم بسته می‌شوند.{% endif %}" data-confirm-title="ثبت رفع قطعی" data-confirm-label="رفع شد">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-sm" type="submit" aria-label="رفع شد: {{ inc.host_name }}">{{ btn_icon('check', 'btn-ico') }}رفع شد</button>
+    </form>
+    {% endcall %}
+    {%- endif %}
+  </td>
+</tr>
+{% endmacro %}
+
+{% macro incident_table(rows, can_resolve, empty_text) %}
+<div class="table-wrap"><table class="table-compact table-list-sm">
+  {% if rows %}
+  <thead><tr>
+    <th>کانفیگ</th><th class="cell-tight">گزارش</th><th class="col-hide-sm">اپراتور و استان</th>
+    <th class="col-hide-sm">آخرین گزارش</th><th class="col-status">وضعیت</th>
+    <th class="col-actions"><span class="sr-only">اقدام</span></th>
+    <th class="li-head" scope="col"><span class="li-count">{{ rows | length | num }} مورد</span></th>
+  </tr></thead>
+  {% endif %}
+  <tbody>
+  {% for row in rows %}{{ incident_row(row, can_resolve) }}{% else %}{{ empty_state(empty_text, 'pulse', colspan=6) }}{% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+
+{% block title %}گزارش قطعی{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{% call(slot) page_header(settings_area.icon, 'گزارش قطعی', help=settings_area.help, back=settings_area.list_href, back_label=settings_area.title) %}
+  {%- if slot == 'primary' and can_edit_settings %}
+  <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="{{ settings_modal }}">{{ act_label('تنظیمات', icon_name='settings') }}</button>
+  {%- endif %}
+{% endcall %}
+{% if tab_nav %}{{ settings_menu(settings_nav(tab_nav, settings_base, 'outage', area_icon=settings_area.icon)) }}{% endif %}
+
+<p class="muted page-intro">مشتری از «پشتیبانی ← گزارش قطعی» کانفیگی را که وصل نمی‌شود، با اینترنت و استانش گزارش می‌دهد. هر نفر روی هر کانفیگ یک بار شمرده می‌شود و گزارش‌ها تا {{ policy.window_minutes | num }} دقیقه بعد از آخرین گزارش کنار هم می‌مانند.{% if is_platform %} این فهرست گزارش مشتریان همهٔ فروشگاه‌ها را دارد.{% endif %}</p>
+
+{% if not policy.enabled %}
+<div class="card">
+  <div class="ds-note">{{ ico('info') }}<span>گزارش قطعی در ربات خاموش است و دکمه‌اش در پشتیبانی دیده نمی‌شود.{% if can_edit_settings %} از «تنظیمات» روشنش کنید.{% endif %}</span></div>
+</div>
+{% endif %}
+
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>قطعی‌های باز</h2></div>
+  {% if policy.alerts_on %}<p class="muted card-flush-note">وقتی {{ policy.alert_threshold | num }} مشتری یک کانفیگ را گزارش دهند، در تلگرام هشدار می‌گیرید.</p>{% endif %}
+  {{ incident_table(board.active, true, 'الان قطعی بازی گزارش نشده است.') }}
+</div>
+
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>هفتهٔ اخیر</h2></div>
+  {{ incident_table(board.closed, false, 'در هفتهٔ اخیر موردی بسته نشده است.') }}
+</div>
+</div>
+
+{% if can_edit_settings %}
+{% set provinces_all = policy.all_provinces %}
+{% set chosen_operators = policy.operators | map(attribute='key') | list %}
+{% set chosen_provinces = policy.provinces | map(attribute='key') | list %}
+<div class="ui-modal ds{% if reopen_settings %} open{% endif %}" id="{{ settings_modal }}"{% if not reopen_settings %} hidden{% endif %}>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="{{ settings_modal }}-title">
+    {{ ds_modal_head('pulse', 'تنظیمات گزارش قطعی', settings_modal ~ '-title') }}
+    <form method="post" action="/outage-reports/settings" class="form-stack ds-body">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if reopen_settings and flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+      {% call ds_sec('گزارش قطعی', extra_class='ds-sec-first') %}
+        <div class="ds-rows">
+          {{ ds_switch('outage_enabled', 'دکمهٔ «گزارش قطعی» در پشتیبانی', 'فقط مشتریانی که سرویس فعال خریده‌اند می‌توانند گزارش دهند.', policy.enabled, id='og-enabled') }}
+          {{ ds_switch('outage_notify_reporters', 'خبر دادن رفع مشکل', 'با زدن «رفع شد»، به هر مشتری که گزارش داده یک پیام فرستاده می‌شود.', policy.notify_reporters, id='og-notify') }}
+        </div>
+      {% endcall %}
+      {% call ds_sec('شمارش و هشدار') %}
+        <div class="ds-grid-2">
+          <label class="form-field">بازهٔ شمارش
+            <span class="ds-unit"><input name="outage_window_minutes" type="number" min="{{ bounds.outage_window_minutes[0] }}" max="{{ bounds.outage_window_minutes[1] }}" step="1" inputmode="numeric" dir="ltr" value="{{ policy.window_minutes }}" required /><span class="ds-unit-label">دقیقه</span></span>
+            <small class="muted">اگر در این مدت گزارش تازه‌ای نیاید، مورد بسته می‌شود.</small>
+          </label>
+          <label class="form-field">آستانهٔ هشدار
+            <span class="ds-unit"><input name="outage_alert_threshold" type="number" min="{{ bounds.outage_alert_threshold[0] }}" max="{{ bounds.outage_alert_threshold[1] }}" step="1" inputmode="numeric" dir="ltr" value="{{ policy.alert_threshold }}" required /><span class="ds-unit-label">مشتری</span></span>
+            <small class="muted">با این تعداد گزارش روی یک کانفیگ هشدار تلگرام می‌آید. ۰ یعنی بدون هشدار.</small>
+          </label>
+        </div>
+      {% endcall %}
+      {% call ds_sec('اینترنت‌ها') %}
+        <div class="form-field">
+          <span class="ds-label-text" id="og-operators-label">گزینه‌هایی که مشتری می‌بیند</span>
+          <div class="ds-tags" role="group" aria-labelledby="og-operators-label">
+            {% for choice in operator_choices %}
+            <label class="ds-tag"><input type="checkbox" name="operators" value="{{ choice.key }}"{% if choice.key in chosen_operators %} checked{% endif %} />{{ ico('check') }}<span>{{ choice.label }}</span></label>
+            {% endfor %}
+          </div>
+        </div>
+      {% endcall %}
+      {% call ds_sec('استان‌ها') %}
+        <div class="form-field">
+          <span class="ds-label-text" id="og-provinces-label">استان‌هایی که مشتری می‌بیند</span>
+          <select name="provinces_mode" id="og-provinces-mode" hidden data-ui-select="1">
+            <option value="all"{% if provinces_all %} selected{% endif %}>همهٔ استان‌ها</option>
+            <option value="some"{% if not provinces_all %} selected{% endif %}>استان‌های انتخابی</option>
+          </select>
+          <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="og-provinces-label" data-ds-choice data-ds-target="#og-provinces-mode">
+            <button type="button" role="radio" data-value="all">همهٔ استان‌ها</button><button type="button" role="radio" data-value="some">استان‌های انتخابی</button>
+          </div>
+          <div class="ds-tags" role="group" aria-labelledby="og-provinces-label" data-ds-show-when="#og-provinces-mode:some"{% if provinces_all %} hidden{% endif %}>
+            {% for choice in province_choices %}
+            <label class="ds-tag"><input type="checkbox" name="provinces" value="{{ choice.key }}"{% if not provinces_all and choice.key in chosen_provinces %} checked{% endif %} />{{ ico('check') }}<span>{{ choice.label }}</span></label>
+            {% endfor %}
+          </div>
+          <small class="muted" data-ds-show-when="#og-provinces-mode:all"{% if not provinces_all %} hidden{% endif %}>هر ۳۱ استان، به ترتیب الفبا.</small>
+          <small class="muted" data-ds-show-when="#og-provinces-mode:some"{% if provinces_all %} hidden{% endif %}>فقط استان‌های انتخاب‌شده در ربات می‌آیند.</small>
+        </div>
+      {% endcall %}
+      {{ ds_foot('ذخیرهٔ تنظیمات') }}
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

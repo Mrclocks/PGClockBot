@@ -90,6 +90,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
     ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
     ("customers_approve", "تأیید ورود مشتریان جدید"),
+    ("outage_reports", "گزارش قطعی مشتریان"),
     ("loyalty", "باشگاه مشتریان"),
     ("connection_status", "مشاهدهٔ وضعیت اتصال"),
     ("connection_status_manage", "مدیریت تست اتصال"),
@@ -104,7 +105,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("custom_service_name", "نام دلخواه سرویس هنگام خرید (اجباری)"),
 ]
 
-DEFAULT_FEATURE_PERMS = "dashboard,plans,orders,payments,tickets,stats,shop_settings,campaigns,loyalty,service_import,miniapp,customer_notes,customer_services,gift_codes"
+DEFAULT_FEATURE_PERMS = "dashboard,plans,orders,payments,tickets,stats,shop_settings,campaigns,loyalty,service_import,miniapp,customer_notes,customer_services,gift_codes,outage_reports"
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +127,8 @@ class FeaturePermGroup:
 FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
     ("فروش و سفارش", False, ("dashboard", "plans", "orders", "payments", "stats", "custom_service_name")),
     ("مشتریان", False, ("tickets", "customer_notes", "customer_services", "service_import_assign", "demo_users",
-                        "trial_users", "trial_users_manage", "trial_reset", "customers_block", "customers_approve")),
+                        "trial_users", "trial_users_manage", "trial_reset", "customers_block", "customers_approve",
+                        "outage_reports")),
     ("بازاریابی و وفاداری", False, ("campaigns", "broadcast", "broadcast_links", "channel_posts", "catalog_discounts", "random_discounts", "gift_codes", "cashback",
                                    "discount_rules", "loyalty")),
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",

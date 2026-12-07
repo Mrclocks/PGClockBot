@@ -24,8 +24,12 @@ MESSAGE_VARIABLES_PERMISSION = "shop_settings"
 FAQ_TAB_KEY = "faq"
 FAQ_TAB = (FAQ_TAB_KEY, "سوالات متداول")
 FAQ_PAGE = "/faq"
+OUTAGE_TAB_KEY = "outage"
+OUTAGE_TAB = (OUTAGE_TAB_KEY, "گزارش قطعی")
+OUTAGE_PAGE = "/outage-reports"
+OUTAGE_PERMISSION = "outage_reports"
 # Tabs that open their own page instead of ``<settings base>?tab=<key>``.
-_TAB_PAGES = {MESSAGE_VARIABLES_TAB_KEY: "/message-variables", FAQ_TAB_KEY: FAQ_PAGE}
+_TAB_PAGES = {MESSAGE_VARIABLES_TAB_KEY: "/message-variables", FAQ_TAB_KEY: FAQ_PAGE, OUTAGE_TAB_KEY: OUTAGE_PAGE}
 
 BOT_AREA = "bot"
 CUSTOMER_AREA = "customer"
@@ -44,7 +48,7 @@ _GROUP_LAYOUT: GroupLayout = (
 )
 # The «مشتری و سرویس» area: what the customer may do, and how a service reaches them and is handled later.
 _CUSTOMER_GROUP_LAYOUT: GroupLayout = (
-    ("customer", "مشتری", ("links", "limits", FAQ_TAB_KEY)),
+    ("customer", "مشتری", ("links", "limits", FAQ_TAB_KEY, OUTAGE_TAB_KEY)),
     (
         "service",
         "سرویس",
@@ -110,13 +114,16 @@ def tabs_with_message_variables(
 
 
 def tabs_with_page_tabs(tabs: Sequence[tuple[str, str]], staff: dict) -> list[tuple[str, str]]:
-    """``tabs`` plus every tab with its own page (message variables, FAQ) that ``staff`` may open.
+    """``tabs`` plus every tab with its own page (message variables, FAQ, outage reports) that ``staff`` may open.
 
-    Both pages are bot settings of the staff's own shop, so they share the ``shop_settings`` rule.
+    Message variables and FAQ are bot settings of the staff's own shop (``shop_settings``); outage
+    reports are opened with their own ``outage_reports`` permission.
     """
     merged = tabs_with_message_variables(tabs, staff)
     if can_open_message_variables(staff):
         merged.append(FAQ_TAB)
+    if can_shop(authz_from_staff(staff), OUTAGE_PERMISSION):
+        merged.append(OUTAGE_TAB)
     return merged
 
 

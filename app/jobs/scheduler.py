@@ -26,6 +26,7 @@ from app.jobs.cancellation_notifications import run_cancellation_notifications
 from app.jobs.chat_message_purge import run_chat_message_purge
 from app.jobs.connection_status import run_connection_status
 from app.jobs.customer_notices import run_customer_notices
+from app.jobs.outage_alerts import run_outage_alerts
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
@@ -781,6 +782,10 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_customer_notices, "interval", seconds=10, args=[bot], id="customer_notices",
         max_instances=1, coalesce=True, misfire_grace_time=60, replace_existing=True,
+    )
+    _add_job(
+        run_outage_alerts, "interval", seconds=30, args=[bot], id="outage_alerts",
+        max_instances=1, coalesce=True, misfire_grace_time=120, replace_existing=True,
     )
     _add_job(
         run_panel_alert_notifications, "interval", minutes=5, args=[bot], id="panel_alert_notifications",

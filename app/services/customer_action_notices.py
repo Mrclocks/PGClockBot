@@ -33,6 +33,7 @@ from app.services.auto_renew_offer import ACTION as AUTO_RENEW_OFFER, OFFER_TEXT
 from app.services.service_freeze_settings import RESUMED_ACTION as FREEZE_RESUMED, RESUMED_TEXT as FREEZE_RESUMED_TEXT
 from app.services.service_transfer_settings import DONE_ACTION as TRANSFER_DONE, DONE_TEXT as TRANSFER_DONE_TEXT
 from app.services.order_expiry_texts import EXPIRED_ACTION as ORDER_EXPIRED, EXPIRED_TEXT as ORDER_EXPIRED_TEXT
+from app.services.outage_settings import RESOLVED_ACTION as OUTAGE_RESOLVED, RESOLVED_TEXT as OUTAGE_RESOLVED_TEXT
 from app.services.customer_notice_buttons import (
     auto_renew_button,
     buy_new_button,
@@ -131,7 +132,7 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     """The Persian message; every dynamic part is escaped for Telegram HTML."""
     fixed = {
         AUTO_RENEW_OFFER: AUTO_RENEW_OFFER_TEXT, FREEZE_RESUMED: FREEZE_RESUMED_TEXT, TRANSFER_DONE: TRANSFER_DONE_TEXT,
-        ORDER_EXPIRED: ORDER_EXPIRED_TEXT,
+        ORDER_EXPIRED: ORDER_EXPIRED_TEXT, OUTAGE_RESOLVED: OUTAGE_RESOLVED_TEXT,
     }.get(action)
     if fixed is not None:
         return fixed.format(name=html.escape(service_name or "—"))

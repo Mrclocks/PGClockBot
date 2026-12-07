@@ -1650,6 +1650,9 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.faq_pages import register_faq_pages
 
     register_faq_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    from app.api.outage_pages import register_outage_pages
+
+    register_outage_pages(app, render=render, require_perm=require_perm, get_db=get_db)
     from app.api.backup_pages import register_backup_pages
 
     register_backup_pages(app, render=render, require_admin=require_admin, get_db=get_db)
