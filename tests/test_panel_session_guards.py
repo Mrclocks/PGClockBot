@@ -80,6 +80,30 @@ class SessionCookieTests(PanelSessionCase):
         self.assertFalse(self.is_signed_in(await self.open_home(cookie)))
 
 
+class SignInOutTests(PanelSessionCase):
+    async def test_the_session_cookie_is_http_only_and_same_site_lax(self) -> None:
+        with (
+            patch.object(app_module, "verify_web_admin", return_value=True),
+            patch.object(app_module, "load_web_admin", return_value={"username": "owner"}),
+        ):
+            response = await self.client.post("/login", data={"username": "owner", "password": "a-password"},
+                                              headers={"origin": "http://panel.test"})
+        self.assertEqual(response.status_code, 303)
+        cookie = next(v for k, v in response.headers.multi_items() if k == "set-cookie" and v.startswith("session="))
+        self.assertIn("httponly", cookie.lower())
+        self.assertIn("samesite=lax", cookie.lower())
+
+    async def test_the_panel_signs_out_with_a_post_form(self) -> None:
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
+        home = await self.client.get("/home", headers={"cookie": cookie})
+        self.assertRegex(home.text, r'<form method="post" action="/logout"')
+        response = await self.client.post("/logout", headers={"cookie": cookie, "x-csrf-token": "token",
+                                                              "origin": "http://panel.test"})
+        self.assertEqual((response.status_code, response.headers["location"]), (303, "/login"))
+        cleared = next(v for k, v in response.headers.multi_items() if k == "set-cookie" and v.startswith("session="))
+        self.assertIn("max-age=0", cleared.lower())
+
+
 class ShopPermissionTests(PanelSessionCase):
     async def set_permissions(self, value: str) -> None:
         async with async_sessionmaker(self.engine)() as session:

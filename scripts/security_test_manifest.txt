@@ -811,3 +811,7 @@ tests/test_shop_quota_gate.py
 tests/test_support_ticket_escaping.py
 # Web role change: taking the shop role away removes the shop, not just the label.
 tests/test_web_role_change.py
+# Owner's manual shop wallet charge: an expired form charges nothing and a resent form charges once.
+tests/test_reseller_wallet_topup_form.py
+# Shop delivery through a client not logged in as the shop's admin: the user is handed to the shop or removed.
+tests/test_shop_delivery_owner_transfer.py

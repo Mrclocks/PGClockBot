@@ -1,4 +1,4 @@
-"""A shop order's delivery message uses that shop's settings, not the platform's."""
+"""A shop order's delivery message uses that shop's settings, not the platform's, and renders them safely."""
 from __future__ import annotations
 
 import unittest
@@ -15,6 +15,8 @@ SHOP_OWNER_ID = 900
 CUSTOMER_ID = 7
 SHOP_TITLE = "سرویس فروشگاه آماده شد"
 PLATFORM_TITLE = "سرویس پلتفرم آماده شد"
+# An admin-edited text that tries to reach Python internals through a placeholder.
+SUCCESS_TEXT = "سفارش {order_id} {order_id.__class__.__mro__}"
 
 
 class DeliveryShopSettingsTests(unittest.IsolatedAsyncioTestCase):
@@ -36,6 +38,7 @@ class DeliveryShopSettingsTests(unittest.IsolatedAsyncioTestCase):
                 Setting(key="delivery_title", value=PLATFORM_TITLE),
                 ResellerSetting(reseller_user_id=SHOP_OWNER_ID, key="delivery_title", value=SHOP_TITLE),
                 ResellerSetting(reseller_user_id=SHOP_OWNER_ID, key="qr_enabled", value="0"),
+                ResellerSetting(reseller_user_id=SHOP_OWNER_ID, key="purchase_success_text", value=SUCCESS_TEXT),
                 UserService(id=5, bot_user_id=CUSTOMER_ID, pg_username="u5", subscription_url="https://sub.test/u5"),
             ]
         )
@@ -65,6 +68,12 @@ class DeliveryShopSettingsTests(unittest.IsolatedAsyncioTestCase):
         sent += " ".join(str(call.kwargs.get("text", "")) for call in bot.send_message.await_args_list)
         self.assertIn(SHOP_TITLE, sent)
         self.assertNotIn(PLATFORM_TITLE, sent)
+
+    async def test_a_placeholder_cannot_reach_python_internals(self) -> None:
+        content = await build_delivery_content(self.session, None, self.order)
+        self.assertIn("سفارش 3", content["text"])
+        self.assertNotIn("<class", content["text"])
+        self.assertNotIn("&lt;class", content["text"])
 
 
 if __name__ == "__main__":
