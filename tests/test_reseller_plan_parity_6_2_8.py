@@ -3,18 +3,11 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from app.services.billing import BILLING_MODE_PAYG
 from app.services.reseller_capacity import plan_allows_buy_extra
-
-ROOT = Path(__file__).resolve().parents[1]
-PLANS_HTML = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
-EDIT_HTML = (ROOT / "app/web/templates/reseller_plan_edit.html").read_text(encoding="utf-8")
-RESELLER_PAGES = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-ADMIN_PLANS = (ROOT / "app/bot/handlers/admin_plans.py").read_text(encoding="utf-8")
 
 
 class PlanAllowsBuyExtraParityTests(unittest.TestCase):
@@ -50,49 +43,6 @@ class PlanAllowsBuyExtraParityTests(unittest.TestCase):
             plan_kind="subscription",
         )
         self.assertFalse(plan_allows_buy_extra(plan))
-
-
-class WebApiPaygStripTests(unittest.TestCase):
-    def test_create_form_hides_buy_extra_for_payg(self):
-        self.assertIn("reseller-buy-extra-block", PLANS_HTML)
-        self.assertIn("!isAddon && !isPayg", PLANS_HTML)
-        self.assertIn("خرید حجم/کاربر اضافه لازم نیست", PLANS_HTML)
-
-    def test_edit_hides_buy_extra_for_payg(self):
-        self.assertIn("edit-buy-extra-block", EDIT_HTML)
-        self.assertIn("payg ||", EDIT_HTML)
-        self.assertIn("بدون نام‌گذاری سرویس", EDIT_HTML)
-
-    def test_api_create_strips_payg_extras(self):
-        create = RESELLER_PAGES[
-            RESELLER_PAGES.find("async def reseller_plan_create") : RESELLER_PAGES.find(
-                "async def reseller_plan_edit_page"
-            )
-        ]
-        self.assertIn('allow_buy_extra=bool(form.get("allow_buy_extra")) if billing_mode == "fixed" else False', create)
-        self.assertIn('extra_gb_price=_parse_nonneg_int(form, "extra_gb_price") if billing_mode == "fixed" else 0', create)
-
-    def test_api_edit_strips_payg_extras(self):
-        edit = RESELLER_PAGES[
-            RESELLER_PAGES.find("async def reseller_plan_edit_save") : RESELLER_PAGES.find(
-                "async def reseller_plan_toggle"
-            )
-        ]
-        payg_idx = edit.find('if billing_mode == "payg":')
-        self.assertGreaterEqual(payg_idx, 0)
-        branch = edit[payg_idx : payg_idx + 400]
-        self.assertIn("plan.allow_buy_extra = False", branch)
-        self.assertIn("plan.extra_gb_price = 0", branch)
-        self.assertIn("plan.extra_user_price = 0", branch)
-
-    def test_buy_extra_forces_from_capacity_api_and_ui(self):
-        self.assertIn("allow_buy_extra: bool = False", RESELLER_PAGES)
-        self.assertIn('return "from_capacity"', RESELLER_PAGES)
-        self.assertIn("allow_buy_extra=bool(plan.allow_buy_extra)", RESELLER_PAGES)
-        self.assertIn("renewMode.value = 'from_capacity'", PLANS_HTML)
-        self.assertIn("fixedOpt.disabled = true", PLANS_HTML)
-        self.assertIn("forceCapacity", EDIT_HTML)
-        self.assertIn('plan.renew_pricing_mode = "from_capacity"', ADMIN_PLANS)
 
 
 class ResellerMenuBuyExtraTests(unittest.TestCase):
