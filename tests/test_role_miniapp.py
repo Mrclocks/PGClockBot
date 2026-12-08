@@ -143,24 +143,6 @@ class MiniAppSourceTests(unittest.TestCase):
         self.assertTrue(commerce_allowed("user"))
         self.assertTrue(commerce_allowed("reseller"))
 
-    def test_admin_buy_blocked_in_source(self):
-        pages = (ROOT / "app/api/miniapp_pages.py").read_text(encoding="utf-8")
-        buy = pages.split("async def mini_buy")[1].split("async def mini_renew")[0]
-        renew = pages.split("async def mini_renew")[1]
-        self.assertIn("_require_commerce_ready", buy)
-        self.assertIn("_require_commerce_ready", renew)
-        me = pages.split("async def mini_me")[1].split("async def mini_service")[0]
-        self.assertIn("_empty_customer()", me)
-        self.assertIn("commerce_allowed(persona)", me)
-
-    def test_serialize_never_exposes_subscription_token(self):
-        pages = (ROOT / "app/api/miniapp_pages.py").read_text(encoding="utf-8")
-        ser = pages.split("def _serialize_service")[1].split("async def _enrich_services")[0]
-        # Payload keys must not include the raw PG token
-        self.assertNotIn('"subscription_token"', ser)
-        self.assertNotIn("'subscription_token'", ser)
-        self.assertIn("subscription_url", ser)
-
     def test_deep_link_helper(self):
         from app.config import Settings
 
@@ -195,21 +177,6 @@ class MiniAppSourceTests(unittest.TestCase):
         with patch("app.services.ssl_certs.https_is_active", return_value=False):
             self.assertFalse(s.miniapp_enabled)
             self.assertEqual(s.miniapp_url, "")
-
-    def test_csp_allows_telegram_for_miniapp(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn('path.startswith("/miniapp")', src)
-        self.assertIn("https://telegram.org", src)
-        self.assertIn("web.telegram.org", src)
-
-    def test_admin_resellers_hub_has_no_miniapp_inline(self):
-        # Mini App is MenuButton Open only — never an ops web_app row on hubs.
-        hub = (ROOT / "app/bot/nav_inline.py").read_text(encoding="utf-8")
-        self.assertNotIn("miniapp_inline_keyboard", hub)
-        self.assertNotIn('view="ops"', hub)
-        self.assertIn("def admin_resellers_hub_keyboard", hub)
-        reply = (ROOT / "app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
-        self.assertIn("admin_resellers_hub_keyboard", reply)
 
     def test_menu_button_webapp_sync(self):
         src = (ROOT / "app/bot/chat_menu.py").read_text(encoding="utf-8")

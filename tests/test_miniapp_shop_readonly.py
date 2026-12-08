@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -17,6 +18,7 @@ from app.api.miniapp_codes import register_miniapp_codes
 from app.api.miniapp_feeds import register_miniapp_feeds
 from app.api.miniapp_guides import register_miniapp_guides
 from app.api.miniapp_pages import register_miniapp_pages
+from app.config import get_settings
 from app.db.models import Base, BotUser, ResellerProfile, UserService
 from app.services import miniapp_shop
 from app.services.connection_guides import SETTING_KEY as GUIDES_KEY
@@ -197,6 +199,17 @@ class ShopReadOnlyTests(ShopFixture):
         self.assertEqual(me["customer"]["wallet"], 50_000)
         self.assertNotIn("sections", me)
         self.assertEqual([s["id"] for s in me["customer"]["home"]["recent"]], [102])
+
+    async def test_a_platform_admin_gets_no_wallet_or_services(self) -> None:
+        headers = {"X-Telegram-Init-Data": signed(MAIN_TOKEN, CUSTOMER)}
+        with patch.dict(os.environ, {"ADMIN_IDS": str(CUSTOMER)}):
+            get_settings.cache_clear()
+            self.addCleanup(get_settings.cache_clear)
+            me = (await self.client.get("/api/mini/me", headers=headers)).json()
+        self.assertEqual(me["persona"], "admin")
+        self.assertEqual((me["user"]["wallet"], me["customer"]["wallet"]), (0, 0))
+        self.assertFalse(me["customer"]["commerce_allowed"])
+        self.assertEqual(me["customer"]["home"]["recent"], [])
 
 
 class ShopSwitchTests(ShopFixture):

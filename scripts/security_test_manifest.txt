@@ -831,3 +831,5 @@ tests/test_panel_owner_menu.py
 tests/test_reseller_access_card.py
 # Saving a reseller's edit form pushes the chosen role to its panel admin; a panel refusal is reported.
 tests/test_reseller_edit_role_sync.py
+# Only the Mini App loads Telegram's script and may be framed by Telegram; panel pages refuse framing.
+tests/test_miniapp_frame_policy.py
