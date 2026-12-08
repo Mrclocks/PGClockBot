@@ -121,15 +121,20 @@ async def search_bot_users(
 
 
 def service_owner_clause(raw: str | None, *, shop_id: int | None) -> ColumnElement[bool] | None:
-    """Customers owning a service of ``shop_id`` (None = platform) whose panel username contains ``raw``.
+    """Customers owning a service of ``shop_id`` (None = platform) whose panel username or own name for it
+    contains ``raw``.
 
     None while the text is too short to be a service name, so a short query cannot list a whole shop.
     """
     text = fold_search_text(clean_handle(raw))
     if len(text) < SERVICE_NAME_MIN_LENGTH:
         return None
+    pattern = ilike_pattern(text)
     owners = select(UserService.bot_user_id).where(
         shop_services_clause(shop_id),
-        folded_column(UserService.pg_username).like(ilike_pattern(text), escape="\\"),
+        or_(
+            folded_column(UserService.pg_username).like(pattern, escape="\\"),
+            folded_column(UserService.display_name).like(pattern, escape="\\"),
+        ),
     )
     return BotUser.id.in_(owners)

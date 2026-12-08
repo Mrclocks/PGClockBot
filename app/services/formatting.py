@@ -837,6 +837,9 @@ def service_card(info: dict, currency_note: str = "") -> str:
     ]
     if bar is not None:
         lines.insert(-1, f"<code>{bar}</code>")
+    own_name = str(info.get("display_name") or "").strip()
+    if own_name:
+        lines.insert(0, f"📝 <b>{html_mod.escape(own_name)}</b>")
     if info.get("error_message"):
         lines.extend(["", "⚠️ خطا در دریافت اطلاعات سرویس: " + html_mod.escape(str(info["error_message"]))])
         if info.get("error_code"):

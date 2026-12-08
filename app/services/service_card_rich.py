@@ -18,6 +18,7 @@ from aiogram.types import (
     InputRichBlockParagraph,
     InputRichBlockSectionHeading,
     InputRichMessage,
+    RichTextBold,
     RichTextCode,
 )
 
@@ -59,8 +60,10 @@ def build_service_card_rich(
         return None
     labels = _Labels(ui)
     username = str(info.get("username") or EMPTY_VALUE)
+    own_name = str(info.get("display_name") or "").strip()
     blocks: list[Any] = [
         InputRichBlockSectionHeading(text=title or labels("service_card_title"), size=TITLE_SIZE),
+        *([InputRichBlockParagraph(text=["📝 ", RichTextBold(text=own_name)])] if own_name else []),
         InputRichBlockParagraph(text=["👤 ", RichTextCode(text=username), "   ", status_label(info.get("status"))]),
         key_value_table(_volume_rows(info, labels) + _expire_rows(info, labels)),
         *copy_button_rows([CopyItem(SERVICE_NAME_COPY_LABEL, username)]),

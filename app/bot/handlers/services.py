@@ -55,6 +55,7 @@ from app.services.service_panel_presence import (
 )
 from app.services.support_button import SUPPORT_HOME_CALLBACK
 from app.services.service_list_status import is_service_ended, load_service_list
+from app.services.service_preferences import service_label
 from app.services.service_scope import customer_may_use_service
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
@@ -622,6 +623,7 @@ async def _open_service_card(
     # Display only, after the cache sync: saved values must never be written back as live.
     info = period_view(with_stored_quota(info, svc), svc)
     info.setdefault("username", svc.pg_username)
+    info["display_name"] = svc.display_name
     text = format_message(text_html(ui, "service_card_title"), service_card(info))
     if callback.message:
         markup = service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc))
@@ -1233,7 +1235,7 @@ async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotU
     ui = await get_all_settings(session)
     has_wireguard = await service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username)
     options = await _more_options(session, svc, ui, wireguard=has_wireguard)
-    label = html.escape(svc.pg_username or f"#{svc_id}")
+    label = html.escape(service_label(svc) or f"#{svc_id}")
     if callback.message:
         await safe_edit_text(
             callback.message,

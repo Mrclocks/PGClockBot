@@ -153,6 +153,7 @@ class ServiceSummary:
     sort_volume: float  # smaller plan GB first; inf if unlimited/unknown
     plan_name: str = ""
     pg_username: str = ""
+    customer_name: str = ""
 
     @property
     def expire_tone(self) -> ExpireTone:
@@ -278,6 +279,7 @@ def _summarize_service(
         sort_volume=gb_sort,
         plan_name=((getattr(plan, "name", None) or "").strip() if plan else ""),
         pg_username=(getattr(svc, "pg_username", None) or "").strip(),
+        customer_name=(getattr(svc, "display_name", None) or "").strip(),
     )
 
 

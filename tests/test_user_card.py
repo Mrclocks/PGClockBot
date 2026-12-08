@@ -117,6 +117,18 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(HOSTILE_NAME, response.text)
         self.assertIn("&lt;script&gt;", response.text)
 
+    async def test_the_customers_own_service_name_shows_escaped_and_only_for_the_shops_service(self) -> None:
+        shop_service = await self.session.get(UserService, 1)
+        platform_service = await self.session.get(UserService, 2)
+        shop_service.display_name = "<i>گوشی مامان</i>"
+        platform_service.display_name = "platform-only-name"
+        await self.session.commit()
+        response = await self.client.get("/users/11/card")
+        self.assertIn("نام انتخابی مشتری", response.text)
+        self.assertIn("&lt;i&gt;گوشی مامان&lt;/i&gt;", response.text)
+        self.assertNotIn("<i>گوشی مامان</i>", response.text)
+        self.assertNotIn("platform-only-name", response.text)
+
     async def test_a_latin_name_keeps_the_header_right_to_left(self) -> None:
         self.staff = OWNER.copy()
         response = await self.client.get("/users/1/card")

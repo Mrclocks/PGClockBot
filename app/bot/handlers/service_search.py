@@ -1,4 +1,4 @@
-"""«🔍 جستجوی سرویس» on a long service list: the customer types part of a name."""
+"""«🔍 جستجوی سرویس» on a long service list: the customer types part of a name or of their own name for it."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from app.services.users import current_shop_reseller_id, get_all_settings
 router = Router(name="service_search")
 
 CANCEL_CODE = "svc_find"
-PROMPT = "🔍 بخشی از نام سرویس را بفرستید:"
+PROMPT = "🔍 بخشی از نام سرویس یا نامی که برایش گذاشته‌اید را بفرستید:"
 NO_MATCH = "سرویسی با «{text}» پیدا نشد."
 FOUND = "🔍 نتیجهٔ جستجوی «{text}»:"
 SEARCH_AGAIN = "🔍 جستجوی دوباره"
