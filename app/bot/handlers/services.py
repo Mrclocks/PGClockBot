@@ -11,6 +11,7 @@ from aiogram.types import Message
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.auto_renew_settings import offered_actions
 from app.services.user_errors import domain_error_text
 from app.services.service_period import period_view
 from app.services.catalog_pricing import displayed_quote, price_html, quote_product, sale_price
@@ -260,11 +261,14 @@ AUTOMATION_PRIORITY_NOTE = "اگر افزایش خودکار زمان یا حج�
 async def _show_automation(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, service_id: int) -> None:
     from app.services.auto_renew_timing import renew_timing, run_time_text
     from app.services.service_automation import (
-        ACTIONS, CHOICE_FIELDS, LABELS, automation_choices,
+        ACTIONS, CHOICE_FIELDS, LABELS, SHOP_OFF, automation_choices,
         get_automation, owned_automation_service, selected_choice,
     )
     service = await owned_automation_service(session, db_user, service_id)
     ui = await get_all_settings(session)
+    offered = offered_actions(ui)
+    if not offered:
+        raise ValueError(SHOP_OFF)
     timing = renew_timing(ui)
     row = await get_automation(session, service)
     choices = await automation_choices(session, service)
@@ -280,6 +284,8 @@ async def _show_automation(callback: CallbackQuery, session: AsyncSession, db_us
     for action in ACTIONS:
         enabled = getattr(row, f"{action}_enabled")
         choice_id = getattr(row, CHOICE_FIELDS[action])
+        if action not in offered:
+            continue
         # Keep stale settings reachable even after the last pack is removed.
         if action != "renew" and not (choices[action] or enabled or choice_id or getattr(row, f"{action}_notice")):
             continue
@@ -314,7 +320,7 @@ async def svc_auto(callback: CallbackQuery, session: AsyncSession, db_user: BotU
 
 @router.callback_query(F.data.startswith("svc:autopick:"))
 async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
-    from app.services.service_automation import ACTIONS, LABELS, automation_choices, owned_automation_service
+    from app.services.service_automation import ACTIONS, LABELS, SHOP_OFF, automation_choices, owned_automation_service
     from app.services.plan_categories import (
         plans_in_category,
         shop_categories_for_menu,
@@ -331,6 +337,8 @@ async def svc_auto_pick(callback: CallbackQuery, session: AsyncSession, db_user:
         if action not in ACTIONS:
             raise ValueError("تنظیم نامعتبر است")
         service = await owned_automation_service(session, db_user, service_id)
+        if action not in offered_actions(await get_all_settings(session)):
+            raise ValueError(SHOP_OFF)
         choices = (await automation_choices(session, service))[action]
         if not choices:
             raise ValueError("پلن یا بسته فعالی موجود نیست")

@@ -19,6 +19,7 @@ from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, ServiceAddonPack, ServiceAutomation, UserService
+from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import annotate_prices, sale_price
 from app.services.customer_notice_buttons import buy_new_button, help_row, renew_button, volume_pack_button
 from app.services.formatting import format_toman
@@ -216,7 +217,8 @@ async def alert_extras(
         return AlertExtras()
     ui = ui or {}
     by_id = {int(service.id): service for service in services}
-    auto_plans = await _auto_renew_plans(session, list(by_id))
+    # A renewal the shop has paused will not run, so there is no shortfall to warn about.
+    auto_plans = await _auto_renew_plans(session, list(by_id)) if "renew" in offered_actions(ui) else {}
     current = {sid: plan_id for sid, svc in by_id.items() if (plan_id := _renewable_plan(svc)) is not None}
     not_renewable = await _not_renewable(session, current, shop_id)
     if not on(ui.get(PRICE_PREVIEW_KEY, "1")):

@@ -6,6 +6,7 @@ import html
 import logging
 import math
 import secrets
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from aiogram.exceptions import TelegramAPIError
@@ -28,12 +29,13 @@ from app.db.models import (
     UserService,
 )
 from app.services import auto_renew_timing as timing
+from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import annotate_prices, displayed_quote, sale_price
 from app.services.renewal_category import may_renew_onto, offered_plans
 from app.services.service_renewals import current_plan_of
 from app.services.account_hold_guard import is_service_held
 from app.services.service_freeze_guard import is_frozen
-from app.services.service_reservation_guard import assert_no_open_reservation
+from app.services.service_reservation_guard import assert_no_open_reservation, has_open_reservation
 from app.services.service_scope import service_shop_id
 from app.services.notice_links import notice_open_data
 from app.services.support_button import support_row
@@ -62,6 +64,38 @@ CHOICE_FIELDS = {
     "duration": "duration_pack_id",
     "volume": "volume_pack_id",
 }
+SHOP_OFF = "تمدید خودکار در این فروشگاه فعال نیست"
+# Stored as the action's notice while the shop has it off, so the customer is told once per pause.
+PAUSED_CODE = "shop_off"
+PAUSED_TEXT = (
+    "⏸ تمدید خودکار این سرویس فعلاً از طرف فروشگاه متوقف شده است و از کیف پول شما برداشتی انجام نمی‌شود. "
+    "برای قطع نشدن سرویس، پیش از تمام شدن آن را دستی تمدید کنید."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Switches:
+    """The purchases that run for one service: the customer turned them on and the shop offers them."""
+
+    renew_enabled: bool
+    duration_enabled: bool
+    volume_enabled: bool
+
+    @classmethod
+    def of(cls, row: ServiceAutomation, offered: frozenset[str]) -> Switches:
+        return cls(
+            renew_enabled=bool(row.renew_enabled) and "renew" in offered,
+            duration_enabled=bool(row.duration_enabled) and "duration" in offered,
+            volume_enabled=bool(row.volume_enabled) and "volume" in offered,
+        )
+
+    def any(self) -> bool:
+        return self.renew_enabled or self.duration_enabled or self.volume_enabled
+
+
+async def shop_offered_actions(session: AsyncSession, shop_id: int | None) -> frozenset[str]:
+    """What the shop offers (``None`` is the platform bot)."""
+    return offered_actions(await get_all_settings(session, reseller_id=int(shop_id or 0)))
 
 
 async def owned_automation_service(
@@ -123,6 +157,9 @@ async def automation_settings(
     session: AsyncSession, user: BotUser, service_id: int
 ) -> dict:
     service = await owned_automation_service(session, user, service_id)
+    offered = await shop_offered_actions(session, current_shop_reseller_id())
+    if not offered:
+        raise ValueError(SHOP_OFF)
     row = await get_automation(session, service)
     choices = await automation_choices(session, service)
     result = {
@@ -134,6 +171,8 @@ async def automation_settings(
     for action in ACTIONS:
         enabled = getattr(row, f"{action}_enabled")
         choice_id = getattr(row, CHOICE_FIELDS[action])
+        if action not in offered:
+            continue
         if action != "renew" and not (
             choices[action] or enabled or choice_id or getattr(row, f"{action}_notice")
         ):
@@ -238,6 +277,9 @@ async def configure_automation(
     if action not in ACTIONS:
         raise ValueError("تنظیم نامعتبر است")
     service = await owned_automation_service(session, user, service_id)
+    # Turning off stays possible, so a customer can drop a purchase the shop has paused.
+    if (enabled or choice_id is not None) and action not in await shop_offered_actions(session, current_shop_reseller_id()):
+        raise ValueError(SHOP_OFF)
     row = await get_automation(session, service)
     token = await claim_automation(session, service_id)
     if not token:
@@ -293,7 +335,7 @@ def exhausted_dimensions(info: dict, now: datetime) -> tuple[bool, bool]:
 
 
 def actions_for_exhaustion(
-    row: ServiceAutomation, time_done: bool, volume_done: bool
+    row: ServiceAutomation | Switches, time_done: bool, volume_done: bool
 ) -> list[str]:
     # A full renewal restores both dimensions: never also buy quota packs.
     if (time_done and not row.duration_enabled) or (
@@ -320,6 +362,7 @@ async def notify_once(
     body: str,
     *,
     topup_amount: int | None = None,
+    settings_button: bool = True,
 ) -> bool:
     if getattr(row, f"{action}_notice") == code:
         return True
@@ -331,12 +374,12 @@ async def notify_once(
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     *_topup_rows(code, topup_amount),
-                    [
+                    *([[
                         InlineKeyboardButton(
                             text="🔂 تمدید خودکار سرویس",
                             callback_data=notice_open_data(f"svc:auto:{service.id}"),
                         ),
-                    ],
+                    ]] if settings_button else []),
                     *([support_row()] if code == "review" else []),
                 ]
             ),
@@ -371,14 +414,14 @@ async def _clear_short_wallet_notices(session: AsyncSession, row: ServiceAutomat
 
 async def _remind_short_wallet(
     session: AsyncSession, row: ServiceAutomation, service: UserService, user: BotUser, bot,
-    *, choices: dict, expire: datetime | None, now: datetime, schedule: timing.RenewTiming,
+    *, switches: Switches, choices: dict, expire: datetime | None, now: datetime, schedule: timing.RenewTiming,
 ) -> None:
     """One reminder per stage before the expiry when the wallet cannot pay the time purchase."""
     # Deferred: wallet imports the order services that import this module.
     from app.services.wallet import get_wallet_balance
 
     action = timing.time_action(
-        renew_enabled=bool(row.renew_enabled), duration_enabled=bool(row.duration_enabled), choices=choices
+        renew_enabled=switches.renew_enabled, duration_enabled=switches.duration_enabled, choices=choices
     )
     if action is None or expire is None or expire <= now:
         return
@@ -400,7 +443,7 @@ async def _remind_short_wallet(
 
 async def _due_dimensions(
     session: AsyncSession, row: ServiceAutomation, service: UserService, user: BotUser, bot,
-    *, choices: dict, info: dict, ui: dict,
+    *, switches: Switches, choices: dict, info: dict, ui: dict,
 ) -> tuple[bool, bool]:
     """Which quotas are due now: run out, or time within the shop's renew-ahead window."""
     now = datetime.now(timezone.utc)
@@ -410,7 +453,7 @@ async def _due_dimensions(
     schedule = timing.renew_timing(ui)
     expire = parse_expire(info.get("expire") or info.get("expire_date"))
     action = timing.time_action(
-        renew_enabled=bool(row.renew_enabled), duration_enabled=bool(row.duration_enabled), choices=choices
+        renew_enabled=switches.renew_enabled, duration_enabled=switches.duration_enabled, choices=choices
     )
     choice = choices.get(action) if action else None
     if timing.is_due_ahead(action=action, choice=choice, expire=expire, now=now, timing=schedule):
@@ -418,7 +461,7 @@ async def _due_dimensions(
     if not volume_done:
         await _clear_short_wallet_notices(session, row)
     await _remind_short_wallet(
-        session, row, service, user, bot, choices=choices, expire=expire, now=now, schedule=schedule
+        session, row, service, user, bot, switches=switches, choices=choices, expire=expire, now=now, schedule=schedule
     )
     return False, volume_done
 
@@ -465,6 +508,27 @@ async def _queue_failed_order(session: AsyncSession, order: Order, user: BotUser
     except (TelegramAPIError, SQLAlchemyError, ValueError):
         # The order is listed under failed deliveries either way.
         log.warning("automation stuck notice failed order=%s", order.id, exc_info=True)
+
+
+async def _note_paused_actions(
+    session: AsyncSession, row: ServiceAutomation, service: UserService, user: BotUser, bot, offered: frozenset[str]
+) -> None:
+    """Tell the customer once that the shop paused their automatic purchases; forget it once resumed."""
+    paused = [a for a in ACTIONS if getattr(row, f"{a}_enabled") and a not in offered]
+    resumed = [a for a in ACTIONS if a in offered and getattr(row, f"{a}_notice") == PAUSED_CODE]
+    for action in resumed:
+        setattr(row, f"{action}_notice", None)
+    if resumed:
+        await session.commit()
+    if not paused:
+        return
+    # One message for the service; the rest are marked so a later pass does not send another.
+    if await notify_once(
+        session, row, service, user, bot, paused[0], PAUSED_CODE, PAUSED_TEXT, settings_button=False
+    ):
+        for action in paused[1:]:
+            setattr(row, f"{action}_notice", PAUSED_CODE)
+        await session.commit()
 
 
 async def _process_locked(session, row, service, user, bot) -> None:
@@ -526,9 +590,16 @@ async def _process_locked(session, row, service, user, bot) -> None:
     if outstanding:
         return
 
+    ui = await get_all_settings(session)
+    offered = offered_actions(ui)
+    await _note_paused_actions(session, row, service, user, bot, offered)
+    switches = Switches.of(row, offered)
+    # A reservation paid while the shop had this paused decides what comes next.
+    if not switches.any() or await has_open_reservation(session, service.id):
+        return
     choices = {}
     for action in ACTIONS:
-        if not getattr(row, f"{action}_enabled"):
+        if not getattr(switches, f"{action}_enabled"):
             continue
         choice = await selected_choice(session, row, action)
         if choice is None:
@@ -547,7 +618,6 @@ async def _process_locked(session, row, service, user, bot) -> None:
             choices[action] = choice
     if not choices:
         return
-    ui = await get_all_settings(session)
     if not on(ui.get("pay_wallet_enabled", "1")):
         for action in choices:
             await notify_once(
@@ -573,9 +643,9 @@ async def _process_locked(session, row, service, user, bot) -> None:
     await session.commit()
     await annotate_prices(session, list(choices.values()), shop_id=row.shop_id)
     time_done, volume_done = await _due_dimensions(
-        session, row, service, user, bot, choices=choices, info=info, ui=ui
+        session, row, service, user, bot, switches=switches, choices=choices, info=info, ui=ui
     )
-    for action in actions_for_exhaustion(row, time_done, volume_done):
+    for action in actions_for_exhaustion(switches, time_done, volume_done):
         choice = choices.get(action)
         if choice is None:
             # Missing selected pack must not silently fall back to a full plan.

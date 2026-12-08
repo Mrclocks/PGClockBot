@@ -33,12 +33,15 @@ from app.services.orders import list_active_plans
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller, parse_group_ids
 from app.services.plan_panel_groups import plan_has_pg_link, plan_uses_panel_groups
 from app.services.renewal_category import OWN_CATEGORY_ONLY, may_renew_onto
+from app.services.auto_renew_settings import offered_actions
 from app.services.service_automation import (
+    Switches,
     claim_automation,
     exhausted_dimensions,
     get_automation,
     owned_automation_service,
     release_automation,
+    shop_offered_actions,
 )
 from app.services.service_freeze_guard import is_frozen
 from app.services.service_renewals import (
@@ -150,7 +153,7 @@ async def reservation_screen(
     if screen.reservation is not None:
         return screen
     row = await get_automation(session, service)
-    if row.renew_enabled or row.duration_enabled or row.volume_enabled:
+    if Switches.of(row, offered_actions(ui)).any():
         screen.blocked_reason = AUTOMATION_ON
     elif row.needs_review or row.pending_order_id:
         screen.blocked_reason = REVIEW_PENDING
@@ -312,7 +315,8 @@ async def _pay_locked(
         await session.refresh(user)
         await session.refresh(service)
         await session.refresh(plan)
-        if row.renew_enabled or row.duration_enabled or row.volume_enabled:
+        # A purchase the shop has paused does not block: the customer may reserve meanwhile.
+        if Switches.of(row, await shop_offered_actions(session, prepared.shop_id)).any():
             raise ValueError(AUTOMATION_ON)
         if row.needs_review or row.pending_order_id:
             raise ValueError(REVIEW_PENDING)

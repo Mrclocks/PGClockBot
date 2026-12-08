@@ -45,6 +45,7 @@ from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
+from app.services.auto_renew_settings import offered_actions
 from app.services.outage_settings import outage_policy
 from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
 from app.services.ticket_rules import ticket_rules
@@ -1616,7 +1617,9 @@ def service_card_keyboard(service_id: int, ui: dict | None = None, *, ended: boo
             ),
         ],
         [
-            _service_button(ui, "btn_svc_auto", "🔂 تمدید خودکار", f"svc:auto:{sid}", "svc_auto"),
+            # Hidden while the shop has automatic renewal off (auto_renew_settings).
+            *([_service_button(ui, "btn_svc_auto", "🔂 تمدید خودکار", f"svc:auto:{sid}", "svc_auto")]
+              if offered_actions(ui or {}) else []),
             _service_button(ui, "btn_svc_more", "⚙️ بیشتر", f"svc:more:{sid}", "svc_more"),
         ],
     ]

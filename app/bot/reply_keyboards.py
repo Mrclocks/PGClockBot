@@ -10,6 +10,7 @@ from __future__ import annotations
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
 from app.db.models import Role
+from app.services.auto_renew_settings import offered_actions
 from app.services.chat_cleanup_config import is_menu_keyboard_persistent
 from app.services.users import on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
@@ -1358,7 +1359,7 @@ _RETIRED_SERVICE_ACTION_LABELS: tuple[tuple[str, str], ...] = (
 
 
 def _service_action_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    return [
+    entries = [
         (REPLY_ACTION_SVC_LINK, _t(ui, "btn_sub_link")),
         (REPLY_ACTION_SVC_GUIDE, _t(ui, "btn_guides") or "📘 آموزش اتصال"),
         (REPLY_ACTION_SVC_CANCEL, "📝 درخواست لغو سرویس"),
@@ -1367,6 +1368,9 @@ def _service_action_entries(ui: dict | None = None) -> list[tuple[str, str]]:
         (REPLY_ACTION_SVC_AUTO, _t(ui, "btn_svc_auto") or "🔂 تمدید خودکار"),
         (REPLY_ACTION_SVC_DELETE, "🗑 حذف سرویس"),
     ]
+    if offered_actions(ui or {}):
+        return entries
+    return [entry for entry in entries if entry[0] != REPLY_ACTION_SVC_AUTO]
 
 
 def service_actions_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
