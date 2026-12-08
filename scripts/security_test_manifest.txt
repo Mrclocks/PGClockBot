@@ -777,3 +777,7 @@ tests/test_service_naming_bot.py
 tests/test_panel_ops_pages.py
 # Bot ticket answer and close from the panel: platform tickets stay out of a shop's reach.
 tests/test_panel_bot_ticket_actions.py
+# Wallet history: non-wallet purchases from the customer's own shop only, no double counting.
+tests/test_wallet_activity.py
+# Wholesale delivery failing part way: created panel users and service rows removed, retry delivers the full quantity.
+tests/test_wholesale_delivery_rollback.py
