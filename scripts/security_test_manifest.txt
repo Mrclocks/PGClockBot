@@ -667,6 +667,7 @@ tests/test_faq_pages.py
 tests/test_outage_reports.py
 tests/test_outage_bot.py
 tests/test_outage_pages.py
+tests/test_outage_board_bot.py
 # Main bot token check before saving (format, shop tokens) and webhook auto-repair.
 tests/test_webhook_watch.py
 # Naming a person by id or @username: ambiguity refusal, shop scope, start watches claimed once.

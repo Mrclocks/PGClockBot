@@ -34,6 +34,8 @@ from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
+from app.services.outage_settings import outage_policy
+from app.bot.outage_board_entries import OPEN_OUTAGES_LINE, platform_open_outages
 from app.services.service_list_status import load_service_list
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.users import current_shop_reseller_id, get_all_settings
@@ -1507,12 +1509,15 @@ async def open_admin_ops_hub(
         logger.warning("admin ops pending_counts failed", exc_info=True)
         queue = PendingCounts()
     payg_review = await _payg_review_count(session)
+    open_outages = await platform_open_outages(session)
     body = with_caption(screen_heading(ui, "a.ops"), screen_caption(ui, "a.ops"))
     queue_line = format_queue_summary(queue)
     if queue_line:
         body = f"{body}\n\n{queue_line}"
     if payg_review:
         body = f"{body}\n{PAYG_REVIEW_LINE.format(count=to_fa_digits(payg_review))}"
+    if open_outages:
+        body = f"{body}\n{OPEN_OUTAGES_LINE.format(count=to_fa_digits(open_outages))}"
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_OPS, push=push)
     await present_nav_panel(
@@ -1524,6 +1529,8 @@ async def open_admin_ops_hub(
             pending_tickets=queue.tickets,
             pending_deliveries=queue.deliveries,
             pending_payg_review=payg_review,
+            open_outages=open_outages,
+            show_outages=outage_policy(ui).enabled,
         ),
         state=state,
     )

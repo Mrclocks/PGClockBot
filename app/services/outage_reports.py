@@ -416,6 +416,16 @@ class IncidentBoard:
     policy: OutagePolicy
 
 
+async def count_open_incidents(session: AsyncSession, scope: int | None) -> int:
+    """Open incidents of ``scope``, also those still under the alert threshold."""
+    total = await session.scalar(
+        select(func.count())
+        .select_from(OutageIncident)
+        .where(_scope_clause(OutageIncident.reseller_id, scope), OutageIncident.status == STATUS_OPEN)
+    )
+    return int(total or 0)
+
+
 async def incident_board(session: AsyncSession, scope: int | None) -> IncidentBoard:
     """Open incidents (newest report first) and those closed in the last week, with their counts."""
     policy = await scope_policy(session, scope)
