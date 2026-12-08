@@ -157,3 +157,30 @@ class CreateUserTests(PgRoleCase):
             self.assertEqual(response.status_code, 303, mode)
         self.assertIn("create_user_from_template", panel.writes)
         self.assertEqual(platform.writes, [])
+
+
+class ObjectAllowListTests(PgRoleCase):
+    """Editing or deleting a template or group the role's allow-list does not include changes nothing."""
+
+    ROLE = {"templates": {"read": True, "update": True, "delete": True},
+            "groups": {"read": True, "update": True, "delete": True}}
+    ACCESS = {"allowed_template_ids": [1], "allowed_group_ids": [ALLOWED_GROUP]}
+    FORM = {"name": "renamed", "expire_days": "30", "data_limit_gb": "1", f"g_{ALLOWED_GROUP}": str(ALLOWED_GROUP),
+            "inbound_tags": "vless", "reason": "checked by staff"}
+
+    async def post_all(self, template_id: int, group_id: int) -> None:
+        for path in (f"/pg/templates/{template_id}/edit", f"/pg/templates/{template_id}/delete",
+                     f"/pg/groups/{group_id}/edit", f"/pg/groups/{group_id}/delete"):
+            response = await self.post(path, self.FORM)
+            self.assertEqual(response.status_code, 303, path)
+
+    async def test_objects_outside_the_allow_list_are_not_changed(self) -> None:
+        panel = self.use_role(self.ROLE, self.ACCESS)
+        await self.post_all(9, OTHER_GROUP)
+        self.assertEqual(panel.writes, [])
+
+    async def test_objects_on_the_allow_list_are_changed(self) -> None:
+        panel = self.use_role(self.ROLE, self.ACCESS)
+        await self.post_all(1, ALLOWED_GROUP)
+        self.assertEqual(set(panel.writes), {"modify_user_template", "delete_user_template", "modify_group",
+                                             "delete_group"})

@@ -807,3 +807,7 @@ tests/test_delivery_shop_settings.py
 tests/test_incomplete_renewal_order.py
 # A shop delivery or renewal refused by its panel quota never reaches the panel.
 tests/test_shop_quota_gate.py
+# Support tickets: a customer's own ticket text is escaped, and «لغو» at any step creates nothing.
+tests/test_support_ticket_escaping.py
+# Web role change: taking the shop role away removes the shop, not just the label.
+tests/test_web_role_change.py
