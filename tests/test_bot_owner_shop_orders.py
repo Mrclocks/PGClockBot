@@ -73,8 +73,8 @@ class OwnerShopOrdersTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(f"#{SHOP_PAYMENT}", shown)
 
 
-class ShopSettingsPermissionTests(unittest.IsolatedAsyncioTestCase):
-    """A shop's staff open the shop settings only with the «تنظیمات فروشگاه» permission."""
+class ShopBotCase(unittest.IsolatedAsyncioTestCase):
+    """The shop's owner in a chat with the shop's own bot."""
 
     async def asyncSetUp(self) -> None:
         patcher = patch("app.bot.middlewares._rate_limited", MagicMock(return_value=False))
@@ -93,6 +93,11 @@ class ShopSettingsPermissionTests(unittest.IsolatedAsyncioTestCase):
         anchor = [shown for shown in self.sim.telegram.visible() if shown.from_bot][-1]
         await self.sim._tap(anchor, "nv:res:ra:res_settings")
         return " ".join(shown.text for shown in self.sim.telegram.visible() if shown.from_bot)
+
+
+
+class ShopSettingsPermissionTests(ShopBotCase):
+    """A shop's staff open the shop settings only with the «تنظیمات فروشگاه» permission."""
 
     async def test_without_the_permission_the_settings_are_refused(self) -> None:
         self.assertIn(NO_SHOP_SETTINGS_ACCESS, await self.open_settings('["orders"]'))
@@ -115,3 +120,22 @@ class ReplyMenuDenialTests(unittest.IsolatedAsyncioTestCase):
         bubble = MagicMock(from_user=None, bot=None, edit_text=AsyncMock())
         await _SoftCallback(bubble, "res:orders").answer()
         bubble.edit_text.assert_not_awaited()
+
+
+class ShopBotPanelHubTests(ShopBotCase):
+    """A shop's own bot never opens the PasarGuard hub or offers panel nodes."""
+
+    async def test_the_panel_hub_is_refused_on_a_shop_bot(self) -> None:
+        await self.sim.type("/start")
+        before = len(self.sim.telegram.messages)
+        anchor = [shown for shown in self.sim.telegram.visible() if shown.from_bot][-1]
+        await self.sim._tap(anchor, "nv:adm:pg")
+        new = [shown for key, shown in self.sim.telegram.messages.items() if key > before and shown.from_bot]
+        callbacks = [data for shown in self.sim.telegram.visible() for row in shown.inline for _, data in row]
+        self.assertFalse([data for data in callbacks if data.startswith(("apg", "pg:", "nv:pg"))], callbacks)
+        self.assertTrue(new or self.sim.telegram.alerts, self.sim.screen())
+
+    async def test_the_shop_settings_offer_no_panel_nodes(self) -> None:
+        shown = await self.open_settings('["orders","shop_settings"]')
+        labels = [label for item in self.sim.telegram.visible() for row in item.inline for label, _ in row]
+        self.assertNotIn("نود", shown + " ".join(labels))

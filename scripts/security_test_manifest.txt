@@ -791,9 +791,13 @@ tests/test_bot_guards.py
 tests/test_pg_hosts_shop_panel.py
 # A failed free add-on is reopened and its claim released.
 tests/test_free_addon_failure.py
+# Every /pg write route: no write without the action permission; a shop writes through its own panel account; admin-account routes stay Owner-only.
+tests/test_pg_write_routes_authz.py
 # Panel sessions: forged, expired and deactivated-shop cookies refused; health says only ok; data folder never served; forwarded IP trusted only behind the proxy.
 tests/test_panel_session_guards.py
 # Force-join: a customer who has not joined (or cannot be verified) sees the join prompt, not the shop.
 tests/test_bot_force_join.py
 # Platform bot Owner: platform orders and receipts only; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.
 tests/test_bot_owner_shop_orders.py
+# A shop delivery or renewal refused by its panel quota never reaches the panel.
+tests/test_shop_quota_gate.py
