@@ -25,7 +25,7 @@ TRIAL_SHOW_CLAIMED_KEY = "trial_show_claimed"
 PLACEMENT_OFFER = "offer"
 PLACEMENT_KEYBOARD = "keyboard"
 PLACEMENT_BOTH = "both"
-DEFAULT_PLACEMENT = PLACEMENT_OFFER
+DEFAULT_PLACEMENT = PLACEMENT_BOTH
 # Display order of the choices, with their Persian names.
 PLACEMENT_LABELS: dict[str, str] = {
     PLACEMENT_OFFER: "پیام ورودی",

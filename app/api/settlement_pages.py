@@ -485,20 +485,32 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             # Secret must be read from the same scope the settlement belongs to: a
             # reseller signs with their own TonPays secret. Fall back to the platform
             # setting so a single shared secret keeps working.
-            shop_ui = await _tp_get_all_settings(session, reseller_id=reseller_id)
-            tp_secret = str(shop_ui.get("tonpays_webhook_secret") or "")
-            tp_api_key = str(shop_ui.get("psp_merchant_id") or "")
-            if not tp_secret or not tp_api_key:
-                plat_ui = await _tp_get_all_settings(session, reseller_id=None)
-                tp_secret = tp_secret or str(plat_ui.get("tonpays_webhook_secret") or "")
-                tp_api_key = tp_api_key or str(plat_ui.get("psp_merchant_id") or "")
-            wh = await verify_tonpays_webhook(
-                api_key=tp_api_key,
-                webhook_secret=tp_secret,
-                body=body,
-                signature=signature,
-            )
-            if wh is not None and not wh.ok:
+            try:
+                shop_ui = await _tp_get_all_settings(session, reseller_id=reseller_id)
+                tp_secret = str(shop_ui.get("tonpays_webhook_secret") or "")
+                tp_api_key = str(shop_ui.get("psp_merchant_id") or "")
+                if not tp_secret or not tp_api_key:
+                    plat_ui = await _tp_get_all_settings(session, reseller_id=None)
+                    tp_secret = tp_secret or str(plat_ui.get("tonpays_webhook_secret") or "")
+                    tp_api_key = tp_api_key or str(plat_ui.get("psp_merchant_id") or "")
+                wh = await verify_tonpays_webhook(
+                    api_key=tp_api_key,
+                    webhook_secret=tp_secret,
+                    body=body,
+                    signature=signature,
+                )
+                if wh is not None and not wh.ok:
+                    return await _status(
+                        request,
+                        session,
+                        shop_owner_id=reseller_id,
+                        kind="error",
+                        title="تأیید وب‌هوک ناموفق",
+                        message="امضای وب‌هوک تون پی نامعتبر است.",
+                        http_status=400,
+                    )
+            except Exception:
+                logger.exception("tonpays webhook verification failed")
                 return await _status(
                     request,
                     session,
