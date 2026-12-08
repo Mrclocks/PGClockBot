@@ -157,17 +157,6 @@ class TicketAttachmentPathTests(unittest.TestCase):
                 self.assertIsNone(pt.resolve_ticket_attachment_path("uploads/../private/tickets/t1_abc.pdf"))
 
 
-class MiniAppInitDataSourceTests(unittest.TestCase):
-    def test_query_string_initdata_removed(self):
-        auth = Path("app/services/miniapp_auth.py").read_text(encoding="utf-8")
-        pages = Path("app/api/miniapp_pages.py").read_text(encoding="utf-8")
-        self.assertIn("X-Telegram-Init-Data", auth)
-        self.assertNotIn('query_params.get("initData"', auth)
-        self.assertNotIn('query_params.get("initData"', pages)
-        self.assertIn("is_blocked", auth)
-        self.assertIn("assert_mini_force_join", auth)
-
-
 class WebhookCompareDigestTests(unittest.TestCase):
     def test_uses_compare_digest(self):
         src = Path("app/main.py").read_text(encoding="utf-8")

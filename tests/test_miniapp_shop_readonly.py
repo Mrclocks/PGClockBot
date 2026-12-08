@@ -8,6 +8,7 @@ import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from urllib.parse import urlencode
 
 import httpx
 from fastapi import FastAPI
@@ -199,6 +200,11 @@ class ShopReadOnlyTests(ShopFixture):
         self.assertEqual(me["customer"]["wallet"], 50_000)
         self.assertNotIn("sections", me)
         self.assertEqual([s["id"] for s in me["customer"]["home"]["recent"]], [102])
+
+    async def test_init_data_in_the_query_string_is_ignored(self) -> None:
+        query = urlencode({"initData": signed(MAIN_TOKEN, CUSTOMER)})
+        response = await self.client.get(f"/api/mini/me?{query}")
+        self.assertEqual(response.status_code, 401)
 
     async def test_a_platform_admin_gets_no_wallet_or_services(self) -> None:
         headers = {"X-Telegram-Init-Data": signed(MAIN_TOKEN, CUSTOMER)}
