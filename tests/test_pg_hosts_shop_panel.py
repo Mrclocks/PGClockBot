@@ -22,7 +22,9 @@ class HostCreateClientTests(RoutesHarness):
         self.shop_panel = fake_panel()
         self.shop_lookup = AsyncMock(return_value=self.shop_panel)
         for target, value in (
+            # Page access is covered elsewhere; these tests are about which panel account is used.
             ("app.services.authz.can_pg_page", lambda *_a, **_k: True),
+            ("app.services.principal_pg_authz.staff_may_pg_page", lambda *_a, **_k: True),
             ("app.api.pg_pages.staff_pg_action", lambda *_a, **_k: True),
             ("app.api.pg_pages.assert_can_mutate_owned_users", AsyncMock()),
             ("app.api.pg_pages.get_pg", lambda: self.platform_panel),

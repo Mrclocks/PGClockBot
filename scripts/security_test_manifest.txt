@@ -781,3 +781,11 @@ tests/test_panel_bot_ticket_actions.py
 tests/test_wallet_activity.py
 # Wholesale delivery failing part way: created panel users and service rows removed, retry delivers the full quantity.
 tests/test_wholesale_delivery_rollback.py
+# A payment, approval or renewal is claimed once; a second call never charges or delivers again.
+tests/test_payment_claims.py
+# Flooding updates are dropped; a Stars checkout is accepted only for the customer's own pending payment.
+tests/test_bot_guards.py
+# A shop's new PasarGuard host is created with the shop's own panel account.
+tests/test_pg_hosts_shop_panel.py
+# A failed free add-on is reopened and its claim released.
+tests/test_free_addon_failure.py

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
 
-from app.db.models import BotUser, Order, OrderStatus, Payment
+from app.db.models import BotUser, DiscountCode, Order, OrderStatus, Payment
 from app.services.users import clear_settings_cache, set_setting
 from tests.chat_sim import Shown
 from tests.postgres_support import add_rows
@@ -189,3 +189,43 @@ class WalletHistoryTests(ShopEntryCase):
         await self.sim.type(wallet)
         await self.sim._tap(self.latest(), "nv:w:tx")
         self.assertIn("خرید عمده", self.latest().text)
+
+
+class DiscountCodeTests(CheckoutCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        async with self.sim.Session() as session:
+            await set_setting(session, "pay_discount_enabled", "1")
+            session.add(DiscountCode(code="SAVE10", percent=10, is_active=True))
+            await session.commit()
+        clear_settings_cache()
+        self.full_price = (await self.order()).amount
+
+    async def send_code(self, code: str) -> None:
+        await self.sim._tap(self.checkout, f"pay:discount:{self.order_id}")
+        await self.sim.type(code)
+
+    async def test_a_typed_code_lowers_the_order_price(self) -> None:
+        await self.send_code("SAVE10")
+        order = await self.order()
+        self.assertEqual(order.amount, self.full_price * 90 // 100)
+        self.assertEqual(order.discount_code, "SAVE10")
+
+    async def test_an_unknown_code_keeps_the_price_and_shows_a_warning(self) -> None:
+        await self.send_code("NOPE")
+        order = await self.order()
+        self.assertEqual((order.amount, order.discount_code), (self.full_price, None))
+        self.assertIn("⚠️", self.latest().text)
+
+    async def test_another_customers_order_cannot_be_discounted(self) -> None:
+        async with self.sim.Session() as session:
+            await add_rows(session, [
+                BotUser(id=880, telegram_id=8800, referral_code="other880"),
+                Order(id=881, user_id=880, plan_id=11, amount=self.full_price, status=OrderStatus.PENDING.value),
+            ])
+            await session.commit()
+        await self.sim._tap(self.checkout, "pay:discount:881")
+        await self.sim.type("SAVE10")
+        async with self.sim.Session() as session:
+            other = await session.get(Order, 881)
+        self.assertEqual((other.amount, other.discount_code), (self.full_price, None))
