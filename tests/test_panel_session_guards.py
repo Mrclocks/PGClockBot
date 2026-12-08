@@ -16,7 +16,7 @@ from starlette.requests import Request
 
 from app.api import app as app_module
 from app.api.login_guard import client_ip
-from app.db.models import ResellerProfile
+from app.db.models import BotUser, Order, Payment, ResellerProfile
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 
@@ -72,6 +72,41 @@ class SessionCookieTests(PanelSessionCase):
             await session.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5).values(is_active=False))
             await session.commit()
         self.assertFalse(self.is_signed_in(await self.open_home(cookie)))
+
+
+class ShopPermissionTests(PanelSessionCase):
+    async def set_permissions(self, value: str) -> None:
+        async with async_sessionmaker(self.engine)() as session:
+            await session.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5)
+                                  .values(web_permissions=value))
+            await session.commit()
+
+    async def open_users(self) -> int:
+        cookie = f"session={self.signer.dumps(SHOP_SESSION)}"
+        return (await self.client.get("/users", headers={"cookie": cookie})).status_code
+
+    async def test_the_customer_list_needs_the_dashboard_permission(self) -> None:
+        await self.set_permissions('["tickets"]')
+        self.assertEqual(await self.open_users(), 200)  # dashboard is always added to a non-empty set
+        await self.set_permissions("")
+        self.assertNotEqual(await self.open_users(), 200)
+
+    async def test_orders_permission_alone_cannot_approve_a_pending_receipt(self) -> None:
+        await self.set_permissions('["orders"]')
+        async with async_sessionmaker(self.engine, expire_on_commit=False)() as session:
+            session.add(BotUser(id=9, telegram_id=109, referral_code="c9", reseller_id=5))
+            await session.flush()
+            session.add(Order(id=91, user_id=9, amount=1_000, status="awaiting_receipt", reseller_id=5))
+            await session.flush()
+            session.add(Payment(user_id=9, order_id=91, amount=1_000, status="pending", receipt_file_id="f"))
+            await session.commit()
+        cookie = f"session={self.signer.dumps(SHOP_SESSION)}; csrf=token"
+        response = await self.client.post(
+            "/orders/91/approve", data={"csrf_token": "token"},
+            headers={"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test"})
+        self.assertIn("err=", response.headers["location"])
+        async with async_sessionmaker(self.engine)() as session:
+            self.assertEqual((await session.get(Order, 91)).status, "awaiting_receipt")
 
 
 def request_from(peer: str, forwarded: str) -> Request:

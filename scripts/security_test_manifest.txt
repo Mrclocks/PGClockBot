@@ -793,3 +793,5 @@ tests/test_free_addon_failure.py
 tests/test_panel_session_guards.py
 # Force-join: a customer who has not joined (or cannot be verified) sees the join prompt, not the shop.
 tests/test_bot_force_join.py
+# Platform bot Owner: platform orders and receipts only; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.
+tests/test_bot_owner_shop_orders.py
