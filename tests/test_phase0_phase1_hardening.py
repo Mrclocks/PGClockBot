@@ -46,11 +46,6 @@ class OwnerChromeSourceTests(unittest.TestCase):
         self.assertNotIn("پشتیبانی", reseller)
         self.assertNotIn("تنظیمات فروشگاه", reseller)
 
-    def test_render_injects_is_owner(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn('ctx["is_owner"]', src)
-        self.assertIn("is_explicit_owner_staff", src)
-
     def test_identity_help_has_owner_checklist(self):
         from app.services.platform_identity import identity_help_fa
 
@@ -84,50 +79,7 @@ class SetWebPasswordNoPlaintextTests(unittest.TestCase):
         self.assertIn("never persist plaintext", src.lower())
 
 
-class TrialReleaseSourceTests(unittest.TestCase):
-    def test_cancel_reject_stale_release_trial(self):
-        src = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
-        self.assertIn("def _trial_shop_key_for_order", src)
-        self.assertIn("async def _release_trial_claim_for_order", src)
-        holds = src[src.find("async def release_unpaid_order_holds") : src.find("async def attach_receipt")]
-        self.assertIn("_release_trial_claim_for_order", holds)
-        purge = (ROOT / "app/services/order_purge.py").read_text(encoding="utf-8")
-        self.assertIn("release_unpaid_order_holds", purge)
-        self.assertIn(
-            "_release_trial_claim_for_order",
-            src[src.find("async def cancel_order") :],
-        )
-        self.assertIn(
-            "_release_trial_claim_for_order",
-            src[src.find("async def reject_order") :],
-        )
-        self.assertIn(
-            "_release_trial_claim_for_order",
-            src[src.find("async def reject_payment") :],
-        )
 
-
-class WalletPayAtomicSourceTests(unittest.TestCase):
-    def test_debit_commit_false_and_recovery(self):
-        src = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def pay_with_wallet") : src.find("async def mark_order_free_paid")
-        ]
-        self.assertIn("commit=False", fn)
-        self.assertIn("_resume_paid_wallet_order", fn)
-        self.assertIn("crash", fn.lower())
-
-
-class ChargeCodeScopeSourceTests(unittest.TestCase):
-    def test_uses_current_shop_and_credit_wallet(self):
-        src = (ROOT / "app/services/charge_codes.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def redeem_charge_code") : src.find("async def create_charge_code")
-        ]
-        self.assertIn("current_shop_reseller_id", fn)
-        self.assertIn("credit_wallet", fn)
-        self.assertIn("commit=False", fn)
-        self.assertNotIn("user.wallet_balance =", fn)
 
 
 class SchedulerShopScopeSourceTests(unittest.TestCase):
@@ -139,19 +91,6 @@ class SchedulerShopScopeSourceTests(unittest.TestCase):
         self.assertFalse(columns["shop_needs_review"].nullable)
 
 
-class BotTokenRedactSourceTests(unittest.TestCase):
-    def test_bot_status_uses_redact(self):
-        app_src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("redact(exc)", app_src)
-        shop_src = (ROOT / "app/api/shop_settings.py").read_text(encoding="utf-8")
-        self.assertIn("redact(exc)", shop_src)
-
-
-class HomePagesReturnToSourceTests(unittest.TestCase):
-    def test_uses_sanitize_return_to(self):
-        src = (ROOT / "app/api/home_pages.py").read_text(encoding="utf-8")
-        self.assertIn("sanitize_return_to", src)
-        self.assertGreaterEqual(src.count("sanitize_return_to("), 2)
 
 
 if __name__ == "__main__":

@@ -84,10 +84,10 @@ class ShopBotCase(unittest.IsolatedAsyncioTestCase):
         await self.sim.start_shop(staff=True)
         self.addAsyncCleanup(self.sim.stop)
 
-    async def open_settings(self, permissions: str | None) -> str:
+    async def open_settings(self, permissions: str | None, *, bot_permissions: str | None = None) -> str:
         async with self.sim.Session() as session:
             await session.execute(update(ResellerProfile).where(ResellerProfile.id == 90)
-                                  .values(web_permissions=permissions))
+                                  .values(web_permissions=permissions, bot_permissions=bot_permissions))
             await session.commit()
         await self.sim.type("/start")
         anchor = [shown for shown in self.sim.telegram.visible() if shown.from_bot][-1]
@@ -104,6 +104,10 @@ class ShopSettingsPermissionTests(ShopBotCase):
 
     async def test_with_the_permission_the_settings_open(self) -> None:
         self.assertNotIn(NO_SHOP_SETTINGS_ACCESS, await self.open_settings('["orders","shop_settings"]'))
+
+    async def test_the_bot_follows_the_web_permissions_not_the_mirrored_column(self) -> None:
+        shown = await self.open_settings('["orders"]', bot_permissions='["orders","shop_settings"]')
+        self.assertIn(NO_SHOP_SETTINGS_ACCESS, shown)
 
 
 class ReplyMenuDenialTests(unittest.IsolatedAsyncioTestCase):

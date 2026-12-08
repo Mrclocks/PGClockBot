@@ -815,3 +815,15 @@ tests/test_web_role_change.py
 tests/test_reseller_wallet_topup_form.py
 # Shop delivery through a client not logged in as the shop's admin: the user is handed to the shop or removed.
 tests/test_shop_delivery_owner_transfer.py
+# PasarGuard admin grants: a disabled admin gets no shop, no web access and no panel write; a shop needs a shop plan.
+tests/test_pg_admin_shop_grant.py
+# Inbox dismiss buttons return only to a page of this panel.
+tests/test_inbox_return_address.py
+# The bot settings tabs show a Telegram error without the bot token.
+tests/test_bot_token_status_redaction.py
+# Cancelled, rejected or cleaned-up trial orders give the trial back.
+tests/test_trial_claim_release.py
+# A wallet purchase interrupted before the payment row keeps the customer's balance.
+tests/test_wallet_pay_crash.py
+# Owner-only menu entries render for the Owner only.
+tests/test_panel_owner_menu.py
