@@ -65,6 +65,7 @@ from app.services.tickets import get_ticket, reply_ticket, staff_side_label
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
+from app.services.user_services_rich import service_snapshot_rich, user_services_rich
 from app.services.billing import is_payg
 from app.services.bot_user_admin import (
     ServiceSnapshot,
@@ -1416,10 +1417,12 @@ async def adm_users_services(
                 ),
             )
         return
+    shown = snaps[:SERVICE_BUTTON_LIMIT]
+    without_button = max(0, len(snaps) - SERVICE_BUTTON_LIMIT)
     text = format_services_list(
         format_services_list_header(user_id, subject="کاربر"),
-        [snapshot_telegram_lines(snap, with_link=False) for snap in snaps[:SERVICE_BUTTON_LIMIT]],
-        without_button=max(0, len(snaps) - SERVICE_BUTTON_LIMIT),
+        [snapshot_telegram_lines(snap, with_link=False) for snap in shown],
+        without_button=without_button,
     )
     if callback.message:
         await safe_edit_text(
@@ -1428,6 +1431,7 @@ async def adm_users_services(
             reply_markup=kb.admin_user_services_keyboard(
                 user_id, [s.service.id for s in snaps]
             ),
+            rich_message=user_services_rich(user_id, shown, subject="کاربر", without_button=without_button),
         )
 
 @router.callback_query(F.data.startswith("adm:users:svc:"))
@@ -1463,6 +1467,7 @@ async def adm_users_service_one(
             callback.message,
             snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap),
         )
 
 @router.callback_query(F.data.startswith("adm:users:svclink:"))
@@ -1559,6 +1564,7 @@ async def adm_users_service_renew(
             callback.message,
             "✅ تمدید انجام شد\n\n" + snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap, notice="✅ تمدید انجام شد"),
         )
 
 @router.callback_query(F.data.startswith("adm:users:svcdelask:"))
@@ -1734,6 +1740,7 @@ async def _adm_confirm_service_adjust(
             callback.message,
             "✅ مانده سرویس به‌روز شد\n\n" + snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap, notice="✅ مانده سرویس به‌روز شد"),
         )
     return True
 
