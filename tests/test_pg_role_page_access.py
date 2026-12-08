@@ -184,3 +184,78 @@ class ObjectAllowListTests(PgRoleCase):
         await self.post_all(1, ALLOWED_GROUP)
         self.assertEqual(set(panel.writes), {"modify_user_template", "delete_user_template", "modify_group",
                                              "delete_group"})
+
+
+HOST = {"id": 1, "remark": "h1", "address": "a.example.com", "port": 443, "inbound_tag": "vless"}
+
+
+class ListingPanel(RolePanel):
+    """A panel account with one template, one group and one host to list."""
+
+    async def get_user_templates(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        return [{"id": 1, "name": "t1", "group_ids": [ALLOWED_GROUP]}]
+
+    async def get_groups(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        return [{"id": ALLOWED_GROUP, "name": "g2", "inbound_tags": ["vless"]}]
+
+    async def get_hosts(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        return [dict(HOST)]
+
+    async def get_host(self, _host_id: int, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return dict(HOST)
+
+
+class ObjectPageActionTests(PgRoleCase):
+    """Template, group and host pages offer exactly the actions the role allows."""
+
+    PAGES = {"templates": ("template", 1), "groups": ("group", ALLOWED_GROUP), "hosts": ("host", 1)}
+    ACCESS = {"allowed_template_ids": [1], "allowed_group_ids": [ALLOWED_GROUP]}
+
+    def use_listing_role(self, actions: dict[str, bool]) -> None:
+        permissions = {kind: {"read": True, **actions} for kind in self.PAGES}
+        self.use_role(permissions, self.ACCESS)
+        self.panel.__class__ = ListingPanel
+
+    async def offered(self, kind: str) -> dict[str, bool]:
+        noun, object_id = self.PAGES[kind]
+        page = (await self.get(f"/pg/{kind}")).text
+        return {
+            "create": f'data-modal-open="modal-pg-{noun}-create"' in page,
+            "delete": f'action="/pg/{kind}/{object_id}/delete"' in page,
+        }
+
+    async def test_a_read_only_role_is_offered_no_changes(self) -> None:
+        self.use_listing_role({})
+        for kind in self.PAGES:
+            with self.subTest(kind=kind):
+                self.assertEqual(await self.offered(kind), {"create": False, "delete": False})
+
+    async def test_a_role_that_may_change_them_is_offered_each_change(self) -> None:
+        self.use_listing_role({"create": True, "update": True, "delete": True})
+        for kind in self.PAGES:
+            with self.subTest(kind=kind):
+                self.assertEqual(await self.offered(kind), {"create": True, "delete": True})
+
+
+class ObjectEditPermissionTests(PgRoleCase):
+    """Editing a host or template, or switching a host on or off, needs the role's update action."""
+
+    FORM = {"name": "renamed", "expire_days": "30", "data_limit_gb": "1", f"g_{ALLOWED_GROUP}": str(ALLOWED_GROUP),
+            "remark": "h1", "address": "a.example.com", "port": "443", "inbound_tag": "vless", "priority": "0",
+            "reason": "checked by staff"}
+    PATHS = ("/pg/hosts/1/edit", "/pg/hosts/1/toggle", "/pg/templates/1/edit")
+
+    async def post_edits(self, actions: dict[str, bool]) -> list[str]:
+        permissions = {kind: {"read": True, **actions} for kind in ("hosts", "templates", "groups")}
+        self.use_role(permissions, {"allowed_template_ids": [1], "allowed_group_ids": [ALLOWED_GROUP]})
+        self.panel.__class__ = ListingPanel
+        for path in self.PATHS:
+            self.assertEqual((await self.post(path, self.FORM)).status_code, 303, path)
+        return self.panel.writes
+
+    async def test_without_update_nothing_is_changed(self) -> None:
+        self.assertEqual(await self.post_edits({"create": True, "delete": True}), [])
+
+    async def test_with_update_each_edit_reaches_the_panel(self) -> None:
+        writes = await self.post_edits({"update": True})
+        self.assertEqual(set(writes), {"modify_host", "set_host_disabled", "modify_user_template"})

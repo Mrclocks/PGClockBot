@@ -1,4 +1,5 @@
-"""Giving a PasarGuard admin web access or a shop needs an active admin, and a shop needs a shop plan."""
+"""PasarGuard admins from the web panel: no owner-equivalent admin is created, web access or a shop needs an
+active admin, and a shop needs a shop plan."""
 from __future__ import annotations
 
 from typing import Any
@@ -104,3 +105,48 @@ class ShopGrantFormTests(ShopGrantCase):
         self.assertEqual(page.status_code, 200)
         form = page.text.split(f'action="/pg/admins/{PANEL_ADMIN}/web-access/reseller"', 1)[1].split("</form>", 1)[0]
         self.assertRegex(form, r'<select name="plan_id" required')
+
+
+OWNER_ROLE = {"id": 1, "name": "owner-like", "is_owner": True}
+LIMITED_ROLE = {"id": 2, "name": "limited", "is_owner": False}
+
+
+class RolesPanel(ListedAdminPanel):
+    async def get_admin_roles(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        return [dict(OWNER_ROLE), dict(LIMITED_ROLE)]
+
+
+class AdminCreateTests(ShopGrantCase):
+    async def create(self, form: dict[str, str]) -> tuple[dict[str, list[str]], RolesPanel]:
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
+        panel = RolesPanel({"username": PANEL_ADMIN})
+        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+                patch("app.services.pasarguard.get_pg", return_value=panel):
+            response = await self.client.post(
+                "/pg/admins",
+                headers={"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test"},
+                data={"csrf_token": "token", "username": "newadmin", "password": "Strong-PASS-12", **form},
+            )
+        self.assertEqual(response.status_code, 303)
+        return parse_qs(urlsplit(response.headers["location"]).query), panel
+
+    async def test_an_owner_equivalent_role_or_sudo_is_refused(self) -> None:
+        for form in ({"role_id": str(OWNER_ROLE["id"])}, {"is_sudo": "1"}):
+            with self.subTest(form=form):
+                query, panel = await self.create(form)
+                self.assertIn("err", query)
+                self.assertEqual(panel.writes, [])
+
+    async def test_a_limited_role_is_created(self) -> None:
+        _query, panel = await self.create({"role_id": str(LIMITED_ROLE["id"])})
+        self.assertIn("create_admin", panel.writes)
+
+    async def test_the_create_form_does_not_offer_owner_roles(self) -> None:
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
+        panel = RolesPanel({"username": PANEL_ADMIN})
+        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+                patch("app.services.pasarguard.get_pg", return_value=panel):
+            page = await self.client.get("/pg/admins", headers={"cookie": cookie})
+        roles = page.text.split('<select name="role_id">', 1)[1].split("</select>", 1)[0]
+        self.assertIn(f'value="{LIMITED_ROLE["id"]}"', roles)
+        self.assertNotIn(f'value="{OWNER_ROLE["id"]}"', roles)
