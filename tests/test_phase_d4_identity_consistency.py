@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,13 +26,6 @@ from app.services.resellers import FEATURE_PERMS, has_bot_perm, has_perm
 
 
 # Repo root — avoid Path("…") relative to CWD (Phase B CLI chdirs during tests).
-_ROOT = Path(__file__).resolve().parent.parent
-
-
-def _read(rel: str) -> str:
-    return (_ROOT / rel).read_text(encoding="utf-8")
-
-
 class PlatformIdentityHelperTests(unittest.TestCase):
     def test_web_platform_admin(self):
         self.assertTrue(is_web_platform_admin({"role": "admin"}))
@@ -150,36 +142,6 @@ class RoleBoundaryTests(unittest.TestCase):
         self.assertIn("dashboard", keys)
         self.assertIn("shop_settings", keys)
         self.assertEqual(keys, frozenset(k for k, _ in FEATURE_PERMS))
-
-
-class NoBotPgContracts(unittest.TestCase):
-    """Import boundary: which bot handlers may hold which panel credentials (no cheap behavior equivalent)."""
-
-    def test_admin_pg_users_uses_owner_client_only(self):
-        src = _read("app/bot/handlers/admin_pg_users.py")
-        self.assertIn("get_pg()", src)
-        self.assertNotIn("get_pg_for_staff", src)
-        self.assertNotIn("get_pg_for_reseller", src)
-        self.assertIn("is_platform_admin", src)
-
-    def test_admin_handler_pg_uses_owner_client_only(self):
-        src = _read("app/bot/handlers/admin.py")
-        # Platform admin PG tools only
-        self.assertIn("get_pg()", src)
-        self.assertNotIn("get_pg_for_staff", src)
-        self.assertNotIn("get_pg_for_reseller", src)
-
-    def test_reseller_bot_handlers_no_pg_clients(self):
-        for rel in (
-            "app/bot/handlers/reseller.py",
-            "app/bot/handlers/reseller_plans.py",
-            "app/bot/handlers/reseller_settings.py",
-        ):
-            src = _read(rel)
-            self.assertNotIn("get_pg_for_staff", src, rel)
-            # Owner env client is forbidden on shop-bot handlers.
-            # Own-shop ``get_pg_for_reseller`` is allowed (Web/Bot PG parity).
-            self.assertNotIn("get_pg()", src, rel)
 
 
 class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):

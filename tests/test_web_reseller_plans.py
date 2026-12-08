@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, patch
 from urllib.parse import unquote
 
 import httpx
@@ -136,3 +137,13 @@ class EditResellerPlanTests(ResellerPlanFormCase):
         await self.submit("/resellers/plans/31/edit", form)
         plan = await self.plan_named("Gold")
         self.assertEqual((plan.pg_group_ids, plan.pg_role_id), ("4,5", 8))
+
+
+class PlansPageFailureTests(ResellerPlanFormCase):
+    async def test_a_failed_shop_plan_list_shows_a_safe_notice_not_the_error(self) -> None:
+        failure = AsyncMock(side_effect=RuntimeError("column reseller_plans.secret_detail does not exist"))
+        with patch("app.services.resellers.list_reseller_plans", failure):
+            response = await self.call(OWNER_SESSION, "GET", "/plans")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("بارگذاری پلن‌های نمایندگی ناموفق بود", response.text)
+        self.assertNotIn("secret_detail", response.text)
