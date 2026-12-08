@@ -34,6 +34,7 @@ from app.services.payment_limits import PaymentLimitError, assert_review_room
 from app.services.payment_destinations import (
     card_by_id,
     crypto_by_id,
+    crypto_wallet_labels,
     enabled_cards,
     enabled_crypto_wallets,
     enabled_gateways,
@@ -169,9 +170,7 @@ def _destination_label(method: str, item: dict[str, Any]) -> str:
     if method == "card":
         label = f"…{str(item.get('number') or '')[-4:]}"
         return f"{label} ({str(item['holder'])[:12]})" if item.get("holder") else label
-    if method in ("gateway", "psp"):
-        return str(item.get("name") or "درگاه")[:24]
-    return f"{item.get('asset') or 'USDT'} …{str(item.get('address') or '')[-6:]}"
+    return str(item.get("name") or "درگاه")[:24]
 
 
 def _destinations(method: str, ui: dict) -> list[dict[str, Any]]:
@@ -195,7 +194,9 @@ def _method_choices(method: str, ui: dict) -> list[dict[str, str]]:
     items = _destinations(method, ui)
     if len(items) < 2 or (method == "card" and random_card_enabled(ui)):
         return []
-    return [{"id": str(item["id"]), "label": _destination_label(method, item)} for item in items[:PRESET_LIMIT]]
+    shown = items[:PRESET_LIMIT]
+    labels = crypto_wallet_labels(shown) if method == "crypto" else [_destination_label(method, item) for item in shown]
+    return [{"id": str(item["id"]), "label": label} for item, label in zip(shown, labels, strict=True)]
 
 
 def topup_options(ui: dict) -> dict[str, Any]:
