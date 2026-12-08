@@ -483,6 +483,13 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             try:
                 signature = (request.headers.get("x-tonpays-signature") or "").strip()
                 body = await request.body()
+                # Fast-path: reject obviously malformed signatures before any settings lookup
+                if not re.fullmatch(r"t=\d+,v1=[0-9a-fA-F]+", signature):
+                    from fastapi.responses import HTMLResponse
+                    return HTMLResponse(
+                        "<!DOCTYPE html><html><body>امضای وب‌هوک تون پی نامعتبر است.</body></html>",
+                        status_code=400,
+                    )
                 # Secret must be read from the same scope the settlement belongs to: a
                 # reseller signs with their own TonPays secret. Fall back to the platform
                 # setting so a single shared secret keeps working.
