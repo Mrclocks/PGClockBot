@@ -51,6 +51,12 @@ class PublicEndpointTests(PanelSessionCase):
             with self.subTest(path=path):
                 self.assertNotIn("password", (await self.client.get(path)).text)
 
+    async def test_the_retired_shop_setup_link_opens_nothing(self) -> None:
+        for method in ("GET", "POST"):
+            with self.subTest(method=method):
+                response = await self.client.request(method, "/rsetup/some-token")
+                self.assertEqual(response.status_code, 404)
+
 
 class SessionCookieTests(PanelSessionCase):
     async def test_a_current_owner_session_is_honoured(self) -> None:

@@ -797,3 +797,9 @@ tests/test_panel_session_guards.py
 tests/test_bot_force_join.py
 # Platform bot Owner: platform orders and receipts only; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.
 tests/test_bot_owner_shop_orders.py
+# PasarGuard role: pages it does not open redirect, reset and revoke need their own actions, groups outside the allow-list are not opened, and a shop creates users with its own account.
+tests/test_pg_role_page_access.py
+# Delivery messages of a shop order use the shop's settings, never the platform's.
+tests/test_delivery_shop_settings.py
+# A renewal order without a target service is refused, not delivered.
+tests/test_incomplete_renewal_order.py
