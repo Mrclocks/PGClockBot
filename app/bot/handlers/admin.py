@@ -65,6 +65,9 @@ from app.services.tickets import get_ticket, reply_ticket, staff_side_label
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
+from app.services.user_services_rich import service_snapshot_rich, user_services_rich
+from app.services.users_quick import quick_renew_target, quick_renew_user
+from app.bot.quick_renew_confirm import confirmed_ids, quick_renew_confirm_markup, quick_renew_confirm_text
 from app.services.billing import is_payg
 from app.services.bot_user_admin import (
     ServiceSnapshot,
@@ -1352,35 +1355,69 @@ async def adm_users_tag_set(
     if callback.message:
         await _render_user_card(callback.message, session, user, edit=True)
 
-@router.callback_query(F.data.startswith("adm:users:renew:"))
+@router.callback_query(F.data.regexp(r"^adm:users:renew:\d{1,10}$"))
 @require_bot_owner_handler
 async def adm_users_quick_renew(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
+    """Name the service and plan quick renew would use; nothing changes until it is confirmed."""
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    try:
-        uid = int((callback.data or "").rsplit(":", 1)[-1])
-    except ValueError:
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
+    uid = int((callback.data or "").rsplit(":", 1)[-1])
     user = await session.get(BotUser, uid)
     deny = _deny_if_outside_platform_shop(user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
-    from app.services.users_quick import quick_renew_user
-
     try:
-        _svc, label = await quick_renew_user(session, user, shop_id=None)
+        target = await quick_renew_target(session, user, shop_id=None)
+    except ValueError as e:
+        await callback.answer(user_safe_error(e, limit=160), show_alert=True)
+        return
+    await callback.answer()
+    if callback.message:
+        await safe_edit_text(
+            callback.message,
+            quick_renew_confirm_text(target),
+            reply_markup=quick_renew_confirm_markup(
+                confirm_callback=f"adm:users:renewok:{uid}:{target.service_id}",
+                back_callback=f"adm:users:view:{uid}",
+            ),
+        )
+
+
+@router.callback_query(F.data.regexp(r"^adm:users:renewok:\d{1,10}:\d{1,10}$"))
+@require_bot_owner_handler
+async def adm_users_quick_renew_confirm(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser
+):
+    """Renew the service named on the confirm step, after checking it is still this customer's."""
+    if not _is_admin(db_user):
+        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
+        return
+    ids = confirmed_ids(callback.data)
+    if ids is None:
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
+    uid, service_id = ids
+    user = await session.get(BotUser, uid)
+    deny = _deny_if_outside_platform_shop(user)
+    if deny:
+        await callback.answer(deny, show_alert=True)
+        return
+    try:
+        _svc, label = await quick_renew_user(session, user, service_id=service_id, shop_id=None)
         await session.commit()
         await callback.answer(f"تمدید شد: {label}"[:180], show_alert=True)
     except ValueError as e:
+        await rollback_quiet(session)
         await callback.answer(user_safe_error(e, limit=160), show_alert=True)
     except Exception as e:
+        await rollback_quiet(session)
+        logger.warning("admin quick renew failed uid=%s sid=%s", uid, service_id, exc_info=True)
         await callback.answer(user_safe_error(e, limit=160), show_alert=True)
-    if callback.message and user:
+    if callback.message:
         await _render_user_card(callback.message, session, user, edit=True)
 
 @router.callback_query(F.data.startswith("adm:users:svcs:"))
@@ -1416,10 +1453,12 @@ async def adm_users_services(
                 ),
             )
         return
+    shown = snaps[:SERVICE_BUTTON_LIMIT]
+    without_button = max(0, len(snaps) - SERVICE_BUTTON_LIMIT)
     text = format_services_list(
         format_services_list_header(user_id, subject="کاربر"),
-        [snapshot_telegram_lines(snap, with_link=False) for snap in snaps[:SERVICE_BUTTON_LIMIT]],
-        without_button=max(0, len(snaps) - SERVICE_BUTTON_LIMIT),
+        [snapshot_telegram_lines(snap, with_link=False) for snap in shown],
+        without_button=without_button,
     )
     if callback.message:
         await safe_edit_text(
@@ -1428,6 +1467,7 @@ async def adm_users_services(
             reply_markup=kb.admin_user_services_keyboard(
                 user_id, [s.service.id for s in snaps]
             ),
+            rich_message=user_services_rich(user_id, shown, subject="کاربر", without_button=without_button),
         )
 
 @router.callback_query(F.data.startswith("adm:users:svc:"))
@@ -1463,6 +1503,7 @@ async def adm_users_service_one(
             callback.message,
             snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap),
         )
 
 @router.callback_query(F.data.startswith("adm:users:svclink:"))
@@ -1559,6 +1600,7 @@ async def adm_users_service_renew(
             callback.message,
             "✅ تمدید انجام شد\n\n" + snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap, notice="✅ تمدید انجام شد"),
         )
 
 @router.callback_query(F.data.startswith("adm:users:svcdelask:"))
@@ -1734,6 +1776,7 @@ async def _adm_confirm_service_adjust(
             callback.message,
             "✅ مانده سرویس به‌روز شد\n\n" + snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap, notice="✅ مانده سرویس به‌روز شد"),
         )
     return True
 

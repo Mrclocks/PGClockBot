@@ -44,6 +44,8 @@ NO_BREAK_SPACE = "\u00a0"
 COPY_TEXT_LIMIT = 256
 COPY_BUTTON_PREFIX = "📋 کپی "
 COPY_BUTTONS_PER_ROW = 2
+# Every copy button is blue, so a reader knows it on sight in any card.
+COPY_BUTTON_STYLE = "primary"
 BUTTON_TEXT_LIMIT = 64
 
 
@@ -142,7 +144,7 @@ def copy_button_rows(items: Sequence[CopyItem]) -> list[InputRichBlockButtons]:
             continue
         seen.add(value)
         text = f"{COPY_BUTTON_PREFIX}{item.label.strip()}"[:BUTTON_TEXT_LIMIT]
-        buttons.append(RichMessageButton(text=text, copy_text=CopyTextButton(text=value)))
+        buttons.append(RichMessageButton(text=text, style=COPY_BUTTON_STYLE, copy_text=CopyTextButton(text=value)))
     step = COPY_BUTTONS_PER_ROW
     return [InputRichBlockButtons(buttons=buttons[i : i + step], align="center") for i in range(0, len(buttons), step)]
 

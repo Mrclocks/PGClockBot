@@ -1640,6 +1640,13 @@ def _customer_name_rows(service: object) -> list[str]:
     return [kv_line("📝", CUSTOMER_NAME_LABEL, f"<b>{html.escape(own)}</b>")] if own else []
 
 
+def snapshot_plan_name(service: Any) -> str | None:
+    """The plan name of a staff snapshot's service, when its plan is already loaded."""
+    plan = _snapshot_plan(service)
+    name = getattr(plan, "name", None) if plan is not None else None
+    return str(name) if name else None
+
+
 def snapshot_telegram_lines(snap: ServiceSnapshot, *, with_link: bool = True) -> str:
     """Pretty Telegram HTML for one live service snapshot (staff screens).
 
@@ -1647,8 +1654,7 @@ def snapshot_telegram_lines(snap: ServiceSnapshot, *, with_link: bool = True) ->
     service's own screen.
     """
     svc = snap.service
-    plan = _snapshot_plan(svc)
-    plan_name = html.escape(plan.name) if plan is not None and getattr(plan, "name", None) else "—"
+    plan_name = html.escape(snapshot_plan_name(svc) or "—")
     username_raw = getattr(svc, "pg_username", None)
     username = copyable(username_raw) if username_raw else "—"
     rows = [

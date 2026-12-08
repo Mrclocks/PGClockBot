@@ -41,6 +41,7 @@ from app.bot.pg_entries import PG_ADMINS, PG_HOSTS, PG_INBOUNDS
 from app.bot.row_layout import arrange_buttons
 from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
+from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
@@ -766,10 +767,13 @@ def admin_ops_hub_keyboard(
     pending_tickets: int = 0,
     pending_deliveries: int = 0,
     pending_payg_review: int = 0,
+    open_outages: int = 0,
+    show_outages: bool = False,
 ) -> InlineKeyboardMarkup:
     """Daily ops — leaf buttons reuse existing ``adm:*`` callbacks.
 
-    PAYG charges waiting for a decision add their own button, only while there is one.
+    PAYG charges waiting for a decision add their own button, only while there is one. The outage
+    board shows while customers may report outages or an incident is still open, with that count.
     """
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADMIN_DASH,
@@ -806,6 +810,8 @@ def admin_ops_hub_keyboard(
     ]
     if pending_payg_review > 0:
         buttons.append(_hub_entry_button(ui, PAYG_REVIEW, badge=pending_payg_review))
+    if show_outages or open_outages > 0:
+        buttons.append(_hub_entry_button(ui, ADMIN_OUTAGE_BOARD, badge=open_outages))
     return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
 
 

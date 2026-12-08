@@ -239,6 +239,7 @@ tests/test_shop_isolation_tickets.py
 tests/test_bot_support_limits.py
 tests/test_shop_isolation_order_payment.py
 tests/test_shop_isolation_service_ops.py
+tests/test_quick_renew_confirm.py
 tests/test_shop_isolation_customer_services.py
 tests/test_panel_removed_services.py
 tests/test_reseller_service_panel_acl.py
@@ -666,6 +667,7 @@ tests/test_faq_pages.py
 tests/test_outage_reports.py
 tests/test_outage_bot.py
 tests/test_outage_pages.py
+tests/test_outage_board_bot.py
 # Main bot token check before saving (format, shop tokens) and webhook auto-repair.
 tests/test_webhook_watch.py
 # Naming a person by id or @username: ambiguity refusal, shop scope, start watches claimed once.

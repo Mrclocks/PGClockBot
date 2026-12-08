@@ -54,6 +54,7 @@ from app.services.resellers import has_bot_perm
 from app.services.service_import import admin_delete_pg_flag, is_external_service
 from app.services.service_import_assign import ASSIGN_PERMISSION
 from app.services.shop_membership import is_shop_customer
+from app.services.user_services_rich import service_snapshot_rich, user_services_rich
 from app.services.staff_cards import (
     format_adjust_prompt,
     SERVICE_BUTTON_LIMIT,
@@ -307,16 +308,19 @@ async def res_user_services(
                 reply_markup=_services_keyboard(target.user_id, [], can_import=can_import),
             )
         return
+    shown = snaps[:SERVICE_BUTTON_LIMIT]
+    without_button = max(0, len(snaps) - SERVICE_BUTTON_LIMIT)
     text = format_services_list(
         format_services_list_header(target.user_id),
-        [snapshot_telegram_lines(snap, with_link=False) for snap in snaps[:SERVICE_BUTTON_LIMIT]],
-        without_button=max(0, len(snaps) - SERVICE_BUTTON_LIMIT),
+        [snapshot_telegram_lines(snap, with_link=False) for snap in shown],
+        without_button=without_button,
     )
     if callback.message:
         await safe_edit_text(
             callback.message,
             text,
             reply_markup=_services_keyboard(target.user_id, [s.service.id for s in snaps], can_import=can_import),
+            rich_message=user_services_rich(target.user_id, shown, subject="مشتری", without_button=without_button),
         )
 
 
@@ -356,6 +360,7 @@ async def res_user_service_one(
             callback.message,
             snapshot_telegram_lines(snap),
             reply_markup=_service_actions(target.user_id, target.service_id),
+            rich_message=service_snapshot_rich(snap),
         )
 
 
@@ -492,6 +497,7 @@ async def res_user_service_renew(
                 callback.message,
                 "✅ تمدید مدیریتی انجام شد (بدون کسر از کیف پول)\n\n" + snapshot_telegram_lines(snap),
                 reply_markup=_service_actions(target.user_id, target.service_id),
+                rich_message=service_snapshot_rich(snap, notice="✅ تمدید مدیریتی انجام شد (بدون کسر از کیف پول)"),
             )
     finally:
         await _fsm_clear(state, busy_key)
@@ -732,6 +738,7 @@ async def _adj_confirm(
                 callback.message,
                 "✅ مانده سرویس به‌روز شد\n\n" + snapshot_telegram_lines(snap),
                 reply_markup=_service_actions(target.user_id, target.service_id),
+                rich_message=service_snapshot_rich(snap, notice="✅ مانده سرویس به‌روز شد"),
             )
         return svc
     finally:
