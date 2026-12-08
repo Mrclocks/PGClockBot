@@ -216,10 +216,12 @@ class ResellerPlanEditTests(PlansChatCase):
         self.assertEqual(self.sim.telegram.alerts[-1], SAVED)
         self.assertEqual((await self.reseller_plan(31)).pg_group_ids, "4")
 
-    async def test_extra_purchases_can_be_switched_on_for_a_fixed_plan(self) -> None:
+    async def test_extra_purchases_switch_on_for_a_fixed_plan_and_renew_from_capacity(self) -> None:
         await self.open_plan("Gold")
         await self.sim.tap("خرید حجم/کاربر اضافه")
-        self.assertTrue((await self.reseller_plan(31)).allow_buy_extra)
+        plan = await self.reseller_plan(31)
+        self.assertTrue(plan.allow_buy_extra)
+        self.assertEqual(plan.renew_pricing_mode, "from_capacity")
 
     async def test_extra_purchases_are_not_offered_and_refused_for_a_payg_plan(self) -> None:
         await self.open_plan("Metered")
