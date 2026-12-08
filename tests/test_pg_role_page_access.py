@@ -4,6 +4,7 @@ The role is read live from the shop's own panel account, as on a real request.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -205,6 +206,19 @@ class ListingPanel(RolePanel):
         return dict(HOST)
 
 
+EDIT_FORM_FIELDS = {
+    "hosts": {"remark", "address", "port", "inbound_tag"},
+    "templates": {"name", "data_limit_gb", "expire_days"},
+    "groups": {"name"},
+}
+
+
+def form_field_names(page: str, action: str) -> set[str]:
+    """Names of the fields inside the form that posts to ``action``."""
+    form = page.split(f'action="{action}"', 1)[1].split("</form>", 1)[0]
+    return set(re.findall(r'\bname="([^"]+)"', form))
+
+
 class ObjectPageActionTests(PgRoleCase):
     """Template, group and host pages offer exactly the actions the role allows."""
 
@@ -221,6 +235,7 @@ class ObjectPageActionTests(PgRoleCase):
         page = (await self.get(f"/pg/{kind}")).text
         return {
             "create": f'data-modal-open="modal-pg-{noun}-create"' in page,
+            "edit": f'action="/pg/{kind}/0/edit"' in page,
             "delete": f'action="/pg/{kind}/{object_id}/delete"' in page,
         }
 
@@ -228,13 +243,20 @@ class ObjectPageActionTests(PgRoleCase):
         self.use_listing_role({})
         for kind in self.PAGES:
             with self.subTest(kind=kind):
-                self.assertEqual(await self.offered(kind), {"create": False, "delete": False})
+                self.assertEqual(await self.offered(kind), {"create": False, "edit": False, "delete": False})
 
     async def test_a_role_that_may_change_them_is_offered_each_change(self) -> None:
         self.use_listing_role({"create": True, "update": True, "delete": True})
         for kind in self.PAGES:
             with self.subTest(kind=kind):
-                self.assertEqual(await self.offered(kind), {"create": True, "delete": True})
+                self.assertEqual(await self.offered(kind), {"create": True, "edit": True, "delete": True})
+
+    async def test_each_edit_form_posts_the_fields_its_route_reads(self) -> None:
+        self.use_listing_role({"update": True})
+        for kind, fields in EDIT_FORM_FIELDS.items():
+            with self.subTest(kind=kind):
+                page = (await self.get(f"/pg/{kind}")).text
+                self.assertLessEqual(fields, form_field_names(page, f"/pg/{kind}/0/edit"))
 
 
 class ObjectEditPermissionTests(PgRoleCase):

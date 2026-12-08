@@ -106,6 +106,18 @@ class ShopGrantFormTests(ShopGrantCase):
         form = page.text.split(f'action="/pg/admins/{PANEL_ADMIN}/web-access/reseller"', 1)[1].split("</form>", 1)[0]
         self.assertRegex(form, r'<select name="plan_id" required')
 
+    async def test_the_owners_own_panel_admin_has_no_row_actions(self) -> None:
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
+        panel = ListedAdminPanel({"username": "owner", "is_sudo": True})
+        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+                patch("app.services.pasarguard.get_pg", return_value=panel), \
+                patch("app.services.pg_staff_access.load_web_admin", return_value={"username": "Owner"}):
+            page = await self.client.get("/pg/admins", headers={"cookie": cookie})
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("ادمین اصلی", page.text)
+        for action in ("/pg/admins/owner/delete", "/pg/admins/owner/web-access", "data-modal-open=\"modal-staff-1\""):
+            self.assertNotIn(action, page.text)
+
 
 OWNER_ROLE = {"id": 1, "name": "owner-like", "is_owner": True}
 LIMITED_ROLE = {"id": 2, "name": "limited", "is_owner": False}

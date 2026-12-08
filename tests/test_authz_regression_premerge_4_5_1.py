@@ -17,16 +17,6 @@ PANEL_CSS = (ROOT / "app" / "web" / "static" / "panel.css").read_text(encoding="
 
 
 class RoleMatrixAuthz(unittest.TestCase):
-    def test_owner_never_gets_admin_row_actions_in_template(self):
-        html = (ROOT / "app" / "web" / "templates" / "pg_admins.html").read_text(encoding="utf-8")
-        self.assertIn("{% if src != 'owner' %}", html)
-        owner_block = html.split("{% elif src == 'owner' %}", 1)[1].split(
-            "{% elif src == 'pg_staff' %}", 1
-        )[0]
-        self.assertNotIn("row_actions", owner_block)
-        # Actions column only rendered when not owner
-        self.assertIn("{% call row_actions() %}", html.split("{% if src != 'owner' %}", 1)[1][:400])
-
     def test_admin_bypasses_staff_pg_action(self):
         from app.services.pg_access import (
             full_pg_owner_features,
@@ -196,28 +186,6 @@ class RtlPayloadSafety(unittest.TestCase):
         self.assertIn('input[type="number"]', unlock)
         self.assertNotIn('name="q"', unlock)
 
-    def test_hosts_edit_form_preserves_post_action_contract(self):
-        html = (ROOT / "app" / "web" / "templates" / "pg_hosts.html").read_text(encoding="utf-8")
-        self.assertIn('action="/pg/hosts/0/edit"', html)
-        self.assertIn("form.action = '/pg/hosts/' + hid + '/edit'", html)
-        self.assertIn('name="remark"', html)
-        self.assertIn('name="address"', html)
-        self.assertIn('name="inbound_tag"', html)
-
-    def test_templates_edit_form_preserves_post_action_contract(self):
-        html = (ROOT / "app" / "web" / "templates" / "pg_templates.html").read_text(encoding="utf-8")
-        self.assertIn('action="/pg/templates/0/edit"', html)
-        self.assertIn("form.action = '/pg/templates/' + tid + '/edit'", html)
-        self.assertIn('name="name"', html)
-        self.assertIn('name="data_limit_gb"', html)
-        self.assertIn('name="expire_days"', html)
-
-    def test_groups_edit_form_preserves_post_action_contract(self):
-        html = (ROOT / "app" / "web" / "templates" / "pg_groups.html").read_text(encoding="utf-8")
-        self.assertIn('action="/pg/groups/0/edit"', html)
-        self.assertIn("form.action = '/pg/groups/' + gid + '/edit'", html)
-        self.assertIn('name="name"', html)
-
     def test_number_parser_accepts_persian_digits_same_int(self):
         from app.services.numbers import normalize_digits, parse_int
 
@@ -242,20 +210,6 @@ class RtlPayloadSafety(unittest.TestCase):
         self.assertIn("expire", payload)
         self.assertEqual(payload["hwid_limit"], 3)
         self.assertEqual(payload["note"], "web panel")
-
-
-class NoUiOnlyAuthzTemplates(unittest.TestCase):
-    def test_mutation_forms_gated_by_server_flags(self):
-        hosts = (ROOT / "app" / "web" / "templates" / "pg_hosts.html").read_text(encoding="utf-8")
-        self.assertIn("can_create", hosts)
-        self.assertIn("can_update", hosts)
-        self.assertIn("can_delete", hosts)
-        tpls = (ROOT / "app" / "web" / "templates" / "pg_templates.html").read_text(encoding="utf-8")
-        self.assertIn("can_create", tpls)
-        self.assertIn("can_update", tpls)
-        groups = (ROOT / "app" / "web" / "templates" / "pg_groups.html").read_text(encoding="utf-8")
-        self.assertIn("can_create", groups)
-        self.assertIn("can_update", groups)
 
 
 if __name__ == "__main__":
