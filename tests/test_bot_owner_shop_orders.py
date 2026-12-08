@@ -59,6 +59,13 @@ class OwnerShopOrdersTests(unittest.IsolatedAsyncioTestCase):
         await self.tap(f"adm:order:{SHOP_ORDER}")
         self.assertIn("نماینده", self.sim.telegram.alerts[-1])
 
+    async def test_a_shop_order_cannot_be_approved_or_rejected(self) -> None:
+        for action in ("ok", "no"):
+            await self.tap(f"ordrev:{action}:{SHOP_ORDER}")
+            self.assertIn("نماینده", self.sim.telegram.alerts[-1])
+        async with self.sim.Session() as session:
+            self.assertEqual((await session.get(Order, SHOP_ORDER)).status, "awaiting_receipt")
+
     async def test_going_home_edits_the_panel_without_a_second_menu(self) -> None:
         await self.tap("adm:orders")
         before = len(self.sim.telegram.messages)

@@ -797,7 +797,7 @@ tests/test_pg_write_routes_authz.py
 tests/test_panel_session_guards.py
 # Force-join: a customer who has not joined (or cannot be verified) sees the join prompt, not the shop.
 tests/test_bot_force_join.py
-# Platform bot Owner: platform orders and receipts only; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.
+# Platform bot Owner: platform orders and receipts only, and shop orders cannot be approved or rejected; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.
 tests/test_bot_owner_shop_orders.py
 # PasarGuard role: pages it does not open redirect, reset and revoke need their own actions, groups outside the allow-list are not opened, and a shop creates users with its own account.
 tests/test_pg_role_page_access.py
@@ -805,7 +805,7 @@ tests/test_pg_role_page_access.py
 tests/test_delivery_shop_settings.py
 # A renewal order without a target service is refused, not delivered.
 tests/test_incomplete_renewal_order.py
-# A shop delivery or renewal refused by its panel quota never reaches the panel.
+# A shop delivery or renewal goes through the shop's own panel client; one its quota refuses never reaches the panel.
 tests/test_shop_quota_gate.py
 # Support tickets: a customer's own ticket text is escaped, and «لغو» at any step creates nothing.
 tests/test_support_ticket_escaping.py
@@ -827,3 +827,5 @@ tests/test_trial_claim_release.py
 tests/test_wallet_pay_crash.py
 # Owner-only menu entries render for the Owner only.
 tests/test_panel_owner_menu.py
+# The reseller access card shows login details only to the shop's owner or an active reseller.
+tests/test_reseller_access_card.py
