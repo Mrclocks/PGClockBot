@@ -11,6 +11,7 @@ Public surface:
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from html import escape
 from typing import Any, Callable
