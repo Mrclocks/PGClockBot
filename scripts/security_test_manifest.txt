@@ -773,3 +773,7 @@ tests/test_customer_error_pages.py
 tests/test_service_reservations.py
 # Customer's own service name in the bot: own service and own shop only, escaped on every staff screen.
 tests/test_service_naming_bot.py
+# Wallet history: non-wallet purchases from the customer's own shop only, no double counting.
+tests/test_wallet_activity.py
+# Wholesale delivery failing part way: created panel users and service rows removed, retry delivers the full quantity.
+tests/test_wholesale_delivery_rollback.py
