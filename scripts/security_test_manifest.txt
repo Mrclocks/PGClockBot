@@ -837,3 +837,5 @@ tests/test_miniapp_frame_policy.py
 tests/test_staff_remediation_inventory.py
 # The bot's wallet adjust raises or lowers the balance as chosen and refuses a signed amount.
 tests/test_admin_wallet_adjust_bot.py
+# The dashboard shows a shop only its own totals, rows and bot; a bot probe never falls back to the platform token.
+tests/test_dashboard_shop_scope.py
