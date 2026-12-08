@@ -829,3 +829,5 @@ tests/test_wallet_pay_crash.py
 tests/test_panel_owner_menu.py
 # The reseller access card shows login details only to the shop's owner or an active reseller.
 tests/test_reseller_access_card.py
+# Saving a reseller's edit form pushes the chosen role to its panel admin; a panel refusal is reported.
+tests/test_reseller_edit_role_sync.py

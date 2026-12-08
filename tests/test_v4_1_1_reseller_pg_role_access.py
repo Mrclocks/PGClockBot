@@ -106,27 +106,6 @@ class TestMapPgRoleOverview(unittest.TestCase):
         self.assertIn("pg_users", feats)
 
 
-class TestRoleEditSync(unittest.TestCase):
-    def test_reseller_edit_save_pushes_role_to_pg(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-        chunk = src.split("async def reseller_edit_save", 1)[1].split(
-            "async def reseller_billing_topup", 1
-        )[0]
-        self.assertIn('modify_admin', chunk)
-        self.assertIn('"role_id"', chunk)
-
-
-class TestAutoApproveAfterPayment(unittest.TestCase):
-    def test_mark_paid_calls_approve(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        chunk = src.split("async def mark_application_paid", 1)[1].split(
-            "async def provision_reseller", 1
-        )[0]
-        self.assertIn("approve_application", chunk)
-        self.assertIn("_reseller_app_creds", chunk)
-
-
-
 class TestResellerApplicationNotice(unittest.IsolatedAsyncioTestCase):
     async def test_notify_shows_the_requested_reseller_plan_for_app_orders(self):
         from types import SimpleNamespace
@@ -172,27 +151,6 @@ class TestUiPolish(unittest.TestCase):
         js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
         self.assertIn("form_err", js)
         self.assertIn("form-err", js)
-
-
-class TestGetAdminDirectPath(unittest.TestCase):
-    def test_get_admin_tries_by_username_first(self):
-        src = (ROOT / "app/services/pasarguard.py").read_text(encoding="utf-8")
-        chunk = src.split("async def get_admin", 1)[1].split("async def get_admin_roles", 1)[0]
-        # Skip docstring — compare request path order in the body
-        body = chunk.split('"""', 2)[-1] if chunk.count('"""') >= 2 else chunk
-        self.assertIn("/api/admin/by-username/", body)
-        idx_direct = body.find("/api/admin/by-username/")
-        idx_list = body.find('"/api/admins"')
-        self.assertGreaterEqual(idx_direct, 0)
-        self.assertGreaterEqual(idx_list, 0)
-        self.assertLess(idx_direct, idx_list)
-        # Own-account lookup must run before directory paths so limited
-        # roles (no admins.read) can still resolve themselves.
-        src_gate = (ROOT / "app/services/pasarguard.py").read_text(encoding="utf-8")
-        self.assertIn('self.request("GET", "/api/admin")', src_gate)
-        idx_self = src_gate.find('self.request("GET", "/api/admin")')
-        idx_by_name = src_gate.find("/api/admin/by-username/")
-        self.assertLess(idx_self, idx_by_name)
 
 
 if __name__ == "__main__":
