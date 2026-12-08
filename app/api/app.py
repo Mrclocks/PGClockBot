@@ -136,6 +136,7 @@ from app.api.random_discounts import register_random_discounts
 from app.api.connection_status_pages import register_connection_status_pages
 from app.api.funnel_pages import register_funnel_pages
 from app.api.marketing_pages import register_marketing_pages
+from app.api.campaign_optout_pages import register_campaign_optout_pages
 from app.api.tools_pages import register_tools_pages
 from app.api.maintenance_pages import register_maintenance_pages
 from app.api.panel_search_pages import register_panel_search_pages
@@ -1717,6 +1718,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.customer_features import register_customer_features
 
     register_customer_features(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_campaign_optout_pages(app, require_staff=require_staff, get_db=get_db)
     from app.api.automation_review_pages import register_automation_review_pages
     from app.api.broadcast_queue_pages import register_broadcast_queue_pages, register_platform_broadcast_pages
     from app.api.payment_void_pages import register_payment_void_pages

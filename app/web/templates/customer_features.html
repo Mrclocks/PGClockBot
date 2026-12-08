@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header %}
 {% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_toggle_sec %}
 {% block title %}کمپین‌ها{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
@@ -8,6 +9,14 @@
 {% if group_page %}{{ page_header('megaphone', self.title(), back=group_page, back_label='پیام گروهی') }}{% else %}{{ page_header('megaphone', self.title(), back='/marketing', back_label='بازاریابی') }}{% endif %}
 {% if request.query_params.get('error') %}<div class="flash warn">{{ request.query_params.get('error') }}</div>{% endif %}
 {% if group_page %}<div class="ds-note">{{ icon('info') }}<span>پیام هدفمند تازه را از <a href="{{ group_page }}">«پیام گروهی»</a> بفرستید؛ آنجا گروه‌های بیشتر، فیلتر پلن و کیف پول، دکمه و پیش‌نمایش دارد. این صفحه کمپین‌های خودکار (اطلاع تغییر قیمت و پیام به کاربران تست) و کمپین‌های قبلی را نگه می‌دارد.</span></div>{% endif %}
+<form method="post" action="/campaigns/optout-button" class="form-stack ds-page-form" id="optout-button">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+{% call ds_toggle_sec('دکمهٔ «قطع پیام‌های پیشنهادی»', 'زیر کمپین‌ها و اعلان تخفیف، دکمه‌ای که مشتری با آن پیام‌های پیشنهادی این فروشگاه را قطع می‌کند.', 'optout_enabled', 'optout-enabled', optout.enabled) %}
+<p class="ds-desc">با خاموش کردن، فقط دکمه برداشته می‌شود: مشتری‌هایی که قبلاً قطع کرده‌اند پیامی نمی‌گیرند و مشتری همچنان با دستور /marketing آن را روشن و خاموش می‌کند. اگر این دکمه نباشد، مشتریِ ناراضی ممکن است ربات را مسدود کند و اعلان انقضا و حجم هم به او نرسد.</p>
+<label class="form-field">متن دکمه<input name="optout_label" value="{{ optout.label }}" maxlength="{{ optout_label_limit }}" placeholder="قطع پیام‌های پیشنهادی"><small class="muted">خالی یعنی متن پیش‌فرض.</small></label>
+<div class="actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیرهٔ دکمه</button></div>
+{% endcall %}
+</form>
 <div class="card"><h2>انتخاب مخاطبان</h2><form method="get" action="/campaigns" class="form-stack">
 <label class="form-field">گروه<select name="audience">{% for key, label in audiences.items() %}<option value="{{ key }}" {% if key == audience %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label class="form-field">بازهٔ روز<input name="days" type="number" value="{{ days }}" min="1" max="365" required></label><button class="btn" type="submit">{{ icon('eye', 'btn-ico') }}پیش‌نمایش مخاطبان</button></form>
