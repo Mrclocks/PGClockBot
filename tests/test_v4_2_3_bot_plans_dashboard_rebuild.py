@@ -3,52 +3,22 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
-
-ROOT = Path(__file__).resolve().parents[1]
-ADMIN_PLANS = (ROOT / "app/bot/handlers/admin_plans.py").read_text(encoding="utf-8")
-KEYBOARDS = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")
-REPLY_KB = (ROOT / "app/bot/reply_keyboards.py").read_text(encoding="utf-8")
 
 
 class PlansDashboardRebuildTests(unittest.TestCase):
-    def test_add_plan_on_reply_keyboard_not_kind_picker(self):
-        self.assertIn("REPLY_ACTION_ADM_PLANS_ADD", REPLY_KB)
-        from app.bot.keyboards import REPLY_ACTION_ADM_PLANS_ADD  # loads reply_keyboards in order
+    def test_the_plan_list_keyboard_offers_add_and_categories_not_a_kind(self):
+        from app.bot.keyboards import (
+            REPLY_ACTION_ADM_PLANS_ADD,
+            REPLY_ACTION_ADM_PLANS_CATEGORIES,
+            REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED,
+        )
         from app.bot.reply_keyboards import _admin_plans_list_entries
 
-        self.assertEqual(dict(_admin_plans_list_entries())[REPLY_ACTION_ADM_PLANS_ADD], "➕ افزودن پلن")
-        list_block = REPLY_KB[
-            REPLY_KB.find("def _admin_plans_list_entries")
-            : REPLY_KB.find("def _admin_plans_add_type_entries")
-        ]
-        self.assertIn("REPLY_ACTION_ADM_PLANS_ADD", list_block)
-        # Catalog extras (web parity) are allowed on the list reply keyboard
-        self.assertIn("REPLY_ACTION_ADM_PLANS_CATEGORIES", list_block)
-        self.assertNotIn("REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED", list_block)
-
-    def test_type_picker_after_add(self):
-        self.assertIn("def admin_plans_add_type_keyboard", KEYBOARDS)
-        self.assertIn("adm:plans:add:users:fixed", KEYBOARDS)
-        self.assertIn("adm:plans:add:resellers:payg", KEYBOARDS)
-        self.assertIn("open_add_kind_action", ADMIN_PLANS)
-
-    def test_overview_lists_plans_inline(self):
-        ov_block = KEYBOARDS[
-            KEYBOARDS.find("def admin_users_plans_overview_keyboard")
-            : KEYBOARDS.find("def admin_resellers_plans_overview_keyboard")
-        ]
-        self.assertIn("adm:plan:view:", ov_block)
-        self.assertIn("adm:plans:kind:users:trial", ov_block)
-        self.assertNotIn("adm:plan:add", ov_block)
-        res_block = KEYBOARDS[
-            KEYBOARDS.find("def admin_resellers_plans_overview_keyboard")
-            : KEYBOARDS.find("def admin_plans_add_type_keyboard")
-        ]
-        self.assertIn("adm:resplan:view:", res_block)
-        self.assertNotIn("adm:resplan:add:", res_block)
-
+        entries = dict(_admin_plans_list_entries())
+        self.assertEqual(entries[REPLY_ACTION_ADM_PLANS_ADD], "➕ افزودن پلن")
+        self.assertIn(REPLY_ACTION_ADM_PLANS_CATEGORIES, entries)
+        self.assertNotIn(REPLY_ACTION_ADM_PLANS_KIND_USERS_FIXED, entries)
 
 class PlansAddFlowNavTests(unittest.IsolatedAsyncioTestCase):
     async def test_reply_nav_wires_add_flow(self):

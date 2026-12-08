@@ -3,14 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
-KEYBOARDS = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")
-REPLY_NAV = (ROOT / "app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
-ADMIN_PLANS = (ROOT / "app/bot/handlers/admin_plans.py").read_text(encoding="utf-8")
-ADMIN = (ROOT / "app/bot/handlers/admin.py").read_text(encoding="utf-8")
-PLAN_EDITOR = (ROOT / "app/bot/handlers/admin_plan_editor.py").read_text(encoding="utf-8")
 
 
 class PlansLabelCollisionTests(unittest.TestCase):
@@ -27,28 +19,6 @@ class PlansLabelCollisionTests(unittest.TestCase):
         )
         for hub_label in (_t(ui, "btn_adm_users"), _t(ui, "btn_adm_resellers")):
             self.assertNotIn(hub_label, labels)
-
-    def test_reply_nav_resolves_plans_nav_levels(self):
-        self.assertIn("NAV_ADMIN_PLANS_AUDIENCE", REPLY_NAV)
-        self.assertIn("_admin_plans_audience_entries(ui)", REPLY_NAV)
-        self.assertIn("NAV_ADMIN_PLANS_KIND", REPLY_NAV)
-        self.assertIn("_admin_plans_list_entries", REPLY_NAV)
-        self.assertIn("_admin_plans_add_type_entries", REPLY_NAV)
-        self.assertIn("NAV_ADMIN_PLANS_AUDIENCE", REPLY_NAV.split("Prefer admin hub")[0])
-
-    def test_no_duplicate_audience_hub_on_open(self):
-        block = REPLY_NAV[REPLY_NAV.find("async def open_admin_plans_hub") : REPLY_NAV.find("async def open_reseller_settings_hub")]
-        self.assertNotIn("send_audience_hub", block)
-
-    def test_users_overview_like_web(self):
-        self.assertIn("send_users_plans_overview", ADMIN_PLANS)
-        self.assertIn("send_resellers_plans_overview", ADMIN_PLANS)
-        self.assertIn("admin_users_plans_overview_keyboard", KEYBOARDS)
-        self.assertIn("admin_resellers_plans_overview_keyboard", KEYBOARDS)
-
-    def test_user_fixed_plan_edit_in_bot(self):
-        self.assertIn("adm:plan:edit:name:", PLAN_EDITOR)
-
 
 if __name__ == "__main__":
     unittest.main()

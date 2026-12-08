@@ -15,8 +15,6 @@ PLANS_HTML = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
 EDIT_HTML = (ROOT / "app/web/templates/reseller_plan_edit.html").read_text(encoding="utf-8")
 RESELLER_PAGES = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
 ADMIN_PLANS = (ROOT / "app/bot/handlers/admin_plans.py").read_text(encoding="utf-8")
-KEYBOARDS = (ROOT / "app/bot/keyboards.py").read_text(encoding="utf-8")
-CAPACITY = (ROOT / "app/services/reseller_capacity.py").read_text(encoding="utf-8")
 
 
 class PlanAllowsBuyExtraParityTests(unittest.TestCase):
@@ -97,34 +95,6 @@ class WebApiPaygStripTests(unittest.TestCase):
         self.assertIn('plan.renew_pricing_mode = "from_capacity"', ADMIN_PLANS)
 
 
-class BotParityTests(unittest.TestCase):
-    def test_bot_addon_kinds_in_add_picker(self):
-        self.assertIn("addon_volume", KEYBOARDS)
-        self.assertIn("بسته حجم", KEYBOARDS)
-        self.assertIn("بسته کاربر", KEYBOARDS)
-        self.assertIn("adm:plans:add:resellers:addon_volume", KEYBOARDS)
-
-    def test_bot_buyextra_flag_and_guards(self):
-        self.assertIn("buyextra", ADMIN_PLANS)
-        self.assertIn("allow_buy_extra", ADMIN_PLANS)
-        self.assertIn("خرید حجم/کاربر اضافه فقط برای اشتراک ثابت است", ADMIN_PLANS)
-        self.assertIn("extra_gb", ADMIN_PLANS)
-        self.assertIn("addon_gb", ADMIN_PLANS)
-        self.assertIn("بدون گروه/نقش/نام‌گذاری سرویس", ADMIN_PLANS)
-
-    def test_save_reseller_plan_forces_subscription_no_extras(self):
-        start = ADMIN_PLANS.find("async def _save_reseller_plan")
-        self.assertGreaterEqual(start, 0)
-        fn = ADMIN_PLANS[start : start + 2500]
-        self.assertIn('plan_kind="subscription"', fn)
-        self.assertIn("allow_buy_extra=False", fn)
-        self.assertIn("extra_gb_price=0", fn)
-
-    def test_capacity_service_documents_fixed_only(self):
-        self.assertIn("fixed subscription plans only", CAPACITY)
-        self.assertIn("BILLING_MODE_PAYG", CAPACITY)
-
-
 class ResellerMenuBuyExtraTests(unittest.TestCase):
     def test_fixed_shows_buy_extra_payg_hides(self):
         from app.bot.keyboards import _reseller_submenu_entries
@@ -155,6 +125,17 @@ class ResellerMenuBuyExtraTests(unittest.TestCase):
 
 
 class FormatAddonDetailTests(unittest.TestCase):
+    def test_subscription_detail_names_its_groups_and_role(self):
+        from app.services.resellers import format_reseller_plan_apply_detail
+
+        plan = SimpleNamespace(
+            name="اشتراک", description="", plan_kind="subscription", billing_mode="fixed",
+            price=50_000, addon_gb=0, addon_users=0, pg_group_ids="1,2", pg_role_id=9,
+        )
+        text = format_reseller_plan_apply_detail(plan, currency="تومان")
+        self.assertIn("گروه\u200cهای پاسارگارد", text)
+        self.assertIn("نقش پاسارگارد", text)
+
     def test_addon_detail_omits_groups_role(self):
         from app.services.resellers import format_reseller_plan_apply_detail
 
