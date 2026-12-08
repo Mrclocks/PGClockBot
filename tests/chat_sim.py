@@ -249,7 +249,10 @@ class ChatSim:
             self._patches.append(p)
         from app.services import chat_message_ledger
 
-        chat_message_ledger.writer.sessions = self.Session
+        # Restored in stop(): a later test must not reach this chat's database through the shared writer.
+        writer = patch.object(chat_message_ledger.writer, "sessions", self.Session)
+        writer.start()
+        self._patches.append(writer)
         from app.bot import create_bot
 
         self.bot = create_bot(TOKEN, session=self.telegram)
