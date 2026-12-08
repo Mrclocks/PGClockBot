@@ -623,7 +623,7 @@ async def _open_service_card(
     # Display only, after the cache sync: saved values must never be written back as live.
     info = period_view(with_stored_quota(info, svc), svc)
     info.setdefault("username", svc.pg_username)
-    info["display_name"] = svc.display_name
+    info["display_name"] = getattr(svc, "display_name", None)
     text = format_message(text_html(ui, "service_card_title"), service_card(info))
     if callback.message:
         markup = service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc))

@@ -26,9 +26,9 @@ class CardLayoutTests(unittest.TestCase):
         options = ServiceCardOptions(wireguard=True, emergency=True, link_reset=True, freeze="pause", transfer="start", cancel=True)
         self.assertEqual(
             _callbacks(service_more_keyboard(7, {}, options=options)),
-            ["svc:wg:7", "svc:emg:7", "svc:lnk:7", "svc:frz:7", "svc:trn:7", "svc:cancel:7", "svc:delask:7", "svc:view:7"],
+            ["svc:nm:7", "svc:wg:7", "svc:emg:7", "svc:lnk:7", "svc:frz:7", "svc:trn:7", "svc:cancel:7", "svc:delask:7", "svc:view:7"],
         )
-        self.assertEqual(_callbacks(service_more_keyboard(7, {})), ["svc:delask:7", "svc:view:7"])
+        self.assertEqual(_callbacks(service_more_keyboard(7, {})), ["svc:nm:7", "svc:delask:7", "svc:view:7"])
 
     def test_delete_has_a_row_of_its_own(self) -> None:
         rows = service_more_keyboard(7, {}, options=ServiceCardOptions(cancel=True)).inline_keyboard
