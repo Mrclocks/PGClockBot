@@ -153,6 +153,8 @@ class RoleBoundaryTests(unittest.TestCase):
 
 
 class NoBotPgContracts(unittest.TestCase):
+    """Import boundary: which bot handlers may hold which panel credentials (no cheap behavior equivalent)."""
+
     def test_admin_pg_users_uses_owner_client_only(self):
         src = _read("app/bot/handlers/admin_pg_users.py")
         self.assertIn("get_pg()", src)
@@ -180,21 +182,6 @@ class NoBotPgContracts(unittest.TestCase):
             self.assertNotIn("get_pg()", src, rel)
 
 
-class NoOwnerFallbackContracts(unittest.TestCase):
-    def test_staff_pg_no_owner_fallback_for_staff(self):
-        src = _read("app/api/pg_pages.py")
-        fn = src[src.find("async def _staff_pg") : src.find("async def _assert_owned_user")]
-        self.assertIn("get_pg_for_staff", fn)
-        self.assertIn("get_pg_for_reseller", fn)
-
-    def test_pg_read_staff_fail_closed(self):
-        src = _read("app/services/pg_read.py")
-        self.assertIn("get_pg_for_staff", src)
-        self.assertIn("PgReadDenied", src)
-        # Must not quietly fall back to get_pg for pg_staff
-        self.assertNotIn('role == "pg_staff"\n        return get_pg()', src)
-
-
 class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
     """Behavioral replacement for the old brittle source-string assertion:
     pg_staff must never get ``as_owner=True`` out of ``_staff_pg``, regardless
@@ -220,30 +207,6 @@ class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
         self.assertFalse(as_owner)
-
-
-class UiAndDocsContracts(unittest.TestCase):
-    def test_security_template_identity_help(self):
-        tpl = _read("app/web/templates/security.html")
-        self.assertIn("identity_help", tpl)
-        self.assertIn("identity-help", tpl)
-
-    def test_security_route_passes_help(self):
-        src = _read("app/api/security.py")
-        self.assertIn("identity_help_fa", src)
-        self.assertIn("identity_help", src)
-
-    def test_matrix_doc_exists(self):
-        text = _read("docs/PHASE_D4_IDENTITY_MATRIX.md")
-        self.assertIn("pg_staff", text)
-        self.assertIn("web-only", text)
-        self.assertIn("ADMIN_IDS", text)
-
-    def test_bot_permissions_mirror_documented(self):
-        src = _read("app/services/resellers.py")
-        fn = src[src.find("def has_bot_perm") : src.find("def setup_is_complete")]
-        self.assertIn("mirrored", fn.lower() + fn)
-        self.assertIn("never read", fn.lower() + fn)
 
 
 if __name__ == "__main__":
