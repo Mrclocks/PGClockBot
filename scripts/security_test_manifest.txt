@@ -239,6 +239,7 @@ tests/test_shop_isolation_tickets.py
 tests/test_bot_support_limits.py
 tests/test_shop_isolation_order_payment.py
 tests/test_shop_isolation_service_ops.py
+tests/test_quick_renew_confirm.py
 tests/test_shop_isolation_customer_services.py
 tests/test_panel_removed_services.py
 tests/test_reseller_service_panel_acl.py
