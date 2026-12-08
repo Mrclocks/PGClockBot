@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tempfile
 import time
 import unittest
@@ -102,6 +103,52 @@ class SignInOutTests(PanelSessionCase):
         self.assertEqual((response.status_code, response.headers["location"]), (303, "/login"))
         cleared = next(v for k, v in response.headers.multi_items() if k == "set-cookie" and v.startswith("session="))
         self.assertIn("max-age=0", cleared.lower())
+
+
+class CsrfTests(PanelSessionCase):
+    """A signed-in POST needs the double-submit token and a same-site origin; signing in again does not."""
+
+    async def sign_out(self, *, token: str | None, origin: str = "http://panel.test"):
+        headers = {"cookie": f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token", "origin": origin}
+        if token is not None:
+            headers["x-csrf-token"] = token
+        return await self.client.post("/logout", headers=headers)
+
+    async def test_a_missing_or_wrong_token_is_refused(self) -> None:
+        for token in (None, "", "other"):
+            with self.subTest(token=token):
+                self.assertEqual((await self.sign_out(token=token)).status_code, 403)
+
+    async def test_a_post_from_another_site_is_refused_even_with_the_token(self) -> None:
+        self.assertEqual((await self.sign_out(token="token", origin="http://evil.test")).status_code, 403)
+
+    async def test_the_matching_token_is_accepted(self) -> None:
+        self.assertEqual((await self.sign_out(token="token")).status_code, 303)
+
+    async def test_signing_in_over_a_stale_session_needs_no_token(self) -> None:
+        stale = URLSafeTimedSerializer("an-old-secret", salt="pgclock-session").dumps(OWNER_SESSION)
+        with (
+            patch.object(app_module, "verify_web_admin", return_value=True),
+            patch.object(app_module, "load_web_admin", return_value={"username": "owner"}),
+        ):
+            response = await self.client.post("/login", data={"username": "owner", "password": "a-password"},
+                                              headers={"cookie": f"session={stale}", "origin": "http://panel.test"})
+        self.assertEqual(response.status_code, 303)
+        self.assertTrue(response.headers["location"].endswith("/home"), response.headers["location"])
+
+
+class CspNonceTests(PanelSessionCase):
+    async def test_every_script_on_a_page_carries_the_policy_nonce(self) -> None:
+        response = await self.client.get("/login")
+        nonce = re.search(r"'nonce-([^']+)'", response.headers["content-security-policy"]).group(1)
+        scripts = re.findall(r"<script\b[^>]*>", response.text)
+        self.assertTrue(scripts)
+        for tag in scripts:
+            self.assertIn(f'nonce="{nonce}"', tag)
+
+    async def test_each_response_gets_a_fresh_nonce(self) -> None:
+        first, second = (await self.client.get("/login"), await self.client.get("/login"))
+        self.assertNotEqual(first.headers["content-security-policy"], second.headers["content-security-policy"])
 
 
 class ShopPermissionTests(PanelSessionCase):
