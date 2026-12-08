@@ -1270,6 +1270,12 @@
     "inline_keyboard": [
       [
         {
+          "callback_data": "svc:nm:7",
+          "text": "✏️ نام‌گذاری سرویس"
+        }
+      ],
+      [
+        {
           "callback_data": "svc:delask:7",
           "style": "danger",
           "text": "🗑 حذف سرویس"
@@ -1286,6 +1292,12 @@
   },
   "hub.service_more_every_option": {
     "inline_keyboard": [
+      [
+        {
+          "callback_data": "svc:nm:7",
+          "text": "✏️ نام‌گذاری سرویس"
+        }
+      ],
       [
         {
           "callback_data": "svc:wg:7",

@@ -35,6 +35,7 @@ from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services import bot_feedback_texts as feedback
 from app.services.staff_cards import SERVICE_BUTTON_LIMIT
+from app.services.service_preferences import service_label
 from app.services.service_list_status import (
     EXPIRING_STYLE_ID,
     INACTIVE_STYLE_ID,
@@ -1591,7 +1592,8 @@ def pay_methods(
 def _service_list_button(
     service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int]
 ) -> InlineKeyboardButton:
-    """Name with a state mark; ended services are red and soon-ending ones take their own color."""
+    """The customer's name for it (or the panel username) with a state mark; ended services are red and
+    soon-ending ones take their own color."""
     state = service_list_state(service, now=now, frozen_ids=frozen_ids)
     style_id = None
     if is_inactive(state):
@@ -1599,7 +1601,7 @@ def _service_list_button(
     elif state is ServiceListState.EXPIRING:
         style_id = EXPIRING_STYLE_ID
     return _ikb(
-        f"{STATE_MARKS[state]} {service.pg_username}",
+        f"{STATE_MARKS[state]} {service_label(service)}",
         callback_data=f"svc:view:{service.id}",
         ui=ui,
         style_id=style_id,

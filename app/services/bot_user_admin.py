@@ -98,6 +98,8 @@ PANEL_READ_ERRORS = (asyncio.TimeoutError, PasarGuardError, httpx.HTTPError, Val
 MAX_TELEGRAM_ID = 9_007_199_254_740_991  # signed int64 safe upper bound
 # Shop feature key for viewing and changing a customer's services (bot and web).
 CUSTOMER_SERVICES_PERMISSION = "customer_services"
+# Staff see the customer's own name for a service under this label; only the customer can change it.
+CUSTOMER_NAME_LABEL = "نام انتخابی مشتری"
 
 
 def may_manage_customer_services(staff: dict | None) -> bool:
@@ -1632,6 +1634,12 @@ def _snapshot_plan(service: Any) -> Any:
     return None
 
 
+def _customer_name_rows(service: object) -> list[str]:
+    """The customer's own name for the service, read-only for staff, when they gave one."""
+    own = (getattr(service, "display_name", None) or "").strip()
+    return [kv_line("📝", CUSTOMER_NAME_LABEL, f"<b>{html.escape(own)}</b>")] if own else []
+
+
 def snapshot_telegram_lines(snap: ServiceSnapshot, *, with_link: bool = True) -> str:
     """Pretty Telegram HTML for one live service snapshot (staff screens).
 
@@ -1645,6 +1653,7 @@ def snapshot_telegram_lines(snap: ServiceSnapshot, *, with_link: bool = True) ->
     username = copyable(username_raw) if username_raw else "—"
     rows = [
         kv_line("👤", "نام‌کاربری", username),
+        *_customer_name_rows(svc),
         kv_line("📋", "پلن", plan_name),
         kv_line("📶", "وضعیت", html.escape(str(snap.status_fa))),
         kv_line(

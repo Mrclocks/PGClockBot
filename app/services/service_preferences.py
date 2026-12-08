@@ -73,6 +73,12 @@ async def set_alerts_muted(session: AsyncSession, *, user_id: int, service_id: i
     return muted
 
 
+def service_label(service: object) -> str:
+    """What the customer calls the service: their own name for it, else the panel username."""
+    own = (getattr(service, "display_name", None) or "").strip()
+    return own or str(getattr(service, "pg_username", None) or "")
+
+
 def owner_reset_values() -> dict[str, object]:
     """Column values a service gets when it moves to a new owner: none of the old owner's choices."""
     return {"display_name": None, "alerts_muted": False}

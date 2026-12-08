@@ -1119,6 +1119,7 @@ DEFAULT_SETTINGS = {
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
     "btn_svc_more": "⚙️ بیشتر",
     "btn_svc_reserve": "📌 رزرو بسته",
+    "btn_svc_name": "✏️ نام‌گذاری سرویس",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",
     "btn_adm_plans_view": "📋 مشاهده پلن‌ها",

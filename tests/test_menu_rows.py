@@ -247,9 +247,9 @@ class RealMenuTests(unittest.TestCase):
         ui = _with_layout("c.service_more", [["svc:delask:#"], ["svc:wg:#", "svc:frz:#"], ["svc:cancel:#"]])
         every = hubs.ServiceCardOptions(wireguard=True, freeze="pause", cancel=True)
         self.assertEqual(_keys(hubs.service_more_keyboard(9, ui, options=every)), [
-            ["svc:delask:#"], ["svc:wg:#", "svc:frz:#"], ["svc:cancel:#"], ["svc:view:#"],
+            ["svc:nm:#"], ["svc:delask:#"], ["svc:wg:#", "svc:frz:#"], ["svc:cancel:#"], ["svc:view:#"],
         ])
-        self.assertEqual(_keys(hubs.service_more_keyboard(9, ui)), [["svc:delask:#"], ["svc:view:#"]])
+        self.assertEqual(_keys(hubs.service_more_keyboard(9, ui)), [["svc:nm:#"], ["svc:delask:#"], ["svc:view:#"]])
 
     def test_hidden_button_shortens_its_row_at_run_time(self) -> None:
         ui = _with_layout("c.support", [["faq:l", "nv:s:new", "nv:s:list"]])

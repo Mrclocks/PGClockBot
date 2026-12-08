@@ -65,6 +65,8 @@ SERVICES_LIST_CALLBACK = "svc:list"
 SERVICES_SEARCH_CALLBACK = "svc:find"
 
 SEARCH_SERVICES_TEXT = "🔍 جستجوی سرویس"
+# «✏️ نام‌گذاری سرویس» on «⚙️ بیشتر»; the service id follows.
+SERVICE_NAME_PREFIX = "svc:nm:"
 
 # FSM keys for the single live nav panel (edit instead of spam).
 NAV_PANEL_CHAT_KEY = "_nav_panel_chat_id"
@@ -1623,7 +1625,8 @@ def service_more_keyboard(
 ) -> InlineKeyboardMarkup:
     """«⚙️ بیشتر» of a service card: the optional actions this service has, then delete on its own row."""
     sid = int(service_id)
-    actions = [[button] for button in _service_option_buttons(sid, ui, options or ServiceCardOptions())]
+    actions = [[_service_button(ui, "btn_svc_name", "✏️ نام‌گذاری سرویس", f"{SERVICE_NAME_PREFIX}{sid}", "svc_name")]]
+    actions.extend([button] for button in _service_option_buttons(sid, ui, options or ServiceCardOptions()))
     actions.append(
         [_service_button(ui, "btn_svc_delete", "🗑 حذف سرویس", f"svc:delask:{sid}", "svc_delete", style_fallback="danger")]
     )
