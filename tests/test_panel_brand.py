@@ -17,6 +17,7 @@ from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.services.finance_tabs import finance_tab_access
 from app.api.panel_brand_pages import MAX_BODY_BYTES, register_panel_brand_pages
 from app.db import Base
 from app.db.models import BotUser, ResellerSetting, Role
@@ -316,7 +317,8 @@ class BrandRouteTests(BrandStoreTestCase):
             summary = SimpleNamespace(trials=0, buyers=0, conversion_percent=0)
             return render(
                 request, "trial_users.html",
-                {"staff": self.staff, "rows": [], "next_before": None, "summary": summary, "filters": {"all": "همه"},
+                {"staff": self.staff, "finance_access": finance_tab_access(self.staff), "rows": [], "next_before": None,
+                 "summary": summary, "filters": {"all": "همه"},
                  "active_filter": "all", "q": "", "settings_href": None, "can_message": False, "can_block": False, "return_to": "/trial-users"},
             )
 
