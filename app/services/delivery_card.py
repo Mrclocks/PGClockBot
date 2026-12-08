@@ -40,7 +40,14 @@ from app.services.formatting import (
     status_label_plain,
 )
 from app.services.numbers import to_fa_digits
-from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_aligned_table, fits_copy_text
+from app.services.rich_report import (
+    COPY_BUTTON_STYLE,
+    TITLE_SIZE,
+    RichValue,
+    Verbatim,
+    edge_aligned_table,
+    fits_copy_text,
+)
 
 # The guides list opened from a delivery is sent as a new message; editing would replace the card.
 GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
@@ -170,7 +177,7 @@ def require_copyable_link(sub_url: str) -> None:
 
 
 def copy_link_button(sub_url: str) -> RichMessageButton:
-    return RichMessageButton(text=COPY_LINK_LABEL, style="primary", copy_text=CopyTextButton(text=sub_url))
+    return RichMessageButton(text=COPY_LINK_LABEL, style=COPY_BUTTON_STYLE, copy_text=CopyTextButton(text=sub_url))
 
 
 def qr_photo_block(qr_png: bytes) -> InputRichBlockPhoto:

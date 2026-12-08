@@ -41,6 +41,10 @@ class CopyButtonRowsTests(unittest.TestCase):
             [("📋 کپی آیدی تلگرام", "123"), ("📋 کپی یوزرنیم", "@ali_99")],
         )
 
+    def test_every_copy_button_is_blue(self) -> None:
+        rows = copy_button_rows([CopyItem(f"v{i}", f"value-{i}") for i in range(COPY_BUTTONS_PER_ROW + 1)])
+        self.assertEqual({b.style for row in rows for b in row.buttons}, {"primary"})
+
     def test_buttons_wrap_into_rows(self) -> None:
         items = [CopyItem(f"v{i}", f"value-{i}") for i in range(COPY_BUTTONS_PER_ROW + 1)]
         rows = copy_button_rows(items)
