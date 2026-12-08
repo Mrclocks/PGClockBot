@@ -210,6 +210,13 @@ class AdminCreateTests(ShopGrantCase):
                 self.assertIn("err", query)
                 self.assertEqual(panel.writes, [])
 
+    async def test_a_weak_password_is_refused_before_the_panel(self) -> None:
+        for password in ("short", "newadmin12345"):
+            with self.subTest(password=password):
+                query, panel = await self.create({"role_id": str(LIMITED_ROLE["id"]), "password": password})
+                self.assertIn("err", query)
+                self.assertEqual(panel.writes, [])
+
     async def test_a_limited_role_is_created(self) -> None:
         _query, panel = await self.create({"role_id": str(LIMITED_ROLE["id"])})
         self.assertIn("create_admin", panel.writes)
