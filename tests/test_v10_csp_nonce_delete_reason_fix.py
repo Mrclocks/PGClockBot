@@ -127,7 +127,7 @@ class DeleteReasonExtractionTests(unittest.TestCase):
         self.assertFalse(delete_reason_too_short("حذف"))
 
     def test_users_delete_uses_helper(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
+        src = (ROOT / "app/api/user_list_pages.py").read_text(encoding="utf-8")
         self.assertIn("extract_delete_reason", src)
         self.assertIn("delete_reason_too_short", src)
 
@@ -136,7 +136,8 @@ class DeleteReasonExtractionTests(unittest.TestCase):
         # v9-compatible in-place update + IME-safe validation + native submit after confirm
         self.assertIn("update existing hidden reason in place", js)
         self.assertIn("form.id === 'confirm-form'", js)
-        self.assertIn("علت حذف باید حداقل", js)
+        # The too-short error names the modal's own reason label («علت تمدید», «علت حذف», ...).
+        self.assertIn("activeReasonLabel + ' باید حداقل '", js)
         self.assertNotIn('minlength="', js[js.find("setupPanelConfirm") : js.find("Normalize Persian")])
         self.assertIn("compositionend", js)
         self.assertIn("confirm_reason", js)

@@ -23,6 +23,10 @@ DB_POOL_SIZE_DEFAULT = 10
 DB_MAX_OVERFLOW_DEFAULT = 20
 DB_POOL_LIMIT = 100
 
+DEFAULT_CURRENCY = "تومان"
+# Older .env files spell the toman in Latin; the bot and panel speak Persian.
+_LATIN_TOMAN = frozenset({"toman", "tomans", "irt"})
+
 
 def _clean_str(value: object) -> str:
     s = "" if value is None else str(value).strip()
@@ -141,18 +145,17 @@ class Settings(BaseSettings):
     web_admin_user: str = Field(default="admin", alias="WEB_ADMIN_USER")
     web_admin_password: str = Field(default="", alias="WEB_ADMIN_PASSWORD")
 
-    # Installs always provision local PostgreSQL (or honor PGCLOCK_DATABASE_URL).
-    # SQLite remains only as an in-memory option for unit tests — not for product installs.
-    database_url: str = Field(
-        default=f"sqlite+aiosqlite:///{DATA_DIR / 'bot.db'}",
-        alias="DATABASE_URL",
-    )
+    # PostgreSQL only. The installer writes it (or takes PGCLOCK_DATABASE_URL); there is
+    # no default database, so a missing value fails at startup instead of picking a file.
+    database_url: str = Field(default="", alias="DATABASE_URL")
     db_pool_size: int = Field(default=DB_POOL_SIZE_DEFAULT, alias="DB_POOL_SIZE")
     db_max_overflow: int = Field(default=DB_MAX_OVERFLOW_DEFAULT, alias="DB_MAX_OVERFLOW")
 
     webhook_url: str = Field(default="", alias="WEBHOOK_URL")
     webhook_path: str = Field(default="/telegram/webhook", alias="WEBHOOK_PATH")
     webhook_secret_token: str = Field(default="", alias="WEBHOOK_SECRET_TOKEN")
+    # Opt-in: shop bots receive updates by webhook too (needs WEBHOOK_URL); off keeps them polling.
+    shop_bot_webhook: bool = Field(default=False, alias="SHOP_BOT_WEBHOOK")
     public_base_url: str = Field(default="", alias="PUBLIC_BASE_URL")
     # Optional public docs site (e.g. https://docs.example.com). Empty = same-origin /help/
     docs_base_url: str = Field(default="", alias="DOCS_BASE_URL")
@@ -165,7 +168,7 @@ class Settings(BaseSettings):
     # reverse proxy (e.g. nginx) directly in front of the app.
     trust_proxy_hops: int = Field(default=1, alias="TRUST_PROXY_HOPS")
 
-    currency: str = Field(default="تومان", alias="CURRENCY")
+    currency: str = Field(default=DEFAULT_CURRENCY, alias="CURRENCY")
     default_locale: str = Field(default="fa", alias="DEFAULT_LOCALE")
     # Preferred update channel for checks/deploy (dropdown). Not the header badge.
     update_channel: str = Field(default="main", alias="UPDATE_CHANNEL")
@@ -202,6 +205,14 @@ class Settings(BaseSettings):
     @classmethod
     def strip_wrap_quotes(cls, value: object) -> str:
         return _clean_str(value)
+
+    @field_validator("currency", mode="after")
+    @classmethod
+    def persian_toman(cls, value: str) -> str:
+        """The Latin spellings of the toman (and an empty value) read as «تومان»; any other currency is kept."""
+        if not value or value.strip().lower() in _LATIN_TOMAN:
+            return DEFAULT_CURRENCY
+        return value
 
     @field_validator("update_channel", "deployed_channel", mode="after")
     @classmethod

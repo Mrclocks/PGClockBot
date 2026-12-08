@@ -14,11 +14,13 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.pg_read_resilience import outside_web_read_budget
 from app.services.catalog_pricing import annotate_prices, assert_expected_price, quote_product
 from app.db.models import (
     BotUser,
     Order,
     OrderStatus,
+    delivered_stamp,
     Plan,
     ServiceAddonPack,
     UserService,
@@ -32,6 +34,8 @@ from app.services.formatting import (
     parse_expire,
 )
 from app.services.numbers import to_fa_digits
+from app.services.account_hold_guard import assert_service_not_held
+from app.services.service_freeze_guard import assert_not_frozen
 from app.services.plans_catalog import require_catalog_owner_id
 from app.services.cashback import grant_after_delivery
 from app.services.payg_charges import new_request_key
@@ -45,8 +49,9 @@ from app.services.payg_gate import (
 )
 from app.services.payg_pricing import ChargeEvent, ServiceChange
 from app.services.provision_gate import ProvisionError, hold_limit_change, new_hold_key
-from app.services.random_discounts import apply_random_discount
+from app.services.discount_rules import apply_automatic_discounts
 from app.services.service_live_info import validate_service_info
+from app.services.service_addon_eligibility import addon_refusal, ended_from_cache, ended_from_panel
 from app.services.volume_allocation import (
     HeldVolume,
     VolumeAllocationError,
@@ -1019,6 +1024,21 @@ def calculate_addon_preview(
     }
 
 
+def _assert_pack_fits_cached_quota(
+    service: UserService, pack: ServiceAddonPack, *, check_reactivation: bool
+) -> None:
+    """Refuse a pack the last synced quota shows cannot apply or cannot bring the service back."""
+    if service.quota_synced_at is not None:
+        if pack.kind == KIND_VOLUME and int(service.quota_data_limit_bytes or 0) <= 0:
+            raise ValueError("این سرویس حجم نامحدود دارد — بسته حجم قابل خرید نیست")
+        if pack.kind == KIND_DURATION and service.quota_expire_at is None:
+            raise ValueError("این سرویس زمان نامحدود دارد — بسته زمان قابل خرید نیست")
+    if check_reactivation:
+        refusal = addon_refusal(is_volume_pack=pack.kind == KIND_VOLUME, ended=ended_from_cache(service))
+        if refusal:
+            raise ValueError(refusal)
+
+
 async def validate_addon_selection(
     session: AsyncSession,
     *,
@@ -1026,8 +1046,12 @@ async def validate_addon_selection(
     service: UserService,
     pack: ServiceAddonPack,
     shop_id: int | None,
+    check_reactivation: bool = True,
 ) -> dict[str, Any]:
-    """Shared ownership / shop / plan-scope / quota gates for preview and pay."""
+    """Shared ownership / shop / plan-scope / quota gates for preview and pay.
+
+    ``check_reactivation=False`` is for automation, which buys every due pack in one pass.
+    """
     if not pack or not pack.is_active:
         raise ValueError("بسته یافت نشد")
     if pack.kind not in VALID_KINDS:
@@ -1044,7 +1068,9 @@ async def validate_addon_selection(
     if not user:
         raise ValueError("کاربر یافت نشد")
     from app.services.service_automation import service_shop_id
-    from app.services.service_renewals import assert_service_quota_available
+    from app.services.service_renewals import assert_service_on_panel, assert_service_quota_available
+
+    assert_service_on_panel(service)
 
     if await service_shop_id(session, service) != shop_id:
         raise ValueError("سرویس این فروشگاه نیست")
@@ -1071,11 +1097,7 @@ async def validate_addon_selection(
             "این بسته برای پلن این سرویس نیست — بسته متناسب با همان سرویس را انتخاب کنید"
         )
     await assert_service_quota_available(session, service.id)
-    if service.quota_synced_at is not None:
-        if pack.kind == KIND_VOLUME and int(service.quota_data_limit_bytes or 0) <= 0:
-            raise ValueError("این سرویس حجم نامحدود دارد — بسته حجم قابل خرید نیست")
-        if pack.kind == KIND_DURATION and service.quota_expire_at is None:
-            raise ValueError("این سرویس زمان نامحدود دارد — بسته زمان قابل خرید نیست")
+    _assert_pack_fits_cached_quota(service, pack, check_reactivation=check_reactivation)
     if pack.kind == KIND_VOLUME:
         await _assert_pack_volume_available(session, shop_id, pack)
     return addon_terms(pack)
@@ -1097,11 +1119,13 @@ async def preview_addon(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_id,
     )
     pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
-    result = calculate_addon_preview(
-        await pg.get_user_by_id(service.pg_user_id),
-        kind=pack.kind,
-        amount=float(pack.amount),
-    )
+    info = await pg.get_user_by_id(service.pg_user_id)
+    live = validate_service_info(info)
+    if not live.get("error"):
+        refusal = addon_refusal(is_volume_pack=pack.kind == KIND_VOLUME, ended=ended_from_panel(live))
+        if refusal:
+            raise ValueError(refusal)
+    result = calculate_addon_preview(info, kind=pack.kind, amount=float(pack.amount))
     quote = await quote_product(session, pack, shop_id=shop_id)
     return {
         **result,
@@ -1147,6 +1171,7 @@ async def create_addon_order(
     commit: bool = True,
     expected_price: int | None = None,
     request_key: str | None = None,
+    check_reactivation: bool = True,
 ) -> Order:
     """Create a pending addon order. Price is snapshotted from the pack."""
     from app.services.orders import _shop_reseller_id
@@ -1169,7 +1194,10 @@ async def create_addon_order(
 
     await validate_addon_selection(
         session, user_id=user_id, service=service, pack=pack, shop_id=shop_rid,
+        check_reactivation=check_reactivation,
     )
+    await assert_not_frozen(session, service.id)
+    await assert_service_not_held(session, service.id)
     await _assert_pack_affordable(session, shop_rid, service, pack)
 
     quote = await quote_product(session, pack, shop_id=shop_rid)
@@ -1192,11 +1220,6 @@ async def create_addon_order(
     if key is None:
         session.add(order)
     else:
-        connection = await session.connection()
-        if connection.dialect.name == "sqlite":
-            raw = await connection.get_raw_connection()
-            if not raw.driver_connection.in_transaction:
-                await connection.exec_driver_sql("BEGIN")
         try:
             async with session.begin_nested():
                 session.add(order)
@@ -1215,7 +1238,7 @@ async def create_addon_order(
             ) != (user_id, service.id, int(pack.id), shop_rid):
                 raise ValueError("درخواست افزایش نامعتبر است") from None
             return existing
-    await apply_random_discount(session, order)
+    await apply_automatic_discounts(session, order)
     if commit:
         await session.commit()
         await session.refresh(order)
@@ -1224,6 +1247,7 @@ async def create_addon_order(
     return order
 
 
+@outside_web_read_budget
 async def apply_service_addon(
     session: AsyncSession, order: Order
 ) -> Order:
@@ -1315,7 +1339,7 @@ async def apply_service_addon(
                     Order.id == order_id,
                     Order.status == OrderStatus.DELIVERING.value,
                 )
-                .values(status=OrderStatus.DELIVERED.value, service_mutation_pending=False)
+                .values(status=OrderStatus.DELIVERED.value, service_mutation_pending=False, **delivered_stamp(OrderStatus.DELIVERED.value))
                 .execution_options(synchronize_session=False)
             )
         if done.rowcount != 1:
@@ -1347,7 +1371,7 @@ async def apply_service_addon(
                         Order.id == order_id,
                         Order.status == OrderStatus.DELIVERING.value,
                     )
-                    .values(status=OrderStatus.DELIVERED.value, service_mutation_pending=False)
+                    .values(status=OrderStatus.DELIVERED.value, service_mutation_pending=False, **delivered_stamp(OrderStatus.DELIVERED.value))
                     .execution_options(synchronize_session=False)
                 )
                 from app.services.loyalty import consume_loyalty_discount_for_order

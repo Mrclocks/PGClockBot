@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% from "macros.html" import row_actions, page_header, empty_state, act_label %}
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_sec, ds_switch, ds_modal_head, ds_foot, ico %}
+{% from "_message_buttons.html" import button_list, preset_chips, message_preview %}
+{% block title %}کانال‌ها{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{% call(slot) page_header('telegram', 'کانال‌ها') %}
+  {%- if slot == 'primary' %}
+  <button type="button" class="btn" data-modal-open="modal-chn-add">{{ act_label('افزودن کانال', 'کانال') }}</button>
+  {%- elif slot == 'more' %}
+  {% if active_channels %}<button type="button" class="btn btn-ghost" data-modal-open="modal-chn-attach">{{ icon('plus-square', 'more-ico') }}دکمه روی پست موجود</button>{% endif %}
+  <a class="btn btn-ghost" href="#chn-history">{{ icon('receipt', 'more-ico') }}پست‌های اخیر</a>
+  <a class="btn btn-ghost" href="{{ '/broadcast' if is_platform else '/shop-broadcast' }}">{{ icon('broadcast', 'more-ico') }}پیام گروهی</a>
+  {%- endif %}
+{% endcall %}
+<p class="muted page-intro">ربات را ادمین کانال کنید تا پست با دکمه منتشر کند، زیر پست‌های کانال دکمه بگذارد یا زیر هر پست تازه خودکار دکمه بیاورد. دکمه‌ها لینک ربات‌اند: با لمس، گفتگوی خود مشتری با ربات روی همان بخش باز می‌شود و با فوروارد هم می‌مانند.</p>
+
+<div class="card card-flush" id="chn-list">
+  <div class="card-flush-head"><h2>کانال‌های متصل</h2></div>
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm">
+    {% if channels %}
+    <thead>
+      <tr><th class="col-text">کانال</th><th class="col-status">وضعیت</th><th class="col-hide-sm">دسترسی ربات</th><th class="col-hide-sm">دکمهٔ خودکار</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ channels | length | num }} کانال</span></th></tr>
+    </thead>
+    {% endif %}
+    <tbody>
+    {% for channel in channels %}
+      <tr>
+        <td class="li-title"><a href="{{ page_path }}/{{ channel.id }}"><bdi dir="auto">{{ channel.title or 'کانال بی‌نام' }}</bdi></a>{% if channel.username %} <small class="muted"><bdi dir="ltr">@{{ channel.username }}</bdi></small>{% endif %}</td>
+        <td class="cell-tight col-hide-sm">{% if channel.status == 'active' %}<span class="badge ok">{{ channel_status_labels.get(channel.status) }}</span>{% elif channel.status == 'pending' %}<span class="badge pending">{{ channel_status_labels.get(channel.status) }}</span>{% else %}<span class="badge rejected">{{ channel_status_labels.get(channel.status, channel.status) }}</span>{% endif %}</td>
+        <td class="muted col-hide-sm li-sub">ارسال {{ '✓' if channel.can_post else '✗' }} · ویرایش {{ '✓' if channel.can_edit else '✗' }}</td>
+        <td class="muted col-hide-sm">{{ 'روشن' if channel.auto_enabled else 'خاموش' }}</td>
+        <td class="col-actions">
+          {% call row_actions() %}
+          <a class="btn btn-ghost btn-sm" href="{{ page_path }}/{{ channel.id }}">{{ icon('settings', 'btn-ico') }}جزئیات و دکمهٔ خودکار</a>
+          {% if channel.status != 'active' %}
+          <form method="post" action="{{ page_path }}/{{ channel.id }}/recheck">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ icon('check-circle', 'btn-ico') }}{{ 'تأیید کانال' if channel.status == 'pending' else 'بررسی دوباره' }}</button>
+          </form>
+          {% endif %}
+          <form method="post" action="{{ page_path }}/{{ channel.id }}/remove"
+                data-confirm="کانال «{{ channel.title }}» حذف شود؟ ربات از کانال خارج می‌شود و تاریخچهٔ پست‌هایش پاک می‌شود؛ پست‌ها و دکمه‌های داخل کانال همان‌جا می‌مانند."
+                data-confirm-title="حذف کانال" data-confirm-danger="1" data-confirm-label="حذف">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
+          </form>
+          {% endcall %}
+        </td>
+        <td class="li-only-cell li-badge">{% if channel.status == 'active' %}<span class="badge ok">فعال</span>{% elif channel.status == 'pending' %}<span class="badge pending">در انتظار</span>{% else %}<span class="badge rejected">بدون دسترسی</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      {{ empty_state('هنوز کانالی وصل نشده است', 'telegram', colspan=6, action_label='افزودن کانال', action_modal='modal-chn-add') }}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% if active_channels %}
+<form method="post" action="{{ page_path }}/publish" class="bc-compose ds-page-form" id="chn-form" enctype="multipart/form-data"
+      data-confirm="پست با همین متن و دکمه‌ها در کانال منتشر شود؟ پست منتشرشده را باید از خود کانال پاک کرد."
+      data-confirm-title="انتشار در کانال" data-confirm-label="انتشار">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="request_token" value="{{ request_token }}" />
+  <div class="bc-main ds-page-stack">
+    {% call ds_sec('پست جدید') %}
+      <label class="form-field">کانال
+        <select name="channel_id" required>
+          {% for channel in active_channels %}<option value="{{ channel.id }}"{% if not channel.can_post %} disabled{% endif %}>{{ channel.title or 'کانال بی‌نام' }}{% if not channel.can_post %} (بدون اجازهٔ ارسال){% endif %}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="form-field">متن پست
+        <textarea name="text" id="chn-text" rows="7" maxlength="4000" dir="auto" placeholder="متن پست…" data-chn-text></textarea>
+        <small class="muted">برچسب‌های ساده تلگرام مثل <code dir="ltr">&lt;b&gt;</code> و <code dir="ltr">&lt;a href="…"&gt;</code> مجازند. با عکس یا ویدیو، متن زیرنویس است و حداکثر {{ caption_max | fa }} نویسه.</small>
+      </label>
+      <div class="ds-note">{{ ico('info') }}<span>تلگرام ایموجی پریمیوم پستی را که ربات در کانال می‌فرستد نمایش نمی‌دهد. برای حفظ ایموجی‌های پریمیوم، پست را از داخل ربات («📣 کانال‌ها ← پست جدید») با «ارسال با فوروارد» منتشر کنید.</span></div>
+    {% endcall %}
+
+    {% set media_side %}<span class="ds-meta">اختیاری</span>{% endset %}
+    {% call ds_sec('عکس یا ویدیو', side=media_side) %}
+      <label class="file-label upload-box">
+        <input name="media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,.jpg,.jpeg,.png,.webp,.mp4" />
+        <span class="upload-box-plus" aria-hidden="true">+</span>
+        <span class="upload-box-title">انتخاب عکس یا ویدیو</span>
+        <span class="upload-box-hint muted">JPG، PNG، WebP تا ۱۰ مگابایت · MP4 تا ۵۰ مگابایت</span>
+        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+      </label>
+    {% endcall %}
+
+    {% set buttons_side %}<span class="ds-meta">اختیاری · تا {{ button_max | fa }} دکمه</span>{% endset %}
+    {% call ds_sec('دکمه‌های زیر پست', side=buttons_side) %}
+      {{ preset_chips(button_presets) }}
+      {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max, preview='#chn-preview') }}
+    {% endcall %}
+
+    {% call ds_sec('زمان انتشار') %}
+      <div class="ds-rows">
+        {{ ds_switch('schedule', 'انتشار در زمان دیگر', 'پست در صف می‌ماند و در روز و ساعت انتخاب‌شده به وقت تهران در کانال منتشر می‌شود؛ تا آن موقع از جزئیات پست لغو می‌شود.', id='chn-schedule') }}
+      </div>
+      <div class="ds-grid-2" data-ds-show-when="#chn-schedule:1">
+        <label class="form-field">روز
+          <select name="send_day">
+            {% for day in send_days or [] %}<option value="{{ day.offset }}"{% if day.offset == 1 %} selected{% endif %}>{{ day.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="form-field">ساعت
+          <input name="send_time" type="time" value="09:00" step="60" dir="ltr" />
+        </label>
+      </div>
+    {% endcall %}
+  </div>
+
+  <aside class="bc-side ds-page-stack">
+    {% call ds_sec('پیش‌نمایش در کانال') %}
+      {{ message_preview('#chn-text', id='chn-preview', empty='متن پست اینجا دیده می‌شود.') }}
+    {% endcall %}
+    <div class="bc-send">
+      <button class="btn bc-send-btn" type="submit">{{ icon('send', 'btn-ico') }}انتشار در کانال</button>
+    </div>
+  </aside>
+</form>
+{% endif %}
+
+<div class="card card-flush" id="chn-history">
+  <div class="card-flush-head"><h2>پست‌های اخیر</h2></div>
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm">
+    {% if history %}
+    <thead>
+      <tr><th class="col-id">#</th><th class="col-time">زمان</th><th class="col-hide-sm col-user">کانال</th><th class="col-text">پست</th><th class="col-status">ورود از دکمه‌ها</th><th class="col-actions"></th><th class="li-head" scope="col"><span class="li-count">{{ history | length | num }} پست</span></th></tr>
+    </thead>
+    {% endif %}
+    <tbody>
+    {% for row in history %}
+      <tr>
+        <td class="mono cell-tight"><bdi dir="ltr">{{ row.post.id }}</bdi></td>
+        <td class="mono muted cell-tight"><bdi dir="ltr">{{ (row.post.created_at | string)[:16] }}</bdi></td>
+        <td class="col-hide-sm li-sub"><bdi dir="auto">{{ row.channel.title if row.channel else '—' }}</bdi> · {{ row.kind_label }}<span class="li-only"> · <bdi dir="ltr">{{ (row.post.created_at | string)[:16] }}</bdi></span></td>
+        <td class="broadcast-snippet li-title"><a href="{{ page_path }}/posts/{{ row.post.id }}"><span dir="auto">{{ ((row.post.text or row.kind_label) | striptags)[:120] }}</span></a></td>
+        <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.stats.visitors | fa }}</bdi> ورود<span class="li-hide">{% if row.stats.taps %} · لمس {{ row.stats.taps | num }}{% endif %} · تازه {{ row.stats.new_people | num }} · خریدار {{ row.stats.buyers | num }}</span><small class="muted text-block li-hide">{{ ('زمان‌بندی‌شده برای ' ~ row.scheduled_for) if row.scheduled_for else row.status_label }}</small></td>
+        <td class="col-actions">
+          {% call row_actions() %}
+          <a class="btn btn-ghost btn-sm" href="{{ page_path }}/posts/{{ row.post.id }}">{{ icon('eye', 'btn-ico') }}جزئیات و دکمه‌ها</a>
+          {% if row.link %}<a class="btn btn-ghost btn-sm" href="{{ row.link }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}مشاهده در تلگرام</a>{% endif %}
+          {% endcall %}
+        </td>
+        <td class="li-only-cell li-badge">{% if row.status == 'sent' %}<span class="badge ok">{{ row.status_label }}</span>{% elif row.status in ['sending', 'review', 'scheduled'] %}<span class="badge pending">{{ row.status_label }}</span>{% else %}<span class="badge rejected">{{ row.status_label }}</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      {{ empty_state('هنوز پستی با دکمه ثبت نشده است', 'send', colspan=7) }}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="ui-modal ds" id="modal-chn-add" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-chn-add-title">
+    {{ ds_modal_head('telegram', 'افزودن کانال', 'modal-chn-add-title') }}
+    <div class="ds-body form-stack">
+      {% call ds_sec('از داخل ربات (پیشنهادی)', extra_class='ds-sec-first') %}
+        <ul class="bc-lines">
+          <li><span class="bc-line-copy"><strong>۱. ربات را باز کنید</strong><small>{% if bot_username %}<a href="https://t.me/{{ bot_username }}" target="_blank" rel="noopener noreferrer"><bdi dir="ltr">@{{ bot_username }}</bdi></a> · {% endif %}از «پیام گروهی» به «کانال‌ها» بروید.</small></span></li>
+          <li><span class="bc-line-copy"><strong>۲. «افزودن کانال» و «انتخاب کانال»</strong><small>کانالی را که ادمینش هستید انتخاب کنید.</small></span></li>
+          <li><span class="bc-line-copy"><strong>۳. تمام</strong><small>تلگرام ربات را با اجازهٔ ارسال و ویرایش پیام ادمین کانال می‌کند و کانال همین‌جا فعال دیده می‌شود.</small></span></li>
+        </ul>
+      {% endcall %}
+      {% call ds_sec('یا از تنظیمات کانال') %}
+        <p class="muted">در تلگرام، ربات را با دو اجازهٔ «ارسال پیام» و «ویرایش پیام‌های دیگران» ادمین کانال کنید. اگر این کار را حساب دیگری بکند، کانال اینجا «در انتظار تأیید» می‌آید و با «تأیید کانال» فعال می‌شود.</p>
+      {% endcall %}
+      <div class="ds-note">{{ ico('info') }}<span>ربات در کانال پیامی نمی‌دهد و فقط وقتی شما بخواهید پست منتشر یا دکمه اضافه می‌کند.</span></div>
+    </div>
+  </div>
+</div>
+
+{% if active_channels %}
+<div class="ui-modal ds" id="modal-chn-attach" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-chn-attach-title">
+    {{ ds_modal_head('plus-square', 'دکمه روی پست موجود', 'modal-chn-attach-title') }}
+    <form method="post" action="{{ page_path }}/attach" class="form-stack ds-body">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% call ds_sec('پست', extra_class='ds-sec-first') %}
+        <label class="form-field">لینک پست
+          <input name="post_link" type="url" dir="ltr" required maxlength="200" placeholder="https://t.me/name/123" inputmode="url" />
+          <small class="muted">در تلگرام روی پست «کپی لینک» را بزنید. اگر پست دکمه داشته باشد، دکمه‌های تازه جای آن‌ها را می‌گیرند.</small>
+        </label>
+      {% endcall %}
+      {% call ds_sec('دکمه‌ها') %}
+        {{ preset_chips(button_presets) }}
+        {{ button_list(button_target_groups, button_styles, button_plans, button_presets, button_max) }}
+      {% endcall %}
+      {{ ds_foot('گذاشتن دکمه‌ها') }}
+    </form>
+  </div>
+</div>
+{% endif %}
+</div>
+{% endblock %}
+{% block page_scripts %}
+<script src="/static/message-buttons.js?v={{ asset_v('message-buttons.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% endblock %}

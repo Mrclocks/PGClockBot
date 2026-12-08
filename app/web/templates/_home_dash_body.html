@@ -1,5 +1,6 @@
 {# Single-root dash body for /home and /home/body fragment swap. #}
 {% from "macros.html" import page_header, card_title %}
+{% from "_icons.html" import icon %}
 {% set ov = overview %}
 {% set bot = ov.bot %}
 {% set nodes = ov.nodes %}
@@ -13,11 +14,13 @@
       <strong>بارگذاری ناقص داشبورد</strong>
       <span class="muted">بعضی بخش‌ها خوانده نشدند. صفحه را تازه کنید یا لاگ سرویس را ببینید.</span>
     </div>
-    <a class="btn btn-sm btn-ghost" href="/home">تلاش دوباره</a>
+    <a class="btn btn-sm btn-ghost" href="/home">{{ icon('refresh', 'btn-ico') }}تلاش دوباره</a>
   </div>
   {% endif %}
 
-  {{ page_header('home', 'داشبورد', 'neutral', help='home', capsule=false) }}
+  {% call(slot) page_header('home', 'داشبورد', 'neutral', help='home', capsule=false) %}
+  {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
+  {% endcall %}
 
   {% from "_home_widgets.html" import kpi_strip, status_tiles, update_notice, connection_banner %}
   {{ update_notice(update if update is defined else none) }}

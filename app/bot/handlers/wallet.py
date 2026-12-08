@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 
 from aiogram import F, Router
-from aiogram.filters import Command, CommandObject
+from aiogram.filters import Command, CommandObject, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import bbc_checkout_view as bbc_view
@@ -21,18 +22,22 @@ from app.db.models import BotUser, Order, Payment, PaymentMethod, PaymentStatus
 from app.services.bbc_settlement import (
     CUSTOMER_UNAVAILABLE, BbcNotReady, ensure_gateway_ready, reusable_bbc_topup, start_bbc_checkout,
 )
+from app.services.payment_receipts import EXTRA_RECEIPT_WINDOW
 from app.services.redact import user_safe_error
 from app.services.formatting import format_message, format_toman, kv_line
-from app.services.orders import create_wallet_topup
+from app.services.orders import MIN_TOPUP_AMOUNT, create_wallet_topup
 from app.services.psp_gateways import gateway_choices
 from app.bot.nav_input import retire_prompt_buttons
 from app.services.receipts import submit_receipt
-from app.services.ux20 import payment_shop_clause
+from app.services.action_center import payment_shop_clause
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import list_activity
-from app.services.wallet_topup import TOPUP_METHODS
+from app.services.wallet_activity_view import ACTIVITY_LIMIT, activity_rich, activity_text
+from app.services.wallet_topup import TOPUP_METHODS, TopupError, parse_typed_topup_amount
 from app.services.crypto_rates import CryptoQuote, attach_quote, display_amount, quote_from_settings, validity_note
+from app.services.bot_text_render import label_row
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
+from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_caption, screen_title_html
 
@@ -58,23 +63,17 @@ async def build_wallet_home_text(
     Loyalty on/off must come from the same ``ui`` dict used for ``wallet_hub_keyboard``
     (shop-scoped ``get_all_settings``), not a second settings read.
     """
-    from app.services.formatting import format_number, format_toman, kv_line
+    from app.services.formatting import format_number, format_toman
     from app.services.loyalty import points_balance
     from app.services.users import current_shop_reseller_id, on
     from app.services.wallet import wallet_balance_for_context
 
     shop_id = current_shop_reseller_id()
     bal = await wallet_balance_for_context(session, db_user)
-    lines = [
-        kv_line(
-            "💵",
-            "موجودی",
-            f"<b>{format_toman(bal, get_settings().currency)}</b>",
-        ),
-    ]
+    lines = [label_row(ui, "wallet_label_balance", f"<b>{format_toman(bal, get_settings().currency)}</b>")]
     if on(ui.get("loyalty_enabled")):
         pts = await points_balance(session, db_user, shop_id)
-        lines.append(kv_line("⭐", "امتیاز", f"<b>{format_number(pts)}</b>"))
+        lines.append(label_row(ui, "wallet_label_points", f"<b>{format_number(pts)}</b>"))
     lines.extend(["", screen_caption(ui, "c.wallet")])
     return format_message(screen_title_html(ui, "c.wallet"), "\n".join(lines))
 
@@ -125,7 +124,7 @@ async def redeem_gift_for_user(
     reseller_owner_id: int | None = None,
 ) -> bool:
     """Redeem a charge code; returns True on success."""
-    from app.services.ux20 import redeem_charge_code
+    from app.services.charge_codes import redeem_charge_code
 
     try:
         row, balance = await redeem_charge_code(session, user=db_user, code=code)
@@ -238,24 +237,16 @@ async def wallet_home(callback: CallbackQuery, session: AsyncSession, db_user: B
 async def wallet_tx(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     await callback.answer()
     ui = await get_all_settings(session)
-    txs = await list_activity(session, db_user.id, limit=15)
-    if not txs:
-        body = "تراکنشی نیست."
-    else:
-        lines = []
-        for t in txs:
-            sign = "+" if t.amount >= 0 else ""
-            lines.append(
-                f"{sign}{format_toman(t.amount, get_settings().currency)} — {t.reason}"
-            )
-        body = "\n".join(lines)
+    txs = await list_activity(session, db_user.id, limit=ACTIVITY_LIMIT)
+    currency = get_settings().currency
     if callback.message:
         from app.bot.nav_inline import wallet_hub_keyboard
 
         await safe_edit_text(
             callback.message,
-            format_message("📜 تراکنش‌ها", body),
+            activity_text(txs, currency=currency),
             reply_markup=with_orders_button(wallet_hub_keyboard(ui)),
+            rich_message=activity_rich(txs, currency=currency),
         )
 
 @router.callback_query(F.data == "wallet:topup")
@@ -322,7 +313,7 @@ async def present_topup_methods(
 async def wallet_topup_amount(message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None):
     from app.bot.menu_nav import restore_main_reply
-    from app.bot.nav_input import finish_text_step, try_legacy_cancel
+    from app.bot.nav_input import try_legacy_cancel
 
     ui = await get_all_settings(session)
     if kb.is_cancel_text(message.text) or kb.is_home_text(message.text, ui):
@@ -346,38 +337,41 @@ async def wallet_topup_amount(message: Message, state: FSMContext, session: Asyn
         )
         return
     try:
-        amount = int((message.text or "").replace(",", "").replace("٬", "").strip())
-        if amount < 1000:
-            raise ValueError
-    except ValueError:
+        amount = parse_typed_topup_amount(message.text)
+    except TopupError as exc:
         from app.bot.nav_input import ask_text
 
         await ask_text(
             message,
             state,
-            prompt=format_message("⚠️ خطا", "مبلغ معتبر وارد کنید (حداقل ۱٬۰۰۰)."),
+            prompt=format_message("⚠️ خطا", str(exc)),
             cancel_code="w_amt",
             fsm_state=WalletStates.topup_amount,
         )
         return
-    # Inline cancel path — edit prompt into methods; no heal-only message.
+    await _show_methods_for_typed_amount(message, state, ui, amount, push=True)
+
+
+async def _show_methods_for_typed_amount(
+    message: Message, state: FSMContext, ui: dict, amount: int, *, push: bool, note: str = ""
+) -> None:
+    """Turn the typed step into the pay-method panel for ``amount``; ``note`` heads the body."""
     from app.bot import menu_nav as nav
     from app.bot.nav_inline import topup_methods_keyboard
+    from app.bot.nav_input import finish_text_step
 
     body = format_message(
         "➕ شارژ کیف پول",
-        f"{kv_line('💰', 'مبلغ', f'<b>{format_toman(amount, get_settings().currency)}</b>')}\n\n"
+        (f"{note}\n\n" if note else "")
+        + f"{kv_line('💰', 'مبلغ', f'<b>{format_toman(amount, get_settings().currency)}</b>')}\n\n"
         + "روش واریز را انتخاب کنید:",
     )
     await state.set_state(WalletStates.choose_method)
     await state.update_data(topup_amount=amount)
-    await nav.set_nav_level(state, nav.NAV_TOPUP_PAY, push=True)
-    await finish_text_step(
-        message,
-        state,
-        text=body,
-        inline=topup_methods_keyboard(ui),
-    )
+    if push:
+        await nav.set_nav_level(state, nav.NAV_TOPUP_PAY, push=True)
+    await finish_text_step(message, state, text=body, inline=topup_methods_keyboard(ui))
+
 
 async def _topup_instructions(
     session: AsyncSession,
@@ -395,8 +389,6 @@ async def _topup_instructions(
         enabled_crypto_wallets,
         enabled_gateways,
     )
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     if ui is None:
         ui = await get_all_settings(session)
     amount = format_toman(payment.amount, get_settings().currency)
@@ -508,12 +500,12 @@ async def _show_psp_topup(
     amount_txt = format_toman(amount, get_settings().currency)
     try:
         body = render_message_template(
-            ui.get("psp_pay_text") or "",
+            rich_setting_html(ui.get("psp_pay_text")),
             domain=DOMAIN_PAYMENT,
             amount=amount_txt,
             order_id=0,
             payment_id=payment.id,
-            shop_title=ui.get("shop_title") or "",
+            shop_title=rich_plain_text(ui.get("shop_title")),
         )
     except Exception:
         body = f"مبلغ {amount_txt} را از درگاه آنلاین پرداخت کنید."
@@ -714,15 +706,11 @@ async def wtop_choose_method(
             await callback.answer(user_safe_error(e), show_alert=True)
             return
     await callback.answer()
-    from app.services.rich_text import rich_plain_text
-
     text, markup, send_kw = await _topup_instructions(
         session, payment, method, ui=ui, card=card, gateway=gateway, wallet=wallet, quote=quote
     )
     if key == "card" and on(ui.get("pay_card_auto_enabled")):
-        hint = rich_plain_text(ui.get("card_auto_hint_text")).strip()
-        if hint:
-            text = text + f"\n\n{hint}"
+        text, send_kw = append_rich_setting(text, send_kw, ui.get("card_auto_hint_text"))
     await state.set_state(WalletStates.waiting_receipt)
     await state.update_data(payment_id=payment.id, topup_amount=None)
     if callback.message:
@@ -772,7 +760,21 @@ async def wallet_choose_method_cancel(
             reseller_owner_id=reseller_owner_id,
         )
         return
-    await message.answer("روش واریز را از دکمه‌های پیام انتخاب کنید یا انصراف بزنید.")
+    # The method panel leaves the chat when the bot answers, so every reply redraws it.
+    try:
+        amount = parse_typed_topup_amount(message.text)
+    except TopupError:
+        amount = int((await state.get_data()).get("topup_amount") or 0)
+        note = "روش واریز را از دکمه‌های زیر انتخاب کنید؛ برای مبلغ دیگر، همان مبلغ را بفرستید."
+    else:
+        note = ""
+    if amount < MIN_TOPUP_AMOUNT:
+        # reply_nav imports this module; a top-level import would be circular.
+        from app.bot.handlers.reply_nav import open_wallet_topup
+
+        await open_wallet_topup(message, session, state)
+        return
+    await _show_methods_for_typed_amount(message, state, ui, amount, push=False, note=note)
 
 @router.message(WalletStates.waiting_receipt, F.photo)
 async def wallet_receipt_photo(
@@ -861,7 +863,8 @@ async def wallet_receipt_cancel(
         return
     await message.answer("عکس رسید را بفرستید یا انصراف بزنید.")
 
-@router.message(F.photo)
+# Only outside any input step: a photo sent while a flow waits for one (a group message, for example) is that flow's.
+@router.message(F.photo, StateFilter(None))
 async def generic_receipt(
     message: Message,
     session: AsyncSession,
@@ -870,23 +873,25 @@ async def generic_receipt(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    """Attach photo to latest awaiting payment for this user."""
+    """Attach photo to latest awaiting payment for this user.
+
+    A payment still waiting for its receipt comes first; otherwise a photo sent soon after the receipt
+    of a pending payment joins that payment (a second page, an album) instead of being ignored.
+    """
     from app.bot.menu_nav import restore_main_reply
 
-    current = await state.get_state()
-    if current:
-        return
+    extra_since = datetime.now(timezone.utc) - EXTRA_RECEIPT_WINDOW
     result = await session.execute(
         select(Payment)
         .outerjoin(Order, Order.id == Payment.order_id)
         .where(
             Payment.user_id == db_user.id,
             Payment.status == PaymentStatus.PENDING.value,
-            Payment.receipt_file_id.is_(None),
+            or_(Payment.receipt_file_id.is_(None), Payment.receipt_at >= extra_since),
             # Only a payment of the shop whose bot received the photo.
             payment_shop_clause(current_shop_reseller_id()),
         )
-        .order_by(Payment.id.desc())
+        .order_by(Payment.receipt_file_id.is_not(None), Payment.id.desc())
         .limit(1)
     )
     payment = result.scalar_one_or_none()

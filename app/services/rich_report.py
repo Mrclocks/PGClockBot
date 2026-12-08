@@ -1,0 +1,191 @@
+"""Lay out a screen or report as a Telegram rich message: a title, then a heading and a table per section.
+
+The caller decides what goes in each section; this module only turns sections into rich blocks.
+Rich blocks carry plain text that Telegram does not parse as markup, so text goes in unescaped
+and a value can never become formatting or a link. An empty table value shows as «—». Values
+(numbers, amounts, dates) show Persian digits; labels and names stay as written, so a staff or
+shop name keeps its own digits.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from aiogram.types import (
+    InputRichBlockFooter,
+    InputRichBlockList,
+    InputRichBlockListItem,
+    InputRichBlockParagraph,
+    InputRichBlockSectionHeading,
+    InputRichBlockTable,
+    InputRichMessage,
+    RichBlockTableCell,
+    RichTextBold,
+    RichTextCode,
+)
+
+from app.services.numbers import to_fa_digits
+
+TITLE_SIZE = 2
+SECTION_SIZE = 4
+EMPTY_VALUE = "—"
+
+
+@dataclass(frozen=True, slots=True)
+class Verbatim:
+    """A table value shown exactly as written: a username, a plan or shop name, an error.
+
+    ``code`` shows it as tap-to-copy code. Plain values get Persian digits; these never do.
+    """
+
+    text: str
+    code: bool = False
+
+
+RichValue = str | Verbatim
+
+
+@dataclass(slots=True)
+class RichGrid:
+    """A table with a header row; the first column names each row, the rest are values.
+
+    Columns in ``text_columns`` are shown as written (names, descriptions); every other
+    cell is a value and shows Persian digits.
+    """
+
+    header: list[str]
+    rows: list[list[str]]
+    text_columns: frozenset[int] = frozenset({0})
+
+
+@dataclass(slots=True)
+class RichSection:
+    """One part of a report: an optional heading and paragraph, label/value rows, a grid, then free lines."""
+
+    heading: str | None = None
+    text: str | None = None
+    rows: list[tuple[str | list[Any], RichValue]] = field(default_factory=list)
+    grid: RichGrid | None = None
+    lines: list[str] = field(default_factory=list)
+    show_when_empty: bool = False
+
+
+def build_rich_report(title: str, sections: list[RichSection], *, footer: Any = None) -> InputRichMessage:
+    """A right-to-left rich message with the title, every section that has content, and an optional footer.
+
+    Back-to-back sections that hold only label/value rows share one table, each heading a full-width
+    row in it: Telegram sizes every table on its own, so separate tables would not line up.
+    """
+    blocks: list[Any] = [InputRichBlockSectionHeading(text=title, size=TITLE_SIZE)]
+    shared_rows: list[list[RichBlockTableCell]] = []
+    for section in sections:
+        if _rows_only(section):
+            shared_rows.extend(_table_rows(section))
+            continue
+        if shared_rows:
+            blocks.append(_table(shared_rows))
+            shared_rows = []
+        blocks.extend(_section_blocks(section))
+    if shared_rows:
+        blocks.append(_table(shared_rows))
+    if footer:
+        blocks.append(InputRichBlockFooter(text=footer))
+    return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
+
+
+def _rows_only(section: RichSection) -> bool:
+    return bool(section.rows) and not (section.text or section.grid or section.lines)
+
+
+def _table_rows(section: RichSection) -> list[list[RichBlockTableCell]]:
+    rows = [_key_value_row(label, value) for label, value in section.rows]
+    if section.heading:
+        heading = RichBlockTableCell(
+            text=RichTextBold(text=section.heading), align="right", valign="middle", is_header=True, colspan=2
+        )
+        rows.insert(0, [heading])
+    return rows
+
+
+def _key_value_row(label: str | list[Any], value: RichValue) -> list[RichBlockTableCell]:
+    if isinstance(label, list):
+        label_cell = RichBlockTableCell(text=label or EMPTY_VALUE, align="right", valign="middle")
+    else:
+        label_cell = _cell(label, align="right")
+    return [label_cell, _cell(value, align="left", bold=True, fa_digits=True)]
+
+
+def _table(rows: list[list[RichBlockTableCell]]) -> InputRichBlockTable:
+    return InputRichBlockTable(cells=rows, is_striped=True, is_compact=True)
+
+
+def key_value_table(rows: Sequence[tuple[str | list[Any], RichValue]]) -> InputRichBlockTable:
+    """Two columns: the label on the right, the bold value on the left.
+
+    A label may be rich-text pieces (an edited label with premium emoji); it is shown as given.
+    """
+    return _table([_key_value_row(label, value) for label, value in rows])
+
+
+def grid_table(grid: RichGrid) -> InputRichBlockTable:
+    """The header row over the data rows; values are centred under their column."""
+    head = [_cell(text, align="center", header=True, fa_digits=True) for text in grid.header]
+    body = [[_grid_cell(grid, index, value) for index, value in enumerate(row)] for row in grid.rows]
+    return InputRichBlockTable(cells=[head, *body], is_striped=True, is_compact=True, is_bordered=True)
+
+
+def _section_blocks(section: RichSection) -> list[Any]:
+    has_grid = section.grid is not None and bool(section.grid.rows)
+    has_content = bool(section.text or section.rows or has_grid or section.lines)
+    if not has_content and not section.show_when_empty:
+        return []
+    blocks: list[Any] = []
+    if section.heading:
+        blocks.append(InputRichBlockSectionHeading(text=section.heading, size=SECTION_SIZE))
+    if section.text:
+        blocks.append(InputRichBlockParagraph(text=section.text))
+    if section.rows:
+        blocks.append(key_value_table(section.rows))
+    if has_grid and section.grid is not None:
+        blocks.append(grid_table(section.grid))
+    if section.lines:
+        items = [InputRichBlockListItem(blocks=[InputRichBlockParagraph(text=line)]) for line in section.lines]
+        blocks.append(InputRichBlockList(items=items))
+    if not has_content:
+        blocks.append(InputRichBlockParagraph(text=EMPTY_VALUE))
+    return blocks
+
+
+def _grid_cell(grid: RichGrid, index: int, value: str) -> RichBlockTableCell:
+    if index == 0:
+        return _cell(value, align="right", fa_digits=index not in grid.text_columns)
+    is_value = index not in grid.text_columns
+    return _cell(value, align="center", bold=is_value, fa_digits=is_value)
+
+
+def _verbatim_cell(value: Verbatim, *, align: str) -> RichBlockTableCell:
+    shown = value.text.strip() or EMPTY_VALUE
+    content: Any = RichTextCode(text=shown) if value.code and shown != EMPTY_VALUE else shown
+    return RichBlockTableCell(text=content, align=align, valign="middle")
+
+
+def _cell(
+    text: RichValue, *, align: str, bold: bool = False, header: bool = False, fa_digits: bool = False
+) -> RichBlockTableCell:
+    if isinstance(text, Verbatim):
+        return _verbatim_cell(text, align=align)
+    shown = str(text).strip()
+    if fa_digits:
+        shown = to_fa_digits(shown)
+    if header and not shown:
+        # The corner over the row names stays blank.
+        return RichBlockTableCell(align=align, valign="middle", is_header=True)
+    shown = shown or EMPTY_VALUE
+    return RichBlockTableCell(
+        text=RichTextBold(text=shown) if bold else shown,
+        align=align,
+        valign="middle",
+        is_header=True if header else None,
+    )

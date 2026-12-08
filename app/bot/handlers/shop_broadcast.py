@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import logging
 
 from aiogram import F, Router
@@ -10,14 +11,33 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.broadcast_media_input import (
+    MEDIA_DATA_KEY,
+    TEXT_PROMPT,
+    answer_preview,
+    has_content,
+    refusal_text,
+    media_data,
+    media_from_data,
+    media_from_message,
+    plain_source,
+)
+from app.bot.channel_access import channel_tenant
+from app.bot.hub_entries import SHOP_CHANNELS
+from app.bot.share_toggle import SHARE_HINT, refresh_preview, share_toast, share_toggle_button
+from app.bot.broadcast_segments import SHOP_LIST, SHOP_PICK, TARGETED_LABEL, TITLE, targeted_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
+from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.broadcast import clear_broadcast_history, delete_broadcast_log, list_broadcast_history
+from app.services.broadcast_audience import describe, make_spec
 from app.services.broadcast_queue import STATUS_LABELS, cancel_broadcast
+from app.bot.message_button_picker import ask_for_buttons, register_flow
+from app.services.message_buttons import ButtonInput, broadcast_buttons, preview_keyboard, sender_miniapp_url, sender_screen_labels
 from app.services.redact import user_safe_error
+from app.services.screen_titles import screen_caption, screen_heading, with_caption
 from app.services.shop_broadcast import (
-    SHOP_AUDIENCE_LABELS,
     clean_shop_broadcast_text,
     new_shop_request_key,
     queue_shop_broadcast,
@@ -29,12 +49,14 @@ logger = logging.getLogger(__name__)
 router = Router(name="shop_broadcast")
 
 CB_HUB = "shp:bc:hub"
-CB_AUD_ALL = "shp:bc:aud:all"
+CB_AUD_ALL = f"{SHOP_PICK}all"
 CB_HIST = "shp:bc:hist"
 CB_CONFIRM = "shp:bc:go"
+CB_SHARE = "shp:bc:sh"
 CB_CANCEL_PREFIX = "shp:bc:x:"
 CB_DELETE_PREFIX = "shp:bc:d:"
 CB_CLEAR = "shp:bc:clr"
+FLOW = "shop_broadcast"
 HISTORY_LIMIT = 8
 
 
@@ -43,7 +65,7 @@ class ShopBroadcastStates(StatesGroup):
     confirm = State()
 
 
-async def _shop_id(
+async def resolve_shop_id(
     session: AsyncSession,
     db_user: BotUser,
     *,
@@ -65,13 +87,33 @@ async def _shop_id(
     return int(owner_id)
 
 
-def _hub_keyboard(ui: dict) -> InlineKeyboardMarkup:
-    from app.bot.nav_inline import _ikb, _pack_hub_keyboard
+async def shop_has_campaigns(
+    session: AsyncSession, db_user: BotUser, *, reseller_owner_id: int | None
+) -> bool:
+    """Whether the staff member may see the shop's campaign list (``campaigns`` permission)."""
+    from app.bot.auth import can_shop_feature
+    from app.services.reseller_access import load_reseller_actor
+
+    _owner_id, profile = await load_reseller_actor(
+        session, db_user, is_reseller_bot=True, reseller_owner_id=reseller_owner_id
+    )
+    return bool(profile) and can_shop_feature("campaigns", profile=profile, db_user=db_user)
+
+
+def _hub_keyboard(ui: dict, *, campaigns: bool = True, channels: bool = False) -> InlineKeyboardMarkup:
+    from app.bot.nav_inline import _hub_entry_button, _ikb, _pack_hub_keyboard, _reseller_entry_buttons, _t
 
     buttons = [
         _ikb(
             "همهٔ مشتریان",
             callback_data=CB_AUD_ALL,
+            ui=ui,
+            style_id="res_broadcast",
+            style_fallback="primary",
+        ),
+        _ikb(
+            TARGETED_LABEL,
+            callback_data=SHOP_LIST,
             ui=ui,
             style_id="res_broadcast",
             style_fallback="primary",
@@ -84,18 +126,23 @@ def _hub_keyboard(ui: dict) -> InlineKeyboardMarkup:
             style_fallback="secondary",
         ),
     ]
+    if campaigns:
+        # The campaign list (automatic and earlier campaigns) lives under group messages.
+        buttons.extend(_reseller_entry_buttons([("res_campaigns", _t(ui, "btn_res_campaigns"))], ui, {}))
+    if channels:
+        buttons.append(_hub_entry_button(ui, SHOP_CHANNELS))
     return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_broadcast"))
 
 
-def _confirm_keyboard(ui: dict) -> InlineKeyboardMarkup:
+def _confirm_keyboard(ui: dict, *, share: bool | None = None) -> InlineKeyboardMarkup:
+    """«تأیید» and «انصراف»; with buttons on the message (``share`` not None) also the «قابل فوروارد» switch."""
     from app.bot.nav_inline import _ikb
 
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [_ikb("✅ تأیید و ارسال", callback_data=CB_CONFIRM, ui=ui, style_fallback="primary")],
-            [_ikb("انصراف", callback_data=CB_HUB, ui=ui, style_fallback="secondary")],
-        ]
-    )
+    rows = [[_ikb("✅ تأیید و ارسال", callback_data=CB_CONFIRM, ui=ui, style_fallback="primary")]]
+    if share is not None:
+        rows.append([share_toggle_button(share, CB_SHARE)])
+    rows.append([_ikb("انصراف", callback_data=CB_HUB, ui=ui, style_fallback="secondary")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _history_keyboard(rows, ui: dict) -> InlineKeyboardMarkup:
@@ -160,11 +207,9 @@ async def open_shop_broadcast_hub(
     reseller_owner_id: int | None = None,
     push: bool = True,
 ) -> None:
-    from app.bot.nav_chrome import with_caption
     from app.bot.nav_inline import present_nav_panel
-    from app.bot.screen_registry import screen_caption, screen_heading
 
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     if shop_id is None:
@@ -177,7 +222,13 @@ async def open_shop_broadcast_hub(
     await present_nav_panel(
         message,
         text=body or "📢 پیام گروهی به مشتریان فروشگاه",
-        inline=_hub_keyboard(ui),
+        inline=_hub_keyboard(
+            ui,
+            campaigns=await shop_has_campaigns(session, db_user, reseller_owner_id=reseller_owner_id),
+            channels=await channel_tenant(
+                session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+            ) is not None,
+        ),
         state=state,
         push=push,
     )
@@ -192,7 +243,7 @@ async def cb_hub(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     if shop_id is None:
@@ -211,7 +262,34 @@ async def cb_hub(
         )
 
 
-@router.callback_query(F.data == CB_AUD_ALL)
+@router.callback_query(F.data == SHOP_LIST)
+async def cb_segments(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    shop_id = await resolve_shop_id(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    if shop_id is None:
+        await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
+        return
+    await callback.answer()
+    if callback.message:
+        markup = targeted_keyboard(
+            shop_id=shop_id, pick_prefix=SHOP_PICK, back=CB_HUB, ui=await get_all_settings(session)
+        )
+        await safe_edit_text(callback.message, TITLE, reply_markup=markup)
+
+
+def _audience_label(segment: str, shop_id: int) -> str:
+    """The audience as the confirm card names it; ValueError for a segment this shop may not use."""
+    return describe(make_spec(segment, shop_id=shop_id))
+
+
+@router.callback_query(F.data.startswith(SHOP_PICK))
 async def cb_audience(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -222,27 +300,32 @@ async def cb_audience(
 ) -> None:
     from app.bot.nav_input import ask_text
 
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     if shop_id is None:
         await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
         return
+    segment = (callback.data or "")[len(SHOP_PICK):]
+    try:
+        label = html.escape(_audience_label(segment, shop_id))
+    except ValueError:
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
     await callback.answer()
     await state.update_data(
-        shop_broadcast_audience="all",
+        shop_broadcast_audience=segment,
         shop_broadcast_shop_id=shop_id,
         shop_broadcast_request_key=new_shop_request_key(),
     )
-    label = SHOP_AUDIENCE_LABELS["all"]
     if callback.message:
         await callback.message.edit_text(
-            f"📢 مخاطب: <b>{label}</b>\nمتن پیام را بفرستید.\nبرای لغو: انصراف"
+            f"📢 مخاطب: <b>{label}</b>\nمتن پیام، یا یک عکس یا ویدیو با زیرنویس اختیاری را بفرستید.\nبرای لغو: انصراف"
         )
     await ask_text(
         callback,
         state,
-        prompt="متن پیام:",
+        prompt=TEXT_PROMPT,
         cancel_code="shp_bc",
         fsm_state=ShopBroadcastStates.waiting_text,
         edit=False,
@@ -261,7 +344,7 @@ async def on_text(
     from app.bot import keyboards as kb
     from app.bot.nav_input import try_legacy_cancel
 
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     data = await state.get_data()
@@ -281,21 +364,94 @@ async def on_text(
             reseller_owner_id=reseller_owner_id,
         )
         return
+    if not has_content(message):
+        await message.answer(refusal_text(message))
+        return
+    media = media_from_message(message)
     try:
-        body = clean_shop_broadcast_text(message.text)
+        body = clean_shop_broadcast_text(plain_source(message), with_media=media is not None)
     except ValueError as exc:
+        await message.answer(f"⚠️ {html.escape(user_safe_error(exc))}")
+        return
+    await state.update_data(shop_broadcast_text=body, **{MEDIA_DATA_KEY: media_data(media)})
+    await ask_for_buttons(message, state, flow=FLOW, shop_id=shop_id)
+
+
+async def _confirm_with_buttons(
+    callback: CallbackQuery,
+    state: FSMContext,
+    session: AsyncSession,
+    db_user: BotUser,
+    buttons: list[ButtonInput],
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+    **_: object,
+) -> None:
+    """After the buttons step: the message with its buttons as customers will get it, then «تأیید»."""
+    message = callback.message
+    shop_id = await resolve_shop_id(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    data = await state.get_data()
+    if not isinstance(message, Message) or shop_id is None or data.get("shop_broadcast_shop_id") != shop_id:
+        await state.clear()
+        return
+    try:
+        stored = await broadcast_buttons(session, buttons, shop_id=shop_id)
+    except ValueError as exc:
+        await state.clear()
         await message.answer(f"⚠️ {user_safe_error(exc)}")
         return
-    await state.update_data(shop_broadcast_text=body)
+    body = str(data.get("shop_broadcast_text") or "")
+    await state.update_data(shop_broadcast_buttons=stored, shop_broadcast_share=False)
     await state.set_state(ShopBroadcastStates.confirm)
     ui = await get_all_settings(session)
-    preview = shop_broadcast_html_snippet(body, limit=500)
-    if len(body) > 500:
-        preview += "…"
-    await message.answer(
-        f"تأیید ارسال به <b>{SHOP_AUDIENCE_LABELS['all']}</b>؟\n\n{preview}",
-        reply_markup=_confirm_keyboard(ui),
+    preview = shop_broadcast_html_snippet(body, limit=500) + ("…" if len(body) > 500 else "")
+    rows = preview_keyboard(
+        stored, await sender_screen_labels(session, shop_id), miniapp_url=await sender_miniapp_url(session, shop_id)
     )
+    media = media_from_data(data)
+    if rows or media is not None:
+        # The message, its media and buttons exactly as customers will get them.
+        markup = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+        shown = await answer_preview(message, shop_broadcast_html_snippet(body, limit=len(body)), media, markup=markup)
+        await state.update_data(shop_broadcast_preview=shown.message_id)
+    segment = str(data.get("shop_broadcast_audience") or "all")
+    hint = f"\n\n{SHARE_HINT}" if stored else ""
+    await message.answer(
+        f"تأیید ارسال به <b>{html.escape(_audience_label(segment, shop_id))}</b>؟\n\n{preview}{hint}",
+        reply_markup=_confirm_keyboard(ui, share=False if stored else None),
+    )
+
+
+register_flow(FLOW, _confirm_with_buttons)
+
+
+@router.callback_query(F.data == CB_SHARE, ShopBroadcastStates.confirm)
+async def cb_share(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    """Flip «قابل فوروارد» on the pending confirm card; nothing is queued."""
+    shop_id = await resolve_shop_id(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    data = await state.get_data()
+    if shop_id is None or data.get("shop_broadcast_shop_id") != shop_id or not data.get("shop_broadcast_buttons"):
+        await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
+        return
+    share = not bool(data.get("shop_broadcast_share"))
+    await state.update_data(shop_broadcast_share=share)
+    await callback.answer(share_toast(share))
+    if isinstance(callback.message, Message):
+        ui = await get_all_settings(session)
+        await callback.message.edit_reply_markup(reply_markup=_confirm_keyboard(ui, share=share))
+        await refresh_preview(
+            callback.bot, chat_id=callback.message.chat.id, message_id=data.get("shop_broadcast_preview"),
+            session=session, stored=data.get("shop_broadcast_buttons"), shop_id=shop_id, share=share,
+        )
 
 
 @router.callback_query(F.data == CB_CONFIRM, ShopBroadcastStates.confirm)
@@ -307,7 +463,7 @@ async def cb_confirm(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     data = await state.get_data()
@@ -325,6 +481,10 @@ async def cb_confirm(
             text=text,
             created_by=str(db_user.telegram_id),
             request_key=request_key,
+            buttons=data.get("shop_broadcast_buttons"),
+            share_buttons=bool(data.get("shop_broadcast_share")) and bool(data.get("shop_broadcast_buttons")),
+            audience=make_spec(str(data.get("shop_broadcast_audience") or "all"), shop_id=shop_id),
+            media=media_from_data(data),
         )
     except ValueError as exc:
         await session.rollback()
@@ -357,7 +517,7 @@ async def cb_history(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     if shop_id is None:
@@ -384,7 +544,7 @@ async def cb_cancel_row(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     log_id = _parse_log_id(callback.data or "", CB_CANCEL_PREFIX)
@@ -405,7 +565,7 @@ async def cb_delete_row(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     log_id = _parse_log_id(callback.data or "", CB_DELETE_PREFIX)
@@ -426,7 +586,7 @@ async def cb_clear(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    shop_id = await _shop_id(
+    shop_id = await resolve_shop_id(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     if shop_id is None:

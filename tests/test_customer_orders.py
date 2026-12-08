@@ -1,13 +1,11 @@
 """«سفارش‌های من»: a customer sees only their own orders of the shop whose bot is open."""
-import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import event
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.handlers import customer_orders as bot
 from app.bot.handlers import wallet
@@ -16,6 +14,7 @@ from app.db.models import Base, BotUser, Order, Payment, Plan
 from app.services import bot_feedback_texts as feedback
 from app.services.customer_orders import get_customer_order, list_customer_orders
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
+from tests.postgres_support import scoped_async_engine
 
 
 def buttons(markup) -> list[str]:
@@ -24,8 +23,7 @@ def buttons(markup) -> list[str]:
 
 class OrdersCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.engine = create_async_engine(f"sqlite+aiosqlite:///{Path(self.tmp.name) / 'orders.db'}")
+        self.engine = scoped_async_engine()
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         self.session = async_sessionmaker(self.engine, expire_on_commit=False)()
@@ -60,7 +58,6 @@ class OrdersCase(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
         reset_shop_reseller_id(self.token)
         _SETTINGS_CACHE.clear()
-        self.tmp.cleanup()
 
 
 class CustomerOrdersServiceTests(OrdersCase):
@@ -135,7 +132,8 @@ class CustomerOrdersBotTests(OrdersCase):
     async def test_cards_guide_the_customer_for_each_state(self):
         text, found = self.shown((await self.press("myord:v:11"))[1])
         self.assertIn("عکس رسید", text)
-        self.assertEqual(found, [bot.SUPPORT_CALLBACK, bot.LIST_CALLBACK])
+        # Waiting for a receipt that has not arrived: the customer may still cancel (after a confirmation).
+        self.assertEqual(found, ["myord:x:11", bot.SUPPORT_CALLBACK, bot.LIST_CALLBACK])
         text, _ = self.shown((await self.press("myord:v:13"))[1])
         self.assertIn("شناسه سفارش", text)
         text, _ = self.shown((await self.press("myord:v:12"))[1])

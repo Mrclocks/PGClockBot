@@ -23,6 +23,7 @@ from app.services.pg_http_rebuild import (
     note_http_transport_failure,
 )
 from app.services.pg_link_health import failure_kind
+from app.services.pg_link_timing import attach_trace
 from app.services.pg_read_resilience import (
     DNS_CACHE_TTL_SEC,
     note_successful_panel_contact,
@@ -79,6 +80,7 @@ def new_panel_http_client(base_url: str, *, timeout: httpx.Timeout = PG_HTTP_TIM
         # Never follow redirects with Bearer tokens (SSRF / credential forwarding)
         follow_redirects=False,
         transport=httpx.AsyncHTTPTransport(retries=PG_CONNECT_RETRIES, limits=PG_HTTP_LIMITS),
+        event_hooks={"request": [attach_trace]},
     )
 
 
@@ -171,6 +173,33 @@ class PasarGuardError(Exception):
         detail = _pg_error_detail(self.body)
         base = detail or str(self.args[0] if self.args else "") or (fallback or "خطای پاسارگارد")
         return friendly_pg_error(base, status_code=self.status_code)[:500]
+
+
+def _panel_error(exc: BaseException) -> PasarGuardError | None:
+    """The PasarGuard error itself, or the one a service re-raised it from."""
+    for candidate in (exc, exc.__cause__):
+        if isinstance(candidate, PasarGuardError):
+            return candidate
+    return None
+
+
+def failure_text(exc: BaseException) -> str:
+    """``str(exc)`` plus the panel's own reason for a PasarGuard refusal, for staff failure records.
+
+    «POST /api/user/from_template failed (422)» alone does not say which field the panel refused.
+    """
+    text = str(exc)
+    panel = _panel_error(exc)
+    detail = panel.detail() if panel is not None else None
+    if detail and detail not in text:
+        return f"{text}: {detail}"
+    return text
+
+
+def is_panel_rejection(exc: BaseException) -> bool:
+    """True when PasarGuard refused the request body (HTTP 422): sending it again fails the same way."""
+    panel = _panel_error(exc)
+    return panel is not None and panel.status_code == 422
 
 
 def is_pg_not_found(exc: BaseException) -> bool:
@@ -324,6 +353,43 @@ def build_user_create_payload(
     return payload
 
 
+def explain_missing_group(exc: PasarGuardError, group_ids: list[int]) -> PasarGuardError:
+    """Name the plan's group ids when the panel answers 404 «Group not found».
+
+    The status code and body are kept so callers still see a definite refusal.
+    Any other error is returned unchanged.
+    """
+    text = f"{exc.detail() or ''} {exc}".lower()
+    if exc.status_code != 404 or "group" not in text:
+        return exc
+    ids = ", ".join(str(g) for g in group_ids)
+    return PasarGuardError(
+        f"گروه پلن در پاسارگارد پیدا نشد (شناسه‌ها: {ids}) — پلن را با گروه‌های فعلی پنل دوباره ذخیره کنید",
+        exc.status_code,
+        exc.body,
+    )
+
+
+# PasarGuard reports five user statuses but accepts only these three on a modify request;
+# ``expired`` and ``limited`` are computed by the panel from the expiry and the used volume.
+WRITABLE_USER_STATUSES = frozenset({"active", "disabled", "on_hold"})
+
+
+def writable_user_status(status: str | None, *, quota_changed: bool) -> str | None:
+    """The status to send back on a modify request, given the user's current status.
+
+    A panel-computed status (``expired``, ``limited``) is never written back: when the edit
+    changes the volume or the expiry the user is re-activated, otherwise the field is left out
+    so the panel keeps its own value.
+    """
+    normalized = str(status or "").strip().lower()
+    if normalized in WRITABLE_USER_STATUSES:
+        return normalized
+    if normalized in {"expired", "limited"} and quota_changed:
+        return "active"
+    return None
+
+
 def build_user_modify_payload(
     *,
     username: str | None = None,
@@ -333,6 +399,7 @@ def build_user_modify_payload(
     hwid_limit: int | None = None,
     status: str | None = None,
 ) -> dict[str, Any]:
+    """Body for ``PUT /api/user/{id}``; ``status`` may be the user's current status as read from the panel."""
     from datetime import datetime, timezone
 
     payload: dict[str, Any] = {}
@@ -354,6 +421,7 @@ def build_user_modify_payload(
             )
     if hwid_limit is not None:
         payload["hwid_limit"] = int(hwid_limit) if int(hwid_limit) > 0 else None
+    status = writable_user_status(status, quota_changed=data_limit is not None or expire_ts is not None)
     if status:
         payload["status"] = status
     return payload
@@ -511,6 +579,7 @@ class PasarGuardClient:
                         _remember_api_base(configured, base)
                         return
             except Exception:
+                logger.debug("panel API base probe failed base=%s", base, exc_info=True)
                 continue
 
     async def ensure_token(self) -> str:
@@ -729,11 +798,17 @@ class PasarGuardClient:
             "/api/users", params=params, cache_max_age=cache_max_age, last_good_ok=last_good_ok
         )
 
+    async def list_users_by_ids(self, ids: list[int]) -> Any:
+        """Users with these panel ids, read fresh for background jobs and kept out of the read cache."""
+        return await self.request(
+            "GET", "/api/users", params={"ids": list(ids), "limit": len(ids), "offset": 0}, use_cache=False,
+        )
+
     async def get_user_by_username(self, username: str) -> dict:
         return await self.request("GET", f"/api/user/by-username/{username}")
 
-    async def get_user_by_id(self, user_id: int) -> dict:
-        return await self.request("GET", f"/api/user/by-id/{user_id}")
+    async def get_user_by_id(self, user_id: int, *, use_cache: bool = True) -> dict:
+        return await self.request("GET", f"/api/user/by-id/{user_id}", use_cache=use_cache)
 
     async def create_user(self, payload: dict) -> dict:
         return await self.request("POST", "/api/user", json=payload)
@@ -986,6 +1061,11 @@ class PasarGuardClient:
             return as_list(data, "roles", "items")
         except Exception:
             return []
+
+    async def get_admin_roles_with_limits(self) -> list[dict]:
+        """Full admin roles, including each role's ``limits``; the lightweight list has none."""
+        data = await self.request("GET", "/api/admin-roles")
+        return as_list(data, "roles", "items")
 
     async def get_admin_role(self, role_id: int) -> dict:
         """Full role including permissions / limits / access."""

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import switch_chip, page_header %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_unlimited, ds_perm_groups %}
 {% from "_payg_pricing_fields.html" import payg_pricing_fields %}
@@ -109,7 +110,8 @@
       </div>
       <div class="ds-rows" id="edit-renew-carry-block">
         {{ ds_switch('carry_remaining_period', 'انتقال زمان باقی‌مانده در تمدید', 'روشن: مدت جدید از تاریخ انقضای فعلی اضافه می‌شود. خاموش: دوره از همین الان شروع می‌شود.', plan.carry_remaining_period) }}
-        {{ ds_switch('keep_extras_on_renew', 'حفظ حجم و کاربر اضافه در تمدید', 'روشن: ظرفیت اضافه‌خریداری‌شده به دوره بعد می‌ماند و در قیمت بر اساس ظرفیت حساب می‌شود. خاموش: با تمدید پاک می‌شود.', plan.keep_extras_on_renew) }}
+        {{ ds_switch('keep_extra_gb_on_renew', 'حفظ حجم اضافه در تمدید', 'روشن: حجم اضافه‌خریداری‌شده به دوره بعد می‌ماند و در قیمت بر اساس ظرفیت حساب می‌شود. خاموش: با تمدید پاک می‌شود.', plan.keep_extra_gb_on_renew) }}
+        {{ ds_switch('keep_extra_users_on_renew', 'حفظ کاربر اضافه در تمدید', 'روشن: کاربر اضافه‌خریداری‌شده به دوره بعد می‌ماند و در قیمت بر اساس ظرفیت حساب می‌شود. خاموش: با تمدید پاک می‌شود.', plan.keep_extra_users_on_renew) }}
       </div>
     </div>
   </section>
@@ -152,9 +154,13 @@
         <select name="pg_role_id" id="edit-pg-role" {% if is_system_plan %}disabled{% endif %}>
           <option value="" disabled {% if not plan.pg_role_id %}selected{% endif %}>انتخاب کنید…</option>
           {% for r in pg_roles %}
-          <option value="{{ r.get('id') }}" {% if plan.pg_role_id == r.get('id') %}selected{% endif %}>{{ r.get('name') or r.get('id') }}</option>
+          <option value="{{ r.id }}" {% if plan.pg_role_id == r.id %}selected{% endif %}>{{ r.label }}</option>
           {% endfor %}
         </select>
+        {% if not is_system_plan %}
+        <small class="muted">{{ role_capacity_hint }}</small>
+        {% if plan.billing_mode == 'payg' %}<small class="muted">{{ role_capacity_hint_payg }}</small>{% endif %}
+        {% endif %}
       </label>
       {% if is_system_plan %}
       <p class="muted">نقش پاسارگارد از خود ادمین موجود می‌آید — این پلن نقش جدید نمی‌سازد.</p>
@@ -171,7 +177,7 @@
 
   <section class="ds-sec" id="edit-perms-section" data-edit-subscription-only>
     <div class="ds-sec-head"><h3 class="ds-sec-title">دسترسی‌های نماینده</h3>
-      <button type="button" class="ds-link-btn" data-ds-perms-reset="#edit-perms-box">بازگشت به پیشنهادی</button></div>
+      <button type="button" class="ds-link-btn" data-ds-perms-reset="#edit-perms-box">{{ btn_icon('refresh', 'btn-ico') }}بازگشت به پیشنهادی</button></div>
     <div class="ds-card ds-card-flush" id="edit-perms-box" data-ds-perms>
       <div class="ds-acc-top"><span><b data-ds-total></b> از <span data-ds-of></span> دسترسی روشن</span><small>در پنل وب و ربات یکسان</small></div>
       {{ ds_perm_groups(feature_perm_groups(), open_first=true, checked_keys=selected_perms) }}
@@ -211,7 +217,7 @@
     </div>
   {% endcall %}
 
-  <div class="actions sticky-actions"><button class="btn" type="submit">ذخیره</button>
+  <div class="actions sticky-actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره</button>
 </div>
 </form>
 

@@ -18,6 +18,7 @@ from app.db.models import BotUser, Ticket, TicketStatus
 from app.services.reseller_access import load_reseller_actor
 from app.services.resellers import has_bot_perm
 from app.services.tickets import close_ticket, get_ticket, reply_ticket
+from app.services.users import get_all_settings
 from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
@@ -336,7 +337,7 @@ async def tkt_reply_body(
         message,
         state,
         text=feedback.SENT,
-        inline=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, "support:list")]]),
+        inline=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(await get_all_settings(session), "support:list")]]),
         keep_input=True,
     )
 

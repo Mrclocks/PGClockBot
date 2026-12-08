@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-import tempfile
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -28,16 +27,19 @@ from app.services.orders import (
 from app.services.random_discounts import (
     RandomDiscountInput, apply_random_discount, create_random_discount, stop_random_discount,
 )
+from app.services.order_discounts import live_order_discounts
 from app.services.service_addons import create_addon_order
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
+from tests.postgres_support import scoped_async_engine
 
 OWNER = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_status": "active"}
 SHOP = {"role": "reseller", "bot_user_id": 2, "permissions": ["random_discounts"]}
 
 
-class RandomDiscountTests(unittest.IsolatedAsyncioTestCase):
+class RandomDiscountCase(unittest.IsolatedAsyncioTestCase):
+    """Database, customers, plans and a policy factory shared by the random-discount tests."""
+
     async def asyncSetUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
         test_url = os.environ.get("PGCLOCKBOT_RANDOM_TEST_URL")
         self.admin_engine = None
         if test_url:
@@ -47,7 +49,7 @@ class RandomDiscountTests(unittest.IsolatedAsyncioTestCase):
                 await connection.execute(CreateSchema(self.schema))
             self.engine = create_async_engine(test_url, connect_args={"server_settings": {"search_path": self.schema}})
         else:
-            self.engine = create_async_engine(f"sqlite+aiosqlite:///{self.tmp.name}/random.db")
+            self.engine = scoped_async_engine()
         async with self.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
@@ -83,7 +85,6 @@ class RandomDiscountTests(unittest.IsolatedAsyncioTestCase):
             async with self.admin_engine.begin() as connection:
                 await connection.execute(DropSchema(self.schema, cascade=True))
             await self.admin_engine.dispose()
-        self.tmp.cleanup()
         reset_shop_reseller_id(self.token)
         _SETTINGS_CACHE.clear()
 
@@ -96,6 +97,13 @@ class RandomDiscountTests(unittest.IsolatedAsyncioTestCase):
     async def policy(self, **kwargs: object) -> RandomDiscount:
         return await create_random_discount(self.session, OWNER, self.data(**kwargs))
 
+    async def _plans_with_distinct_prices(self, count: int) -> list[int]:
+        self.session.add_all([Plan(id=20 + n, name=f"قیمت {n}", price=2000 + n * 100) for n in range(count)])
+        await self.session.commit()
+        return [20 + n for n in range(count)]
+
+
+class RandomDiscountTests(RandomDiscountCase):
     async def test_disabled_policy_preserves_existing_price(self) -> None:
         order = await create_order(self.session, user_id=1, plan_id=1)
         self.assertEqual((order.amount, order.discount_amount, order.random_discount_amount), (1000, 0, 0))
@@ -108,6 +116,18 @@ class RandomDiscountTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(order.amount + order.discount_amount, 1000)
             self.assertEqual(order.random_discount_amount, order.discount_amount)
         self.assertIn("تخفیف تصادفی", await checkout_summary(self.session, orders[0], currency="تومان"))
+
+    async def test_draw_records_one_random_ledger_line_and_cancel_releases_it(self) -> None:
+        policy = await self.policy()
+        order = await create_order(self.session, user_id=1, plan_id=1)
+        self.assertTrue(await apply_random_discount(self.session, order))
+        await self.session.commit()
+        lines = await live_order_discounts(self.session, order.id)
+        self.assertEqual([(line.source, line.source_ref, line.amount) for line in lines],
+                         [("random", str(policy.id), order.discount_amount)])
+        await cancel_order(self.session, order)
+        await self.session.commit()
+        self.assertEqual(await live_order_discounts(self.session, order.id), [])
 
     async def test_exhaustion_never_repeats_or_exceeds_discount_range(self) -> None:
         await self.policy(minimum=10, maximum=11)
@@ -200,9 +220,21 @@ class RandomDiscountTests(unittest.IsolatedAsyncioTestCase):
         await self.session.commit()
         self.assertEqual((order.amount, order.discount_amount), (amount, discount))
 
-    async def test_cancel_and_recreate_cannot_reroll_same_price(self) -> None:
+    async def test_cancel_and_recreate_keeps_the_same_amount_instead_of_drawing_again(self) -> None:
         await self.policy()
         order = await create_order(self.session, user_id=1, plan_id=1)
+        await cancel_order(self.session, order)
+        again = await create_order(self.session, user_id=1, plan_id=1)
+        self.assertEqual((again.amount, again.random_discount_amount), (order.amount, order.random_discount_amount))
+        self.assertEqual(await self.session.scalar(select(func.count()).select_from(RandomDiscountDraw)), 1)
+        draw = await self.session.scalar(select(RandomDiscountDraw))
+        self.assertEqual(draw.order_id, again.id)
+
+    async def test_a_cancelled_order_with_a_receipt_still_cannot_be_redrawn(self) -> None:
+        await self.policy()
+        order = await create_order(self.session, user_id=1, plan_id=1)
+        self.session.add(Payment(order_id=order.id, user_id=1, amount=order.amount, receipt_file_id="photo"))
+        await self.session.commit()
         await cancel_order(self.session, order)
         with self.assertRaises(ValueError):
             await create_order(self.session, user_id=1, plan_id=1)
@@ -226,20 +258,20 @@ class RandomDiscountTests(unittest.IsolatedAsyncioTestCase):
             await apply_discount_to_order(self.session, order, "SURPRISE")
         await self.session.rollback()
 
-    async def _plans_with_distinct_prices(self, count: int) -> list[int]:
-        self.session.add_all([Plan(id=20 + n, name=f"قیمت {n}", price=2000 + n * 100) for n in range(count)])
-        await self.session.commit()
-        return [20 + n for n in range(count)]
-
     async def test_a_customer_cannot_hold_more_than_the_open_draw_limit(self) -> None:
         from app.services.random_discounts import MAX_OPEN_DRAWS_PER_USER
 
         await self.policy(minimum=10, maximum=500)
         plan_ids = await self._plans_with_distinct_prices(MAX_OPEN_DRAWS_PER_USER + 1)
         for plan_id in plan_ids[:MAX_OPEN_DRAWS_PER_USER]:
-            await create_order(self.session, user_id=1, plan_id=plan_id)
-        with self.assertRaises(ValueError):
+            order = await create_order(self.session, user_id=1, plan_id=plan_id)
+            # The customer chose card payment: money may be on its way, so the order is not abandoned.
+            self.session.add(Payment(order_id=order.id, user_id=1, amount=order.amount))
+        await self.session.commit()
+        with self.assertRaises(ValueError) as refused:
             await create_order(self.session, user_id=1, plan_id=plan_ids[-1])
+        self.assertIn("دقیقه دیگر", str(refused.exception))
+        self.assertIn("سفارش‌های من", str(refused.exception))
         await self.session.rollback()
         self.assertEqual(
             await self.session.scalar(select(func.count()).select_from(RandomDiscountDraw)), MAX_OPEN_DRAWS_PER_USER,

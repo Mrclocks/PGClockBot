@@ -41,12 +41,12 @@ class MoreScreenTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_more_opens_for_the_customers_own_service(self) -> None:
         callback = self._callback("svc:more:7")
-        svc = SimpleNamespace(id=7, pg_username="<b>me</b>")
+        svc = SimpleNamespace(id=7, pg_username="<b>me</b>", pg_user_id=None)
         with (
             patch.object(services, "customer_may_use_service", AsyncMock(return_value=True)),
             patch.object(services, "get_all_settings", AsyncMock(return_value={})),
             patch.object(services, "is_external_service", return_value=False),
-            patch.object(services, "fetch_live_service_info", AsyncMock(return_value={})),
+            patch.object(services, "service_has_wireguard", AsyncMock(return_value=False)),
             patch.object(services, "safe_edit_text", AsyncMock()) as shown,
         ):
             await services.svc_more(callback, MagicMock(get=AsyncMock(return_value=svc)), SimpleNamespace(id=1))

@@ -24,10 +24,11 @@ from app.config import get_settings
 from app.db.models import BotUser, ServiceCancellation
 from app.services.user_errors import domain_error_text
 from app.services import bot_feedback_texts as feedback
-from app.services.cancellation_context import cancellation_detail_lines, load_cancellation_parts, reason_block
+from app.services.cancellation_context import cancellation_detail_lines, load_cancellation_parts, reason_block, suggestion_label
 from app.services.formatting import format_message, format_toman
 from app.services.notifications import customer_markup
 from app.services.numbers import normalize_number_text
+from app.services.reject_reasons import button_label, cancellation_reasons, reason_at
 from app.services.reseller_access import load_reseller_actor
 from app.services.resellers import has_bot_perm
 from app.services.service_cancellations import (
@@ -44,11 +45,6 @@ CANCEL_CODE = "cn_rev"
 APPROVE_PERMISSIONS = ("orders", "payments")
 REJECT_PERMISSIONS = ("orders",)
 MAX_REFUND = 2**31 - 1
-REJECT_NOTES = {
-    "1": "درخواست با شرایط لغو فروشگاه مطابقت ندارد.",
-    "2": "سرویس هنوز قابل استفاده است؛ در صورت نیاز با پشتیبانی تماس بگیرید.",
-    "3": "این درخواست تکراری است.",
-}
 OPEN_FOR_APPROVAL = ("pending", "processing", "review")
 ID = r"(\d{1,12})"
 PLATFORM_LIST = "adm:cancellations"
@@ -168,11 +164,46 @@ async def approve_start(
             await safe_edit_text(callback.message, text, reply_markup=markup)
         return
     await state.update_data(cnrv_id=request_id, cnrv_shop=shop_id)
+    prompt = f"💰 مبلغ اعتبار برگشتی درخواست #{request_id} را به تومان بفرستید (۰ = بدون اعتبار):"
+    suggestion = None
+    if row.suggested_refund is not None:
+        currency = get_settings().currency
+        prompt += f"\n💡 پیشنهاد تنظیمات لغو: {suggestion_label(row, currency)}"
+        suggestion = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text=f"💡 همان مبلغ پیشنهادی ({format_toman(int(row.suggested_refund), currency)})",
+            callback_data=f"cnrv:sg:{request_id}",
+        )]])
     await ask_text(
-        callback, state,
-        prompt=f"💰 مبلغ اعتبار برگشتی درخواست #{request_id} را به تومان بفرستید (۰ = بدون اعتبار):",
+        callback, state, prompt=prompt, extra_inline=suggestion,
         cancel_code=CANCEL_CODE, fsm_state=CancelReviewStates.amount, return_to=_view(request_id), edit=True,
     )
+
+
+@router.callback_query(F.data.regexp(rf"^cnrv:sg:{ID}$"))
+async def approve_suggested(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+) -> None:
+    """Confirm screen with the stored suggestion; the amount comes from the request row, not the button."""
+    shop_id = await _gate(callback, session, db_user, APPROVE_PERMISSIONS, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    if shop_id is False:
+        return
+    request_id = int(callback.data.split(":")[2])
+    row = await session.get(ServiceCancellation, request_id)
+    try:
+        assert_cancellation_scope(row, shop_id)
+    except ValueError:
+        await callback.answer(feedback.NOT_FOUND, show_alert=True)
+        return
+    if row.status not in OPEN_FOR_APPROVAL or row.suggested_refund is None:
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
+    await state.set_state(None)
+    await callback.answer()
+    amount = int(row.refund_amount if row.refund_amount is not None else row.suggested_refund)
+    text, markup = await _confirm_view(session, request_id, amount)
+    if callback.message:
+        await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
 async def _confirm_view(session: AsyncSession, request_id: int, amount: int) -> tuple[str, InlineKeyboardMarkup]:
@@ -258,9 +289,10 @@ async def reject_ask(
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     await callback.answer()
+    reasons = cancellation_reasons(await get_all_settings(session, reseller_id=row.reseller_id))
     rows = [
-        [InlineKeyboardButton(text=text, callback_data=f"cnrv:rn:{request_id}:{key}")]
-        for key, text in REJECT_NOTES.items()
+        [InlineKeyboardButton(text=button_label(text), callback_data=f"cnrv:rn:{request_id}:{number}")]
+        for number, text in enumerate(reasons, start=1)
     ]
     ui = await get_all_settings(session)
     markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, _view(request_id))
@@ -278,11 +310,19 @@ async def reject_run(
         return
     _, _, raw_id, key = callback.data.split(":")
     request_id = int(raw_id)
-    if key not in REJECT_NOTES:
+    row = await session.get(ServiceCancellation, request_id)
+    try:
+        assert_cancellation_scope(row, shop_id)
+    except ValueError:
+        await callback.answer(feedback.NOT_FOUND, show_alert=True)
+        return
+    try:
+        note = reason_at(cancellation_reasons(await get_all_settings(session, reseller_id=row.reseller_id)), int(key))
+    except ValueError:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     try:
-        await reject_cancellation(session, request_id, shop_id=shop_id, actor=f"tg:{db_user.telegram_id}", note=REJECT_NOTES[key])
+        await reject_cancellation(session, request_id, shop_id=shop_id, actor=f"tg:{db_user.telegram_id}", note=note)
     except ValueError as exc:
         await session.rollback()
         await callback.answer(domain_error_text(exc), show_alert=True)

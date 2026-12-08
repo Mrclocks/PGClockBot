@@ -103,6 +103,21 @@ class TopupError(ValueError):
     """A top-up rule the customer must see (Persian, safe to show)."""
 
 
+TYPED_AMOUNT_RULE = f"مبلغ را به تومان و بین {MIN_TOPUP_AMOUNT:,} تا {MAX_TOPUP_AMOUNT:,} بفرستید."
+_AMOUNT_GROUPING = str.maketrans("", "", ",٬، ")
+
+
+def parse_typed_topup_amount(raw: str | None) -> int:
+    """A top-up amount the customer typed («۷۳٬۰۰۰» or 73000); ``TopupError`` when it is not one."""
+    text = (raw or "").translate(_AMOUNT_GROUPING).strip()
+    if not text.isdecimal() or len(text) > 12:
+        raise TopupError(TYPED_AMOUNT_RULE)
+    amount = int(text)
+    if not MIN_TOPUP_AMOUNT <= amount <= MAX_TOPUP_AMOUNT:
+        raise TopupError(TYPED_AMOUNT_RULE)
+    return amount
+
+
 def parse_topup_presets(ui: dict | None = None) -> list[int]:
     """CSV of toman amounts from ``wallet_topup_presets`` (falls back to defaults)."""
     raw = str((ui or {}).get("wallet_topup_presets") or "").strip()
@@ -119,6 +134,36 @@ def parse_topup_presets(ui: dict | None = None) -> list[int]:
             if n >= MIN_TOPUP_AMOUNT:
                 out.append(n)
     return out or list(DEFAULT_TOPUP_PRESETS)
+
+
+MAX_TOPUP_PRESETS = 8  # one keyboard of preset buttons (wallet_topup_presets_keyboard)
+_PRESET_SEPARATORS = re.compile(r"[,،\s]+")
+
+
+def normalize_topup_presets(raw: str | None) -> str:
+    """The stored CSV of preset top-up amounts typed in a bot; ``ValueError`` carries a Persian message.
+
+    Amounts are whole tomans inside the top-up limits, without repeats, at most one keyboard of them.
+    An empty value keeps the built-in amounts.
+    """
+    text = str(raw or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    text = text.replace("٬", "").strip()
+    if text in {"", "-", "پیش‌فرض", "پیشفرض"}:
+        return ""
+    amounts: list[int] = []
+    for part in _PRESET_SEPARATORS.split(text):
+        if not part:
+            continue
+        if not part.isascii() or not part.isdigit() or len(part) > 12:
+            raise ValueError("مبلغ‌ها را با رقم و جدا با کاما بفرستید؛ مثلاً 50000, 100000")
+        amount = int(part)
+        if not MIN_TOPUP_AMOUNT <= amount <= MAX_TOPUP_AMOUNT:
+            raise ValueError(f"هر مبلغ باید بین {MIN_TOPUP_AMOUNT:,} و {MAX_TOPUP_AMOUNT:,} تومان باشد")
+        if amount not in amounts:
+            amounts.append(amount)
+    if len(amounts) > MAX_TOPUP_PRESETS:
+        raise ValueError(f"حداکثر {MAX_TOPUP_PRESETS} مبلغ آماده")
+    return ",".join(str(amount) for amount in amounts)
 
 
 def _destination_label(method: str, item: dict[str, Any]) -> str:

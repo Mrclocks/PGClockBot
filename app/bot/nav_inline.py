@@ -9,18 +9,27 @@ Pure-inline staff contract (see ``app.bot.nav_chrome``):
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from typing import Any
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 
 from app.bot.chat_cleanup import note_throwaway, sweep_above
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import (
+    ADMIN_CHANNELS,
+    ADMIN_COMMAND_CENTER,
+    ADMIN_QUICK_LINKS,
+    ADMIN_SEARCH,
     ADMIN_STAFF_AUDIT,
     ADMIN_TRIAL_USERS,
+    COMMAND_CENTER_SETTINGS_CALLBACK,
     SERVICE_SHOP_REVIEW,
+    SHOP_COMMAND_CENTER,
+    SHOP_QUICK_LINKS,
+    SHOP_SEARCH,
     SHOP_STAFF_AUDIT,
     SHOP_TRIAL_USERS,
     HubEntry,
@@ -28,16 +37,20 @@ from app.bot.hub_entries import (
 from app.bot.broadcast_entries import BROADCAST_HISTORY
 from app.bot.keyboards import _ikb, _label_or, _t
 from app.bot.pg_entries import PG_ADMINS, PG_HOSTS, PG_INBOUNDS
+from app.bot.row_layout import arrange_buttons
 from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
+from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
+from app.bot.broadcast_segments import PLATFORM_LIST, TARGETED_LABEL
 from app.bot.reseller_hub_groups import (
     RESELLER_GROUPS,
     RESELLER_HOME_CALLBACK,
     back_callback_for,
     group_entries,
+    home_entries,
     reseller_group,
 )
 from app.services.wallet_topup import DEFAULT_TOPUP_PRESETS, parse_topup_presets  # noqa: F401  (re-exported)
@@ -92,26 +105,72 @@ async def present_inline_only(
     *,
     text: str,
     inline: InlineKeyboardMarkup | None,
+    rich_message: InputRichMessage | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """Present one content panel with inline markup — no reply-chrome follow-up.
 
     When ``message`` is bot-owned (typical ``callback.message``), **edit in place**
     so every inline tap updates the same bubble. User-authored messages (reply
-    keyboard / first open) still get a single ``answer``.
+    keyboard / first open) still get a single ``answer``. With ``rich_message`` the
+    panel is that rich layout, and ``text`` only where Telegram refuses it.
     """
     if is_bot_panel_message(message):
-        if await safe_edit_inline(message, text, reply_markup=inline, **send_kw):
+        if await _edit_panel(message, text, inline, rich_message, send_kw):
             await sweep_above(message)
             return message
         # Edit failed (deleted/too old) — fall through to one new panel.
     try:
-        sent = await message.answer(text, reply_markup=inline, **send_kw)
+        sent = await _send_panel(message, text, inline, rich_message, send_kw)
     except Exception:
         logger.warning("present_inline_only failed", exc_info=True)
         return None
     await _show_as_the_panel(sent, inline)
     return sent
+
+
+async def _edit_panel(
+    message: Message,
+    text: str,
+    inline: InlineKeyboardMarkup | None,
+    rich_message: InputRichMessage | None,
+    send_kw: dict[str, Any],
+) -> bool:
+    if rich_message is not None and await _edit_rich_panel(message, inline, rich_message):
+        return True
+    return await safe_edit_inline(message, text, reply_markup=inline, **send_kw)
+
+
+async def _edit_rich_panel(
+    message: Message, inline: InlineKeyboardMarkup | None, rich_message: InputRichMessage
+) -> bool:
+    """True when the panel shows the rich layout; False means try the text edit of the same message."""
+    try:
+        await message.edit_text(rich_message=rich_message, reply_markup=inline, parse_mode=None)
+        return True
+    except TelegramBadRequest as exc:
+        if "message is not modified" in str(exc).lower():
+            return True
+        logger.info("rich panel edit refused: %s", exc)
+    except Exception:  # noqa: BLE001 - like safe_edit_inline, a panel edit must not crash the handler
+        logger.warning("rich panel edit failed", exc_info=True)
+    return False
+
+
+async def _send_panel(
+    message: Message,
+    text: str,
+    inline: InlineKeyboardMarkup | None,
+    rich_message: InputRichMessage | None,
+    send_kw: dict[str, Any],
+) -> Message:
+    """Only a definite refusal falls back to the text: after a timeout the rich panel may be shown."""
+    if rich_message is not None:
+        try:
+            return await message.answer_rich(rich_message=rich_message, reply_markup=inline)
+        except TelegramBadRequest:
+            logger.warning("rich panel refused; sending the text", exc_info=True)
+    return await message.answer(text, reply_markup=inline, **send_kw)
 
 
 async def _show_as_the_panel(sent: Message | None, markup: Any) -> None:
@@ -384,6 +443,7 @@ def wallet_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
             ),
         ],
     ]
+    rows = arrange_buttons(rows, ui)
     rows.append(
         [
             _ikb(
@@ -403,8 +463,23 @@ def support_hub_keyboard(
     ui: dict | None = None,
     *,
     contact_rows: list[list[InlineKeyboardButton]] | None = None,
+    show_faq: bool = False,
 ) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = [
+    """Support hub; ``show_faq`` puts «سوالات متداول» first when the shop has questions."""
+    rows: list[list[InlineKeyboardButton]] = []
+    if show_faq:
+        rows.append(
+            [
+                _ikb(
+                    _t(ui, "btn_faq") or "❓ سوالات متداول",
+                    callback_data="faq:l",
+                    ui=ui,
+                    label_key="btn_faq",
+                    style_id="faq",
+                )
+            ]
+        )
+    rows.append(
         [
             _ikb(
                 _t(ui, "btn_support_new") or "✉️ تیکت جدید",
@@ -421,7 +496,8 @@ def support_hub_keyboard(
                 style_id="support_list",
             ),
         ]
-    ]
+    )
+    rows = arrange_buttons(rows, ui)
     if contact_rows:
         rows.extend(contact_rows)
     rows.append(
@@ -464,21 +540,23 @@ def loyalty_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         REPLY_ACTION_LOY_WHEEL: "loy_wheel",
         REPLY_ACTION_LOY_HISTORY: "loy_history",
     }
-    entries = _loyalty_submenu_entries(ui)
-    buttons = [
-        _ikb(
-            text,
-            callback_data=cb_map[key],
-            ui=ui,
-            action=key,
-            style_id=style_map[key], style_fallback="primary",
+    keyed = [
+        (
+            key,
+            _ikb(
+                text,
+                callback_data=cb_map[key],
+                ui=ui,
+                action=key,
+                style_id=style_map[key], style_fallback="primary",
+            ),
         )
-        for key, text in entries
+        for key, text in _loyalty_submenu_entries(ui)
         if key in cb_map
     ]
-    rows: list[list[InlineKeyboardButton]] = []
-    for i in range(0, len(buttons), 2):
-        rows.append(buttons[i : i + 2])
+    # Keyed by the items of ``loyalty_submenu_order``: the editor's order is that web setting.
+    actions = {id(button): key for key, button in keyed}
+    rows = arrange_buttons(_pairs([button for _key, button in keyed]), ui, key=lambda button: actions.get(id(button)))
     rows.append(
         [
             _ikb(
@@ -526,11 +604,14 @@ def _pack_hub_keyboard(
     *,
     back_callback: str,
 ) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    for i in range(0, len(buttons), 2):
-        rows.append(buttons[i : i + 2])
+    rows = arrange_buttons(_pairs(buttons), ui)
     rows.append(_hub_back_row(ui, callback_data=back_callback))
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _pairs(buttons: list[InlineKeyboardButton]) -> list[list[InlineKeyboardButton]]:
+    """The default hub rows: two buttons side by side."""
+    return [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
 
 
 def queue_shortcut_row(
@@ -608,6 +689,7 @@ def admin_groups_hub_keyboard(
     open_work = pending_payments + pending_tickets + pending_cancellations + pending_deliveries
 
     cb_map = {
+        "adm_broadcast": "nv:adm:broadcast",
         "adm_hub_ops": "nv:adm:ops",
         "adm_hub_people": "nv:adm:people",
         "adm_hub_product": "nv:adm:product",
@@ -636,8 +718,16 @@ def admin_groups_hub_keyboard(
     )
     if shortcuts:
         rows.append(shortcuts)
-    for i in range(0, len(buttons), 2):
-        rows.append(buttons[i : i + 2])
+    # Open work first; then the command center, which opens any other screen by name.
+    # Group messages and quick links share one row under the groups: the most used tools, one tap away.
+    broadcast = [b for b in buttons if b.callback_data == "nv:adm:broadcast"]
+    groups = [b for b in buttons if b.callback_data != "nv:adm:broadcast"]
+    body = [
+        [_hub_entry_button(ui, ADMIN_COMMAND_CENTER), _hub_entry_button(ui, ADMIN_SEARCH)],
+        *_pairs(groups),
+        [*broadcast, _hub_entry_button(ui, ADMIN_QUICK_LINKS)],
+    ]
+    rows.extend(arrange_buttons(body, ui))
     rows.append(
         [
             _ikb(
@@ -766,22 +856,19 @@ def admin_product_hub_keyboard(
 
 @editable_screen("a.marketing")
 def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Club and broadcast leaves reuse ``nv:adm:*``; gift codes and campaigns are inline-only."""
+    """The club leaf reuses ``nv:adm:*``; gift codes and cashback are inline-only."""
     from app.bot.marketing_panels import (
-        CAMPAIGN_PANEL_CALLBACK,
         CASHBACK_PANEL_CALLBACK,
         GIFT_PANEL_CALLBACK,
     )
 
     from app.bot.reply_keyboards import (
-        REPLY_ACTION_ADMIN_BROADCAST,
         REPLY_ACTION_ADMIN_LOYALTY,
         _reply_admin_marketing_entries,
     )
 
     cb_map = {
         REPLY_ACTION_ADMIN_LOYALTY: "nv:adm:loy",
-        REPLY_ACTION_ADMIN_BROADCAST: "nv:adm:broadcast",
     }
     buttons = [
         _ikb(
@@ -802,13 +889,6 @@ def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
                 ui=ui,
                 label_key="btn_adm_gift_codes",
                 style_id="adm_gift_codes",
-            ),
-            _ikb(
-                _t(ui, "btn_adm_campaigns"),
-                callback_data=CAMPAIGN_PANEL_CALLBACK,
-                ui=ui,
-                label_key="btn_adm_campaigns",
-                style_id="adm_campaigns",
             ),
             _ikb(
                 _t(ui, "btn_adm_cashback"),
@@ -1040,8 +1120,13 @@ def reseller_manage_hub_keyboard(
     )
     if shortcuts:
         rows.append(shortcuts)
-    for i in range(0, len(buttons), 2):
-        rows.append(buttons[i : i + 2])
+    body = [
+        [_hub_entry_button(ui, SHOP_COMMAND_CENTER), _hub_entry_button(ui, SHOP_SEARCH)],
+        *_pairs(buttons),
+        # Like the admin panel: group messages beside quick links in one row.
+        [*_reseller_entry_buttons(home_entries(entries), ui, {}), _hub_entry_button(ui, SHOP_QUICK_LINKS)],
+    ]
+    rows.extend(arrange_buttons(body, ui))
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1207,9 +1292,7 @@ def admin_resellers_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
         for key, text in _admin_resellers_submenu_entries(ui)
         if key in cb_map
     ]
-    rows: list[list[InlineKeyboardButton]] = []
-    for i in range(0, len(buttons), 2):
-        rows.append(buttons[i : i + 2])
+    rows = arrange_buttons(_pairs(buttons), ui)
     rows.append(_hub_back_row(ui, callback_data="nv:adm:people"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1245,7 +1328,7 @@ def admin_settings_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
     search_row = [
         _ikb(
             _t(ui, "btn_adm_st_find"),
-            callback_data="adm:st:find",
+            callback_data=COMMAND_CENTER_SETTINGS_CALLBACK,
             ui=ui,
             label_key="btn_adm_st_find",
             style_id="adm_st_find",
@@ -1281,6 +1364,7 @@ def admin_backup_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
 
 @editable_screen("a.broadcast")
 def admin_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
+    from app.bot.marketing_panels import CAMPAIGN_PANEL_CALLBACK
     from app.bot.reply_keyboards import _admin_broadcast_submenu_entries
 
     buttons = [
@@ -1294,8 +1378,20 @@ def admin_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
         for key, text in _admin_broadcast_submenu_entries(ui)
         if key.startswith("bc_aud_")
     ]
+    buttons.append(_ikb(TARGETED_LABEL, callback_data=PLATFORM_LIST, ui=ui, style_id="bc_targeted", style_fallback="primary"))
+    # Campaigns were merged into group messages; their list opens from here.
+    buttons.append(
+        _ikb(
+            _t(ui, "btn_adm_campaigns"),
+            callback_data=CAMPAIGN_PANEL_CALLBACK,
+            ui=ui,
+            label_key="btn_adm_campaigns",
+            style_id="adm_campaigns",
+        )
+    )
     buttons.append(_hub_entry_button(ui, BROADCAST_HISTORY))
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:marketing")
+    buttons.append(_hub_entry_button(ui, ADMIN_CHANNELS))
+    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
 
 
 @editable_screen("a.plans")
@@ -1360,7 +1456,7 @@ def admin_plans_audience_keyboard(
         for key, text in _admin_plans_list_entries(ui)
         if key in cb_map
     ]
-    rows = [actions[i : i + 2] for i in range(0, len(actions), 2)]
+    rows = arrange_buttons(_pairs(actions), ui)
     rows.extend(plan_rows or [])
     if pager:
         rows.append(pager)
@@ -1432,15 +1528,20 @@ def _service_button(ui: dict | None, label_key: str, fallback: str, callback_dat
 
 
 @editable_screen("c.service")
-def service_card_keyboard(service_id: int, ui: dict | None = None) -> InlineKeyboardMarkup:
+def service_card_keyboard(service_id: int, ui: dict | None = None, *, ended: bool = False) -> InlineKeyboardMarkup:
     """Inline actions for one service card: the daily ones, then «⚙️ بیشتر» for the rest.
 
+    An ``ended`` service (expired, volume finished, disabled) gets «تمدید» in its own color,
+    green by default, since renewing is what the customer came for.
     Reuses existing ``svc:*`` / ``guide:svc:*`` callbacks — no duplicated business logic.
     """
     sid = int(service_id)
-    rows: list[list[InlineKeyboardButton]] = [
+    renew_style = (INACTIVE_RENEW_STYLE_ID, "success") if ended else ("svc_renew", "primary")
+    actions: list[list[InlineKeyboardButton]] = [
         [
-            _service_button(ui, "btn_renew", "🔄 تمدید", f"svc:renew:{sid}", "svc_renew", style_fallback="primary"),
+            _service_button(
+                ui, "btn_renew", "🔄 تمدید", f"svc:renew:{sid}", renew_style[0], style_fallback=renew_style[1]
+            ),
             _service_button(ui, "btn_svc_addon", "➕ حجم / زمان", f"svc:addon:{sid}", "svc_addon", style_fallback="primary"),
         ],
         [
@@ -1451,20 +1552,23 @@ def service_card_keyboard(service_id: int, ui: dict | None = None) -> InlineKeyb
             ),
         ],
         [_service_button(ui, "btn_svc_more", "⚙️ بیشتر", f"svc:more:{sid}", "svc_more")],
-        [_service_button(ui, "btn_back", "⬅️ بازگشت", SERVICES_LIST_CALLBACK, "back")],
     ]
+    rows = arrange_buttons(actions, ui)
+    rows.append([_service_button(ui, "btn_back", "⬅️ بازگشت", SERVICES_LIST_CALLBACK, "back")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 @editable_screen("c.service_more")
 def service_more_keyboard(
-    service_id: int, ui: dict | None = None, *, external: bool = False, wireguard: bool = False
+    service_id: int, ui: dict | None = None, *, external: bool = False, cancel: bool = True, wireguard: bool = False,
+    freeze: str | None = None, transfer: str | None = None, link_reset: bool = False,
 ) -> InlineKeyboardMarkup:
-    """«⚙️ بیشتر» of a service card: refresh, WireGuard, automation, cancellation and delete.
+    """«⚙️ بیشتر» of a service card: refresh, WireGuard, automation, link change, freeze, transfer, cancellation, delete.
 
     The WireGuard button shows only for a service the panel gave a WireGuard address (``wireguard``).
     Cancel sits above delete so destructive delete stays visually separated. A service that was
-    not sold by the bot (``external``) can never be cancelled for a refund, so it has no cancel button.
+    not sold by the bot (``external``) can never be cancelled for a refund, so it has no cancel button;
+    the card also hides it when ``cancel`` is False (the shop turned cancellation off for the service).
     """
     sid = int(service_id)
     rows: list[list[InlineKeyboardButton]] = [
@@ -1473,7 +1577,20 @@ def service_more_keyboard(
     if wireguard:
         rows.append([_service_button(ui, "btn_svc_wireguard", "🔐 فایل WireGuard", f"svc:wg:{sid}", "svc_wireguard")])
     rows.append([_service_button(ui, "btn_svc_auto", "⚙️ تنظیمات خودکار", f"svc:auto:{sid}", "svc_auto")])
-    if not external:
+    # From service_link_reset.link_reset_button; False when the shop has it off for the service.
+    if link_reset:
+        rows.append([_service_button(ui, "btn_svc_link_reset", "🔗 تغییر لینک اشتراک", f"svc:lnk:{sid}", "svc_link_reset")])
+    # «pause» or «resume» from service_freeze.freeze_button; None when the shop has it off.
+    if freeze == "pause":
+        rows.append([_service_button(ui, "btn_svc_freeze", "⏸ توقف موقت سرویس", f"svc:frz:{sid}", "svc_freeze")])
+    elif freeze == "resume":
+        rows.append([_service_button(ui, "btn_svc_unfreeze", "▶️ ادامهٔ سرویس", f"svc:frzres:{sid}", "svc_freeze")])
+    # «start» or «cancel» from service_transfer.transfer_button; None when the shop has it off.
+    if transfer == "start":
+        rows.append([_service_button(ui, "btn_svc_transfer", "🔁 انتقال به شخص دیگر", f"svc:trn:{sid}", "svc_transfer")])
+    elif transfer == "cancel":
+        rows.append([_service_button(ui, "btn_svc_transfer_cancel", "✖️ لغو لینک انتقال", f"svc:trnx:{sid}", "svc_transfer")])
+    if cancel and not external:
         rows.append([_service_button(ui, "btn_svc_cancel", "📝 درخواست لغو", f"svc:cancel:{sid}", "svc_cancel")])
     rows.append(
         [_service_button(ui, "btn_svc_delete", "🗑 حذف سرویس", f"svc:delask:{sid}", "svc_delete", style_fallback="danger")]
@@ -1494,14 +1611,15 @@ def services_list_keyboard(
     reseller_capacity_label: str | None = None,
     allow_import: bool = False,
     page_index: int = 0,
+    frozen_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
-    """One page of the customer's services; a long list gets «قبلی/بعدی» and a search."""
+    """One page of the customer's services (in ``load_service_list`` order); long lists get a pager and a search."""
     from app.bot.keyboards import services_keyboard
     from app.bot.service_import_ui import add_existing_row
 
     page = services_page(services, page_index)
     base = services_keyboard(
-        page.items, ui, reseller_capacity_label=reseller_capacity_label
+        page.items, ui, reseller_capacity_label=reseller_capacity_label, frozen_ids=frozen_ids
     )
     rows = list(base.inline_keyboard)
     if page.is_split:

@@ -11,7 +11,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, Ticket
+from app.services.account_hold_guard import customer_hold_open
 from app.services.shop_scope import platform_may_review_payment
+from app.services.staff_audit import actor_from_staff
 from app.services.ticket_scope import staff_ticket_in_scope
 
 logger = logging.getLogger(__name__)
@@ -145,7 +147,7 @@ async def bulk_toggle_block(
         if block and user.is_blocked:
             fail += 1
             continue
-        if not block and not user.is_blocked:
+        if not block and (not user.is_blocked or await customer_hold_open(session, int(user.id), None)):
             fail += 1
             continue
         user.is_blocked = block
@@ -340,7 +342,7 @@ async def bulk_order_action(
                         if "payments" not in perms:
                             fail += 1
                             continue
-                    await approve_payment(session, payment, reviewer_tg=0)
+                    await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
                 elif order.status == OrderStatus.PAID.value:
                     # Must route renew/addon/reseller_app — deliver_order alone
                     # would seal mutation orders (service_id set) without applying.
@@ -400,9 +402,9 @@ async def bulk_payment_action(
             continue
         try:
             if action == "approve":
-                await approve_payment(session, payment, reviewer_tg=0)
+                await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
             elif action == "reject":
-                await reject_payment(session, payment, reviewer_tg=0)
+                await reject_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
             else:
                 fail += 1
                 continue
@@ -422,7 +424,7 @@ async def bulk_retry_delivery(
 ) -> tuple[int, int]:
     """Retry failed deliveries — mirrors /orders/{id}/retry-delivery."""
     from app.services.shop_scope import ShopScopeError, assert_order_retry_in_scope
-    from app.services.ux20 import retry_delivery
+    from app.services.delivery_failures import retry_delivery
 
     ids = parse_bulk_ids(order_ids)
     ok = fail = 0

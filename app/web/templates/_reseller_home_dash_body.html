@@ -1,5 +1,6 @@
 {# Reseller dash body — single root #home-dash for /home/body swap. #}
 {% from "macros.html" import page_header, card_title %}
+{% from "_icons.html" import icon %}
 <div class="home-dash" id="home-dash">
 {% if request is defined and request.url.path == '/home/body' %}{% include "_pg_connection_notice.html" %}{% endif %}
 {% if dashboard_degraded %}
@@ -8,18 +9,21 @@
     <strong>بارگذاری ناقص داشبورد</strong>
     <span class="muted">برخی بخش‌ها خوانده نشدند. وضعیت اتصال را جعلی «قطع» نشان نمی‌دهیم — صفحه را تازه کنید.</span>
   </div>
-  <a class="btn btn-sm btn-ghost" href="/home">تلاش دوباره</a>
+  <a class="btn btn-sm btn-ghost" href="/home">{{ icon('refresh', 'btn-ico') }}تلاش دوباره</a>
 </div>
 {% endif %}
 
-{{ page_header('home', 'داشبورد', 'neutral', help='home', capsule=false) }}
+{% call(slot) page_header('home', 'داشبورد', 'neutral', help='home', capsule=false) %}
+  {%- if slot == 'more' and quick_links_page %}<a class="btn btn-ghost" href="{{ quick_links_page }}">{{ icon('external', 'more-ico') }}لینک‌های سریع</a>{% endif -%}
+  {% endcall %}
+
 
 {% if bot_setup_needed %}
 <div class="flash err dash-bot-setup">
   <div class="dash-bot-setup-inner">
     <strong>ربات تلگرام شما هنوز تنظیم نشده</strong>
     <p class="muted">برای راه‌اندازی فروشگاه، توکن ربات اختصاصی را در تنظیمات ثبت کنید.</p>
-    <a class="btn btn-sm" href="/shop-settings?tab=bot">تنظیمات ربات تلگرام</a>
+    <a class="btn btn-sm" href="/shop-settings?tab=bot">{{ icon('gear', 'btn-ico') }}تنظیمات ربات تلگرام</a>
   </div>
 </div>
 {% endif %}

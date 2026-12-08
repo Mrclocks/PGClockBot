@@ -10,7 +10,6 @@ inject markup. Titles also never contain ``<``, ``>`` or ``&`` (validated on sav
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 
 from aiogram.types import MessageEntity
@@ -19,9 +18,9 @@ from app.services.rich_text import (
     SCREEN_TEXT_KEY_PREFIXES,
     custom_emoji_html,
     first_custom_emoji_id,
+    icon_heading_html,
     pack_rich_text,
     unpack_rich_text,
-    utf16_len,
 )
 
 TITLE_MAX_LENGTH = 64
@@ -30,8 +29,6 @@ CAPTION_MAX_LINES = 8
 # Stored caption that hides the caption (an empty value falls back to the default).
 CAPTION_HIDDEN = "-"
 _FORBIDDEN_CHARS = frozenset("<>&")
-# A leading run of emoji/symbols stays outside <b>, as the menus always rendered it.
-_ICON_PREFIX_RE = re.compile(r"^([^\w\s]+(?:\s+[^\w\s]+)*)\s+(\S.*)$", re.S)
 
 SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "c.wallet": "👛 کیف پول",
@@ -158,16 +155,7 @@ def screen_title_html(ui: dict[str, str] | None, screen_id: str) -> str:
 
 def screen_heading(ui: dict[str, str] | None, screen_id: str) -> str:
     """HTML heading in the menus' «🛠 <b>پنل ادمین</b>» shape, premium emoji included."""
-    text, entities = unpack_rich_text(screen_title_raw(ui, screen_id))
-    text = text.strip()
-    match = _ICON_PREFIX_RE.match(text)
-    if match is None:
-        return f"<b>{custom_emoji_html(text, entities)}</b>"
-    icon_end = utf16_len(text[: match.end(1)])
-    words_start = utf16_len(text[: match.start(2)])
-    icon = custom_emoji_html(text, entities, end=icon_end)
-    words = custom_emoji_html(text, entities, start=words_start)
-    return f"{icon} <b>{words}</b>"
+    return icon_heading_html(screen_title_raw(ui, screen_id))
 
 
 def screen_caption_raw(ui: dict[str, str] | None, screen_id: str) -> str:

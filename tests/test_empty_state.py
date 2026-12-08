@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import os
 import re
 import unittest
 from types import SimpleNamespace
 
-os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
+from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 from tests.test_marketing_nav import OWNER, _page
 from tests.test_page_header import ENV
 
@@ -35,8 +34,8 @@ class EmptyStateMacroTests(unittest.TestCase):
     def test_the_action_needs_a_label_and_a_target(self) -> None:
         self.assertNotIn("<button", render("{{ empty_state('x', action_modal='m') }}"))
         self.assertNotIn("<button", render("{{ empty_state('x', action_label=None, action_modal='m') }}"))
-        self.assertIn('data-modal-open="m">ساخت</button>', render("{{ empty_state('x', action_label='ساخت', action_modal='m') }}"))
-        self.assertIn('<a class="btn" href="/new">ساخت</a>', render("{{ empty_state('x', action_label='ساخت', action_href='/new') }}"))
+        self.assertRegex(render("{{ empty_state('x', action_label='ساخت', action_modal='m') }}"), r'data-modal-open="m">(?:\{\{[^}]*\}\}|<svg[^>]*>.*?</svg>)?ساخت</button>')
+        self.assertRegex(render("{{ empty_state('x', action_label='ساخت', action_href='/new') }}"), r'<a class="btn" href="/new">(?:<svg[^>]*>.*?</svg>)?ساخت</a>')
 
     def test_text_and_labels_are_escaped(self) -> None:
         html = render("{{ empty_state('<b>x</b>', action_label='<i>y</i>', action_modal='m') }}")
@@ -80,7 +79,9 @@ class PlansCountTests(unittest.TestCase):
     """The fixed-plan counter and the empty message come from the same list; the built-in rows are not counted."""
 
     def plans_page(self, plans: list) -> str:
-        return _page("plans.html", "/plans", OWNER, plans=plans, values={})
+        return _page(
+            "plans.html", "/plans", OWNER, plans=plans, values={}, trial_placement_labels=TRIAL_PLACEMENT_LABELS
+        )
 
     def test_no_fixed_plan_reads_zero_and_offers_to_add_one(self) -> None:
         html = self.plans_page([])

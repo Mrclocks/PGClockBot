@@ -16,12 +16,16 @@ from app.bot.chat_screen import fresh_keyboard
 from app.bot.entry_gate import run_entry_gate
 from app.bot.import_prompt import send_import_prompt, should_offer_import
 from app.bot.nav_input import delete_user_message
+from app.bot.share_start import open_shared_target
 from app.bot.tg_utils import safe_edit_text
+from app.bot.verbatim_input import NotVerbatimTextInput
 from app.db.models import BotUser, UserService
+from app.services.broadcast_failures import mark_reachable
 from app.services.formatting import service_card
 from app.services.referral_scope import is_referral_of_shop
+from app.services.share_links import PAYLOAD_KEY as SHARE_PAYLOAD_KEY, parse_share_payload
 from app.services.service_import_offer import is_offer_dismissed
-from app.services.trial_offer import offerable_trial_plans
+from app.services.trial_offer import may_offer_trial, offerable_trial_plans, shows_trial_in_offer
 from app.services.service_scope import customer_may_use_service, list_customer_services, shop_services_clause
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.message_variables import DOMAIN_USER
@@ -77,12 +81,14 @@ async def render_home(
     home_send_kw: dict = {}
     offer_import = False
     offer_trial = False
+    has_services = False
+    # An empty «نام فروشگاه» means no title line at all, for staff as for customers.
     if effective_role == "admin":
         from app.bot.menu_nav import build_main_reply_keyboard
 
         text, home_send_kw = outbound_setting_text(
             "پنل مدیریت فروشگاه\nاز منوی زیر گزینه را انتخاب کنید.",
-            title_raw=ui.get("shop_title") or "کلاک",
+            title_raw=ui.get("shop_title") or "",
         )
         reply_kb, ui, _ = await build_main_reply_keyboard(
             session,
@@ -103,7 +109,7 @@ async def render_home(
         text, home_send_kw = outbound_setting_text(
             "پنل مدیریت فروشگاه شما\nاز منوی زیر گزینه را انتخاب کنید.\n"
             "برای دیدن منوی مشتری: «پیش‌نمایش منوی کاربر».",
-            title_raw=ui.get("shop_title") or "فروشگاه",
+            title_raw=ui.get("shop_title") or "",
         )
         reply_kb = kb.reseller_hub_main_keyboard(profile, ui)
     else:
@@ -135,7 +141,11 @@ async def render_home(
             ui=ui,
         )
         has_services = await _has_services(session, int(db_user.id))
-        offer_trial = not has_services and bool(await offerable_trial_plans(session, ui, int(db_user.id)))
+        offer_trial = (
+            may_offer_trial(ui, has_services=has_services)
+            and shows_trial_in_offer(ui)
+            and bool(await offerable_trial_plans(session, ui, int(db_user.id)))
+        )
         offer_import = should_offer_import(
             ui,
             has_services=has_services,
@@ -152,7 +162,7 @@ async def render_home(
         home = await message.answer(text, reply_markup=reply_kb, **home_send_kw)
     await replace_home(home, sweep=True)
     if offer_import:
-        await send_import_prompt(message, ui, trial_available=offer_trial)
+        await send_import_prompt(message, ui, trial_available=offer_trial, has_services=has_services)
     _ = seed_reply_kb
 
 
@@ -173,7 +183,7 @@ async def seed_main_reply_kb(message: Message, reply_kb, *, tip: str = "·") -> 
         body = "منوی اصلی"
     await replace_home(await attach_reply_keyboard(message, reply_kb, text=body))
 
-@router.message(F.text.func(kb.is_restart_text))
+@router.message(F.text.func(kb.is_restart_text), NotVerbatimTextInput())
 async def cmd_restart(
     message: Message,
     state: FSMContext,
@@ -204,6 +214,8 @@ async def cmd_start(
     reseller_owner_id: int | None = None,
 ):
     await state.clear()
+    # Someone who blocked this bot or never started it is reachable again; group messages include them.
+    await mark_reachable(session, user_id=db_user.id, shop_id=reseller_owner_id if is_reseller_bot else None)
     # The typed /start goes with the next home, like a menu tap.
     note_throwaway(message)
     args = (command.args or "").strip()
@@ -328,6 +340,31 @@ async def _handle_start_deeplink(
         return False
     key = raw.split("_", 1)[0].lower()
     rest = raw[len(key) + 1 :] if "_" in raw else ""
+
+    if key == SHARE_PAYLOAD_KEY:
+        target = parse_share_payload(raw)
+        if target is None:
+            return False
+        await render_home(
+            message,
+            session,
+            db_user,
+            seed_reply_kb=True,
+            is_reseller_bot=is_reseller_bot,
+            reseller_owner_id=reseller_owner_id,
+            ui=ui,
+            effective_role=effective_role,
+        )
+        await open_shared_target(
+            message, session, db_user, target=target, shop_id=reseller_owner_id if is_reseller_bot else None
+        )
+        return True
+
+    if key == "tr" and rest:
+        from app.bot.handlers.service_transfer import present_transfer_offer
+
+        await present_transfer_offer(message, session, db_user, rest)
+        return True
 
     if key == "wallet":
         from app.bot.handlers.reply_nav import open_wallet_home
@@ -805,23 +842,6 @@ async def help_guide(callback: CallbackQuery, session: AsyncSession):
             feedback.GUIDE_TEXT_NOT_SET
         )
     text, send_kw = outbound_setting_text(raw, title="📘 راهنما")
-    if callback.message:
-        await safe_edit_text(
-            callback.message,
-            text,
-            reply_markup=kb.back_home(ui),
-            **send_kw,
-        )
-
-@router.callback_query(F.data == "help:faq")
-async def help_faq(callback: CallbackQuery, session: AsyncSession):
-    from app.services.rich_text import outbound_setting_text
-
-    await callback.answer()
-    ui = await get_all_settings(session)
-    text, send_kw = outbound_setting_text(
-        ui.get("faq_text") or "", title="❓ سوالات متداول"
-    )
     if callback.message:
         await safe_edit_text(
             callback.message,

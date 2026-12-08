@@ -24,9 +24,13 @@ from app.bot import reply_keyboards as rk
 from app.bot.button_sources import recording_button_sources
 from app.bot.edit_mode import without_editor
 from app.bot.reseller_hub_groups import RESELLER_GROUPS
+from app.bot.row_layout import MenuBody, recording_menu_bodies
 from app.db.models import Role
 from app.py_compat import StrEnum
 from app.services.button_styles import CATALOG_IDS, setting_key
+from app.services.lucky_wheel import parse_submenu_order
+from app.services.menu_rows import EXTERNAL_ORDER_SETTINGS
+from app.services.users import DEFAULT_SETTINGS
 from app.services.screen_titles import SCREEN_TITLE_DEFAULTS
 
 Markup = InlineKeyboardMarkup | ReplyKeyboardMarkup
@@ -49,6 +53,8 @@ class ScreenContext:
 
     ui: dict[str, str]
     profile: Any = None
+    # The shop's category rows, so the shop menu is built as customers see it (None = sample).
+    categories: list[Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +77,8 @@ class ScreenButton:
     text: str
     label_key: str | None
     style_id: str | None
+    # The button's key in the menu's own rows (``row_layout``); None for «بازگشت» and other fixed rows.
+    order_key: str | None = None
 
     @property
     def style_setting_key(self) -> str | None:
@@ -87,15 +95,17 @@ def _customer_screens() -> list[ScreenSpec]:
     ) -> ScreenSpec:
         return ScreenSpec(screen_id, title, Audience.CUSTOMER, build, reopen_callback=reopen)
 
+    # Buttons that show only for some customers (a trial, the FAQ) are built in, so the editor
+    # can rename them and the row layout knows where they sit.
     return [
         customer(
             "c.main",
             "منوی اصلی",
-            lambda ctx: rk.main_reply_keyboard("user", has_services=True, ui=ctx.ui),
+            lambda ctx: rk.main_reply_keyboard("user", has_services=True, ui=ctx.ui, show_trial=True),
             "menu:home",
         ),
         customer("c.wallet", "کیف پول", lambda ctx: hubs.wallet_hub_keyboard(ctx.ui), "nv:w:home"),
-        customer("c.support", "پشتیبانی", lambda ctx: hubs.support_hub_keyboard(ctx.ui), "nv:s:home"),
+        customer("c.support", "پشتیبانی", lambda ctx: hubs.support_hub_keyboard(ctx.ui, show_faq=True), "nv:s:home"),
         customer("c.loyalty", "باشگاه مشتریان", lambda ctx: hubs.loyalty_hub_keyboard(ctx.ui), "nv:loy:home"),
         customer(
             "c.services",
@@ -105,17 +115,21 @@ def _customer_screens() -> list[ScreenSpec]:
         ),
         # The card belongs to one service; the editor returns to the service list.
         customer("c.service", "کارت سرویس", lambda ctx: hubs.service_card_keyboard(0, ctx.ui), "svc:list"),
-        customer("c.service_more", "بیشتر سرویس", lambda ctx: hubs.service_more_keyboard(0, ctx.ui, wireguard=True), "svc:list"),
-        # The shop's first step with every entry on, so each one can be renamed and recolored.
+        customer("c.service_more", "بیشتر سرویس", lambda ctx: hubs.service_more_keyboard(0, ctx.ui, wireguard=True, freeze="pause", transfer="start", link_reset=True), "svc:list"),
+        # The shop's first step with every entry on, so each one can be renamed and recolored, and with
+        # the shop's own categories when the editor loaded them.
         customer(
             "c.shop",
             "فروشگاه",
-            lambda ctx: kb.shop_kind_keyboard(ctx.ui, fixed_on=True, trial_on=True, custom_on=True, wholesale_on=True),
+            lambda ctx: kb.shop_kind_keyboard(
+                ctx.ui, fixed_on=True, trial_on=True, custom_on=True, wholesale_on=True, categories=ctx.categories
+            ),
             "shop:list",
         ),
-        # Plan lists belong to a category or kind; the editor returns to the shop's first step.
-        customer("c.shop.plans", "لیست پلن‌ها", lambda ctx: kb.plans_keyboard([], ctx.ui), "shop:list"),
-        customer("c.shop.wholesale", "پلن‌های عمده", lambda ctx: kb.wholesale_plans_keyboard([], ctx.ui), "shop:list"),
+        # Plan lists belong to a category or kind; the editor lists the shop's own plans of that list
+        # itself (catalog_order), so the sample has no plans and no «هنوز پلنی ساخته نشده».
+        customer("c.shop.plans", "لیست پلن‌ها", lambda ctx: kb.plans_keyboard([], ctx.ui, empty_row=False), "shop:list"),
+        customer("c.shop.wholesale", "پلن‌های عمده", lambda ctx: kb.wholesale_plans_keyboard([], ctx.ui, empty_row=False), "shop:list"),
     ]
 
 
@@ -220,11 +234,25 @@ def _catalog_style_id(style_id: str | None) -> str | None:
 
 def screen_buttons(screen_id: str, ctx: ScreenContext) -> list[ScreenButton]:
     """Every button of the screen in display order, with the settings behind it."""
+    return screen_view(screen_id, ctx)[0]
+
+
+def screen_body(screen_id: str, ctx: ScreenContext) -> MenuBody | None:
+    """The menu's own buttons as its row layout sees them; None when its rows cannot be edited."""
+    return screen_view(screen_id, ctx)[1]
+
+
+def screen_view(screen_id: str, ctx: ScreenContext) -> tuple[list[ScreenButton], MenuBody | None]:
+    """Build the real menu once: every button in display order, and the menu's own rows."""
     spec = SCREENS.get(screen_id)
     if spec is None:
         raise ValueError(f"unknown screen {screen_id!r}")
-    with without_editor(), recording_button_sources() as log:
+    with without_editor(), recording_button_sources() as log, recording_menu_bodies() as bodies:
         markup = spec.build(ctx)
+    own = [body for body in bodies if body.screen_id == screen_id]
+    # A menu built from more than one packer has no single row order to edit.
+    body = own[0] if len(own) == 1 and own[0].is_editable else None
+    order_keys = body.buttons if body else {}
     buttons: list[ScreenButton] = []
     for row_index, row in enumerate(_rows(markup)):
         for column_index, button in enumerate(row):
@@ -236,6 +264,25 @@ def screen_buttons(screen_id: str, ctx: ScreenContext) -> list[ScreenButton]:
                     text=button.text,
                     label_key=source.label_key if source else None,
                     style_id=_catalog_style_id(source.style_id if source else None),
+                    order_key=order_keys.get(id(button)),
                 )
             )
-    return buttons
+    return buttons, body
+
+
+def external_order(screen_id: str, ui: dict[str, str]) -> tuple[str, ...] | None:
+    """The web setting's order list for menus whose order lives there (None for the others)."""
+    setting = EXTERNAL_ORDER_SETTINGS.get(screen_id)
+    if setting == "menu_order":
+        return tuple(kb._menu_order(ui))
+    if setting == "loyalty_submenu_order":
+        return tuple(parse_submenu_order(ui.get(setting), fill_missing=False))
+    return None
+
+
+def shipped_external_order(screen_id: str) -> tuple[str, ...]:
+    """The order the web setting ships with, for «↺ ترتیب پیش‌فرض»."""
+    setting = EXTERNAL_ORDER_SETTINGS.get(screen_id)
+    if setting is None:
+        return ()
+    return tuple(item.strip() for item in DEFAULT_SETTINGS.get(setting, "").split(",") if item.strip())

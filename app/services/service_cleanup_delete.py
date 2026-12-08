@@ -12,6 +12,9 @@ Order of effects: the lease is committed first, then the panel user is deleted (
 disabled is a failure that keeps the row), then the local row, the staff log record and the customer notice. A
 panel error leaves the lease in place and the row untouched; the next run retries the same service after the
 lease expires, and deleting an already deleted panel user is a clean success, so a repeat is safe.
+
+A service added from outside the bot (imported or a view-only link) is only detached: its local row goes, its
+panel user is never deleted, exactly as when the customer removes it from the list.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import ColumnElement, and_, or_, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, ServiceAutomation, UserService
@@ -48,7 +52,14 @@ from app.services.service_cleanup import (
     time_due_clause,
     volume_due_clause,
 )
+from app.services.service_cleanup_errors import (
+    ERROR_DELETE_FAILED,
+    ERROR_PANEL_UNREADABLE,
+    clear_cleanup_error,
+    record_cleanup_error,
+)
 from app.services.service_cleanup_notices import is_over, live_refresh, stage_column, stage_of
+from app.services.service_import import is_external_service
 from app.services.staff_audit import ACTOR_SYSTEM, StaffActor, add_staff_action
 
 logger = logging.getLogger(__name__)
@@ -67,6 +78,7 @@ OPEN_ORDER_STATUSES = (
     OrderStatus.DELIVERING.value,
 )
 DELETED_ACTION = {KIND_TIME: "cleanup_deleted", KIND_VOLUME: "cleanup_volume_deleted"}
+DETACHED_ACTION = "cleanup_detached"
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,15 +86,18 @@ class DeleteResult:
     deleted: int = 0
     skipped: int = 0
     failed: int = 0
+    # Last service id of a full batch: the next batch of the same run starts after it. ``None`` = nothing left.
+    next_after_id: int | None = None
 
 
 def _aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
 
-def _reason(kind: str, days: int) -> str:
+def _reason(kind: str, days: int, *, detach_only: bool = False) -> str:
     what = "پس از انقضا" if kind == KIND_TIME else "پس از تمام شدن حجم"
-    return f"حذف خودکار {days} روز {what} بدون تمدید"[:255]
+    done = "جدا شدن خودکار از لیست (کاربر پنل حذف نشد)" if detach_only else "حذف خودکار"
+    return f"{done} {days} روز {what} بدون تمدید"[:255]
 
 
 async def _blocked_by_other_state(session: AsyncSession, service_ids: list[int]) -> set[int]:
@@ -98,6 +113,15 @@ async def _blocked_by_other_state(session: AsyncSession, service_ids: list[int])
         )
     )
     return {int(i) for i in open_orders.all() if i} | {int(i) for i in auto_renew.all() if i}
+
+
+def _not_blocked_clauses() -> list[ColumnElement[bool]]:
+    """SQL twin of ``_blocked_by_other_state``, so services that must wait never take a batch's places."""
+    open_order = select(Order.id).where(Order.service_id == UserService.id, Order.status.in_(OPEN_ORDER_STATUSES))
+    auto_renew = select(ServiceAutomation.service_id).where(
+        ServiceAutomation.service_id == UserService.id, ServiceAutomation.renew_enabled.is_(True)
+    )
+    return [~open_order.exists(), ~auto_renew.exists()]
 
 
 def _warned_clause(kind: str, now: datetime) -> ColumnElement[bool]:
@@ -158,9 +182,13 @@ async def _claim_lease(
 
 async def delete_due_services(
     session: AsyncSession, *, shop_id: int | None, policy: CleanupPolicy, kind: str, now: datetime | None = None,
-    limit: int = DELETE_BATCH,
+    limit: int = DELETE_BATCH, after_id: int = 0,
 ) -> DeleteResult:
-    """Delete up to ``limit`` services of one scope and rule that are due; returns what happened."""
+    """Delete up to ``limit`` due services of one scope and rule with an id above ``after_id``.
+
+    Services that stay due but cannot be deleted now (unreadable panel, a check that failed) are passed
+    over by the next batch through ``next_after_id`` instead of filling every batch in id order.
+    """
     now = now or datetime.now(timezone.utc)
     due = _due_clause(kind, policy, now)
     if due is None:
@@ -172,7 +200,8 @@ async def delete_due_services(
             .join(BotUser, BotUser.id == UserService.bot_user_id)
             .where(
                 shop_services_clause(shop_id), *eligible_clauses(), not_held_clause(now), due,
-                _warning_clause(kind, now), BotUser.is_blocked.is_(False),
+                _warning_clause(kind, now), BotUser.is_blocked.is_(False), *_not_blocked_clauses(),
+                UserService.id > int(after_id),
                 or_(UserService.cleanup_claimed_at.is_(None), UserService.cleanup_claimed_at < now - LEASE),
             )
             .order_by(UserService.id)
@@ -182,12 +211,16 @@ async def delete_due_services(
     if not rows:
         return DeleteResult()
     services = [service for service, _tg in rows]
+    next_after_id = int(services[-1].id) if len(services) >= limit else None
     telegram = {int(service.id): int(tg or 0) for service, tg in rows}
     blocked = await _blocked_by_other_state(session, [int(s.id) for s in services])
     fresh = await live_refresh(session, services)
     # A service the panel could not be read for may simply have no panel user any more (an earlier run deleted it
     # there and then failed locally): confirm that with the shop's own client, so the leftover row is cleaned up.
     gone = await _confirmed_gone(session, [s for s in services if int(s.id) not in fresh])
+    read = fresh | gone
+    await record_cleanup_error(session, [int(s.id) for s in services if int(s.id) not in read], ERROR_PANEL_UNREADABLE, now=now)
+    await clear_cleanup_error(session, sorted(read))
     await session.commit()
     # Decide for every service first, from the freshly read data: a failed delete rolls the session back,
     # which would expire the other loaded rows.
@@ -222,7 +255,7 @@ async def delete_due_services(
         deleted += outcome == "deleted"
         failed += outcome == "failed"
         skipped += outcome == "skipped"
-    return DeleteResult(deleted=deleted, skipped=skipped, failed=failed)
+    return DeleteResult(deleted=deleted, skipped=skipped, failed=failed, next_after_id=next_after_id)
 
 
 async def _read_panel_user(pg, pg_user_id: int) -> dict | None:
@@ -267,6 +300,16 @@ async def _release_lease(session: AsyncSession, service_id: int) -> None:
     await session.commit()
 
 
+async def _remember_failure(session: AsyncSession, service_id: int, now: datetime) -> None:
+    """Show the failed delete on the cleanup page; losing this note never changes what is deleted."""
+    try:
+        await record_cleanup_error(session, [service_id], ERROR_DELETE_FAILED, now=now)
+        await session.commit()
+    except SQLAlchemyError:
+        logger.warning("service cleanup failure note not saved service=%s", service_id, exc_info=True)
+        await session.rollback()
+
+
 async def _delete_one(
     session: AsyncSession, service: UserService, *, kind: str, days: int, telegram_id: int, shop_id: int | None,
     now: datetime, require_absent: bool = False,
@@ -278,6 +321,7 @@ async def _delete_one(
     """
     service_id, user_id = int(service.id), int(service.bot_user_id)
     name, owner_shop = service.pg_username or "", service.shop_id
+    detach_only = is_external_service(service)
     pg_user_id = int(service.pg_user_id) if service.pg_user_id else None
     actor = StaffActor(shop_id=shop_id, kind=ACTOR_SYSTEM, user_id=None, label=SYSTEM_LABEL)
     try:
@@ -292,24 +336,26 @@ async def _delete_one(
         if record is not None and (require_absent or not _still_over(record, kind, now)):
             await _release_lease(session, service_id)
             return "skipped"
-        await ensure_pg_user_removed_or_absent(pg, pg_user_id, staff=None, allow_disable_fallback=False)
+        if not detach_only:
+            await ensure_pg_user_removed_or_absent(pg, pg_user_id, staff=None, allow_disable_fallback=False)
         service = await session.get(UserService, service_id)
         if service is not None:
             # The log record joins the local delete's own commit, so a deleted service always has its record.
             add_staff_action(
                 session, actor, action="service_auto_delete", target_type="service", target_id=service_id,
-                reason=_reason(kind, days),
+                reason=_reason(kind, days, detach_only=detach_only),
             )
             await admin_delete_service(session, service, delete_pg=False, staff=None)
     except Exception:  # noqa: BLE001 - unknown panel outcome: keep the row and the lease, retry after the lease expires
         logger.warning("service cleanup delete failed service=%s", service_id, exc_info=True)
         await session.rollback()
+        await _remember_failure(session, service_id, now)
         return "failed"
     if telegram_id:
         try:
             add_notice(
                 session, shop_id=owner_shop, bot_user_id=user_id, telegram_id=telegram_id,
-                action=DELETED_ACTION[kind], service_name=name, reason="",
+                action=DETACHED_ACTION if detach_only else DELETED_ACTION[kind], service_name=name, reason="",
             )
             await session.commit()
         except Exception:  # noqa: BLE001 - the service is gone; only the customer message is lost

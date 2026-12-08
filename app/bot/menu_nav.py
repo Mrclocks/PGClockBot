@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from aiogram.fsm.context import FSMContext
-from aiogram.types import Message, ReplyKeyboardMarkup
+from aiogram.types import InlineKeyboardMarkup, Message, ReplyKeyboardMarkup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.edit_mode import with_text_edit_row
 from app.bot.service_name_step import show_service_name_step
 from app.db.models import BotUser, Order, UserService
+from app.services.bot_texts import INVOICE
 from app.services.custom_service_name import needs_service_name
 from app.services.service_scope import shop_services_clause
 from app.services.staff_free_checkout import may_take_order_free
+from app.services.trial_offer import TRIAL_MENU_KEY, customer_trial_plans, shows_trial_on_keyboard
 from app.services.users import current_shop_reseller_id, get_all_settings
 import logging
 
@@ -92,14 +95,14 @@ async def user_sees_my_services(
 ) -> bool:
     """True when My Services should appear (VPN rows, reseller capacity, or the add-existing entry).
 
-    While «افزودن سرویس قبلی» is on the button is shown to everybody, because the add button
-    lives inside it and a customer without services has no other way to reach it.
+    While «افزودن سرویس قبلی» is on and its add button is placed in «سرویس‌های من», the button is
+    shown to everybody, because a customer without services has no other way to reach it.
     """
     if await user_has_services(session, int(db_user.id)):
         return True
-    from app.bot.service_import_ui import import_enabled
+    from app.bot.service_import_ui import import_in_services
 
-    if import_enabled(await get_all_settings(session)):
+    if import_in_services(await get_all_settings(session)):
         return True
     from app.services.reseller_access import load_reseller_my_service_profile
 
@@ -110,6 +113,17 @@ async def user_sees_my_services(
         reseller_owner_id=reseller_owner_id,
     )
     return profile is not None
+
+
+async def keyboard_shows_trial(session: AsyncSession, ui: dict, user_id: int) -> bool:
+    """«دریافت تست» belongs on this customer's main keyboard.
+
+    The cheap setting checks run first, so a shop that keeps the button in the home offer pays
+    no query for it on every menu.
+    """
+    if not shows_trial_on_keyboard(ui) or TRIAL_MENU_KEY not in kb._menu_order(ui):
+        return False
+    return bool(await customer_trial_plans(session, ui, int(user_id)))
 
 
 async def _platform_admin_menu_flags(
@@ -234,6 +248,8 @@ async def build_main_reply_keyboard(
         and "reseller_apply" in set(kb._menu_order(ui))
         and (as_user or role == "user")
     )
+    # Like the home offer: a customer menu only, never the admin's own keyboard.
+    show_trial = (as_user or role != "admin") and await keyboard_shows_trial(session, ui, int(db_user.id))
     markup = kb.main_reply_keyboard(
         role,
         has_services=has,
@@ -244,6 +260,7 @@ async def build_main_reply_keyboard(
         profile=owner_profile,
         pg_features=pg_feats,
         can_manage_representatives=can_reps,
+        show_trial=show_trial,
     )
     return markup, ui, role
 
@@ -512,9 +529,9 @@ async def show_nav_keyboard(
         # Customer keyboard only — never leak admin/reseller hub buttons
         from app.db.models import Role as _Role
 
-        from app.bot.service_import_ui import import_enabled
+        from app.bot.service_import_ui import import_in_services
 
-        has = await user_has_services(session, db_user.id) or import_enabled(ui)
+        has = await user_has_services(session, db_user.id) or import_in_services(ui)
         exit_action = (
             kb.REPLY_ACTION_RESELLER if is_reseller_bot else kb.REPLY_ACTION_ADMIN
         )
@@ -532,6 +549,7 @@ async def show_nav_keyboard(
             as_user=True,
             show_reseller_apply=preview_apply,
             preview_exit_action=exit_action,
+            show_trial=await keyboard_shows_trial(session, ui, int(db_user.id)),
         )
     elif level == NAV_REVIEW:
         # Approve/reject still uses a dedicated reply keyboard (FSM entity selected)
@@ -583,7 +601,7 @@ async def present_order_pay(
         body = prompt
     order = await session.get(Order, int(order_id))
     if await needs_service_name(session, order):
-        await show_service_name_step(message, state, int(order_id), summary=summary)
+        await show_service_name_step(message, state, int(order_id), summary=summary, ui=ui)
         return
     staff_free = await may_take_order_free(
         session,
@@ -595,5 +613,10 @@ async def present_order_pay(
     await present_inline_only(
         message,
         text=body,
-        inline=kb.pay_methods(int(order_id), ui, staff_free=staff_free),
+        inline=_with_invoice_edit_row(kb.pay_methods(int(order_id), ui, staff_free=staff_free), summary),
     )
+
+
+def _with_invoice_edit_row(markup: InlineKeyboardMarkup, summary: str | None) -> InlineKeyboardMarkup:
+    """While edit mode is on, the payment screen offers its invoice texts for editing."""
+    return with_text_edit_row(markup, INVOICE.id) if summary and summary.strip() else markup

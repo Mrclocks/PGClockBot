@@ -9,12 +9,14 @@ from urllib.parse import quote
 
 from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings, normalize_pg_base_url
 from app.db.models import BotUser, ResellerPlan, ResellerProfile, Role
+from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
+from app.services.account_hold_guard import shop_hold_open
 from app.services.miniapp_shop import (
     PERMISSION as MINIAPP_PERMISSION,
     STATE_NO_PERMISSION,
@@ -25,6 +27,7 @@ from app.services.miniapp_shop import (
     shop_miniapp_state,
 )
 from app.api.payg_plan_form import apply_payg_settings, payg_rate_and_settings
+from app.services.pg_admin_subscription import set_plan_keeps_extras_from_form
 from app.services.shop_credit import credit_overview
 from app.api.pg_panel_access_pages import (
     access_target_from_form,
@@ -34,12 +37,15 @@ from app.api.pg_panel_access_pages import (
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
 from app.services.db_safe import rollback_quiet
+from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.volume_allocation import apply_create_form_oversell, apply_oversell_switch, list_oversold_shop_ids
 from app.services.pasarguard import get_pg
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
+from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.support_button import support_markup
+from app.services.telegram_target import find_target_user
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
     FEATURE_PERMS,
@@ -81,7 +87,7 @@ def _require_rep_mgmt(staff: dict) -> None:
     try:
         assert_staff_can_manage_representatives(staff)
     except RepresentativeUnifyError:
-        raise HTTPException(status_code=403, detail="forbidden")
+        raise HTTPException(status_code=403, detail="forbidden") from None
 
 
 async def _validate_reseller_capacity_inputs(
@@ -244,7 +250,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         try:
             await assert_live_parent_for_child(session, staff)
         except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden")
+            raise HTTPException(status_code=403, detail="forbidden") from None
 
         owner_view = is_explicit_owner_staff(staff)
         l2_pg_roles: list[dict] = []
@@ -434,6 +440,8 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "color_filter": color_filter,
                 "color_tags": color_tags_for_ui(),
                 "color_tag_meta": color_tag_meta,
+                "can_hold_shops": may_hold_shops(staff),
+                "shop_holds": await shop_hold_rows(session, staff, [int(u.id) for u, _p in rows]),
             },
         )
 
@@ -469,16 +477,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         _require_rep_mgmt(staff)
         form = await request.form()
         try:
-            telegram_id = int(str(form.get("telegram_id") or "0"))
-        except ValueError:
-            return RedirectResponse(f"/resellers?err={_q('آیدی تلگرام نامعتبر')}", status_code=303)
-        result = await session.execute(select(BotUser).where(BotUser.telegram_id == telegram_id))
-        user = result.scalar_one_or_none()
-        if not user:
-            return RedirectResponse(
-                f"/resellers?err={_q('کاربر با این آیدی در ربات پیدا نشد — اول باید استارت زده باشد')}",
-                status_code=303,
-            )
+            # A numeric id or @username of someone who started the main bot (any shop's customer may be promoted).
+            user = await find_target_user(session, str(form.get("telegram_id") or ""), scope=true())
+        except ValueError as exc:
+            return RedirectResponse(f"/resellers?err={_q(str(exc))}", status_code=303)
         plan_raw = str(form.get("plan_id") or "").strip()
         if not plan_raw.isdigit():
             return RedirectResponse(
@@ -569,7 +571,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         try:
             await assert_live_parent_for_child(session, staff)
         except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden")
+            raise HTTPException(status_code=403, detail="forbidden") from None
         form = await request.form()
         _ = form.get("parent_id")
         _ = form.get("depth")
@@ -591,9 +593,14 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                     depth=form.get("depth"),
                 ),
             )
+            # The panel admin already exists; without this the new principal was rolled back.
+            await session.commit()
         except ChildProvisionError as exc:
+            await rollback_quiet(session)
             return RedirectResponse(f"/resellers?err={_q(exc.message)}", status_code=303)
         except Exception:
+            logger.exception("reseller create-child failed")
+            await rollback_quiet(session)
             return RedirectResponse(
                 f"/resellers?err={_q('ساخت نماینده ناموفق بود')}",
                 status_code=303,
@@ -725,6 +732,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             "wallet_txs": wallet_txs,
             "pg_limits": pg_limits,
             "pg_subscription": pg_subscription,
+            "shop_held": await shop_hold_open(session, int(user_id)),
             "min_unsuspend": min_unsuspend,
             "format_toman": format_toman,
             "topup_nonce": secrets.token_hex(8),
@@ -787,7 +795,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         try:
             await assert_live_parent_for_child(session, staff)
         except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden")
+            raise HTTPException(status_code=403, detail="forbidden") from None
 
         user, _profile, status = await _load_scoped_reseller(session, staff, user_id)
         if status == "forbidden":
@@ -825,7 +833,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         try:
             await assert_live_parent_for_child(session, staff)
         except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden")
+            raise HTTPException(status_code=403, detail="forbidden") from None
 
         form = await request.form()
         user, _profile, status = await _load_scoped_reseller(session, staff, user_id)
@@ -862,7 +870,8 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         profile.web_permissions = perms
         profile.bot_permissions = perms  # must stay identical
         profile.can_approve_receipts = "payments" in parse_perms(perms)
-        profile.is_active = bool(form.get("is_active"))
+        # An owner's hold keeps the shop off until it is released from its own action.
+        profile.is_active = bool(form.get("is_active")) and not await shop_hold_open(session, int(profile.user_id))
         pg_access_target = access_target_from_form(form, profile)
         apply_access_before_save(
             profile,
@@ -1155,7 +1164,11 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         ).scalar_one_or_none()
         if not user or not profile:
             return RedirectResponse(f"/resellers?err={_q('نماینده یافت نشد')}", status_code=303)
-        if role not in {Role.USER.value, Role.RESELLER.value, Role.ADMIN.value}:
+        try:
+            assert_role_change_allowed(user, role)
+        except BotAdminRoleLocked as exc:
+            return RedirectResponse(f"/resellers?err={_q(str(exc))}", status_code=303)
+        if role not in WEB_ASSIGNABLE_ROLES:
             return RedirectResponse(f"/resellers?err={_q('نقش نامعتبر')}", status_code=303)
 
         reason = str(form.get("reason") or "").strip()
@@ -1189,30 +1202,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 await notify_reseller_revoked(int(info["telegram_id"]), reason)
             return RedirectResponse(
                 f"/resellers?ok={_q('نقش به کاربر عادی تغییر کرد و اطلاع داده شد')}",
-                status_code=303,
-            )
-
-        if role == Role.ADMIN.value:
-            from app.services.notifications import actor_label_from_staff, notify_account_edit
-
-            old_role = user.role
-            profile.is_active = False
-            user.role = Role.ADMIN.value
-            await session.commit()
-            from app.services.reseller_bots import sync_reseller_bot_runtime
-
-            await sync_reseller_bot_runtime(profile)
-            await notify_account_edit(
-                session,
-                user=user,
-                event="role",
-                reason=reason,
-                old_role=old_role,
-                new_role=Role.ADMIN.value,
-                actor=actor_label_from_staff(staff),
-            )
-            return RedirectResponse(
-                f"/resellers?ok={_q('نقش به مدیر تغییر کرد (پروفایل نماینده غیرفعال شد)')}",
                 status_code=303,
             )
 
@@ -1476,7 +1465,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             ),
             renew_price=_parse_nonneg_int(form, "renew_price"),
             carry_remaining_period=bool(form.get("carry_remaining_period")),
-            keep_extras_on_renew=bool(form.get("keep_extras_on_renew")),
             can_approve_receipts="payments" in parse_perms(perms),
             web_permissions=perms,
             bot_permissions=perms,
@@ -1490,6 +1478,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             is_active=bool(form.get("is_active", "1")),
             sort_order=sort_order,
         )
+        set_plan_keeps_extras_from_form(plan, form)
         apply_payg_settings(plan, payg_settings)
         session.add(plan)
         await session.flush()
@@ -1518,11 +1507,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         plan = await session.get(ResellerPlan, plan_id)
         if not plan:
             return RedirectResponse(f"/plans?err={_q('یافت نشد')}#reseller-plans", status_code=303)
-        roles = []
-        try:
-            roles = await get_pg().get_admin_roles()
-        except Exception:
-            roles = []
+        roles = await load_role_choices(get_pg())
         groups = []
         try:
             groups = await get_pg().get_groups_simple()
@@ -1563,6 +1548,8 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "pg_limit_snapshot": snap,
                 "pg_limit_cards": limit_snapshot_cards(snap),
                 "pg_roles": roles,
+                "role_capacity_hint": ROLE_CAPACITY_HINT,
+                "role_capacity_hint_payg": ROLE_CAPACITY_HINT_PAYG,
                 "groups": groups,
                 "pack_style_options": ITEM_BUTTON_STYLE_OPTIONS,
                 "extra_gb_packs": [
@@ -1634,7 +1621,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 form, allow_buy_extra=bool(plan.allow_buy_extra)
             )
             plan.carry_remaining_period = bool(form.get("carry_remaining_period"))
-            plan.keep_extras_on_renew = bool(form.get("keep_extras_on_renew"))
+            set_plan_keeps_extras_from_form(plan, form)
             plan.share_pg_panel_url = bool(form.get("share_pg_panel_url"))
             plan.allow_pg_panel_access = bool(form.get("allow_pg_panel_access"))
             perms = _feature_perms_from_form(form)
@@ -1798,7 +1785,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         plan.allow_pg_panel_access = bool(form.get("allow_pg_panel_access"))
         plan.renew_price = _parse_nonneg_int(form, "renew_price")
         plan.carry_remaining_period = bool(form.get("carry_remaining_period"))
-        plan.keep_extras_on_renew = bool(form.get("keep_extras_on_renew"))
+        set_plan_keeps_extras_from_form(plan, form)
         plan.plan_kind = "subscription"
         plan.duration_days = _parse_nonneg_int(form, "duration_days")
         plan.included_gb = _parse_nonneg_int(form, "included_gb")

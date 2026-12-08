@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.models import BotUser, BotUserShop, Plan, ResellerCharge, Role, UserService, WalletTransaction
+from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import (
@@ -39,6 +40,7 @@ from app.services.formatting import (
     time_remaining_label,
 )
 from app.services.numbers import normalize_number_text
+from app.services.service_period import clear_period_start
 from app.services.pasarguard import (
     PasarGuardError,
     absolutize_subscription_url,
@@ -48,6 +50,7 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.pg_access import staff_user_actions
+from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
 from app.services.redact import user_safe_error
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance, list_transactions
 from app.services.service_scope import assert_service_in_shop, service_shop_id, shop_services_clause
@@ -544,7 +547,7 @@ async def admin_provision_service(
     group_ids = None
     if not plan.pg_template_id:
         group_ids = parse_group_ids(getattr(plan, "pg_group_ids", None))
-        if not group_ids:
+        if not group_ids and not plan_uses_panel_groups(plan):
             raise ValueError(
                 "هیچ گروهی برای ساخت کاربر انتخاب نشده — در وب‌پنل برای پلن، گروه پاسارگارد را انتخاب کنید"
             )
@@ -584,6 +587,8 @@ async def admin_provision_service(
         raw_uid = pg_user.get("id") if isinstance(pg_user, dict) else None
         if raw_uid:
             pg_uid = int(raw_uid)
+        if plan_uses_panel_groups(plan):
+            assert_panel_assigned_group(pg_user if isinstance(pg_user, dict) else None)
 
         if shop_rid and getattr(pg, "_login_username", None) is None:
             owner_name = (pg_owner or "").strip()
@@ -1055,6 +1060,18 @@ async def _charge_quota_edit(
         raise ValueError(e.message) from e
 
 
+async def _reset_usage(
+    session: AsyncSession, pg: Any, service: UserService, charges: list[ResellerCharge]
+) -> tuple[list[ResellerCharge], bool]:
+    """Reset the panel usage; a failure keeps the quota edit going and settles the reset charge."""
+    try:
+        await pg.reset_user_by_id(int(service.pg_user_id))
+    except Exception as exc:
+        logger.debug("reset traffic failed uid=%s", service.pg_user_id, exc_info=True)
+        return await _settle_failed_reset(session, charges, exc), False
+    return charges, True
+
+
 async def _settle_failed_reset(
     session: AsyncSession, charges: list[ResellerCharge], exc: BaseException
 ) -> list[ResellerCharge]:
@@ -1124,12 +1141,10 @@ async def admin_set_service_quota(
         session, pg, service, hold, renew=renew, data_limit_bytes=data_limit_bytes, expire_ts=expire_ts,
         reset=do_reset,
     )
-    if do_reset:
-        try:
-            await pg.reset_user_by_id(int(service.pg_user_id))
-        except Exception as exc:
-            logger.debug("reset traffic failed uid=%s", service.pg_user_id, exc_info=True)
-            charges = await _settle_failed_reset(session, charges, exc)
+    charges, reset_done = await _reset_usage(session, pg, service, charges) if do_reset else (charges, False)
+    # A held account keeps the user off; the hold's release turns it on with the new quota.
+    if activate and await defer_reenable_to_holds(session, [int(service.pg_user_id)]):
+        activate = False
     payload = build_user_modify_payload(
         data_limit=data_limit_bytes,
         expire_ts=expire_ts,
@@ -1169,6 +1184,9 @@ async def admin_set_service_quota(
                 sync_service_quota_cache(service, live_info)
         except Exception:
             logger.debug("quota cache refresh failed uid=%s", service.pg_user_id, exc_info=True)
+    if renew or reset_done:
+        # A staff renewal writes absolute numbers and a reset zeroes usage: raw is the period now.
+        clear_period_start(service)
     service.notified_expire = False
     service.notified_traffic = False
     await release_volume_hold(session, hold)
@@ -1192,7 +1210,7 @@ async def admin_renew_service(
 ) -> ServiceSnapshot:
     """Admin renew: always a fresh period from now (does not follow plan carry).
 
-    Customer paid renewals, Mini App and automation use ``Plan.carry_remaining_quota``.
+    Customer paid renewals, Mini App and automation use the plan's volume/time carry switches.
     Staff renew from the users page stays the historical start-from-now + optional
     traffic reset so operators are not surprised after an upgrade.
     """
@@ -1308,12 +1326,20 @@ async def admin_extend_service(
     )
 
 
-async def _pg_user_presence(pg: Any, pg_uid: int) -> str:
-    """Probe whether a PasarGuard user still exists.
+@dataclass(frozen=True, slots=True)
+class PanelLookup:
+    """One user lookup: ``present`` / ``absent`` / ``unknown``, and the panel record when present."""
 
-    Returns ``absent`` (clean GET HTTP 404), ``present`` (GET returned a user),
-    or ``unknown`` (403/5xx/network/odd body). Only ``absent`` may authorize
-    wiping a local shop row after a DELETE 404 — never treat uncertainty as gone.
+    presence: str
+    record: dict[str, Any] | None = None
+
+
+async def _pg_user_lookup(pg: Any, pg_uid: int) -> PanelLookup:
+    """Probe whether a PasarGuard user still exists, keeping the record it returned.
+
+    ``absent`` is a clean GET HTTP 404, ``present`` a returned user, ``unknown`` anything else
+    (403/5xx/network/odd body). Only ``absent`` may authorize wiping a local shop row after a
+    DELETE 404 — never treat uncertainty as gone.
     """
     from app.services.pasarguard import is_pg_not_found
 
@@ -1321,12 +1347,17 @@ async def _pg_user_presence(pg: Any, pg_uid: int) -> str:
         info = await pg.get_user_by_id(int(pg_uid))
     except Exception as exc:
         if is_pg_not_found(exc):
-            return "absent"
-        return "unknown"
+            return PanelLookup("absent")
+        return PanelLookup("unknown")
     if isinstance(info, dict) and info.get("id") is not None:
-        return "present"
+        return PanelLookup("present", info)
     # Empty / unexpected body — do not guess.
-    return "unknown"
+    return PanelLookup("unknown")
+
+
+async def _pg_user_presence(pg: Any, pg_uid: int) -> str:
+    """``absent`` / ``present`` / ``unknown`` of one PasarGuard user (see ``_pg_user_lookup``)."""
+    return (await _pg_user_lookup(pg, pg_uid)).presence
 
 
 async def panel_client_for_service(session: AsyncSession, service: UserService) -> Any | None:
@@ -1349,22 +1380,27 @@ async def _panel_login_is_valid(pg: Any) -> bool:
     return isinstance(admin, dict)
 
 
-async def probe_panel_presence(pg: Any | None, pg_user_id: int | None) -> str:
-    """``present``, ``absent`` or ``unknown`` (no client, outage, timeout, refusal, unverified login).
+async def lookup_panel_user(pg: Any | None, pg_user_id: int | None) -> PanelLookup:
+    """Presence of one panel user (no client, outage, timeout, refusal, unverified login = ``unknown``).
 
     A 404 only counts as ``absent`` when the same client can still read its own admin account: a
     panel role that cannot see a user may answer 404 instead of 403, and an expired login must not
-    mark services as removed.
+    mark services as removed. A ``present`` answer carries the record the panel returned.
     """
     if pg is None or not pg_user_id:
-        return "unknown"
+        return PanelLookup("unknown")
     try:
-        presence = await asyncio.wait_for(_pg_user_presence(pg, int(pg_user_id)), timeout=SNAPSHOT_TIMEOUT_SECONDS)
+        lookup = await asyncio.wait_for(_pg_user_lookup(pg, int(pg_user_id)), timeout=SNAPSHOT_TIMEOUT_SECONDS)
     except asyncio.TimeoutError:
-        return "unknown"
-    if presence == "absent" and not await _panel_login_is_valid(pg):
-        return "unknown"
-    return presence
+        return PanelLookup("unknown")
+    if lookup.presence == "absent" and not await _panel_login_is_valid(pg):
+        return PanelLookup("unknown")
+    return lookup
+
+
+async def probe_panel_presence(pg: Any | None, pg_user_id: int | None) -> str:
+    """``present``, ``absent`` or ``unknown`` of one panel user (see ``lookup_panel_user``)."""
+    return (await lookup_panel_user(pg, pg_user_id)).presence
 
 
 def _raise_pg_not_removed(presence: str, *, cause: BaseException) -> None:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.services.service_list_status import ServiceListView
+
 
 class ServiceCardKeyboardTests(unittest.TestCase):
     def test_callbacks_reuse_svc_prefix(self):
@@ -178,7 +180,10 @@ class OpenServicesSingleShortcutTests(unittest.IsolatedAsyncioTestCase):
         session.execute = AsyncMock(return_value=result)
 
         with (
-            patch("app.bot.handlers.reply_nav.list_customer_services", AsyncMock(return_value=[svc])),
+            patch(
+                "app.bot.handlers.reply_nav.load_service_list",
+                AsyncMock(return_value=ServiceListView(services=[svc], frozen_ids=frozenset())),
+            ),
             patch(
                 "app.bot.handlers.reply_nav.get_all_settings",
                 AsyncMock(return_value={"nav_mode": "inline"}),

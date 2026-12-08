@@ -55,7 +55,7 @@ from aiogram.types import (
 )
 
 from app.bot import chat_cleanup
-from app.bot.keyboard_guard import asks_for_contact, is_main_keyboard, keyboard_fingerprint
+from app.bot.keyboard_guard import asks_for_chat, asks_for_contact, is_main_keyboard, keyboard_fingerprint
 from app.services.chat_cleanup_config import is_chat_cleanup_on
 from app.services.chat_records import is_keeping
 from app.services.users import get_all_settings
@@ -140,7 +140,7 @@ def keyboard_plan(key: ChatKey | None, markup: Any) -> tuple[bool, str | None]:
     if key is None or not isinstance(markup, ReplyKeyboardMarkup):
         return True, None
     fingerprint = keyboard_fingerprint(markup)
-    if asks_for_contact(markup):
+    if asks_for_contact(markup) or asks_for_chat(markup):
         return True, fingerprint
     if not is_main_keyboard(markup):
         logger.warning("dropped a non-menu reply keyboard chat=%s first=%r", key[1], fingerprint[:60])

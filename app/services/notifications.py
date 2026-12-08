@@ -12,7 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.models import BotUser, Order, Payment
+from app.db.models import BotUser, Order, OrderStatus, Payment
+from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
 from app.services.notice_links import notice_markup
 from app.services.formatting import (
@@ -21,6 +22,7 @@ from app.services.formatting import (
     format_expire,
     format_message,
     format_toman,
+    format_uptime,
     info_block,
     kv_line,
 )
@@ -124,7 +126,7 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
     (
         "notify_new_order",
         "سفارش جدید",
-        "وقتی کاربر سفارش می‌سازد و روش پرداخت را انتخاب می‌کند",
+        "وقتی کاربر برای سفارشی که تأیید دستی دارد رسید می‌فرستد؛ خرید با پرداخت خودکار در «اشتراک جدید» می‌آید",
         "0",
     ),
     (
@@ -756,8 +758,17 @@ async def notify_new_subscription(
     user_name: str | None = None,
     plan_name: str | None = None,
     needs_approval: bool = False,
+    after_retry: bool = False,
 ) -> None:
-    """Inform platform admins and/or shop staff that a subscription was delivered."""
+    """Inform platform admins and/or shop staff that a subscription was delivered.
+
+    A renewal keeps its target ``service_id`` before it is applied, so the order status is
+    the only proof of delivery: an undelivered order never gets a «تحویل‌شده» notice (its
+    staff already got the stuck-delivery notice instead).
+    """
+    if not needs_approval and order.status != OrderStatus.DELIVERED.value:
+        logger.warning("delivered notice skipped: order=%s status=%s", order.id, order.status)
+        return
     settings = get_settings()
     user = await session.get(BotUser, order.user_id) if order.user_id else None
     _ = user_name  # kept for callers; the report is built from the user row
@@ -778,6 +789,8 @@ async def notify_new_subscription(
 
         lines.append(kv_line("💳", "پرداخت", payment_method_fa(order.payment_method)))
     lines.append(kv_line("📌", "وضعیت", "نیاز به تأیید" if needs_approval else "تحویل‌شده"))
+    if after_retry:
+        lines.append(kv_line("🔁", "پیگیری", "بعد از قطعی موقت پنل، با تلاش خودکار انجام شد"))
     note = (order.note or "").strip()
     if addon_details:
         title = f"➕ {addon_details[0]}"
@@ -1094,11 +1107,9 @@ async def notify_new_order(
     order: Order,
     user_tg_id: int | None,
     plan_name: str | None = None,
-    user_name: str | None = None,
 ) -> None:
     settings = get_settings()
     user = await session.get(BotUser, order.user_id) if order.user_id else None
-    _ = user_name  # kept for callers; the report is built from the user row
     lines = [
         kv_line("🧾", "سفارش", f"#{order.id}"),
         *_buyer_lines(user, user_tg_id),
@@ -1213,6 +1224,37 @@ async def notify_new_ticket(
         ticket_user_id=ticket_user_id,
         ticket_reseller_id=ticket_reseller_id,
         replace_key=ticket_notice_key(ticket_id),
+    )
+
+
+async def notify_ticket_reminder(
+    bot: Bot, session: AsyncSession, *, ticket_id: int, user_id: int, shop_id: int | None,
+    subject: str, waiting_seconds: int,
+) -> int:
+    """Remind the ticket's own shop staff (or the platform admins) that it still waits for an answer."""
+    import html as html_mod
+
+    user = await session.get(BotUser, int(user_id))
+    text = format_message(
+        "⏰ تیکت بی‌پاسخ",
+        info_block(
+            [
+                kv_line("🔢", "شماره", f"#{int(ticket_id)}"),
+                *_buyer_lines(user),
+                kv_line("📝", "موضوع", html_mod.escape(subject or "—")),
+                kv_line("⏳", "در انتظار پاسخ", format_uptime(waiting_seconds)),
+            ]
+        ),
+    )
+    return await _dispatch_dual_notify(
+        bot,
+        session,
+        "notify_new_ticket",
+        text,
+        markup=ticket_action_markup(int(ticket_id), user_id=int(user_id), shop_id=shop_id),
+        ticket_user_id=int(user_id),
+        ticket_reseller_id=shop_id,
+        replace_key=ticket_notice_key(int(ticket_id)),
     )
 
 
@@ -1578,9 +1620,10 @@ async def notify_approved_delivery_stuck(
         lines.append(kv_line("🛒", "سفارش", f"#{payment.order_id}"))
     if err:
         lines.append(kv_line("📝", "خطا", err))
+    follow_up = f"\n\n{staff_follow_up_note(order, payment)}" if order is not None else ""
     text = format_message(
         "⚠️ تحویل پس از تأیید ناقص ماند",
-        info_block(lines) + f"\n\n{action_hint}",
+        info_block(lines) + f"\n\n{action_hint}{follow_up}",
     )
     markup = kb.payment_action_markup(int(payment.id), action=action)
     await _dispatch_dual_notify(
@@ -1592,6 +1635,51 @@ async def notify_approved_delivery_stuck(
         photo=payment.receipt_file_id,
         payment=payment,
         shop=not payment.is_wallet_topup or payment.wallet_shop_id is not None,
+    )
+
+
+AUTO_RECOVERY_KEY = "notify_pending_approval"
+
+
+async def notify_auto_recovery_closed(
+    bot: Bot,
+    session: AsyncSession,
+    *,
+    order: Order,
+    refunded: int | None,
+    reason: str,
+) -> None:
+    """Tell the order's own staff that automatic delivery ended without delivering.
+
+    ``refunded`` is the amount returned to the customer's wallet; ``None`` means nothing was
+    refunded because the panel may already hold the change, so a person must check it.
+    """
+    settings = get_settings()
+    user = await session.get(BotUser, order.user_id) if order.user_id else None
+    kind = "تمدید" if (order.note or "").startswith("renew:") else "خرید سرویس"
+    lines = [
+        kv_line("🛒", "سفارش", f"#{order.id}"),
+        kv_line("📦", "نوع", kind),
+        *_buyer_lines(user),
+        kv_line("📝", "علت", html.escape(reason)),
+    ]
+    if refunded is not None:
+        lines.append(kv_line("↩️", "برگشت به کیف پول", format_toman(refunded, settings.currency)))
+        title = "↩️ تحویل انجام نشد؛ مبلغ برگشت داده شد"
+        hint = "سفارش لغو شد و مشتری از بازگشت مبلغ باخبر شد. کاری لازم نیست."
+    else:
+        title = "⛔ تحویل خودکار متوقف شد؛ بررسی دستی لازم است"
+        hint = (
+            "شاید تغییر در پاسارگارد اعمال شده باشد، پس مبلغ خودکار برنگشت. سرویس را در پنل بررسی کنید و از "
+            "«تحویل ناموفق» یکی از «تحویل دستی انجام شد» یا «لغو و بازگشت وجه» را بزنید."
+        )
+    await _dispatch_dual_notify(
+        bot,
+        session,
+        AUTO_RECOVERY_KEY,
+        format_message(title, info_block(lines) + f"\n\n{hint}"),
+        markup=customer_markup(user_id=order.user_id, service_id=order.service_id, shop_id=order.reseller_id),
+        order=order,
     )
 
 
@@ -1707,6 +1795,10 @@ _EVENT_TITLES_FA: dict[str, str] = {
     "role": "🔄 نقش شما تغییر کرد",
     "reseller_revoke": "❌ نمایندگی شما حذف شد",
     "user_delete": "🗑 حساب کاربری حذف شد",
+    "account_hold": "⛔ حساب شما غیرفعال شد",
+    "account_release": "✅ حساب شما دوباره فعال شد",
+    "shop_hold": "⛔ نمایندگی شما غیرفعال شد",
+    "shop_release": "✅ نمایندگی شما دوباره فعال شد",
 }
 
 _EVENT_ADMIN_TITLES_FA: dict[str, str] = {
@@ -1715,6 +1807,18 @@ _EVENT_ADMIN_TITLES_FA: dict[str, str] = {
     "role": "🔄 تغییر نقش کاربر",
     "reseller_revoke": "❌ لغو نمایندگی",
     "user_delete": "🗑 حذف کاربر",
+    "account_hold": "⛔ غیرفعال‌سازی حساب با سرویس‌ها",
+    "account_release": "✅ فعال‌سازی دوبارهٔ حساب",
+    "shop_hold": "⛔ غیرفعال‌سازی کامل نماینده",
+    "shop_release": "✅ فعال‌سازی دوبارهٔ نماینده",
+}
+
+# What the person reads for each account-hold event; the reason is added below it.
+_HOLD_SUBJECT_LINES_FA: dict[str, str] = {
+    "account_hold": "دسترسی شما به ربات و همهٔ سرویس‌هایتان تا اطلاع بعدی خاموش است.",
+    "account_release": "حساب شما دوباره فعال شد و سرویس‌هایی که خاموش شده بودند روشن شدند.",
+    "shop_hold": "ربات فروشگاه، پنل و همهٔ کاربران نمایندگی شما تا اطلاع بعدی خاموش است.",
+    "shop_release": "نمایندگی شما دوباره فعال شد؛ ربات، پنل و کاربرانی که خاموش شده بودند روشن شدند.",
 }
 
 
@@ -1760,12 +1864,14 @@ def format_account_edit_subject(
         lines.append("نقش شما به «کاربر» برگشت.")
     elif event == "user_delete":
         lines.append("حساب و داده‌های مرتبط شما از ربات حذف شد.")
+    elif event in _HOLD_SUBJECT_LINES_FA:
+        lines.append(_HOLD_SUBJECT_LINES_FA[event])
     else:
         lines.append("وضعیت حساب شما به‌روز شد.")
 
     if reason:
         lines.append("")
-        lines.append(kv_line("📝", "علت", reason))
+        lines.append(kv_line("📝", "علت", html.escape(reason)))
     lines.append("")
     lines.append("در صورت نیاز با پشتیبانی در ارتباط باشید.")
     return format_message(title, "\n".join(lines))
@@ -1783,7 +1889,7 @@ def format_account_edit_admin(
     """HTML mirror for platform admins."""
     reason = (reason or "").strip()
     title = _EVENT_ADMIN_TITLES_FA.get(event, "ℹ️ ویرایش حساب")
-    name = user.full_name or user.username or "—"
+    name = html.escape(user.full_name or user.username or "—")
     lines = [
         kv_line("👤", "کاربر", f"{name} (<code>{user.telegram_id}</code>)"),
         kv_line("🏷", "نقش فعلی", role_label_fa(user.role)),
@@ -1799,10 +1905,12 @@ def format_account_edit_admin(
         lines.append(kv_line("📌", "عملیات", "لغو نمایندگی"))
     elif event == "user_delete":
         lines.append(kv_line("📌", "عملیات", "حذف کامل حساب"))
+    elif event in _EVENT_ADMIN_TITLES_FA and event in _HOLD_SUBJECT_LINES_FA:
+        lines.append(kv_line("📌", "عملیات", _EVENT_ADMIN_TITLES_FA[event].split(" ", 1)[-1]))
     if reason:
-        lines.append(kv_line("📝", "علت", reason))
+        lines.append(kv_line("📝", "علت", html.escape(reason)))
     if actor:
-        lines.append(kv_line("🛠", "توسط", actor))
+        lines.append(kv_line("🛠", "توسط", html.escape(actor)))
     return format_message(title, info_block(lines))
 
 
@@ -1901,8 +2009,8 @@ async def _send_to_user_chat(
 
 
 def _account_edit_markup(event: str) -> InlineKeyboardMarkup | None:
-    """Support under a revoked agency; a block, deletion or role change has nothing to follow up in the bot."""
-    return support_markup() if event == "reseller_revoke" else None
+    """Support under a revoked agency or a disabled account; other edits have nothing to follow up in the bot."""
+    return support_markup() if event in {"reseller_revoke", "account_hold", "shop_hold"} else None
 
 
 async def notify_account_edit(

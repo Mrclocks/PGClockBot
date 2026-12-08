@@ -222,14 +222,19 @@ class PaymentSettingsModalUxTests(unittest.TestCase):
 
 class DomainSettingGroupsTests(unittest.TestCase):
     def test_support_and_referral_groups_split(self):
-        from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, keys_for_tab
+        from app.services.users import (
+            ENTRY_APPROVAL_GROUP,
+            SETTING_GROUPS,
+            TAB_SETTING_GROUPS,
+            keys_for_tab,
+        )
 
         self.assertIn("متن پشتیبانی ربات", SETTING_GROUPS)
         self.assertIn("متن دعوت دوستان", SETTING_GROUPS)
         msg_keys = {f[0] for f in SETTING_GROUPS["متن پیام‌ها"]}
         self.assertNotIn("support_text", msg_keys)
         self.assertNotIn("referral_text", msg_keys)
-        self.assertEqual(keys_for_tab("supports"), {"support_text"})
+        self.assertEqual(keys_for_tab("supports"), {"support_text", "ticket_reminder_hours"})
         # The referral wallet bonus sits with the referral text, not among payment methods
         self.assertEqual(keys_for_tab("loyalty"), {"referral_text", "referral_bonus"})
         self.assertNotIn("referral_bonus", keys_for_tab("payment"))
@@ -242,7 +247,8 @@ class DomainSettingGroupsTests(unittest.TestCase):
             keys_for_tab("limits") & {"referral_required", "referral_required_text"},
             {"referral_required", "referral_required_text"},
         )
-        self.assertEqual(TAB_SETTING_GROUPS["limits"][0], "معرف اجباری")
+        # Entry approval comes first, right under the requests list it controls.
+        self.assertEqual(TAB_SETTING_GROUPS["limits"][:2], [ENTRY_APPROVAL_GROUP, "معرف اجباری"])
         self.assertEqual(TAB_SETTING_GROUPS["payment"][:2], ["کیف پول", "کارت به کارت"])
         self.assertIn("معرف اجباری", SETTING_GROUPS)
         self.assertEqual(

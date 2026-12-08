@@ -32,6 +32,7 @@ class InlineOnlyPanelTests(unittest.IsolatedAsyncioTestCase):
 
         message = _user_message()
         with (
+            patch.object(loyalty, "get_all_settings", AsyncMock(return_value={})),
             patch.object(loyalty, "_bot_username", AsyncMock(return_value="shop_bot")),
             patch.object(
                 loyalty,

@@ -104,10 +104,18 @@
   .side-search input:not(:placeholder-shown) ~ .side-search-key { display: none; }
 }
 
-/* —— Phone header: a floating capsule that mirrors the bottom bar (same height, glass, shadow and side
-   margins). A round logo flush with its inner edge, the brand name and version beside it at field height, and
-   the search as a round button at the other end (panel-ds.css §14). —— */
+/* —— Phone header: separate floating glass shapes in the bottom bar's height, glass and side margins
+   (DESIGN_SYSTEM.md §7). The header box itself paints nothing: a button is a glass circle and text sits in a glass
+   capsule as wide as its content. On the dashboard the brand capsule (logo, name, version) stands at the left
+   end and the search and action-center circles at the right end, 8 apart. The header box must never take a
+   backdrop filter: each shape blurs the page itself, and a filtered ancestor would hide the page from them. —— */
 @media (max-width: 900px) {
+  /* Room the brand leaves for the search and action-center circles at the right end, gaps included. */
+  :root { --hdr-end-room: calc(2 * var(--dock-h) + 2 * var(--space-1)); }
+  /* The loading clock dims the page while the next one loads, but under the header shapes and the bottom bar
+     (51: above the page and the closed menu at 50, below the bar at 52 and the header at 55). They stay bright,
+     so a page transition starts from a clean header instead of a dimmed one. */
+  .panel-nav-clock { z-index: 51; }
   .shell { padding-top: calc(var(--hdr-top) + var(--dock-h)); }
   .topbar {
     top: var(--hdr-top);
@@ -115,22 +123,49 @@
     right: var(--dock-inline);
     width: auto;
     height: var(--dock-h);
-    padding: var(--dock-pad-in);
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  /* While its search is open the header rides on the visible area (header-motion.js): with the iOS keyboard up
+     the reader scrolls a visible area that leaves the page's frame, and a fixed box stays on the frame. Only
+     transform moves; the results list fits above the keyboard and keeps its own scroll. */
+  .topbar.is-search-pinned { transform: translate3d(0, var(--hdr-pin, 0px), 0); }
+  .topbar.is-search-pinned .side-search-results {
+    max-height: min(60vh, 440px, var(--hdr-results-max, 60vh));
+    overscroll-behavior: contain;
+  }
+  /* One glass for every header shape, the same as the bottom bar's. */
+  .topbar-brand,
+  .topbar .topbar-inbox,
+  .topbar-search-glass {
+    box-sizing: border-box;
     border: var(--dock-line) solid var(--dock-glass-line);
-    border-radius: var(--control-radius);
     background: var(--dock-glass-bg);
     box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
     backdrop-filter: var(--dock-glass-blur);
     -webkit-backdrop-filter: var(--dock-glass-blur);
-    transition: background-color var(--drawer-motion) var(--ease-standard);
   }
+  /* The brand capsule: as wide as the name, never past the two circles; the logo sits 8 from its edge. */
   .topbar-brand {
-    height: var(--dock-inner);
+    position: relative;
+    height: var(--dock-h);
+    max-width: calc(100% - var(--hdr-end-room));
+    padding: var(--dock-pad-in) var(--space-2_5) var(--dock-pad-in) var(--dock-pad-in);
     gap: var(--space-1);
-    /* Clear of the search circle at the other end. */
-    max-width: calc(100% - var(--dock-inner) - var(--space-2));
+    border-radius: var(--control-radius);
+    /* Open, the clip reaches past the capsule so its shadow is not cut; folded, it is the logo circle. */
+    clip-path: inset(calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2 + var(--space-4)));
+    transition:
+      clip-path var(--motion-med) var(--ease-standard),
+      opacity var(--motion-fast) var(--ease-out),
+      visibility 0s linear 0s;
   }
-  .topbar-brand .brand-logo { width: var(--dock-inner); height: var(--dock-inner); border-radius: 50%; }
+  a.topbar-brand:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--control-radius); }
+  .topbar-brand .brand-logo { flex: 0 0 auto; width: var(--dock-inner); height: var(--dock-inner); border-radius: 50%; }
   .topbar-brand-text {
     display: flex;
     flex-direction: column;
@@ -138,6 +173,7 @@
     gap: 2px;
     height: var(--dock-inner);
     min-width: 0;
+    transition: opacity var(--motion-fast) var(--ease-out);
   }
   .topbar-brand-text strong {
     overflow: hidden;
@@ -149,14 +185,153 @@
   }
   /* The release channel stays in the desktop sidebar; the header keeps the dot and the version. */
   .topbar .channel-badge { display: none; }
+  /* Folded while the page scrolls down (header-motion.js): the capsule closes to its logo circle from the right,
+     the name fades first, and the circle's own shadow (the clip cuts the capsule's) fades in under it. The header
+     keeps its height and the logo stays where it was, so nothing below moves. */
+  html.hdr-folded .topbar-brand { clip-path: inset(0 calc(100% - var(--dock-h)) 0 0 round calc(var(--dock-h) / 2)); }
+  html.hdr-folded .topbar-brand-text { opacity: 0; }
+  /* Keyboard focus opens it again: the clip would hide the focus ring with the name. */
+  html.hdr-folded .topbar-brand:focus-visible { clip-path: inset(calc(-1 * var(--space-4)) round calc(var(--dock-h) / 2 + var(--space-4))); }
+  html.hdr-folded .topbar-brand:focus-visible .topbar-brand-text { opacity: 1; }
+  /* The folded circle is the capsule's left end: the capsule's own edge and top highlight run straight on into it
+     and leave its right half bare. Once the fold has closed they step aside and this ring draws the whole circle
+     edge and highlight from one source, so both halves match. Opening, the capsule's edge comes back at once. */
+  .topbar-brand::after {
+    content: "";
+    position: absolute;
+    top: calc(-1 * var(--dock-line));
+    left: calc(-1 * var(--dock-line));
+    box-sizing: border-box;
+    width: var(--dock-h);
+    height: var(--dock-h);
+    border: var(--dock-line) solid var(--dock-glass-line);
+    border-radius: 50%;
+    box-shadow: var(--dock-glass-highlight);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  html.hdr-folded .topbar-brand:not(:focus-visible) {
+    border-color: transparent;
+    /* Only the inner highlight is dropped: the outer shadow is the folded circle's own layer (.topbar::before). */
+    box-shadow: none;
+    transition:
+      clip-path var(--motion-med) var(--ease-standard),
+      opacity var(--motion-fast) var(--ease-out),
+      visibility 0s linear 0s,
+      border-color 0s linear var(--motion-med),
+      box-shadow 0s linear var(--motion-med);
+  }
+  html.hdr-folded .topbar-brand:not(:focus-visible)::after { opacity: 1; transition: opacity 0s linear var(--motion-med); }
+  .topbar::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--dock-h);
+    height: var(--dock-h);
+    border-radius: 50%;
+    box-shadow: var(--dock-shadow);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  html.hdr-folded .topbar:has(.topbar-brand)::before { opacity: 1; transition-delay: var(--motion-fast); }
+  .topbar:has(.topbar-search:focus-within)::before,
+  .topbar:has(.topbar-search input:not(:placeholder-shown))::before { opacity: 0; transition-delay: 0s; }
+  /* The search circle's glass and shadow: the field itself is clipped to the circle, which would cut both. */
+  .topbar-search-glass {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: var(--dock-h);
+    height: var(--dock-h);
+    border-radius: 50%;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  /* Action center: a circle of its own, 8 left of the search circle. The count sits on its top corner. */
+  .topbar .topbar-inbox {
+    position: absolute;
+    inset-block-start: 0;
+    right: calc(var(--dock-h) + var(--space-1));
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: var(--dock-h);
+    height: var(--dock-h);
+    border-radius: 50%;
+    color: var(--foreground);
+    text-decoration: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      opacity var(--motion-fast) var(--ease-out),
+      transform var(--motion-fast) var(--ease-out),
+      visibility 0s linear 0s;
+  }
+  /* The bell fills less of its box than the magnifier: the bottom bar's 20 makes the two read the same size. */
+  .topbar .topbar-inbox .nav-ico { width: var(--dock-ico); height: var(--dock-ico); margin: 0; }
+  /* On the action center itself the circle lights up like the bar's active item, over the same glass. */
+  .topbar .topbar-inbox.is-active {
+    background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
+    color: var(--accent);
+  }
+  .topbar .topbar-inbox:active { transform: scale(0.96); }
+  .topbar .topbar-inbox:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .topbar .topbar-inbox-count {
+    position: absolute;
+    /* On the circle's top-left shoulder, where its edge curves away, so a wide «۹۹+» never covers the bell. */
+    inset-block-start: 2px;
+    left: 0;
+    box-sizing: border-box;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 var(--space-0);
+    border-radius: var(--control-radius);
+    background: var(--destructive);
+    color: var(--count-badge-fg);
+    box-shadow: 0 0 0 2px var(--bg-card);
+    font-size: var(--fs-1);
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  /* The search field opens across the whole header: the brand and the action center step aside meanwhile, and
+     the circle's own glass gives way to the open field's. */
+  .topbar:has(.topbar-search:focus-within) :is(.topbar-brand, .topbar-inbox),
+  .topbar:has(.topbar-search input:not(:placeholder-shown)) :is(.topbar-brand, .topbar-inbox) {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
+  }
+  .topbar:has(.topbar-search:focus-within) .topbar-search-glass,
+  .topbar:has(.topbar-search input:not(:placeholder-shown)) .topbar-search-glass { opacity: 0; }
 }
-/* —— The page header inside the capsule (DESIGN_SYSTEM.md §7). page_header() renders once; on phones it lies on the
-   capsule (fixed, same box as .topbar, above it) instead of in the page: icon and title beside the search, «⋯» and
-   the primary action at the far end. The brand gives way while a page header is there. Without :has() (old browsers)
-   and on phones turned sideways the title row simply stays in the page and the brand stays in the capsule. —— */
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+  .topbar-brand,
+  html.hdr-folded .topbar-brand:not(:focus-visible),
+  .topbar-brand-text,
+  .topbar-brand::after,
+  html.hdr-folded .topbar-brand:not(:focus-visible)::after,
+  .topbar::before,
+  html.hdr-folded .topbar:has(.topbar-brand)::before,
+  .topbar-search-glass,
+  .topbar .topbar-inbox { transition: none; }
+}
+/* —— The page header in the phone header (DESIGN_SYSTEM.md §7). page_header() renders once; on phones it lies in the
+   header's box (fixed, above it) instead of in the page, as the same separate glass shapes: the back circle and
+   the title capsule from the right edge, and the actions capsule («⋯» and the primary action) at the left edge.
+   Search is the dashboard's: a page with a title has none, so the title starts at the edge. The brand and the
+   action center give way while a page header is there. Without :has() (old browsers) and on phones turned
+   sideways the title row simply stays in the page and the dashboard header stays. —— */
 @supports selector(:has(*)) {
   @media (max-width: 900px) and (min-height: 501px) {
-    .shell:has(.page-head[data-page-head="capsule"]) .topbar-brand { display: none; }
+    /* The action center and the search go with the brand: a page title takes the header instead. */
+    .shell:has(.page-head[data-page-head="capsule"]) :is(.topbar-brand, .topbar-inbox, .topbar-search, .topbar-search-glass),
+    .shell:has(.page-head[data-page-head="capsule"]) .topbar::before { display: none; }
     .page-head[data-page-head="flow"] { display: none; }
     .page-head[data-page-head="capsule"] {
       position: fixed;
@@ -167,35 +342,50 @@
       box-sizing: border-box;
       height: var(--dock-h);
       margin: 0;
-      padding: var(--dock-pad);
-      padding-right: calc(var(--dock-pad) + var(--dock-inner) + var(--space-1));
+      padding: 0;
       display: flex;
       flex-wrap: nowrap;
       align-items: center;
       gap: var(--space-1);
       pointer-events: none;
-      transition: opacity var(--motion-fast) var(--ease-out), visibility 0s linear 0s;
     }
     .page-head[data-page-head="capsule"] > * { pointer-events: auto; }
     body.nav-open .page-head[data-page-head="capsule"] { z-index: 5301; }
-    /* The search field opens across the whole capsule: the title and actions step aside meanwhile. */
-    .shell:has(.topbar-search:focus-within) .page-head[data-page-head="capsule"],
-    .shell:has(.topbar-search input:not(:placeholder-shown)) .page-head[data-page-head="capsule"] {
-      opacity: 0;
-      visibility: hidden;
-      transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
-    }
 
+    /* The same glass as the dashboard's shapes and the bottom bar. */
+    .page-head[data-page-head="capsule"] .page-back,
+    .page-head[data-page-head="capsule"] .page-title,
+    .page-head[data-page-head="capsule"] > .page-head-actions {
+      box-sizing: border-box;
+      border: var(--dock-line) solid var(--dock-glass-line);
+      background: var(--dock-glass-bg);
+      box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
+      backdrop-filter: var(--dock-glass-blur);
+      -webkit-backdrop-filter: var(--dock-glass-blur);
+    }
     .page-head[data-page-head="capsule"] .page-head-main {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
+      display: flex;
       align-items: center;
-      column-gap: var(--space-1);
-      flex: 1 1 auto;
+      gap: var(--space-1);
+      flex: 0 1 auto;
       min-width: 0;
     }
-    .page-head[data-page-head="capsule"] .page-back { width: var(--dock-inner); height: var(--dock-inner); }
-    .page-head[data-page-head="capsule"] .page-title { min-width: 0; gap: var(--space-1); }
+    .page-head[data-page-head="capsule"] .page-back {
+      width: var(--dock-h);
+      height: var(--dock-h);
+      border-radius: 50%;
+    }
+    .page-head[data-page-head="capsule"] .page-back:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+    /* The title capsule: as wide as the title, cut with «…» only when the actions need the room. */
+    .page-head[data-page-head="capsule"] .page-title {
+      flex: 0 1 auto;
+      min-width: 0;
+      height: var(--dock-h);
+      gap: var(--space-1);
+      padding-inline: var(--space-2);
+      border-radius: var(--control-radius);
+    }
+    .page-head[data-page-head="capsule"] .page-title:has(> .page-help-btn) { padding-inline-end: var(--space-1_5); }
     .page-head[data-page-head="capsule"] .page-title-ico {
       width: auto;
       height: auto;
@@ -226,10 +416,17 @@
     }
     .page-head[data-page-head="capsule"] .page-help-btn::before { content: ""; position: absolute; inset: -10px; }
 
+    /* The actions capsule at the left edge: the primary action and «⋯» share one capsule, as in the dock, and
+       one icon action alone makes it a circle. The «⋯» menu hangs from its corner (below). */
     .page-head[data-page-head="capsule"] > .page-head-actions {
+      position: relative;
       flex: 0 0 auto;
+      height: var(--dock-h);
       max-width: none;
-      gap: var(--space-1);
+      margin-inline-start: auto;
+      padding: var(--dock-pad-in);
+      gap: var(--space-0);
+      border-radius: var(--control-radius);
       overflow: visible;
     }
     .page-head[data-page-head="capsule"] > .page-head-actions > .btn,
@@ -238,6 +435,14 @@
       height: var(--dock-inner);
       min-height: var(--dock-inner);
       padding-inline: var(--space-2);
+    }
+    /* The primary action is tinted like the bottom bar's active item: no outline of its own inside the glass. */
+    .page-head[data-page-head="capsule"] > .page-head-actions > .btn:not(.page-act-icon, .btn-ghost, .btn-danger, .btn-warn),
+    .page-head[data-page-head="capsule"] > .page-head-actions > form > .btn:not(.page-act-icon, .btn-ghost, .btn-danger, .btn-warn) {
+      border-color: transparent;
+      background: var(--accent-soft);
+      box-shadow: none;
+      color: var(--accent);
     }
     .page-head[data-page-head="capsule"] .btn > .act-ico { display: inline-block; flex: 0 0 auto; width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .page-head[data-page-head="capsule"] .btn > .act-short { display: inline; }
@@ -251,12 +456,12 @@
       white-space: nowrap;
     }
     .page-head[data-page-head="capsule"] > .page-head-actions > .btn:has(> .act-short) { gap: var(--space-0); padding-inline: var(--space-1_5) var(--space-2); }
-    /* A frequent non-create action: a round neutral button like search and «⋯». */
+    /* A frequent non-create action: a round neutral button like «⋯», bare on the capsule's glass. */
     .page-head[data-page-head="capsule"] > .page-head-actions > .page-act-icon {
       width: var(--dock-inner);
       padding: 0;
       border: 0;
-      background: var(--dock-tint);
+      background: transparent;
       color: var(--foreground);
       justify-content: center;
     }
@@ -269,7 +474,7 @@
       padding: 0;
       border: 0;
       border-radius: var(--control-radius);
-      background: var(--dock-tint);
+      background: transparent;
       color: var(--foreground);
       cursor: pointer;
       touch-action: manipulation;
@@ -281,12 +486,14 @@
     .page-more-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
     .page-more-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--foreground) 12%, transparent); }
 
-    /* «⋯» menu: a small sheet from the corner of its button, in the capsule's glass. */
+    /* «⋯» menu: a small sheet from the corner of the actions capsule, 8 below it. It is placed against the capsule,
+       not the screen: the capsule's own glass (a backdrop filter) makes it the box its menu is laid out in. */
     .page-more {
-      position: fixed;
+      position: absolute;
       z-index: 5400;
-      top: calc(var(--hdr-top) + var(--dock-h) + var(--space-1));
-      left: var(--dock-inline);
+      /* Offsets count from inside the capsule's hairline edge: take it back so the sheet lines up with the edge. */
+      top: calc(100% + var(--dock-line) + var(--space-1));
+      left: calc(-1 * var(--dock-line));
       display: flex;
       flex-direction: column;
       /* As wide as its longest row (icon and label); the floor keeps a one-word row from looking like a chip. */
@@ -347,6 +554,9 @@
       height: var(--dock-ico);
       color: var(--muted-fg);
     }
+    /* A danger or warning row: only its text and icon take the colour (no box), as in the row actions menu. */
+    .page-head[data-page-head="capsule"] .page-more .btn-danger .more-ico,
+    .page-head[data-page-head="capsule"] .page-more .btn-warn .more-ico { color: currentColor; }
     .page-head[data-page-head="capsule"] .page-more > .btn:active,
     .page-head[data-page-head="capsule"] .page-more > a.btn:active,
     .page-head[data-page-head="capsule"] .page-more > form > .btn:active { background: color-mix(in srgb, var(--foreground) 7%, transparent); }
@@ -354,15 +564,13 @@
   @media (max-width: 359px) and (min-height: 501px) {
     .page-head[data-page-head="capsule"] .page-title-ico { display: none; }
     /* The narrowest phones keep the whole title: one type step down and 4px gaps before it is ever cut. */
-    .page-head[data-page-head="capsule"] .page-head-main { column-gap: var(--space-0); }
-    .page-head[data-page-head="capsule"] .page-title { gap: var(--space-0); }
+    .page-head[data-page-head="capsule"] .page-title { gap: var(--space-0); padding-inline: var(--space-1_5); }
     .page-head[data-page-head="capsule"] h1 { font-size: var(--fs-3); }
     .page-head[data-page-head="capsule"] .page-help-btn { margin-inline-start: 0; }
     .page-head[data-page-head="capsule"] .btn > .act-short { display: none; }
     .page-head[data-page-head="capsule"] > .page-head-actions > .btn:has(> .act-short) { width: var(--dock-inner); padding: 0; justify-content: center; }
   }
   @media (max-width: 900px) and (min-height: 501px) and (prefers-reduced-motion: reduce) {
-    .page-head[data-page-head="capsule"],
     .page-more,
     .page-more.is-open { transition: none; }
   }
@@ -604,18 +812,20 @@
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "theme help" "nav nav" "foot foot";
     align-content: start;
+    /* No row gap: the hairlines carry the rhythm, 16 on each side of the top row and of the foot. */
+    row-gap: 0;
     column-gap: var(--space-1);
     flex: 0 1 auto;
     height: auto;
     max-height: 100%;
     padding: var(--space-2) var(--space-2) 0;
-    /* The same matte glass as the bottom bar and the header. */
-    border: 1px solid var(--modal-frost-line);
+    /* The same glass as the header shapes and the bottom bar (strength, blur, edge), lifted over the dim. */
+    border: var(--dock-line) solid var(--dock-glass-line);
     border-radius: var(--radius);
-    background: var(--modal-frost-bg);
-    backdrop-filter: var(--modal-frost-blur) var(--sheet-dim-lift);
-    -webkit-backdrop-filter: var(--modal-frost-blur) var(--sheet-dim-lift);
-    box-shadow: var(--sheet-shadow);
+    background: var(--dock-glass-bg);
+    backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
+    -webkit-backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
+    box-shadow: var(--dock-glass-highlight), var(--sheet-shadow);
     overscroll-behavior: contain;
     transform: translate3d(0, calc(100% + var(--dock-h) + var(--dock-bottom) + var(--space-3)), 0);
     /* Closed, the sheet waits just below the screen edge. Android Chrome moves fixed boxes a moment late while
@@ -635,13 +845,16 @@
   }
   .side-backdrop::before,
   .side-backdrop.show::before { top: 0; left: 0; right: 0; transform: none; transition: none; }
-  /* The header stays above the dim but blurs it: the same lift keeps its glass from greying while the menu is open. */
-  body.nav-open .topbar {
-    backdrop-filter: var(--modal-frost-blur) var(--sheet-dim-lift);
-    -webkit-backdrop-filter: var(--modal-frost-blur) var(--sheet-dim-lift);
+  /* The header shapes stay above the dim but blur it: the same lift keeps their glass from greying while the menu
+     is open. */
+  body.nav-open :is(.topbar-brand, .topbar .topbar-inbox, .topbar .topbar-search-glass),
+  body.nav-open .page-head[data-page-head="capsule"] :is(.page-back, .page-title),
+  body.nav-open .page-head[data-page-head="capsule"] > .page-head-actions {
+    backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
+    -webkit-backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
   }
 
-  .side-panel > .side-theme { grid-area: theme; margin: 0; padding: 0; border: 0; }
+  .side-panel > .side-theme { --side-theme-pad-bottom: 0px; grid-area: theme; margin: 0; padding: 0; border: 0; }
   .side-panel > .side-help-btn {
     grid-area: help;
     width: auto;
@@ -663,13 +876,17 @@
     background: transparent;
   }
 
-  /* Sections: a coloured title over a four-column grid of tiles, a hairline between sections. */
+  /* Sections: a coloured title over a four-column grid of tiles, a hairline between sections. One 16 rhythm
+     between what the eye sees: hairline to title, title to the icons, one row's names to the next row's icons
+     and the last names to the next hairline. Each tile pads its icon and name by 4 (the press target), so the
+     grid gaps and the section's bottom padding give the other 12. */
   .side .side-nav > .nav-section {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-1_5) var(--space-0);
+    align-items: start;
+    gap: var(--space-1) var(--space-0);
     margin: 0;
-    padding: var(--space-2) 0;
+    padding: var(--space-2) 0 var(--space-1_5);
     border: 0 !important;
     border-radius: 0;
     background: transparent !important;
@@ -682,6 +899,7 @@
     padding: 0 var(--space-0);
     border: 0;
     background: transparent !important;
+    margin-bottom: var(--space-0);
     font-size: var(--fs-2);
     font-weight: 600;
     pointer-events: none;
@@ -689,8 +907,9 @@
   .side .nav-label-caret,
   .side .nav-section > .nav-empty { display: none !important; }
 
-  /* Tile: the icon centred in a 48px rounded square tinted with the section colour, the name under it
-     (two lines at most, the same height in every tile so rows line up). */
+  /* Tile: the icon centred in a 48px rounded square tinted with the section colour, the name under it (two lines
+     at most). Rows line up at the icons; a row is only as tall as its longest name, so a row of one-line names
+     leaves no empty line under it. */
   .side .nav-section > .nav-item {
     --tile-tone: var(--foreground);
     position: relative;
@@ -736,7 +955,6 @@
     line-clamp: 2;
     overflow: hidden;
     max-width: 100%;
-    min-height: calc(2em * 1.35);
     white-space: normal;
   }
   .side .nav-section > .nav-item > .nav-item-label { display: block; max-width: 100%; }
@@ -763,7 +981,12 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .bottom-dock-bar { background: var(--modal-frost-bg-fallback); }
   @media (max-width: 900px) {
-    .side-panel { background: var(--modal-frost-bg-fallback); }
+    .side-panel,
+    .topbar-brand,
+    .topbar .topbar-inbox,
+    .topbar-search-glass,
+    .page-head[data-page-head="capsule"] :is(.page-back, .page-title),
+    .page-head[data-page-head="capsule"] > .page-head-actions { background: var(--modal-frost-bg-fallback); }
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -779,3 +1002,83 @@
   .bottom-dock-item:active,
   body.nav-open .bottom-dock-close:active { transform: none; }
 }
+
+/* —— Moving between pages on phones (DESIGN_SYSTEM.md §7-1): the header shapes turn into the next page's shapes
+   on the same side instead of being swapped. The search circle and a page title share one name (the right edge),
+   the brand and a page's actions capsule another (the left edge); the back circle, the action center and the
+   search field keep their own, and so does the bottom bar's capsule. Only shapes that carry their glass themselves
+   are named: a named element stops the glass of anything inside it from blurring the page, so the bar's outer box
+   (.bottom-dock) stays unnamed and the capsule inside it, which holds the glass, is named. Browsers without
+   cross-document view transitions, desktop widths, phones turned sideways (the title stays in the page there)
+   and reduced motion simply change page as before. The shapes need :active-view-transition to be pictured
+   cleanly, so a browser without it gets no morph rather than shapes that carry a frozen square of blur. —— */
+@supports selector(:active-view-transition) {
+@media (max-width: 900px) and (min-height: 501px) and (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .topbar-search-glass,
+  .page-head[data-page-head="capsule"] .page-title { view-transition-name: hdr-title; }
+  .topbar-brand,
+  .page-head[data-page-head="capsule"] > .page-head-actions { view-transition-name: hdr-actions; }
+  .page-head[data-page-head="capsule"] .page-back { view-transition-name: hdr-back; }
+  .topbar .topbar-inbox { view-transition-name: hdr-inbox; }
+  /* The magnifier rides above its circle; without its own name the moving circle would cover it at once. */
+  .topbar .side-search.topbar-search { view-transition-name: hdr-search; }
+  /* The bottom bar holds its glass itself, so it can be named without stopping that glass from blurring the page. */
+  .bottom-dock-bar { view-transition-name: dock-bar; }
+
+  ::view-transition-group(*) { animation-duration: var(--dock-morph); animation-timing-function: var(--ease-standard); }
+  /* Each shape is pictured whole, with its own edge, highlight and shadow, and nothing stands in for any of them:
+     the last picture is the live shape itself, so nothing appears or changes when the transition ends. Only the
+     blur cannot be pictured (a picture keeps neither the live backdrop nor the round outline, and showed a frozen
+     square), so for those frames the shapes wear --dock-glass-solid, the colour the live glass has over the bare
+     page where every new page opens. The outgoing page is pictured before :active-view-transition applies to it,
+     so header-motion.js sets .hdr-swapping on it in pageswap. */
+  html:is(:active-view-transition, .hdr-swapping) :is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass),
+  html:is(:active-view-transition, .hdr-swapping) .page-head[data-page-head="capsule"] :is(.page-back, .page-title, .page-head-actions) {
+    background-color: var(--dock-glass-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  /* The bottom bar sits over the page's content, where no solid colour matches its live glass: pictured, it showed
+     either no blur (see-through, then matte at once) or a solid colour (matte, then see-through). It is pictured as
+     it is, glass tint and items, and its blur goes on its transition layer: the browser carries a named element's
+     backdrop-filter onto that layer (stated here too, for an engine that does not), and the layer gets the bar's
+     round outline, so behind the picture the page is blurred live exactly as under the live bar. */
+  ::view-transition-group(dock-bar) {
+    border-radius: calc(var(--dock-h) / 2);
+    backdrop-filter: var(--dock-glass-blur);
+    -webkit-backdrop-filter: var(--dock-glass-blur);
+  }
+  /* A shape whose width changes shows both pictures at their own size, anchored to its edge of the screen, so
+     text never stretches; the width change reads as one capsule dissolving into the other. */
+  ::view-transition-old(hdr-title),
+  ::view-transition-new(hdr-title) { inset: 0 0 auto auto; width: auto; height: auto; }
+  ::view-transition-old(hdr-actions),
+  ::view-transition-new(hdr-actions) { inset: 0 auto auto 0; width: auto; height: auto; }
+  /* Old and new pictures cross-fade with opacities that always add up to one, blended with plus-lighter, so where
+     they overlap the glass and its shadow keep one strength; the swap happens in the middle of the move, so two
+     titles are seen together only briefly, and a shape on one side only just fades. The browser sets that blend
+     with an animation of its own, which this cross-fade replaces, so it is set here. */
+  ::view-transition-image-pair(hdr-title),
+  ::view-transition-image-pair(hdr-actions),
+  ::view-transition-image-pair(hdr-back),
+  ::view-transition-image-pair(hdr-inbox),
+  ::view-transition-image-pair(hdr-search) { isolation: isolate; }
+  ::view-transition-old(hdr-title), ::view-transition-new(hdr-title),
+  ::view-transition-old(hdr-actions), ::view-transition-new(hdr-actions),
+  ::view-transition-old(hdr-back), ::view-transition-new(hdr-back),
+  ::view-transition-old(hdr-inbox), ::view-transition-new(hdr-inbox),
+  ::view-transition-old(hdr-search) { mix-blend-mode: plus-lighter; }
+  ::view-transition-new(hdr-title),
+  ::view-transition-new(hdr-actions),
+  ::view-transition-new(hdr-back),
+  ::view-transition-new(hdr-inbox) { animation: hdr-swap-in var(--dock-morph) linear both; }
+  ::view-transition-old(hdr-title),
+  ::view-transition-old(hdr-actions),
+  ::view-transition-old(hdr-back),
+  ::view-transition-old(hdr-inbox),
+  ::view-transition-old(hdr-search) { animation: hdr-swap-out var(--dock-morph) linear both; }
+}
+}
+@keyframes hdr-swap-in { 0%, 30% { opacity: 0; } 70%, 100% { opacity: 1; } }
+@keyframes hdr-swap-out { 0%, 30% { opacity: 1; } 70%, 100% { opacity: 0; } }

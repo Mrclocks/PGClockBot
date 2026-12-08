@@ -24,6 +24,7 @@ from app.db.models import (
     Role,
     UserService,
 )
+from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.db_safe import rollback_quiet
 from app.services.chat_records import keeps_sent
 from app.services import pasarguard
@@ -33,7 +34,12 @@ from app.services.pg_access import (
     staff_from_platform_caps,
     staff_may_delete_pg_admin,
 )
-from app.services.pg_admin_roles import apply_admin_role, resolve_new_admin_role_id
+from app.services.pg_admin_roles import (
+    ROLE_LIST_UNREADABLE,
+    apply_admin_role,
+    is_missing_role_rejection,
+    resolve_new_admin_role_id,
+)
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
     close_access_warning,
@@ -60,15 +66,20 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("shop_settings", "تنظیمات ربات فروشگاه"),
     ("campaigns", "کمپین‌های هدفمند فروشگاه"),
     ("broadcast", "پیام گروهی به مشتریان فروشگاه"),
+    ("broadcast_links", "دکمهٔ لینک بیرونی زیر پیام‌های فروشگاه"),
+    ("channel_posts", "کانال‌ها: پست و دکمه در کانال فروشگاه"),
     ("trial_users", "مشاهدهٔ کاربران تست و خریداران"),
     ("trial_users_manage", "پیام به کاربران تست"),
+    ("trial_reset", "اجازهٔ تست دوباره به کاربران تست بدون خرید"),
     ("catalog_discounts", "تخفیف و کاهش قیمت فروشگاه"),
     ("random_discounts", "تخفیف تصادفی فروشگاه"),
     ("gift_codes", "کد هدیه و کد تخفیف فروشگاه"),
     ("cashback", "کش‌بک خرید فروشگاه"),
+    ("discount_rules", "تخفیف خودکار فروشگاه"),
     ("wallet_adjust", "تنظیم دستی کیف پول مشتری"),
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
+    ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
     ("customers_approve", "تأیید ورود مشتریان جدید"),
     ("loyalty", "باشگاه مشتریان"),
     ("connection_status", "مشاهدهٔ وضعیت اتصال"),
@@ -104,12 +115,13 @@ class FeaturePermGroup:
 FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
     ("فروش و سفارش", False, ("dashboard", "plans", "orders", "payments", "stats", "custom_service_name")),
     ("مشتریان", False, ("tickets", "customer_notes", "customer_services", "service_import_assign", "demo_users",
-                        "trial_users", "trial_users_manage", "customers_block", "customers_approve")),
-    ("بازاریابی و وفاداری", False, ("campaigns", "broadcast", "catalog_discounts", "random_discounts", "gift_codes", "cashback",
-                                   "loyalty")),
+                        "trial_users", "trial_users_manage", "trial_reset", "customers_block", "customers_approve")),
+    ("بازاریابی و وفاداری", False, ("campaigns", "broadcast", "broadcast_links", "channel_posts", "catalog_discounts", "random_discounts", "gift_codes", "cashback",
+                                   "discount_rules", "loyalty")),
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
-    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "service_cleanup", "free_checkout")),
+    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "service_cleanup", "free_checkout",
+                            "accounts_disable")),
 )
 
 
@@ -137,6 +149,8 @@ RESELLER_SETTINGS_TABS: list[tuple[str, str]] = [
     ("qr", "QR اشتراک"),
     ("limits", "قوانین و محدودیت‌ها"),
     ("service_import", "افزودن سرویس قبلی"),
+    ("service_actions", "کارهای مشتری روی سرویس"),
+    ("service_cancel", "لغو سرویس"),
     ("guides", "آموزش اتصال"),
     ("naming", "قالب نام‌گذاری"),
     ("notifications", "هشدارها"),
@@ -603,7 +617,7 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
 
     from app.services.billing import BILLING_MODE_PAYG
     from app.services.formatting import format_toman
-    from app.services.pg_admin_subscription import is_addon_plan, plan_kind_of
+    from app.services.pg_admin_subscription import EXTRA_GB, EXTRA_USERS, is_addon_plan, plan_keeps_extra, plan_kind_of
 
     desc = html.escape((plan.description or "").strip() or "بدون توضیح")
     name = html.escape((plan.name or "").strip() or "—")
@@ -652,16 +666,16 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
                 f"کاربر {format_toman(eu, currency) if eu else '—'})"
             )
         carry_period = bool(getattr(plan, "carry_remaining_period", True))
-        keep_extras = bool(getattr(plan, "keep_extras_on_renew", True))
+        keep_gb = plan_keeps_extra(plan, EXTRA_GB)
+        keep_users = plan_keeps_extra(plan, EXTRA_USERS)
         lines.append(
             "زمان مانده در تمدید: <b>"
             + ("منتقل می‌شود" if carry_period else "منتقل نمی‌شود")
             + "</b>"
         )
         lines.append(
-            "حجم/کاربر اضافه در تمدید: <b>"
-            + ("حفظ می‌شود" if keep_extras else "پاک می‌شود")
-            + "</b>"
+            "حجم اضافه در تمدید: <b>" + ("حفظ می‌شود" if keep_gb else "پاک می‌شود") + "</b> · "
+            "کاربر اضافه در تمدید: <b>" + ("حفظ می‌شود" if keep_users else "پاک می‌شود") + "</b>"
         )
     groups = (getattr(plan, "pg_group_ids", None) or "").strip()
     lines.append(
@@ -1323,6 +1337,9 @@ async def provision_reseller(
         try:
             await get_pg().create_admin(payload)
         except Exception as e:
+            if role_id is None and is_missing_role_rejection(e):
+                # The role list was unreadable, so no role was sent; the panel created nothing.
+                raise ValueError(ROLE_LIST_UNREADABLE) from e
             # No second create: the first one may have succeeded on the panel.
             raise ValueError(f"ساخت ادمین پاسارگارد ناموفق: {user_safe_error(e)}") from e
 
@@ -1475,97 +1492,10 @@ def reseller_my_service_list_label(profile) -> str:
 
 async def format_reseller_my_service_card(session: AsyncSession, profile) -> str:
     """Service info + remaining volume/users for a reseller's PG admin account."""
-    from app.services.billing import is_payg
-    from app.services.formatting import (
-        copyable,
-        format_expire_short,
-        format_message,
-        info_block,
-        kv_line,
-    )
-    from app.services.pg_admin_subscription import get_subscription
-    from app.services.pg_overview import build_reseller_pg_overview
-    from app.services.reseller_capacity import load_reseller_plan
+    # Function-local: the card imports billing, which imports this module.
+    from app.services.reseller_service_card import load_reseller_service_card, reseller_service_card_text
 
-    uname = (profile.pg_admin_username or "").strip()
-    plan = await load_reseller_plan(session, profile)
-    staff = {
-        "role": "reseller",
-        "bot_user_id": int(profile.user_id),
-        "reseller_profile_id": int(profile.id),
-        "pg_admin_username": uname,
-        "pg_role_id": getattr(profile, "pg_role_id", None),
-    }
-    overview = await build_reseller_pg_overview(staff, session=session)
-    sub = await get_subscription(session, uname) if uname else None
-
-    block: list[str] = [
-        kv_line("🛡", "ادمین پاسارگارد", copyable(uname) if uname else "—"),
-    ]
-    if plan is not None:
-        block.append(kv_line("💎", "پلن", str(plan.name or "—")))
-    if is_payg(profile):
-        block.append(kv_line("💳", "حالت صورتحساب", "PAYG"))
-    else:
-        block.append(kv_line("💳", "حالت صورتحساب", "اشتراک ثابت"))
-
-    if overview.get("ready"):
-        status_label = overview.get("status_label") or overview.get("status") or "—"
-        block.append(kv_line("📶", "وضعیت", str(status_label)))
-        traffic = overview.get("traffic") or {}
-        users = overview.get("users") or {}
-        if traffic:
-            block.append(
-                kv_line(
-                    "📦",
-                    "حجم",
-                    str(traffic.get("ratio_text") or traffic.get("used_text") or "—"),
-                )
-            )
-            remain = traffic.get("remain_text")
-            if traffic.get("has_limit") and remain:
-                block.append(kv_line("📉", "باقی‌مانده حجم", str(remain)))
-        if users:
-            block.append(
-                kv_line(
-                    "👥",
-                    "کاربران",
-                    str(users.get("ratio_text") or users.get("used_text") or "—"),
-                )
-            )
-            uremain = users.get("remain_text")
-            if users.get("has_limit") and uremain:
-                block.append(kv_line("🔢", "ظرفیت کاربر باقی‌مانده", str(uremain)))
-        if overview.get("lifetime_text"):
-            block.append(kv_line("♾", "مصرف کل", str(overview["lifetime_text"])))
-        role_name = overview.get("role_name")
-        if role_name:
-            block.append(kv_line("🎭", "نقش", str(role_name)))
-    else:
-        err = (overview.get("error") or "").strip() or "خواندن ظرفیت از پاسارگارد ممکن نشد"
-        block.append(kv_line("⚠️", "ظرفیت زنده", err))
-
-    if sub is not None:
-        from app.services.volume_allocation import subscription_ceiling_gb
-
-        base = int(getattr(sub, "base_gb", 0) or 0)
-        extra = int(getattr(sub, "extra_gb_purchased", 0) or 0)
-        plan_included = int(getattr(plan, "included_gb", 0) or 0) if plan is not None else 0
-        total = subscription_ceiling_gb(base_gb=base, extra_gb=extra, plan_included_gb=plan_included)
-        if total:
-            block.append(kv_line("🗂", "سقف اشتراک", f"{total} گیگ"))
-            if extra:
-                shown_base = base if base > 0 else plan_included
-                if shown_base > 0:
-                    block.append(kv_line("📌", "سقف پایه", f"{shown_base} گیگ"))
-                block.append(kv_line("➕", "حجم اضافه خریداری‌شده", f"{extra} گیگ"))
-        exp = getattr(sub, "expires_at", None)
-        if exp is not None:
-            block.append(
-                kv_line("🗓", "انقضای اشتراک", format_expire_short(exp) or "—")
-            )
-
-    return format_message("🤝 سرویس نمایندگی", info_block(block))
+    return reseller_service_card_text(await load_reseller_service_card(session, profile))
 
 
 async def format_reseller_access_card(session: AsyncSession, profile) -> str:
@@ -1750,6 +1680,21 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
         "purchase_require_contact",
         "trial_require_iran_phone",
         "receipt_dup_policy",
+        "service_freeze_enabled",
+        "service_freeze_max_days",
+        "service_freeze_per_period",
+        "service_freeze_min_days_left",
+        "service_transfer_enabled",
+        "service_transfer_link_hours",
+        "service_transfer_per_period",
+        "service_transfer_new_link",
+        "service_transfer_plans",
+        "service_link_reset_enabled",
+        "service_link_reset_per_period",
+        "service_link_reset_plans",
+        "service_freeze_plans",
+        "receipt_risk_enabled",
+        "receipt_risk_hold_auto_approve",
         "connection_guides",
         "btn_guides",
         "btn_guide_open_link",
@@ -2524,6 +2469,14 @@ async def revoke_reseller(
         raise
 
 
+async def _drop_removed_admin_subscription(session: AsyncSession, run: _RevokeRun, pg_username: str | None) -> None:
+    """The panel admin is gone (removed now or already 404), so its clock and capacity go too."""
+    if not (run.delete_pg_admin and pg_username):
+        return
+    await session.flush()
+    await delete_unheld_subscription(session, pg_username)
+
+
 async def _revoke_reseller_tree(
     session: AsyncSession,
     user_id: int,
@@ -2600,6 +2553,7 @@ async def _revoke_reseller_tree(
     )
 
     await session.delete(profile)
+    await _drop_removed_admin_subscription(session, run, pg_username)
     if user.role == Role.RESELLER.value:
         user.role = Role.USER.value
 

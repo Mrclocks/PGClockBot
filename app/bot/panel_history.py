@@ -44,6 +44,19 @@ VIEW_SCREENS: frozenset[str] = frozenset({
     "adm:dash", "adm:orders", "adm:cancellations", "adm:resapp:list", "adm:tickets",
     "autorv:list", "payvoid:list",
     "res:dash", "res:orders", "res:tickets", "res:cancellations",
+    "qlk:v",
+    # The «وب‌پنل» cards only show a link, so «بازگشت» leads to the screen they were opened from.
+    "nv:adm:ra:adm_st_panel", "nv:res:ra:res_st_panel", "res:plan:webhint",
+    # The scenario list and the «panel is down» scenario's confirmation: nothing changes before a tap.
+    # The command center itself (cmd:h) is an input prompt, not a view: recording it made the panel
+    # home's «بازگشت» lead back into it.
+    "cmd:sc", "cmd:sc:down",
+    "shop:list",
+    # Customer screens a group-message button opens (message_buttons.SCREENS): lists and texts only;
+    # the trial and custom pickers and the top-up amounts only offer choices until the customer confirms.
+    "shop:kind:trial", "shop:kind:custom", "nv:w:topup", "nv:loy:ref", "nv:loy:wheel", "help:guide", "help:faq",
+    # The FAQ question list only lists questions (an answer counts a view, so it is not replayed).
+    "faq:l",
 })
 # Read-only screen families: the part before the id or page.
 VIEW_FAMILIES: tuple[str, ...] = (
@@ -54,6 +67,8 @@ VIEW_FAMILIES: tuple[str, ...] = (
     "res:users:", "res:user:", "res:cancel:view:",
     "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "tru:l:", "saud:l:",
     "svc:auto:",
+    # Renewal and pack pickers only list choices until the customer confirms.
+    "svc:renew:", "svc:addon:",
 )
 
 PanelKey = tuple[int, int, int]
@@ -164,7 +179,10 @@ class PanelHistoryMiddleware(BaseMiddleware):
         if bot is None or not isinstance(event, Update):
             return await handler(event, data)
         callback = event.callback_query
-        if callback is not None and isinstance(callback.message, Message) and callback.data:
+        if (
+            callback is not None and isinstance(callback.message, Message) and callback.data
+            and callback.message.chat.type == "private"
+        ):
             return await _callback_turn(handler, event, data, bot, callback)
         if event.message is not None:
             return await _message_turn(handler, event, data, bot, event.message)

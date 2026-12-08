@@ -23,9 +23,11 @@ from app.db.models import (
 from app.services.chat_records import keep_sent
 from app.services.automation_review import count_review_queue
 from app.services.color_tags import tag_mark
+from app.bot.message_button_picker import ask_for_buttons, register_flow
 from app.services.customer_marks import marks_for, marks_of
 from app.bot.handlers.reseller_customer_tools import customer_tool_rows
 from app.services.customer_service_lines import service_lines
+from app.services.staff_rich_screens import finance_report_rich, shop_dashboard_rich
 from app.services.home_overview import reseller_shop_summary
 from app.services.formatting import (
     bot_user_panel_label,
@@ -39,6 +41,7 @@ from app.services.reseller_access import load_reseller_actor
 from app.services.shop_membership import is_shop_customer
 from app.services.resellers import (
     create_application,
+    get_reseller_panel_base_url,
     format_reseller_plan_apply_detail,
     has_bot_perm,
     list_active_reseller_plans,
@@ -70,6 +73,7 @@ def _group_back(action: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, back_callback_for(action))]])
 
 router = Router(name="reseller")
+SHOP_DM_FLOW = "shop_dm"
 
 
 class ResellerStates(StatesGroup):
@@ -355,7 +359,9 @@ async def res_dash(
         f"🎫 تیکت باز: {open_tickets}"
     )
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=_group_back("res_dash"))
+        await safe_edit_text(
+            callback.message, text, reply_markup=_group_back("res_dash"), rich_message=shop_dashboard_rich(summary)
+        )
 
 
 RES_USERS_PAGE = 10
@@ -615,8 +621,34 @@ async def res_user_message_send(
     data = await state.get_data()
     uid = int(data.get("msg_user_id") or 0)
     user = await session.get(BotUser, uid) if uid else None
-    await state.clear()
     if not user or not await is_shop_customer(session, user, int(owner_id)):
+        await state.clear()
+        await message.answer(feedback.NO_ACCESS_REPLY)
+        return
+    await state.update_data(msg_text=message.text or "")
+    await ask_for_buttons(message, state, flow=SHOP_DM_FLOW, shop_id=int(owner_id), renew=True)
+
+
+async def _send_shop_dm(
+    callback: CallbackQuery,
+    state: FSMContext,
+    session: AsyncSession,
+    db_user: BotUser,
+    buttons: list,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+    **_: object,
+) -> None:
+    """After the buttons step: the shop and the customer are checked again, then the message is sent."""
+    message = callback.message
+    data = await state.get_data()
+    await state.clear()
+    owner_id, profile = await _actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    uid = int(data.get("msg_user_id") or 0)
+    user = await session.get(BotUser, uid) if uid else None
+    if not isinstance(message, Message):
+        return
+    if not owner_id or not has_bot_perm(profile, "dashboard") or not user or not await is_shop_customer(session, user, int(owner_id)):
         await message.answer(feedback.NO_ACCESS_REPLY)
         return
     from app.services.users_quick import send_staff_dm
@@ -625,7 +657,8 @@ async def res_user_message_send(
         await send_staff_dm(
             session,
             user,
-            message.text or "",
+            str(data.get("msg_text") or ""),
+            buttons=buttons,
             shop_id=int(owner_id),
             actor=bot_user_panel_label(db_user),
             sender_tg=int(db_user.telegram_id or 0),
@@ -636,6 +669,9 @@ async def res_user_message_send(
         await message.answer(user_safe_error(e), reply_markup=_user_card_back(uid))
     except Exception as e:
         await message.answer(f"خطا: {user_safe_error(e)}", reply_markup=_user_card_back(uid))
+
+
+register_flow(SHOP_DM_FLOW, _send_shop_dm)
 
 
 @router.callback_query(F.data.startswith("res:userrenew:"))
@@ -731,6 +767,9 @@ async def res_reports(
             callback.message,
             text,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+            rich_message=finance_report_rich(
+                report, currency=get_settings().currency, panel_url=await get_reseller_panel_base_url(session)
+            ),
         )
 
 

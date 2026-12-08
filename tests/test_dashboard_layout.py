@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import os
 import re
 import unittest
 from unittest.mock import patch
 
-os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 
 from app.api.app import templates
 from app.services import home_overview
@@ -38,7 +36,7 @@ class ConnectionBannerTests(unittest.TestCase):
 
     def test_check_leads_to_the_first_failing_link(self) -> None:
         html = render("{{ connection_banner(tiles) }}", tiles=[PG_UP, PG_DOWN, BOT_DOWN])
-        self.assertIn('href="/pg">بررسی</a>', html)
+        self.assertRegex(html, r'href="/pg">(?:\{\{[^}]*\}\}|<svg[^>]*>.*?</svg>)?بررسی</a>')
 
     def test_reasons_are_escaped(self) -> None:
         html = render("{{ connection_banner(tiles) }}", tiles=[{**BOT_DOWN, "detail": "<script>x</script>"}])

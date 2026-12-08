@@ -13,10 +13,12 @@ from app.db.models import Role
 from app.services.chat_cleanup_config import is_menu_keyboard_persistent
 from app.services.users import on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
+from app.services.trial_offer import TRIAL_LABEL_KEY, TRIAL_MENU_KEY
 
 # Bind helpers/constants from keyboards after that module has defined them
 # (keyboards imports this module mid-file, once primitives exist).
 from app.bot.keyboard_guard import register_main_keyboard
+from app.bot.row_layout import arrange_buttons, menu_screen
 from app.bot import keyboards as _k
 import logging
 
@@ -166,6 +168,13 @@ def _connection_status_entries(key: str, ui: dict | None, role: str) -> list[tup
     return [(CONNECTION_STATUS_MENU_KEY, _t(ui, "btn_connection_status"))]
 
 
+def _trial_entries(key: str, ui: dict | None, *, show_trial: bool) -> list[tuple[str, str]]:
+    # The caller decides availability (placement, trial on, customer without a service or a claim).
+    if key != TRIAL_MENU_KEY or not show_trial:
+        return []
+    return [(TRIAL_MENU_KEY, _t(ui, TRIAL_LABEL_KEY))]
+
+
 def _reply_user_entries(
     role: str,
     *,
@@ -174,16 +183,19 @@ def _reply_user_entries(
     show_reseller_creds: bool = False,
     profile=None,
     show_reseller_apply: bool = False,
+    show_trial: bool = False,
 ) -> list[tuple[str, str]]:
     """Ordered (action_key, button_text) for the customer/reseller reply keyboard.
 
     ``reseller_apply`` appears on the main KB when enabled (platform bot only;
     callers pass ``show_reseller_apply=False`` on shop bots). Also still on
     support inline. Mini App is welcome-inline only (not on ReplyKeyboard).
+    ``show_trial`` shows «دریافت تست» where the menu order puts it.
     """
     entries: list[tuple[str, str]] = []
     for key in _menu_order(ui):
         entries.extend(_connection_status_entries(key, ui, role))
+        entries.extend(_trial_entries(key, ui, show_trial=show_trial))
         if key == "shop":
             entries.append((REPLY_ACTION_SHOP, _t(ui, "btn_shop")))
         elif key == "services" and has_services:
@@ -230,6 +242,8 @@ def _reply_admin_hub_entries(ui: dict | None = None) -> list[tuple[str, str]]:
         (REPLY_ACTION_ADM_HUB_MARKETING, _t(ui, "btn_adm_hub_marketing")),
         (REPLY_ACTION_ADM_HUB_SYSTEM, _t(ui, "btn_adm_hub_system")),
         ("connection_status_admin", _t(ui, "btn_connection_status_admin")),
+        # Group messages are used often enough to sit at the top level, not inside «بازاریابی».
+        (REPLY_ACTION_ADMIN_BROADCAST, _t(ui, "btn_adm_broadcast")),
     ]
 
 
@@ -274,7 +288,6 @@ def _reply_admin_product_entries(
 def _reply_admin_marketing_entries(ui: dict | None = None) -> list[tuple[str, str]]:
     return [
         (REPLY_ACTION_ADMIN_LOYALTY, _t(ui, "btn_adm_loyalty")),
-        (REPLY_ACTION_ADMIN_BROADCAST, _t(ui, "btn_adm_broadcast")),
     ]
 
 
@@ -300,6 +313,7 @@ def _reply_admin_entries(
         ),
         *_reply_admin_product_entries(ui, pg_features=pg_features),
         *_reply_admin_marketing_entries(ui),
+        (REPLY_ACTION_ADMIN_BROADCAST, _t(ui, "btn_adm_broadcast")),
         *_reply_admin_system_entries(ui),
     ]
 
@@ -561,7 +575,7 @@ def _reseller_capacity_entries(profile=None, ui: dict | None = None) -> list[tup
             entries.append(("res_addon_packs", _t(ui, "btn_res_addon_packs")))
     except Exception:
         # Fail closed — do not expose capacity without a verified subscription plan
-        pass
+        logger.warning("reseller capacity buttons left out: plan check failed", exc_info=True)
     return entries
 
 
@@ -572,7 +586,6 @@ _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
     ("payments", "res_payments", "btn_res_payments"),
     ("tickets", "res_tickets", "btn_res_tickets"),
     ("loyalty", "res_loyalty", "btn_res_loyalty"),
-    ("broadcast", "res_broadcast", "btn_res_broadcast"),
     ("cashback", "res_cashback", "btn_res_cashback"),
     ("gift_codes", "res_gift_codes", "btn_res_gift_codes"),
     ("campaigns", "res_campaigns", "btn_res_campaigns"),
@@ -617,6 +630,9 @@ def _reseller_submenu_entries(
     for perm, action, label_key in _RESELLER_FEATURE_LEAVES:
         if shop_feature_allowed(key=perm, profile=profile):
             entries.append((action, _t(ui, label_key)))
+    # Group messages sit on the panel home itself (reseller_hub_groups.RESELLER_HOME_ACTIONS).
+    if shop_feature_allowed(key="broadcast", profile=profile):
+        entries.append(("res_broadcast", _t(ui, "btn_res_broadcast")))
     # Login card: shop owner only (never bot_admin assistants).
     if show_owner_creds:
         entries.append((REPLY_ACTION_CREDS, _t(ui, "btn_reseller_creds") or "🔑 اطلاعات ورود"))
@@ -694,6 +710,26 @@ def _pack_reply_button(action: str, text: str, ui: dict | None) -> KeyboardButto
     return _kb(text, action=action, ui=ui)
 
 
+def _default_reply_rows(
+    entries: list[tuple[str, str]], ui: dict | None
+) -> tuple[list[list[KeyboardButton]], dict[int, str]]:
+    """Rows from the panel's ``menu_layout`` (two per row, or one), and each button's action."""
+    items = [(a, t) for a, t in entries if (t or "").strip()]
+    width = 2 if _menu_layout(ui) == "compact" else 1
+    rows: list[list[KeyboardButton]] = []
+    actions: dict[int, str] = {}
+    for i in range(0, len(items), width):
+        row: list[KeyboardButton] = []
+        for action, text in items[i : i + width]:
+            button = _pack_reply_button(action, text, ui)
+            if button is not None:
+                row.append(button)
+                actions[id(button)] = action
+        if row:
+            rows.append(row)
+    return rows, actions
+
+
 def _pack_reply_rows(
     entries: list[tuple[str, str]],
     ui: dict | None,
@@ -701,20 +737,8 @@ def _pack_reply_rows(
     footer: list[str | tuple[str, ...]] | None = None,
     footer_row: list[str | tuple[str, ...]] | None = None,
 ) -> list[list[KeyboardButton]]:
-    layout = _menu_layout(ui)
-    items = [(a, t) for a, t in entries if (t or "").strip()]
-    rows: list[list[KeyboardButton]] = []
-    if layout == "compact":
-        for i in range(0, len(items), 2):
-            chunk = items[i : i + 2]
-            btns = [b for a, t in chunk if (b := _pack_reply_button(a, t, ui)) is not None]
-            if btns:
-                rows.append(btns)
-    else:
-        for a, t in items:
-            btn = _pack_reply_button(a, t, ui)
-            if btn is not None:
-                rows.append([btn])
+    default_rows, actions = _default_reply_rows(entries, ui)
+    rows = arrange_buttons(default_rows, ui, key=lambda button: actions.get(id(button)))
 
     def _footer_btns(items_in: list[str | tuple[str, ...]]) -> list[KeyboardButton]:
         out: list[KeyboardButton] = []
@@ -748,6 +772,10 @@ def _submenu_footer(ui: dict | None = None) -> list[tuple[str, str]]:
     ]
 
 
+# The main menu's row layout as edited in «✏️ ویرایش منوی اصلی» (screen_registry ids).
+_MAIN_MENU_SCREENS = {Role.USER.value: "c.main", Role.ADMIN.value: "a.main"}
+
+
 def main_reply_keyboard(
     role: str,
     *,
@@ -760,6 +788,7 @@ def main_reply_keyboard(
     pg_features: frozenset[str] | set[str] | None = None,
     can_manage_representatives: bool = True,
     preview_exit_action: str | None = None,
+    show_trial: bool = False,
 ) -> ReplyKeyboardMarkup:
     """Primary navigation reply keyboard (level 0, Option B).
 
@@ -788,6 +817,7 @@ def main_reply_keyboard(
         show_reseller_creds=False if as_user else show_reseller_creds,
         show_reseller_apply=bool(show_reseller_apply),
         profile=None if as_user else profile,
+        show_trial=show_trial,
     )
     if as_user and preview_exit_action:
         exit_label = (
@@ -796,9 +826,10 @@ def main_reply_keyboard(
         entries.append((preview_exit_action, exit_label))
     # Only the staff preview (which has its own exit row) drops «شروع مجدد»; the
     # customer keyboard rebuilt after a purchase or receipt keeps it.
-    rows = _pack_reply_rows(
-        entries, ui, footer=[] if preview_exit_action else _restart_footer(ui)
-    )
+    with menu_screen(_MAIN_MENU_SCREENS.get(map_role)):
+        rows = _pack_reply_rows(
+            entries, ui, footer=[] if preview_exit_action else _restart_footer(ui)
+        )
     return register_main_keyboard(
         _reply_markup(rows, placeholder="از منوی پایین انتخاب کنید…", persistent=is_menu_keyboard_persistent(ui))
     )

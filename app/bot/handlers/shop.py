@@ -11,7 +11,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.catalog_descriptions import with_descriptions
+from app.services.pasarguard import failure_text
+from app.services.trial_offer import has_claimed_trial, may_offer_trial, trial_shown_to_claimed
+from app.services.catalog_descriptions import description_html, with_descriptions
 from app.services.chat_records import keep_sent
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id
@@ -65,7 +67,9 @@ from app.services.orders import (
     wholesale_tier_percent,
 )
 from app.services.users import get_all_settings, on
+from app.services.shop_maintenance import maintenance_message
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
+from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 from app.services.staff_notice_buttons import reseller_card_markup
@@ -104,7 +108,7 @@ async def _deliver_free_order(
         delivered = await deliver_order(session, order, attempt=attempt)
     except Exception as exc:
         logger.warning("free delivery failed order=%s", order.id, exc_info=True)
-        error = str(exc)
+        error = failure_text(exc)
         failure = format_message("❌ خطا در تحویل", user_safe_error(exc))
     else:
         await notify_trial_claimed(bot, session, order=delivered, user=db_user)
@@ -151,21 +155,10 @@ async def shop_under_maintenance(session: AsyncSession, ui: dict | None = None) 
     """Return maintenance message if shop buying is gated; renew flows stay open."""
     if ui is None:
         ui = await get_all_settings(session)
-    if on(ui.get("shop_maintenance_enabled")):
-        from app.services.rich_text import rich_plain_text
-
-        raw = ui.get("shop_maintenance_text")
-        return (
-            raw
-            if rich_plain_text(raw).strip()
-            else "فروشگاه موقتاً در حال به‌روزرسانی است.\nتمدید و پشتیبانی فعال است."
-        )
-    return None
+    return maintenance_message(ui)
 
 async def _answer_shop_maintenance(callback: CallbackQuery, session: AsyncSession, ui: dict | None = None) -> bool:
     """If maintenance is on, answer the callback and return True (caller should return)."""
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     msg = await shop_under_maintenance(session, ui)
     if not msg:
         return False
@@ -192,7 +185,7 @@ async def _record_shop_funnel(
     if not on(ui.get("funnel_tracking_enabled", "1")):
         return
     try:
-        from app.services.ux20 import record_funnel_event
+        from app.services.funnel_metrics import record_funnel_event
 
         await record_funnel_event(
             session,
@@ -288,7 +281,8 @@ async def _shop_kind_flags(
     if not trial_setting:
         plans = [p for p in plans if not p.is_trial]
     has_svc = await list_customer_services(session, db_user.id, current_shop_reseller_id(), limit=1)
-    if has_svc:
+    hide_for_claimed = not trial_shown_to_claimed(ui) and await has_claimed_trial(session, db_user.id)
+    if hide_for_claimed or not may_offer_trial(ui, has_services=bool(has_svc)):
         plans = [p for p in plans if not p.is_trial]
     fixed_plans = [p for p in plans if not p.is_trial]
     trial_plans = [p for p in plans if p.is_trial]
@@ -391,8 +385,6 @@ async def shop_list(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     )
     await _record_shop_funnel(session, db_user, "shop_open", ui=ui)
     if not any((fixed_on, trial_on, custom_on, wholesale_on)):
-        from app.services.rich_text import outbound_setting_text
-
         text, send_kw = outbound_setting_text(
             ui.get("shop_empty_text")
             or feedback.NO_PLANS_FOR_SALE,
@@ -469,6 +461,7 @@ async def shop_kind_fixed(
                 kind="fixed",
                 category_names=cat_names,
                 categories={int(c.id): c for c in all_cats},
+                edit_list="f",
             ),
         )
 
@@ -525,6 +518,7 @@ async def shop_category_pick(
                 back_callback="shop:list",
                 kind="fixed",
                 categories=cat_map,
+                edit_list="n" if cat_id is None else f"c{cat_id}",
             ),
         )
 
@@ -553,6 +547,7 @@ async def shop_kind_trial(
                 ui,
                 back_callback="shop:list",
                 kind="trial",
+                edit_list="t",
             ),
         )
 
@@ -831,21 +826,6 @@ async def custom_confirm(callback: CallbackQuery, session: AsyncSession, db_user
     """«ادامه خرید» after the days step opens the payment screen; the details are shown there."""
     await custom_buy(callback, session, db_user, state, reseller_owner_id=reseller_owner_id)
 
-async def _notify_new_order(bot, session, order, db_user, plan_name: str | None):
-    try:
-        from app.services.notifications import notify_new_order
-
-        await notify_new_order(
-            bot,
-            session,
-            order=order,
-            user_tg_id=db_user.telegram_id,
-            user_name=db_user.full_name or db_user.username,
-            plan_name=plan_name,
-        )
-    except Exception:
-        logger.exception("notify_new_order failed order=%s", getattr(order, "id", None))
-
 @router.callback_query(F.data == "shop:custom:buy")
 async def custom_buy(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     reseller_owner_id: int | None = None,
@@ -917,7 +897,6 @@ async def custom_buy(callback: CallbackQuery, session: AsyncSession, db_user: Bo
     text = await checkout_summary(session, order, currency=get_settings().currency)
     if callback.message:
         await _show_order_pay(callback.message, session, db_user, order.id, state, text)
-    await _notify_new_order(callback.bot, session, order, db_user, "پلن دلخواه")
 
 @router.callback_query(F.data == "shop:wholesale:noop")
 async def wholesale_noop(callback: CallbackQuery):
@@ -1216,9 +1195,6 @@ async def wholesale_buy(
     text = await checkout_summary(session, order, currency=get_settings().currency)
     if callback.message:
         await _show_order_pay(callback.message, session, db_user, order.id, state, text)
-    await _notify_new_order(
-        callback.bot, session, order, db_user, f"فروش عمده ×{order.quantity}"
-    )
 
 @router.callback_query(F.data.startswith("shop:plan:"))
 async def shop_plan(
@@ -1245,7 +1221,7 @@ async def shop_plan(
     limit = f"{plan.data_limit_gb:g} گیگابایت" if plan.data_limit_gb is not None else "نامحدود"
     body = info_block(
         [
-            html.escape(plan.description or ""),
+            description_html(plan, limit=None),
             kv_line("⏱", "مدت", f"<b>{format_plan_duration_days(plan.duration_days)}</b>"),
             kv_line("📦", "حجم", f"<b>{limit}</b>"),
             kv_line("💰", "قیمت", price_html(displayed_quote(plan), get_settings().currency)),
@@ -1316,8 +1292,6 @@ async def _complete_shop_buy(
     msg = callback.message if callback is not None else message
     if msg is not None:
         await _show_order_pay(msg, session, db_user, order.id, state, text)
-    bot = callback.bot if callback is not None else message.bot
-    await _notify_new_order(bot, session, order, db_user, plan.name if plan else None)
 
 @router.callback_query(F.data.startswith("shop:buy:"))
 async def shop_buy(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
@@ -2096,16 +2070,13 @@ async def pay_card_cb(
         return
     await callback.answer()
     amount = format_toman(order.amount, get_settings().currency)
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     append = f"\n\n(پرداخت #{payment.id})"
+    auto_hint_raw: str | None = None
     if on(ui.get("pay_card_auto_enabled")):
         from app.services.payment_settlement import create_card_auto_awaiting
 
         await create_card_auto_awaiting(session, payment)
-        hint = rich_plain_text(ui.get("card_auto_hint_text")).strip()
-        if hint:
-            append += f"\n\n{hint}"
+        auto_hint_raw = ui.get("card_auto_hint_text")
     try:
         text, send_kw = outbound_setting_text(
             ui.get("card_pay_text") or "",
@@ -2124,6 +2095,7 @@ async def pay_card_cb(
             f"مبلغ {amount} را کارت به کارت کنید و رسید بفرستید.{append}",
         )
         send_kw = {}
+    text, send_kw = append_rich_setting(text, send_kw, auto_hint_raw)
     await _await_order_receipt(
         callback,
         session,
@@ -2201,8 +2173,6 @@ async def pay_gateway_cb(
             )
         except Exception:
             logger.debug("pay_gateway_cb: ignored failure", exc_info=True)
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     append = f"\n\n(پرداخت #{payment.id})"
     try:
         text, send_kw = outbound_setting_text(
@@ -2296,8 +2266,6 @@ async def pay_crypto_cb(
     if quote is not None:
         amount = display_amount(quote, amount)
     network = wallet.get("network") or "—"
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
-
     append = f"\n\n(پرداخت #{payment.id})" + (validity_note(quote) if quote is not None else "")
     try:
         text, send_kw = outbound_setting_text(
@@ -2460,12 +2428,12 @@ async def pay_psp_cb(
     amount = format_toman(order.amount, get_settings().currency)
     try:
         body = render_message_template(
-            ui.get("psp_pay_text") or "",
+            rich_setting_html(ui.get("psp_pay_text")),
             domain=DOMAIN_PAYMENT,
             amount=amount,
             order_id=order.id,
             payment_id=payment.id,
-            shop_title=ui.get("shop_title") or "",
+            shop_title=rich_plain_text(ui.get("shop_title")),
         )
     except Exception:
         body = (

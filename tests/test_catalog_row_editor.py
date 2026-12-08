@@ -6,11 +6,11 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.edit_mode import CATALOG_ROW_SCREENS
 from app.bot.handlers.catalog_row_editor import parse_request
-from app.bot.handlers.screen_editor import BTN_CATALOG_ROWS, panel_view
+from app.bot.handlers.screen_editor import BTN_CATALOG_ROWS, EditorScreen, panel_view
 from app.bot.panel_history import panel_history
 from app.bot.screen_registry import SCREENS, ScreenContext, screen_buttons
 from app.db.models import Base, BotUser, Plan, PlanCategory
@@ -18,6 +18,7 @@ from app.services import catalog_row_edits as rows
 from app.services.screen_editor import EditorActor, edit_mode_store
 from app.services.shop_scope import ShopScopeError
 from tests.chat_sim import ChatSim
+from tests.postgres_support import scoped_async_engine
 
 OWNER_STAFF = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active"}
 SHOP_A, SHOP_B = 900, 901
@@ -29,7 +30,7 @@ def _shop_staff(shop_id: int) -> dict:
 
 class _Catalog(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        self.engine = scoped_async_engine()
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         self.addAsyncCleanup(self.engine.dispose)
@@ -132,10 +133,12 @@ class RequestTests(unittest.TestCase):
         for screen_id in CATALOG_ROW_SCREENS:
             with self.subTest(screen=screen_id):
                 spec = SCREENS[screen_id]
-                _, markup = panel_view(actor, spec, screen_buttons(screen_id, ScreenContext(ui={})), {}, minutes_left=5)
+                screen = EditorScreen(spec, screen_buttons(screen_id, ScreenContext(ui={})), {})
+                _, markup = panel_view(actor, screen, minutes_left=5)
                 links = [b.callback_data for row in markup.inline_keyboard for b in row if b.text == BTN_CATALOG_ROWS]
                 self.assertEqual(links, ["edr:a:l"])
-        _, markup = panel_view(actor, SCREENS["c.wallet"], screen_buttons("c.wallet", ScreenContext(ui={})), {}, minutes_left=5)
+        wallet = EditorScreen(SCREENS["c.wallet"], screen_buttons("c.wallet", ScreenContext(ui={})), {})
+        _, markup = panel_view(actor, wallet, minutes_left=5)
         self.assertNotIn(BTN_CATALOG_ROWS, [b.text for row in markup.inline_keyboard for b in row])
 
 

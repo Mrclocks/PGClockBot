@@ -14,6 +14,7 @@ from typing import Any
 
 from app.services.authz import authz_from_staff, can_shop
 from app.services.cashback_rules import cashback_scope
+from app.services.discount_rule_admin import discount_rule_scope
 from app.services.funnel_access import funnel_shop_scope
 from app.services.gift_codes import gift_code_scope
 from app.services.platform_identity import is_explicit_owner_staff
@@ -26,11 +27,16 @@ DISCOUNTS = "discounts"
 RANDOM_DISCOUNTS = "random_discounts"
 GIFT_CODES = "gift_codes"
 CASHBACK = "cashback"
+DISCOUNT_RULES = "discount_rules"
 FUNNEL = "funnel"
 CAMPAIGNS = "campaigns"
 TRIAL_USERS = "trial_users"
 BROADCAST = "broadcast"
 SHOP_BROADCAST = "shop_broadcast"
+CHANNELS = "channels"
+SHOP_CHANNELS = "shop_channels"
+PLATFORM_CHANNELS_PATH = "/channels"
+SHOP_CHANNELS_PATH = "/shop-channels"
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,11 +54,14 @@ _DISCOUNT_SECTION = MarketingSection(DISCOUNTS, "تخفیف‌ها", "/catalog-d
 _RANDOM_DISCOUNT_SECTION = MarketingSection(RANDOM_DISCOUNTS, "تخفیف تصادفی", "/random-discounts")
 _GIFT_CODE_SECTION = MarketingSection(GIFT_CODES, "کد هدیه", "/gift-codes")
 _CASHBACK_SECTION = MarketingSection(CASHBACK, "کش‌بک", "/cashback")
+_DISCOUNT_RULES_SECTION = MarketingSection(DISCOUNT_RULES, "تخفیف خودکار", "/discount-rules")
 _FUNNEL_SECTION = MarketingSection(FUNNEL, "رفتار کاربر", "/funnel")
 _CAMPAIGN_SECTION = MarketingSection(CAMPAIGNS, "کمپین هدفمند", "/campaigns")
 _TRIAL_USERS_SECTION = MarketingSection(TRIAL_USERS, "کاربران تست", "/trial-users")
 _BROADCAST_SECTION = MarketingSection(BROADCAST, "پیام گروهی", "/broadcast")
 _SHOP_BROADCAST_SECTION = MarketingSection(SHOP_BROADCAST, "پیام گروهی", "/shop-broadcast")
+_CHANNELS_SECTION = MarketingSection(CHANNELS, "کانال‌ها", PLATFORM_CHANNELS_PATH)
+_SHOP_CHANNELS_SECTION = MarketingSection(SHOP_CHANNELS, "کانال‌ها", SHOP_CHANNELS_PATH)
 
 
 def _has_shop_scope(staff: Mapping[str, Any]) -> bool:
@@ -87,6 +96,15 @@ def _can_open_cashback(staff: Mapping[str, Any]) -> bool:
     return True
 
 
+def _can_open_discount_rules(staff: Mapping[str, Any]) -> bool:
+    """Same rule as the automatic discount page and its POST routes (``discount_rule_scope``)."""
+    try:
+        discount_rule_scope(staff)
+    except PermissionError:
+        return False
+    return True
+
+
 def _can_open_funnel(staff: Mapping[str, Any]) -> bool:
     """Same rule as the funnel page (``funnel_shop_scope``)."""
     try:
@@ -111,6 +129,39 @@ def _can_open_shop_broadcast(staff: Mapping[str, Any]) -> bool:
         return False
 
 
+def can_open_shop_channels(staff: Mapping[str, Any] | None) -> bool:
+    """Same rule as the shop channel pages: ``channel_posts`` plus a concrete shop id."""
+    if not staff or not can_shop(authz_from_staff(staff), "channel_posts"):
+        return False
+    try:
+        return resolve_shop_scope_id(dict(staff)) is not None
+    except ShopScopeError:
+        return False
+
+
+def channels_page(staff: Mapping[str, Any] | None) -> str | None:
+    """The channel page this staff member may open (the platform's or their shop's), or None."""
+    if not staff:
+        return None
+    if _can_open_broadcast(staff):
+        return _CHANNELS_SECTION.href
+    return _SHOP_CHANNELS_SECTION.href if can_open_shop_channels(staff) else None
+
+
+def group_message_page(staff: Mapping[str, Any] | None) -> str | None:
+    """The group-message page this staff member may open (the platform or their shop), or None."""
+    if not staff:
+        return None
+    if _can_open_broadcast(staff):
+        return _BROADCAST_SECTION.href
+    return _SHOP_BROADCAST_SECTION.href if _can_open_shop_broadcast(staff) else None
+
+
+def can_open_campaigns(staff: Mapping[str, Any] | None) -> bool:
+    """Same rule as the campaigns page, which now opens from the group-message page."""
+    return bool(staff) and _can_open_feature(staff, "campaigns")
+
+
 def marketing_sections(staff: Mapping[str, Any] | None) -> tuple[MarketingSection, ...]:
     """Sections the staff member can open, in display order. Empty when unauthenticated."""
     if not staff:
@@ -120,6 +171,8 @@ def marketing_sections(staff: Mapping[str, Any] | None) -> tuple[MarketingSectio
         sections.extend(_CLUB_SECTIONS)
     if _can_open_feature(staff, "catalog_discounts"):
         sections.append(_DISCOUNT_SECTION)
+    if _can_open_discount_rules(staff):
+        sections.append(_DISCOUNT_RULES_SECTION)
     if _can_open_feature(staff, "random_discounts"):
         sections.append(_RANDOM_DISCOUNT_SECTION)
     if _can_open_gift_codes(staff):
@@ -136,6 +189,10 @@ def marketing_sections(staff: Mapping[str, Any] | None) -> tuple[MarketingSectio
         sections.append(_SHOP_BROADCAST_SECTION)
     if _can_open_broadcast(staff):
         sections.append(_BROADCAST_SECTION)
+    if can_open_shop_channels(staff):
+        sections.append(_SHOP_CHANNELS_SECTION)
+    if _can_open_broadcast(staff):
+        sections.append(_CHANNELS_SECTION)
     return tuple(sections)
 
 
@@ -152,19 +209,24 @@ class MarketingGroup:
         return self.sections[0].href
 
 
-# (group key, label, section keys in display order)
+# (group key, label, section keys in display order). Group messages are not listed: they have their own sidebar entry
+# (panel_nav.BROADCAST_KEY), and campaigns open from the group-message page for staff who may open it.
 _GROUP_LAYOUT: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("club", "باشگاه مشتریان", (CLUB, CLUB_TRANSACTIONS)),
-    ("offers", "تخفیف و کد هدیه", (DISCOUNTS, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK)),
-    ("messages", "پیام و کمپین", (BROADCAST, SHOP_BROADCAST, CAMPAIGNS)),
+    ("offers", "تخفیف و کد هدیه", (DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK)),
+    ("campaigns", "کمپین‌ها", (CAMPAIGNS,)),
     ("trials", "کاربران تست", (TRIAL_USERS,)),
     ("funnel", "رفتار کاربر", (FUNNEL,)),
+    ("channels", "کانال‌ها", (CHANNELS, SHOP_CHANNELS)),
 )
 
 
 def marketing_groups(sections: tuple[MarketingSection, ...]) -> tuple[MarketingGroup, ...]:
     """Group the sections a staff member may open; a group with none of them is left out."""
     by_key = {s.key: s for s in sections}
+    if BROADCAST in by_key or SHOP_BROADCAST in by_key:
+        # Campaigns open from the group-message page instead.
+        by_key.pop(CAMPAIGNS, None)
     groups = []
     for key, label, members in _GROUP_LAYOUT:
         allowed = tuple(by_key[m] for m in members if m in by_key)
@@ -179,12 +241,15 @@ SECTION_DESCRIPTIONS: dict[str, str] = {
     CLUB: "امتیاز، سطح‌ها، جوایز و دعوت دوستان",
     CLUB_TRANSACTIONS: "تعدیل دستی و آخرین تراکنش‌های امتیاز",
     DISCOUNTS: "تخفیف درصدی یا مبلغی روی پلن‌ها",
+    DISCOUNT_RULES: "اولین خرید، مشتری قبلی، برگشتی و تمدید زودهنگام",
     RANDOM_DISCOUNTS: "مبلغ نهایی متفاوت برای هر سفارش",
     GIFT_CODES: "کد شارژ کیف پول یا تخفیف برای کاربران",
     CASHBACK: "برگشت بخشی از مبلغ خرید به کیف پول",
     CAMPAIGNS: "پیام هدفمند به گروهی از کاربران",
     BROADCAST: "پیام همگانی به کاربران ربات",
     SHOP_BROADCAST: "پیام همگانی به کاربران فروشگاه",
+    CHANNELS: "پست با دکمه در کانال و دکمه زیر پست‌های کانال",
+    SHOP_CHANNELS: "پست با دکمه در کانال و دکمه زیر پست‌های کانال",
     TRIAL_USERS: "اکانت تست و محدودیت‌های آن",
     FUNNEL: "از ورود به ربات تا خرید، مرحله به مرحله",
 }
@@ -192,12 +257,15 @@ SECTION_ICONS: dict[str, str] = {
     CLUB: "loyalty",
     CLUB_TRANSACTIONS: "receipt",
     DISCOUNTS: "discounts",
+    DISCOUNT_RULES: "discounts",
     RANDOM_DISCOUNTS: "discounts",
     GIFT_CODES: "gift",
     CASHBACK: "wallet",
     CAMPAIGNS: "megaphone",
-    BROADCAST: "megaphone",
-    SHOP_BROADCAST: "megaphone",
+    BROADCAST: "broadcast",
+    SHOP_BROADCAST: "broadcast",
+    CHANNELS: "telegram",
+    SHOP_CHANNELS: "telegram",
     TRIAL_USERS: "users",
     FUNNEL: "sales",
 }

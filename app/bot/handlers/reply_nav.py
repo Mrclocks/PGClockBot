@@ -20,17 +20,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
+from app.bot import web_panel_card
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.reply_keyboards import _reply_admin_marketing_entries
+from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
+from app.services.button_icons import icon_kwargs
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message
+from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
-from app.services.service_scope import list_customer_services
+from app.services.service_list_status import load_service_list
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
@@ -56,6 +60,8 @@ FREE_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "AdminStates:user_wallet_reason",
         "AdminStates:ticket_reply",
         "AdminStates:broadcast_text",
+        "PickerStates:link_label",
+        "PickerStates:link_url",
         "AdminStates:revoke_reseller_reason",
         "AdminStates:block_user_reason",
         "AdminStates:delete_user_reason",
@@ -208,7 +214,10 @@ class ReplyMenuTextFilter(BaseFilter):
         text = (message.text or "").strip()
         if not text or kb.is_cancel_text(text):
             return False
-        free_text = await state.get_state() in FREE_TEXT_INPUT_STATES
+        current_state = await state.get_state()
+        if is_verbatim_text_input(current_state):
+            return False
+        free_text = current_state in FREE_TEXT_INPUT_STATES
         ui, role, has, show_creds = await _nav_context(
             session,
             db_user,
@@ -416,7 +425,8 @@ async def open_services_list(
     from app.bot.handlers.services import _reseller_capacity_list_label
     from app.bot.nav_inline import present_inline_only
     ui = await get_all_settings(session)
-    services = await list_customer_services(session, db_user.id, current_shop_reseller_id())
+    service_list = await load_service_list(session, db_user.id, current_shop_reseller_id())
+    services = service_list.services
     reseller_label = await _reseller_capacity_list_label(
         session,
         db_user,
@@ -425,9 +435,9 @@ async def open_services_list(
     )
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_SERVICES, push=push)
-    from app.bot.service_import_ui import EMPTY_LIST_HINT, empty_services_keyboard, import_enabled
+    from app.bot.service_import_ui import EMPTY_LIST_HINT, empty_services_keyboard, import_in_services
 
-    allow_import = import_enabled(ui)
+    allow_import = import_in_services(ui)
     if not services and not reseller_label:
         from app.services.rich_text import outbound_setting_text
 
@@ -481,7 +491,11 @@ async def open_services_list(
         message,
         text=body,
         inline=services_list_keyboard(
-            services, ui, reseller_capacity_label=reseller_label, allow_import=allow_import
+            services,
+            ui,
+            reseller_capacity_label=reseller_label,
+            allow_import=allow_import,
+            frozen_ids=service_list.frozen_ids,
         ),
     )
     return
@@ -548,26 +562,17 @@ async def open_wallet_tx(message: Message, session: AsyncSession, db_user: BotUs
     from app.bot.handlers.customer_orders import with_orders_button
     from app.bot.nav_inline import present_inline_only, wallet_hub_keyboard
     from app.config import get_settings
-    from app.services.formatting import format_toman
     from app.services.wallet import list_activity
+    from app.services.wallet_activity_view import ACTIVITY_LIMIT, activity_rich, activity_text
 
     ui = await get_all_settings(session)
-    txs = await list_activity(session, db_user.id, limit=15)
-    if not txs:
-        body = "تراکنشی ثبت نشده."
-        await present_inline_only(
-            message, text=body, inline=with_orders_button(wallet_hub_keyboard(ui))
-        )
-        return
-    lines = []
-    for t in txs:
-        sign = "+" if t.amount >= 0 else ""
-        lines.append(
-            f"{sign}{format_toman(t.amount, get_settings().currency)} — {t.reason}"
-        )
-    body = format_message("📜 تراکنش‌ها", "\n".join(lines))
+    txs = await list_activity(session, db_user.id, limit=ACTIVITY_LIMIT)
+    currency = get_settings().currency
     await present_inline_only(
-        message, text=body, inline=with_orders_button(wallet_hub_keyboard(ui))
+        message,
+        text=activity_text(txs, currency=currency),
+        inline=with_orders_button(wallet_hub_keyboard(ui)),
+        rich_message=activity_rich(txs, currency=currency),
     )
 
 async def open_support_home(
@@ -601,15 +606,19 @@ async def open_support_home(
         url = support_chat_url(c.get("telegram") or "")
         title = c.get("title") or "پشتیبان"
         if url:
+            icon = icon_kwargs(c)
+            label = f"گفتگو با {title}" if icon else f"💬 گفتگو با {title}"
             contact_rows.append(
-                [InlineKeyboardButton(text=f"💬 گفتگو با {title}", url=url)]
+                [InlineKeyboardButton(text=label[:64], url=url, **icon)]
             )
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_SUPPORT, push=push)
     await present_inline_only(
         message,
         text=text,
-        inline=support_hub_keyboard(ui, contact_rows=contact_rows or None),
+        inline=support_hub_keyboard(
+            ui, contact_rows=contact_rows or None, show_faq=await current_shop_has_faq(session)
+        ),
         **send_kw,
     )
     return
@@ -1008,14 +1017,7 @@ async def dispatch_admin_inline_reply_action(
     ):
         return
     if action == kb.REPLY_ACTION_ADM_ST_PANEL or action == "adm_st_panel":
-        from app.bot.handlers.admin_settings import _panel_settings_url
-
-        url = await _panel_settings_url(session, for_shop=False)
-        await message.answer(
-            "🌐 <b>تنظیمات کامل وب‌پنل</b>\n"
-            "ظاهر ربات، رنگ دکمه‌ها، گزارش روزانه، لینک‌ها و متن‌های بلند:\n"
-            f"<code>{url}</code>"
-        )
+        await _present_admin_web_panel(message, session)
         return
     if action == kb.REPLY_ACTION_ADM_PLANS_ADD or action == "adm_plans_add":
         data = await state.get_data()
@@ -2290,6 +2292,34 @@ _RESELLER_CAPACITY_ACTIONS = frozenset(
     {"res_renew", "res_buy_gb", "res_buy_users", "res_addon_packs"}
 )
 
+async def _present_admin_web_panel(message: Message, session: AsyncSession) -> None:
+    """The owner's «وب‌پنل» card, with «بازگشت» to the screen it was opened from."""
+    from app.bot.handlers.admin_settings import _panel_settings_url
+
+    await web_panel_card.present_web_panel_card(
+        message,
+        title=web_panel_card.ADMIN_SETTINGS_TITLE,
+        body=web_panel_card.ADMIN_SETTINGS_BODY,
+        url=await _panel_settings_url(session, for_shop=False),
+        ui=await get_all_settings(session),
+        back_callback=web_panel_card.ADMIN_SETTINGS_HUB,
+    )
+
+
+async def _present_shop_web_panel(message: Message, session: AsyncSession) -> None:
+    """A shop's «وب‌پنل» card, with «بازگشت» to the screen it was opened from."""
+    from app.bot.handlers.admin_settings import _panel_settings_url
+
+    await web_panel_card.present_web_panel_card(
+        message,
+        title=web_panel_card.SHOP_SETTINGS_TITLE,
+        body=web_panel_card.SHOP_SETTINGS_BODY,
+        url=await _panel_settings_url(session, for_shop=True),
+        ui=await get_all_settings(session),
+        back_callback=web_panel_card.SHOP_SETTINGS_HUB,
+    )
+
+
 async def _soft_reseller(
     message: Message,
     session: AsyncSession,
@@ -2491,17 +2521,12 @@ async def _soft_reseller(
     if action.startswith("res_st_"):
         sec = action.replace("res_st_", "", 1)
         if sec == "panel":
-            from app.services.resellers import get_reseller_panel_base_url, has_bot_perm
+            from app.services.resellers import has_bot_perm
 
             if not has_bot_perm(profile, "shop_settings"):
                 await message.answer(feedback.NO_SHOP_SETTINGS_ACCESS)
                 return
-            base = (await get_reseller_panel_base_url(session) or "").rstrip("/")
-            url = f"{base}/shop-settings" if base else "/shop-settings"
-            await message.answer(
-                "🌐 <b>تنظیمات کامل فروشگاه در وب‌پنل</b>\n"
-                f"<code>{url}</code>"
-            )
+            await _present_shop_web_panel(message, session)
             return
         bubble = await _live_bubble(message)
         cb = _SoftCallback(bubble, f"res:st:sec:{sec}", back_callback=back_callback_for("res_settings"))
@@ -3367,17 +3392,10 @@ async def reply_main_nav(
             message, session, db_user, is_reseller_bot=is_reseller_bot
         ):
             return
-        from app.bot.handlers.admin_settings import _panel_settings_url
-
-        url = await _panel_settings_url(session, for_shop=False)
-        await message.answer(
-            "🌐 <b>تنظیمات کامل وب‌پنل</b>\n"
-            "ظاهر ربات، رنگ دکمه‌ها، گزارش روزانه، لینک‌ها و متن‌های بلند:\n"
-            f"<code>{url}</code>"
-        )
+        await _present_admin_web_panel(message, session)
     elif action == kb.REPLY_ACTION_RES_ST_PANEL:
         from app.services.reseller_access import load_reseller_actor
-        from app.services.resellers import get_reseller_panel_base_url, has_bot_perm
+        from app.services.resellers import has_bot_perm
 
         if not is_reseller_bot:
             await open_reseller_creds(
@@ -3397,17 +3415,7 @@ async def reply_main_nav(
         if not owner_id or not profile or not has_bot_perm(profile, "shop_settings"):
             await message.answer(feedback.NO_SHOP_SETTINGS_ACCESS)
             return
-        try:
-            base = (await get_reseller_panel_base_url(session) or "").rstrip("/")
-        except Exception:
-            base = ""
-        url = f"{base}/shop-settings" if base else "/shop-settings"
-        await message.answer(
-            "🌐 <b>تنظیمات کامل فروشگاه در وب‌پنل</b>\n"
-            "ظاهر، رنگ، گزارش روزانه و متن‌های بلند:\n"
-            f"<code>{url}</code>\n"
-            "فقط همین فروشگاه — بدون دسترسی به تنظیمات پلتفرم."
-        )
+        await _present_shop_web_panel(message, session)
     elif action.startswith("adm_st_"):
         sec = action.replace("adm_st_", "", 1)
         # Legacy reply keyboards used «سرویس و دسترسی»; ops fields moved to access.
