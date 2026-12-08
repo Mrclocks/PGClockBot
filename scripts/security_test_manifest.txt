@@ -815,7 +815,7 @@ tests/test_web_role_change.py
 tests/test_reseller_wallet_topup_form.py
 # Shop delivery through a client not logged in as the shop's admin: the user is handed to the shop or removed.
 tests/test_shop_delivery_owner_transfer.py
-# PasarGuard admin grants: a disabled admin gets no shop, no web access and no panel write; a shop needs a shop plan.
+# PasarGuard admin grants: a disabled admin gets no shop, no web access and no panel write; a shop needs a shop plan; a staff grant never makes a shop and renames a login only when confirmed; the retired grant path changes nothing.
 tests/test_pg_admin_shop_grant.py
 # Inbox dismiss buttons return only to a page of this panel.
 tests/test_inbox_return_address.py
@@ -833,3 +833,5 @@ tests/test_reseller_access_card.py
 tests/test_reseller_edit_role_sync.py
 # Only the Mini App loads Telegram's script and may be framed by Telegram; panel pages refuse framing.
 tests/test_miniapp_frame_policy.py
+# The staff remediation inventory prints no password, hash or sealed secret and changes no row.
+tests/test_staff_remediation_inventory.py
