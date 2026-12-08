@@ -16,6 +16,18 @@ logger = logging.getLogger(__name__)
 
 # Newest first. Update page shows every version after the installed one through the target.
 RELEASE_NOTES_FA: dict[str, list[str]] = {
+    "0.8.6": [
+        "درگاه پرداخت TonPays: 어댑تور کامل با تأیید امنی HMAC، تایید مبلغ سمت سرور، و محدودیت هاست به tonpays.online",
+        "امنیت وب‌هوک: رمز وب‌هوک اکنون از دامنهٔ فروشگاه (shop scope) خوانده شده و به سراسری fallback می‌کند؛ فروشندگان مستقل تایید می‌شوند",
+        "سخت‌سازی امضا: regex کامل (fullmatch) برای فرمت t=unix,v1=hmac؛ رد هر حاشیه‌اضافی",
+        "تایید هاست: پارس hostname با حذف userinfo/port و مقایسه case-insensitive؛ جلوگیری از ساب‌دامین‌های جعلی",
+        "رد URL با userinfo: callback_url حاوی userinfo (مثل bot@evil.com) رد می‌شود",
+        "QUOTE invoice_id: quote با safe='' در ساخت URLهای درگاه",
+        "اصلاح مبلغ ۰: چک صریح None به‌جای or برای final_amount/request_amount تا مبلغ ۰ گم نشود",
+        "حذف درگاه Gemini: درگاه هوش مصنوعی که هیچ مصرف‌کننده‌ای نداشت و انتخاب آن باعث crash پرداخت می‌شد، از لیست درگاه‌ها و تنظیمات حذف شد",
+        "دکمه تست پیش‌فرض: تنظیم trial_button_placement پیش‌فرض از offer به both تغییر کرد تا دکمه «دریافت تست» هم در پیام ورودی و هم در کیبورد اصلی نمایان شود",
+        "اصلاح تست وب‌هوک: پوشش تست PostgreSQL-only برای روت TonPays و برگرداندن import غیرفعال‌شده",
+    ],
     "0.8.5": [
         "ارتقای پایدار: main با تمام تغییرات dev از نسخهٔ 0.7.8 تا 0.8.4 به‌روز شد؛ جزئیات هر نسخه در همین فهرست آمده است",
         "پیام گروهی: ارسال عکس و ویدیو، علت نرسیدن پیام، ارسال دوباره، زمان‌بندی و ارسال آزمایشی",
