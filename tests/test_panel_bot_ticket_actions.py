@@ -29,9 +29,12 @@ class BotTicketActionsCase(RoutesHarness):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    async def post(self, session_payload: dict, path: str, form: dict | None = None):
+    async def post(self, session_payload: dict, path: str, form: dict | None = None, *,
+                   origin: str | None = "http://panel.test"):
         cookie = f"session={self.signer.dumps(session_payload)}; csrf=token"
-        headers = {"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test"}
+        headers = {"cookie": cookie, "x-csrf-token": "token"}
+        if origin:
+            headers["origin"] = origin
         return await self.client.post(path, headers=headers, data={**(form or {}), "csrf_token": "token"})
 
     async def staff_replies(self) -> list[str]:
@@ -63,6 +66,23 @@ class BotTicketReplyTests(BotTicketActionsCase):
         response = await self.post(OWNER_SESSION, "/tickets/bot/5/reply", {"body": "درست شد"})
         self.assertIn("ok=tg_replied", response.headers["location"])
         self.assertEqual(await self.staff_replies(), ["درست شد"])
+
+    async def test_a_closed_ticket_cannot_be_answered(self) -> None:
+        async with self.Session() as session:
+            (await session.get(Ticket, 5)).status = "closed"
+            await session.commit()
+        response = await self.post(OWNER_SESSION, "/tickets/bot/5/reply", {"body": "درست شد"})
+        self.assertIn("err=", response.headers["location"])
+        self.assertEqual(await self.staff_replies(), [])
+        self.notify.assert_not_awaited()
+
+    async def test_a_post_from_an_unknown_page_is_refused(self) -> None:
+        for origin in (None, "http://evil.test"):
+            with self.subTest(origin=origin):
+                response = await self.post(OWNER_SESSION, "/tickets/bot/5/reply", {"body": "x"}, origin=origin)
+                self.assertEqual(response.status_code, 403)
+        self.assertEqual(await self.staff_replies(), [])
+        self.notify.assert_not_awaited()
 
     async def test_a_shop_cannot_answer_a_platform_ticket(self) -> None:
         response = await self.post(SHOP_STAFF, "/tickets/bot/5/reply", {"body": "x"})

@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
@@ -57,6 +58,34 @@ class SecretBoxKeySeparationTests(unittest.TestCase):
         self.assertIsNone(secret_box.decrypt_secret("not-a-valid-fernet-token"))
         self.assertIsNone(secret_box.decrypt_secret(""))
         self.assertIsNone(secret_box.decrypt_secret(None))
+
+
+class PlaceholderWebSecretTests(unittest.TestCase):
+    """A placeholder WEB_SECRET is never used as an encryption key; a real one is made first."""
+
+    FRESH = "f" * 64
+
+    def encrypt_under(self, web_secret: str) -> str:
+        with patch("app.config.get_settings", return_value=SimpleNamespace(web_secret=web_secret)), \
+                patch("app.services.setup_wizard.ensure_web_secret", return_value=self.FRESH) as ensure:
+            token = secret_box.encrypt_secret("panel-password")
+        self.ensure_calls = ensure.call_count
+        return token
+
+    def test_a_placeholder_secret_is_replaced_before_encrypting(self):
+        for placeholder in ("", "change-me", "secret"):
+            with self.subTest(placeholder=placeholder):
+                token = self.encrypt_under(placeholder)
+                self.assertEqual(self.ensure_calls, 1)
+                self.assertTrue(secret_box.decrypts_with_secret(token, self.FRESH))
+                if placeholder:
+                    self.assertFalse(secret_box.decrypts_with_secret(token, placeholder))
+
+    def test_a_real_secret_is_used_as_is(self):
+        real = "a-strong-web-secret-1234567890"
+        token = self.encrypt_under(real)
+        self.assertEqual(self.ensure_calls, 0)
+        self.assertTrue(secret_box.decrypts_with_secret(token, real))
 
 
 if __name__ == "__main__":
