@@ -7,8 +7,6 @@ import hmac
 import importlib.util
 import json
 import secrets
-import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -374,8 +372,7 @@ class TonPaysWebhookRouteTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self) -> None:
         clear_settings_cache()
-        self._tmp = tempfile.TemporaryDirectory()
-        self.engine = create_async_engine(f"sqlite+aiosqlite:///{Path(self._tmp.name) / 't.db'}")
+        self.engine = scoped_async_engine()
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False, class_=AsyncSession)
@@ -392,7 +389,6 @@ class TonPaysWebhookRouteTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
-        self._tmp.cleanup()
         clear_settings_cache()
 
     def _signed_body(self, body: dict, offset_seconds: int = 0) -> tuple[bytes, str]:
@@ -410,7 +406,6 @@ class TonPaysWebhookRouteTests(unittest.IsolatedAsyncioTestCase):
         from fastapi.testclient import TestClient
 
         app = FastAPI()
-        from app.db.session import SessionLocal
         _register_psp_return(app, lambda: self.Session())
         client = TestClient(app, raise_server_exceptions=False)
 
@@ -478,14 +473,6 @@ class TonPaysWebhookRouteTests(unittest.IsolatedAsyncioTestCase):
             signature="t=1,v1=deadbeef",
         )
         self.assertIsNone(result)
-
-    def _signed_body(self, body: dict, offset_seconds: int = 0) -> tuple[bytes, str]:
-        import time
-        raw = json.dumps(body, separators=(",", ":")).encode()
-        ts = int(time.time()) + offset_seconds
-        msg = f"{ts}.".encode() + raw
-        sig = hmac.new(b"wh-secret", msg, hashlib.sha256).hexdigest()
-        return raw, f"t={ts},v1={sig}"
 
 
 if __name__ == "__main__":

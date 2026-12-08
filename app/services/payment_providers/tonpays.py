@@ -114,14 +114,23 @@ def _validate_callback_url(value: str) -> str:
         raise ValueError("آدرس وب‌هوک نامعتبر است") from exc
     if parts.scheme != "https" or not parts.netloc:
         raise ValueError("آدرس وب‌هوک باید با https و میزبان عمومی باشد")
+    if parts.username or parts.password:
+        # userinfo would let ``https://bot.test@evil.com/`` point the browser elsewhere
+        raise ValueError("callback url must not contain userinfo")
     return raw
 
 
 def _is_trusted_host(netloc: str, trusted: str) -> bool:
-    """Exact host match (no subdomains)."""
-    # Strip port if present
-    host = netloc.split(":")[0]
-    return host == trusted
+    """Exact hostname match: no subdomains, no userinfo, case-insensitive.
+
+    ``netloc`` is parsed instead of compared verbatim so that
+    ``TONPAYS.ONLINE``, ``tonpays.online:443`` and ``user@tonpays.online``
+    resolve to the same host, while ``tonpays.online.evil.com`` and
+    ``tonpays.online@evil.com`` never match.
+    """
+    host = (netloc or "").rsplit("@", 1)[-1]  # drop userinfo
+    host = host.split(":", 1)[0]  # drop port
+    return host.rstrip(".").lower() == (trusted or "").rstrip(".").lower()
 
 
 def _verify_signature(secret: str, body: bytes, signature: str) -> bool:
@@ -129,14 +138,14 @@ def _verify_signature(secret: str, body: bytes, signature: str) -> bool:
 
     Rejects:
       * missing secret or signature
-      * malformed signature format
+      * malformed signature format (the whole value must match, no trailing junk)
       * timestamps outside the tolerance window (replay protection)
       * incorrect HMAC
     """
     if not secret or not signature:
         return False
 
-    m = re.match(r"t=(\d+),v1=([0-9a-fA-F]+)", signature.strip())
+    m = re.fullmatch(r"t=(\d+),v1=([0-9a-fA-F]+)", signature.strip())
     if not m:
         return False
 
@@ -268,7 +277,7 @@ class TonPaysAdapter:
             data.get("web_invoice_url") or data.get("invoice_url") or ""
         ).strip()
         if not checkout_url:
-            checkout_url = _WEB_INVOICE_URL_TPL.format(invoice_id=quote(invoice_id))
+            checkout_url = _WEB_INVOICE_URL_TPL.format(invoice_id=quote(invoice_id, safe=""))
 
         # Validate checkout URL: https only, host must be tonpays.online exactly.
         try:
@@ -279,7 +288,7 @@ class TonPaysAdapter:
                 raise ValueError(_MSG_INVALID_CHECKOUT_URL)
         except ValueError:
             logger.warning("tonpays invalid checkout url: %s", checkout_url)
-            checkout_url = _WEB_INVOICE_URL_TPL.format(invoice_id=quote(invoice_id))
+            checkout_url = _WEB_INVOICE_URL_TPL.format(invoice_id=quote(invoice_id, safe=""))
 
         return CheckoutResult(
             external_ref=invoice_id,
@@ -323,7 +332,7 @@ class TonPaysAdapter:
 
         self._require_config()
 
-        check_url = _CHECK_URL_TEMPLATE.format(invoice_id=quote(invoice_id))
+        check_url = _CHECK_URL_TEMPLATE.format(invoice_id=quote(invoice_id, safe=""))
         try:
             async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
                 resp = await client.get(check_url, headers=self._headers())
@@ -357,7 +366,12 @@ class TonPaysAdapter:
 
         status = str(data.get("status") or "").strip()
         paid = bool(data.get("paid"))
-        paid_amount = data.get("final_amount") or data.get("request_amount")
+        # ``final_amount`` is what the gateway actually captured. ``or`` would treat a
+        # legitimate 0 as missing and fall back to the echoed request amount, so test
+        # for None explicitly and only fall back when the gateway omits the field.
+        paid_amount = data.get("final_amount")
+        if paid_amount is None:
+            paid_amount = data.get("request_amount")
 
         try:
             paid_amount_int = (
