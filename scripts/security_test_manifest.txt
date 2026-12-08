@@ -791,3 +791,5 @@ tests/test_bot_guards.py
 tests/test_pg_hosts_shop_panel.py
 # A failed free add-on is reopened and its claim released.
 tests/test_free_addon_failure.py
+# Every /pg write route: no write without the action permission; a shop writes through its own panel account; admin-account routes stay Owner-only.
+tests/test_pg_write_routes_authz.py
