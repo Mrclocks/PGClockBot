@@ -11,35 +11,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
-from app.services.authz import authz_from_staff, can_shop
+from app.services.finance_tabs import finance_tab_access, reservation_scope
 from app.services.service_reservation_settings import CLOSED_LABELS, STATUS_LABELS
 from app.services.service_reservations import STAFF_LIST_LIMIT, list_reservations, staff_cancel_reservation
-from app.services.shop_scope import is_platform_admin, shop_owner_id
 
 PAGE = "/reservations"
-PERMISSION = "reservations"
 STATUS_TONES = {"reserved": "pending", "activating": "pending", "done": "approved", "failed": "rejected",
                 "cancelled": "rejected"}
-
-
-def reservation_scope(staff: dict) -> int | None:
-    """The desk the caller manages (``None`` = the platform); raises ``PermissionError``."""
-    if is_platform_admin(staff):
-        return None
-    if not can_shop(authz_from_staff(staff), PERMISSION):
-        raise PermissionError("دسترسی رزرو بسته ندارید")
-    shop_id = shop_owner_id(staff)
-    if not shop_id:
-        raise PermissionError("محدودهٔ فروشگاه مشخص نیست")
-    return int(shop_id)
-
-
-def can_manage_reservations(staff: dict) -> bool:
-    try:
-        reservation_scope(staff)
-    except PermissionError:
-        return False
-    return True
 
 
 def register_reservation_pages(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
@@ -58,7 +36,7 @@ def register_reservation_pages(app: FastAPI, *, render: Callable, require_staff:
         services = {int(s.id): s for s in await session.scalars(
             select(UserService).where(UserService.id.in_(service_ids)))} if service_ids else {}
         return render(request, "reservations.html", {
-            "staff": staff, "rows": rows, "users": users, "services": services,
+            "staff": staff, "finance_access": finance_tab_access(staff), "rows": rows, "users": users, "services": services,
             "status_labels": STATUS_LABELS, "status_tones": STATUS_TONES, "closed_labels": CLOSED_LABELS,
             "next_before": rows[-1].id if len(rows) >= STAFF_LIST_LIMIT else None,
             "flash_ok": request.query_params.get("ok"), "flash_err": request.query_params.get("err"),

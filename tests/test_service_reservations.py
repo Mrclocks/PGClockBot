@@ -43,7 +43,7 @@ from app.services.service_reservations import (
     reservation_screen,
     staff_cancel_reservation,
 )
-from app.api.reservation_pages import can_manage_reservations, reservation_scope
+from app.services.finance_tabs import can_manage_reservations, reservation_scope
 from app.services.renewal_category import OWN_CATEGORY_ONLY
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine

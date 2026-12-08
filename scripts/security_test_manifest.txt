@@ -773,3 +773,4 @@ tests/test_customer_error_pages.py
 tests/test_service_reservations.py
 # Customer's own service name in the bot: own service and own shop only, escaped on every staff screen.
 tests/test_service_naming_bot.py
+tests/test_finance_tabs.py

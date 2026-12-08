@@ -11,8 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
-from app.services.authz import authz_from_staff, can_shop
 from app.services.emergency_notices import tell_customer
+from app.services.finance_tabs import emergency_scope, finance_tab_access
 from app.services.service_emergency import (
     STATUS_LABELS,
     EmergencyError,
@@ -20,34 +20,12 @@ from app.services.service_emergency import (
     list_emergencies,
     reject_emergency,
 )
-from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.users import get_all_settings
 
 
 PAGE = "/emergency"
-PERMISSION = "emergency_service"
 STATUS_TONES = {"pending": "pending", "applying": "pending", "review": "pending", "applied": "approved",
                 "rejected": "rejected"}
-
-
-def emergency_scope(staff: dict) -> int | None:
-    """The desk the caller manages (``None`` = the platform); raises ``PermissionError``."""
-    if is_platform_admin(staff):
-        return None
-    if not can_shop(authz_from_staff(staff), PERMISSION):
-        raise PermissionError("دسترسی سرویس اضطراری ندارید")
-    shop_id = shop_owner_id(staff)
-    if not shop_id:
-        raise PermissionError("محدودهٔ فروشگاه مشخص نیست")
-    return int(shop_id)
-
-
-def can_manage_emergencies(staff: dict) -> bool:
-    try:
-        emergency_scope(staff)
-    except PermissionError:
-        return False
-    return True
 
 
 def _actor(staff: dict) -> str:
@@ -73,7 +51,8 @@ def register_emergency_pages(app: FastAPI, *, render: Callable, require_staff: C
         services = {int(s.id): s for s in await session.scalars(
             select(UserService).where(UserService.id.in_({int(r.service_id) for r in rows})))} if rows else {}
         return render(request, "emergency.html", {
-            "staff": staff, "rows": rows, "users": users, "services": services,
+            "staff": staff, "finance_access": finance_tab_access(staff),
+            "rows": rows, "users": users, "services": services,
             "status_labels": STATUS_LABELS, "status_tones": STATUS_TONES,
             "next_before": rows[-1].id if len(rows) >= 50 else None,
             "flash_ok": request.query_params.get("ok"), "flash_err": request.query_params.get("err"),

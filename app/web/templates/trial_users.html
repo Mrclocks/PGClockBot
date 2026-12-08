@@ -1,16 +1,18 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, stat_strip, search_submit %}
+{% from "_finance_tabs.html" import finance_tabs %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% block title %}کاربران تست{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('users', 'کاربران تست', back='/marketing', back_label='بازاریابی') %}
+{% call(slot) page_header('orders', 'مالی', help='finance') %}
   {%- if slot == 'primary' and settings_href %}
   <a class="btn btn-ghost page-act-icon" href="{{ settings_href }}" aria-label="تنظیمات و محدودیت اکانت تست">{{ act_label('تنظیمات', icon_name='settings') }}</a>
   {%- endif %}
 {% endcall %}
+{{ finance_tabs('trial_users', finance_access) }}
 
 
 {% set q_suffix = ('q=' ~ (q | urlencode)) if q else '' %}
