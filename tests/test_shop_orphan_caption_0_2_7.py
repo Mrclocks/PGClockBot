@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import inspect
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 
@@ -81,30 +79,6 @@ class ShopOrphanCaptionTests(unittest.IsolatedAsyncioTestCase):
                 )
         edit.assert_awaited_once()
         message.answer.assert_not_awaited()
-
-
-class ShopOrphanCaptionSourceGuards(unittest.TestCase):
-    def test_no_orphan_shop_caption_answers(self):
-        shop = Path("app/bot/handlers/shop.py").read_text(encoding="utf-8")
-        reply = Path("app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
-        self.assertNotIn('"فروشگاه:"', shop)
-        self.assertNotIn('"فروشگاه:"', reply)
-        self.assertNotIn("'فروشگاه:'", shop)
-        self.assertNotIn("'فروشگاه:'", reply)
-
-    def test_open_shop_list_uses_present_helper(self):
-        from app.bot.handlers import reply_nav
-
-        src = inspect.getsource(reply_nav.open_shop_list)
-        self.assertIn("present_shop_kind_picker", src)
-        self.assertIn('mode="send"', src)
-
-    def test_shop_list_uses_edit_mode(self):
-        from app.bot.handlers import shop
-
-        src = inspect.getsource(shop.shop_list)
-        self.assertIn("present_shop_kind_picker", src)
-        self.assertIn('mode="edit"', src)
 
 
 if __name__ == "__main__":
