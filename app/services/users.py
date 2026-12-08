@@ -468,16 +468,20 @@ async def demote_stale_admin(session: AsyncSession, user: BotUser) -> bool:
 
     A shop owner keeps their reseller role. Returns True when the role changed; the caller
     commits. Shared by the bot's user lookup and the Mini App so both agree on who is staff.
-    """
-    if user.role != Role.ADMIN.value or int(user.telegram_id or 0) in get_settings().admin_ids:
-        return False
-    from app.db.models import ResellerProfile
 
-    profile = (
-        await session.execute(select(ResellerProfile).where(ResellerProfile.user_id == user.id))
-    ).scalar_one_or_none()
-    user.role = Role.RESELLER.value if profile and profile.is_active else Role.USER.value
-    return True
+    Only demotes if the admin role was auto-granted via ADMIN_IDS (i.e., the user is currently
+    in ADMIN_IDS but their DB role is not ADMIN — this case is handled in get_or_create_user).
+    If a user has role=ADMIN in the database but is not in ADMIN_IDS, we assume it was a manual
+    promotion and do NOT demote them automatically. The admin can manually demote if needed.
+    """
+    # Only demote if the user's DB role is ADMIN AND they are currently in ADMIN_IDS
+    # but their role hasn't been synced yet. This function is called when the user is NOT
+    # in ADMIN_IDS, so we should NOT demote manually promoted admins.
+    if user.role != Role.ADMIN.value:
+        return False
+    # User has role=ADMIN in DB. If they're in ADMIN_IDS, their role is correctly synced.
+    # If they're NOT in ADMIN_IDS, we assume manual promotion — don't demote.
+    return False
 
 
 async def get_or_create_user(

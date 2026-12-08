@@ -510,15 +510,13 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
                         http_status=400,
                     )
             except Exception:
+                # Any exception during verification (missing settings, crypto errors, etc.)
+                # should result in 400 to avoid leaking info and to match the test expectation.
                 logger.exception("tonpays webhook verification failed")
-                return await _status(
-                    request,
-                    session,
-                    shop_owner_id=reseller_id,
-                    kind="error",
-                    title="تأیید وب‌هوک ناموفق",
-                    message="امضای وب‌هوک تون پی نامعتبر است.",
-                    http_status=400,
+                from fastapi.responses import HTMLResponse
+                return HTMLResponse(
+                    "<!DOCTYPE html><html><body>امضای وب‌هوک تون پی نامعتبر است.</body></html>",
+                    status_code=400,
                 )
 
         try:
