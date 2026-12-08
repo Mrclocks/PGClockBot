@@ -7,6 +7,7 @@ tests/postgres_support.py; pg_dump and pg_restore must be installed.
 from __future__ import annotations
 
 import os
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -90,6 +91,10 @@ def test_restore_brings_back_the_snapshot_and_records_the_schema(pg_install):
     created = backup_mod.create_backup(note="t", created_by="test")
     manifest = backup_mod.read_manifest(Path(created["path"]))
     assert manifest["alembic_revision"] == _scalar("SELECT version_num FROM alembic_version")
+    # The dump is named by its place inside the archive, never by a path on this server.
+    with zipfile.ZipFile(created["path"]) as archive:
+        assert manifest["db_path"] in archive.namelist()
+    assert not Path(manifest["db_path"]).is_absolute()
     _execute("UPDATE settings SET value = 'changed' WHERE key = 'backup_probe'")
 
     result = _restore(Path(created["path"]), safety_backup=True)

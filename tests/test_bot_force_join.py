@@ -41,3 +41,15 @@ class ForceJoinTests(ShopEntryCase):
     async def test_an_unverifiable_membership_also_blocks(self) -> None:
         self.membership.return_value = ([], [CHANNEL])
         self.assertNotIn("Economy", await self.open_shop())
+
+    async def test_tapping_joined_before_joining_keeps_the_prompt(self) -> None:
+        await self.open_shop()
+        await self.sim._tap(self.latest(), "forcejoin:check")
+        self.assertNotIn("عضویت تأیید شد ✅", self.sim.telegram.alerts)
+        self.assertTrue(any(data.startswith("forcejoin:") for data in self.callbacks()), self.sim.screen())
+
+    async def test_tapping_joined_after_joining_lets_the_customer_in(self) -> None:
+        await self.open_shop()
+        self.membership.return_value = ([], [])
+        await self.sim._tap(self.latest(), "forcejoin:check")
+        self.assertIn("عضویت تأیید شد ✅", self.sim.telegram.alerts)

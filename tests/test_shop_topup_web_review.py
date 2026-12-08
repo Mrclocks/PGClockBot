@@ -22,7 +22,8 @@ TOPUP_AMOUNT = 50_000
 class ShopTopupWebReviewTests(RoutesHarness):
     async def asyncSetUp(self):
         await super().asyncSetUp()
-        notify = patch("app.services.reseller_bots.open_notify_bot_for_user", AsyncMock(side_effect=RuntimeError("offline")))
+        self.open_bot = AsyncMock(side_effect=RuntimeError("offline"))
+        notify = patch("app.services.reseller_bots.open_notify_bot_for_user", self.open_bot)
         notify.start()
         self.addCleanup(notify.stop)
         async with AsyncSession(bind=self.engine, expire_on_commit=False) as session:
@@ -58,6 +59,11 @@ class ShopTopupWebReviewTests(RoutesHarness):
         self.assertFalse(self._was_refused(response), response.headers["location"])
         self.assertEqual(await self.status_of(41), PaymentStatus.APPROVED.value)
         self.assertEqual(await self.shop_balance(), TOPUP_AMOUNT)
+
+    async def test_the_customer_is_told_through_the_shops_own_bot(self):
+        await self.post("/payments/41/approve")
+        self.open_bot.assert_awaited_once()
+        self.assertEqual(self.open_bot.await_args.kwargs["shop_id"], SHOP_ID)
 
     async def test_shop_staff_reject_their_own_shop_topup(self):
         response = await self.post("/payments/41/reject")

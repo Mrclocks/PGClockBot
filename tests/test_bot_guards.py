@@ -5,12 +5,13 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock, patch
 
-from aiogram.methods import AnswerPreCheckoutQuery
+from aiogram.methods import AnswerPreCheckoutQuery, SendInvoice
 from aiogram.types import PreCheckoutQuery, Update
 from sqlalchemy import select
 
 from app.bot.middlewares import RATE_LIMIT_TOAST
-from app.db.models import BotUser, Payment, PaymentMethod, PaymentStatus
+from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentMethod, PaymentStatus, Setting
+from app.services.users import clear_settings_cache
 from tests.chat_sim import ChatSim, Shown
 from tests.postgres_support import add_rows
 
@@ -89,3 +90,29 @@ class StarsCheckoutTests(GuardedChatCase, unittest.IsolatedAsyncioTestCase):
 
     async def test_a_changed_amount_is_refused(self) -> None:
         self.assertFalse((await self.checkout("stars:1:50", total=1)).ok)
+
+
+class StarsInvoiceTests(GuardedChatCase, unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.sim = await self.open_chat()
+        await self.sim.type("/start")
+        async with self.sim.Session() as session:
+            customer_id = await session.scalar(select(BotUser.id).where(BotUser.telegram_id == CUSTOMER_TG))
+            await add_rows(session, [
+                Setting(key="pay_stars_enabled", value="1"),
+                Setting(key="stars_toman_per_star", value="500"),
+                Order(id=70, user_id=customer_id, amount=10_000, status=OrderStatus.PENDING.value),
+            ])
+            await session.commit()
+        clear_settings_cache()
+        self.addCleanup(clear_settings_cache)
+
+    async def test_the_invoice_names_the_amount_the_checkout_must_match(self) -> None:
+        await self.sim._tap(Shown(998, True, "pay"), "pay:stars:70")
+        invoice = next(r for r in self.sim.telegram.requests if isinstance(r, SendInvoice))
+        stars = invoice.prices[0].amount
+        self.assertEqual(stars, 20)
+        self.assertTrue(invoice.payload.endswith(f":{stars}"), invoice.payload)
+        checkout = StarsCheckoutTests.checkout
+        self.assertTrue((await checkout(self, invoice.payload, total=stars)).ok)
+        self.assertFalse((await checkout(self, invoice.payload, total=stars - 1)).ok)
