@@ -781,6 +781,8 @@ tests/test_panel_bot_ticket_actions.py
 tests/test_wallet_activity.py
 # Wholesale delivery failing part way: created panel users and service rows removed, retry delivers the full quantity.
 tests/test_wholesale_delivery_rollback.py
+# Mini App refuses a switched-off app, oversized or query-string initData, other people's orders and shops, and hides internal error text.
+tests/test_miniapp_guards.py
 # A payment, approval or renewal is claimed once; a second call never charges or delivers again.
 tests/test_payment_claims.py
 # Flooding updates are dropped; a Stars checkout is accepted only for the customer's own pending payment.
