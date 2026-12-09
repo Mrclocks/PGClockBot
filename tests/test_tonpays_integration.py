@@ -53,7 +53,7 @@ def _sign(body: bytes, secret: str) -> str:
 
 
 def _invoice(**fields: object) -> dict:
-    data = {"status": "completed", "paid": True, "final_amount": AMOUNT, "invoice_id": PROVIDER_REF}
+    data = {"status": "completed", "paid": True, "request_amount": AMOUNT, "final_amount": AMOUNT + 37, "invoice_id": PROVIDER_REF}
     data.update(fields)
     return {"data": data}
 

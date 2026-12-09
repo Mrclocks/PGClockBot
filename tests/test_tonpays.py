@@ -18,6 +18,10 @@ from app.services.payment_providers.tonpays import (
 )
 
 
+BOT_LINK = "https://t.me/TonPaysInvoiceBot?start=inv_tp-777"
+WEB_LINK = "https://pay.tonpays.online/i/tp-777?p=abc123"
+
+
 def _response(payload: dict, status: int = 200) -> httpx.Response:
     return httpx.Response(status, json=payload, request=httpx.Request("GET", "https://tonpays.online"))
 
@@ -39,42 +43,42 @@ class TonPaysVerifyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_paid_completed_invoice_verifies(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "completed", "paid": True, "final_amount": 70_000, "invoice_id": "inv-123"}}
+            {"data": {"status": "completed", "paid": True, "request_amount": 70_000, "final_amount": 70_037, "invoice_id": "inv-123"}}
         )
         self.assertTrue(result.ok)
         self.assertEqual(result.amount, 70_000)
 
     async def test_pending_invoice_is_not_verified(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "pending", "paid": False, "final_amount": 70_000}}
+            {"data": {"status": "pending", "paid": False, "request_amount": 70_000, "final_amount": 70_037}}
         )
         self.assertFalse(result.ok)
         self.assertFalse(result.review_reason)
 
     async def test_expired_invoice_is_not_verified(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "expired", "paid": False, "final_amount": 70_000}}
+            {"data": {"status": "expired", "paid": False, "request_amount": 70_000, "final_amount": 70_037}}
         )
         self.assertFalse(result.ok)
         self.assertFalse(result.review_reason)
 
     async def test_canceled_invoice_is_not_verified(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "canceled", "paid": False, "final_amount": 70_000}}
+            {"data": {"status": "canceled", "paid": False, "request_amount": 70_000, "final_amount": 70_037}}
         )
         self.assertFalse(result.ok)
         self.assertFalse(result.review_reason)
 
     async def test_unknown_status_is_not_verified(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "unknown", "paid": True, "final_amount": 70_000}}
+            {"data": {"status": "unknown", "paid": True, "request_amount": 70_000, "final_amount": 70_037}}
         )
         self.assertFalse(result.ok)
         self.assertFalse(result.review_reason)
 
     async def test_amount_mismatch_is_rejected(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "completed", "paid": True, "final_amount": 50_000}}
+            {"data": {"status": "completed", "paid": True, "request_amount": 50_000, "final_amount": 50_041}}
         )
         self.assertFalse(result.ok)
         self.assertEqual(result.review_reason, "amount_mismatch")
@@ -98,26 +102,26 @@ class TonPaysVerifyTests(unittest.IsolatedAsyncioTestCase):
     async def test_paid_int_one_is_accepted(self) -> None:
         """Some providers send paid as 1 rather than true."""
         result = await self._verify_with(
-            {"data": {"status": "completed", "paid": 1, "final_amount": 70_000}}
+            {"data": {"status": "completed", "paid": 1, "request_amount": 70_000, "final_amount": 70_037}}
         )
         self.assertTrue(result.ok)
 
     async def test_paid_string_one_is_accepted(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "completed", "paid": "1", "final_amount": 70_000}}
+            {"data": {"status": "completed", "paid": "1", "request_amount": 70_000, "final_amount": 70_037}}
         )
         self.assertTrue(result.ok)
 
     async def test_paid_zero_is_not_verified(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "completed", "paid": 0, "final_amount": 70_000}}
+            {"data": {"status": "completed", "paid": 0, "request_amount": 70_000, "final_amount": 70_037}}
         )
         self.assertFalse(result.ok)
         self.assertFalse(result.review_reason)
 
     async def test_success_only_without_paid_is_not_verified(self) -> None:
         """A successful API lookup does not mean the invoice was paid."""
-        result = await self._verify_with({"success": True, "final_amount": 70_000})
+        result = await self._verify_with({"success": True, "request_amount": 70_000, "final_amount": 70_037})
         self.assertFalse(result.ok)
 
     async def test_empty_body_is_not_verified(self) -> None:
@@ -126,14 +130,14 @@ class TonPaysVerifyTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_more_amount_is_rejected(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "completed", "paid": True, "final_amount": 90_000}}
+            {"data": {"status": "completed", "paid": True, "request_amount": 90_000, "final_amount": 90_012}}
         )
         self.assertFalse(result.ok)
         self.assertEqual(result.review_reason, "amount_mismatch")
 
     async def test_zero_amount_is_not_verified(self) -> None:
         result = await self._verify_with(
-            {"data": {"status": "completed", "paid": True, "final_amount": 0}}
+            {"data": {"status": "completed", "paid": True, "request_amount": 0, "final_amount": 0}}
         )
         self.assertFalse(result.ok)
 
@@ -219,7 +223,7 @@ class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_checkout_creates_invoice(self) -> None:
         transport = httpx.MockTransport(
-            lambda request: _response({"data": {"invoice_id": "inv-1", "status": "pending"}})
+            lambda request: _response({"invoice_id": "inv-1", "status": "pending", "invoice_url": BOT_LINK})
         )
         client = httpx.AsyncClient(transport=transport)
         adapter = TonPaysAdapter(api_key="key", webhook_secret="secret")
@@ -236,7 +240,7 @@ class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
             )
             result = await adapter.create_checkout(req)
         self.assertEqual(result.external_ref, "inv-1")
-        self.assertTrue(result.checkout_url.startswith("https://tonpays.online/i/"))
+        self.assertEqual(result.checkout_url, BOT_LINK)
         self.assertNotIn("raw", result.raw or {})
 
     async def test_non_https_callback_is_rejected(self) -> None:
@@ -273,17 +277,20 @@ class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
 class TonPaysOrderIdTests(unittest.IsolatedAsyncioTestCase):
     """Our order id and the gateway's invoice id are separate values (as SunPay's token)."""
 
-    PAID = {"status": "completed", "paid": True, "final_amount": 70_000, "invoice_id": "tp-777"}
+    PAID = {"status": "completed", "paid": True, "request_amount": 70_000, "final_amount": 70_037, "invoice_id": "tp-777"}
 
-    async def _checkout(self, sent: list[dict]) -> object:
+    async def _checkout(self, sent: list[dict], links: dict | None = None, settlement_id: int = 42) -> object:
+        created = {"invoice_id": "tp-777", "status": "pending", "request_amount": 70_000, "final_amount": 70_037}
+        created.update({"invoice_url": BOT_LINK, "web_invoice_url": WEB_LINK} if links is None else links)
+
         def handler(request: httpx.Request) -> httpx.Response:
             sent.append(json.loads(request.content))
-            return _response({"data": {"invoice_id": "tp-777", "status": "pending"}})
+            return _response(created, status=201)
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         adapter = TonPaysAdapter(api_key="key")
         req = CheckoutRequest(
-            settlement_id=42,
+            settlement_id=settlement_id,
             payment_id=1,
             amount=70_000,
             currency="IRT",
@@ -311,7 +318,31 @@ class TonPaysOrderIdTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(payload["order_id"].startswith("42-"))
         self.assertEqual(result.raw["merchant_ref"], payload["order_id"])
         self.assertEqual(result.external_ref, "tp-777")
-        self.assertEqual(result.checkout_url, "https://tonpays.online/i/tp-777")
+        self.assertEqual(result.checkout_url, WEB_LINK)
+
+    async def test_without_a_web_link_the_telegram_invoice_link_is_used(self) -> None:
+        result = await self._checkout([], links={"invoice_url": BOT_LINK})
+        self.assertEqual(result.checkout_url, BOT_LINK)
+
+    async def test_a_link_outside_tonpays_is_refused(self) -> None:
+        for links in (
+            {"web_invoice_url": "https://evil.test/i/tp-777"},
+            {"invoice_url": "https://t.me/SomeOtherBot?start=x"},
+            {"web_invoice_url": "http://pay.tonpays.online/i/tp-777"},
+            {},
+        ):
+            with self.subTest(links=links), self.assertRaises(ValueError):
+                await self._checkout([], links=links)
+
+    async def test_order_id_fits_the_twenty_character_limit(self) -> None:
+        sent: list[dict] = []
+        await self._checkout(sent, settlement_id=2**62)
+        self.assertLessEqual(len(sent[0]["order_id"]), 20)
+
+    async def test_paid_invoice_with_unique_extra_toman_verifies_on_the_requested_amount(self) -> None:
+        result = await self._verify({**self.PAID, "final_amount": 70_037}, None)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.amount, 70_000)
 
     async def test_each_checkout_attempt_gets_a_new_order_id(self) -> None:
         sent: list[dict] = []

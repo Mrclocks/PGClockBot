@@ -3,7 +3,13 @@
 TonPays merchant API:
   POST https://tonpays.online/api/v1/invoices/create   X-API-Key + JSON -> invoice_id
   GET  https://tonpays.online/i/{invoice_id}            browser checkout
-  GET  https://tonpays.online/api/v1/invoices/check/{id} X-API-Key -> status/paid/final_amount
+  GET  https://tonpays.online/api/v1/invoices/check/{id} X-API-Key -> status/paid/request_amount
+
+Documented at https://doc.tonpays.online/. ``order_id`` is our reference (unique, at most
+20 characters); ``invoice_id`` is TonPays' own. ``request_amount`` is the amount we asked
+for; ``final_amount`` adds a few toman so each card transfer is unique, so it never equals
+the order amount and is not compared. The payment link comes from the create response:
+``web_invoice_url`` when TonPays returns one, otherwise the Telegram ``invoice_url``.
 
 Verify only succeeds when the provider explicitly confirms a completed, paid
 invoice. The amount is always taken from the provider response, never from the
@@ -35,7 +41,12 @@ _WEBHOOK_TOLERANCE_SECONDS = 300  # +/- 5 minutes replay window
 _TONPAYS_HOST = "tonpays.online"
 _API_BASE = f"https://{_TONPAYS_HOST}/api/v1/invoices"
 # Only these provider statuses mean the money is actually settled.
-_COMPLETED_STATUSES = frozenset({"completed", "paid"})
+_COMPLETED_STATUSES = frozenset({"completed"})
+_ORDER_ID_MAX_LENGTH = 20
+# Payment links TonPays hands out: its web page or its Telegram invoice bot.
+_CHECKOUT_HOSTS = frozenset({_TONPAYS_HOST, f"pay.{_TONPAYS_HOST}"})
+_TELEGRAM_HOST = "t.me"
+_TELEGRAM_INVOICE_BOT_PATH = "/TonPaysInvoiceBot"
 
 # Customer-safe messages (Persian; never leak provider details to the customer).
 _CUSTOMER_UNAVAILABLE = "درگاه پرداخت در دسترس نیست؛ لطفاً بعداً تلاش کنید."
@@ -118,9 +129,21 @@ def _as_paid(value: object) -> bool:
     return False
 
 
-def _is_trusted_host(host: str) -> bool:
-    """Only the exact TonPays host is trusted (case-insensitive, no subdomains)."""
-    return (host or "").strip().lower().rstrip(".") == _TONPAYS_HOST
+def _trusted_checkout_url(raw: object) -> str:
+    """The URL when it is an https TonPays page or its Telegram invoice bot, else ""."""
+    url = str(raw or "").strip()
+    try:
+        parts = urlparse(url)
+    except ValueError:
+        return ""
+    if parts.scheme != "https" or parts.username or parts.password or parts.port not in (None, 443):
+        return ""
+    host = (parts.hostname or "").rstrip(".").lower()
+    if host in _CHECKOUT_HOSTS:
+        return url
+    if host == _TELEGRAM_HOST and parts.path == _TELEGRAM_INVOICE_BOT_PATH:
+        return url
+    return ""
 
 
 def _verify_signature(secret: str, body: bytes, signature: str) -> bool:
@@ -156,11 +179,6 @@ class TonPaysAdapter:
         return {"X-API-Key": api_key, "Content-Type": "application/json"}
 
     @staticmethod
-    def checkout_page_url(invoice_ref: str) -> str:
-        safe_ref = quote(str(invoice_ref), safe="")
-        return f"https://{_TONPAYS_HOST}/i/{safe_ref}"
-
-    @staticmethod
     def _check_url(invoice_ref: str) -> str:
         safe_ref = quote(str(invoice_ref), safe="")
         return f"{_API_BASE}/check/{safe_ref}"
@@ -187,10 +205,9 @@ class TonPaysAdapter:
 
         # A fresh merchant reference per attempt: a retry reuses the settlement row,
         # and the gateway may refuse an order id it has already seen.
-        merchant_ref = f"{settlement_id}-{secrets.token_hex(4)}"
+        # TonPays caps order_id at 20 characters; keep the random tail if an id is that long.
+        merchant_ref = f"{settlement_id}-{secrets.token_hex(4)}"[-_ORDER_ID_MAX_LENGTH:]
 
-        # Per TonPays API docs: use order_id for our merchant reference.
-        # The gateway will echo this back in check response for verification.
         payload = {
             "amount": amount,
             "order_id": merchant_ref,
@@ -217,11 +234,15 @@ class TonPaysAdapter:
             raise ValueError(_CUSTOMER_BAD_RESPONSE)
 
         result = data.get("data") if isinstance(data.get("data"), dict) else data
-        # Provider returns its own invoice reference in 'invoice_id' (or 'id').
-        # This is the gateway's reference, used for /i/{ref} and /check/{ref}.
-        provider_ref = str(result.get("invoice_id") or result.get("id") or "").strip()
+        provider_ref = str(result.get("invoice_id") or "").strip()
         if not provider_ref:
             logger.warning("tonpays create: missing invoice id")
+            raise ValueError(_CUSTOMER_REQUEST_FAILED)
+        checkout_url = _trusted_checkout_url(result.get("web_invoice_url")) or _trusted_checkout_url(
+            result.get("invoice_url")
+        )
+        if not checkout_url:
+            logger.warning("tonpays create: no trusted payment link invoice=%s", provider_ref)
             raise ValueError(_CUSTOMER_REQUEST_FAILED)
         # Store only safe, needed fields — never the whole raw provider response.
         safe_raw = {
@@ -231,7 +252,7 @@ class TonPaysAdapter:
         }
         return CheckoutResult(
             external_ref=provider_ref,
-            checkout_url=self.checkout_page_url(provider_ref),
+            checkout_url=checkout_url,
             raw=safe_raw,
         )
 
@@ -291,13 +312,13 @@ class TonPaysAdapter:
                 message=_CUSTOMER_NOT_PAID,
             )
 
-        paid_raw = result.get("final_amount")
-        if paid_raw is None:
-            paid_raw = result.get("amount")
+        # request_amount is the order amount we sent; final_amount carries TonPays' unique
+        # extra toman, so comparing it would send every paid invoice to review.
+        paid_raw = result.get("request_amount")
         if paid_raw is None:
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
         try:
-            paid_amount = _safe_int(paid_raw, field="final_amount")
+            paid_amount = _safe_int(paid_raw, field="request_amount")
         except ValueError:
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
         if paid_amount != expected_amount:
