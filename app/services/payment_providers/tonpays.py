@@ -107,6 +107,16 @@ def _safe_int(value: Any, *, field: str) -> int:
         raise ValueError(f"{field} must be an integer") from exc
 
 
+def _echoed_invoice_mismatch(
+    result: dict[str, Any], expected_invoice_id: int | None
+) -> bool:
+    """True when the provider echoed a different invoice id than our settlement."""
+    if expected_invoice_id is None:
+        return False
+    echoed = result.get("invoice_id") or result.get("order_id")
+    return bool(echoed is not None and str(echoed).strip() and str(echoed).strip() != str(expected_invoice_id))
+
+
 def _is_trusted_host(host: str) -> bool:
     """Only the exact TonPays host is trusted (case-insensitive, no subdomains)."""
     return (host or "").strip().lower().rstrip(".") == _TONPAYS_HOST
@@ -238,7 +248,7 @@ class TonPaysAdapter:
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_UNAVAILABLE)
         try:
             expected_amount = _safe_int(amount, field="amount")
-        except ValueError as exc:
+        except ValueError:
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_REQUEST_FAILED)
 
         try:
@@ -301,22 +311,21 @@ class TonPaysAdapter:
                 review_reason="amount_mismatch",
             )
 
-        if expected_invoice_id is not None:
-            echoed = result.get("invoice_id") or result.get("order_id")
-            if echoed is not None and str(echoed).strip() and str(echoed).strip() != str(expected_invoice_id):
-                logger.warning(
-                    "tonpays verify invoice mismatch invoice=%s expected=%s got=%s",
-                    invoice_ref,
-                    expected_invoice_id,
-                    echoed,
-                )
-                return VerifyResult(
-                    ok=False,
-                    external_ref=invoice_ref,
-                    amount=paid_amount,
-                    message=_CUSTOMER_WRONG_INVOICE,
-                    review_reason="invoice_mismatch",
-                )
+        echoed = result.get("invoice_id") or result.get("order_id")
+        if _echoed_invoice_mismatch(result, expected_invoice_id):
+            logger.warning(
+                "tonpays verify invoice mismatch invoice=%s expected=%s got=%s",
+                invoice_ref,
+                expected_invoice_id,
+                echoed,
+            )
+            return VerifyResult(
+                ok=False,
+                external_ref=invoice_ref,
+                amount=paid_amount,
+                message=_CUSTOMER_WRONG_INVOICE,
+                review_reason="invoice_mismatch",
+            )
 
         reference = str(result.get("reference") or result.get("tracking_id") or "").strip()
         return VerifyResult(
@@ -371,3 +380,4 @@ async def verify_tonpays_webhook(
     """Module-level webhook verification used by the settlement route and tests."""
     adapter = TonPaysAdapter(api_key=api_key, webhook_secret=webhook_secret)
     return await adapter.verify_webhook(body=body, signature=signature)
+

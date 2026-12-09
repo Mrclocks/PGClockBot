@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 import time
 import unittest
 from unittest.mock import patch
@@ -220,3 +219,4 @@ class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
