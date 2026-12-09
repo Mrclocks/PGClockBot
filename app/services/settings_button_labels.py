@@ -147,7 +147,7 @@ BTN_ADMIN_HUBS: list[Field] = [
 
 BTN_ADMIN_HUB_ITEMS: list[Field] = [
     ("btn_adm_dash", "داشبورد", "text"),
-    ("btn_adm_reports", "فروش و درآمد", "text"),
+    ("btn_adm_reports", "گزارش مالی", "text"),
     ("btn_adm_resellers", "نمایندگان", "text"),
     ("btn_adm_loyalty", "باشگاه (ادمین)", "text"),
     ("btn_adm_backup", "بکاپ / ریستور", "text"),

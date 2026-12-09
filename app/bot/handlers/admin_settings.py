@@ -313,6 +313,7 @@ SECTIONS: dict[str, dict] = {
     },
     LABELS_SECTION: {
         "title": "متن دکمه‌ها",
+        "back": APPEARANCE_CALLBACK,
         "kind": "labels",
         "subs": button_label_subs(include_platform=True),
     },
@@ -744,7 +745,7 @@ async def _render_section(callback: CallbackQuery, session: AsyncSession, sec_id
         await _render_notify(callback, session)
         return
     if sec.get("kind") == "labels":
-        text, markup = labels_home_panel("adm", sec["subs"])
+        text, markup = labels_home_panel("adm", sec["subs"], back=sec["back"])
         if callback.message:
             await safe_edit_text(callback.message, text, reply_markup=markup)
         return
@@ -1098,7 +1099,7 @@ async def _settings_location_panel(
         if not sec:
             return None
         if sec.get("kind") == "labels":
-            return labels_home_panel("adm", sec["subs"])
+            return labels_home_panel("adm", sec["subs"], back=sec["back"])
         rows: list[list[InlineKeyboardButton]] = []
         for sub in sec.get("subs") or []:
             rows.append(

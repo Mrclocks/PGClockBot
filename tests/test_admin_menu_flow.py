@@ -1,0 +1,104 @@
+"""The owner's admin panel driven through the real bot: back buttons, one screen, titles."""
+
+from __future__ import annotations
+
+from tests.chat_sim import Shown
+from tests.test_chat_screen import ADMIN_PANEL, _Flow
+
+
+class _AdminFlow(_Flow):
+    def panel(self) -> Shown:
+        return [m for m in self.sim.telegram.visible() if m.from_bot and m.keyboard is None][-1]
+
+    def title(self) -> str:
+        return self.panel().text.splitlines()[0]
+
+    def callbacks(self) -> list[str]:
+        return [data for row in self.panel().inline for _text, data in row]
+
+    async def press(self, data: str) -> None:
+        self.assertIn(data, self.callbacks(), self.sim.screen())
+        await self.sim._tap(self.panel(), data)
+
+    async def open(self, *path: str) -> None:
+        await self.sim.type(ADMIN_PANEL)
+        for data in path:
+            await self.press(data)
+
+    async def back(self) -> None:
+        backs = [data for row in self.panel().inline for text, data in row if "بازگشت" in text]
+        self.assertTrue(backs, self.sim.screen())
+        await self.press(backs[-1])
+
+
+class BackButtonTests(_AdminFlow):
+    async def assert_back_to(self, path: tuple[str, ...], parent_title: str) -> None:
+        await self.open(*path)
+        await self.back()
+        self.assert_one_screen()
+        self.assertIn(parent_title, self.title())
+
+    async def test_every_report_returns_to_the_reports_screen(self) -> None:
+        for leaf in ("adm:dash", "adm:reports:week", "fnl:v", "saud:l:0"):
+            with self.subTest(leaf=leaf):
+                await self.assert_back_to(("nv:adm:reports", leaf), "گزارش‌ها")
+
+    async def test_the_command_center_returns_to_settings(self) -> None:
+        await self.assert_back_to(("nv:adm:settings", "cmd:h"), "تنظیمات")
+
+    async def test_button_texts_return_to_the_appearance_screen(self) -> None:
+        await self.assert_back_to(("nv:adm:settings", "adm:st:look", "adm:st:sec:labels"), "ظاهر منوها")
+
+    async def test_grouped_sections_return_to_their_group(self) -> None:
+        for group, section, title in (
+            ("adm:st:look", "adm:st:sec:menu", "ظاهر منوها"),
+            ("adm:st:grp:buy", "adm:st:sec:service", "خرید و تحویل"),
+            ("adm:st:grp:help", "adm:st:sec:guides", "پشتیبانی و آموزش"),
+        ):
+            with self.subTest(section=section):
+                await self.assert_back_to(("nv:adm:settings", group, section), title)
+
+    async def test_every_door_returns_to_the_admin_home(self) -> None:
+        await self.sim.type(ADMIN_PANEL)
+        doors = [data for data in self.callbacks() if data.startswith("nv:adm:")]
+        self.assertEqual(len(doors), 8)
+        for door in doors:
+            with self.subTest(door=door):
+                await self.assert_back_to((door,), "پنل ادمین")
+
+
+class ScreenTextTests(_AdminFlow):
+    async def test_the_home_shows_its_caption_under_the_title_and_today_below(self) -> None:
+        await self.open()
+        lines = self.panel().text.splitlines()
+        self.assertIn("پنل ادمین", lines[0])
+        self.assertEqual(lines[1], "یک بخش را انتخاب کنید.")
+        self.assertIn("امروز", "\n".join(lines[2:]))
+
+    async def test_user_behaviour_is_titled_like_its_button(self) -> None:
+        await self.open("nv:adm:reports", "fnl:v")
+        self.assertIn("🧭 رفتار کاربران", self.title())
+
+    async def test_the_backup_screen_is_titled_like_its_button_and_has_no_empty_placeholder(self) -> None:
+        await self.open("nv:adm:settings", "nv:adm:backup")
+        self.assertIn("بکاپ و نگهداری", self.title())
+        self.assertIn("هنوز بکاپی ساخته نشده", self.panel().text)
+        self.assertNotIn("adm:backup", self.callbacks())
+
+    async def test_the_server_door_opens_without_pasarguard_access(self) -> None:
+        await self.open("nv:adm:pg")
+        self.assert_one_screen()
+        self.assertIn("سرور و اتصال", self.title())
+        self.assertIn("پاسارگارد در دسترس نیست", self.panel().text)
+        self.assertIn("cma:home:0", self.callbacks())
+
+
+class NonOwnerTests(_AdminFlow):
+    owner = False
+
+    async def test_a_non_owner_cannot_open_the_server_door(self) -> None:
+        welcome = [m for m in self.sim.telegram.visible() if m.from_bot][-1]
+        await self.sim._tap(welcome, "nv:adm:pg")
+        shown = "\n".join(m.text for m in self.sim.telegram.visible())
+        self.assertNotIn("سرور و اتصال", shown)
+        self.assertNotIn("cma:home:0", [d for m in self.sim.telegram.visible() for row in m.inline for _t, d in row])

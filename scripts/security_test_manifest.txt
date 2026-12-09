@@ -852,3 +852,4 @@ tests/test_finance_tabs.py
 
 # Owner-only admin home, its new screens and the redirects of the removed group hubs.
 tests/test_admin_menu_home.py
+tests/test_admin_menu_flow.py

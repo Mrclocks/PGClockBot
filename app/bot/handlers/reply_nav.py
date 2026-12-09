@@ -922,6 +922,7 @@ async def open_pg_home(
         bot_migrated_pg_features,
         bot_pg_can_create_user,
         bot_pg_can_list_users,
+        is_bot_owner_principal,
     )
     from app.bot.nav_inline import present_nav_panel, pg_hub_keyboard
     from app.services.bot_principal_identity import shop_bot_actor_is_operator
@@ -934,7 +935,11 @@ async def open_pg_home(
     ):
         await _refuse_admin(message)
         return
-    if not await bot_may_open_pg_hub(
+    is_reseller_actor = is_reseller_bot or db_user.role == Role.RESELLER.value
+    # The owner's «🖥 سرور و اتصال» opens even without PasarGuard access: connection status
+    # and the outage board live there and matter most while the panel is unreachable.
+    is_owner = not is_reseller_actor and await is_bot_owner_principal(session, db_user, is_reseller_bot=False)
+    if not is_owner and not await bot_may_open_pg_hub(
         session,
         db_user,
         is_reseller_bot=is_reseller_bot,
@@ -964,24 +969,26 @@ async def open_pg_home(
         # Fail closed for the list buttons only; the rest of the hub stays usable.
         logger.warning("pg hub: users.read check failed", exc_info=True)
         can_list = False
-    body = (
-        with_caption(screen_heading(ui, "a.pg"), screen_caption(ui, "a.pg"))
-    )
+    heading = screen_heading(ui, "a.pg")
+    body = with_caption(heading, screen_caption(ui, "a.pg"))
+    unavailable = PG_UNAVAILABLE_TEXT
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PG, push=push)
-    is_reseller_actor = is_reseller_bot or db_user.role == Role.RESELLER.value
     back_callback = "nv:res:home" if is_reseller_actor else ADMIN_HOME_CALLBACK
     server = None
-    if not is_reseller_actor:
+    if is_owner:
         # The owner's «🖥 سرور و اتصال»: connection status and, while it matters, the outage board.
         open_outages = await platform_open_outages(session)
         server = ServerExtras(show_outages=outage_policy(ui).enabled, open_outages=open_outages)
+        unavailable = f"{heading}\n{PG_UNAVAILABLE_TEXT.removeprefix('🖥 ')}"
         if open_outages:
-            body = f"{body}\n\n{OPEN_OUTAGES_LINE.format(count=to_fa_digits(open_outages))}"
+            outage_line = OPEN_OUTAGES_LINE.format(count=to_fa_digits(open_outages))
+            body = f"{body}\n\n{outage_line}"
+            unavailable = f"{unavailable}\n\n{outage_line}"
     if not feats:
         await present_nav_panel(
             message,
-            text=PG_UNAVAILABLE_TEXT,
+            text=unavailable,
             inline=pg_hub_keyboard(ui, features=feats, back_callback=back_callback, server=server),
             state=state,
         )
@@ -1478,8 +1485,11 @@ async def open_admin_home(
     # Platform-only queue — never include shop-tenant rows.
     queue = await platform_pending_counts(session)
     heading = f"{screen_heading(ui, 'a.home')}  <code>v{local_version}</code>"
+    # Title and caption first, like every other screen; today's sales and open work below them.
     status = "\n".join([*await admin_home_lines(session, ui), format_queue_summary(queue) or ""]).strip()
-    body = with_caption(f"{heading}\n\n{status}", screen_caption(ui, "a.home"))
+    body = with_caption(heading, screen_caption(ui, "a.home"))
+    if status:
+        body = f"{body}\n\n{status}"
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN, push=push)
     await present_nav_panel(
@@ -1488,7 +1498,7 @@ async def open_admin_home(
         inline=admin_home_keyboard(ui, queue=queue),
         state=state,
     )
-    return
+
 
 async def _payg_review_count(session: AsyncSession) -> int:
     """PAYG charges waiting for the owner; the hub still opens if the count fails."""

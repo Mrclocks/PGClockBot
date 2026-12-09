@@ -193,7 +193,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_hub_server", "label": "سرور و اتصال (صفحهٔ اول ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_edit_mode", "label": "حالت ویرایش منوها", "group": "منوی ادمین", "default": ""},
     {"id": "adm_dash", "label": "داشبورد ادمین", "group": "منوی ادمین", "default": ""},
-    {"id": "adm_reports", "label": "فروش و درآمد (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_reports", "label": "گزارش مالی (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_orders", "label": "سفارش‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_payments", "label": "رسیدها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_tickets", "label": "تیکت‌ها (ادمین)", "group": "منوی ادمین", "default": ""},

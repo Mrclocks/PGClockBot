@@ -26,14 +26,13 @@ from app.bot.admin_menu_entries import (
     USER_PREVIEW,
     USERS_DOOR,
 )
+from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
 from app.bot.nav_inline import _hub_back_row, _hub_entry_button, _pack_hub_keyboard, _pairs, queue_shortcut_row
 from app.bot.row_layout import arrange_buttons
-from app.bot.edit_mode import editable_screen
-from app.bot.shop_marketing_entries import FUNNEL_CALLBACK
+from app.bot.shop_marketing_entries import ADMIN_FUNNEL
 from app.services.admin_counters import PendingCounts
 
-USER_BEHAVIOR = HubEntry("btn_adm_funnel", FUNNEL_CALLBACK, "🧭 رفتار کاربران")
 MENU_LAYOUT = HubEntry("btn_adm_st_layout", "adm:st:sec:menu", "🧩 چیدمان، رنگ و تاریخ")
 BUTTON_TEXTS = HubEntry("btn_adm_st_labels", "adm:st:sec:labels", "🔤 متن دکمه‌ها")
 BUY_RULES = HubEntry("btn_adm_st_rules", "adm:st:sec:buy", "🧾 قوانین خرید")
@@ -76,8 +75,8 @@ def admin_home_keyboard(ui: dict | None = None, *, queue: PendingCounts | None =
 
 @editable_screen("a.reports")
 def admin_reports_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """The dashboard, sales and revenue, customer behaviour and the staff record."""
-    buttons = [_hub_entry_button(ui, entry) for entry in (DASHBOARD, SALES_REPORT, USER_BEHAVIOR, ADMIN_STAFF_AUDIT)]
+    """The dashboard, the financial report, customer behaviour and the staff record."""
+    buttons = [_hub_entry_button(ui, entry) for entry in (DASHBOARD, SALES_REPORT, ADMIN_FUNNEL, ADMIN_STAFF_AUDIT)]
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 

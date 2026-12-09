@@ -79,6 +79,7 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "screen_title_a_marketing": ("🎯 بازاریابی",),
     "screen_title_a_pg": ("🖥 عملیات پاسارگارد",),
     "screen_title_a_plans": ("💎 پلن‌ها",),
+    "screen_title_a_backup": ("💾 بکاپ / ریستور",),
     "screen_caption_a_marketing": ("باشگاه مشتریان، پیام گروهی، کد هدیه و کمپین‌ها.",),
     "screen_caption_a_pg": ("یک بخش را از دکمه‌های زیر انتخاب کنید.",),
     "screen_caption_a_plans": (

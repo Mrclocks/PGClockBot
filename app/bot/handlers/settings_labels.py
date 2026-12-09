@@ -32,13 +32,13 @@ def short_title(title: str) -> str:
     return title
 
 
-def labels_home_panel(prefix: str, subs: list[Sub]) -> Panel:
+def labels_home_panel(prefix: str, subs: list[Sub], *, back: str | None = None) -> Panel:
     rows = [
         [InlineKeyboardButton(text=name, callback_data=f"{prefix}:st:lab:{audience}")]
         for audience, name in LABEL_AUDIENCES
         if label_subs_for(audience, subs)
     ]
-    rows.append([kb.back_button(None, f"{prefix}:st:hub")])
+    rows.append([kb.back_button(None, back or f"{prefix}:st:hub")])
     return HOME_TEXT, InlineKeyboardMarkup(inline_keyboard=rows)
 
 

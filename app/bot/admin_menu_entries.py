@@ -46,7 +46,7 @@ SETTINGS_DOOR = HubEntry("btn_adm_settings", SETTINGS_HUB_CALLBACK, "⚙️ تن
 
 # Leaves of the former daily-operations hub, now on the screen of their subject.
 DASHBOARD = HubEntry("btn_adm_dash", "adm:dash", "📊 داشبورد")
-SALES_REPORT = HubEntry("btn_adm_reports", "adm:reports:week", "📈 فروش و درآمد")
+SALES_REPORT = HubEntry("btn_adm_reports", "adm:reports:week", "📈 گزارش مالی")
 ORDERS = HubEntry("btn_adm_orders", "adm:orders", "🛒 سفارش‌ها")
 RECEIPTS = HubEntry("btn_adm_payments", "adm:payments", "🧾 رسیدها")
 TICKETS = HubEntry("btn_adm_tickets", "adm:tickets", "🎫 تیکت‌ها")

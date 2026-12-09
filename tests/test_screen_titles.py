@@ -47,7 +47,7 @@ OLD_HEADINGS = {
     "a.users": "👥 <b>کاربران ربات</b>",
     "a.resellers": "🤝 <b>نمایندگان</b>",
     "a.settings": "⚙️ <b>تنظیمات سریع</b>",
-    "a.backup": "💾 <b>بکاپ / ریستور</b>",
+    "a.backup": "💾 <b>بکاپ و نگهداری</b>",
     "a.broadcast": "📢 <b>پیام گروهی</b>",
     "a.plans": "📦 <b>فروش و پلن‌ها</b>",
     "a.look": "🎨 <b>ظاهر منوها</b>",
@@ -143,7 +143,7 @@ class MenuRendersTitleTests(unittest.IsolatedAsyncioTestCase):
         from app.bot.handlers.admin_backup import _hub_text
 
         text = _hub_text([], dict(DEFAULT_SETTINGS))
-        self.assertEqual(text.count("بکاپ / ریستور</b>"), 1)
+        self.assertEqual(text.count("بکاپ و نگهداری</b>"), 1)
         self.assertTrue(text.startswith(OLD_HEADINGS["a.backup"]))
 
 
@@ -170,8 +170,8 @@ class PremiumAndCaptionRenderingTests(unittest.TestCase):
 
     def test_caption_default_custom_hidden_and_escaped(self) -> None:
         key = caption_setting_key("a.reports")
-        self.assertEqual(screen_caption(dict(DEFAULT_SETTINGS), "a.reports"), "داشبورد، فروش، رفتار کاربران و کار کارکنان.")
-        self.assertEqual(screen_caption({key: "   "}, "a.reports"), "داشبورد، فروش، رفتار کاربران و کار کارکنان.")
+        self.assertEqual(screen_caption(dict(DEFAULT_SETTINGS), "a.reports"), "داشبورد، گزارش مالی، رفتار کاربران و کار کارکنان.")
+        self.assertEqual(screen_caption({key: "   "}, "a.reports"), "داشبورد، گزارش مالی، رفتار کاربران و کار کارکنان.")
         self.assertEqual(screen_caption({key: "مشتری‌ها\nو <نماینده‌ها>"}, "a.reports"), "مشتری‌ها\nو &lt;نماینده‌ها&gt;")
         self.assertEqual(screen_caption({key: "-"}, "a.reports"), "")
         self.assertEqual(with_caption("🗓 <b>x</b>", screen_caption({key: "-"}, "a.reports")), "🗓 <b>x</b>")
@@ -198,7 +198,7 @@ class MenuCaptionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_reports_menu_shows_the_stored_or_hidden_caption(self) -> None:
         ui = dict(DEFAULT_SETTINGS)
-        self.assertEqual(await self._reports_hub(ui), "📊 <b>گزارش‌ها</b>\nداشبورد، فروش، رفتار کاربران و کار کارکنان.")
+        self.assertEqual(await self._reports_hub(ui), "📊 <b>گزارش‌ها</b>\nداشبورد، گزارش مالی، رفتار کاربران و کار کارکنان.")
         ui[caption_setting_key("a.reports")] = pack_rich_text("👍 مشتری‌ها و همکاران", _premium("👍"))
         self.assertEqual(
             await self._reports_hub(ui), f'📊 <b>گزارش‌ها</b>\n<tg-emoji emoji-id="{PREMIUM_ID}">👍</tg-emoji> مشتری‌ها و همکاران'
@@ -369,7 +369,7 @@ class CaptionEditorFlowTests(TitleEditorFlowTests):
         callback = await self._owner("ed:a:o:a.reports")
         row = callback.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard[1][0]
         self.assertEqual(row.callback_data, "ed:a:d:a.reports")
-        self.assertIn("داشبورد، فروش", row.text)
+        self.assertIn("داشبورد، گزارش مالی", row.text)
 
     async def test_owner_changes_a_caption_with_a_premium_emoji(self) -> None:
         await self._start_editing()

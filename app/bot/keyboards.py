@@ -2038,16 +2038,12 @@ def admin_reseller_plans_list_keyboard(
 
 
 def backup_files_keyboard(backups: list[dict] | None = None) -> InlineKeyboardMarkup:
-    """Dynamic backup file rows only (static actions on admin_backup_reply_keyboard)."""
+    """One row per backup file; the panel text says when there is none."""
     rows: list[list[InlineKeyboardButton]] = []
     for b in (backups or [])[:8]:
         label = f"📦 {b.get('id', '')[:18]} · {b.get('size_human')}"
         rows.append(
             [InlineKeyboardButton(text=label, callback_data=f"adm:backup:item:{b['id']}")]
-        )
-    if not rows:
-        rows.append(
-            [InlineKeyboardButton(text="بکاپی نیست — از کیبورد بسازید", callback_data="adm:backup")]
         )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
