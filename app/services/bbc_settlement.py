@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from sqlalchemy import case, or_, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, Payment, PaymentMethod, PaymentSettlement, PaymentStatus, SettlementStatus
@@ -560,11 +561,18 @@ async def deliver_once(session: AsyncSession, settlement: PaymentSettlement) -> 
     if payment is None:
         return
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
+    payment_id = int(payment.id)
     try:
         await notify_after_settlement(session, payment, order)
+    except SQLAlchemyError:
+        logger.exception("bbc delivery notice failed payment=%s", payment_id)
+        # An aborted transaction would fail every later query of the return page or poller,
+        # which still read the settlement the rollback expired.
+        await _rollback_quiet(session)
+        await session.refresh(settlement)
     except Exception:
         # notify_after_settlement records delivery failures for the staff queue itself.
-        logger.exception("bbc delivery notice failed payment=%s", payment.id)
+        logger.exception("bbc delivery notice failed payment=%s", payment_id)
 
 
 # --- Callback / return links ---------------------------------------------------------
