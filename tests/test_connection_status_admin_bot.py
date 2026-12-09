@@ -50,10 +50,8 @@ class MonitorAdminBotTests(MonitorDatabaseCase):
         with self.assertRaises(ValueError):
             parse_monitor_callback("cma:pick:41")
 
-    async def test_admin_panel_has_a_direct_status_button_in_both_navigation_modes(self) -> None:
+    async def test_admin_panel_has_a_direct_status_button(self) -> None:
         ui = {**DEFAULT_SETTINGS, "btn_connection_status_admin": "تست هاست‌ها"}
-        reply = keyboards.admin_reply_keyboard(ui)
-        self.assertIn("تست هاست‌ها", [button.text for row in reply.keyboard for button in row])
         inline = admin_groups_hub_keyboard(ui)
         entry = next(button for row in inline.inline_keyboard for button in row if button.text == "تست هاست‌ها")
         self.assertEqual(entry.callback_data, "cma:home:0")

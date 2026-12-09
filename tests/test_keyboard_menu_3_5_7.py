@@ -7,7 +7,6 @@ import unittest
 from app.bot.keyboards import (
     DEFAULT_MENU_ORDER,
     REMOVED_MENU_KEYS,
-    admin_reply_keyboard,
     cancel_reply,
     is_cancel_text,
     is_home_text,
@@ -16,6 +15,7 @@ from app.bot.keyboards import (
     support_reply_keyboard,
     wallet_reply_keyboard,
 )
+from app.bot.nav_inline import admin_groups_hub_keyboard
 
 
 class KeyboardMenu357Tests(unittest.TestCase):
@@ -66,7 +66,7 @@ class KeyboardMenu357Tests(unittest.TestCase):
         self.assertIn("🛠 پنل", main_flat)
         self.assertNotIn("🗓 عملیات روزانه", main_flat)
         self.assertNotIn("👥 کاربران", main_flat)
-        flat = [b.text for row in admin_reply_keyboard(ui).keyboard for b in row]
+        flat = [b.text for row in admin_groups_hub_keyboard(ui).inline_keyboard for b in row]
         self.assertIn("🗓 عملیات روزانه", flat)
         self.assertIn("👤 افراد", flat)
         self.assertIn("📦 محصول و پاسارگارد", flat)

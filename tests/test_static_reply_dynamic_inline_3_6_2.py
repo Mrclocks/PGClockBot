@@ -5,16 +5,18 @@ from __future__ import annotations
 import unittest
 
 from app.bot.keyboards import (
-    admin_backup_reply_keyboard,
-    admin_broadcast_reply_keyboard,
     admin_home,
     admin_plans_list_keyboard,
-    admin_plans_reply_keyboard,
-    admin_reply_keyboard,
     backup_files_keyboard,
     reply_action_map,
     reseller_home,
     reseller_settings_reply_keyboard,
+)
+from app.bot.nav_inline import (
+    admin_backup_hub_keyboard,
+    admin_groups_hub_keyboard,
+    admin_ops_hub_keyboard,
+    admin_system_hub_keyboard,
 )
 
 
@@ -60,12 +62,9 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertEqual(mapping["🆕 بکاپ + .env"], "backup_create_env")
         self.assertEqual(mapping["📢 همه"], "bc_aud_all")
         self.assertEqual(mapping["➕ افزودن پلن"], "adm_plans_add")
-        flat = [b.text for row in admin_backup_reply_keyboard(ui).keyboard for b in row]
+        flat = [b.text for row in admin_backup_hub_keyboard(ui).inline_keyboard for b in row]
         self.assertIn("🆕 ساخت بکاپ", flat)
         self.assertIn("🆕 بکاپ + .env", flat)
-        self.assertIn("⬅️ بازگشت", flat)
-        self.assertTrue(admin_broadcast_reply_keyboard(ui).keyboard)
-        self.assertTrue(admin_plans_reply_keyboard(ui).keyboard)
 
     def test_reseller_bot_map_has_settings_sections(self):
         from types import SimpleNamespace
@@ -168,20 +167,18 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertFalse(any("ساخت بکاپ" in t for t in ftexts))
 
     def test_admin_reply_still_has_core_entries(self):
-        from app.bot.keyboards import admin_ops_reply_keyboard, admin_system_reply_keyboard
-
         ui = {
             "menu_layout": "compact",
             "btn_adm_orders": "🛒 سفارش‌ها",
             "btn_back": "⬅️ بازگشت",
             "btn_menu_home": "🏠 منوی اصلی",
         }
-        flat = [b.text for row in admin_reply_keyboard(ui).keyboard for b in row]
+        flat = [b.text for row in admin_groups_hub_keyboard(ui).inline_keyboard for b in row]
         self.assertIn("🗓 عملیات روزانه", flat)
         self.assertIn("🛠 سیستم", flat)
         self.assertNotIn("📊 داشبورد", flat)
-        ops = [b.text for row in admin_ops_reply_keyboard(ui).keyboard for b in row]
-        system = [b.text for row in admin_system_reply_keyboard(ui).keyboard for b in row]
+        ops = [b.text for row in admin_ops_hub_keyboard(ui).inline_keyboard for b in row]
+        system = [b.text for row in admin_system_hub_keyboard(ui).inline_keyboard for b in row]
         self.assertIn("📊 داشبورد", ops)
         self.assertIn("💾 بکاپ / ریستور", system)
 
