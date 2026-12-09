@@ -11,7 +11,9 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy import update
 
 from app.db.models import ResellerProfile
-from tests.test_pg_write_routes_authz import RecordingPanel
+from app.services.pg_quota import PgQuotaError
+from app.services.provision_gate import ProvisionError
+from tests.test_pg_write_routes_authz import FORM, RecordingPanel, pg_write_paths
 from tests.test_update_owner_only import SHOP_SESSION, RoutesHarness
 
 SHOP_ADMIN = "shopadmin"
@@ -281,3 +283,115 @@ class ObjectEditPermissionTests(PgRoleCase):
     async def test_with_update_each_edit_reaches_the_panel(self) -> None:
         writes = await self.post_edits({"update": True})
         self.assertEqual(set(writes), {"modify_host", "set_host_disabled", "modify_user_template"})
+
+
+class NodePanel(ListingPanel):
+    """A panel account that also lists one node."""
+
+    async def get_node(self, node_id: int, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"id": node_id, "name": "n1", "status": "connected"}
+
+    async def get_nodes(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        return [{"id": 1, "name": "n1", "status": "connected"}]
+
+
+class CreateAndNodePermissionTests(PgRoleCase):
+    """Creating a template, group or node, and switching or deleting a node, each need their own role action."""
+
+    FORM = {"name": "n1", "expire_days": "30", "data_limit_gb": "1", f"g_{ALLOWED_GROUP}": str(ALLOWED_GROUP),
+            "tag_vless": "vless", "address": "node.example.com", "port": "62050", "reason": "checked by staff"}
+    POSTS = {
+        "/pg/templates": ("templates", "create", "create_user_template"),
+        "/pg/groups": ("groups", "create", "create_group"),
+        "/pg/nodes": ("nodes", "create", "create_node"),
+        "/pg/nodes/1/toggle": ("nodes", "update", "modify_node"),
+        "/pg/nodes/1/delete": ("nodes", "delete", "delete_node"),
+    }
+
+    def use_actions(self, granted: set[tuple[str, str]]) -> None:
+        permissions = {kind: {"read": True} for kind in ("templates", "groups", "nodes")}
+        for kind, action in granted:
+            permissions[kind][action] = True
+        self.use_role(permissions, {"allowed_template_ids": [1], "allowed_group_ids": [ALLOWED_GROUP]})
+        self.panel.__class__ = NodePanel
+
+    async def test_without_the_action_nothing_is_written(self) -> None:
+        all_other = {(kind, action) for kind in ("templates", "groups", "nodes")
+                     for action in ("create", "update", "delete")}
+        for path, (kind, action, _write) in self.POSTS.items():
+            with self.subTest(path=path):
+                self.use_actions(all_other - {(kind, action)})
+                self.assertEqual((await self.post(path, self.FORM)).status_code, 303)
+                self.assertEqual(self.panel.writes, [])
+
+    async def test_with_the_action_the_write_reaches_the_panel(self) -> None:
+        for path, (kind, action, write) in self.POSTS.items():
+            with self.subTest(path=path):
+                self.use_actions({(kind, action)})
+                self.assertEqual((await self.post(path, self.FORM)).status_code, 303)
+                self.assertEqual(self.panel.writes, [write])
+
+
+class QuotaRefusalTests(PgRoleCase):
+    """When the shop's panel quota refuses, no write route reaches the panel, whatever the role allows."""
+
+    ACTIONS = {"read": True, "create": True, "update": True, "delete": True, "reconnect": True,
+               "reset_usage": True, "revoke_sub": True, "disable": True, "enable": True}
+    USER_FORMS = [{"username": f"new_{mode}", "mode": mode, "template_id": "1", "data_limit_gb": "1",
+                   "expire_days": "1", "group_ids": "1", "g_1": "1"} for mode in ("template", "custom")]
+
+    def refuse_quota(self) -> None:
+        self.use_role({kind: dict(self.ACTIONS) for kind in ("users", "templates", "groups", "hosts")},
+                      {"allowed_template_ids": [1], "allowed_group_ids": [1, ALLOWED_GROUP]})
+        self.panel.__class__ = ListingPanel
+        quota, provision = PgQuotaError("quota closed"), ProvisionError("quota closed")
+        for target, error in (("app.api.pg_pages.assert_can_mutate_owned_users", quota),
+                              ("app.services.pg_quota.assert_can_mutate_owned_users", quota),
+                              ("app.api.pg_pages.assert_provision_create", provision),
+                              ("app.api.pg_pages.assert_provision_modify", provision)):
+            patcher = patch(target, AsyncMock(side_effect=error))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    async def test_a_refused_quota_stops_every_write(self) -> None:
+        self.refuse_quota()
+        posts = [(path, {**FORM, f"g_{ALLOWED_GROUP}": str(ALLOWED_GROUP), "tag_vless": "vless"})
+                 for path in pg_write_paths(admins=False) if not path.startswith("/pg/nodes")]
+        posts += [("/pg/users", form) for form in self.USER_FORMS]
+        written = []
+        for path, form in posts:
+            self.panel.writes.clear()
+            await self.post(path, form)
+            written += [(path, write) for write in self.panel.writes]
+        self.assertEqual(written, [])
+
+
+class CallLog:
+    """A panel client that records every call made on it."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def __getattr__(self, name: str) -> Any:
+        async def call(*_args: Any, **_kwargs: Any) -> Any:
+            self.calls.append(name)
+            return [] if name.endswith("s") else {}
+        return call
+
+
+class ShopReadClientTests(PgRoleCase):
+    """A shop's node and inbound pages read from its own panel account, never the platform's."""
+
+    async def test_pages_are_read_with_the_shop_account(self) -> None:
+        self.use_role({kind: {"read": True} for kind in ("nodes", "system")})
+        self.panel.__class__ = NodePanel
+        platform = CallLog()
+        patcher = patch("app.api.pg_pages.get_pg", lambda: platform)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for path in ("/pg/nodes", "/pg/inbounds"):
+            with self.subTest(path=path):
+                self.assertEqual((await self.get(path)).status_code, 200)
+        self.assertIn("n1", (await self.get("/pg/nodes")).text)
+        self.assertEqual(platform.calls, [])
+

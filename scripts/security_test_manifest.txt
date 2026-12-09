@@ -160,7 +160,8 @@ tests/test_service_naming_variables.py
 tests/test_security_audit_3_6_3.py
 tests/test_security_audit_hardening.py
 tests/test_security_hardening.py
-tests/test_security_legacy_username_parity.py
+# Renaming a panel login never takes another login's name; a shop's login stays its panel admin's name.
+tests/test_security_username_rename.py
 tests/test_service_live_info.py
 tests/test_setup_bot_placeholder_rejection.py
 tests/test_setup_gate_install_url.py
@@ -837,3 +838,7 @@ tests/test_miniapp_frame_policy.py
 tests/test_staff_remediation_inventory.py
 # The bot's wallet adjust raises or lowers the balance as chosen and refuses a signed amount.
 tests/test_admin_wallet_adjust_bot.py
+# The dashboard shows a shop only its own totals, rows and bot; a bot probe never falls back to the platform token.
+tests/test_dashboard_shop_scope.py
+# A shop's bot reply menu offers only the sections its permissions allow.
+tests/test_shop_reply_menu_permissions.py
