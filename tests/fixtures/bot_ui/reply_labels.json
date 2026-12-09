@@ -18,6 +18,7 @@
   },
   "admin.hub": {
     "⬅️ بازگشت": "back",
+    "🎁 تخفیف و جوایز": "adm_hub_marketing",
     "🎯 بازاریابی": "adm_hub_marketing",
     "🏠 منوی اصلی": "home",
     "👤 افراد": "adm_hub_people",
@@ -58,6 +59,7 @@
     "⬅️ بازگشت": "back",
     "🎫 تیکت‌ها": "adm_tickets",
     "🏠 منوی اصلی": "home",
+    "📈 فروش و درآمد": "adm_reports",
     "📈 گزارشات": "adm_reports",
     "📈 گزارش‌ها": "adm_reports",
     "📊 داشبورد": "adm_dash",
@@ -134,6 +136,7 @@
   "admin.product": {
     "⬅️ بازگشت": "back",
     "🏠 منوی اصلی": "home",
+    "📦 فروش و پلن‌ها": "adm_plans",
     "📦 پلن‌ها": "adm_plans",
     "🖥 پاسارگارد": "adm_pg"
   },
@@ -170,7 +173,17 @@
     "پشتیبان‌ها": "adm_st_support",
     "⬅️ بازگشت": "back",
     "🌐 وب‌پنل": "adm_st_panel",
-    "🏠 منوی اصلی": "home"
+    "🎧 پشتیبانی و آموزش": "adm_st_support",
+    "🎨 ظاهر منوها": "adm_st_menu",
+    "🏠 منوی اصلی": "home",
+    "🏪 فروشگاه و متن‌ها": "adm_st_shop",
+    "💳 پرداخت": "adm_st_pay",
+    "📚 آموزش اتصال": "adm_st_guides",
+    "📦 تحویل سرویس": "adm_st_access",
+    "🔐 ورود و عضویت": "adm_st_limits",
+    "🔔 اعلان‌ها": "adm_st_notify",
+    "🔤 متن دکمه‌ها": "adm_st_labels",
+    "🛒 خرید و تحویل": "adm_st_buy"
   },
   "admin.system": {
     "⚙️ تنظیمات": "adm_settings",

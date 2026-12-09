@@ -18,7 +18,7 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertNotIn("service", HUB_ORDER)
         self.assertIn("service", SECTIONS)  # deep plans callbacks still resolve
         self.assertIn("access", SECTIONS)
-        self.assertEqual(SECTIONS["shop"]["title"], "نام و متن‌ها")
+        self.assertEqual(SECTIONS["shop"]["title"], "فروشگاه و متن‌ها")
         self.assertEqual(SECTIONS["menu"]["title"], "چیدمان، رنگ و تاریخ")
         self.assertEqual(SECTIONS["access"]["title"], "تحویل سرویس")
 

@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
 from app.bot import web_panel_card
-from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, ServerExtras
+from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, ServerExtras
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
@@ -1571,6 +1571,30 @@ _OWNER_ONLY_REPLY_ACTIONS = frozenset(
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
     }
 )
+
+async def open_admin_settings_button(
+    message: Message,
+    session: AsyncSession,
+    db_user: BotUser,
+    section: str,
+    state: FSMContext | None = None,
+    *,
+    is_reseller_bot: bool = False,
+) -> None:
+    """A settings button of the reply keyboard opens what the same inline button opens."""
+    # Legacy reply keyboards used «سرویس و دسترسی»; ops fields moved to access.
+    if section == "service":
+        section = "access"
+    if section in SETTINGS_GROUP_BY_SECTION:
+        # Local import: admin_menu_nav imports this module, so a module-level import would be circular.
+        from app.bot.handlers.admin_menu_nav import open_settings_group
+
+        await open_settings_group(
+            message, session, db_user, SETTINGS_GROUP_BY_SECTION[section], state, is_reseller_bot=is_reseller_bot
+        )
+        return
+    await _soft_admin(message, session, db_user, f"adm:st:sec:{section}", state, is_reseller_bot=is_reseller_bot)
+
 
 async def _soft_admin(
     message: Message,
@@ -3261,17 +3285,8 @@ async def reply_main_nav(
             return
         await _present_shop_web_panel(message, session)
     elif action.startswith("adm_st_"):
-        sec = action.replace("adm_st_", "", 1)
-        # Legacy reply keyboards used «سرویس و دسترسی»; ops fields moved to access.
-        if sec == "service":
-            sec = "access"
-        await _soft_admin(
-            message,
-            session,
-            db_user,
-            f"adm:st:sec:{sec}",
-            state,
-            is_reseller_bot=is_reseller_bot,
+        await open_admin_settings_button(
+            message, session, db_user, action.replace("adm_st_", "", 1), state, is_reseller_bot=is_reseller_bot
         )
     elif action.startswith("res_"):
         await _soft_reseller(

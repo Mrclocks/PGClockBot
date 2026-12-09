@@ -271,7 +271,7 @@ Field = tuple[str, str, str]
 SECTIONS: dict[str, dict] = {
     # One subject per section; section ids stay stable so buttons on older messages keep working.
     "shop": {
-        "title": "نام و متن‌ها",
+        "title": "فروشگاه و متن‌ها",
         "subs": [
             ("identity", "نام و خوش‌آمد", [
                 ("shop_title", "نام فروشگاه", "text"),

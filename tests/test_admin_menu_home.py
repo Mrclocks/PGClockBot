@@ -349,5 +349,30 @@ class NewScreenHandlerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(home.await_args.kwargs["push"])
 
 
+
+class ReplyKeyboardSettingsTests(unittest.IsolatedAsyncioTestCase):
+    async def _tap(self, section: str) -> tuple[AsyncMock, AsyncMock]:
+        with (
+            patch.object(admin_menu_nav, "open_settings_group", AsyncMock()) as group,
+            patch.object(reply_nav, "_soft_admin", AsyncMock()) as soft,
+        ):
+            await reply_nav.open_admin_settings_button(MagicMock(), MagicMock(), MagicMock(), section)
+        return group, soft
+
+    async def test_grouped_subjects_open_their_group_like_the_inline_hub(self) -> None:
+        expected = {"menu": "adm:st:look", "buy": "adm:st:grp:buy", "support": "adm:st:grp:help"}
+        for section, group_callback in expected.items():
+            with self.subTest(section=section):
+                group, soft = await self._tap(section)
+                self.assertEqual(group.await_args.args[3], group_callback)
+                soft.assert_not_awaited()
+
+    async def test_other_subjects_open_their_section(self) -> None:
+        for section, data in (("pay", "adm:st:sec:pay"), ("service", "adm:st:sec:access")):
+            with self.subTest(section=section):
+                group, soft = await self._tap(section)
+                group.assert_not_awaited()
+                self.assertEqual(soft.await_args.args[3], data)
+
 if __name__ == "__main__":
     unittest.main()

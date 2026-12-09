@@ -27,6 +27,12 @@ BACKUP_HUB_CALLBACK = BACKUP_PANEL_CALLBACK
 APPEARANCE_CALLBACK = "adm:st:look"
 BUY_GROUP_CALLBACK = "adm:st:grp:buy"
 HELP_GROUP_CALLBACK = "adm:st:grp:help"
+# Settings-hub buttons that open a group screen instead of the section their label key is named after.
+SETTINGS_GROUP_BY_SECTION: dict[str, str] = {
+    "menu": APPEARANCE_CALLBACK,
+    "buy": BUY_GROUP_CALLBACK,
+    "support": HELP_GROUP_CALLBACK,
+}
 MAIN_MENU_CALLBACK = "menu:home"
 
 USERS_DOOR = HubEntry("btn_adm_users", USERS_HUB_CALLBACK, "👥 کاربران")
