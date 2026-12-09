@@ -189,6 +189,7 @@ tests/test_payment_method_labels.py
 tests/test_bbc_poll_fairness.py
 tests/test_sunpay_setup_errors.py
 tests/test_service_automation.py
+tests/test_auto_renew_shop_switch.py
 tests/test_psp_stuck_settling_recovery.py
 tests/test_customer_features.py
 tests/test_scheduler_background_jobs.py

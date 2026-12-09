@@ -355,7 +355,7 @@
       rows.push(actionRow("addons", id, "timer", "افزایش زمان", { kind: "duration", tone: "purple" }));
     }
     if (features.manage !== false) {
-      if (open) rows.push(actionRow("automation", id, "auto", "تمدید خودکار", { tone: "teal" }));
+      if (open && s.auto_renew_allowed) rows.push(actionRow("automation", id, "auto", "تمدید خودکار", { tone: "teal" }));
       if (open && s.reservation_allowed) rows.push(actionRow("reservation", id, "clock", "رزرو بسته", { tone: "green" }));
       if (open && s.link_reset_allowed) rows.push(actionRow("link-reset", id, "link", "تغییر لینک اشتراک", { tone: "blue" }));
       if (open && s.emergency_allowed) rows.push(actionRow("emergency", id, "gift", "سرویس اضطراری", { tone: "amber" }));

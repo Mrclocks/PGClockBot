@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import displayed_quote, quote_product, sale_price
 from app.services.service_period import period_view
 from app.config import get_settings
@@ -727,6 +728,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         ui = await _scope_ui(session, request)
         row["link_reset_allowed"] = await link_reset_button(session, svc, ui)
         row["reservation_allowed"] = shows_reservation_button(svc, ui)
+        row["auto_renew_allowed"] = bool(offered_actions(ui))
         row["emergency_allowed"] = await emergency_shows_button(session, svc, await desk_policy(session, ui, shop_id))
         row["controls"] = (await service_controls(session, svc, ui)).as_dict()
         return _no_store({"service": row})

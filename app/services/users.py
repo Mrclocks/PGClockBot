@@ -44,9 +44,9 @@ from app.services.entry_approval_config import (
     touches_entry_approval,
 )
 from app.services.receipt_risk import RISK_DEFAULTS as RECEIPT_RISK_DEFAULTS, WEB_FIELDS as RECEIPT_RISK_FIELDS
-from app.services.auto_renew_timing import (
+from app.services.auto_renew_settings import (
+    AUTO_RENEW_DEFAULTS,
     GROUP_TITLE as AUTO_RENEW_GROUP,
-    TIMING_DEFAULTS as AUTO_RENEW_DEFAULTS,
     WEB_FIELDS as AUTO_RENEW_FIELDS,
 )
 from app.services.service_transfer_settings import (
@@ -987,8 +987,6 @@ DEFAULT_SETTINGS = {
     "user_alert_time_text": "",
     "user_alert_traffic_text": "",
     "first_use_nudge_enabled": "0",
-    # One message after the second manual renewal of a service, pointing to automatic renewal.
-    "auto_renew_offer_enabled": "1",
     # Renewal price (and the wallet's shortfall) under the low-time and low-volume alerts.
     "user_alert_price_preview_enabled": "1",
     # Expired / volume-finished service cleanup (service_cleanup.py keeps the same defaults).
@@ -1786,12 +1784,6 @@ SETTING_GROUPS = {
             "toggle",
             "اگر ۲۴ ساعت پس از تحویل سرویس هنوز هیچ ترافیکی مصرف نشده باشد، یک بار پیام کمکی با دکمهٔ آموزش اتصال و پشتیبانی برای کاربر می‌رود.",
         ),
-        (
-            "auto_renew_offer_enabled",
-            "پیشنهاد تمدید خودکار",
-            "toggle",
-            "بعد از دومین تمدید دستی یک سرویس، یک بار پیامی با دکمهٔ «روشن کردن تمدید خودکار» برای مشتری می‌رود. برای هر سرویس فقط یک بار؛ اگر پرداخت با کیف پول خاموش باشد فرستاده نمی‌شود.",
-        ),
     ],
     "گزارش روزانه": [
         (
@@ -2390,13 +2382,14 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "service_actions": [
         SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
         SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP, SERVICE_RESERVATION_GROUP, SERVICE_CANCEL_GROUP,
+        AUTO_RENEW_GROUP,
     ],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
     "billing": ["مدیریت PAYG"],
     # What the customer is told about their own service; the staff's own alerts stay on «notifications».
-    CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, AUTO_RENEW_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
+    CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
     "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],
     "daily_report": ["گزارش روزانه"],
     "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
