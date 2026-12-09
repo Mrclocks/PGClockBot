@@ -864,10 +864,10 @@ DEFAULT_SETTINGS = {
     "terms_buy_reseller_text": "",
     "terms_buy_reseller_btn": "موافقم",
     "terms_buy_reseller_reaccept": "1",
-    "trial_enabled": "1",
+    "trial_enabled": "0",
     # Where «دریافت تست» shows: offer (home message), keyboard (main menu) or both.
     "trial_button_placement": "offer",
-    "trial_for_service_owners": "1",
+    "trial_for_service_owners": "0",
     "trial_show_claimed": "1",
     "trial_require_contact": "0",
     "purchase_require_contact": "0",

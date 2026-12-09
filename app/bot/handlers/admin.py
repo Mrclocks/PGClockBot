@@ -6,7 +6,6 @@ import logging
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
-from aiogram.filters import Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import func, select, true
@@ -274,48 +273,6 @@ def _admin_ticket_actions_markup(
 RESELLER_APPS_LIST = "adm:resapp:list"
 
 router = Router(name="admin")
-
-@router.message(Command("makeadmin"))
-@require_bot_owner_handler
-async def cmd_makeadmin(
-    message: Message,
-    command: CommandObject,
-    session: AsyncSession,
-    db_user: BotUser,
-):
-    """Promote a user to platform admin. Usage: /makeadmin <telegram_id>"""
-    if not _is_admin(db_user):
-        await message.answer(feedback.NOT_ADMIN)
-        return
-
-    args = (command.args or "").strip()
-    if not args:
-        await message.answer("استفاده: /makeadmin <telegram_id>")
-        return
-
-    try:
-        target_tg_id = int(args)
-    except ValueError:
-        await message.answer("شناسه تلگرام نامعتبر است.")
-        return
-
-    from app.db.models import BotUser
-    from sqlalchemy import select
-
-    result = await session.execute(select(BotUser).where(BotUser.telegram_id == target_tg_id))
-    target = result.scalar_one_or_none()
-
-    if not target:
-        await message.answer("کاربر یافت نشد.")
-        return
-
-    if target.role == "admin":
-        await message.answer("این کاربر قبلاً ادمین است.")
-        return
-
-    target.role = "admin"
-    await session.commit()
-    await message.answer(f"✅ کاربر <code>{target_tg_id}</code> به ادمین ارتقا یافت.")
 
 @router.callback_query(F.data == "adm:home")
 @require_bot_owner_handler

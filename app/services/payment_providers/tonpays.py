@@ -208,9 +208,11 @@ class TonPaysAdapter:
         import secrets
         merchant_ref = f"{settlement_id}-{secrets.token_hex(4)}"
 
+        # Per TonPays API docs: use order_id for our merchant reference.
+        # The gateway will echo this back in check response for verification.
         payload = {
             "amount": amount,
-            "invoice_id": merchant_ref,
+            "order_id": merchant_ref,
             "callback_url": callback,
         }
         try:
@@ -234,20 +236,21 @@ class TonPaysAdapter:
             raise ValueError(_CUSTOMER_BAD_RESPONSE)
 
         result = data.get("data") if isinstance(data.get("data"), dict) else data
-        invoice_ref = str(result.get("invoice_id") or result.get("id") or "").strip()
-        if not invoice_ref:
+        # Provider returns its own invoice reference in 'invoice_id' (or 'id').
+        # This is the gateway's reference, used for /i/{ref} and /check/{ref}.
+        provider_ref = str(result.get("invoice_id") or result.get("id") or "").strip()
+        if not provider_ref:
             logger.warning("tonpays create: missing invoice id")
             raise ValueError(_CUSTOMER_REQUEST_FAILED)
         # Store only safe, needed fields — never the whole raw provider response.
         safe_raw = {
-            "invoice_id": invoice_ref,
             "merchant_ref": merchant_ref,  # Our unique merchant reference for idempotent retries
             "amount": amount,
             "status": str(result.get("status") or "").strip()[:32],
         }
         return CheckoutResult(
-            external_ref=invoice_ref,
-            checkout_url=self.checkout_page_url(invoice_ref),
+            external_ref=provider_ref,
+            checkout_url=self.checkout_page_url(provider_ref),
             raw=safe_raw,
         )
 
@@ -331,21 +334,26 @@ class TonPaysAdapter:
                 review_reason="amount_mismatch",
             )
 
-        echoed = result.get("invoice_id") or result.get("order_id")
-        if _echoed_invoice_mismatch(result, expected_invoice_id):
-            logger.warning(
-                "tonpays verify invoice mismatch invoice=%s expected=%s got=%s",
-                invoice_ref,
-                expected_invoice_id,
-                echoed,
-            )
-            return VerifyResult(
-                ok=False,
-                external_ref=invoice_ref,
-                amount=paid_amount,
-                message=_CUSTOMER_WRONG_INVOICE,
-                review_reason="invoice_mismatch",
-            )
+        # The check response echoes our merchant_ref in 'order_id'.
+        # Compare that with our stored merchant_ref (passed as expected_invoice_id).
+        echoed = result.get("order_id")
+        if expected_invoice_id is not None:
+            expected = str(expected_invoice_id).strip()
+            got = str(echoed or "").strip()
+            if got and got != expected:
+                logger.warning(
+                    "tonpays verify merchant_ref mismatch invoice=%s expected=%s got=%s",
+                    invoice_ref,
+                    expected,
+                    got,
+                )
+                return VerifyResult(
+                    ok=False,
+                    external_ref=invoice_ref,
+                    amount=paid_amount,
+                    message=_CUSTOMER_WRONG_INVOICE,
+                    review_reason="invoice_mismatch",
+                )
 
         reference = str(result.get("reference") or result.get("tracking_id") or "").strip()
         return VerifyResult(
