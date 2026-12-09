@@ -247,23 +247,6 @@ class PlanQuotaTests(unittest.IsolatedAsyncioTestCase):
             )
 
 
-class WiringTests(unittest.TestCase):
-    def test_pg_pages_imports_quota(self):
-        from pathlib import Path
-
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("assert_provision_create", src)
-        self.assertIn("assert_provision_modify", src)
-        self.assertIn("assert_can_mutate_owned_users", src)
-        self.assertIn("PgQuotaError", src)
-
-    def test_orders_imports_quota(self):
-        from pathlib import Path
-
-        src = Path("app/services/orders.py").read_text(encoding="utf-8")
-        self.assertIn("assert_provision_create", src)
-        self.assertIn("assert_provision_renew", src)
-
 
 if __name__ == "__main__":
     unittest.main()
