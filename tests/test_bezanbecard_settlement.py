@@ -314,6 +314,20 @@ class SettleTests(_Db):
         self.reviewed.assert_awaited_once()
         self.delivered.assert_not_awaited()
 
+    async def test_a_notice_that_fails_on_the_database_leaves_the_session_usable(self) -> None:
+        async def failing_notice(session: AsyncSession, _payment: Payment, _order: object) -> None:
+            await session.execute(text("SELECT 1 FROM table_that_does_not_exist"))
+
+        async with self.Session() as session:
+            payment = await self._payment(session)
+            row = await self._checkout(session, payment)
+            with patch.object(flow, "notify_after_settlement", failing_notice):
+                await self._verify(session, row, _order(payment.id))
+            # The return page and the poller still read the row and query afterwards.
+            self.assertEqual(row.status, SettlementStatus.SETTLED.value)
+            self.assertIsNotNone(row.notified_at)
+            self.assertEqual((await session.execute(text("SELECT 1"))).scalar_one(), 1)
+
 
 class LinkTests(_Db):
     async def test_the_link_needs_its_shop_and_token(self) -> None:
