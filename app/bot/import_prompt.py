@@ -98,7 +98,6 @@ async def send_import_prompt(
         )
         # Fallback: send plain text if rich message fails
         try:
-            from app.services.formatting import format_message
             fallback_text = "برای اضافه کردن سرویس قبلی یا دریافت تست رایگان، از منوی «سرویس‌های من» یا دکمه‌های زیر استفاده کنید."
             return await message.answer(fallback_text)
         except TelegramAPIError:
