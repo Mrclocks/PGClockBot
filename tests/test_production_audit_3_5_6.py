@@ -10,13 +10,6 @@ from unittest.mock import AsyncMock, MagicMock
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class WebhookSecretSourceTests(unittest.TestCase):
-    # The webhook route is defined inside app.main.main(), so it cannot be called from a test yet.
-    def test_webhook_compares_hashed_secrets(self):
-        src = (ROOT / "app/main.py").read_text(encoding="utf-8")
-        self.assertIn("hashlib.sha256", src)
-        self.assertIn("JSONDecodeError", src)
-
 
 class WalletTopupBoundTests(unittest.IsolatedAsyncioTestCase):
     async def test_wallet_topup_rejects_huge_amount(self):

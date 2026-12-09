@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from app.services.pg_access import map_pg_role_actions, staff_pg_action
 from app.services.security_policy import (
@@ -156,12 +156,6 @@ class TicketAttachmentPathTests(unittest.TestCase):
                 self.assertIsNone(pt.resolve_ticket_attachment_path("../private/tickets/t1_abc.pdf"))
                 self.assertIsNone(pt.resolve_ticket_attachment_path("uploads/../private/tickets/t1_abc.pdf"))
 
-
-class WebhookCompareDigestTests(unittest.TestCase):
-    def test_uses_compare_digest(self):
-        src = Path("app/main.py").read_text(encoding="utf-8")
-        self.assertIn("compare_digest", src)
-        self.assertIn("WEBHOOK_MAX_BODY_BYTES", src)
 
 
 class CertbotSudoHardeningTests(unittest.TestCase):

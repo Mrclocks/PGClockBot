@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
+import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,13 +76,21 @@ class SetupPostgresQuoteTests(unittest.TestCase):
 
 
 class SetWebPasswordNoPlaintextTests(unittest.TestCase):
-    def test_clears_env_password(self):
-        src = (ROOT / "scripts/set_web_password.py").read_text(encoding="utf-8")
-        self.assertIn('WEB_ADMIN_PASSWORD=""', src)
-        self.assertIn("never persist plaintext", src.lower())
-
-
-
+    def test_resetting_the_login_clears_the_plaintext_password_in_env(self):
+        spec = importlib.util.spec_from_file_location("set_web_password", ROOT / "scripts/set_web_password.py")
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Path(tmp) / ".env"
+            env.write_text('WEB_ADMIN_USER="old"\nWEB_ADMIN_PASSWORD="Plain-Text-Pass-12!"\nBOT_TOKEN="t"\n',
+                           encoding="utf-8")
+            with patch.object(script, "ROOT", Path(tmp)):
+                script._sync_env("newadmin")
+            text = env.read_text(encoding="utf-8")
+        self.assertNotIn("Plain-Text-Pass-12!", text)
+        self.assertIn('WEB_ADMIN_PASSWORD=""', text)
+        self.assertIn('WEB_ADMIN_USER="newadmin"', text)
+        self.assertIn('BOT_TOKEN="t"', text)
 
 
 class SchedulerShopScopeSourceTests(unittest.TestCase):

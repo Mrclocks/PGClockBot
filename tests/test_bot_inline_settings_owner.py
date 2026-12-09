@@ -7,7 +7,6 @@ message) falsely denied the real operator with «دسترسی مالک سیست�
 
 from __future__ import annotations
 
-import inspect
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -19,6 +18,7 @@ from aiogram.dispatcher.event.handler import CallableObject
 from app.bot import _RequireBotOwnerPrincipal
 from app.bot.auth import OWNER_REQUIRED_MESSAGE, bot_admin_settings_in_flow
 from app.bot.handlers.admin_settings import settings_hub, support_add_start
+from app.services import bot_feedback_texts as feedback
 
 
 def _state(*, level: str = "admin_settings", fsm: str | None = None):
@@ -47,11 +47,28 @@ class InlineSettingsFlowTests(unittest.IsolatedAsyncioTestCase):
         co = CallableObject(callback=support_add_start)
         self.assertIn("session", co.params)
 
-    def test_settings_handlers_use_actor_guard_not_owner_decorator(self):
-        src = open("app/bot/handlers/admin_settings.py", encoding="utf-8").read()
-        self.assertNotIn("@require_bot_owner_handler", src)
-        self.assertIn("@settings_actor_required", src)
-        self.assertIn("async def _ensure_settings_actor", src)
+    async def _add_support(self, *, level: str, db_user, owner: bool) -> tuple[AsyncMock, AsyncMock]:
+        cb, state = _cb("adm:st:sup:add"), _state(level=level)
+        state.set_state, state.update_data = AsyncMock(), AsyncMock()
+        with (
+            patch("app.bot.handlers.admin_settings.require_bot_owner", AsyncMock(return_value=owner)),
+            patch("app.bot.nav_input.ask_text", new_callable=AsyncMock) as ask,
+        ):
+            await support_add_start(cb, state, MagicMock(spec=AsyncSession), db_user)
+        return cb, ask
+
+    async def test_outside_the_settings_flow_a_handler_runs_only_for_the_owner(self):
+        admin = SimpleNamespace(role="admin", telegram_id=42)
+        for owner in (False, True):
+            with self.subTest(owner=owner):
+                _cb_, ask = await self._add_support(level="main", db_user=admin, owner=owner)
+                self.assertEqual(ask.await_count, int(owner))
+
+    async def test_inside_the_settings_flow_a_non_admin_is_refused(self):
+        cb, ask = await self._add_support(level="admin_settings", db_user=SimpleNamespace(role="user", telegram_id=7),
+                                          owner=True)
+        ask.assert_not_awaited()
+        self.assertEqual(cb.answer.await_args.args[0], feedback.NOT_ADMIN)
 
     async def test_in_flow_add_support_handler_runs(self):
         cb = _cb("adm:st:sup:add")

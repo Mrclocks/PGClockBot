@@ -165,7 +165,6 @@ tests/test_security_username_rename.py
 tests/test_service_live_info.py
 tests/test_setup_bot_placeholder_rejection.py
 tests/test_setup_gate_install_url.py
-tests/test_setup_url_log_redaction.py
 tests/test_payment_log_token_redaction.py
 tests/test_shop_bot_webhook.py
 tests/test_setup_wizard_secret_masking.py
@@ -842,3 +841,5 @@ tests/test_admin_wallet_adjust_bot.py
 tests/test_dashboard_shop_scope.py
 # A shop's bot reply menu offers only the sections its permissions allow.
 tests/test_shop_reply_menu_permissions.py
+# The platform bot's webhook secret and size checks, and that logs never carry the setup gate token or bot token.
+tests/test_telegram_webhook.py

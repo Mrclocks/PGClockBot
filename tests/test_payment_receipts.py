@@ -22,7 +22,7 @@ from app.db.models import (
 from app.services import payment_receipts as pr
 from app.services.receipts import submit_receipt
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
-from tests.test_update_owner_only import SHOP_SESSION, RoutesHarness
+from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 ROOT = Path(__file__).resolve().parents[1]
 BOT_ID = 4242
@@ -259,11 +259,17 @@ class ReceiptRouteTests(RoutesHarness):
             session.add_all([
                 Order(id=1, user_id=7, plan_id=1, amount=100, status="awaiting_approval", reseller_id=5),
                 Order(id=2, user_id=7, plan_id=1, amount=100, status="awaiting_approval", reseller_id=6),
+                Order(id=3, user_id=7, plan_id=1, amount=100, status="awaiting_approval"),
             ])
             await session.flush()
             session.add_all([
                 Payment(id=1, user_id=7, order_id=1, amount=100, method="card", status="pending", receipt_file_id="F1"),
                 Payment(id=2, user_id=7, order_id=2, amount=100, method="card", status="pending", receipt_file_id="G1"),
+                Payment(id=3, user_id=7, order_id=3, amount=100, method="card", status="pending", receipt_file_id="P1"),
+                # Wallet top-ups: one to the platform purse, one to shop 5's.
+                Payment(id=31, user_id=7, amount=100, method="card", status="pending", is_wallet_topup=True),
+                Payment(id=32, user_id=7, amount=100, method="card", status="pending", is_wallet_topup=True,
+                        wallet_shop_id=5),
             ])
             await session.flush()
             session.add_all([PaymentReceipt(payment_id=1, file_id="F2"), PaymentReceipt(payment_id=2, file_id="G2")])
@@ -296,3 +302,17 @@ class ReceiptRouteTests(RoutesHarness):
         response = await self.call(SHOP_SESSION, "GET", "/payments/2/receipt?n=1")
         self.assertNotEqual(response.status_code, 200)
         self.assertNotIn(b"G2", response.content)
+
+    async def test_the_owner_opens_platform_receipts_only(self) -> None:
+        self.assertEqual((await self.call(OWNER_SESSION, "GET", "/payments/3/receipt")).content, b"P1")
+        shop_receipt = await self.call(OWNER_SESSION, "GET", "/payments/1/receipt")
+        self.assertEqual(shop_receipt.status_code, 403)
+
+    async def test_the_owner_payment_list_leaves_out_a_shop_wallet_top_up(self) -> None:
+        page = (await self.call(OWNER_SESSION, "GET", "/finance?tab=payments")).text
+        self.assertIn('data-sort-value="31"', page)
+        self.assertNotIn('data-sort-value="32"', page)
+
+    async def test_a_receipt_is_not_stored_by_caches(self) -> None:
+        response = await self.call(SHOP_SESSION, "GET", "/payments/1/receipt")
+        self.assertIn("no-store", response.headers["cache-control"])
