@@ -63,8 +63,8 @@ from app.services.service_list_status import INACTIVE_RENEW_STYLE_ID
 from app.services.ticket_rules import ticket_rules
 from app.bot.broadcast_segments import PLATFORM_LIST, TARGETED_LABEL
 from app.bot.reseller_hub_groups import (
-    RESELLER_GROUPS,
     RESELLER_HOME_CALLBACK,
+    RESELLER_HOME_LAYOUT,
     back_callback_for,
     group_entries,
     home_entries,
@@ -878,7 +878,6 @@ def _reseller_entry_buttons(
                 ui=ui,
                 action=key,
                 style_id=key,
-                style_fallback="primary",
             )
         )
     return buttons
@@ -889,6 +888,48 @@ def shop_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
     from app.bot.handlers.shop_broadcast import _hub_keyboard
 
     return _hub_keyboard(ui or {})
+
+
+def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[InlineKeyboardButton]:
+    """Group buttons that are not hub entries: shop tools gated by their own permission, or open to all staff."""
+    extras: list[InlineKeyboardButton] = []
+    if group_id == "customers":
+        if has_bot_perm(profile, "trial_users"):
+            extras.append(_hub_entry_button(ui, SHOP_TRIAL_USERS))
+        if has_bot_perm(profile, "service_cleanup"):
+            extras.append(_hub_entry_button(ui, SHOP_SERVICE_CLEANUP))
+    elif group_id == "reports":
+        extras.append(_hub_entry_button(ui, SHOP_STAFF_AUDIT))
+    elif group_id == "account":
+        extras.append(_hub_entry_button(ui, SHOP_QUICK_LINKS))
+    return extras
+
+
+def _reseller_home_doors(
+    entries: list[tuple[str, str]], profile, ui: dict | None, group_badge: dict[str, int]
+) -> list[InlineKeyboardButton]:
+    """The panel home doors in ``RESELLER_HOME_LAYOUT`` order; a group without a permitted entry is left out."""
+    from app.services.admin_counters import with_badge
+
+    direct = dict(home_entries(entries))
+    doors: list[InlineKeyboardButton] = []
+    for item in RESELLER_HOME_LAYOUT:
+        group = reseller_group(item.removeprefix("grp:")) if item.startswith("grp:") else None
+        if group is None:
+            if item in direct:
+                doors.extend(_reseller_entry_buttons([(item, direct[item])], ui, {}))
+            continue
+        if group_entries(group, entries) or _reseller_group_extras(group.id, profile, ui):
+            doors.append(
+                _ikb(
+                    with_badge(_t(ui, group.label_key), group_badge.get(group.id, 0)),
+                    callback_data=group.callback,
+                    ui=ui,
+                    label_key=group.label_key,
+                    style_id=group.label_key.removeprefix("btn_"),
+                )
+            )
+    return doors
 
 
 @editable_screen("r.home")
@@ -903,9 +944,8 @@ def reseller_manage_hub_keyboard(
     pending_cancellations: int = 0,
     pending_deliveries: int = 0,
 ) -> InlineKeyboardMarkup:
-    """Shop panel home: queue shortcuts, then one button per group that has an entry."""
+    """Shop panel home: queue shortcuts, search, then the groups and direct entries this person may open."""
     from app.bot.reply_keyboards import _reseller_submenu_entries
-    from app.services.admin_counters import with_badge
 
     entries = _reseller_submenu_entries(
         profile,
@@ -913,18 +953,8 @@ def reseller_manage_hub_keyboard(
         show_owner_creds=show_owner_creds,
         ui=ui,
     )
-    group_badge = {"daily": pending_payments + pending_tickets + pending_deliveries}
-    buttons = [
-        _ikb(
-            with_badge(_t(ui, group.label_key), group_badge.get(group.id, 0)),
-            callback_data=group.callback,
-            ui=ui,
-            label_key=group.label_key,
-            style_id=group.label_key.removeprefix("btn_"), style_fallback="primary",
-        )
-        for group in RESELLER_GROUPS
-        if group_entries(group, entries)
-    ]
+    group_badge = {"customers": pending_tickets, "sales": pending_payments + pending_deliveries + pending_cancellations}
+    doors = _reseller_home_doors(entries, profile, ui, group_badge)
     rows: list[list[InlineKeyboardButton]] = []
     shortcuts = queue_shortcut_row(
         ui,
@@ -940,10 +970,8 @@ def reseller_manage_hub_keyboard(
     if shortcuts:
         rows.append(shortcuts)
     body = [
-        [_hub_entry_button(ui, SHOP_COMMAND_CENTER), _hub_entry_button(ui, SHOP_SEARCH)],
-        *_pairs(buttons),
-        # Like the admin panel: group messages beside quick links in one row.
-        [*_reseller_entry_buttons(home_entries(entries), ui, {}), _hub_entry_button(ui, SHOP_QUICK_LINKS)],
+        [_hub_entry_button(ui, SHOP_SEARCH), _hub_entry_button(ui, SHOP_COMMAND_CENTER)],
+        *_pairs(doors),
     ]
     rows.extend(arrange_buttons(body, ui))
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
@@ -974,20 +1002,14 @@ def reseller_group_hub_keyboard(
     )
     shown = group_entries(group, entries) if group else []
     badge_for = {"res_payments": pending_payments, "res_tickets": pending_tickets, "res_orders": pending_deliveries}
-    buttons = _reseller_entry_buttons(shown, ui, badge_for)
-    if group_id == "customers" and has_bot_perm(profile, "trial_users"):
-        buttons.append(_hub_entry_button(ui, SHOP_TRIAL_USERS))
-    if group_id == "customers" and has_bot_perm(profile, "service_cleanup"):
-        buttons.append(_hub_entry_button(ui, SHOP_SERVICE_CLEANUP))
-    if group_id == "account":
-        buttons.append(_hub_entry_button(ui, SHOP_STAFF_AUDIT))
+    buttons = [*_reseller_entry_buttons(shown, ui, badge_for), *_reseller_group_extras(group_id, profile, ui)]
     return _pack_hub_keyboard(buttons, ui, back_callback=RESELLER_HOME_CALLBACK)
 
 
 def reseller_access_card_keyboard(
     profile, ui: dict | None = None
 ) -> InlineKeyboardMarkup:
-    """Links under the access card plus «بازگشت» to the reseller hub."""
+    """Links under the access card plus «بازگشت» to the screen that lists it."""
     from app.services.pg_admin_subscription import is_subscription_plan
 
     rows: list[list[InlineKeyboardButton]] = []
@@ -1005,7 +1027,8 @@ def reseller_access_card_keyboard(
         rows.append(
             [InlineKeyboardButton(text="🔄 تمدید سرویس", callback_data="res:renew")]
         )
-    rows.append(_hub_back_row(ui, callback_data="nv:res:home"))
+    # «حساب من» on a shop bot; the platform bot sends that callback to its one shop owner screen.
+    rows.append(_hub_back_row(ui, callback_data=back_callback_for("reseller_creds")))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -1025,7 +1048,7 @@ def reseller_main_bot_hub_keyboard(
             callback_data=f"nv:res:ra:{REPLY_ACTION_CREDS}",
             ui=ui,
             action=REPLY_ACTION_CREDS,
-            style_id=REPLY_ACTION_CREDS, style_fallback="primary",
+            style_id=REPLY_ACTION_CREDS,
         )
     ]
     if show_pg:
@@ -1035,7 +1058,7 @@ def reseller_main_bot_hub_keyboard(
                 callback_data="nv:adm:pg",
                 ui=ui,
                 action=REPLY_ACTION_ADMIN_PG,
-                style_id=REPLY_ACTION_ADMIN_PG, style_fallback="primary",
+                style_id=REPLY_ACTION_ADMIN_PG,
             )
         )
     buttons.extend(
@@ -1044,7 +1067,7 @@ def reseller_main_bot_hub_keyboard(
             callback_data=f"nv:res:ra:{key}",
             ui=ui,
             action=key,
-            style_id=key, style_fallback="primary",
+            style_id=key,
         )
         for key, text in _reseller_capacity_entries(profile, ui)
     )

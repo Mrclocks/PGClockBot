@@ -64,7 +64,7 @@ class FinanceReportTests(unittest.TestCase):
     def test_sections_hold_the_same_numbers_as_the_text_report(self) -> None:
         rich = finance_report_rich(report(), currency=CURRENCY)
         found = texts(dumped(rich))
-        self.assertIn("📊 گزارش مالی — ۷ روز", found)
+        self.assertIn("📈 گزارش مالی — ۷ روز", found)
         self.assertIn(fa(format_toman(900_000, CURRENCY)), found)
         self.assertIn("۱۲۰", found)
         self.assertTrue(dumped(rich)["is_rtl"])

@@ -67,9 +67,11 @@ OLD_PLAIN_TITLES = {
 }
 # Shop panel groups added after the titles became editable; they never had an old heading.
 GROUP_TITLES = {
-    "r.daily": "📥 کارهای روزانه",
     "r.customers": "👥 مشتریان",
-    "r.shop": "🏪 فروشگاه من",
+    "r.reps": "🤝 نمایندگان",
+    "r.sales": "📦 فروش و پلن‌ها",
+    "r.rewards": "🎁 تخفیف و جوایز",
+    "r.reports": "📊 گزارش‌ها",
     "r.account": "💼 حساب من",
 }
 OWNER = EditorActor(user_id=7, shop_id=None)

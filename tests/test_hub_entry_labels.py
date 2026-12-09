@@ -75,9 +75,9 @@ class RenamedLabelTests(unittest.TestCase):
             patch("app.bot.nav_inline.has_bot_perm", return_value=True),
         ):
             customers = reseller_group_hub_keyboard("customers", profile, ui)
-            account = reseller_group_hub_keyboard("account", profile, ui)
+            reports = reseller_group_hub_keyboard("reports", profile, ui)
         self.assertEqual(_button(customers, "tru:l:all:0").text, "تست فروشگاه")
-        self.assertEqual(_button(account, "saud:l:0").text, "کارنامه فروشگاه")
+        self.assertEqual(_button(reports, "saud:l:0").text, "کارنامه فروشگاه")
 
     def test_a_blank_label_falls_back_to_the_default_text(self) -> None:
         markup = admin_users_hub_keyboard(_ui(btn_adm_trial_users="  "))

@@ -320,7 +320,7 @@ def format_finance_report_telegram(
     methods = report.get("payment_methods") or []
 
     lines = [
-        f"📊 <b>گزارش مالی — {label}</b>",
+        f"📈 <b>گزارش مالی — {label}</b>",
         f"<i>{html_mod.escape(str(report.get('generated_at') or ''))}</i>",
         "",
         "— فروش —",

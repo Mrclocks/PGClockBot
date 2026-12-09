@@ -1088,7 +1088,7 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "nv:res:home",
+          "callback_data": "nv:res:grp:account",
           "text": "⬅️ بازگشت"
         }
       ]
@@ -1132,49 +1132,53 @@
       ],
       [
         {
-          "callback_data": "cmd:h",
-          "style": "primary",
-          "text": "⚡ مرکز فرمان"
-        },
-        {
           "callback_data": "cmd:s",
           "style": "primary",
           "text": "🔎 جستجو"
+        },
+        {
+          "callback_data": "cmd:h",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [
-        {
-          "callback_data": "nv:res:grp:daily",
-          "style": "success",
-          "text": "📥 کارهای روزانه (۳)"
-        },
         {
           "callback_data": "nv:res:grp:customers",
-          "style": "success",
-          "text": "👥 مشتریان"
+          "text": "👥 مشتریان (۱)"
+        },
+        {
+          "callback_data": "nv:res:grp:reps",
+          "text": "🤝 نمایندگان"
         }
       ],
       [
         {
-          "callback_data": "nv:res:grp:shop",
-          "style": "primary",
-          "text": "🏪 فروشگاه من"
+          "callback_data": "nv:res:grp:sales",
+          "text": "📦 فروش و پلن‌ها (۲)"
         },
         {
-          "callback_data": "nv:res:grp:account",
-          "style": "primary",
-          "text": "💼 حساب من"
+          "callback_data": "nv:res:grp:rewards",
+          "text": "🎁 تخفیف و جوایز"
         }
       ],
       [
         {
           "callback_data": "shp:bc:hub",
-          "style": "primary",
           "text": "📢 پیام گروهی"
         },
         {
-          "callback_data": "qlk:v",
-          "text": "🔗 لینک‌های سریع"
+          "callback_data": "nv:res:grp:reports",
+          "text": "📊 گزارش‌ها"
+        }
+      ],
+      [
+        {
+          "callback_data": "nv:res:grp:account",
+          "text": "💼 حساب من"
+        },
+        {
+          "callback_data": "nv:res:ra:res_settings",
+          "text": "⚙️ تنظیمات فروشگاه"
         }
       ],
       [
@@ -1190,49 +1194,49 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "cmd:h",
-          "style": "primary",
-          "text": "⚡ مرکز فرمان"
-        },
-        {
           "callback_data": "cmd:s",
           "style": "primary",
           "text": "🔎 جستجو"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:res:grp:daily",
-          "style": "success",
-          "text": "📥 کارهای روزانه"
         },
         {
-          "callback_data": "nv:res:grp:customers",
-          "style": "success",
-          "text": "👥 مشتریان"
+          "callback_data": "cmd:h",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [
         {
-          "callback_data": "nv:res:grp:shop",
-          "style": "primary",
-          "text": "🏪 فروشگاه من"
+          "callback_data": "nv:res:grp:customers",
+          "text": "👥 مشتریان"
+        },
+        {
+          "callback_data": "nv:res:grp:sales",
+          "text": "📦 فروش و پلن‌ها"
+        }
+      ],
+      [
+        {
+          "callback_data": "nv:res:grp:rewards",
+          "text": "🎁 تخفیف و جوایز"
+        },
+        {
+          "callback_data": "shp:bc:hub",
+          "text": "📢 پیام گروهی"
+        }
+      ],
+      [
+        {
+          "callback_data": "nv:res:grp:reports",
+          "text": "📊 گزارش‌ها"
         },
         {
           "callback_data": "nv:res:grp:account",
-          "style": "primary",
           "text": "💼 حساب من"
         }
       ],
       [
         {
-          "callback_data": "shp:bc:hub",
-          "style": "primary",
-          "text": "📢 پیام گروهی"
-        },
-        {
-          "callback_data": "qlk:v",
-          "text": "🔗 لینک‌های سریع"
+          "callback_data": "nv:res:ra:res_settings",
+          "text": "⚙️ تنظیمات فروشگاه"
         }
       ],
       [
@@ -1260,13 +1264,12 @@
       [
         {
           "callback_data": "nv:res:ra:res_plan_addons",
-          "style": "primary",
           "text": "⏱ بسته حجم/زمان"
         }
       ],
       [
         {
-          "callback_data": "nv:res:grp:shop",
+          "callback_data": "nv:res:grp:sales",
           "text": "⬅️ بازگشت"
         }
       ]
@@ -1338,7 +1341,7 @@
       ],
       [
         {
-          "callback_data": "nv:res:grp:shop",
+          "callback_data": "nv:res:home",
           "text": "⬅️ بازگشت"
         }
       ]
@@ -3916,7 +3919,6 @@
       ],
       [
         {
-          "style": "primary",
           "text": "⏱ بسته حجم/زمان"
         }
       ],

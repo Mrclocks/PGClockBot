@@ -202,16 +202,20 @@ class HubEntryTests(unittest.TestCase):
         self.assertIn("dsc:l", callbacks(admin_marketing_hub_keyboard(dict(DEFAULT_SETTINGS))))
         self.assertIn("fnl:v", callbacks(admin_reports_hub_keyboard(dict(DEFAULT_SETTINGS))))
 
-    def test_the_shop_group_opens_each_marketing_panel(self) -> None:
+    def test_the_shop_groups_open_each_marketing_panel(self) -> None:
         entries = [(action, action) for action in view.SHOP_LEAF_OPENERS]
+        ui = dict(DEFAULT_SETTINGS)
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries):
-            found = callbacks(reseller_group_hub_keyboard("shop", MagicMock(), dict(DEFAULT_SETTINGS)))
-        for expected in ("res:gc", "dsc:l", "fnl:v"):
+            found = callbacks(reseller_group_hub_keyboard("rewards", MagicMock(), ui))
+            reports = callbacks(reseller_group_hub_keyboard("reports", MagicMock(), ui))
+        for expected in ("res:gc", "dsc:l"):
             self.assertIn(expected, found)
+        self.assertIn("fnl:v", reports)
         # Staff without group messages open campaigns here; with group messages they open from that hub instead.
         self.assertIn("res:cmp", found)
-        self.assertTrue(set(view.SHOP_LEAF_OPENERS) <= set(reseller_group("shop").actions))
+        grouped = set(reseller_group("rewards").actions) | set(reseller_group("reports").actions)
+        self.assertTrue(set(view.SHOP_LEAF_OPENERS) <= grouped)
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[*entries, ("res_broadcast", "b")]):
-            found = callbacks(reseller_group_hub_keyboard("shop", MagicMock(), dict(DEFAULT_SETTINGS)))
+            found = callbacks(reseller_group_hub_keyboard("rewards", MagicMock(), ui))
         self.assertNotIn("res:cmp", found)
         self.assertIn("res_campaigns", NESTED_ACTIONS)
