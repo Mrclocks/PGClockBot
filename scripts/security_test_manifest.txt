@@ -840,3 +840,5 @@ tests/test_staff_remediation_inventory.py
 tests/test_admin_wallet_adjust_bot.py
 # The dashboard shows a shop only its own totals, rows and bot; a bot probe never falls back to the platform token.
 tests/test_dashboard_shop_scope.py
+# A shop's bot reply menu offers only the sections its permissions allow.
+tests/test_shop_reply_menu_permissions.py
