@@ -32,6 +32,7 @@ from app.services.screen_titles import (
     screen_title_html,
     with_caption,
 )
+from app.services.admin_counters import PendingCounts
 from app.services.users import DEFAULT_SETTINGS, clear_settings_cache
 from tests.postgres_support import add_shop_users, scoped_async_engine
 
@@ -39,19 +40,19 @@ from tests.postgres_support import add_shop_users, scoped_async_engine
 OLD_HEADINGS = {
     "c.services": "📦 <b>سرویس‌های شما</b>",
     "a.home": "🛠 <b>پنل ادمین</b>",
-    "a.ops": "🗓 <b>عملیات روزانه</b>",
-    "a.people": "👤 <b>افراد</b>",
-    "a.product": "📦 <b>محصول و پاسارگارد</b>",
-    "a.marketing": "🎯 <b>بازاریابی</b>",
-    "a.system": "🛠 <b>سیستم</b>",
-    "a.pg": "🖥 <b>عملیات پاسارگارد</b>",
+    "a.marketing": "🎁 <b>تخفیف و جوایز</b>",
+    "a.reports": "📊 <b>گزارش‌ها</b>",
+    "a.pg": "🖥 <b>سرور و اتصال</b>",
     "a.loyalty": "⭐ <b>باشگاه مشتریان</b>",
     "a.users": "👥 <b>کاربران ربات</b>",
     "a.resellers": "🤝 <b>نمایندگان</b>",
     "a.settings": "⚙️ <b>تنظیمات سریع</b>",
-    "a.backup": "💾 <b>بکاپ / ریستور</b>",
+    "a.backup": "💾 <b>بکاپ و نگهداری</b>",
     "a.broadcast": "📢 <b>پیام گروهی</b>",
-    "a.plans": "💎 <b>پلن‌ها</b>",
+    "a.plans": "📦 <b>فروش و پلن‌ها</b>",
+    "a.look": "🎨 <b>ظاهر منوها</b>",
+    "a.buy": "🛒 <b>خرید و تحویل</b>",
+    "a.help": "🎧 <b>پشتیبانی و آموزش</b>",
     "a.plans.users": "👥 <b>پلن‌های کاربران</b>",
     "a.plans.resellers": "🤝 <b>پلن‌های نمایندگان</b>",
     "r.settings": "⚙️ <b>تنظیمات سریع فروشگاه</b>",
@@ -93,14 +94,14 @@ class TitleDefaultTests(unittest.TestCase):
         self.assertLessEqual(set(SCREEN_TITLE_DEFAULTS), set(SCREENS))
 
     def test_stored_title_wins_and_blank_falls_back(self) -> None:
-        key = title_setting_key("a.ops")
-        self.assertEqual(screen_heading({key: "🚀 کارهای امروز"}, "a.ops"), "🚀 <b>کارهای امروز</b>")
-        self.assertEqual(screen_heading({key: "کارهای امروز"}, "a.ops"), "<b>کارهای امروز</b>")
-        self.assertEqual(screen_heading({key: "   "}, "a.ops"), OLD_HEADINGS["a.ops"])
+        key = title_setting_key("a.reports")
+        self.assertEqual(screen_heading({key: "🚀 کارهای امروز"}, "a.reports"), "🚀 <b>کارهای امروز</b>")
+        self.assertEqual(screen_heading({key: "کارهای امروز"}, "a.reports"), "<b>کارهای امروز</b>")
+        self.assertEqual(screen_heading({key: "   "}, "a.reports"), OLD_HEADINGS["a.reports"])
 
     def test_heading_escapes_whatever_is_stored(self) -> None:
-        key = title_setting_key("a.ops")
-        self.assertEqual(screen_heading({key: "<i>x</i>"}, "a.ops"), "<b>&lt;i&gt;x&lt;/i&gt;</b>")
+        key = title_setting_key("a.reports")
+        self.assertEqual(screen_heading({key: "<i>x</i>"}, "a.reports"), "<b>&lt;i&gt;x&lt;/i&gt;</b>")
 
     def test_title_validation(self) -> None:
         self.assertEqual(validate_screen_title("  🚀  کارهای   امروز "), "🚀 کارهای امروز")
@@ -110,20 +111,17 @@ class TitleDefaultTests(unittest.TestCase):
 
 
 class MenuRendersTitleTests(unittest.IsolatedAsyncioTestCase):
-    async def test_admin_ops_hub_shows_the_stored_title(self) -> None:
-        from app.bot.handlers import reply_nav
+    async def test_admin_reports_hub_shows_the_stored_title(self) -> None:
+        from app.bot.handlers import admin_menu_nav, reply_nav
 
         ui = dict(DEFAULT_SETTINGS)
-        ui[title_setting_key("a.ops")] = "🚀 کارهای امروز"
+        ui[title_setting_key("a.reports")] = "🚀 کارهای امروز"
         with (
             patch.object(reply_nav, "_deny_unless_owner", AsyncMock(return_value=True)),
-            patch.object(reply_nav, "get_all_settings", AsyncMock(return_value=ui)),
-            patch("app.services.admin_counters.pending_counts", AsyncMock(side_effect=RuntimeError)),
-            patch.object(reply_nav, "count_review_charges", AsyncMock(return_value=0)),
-            patch.object(reply_nav, "platform_open_outages", AsyncMock(return_value=0)),
+            patch.object(admin_menu_nav, "get_all_settings", AsyncMock(return_value=ui)),
             patch("app.bot.nav_inline.present_nav_panel", AsyncMock()) as present,
         ):
-            await reply_nav.open_admin_ops_hub(MagicMock(), MagicMock(), MagicMock(id=1), None)
+            await admin_menu_nav.open_admin_reports_hub(MagicMock(), MagicMock(), MagicMock(id=1), None)
         self.assertTrue(present.await_args.kwargs["text"].startswith("🚀 <b>کارهای امروز</b>\n"))
 
     async def test_wallet_home_shows_the_stored_title(self) -> None:
@@ -145,7 +143,7 @@ class MenuRendersTitleTests(unittest.IsolatedAsyncioTestCase):
         from app.bot.handlers.admin_backup import _hub_text
 
         text = _hub_text([], dict(DEFAULT_SETTINGS))
-        self.assertEqual(text.count("بکاپ / ریستور</b>"), 1)
+        self.assertEqual(text.count("بکاپ و نگهداری</b>"), 1)
         self.assertTrue(text.startswith(OLD_HEADINGS["a.backup"]))
 
 
@@ -164,19 +162,19 @@ class PremiumAndCaptionRenderingTests(unittest.TestCase):
         self.assertEqual(html_text, f'<tg-emoji emoji-id="{PREMIUM_ID}">👍</tg-emoji> کارها &lt;b&gt;')
 
     def test_premium_title_keeps_its_emoji_in_headings_and_cards(self) -> None:
-        ui = {title_setting_key("a.ops"): pack_rich_text("👍 کارهای امروز", _premium("👍"))}
+        ui = {title_setting_key("a.reports"): pack_rich_text("👍 کارهای امروز", _premium("👍"))}
         emoji = f'<tg-emoji emoji-id="{PREMIUM_ID}">👍</tg-emoji>'
-        self.assertEqual(screen_heading(ui, "a.ops"), f"{emoji} <b>کارهای امروز</b>")
-        self.assertEqual(screen_title_html(ui, "a.ops"), f"{emoji} کارهای امروز")
-        self.assertEqual(screen_title(ui, "a.ops"), "👍 کارهای امروز")
+        self.assertEqual(screen_heading(ui, "a.reports"), f"{emoji} <b>کارهای امروز</b>")
+        self.assertEqual(screen_title_html(ui, "a.reports"), f"{emoji} کارهای امروز")
+        self.assertEqual(screen_title(ui, "a.reports"), "👍 کارهای امروز")
 
     def test_caption_default_custom_hidden_and_escaped(self) -> None:
-        key = caption_setting_key("a.people")
-        self.assertEqual(screen_caption(dict(DEFAULT_SETTINGS), "a.people"), "مدیریت کاربران ربات و نمایندگان.")
-        self.assertEqual(screen_caption({key: "   "}, "a.people"), "مدیریت کاربران ربات و نمایندگان.")
-        self.assertEqual(screen_caption({key: "مشتری‌ها\nو <نماینده‌ها>"}, "a.people"), "مشتری‌ها\nو &lt;نماینده‌ها&gt;")
-        self.assertEqual(screen_caption({key: "-"}, "a.people"), "")
-        self.assertEqual(with_caption("🗓 <b>x</b>", screen_caption({key: "-"}, "a.people")), "🗓 <b>x</b>")
+        key = caption_setting_key("a.reports")
+        self.assertEqual(screen_caption(dict(DEFAULT_SETTINGS), "a.reports"), "داشبورد، گزارش مالی، رفتار کاربران و کار کارکنان.")
+        self.assertEqual(screen_caption({key: "   "}, "a.reports"), "داشبورد، گزارش مالی، رفتار کاربران و کار کارکنان.")
+        self.assertEqual(screen_caption({key: "مشتری‌ها\nو <نماینده‌ها>"}, "a.reports"), "مشتری‌ها\nو &lt;نماینده‌ها&gt;")
+        self.assertEqual(screen_caption({key: "-"}, "a.reports"), "")
+        self.assertEqual(with_caption("🗓 <b>x</b>", screen_caption({key: "-"}, "a.reports")), "🗓 <b>x</b>")
 
     def test_every_titled_menu_has_a_caption_and_the_support_menu_reuses_its_text(self) -> None:
         self.assertEqual(set(SCREEN_CAPTION_DEFAULTS) | {"c.support"}, set(SCREEN_TITLE_DEFAULTS))
@@ -187,26 +185,26 @@ class PremiumAndCaptionRenderingTests(unittest.TestCase):
 
 
 class MenuCaptionTests(unittest.IsolatedAsyncioTestCase):
-    async def _people_hub(self, ui: dict) -> str:
-        from app.bot.handlers import reply_nav
+    async def _reports_hub(self, ui: dict) -> str:
+        from app.bot.handlers import admin_menu_nav, reply_nav
 
         with (
             patch.object(reply_nav, "_deny_unless_owner", AsyncMock(return_value=True)),
-            patch.object(reply_nav, "get_all_settings", AsyncMock(return_value=ui)),
+            patch.object(admin_menu_nav, "get_all_settings", AsyncMock(return_value=ui)),
             patch("app.bot.nav_inline.present_nav_panel", AsyncMock()) as present,
         ):
-            await reply_nav.open_admin_people_hub(MagicMock(), MagicMock(), MagicMock(id=1), None)
+            await admin_menu_nav.open_admin_reports_hub(MagicMock(), MagicMock(), MagicMock(id=1), None)
         return present.await_args.kwargs["text"]
 
-    async def test_the_people_menu_shows_the_stored_or_hidden_caption(self) -> None:
+    async def test_the_reports_menu_shows_the_stored_or_hidden_caption(self) -> None:
         ui = dict(DEFAULT_SETTINGS)
-        self.assertEqual(await self._people_hub(ui), "👤 <b>افراد</b>\nمدیریت کاربران ربات و نمایندگان.")
-        ui[caption_setting_key("a.people")] = pack_rich_text("👍 مشتری‌ها و همکاران", _premium("👍"))
+        self.assertEqual(await self._reports_hub(ui), "📊 <b>گزارش‌ها</b>\nداشبورد، گزارش مالی، رفتار کاربران و کار کارکنان.")
+        ui[caption_setting_key("a.reports")] = pack_rich_text("👍 مشتری‌ها و همکاران", _premium("👍"))
         self.assertEqual(
-            await self._people_hub(ui), f'👤 <b>افراد</b>\n<tg-emoji emoji-id="{PREMIUM_ID}">👍</tg-emoji> مشتری‌ها و همکاران'
+            await self._reports_hub(ui), f'📊 <b>گزارش‌ها</b>\n<tg-emoji emoji-id="{PREMIUM_ID}">👍</tg-emoji> مشتری‌ها و همکاران'
         )
-        ui[caption_setting_key("a.people")] = "-"
-        self.assertEqual(await self._people_hub(ui), "👤 <b>افراد</b>")
+        ui[caption_setting_key("a.reports")] = "-"
+        self.assertEqual(await self._reports_hub(ui), "📊 <b>گزارش‌ها</b>")
 
     async def test_the_plans_menu_shows_one_caption_from_both_entry_points(self) -> None:
         from app.bot.handlers import admin_plans, reply_nav
@@ -217,6 +215,7 @@ class MenuCaptionTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(reply_nav, "_deny_unless_owner", AsyncMock(return_value=True)),
             patch.object(reply_nav, "get_all_settings", AsyncMock(return_value=ui)),
+            patch.object(reply_nav, "platform_pending_counts", AsyncMock(return_value=PendingCounts())),
             patch("app.bot.nav_inline.present_nav_panel", AsyncMock()) as present,
         ):
             await reply_nav.open_admin_plans_hub(MagicMock(), MagicMock(), MagicMock(id=1), state)
@@ -225,7 +224,7 @@ class MenuCaptionTests(unittest.IsolatedAsyncioTestCase):
             patch("app.bot.nav_inline.present_inline_only", AsyncMock()) as inline,
         ):
             await admin_plans.sync_plans_reply_keyboard(MagicMock(), MagicMock(), MagicMock(id=1), state)
-        expected = "💎 <b>پلن‌ها</b>\nیک مخاطب انتخاب کنید."
+        expected = "📦 <b>فروش و پلن‌ها</b>\nیک مخاطب انتخاب کنید."
         self.assertEqual(present.await_args.kwargs["text"], expected)
         self.assertEqual(inline.await_args.kwargs["text"], expected)
 
@@ -307,33 +306,33 @@ class TitleEditorFlowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_panel_offers_the_title_first(self) -> None:
         await self._start_editing()
-        callback = await self._owner("ed:a:o:a.ops")
+        callback = await self._owner("ed:a:o:a.reports")
         markup = callback.message.edit_text.await_args.kwargs["reply_markup"]
-        self.assertEqual(markup.inline_keyboard[0][0].callback_data, "ed:a:n:a.ops")
-        self.assertIn("🗓 عملیات روزانه", markup.inline_keyboard[0][0].text)
+        self.assertEqual(markup.inline_keyboard[0][0].callback_data, "ed:a:n:a.reports")
+        self.assertIn("📊 گزارش‌ها", markup.inline_keyboard[0][0].text)
 
     async def test_owner_changes_a_title_and_returns_to_the_menu(self) -> None:
         await self._start_editing()
         edit_mode_store.activate(OWNER, now=time.monotonic() - 25 * 60)
-        await self._owner("ed:a:n:a.ops")
+        await self._owner("ed:a:n:a.reports")
         message = await self._owner_text("🚀 کارهای امروز")
-        self.assertEqual(await self._platform(title_setting_key("a.ops")), "🚀 کارهای امروز")
+        self.assertEqual(await self._platform(title_setting_key("a.reports")), "🚀 کارهای امروز")
         self.assertEqual(edit_mode_store.minutes_left(OWNER), 30)
         self.assertIsNone(await self.state.get_state())
         markup = message.answer.await_args.kwargs["reply_markup"]
         self.assertIn("🚀 کارهای امروز", markup.inline_keyboard[0][0].text)
-        self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "nv:adm:ops")
+        self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "nv:adm:reports")
 
     async def test_unsafe_title_is_refused_and_input_stays_open(self) -> None:
         await self._start_editing()
-        await self._owner("ed:a:n:a.ops")
+        await self._owner("ed:a:n:a.reports")
         await self._owner_text("<b>x</b>")
-        self.assertIsNone(await self._platform(title_setting_key("a.ops")))
+        self.assertIsNone(await self._platform(title_setting_key("a.reports")))
         self.assertEqual(await self.state.get_state(), ui_module.EditorStates.owner_label.state)
 
     async def test_button_edit_after_a_title_edit_saves_a_button_label(self) -> None:
         await self._start_editing()
-        await self._owner("ed:a:n:a.ops")
+        await self._owner("ed:a:n:a.reports")
         await self._owner_text("🚀 کارهای امروز")
         await self._owner("ed:a:t:c.wallet:0")
         await self._owner_text("💳 شارژ سریع")
@@ -352,7 +351,7 @@ class TitleEditorFlowTests(unittest.IsolatedAsyncioTestCase):
                     _message("💰 حساب من"), self.state, session, MagicMock(id=SHOP_OWNER.user_id),
                     is_reseller_bot=True, reseller_owner_id=SHOP_A,
                 )
-                refused = _callback("ed:r:n:a.ops")
+                refused = _callback("ed:r:n:a.reports")
                 await ui_module.shop_editor(
                     refused, session, MagicMock(id=SHOP_OWNER.user_id), self.state,
                     is_reseller_bot=True, reseller_owner_id=SHOP_A,
@@ -367,42 +366,42 @@ class CaptionEditorFlowTests(TitleEditorFlowTests):
 
     async def test_the_panel_offers_the_caption_after_the_title(self) -> None:
         await self._start_editing()
-        callback = await self._owner("ed:a:o:a.ops")
+        callback = await self._owner("ed:a:o:a.reports")
         row = callback.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard[1][0]
-        self.assertEqual(row.callback_data, "ed:a:d:a.ops")
-        self.assertIn("داشبورد، سفارش‌ها", row.text)
+        self.assertEqual(row.callback_data, "ed:a:d:a.reports")
+        self.assertIn("داشبورد، گزارش مالی", row.text)
 
     async def test_owner_changes_a_caption_with_a_premium_emoji(self) -> None:
         await self._start_editing()
-        await self._owner("ed:a:d:a.ops")
+        await self._owner("ed:a:d:a.reports")
         message = _message("👍 کارهای روزانهٔ ادمین", premium=True)
         async with self.Session() as session:
             await ui_module.owner_label_text(message, self.state, session, MagicMock(id=OWNER.user_id))
-        stored = await self._platform(caption_setting_key("a.ops"))
+        stored = await self._platform(caption_setting_key("a.reports"))
         self.assertIn(PREMIUM_ID, stored)
-        self.assertEqual(screen_caption({caption_setting_key("a.ops"): stored}, "a.ops"),
+        self.assertEqual(screen_caption({caption_setting_key("a.reports"): stored}, "a.reports"),
                          f'<tg-emoji emoji-id="{PREMIUM_ID}">👍</tg-emoji> کارهای روزانهٔ ادمین')
         self.assertTrue(message.answer.await_args.args[0].startswith(ui_module.TEXT_CAPTION_SAVED))
 
     async def test_owner_saves_a_premium_title(self) -> None:
         await self._start_editing()
-        await self._owner("ed:a:n:a.ops")
+        await self._owner("ed:a:n:a.reports")
         message = _message("👍 کارهای امروز", premium=True)
         async with self.Session() as session:
             await ui_module.owner_label_text(message, self.state, session, MagicMock(id=OWNER.user_id))
-        stored = await self._platform(title_setting_key("a.ops"))
-        self.assertEqual(screen_heading({title_setting_key("a.ops"): stored}, "a.ops"),
+        stored = await self._platform(title_setting_key("a.reports"))
+        self.assertEqual(screen_heading({title_setting_key("a.reports"): stored}, "a.reports"),
                          f'<tg-emoji emoji-id="{PREMIUM_ID}">👍</tg-emoji> <b>کارهای امروز</b>')
 
     async def test_hide_and_reset_the_caption(self) -> None:
         await self._start_editing()
-        hidden = await self._owner("ed:a:dh:a.ops")
-        self.assertEqual(await self._platform(caption_setting_key("a.ops")), "-")
+        hidden = await self._owner("ed:a:dh:a.reports")
+        self.assertEqual(await self._platform(caption_setting_key("a.reports")), "-")
         self.assertEqual(hidden.answer.await_args.args[0], ui_module.TEXT_CAPTION_HIDDEN)
-        await self._owner("ed:a:dr:a.ops")
-        self.assertEqual(await self._platform(caption_setting_key("a.ops")), SCREEN_CAPTION_DEFAULTS["a.ops"])
-        await self._owner("ed:a:nr:a.ops")
-        self.assertEqual(await self._platform(title_setting_key("a.ops")), DEFAULT_SETTINGS[title_setting_key("a.ops")])
+        await self._owner("ed:a:dr:a.reports")
+        self.assertEqual(await self._platform(caption_setting_key("a.reports")), SCREEN_CAPTION_DEFAULTS["a.reports"])
+        await self._owner("ed:a:nr:a.reports")
+        self.assertEqual(await self._platform(title_setting_key("a.reports")), DEFAULT_SETTINGS[title_setting_key("a.reports")])
 
     async def test_the_support_caption_is_the_support_text_and_stays_html_safe(self) -> None:
         await self._start_editing()
@@ -427,7 +426,7 @@ class CaptionEditorFlowTests(TitleEditorFlowTests):
                     _message("تنظیمات فروشگاه من."), self.state, session, MagicMock(id=SHOP_OWNER.user_id),
                     is_reseller_bot=True, reseller_owner_id=SHOP_A,
                 )
-                refused = _callback("ed:r:dh:a.ops")
+                refused = _callback("ed:r:dh:a.reports")
                 await ui_module.shop_editor(
                     refused, session, MagicMock(id=SHOP_OWNER.user_id), self.state,
                     is_reseller_bot=True, reseller_owner_id=SHOP_A,

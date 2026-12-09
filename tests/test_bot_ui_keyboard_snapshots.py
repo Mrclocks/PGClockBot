@@ -14,10 +14,13 @@ from types import SimpleNamespace
 
 from aiogram.types import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
+from app.bot import admin_menu
 from app.bot import keyboards as kb
+from app.bot.admin_menu_entries import ServerExtras
 from app.bot import nav_inline as hubs
 from app.bot import reply_keyboards as rk
 from app.db.models import Plan, ResellerProfile
+from app.services.admin_counters import PendingCounts
 from app.services.resellers import FEATURE_PERMS
 from app.services.users import DEFAULT_SETTINGS
 from tests.bot_ui_snapshots import (
@@ -218,30 +221,32 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
                 wireguard=True, emergency=True, link_reset=True, freeze="pause", transfer="start", cancel=True
             ),
         ),
-        "hub.admin.groups": lambda: hubs.admin_groups_hub_keyboard(ui),
-        "hub.admin.groups_with_queues": lambda: hubs.admin_groups_hub_keyboard(
-            ui, pending_payments=3, pending_tickets=1, pending_cancellations=2
+        "hub.admin.home": lambda: admin_menu.admin_home_keyboard(ui),
+        "hub.admin.home_with_queues": lambda: admin_menu.admin_home_keyboard(
+            ui, queue=PendingCounts(payments=3, tickets=1, cancellations=2)
         ),
-        "hub.admin.ops": lambda: hubs.admin_ops_hub_keyboard(ui, pending_payments=3, pending_tickets=1),
-        "hub.admin.people": lambda: hubs.admin_people_hub_keyboard(ui),
-        "hub.admin.people_without_representatives": lambda: hubs.admin_people_hub_keyboard(
-            ui, can_manage_representatives=False
-        ),
-        "hub.admin.product": lambda: hubs.admin_product_hub_keyboard(ui),
+        "hub.admin.reports": lambda: admin_menu.admin_reports_hub_keyboard(ui),
         "hub.admin.marketing": lambda: hubs.admin_marketing_hub_keyboard(ui),
-        "hub.admin.system": lambda: hubs.admin_system_hub_keyboard(ui),
+        "hub.admin.server": lambda: hubs.pg_hub_keyboard(ui, server=ServerExtras(open_outages=2)),
+        "hub.admin.appearance": lambda: admin_menu.admin_appearance_keyboard(ui),
+        "hub.admin.settings_buy": lambda: admin_menu.admin_buy_settings_keyboard(ui),
+        "hub.admin.settings_help": lambda: admin_menu.admin_help_settings_keyboard(ui),
         "hub.admin.pg": lambda: hubs.pg_hub_keyboard(ui),
         "hub.admin.pg_read_only": lambda: hubs.pg_hub_keyboard(ui, can_create_user=False),
         "hub.admin.loyalty": lambda: hubs.admin_loyalty_manage_hub_keyboard(ui),
         "hub.admin.loyalty_without_tiers": lambda: hubs.admin_loyalty_manage_hub_keyboard(
             ui, include_tiers=False
         ),
-        "hub.admin.users": lambda: hubs.admin_users_hub_keyboard(ui),
+        "hub.admin.users": lambda: hubs.admin_users_hub_keyboard(ui, pending_tickets=1),
         "hub.admin.resellers": lambda: hubs.admin_resellers_hub_keyboard(ui),
+        "hub.admin.resellers_with_payg_review": lambda: hubs.admin_resellers_hub_keyboard(ui, pending_payg_review=2),
         "hub.admin.settings": lambda: hubs.admin_settings_hub_keyboard(ui),
+        "hub.admin.settings_payments_off": lambda: hubs.admin_settings_hub_keyboard(ui, payment_warning=True),
         "hub.admin.backup": lambda: hubs.admin_backup_hub_keyboard(ui),
         "hub.admin.broadcast": lambda: hubs.admin_broadcast_hub_keyboard(ui),
-        "hub.admin.plans_audience": lambda: hubs.admin_plans_audience_hub_keyboard(ui),
+        "hub.admin.plans_audience": lambda: hubs.admin_plans_audience_hub_keyboard(
+            ui, pending_deliveries=1, pending_payments=3
+        ),
         "hub.admin.plans_audience_users": lambda: hubs.admin_plans_audience_keyboard("users", ui),
         "hub.admin.plans_audience_resellers": lambda: hubs.admin_plans_audience_keyboard("resellers", ui),
         "hub.admin.plans_add_users": lambda: hubs.admin_plans_add_type_hub_keyboard("users", ui),

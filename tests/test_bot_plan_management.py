@@ -58,8 +58,7 @@ class PlansChatCase(unittest.IsolatedAsyncioTestCase):
             await session.commit()
         await self.sim.type("/start")
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("محصول و پاسارگارد")
-        await self.sim.tap("پلن‌ها")
+        await self.sim.tap("فروش و پلن‌ها")
 
     def latest(self) -> Shown:
         return [shown for shown in self.sim.telegram.visible() if shown.from_bot][-1]

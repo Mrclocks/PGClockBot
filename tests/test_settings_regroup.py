@@ -91,15 +91,20 @@ class StoredLabelTests(unittest.TestCase):
     def test_untouched_section_names_follow_the_new_wording_and_edited_ones_stay(self) -> None:
         stored = {"btn_adm_st_shop": "فروشگاه", "btn_res_st_limits": "محدودیت", "btn_adm_st_pay": "💳 پول"}
         refreshed = refresh_retired_defaults(dict(stored), DEFAULT_SETTINGS)
-        self.assertEqual(refreshed["btn_adm_st_shop"], "نام و متن‌ها")
+        self.assertEqual(refreshed["btn_adm_st_shop"], DEFAULT_SETTINGS["btn_adm_st_shop"])
         self.assertEqual(refreshed["btn_res_st_limits"], "ورود و عضویت")
         self.assertEqual(refreshed["btn_adm_st_pay"], "💳 پول")
 
     def test_hub_buttons_match_the_section_titles(self) -> None:
+        from app.bot.admin_menu_entries import SETTINGS_GROUP_BY_SECTION
         from app.bot.keyboards import _admin_settings_submenu_entries, _reseller_settings_submenu_entries
 
-        admin = [label for _key, label in _admin_settings_submenu_entries()][:-1]
-        self.assertEqual(admin, [admin_settings.SECTIONS[sec]["title"] for sec in admin_settings.HUB_ORDER])
+        admin = dict(_admin_settings_submenu_entries())
+        for sec in admin_settings.HUB_ORDER:
+            if sec in SETTINGS_GROUP_BY_SECTION:
+                continue
+            _emoji, _space, label = admin[f"adm_st_{sec}"].partition(" ")
+            self.assertEqual(label, admin_settings.SECTIONS[sec]["title"], sec)
         shop = [label for _key, label in _reseller_settings_submenu_entries()][:-1]
         self.assertEqual(shop, [reseller_settings.SECTIONS[sec]["title"] for sec in reseller_settings.HUB_ORDER])
 

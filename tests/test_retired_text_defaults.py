@@ -10,7 +10,7 @@ from app.services.retired_text_defaults import RETIRED_TEXT_DEFAULTS
 from app.services.users import DEFAULT_SETTINGS, clear_settings_cache, get_all_settings
 
 OLD_PRODUCT_LABEL = "📦 محصول و PG"
-OLD_PEOPLE_CAPTION = "کاربران و نمایندگان."
+OLD_MARKETING_CAPTION = "باشگاه مشتریان، پیام گروهی، کد هدیه و کمپین‌ها."
 
 
 class RetiredDefaultRefreshTests(MonitorDatabaseCase):
@@ -23,12 +23,12 @@ class RetiredDefaultRefreshTests(MonitorDatabaseCase):
         async with self.Session() as session:
             session.add_all([
                 Setting(key="btn_adm_hub_product", value=OLD_PRODUCT_LABEL),
-                Setting(key="screen_caption_a_people", value=OLD_PEOPLE_CAPTION),
+                Setting(key="screen_caption_a_marketing", value=OLD_MARKETING_CAPTION),
             ])
             await session.commit()
             ui = await get_all_settings(session)
         self.assertEqual(ui["btn_adm_hub_product"], DEFAULT_SETTINGS["btn_adm_hub_product"])
-        self.assertEqual(ui["screen_caption_a_people"], DEFAULT_SETTINGS["screen_caption_a_people"])
+        self.assertEqual(ui["screen_caption_a_marketing"], DEFAULT_SETTINGS["screen_caption_a_marketing"])
 
     async def test_an_edited_text_stays_as_the_admin_wrote_it(self) -> None:
         async with self.Session() as session:
@@ -40,14 +40,14 @@ class RetiredDefaultRefreshTests(MonitorDatabaseCase):
     async def test_each_shop_follows_only_its_own_stored_value(self) -> None:
         async with self.Session() as session:
             session.add_all([
-                ResellerSetting(reseller_user_id=2, key="screen_caption_a_people", value=OLD_PEOPLE_CAPTION),
-                ResellerSetting(reseller_user_id=3, key="screen_caption_a_people", value="توضیح فروشگاه سه"),
+                ResellerSetting(reseller_user_id=2, key="screen_caption_a_marketing", value=OLD_MARKETING_CAPTION),
+                ResellerSetting(reseller_user_id=3, key="screen_caption_a_marketing", value="توضیح فروشگاه سه"),
             ])
             await session.commit()
             shop2 = await get_all_settings(session, reseller_id=2)
             shop3 = await get_all_settings(session, reseller_id=3)
-        self.assertEqual(shop2["screen_caption_a_people"], DEFAULT_SETTINGS["screen_caption_a_people"])
-        self.assertEqual(shop3["screen_caption_a_people"], "توضیح فروشگاه سه")
+        self.assertEqual(shop2["screen_caption_a_marketing"], DEFAULT_SETTINGS["screen_caption_a_marketing"])
+        self.assertEqual(shop3["screen_caption_a_marketing"], "توضیح فروشگاه سه")
 
     async def test_a_shop_that_kept_the_old_reports_label_sees_the_new_one(self) -> None:
         async with self.Session() as session:

@@ -11,15 +11,15 @@ def _callbacks(markup) -> list[str]:
 
 
 class PgHubBackTests(unittest.TestCase):
-    def test_default_back_goes_to_admin_product_hub(self) -> None:
-        self.assertIn("nv:adm:product", _callbacks(pg_hub_keyboard(None, features=frozenset())))
+    def test_default_back_goes_to_the_admin_home(self) -> None:
+        self.assertIn("nv:adm:home", _callbacks(pg_hub_keyboard(None, features=frozenset())))
 
     def test_reseller_back_goes_to_reseller_home(self) -> None:
         cbs = _callbacks(
             pg_hub_keyboard(None, features=frozenset(), back_callback="nv:res:home")
         )
         self.assertIn("nv:res:home", cbs)
-        self.assertNotIn("nv:adm:product", cbs)
+        self.assertNotIn("nv:adm:home", cbs)
 
 
 if __name__ == "__main__":

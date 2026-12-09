@@ -12,6 +12,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK, SALES_HUB_CALLBACK, USERS_HUB_CALLBACK
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.broadcast_media_input import TEXT_PROMPT
 from app.bot.handlers.admin_broadcast_confirm import preview_broadcast
@@ -162,7 +163,7 @@ async def _present_admin_tickets_list(
     tickets = await _list_open(session, platform_only=True)
     ui = await get_all_settings(session)
     if not tickets:
-        markup = with_inline_back(None, ui, "nv:adm:ops")
+        markup = with_inline_back(None, ui, USERS_HUB_CALLBACK)
         text = "تیکت بازی وجود ندارد."
     else:
         user_ids = {int(t.user_id) for t in tickets[:20]}
@@ -187,7 +188,7 @@ async def _present_admin_tickets_list(
                 ]
             )
         markup = with_inline_back(
-            InlineKeyboardMarkup(inline_keyboard=rows), ui, "nv:adm:ops"
+            InlineKeyboardMarkup(inline_keyboard=rows), ui, USERS_HUB_CALLBACK
         )
         text = "\n".join(lines)
     if edit:
@@ -326,7 +327,7 @@ async def adm_dash(callback: CallbackQuery, session: AsyncSession, db_user: BotU
 
         ui = await get_all_settings(session)
         markup = (
-            with_inline_back(None, ui, "nv:adm:ops")
+            with_inline_back(None, ui, REPORTS_HUB_CALLBACK)
         )
         await safe_edit_text(
             callback.message,
@@ -404,7 +405,7 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
 
         ui = await get_all_settings(session)
         markup = InlineKeyboardMarkup(inline_keyboard=rows)
-        markup = with_inline_back(markup, ui, "nv:adm:ops")
+        markup = with_inline_back(markup, ui, REPORTS_HUB_CALLBACK)
         await safe_edit_text(
             callback.message,
             text,
@@ -448,7 +449,7 @@ async def adm_orders(callback: CallbackQuery, session: AsyncSession, db_user: Bo
     if not merged:
         if callback.message:
             markup = (
-                with_inline_back(None, ui, "nv:adm:ops")
+                with_inline_back(None, ui, SALES_HUB_CALLBACK)
             )
             await callback.message.edit_text("هنوز سفارشی ثبت نشده است.", reply_markup=markup)
         return
@@ -463,7 +464,7 @@ async def adm_orders(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         rows.append(stuck_orders.entry_row(stuck_count))
     if callback.message:
         markup = InlineKeyboardMarkup(inline_keyboard=rows)
-        markup = with_inline_back(markup, ui, "nv:adm:ops")
+        markup = with_inline_back(markup, ui, SALES_HUB_CALLBACK)
         await callback.message.edit_text(
             "🛒 <b>سفارش‌ها</b>\nیکی را برای جزئیات و تأیید/رد انتخاب کنید:\n"
             "<i>⚠ = پرداخت‌شده بدون سرویس (نیاز به تلاش مجدد تحویل)</i>",
@@ -768,7 +769,7 @@ async def adm_payments(callback: CallbackQuery, session: AsyncSession, db_user: 
     from app.bot.nav_inline import with_inline_back
 
     ui = await get_all_settings(session)
-    back = with_inline_back(None, ui, "nv:adm:ops")
+    back = with_inline_back(None, ui, SALES_HUB_CALLBACK)
     if not payments:
         if callback.message:
             await callback.message.edit_text(feedback.NO_PENDING_RECEIPT, reply_markup=back)

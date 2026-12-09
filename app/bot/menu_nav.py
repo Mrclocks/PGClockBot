@@ -58,6 +58,11 @@ NAV_ADMIN_PLANS = "admin_plans"
 NAV_ADMIN_PLANS_AUDIENCE = "admin_plans_audience"
 NAV_ADMIN_PLANS_KIND = "admin_plans_kind"
 NAV_ADMIN_PLANS_ADD_TYPE = "admin_plans_add_type"
+NAV_ADMIN_REPORTS = "admin_reports"
+# The hubs merged into the admin home; a back stack saved before the merge still leads there.
+NAV_ADMIN_HOME_LEVELS = frozenset(
+    {NAV_ADMIN, NAV_ADMIN_OPS, NAV_ADMIN_PEOPLE, NAV_ADMIN_PRODUCT, NAV_ADMIN_SYSTEM, NAV_ADMIN_PLANS_AUDIENCE}
+)
 NAV_RESELLER = "reseller"
 NAV_RESELLER_SETTINGS = "reseller_settings"
 NAV_RESELLER_PLANS = "reseller_plans"

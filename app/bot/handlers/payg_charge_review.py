@@ -15,6 +15,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import RESELLERS_HUB_CALLBACK
 from app.bot.auth import require_bot_owner
 from app.bot.nav_inline import with_inline_back
 from app.bot.payg_review_entries import PAYG_REVIEW_CALLBACK
@@ -32,7 +33,7 @@ logger = logging.getLogger(__name__)
 router = Router(name="payg_charge_review")
 
 LIST_CALLBACK = PAYG_REVIEW_CALLBACK
-BACK_CALLBACK = "nv:adm:ops"
+BACK_CALLBACK = RESELLERS_HUB_CALLBACK
 PAGE_SIZE = 8
 ID = r"(\d{1,12})"
 TITLE = "🧾 بازبینی هزینه‌های PAYG"

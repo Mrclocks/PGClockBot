@@ -23,8 +23,6 @@ from app.bot.hub_entries import (
     ADMIN_CHANNELS,
     ADMIN_COMMAND_CENTER,
     ADMIN_QUICK_LINKS,
-    ADMIN_SEARCH,
-    ADMIN_STAFF_AUDIT,
     ADMIN_TRIAL_USERS,
     COMMAND_CENTER_SETTINGS_CALLBACK,
     SERVICE_SHOP_REVIEW,
@@ -35,6 +33,20 @@ from app.bot.hub_entries import (
     SHOP_TRIAL_USERS,
     HubEntry,
 )
+from app.bot.admin_menu_entries import (
+    ADMIN_HOME_CALLBACK,
+    APPEARANCE_CALLBACK,
+    BACKUP,
+    BACKUP_SETTINGS,
+    BUY_GROUP_CALLBACK,
+    CONNECTION_STATUS,
+    HELP_GROUP_CALLBACK,
+    ORDERS,
+    RECEIPTS,
+    SETTINGS_HUB_CALLBACK,
+    TICKETS,
+    ServerExtras,
+)
 from app.bot.broadcast_entries import BROADCAST_HISTORY
 from app.bot.keyboards import _ikb, _label_or, _t
 from app.bot.pg_entries import PG_ADMINS, PG_HOSTS, PG_INBOUNDS
@@ -43,7 +55,7 @@ from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
-from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, ADMIN_FUNNEL, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
+from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
 from app.services.resellers import has_bot_perm
 from app.services.auto_renew_settings import offered_actions
 from app.services.outage_settings import outage_policy
@@ -686,199 +698,9 @@ def queue_shortcut_row(
     return row
 
 
-@editable_screen("a.home")
-def admin_groups_hub_keyboard(
-    ui: dict | None = None,
-    *,
-    pending_payments: int = 0,
-    pending_tickets: int = 0,
-    pending_cancellations: int = 0,
-    pending_deliveries: int = 0,
-) -> InlineKeyboardMarkup:
-    """Top-level admin groups (Wave D) — mirrors ``_reply_admin_hub_entries``.
-
-    Non-zero queue counts become a danger shortcut row above the groups, and the daily-operations
-    group carries their sum so open work is visible before opening it.
-    """
-    from app.bot.reply_keyboards import _reply_admin_hub_entries
-    from app.services.admin_counters import with_badge
-
-    open_work = pending_payments + pending_tickets + pending_cancellations + pending_deliveries
-
-    cb_map = {
-        "adm_broadcast": "nv:adm:broadcast",
-        "adm_hub_ops": "nv:adm:ops",
-        "adm_hub_people": "nv:adm:people",
-        "adm_hub_product": "nv:adm:product",
-        "adm_hub_marketing": "nv:adm:marketing",
-        "adm_hub_system": "nv:adm:system",
-        "connection_status_admin": "cma:home:0",
-    }
-    buttons = [
-        _ikb(
-            with_badge(text, open_work) if key == "adm_hub_ops" else text,
-            callback_data=cb_map[key],
-            ui=ui,
-            action=key,
-            style_id=key, style_fallback="primary",
-        )
-        for key, text in _reply_admin_hub_entries(ui)
-        if key in cb_map
-    ]
-    rows: list[list[InlineKeyboardButton]] = []
-    shortcuts = queue_shortcut_row(
-        ui,
-        payments=pending_payments,
-        tickets=pending_tickets,
-        cancellations=pending_cancellations,
-        deliveries=pending_deliveries,
-    )
-    if shortcuts:
-        rows.append(shortcuts)
-    # Open work first; then the command center, which opens any other screen by name.
-    # Group messages and quick links share one row under the groups: the most used tools, one tap away.
-    broadcast = [b for b in buttons if b.callback_data == "nv:adm:broadcast"]
-    groups = [b for b in buttons if b.callback_data != "nv:adm:broadcast"]
-    body = [
-        [_hub_entry_button(ui, ADMIN_COMMAND_CENTER), _hub_entry_button(ui, ADMIN_SEARCH)],
-        *_pairs(groups),
-        [*broadcast, _hub_entry_button(ui, ADMIN_QUICK_LINKS)],
-    ]
-    rows.extend(arrange_buttons(body, ui))
-    rows.append(
-        [
-            _ikb(
-                _t(ui, "btn_adm_edit_mode") or "✏️ حالت ویرایش منوها",
-                callback_data="ed:a:h",
-                ui=ui,
-                label_key="btn_adm_edit_mode",
-                style_id="adm_edit_mode",
-            )
-        ]
-    )
-    rows.append(_hub_back_row(ui, callback_data="menu:home"))
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-@editable_screen("a.ops")
-def admin_ops_hub_keyboard(
-    ui: dict | None = None,
-    *,
-    pending_payments: int = 0,
-    pending_tickets: int = 0,
-    pending_deliveries: int = 0,
-    pending_payg_review: int = 0,
-    open_outages: int = 0,
-    show_outages: bool = False,
-) -> InlineKeyboardMarkup:
-    """Daily ops — leaf buttons reuse existing ``adm:*`` callbacks.
-
-    PAYG charges waiting for a decision add their own button, only while there is one. The outage
-    board shows while customers may report outages or an incident is still open, with that count.
-    """
-    from app.bot.reply_keyboards import (
-        REPLY_ACTION_ADMIN_DASH,
-        REPLY_ACTION_ADMIN_ORDERS,
-        REPLY_ACTION_ADMIN_PAYMENTS,
-        REPLY_ACTION_ADMIN_REPORTS,
-        REPLY_ACTION_ADMIN_TICKETS,
-        _reply_admin_ops_entries,
-    )
-    from app.services.admin_counters import with_badge
-
-    cb_map = {
-        REPLY_ACTION_ADMIN_DASH: "adm:dash",
-        REPLY_ACTION_ADMIN_REPORTS: "adm:reports:week",
-        REPLY_ACTION_ADMIN_ORDERS: "adm:orders",
-        REPLY_ACTION_ADMIN_PAYMENTS: "adm:payments",
-        REPLY_ACTION_ADMIN_TICKETS: "adm:tickets",
-    }
-    badge_for = {
-        REPLY_ACTION_ADMIN_PAYMENTS: pending_payments,
-        REPLY_ACTION_ADMIN_TICKETS: pending_tickets,
-        REPLY_ACTION_ADMIN_ORDERS: pending_deliveries,
-    }
-    buttons = [
-        _ikb(
-            with_badge(text, badge_for.get(key, 0)),
-            callback_data=cb_map[key],
-            ui=ui,
-            action=key,
-            style_id=key, style_fallback="primary",
-        )
-        for key, text in _reply_admin_ops_entries(ui)
-        if key in cb_map
-    ]
-    if pending_payg_review > 0:
-        buttons.append(_hub_entry_button(ui, PAYG_REVIEW, badge=pending_payg_review))
-    if show_outages or open_outages > 0:
-        buttons.append(_hub_entry_button(ui, ADMIN_OUTAGE_BOARD, badge=open_outages))
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
-
-
-@editable_screen("a.people")
-def admin_people_hub_keyboard(
-    ui: dict | None = None, *, can_manage_representatives: bool = True
-) -> InlineKeyboardMarkup:
-    from app.bot.reply_keyboards import (
-        REPLY_ACTION_ADMIN_RESELLERS,
-        REPLY_ACTION_ADMIN_USERS,
-        _reply_admin_people_entries,
-    )
-
-    cb_map = {
-        REPLY_ACTION_ADMIN_USERS: "nv:adm:users",
-        REPLY_ACTION_ADMIN_RESELLERS: "nv:adm:resellers",
-    }
-    buttons = [
-        _ikb(
-            text,
-            callback_data=cb_map[key],
-            ui=ui,
-            action=key,
-            style_id=key, style_fallback="primary",
-        )
-        for key, text in _reply_admin_people_entries(
-            ui, can_manage_representatives=can_manage_representatives
-        )
-        if key in cb_map
-    ]
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
-
-
-@editable_screen("a.product")
-def admin_product_hub_keyboard(
-    ui: dict | None = None,
-    *,
-    pg_features: frozenset[str] | set[str] | None = None,
-) -> InlineKeyboardMarkup:
-    from app.bot.reply_keyboards import (
-        REPLY_ACTION_ADMIN_PG,
-        REPLY_ACTION_ADMIN_PLANS,
-        _reply_admin_product_entries,
-    )
-
-    cb_map = {
-        REPLY_ACTION_ADMIN_PLANS: "nv:adm:plans",
-        REPLY_ACTION_ADMIN_PG: "nv:adm:pg",
-    }
-    buttons = [
-        _ikb(
-            text,
-            callback_data=cb_map[key],
-            ui=ui,
-            action=key,
-            style_id=key, style_fallback="primary",
-        )
-        for key, text in _reply_admin_product_entries(ui, pg_features=pg_features)
-        if key in cb_map
-    ]
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
-
-
 @editable_screen("a.marketing")
 def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """The club leaf reuses ``nv:adm:*``; gift codes and cashback are inline-only."""
+    """«🎁 تخفیف و جوایز»: discount and gift codes, cashback and the customer club."""
     from app.bot.marketing_panels import (
         CASHBACK_PANEL_CALLBACK,
         GIFT_PANEL_CALLBACK,
@@ -892,70 +714,36 @@ def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
     cb_map = {
         REPLY_ACTION_ADMIN_LOYALTY: "nv:adm:loy",
     }
-    buttons = [
+    club = [
         _ikb(
             text,
             callback_data=cb_map[key],
             ui=ui,
             action=key,
-            style_id=key, style_fallback="primary",
+            style_id=key,
         )
         for key, text in _reply_admin_marketing_entries(ui)
         if key in cb_map
     ]
-    buttons.extend(
-        [
-            _ikb(
+    buttons = [
+        _hub_entry_button(ui, ADMIN_DISCOUNTS),
+        _ikb(
                 _t(ui, "btn_adm_gift_codes"),
                 callback_data=GIFT_PANEL_CALLBACK,
                 ui=ui,
                 label_key="btn_adm_gift_codes",
                 style_id="adm_gift_codes",
             ),
-            _ikb(
+        _ikb(
                 _t(ui, "btn_adm_cashback"),
                 callback_data=CASHBACK_PANEL_CALLBACK,
                 ui=ui,
                 label_key="btn_adm_cashback",
                 style_id="adm_cashback",
             ),
-            _hub_entry_button(ui, ADMIN_DISCOUNTS),
-            _hub_entry_button(ui, ADMIN_FUNNEL),
-            _hub_entry_button(ui, ADMIN_TRIAL_USERS),
-        ]
-    )
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
-
-
-@editable_screen("a.system")
-def admin_system_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    from app.bot.reply_keyboards import (
-        REPLY_ACTION_ADMIN_BACKUP,
-        REPLY_ACTION_ADMIN_PREVIEW,
-        REPLY_ACTION_ADMIN_SETTINGS,
-        _reply_admin_system_entries,
-    )
-
-    cb_map = {
-        REPLY_ACTION_ADMIN_SETTINGS: "nv:adm:settings",
-        REPLY_ACTION_ADMIN_BACKUP: "nv:adm:backup",
-        REPLY_ACTION_ADMIN_PREVIEW: "nv:adm:preview",
-    }
-    buttons = [
-        _ikb(
-            text,
-            callback_data=cb_map[key],
-            ui=ui,
-            action=key,
-            style_id=key, style_fallback="primary",
-        )
-        for key, text in _reply_admin_system_entries(ui)
-        if key in cb_map
+        *club,
     ]
-    buttons.append(_hub_entry_button(ui, ADMIN_STAFF_AUDIT))
-    buttons.append(_hub_entry_button(ui, SERVICE_SHOP_REVIEW))
-    buttons.append(_hub_entry_button(ui, ADMIN_SERVICE_CLEANUP))
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
+    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 
 @editable_screen("a.pg")
@@ -965,9 +753,14 @@ def pg_hub_keyboard(
     features: frozenset[str] | set[str] | None = None,
     can_create_user: bool = True,
     can_list_users: bool = True,
-    back_callback: str = "nv:adm:product",
+    back_callback: str = ADMIN_HOME_CALLBACK,
+    server: ServerExtras | None = None,
 ) -> InlineKeyboardMarkup:
-    """PG feature hub — leaf buttons reuse ``adm:pg:*``."""
+    """PG feature hub — leaf buttons reuse ``adm:pg:*``.
+
+    For the owner it is «🖥 سرور و اتصال» (``server``): the connection status first and the outage
+    board while customers may report outages or an incident is open. Shops get the PG buttons only.
+    """
     from app.bot.reply_keyboards import (
         REPLY_ACTION_PG_CREATE,
         REPLY_ACTION_PG_GROUP,
@@ -1008,6 +801,10 @@ def pg_hub_keyboard(
     # Owner-only page: shown only when the actor's own feature set includes it, never for an unfiltered hub.
     if features is not None and "pg_admins" in features:
         buttons.append(_hub_entry_button(ui, PG_ADMINS))
+    if server is not None:
+        buttons.insert(0, _hub_entry_button(ui, CONNECTION_STATUS))
+        if server.show_outages or server.open_outages > 0:
+            buttons.insert(1, _hub_entry_button(ui, ADMIN_OUTAGE_BOARD, badge=server.open_outages))
     return _pack_hub_keyboard(buttons, ui, back_callback=back_callback)
 
 
@@ -1260,7 +1057,7 @@ def reseller_main_bot_hub_keyboard(
 
 
 @editable_screen("a.users")
-def admin_users_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
+def admin_users_hub_keyboard(ui: dict | None = None, *, pending_tickets: int = 0) -> InlineKeyboardMarkup:
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_USERS_LIST,
         REPLY_ACTION_ADM_USERS_SEARCH,
@@ -1284,11 +1081,15 @@ def admin_users_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         for key, text in _admin_users_submenu_entries(ui)
         if key in cb_map
     ]
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:people")
+    # Search first: finding one customer is what the owner opens this screen for most.
+    buttons.sort(key=lambda button: button.callback_data != "adm:users:search")
+    buttons.extend([_hub_entry_button(ui, TICKETS, badge=pending_tickets), _hub_entry_button(ui, ADMIN_TRIAL_USERS)])
+    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 
 @editable_screen("a.resellers")
-def admin_resellers_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
+def admin_resellers_hub_keyboard(ui: dict | None = None, *, pending_payg_review: int = 0) -> InlineKeyboardMarkup:
+    """Representatives; PAYG charges waiting for a decision add their own button, only while there is one."""
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_RES_ADD,
         REPLY_ACTION_ADM_RES_APPS,
@@ -1314,50 +1115,50 @@ def admin_resellers_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
         for key, text in _admin_resellers_submenu_entries(ui)
         if key in cb_map
     ]
-    rows = arrange_buttons(_pairs(buttons), ui)
-    rows.append(_hub_back_row(ui, callback_data="nv:adm:people"))
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    if pending_payg_review > 0:
+        buttons.append(_hub_entry_button(ui, PAYG_REVIEW, badge=pending_payg_review))
+    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 
 @editable_screen("a.settings")
-def admin_settings_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    from app.bot.reply_keyboards import (
-        REPLY_ACTION_ADM_ST_PANEL,
-        _admin_settings_submenu_entries,
-    )
+def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool = False) -> InlineKeyboardMarkup:
+    """One button per subject; «⚠️» marks the payment button while customers cannot pay at all."""
 
-    buttons: list[InlineKeyboardButton] = []
-    for key, text in _admin_settings_submenu_entries(ui):
-        if key == REPLY_ACTION_ADM_ST_PANEL:
-            cb = "nv:adm:ra:adm_st_panel"
-        elif key.startswith("adm_st_"):
-            sec = key.replace("adm_st_", "", 1)
-            if sec == "service":
-                sec = "access"
-            cb = f"adm:st:sec:{sec}"
-        else:
-            continue
-        buttons.append(
-            _ikb(
-                text,
-                callback_data=cb,
-                ui=ui,
-                action=key,
-                style_id=key, style_fallback="primary",
-            )
+    def section(label_key: str, callback: str, *, warn: bool = False) -> InlineKeyboardButton:
+        text = _t(ui, label_key)
+        return _ikb(
+            f"{text} ⚠️" if warn else text,
+            callback_data=callback,
+            ui=ui,
+            label_key=label_key,
+            style_id=label_key.removeprefix("btn_"),
         )
-    markup = _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:system")
-    search_row = [
+
+    tools = [
         _ikb(
             _t(ui, "btn_adm_st_find"),
             callback_data=COMMAND_CENTER_SETTINGS_CALLBACK,
             ui=ui,
             label_key="btn_adm_st_find",
             style_id="adm_st_find",
-        )
+        ),
+        _hub_entry_button(ui, ADMIN_COMMAND_CENTER),
     ]
-    markup.inline_keyboard.insert(0, search_row)
-    return markup
+    sections = [
+        section("btn_adm_st_shop", "adm:st:sec:shop"),
+        section("btn_adm_st_menu", APPEARANCE_CALLBACK),
+        section("btn_adm_st_pay", "adm:st:sec:pay", warn=payment_warning),
+        section("btn_adm_st_buy", BUY_GROUP_CALLBACK),
+        section("btn_adm_st_limits", "adm:st:sec:limits"),
+        section("btn_adm_st_support", HELP_GROUP_CALLBACK),
+        section("btn_adm_st_notify", "adm:st:sec:notify"),
+        _hub_entry_button(ui, BACKUP),
+    ]
+    web = [section("btn_adm_st_panel", "nv:adm:ra:adm_st_panel"), _hub_entry_button(ui, ADMIN_QUICK_LINKS)]
+    # Search stays first whatever row layout the owner saved for the sections.
+    rows = [tools, *arrange_buttons([*_pairs(sections), web], ui)]
+    rows.append(_hub_back_row(ui, callback_data=ADMIN_HOME_CALLBACK))
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 @editable_screen("a.backup")
@@ -1381,7 +1182,15 @@ def admin_backup_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         for key, text in _admin_backup_submenu_entries(ui)
         if key in cb_map
     ]
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:system")
+    # Upkeep that used to sit in the system hub: backup schedule, service ownership and cleanup.
+    buttons.extend(
+        [
+            _hub_entry_button(ui, BACKUP_SETTINGS),
+            _hub_entry_button(ui, SERVICE_SHOP_REVIEW),
+            _hub_entry_button(ui, ADMIN_SERVICE_CLEANUP),
+        ]
+    )
+    return _pack_hub_keyboard(buttons, ui, back_callback=SETTINGS_HUB_CALLBACK)
 
 
 @editable_screen("a.broadcast")
@@ -1413,11 +1222,14 @@ def admin_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
     )
     buttons.append(_hub_entry_button(ui, BROADCAST_HISTORY))
     buttons.append(_hub_entry_button(ui, ADMIN_CHANNELS))
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:home")
+    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 
 @editable_screen("a.plans")
-def admin_plans_audience_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
+def admin_plans_audience_hub_keyboard(
+    ui: dict | None = None, *, pending_deliveries: int = 0, pending_payments: int = 0
+) -> InlineKeyboardMarkup:
+    """«📦 فروش و پلن‌ها»: the plan catalogue, then orders and payment receipts."""
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_PLANS_ADDONS,
         REPLY_ACTION_ADM_PLANS_AUD_RESELLERS,
@@ -1443,7 +1255,8 @@ def admin_plans_audience_hub_keyboard(ui: dict | None = None) -> InlineKeyboardM
         for key, text in _admin_plans_audience_entries(ui)
         if key in cb_map
     ]
-    return _pack_hub_keyboard(buttons, ui, back_callback="nv:adm:product")
+    buttons.extend([_hub_entry_button(ui, ORDERS, badge=pending_deliveries), _hub_entry_button(ui, RECEIPTS, badge=pending_payments)])
+    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 
 

@@ -37,6 +37,8 @@ PLATFORM_ONLY_BTN_KEYS: frozenset[str] = frozenset(
         "btn_adm_hub_product",
         "btn_adm_hub_marketing",
         "btn_adm_hub_system",
+        "btn_adm_hub_reports",
+        "btn_adm_hub_server",
         "btn_adm_dash",
         "btn_adm_reports",
         "btn_adm_resellers",
@@ -103,7 +105,7 @@ BTN_ADMIN_OPS: list[Field] = [
     ("btn_adm_orders", "سفارش‌ها", "text"),
     ("btn_adm_payments", "رسیدها", "text"),
     ("btn_adm_tickets", "تیکت‌ها", "text"),
-    ("btn_adm_plans", "پلن‌ها", "text"),
+    ("btn_adm_plans", "فروش و پلن‌ها", "text"),
     ("btn_adm_pg", "پاسارگارد", "text"),
     ("btn_adm_payg_review", "بازبینی هزینه‌های PAYG", "text"),
     ("btn_adm_outage_reports", "گزارش قطعی", "text"),
@@ -135,11 +137,9 @@ BTN_SHOP_KINDS: list[Field] = [
 ]
 
 BTN_ADMIN_HUBS: list[Field] = [
-    ("btn_adm_hub_ops", "گروه عملیات روزانه", "text"),
-    ("btn_adm_hub_people", "گروه افراد", "text"),
-    ("btn_adm_hub_product", "گروه محصول و پاسارگارد", "text"),
-    ("btn_adm_hub_marketing", "گروه بازاریابی", "text"),
-    ("btn_adm_hub_system", "گروه سیستم", "text"),
+    ("btn_adm_hub_marketing", "تخفیف و جوایز", "text"),
+    ("btn_adm_hub_reports", "گزارش‌ها", "text"),
+    ("btn_adm_hub_server", "سرور و اتصال", "text"),
     ("btn_adm_edit_mode", "حالت ویرایش منوها", "text"),
     ("btn_adm_quick_links", "لینک‌های سریع", "text"),
     ("btn_adm_command_center", "مرکز فرمان", "text"),
@@ -147,7 +147,7 @@ BTN_ADMIN_HUBS: list[Field] = [
 
 BTN_ADMIN_HUB_ITEMS: list[Field] = [
     ("btn_adm_dash", "داشبورد", "text"),
-    ("btn_adm_reports", "گزارش‌ها", "text"),
+    ("btn_adm_reports", "گزارش مالی", "text"),
     ("btn_adm_resellers", "نمایندگان", "text"),
     ("btn_adm_loyalty", "باشگاه (ادمین)", "text"),
     ("btn_adm_backup", "بکاپ / ریستور", "text"),
@@ -188,8 +188,8 @@ BTN_ADMIN_PEOPLE_SUB: list[Field] = [
 ]
 
 BTN_ADMIN_SETTINGS_SUB: list[Field] = [
-    ("btn_adm_st_shop", "تنظیمات: نام و متن‌ها", "text"),
-    ("btn_adm_st_menu", "تنظیمات: ظاهر منو", "text"),
+    ("btn_adm_st_shop", "تنظیمات: فروشگاه و متن‌ها", "text"),
+    ("btn_adm_st_menu", "تنظیمات: ظاهر منوها", "text"),
     ("btn_adm_st_labels", "تنظیمات: متن دکمه‌ها", "text"),
     ("btn_adm_st_pay", "تنظیمات: پرداخت", "text"),
     ("btn_adm_st_access", "تنظیمات: تحویل سرویس", "text"),
@@ -197,10 +197,18 @@ BTN_ADMIN_SETTINGS_SUB: list[Field] = [
 
 BTN_ADMIN_SETTINGS_MORE: list[Field] = [
     ("btn_adm_st_limits", "تنظیمات: ورود و عضویت", "text"),
-    ("btn_adm_st_buy", "تنظیمات: قوانین خرید", "text"),
-    ("btn_adm_st_support", "تنظیمات: پشتیبان‌ها", "text"),
+    ("btn_adm_st_buy", "تنظیمات: خرید و تحویل", "text"),
+    ("btn_adm_st_support", "تنظیمات: پشتیبانی و آموزش", "text"),
     ("btn_adm_st_guides", "تنظیمات: آموزش اتصال", "text"),
     ("btn_adm_st_notify", "تنظیمات: اعلان‌ها", "text"),
+    ("btn_adm_st_backup", "تنظیمات: بکاپ و نگهداری", "text"),
+]
+
+BTN_ADMIN_SETTINGS_GROUPS: list[Field] = [
+    ("btn_adm_st_layout", "ظاهر منوها: چیدمان، رنگ و تاریخ", "text"),
+    ("btn_adm_st_rules", "خرید و تحویل: قوانین خرید", "text"),
+    ("btn_adm_st_trial", "خرید و تحویل: تست و نام‌گذاری", "text"),
+    ("btn_adm_st_supporters", "پشتیبانی و آموزش: پشتیبان‌ها", "text"),
 ]
 
 BTN_ADMIN_BACKUP: list[Field] = [
@@ -234,7 +242,7 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
     ("btn_adm_broadcast_history", "تاریخچهٔ ارسال‌ها", "text"),
     ("btn_adm_channels", "کانال‌ها", "text"),
     ("btn_adm_discounts", "تخفیف‌ها", "text"),
-    ("btn_adm_funnel", "رفتار کاربر", "text"),
+    ("btn_adm_funnel", "رفتار کاربران", "text"),
 ]
 
 BTN_SERVICE_MORE: list[Field] = [
@@ -368,6 +376,7 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
         BTN_ADMIN_PEOPLE_SUB,
         BTN_ADMIN_SETTINGS_SUB,
         BTN_ADMIN_SETTINGS_MORE,
+        BTN_ADMIN_SETTINGS_GROUPS,
         BTN_ADMIN_BACKUP,
         BTN_ADMIN_BROADCAST,
         BTN_ADMIN_PLANS_SUB,
@@ -436,7 +445,8 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_pg_more", "دکمه‌های ادمین — هاست، اینباند و ادمین پاسارگارد", BTN_ADMIN_PG_MORE),
         ("btn_adm_people_sub", "دکمه‌های ادمین — کاربران و نمایندگان", BTN_ADMIN_PEOPLE_SUB),
         ("btn_adm_settings_sub", "دکمه‌های ادمین — بخش‌های تنظیمات", BTN_ADMIN_SETTINGS_SUB),
-        ("btn_adm_settings_more", "دکمه‌های ادمین — قوانین و پشتیبانی در تنظیمات", BTN_ADMIN_SETTINGS_MORE),
+        ("btn_adm_settings_more", "دکمه‌های ادمین — بخش‌های بیشتر تنظیمات", BTN_ADMIN_SETTINGS_MORE),
+        ("btn_adm_settings_groups", "دکمه‌های ادمین — زیربخش‌های گروه‌های تنظیمات", BTN_ADMIN_SETTINGS_GROUPS),
         ("btn_adm_backup_sub", "دکمه‌های ادمین — بکاپ", BTN_ADMIN_BACKUP),
         ("btn_adm_broadcast_sub", "دکمه‌های ادمین — پیام همگانی", BTN_ADMIN_BROADCAST),
         ("btn_adm_plans_sub", "دکمه‌های ادمین — پلن‌ها", BTN_ADMIN_PLANS_SUB),

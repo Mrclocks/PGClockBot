@@ -36,19 +36,19 @@ SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "c.loyalty": "⭐ باشگاه مشتریان",
     "c.services": "📦 سرویس‌های شما",
     "a.home": "🛠 پنل ادمین",
-    "a.ops": "🗓 عملیات روزانه",
-    "a.people": "👤 افراد",
-    "a.product": "📦 محصول و پاسارگارد",
-    "a.marketing": "🎯 بازاریابی",
-    "a.system": "🛠 سیستم",
-    "a.pg": "🖥 عملیات پاسارگارد",
+    "a.marketing": "🎁 تخفیف و جوایز",
+    "a.reports": "📊 گزارش‌ها",
+    "a.pg": "🖥 سرور و اتصال",
     "a.loyalty": "⭐ باشگاه مشتریان",
     "a.users": "👥 کاربران ربات",
     "a.resellers": "🤝 نمایندگان",
     "a.settings": "⚙️ تنظیمات سریع",
-    "a.backup": "💾 بکاپ / ریستور",
+    "a.look": "🎨 ظاهر منوها",
+    "a.buy": "🛒 خرید و تحویل",
+    "a.help": "🎧 پشتیبانی و آموزش",
+    "a.backup": "💾 بکاپ و نگهداری",
     "a.broadcast": "📢 پیام گروهی",
-    "a.plans": "💎 پلن‌ها",
+    "a.plans": "📦 فروش و پلن‌ها",
     "a.plans.users": "👥 پلن‌های کاربران",
     "a.plans.resellers": "🤝 پلن‌های نمایندگان",
     "r.home": "🤝 پنل نماینده",
@@ -65,7 +65,6 @@ _PICK_SECTION = "یک بخش را از دکمه‌های زیر انتخاب ک�
 _PICK_OPTION = "یک گزینه را از دکمه‌های زیر انتخاب کنید."
 _PLAN_LIST_CAPTION = "برای دیدن فهرست، «📋 مشاهده پلن‌ها» را بزنید. افزودن پلن و مدیریت کاتالوگ از دکمه‌های زیر است."
 _WEB_ONLY_SETTINGS = "ظاهر، رنگ، گزارش روزانه → وب‌پنل."
-_ADMIN_WEB_ONLY_SETTINGS = "ظاهر، رنگ دکمه‌ها و گزارش روزانه را از وب‌پنل تنظیم کنید."
 
 # One caption per menu, wherever the menu is opened from. Menus whose caption differed between
 # two entry points use the more complete wording.
@@ -74,16 +73,16 @@ SCREEN_CAPTION_DEFAULTS: dict[str, str] = {
     "c.loyalty": "",
     "c.services": "یکی را انتخاب کنید:",
     "a.home": "یک بخش را انتخاب کنید.",
-    "a.ops": "داشبورد، سفارش‌ها، رسیدها و تیکت‌ها.",
-    "a.people": "مدیریت کاربران ربات و نمایندگان.",
-    "a.product": "پلن‌های فروش و عملیات پاسارگارد.",
-    "a.marketing": "باشگاه مشتریان، پیام گروهی، کد هدیه و کمپین‌ها.",
-    "a.system": "تنظیمات، بکاپ و پیش‌نمایش منوی کاربر.",
-    "a.pg": _PICK_SECTION,
+    "a.marketing": "کدهای تخفیف و هدیه، کش‌بک و باشگاه مشتریان.",
+    "a.reports": "داشبورد، گزارش مالی، رفتار کاربران و کار کارکنان.",
+    "a.pg": "وضعیت اتصال و عملیات پاسارگارد.",
     "a.loyalty": _PICK_SECTION,
     "a.users": _PICK_OPTION,
     "a.resellers": _PICK_SECTION,
-    "a.settings": f"{_PICK_SECTION}\n{_ADMIN_WEB_ONLY_SETTINGS}",
+    "a.settings": _PICK_SECTION,
+    "a.look": "«✏️ حالت ویرایش منوها» را بزنید و هر منو را روی خودش عوض کنید: متن، رنگ، ترتیب و چیدمان.",
+    "a.buy": "قوانین خرید، نحوهٔ تحویل سرویس، سرویس تست و نام‌گذاری.",
+    "a.help": "پشتیبان‌ها و قوانین تیکت، و آموزش‌های اتصال.",
     "a.backup": (
         "بکاپ کامل شامل دیتابیس همه فروشگاه‌ها، فایل‌های آپلودشده و حساب ورود وب‌پنل است.\n"
         "بکاپ پیش‌فرض بدون .env ساخته می‌شود (این فایل توکن‌ها و رمزها را دارد)؛ مثل بکاپ زمان‌بندی‌شده.\n"
@@ -91,7 +90,7 @@ SCREEN_CAPTION_DEFAULTS: dict[str, str] = {
         "پیش از هر ریستور، یک بکاپ ایمنی کامل (همراه .env) خودکار ساخته می‌شود."
     ),
     "a.broadcast": "مخاطبان پیام را انتخاب کنید:",
-    "a.plans": "پلن‌های کاربران، پلن‌های نمایندگان یا یکی از ابزارهای کاتالوگ را انتخاب کنید.",
+    "a.plans": "پلن‌ها و کاتالوگ، سفارش‌ها و رسیدهای پرداخت.",
     "a.plans.users": _PLAN_LIST_CAPTION,
     "a.plans.resellers": _PLAN_LIST_CAPTION,
     "r.home": _PICK_SECTION,

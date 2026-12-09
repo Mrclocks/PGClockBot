@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.services.admin_counters import PendingCounts
+
 
 class LeafHubKeyboardTests(unittest.TestCase):
     def test_users_and_settings_callbacks(self):
@@ -19,7 +21,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for b in row
         ]
         self.assertIn("adm:users:list:0", users)
-        self.assertIn("nv:adm:people", users)
+        self.assertIn("nv:adm:home", users)
 
         settings = [
             b.callback_data
@@ -28,7 +30,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
         ]
         self.assertIn("adm:st:sec:shop", settings)
         self.assertIn("nv:adm:ra:adm_st_panel", settings)
-        self.assertIn("nv:adm:system", settings)
+        self.assertIn("nv:adm:home", settings)
 
     def test_backup_broadcast_plans(self):
         from app.bot.nav_inline import (
@@ -107,6 +109,10 @@ class OpenAdminUsersInlineTests(unittest.IsolatedAsyncioTestCase):
         state.update_data = AsyncMock()
 
         with (
+            patch(
+                "app.bot.handlers.reply_nav.platform_pending_counts",
+                AsyncMock(return_value=PendingCounts()),
+            ),
             patch(
                 "app.bot.handlers.reply_nav._deny_unless_owner",
                 AsyncMock(return_value=True),
@@ -199,6 +205,10 @@ class OpenAdminPlansInlineTests(unittest.IsolatedAsyncioTestCase):
         state.get_data = AsyncMock(return_value={})
 
         with (
+            patch(
+                "app.bot.handlers.reply_nav.platform_pending_counts",
+                AsyncMock(return_value=PendingCounts()),
+            ),
             patch(
                 "app.bot.handlers.reply_nav._deny_unless_owner",
                 AsyncMock(return_value=True),

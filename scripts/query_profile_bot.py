@@ -48,7 +48,7 @@ DEFAULT_SCALES = (20, 200)
 # Inline buttons that leave the admin panel or switch the menus into edit mode.
 SKIPPED_CALLBACKS = ("menu:home", "ed:")
 SECTION_PREFIX = "nv:adm:"
-# Buttons show live counts, «عملیات روزانه (۴۵)»; the count is dropped so both scales share a label.
+# Buttons show live counts, «🧾 رسیدها (۴۵)»; the count is dropped so both scales share a label.
 _BADGE = re.compile(r"\s*\([0-9۰-۹,٬+]+\)")
 
 Rows = list[dict[str, Any]]

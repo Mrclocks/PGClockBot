@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.handlers.shop_broadcast import resolve_shop_id as group_message_shop_id
 from app.bot.marketing_panels import (
@@ -58,6 +59,8 @@ router = Router(name="shop_marketing_bot")
 GIFT_PANEL_LIMIT = 8
 DISCOUNT_PANEL_LIMIT = 8
 FUNNEL_DAYS = 7
+SHOP_FUNNEL_TITLE = "📊 رفتار کاربر"
+PLATFORM_FUNNEL_TITLE = "🧭 رفتار کاربران"
 DONE = "انجام شد"
 GIFT_NOT_FOUND = "کد یافت نشد"
 CAMPAIGN_NOT_FOUND = "کمپین یافت نشد یا وضعیت آن تغییر کرده است"
@@ -395,7 +398,7 @@ async def _funnel_actor(
     return None
 
 
-def funnel_text(counts: dict[str, int]) -> str:
+def funnel_text(counts: dict[str, int], *, title: str = SHOP_FUNNEL_TITLE) -> str:
     """Step counts with each step's share of the shop opens."""
     first = max(int(counts.get(FUNNEL_STEPS[0], 0)), 0)
     lines = []
@@ -403,7 +406,7 @@ def funnel_text(counts: dict[str, int]) -> str:
         value = max(int(counts.get(step, 0)), 0)
         share = f" ({format_number(round(value * 100 / first))}٪)" if first and step != FUNNEL_STEPS[0] else ""
         lines.append(f"{FUNNEL_LABELS[step]}: <b>{format_number(value)}</b>{share}")
-    return format_message("📊 رفتار کاربر", f"{format_number(FUNNEL_DAYS)} روز اخیر — از باز کردن فروشگاه تا تحویل\n\n" + "\n".join(lines))
+    return format_message(title, f"{format_number(FUNNEL_DAYS)} روز اخیر — از باز کردن فروشگاه تا تحویل\n\n" + "\n".join(lines))
 
 
 async def _render_funnel(message: Message | None, session: AsyncSession, actor: MarketingActor) -> None:
@@ -413,7 +416,12 @@ async def _render_funnel(message: Message | None, session: AsyncSession, actor: 
         await rollback_quiet(session)
         logger.warning("bot funnel summary failed shop=%s", actor.shop_id, exc_info=True)
         counts = {}
-    await _present(message, session, funnel_text(counts), _web_rows("/funnel"), actor.back("res_funnel"))
+    if actor.shop_id is None:
+        # The owner opens it from «📊 گزارش‌ها», under the label of that button.
+        text, back = funnel_text(counts, title=PLATFORM_FUNNEL_TITLE), REPORTS_HUB_CALLBACK
+    else:
+        text, back = funnel_text(counts), actor.back("res_funnel")
+    await _present(message, session, text, _web_rows("/funnel"), back)
 
 
 @router.callback_query(F.data == FUNNEL_CALLBACK)

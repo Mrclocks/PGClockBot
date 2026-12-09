@@ -5,10 +5,11 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock, patch
 
+from app.bot.admin_menu import admin_reports_hub_keyboard
 from app.bot.nav_inline import (
     admin_broadcast_hub_keyboard,
-    admin_marketing_hub_keyboard,
-    admin_system_hub_keyboard,
+    admin_backup_hub_keyboard,
+    admin_users_hub_keyboard,
     pg_hub_keyboard,
     reseller_group_hub_keyboard,
 )
@@ -49,10 +50,9 @@ class RenamedLabelTests(unittest.TestCase):
             btn_adm_service_shop_review="سرویس بی‌فروشگاه",
             btn_adm_broadcast_history="ارسال‌های قبلی",
         )
-        self.assertEqual(_button(admin_marketing_hub_keyboard(ui), "tru:l:all:0").text, "تست‌ها")
-        system = admin_system_hub_keyboard(ui)
-        self.assertEqual(_button(system, "saud:l:0").text, "کارنامه")
-        self.assertEqual(_button(system, "ssr:l:0").text, "سرویس بی‌فروشگاه")
+        self.assertEqual(_button(admin_users_hub_keyboard(ui), "tru:l:all:0").text, "تست‌ها")
+        self.assertEqual(_button(admin_reports_hub_keyboard(ui), "saud:l:0").text, "کارنامه")
+        self.assertEqual(_button(admin_backup_hub_keyboard(ui), "ssr:l:0").text, "سرویس بی‌فروشگاه")
         self.assertEqual(_button(admin_broadcast_hub_keyboard(ui), "bch:l").text, "ارسال‌های قبلی")
 
     def test_the_pasarguard_hub_shows_the_renamed_labels(self) -> None:
@@ -80,11 +80,11 @@ class RenamedLabelTests(unittest.TestCase):
         self.assertEqual(_button(account, "saud:l:0").text, "کارنامه فروشگاه")
 
     def test_a_blank_label_falls_back_to_the_default_text(self) -> None:
-        markup = admin_marketing_hub_keyboard(_ui(btn_adm_trial_users="  "))
+        markup = admin_users_hub_keyboard(_ui(btn_adm_trial_users="  "))
         self.assertEqual(_button(markup, "tru:l:all:0").text, "🧪 کاربران تست")
 
     def test_a_chosen_color_reaches_the_button(self) -> None:
-        markup = admin_marketing_hub_keyboard(_ui(btn_style_adm_trial_users="danger"))
+        markup = admin_users_hub_keyboard(_ui(btn_style_adm_trial_users="danger"))
         self.assertEqual(_button(markup, "tru:l:all:0").style, "danger")
 
 

@@ -32,7 +32,7 @@ from app.bot.command_panel import (
     toggle_callback,
 )
 from app.bot.feature_staff import resolve_feature_staff
-from app.bot.handlers.command_center import ALL_KINDS, ask_command_query, recent_rows
+from app.bot.handlers.command_center import ALL_KINDS, ask_command_query, recent_rows, settings_back
 from app.bot.hub_entries import COMMAND_CENTER_CALLBACK
 from app.bot.reseller_hub_groups import RESELLER_HOME_CALLBACK
 from app.bot.tg_utils import safe_edit_text
@@ -161,7 +161,7 @@ async def show_command_panel(
         callback,
         state,
         kind_code=ALL_KINDS,
-        back_callback=viewer.home_callback,
+        back_callback=settings_back(viewer.home_callback),
         ui=data.ui,
         prompt=panel_text(data, shop_id=viewer.shop_id, can_switch=bool(viewer.switches)),
         extra_inline=InlineKeyboardMarkup(inline_keyboard=rows),

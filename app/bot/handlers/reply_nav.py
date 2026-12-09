@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
 from app.bot import web_panel_card
+from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, ServerExtras
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
@@ -28,6 +29,8 @@ from app.bot.reply_keyboards import _reply_admin_marketing_entries
 from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
 from app.services.button_icons import icon_kwargs
+from app.services.admin_counters import platform_pending_counts
+from app.services.admin_home_summary import payments_blocked
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message
 from app.services.faq import current_shop_has_faq
@@ -54,6 +57,7 @@ router = Router(name="reply_nav")
 
 _RESELLER_HUB_BACK = "nv:res:home"
 PAYG_REVIEW_LINE = "🧾 هزینهٔ PAYG در انتظار بازبینی: {count}"
+PG_UNAVAILABLE_TEXT = "🖥 پاسارگارد در دسترس نیست؛ وضعیت اتصال را بررسی کنید."
 
 # Prompts whose answer is a free-form message: only labels of the visible main keyboard
 # (plus home / back) may interrupt them; hidden submenu labels are delivered as text.
@@ -919,6 +923,7 @@ async def open_pg_home(
         bot_migrated_pg_features,
         bot_pg_can_create_user,
         bot_pg_can_list_users,
+        is_bot_owner_principal,
     )
     from app.bot.nav_inline import present_nav_panel, pg_hub_keyboard
     from app.services.bot_principal_identity import shop_bot_actor_is_operator
@@ -931,7 +936,11 @@ async def open_pg_home(
     ):
         await _refuse_admin(message)
         return
-    if not await bot_may_open_pg_hub(
+    is_reseller_actor = is_reseller_bot or db_user.role == Role.RESELLER.value
+    # The owner's «🖥 سرور و اتصال» opens even without PasarGuard access: connection status
+    # and the outage board live there and matter most while the panel is unreachable.
+    is_owner = not is_reseller_actor and await is_bot_owner_principal(session, db_user, is_reseller_bot=False)
+    if not is_owner and not await bot_may_open_pg_hub(
         session,
         db_user,
         is_reseller_bot=is_reseller_bot,
@@ -961,25 +970,27 @@ async def open_pg_home(
         # Fail closed for the list buttons only; the rest of the hub stays usable.
         logger.warning("pg hub: users.read check failed", exc_info=True)
         can_list = False
-    body = (
-        with_caption(screen_heading(ui, "a.pg"), screen_caption(ui, "a.pg"))
-    )
+    heading = screen_heading(ui, "a.pg")
+    body = with_caption(heading, screen_caption(ui, "a.pg"))
+    unavailable = PG_UNAVAILABLE_TEXT
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PG, push=push)
-    is_reseller_actor = is_reseller_bot or db_user.role == Role.RESELLER.value
-    back_callback = "nv:res:home" if is_reseller_actor else "nv:adm:product"
+    back_callback = "nv:res:home" if is_reseller_actor else ADMIN_HOME_CALLBACK
+    server = None
+    if is_owner:
+        # The owner's «🖥 سرور و اتصال»: connection status and, while it matters, the outage board.
+        open_outages = await platform_open_outages(session)
+        server = ServerExtras(show_outages=outage_policy(ui).enabled, open_outages=open_outages)
+        unavailable = f"{heading}\n{PG_UNAVAILABLE_TEXT.removeprefix('🖥 ')}"
+        if open_outages:
+            outage_line = OPEN_OUTAGES_LINE.format(count=to_fa_digits(open_outages))
+            body = f"{body}\n\n{outage_line}"
+            unavailable = f"{unavailable}\n\n{outage_line}"
     if not feats:
-        from app.bot.nav_inline import admin_product_hub_keyboard
-
-        unavailable_keyboard = (
-            pg_hub_keyboard(ui, features=feats, back_callback=back_callback)
-            if is_reseller_actor
-            else admin_product_hub_keyboard(ui, pg_features=feats)
-        )
         await present_nav_panel(
             message,
-            text="🖥 پاسارگارد در دسترس نیست — به محصول برگردید.",
-            inline=unavailable_keyboard,
+            text=unavailable,
+            inline=pg_hub_keyboard(ui, features=feats, back_callback=back_callback, server=server),
             state=state,
         )
         return
@@ -992,6 +1003,7 @@ async def open_pg_home(
             can_create_user=can_create,
             can_list_users=can_list,
             back_callback=back_callback,
+            server=server,
         ),
         state=state,
     )
@@ -1153,6 +1165,7 @@ async def open_admin_users_hub(
         return
     ui = await get_all_settings(session)
     counts = await admin_customer_counts(session)
+    queue = await platform_pending_counts(session)
     total, blocked, orders = counts["users"], counts["blocked"], counts["orders"]
     body = (
         f"{screen_heading(ui, 'a.users')}\n\n"
@@ -1164,7 +1177,7 @@ async def open_admin_users_hub(
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_USERS, push=push)
     await present_nav_panel(
-        message, text=body, inline=admin_users_hub_keyboard(ui), state=state
+        message, text=body, inline=admin_users_hub_keyboard(ui, pending_tickets=queue.tickets), state=state
     )
     return
 
@@ -1188,13 +1201,17 @@ async def open_admin_resellers_hub(
         await message.answer(feedback.REPRESENTATIVES_DISABLED)
         return
     ui = await get_all_settings(session)
-    body = (
-        with_caption(screen_heading(ui, "a.resellers"), screen_caption(ui, "a.resellers"))
-    )
+    payg_review = await _payg_review_count(session)
+    body = with_caption(screen_heading(ui, "a.resellers"), screen_caption(ui, "a.resellers"))
+    if payg_review:
+        body = f"{body}\n\n{PAYG_REVIEW_LINE.format(count=to_fa_digits(payg_review))}"
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_RESELLERS, push=push)
     await present_nav_panel(
-        message, text=body, inline=admin_resellers_hub_keyboard(ui), state=state
+        message,
+        text=body,
+        inline=admin_resellers_hub_keyboard(ui, pending_payg_review=payg_review),
+        state=state,
     )
     return
 
@@ -1223,7 +1240,10 @@ async def open_admin_settings_hub(
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_SETTINGS, push=push)
     await present_nav_panel(
-        message, text=body, inline=admin_settings_hub_keyboard(ui), state=state
+        message,
+        text=body,
+        inline=admin_settings_hub_keyboard(ui, payment_warning=payments_blocked(ui)),
+        state=state,
     )
     return
 
@@ -1314,10 +1334,16 @@ async def open_admin_plans_hub(
     body = (
         with_caption(screen_heading(ui, "a.plans"), screen_caption(ui, "a.plans"))
     )
+    queue = await platform_pending_counts(session)
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PLANS_AUDIENCE, push=push)
     await present_nav_panel(
-        message, text=body, inline=admin_plans_audience_hub_keyboard(ui), state=state
+        message,
+        text=body,
+        inline=admin_plans_audience_hub_keyboard(
+            ui, pending_deliveries=queue.deliveries, pending_payments=queue.payments
+        ),
+        state=state,
     )
     return
 
@@ -1446,8 +1472,10 @@ async def open_admin_home(
     push: bool = True,
     is_reseller_bot: bool = False,
 ) -> None:
-    from app.bot.nav_inline import admin_groups_hub_keyboard, present_nav_panel
-    from app.services.admin_counters import format_queue_summary, pending_counts
+    from app.bot.admin_menu import admin_home_keyboard
+    from app.bot.nav_inline import present_nav_panel
+    from app.services.admin_counters import format_queue_summary
+    from app.services.admin_home_summary import admin_home_lines
     from app.version import __version__ as local_version
 
     if not await _deny_unless_owner(
@@ -1456,86 +1484,21 @@ async def open_admin_home(
         return
     ui = await get_all_settings(session)
     # Platform-only queue — never include shop-tenant rows.
-    from app.services.admin_counters import PendingCounts
-
-    queue = PendingCounts()
-    try:
-        queue = await pending_counts(session, shop_id=None)
-    except Exception:
-        logger.warning("admin home pending_counts failed", exc_info=True)
-    body = with_caption(f"{screen_heading(ui, 'a.home')}\n<code>v{local_version}</code>\n", screen_caption(ui, "a.home"))
-    queue_line = format_queue_summary(queue)
-    if queue_line:
-        body = f"{body}\n\n{queue_line}"
+    queue = await platform_pending_counts(session)
+    heading = f"{screen_heading(ui, 'a.home')}  <code>v{local_version}</code>"
+    # Title and caption first, like every other screen; today's sales and open work below them.
+    status = "\n".join([*await admin_home_lines(session, ui), format_queue_summary(queue) or ""]).strip()
+    body = with_caption(heading, screen_caption(ui, "a.home"))
+    if status:
+        body = f"{body}\n\n{status}"
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN, push=push)
     await present_nav_panel(
         message,
         text=body,
-        inline=admin_groups_hub_keyboard(
-            ui,
-            pending_payments=queue.payments,
-            pending_tickets=queue.tickets,
-            pending_cancellations=queue.cancellations,
-            pending_deliveries=queue.deliveries,
-        ),
+        inline=admin_home_keyboard(ui, queue=queue),
         state=state,
     )
-    return
-
-async def open_admin_ops_hub(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext | None = None,
-    *,
-    push: bool = True,
-    is_reseller_bot: bool = False,
-) -> None:
-    from app.bot.nav_inline import admin_ops_hub_keyboard, present_nav_panel
-    from app.services.admin_counters import (
-        PendingCounts,
-        format_queue_summary,
-        pending_counts,
-    )
-
-    if not await _deny_unless_owner(
-        message, session, db_user, is_reseller_bot=is_reseller_bot
-    ):
-        return
-    ui = await get_all_settings(session)
-    try:
-        queue = await pending_counts(session, shop_id=None)
-    except Exception:
-        logger.warning("admin ops pending_counts failed", exc_info=True)
-        queue = PendingCounts()
-    payg_review = await _payg_review_count(session)
-    open_outages = await platform_open_outages(session)
-    body = with_caption(screen_heading(ui, "a.ops"), screen_caption(ui, "a.ops"))
-    queue_line = format_queue_summary(queue)
-    if queue_line:
-        body = f"{body}\n\n{queue_line}"
-    if payg_review:
-        body = f"{body}\n{PAYG_REVIEW_LINE.format(count=to_fa_digits(payg_review))}"
-    if open_outages:
-        body = f"{body}\n{OPEN_OUTAGES_LINE.format(count=to_fa_digits(open_outages))}"
-    if state is not None:
-        await nav.set_nav_level(state, nav.NAV_ADMIN_OPS, push=push)
-    await present_nav_panel(
-        message,
-        text=body,
-        inline=admin_ops_hub_keyboard(
-            ui,
-            pending_payments=queue.payments,
-            pending_tickets=queue.tickets,
-            pending_deliveries=queue.deliveries,
-            pending_payg_review=payg_review,
-            open_outages=open_outages,
-            show_outages=outage_policy(ui).enabled,
-        ),
-        state=state,
-    )
-    return
 
 
 async def _payg_review_count(session: AsyncSession) -> int:
@@ -1547,95 +1510,6 @@ async def _payg_review_count(session: AsyncSession) -> int:
         logger.warning("admin ops payg review count failed", exc_info=True)
         return 0
 
-
-async def open_admin_people_hub(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext | None = None,
-    *,
-    push: bool = True,
-    is_reseller_bot: bool = False,
-) -> None:
-    from app.bot.nav_inline import admin_people_hub_keyboard, present_nav_panel
-
-    if not await _deny_unless_owner(
-        message, session, db_user, is_reseller_bot=is_reseller_bot
-    ):
-        return
-    ui = await get_all_settings(session)
-    _, can_reps = await nav._platform_admin_menu_flags(
-        session, db_user, is_reseller_bot=is_reseller_bot
-    )
-    body = with_caption(screen_heading(ui, "a.people"), screen_caption(ui, "a.people"))
-    if state is not None:
-        await nav.set_nav_level(state, nav.NAV_ADMIN_PEOPLE, push=push)
-    await present_nav_panel(
-        message,
-        text=body,
-        inline=admin_people_hub_keyboard(
-            ui, can_manage_representatives=can_reps
-        ),
-        state=state,
-    )
-    return
-
-async def open_admin_product_hub(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext | None = None,
-    *,
-    push: bool = True,
-    is_reseller_bot: bool = False,
-) -> None:
-    from app.bot.nav_inline import admin_product_hub_keyboard, present_nav_panel
-
-    if not await _deny_unless_owner(
-        message, session, db_user, is_reseller_bot=is_reseller_bot
-    ):
-        return
-    ui = await get_all_settings(session)
-    pg_feats, _ = await nav._platform_admin_menu_flags(
-        session, db_user, is_reseller_bot=is_reseller_bot
-    )
-    body = with_caption(screen_heading(ui, "a.product"), screen_caption(ui, "a.product"))
-    if state is not None:
-        await nav.set_nav_level(state, nav.NAV_ADMIN_PRODUCT, push=push)
-    await present_nav_panel(
-        message,
-        text=body,
-        inline=admin_product_hub_keyboard(ui, pg_features=pg_feats),
-        state=state,
-    )
-    return
-
-async def open_admin_system_hub(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext | None = None,
-    *,
-    push: bool = True,
-    is_reseller_bot: bool = False,
-) -> None:
-    from app.bot.nav_inline import admin_system_hub_keyboard, present_nav_panel
-
-    if not await _deny_unless_owner(
-        message, session, db_user, is_reseller_bot=is_reseller_bot
-    ):
-        return
-    ui = await get_all_settings(session)
-    body = with_caption(screen_heading(ui, "a.system"), screen_caption(ui, "a.system"))
-    if state is not None:
-        await nav.set_nav_level(state, nav.NAV_ADMIN_SYSTEM, push=push)
-    await present_nav_panel(
-        message,
-        text=body,
-        inline=admin_system_hub_keyboard(ui),
-        state=state,
-    )
-    return
 
 async def open_user_preview(
     message: Message,
@@ -1708,6 +1582,30 @@ _OWNER_ONLY_REPLY_ACTIONS = frozenset(
         kb.REPLY_ACTION_ADM_PLANS_KIND_RES_ADDON_USERS,
     }
 )
+
+async def open_admin_settings_button(
+    message: Message,
+    session: AsyncSession,
+    db_user: BotUser,
+    section: str,
+    state: FSMContext | None = None,
+    *,
+    is_reseller_bot: bool = False,
+) -> None:
+    """A settings button of the reply keyboard opens what the same inline button opens."""
+    # Legacy reply keyboards used «سرویس و دسترسی»; ops fields moved to access.
+    if section == "service":
+        section = "access"
+    if section in SETTINGS_GROUP_BY_SECTION:
+        # Local import: admin_menu_nav imports this module, so a module-level import would be circular.
+        from app.bot.handlers.admin_menu_nav import open_settings_group
+
+        await open_settings_group(
+            message, session, db_user, SETTINGS_GROUP_BY_SECTION[section], state, is_reseller_bot=is_reseller_bot
+        )
+        return
+    await _soft_admin(message, session, db_user, f"adm:st:sec:{section}", state, is_reseller_bot=is_reseller_bot)
+
 
 async def _soft_admin(
     message: Message,
@@ -1964,23 +1862,13 @@ async def handle_back(
             push=False,
         )
         return
-    if level == nav.NAV_ADMIN:
+    if level in nav.NAV_ADMIN_HOME_LEVELS:
         await open_admin_home(message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot)
         return
-    if level == nav.NAV_ADMIN_OPS:
-        await open_admin_ops_hub(
-            message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
-        )
-        return
-    if level == nav.NAV_ADMIN_PEOPLE:
-        await open_admin_people_hub(
-            message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
-        )
-        return
-    if level == nav.NAV_ADMIN_PRODUCT:
-        await open_admin_product_hub(
-            message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
-        )
+    if level == nav.NAV_ADMIN_REPORTS:
+        from app.bot.handlers.admin_menu_nav import open_admin_reports_hub
+
+        await open_admin_reports_hub(message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot)
         return
     if level == nav.NAV_ADMIN_MARKETING:
         from app.bot.handlers.nav_marketing import open_admin_marketing_hub
@@ -1994,11 +1882,6 @@ async def handle_back(
 
         await open_admin_marketing_panel(
             level, message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
-        )
-        return
-    if level == nav.NAV_ADMIN_SYSTEM:
-        await open_admin_system_hub(
-            message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
         )
         return
     if level == nav.NAV_ADMIN_PG:
@@ -2054,11 +1937,6 @@ async def handle_back(
     if level == nav.NAV_ADMIN_PLANS_KIND:
         await state.update_data(_adm_plans_kind=None)
         await open_admin_plans_hub(
-            message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
-        )
-        return
-    if level == nav.NAV_ADMIN_PLANS_AUDIENCE:
-        await open_admin_product_hub(
             message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
         )
         return
@@ -3007,26 +2885,20 @@ async def reply_main_nav(
         await open_admin_home(
             message, session, db_user, state, is_reseller_bot=is_reseller_bot
         )
-    elif action == kb.REPLY_ACTION_ADM_HUB_OPS:
-        await open_admin_ops_hub(
-            message, session, db_user, state, is_reseller_bot=is_reseller_bot
-        )
-    elif action == kb.REPLY_ACTION_ADM_HUB_PEOPLE:
-        await open_admin_people_hub(
-            message, session, db_user, state, is_reseller_bot=is_reseller_bot
-        )
-    elif action == kb.REPLY_ACTION_ADM_HUB_PRODUCT:
-        await open_admin_product_hub(
+    elif action in {
+        kb.REPLY_ACTION_ADM_HUB_OPS,
+        kb.REPLY_ACTION_ADM_HUB_PEOPLE,
+        kb.REPLY_ACTION_ADM_HUB_PRODUCT,
+        kb.REPLY_ACTION_ADM_HUB_SYSTEM,
+    }:
+        # Buttons of the old group hubs, still on keyboards sent before they merged into the home.
+        await open_admin_home(
             message, session, db_user, state, is_reseller_bot=is_reseller_bot
         )
     elif action == kb.REPLY_ACTION_ADM_HUB_MARKETING:
         from app.bot.handlers.nav_marketing import open_admin_marketing_hub
 
         await open_admin_marketing_hub(
-            message, session, db_user, state, is_reseller_bot=is_reseller_bot
-        )
-    elif action == kb.REPLY_ACTION_ADM_HUB_SYSTEM:
-        await open_admin_system_hub(
             message, session, db_user, state, is_reseller_bot=is_reseller_bot
         )
     elif action == kb.REPLY_ACTION_ADMIN_PREVIEW:
@@ -3424,17 +3296,8 @@ async def reply_main_nav(
             return
         await _present_shop_web_panel(message, session)
     elif action.startswith("adm_st_"):
-        sec = action.replace("adm_st_", "", 1)
-        # Legacy reply keyboards used «سرویس و دسترسی»; ops fields moved to access.
-        if sec == "service":
-            sec = "access"
-        await _soft_admin(
-            message,
-            session,
-            db_user,
-            f"adm:st:sec:{sec}",
-            state,
-            is_reseller_bot=is_reseller_bot,
+        await open_admin_settings_button(
+            message, session, db_user, action.replace("adm_st_", "", 1), state, is_reseller_bot=is_reseller_bot
         )
     elif action.startswith("res_"):
         await _soft_reseller(

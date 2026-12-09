@@ -367,7 +367,7 @@ def _admin_resellers_submenu_entries(ui: dict | None = None) -> list[tuple[str, 
 
 
 def _admin_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    # Labels MUST match admin_settings.SECTIONS[*]["title"] for HUB_ORDER keys
+    # One button per admin_settings.HUB_ORDER section, in that order, then the web panel.
     return [
         ("adm_st_shop", _t(ui, "btn_adm_st_shop")),
         ("adm_st_menu", _t(ui, "btn_adm_st_menu")),
