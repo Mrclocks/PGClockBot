@@ -1261,6 +1261,7 @@ DEFAULT_SETTINGS = {
     "psp_gateways": "[]",
     "psp_provider": "zarinpal",
     "psp_merchant_id": "",
+    "tonpays_webhook_secret": "",
     "psp_pay_url": "",
     "psp_sunpay_request_method": "GET",
     # Telegram «ورود به درگاه»: direct PSP URL (default) or panel /go/ hop.
