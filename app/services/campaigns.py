@@ -6,7 +6,6 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -21,7 +20,9 @@ from app.db.models import (
     TargetedCampaign,
     UserService,
 )
+from app.services.campaign_optout_button import optout_markup
 from app.services.daily_cap import claim_daily_cap
+from app.services.users import get_all_settings
 from app.services.numbers import to_fa_digits
 from app.services.service_scope import shop_services_clause
 from app.services.shop_customer_block import not_blocked_in_shop_clause
@@ -224,6 +225,7 @@ async def process_campaign(session, campaign_id, bot, *, batch_size=20, delay=0.
     await session.refresh(campaign)
     shop_id, text = campaign.reseller_id, campaign.text
     delay = campaign_send_delay(campaign.audience, requested=delay)
+    markup = optout_markup(await get_all_settings(session, reseller_id=int(shop_id) if shop_id else 0))
     # A send interrupted by process death has unknown delivery; never auto-send it twice.
     await session.execute(update(CampaignRecipient).where(
         CampaignRecipient.campaign_id == campaign_id, CampaignRecipient.status == "sending",
@@ -263,8 +265,7 @@ async def process_campaign(session, campaign_id, bot, *, batch_size=20, delay=0.
                 break
             await session.refresh(recipient, attribute_names=["status", "attempted_at"])
             try:
-                message = await bot.send_message(user.telegram_id, text, parse_mode=None,
-                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="قطع پیام‌های پیشنهادی", callback_data="campaign:optout")]]))
+                message = await bot.send_message(user.telegram_id, text, parse_mode=None, reply_markup=markup)
                 recipient.status, recipient.message_id = "sent", message.message_id
             except TelegramRetryAfter as exc:
                 recipient.status = "pending"
