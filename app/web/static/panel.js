@@ -3118,30 +3118,46 @@ function setButtonText(button, text) {
           return '<option value="' + o[0] + '"' + (current === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
         }).join('');
       }
-      /* API gateway row: the saved key is never sent to the browser, only has_secret/has_webhook_secret. */
+      /* API gateway row: the saved key is never sent to the browser, only has_secret/has_webhook_secret.
+         Only the chosen provider's fields are shown (psp-fields.js); panel-ds.js follows provider changes. */
+      function pspSwitchHtml(cls, label, checked, attrs) {
+        return (
+          '<label class="support-enabled"' + (attrs || '') + '>' +
+            '<span>' + label + '</span>' +
+            '<span class="ui-switch">' +
+              '<input type="checkbox" class="' + cls + '" value="1"' + (checked ? ' checked' : '') + ' />' +
+              '<span class="ui-switch-track" aria-hidden="true"></span>' +
+            '</span>' +
+          '</label>'
+        );
+      }
       function pspRowHtml(item) {
+        const fields = window.PspFields;
         const id = item.id || uid();
         const saved = item.id ? ' data-pay-dest-saved' : '';
-        const provider = item.provider || 'zarinpal';
-        const keyHint = item.has_secret ? '•••••••• ذخیره شده؛ برای تغییر بنویسید' : 'وارد کنید';
-        const webhookHint = item.has_webhook_secret ? '•••••••• ذخیره شده؛ برای تغییر بنویسید' : 'اختیاری';
-        const showWebhookClear = item.has_webhook_secret ? '' : ' style="display:none"';
+        const provider = fields.knownProvider(item.provider || 'zarinpal');
+        const selectId = fields.providerSelectId(id);
+        const only = (field) => fields.showWhenAttrs(field, id, provider);
+        const savedHint = '•••••••• ذخیره شده؛ برای تغییر بنویسید';
+        const keyHint = item.has_secret ? savedHint : 'وارد کنید';
+        const webhookHint = item.has_webhook_secret ? savedHint : 'اختیاری';
         return (
           '<div class="pay-dest-row" data-pay-dest-row' + saved + ' data-pay-dest-id="' + escapeHtml(id) + '">' +
             '<div class="pay-dest-fields">' +
               '<label>نام درگاه<input type="text" class="pay-dest-psp-name" maxlength="64" value="' + escapeHtml(item.name) + '" autocomplete="off" /></label>' +
-              '<label>ارائه‌دهنده<select class="pay-dest-psp-provider">' +
-                optionsHtml([['zarinpal', 'زرین‌پال'], ['sunpay', 'سان‌پی (SunPay)'], ['tonpays', 'TonPays'], ['mock', 'Mock (فقط تست محلی)']], provider) +
+              '<label>ارائه‌دهنده<select class="pay-dest-psp-provider" id="' + escapeHtml(selectId) + '">' +
+                optionsHtml(fields.PROVIDERS, provider) +
               '</select></label>' +
-              '<label>مرچنت / کلید API<input type="password" class="pay-dest-psp-key" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" /></label>' +
-              '<label>رمز وب‌هوک<input type="password" class="pay-dest-psp-webhook" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(webhookHint) + '" /></label>' +
-              '<label class="pay-dest-check"' + showWebhookClear + '><input type="checkbox" class="pay-dest-psp-webhook-clear" /> حذف رمز وب‌هوک</label>' +
-              '<label>آدرس پایه (فقط سان‌پی)<input type="text" class="pay-dest-psp-url" dir="ltr" value="' + escapeHtml(item.pay_url) + '" placeholder="https://pay.example.com" autocomplete="off" /></label>' +
-              '<label>روش درخواست سان‌پی<select class="pay-dest-psp-method">' +
+              '<label' + only('merchant') + '>مرچنت (Merchant ID)<input type="password" class="pay-dest-psp-key" data-psp-key="zarinpal" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" /></label>' +
+              '<label' + only('api_key') + '>کلید API<input type="password" class="pay-dest-psp-key" data-psp-key="api" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" /></label>' +
+              '<label' + only('pay_url') + '>آدرس پایه<input type="text" class="pay-dest-psp-url" dir="ltr" value="' + escapeHtml(item.pay_url) + '" placeholder="https://pay.example.com" autocomplete="off" /></label>' +
+              '<label' + only('request_method') + '>روش درخواست<select class="pay-dest-psp-method">' +
                 optionsHtml([['GET', 'GET (مستند)'], ['POST', 'POST']], item.request_method || 'GET') +
               '</select></label>' +
-              '<label class="pay-dest-check"><input type="checkbox" class="pay-dest-psp-sandbox"' + (item.sandbox ? ' checked' : '') + ' /> سندباکس زرین‌پال</label>' +
-              '<label class="pay-dest-check"><input type="checkbox" class="pay-dest-psp-enabled"' + (item.enabled === false ? '' : ' checked') + ' /> فعال</label>' +
+              '<label' + only('webhook_secret') + '>رمز وب‌هوک<input type="password" class="pay-dest-psp-webhook" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(webhookHint) + '" /></label>' +
+              (item.has_webhook_secret ? pspSwitchHtml('pay-dest-psp-webhook-clear', 'حذف رمز وب‌هوک ذخیره‌شده', false, only('webhook_secret')) : '') +
+              pspSwitchHtml('pay-dest-psp-sandbox', 'حالت آزمایشی (سندباکس)', Boolean(item.sandbox), only('sandbox')) +
+              pspSwitchHtml('pay-dest-psp-enabled', 'فعال', item.enabled !== false, '') +
             '</div>' +
             '<button type="button" class="ds-del pay-dest-remove pay-dest-remove-btn" aria-label="حذف"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>' +
           '</div>'
@@ -3151,10 +3167,12 @@ function setButtonText(button, text) {
         const val = (cls) => String((row.querySelector(cls) || {}).value || '').trim();
         const checked = (cls) => Boolean((row.querySelector(cls) || {}).checked);
         const name = val('.pay-dest-psp-name');
-        const key = val('.pay-dest-psp-key');
+        const provider = val('.pay-dest-psp-provider');
+        // Zarinpal's merchant id and the other providers' API key are separate inputs; send the one in use.
+        const key = val(provider === 'zarinpal' ? '[data-psp-key="zarinpal"]' : '[data-psp-key="api"]');
         if (!name && !key && !row.hasAttribute('data-pay-dest-saved')) return null;
         return {
-          id: rowId, name: name, provider: val('.pay-dest-psp-provider'), merchant_id: key,
+          id: rowId, name: name, provider: provider, merchant_id: key,
           webhook_secret: val('.pay-dest-psp-webhook'),
           clear_webhook_secret: checked('.pay-dest-psp-webhook-clear'),
           pay_url: val('.pay-dest-psp-url'), request_method: val('.pay-dest-psp-method'),
