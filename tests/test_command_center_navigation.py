@@ -16,7 +16,8 @@ from app.bot.handlers import command_center, command_schedules
 from app.bot.handlers.admin_resplan_payg import screen_keyboard
 from app.bot.handlers.make_reseller_plan import _plan_keyboard
 from app.bot.handlers.reseller_plan_extra_packs_admin import _packs_home_kb
-from app.bot.nav_inline import admin_groups_hub_keyboard, reseller_manage_hub_keyboard
+from app.bot.admin_menu import admin_home_keyboard
+from app.bot.nav_inline import admin_settings_hub_keyboard, reseller_manage_hub_keyboard
 from app.bot.panel_back import planning_back
 from app.bot.panel_history import PanelHistories, Shown, _plan, view_family
 from app.services.admin_counters import PendingCounts
@@ -35,8 +36,9 @@ def _last_button(markup):
 
 
 class HubSearchButtonTests(unittest.TestCase):
-    def test_admin_and_shop_panels_offer_search_beside_the_command_center(self) -> None:
-        self.assertEqual(_callbacks(admin_groups_hub_keyboard({}))[:2], ["cmd:h", "cmd:s"])
+    def test_admin_home_opens_with_search_and_settings_keep_the_command_center(self) -> None:
+        self.assertEqual(_callbacks(admin_home_keyboard({}))[0], "cmd:s")
+        self.assertIn("cmd:h", _callbacks(admin_settings_hub_keyboard({})))
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[("res_dash", "خانه")]):
             self.assertEqual(_callbacks(reseller_manage_hub_keyboard(MagicMock(), {}))[:2], ["cmd:h", "cmd:s"])
 
@@ -52,7 +54,7 @@ class BackHistoryTests(unittest.TestCase):
                 histories.show(key, screens, Shown(data, family), exit=None)
         plan, _screens = _plan(histories.get(key), "nv:adm:home", view_family("nv:adm:home"))
         with planning_back(plan):
-            home = admin_groups_hub_keyboard({})
+            home = admin_home_keyboard({})
         self.assertEqual(_last_button(home).callback_data, "menu:home")
 
     def test_the_command_center_is_an_input_prompt_not_a_recorded_view(self) -> None:

@@ -1,0 +1,61 @@
+"""Buttons of the owner's admin panel: the eight home doors and the leaves that moved between screens.
+
+Each entry keeps the label key it had before the panel was regrouped, so a label or colour the
+owner already changed stays on the button that does the same job. Screens import these entries;
+this module imports no keyboard code, so any screen can use them without an import cycle.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.bot.backup_entry import BACKUP_PANEL_CALLBACK, BACKUP_SETTINGS_CALLBACK
+from app.bot.backup_entry import LABEL_KEY as BACKUP_SETTINGS_LABEL_KEY
+from app.bot.hub_entries import HubEntry
+
+ADMIN_HOME_CALLBACK = "nv:adm:home"
+USERS_HUB_CALLBACK = "nv:adm:users"
+RESELLERS_HUB_CALLBACK = "nv:adm:resellers"
+SALES_HUB_CALLBACK = "nv:adm:plans"
+REWARDS_HUB_CALLBACK = "nv:adm:marketing"
+BROADCAST_HUB_CALLBACK = "nv:adm:broadcast"
+REPORTS_HUB_CALLBACK = "nv:adm:reports"
+SERVER_HUB_CALLBACK = "nv:adm:pg"
+SETTINGS_HUB_CALLBACK = "nv:adm:settings"
+BACKUP_HUB_CALLBACK = BACKUP_PANEL_CALLBACK
+# Settings screens that only list other settings screens.
+APPEARANCE_CALLBACK = "adm:st:look"
+BUY_GROUP_CALLBACK = "adm:st:grp:buy"
+HELP_GROUP_CALLBACK = "adm:st:grp:help"
+MAIN_MENU_CALLBACK = "menu:home"
+
+USERS_DOOR = HubEntry("btn_adm_users", USERS_HUB_CALLBACK, "👥 کاربران")
+RESELLERS_DOOR = HubEntry("btn_adm_resellers", RESELLERS_HUB_CALLBACK, "🤝 نمایندگان")
+SALES_DOOR = HubEntry("btn_adm_plans", SALES_HUB_CALLBACK, "📦 فروش و پلن‌ها")
+REWARDS_DOOR = HubEntry("btn_adm_hub_marketing", REWARDS_HUB_CALLBACK, "🎁 تخفیف و جوایز")
+BROADCAST_DOOR = HubEntry("btn_adm_broadcast", BROADCAST_HUB_CALLBACK, "📢 پیام گروهی")
+REPORTS_DOOR = HubEntry("btn_adm_hub_reports", REPORTS_HUB_CALLBACK, "📊 گزارش‌ها")
+SERVER_DOOR = HubEntry("btn_adm_hub_server", SERVER_HUB_CALLBACK, "🖥 سرور و اتصال")
+SETTINGS_DOOR = HubEntry("btn_adm_settings", SETTINGS_HUB_CALLBACK, "⚙️ تنظیمات")
+
+# Leaves of the former daily-operations hub, now on the screen of their subject.
+DASHBOARD = HubEntry("btn_adm_dash", "adm:dash", "📊 داشبورد")
+SALES_REPORT = HubEntry("btn_adm_reports", "adm:reports:week", "📈 فروش و درآمد")
+ORDERS = HubEntry("btn_adm_orders", "adm:orders", "🛒 سفارش‌ها")
+RECEIPTS = HubEntry("btn_adm_payments", "adm:payments", "🧾 رسیدها")
+TICKETS = HubEntry("btn_adm_tickets", "adm:tickets", "🎫 تیکت‌ها")
+CONNECTION_STATUS = HubEntry("btn_connection_status_admin", "cma:home:0", "📡 وضعیت اتصال")
+
+# Leaves of the former system hub, now under settings.
+BACKUP = HubEntry("btn_adm_st_backup", BACKUP_HUB_CALLBACK, "💾 بکاپ و نگهداری")
+BACKUP_SETTINGS = HubEntry(BACKUP_SETTINGS_LABEL_KEY, BACKUP_SETTINGS_CALLBACK, "⚙️ تنظیمات بکاپ")
+EDIT_MODE = HubEntry("btn_adm_edit_mode", "ed:a:h", "✏️ حالت ویرایش منوها")
+USER_PREVIEW = HubEntry("btn_adm_preview", "nv:adm:preview", "👁 پیش‌نمایش منوی کاربر")
+
+
+@dataclass(frozen=True, slots=True)
+class ServerExtras:
+    """What the owner's «🖥 سرور و اتصال» shows beside the PasarGuard buttons."""
+
+    show_outages: bool = False
+    open_outages: int = 0

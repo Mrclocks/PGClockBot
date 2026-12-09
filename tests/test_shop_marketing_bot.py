@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.bot.admin_menu import admin_reports_hub_keyboard
 from app.bot.handlers import shop_marketing_bot as view
 from app.bot.nav_inline import admin_marketing_hub_keyboard, reseller_group_hub_keyboard
 from app.bot.reseller_hub_groups import NESTED_ACTIONS, reseller_group
@@ -197,10 +198,9 @@ class FunnelTests(MarketingBotCase):
 
 
 class HubEntryTests(unittest.TestCase):
-    def test_the_admin_marketing_hub_offers_discounts_and_funnel(self) -> None:
-        found = callbacks(admin_marketing_hub_keyboard(dict(DEFAULT_SETTINGS)))
-        self.assertIn("dsc:l", found)
-        self.assertIn("fnl:v", found)
+    def test_admin_rewards_offer_discounts_and_reports_offer_the_funnel(self) -> None:
+        self.assertIn("dsc:l", callbacks(admin_marketing_hub_keyboard(dict(DEFAULT_SETTINGS))))
+        self.assertIn("fnl:v", callbacks(admin_reports_hub_keyboard(dict(DEFAULT_SETTINGS))))
 
     def test_the_shop_group_opens_each_marketing_panel(self) -> None:
         entries = [(action, action) for action in view.SHOP_LEAF_OPENERS]

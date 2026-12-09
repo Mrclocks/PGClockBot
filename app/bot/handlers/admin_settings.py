@@ -19,6 +19,7 @@ from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
+from app.services.admin_home_summary import payments_blocked
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
@@ -46,6 +47,7 @@ from app.services.users import (
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE
 from app.services.miniapp_shop import PLATFORM_SWITCH as MINIAPP_SHOPS_SWITCH, set_platform_shop_miniapps
 from app.services.reseller_bots import schedule_shop_menu_sync
+from app.bot.admin_menu_entries import APPEARANCE_CALLBACK, BUY_GROUP_CALLBACK, HELP_GROUP_CALLBACK
 from app.bot.backup_entry import BACKUP_PANEL_CALLBACK
 from app.services.bbc_settlement import ENABLED_KEY as BBC_ENABLED_KEY, bbc_enable_error
 from app.services.service_import_config import (
@@ -298,7 +300,8 @@ SECTIONS: dict[str, dict] = {
         ],
     },
     "menu": {
-        "title": "ظاهر منو",
+        "title": "چیدمان، رنگ و تاریخ",
+        "back": APPEARANCE_CALLBACK,
         "subs": [
             ("layout", "چیدمان کیبورد", "menu_layout"),
             ("order", "ترتیب دکمه‌ها", "menu_order"),
@@ -391,6 +394,7 @@ SECTIONS: dict[str, dict] = {
     },
     "support": {
         "title": "پشتیبان‌ها",
+        "back": HELP_GROUP_CALLBACK,
         "kind": "supports",
         # Same three parts as the web support modal: contacts (the panel itself), text, ticket rules.
         "subs": [
@@ -404,6 +408,7 @@ SECTIONS: dict[str, dict] = {
     # Day-to-day access controls (hub-facing).
     "access": {
         "title": "تحویل سرویس",
+        "back": BUY_GROUP_CALLBACK,
         "subs": [
             ("qr", "QR اشتراک", [
                 ("qr_enabled", "ارسال خودکار QR", "toggle"),
@@ -462,6 +467,7 @@ SECTIONS: dict[str, dict] = {
     },
     "buy": {
         "title": "قوانین خرید",
+        "back": BUY_GROUP_CALLBACK,
         "subs": [
             ("trial_gate", "اکانت تست", [
                 ("trial_require_contact", "تأیید شماره تماس", "toggle"),
@@ -491,6 +497,7 @@ SECTIONS: dict[str, dict] = {
     },
     "guides": {
         "title": "آموزش اتصال",
+        "back": HELP_GROUP_CALLBACK,
         "subs": [
             ("labels", "متن دکمه‌ها", [
                 ("btn_guides", "دکمه فهرست آموزش", "text"),
@@ -502,6 +509,7 @@ SECTIONS: dict[str, dict] = {
     # not listed on the settings reply keyboard (HUB_ORDER).
     "service": {
         "title": "پلن تست و نام‌گذاری",
+        "back": BUY_GROUP_CALLBACK,
         "subs": [
             ("naming", "نام در پاسارگارد", [
                 ("pg_username_prefix", "پیشوند", "text"),
@@ -719,7 +727,7 @@ async def _render_hub(
     await safe_edit_text(
         callback.message,
         _settings_hub_text(ui),
-        reply_markup=admin_settings_hub_keyboard(ui),
+        reply_markup=admin_settings_hub_keyboard(ui, payment_warning=payments_blocked(ui)),
     )
 
 
@@ -923,7 +931,7 @@ async def _supports_panel(session: AsyncSession) -> Panel:
         rows.append([InlineKeyboardButton(text="لیست خالی است", callback_data="adm:st:noop")])
     rows.extend(support_sub_rows("adm"))
     rows.append([faq_entry_button(for_reseller=False)])
-    rows.append(_back_row("adm:st:hub"))
+    rows.append(_back_row(SECTIONS["support"]["back"]))
     return (
         "🎧 <b>پشتیبان‌ها</b>\n"
         "۱ نفر → دکمه پشتیبانی مستقیم به چت می‌رود\n"
@@ -1101,7 +1109,7 @@ async def _settings_location_panel(
                     )
                 ]
             )
-        rows.append(_back_row("adm:st:hub"))
+        rows.append(_back_row(sec.get("back") or "adm:st:hub"))
         return f"⚙️ <b>{sec['title']}</b>\nزیر‌بخش را انتخاب کنید:", _kb(rows)
 
     found = resolve_sub(SECTIONS, sec_id, sub_id)

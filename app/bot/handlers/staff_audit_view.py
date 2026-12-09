@@ -7,6 +7,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.nav_inline import with_inline_back
 from app.bot.tg_utils import safe_edit_text
@@ -22,7 +23,7 @@ router = Router(name="staff_audit_view")
 # Every shop has this permission; the log itself is limited to the shop owner below.
 BASE_PERMISSION = "dashboard"
 PAGE_SIZE = 8
-PLATFORM_BACK = "nv:adm:system"
+PLATFORM_BACK = REPORTS_HUB_CALLBACK
 SHOP_BACK = "nv:res:home"
 REASON_PREVIEW = 120
 

@@ -7,43 +7,38 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 
 class AdminHubKeyboardTests(unittest.TestCase):
-    def test_groups_and_ops_callbacks(self):
-        from app.bot.nav_inline import (
-            admin_groups_hub_keyboard,
-            admin_ops_hub_keyboard,
-        )
+    def test_home_and_reports_callbacks(self):
+        from app.bot.admin_menu import admin_home_keyboard, admin_reports_hub_keyboard
 
-        groups = [
+        home = [
             b.callback_data
-            for row in admin_groups_hub_keyboard({}).inline_keyboard
+            for row in admin_home_keyboard({}).inline_keyboard
             for b in row
         ]
         self.assertEqual(
-            groups,
+            home,
             [
-                "cmd:h",
                 "cmd:s",
-                "nv:adm:ops",
-                "nv:adm:people",
-                "nv:adm:product",
+                "nv:adm:users",
+                "nv:adm:resellers",
+                "nv:adm:plans",
                 "nv:adm:marketing",
-                "nv:adm:system",
-                "cma:home:0",
                 "nv:adm:broadcast",
-                "qlk:v",
-                "ed:a:h",
+                "nv:adm:reports",
+                "nv:adm:pg",
+                "nv:adm:settings",
                 "menu:home",
             ],
         )
-        ops = [
+        reports = [
             b.callback_data
-            for row in admin_ops_hub_keyboard({}).inline_keyboard
+            for row in admin_reports_hub_keyboard({}).inline_keyboard
             for b in row
         ]
-        self.assertIn("adm:dash", ops)
-        self.assertIn("adm:orders", ops)
-        self.assertIn("nv:adm:home", ops)
-        self.assertNotIn("nv:adm:close", ops)
+        self.assertIn("adm:dash", reports)
+        self.assertIn("adm:reports:week", reports)
+        self.assertIn("nv:adm:home", reports)
+        self.assertNotIn("nv:adm:close", reports)
 
     def test_pg_reuses_adm_pg_prefix(self):
         from app.bot.nav_inline import pg_hub_keyboard
@@ -66,21 +61,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
         ]
         self.assertTrue(all(d.startswith(("adm:pg:", "nv:adm:")) for d in data))
         self.assertIn("adm:pg:stats", data)
-        self.assertIn("nv:adm:product", data)
-
-    def test_people_hides_resellers_when_disabled(self):
-        from app.bot.nav_inline import admin_people_hub_keyboard
-
-        data = [
-            b.callback_data
-            for row in admin_people_hub_keyboard(
-                {}, can_manage_representatives=False
-            ).inline_keyboard
-            for b in row
-        ]
-        self.assertNotIn("nv:adm:resellers", data)
-        self.assertIn("nv:adm:users", data)
-        self.assertNotIn("nv:adm:loy", data)
+        self.assertIn("nv:adm:home", data)
 
     def test_loyalty_manage_callbacks(self):
         from app.bot.nav_inline import admin_loyalty_manage_hub_keyboard
@@ -112,9 +93,9 @@ class AdminHubKeyboardTests(unittest.TestCase):
         self.assertEqual(data, ["cmd:h", "cmd:s", "nv:res:grp:daily", "nv:res:grp:shop", "qlk:v", "menu:home"])
 
 
-class OpenAdminOpsInlineTests(unittest.IsolatedAsyncioTestCase):
-    async def test_inline_one_message_ops_hub(self):
-        from app.bot.handlers.reply_nav import open_admin_ops_hub
+class OpenAdminHomeInlineTests(unittest.IsolatedAsyncioTestCase):
+    async def test_inline_one_message_home(self):
+        from app.bot.handlers.reply_nav import open_admin_home
 
         message = AsyncMock()
         message.answer = AsyncMock(return_value=MagicMock())
@@ -134,6 +115,10 @@ class OpenAdminOpsInlineTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value={"nav_mode": "inline"}),
             ),
             patch(
+                "app.services.admin_home_summary.admin_home_lines",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
                 "app.services.admin_counters.pending_counts",
                 AsyncMock(return_value=MagicMock(payments=0, tickets=0, cancellations=0, total=0)),
             ),
@@ -142,19 +127,19 @@ class OpenAdminOpsInlineTests(unittest.IsolatedAsyncioTestCase):
                 new_callable=AsyncMock,
             ) as show_nav,
         ):
-            await open_admin_ops_hub(message, session, db_user, state)
+            await open_admin_home(message, session, db_user, state)
 
         message.answer.assert_awaited()
         self.assertEqual(message.answer.await_count, 1)
         markup = message.answer.await_args.kwargs.get("reply_markup")
         self.assertTrue(hasattr(markup, "inline_keyboard"))
         data = [b.callback_data for row in markup.inline_keyboard for b in row]
-        self.assertIn("adm:dash", data)
+        self.assertIn("nv:adm:reports", data)
         show_nav.assert_not_awaited()
 
-    async def test_stale_classic_still_inline_ops_hub(self):
-        """Option B: ops hub stays inline even if nav_mode=classic lingers."""
-        from app.bot.handlers.reply_nav import open_admin_ops_hub
+    async def test_stale_classic_still_inline_home(self):
+        """Option B: the admin home stays inline even if nav_mode=classic lingers."""
+        from app.bot.handlers.reply_nav import open_admin_home
 
         message = AsyncMock()
         message.answer = AsyncMock(return_value=MagicMock())
@@ -174,6 +159,10 @@ class OpenAdminOpsInlineTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value={"nav_mode": "classic"}),
             ),
             patch(
+                "app.services.admin_home_summary.admin_home_lines",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
                 "app.services.admin_counters.pending_counts",
                 AsyncMock(return_value=MagicMock(payments=0, tickets=0, cancellations=0, total=0)),
             ),
@@ -182,7 +171,7 @@ class OpenAdminOpsInlineTests(unittest.IsolatedAsyncioTestCase):
                 new_callable=AsyncMock,
             ) as show_nav,
         ):
-            await open_admin_ops_hub(message, session, db_user, state)
+            await open_admin_home(message, session, db_user, state)
 
         message.answer.assert_awaited()
         markup = message.answer.await_args.kwargs.get("reply_markup")

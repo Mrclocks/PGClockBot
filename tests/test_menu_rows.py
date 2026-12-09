@@ -12,6 +12,7 @@ from aiogram.types import InlineKeyboardMarkup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.bot.admin_menu import admin_home_keyboard
 from app.bot import nav_inline as hubs
 from app.bot import reply_keyboards as rk
 from app.bot.handlers import menu_rows_editor as rows_ui
@@ -19,6 +20,7 @@ from app.bot.handlers import screen_editor as editor_ui
 from app.bot.row_layout import MenuBody, arrange_buttons, button_key, menu_screen
 from app.bot.screen_registry import SCREENS, ScreenContext, screen_body
 from app.db.models import ResellerSetting, Setting
+from app.services.admin_counters import PendingCounts
 from app.services.menu_rows import (
     MAX_LAYOUT_BUTTONS,
     MAX_ROW_BUTTONS,
@@ -214,12 +216,12 @@ class RealMenuTests(unittest.TestCase):
         self.assertEqual(rows, [["x"], ["y", "z"]])
 
     def test_saved_rows_change_only_the_menu_own_buttons(self) -> None:
-        ui = _with_layout("a.settings", [["adm:st:sec:shop", "adm:st:sec:menu", "adm:st:sec:labels"]])
+        ui = _with_layout("a.settings", [["adm:st:sec:shop", "adm:st:look", "adm:st:sec:pay"]])
         rows = _keys(hubs.admin_settings_hub_keyboard(ui))
         default = _keys(hubs.admin_settings_hub_keyboard(default_ui()))
         self.assertEqual(rows[0], default[0])  # the search row stays first
         self.assertEqual(rows[-1], default[-1])  # «بازگشت» stays last
-        self.assertEqual(rows[1], ["adm:st:sec:shop", "adm:st:sec:menu", "adm:st:sec:labels"])
+        self.assertEqual(rows[1], ["adm:st:sec:shop", "adm:st:look", "adm:st:sec:pay"])
         self.assertEqual(sorted(k for row in rows for k in row), sorted(k for row in default for k in row))
 
     def test_a_layout_belongs_to_one_menu(self) -> None:
@@ -268,7 +270,7 @@ class RealMenuTests(unittest.TestCase):
         body = screen_body("a.home", ScreenContext(ui=default_ui()))
         assert body is not None
         ui = _with_layout("a.home", [list(body.keys[:3])])
-        rows = _keys(hubs.admin_groups_hub_keyboard(ui, pending_payments=2))
+        rows = _keys(admin_home_keyboard(ui, queue=PendingCounts(payments=2)))
         self.assertEqual(rows[1], list(body.keys[:3]))
         self.assertNotIn(rows[0][0], body.keys)
 
@@ -548,11 +550,11 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_moves_keep_the_saved_row_shapes(self) -> None:
         await self._start_editing()
-        await self._owner("edl:a:s:a.settings:3332")
+        await self._owner("edl:a:s:a.settings:3331")
         await self._owner(self._move_data(await self._panel_markup("a.settings"), 0, 1))
         rows = parse_layout(await self._platform(setting_key("a.settings")))
         assert rows is not None
-        self.assertEqual([len(row) for row in rows], [3, 3, 3, 2])
+        self.assertEqual([len(row) for row in rows], [3, 3, 3, 1])
 
     async def test_main_menu_order_is_the_web_panel_menu_order(self) -> None:
         await self._start_editing()

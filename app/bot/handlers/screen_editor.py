@@ -28,6 +28,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import APPEARANCE_CALLBACK
 from app.bot import keyboards as kb
 from app.bot.catalog_panel import BTN_DOWN, BTN_NO_MOVE, BTN_UP, catalog_lines, catalog_rows, columns_row
 from app.bot.edit_mode import (
@@ -95,8 +96,8 @@ shop_router = Router(name="screen_editor_shop")
 
 _CODE_TO_COLOR = {"w": "", "p": "primary", "s": "success", "d": "danger"}
 _RESET_CODE = "x"
-# Where «⬅️ بازگشت» leads from the switches: the owner opened them from the admin home.
-_SETTINGS_BACK = {"a": "nv:adm:home", "r": "res:st:sec:menu"}
+# Where «⬅️ بازگشت» leads from the switches: the screen each panel opens them from.
+_SETTINGS_BACK = {"a": APPEARANCE_CALLBACK, "r": "res:st:sec:menu"}
 _CANCEL_WORDS = ["انصراف", "لغو", "cancel"]
 
 BTN_ENTRY = "✏️ حالت ویرایش منوها"
