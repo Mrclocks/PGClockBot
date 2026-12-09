@@ -1045,7 +1045,9 @@ async def complete_psp_return(
         external_ref = (settlement.external_ref or "").strip()
         if not external_ref:
             raise ValueError("شناسه تراکنش موجود نیست")
-        expected_id = _tonpays_merchant_ref(settlement) or external_ref
+        # Compare the gateway's echoed order id with our own reference only; the
+        # gateway's invoice id is a different value and must never be compared with it.
+        expected_id = _tonpays_merchant_ref(settlement) or None
     else:
         callback_invoice_matches_settlement(
             callback_params, settlement_id=int(settlement.id)
@@ -1079,13 +1081,14 @@ async def complete_psp_return(
 
 
 def _tonpays_merchant_ref(settlement: PaymentSettlement) -> str:
-    """Extract our stored merchant_ref from provider_payload for TonPays verify."""
+    """Our merchant reference saved at checkout, or "" when the row has none."""
     if not settlement.provider_payload:
         return ""
-    import json
     try:
         payload = json.loads(settlement.provider_payload)
     except json.JSONDecodeError:
+        return ""
+    if not isinstance(payload, dict):
         return ""
     return str(payload.get("merchant_ref") or "").strip()
 

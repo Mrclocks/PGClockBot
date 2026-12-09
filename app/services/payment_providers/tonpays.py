@@ -17,8 +17,8 @@ import hmac
 import json
 import logging
 import re
+import secrets
 import time
-from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote, urlparse
 
@@ -118,16 +118,6 @@ def _as_paid(value: object) -> bool:
     return False
 
 
-def _echoed_invoice_mismatch(
-    result: dict[str, Any], expected_invoice_id: str | int | None
-) -> bool:
-    """True when the provider echoed a different invoice id than our settlement."""
-    if expected_invoice_id is None:
-        return False
-    echoed = result.get("invoice_id") or result.get("order_id")
-    return bool(echoed is not None and str(echoed).strip() and str(echoed).strip() != str(expected_invoice_id))
-
-
 def _is_trusted_host(host: str) -> bool:
     """Only the exact TonPays host is trusted (case-insensitive, no subdomains)."""
     return (host or "").strip().lower().rstrip(".") == _TONPAYS_HOST
@@ -147,13 +137,6 @@ def _verify_signature(secret: str, body: bytes, signature: str) -> bool:
         return False
     computed = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(computed, expected)
-
-
-@dataclass(frozen=True, slots=True)
-class _PaidEvidence:
-    amount: int
-    reference: str
-    paid_at: str
 
 
 class TonPaysAdapter:
@@ -202,10 +185,8 @@ class TonPaysAdapter:
             logger.warning("tonpays create refused: invalid callback url")
             raise ValueError(_CUSTOMER_UNAVAILABLE)
 
-        # Use a unique merchant reference: settlement_id + random suffix.
-        # This avoids TonPays duplicate invoice_id rejection on retries.
-        # The suffix is stored in CheckoutResult.raw for idempotent retries.
-        import secrets
+        # A fresh merchant reference per attempt: a retry reuses the settlement row,
+        # and the gateway may refuse an order id it has already seen.
         merchant_ref = f"{settlement_id}-{secrets.token_hex(4)}"
 
         # Per TonPays API docs: use order_id for our merchant reference.
