@@ -1,0 +1,107 @@
+"""REAL browser E2E: an online gateway row shows only its own provider's fields, with switches.
+
+The payment settings page is rendered by the panel's own templates and served with the real static
+files, so panel.js builds the rows and panel-ds.js follows provider changes.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+import time
+import unittest
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.services.users import DEFAULT_SETTINGS, SETTING_GROUPS, SETTINGS_TABS, TAB_SETTING_GROUPS
+from tests.test_delete_reason_browser_e2e import _free_port, _launch
+from tests.test_message_variables_entry import OWNER, _page
+
+ROOT = Path(__file__).resolve().parents[1]
+GATEWAYS = [
+    {"id": "g1", "name": "SunPay", "provider": "sunpay", "merchant_id": "k", "pay_url": "https://pay.example"},
+    {"id": "g2", "name": "TonPays", "provider": "tonpays", "merchant_id": "k", "webhook_secret": "w"},
+]
+# panel.js parks a label's native <select> right after the label, outside it.
+VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > label'))
+  .filter(label => label.offsetParent !== null)
+  .map(label => (label.querySelector('[class*="pay-dest-psp-"]') || label.nextElementSibling)
+    .className.match(/pay-dest-psp-[a-z-]+/)[0])"""
+PICK_ZARINPAL = """row => { const select = row.querySelector('.pay-dest-psp-provider');
+  select.value = 'zarinpal'; select.dispatchEvent(new Event('change', { bubbles: true })); }"""
+
+
+def _payment_settings_html() -> str:
+    tab_groups = TAB_SETTING_GROUPS["payment"]
+    values = {**DEFAULT_SETTINGS, "pay_psp_enabled": "1", "psp_gateways": json.dumps(GATEWAYS)}
+    return _page(
+        "settings.html", "/settings", OWNER, query=b"tab=payment", tabs=SETTINGS_TABS, tab="payment",
+        is_panel_settings=False, groups={name: SETTING_GROUPS[name] for name in tab_groups},
+        tab_groups=tab_groups, values=values,
+    )
+
+
+def _serve(html: str) -> tuple[uvicorn.Server, int]:
+    app = FastAPI()
+    app.mount("/static", StaticFiles(directory=str(ROOT / "app" / "web" / "static")), name="static")
+
+    @app.get("/settings")
+    async def settings() -> HTMLResponse:
+        return HTMLResponse(html)
+
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=lambda: asyncio.run(server.serve()), daemon=True).start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    return server, port
+
+
+class OnlineGatewayFieldsTests(unittest.TestCase):
+    def test_each_row_shows_only_its_providers_fields_and_follows_a_change(self) -> None:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:  # optional dependency in some environments
+            raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
+        server, port = _serve(_payment_settings_html())
+        try:
+            with sync_playwright() as playwright:
+                browser = _launch(playwright)
+                try:
+                    page = browser.new_page(viewport={"width": 390, "height": 844})
+                    errors: list[str] = []
+                    page.on("pageerror", lambda exc: errors.append(str(exc)))
+                    page.goto(f"http://127.0.0.1:{port}/settings?tab=payment")
+                    rows = page.locator('[data-pay-dest="psp"] [data-pay-dest-row]')
+                    sunpay = rows.nth(0).evaluate(VISIBLE_FIELDS)
+                    tonpays = rows.nth(1).evaluate(VISIBLE_FIELDS)
+                    rows.nth(1).evaluate(PICK_ZARINPAL)
+                    zarinpal = rows.nth(1).evaluate(VISIBLE_FIELDS)
+                    checkboxes_outside_switches = page.locator(
+                        '[data-pay-dest="psp"] input[type="checkbox"]:not(.ui-switch input)'
+                    ).count()
+                    saved = json.loads(page.locator('[data-pay-dest="psp"] [data-pay-dest-json]').input_value())
+                finally:
+                    browser.close()
+        finally:
+            server.should_exit = True
+        self.assertEqual(errors, [])
+        common = ["pay-dest-psp-name", "pay-dest-psp-provider"]
+        self.assertEqual(sunpay, [*common, "pay-dest-psp-key", "pay-dest-psp-url", "pay-dest-psp-method", "pay-dest-psp-enabled"])
+        self.assertEqual(
+            tonpays, [*common, "pay-dest-psp-key", "pay-dest-psp-webhook", "pay-dest-psp-webhook-clear", "pay-dest-psp-enabled"]
+        )
+        self.assertEqual(zarinpal, [*common, "pay-dest-psp-key", "pay-dest-psp-sandbox", "pay-dest-psp-enabled"])
+        self.assertEqual(checkboxes_outside_switches, 0, "on/off fields are switches")
+        self.assertEqual([entry["provider"] for entry in saved], ["sunpay", "zarinpal"])
+
+
+if __name__ == "__main__":
+    unittest.main()
