@@ -94,6 +94,48 @@ class TonPaysVerifyTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertFalse(result.ok)
 
+    async def test_paid_int_one_is_accepted(self) -> None:
+        """Some providers send paid as 1 rather than true."""
+        result = await self._verify_with(
+            {"data": {"status": "completed", "paid": 1, "final_amount": 70_000}}
+        )
+        self.assertTrue(result.ok)
+
+    async def test_paid_string_one_is_accepted(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "completed", "paid": "1", "final_amount": 70_000}}
+        )
+        self.assertTrue(result.ok)
+
+    async def test_paid_zero_is_not_verified(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "completed", "paid": 0, "final_amount": 70_000}}
+        )
+        self.assertFalse(result.ok)
+        self.assertEqual(result.review_reason, "not_paid")
+
+    async def test_success_only_without_paid_is_not_verified(self) -> None:
+        """A successful API lookup does not mean the invoice was paid."""
+        result = await self._verify_with({"success": True, "final_amount": 70_000})
+        self.assertFalse(result.ok)
+
+    async def test_empty_body_is_not_verified(self) -> None:
+        result = await self._verify_with({})
+        self.assertFalse(result.ok)
+
+    async def test_more_amount_is_rejected(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "completed", "paid": True, "final_amount": 90_000}}
+        )
+        self.assertFalse(result.ok)
+        self.assertEqual(result.review_reason, "amount_mismatch")
+
+    async def test_zero_amount_is_not_verified(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "completed", "paid": True, "final_amount": 0}}
+        )
+        self.assertFalse(result.ok)
+
 
 class TonPaysWebhookTests(unittest.IsolatedAsyncioTestCase):
     """Webhook verification: optional secret, HMAC, replay protection."""

@@ -107,6 +107,17 @@ def _safe_int(value: Any, *, field: str) -> int:
         raise ValueError(f"{field} must be an integer") from exc
 
 
+def _as_paid(value: object) -> bool:
+    """Normalize the provider's paid flag (bool, int or string) into a bool."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value == 1
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes"}
+    return False
+
+
 def _echoed_invoice_mismatch(
     result: dict[str, Any], expected_invoice_id: int | None
 ) -> bool:
@@ -271,10 +282,7 @@ class TonPaysAdapter:
 
         result = data.get("data") if isinstance(data.get("data"), dict) else data
         status = str(result.get("status") or "").strip().lower()
-        paid = result.get("paid")
-        if isinstance(paid, str):
-            paid = paid.strip().lower() in {"1", "true", "yes"}
-        paid = paid is True
+        paid = _as_paid(result.get("paid"))
 
         # CRITICAL: "success" on the check request only means the lookup worked.
         # Only an explicit completed + paid invoice counts as money received.
