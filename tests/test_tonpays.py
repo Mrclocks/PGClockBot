@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import time
 import unittest
 from unittest.mock import patch
@@ -267,6 +268,69 @@ class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
         )
         with self.assertRaises(ValueError):
             await adapter.create_checkout(req)
+
+
+class TonPaysOrderIdTests(unittest.IsolatedAsyncioTestCase):
+    """Our order id and the gateway's invoice id are separate values (as SunPay's token)."""
+
+    PAID = {"status": "completed", "paid": True, "final_amount": 70_000, "invoice_id": "tp-777"}
+
+    async def _checkout(self, sent: list[dict]) -> object:
+        def handler(request: httpx.Request) -> httpx.Response:
+            sent.append(json.loads(request.content))
+            return _response({"data": {"invoice_id": "tp-777", "status": "pending"}})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        adapter = TonPaysAdapter(api_key="key")
+        req = CheckoutRequest(
+            settlement_id=42,
+            payment_id=1,
+            amount=70_000,
+            currency="IRT",
+            description="test",
+            callback_url="https://bot.test/pay",
+            return_url="https://bot.test/pay",
+            metadata={},
+        )
+        with patch("app.services.payment_providers.tonpays._http", return_value=client):
+            return await adapter.create_checkout(req)
+
+    async def _verify(self, data: dict, expected: str | None) -> object:
+        client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: _response({"data": data})))
+        adapter = TonPaysAdapter(api_key="key")
+        with patch("app.services.payment_providers.tonpays._http", return_value=client):
+            return await adapter.verify(
+                external_ref="tp-777", amount=70_000, callback_params={}, expected_invoice_id=expected
+            )
+
+    async def test_checkout_sends_our_order_id_and_keeps_the_gateway_invoice_id(self) -> None:
+        sent: list[dict] = []
+        result = await self._checkout(sent)
+        [payload] = sent
+        self.assertNotIn("invoice_id", payload)
+        self.assertTrue(payload["order_id"].startswith("42-"))
+        self.assertEqual(result.raw["merchant_ref"], payload["order_id"])
+        self.assertEqual(result.external_ref, "tp-777")
+        self.assertEqual(result.checkout_url, "https://tonpays.online/i/tp-777")
+
+    async def test_each_checkout_attempt_gets_a_new_order_id(self) -> None:
+        sent: list[dict] = []
+        await self._checkout(sent)
+        await self._checkout(sent)
+        self.assertNotEqual(sent[0]["order_id"], sent[1]["order_id"])
+
+    async def test_matching_order_id_verifies_although_the_invoice_ids_differ(self) -> None:
+        result = await self._verify({**self.PAID, "order_id": "42-abcd1234"}, "42-abcd1234")
+        self.assertTrue(result.ok)
+
+    async def test_another_order_id_goes_to_review(self) -> None:
+        result = await self._verify({**self.PAID, "order_id": "43-ffff0000"}, "42-abcd1234")
+        self.assertFalse(result.ok)
+        self.assertEqual(result.review_reason, "invoice_mismatch")
+
+    async def test_no_echoed_order_id_relies_on_the_stored_invoice_lookup(self) -> None:
+        result = await self._verify(dict(self.PAID), "42-abcd1234")
+        self.assertTrue(result.ok)
 
 
 if __name__ == "__main__":
