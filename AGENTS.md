@@ -142,7 +142,7 @@ export TEST_DATABASE_URL=postgresql+asyncpg://user:password@127.0.0.1:5432/pgclo
 python -m pytest tests/test_<area>.py -q          # focused tests first
 node tests/<name>.test.cjs                        # browser logic, if touched
 bash scripts/run_node_tests.sh                   # every standalone browser-logic test
-bash scripts/run_security_tests.sh               # what CI runs
+bash scripts/run_security_tests.sh               # security subset (CI runs it inside the full suite)
 scripts/lint_changed.sh                          # lint ratchet, see section 11
 python scripts/postgres_only_check.py            # no SQLite anywhere, see section 2
 python scripts/design_check.py --details         # design ratchet for templates and CSS, see section 9
