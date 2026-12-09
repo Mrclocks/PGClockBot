@@ -29,6 +29,7 @@ from app.bot.ticket_access import STAFF, ticket_actor_role
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services import bot_feedback_texts as feedback
+from app.services.notice_links import notice_markup
 from app.services.notifications import customer_markup
 from app.services.numbers import to_fa_digits
 from app.services.ticket_answer_message import StaffAnswer
@@ -51,6 +52,7 @@ from app.services.ticket_conversation import (
     staff_names,
     waiting_ticket_ids,
 )
+from app.services.ticket_live_screens import set_renderer, unwatch, watch
 from app.services.ticket_notices import adopt_notice, ticket_of_notice, withdraw_customer_notice
 from app.services.tickets import get_ticket
 
@@ -119,6 +121,18 @@ async def build_screen(
     return screen, await _screen_markup(session, ticket, screen, undoable_id=int(undoable.id) if undoable else None)
 
 
+async def _render_live(session: AsyncSession, ticket_id: int, viewer_tg: int) -> tuple[str, InlineKeyboardMarkup] | None:
+    """The newest page of an open ticket's screen, for redrawing it when the customer writes."""
+    ticket = await get_ticket(session, ticket_id)
+    if ticket is None or ticket.status == TicketStatus.CLOSED.value:
+        return None
+    screen, markup = await build_screen(session, ticket, 0, viewer_tg=viewer_tg)
+    return screen.text, markup
+
+
+set_renderer(_render_live)
+
+
 def _file_rows(screen: ConversationScreen) -> list[list[InlineKeyboardButton]]:
     buttons = [button(f"{f.icon} {to_fa_digits(f.number)}", f"tkt:att:{f.message_id}") for f in screen.files[-FILE_BUTTONS:]]
     return [buttons[i:i + FILES_PER_ROW] for i in range(0, len(buttons), FILES_PER_ROW)]
@@ -148,7 +162,8 @@ async def _screen_markup(
         if await list_canned(session, ticket.reseller_id):
             actions.insert(0, button("⚡️ پاسخ آماده", f"{PREFIX}:q:{tid}"))
         rows.append(actions)
-    customer = customer_markup(user_id=int(ticket.user_id), service_id=None, shop_id=ticket.reseller_id)
+    # The customer card opens under the screen, so the screen (and its live updates) stays put.
+    customer = notice_markup(customer_markup(user_id=int(ticket.user_id), service_id=None, shop_id=ticket.reseller_id))
     if customer is not None:
         rows.extend(customer.inline_keyboard)
     previous, following = neighbours(await waiting_ticket_ids(session, ticket.reseller_id), tid)
@@ -160,13 +175,28 @@ async def _screen_markup(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+async def leave_screen(state: FSMContext) -> None:
+    """Forget the open screen: no more typed answers to it and no more live redraws."""
+    unwatch(bot_id=state.key.bot_id, chat_id=state.key.chat_id)
+    await state.clear()
+
+
 async def remember_screen(
     state: FSMContext, ticket: Ticket, screen_id: int | None, page: int, *, mode: str = MODE_ANSWER
 ) -> None:
-    """While the screen is open, the staff member's next message does what ``mode`` says."""
+    """While the screen is open, the staff member's next message does what ``mode`` says.
+
+    An open screen in answer mode is also redrawn in place when the customer writes.
+    """
+    key = state.key
     if ticket.status == TicketStatus.CLOSED.value or screen_id is None:
-        await state.clear()
+        await leave_screen(state)
         return
+    if mode == MODE_ANSWER:
+        watch(bot_id=key.bot_id, chat_id=key.chat_id, ticket_id=int(ticket.id), message_id=int(screen_id),
+              viewer_tg=key.user_id)
+    else:
+        unwatch(bot_id=key.bot_id, chat_id=key.chat_id)
     await state.set_state(TicketScreenStates.focus)
     await state.set_data(
         {"ticket_id": int(ticket.id), "screen_id": int(screen_id), "page": int(page), "at": time.time(), "mode": mode}
@@ -254,7 +284,7 @@ async def take_back(
 
 @router.callback_query(F.data.regexp(rf"^{PREFIX}:q:\d{{1,12}}$"))
 async def canned_menu(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
     """The desk's canned replies; one opens its preview, from which it is sent."""
@@ -265,6 +295,7 @@ async def canned_menu(
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
     await callback.answer()
+    await leave_screen(state)
     replies = await list_canned(session, ticket.reseller_id)
     rows = [[button(f"📋 {reply.title}"[:40], f"tkt:cr:{ticket_id}:{int(reply.id)}")] for reply in replies]
     rows.append([button("🔙 بازگشت", screen_callback(ticket_id))])
@@ -280,7 +311,7 @@ async def back_to_list(
     (ticket_id,) = callback_ids(callback.data)
     ticket = await staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
                                  reseller_owner_id=reseller_owner_id)
-    await state.clear()
+    await leave_screen(state)
     await callback.answer()
     if ticket is None or not isinstance(callback.message, Message):
         return
@@ -337,17 +368,17 @@ async def screen_input(
 ) -> None:
     data = await state.get_data()
     if kb.is_cancel_text(message.text):
-        await state.clear()
+        await leave_screen(state)
         await message.answer(feedback.CANCELLED)
         return
     ticket = await staff_ticket(session, db_user, int(data.get("ticket_id") or 0), is_reseller_bot=is_reseller_bot,
                                  reseller_owner_id=reseller_owner_id)
     if ticket is None:
-        await state.clear()
+        await leave_screen(state)
         await message.answer(feedback.NO_ACCESS)
         return
     if time.time() - float(data.get("at") or 0) > IDLE_SECONDS:
-        await state.clear()
+        await leave_screen(state)
         markup = InlineKeyboardMarkup(inline_keyboard=[[button("💬 باز کردن", screen_callback(ticket.id))]])
         await message.answer(IDLE_TEXT.format(tid=int(ticket.id)), reply_markup=markup)
         return
@@ -393,5 +424,5 @@ async def reply_to_notice(
     if ticket is None:
         await message.answer(feedback.NO_ACCESS)
         return
-    await state.clear()
+    await leave_screen(state)
     await _deliver_and_redraw(message, session, db_user, state, ticket, mode=MODE_ANSWER)

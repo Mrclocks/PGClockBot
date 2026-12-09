@@ -11,13 +11,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import Message
 from sqlalchemy import select
 
 from app.bot import ticket_access
 from app.bot.handlers import ticket_close, ticket_screen
 from app.db.models import BotChatMessage, BotUser, Ticket, TicketMessage, TicketStatus
-from app.services import ticket_answers
+from app.services import ticket_answers, ticket_live_screens
 from app.services.replaceable_notices import KIND_NOTICE
 from app.services.ticket_conversation import (
     PAGE_CHARS,
@@ -517,3 +518,72 @@ class CloseReasonTests(ScreenCase):
                 await ticket_screen.screen_input(photo, session, ADMIN, self.state)
         self.assertEqual(await self.staff_messages(), [])
         self.assertEqual(await self.status(), TicketStatus.OPEN.value)
+
+
+class LiveScreenTests(ScreenCase):
+    def tearDown(self) -> None:
+        ticket_live_screens._screens.clear()
+        super().tearDown()
+
+    async def customer_writes(self, ticket_id: int, body: str) -> None:
+        async with self.Session() as session:
+            session.add(TicketMessage(ticket_id=ticket_id, sender_id=1001, is_staff=False, body=body))
+            await session.commit()
+
+    async def refresh(self, ticket_id: int, chats: list[int], bot: MagicMock | None = None) -> set[int]:
+        bot = bot or MagicMock(id=1, edit_message_text=AsyncMock())
+        async with self.Session() as session:
+            return await ticket_live_screens.refresh_screens(bot, session, ticket_id, chats)
+
+    async def test_a_customer_message_redraws_the_open_screen_in_place(self) -> None:
+        await self.open(5)
+        await self.customer_writes(5, "new-customer-line")
+        bot = MagicMock(id=1, edit_message_text=AsyncMock())
+        self.assertEqual(await self.refresh(5, [9, 10], bot), {9})
+        kwargs = bot.edit_message_text.await_args.kwargs
+        self.assertEqual((kwargs["chat_id"], kwargs["message_id"]), (9, 40))
+        self.assertIn("new-customer-line", kwargs["text"])
+
+    async def test_a_screen_of_another_ticket_is_left_alone(self) -> None:
+        await self.open(5)
+        self.assertEqual(await self.refresh(7, [9]), set())
+
+    async def test_the_close_menu_stops_the_redraws(self) -> None:
+        await self.open(5)
+        callback = MagicMock(data="tkv:cl:5", answer=AsyncMock(), message=self.typed(None), bot=MagicMock(id=1))
+        p1, p2, p3 = self.patches()
+        with p1, p2, p3, patch.object(ticket_close, "safe_edit_text", AsyncMock()):
+            async with self.Session() as session:
+                await ticket_close.close_menu(callback, session, ADMIN, self.state)
+        self.assertEqual(await self.refresh(5, [9]), set())
+
+    async def test_a_screen_that_cannot_be_edited_falls_back_to_the_notice(self) -> None:
+        await self.open(5)
+        failing = MagicMock(id=1, edit_message_text=AsyncMock(
+            side_effect=TelegramBadRequest(method=MagicMock(), message="message to edit not found")))
+        self.assertEqual(await self.refresh(5, [9], failing), set())
+        self.assertIsNone(ticket_live_screens.watching(1, 9, 5))
+
+    async def test_a_screen_open_too_long_is_not_redrawn(self) -> None:
+        await self.open(5)
+        later = time.monotonic() + ticket_live_screens.LIVE_SECONDS + 1
+        self.assertIsNone(ticket_live_screens.watching(1, 9, 5, now=later))
+
+
+class LiveNoticeRoutingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_chats_showing_the_screen_get_no_separate_notice(self) -> None:
+        from app.services import notifications
+
+        bot = MagicMock(id=1)
+        with (
+            patch.object(notifications, "_resolve_shop_reseller_id", AsyncMock(return_value=None)),
+            patch.object(notifications, "notify_enabled", AsyncMock(return_value=True)),
+            patch.object(notifications, "get_settings", return_value=SimpleNamespace(admin_ids=[9, 10])),
+            patch.object(notifications, "refresh_screens", AsyncMock(return_value={9})) as refresh,
+            patch.object(notifications, "_send_to_chats", AsyncMock(return_value=1)) as send,
+        ):
+            count = await notifications._dispatch_dual_notify(
+                bot, AsyncMock(), "notify_new_ticket", "text", live_ticket_id=5)
+        self.assertEqual(refresh.await_args.args[2:], (5, [9, 10]))
+        self.assertEqual(send.await_args.args[1], [10])
+        self.assertEqual(count, 2)

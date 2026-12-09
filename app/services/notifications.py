@@ -35,6 +35,7 @@ from app.services.rich_text import visible_text
 from app.services.staff_notice_card import NoticeCard, NoticeRow, rows_html
 from app.services.support_button import support_markup
 from app.services.ticket_answer_message import StaffAnswer, send_staff_answer
+from app.services.ticket_live_screens import refresh_screens
 from app.services.ticket_notices import customer_notice_key, retire_answered_notices, ticket_notice_key
 from app.services.users import get_all_settings, on, set_settings_bulk
 from app.services.chat_records import keeps_sent
@@ -546,6 +547,16 @@ def _send_kwargs(
     return kwargs
 
 
+async def _skip_live_screens(
+    bot: Bot, session: AsyncSession, ticket_id: int | None, targets: list[int]
+) -> tuple[list[int], int]:
+    """Redraw open screens of ``ticket_id``; returns the chats still to notify and how many were redrawn."""
+    if ticket_id is None:
+        return targets, 0
+    live = await refresh_screens(bot, session, ticket_id, targets)
+    return [t for t in targets if int(t) not in live], len(live)
+
+
 async def _dispatch_dual_notify(
     bot: Bot,
     session: AsyncSession,
@@ -562,8 +573,12 @@ async def _dispatch_dual_notify(
     shop: bool = True,
     replace_key: str | None = None,
     rich: InputRichMessage | None = None,
+    live_ticket_id: int | None = None,
 ) -> int:
     """Route staff notifications with hard shop isolation.
+
+    With ``live_ticket_id`` a chat that has that ticket's conversation screen open gets the screen
+    redrawn instead of the notice (``ticket_live_screens``).
 
     With ``rich`` each chat gets that rich message, and ``text`` only where Telegram refuses it.
 
@@ -582,11 +597,13 @@ async def _dispatch_dual_notify(
     rid: int | None = None
 
     async def _send(send_bot: Bot, targets: list[int]) -> int:
+        # Sending to no chat is a no-op, so chats that all show the screen need no branch here.
+        targets, live = await _skip_live_screens(send_bot, session, live_ticket_id, targets)
         sent_messages: list[Message] = []
         kwargs = _send_kwargs(markup, photo, rich)
         if (key == "notify_pending_approval" and payment is not None) or replace_key:
             kwargs["sent_messages"] = sent_messages
-        count = await _send_to_chats(send_bot, targets, text, **kwargs)
+        count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
         if replace_key:
             await replace_notices(session, send_bot, replace_key, sent_messages)
             return count
@@ -1425,6 +1442,7 @@ async def notify_ticket_message(
         ticket_user_id=ticket_user_id,
         ticket_reseller_id=ticket_reseller_id,
         replace_key=ticket_notice_key(ticket_id),
+        live_ticket_id=int(ticket_id),
     )
     return None
 

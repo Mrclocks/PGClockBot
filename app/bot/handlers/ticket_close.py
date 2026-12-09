@@ -18,6 +18,7 @@ from app.bot.handlers.ticket_screen import (
     PREFIX,
     button,
     callback_ids,
+    leave_screen,
     remember_screen,
     screen_callback,
     show_screen_in_place,
@@ -61,7 +62,7 @@ async def _open_ticket(
 
 @router.callback_query(F.data.regexp(rf"^{PREFIX}:cl:\d{{1,12}}$"))
 async def close_menu(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
     ticket = await _open_ticket(callback, session, db_user, is_reseller_bot=is_reseller_bot,
@@ -69,6 +70,7 @@ async def close_menu(
     if ticket is None:
         return
     await callback.answer()
+    await leave_screen(state)
     tid = int(ticket.id)
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [button("✅ بستن", f"{PREFIX}:cx:{tid}"), button("✍️ بستن با پیام", f"{PREFIX}:cm:{tid}")],
