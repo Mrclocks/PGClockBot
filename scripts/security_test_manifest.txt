@@ -431,7 +431,7 @@ tests/test_staff_audit_payment_decisions.py
 tests/test_shop_wallet_adjust.py
 # Manual loyalty-point changes by shop staff: own shop only, capped, once per request.
 tests/test_shop_points_adjust.py
-# Platform/shop manual adjusts require a reason and notify the customer once (not on replay).
+# Platform/shop manual adjusts require a reason, follow the chosen credit or debit mode, and notify the customer once (not on replay).
 tests/test_manual_adjust_notices.py
 # Platform wallet adjust: request-key idempotency, isolation, hostile notice text.
 tests/test_admin_wallet_adjust.py
@@ -793,11 +793,11 @@ tests/test_pg_hosts_shop_panel.py
 tests/test_free_addon_failure.py
 # Every /pg write route: no write without the action permission; a shop writes through its own panel account; admin-account routes stay Owner-only.
 tests/test_pg_write_routes_authz.py
-# Panel sessions: forged, expired and deactivated-shop cookies refused; health says only ok; data folder never served; forwarded IP trusted only behind the proxy.
+# Panel sessions: forged, expired and deactivated-shop cookies refused; signed-in POSTs need the CSRF token and a same-site origin; every script carries the CSP nonce; health says only ok; data folder never served; forwarded IP trusted only behind the proxy.
 tests/test_panel_session_guards.py
 # Force-join: a customer who has not joined (or cannot be verified) sees the join prompt, not the shop.
 tests/test_bot_force_join.py
-# Platform bot Owner: platform orders and receipts only; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.
+# Platform bot Owner: platform orders and receipts only, and shop orders cannot be approved or rejected; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.
 tests/test_bot_owner_shop_orders.py
 # PasarGuard role: pages it does not open redirect, reset and revoke need their own actions, groups outside the allow-list are not opened, and a shop creates users with its own account.
 tests/test_pg_role_page_access.py
@@ -805,7 +805,7 @@ tests/test_pg_role_page_access.py
 tests/test_delivery_shop_settings.py
 # A renewal order without a target service is refused, not delivered.
 tests/test_incomplete_renewal_order.py
-# A shop delivery or renewal refused by its panel quota never reaches the panel.
+# A shop delivery or renewal goes through the shop's own panel client; one its quota refuses never reaches the panel.
 tests/test_shop_quota_gate.py
 # Support tickets: a customer's own ticket text is escaped, and «لغو» at any step creates nothing.
 tests/test_support_ticket_escaping.py
@@ -815,7 +815,7 @@ tests/test_web_role_change.py
 tests/test_reseller_wallet_topup_form.py
 # Shop delivery through a client not logged in as the shop's admin: the user is handed to the shop or removed.
 tests/test_shop_delivery_owner_transfer.py
-# PasarGuard admin grants: a disabled admin gets no shop, no web access and no panel write; a shop needs a shop plan.
+# PasarGuard admin grants: a disabled admin gets no shop, no web access and no panel write; a shop needs a shop plan; a staff grant never makes a shop and renames a login only when confirmed; the retired grant path changes nothing.
 tests/test_pg_admin_shop_grant.py
 # Inbox dismiss buttons return only to a page of this panel.
 tests/test_inbox_return_address.py
@@ -827,3 +827,13 @@ tests/test_trial_claim_release.py
 tests/test_wallet_pay_crash.py
 # Owner-only menu entries render for the Owner only.
 tests/test_panel_owner_menu.py
+# The reseller access card shows login details only to the shop's owner or an active reseller.
+tests/test_reseller_access_card.py
+# Saving a reseller's edit form pushes the chosen role to its panel admin; a panel refusal is reported.
+tests/test_reseller_edit_role_sync.py
+# Only the Mini App loads Telegram's script and may be framed by Telegram; panel pages refuse framing.
+tests/test_miniapp_frame_policy.py
+# The staff remediation inventory prints no password, hash or sealed secret and changes no row.
+tests/test_staff_remediation_inventory.py
+# The bot's wallet adjust raises or lowers the balance as chosen and refuses a signed amount.
+tests/test_admin_wallet_adjust_bot.py

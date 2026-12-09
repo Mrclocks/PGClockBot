@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.db.models import Base, BotUser, ResellerProfile
 from app.services.pg_quota import (
     PgQuotaError,
     assert_can_create_user,
     assert_reseller_can_deliver,
     load_staff_limit_snapshot,
 )
+from app.services.provision_gate import assert_provision_create, assert_provision_renew
+from tests.postgres_support import add_rows, scoped_async_engine
 
-ROOT = Path(__file__).resolve().parents[1]
 GB = 1024**3
 
 
@@ -114,37 +117,53 @@ class QuotaOwnClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(snap["current_users"], 2)
 
 
-class QuotaOwnClientSourceTests(unittest.TestCase):
-    def test_load_admin_does_not_call_get_pg_directly(self):
-        src = (ROOT / "app/services/pg_quota.py").read_text(encoding="utf-8")
-        fn = src.split("async def _load_admin_and_role", 1)[1].split(
-            "async def load_staff_limit_snapshot", 1
-        )[0]
-        self.assertNotIn("get_pg()", fn)
-        self.assertIn("_quota_pg_client", fn)
+class NamedAdminClientTests(unittest.IsolatedAsyncioTestCase):
+    """A delivery named only by its panel admin reads the quota with that admin's own client."""
 
-    def test_quota_client_owner_token_only_for_env_actor(self):
-        src = (ROOT / "app/services/pg_quota.py").read_text(encoding="utf-8")
-        fn = src.split("async def _quota_pg_client", 1)[1].split(
-            "async def _client_for_named_pg_admin", 1
-        )[0]
-        self.assertIn("_staff_uses_env_pg_client", fn)
-        self.assertIn("staff_pg_read_client", fn)
-        self.assertIn("get_pg()", fn)
+    async def asyncSetUp(self) -> None:
+        self.engine = scoped_async_engine()
+        self.addAsyncCleanup(self.engine.dispose)
+        async with self.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
+        async with self.Session() as session:
+            await add_rows(session, [
+                BotUser(id=44, telegram_id=4044, referral_code="s44", role="reseller"),
+                ResellerProfile(user_id=44, is_active=True, pg_admin_username="Shop1"),
+            ])
+            await session.commit()
 
-    def test_named_admin_helper_never_get_pg(self):
-        src = (ROOT / "app/services/pg_quota.py").read_text(encoding="utf-8")
-        fn = src.split("async def _client_for_named_pg_admin", 1)[1].split(
-            "def _admin_username", 1
-        )[0]
-        self.assertNotIn("get_pg()", fn)
-        self.assertIn("get_pg_for_reseller", fn)
-        self.assertIn("get_pg_for_staff", fn)
+    async def deliver_as(self, username: str, check=None) -> tuple[AsyncMock, AsyncMock]:
+        own = _own_client({"username": username, "status": "active", "total_users": 0,
+                           "permission_overrides": {"max_users": 5}})
+        for_shop, for_staff = AsyncMock(return_value=own), AsyncMock(return_value=own)
+        async with self.Session() as session:
+            with patch("app.services.pasarguard.get_pg") as get_pg, \
+                    patch("app.services.pasarguard.get_pg_for_reseller", for_shop), \
+                    patch("app.services.pasarguard.get_pg_for_staff", for_staff), \
+                    patch("app.services.provision_gate.assert_billing_allows_provision", AsyncMock()):
+                if check is None:
+                    await assert_reseller_can_deliver(pg_admin_username=username, from_template=True, session=session)
+                else:
+                    await check(session, reseller_user_id=44, pg_admin_username=username, from_template=True)
+            get_pg.assert_not_called()
+        return for_shop, for_staff
 
-    def test_provision_gate_threads_session(self):
-        src = (ROOT / "app/services/provision_gate.py").read_text(encoding="utf-8")
-        self.assertIn("session=session", src)
-        self.assertIn("reseller_user_id=rid", src)
+    async def test_the_shop_gates_read_the_quota_with_the_shops_client(self) -> None:
+        for gate in (assert_provision_create, assert_provision_renew):
+            with self.subTest(gate=gate.__name__):
+                for_shop, _for_staff = await self.deliver_as("shop1", gate)
+                self.assertEqual(for_shop.await_args.args[1], 44)
+
+    async def test_a_shops_admin_reads_through_the_shops_client(self) -> None:
+        for_shop, for_staff = await self.deliver_as("shop1")
+        self.assertEqual(for_shop.await_args.args[1], 44)
+        for_staff.assert_not_awaited()
+
+    async def test_a_staff_admin_reads_through_the_staff_client(self) -> None:
+        for_shop, for_staff = await self.deliver_as("staff1")
+        for_shop.assert_not_awaited()
+        self.assertEqual(for_staff.await_args.kwargs["pg_username"], "staff1")
 
 
 if __name__ == "__main__":
