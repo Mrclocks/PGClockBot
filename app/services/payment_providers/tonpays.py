@@ -35,7 +35,7 @@ _WEBHOOK_TOLERANCE_SECONDS = 300  # +/- 5 minutes replay window
 _TONPAYS_HOST = "tonpays.online"
 _API_BASE = f"https://{_TONPAYS_HOST}/api/v1/invoices"
 # Only these provider statuses mean the money is actually settled.
-_COMPLETED_STATUSES = frozenset({"completed", "paid", "success"})
+_COMPLETED_STATUSES = frozenset({"completed", "paid"})
 
 # Customer-safe messages (Persian; never leak provider details to the customer).
 _CUSTOMER_UNAVAILABLE = "درگاه پرداخت در دسترس نیست؛ لطفاً بعداً تلاش کنید."

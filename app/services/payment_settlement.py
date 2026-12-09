@@ -1039,19 +1039,26 @@ async def complete_psp_return(
     adapter = get_psp_adapter(
         provider, ui=_verify_gateway(ui, settlement).adapter_settings(), public_base_url=base
     )
-    # TonPays echoes its own invoice reference, not our sequential settlement id.
-    if provider != "tonpays":
+    # External reference must be the one saved at checkout, never taken from
+    # an unauthenticated callback (prevents cross-shop invoice substitution).
+    if provider == "tonpays":
+        external_ref = (settlement.external_ref or "").strip()
+        if not external_ref:
+            raise ValueError("شناسه تراکنش موجود نیست")
+    else:
         callback_invoice_matches_settlement(
             callback_params, settlement_id=int(settlement.id)
         )
-    external_ref = _psp_return_external_ref(settlement, callback_params)
+        external_ref = _psp_return_external_ref(settlement, callback_params)
 
     # Real PSP: callback alone is never enough — adapter.verify talks to provider.
+    # TonPays echoes its own invoice reference (stored in external_ref), not
+    # our sequential settlement id. For other providers the id is the merchant ref.
     verified = await adapter.verify(
         external_ref=external_ref,
         amount=int(settlement.amount),
         callback_params=callback_params,
-        expected_invoice_id=int(settlement.id),
+        expected_invoice_id=external_ref if provider == "tonpays" else int(settlement.id),
     )
     if not verified.ok:
         await _handle_unverified_return(session, settlement, verified)

@@ -497,6 +497,9 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
         if provider_l == "mock" and not settlement_mock_allowed():
             return Response(status_code=404, content="Not Found")
 
+        # Read the raw body before any form parsing: Request.form() consumes
+        # the stream, so a later Request.body() would raise "Stream consumed".
+        body = await request.body()
         params = await _request_callback_params(request)
         pre = await session.get(PaymentSettlement, settlement_id)
         if not pre:
