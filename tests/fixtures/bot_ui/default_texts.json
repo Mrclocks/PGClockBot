@@ -817,6 +817,7 @@
   "ticket_reminder_hours": "0",
   "ticket_reopen_days": "0",
   "tickets_enabled": "1",
+  "tonpays_webhook_secret": "",
   "trial_button_placement": "offer",
   "trial_enabled": "0",
   "trial_for_service_owners": "0",
