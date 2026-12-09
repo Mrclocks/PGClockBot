@@ -288,11 +288,12 @@ class TonPaysAdapter:
         # Only an explicit completed + paid invoice counts as money received.
         if status not in _COMPLETED_STATUSES or not paid:
             logger.info("tonpays verify not paid invoice=%s status=%s paid=%s", invoice_ref, status, paid)
+            # Never mark as review: the payer may still be completing payment
+            # and the poller will re-verify. Keep it retryable (AWAITING).
             return VerifyResult(
                 ok=False,
                 external_ref=invoice_ref,
                 message=_CUSTOMER_NOT_PAID,
-                review_reason="not_paid",
             )
 
         paid_raw = result.get("final_amount")
@@ -364,11 +365,9 @@ class TonPaysAdapter:
         if not isinstance(data, dict):
             return None
         event = str(data.get("event") or "").strip()
-        paid = data.get("paid")
-        if isinstance(paid, str):
-            paid = paid.strip().lower() in {"1", "true", "yes"}
+        paid = _as_paid(data.get("paid"))
         status = str(data.get("status") or "").strip().lower()
-        if event != "invoice.completed" or paid is not True or status not in _COMPLETED_STATUSES:
+        if event != "invoice.completed" or not paid or status not in _COMPLETED_STATUSES:
             return None
         return VerifyResult(
             ok=True,

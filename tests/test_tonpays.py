@@ -48,28 +48,28 @@ class TonPaysVerifyTests(unittest.IsolatedAsyncioTestCase):
             {"data": {"status": "pending", "paid": False, "final_amount": 70_000}}
         )
         self.assertFalse(result.ok)
-        self.assertEqual(result.review_reason, "not_paid")
+        self.assertFalse(result.review_reason)
 
     async def test_expired_invoice_is_not_verified(self) -> None:
         result = await self._verify_with(
             {"data": {"status": "expired", "paid": False, "final_amount": 70_000}}
         )
         self.assertFalse(result.ok)
-        self.assertEqual(result.review_reason, "not_paid")
+        self.assertFalse(result.review_reason)
 
     async def test_canceled_invoice_is_not_verified(self) -> None:
         result = await self._verify_with(
             {"data": {"status": "canceled", "paid": False, "final_amount": 70_000}}
         )
         self.assertFalse(result.ok)
-        self.assertEqual(result.review_reason, "not_paid")
+        self.assertFalse(result.review_reason)
 
     async def test_unknown_status_is_not_verified(self) -> None:
         result = await self._verify_with(
             {"data": {"status": "unknown", "paid": True, "final_amount": 70_000}}
         )
         self.assertFalse(result.ok)
-        self.assertEqual(result.review_reason, "not_paid")
+        self.assertFalse(result.review_reason)
 
     async def test_amount_mismatch_is_rejected(self) -> None:
         result = await self._verify_with(
@@ -112,7 +112,7 @@ class TonPaysVerifyTests(unittest.IsolatedAsyncioTestCase):
             {"data": {"status": "completed", "paid": 0, "final_amount": 70_000}}
         )
         self.assertFalse(result.ok)
-        self.assertEqual(result.review_reason, "not_paid")
+        self.assertFalse(result.review_reason)
 
     async def test_success_only_without_paid_is_not_verified(self) -> None:
         """A successful API lookup does not mean the invoice was paid."""
@@ -202,6 +202,17 @@ class TonPaysWebhookTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(result)
         self.assertFalse(result.ok)
 
+    async def test_webhook_paid_int_one_is_accepted(self) -> None:
+        """Webhook with paid: 1 (int) must be accepted like paid: true."""
+        body = b'{"event":"invoice.completed","paid":1,"status":"completed","invoice_id":"inv-1"}'
+        signature = self._signed(body, "secret")
+        result = await verify_tonpays_webhook(
+            api_key="key", webhook_secret="secret", body=body, signature=signature
+        )
+        self.assertIsNotNone(result)
+        self.assertTrue(result.ok)
+
+
 
 class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
     """Checkout creates a safe invoice and returns a TonPays URL."""
@@ -261,4 +272,5 @@ class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
