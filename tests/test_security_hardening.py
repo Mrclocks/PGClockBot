@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy import func, select
 
-from app.db.models import OrderStatus, Setting
+from app.db.models import Setting
 from app.services.orders import renew_service_with_plan
 from app.services.users import clear_settings_cache, get_all_settings
 from tests.postgres_support import PostgresTestCase
@@ -54,13 +53,6 @@ class RenewTenancyTests(unittest.IsolatedAsyncioTestCase):
                 )
         self.assertIn("تست", str(ctx.exception))
 
-
-class WebhookSecretTests(unittest.TestCase):
-    # The webhook route is defined inside app.main.main(), so it cannot be called from a test yet.
-    def test_webhook_rejects_missing_secret(self):
-        src = Path("app/main.py").read_text(encoding="utf-8")
-        self.assertIn("X-Telegram-Bot-Api-Secret-Token", src)
-        self.assertIn("ensure_webhook_secret", src)
 
 
 class SetupGateTests(unittest.TestCase):

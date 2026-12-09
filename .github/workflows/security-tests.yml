@@ -1,12 +1,12 @@
 name: Security regression tests
 
-# Runs the curated security/tenant-isolation/authz/secret-handling regression
-# suite on every push and pull request, so a future patch can never silently
-# reintroduce one of the issues fixed in the 2026-08 security audit.
+# Fast checks on every push and pull request: PostgreSQL only, and code that
+# still runs on the oldest supported Python.
 #
-# The whole of tests/ runs in full-tests.yml; this curated subset stays as a
-# fast, separate signal. See scripts/security_test_manifest.txt for the file
-# list and scripts/run_security_tests.sh for the runner.
+# The curated security suite (scripts/security_test_manifest.txt) is part of
+# tests/, which full-tests.yml runs on every pull request and on dev and main,
+# so it is not run a second time here. scripts/run_security_tests.sh runs the
+# subset locally.
 
 on:
   push:
@@ -14,40 +14,6 @@ on:
   pull_request:
 
 jobs:
-  security-tests:
-    runs-on: ubuntu-latest
-    # Database tests run against a real PostgreSQL server (tests/postgres_support.py).
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: pgclock_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/pgclock_test
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
-
-      - name: Run curated security regression suite
-        run: bash scripts/run_security_tests.sh
-
   # PostgreSQL is the only supported database: see scripts/postgres_only_check.py.
   postgres-only:
     runs-on: ubuntu-latest
