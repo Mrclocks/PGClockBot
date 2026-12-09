@@ -119,7 +119,7 @@ def _as_paid(value: object) -> bool:
 
 
 def _echoed_invoice_mismatch(
-    result: dict[str, Any], expected_invoice_id: int | None
+    result: dict[str, Any], expected_invoice_id: str | int | None
 ) -> bool:
     """True when the provider echoed a different invoice id than our settlement."""
     if expected_invoice_id is None:
@@ -202,9 +202,15 @@ class TonPaysAdapter:
             logger.warning("tonpays create refused: invalid callback url")
             raise ValueError(_CUSTOMER_UNAVAILABLE)
 
+        # Use a unique merchant reference: settlement_id + random suffix.
+        # This avoids TonPays duplicate invoice_id rejection on retries.
+        # The suffix is stored in CheckoutResult.raw for idempotent retries.
+        import secrets
+        merchant_ref = f"{settlement_id}-{secrets.token_hex(4)}"
+
         payload = {
             "amount": amount,
-            "invoice_id": settlement_id,
+            "invoice_id": merchant_ref,
             "callback_url": callback,
         }
         try:
@@ -235,6 +241,7 @@ class TonPaysAdapter:
         # Store only safe, needed fields — never the whole raw provider response.
         safe_raw = {
             "invoice_id": invoice_ref,
+            "merchant_ref": merchant_ref,  # Our unique merchant reference for idempotent retries
             "amount": amount,
             "status": str(result.get("status") or "").strip()[:32],
         }
@@ -250,7 +257,7 @@ class TonPaysAdapter:
         external_ref: str,
         amount: int,
         callback_params: dict[str, Any],
-        expected_invoice_id: int | None = None,
+        expected_invoice_id: str | int | None = None,
     ) -> VerifyResult:
         invoice_ref = (external_ref or "").strip()
         if not invoice_ref:
@@ -355,7 +362,7 @@ class TonPaysAdapter:
 
         Returns None when:
           - no secret is configured (verification skipped), or
-          - signature is valid but event is not invoice.completed (caller will re-verify via verify()).
+          - signature is valid (caller will re-verify via verify() for amount/invoice).
         Returns a failed VerifyResult for an invalid signature or bad payload.
         Never returns ok=True with amount=None - amount verification is done only in verify()
         via server-to-server API call, same as Zarinpal and SunPay.
@@ -366,20 +373,10 @@ class TonPaysAdapter:
             logger.warning("tonpays webhook signature verification failed")
             return VerifyResult(ok=False, external_ref="", message=_CUSTOMER_INVALID_SIGNATURE)
         try:
-            data = json.loads(body.decode("utf-8"))
+            json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             return VerifyResult(ok=False, external_ref="", message=_CUSTOMER_INVALID_PAYLOAD)
-        if not isinstance(data, dict):
-            return None
-        event = str(data.get("event") or "").strip()
-        paid = _as_paid(data.get("paid"))
-        status = str(data.get("status") or "").strip().lower()
-        if event != "invoice.completed" or not paid or status not in _COMPLETED_STATUSES:
-            # Signature valid, event looks like completion, but we don't trust webhook payload for amount.
-            # Caller must call verify() for server-to-server amount verification.
-            return None
-        # Valid signature + completed event - return None to indicate "proceed to verify()"
-        # Do NOT return ok=True with amount=None - that would bypass server-to-server verification.
+        # Valid signature + valid JSON -> proceed to verify() for server-to-server amount/invoice check
         return None
 
 

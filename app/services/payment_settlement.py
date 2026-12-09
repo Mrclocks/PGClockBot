@@ -1045,20 +1045,20 @@ async def complete_psp_return(
         external_ref = (settlement.external_ref or "").strip()
         if not external_ref:
             raise ValueError("شناسه تراکنش موجود نیست")
+        expected_id = _tonpays_merchant_ref(settlement) or external_ref
     else:
         callback_invoice_matches_settlement(
             callback_params, settlement_id=int(settlement.id)
         )
         external_ref = _psp_return_external_ref(settlement, callback_params)
+        expected_id = int(settlement.id)
 
     # Real PSP: callback alone is never enough — adapter.verify talks to provider.
-    # TonPays echoes its own invoice reference (stored in external_ref), not
-    # our sequential settlement id. For other providers the id is the merchant ref.
     verified = await adapter.verify(
         external_ref=external_ref,
         amount=int(settlement.amount),
         callback_params=callback_params,
-        expected_invoice_id=external_ref if provider == "tonpays" else int(settlement.id),
+        expected_invoice_id=expected_id,
     )
     if not verified.ok:
         await _handle_unverified_return(session, settlement, verified)
@@ -1078,6 +1078,18 @@ async def complete_psp_return(
     return settlement
 
 
+def _tonpays_merchant_ref(settlement: PaymentSettlement) -> str:
+    """Extract our stored merchant_ref from provider_payload for TonPays verify."""
+    if not settlement.provider_payload:
+        return ""
+    import json
+    try:
+        payload = json.loads(settlement.provider_payload)
+    except json.JSONDecodeError:
+        return ""
+    return str(payload.get("merchant_ref") or "").strip()
+
+
 def _psp_return_external_ref(
     settlement: PaymentSettlement, callback_params: dict[str, Any]
 ) -> str:
@@ -1086,7 +1098,6 @@ def _psp_return_external_ref(
         or callback_params.get("authority")
         or callback_params.get("token")
         or callback_params.get("external_ref")
-        or callback_params.get("invoice_id")
         or ""
     )
     if not external_ref:
@@ -1308,6 +1319,10 @@ def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] |
             "token": token,
             "invoice_id": str(int(settlement.id)),
         }
+    if provider == "tonpays":
+        # TonPays verify() uses external_ref from DB only, ignores callback_params.
+        # Return minimal params for consistency.
+        return {"invoice_id": token}
     # zarinpal
     return {"Status": "OK", "Authority": token}
 

@@ -36,6 +36,7 @@ class PspGateway:
     sandbox: bool
     enabled: bool
     webhook_secret: str = ""
+    clear_webhook_secret: bool = False
 
     def adapter_settings(self) -> dict[str, str]:
         """The ``psp_*`` keys the provider adapters read, for this gateway only."""
@@ -86,6 +87,7 @@ def _from_entry(entry: dict[str, Any]) -> PspGateway:
         sandbox=_on(entry.get("sandbox"), False),
         enabled=_on(entry.get("enabled"), True),
         webhook_secret=str(entry.get("webhook_secret") or "").strip()[:512],
+        clear_webhook_secret=_on(entry.get("clear_webhook_secret"), False),
     )
 
 
@@ -197,23 +199,15 @@ def merge_submitted_psp_gateways(submitted: str, ui: dict) -> str:
     A blank credential keeps the one already saved for that gateway id, the same rule as
     every other secret field: the panel never sends saved credentials back to the browser.
     """
-    previous = {g.id: g.merchant_id for g in all_psp_gateways(ui)}
-    previous_webhook = {g.id: g.webhook_secret for g in all_psp_gateways(ui)}
-    # Track which rows actually carried the key: absent = keep saved,
-    # explicit "" = operator cleared it (e.g. a leaked secret).
-    submitted_by_id: dict[str, dict[str, Any]] = {}
-    try:
-        raw_rows = json.loads(submitted or "[]")
-        if isinstance(raw_rows, list):
-            submitted_by_id = {str(r.get("id") or ""): r for r in raw_rows if isinstance(r, dict)}
-    except (TypeError, json.JSONDecodeError):
-        pass
+    saved = {g.id: g for g in all_psp_gateways(ui)}
     rows: list[dict[str, Any]] = []
     for gateway in parse_psp_gateways(submitted):
         entry = _stored_entry(gateway)
+        previous = saved.get(gateway.id)
         if not gateway.merchant_id:
-            entry["merchant_id"] = previous.get(gateway.id, "")
-        if "webhook_secret" not in submitted_by_id.get(gateway.id, {}):
-            entry["webhook_secret"] = previous_webhook.get(gateway.id, "")
+            entry["merchant_id"] = previous.merchant_id if previous else ""
+        # Empty webhook_secret means "keep saved"; clear_webhook_secret flag means explicitly clear.
+        if not gateway.webhook_secret and not gateway.clear_webhook_secret:
+            entry["webhook_secret"] = previous.webhook_secret if previous else ""
         rows.append(entry)
     return json.dumps(rows, ensure_ascii=False)

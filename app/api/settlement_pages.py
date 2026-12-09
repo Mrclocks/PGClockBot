@@ -523,7 +523,7 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             from app.services.users import get_all_settings as _tp_get_all_settings
 
             signature = (request.headers.get("x-tonpays-signature") or "").strip()
-            body = await request.body()
+            # body already read at line 502 before _request_callback_params consumed the stream
             ui = await _tp_get_all_settings(session, reseller_id=reseller_id)
             gateway = find_psp_gateway(ui, getattr(pre, "gateway_id", None))
             tp_secret = str((gateway.webhook_secret if gateway else "") or "").strip()
