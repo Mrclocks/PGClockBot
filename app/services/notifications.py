@@ -34,7 +34,10 @@ from app.services.replaceable_notices import replace_notices
 from app.services.rich_text import visible_text
 from app.services.staff_notice_card import NoticeCard, NoticeRow, rows_html
 from app.services.support_button import support_markup
-from app.services.ticket_notices import ticket_notice_key
+from app.services.ticket_answer_message import StaffAnswer, send_staff_answer
+from app.services.ticket_live_screens import CUSTOMER as CUSTOMER_SCREEN
+from app.services.ticket_live_screens import refresh_screens, resend_screen
+from app.services.ticket_notices import customer_notice_key, retire_answered_notices, ticket_notice_key
 from app.services.users import get_all_settings, on, set_settings_bulk
 from app.services.chat_records import keeps_sent
 
@@ -545,6 +548,16 @@ def _send_kwargs(
     return kwargs
 
 
+async def _skip_live_screens(
+    bot: Bot, session: AsyncSession, ticket_id: int | None, targets: list[int]
+) -> tuple[list[int], int]:
+    """Redraw open screens of ``ticket_id``; returns the chats still to notify and how many were redrawn."""
+    if ticket_id is None:
+        return targets, 0
+    live = await refresh_screens(bot, session, ticket_id, targets)
+    return [t for t in targets if int(t) not in live], len(live)
+
+
 async def _dispatch_dual_notify(
     bot: Bot,
     session: AsyncSession,
@@ -561,8 +574,12 @@ async def _dispatch_dual_notify(
     shop: bool = True,
     replace_key: str | None = None,
     rich: InputRichMessage | None = None,
+    live_ticket_id: int | None = None,
 ) -> int:
     """Route staff notifications with hard shop isolation.
+
+    With ``live_ticket_id`` a chat that has that ticket's conversation screen open gets the screen
+    redrawn instead of the notice (``ticket_live_screens``).
 
     With ``rich`` each chat gets that rich message, and ``text`` only where Telegram refuses it.
 
@@ -581,11 +598,13 @@ async def _dispatch_dual_notify(
     rid: int | None = None
 
     async def _send(send_bot: Bot, targets: list[int]) -> int:
+        # Sending to no chat is a no-op, so chats that all show the screen need no branch here.
+        targets, live = await _skip_live_screens(send_bot, session, live_ticket_id, targets)
         sent_messages: list[Message] = []
         kwargs = _send_kwargs(markup, photo, rich)
         if (key == "notify_pending_approval" and payment is not None) or replace_key:
             kwargs["sent_messages"] = sent_messages
-        count = await _send_to_chats(send_bot, targets, text, **kwargs)
+        count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
         if replace_key:
             await replace_notices(session, send_bot, replace_key, sent_messages)
             return count
@@ -1320,6 +1339,26 @@ async def notify_ticket_reminder(
 
 
 @keeps_sent
+async def _deliver_staff_answer(
+    bot: Bot, session: AsyncSession, chat_id: int, ticket_id: int, *, subject: str | None,
+    answer: StaffAnswer | None, card: NoticeCard, markup: InlineKeyboardMarkup,
+) -> tuple[Message | None, bool]:
+    """Give the customer a staff answer: the message that carries it, and whether that is a notice.
+
+    A customer with the ticket's screen open gets a plain answer inside that screen, sent again at
+    the bottom so it arrives with a sound. A formatted answer or a file still comes as its own
+    message, and the open screen is brought up to date silently.
+    """
+    if answer is not None and answer.needs_message:
+        sent = await send_staff_answer(bot, chat_id, ticket_id=ticket_id, subject=subject, answer=answer, markup=markup)
+        await refresh_screens(bot, session, ticket_id, [chat_id], kind=CUSTOMER_SCREEN)
+        return sent, True
+    screen = await resend_screen(bot, session, ticket_id, chat_id, kind=CUSTOMER_SCREEN)
+    if screen is not None:
+        return screen, False
+    return await _send_card(bot, chat_id, card, markup), True
+
+
 async def notify_ticket_message(
     bot: Bot,
     session: AsyncSession,
@@ -1331,8 +1370,13 @@ async def notify_ticket_message(
     ticket_user_id: int,
     actor_name: str | None = None,
     ticket_reseller_id: object = _TICKET_RID_UNSET,
-) -> None:
-    """Notify the other party of a ticket reply — always with پاسخ / بستن buttons."""
+    answer: StaffAnswer | None = None,
+) -> Message | None:
+    """Notify the other party of a ticket reply — always with پاسخ / بستن buttons.
+
+    For a staff reply returns the customer's message (None when it did not arrive); ``answer``
+    carries the reply's formatting or file, which go as an HTML message instead of the rich card.
+    """
     markup = ticket_action_markup(ticket_id)
     preview = (body or "").strip()
     if len(preview) > 500:
@@ -1341,7 +1385,7 @@ async def notify_ticket_message(
     if from_staff:
         user = await session.get(BotUser, int(ticket_user_id))
         if not user or not user.telegram_id:
-            return
+            return None
         reply_card = NoticeCard(
             "💬 پاسخ پشتیبانی",
             [
@@ -1366,17 +1410,24 @@ async def notify_ticket_message(
             if shop_bot is not None:
                 send_bot = shop_bot
                 close_bot = should_close
+        sent: Message | None = None
+        is_notice = True
         try:
-            await _send_card(send_bot, int(user.telegram_id), reply_card, markup)
+            sent, is_notice = await _deliver_staff_answer(send_bot, session, int(user.telegram_id), int(ticket_id),
+                                               subject=subject, answer=answer, card=reply_card, markup=markup)
         except Exception:
             logger.debug("notify_ticket_message: ignored failure", exc_info=True)
+        try:
+            if sent is not None and is_notice:
+                await replace_notices(session, send_bot, customer_notice_key(int(ticket_id)), [sent])
+            await retire_answered_notices(session, send_bot, int(ticket_id))
         finally:
             if close_bot:
                 try:
                     await send_bot.session.close()
                 except Exception:
                     logger.debug("notify_ticket_message: ignored failure", exc_info=True)
-        return
+        return sent
 
     _ = actor_name  # kept for callers; identity is built from the user row
     opener = await session.get(BotUser, int(ticket_user_id)) if ticket_user_id else None
@@ -1410,7 +1461,9 @@ async def notify_ticket_message(
         ticket_user_id=ticket_user_id,
         ticket_reseller_id=ticket_reseller_id,
         replace_key=ticket_notice_key(ticket_id),
+        live_ticket_id=int(ticket_id),
     )
+    return None
 
 
 def _receipt_photo(payment: Payment) -> str | None:

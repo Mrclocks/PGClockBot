@@ -65,8 +65,8 @@ async def count_pending_payments(
 
 
 async def count_open_tickets(session: AsyncSession, *, shop_id: int | None) -> int:
-    """Open + answered (matches ``list_open_tickets`` / bot ticket lists)."""
-    base = Ticket.status != TicketStatus.CLOSED.value
+    """Tickets waiting for staff: an answered ticket waits for the customer, so it is not in the queue."""
+    base = Ticket.status == TicketStatus.OPEN.value
     q = (
         select(func.count())
         .select_from(Ticket)

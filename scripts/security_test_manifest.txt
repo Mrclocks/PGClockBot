@@ -849,3 +849,9 @@ tests/test_shop_reply_menu_permissions.py
 tests/test_telegram_webhook.py
 # Finance tabs: emergency, reservation and trial-user tabs only for staff whose route would open them.
 tests/test_finance_tabs.py
+# Staff ticket screen: only the ticket's own desk opens it or answers through it, access re-checked per message.
+tests/test_ticket_screen.py
+# Customer ticket screen: only the ticket's own customer and desk open it; staff notes never shown.
+tests/test_customer_ticket_screen.py
+# Staff answers from a browser: only escaped text and a few marks reach Telegram HTML; files checked by their bytes.
+tests/test_ticket_web_answers.py

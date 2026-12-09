@@ -1113,6 +1113,10 @@ class TicketMessage(Base):
     attachment_kind: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     attachment_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     attachment_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # A staff answer's Telegram-formatted text; ``body`` stays the plain text every other view shows.
+    body_html: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # The answer's message in the customer's chat, so a fresh answer can be taken back.
+    customer_message_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     ticket: Mapped["Ticket"] = relationship(back_populates="messages")

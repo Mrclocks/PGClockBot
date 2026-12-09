@@ -153,6 +153,13 @@ class PlatformDeskTests(DeskCase):
         self.assertIsNone(self.notify.await_args.kwargs["ticket_reseller_id"])
         self.bot.session.close.assert_awaited()
 
+    async def test_marks_in_a_reply_reach_the_customer_as_formatting(self) -> None:
+        await self.reply(10, "**ok** [docs](https://example.com) <i>")
+        last = (await self.messages(10))[-1]
+        self.assertEqual(last.body, "ok docs (https://example.com) <i>")
+        self.assertEqual(last.body_html, '<b>ok</b> <a href="https://example.com">docs</a> &lt;i&gt;')
+        self.assertEqual(self.notify.await_args.kwargs["answer"].body_html, last.body_html)
+
     async def test_the_same_reply_twice_is_saved_and_sent_once(self) -> None:
         first, second = await asyncio.gather(self.reply(10), self.reply(10))
         self.assertEqual(sorted(r.json()["repeated"] for r in (first, second)), [False, True])

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 from app.db.models import BotUser, Ticket, TicketStatus
 from app.services import notifications, ticket_notices
 from app.services.tickets import close_ticket
-from app.services.ticket_notices import TICKET_CLOSED_TEXT, ticket_notice_key
+from app.services.ticket_notices import TICKET_CLOSED_TEXT, customer_notice_key, ticket_notice_key
 from tests.test_replaceable_notices import NoticeCase, fake_bot
 
 
@@ -50,6 +50,60 @@ class TicketNoticeTests(NoticeCase):
         self.assertEqual(deleted, [(501, 100), (502, 101)])
         keys = sorted(row[3] for row in await self.stored())
         self.assertEqual(keys, [ticket_notice_key(5)] * 2 + [ticket_notice_key(6)] * 2)
+
+    async def test_a_staff_reply_removes_only_that_tickets_notices(self) -> None:
+        await self.notify(5, first=True)
+        await self.notify(6, first=True)
+        self.bot.delete_message.reset_mock()
+        await self.answer(5, customer_message_id=900)
+        deleted = sorted((c.kwargs["chat_id"], c.kwargs["message_id"]) for c in self.bot.delete_message.await_args_list)
+        self.assertEqual(deleted, [(501, 100), (502, 101)])
+        self.assertEqual(sorted(row[3] for row in await self.stored()),
+                         [customer_notice_key(5)] + [ticket_notice_key(6)] * 2)
+
+    async def answer(self, ticket_id: int, *, customer_message_id: int) -> AsyncMock:
+        sent = SimpleNamespace(chat=SimpleNamespace(id=7001), message_id=customer_message_id)
+        with patch.object(notifications, "_send_card", AsyncMock(return_value=sent)) as send_card:
+            async with self.Session() as session:
+                await notifications.notify_ticket_message(self.bot, session, ticket_id=ticket_id, subject="s", body="b",
+                                                          from_staff=True, ticket_user_id=1, ticket_reseller_id=None)
+        self.assertEqual(send_card.await_args.args[1], 7001)
+        return send_card
+
+    async def test_an_answer_with_a_file_goes_as_that_file_and_replaces_the_previous_notice(self) -> None:
+        from app.services.ticket_answer_message import StaffAnswer
+        from app.services.tickets import TicketAttachment
+
+        await self.answer(5, customer_message_id=900)
+        self.bot.delete_message.reset_mock()
+        sent = SimpleNamespace(chat=SimpleNamespace(id=7001), message_id=901)
+        answer = StaffAnswer("see", None, TicketAttachment("F", "photo", None, 1))
+        with patch.object(notifications, "send_staff_answer", AsyncMock(return_value=sent)) as send:
+            async with self.Session() as session:
+                result = await notifications.notify_ticket_message(
+                    self.bot, session, ticket_id=5, subject="s", body="see", from_staff=True, ticket_user_id=1,
+                    ticket_reseller_id=None, answer=answer)
+        self.assertIs(result, sent)
+        self.assertIs(send.await_args.kwargs["answer"], answer)
+        deleted = [(c.kwargs["chat_id"], c.kwargs["message_id"]) for c in self.bot.delete_message.await_args_list]
+        self.assertEqual(deleted, [(7001, 900)])
+
+    async def test_the_customer_keeps_only_the_latest_answer_notice_of_a_ticket(self) -> None:
+        await self.answer(5, customer_message_id=900)
+        await self.answer(6, customer_message_id=901)
+        self.bot.delete_message.reset_mock()
+        await self.answer(5, customer_message_id=902)
+        deleted = [(c.kwargs["chat_id"], c.kwargs["message_id"]) for c in self.bot.delete_message.await_args_list]
+        self.assertEqual(deleted, [(7001, 900)])
+
+    async def test_a_reply_that_does_not_reach_the_customer_still_clears_the_staff_notice(self) -> None:
+        await self.notify(5, first=True)
+        self.bot.delete_message.reset_mock()
+        with patch.object(notifications, "_send_card", AsyncMock(side_effect=RuntimeError("blocked"))):
+            async with self.Session() as session:
+                await notifications.notify_ticket_message(self.bot, session, ticket_id=5, subject="s", body="b",
+                                                          from_staff=True, ticket_user_id=1, ticket_reseller_id=None)
+        self.assertEqual(await self.stored(), [])
 
     async def test_closing_a_ticket_removes_only_its_notices(self) -> None:
         await self.notify(5, first=True)

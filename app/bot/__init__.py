@@ -206,6 +206,9 @@ def bot_routers() -> list[Router]:
         outage_review,
         services,
         ticket_actions,
+        ticket_close,
+        support_screen,
+        ticket_screen,
         wallet,
     )
     from app.bot import nav_input as nav_input_mod
@@ -288,6 +291,10 @@ def bot_routers() -> list[Router]:
         outage_report.router,
         outage_review.router,
         outage_board.router,
+        # Before ticket_actions: the ticket screens take typed messages and replies to ticket notices.
+        support_screen.router,
+        ticket_screen.router,
+        ticket_close.router,
         ticket_actions.router,
         payments.router,
         payment_voids.router,

@@ -327,8 +327,13 @@ class PendingCountsIsolationTests(unittest.IsolatedAsyncioTestCase):
     async def test_shop_a_excludes_platform_and_shop_b(self):
         counts = await pending_counts(self.session, shop_id=10)
         self.assertEqual(counts.payments, 2)  # order + topup; demo excluded
-        self.assertEqual(counts.tickets, 1)
+        self.assertEqual(counts.tickets, 0)  # shop 10's only ticket is answered: it waits for the customer
         self.assertEqual(counts.cancellations, 1)
+
+    async def test_an_answered_ticket_leaves_the_queue(self):
+        await add_rows(self.session, [Ticket(user_id=1, subject="answered", status="answered")])
+        counts = await pending_counts(self.session, shop_id=None)
+        self.assertEqual(counts.tickets, 1)
 
     async def test_shop_b_isolated_from_shop_a(self):
         counts = await pending_counts(self.session, shop_id=20)

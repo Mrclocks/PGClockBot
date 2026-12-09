@@ -62,6 +62,7 @@ from app.services.subscription_lookup import link_token
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket, staff_side_label
+from app.bot.handlers.ticket_screen import screen_callback
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
@@ -181,7 +182,7 @@ async def _present_admin_tickets_list(
                 [
                     InlineKeyboardButton(
                         text=f"#{t.id} { (t.subject or '')[:20] }",
-                        callback_data=f"adm:ticket:{t.id}",
+                        callback_data=screen_callback(int(t.id)),
                     )
                 ]
             )

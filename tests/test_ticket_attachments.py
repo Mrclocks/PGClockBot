@@ -17,6 +17,7 @@ from alembic.operations import Operations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.bot import ticket_access
 from app.bot.handlers import support, ticket_actions
 from app.bot.handlers.support import SupportStates
 from app.db.models import BotUser, Ticket, TicketMessage
@@ -117,12 +118,12 @@ class BotAttachmentTests(BotAttachmentCase):
         callback = MagicMock(data=f"tkt:att:{message.id}", answer=AsyncMock(), bot=AsyncMock(),
                              from_user=SimpleNamespace(id=9))
         async with self.Session() as session:
-            with patch.object(ticket_actions, "is_platform_admin", return_value=False):
+            with patch.object(ticket_access, "is_platform_admin", return_value=False):
                 await ticket_actions.tkt_attachment(callback, session, await session.get(BotUser, 1))
         self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
         callback.bot.send_photo.assert_not_awaited()
         async with self.Session() as session:
-            with patch.object(ticket_actions, "is_platform_admin", return_value=True):
+            with patch.object(ticket_access, "is_platform_admin", return_value=True):
                 await ticket_actions.tkt_attachment(callback, session, BotUser(id=99, telegram_id=9, referral_code="a"))
         callback.bot.send_photo.assert_awaited_once()
         self.assertEqual(callback.bot.send_photo.await_args.args[1], "PHOTO-ID")
@@ -182,12 +183,12 @@ class RichTicketThreadTests(BotAttachmentCase):
         callback = MagicMock(data=f"support:view:{ticket_id}", answer=AsyncMock(), message=MagicMock())
         with (patch.object(support, "get_all_settings", AsyncMock(return_value=ui)),
               patch.object(support, "safe_edit_text", AsyncMock()) as shown,
-              patch("app.bot.nav_input.ask_text", AsyncMock()) as asked):
+              patch("app.bot.handlers.support_screen.show_customer_screen", AsyncMock()) as asked):
             async with self.Session() as session:
                 await support.support_view(callback, session, await session.get(BotUser, 1), self.state)
         return shown, asked
 
-    async def test_off_by_default_the_text_thread_is_the_reply_prompt(self) -> None:
+    async def test_off_by_default_the_ticket_opens_as_its_conversation_screen(self) -> None:
         await self.open_with(_photo_message("<b>x</b>"))
         [message] = await self.messages()
         shown, asked = await self.view(message.ticket_id, {})
