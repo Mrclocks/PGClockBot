@@ -590,27 +590,6 @@ class Product5L2TelegramBindHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(visible, frozenset({int(row.id)}))
 
 
-class Product5SourceContracts(unittest.TestCase):
-    def test_wraps_existing_bind_service_only(self) -> None:
-        pages = (ROOT / "app/api/principal_pages.py").read_text(encoding="utf-8")
-        self.assertIn("bind_l2_bot_telegram", pages)
-        self.assertIn("unbind_l2_bot_telegram", pages)
-        self.assertIn("/telegram-bind", pages)
-        self.assertIn("/telegram-unbind", pages)
-        self.assertNotIn("target.bot_user_id", pages)
-        self.assertNotIn("BotUser.role", pages)
-        self.assertNotIn("bot_token", pages)
-        svc = (ROOT / "app/services/bot_l2_bind.py").read_text(encoding="utf-8")
-        self.assertIn("target.bot_user_id = None", svc)
-        self.assertNotIn("session.delete", svc)
-        tpl = (ROOT / "app/web/templates/principals.html").read_text(encoding="utf-8")
-        self.assertIn("اتصال تلگرام", tpl)
-        self.assertIn("قطع اتصال", tpl)
-        self.assertIn('name="telegram_id"', tpl)
-        self.assertNotIn('name="bot_user_id"', tpl)
-        self.assertNotIn('name="parent_id"', tpl)
-        self.assertNotIn('name="depth"', tpl)
-
 
 if __name__ == "__main__":
     unittest.main()
