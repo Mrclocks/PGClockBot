@@ -137,10 +137,6 @@ BTN_SHOP_KINDS: list[Field] = [
 ]
 
 BTN_ADMIN_HUBS: list[Field] = [
-    ("btn_adm_hub_ops", "کیبورد پایین: عملیات روزانه", "text"),
-    ("btn_adm_hub_people", "کیبورد پایین: افراد", "text"),
-    ("btn_adm_hub_product", "کیبورد پایین: محصول و پاسارگارد", "text"),
-    ("btn_adm_hub_system", "کیبورد پایین: سیستم", "text"),
     ("btn_adm_hub_marketing", "تخفیف و جوایز", "text"),
     ("btn_adm_hub_reports", "گزارش‌ها", "text"),
     ("btn_adm_hub_server", "سرور و اتصال", "text"),

@@ -13,7 +13,10 @@ class BotButtonLabelCoverageTests(unittest.TestCase):
         from app.services.users import DEFAULT_SETTINGS
 
         # Retired: Mini App is MenuButton «Open» only — label not editable in-bot.
-        retired = frozenset({"btn_miniapp"})
+        # The four old admin groups are no longer shown; their keys only map labels of old keyboards.
+        retired = frozenset(
+            {"btn_miniapp", "btn_adm_hub_ops", "btn_adm_hub_people", "btn_adm_hub_product", "btn_adm_hub_system"}
+        )
         expected = {
             k
             for k in DEFAULT_SETTINGS
