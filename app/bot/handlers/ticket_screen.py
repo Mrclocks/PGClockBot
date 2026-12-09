@@ -277,7 +277,7 @@ async def take_back(
     customer = await session.get(BotUser, int(ticket.user_id))
     if customer is not None and customer.telegram_id:
         await withdraw_customer_notice(callback.bot, session, chat_id=int(customer.telegram_id),
-                                       message_id=taken.customer_message_id)
+                                       message_id=taken.customer_message_id, ticket_id=taken.ticket_id)
     await callback.answer(TAKEN_BACK_TEXT)
     await show_screen_in_place(callback, session, state, await get_ticket(session, taken.ticket_id) or ticket)
 

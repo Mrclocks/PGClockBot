@@ -1,4 +1,4 @@
-"""A support ticket as one staff screen: a header, the conversation as a chat, one page at a time.
+"""A support ticket as one screen, for staff or for its customer: a header, the chat, one page at a time.
 
 The screen is a single Telegram HTML message the bot edits in place. Messages of one sender that
 follow each other closely share one heading and one quote, the newest page comes first, and a
@@ -9,7 +9,7 @@ or a staff member wrote is escaped here; this module never sends anything.
 from __future__ import annotations
 
 import html
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -39,6 +39,12 @@ STATUS_LINE = {
     TicketStatus.CLOSED.value: "⚪️ بسته",
 }
 COMPOSE_HINT = "✍️ <i>هرچه این‌جا بفرستید برای مشتری می‌رود؛ پیامی که با «!» شروع شود یادداشت داخلی است.</i>"
+CUSTOMER_STATUS_LINE = {
+    TicketStatus.OPEN.value: "⏳ در انتظار پاسخ پشتیبانی",
+    TicketStatus.ANSWERED.value: "💬 پشتیبانی پاسخ داده است",
+    TicketStatus.CLOSED.value: "⚪️ بسته",
+}
+CUSTOMER_COMPOSE_HINT = "✍️ <i>هر پیامی این‌جا بفرستید به همین تیکت اضافه می‌شود.</i>"
 ATTACHMENT_LABEL = {"photo": "🖼 عکس"}
 DEFAULT_ATTACHMENT_LABEL = "📎 فایل"
 
@@ -149,7 +155,13 @@ def _heading(message: TicketMessage, staff_names: dict[int, str]) -> str:
     return f"{who} · <i>{to_fa_digits(jalali_time(created))}</i>" if created else who
 
 
-def _blocks(page: list[_Item], staff_names: dict[int, str]) -> str:
+def _customer_heading(message: TicketMessage) -> str:
+    who = "🛡 <b>پشتیبانی</b>" if message.is_staff else "👤 <b>شما</b>"
+    created = _aware(message.created_at)
+    return f"{who} · <i>{to_fa_digits(jalali_time(created))}</i>" if created else who
+
+
+def _blocks(page: list[_Item], heading: Callable[[TicketMessage], str]) -> str:
     groups: list[list[_Item]] = []
     for item in page:
         if groups and _same_group(groups[-1][-1].message, item.message):
@@ -160,7 +172,7 @@ def _blocks(page: list[_Item], staff_names: dict[int, str]) -> str:
     for group in groups:
         body = "\n".join(item.line for item in group)
         tag = "blockquote expandable" if len(body) > FOLD_TEXT or body.count("\n") > 8 else "blockquote"
-        blocks.append(f"{_heading(group[0].message, staff_names)}\n<{tag}>{body}</blockquote>")
+        blocks.append(f"{heading(group[0].message)}\n<{tag}>{body}</blockquote>")
     return "\n\n".join(blocks)
 
 
@@ -200,11 +212,33 @@ def render_staff_screen(
         foot.append(f"📄 صفحهٔ {to_fa_digits(len(pages) - page)} از {to_fa_digits(len(pages))}")
     if ticket.status != TicketStatus.CLOSED.value:
         foot.append(COMPOSE_HINT)
-    parts = head + [RULE, _blocks(pages[page], context.staff_names)]
+    parts = head + [RULE, _blocks(pages[page], lambda m: _heading(m, context.staff_names))]
     if foot:
         parts += [RULE, *foot]
     files = [item.file for item in pages[page] if item.file]
     return ConversationScreen("\n".join(parts), page, len(pages), files)
+
+
+def render_customer_screen(
+    ticket: Ticket, messages: Sequence[TicketMessage], *, page: int = 0, can_write: bool = True
+) -> ConversationScreen:
+    """The customer's screen of their own ticket: staff notes never appear, staff are «پشتیبانی»."""
+    head = [f"🎫 <b>تیکت #{int(ticket.id)}</b>", f"📝 {html.escape(ticket.subject or '—')}",
+            CUSTOMER_STATUS_LINE.get(ticket.status, html.escape(ticket.status or "—"))]
+    items = _items([m for m in messages if not m.is_internal])
+    if not items:
+        return ConversationScreen("\n".join(head + [RULE, "<i>پیامی ثبت نشده.</i>"]), 0, 1)
+    pages = _paginate(items)
+    page = max(0, min(int(page), len(pages) - 1))
+    foot = []
+    if len(pages) > 1:
+        foot.append(f"📄 صفحهٔ {to_fa_digits(len(pages) - page)} از {to_fa_digits(len(pages))}")
+    if can_write:
+        foot.append(CUSTOMER_COMPOSE_HINT)
+    parts = head + [RULE, _blocks(pages[page], _customer_heading)]
+    if foot:
+        parts += [RULE, *foot]
+    return ConversationScreen("\n".join(parts), page, len(pages))
 
 
 async def staff_names(session: AsyncSession, messages: Sequence[TicketMessage]) -> dict[int, str]:

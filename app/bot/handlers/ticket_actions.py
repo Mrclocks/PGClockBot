@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.tg_utils import safe_edit_text
 from app.bot.handlers.ticket_screen import show_screen_in_place
+from app.bot.handlers.support_screen import show_customer_screen
 from app.bot.ticket_access import STAFF, ticket_actor_role
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services.ticket_canned import fill_canned, get_canned
@@ -26,7 +27,6 @@ from app.services.tickets import (
     reply_ticket,
     staff_side_label,
 )
-from app.services.users import get_all_settings
 from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,6 @@ NOTE_SAVED = "📝 یادداشت داخلی ثبت شد."
 
 
 class TicketActionStates(StatesGroup):
-    reply = State()
     note = State()
 
 
@@ -106,17 +105,7 @@ async def tkt_reply_start(
         # Staff answer from the ticket's conversation screen.
         await show_screen_in_place(callback, session, state, ticket)
         return
-    await state.update_data(ticket_id=ticket.id, as_staff=False, tkt_cancel_reopen="main")
-    from app.bot.nav_input import ask_text
-
-    await ask_text(
-        callback,
-        state,
-        prompt=_thread_preview(ticket, as_staff=False),
-        cancel_code="tkt_rpl",
-        fsm_state=TicketActionStates.reply,
-        edit=True,
-    )
+    await show_customer_screen(callback, session, state, ticket)
 
 
 async def _tkt_cancel_reopen(
@@ -187,135 +176,6 @@ async def _tkt_cancel_reopen(
         text=text,
         is_reseller_bot=is_reseller_bot,
         reseller_owner_id=reseller_owner_id,
-    )
-
-
-@router.message(TicketActionStates.reply)
-async def tkt_reply_body(
-    message: Message,
-    state: FSMContext,
-    session: AsyncSession,
-    db_user: BotUser,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-):
-    from app.bot.menu_nav import restore_main_reply
-    from app.bot.nav_input import finish_text_step, try_legacy_cancel
-
-    if kb.is_cancel_text(message.text):
-        if await try_legacy_cancel(
-            message,
-            state,
-            session,
-            db_user,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        ):
-            return
-        await _tkt_cancel_reopen(
-            message,
-            session,
-            db_user,
-            state,
-            text=feedback.CANCELLED,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    body = (message.text or "").strip()
-    if not body:
-        await message.answer("پاسخ را به‌صورت متن بفرستید.")
-        return
-    data = await state.get_data()
-    ticket = await session.get(Ticket, data.get("ticket_id"))
-    if not ticket:
-        await restore_main_reply(
-            message,
-            session,
-            db_user,
-            text="تیکت نامعتبر",
-            state=state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    if ticket.status == TicketStatus.CLOSED.value:
-        await restore_main_reply(
-            message,
-            session,
-            db_user,
-            text=feedback.TICKET_ALREADY_CLOSED,
-            state=state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    as_staff = bool(data.get("as_staff"))
-    # Re-validate staff ACL on every reply (role may have changed mid-FSM)
-    if as_staff:
-        role = await ticket_actor_role(
-            session,
-            db_user,
-            ticket,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        if role != "staff":
-            await restore_main_reply(
-                message,
-                session,
-                db_user,
-                text=feedback.NO_ACCESS_REPLY,
-                state=state,
-                is_reseller_bot=is_reseller_bot,
-                reseller_owner_id=reseller_owner_id,
-            )
-            return
-    elif ticket.user_id != db_user.id:
-        await restore_main_reply(
-            message,
-            session,
-            db_user,
-            text=feedback.NO_ACCESS_REPLY,
-            state=state,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    await reply_ticket(session, ticket, body, db_user.telegram_id, is_staff=as_staff)
-    try:
-        from app.services.notifications import notify_ticket_message
-
-        await notify_ticket_message(
-            message.bot,
-            session,
-            ticket_id=ticket.id,
-            subject=ticket.subject,
-            body=body,
-            from_staff=as_staff,
-            ticket_user_id=ticket.user_id,
-            actor_name=db_user.full_name or db_user.username,
-            ticket_reseller_id=ticket.reseller_id,
-        )
-    except Exception:
-        logger.debug("tkt_reply_body: ignored failure", exc_info=True)
-    if as_staff:
-        await _tkt_cancel_reopen(
-            message,
-            session,
-            db_user,
-            state,
-            text=feedback.SENT,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
-        )
-        return
-    await finish_text_step(
-        message,
-        state,
-        text=feedback.SENT,
-        inline=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(await get_all_settings(session), "support:list")]]),
-        keep_input=True,
     )
 
 

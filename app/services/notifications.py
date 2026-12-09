@@ -35,7 +35,8 @@ from app.services.rich_text import visible_text
 from app.services.staff_notice_card import NoticeCard, NoticeRow, rows_html
 from app.services.support_button import support_markup
 from app.services.ticket_answer_message import StaffAnswer, send_staff_answer
-from app.services.ticket_live_screens import refresh_screens
+from app.services.ticket_live_screens import CUSTOMER as CUSTOMER_SCREEN
+from app.services.ticket_live_screens import refresh_screens, resend_screen
 from app.services.ticket_notices import customer_notice_key, retire_answered_notices, ticket_notice_key
 from app.services.users import get_all_settings, on, set_settings_bulk
 from app.services.chat_records import keeps_sent
@@ -1338,6 +1339,26 @@ async def notify_ticket_reminder(
 
 
 @keeps_sent
+async def _deliver_staff_answer(
+    bot: Bot, session: AsyncSession, chat_id: int, ticket_id: int, *, subject: str | None,
+    answer: StaffAnswer | None, card: NoticeCard, markup: InlineKeyboardMarkup,
+) -> tuple[Message | None, bool]:
+    """Give the customer a staff answer: the message that carries it, and whether that is a notice.
+
+    A customer with the ticket's screen open gets a plain answer inside that screen, sent again at
+    the bottom so it arrives with a sound. A formatted answer or a file still comes as its own
+    message, and the open screen is brought up to date silently.
+    """
+    if answer is not None and answer.needs_message:
+        sent = await send_staff_answer(bot, chat_id, ticket_id=ticket_id, subject=subject, answer=answer, markup=markup)
+        await refresh_screens(bot, session, ticket_id, [chat_id], kind=CUSTOMER_SCREEN)
+        return sent, True
+    screen = await resend_screen(bot, session, ticket_id, chat_id, kind=CUSTOMER_SCREEN)
+    if screen is not None:
+        return screen, False
+    return await _send_card(bot, chat_id, card, markup), True
+
+
 async def notify_ticket_message(
     bot: Bot,
     session: AsyncSession,
@@ -1390,16 +1411,14 @@ async def notify_ticket_message(
                 send_bot = shop_bot
                 close_bot = should_close
         sent: Message | None = None
+        is_notice = True
         try:
-            if answer is not None and answer.needs_message:
-                sent = await send_staff_answer(send_bot, int(user.telegram_id), ticket_id=int(ticket_id),
-                                               subject=subject, answer=answer, markup=markup)
-            else:
-                sent = await _send_card(send_bot, int(user.telegram_id), reply_card, markup)
+            sent, is_notice = await _deliver_staff_answer(send_bot, session, int(user.telegram_id), int(ticket_id),
+                                               subject=subject, answer=answer, card=reply_card, markup=markup)
         except Exception:
             logger.debug("notify_ticket_message: ignored failure", exc_info=True)
         try:
-            if sent is not None:
+            if sent is not None and is_notice:
                 await replace_notices(session, send_bot, customer_notice_key(int(ticket_id)), [sent])
             await retire_answered_notices(session, send_bot, int(ticket_id))
         finally:

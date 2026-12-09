@@ -851,3 +851,5 @@ tests/test_telegram_webhook.py
 tests/test_finance_tabs.py
 # Staff ticket screen: only the ticket's own desk opens it or answers through it, access re-checked per message.
 tests/test_ticket_screen.py
+# Customer ticket screen: only the ticket's own customer and desk open it; staff notes never shown.
+tests/test_customer_ticket_screen.py

@@ -183,12 +183,12 @@ class RichTicketThreadTests(BotAttachmentCase):
         callback = MagicMock(data=f"support:view:{ticket_id}", answer=AsyncMock(), message=MagicMock())
         with (patch.object(support, "get_all_settings", AsyncMock(return_value=ui)),
               patch.object(support, "safe_edit_text", AsyncMock()) as shown,
-              patch("app.bot.nav_input.ask_text", AsyncMock()) as asked):
+              patch("app.bot.handlers.support_screen.show_customer_screen", AsyncMock()) as asked):
             async with self.Session() as session:
                 await support.support_view(callback, session, await session.get(BotUser, 1), self.state)
         return shown, asked
 
-    async def test_off_by_default_the_text_thread_is_the_reply_prompt(self) -> None:
+    async def test_off_by_default_the_ticket_opens_as_its_conversation_screen(self) -> None:
         await self.open_with(_photo_message("<b>x</b>"))
         [message] = await self.messages()
         shown, asked = await self.view(message.ticket_id, {})

@@ -19,6 +19,7 @@ from app.config import get_settings
 from app.db.models import BotChatMessage, Ticket
 from app.services.replaceable_notices import clear_notices
 from app.services.reseller_bots import open_notify_bot_for_reseller
+from app.services.ticket_live_screens import CUSTOMER, refresh_screens, watching
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +42,17 @@ def customer_notice_key(ticket_id: int) -> str:
     return f"{CUSTOMER_KEY_PREFIX}{int(ticket_id)}"
 
 
-async def withdraw_customer_notice(bot: Bot, session: AsyncSession, *, chat_id: int, message_id: int) -> None:
-    """An answer was taken back: remove its message from the customer's chat and from the notice records."""
+async def withdraw_customer_notice(
+    bot: Bot, session: AsyncSession, *, chat_id: int, message_id: int, ticket_id: int
+) -> None:
+    """An answer was taken back: remove its message from the customer's chat and from the notice records.
+
+    When the answer went into the customer's open ticket screen, that screen is redrawn without it.
+    """
+    screen = watching(int(bot.id), int(chat_id), int(ticket_id), kind=CUSTOMER)
+    if screen is not None and screen.message_id == int(message_id):
+        await refresh_screens(bot, session, int(ticket_id), [int(chat_id)], kind=CUSTOMER)
+        return
     try:
         await bot.delete_message(chat_id=int(chat_id), message_id=int(message_id))
     except TelegramAPIError:

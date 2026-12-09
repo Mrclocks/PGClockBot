@@ -207,6 +207,7 @@ def bot_routers() -> list[Router]:
         services,
         ticket_actions,
         ticket_close,
+        support_screen,
         ticket_screen,
         wallet,
     )
@@ -290,7 +291,8 @@ def bot_routers() -> list[Router]:
         outage_report.router,
         outage_review.router,
         outage_board.router,
-        # Before ticket_actions: its staff screen takes the typed answer and replies to ticket notices.
+        # Before ticket_actions: the ticket screens take typed messages and replies to ticket notices.
+        support_screen.router,
         ticket_screen.router,
         ticket_close.router,
         ticket_actions.router,
