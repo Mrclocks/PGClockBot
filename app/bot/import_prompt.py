@@ -88,6 +88,19 @@ async def send_import_prompt(
             chat_id=message.chat.id,
             rich_message=build_import_prompt(ui, trial_available=trial_available, has_services=has_services),
         )
-    except TelegramAPIError:
-        logger.warning("could not send the add-existing-service offer", exc_info=True)
+    except TelegramAPIError as e:
+        # Log full error for debugging but don't crash the welcome flow
+        logger.warning(
+            "could not send the add-existing-service offer: %s",
+            e,
+            extra={"chat_id": message.chat.id, "trial_available": trial_available, "has_services": has_services},
+            exc_info=True,
+        )
+        # Fallback: send plain text if rich message fails
+        try:
+            from app.services.formatting import format_message
+            fallback_text = "برای اضافه کردن سرویس قبلی یا دریافت تست رایگان، از منوی «سرویس‌های من» یا دکمه‌های زیر استفاده کنید."
+            return await message.answer(fallback_text)
+        except TelegramAPIError:
+            logger.warning("fallback plain text also failed", exc_info=True)
         return None
