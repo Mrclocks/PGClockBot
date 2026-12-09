@@ -33,9 +33,28 @@ def ticket_notice_key(ticket_id: int) -> str:
     return f"{TICKET_KEY_PREFIX}{int(ticket_id)}"
 
 
+CUSTOMER_KEY_PREFIX = "ticket-customer:"
+
+
 def customer_notice_key(ticket_id: int) -> str:
     """The customer's «💬 پاسخ پشتیبانی» notice of one ticket: each answer replaces the one before."""
-    return f"ticket-customer:{int(ticket_id)}"
+    return f"{CUSTOMER_KEY_PREFIX}{int(ticket_id)}"
+
+
+async def withdraw_customer_notice(bot: Bot, session: AsyncSession, *, chat_id: int, message_id: int) -> None:
+    """An answer was taken back: remove its message from the customer's chat and from the notice records."""
+    try:
+        await bot.delete_message(chat_id=int(chat_id), message_id=int(message_id))
+    except TelegramAPIError:
+        logger.warning("taken-back answer could not be removed from the customer's chat", exc_info=True)
+    await session.execute(
+        delete(BotChatMessage).where(
+            BotChatMessage.bot_id == int(bot.id), BotChatMessage.chat_id == int(chat_id),
+            BotChatMessage.message_id == int(message_id),
+            BotChatMessage.replace_key.startswith(CUSTOMER_KEY_PREFIX, autoescape=True),
+        )
+    )
+    await session.commit()
 
 
 def _notice_row(bot_id: int, chat_id: int, message_id: int):

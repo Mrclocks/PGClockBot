@@ -189,10 +189,12 @@ async def list_user_tickets(
 
 
 async def get_ticket(session: AsyncSession, ticket_id: int) -> Ticket | None:
+    """The ticket with its messages as they are now, even when this session loaded it before."""
     result = await session.execute(
         select(Ticket)
         .where(Ticket.id == ticket_id)
         .options(selectinload(Ticket.messages))
+        .execution_options(populate_existing=True)
     )
     return result.scalar_one_or_none()
 

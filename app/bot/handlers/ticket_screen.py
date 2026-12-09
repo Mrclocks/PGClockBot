@@ -27,12 +27,19 @@ from app.bot import keyboards as kb
 from app.bot.handlers.support import message_attachment
 from app.bot.ticket_access import STAFF, ticket_actor_role
 from app.bot.tg_utils import safe_edit_text
-from app.db.models import BotUser, Ticket, TicketStatus
+from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services import bot_feedback_texts as feedback
 from app.services.notifications import customer_markup
 from app.services.numbers import to_fa_digits
 from app.services.ticket_answer_message import StaffAnswer
-from app.services.ticket_answers import answer_ticket, close_answered, is_note, note_ticket
+from app.services.ticket_answers import (
+    answer_ticket,
+    close_answered,
+    is_note,
+    note_ticket,
+    take_back_answer,
+    undoable_answer,
+)
 from app.services.ticket_canned import list_canned
 from app.services.ticket_categories import category_titles
 from app.services.ticket_conversation import (
@@ -43,7 +50,7 @@ from app.services.ticket_conversation import (
     staff_names,
     waiting_ticket_ids,
 )
-from app.services.ticket_notices import adopt_notice, ticket_of_notice
+from app.services.ticket_notices import adopt_notice, ticket_of_notice, withdraw_customer_notice
 from app.services.tickets import close_ticket, get_ticket
 
 logger = logging.getLogger(__name__)
@@ -65,6 +72,7 @@ CLOSE_TEXT = (
 CLOSE_MESSAGE_TEXT = "✍️ پیام پایانی تیکت #{tid} را بفرستید؛ برای مشتری می‌رود و بعد تیکت بسته می‌شود."
 
 
+TAKEN_BACK_TEXT = "🗑 پاسخ از چت مشتری پاک شد."
 UNSUPPORTED_TEXT = "⚠️ فقط متن، عکس یا فایل برای مشتری فرستاده می‌شود."
 
 
@@ -100,13 +108,17 @@ async def _staff_ticket(
     return ticket if role == STAFF else None
 
 
-async def build_screen(session: AsyncSession, ticket: Ticket, page: int) -> tuple[ConversationScreen, InlineKeyboardMarkup]:
+async def build_screen(
+    session: AsyncSession, ticket: Ticket, page: int, *, viewer_tg: int
+) -> tuple[ConversationScreen, InlineKeyboardMarkup]:
     messages = sorted(ticket.messages or [], key=lambda m: int(m.id))
     opener = await session.get(BotUser, int(ticket.user_id)) if ticket.user_id else None
     titles = await category_titles(session, {int(ticket.category_id)}) if ticket.category_id else {}
     context = ScreenContext(opener, titles.get(int(ticket.category_id or 0)), await staff_names(session, messages))
-    screen = render_staff_screen(ticket, messages, context, now=datetime.now(timezone.utc), page=page)
-    return screen, await _screen_markup(session, ticket, screen)
+    now = datetime.now(timezone.utc)
+    screen = render_staff_screen(ticket, messages, context, now=now, page=page)
+    undoable = undoable_answer(messages, viewer_tg, now) if ticket.status != TicketStatus.CLOSED.value else None
+    return screen, await _screen_markup(session, ticket, screen, undoable_id=int(undoable.id) if undoable else None)
 
 
 def _file_rows(screen: ConversationScreen) -> list[list[InlineKeyboardButton]]:
@@ -123,12 +135,16 @@ def _page_row(ticket_id: int, screen: ConversationScreen) -> list[InlineKeyboard
     return row
 
 
-async def _screen_markup(session: AsyncSession, ticket: Ticket, screen: ConversationScreen) -> InlineKeyboardMarkup:
+async def _screen_markup(
+    session: AsyncSession, ticket: Ticket, screen: ConversationScreen, *, undoable_id: int | None
+) -> InlineKeyboardMarkup:
     tid = int(ticket.id)
     rows = _file_rows(screen)
     paging = _page_row(tid, screen)
     if paging:
         rows.append(paging)
+    if undoable_id is not None:
+        rows.append([_button("🗑 پس گرفتن پاسخ آخر", f"{PREFIX}:u:{undoable_id}")])
     if ticket.status != TicketStatus.CLOSED.value:
         actions = [_button("✅ بستن", f"{PREFIX}:cl:{tid}")]
         if await list_canned(session, ticket.reseller_id):
@@ -165,7 +181,7 @@ async def show_screen_in_place(
     if not isinstance(message, Message):
         return
     await adopt_notice(session, bot_id=int(callback.bot.id), chat_id=int(message.chat.id), message_id=int(message.message_id))
-    screen, markup = await build_screen(session, ticket, page)
+    screen, markup = await build_screen(session, ticket, page, viewer_tg=int(callback.from_user.id))
     screen_id: int | None = int(message.message_id)
     if not await safe_edit_text(message, screen.text, reply_markup=markup):
         sent = await message.answer(screen.text, reply_markup=markup)
@@ -176,7 +192,7 @@ async def show_screen_in_place(
 async def _redraw_at_bottom(message: Message, session: AsyncSession, state: FSMContext, ticket: Ticket) -> None:
     """Send the screen again under the chat and remove the previous one."""
     old_id = (await state.get_data()).get("screen_id")
-    screen, markup = await build_screen(session, ticket, 0)
+    screen, markup = await build_screen(session, ticket, 0, viewer_tg=int(message.from_user.id))
     sent = await message.answer(screen.text, reply_markup=markup)
     if old_id and int(old_id) != int(sent.message_id):
         await _delete(message.bot, int(message.chat.id), int(old_id))
@@ -262,6 +278,33 @@ async def close_with_message(
     markup = InlineKeyboardMarkup(inline_keyboard=[[_button("🔙 بازگشت", screen_callback(ticket_id))]])
     await safe_edit_text(callback.message, CLOSE_MESSAGE_TEXT.format(tid=ticket_id), reply_markup=markup)
     await _remember(state, ticket, callback.message.message_id if callback.message else None, 0, close_after=True)
+
+
+@router.callback_query(F.data.regexp(rf"^{PREFIX}:u:\d{{1,12}}$"))
+async def take_back(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+) -> None:
+    """Take a fresh answer back: out of the ticket, then out of the customer's chat."""
+    (message_id,) = _ids(callback.data)
+    row = await session.get(TicketMessage, message_id)
+    ticket = await _staff_ticket(session, db_user, int(row.ticket_id), is_reseller_bot=is_reseller_bot,
+                                 reseller_owner_id=reseller_owner_id) if row else None
+    if ticket is None:
+        await callback.answer(feedback.NO_ACCESS if row else feedback.NOT_FOUND, show_alert=True)
+        return
+    try:
+        taken = await take_back_answer(session, message_id, sender_tg=int(db_user.telegram_id),
+                                       now=datetime.now(timezone.utc))
+    except ValueError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    customer = await session.get(BotUser, int(ticket.user_id))
+    if customer is not None and customer.telegram_id:
+        await withdraw_customer_notice(callback.bot, session, chat_id=int(customer.telegram_id),
+                                       message_id=taken.customer_message_id)
+    await callback.answer(TAKEN_BACK_TEXT)
+    await show_screen_in_place(callback, session, state, await get_ticket(session, taken.ticket_id) or ticket)
 
 
 @router.callback_query(F.data.regexp(rf"^{PREFIX}:q:\d{{1,12}}$"))

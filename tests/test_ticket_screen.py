@@ -118,13 +118,14 @@ class ScreenCase(PostgresTestCase):
         message.answer = AsyncMock(return_value=SimpleNamespace(message_id=60))
         message.html_text = text
         message.reply_to_message = None
+        message.from_user = SimpleNamespace(id=9)
         return message
 
     async def open(self, ticket_id: int, user: BotUser = ADMIN, *, admin: bool = True, **kw) -> MagicMock:
         message = self.typed(None)
         message.message_id = 40
         callback = MagicMock(data=ticket_screen.screen_callback(ticket_id), answer=AsyncMock(), message=message,
-                             bot=message.bot)
+                             bot=message.bot, from_user=SimpleNamespace(id=9))
         p1, p2, p3 = self.patches(admin=admin)
         with p1, p2, p3:
             async with self.Session() as session:
@@ -187,6 +188,11 @@ class ScreenSendingTests(ScreenCase):
         self.assertEqual((await self.state.get_data())["screen_id"], 60)
         async with self.Session() as session:
             self.assertEqual((await session.get(Ticket, 5)).status, TicketStatus.ANSWERED.value)
+
+    async def test_the_redrawn_screen_shows_the_answer_just_sent(self) -> None:
+        await self.open(5)
+        message = await self.send("answer-text-42")
+        self.assertIn("answer-text-42", message.answer.await_args.args[0])
 
     async def test_a_message_starting_with_the_mark_is_a_note_the_customer_never_gets(self) -> None:
         await self.open(5)
@@ -373,3 +379,80 @@ class AnswerDeliveryMigrationTests(unittest.TestCase):
             columns = {c["name"] for c in sa.inspect(conn).get_columns("ticket_messages")}
             self.assertFalse({"body_html", "customer_message_id"} & columns)
             self.assertEqual(conn.execute(sa.text("SELECT body FROM ticket_messages")).scalar(), "kept")
+
+
+class TakeBackTests(ScreenCase):
+    async def answered(self, *, sender: int = 9, minutes_ago: int = 1, delivered: bool = True) -> int:
+        async with self.Session() as session:
+            row = TicketMessage(ticket_id=5, sender_id=sender, is_staff=True, body="oops",
+                                customer_message_id=700 if delivered else None,
+                                created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes_ago))
+            session.add(row)
+            ticket = await session.get(Ticket, 5)
+            ticket.status = TicketStatus.ANSWERED.value
+            await session.commit()
+            return int(row.id)
+
+    async def tap(self, message_id: int) -> MagicMock:
+        bot = MagicMock(id=1, delete_message=AsyncMock())
+        callback = MagicMock(data=f"tkv:u:{message_id}", answer=AsyncMock(), message=self.typed(None), bot=bot,
+                             from_user=SimpleNamespace(id=9))
+        p1, p2, p3 = self.patches()
+        with p1, p2, p3 as edit:
+            async with self.Session() as session:
+                await ticket_screen.take_back(callback, session, ADMIN, self.state)
+        callback.screen = edit.await_args.args[1] if edit.await_args else None
+        return callback
+
+    async def test_a_fresh_answer_leaves_the_ticket_and_the_customers_chat_once(self) -> None:
+        message_id = await self.answered()
+        first = await self.tap(message_id)
+        first.bot.delete_message.assert_awaited_once_with(chat_id=1001, message_id=700)
+        self.assertNotIn("oops", first.screen, "the redrawn screen no longer shows the answer")
+        self.assertEqual(await self.staff_messages(), [])
+        async with self.Session() as session:
+            self.assertEqual((await session.get(Ticket, 5)).status, TicketStatus.OPEN.value)
+        second = await self.tap(message_id)
+        self.assertTrue(second.answer.await_args.kwargs.get("show_alert"))
+        second.bot.delete_message.assert_not_awaited()
+
+    async def test_an_old_answer_or_another_staff_members_answer_stays(self) -> None:
+        for kwargs in ({"minutes_ago": 6}, {"sender": 77}, {"delivered": False}):
+            with self.subTest(**kwargs):
+                message_id = await self.answered(**kwargs)
+                callback = await self.tap(message_id)
+                self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
+                callback.bot.delete_message.assert_not_awaited()
+                async with self.Session() as session:
+                    self.assertIsNotNone(await session.get(TicketMessage, message_id))
+                    await session.delete(await session.get(TicketMessage, message_id))
+                    await session.commit()
+
+    async def test_an_answer_the_customer_already_replied_to_stays(self) -> None:
+        message_id = await self.answered()
+        async with self.Session() as session:
+            session.add(TicketMessage(ticket_id=5, sender_id=1001, is_staff=False, body="thanks"))
+            await session.commit()
+        callback = await self.tap(message_id)
+        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
+
+    async def test_staff_without_access_cannot_take_back(self) -> None:
+        message_id = await self.answered()
+        callback = MagicMock(data=f"tkv:u:{message_id}", answer=AsyncMock(), bot=MagicMock(id=1, delete_message=AsyncMock()))
+        p1, p2, p3 = self.patches(admin=False)
+        with p1, p2, p3:
+            async with self.Session() as session:
+                await ticket_screen.take_back(callback, session, BotUser(id=50, telegram_id=9, referral_code="x"),
+                                              self.state)
+        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
+        self.assertEqual(len(await self.staff_messages()), 1)
+
+    def test_only_the_latest_delivered_own_answer_is_offered(self) -> None:
+        from app.services.ticket_answers import undoable_answer
+
+        now = datetime.now(timezone.utc)
+        own = TicketMessage(id=2, sender_id=9, is_staff=True, is_internal=False, customer_message_id=1, created_at=now)
+        note = TicketMessage(id=3, sender_id=9, is_staff=True, is_internal=True, created_at=now)
+        self.assertIs(undoable_answer([own, note], 9, now), own)
+        self.assertIsNone(undoable_answer([own], 8, now))
+        self.assertIsNone(undoable_answer([own], 9, now + timedelta(minutes=6)))
