@@ -16,6 +16,7 @@ class CheckoutRequest:
     callback_url: str
     return_url: str
     metadata: dict[str, Any]
+    checkout_token: str = ""
 
 
 @dataclass(frozen=True)

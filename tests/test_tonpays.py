@@ -232,10 +232,11 @@ class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
                 callback_url="https://bot.test/pay",
                 return_url="https://bot.test/return",
                 metadata={},
+                checkout_token="test-token-123",
             )
             result = await adapter.create_checkout(req)
         self.assertEqual(result.external_ref, "inv-1")
-        self.assertTrue(result.checkout_url.startswith("https://tonpays.online/i/"))
+        self.assertTrue(result.checkout_url.startswith("https://pay.tonpays.online/i/inv-1?p=test-token-123"))
         self.assertNotIn("raw", result.raw or {})
 
     async def test_non_https_callback_is_rejected(self) -> None:

@@ -173,9 +173,16 @@ class TonPaysAdapter:
         return {"X-API-Key": api_key, "Content-Type": "application/json"}
 
     @staticmethod
-    def checkout_page_url(invoice_ref: str) -> str:
+    def checkout_page_url(invoice_ref: str, payment_token: str | None = None) -> str:
+        """Return the web invoice URL with payment token.
+        
+        Per TonPays docs: https://pay.tonpays.online/i/{invoice_id}?p={payment_token}
+        """
         safe_ref = quote(str(invoice_ref), safe="")
-        return f"https://{_TONPAYS_HOST}/i/{safe_ref}"
+        base = f"https://pay.{_TONPAYS_HOST}/i/{safe_ref}"
+        if payment_token:
+            return f"{base}?p={quote(payment_token, safe='')}"
+        return base
 
     @staticmethod
     def _check_url(invoice_ref: str) -> str:
@@ -250,7 +257,7 @@ class TonPaysAdapter:
         }
         return CheckoutResult(
             external_ref=provider_ref,
-            checkout_url=self.checkout_page_url(provider_ref),
+            checkout_url=self.checkout_page_url(provider_ref, req.checkout_token),
             raw=safe_raw,
         )
 

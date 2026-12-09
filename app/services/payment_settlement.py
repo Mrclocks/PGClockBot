@@ -567,6 +567,7 @@ async def create_psp_checkout(
         callback_url=callback_url,
         return_url=callback_url,
         metadata={"payment_id": int(payment.id)},
+        checkout_token=token,
     )
     try:
         result = await adapter.create_checkout(req)
