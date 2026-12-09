@@ -112,9 +112,11 @@ class ScreenCase(PostgresTestCase):
     def typed(self, text: str | None) -> MagicMock:
         message = MagicMock(spec=Message)
         message.text, message.message_id = text, 50
+        message.caption = message.photo = message.document = message.entities = message.caption_entities = None
         message.chat = SimpleNamespace(id=9)
         message.bot = MagicMock(id=1, delete_message=AsyncMock())
         message.answer = AsyncMock(return_value=SimpleNamespace(message_id=60))
+        message.html_text = text
         message.reply_to_message = None
         return message
 
@@ -271,3 +273,103 @@ class QueueTests(ScreenCase):
             self.assertEqual(await waiting_ticket_ids(session, None), [5])
             self.assertEqual(await waiting_ticket_ids(session, SHOP), [6])
             self.assertEqual(await waiting_ticket_ids(session, OTHER_SHOP), [])
+
+
+class AnswerContentTests(ScreenCase):
+    def photo(self, caption: str | None = None) -> MagicMock:
+        message = self.typed(None)
+        message.caption = caption
+        message.photo = [SimpleNamespace(file_id="small", file_size=1), SimpleNamespace(file_id="PHOTO-ID", file_size=9)]
+        return message
+
+    async def deliver(self, message: MagicMock) -> None:
+        await self.open(5)
+        p1, p2, p3 = self.patches()
+        with p1, p2, p3:
+            async with self.Session() as session:
+                await ticket_screen.screen_input(message, session, ADMIN, self.state)
+
+    async def test_a_photo_is_saved_with_the_answer_and_its_delivery_is_recorded(self) -> None:
+        self.notify.return_value = SimpleNamespace(message_id=777)
+        await self.deliver(self.photo("screenshot"))
+        [answer] = await self.staff_messages()
+        self.assertEqual((answer.body, answer.attachment_file_id, answer.attachment_kind), ("screenshot", "PHOTO-ID", "photo"))
+        self.assertEqual(answer.customer_message_id, 777)
+        self.assertEqual(self.notify.await_args.kwargs["answer"].attachment.file_id, "PHOTO-ID")
+
+    async def test_a_photo_without_caption_gets_a_label(self) -> None:
+        self.notify.return_value = None
+        await self.deliver(self.photo())
+        [answer] = await self.staff_messages()
+        self.assertEqual(answer.body, "📎 پیوست")
+        self.assertIsNone(answer.customer_message_id, "nothing reached the customer, so there is nothing to take back")
+
+    async def test_formatting_is_kept_for_the_customer_and_the_screen(self) -> None:
+        message = self.typed("bold")
+        message.entities = [SimpleNamespace(type="bold")]
+        message.html_text = "<b>bold</b>"
+        await self.deliver(message)
+        [answer] = await self.staff_messages()
+        self.assertEqual((answer.body, answer.body_html), ("bold", "<b>bold</b>"))
+        self.assertIn("<b>bold</b>", _screen([answer]).text)
+
+    async def test_an_unsafe_file_is_refused(self) -> None:
+        message = self.typed(None)
+        message.document = SimpleNamespace(file_id="DOC", mime_type="text/html", file_name="x.html", file_size=5)
+        await self.deliver(message)
+        self.assertEqual(await self.staff_messages(), [])
+        message.answer.assert_awaited_once()
+
+    def test_a_customer_message_never_renders_stored_markup(self) -> None:
+        hostile = _message(1, body="<b>x</b>")
+        hostile.body_html = "<b>x</b>"
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", _screen([hostile]).text)
+
+
+class CustomerAnswerMessageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_file_goes_with_the_text_as_its_caption_and_the_subject_escaped(self) -> None:
+        from app.services.ticket_answer_message import CAPTION_LIMIT, StaffAnswer, send_staff_answer
+        from app.services.tickets import TicketAttachment
+
+        bot = MagicMock(send_photo=AsyncMock(), send_document=AsyncMock(), send_message=AsyncMock())
+        answer = StaffAnswer("x" * 2000, None, TicketAttachment("DOC", "document", "a.pdf", 5))
+        await send_staff_answer(bot, 1001, ticket_id=5, subject="<s>", answer=answer, markup=None)
+        caption = bot.send_document.await_args.kwargs["caption"]
+        self.assertLessEqual(len(caption), CAPTION_LIMIT)
+        self.assertIn("&lt;s&gt;", caption)
+        bot.send_photo.assert_not_awaited()
+        await send_staff_answer(bot, 1001, ticket_id=5, subject="s", answer=StaffAnswer("b", "<i>b</i>"), markup=None)
+        self.assertIn("<i>b</i>", bot.send_message.await_args.args[1])
+
+
+class AnswerDeliveryMigrationTests(unittest.TestCase):
+    def test_upgrade_twice_and_downgrade_keep_the_messages(self) -> None:
+        import importlib.util
+        from pathlib import Path
+
+        import sqlalchemy as sa
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+
+        from tests.postgres_support import scoped_sync_engine
+
+        path = Path(__file__).resolve().parents[1] / "alembic/versions/0164_ticket_answer_delivery.py"
+        spec = importlib.util.spec_from_file_location("answer_delivery_migration", path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+        engine = scoped_sync_engine()
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn:
+            conn.execute(sa.text("CREATE TABLE ticket_messages (id INTEGER PRIMARY KEY, body TEXT)"))
+            conn.execute(sa.text("INSERT INTO ticket_messages VALUES (1, 'kept')"))
+            for step in (module.upgrade, module.upgrade):
+                with Operations.context(MigrationContext.configure(conn)):
+                    step()
+            columns = {c["name"] for c in sa.inspect(conn).get_columns("ticket_messages")}
+            self.assertTrue({"body_html", "customer_message_id"} <= columns)
+            with Operations.context(MigrationContext.configure(conn)):
+                module.downgrade()
+            columns = {c["name"] for c in sa.inspect(conn).get_columns("ticket_messages")}
+            self.assertFalse({"body_html", "customer_message_id"} & columns)
+            self.assertEqual(conn.execute(sa.text("SELECT body FROM ticket_messages")).scalar(), "kept")

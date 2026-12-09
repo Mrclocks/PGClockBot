@@ -78,7 +78,14 @@ def _clip(text: str, limit: int) -> str:
 
 
 def message_html(message: TicketMessage) -> str:
-    """The message's text for an HTML screen: always escaped."""
+    """The message's text for an HTML screen.
+
+    A staff answer keeps the formatting Telegram produced for it while it is short; anything else,
+    and every customer message, is the escaped plain text.
+    """
+    formatted = message.body_html if message.is_staff else None
+    if formatted and len(formatted) <= LONG_TEXT:
+        return formatted
     return html.escape(_clip((message.body or "").strip(), LONG_TEXT))
 
 

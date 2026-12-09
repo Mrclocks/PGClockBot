@@ -119,21 +119,45 @@ async def reply_ticket(
     is_staff: bool,
     attachment: TicketAttachment | None = None,
 ) -> Ticket:
+    await add_reply(session, ticket, body, sender_tg, is_staff=is_staff, attachment=attachment)
+    return ticket
+
+
+async def add_reply(
+    session: AsyncSession,
+    ticket: Ticket,
+    body: str,
+    sender_tg: int,
+    *,
+    is_staff: bool,
+    attachment: TicketAttachment | None = None,
+    body_html: str | None = None,
+) -> TicketMessage:
+    """Save a reply and move the ticket to whoever must answer next; returns the saved message."""
     if ticket.status == TicketStatus.CLOSED.value:
         raise ValueError("تیکت بسته شده است")
-    session.add(
-        TicketMessage(
-            ticket_id=ticket.id,
-            sender_id=sender_tg,
-            is_staff=is_staff,
-            body=body,
-            **attachment_columns(attachment),
-        )
+    message = TicketMessage(
+        ticket_id=ticket.id,
+        sender_id=sender_tg,
+        is_staff=is_staff,
+        body=body,
+        body_html=body_html,
+        **attachment_columns(attachment),
     )
+    session.add(message)
     ticket.status = TicketStatus.ANSWERED.value if is_staff else TicketStatus.OPEN.value
     await session.commit()
     await session.refresh(ticket)
-    return ticket
+    return message
+
+
+async def record_delivery(session: AsyncSession, message_id: int, customer_message_id: int) -> None:
+    """Remember where a staff answer reached the customer."""
+    await session.execute(
+        update(TicketMessage).where(TicketMessage.id == int(message_id))
+        .values(customer_message_id=int(customer_message_id)).execution_options(synchronize_session=False)
+    )
+    await session.commit()
 
 
 async def close_ticket(session: AsyncSession, ticket: Ticket) -> Ticket:

@@ -34,6 +34,7 @@ from app.services.replaceable_notices import replace_notices
 from app.services.rich_text import visible_text
 from app.services.staff_notice_card import NoticeCard, NoticeRow, rows_html
 from app.services.support_button import support_markup
+from app.services.ticket_answer_message import StaffAnswer, send_staff_answer
 from app.services.ticket_notices import customer_notice_key, retire_answered_notices, ticket_notice_key
 from app.services.users import get_all_settings, on, set_settings_bulk
 from app.services.chat_records import keeps_sent
@@ -1331,8 +1332,13 @@ async def notify_ticket_message(
     ticket_user_id: int,
     actor_name: str | None = None,
     ticket_reseller_id: object = _TICKET_RID_UNSET,
-) -> None:
-    """Notify the other party of a ticket reply — always with پاسخ / بستن buttons."""
+    answer: StaffAnswer | None = None,
+) -> Message | None:
+    """Notify the other party of a ticket reply — always with پاسخ / بستن buttons.
+
+    For a staff reply returns the customer's message (None when it did not arrive); ``answer``
+    carries the reply's formatting or file, which go as an HTML message instead of the rich card.
+    """
     markup = ticket_action_markup(ticket_id)
     preview = (body or "").strip()
     if len(preview) > 500:
@@ -1341,7 +1347,7 @@ async def notify_ticket_message(
     if from_staff:
         user = await session.get(BotUser, int(ticket_user_id))
         if not user or not user.telegram_id:
-            return
+            return None
         reply_card = NoticeCard(
             "💬 پاسخ پشتیبانی",
             [
@@ -1368,7 +1374,11 @@ async def notify_ticket_message(
                 close_bot = should_close
         sent: Message | None = None
         try:
-            sent = await _send_card(send_bot, int(user.telegram_id), reply_card, markup)
+            if answer is not None and answer.needs_message:
+                sent = await send_staff_answer(send_bot, int(user.telegram_id), ticket_id=int(ticket_id),
+                                               subject=subject, answer=answer, markup=markup)
+            else:
+                sent = await _send_card(send_bot, int(user.telegram_id), reply_card, markup)
         except Exception:
             logger.debug("notify_ticket_message: ignored failure", exc_info=True)
         try:
@@ -1381,7 +1391,7 @@ async def notify_ticket_message(
                     await send_bot.session.close()
                 except Exception:
                     logger.debug("notify_ticket_message: ignored failure", exc_info=True)
-        return
+        return sent
 
     _ = actor_name  # kept for callers; identity is built from the user row
     opener = await session.get(BotUser, int(ticket_user_id)) if ticket_user_id else None
@@ -1416,6 +1426,7 @@ async def notify_ticket_message(
         ticket_reseller_id=ticket_reseller_id,
         replace_key=ticket_notice_key(ticket_id),
     )
+    return None
 
 
 def _receipt_photo(payment: Payment) -> str | None:

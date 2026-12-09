@@ -24,12 +24,14 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.handlers.support import message_attachment
 from app.bot.ticket_access import STAFF, ticket_actor_role
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketStatus
 from app.services import bot_feedback_texts as feedback
 from app.services.notifications import customer_markup
 from app.services.numbers import to_fa_digits
+from app.services.ticket_answer_message import StaffAnswer
 from app.services.ticket_answers import answer_ticket, close_answered, is_note, note_ticket
 from app.services.ticket_canned import list_canned
 from app.services.ticket_categories import category_titles
@@ -61,6 +63,16 @@ CLOSE_TEXT = (
     "✍️ <b>بستن با پیام</b> — پیامی که بعد از این بفرستید برای مشتری می‌رود و تیکت بسته می‌شود."
 )
 CLOSE_MESSAGE_TEXT = "✍️ پیام پایانی تیکت #{tid} را بفرستید؛ برای مشتری می‌رود و بعد تیکت بسته می‌شود."
+
+
+UNSUPPORTED_TEXT = "⚠️ فقط متن، عکس یا فایل برای مشتری فرستاده می‌شود."
+
+
+def staff_answer(message: Message) -> StaffAnswer:
+    """The staff member's message as an answer: its text, its formatting when it has any, and its file."""
+    text = message.text if message.text is not None else (message.caption or "")
+    formatted = bool(message.entities or message.caption_entities)
+    return StaffAnswer(text, message.html_text if formatted else None, message_attachment(message))
 
 
 class TicketScreenStates(StatesGroup):
@@ -305,9 +317,9 @@ async def _send_from_screen(message: Message, session: AsyncSession, db_user: Bo
     if is_note(message.text):
         await note_ticket(session, ticket, message.text, sender_tg=sender)
     elif close_after:
-        await close_answered(message.bot, session, ticket, message.text, sender_tg=sender, actor_name=actor)
+        await close_answered(message.bot, session, ticket, staff_answer(message), sender_tg=sender, actor_name=actor)
     else:
-        await answer_ticket(message.bot, session, ticket, message.text, sender_tg=sender, actor_name=actor)
+        await answer_ticket(message.bot, session, ticket, staff_answer(message), sender_tg=sender, actor_name=actor)
 
 
 @router.message(TicketScreenStates.focus)
@@ -331,8 +343,8 @@ async def screen_input(
         markup = InlineKeyboardMarkup(inline_keyboard=[[_button("💬 باز کردن", screen_callback(ticket.id))]])
         await message.answer(IDLE_TEXT.format(tid=int(ticket.id)), reply_markup=markup)
         return
-    if not message.text:
-        await message.answer("فعلاً فقط متن فرستاده می‌شود.")
+    if not (message.text or message.photo or message.document):
+        await message.answer(UNSUPPORTED_TEXT)
         return
     await _deliver_and_redraw(message, session, db_user, state, ticket, close_after=bool(data.get("close_after")))
 
@@ -354,7 +366,7 @@ class RepliesToTicketNotice(Filter):
 
     async def __call__(self, message: Message, session: AsyncSession) -> bool | dict[str, int]:
         replied = message.reply_to_message
-        if replied is None or not message.text:
+        if replied is None or not (message.text or message.photo or message.document):
             return False
         ticket_id = await ticket_of_notice(
             session, bot_id=int(message.bot.id), chat_id=int(message.chat.id), message_id=int(replied.message_id)
