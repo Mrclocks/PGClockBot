@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import menu_nav as nav
 from app.bot.nav_inline import present_nav_panel, reseller_group_hub_keyboard
-from app.bot.reseller_hub_groups import GROUP_CALLBACK_PREFIX, reseller_group
+from app.bot.reseller_hub_groups import GROUP_CALLBACK_PREFIX, RETIRED_GROUP_IDS, reseller_group
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.admin_counters import PendingCounts, pending_counts
@@ -31,6 +31,7 @@ router = Router(name="reseller_hub")
 class ResellerHub:
     """What every shop panel screen needs, loaded once per tap."""
 
+    shop_id: int
     profile: Any
     ui: dict[str, str]
     can_add_representative: bool
@@ -66,6 +67,7 @@ async def load_reseller_hub(
         logger.warning("reseller hub pending_counts failed shop_id=%s", owner_id, exc_info=True)
         queue = PendingCounts()
     return ResellerHub(
+        shop_id=int(owner_id),
         profile=profile,
         ui=ui,
         can_add_representative=can_add,
@@ -83,6 +85,14 @@ async def open_reseller_group(
     *,
     reseller_owner_id: int | None,
 ) -> None:
+    if group_id in RETIRED_GROUP_IDS:
+        # A group button of an earlier release: its entries now live on the panel home and in other groups.
+        from app.bot.handlers.reply_nav import open_reseller_home  # reply_nav imports this module
+
+        await open_reseller_home(
+            message, session, db_user, state, is_reseller_bot=True, reseller_owner_id=reseller_owner_id, push=False
+        )
+        return
     group = reseller_group(group_id)
     hub = await load_reseller_hub(session, db_user, reseller_owner_id=reseller_owner_id)
     if hub is None:

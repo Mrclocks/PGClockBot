@@ -84,7 +84,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for b in row
         ]
         self.assertIn("nv:res:ra:res_st_shop", rs)
-        self.assertEqual(rs[-1], "nv:res:grp:shop")
+        self.assertEqual(rs[-1], "nv:res:home")
         self.assertNotIn("nv:res:close", rs)
 
         rp = [

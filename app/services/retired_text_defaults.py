@@ -30,6 +30,33 @@ ADMIN_MENU_RETIRED_STYLES: dict[str, tuple[str, ...]] = {
     "btn_style_adm_st_find": ("",),
 }
 
+# Colors of shop panel buttons before only the main action of a screen was blue (catalog defaults).
+SHOP_MENU_RETIRED_STYLES: dict[str, tuple[str, ...]] = {
+    "btn_style_res_dash": ("success",),
+    "btn_style_res_users": ("success",),
+    "btn_style_res_billing": ("success",),
+    "btn_style_res_reports": ("success",),
+    "btn_style_res_stats": ("success",),
+    "btn_style_res_orders": ("success",),
+    "btn_style_res_payments": ("success",),
+    "btn_style_res_tickets": ("success",),
+    "btn_style_res_loyalty": ("success",),
+    "btn_style_res_plans": ("primary",),
+    "btn_style_res_plan_addons": ("primary",),
+    "btn_style_res_buy_gb": ("primary",),
+    "btn_style_res_buy_users": ("primary",),
+    "btn_style_res_addon_packs": ("primary",),
+    "btn_style_res_cashback": ("primary",),
+    "btn_style_res_child_pricing": ("primary",),
+    "btn_style_res_command_center": ("primary",),
+    "btn_style_res_gift_codes": ("primary",),
+    "btn_style_res_campaigns": ("primary",),
+    "btn_style_res_discounts": ("primary",),
+    "btn_style_res_funnel": ("primary",),
+    "btn_style_res_grp_customers": ("success",),
+    "btn_style_res_grp_account": ("primary",),
+}
+
 RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "faq_text": ("❓ حجم تمام شد چه کنم؟\nاز بخش سرویس‌ها → تمدید.\n\n❓ لینک کار نمی‌کند؟\nQR یا لینک را دوباره از سرویس‌های من بگیرید.",),
     "payment_reject_text": ("پرداخت شما رد شد. اگر اشتباهی رخ داده با پشتیبانی در تماس باشید.",),
@@ -41,7 +68,7 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_adm_res_add": ("➕ افزودن دستی",),
     "btn_adm_plans_addons": ("⏱ بسته حجم/زمان",),
     "btn_adm_reports": ("📈 گزارشات", "📈 گزارش‌ها"),
-    "btn_res_reports": ("📈 گزارشات",),
+    "btn_res_reports": ("📈 گزارشات", "📈 گزارش‌ها"),
     "screen_caption_r_plans": ("ساخت و کاتالوگ از دکمه‌های زیر.\nبرچسب دسته و بسته حجم/زمان از کیبورد — مثل وب‌پنل.",),
     "screen_title_a_users": ("👥 کاربران بات",),
     "screen_caption_a_home": ("یک گروه را از دکمه‌های زیر انتخاب کنید.",),
@@ -91,6 +118,14 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
         "یک بخش را از دکمه‌های زیر انتخاب کنید.\nظاهر، رنگ دکمه‌ها و گزارش روزانه را از وب‌پنل تنظیم کنید.",
     ),
     **ADMIN_MENU_RETIRED_STYLES,
+    # The shop panel home became six groups and two direct entries, named like the admin panel.
+    "btn_res_dash": ("🏠 خانه نماینده",),
+    "btn_res_funnel": ("📊 رفتار کاربر",),
+    "btn_res_stats": ("📊 آمار",),
+    "screen_caption_r_home": ("یک بخش را از دکمه‌های زیر انتخاب کنید.",),
+    "screen_caption_r_customers": ("فهرست مشتریان و نمایندگان زیرمجموعه.",),
+    "screen_caption_r_account": ("کیف پول، تمدید، بسته‌های حجم/کاربر، گزارش و آمار.",),
+    **SHOP_MENU_RETIRED_STYLES,
 }
 
 

@@ -283,10 +283,16 @@ BTN_ADMIN_LOYALTY_SUB: list[Field] = [
 ]
 
 BTN_RESELLER_GROUPS: list[Field] = [
-    ("btn_res_grp_daily", "گروه کارهای روزانه", "text"),
     ("btn_res_grp_customers", "گروه مشتریان", "text"),
-    ("btn_res_grp_shop", "گروه فروشگاه من", "text"),
+    ("btn_res_grp_reps", "گروه نمایندگان", "text"),
+    ("btn_res_grp_sales", "گروه فروش و پلن‌ها", "text"),
+    ("btn_res_grp_rewards", "گروه تخفیف و جوایز", "text"),
+    ("btn_res_grp_reports", "گروه گزارش‌ها", "text"),
     ("btn_res_grp_account", "گروه حساب من", "text"),
+]
+
+# The tools on the shop panel home and in its groups; kept apart so each list stays within the 8-field budget.
+BTN_RESELLER_TOOLS: list[Field] = [
     ("btn_res_quick_links", "لینک‌های سریع", "text"),
     ("btn_res_channels", "کانال‌ها", "text"),
     ("btn_res_command_center", "مرکز فرمان", "text"),
@@ -294,10 +300,10 @@ BTN_RESELLER_GROUPS: list[Field] = [
 ]
 
 BTN_RESELLER_HUB: list[Field] = [
-    ("btn_res_dash", "خانه نماینده", "text"),
+    ("btn_res_dash", "داشبورد", "text"),
     ("btn_res_users", "مشتریان من", "text"),
     ("btn_res_add_rep", "افزودن نماینده", "text"),
-    ("btn_res_reports", "گزارش‌ها", "text"),
+    ("btn_res_reports", "گزارش مالی", "text"),
     ("btn_res_stats", "آمار", "text"),
     ("btn_res_plans", "پلن‌های فروش", "text"),
     ("btn_res_orders", "سفارش‌های مشتریان", "text"),
@@ -327,7 +333,7 @@ BTN_RESELLER_MARKETING: list[Field] = [
     ("btn_res_gift_codes", "کد هدیه", "text"),
     ("btn_res_campaigns", "کمپین‌ها", "text"),
     ("btn_res_discounts", "تخفیف‌ها", "text"),
-    ("btn_res_funnel", "رفتار کاربر", "text"),
+    ("btn_res_funnel", "رفتار کاربران", "text"),
 ]
 
 # «📣 کانال‌ها»: adding a channel, and Telegram's channel picker that keyboard opens (owner and shops alike).
@@ -456,6 +462,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_service_more", "دکمه‌های مدیریت سرویس", BTN_SERVICE_MORE),
         ("btn_service_pause", "دکمه‌های توقف، انتقال و تغییر لینک سرویس", BTN_SERVICE_PAUSE_TRANSFER),
         ("btn_res_groups", "دکمه‌های پنل نماینده — گروه‌ها", BTN_RESELLER_GROUPS),
+        ("btn_res_tools", "دکمه‌های پنل نماینده — جستجو، مرکز فرمان و لینک‌ها", BTN_RESELLER_TOOLS),
         ("btn_res_hub", "دکمه‌های پنل نماینده", BTN_RESELLER_HUB),
         ("btn_res_hub_more", "دکمه‌های پنل نماینده — مشتریان و حساب", BTN_RESELLER_HUB_MORE),
         ("btn_res_hub_extra", "دکمه‌های پنل نماینده — قیمت، کش‌بک و گزارش‌ها", BTN_RESELLER_HUB_EXTRA),

@@ -78,12 +78,12 @@ class HomeShortcutTests(unittest.TestCase):
     def test_the_shop_home_links_its_own_orders(self) -> None:
         entries = [("res_orders", "🛒 سفارش‌ها")]
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries):
-            home = reseller_manage_hub_keyboard(MagicMock(), {"btn_res_grp_daily": "📥 کارهای روزانه"}, pending_deliveries=1)
-            daily = reseller_group_hub_keyboard("daily", MagicMock(), {}, pending_deliveries=1)
+            home = reseller_manage_hub_keyboard(MagicMock(), {"btn_res_grp_sales": "📦 فروش"}, pending_deliveries=1)
+            sales = reseller_group_hub_keyboard("sales", MagicMock(), {}, pending_deliveries=1)
         self.assertIn("res:orders", _callbacks(home))
         self.assertNotIn("adm:orders", _callbacks(home))
-        self.assertIn("📥 کارهای روزانه (۱)", _texts(home))
-        self.assertIn("🛒 سفارش‌ها (۱)", _texts(daily))
+        self.assertIn("📦 فروش (۱)", _texts(home))
+        self.assertIn("🛒 سفارش‌ها (۱)", _texts(sales))
 
 
 class PlansOneScreenTests(unittest.IsolatedAsyncioTestCase):

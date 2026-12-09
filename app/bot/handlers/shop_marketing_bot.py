@@ -45,7 +45,6 @@ from app.services.campaigns import CAMPAIGN_LIST_LIMIT, campaign_progress_map, c
 from app.services.catalog_discounts import MODES, SCOPES, stop_discount
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message, format_number, format_toman
-from app.services.funnel_access import funnel_shop_scope
 from app.services.gift_codes import describe_code, list_gift_codes, set_gift_code_active
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 from app.services.user_errors import domain_error_text
@@ -59,8 +58,7 @@ router = Router(name="shop_marketing_bot")
 GIFT_PANEL_LIMIT = 8
 DISCOUNT_PANEL_LIMIT = 8
 FUNNEL_DAYS = 7
-SHOP_FUNNEL_TITLE = "📊 رفتار کاربر"
-PLATFORM_FUNNEL_TITLE = "🧭 رفتار کاربران"
+FUNNEL_TITLE = "🧭 رفتار کاربران"
 DONE = "انجام شد"
 GIFT_NOT_FOUND = "کد یافت نشد"
 CAMPAIGN_NOT_FOUND = "کمپین یافت نشد یا وضعیت آن تغییر کرده است"
@@ -386,19 +384,19 @@ async def run_stop_discount(
 async def _funnel_actor(
     session: AsyncSession, db_user: BotUser, *, is_reseller_bot: bool, reseller_owner_id: int | None
 ) -> MarketingActor | None:
-    """Same rule as the web page: orders or payments, and the actor's own shop."""
+    """Same rule as the web page: orders or payments, and the actor's own shop.
+
+    ``_actor`` checks the permission against the shop's own grants; the staff record it returns for a
+    shop owner carries no permission list, so checking it again here would refuse every shop owner.
+    """
     for permission in ("orders", "payments"):
         actor = await _actor(session, db_user, permission, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
-        if actor is None:
-            continue
-        try:
-            return MarketingActor(staff=actor.staff, shop_id=funnel_shop_scope(actor.staff))
-        except PermissionError:
-            continue
+        if actor is not None:
+            return actor
     return None
 
 
-def funnel_text(counts: dict[str, int], *, title: str = SHOP_FUNNEL_TITLE) -> str:
+def funnel_text(counts: dict[str, int]) -> str:
     """Step counts with each step's share of the shop opens."""
     first = max(int(counts.get(FUNNEL_STEPS[0], 0)), 0)
     lines = []
@@ -406,7 +404,7 @@ def funnel_text(counts: dict[str, int], *, title: str = SHOP_FUNNEL_TITLE) -> st
         value = max(int(counts.get(step, 0)), 0)
         share = f" ({format_number(round(value * 100 / first))}٪)" if first and step != FUNNEL_STEPS[0] else ""
         lines.append(f"{FUNNEL_LABELS[step]}: <b>{format_number(value)}</b>{share}")
-    return format_message(title, f"{format_number(FUNNEL_DAYS)} روز اخیر — از باز کردن فروشگاه تا تحویل\n\n" + "\n".join(lines))
+    return format_message(FUNNEL_TITLE, f"{format_number(FUNNEL_DAYS)} روز اخیر — از باز کردن فروشگاه تا تحویل\n\n" + "\n".join(lines))
 
 
 async def _render_funnel(message: Message | None, session: AsyncSession, actor: MarketingActor) -> None:
@@ -416,11 +414,9 @@ async def _render_funnel(message: Message | None, session: AsyncSession, actor: 
         await rollback_quiet(session)
         logger.warning("bot funnel summary failed shop=%s", actor.shop_id, exc_info=True)
         counts = {}
-    if actor.shop_id is None:
-        # The owner opens it from «📊 گزارش‌ها», under the label of that button.
-        text, back = funnel_text(counts, title=PLATFORM_FUNNEL_TITLE), REPORTS_HUB_CALLBACK
-    else:
-        text, back = funnel_text(counts), actor.back("res_funnel")
+    # Opened from «📊 گزارش‌ها» of the owner's panel or of a shop panel.
+    back = REPORTS_HUB_CALLBACK if actor.shop_id is None else actor.back("res_funnel")
+    text = funnel_text(counts)
     await _present(message, session, text, _web_rows("/funnel"), back)
 
 

@@ -90,7 +90,9 @@ class AdminHubKeyboardTests(unittest.TestCase):
                 ).inline_keyboard
                 for b in row
             ]
-        self.assertEqual(data, ["cmd:h", "cmd:s", "nv:res:grp:daily", "nv:res:grp:shop", "qlk:v", "menu:home"])
+        self.assertEqual(
+            data, ["cmd:s", "cmd:h", "nv:res:grp:sales", "nv:res:grp:reports", "nv:res:grp:account", "menu:home"]
+        )
 
 
 class OpenAdminHomeInlineTests(unittest.IsolatedAsyncioTestCase):

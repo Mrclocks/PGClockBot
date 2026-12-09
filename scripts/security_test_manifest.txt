@@ -853,3 +853,7 @@ tests/test_finance_tabs.py
 # Owner-only admin home, its new screens and the redirects of the removed group hubs.
 tests/test_admin_menu_home.py
 tests/test_admin_menu_flow.py
+
+# Shop panel home: this shop's sales only, sales hidden without the dashboard permission.
+tests/test_reseller_panel_home.py
+tests/test_reseller_panel_flow.py

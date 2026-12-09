@@ -21,7 +21,7 @@ FINANCE_WEB_HINT = "جزئیات بیشتر: "
 FINANCE_WEB_LINK = "پنل وب"
 FINANCE_WEB_PATH = "/finance?tab=reports"
 ADMIN_DASHBOARD_TITLE = "📊 داشبورد"
-SHOP_DASHBOARD_TITLE = "🏠 خانه نماینده"
+SHOP_DASHBOARD_TITLE = "📊 داشبورد"
 
 
 def finance_report_rich(report: Mapping[str, Any], *, currency: str, panel_url: str = "") -> InputRichMessage:
@@ -57,7 +57,7 @@ def finance_report_rich(report: Mapping[str, Any], *, currency: str, panel_url: 
         RichSection(heading="💳 روش پرداخت (فروش موفق)", grid=_methods_grid(report.get("payment_methods"), currency)),
         RichSection(heading="📈 مقایسهٔ دوره‌ها", grid=_periods_grid(report.get("periods") or {}, currency)),
     ]
-    return build_rich_report(f"📊 گزارش مالی — {label}", sections, footer=_finance_footer(panel_url))
+    return build_rich_report(f"📈 گزارش مالی — {label}", sections, footer=_finance_footer(panel_url))
 
 
 def admin_dashboard_rich(summary: Mapping[str, Any], *, version: str) -> InputRichMessage:

@@ -17,7 +17,7 @@ from app.bot.admin_menu_entries import SERVER_HUB_CALLBACK
 from app.bot import keyboards as kb
 from app.bot.handlers.outage_review import review_scope
 from app.bot.outage_board_entries import OUTAGE_BOARD_CALLBACK
-from app.bot.reseller_hub_groups import GROUP_CALLBACK_PREFIX
+from app.bot.reseller_hub_groups import RESELLER_HOME_CALLBACK
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -37,14 +37,13 @@ from app.services.outage_reports import (
 router = Router(name="outage_board")
 
 ADMIN_OPS_CALLBACK = SERVER_HUB_CALLBACK
-SHOP_DAILY_CALLBACK = f"{GROUP_CALLBACK_PREFIX}daily"
 INCIDENT_PATTERN = r"^ogb:[vx]:\d{1,9}$"
 
 
 def _board_markup(entries: list[BoardEntry], *, scope: int | None) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(text=entry.button_text, callback_data=f"ogb:v:{entry.incident_id}")] for entry in entries]
     rows.append([InlineKeyboardButton(text="🔄 به‌روزرسانی", callback_data=OUTAGE_BOARD_CALLBACK)])
-    rows.append([kb.back_button(None, ADMIN_OPS_CALLBACK if scope is None else SHOP_DAILY_CALLBACK)])
+    rows.append([kb.back_button(None, ADMIN_OPS_CALLBACK if scope is None else RESELLER_HOME_CALLBACK)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

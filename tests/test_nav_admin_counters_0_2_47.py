@@ -76,22 +76,32 @@ class KeyboardBadgeTests(unittest.TestCase):
             home = [
                 b.text
                 for row in reseller_manage_hub_keyboard(
-                    profile, {"btn_res_grp_daily": "📥 کارهای روزانه"}, pending_payments=7, pending_tickets=1
+                    profile,
+                    {"btn_res_grp_sales": "📦 فروش", "btn_res_grp_customers": "👥 مشتریان"},
+                    pending_payments=7,
+                    pending_tickets=1,
                 ).inline_keyboard
                 for b in row
             ]
             texts = [
                 b.text
                 for row in reseller_group_hub_keyboard(
-                    "daily", profile, {}, pending_payments=7, pending_tickets=1
+                    "sales", profile, {}, pending_payments=7, pending_tickets=1
                 ).inline_keyboard
                 for b in row
             ]
-        # The group carries the sum, its entries their own count.
-        self.assertIn("📥 کارهای روزانه (۸)", home)
+            customers = [
+                b.text
+                for row in reseller_group_hub_keyboard(
+                    "customers", profile, {}, pending_payments=7, pending_tickets=1
+                ).inline_keyboard
+                for b in row
+            ]
+        # Each group carries the count of its own work, its entries their own count.
+        self.assertIn("📦 فروش (۷)", home)
+        self.assertIn("👥 مشتریان (۱)", home)
         self.assertTrue(any("رسید" in t and "(۷)" in t for t in texts))
-        self.assertTrue(any("تیکت" in t and "(۱)" in t for t in texts))
-        self.assertTrue(any(t == "خانه" for t in texts))
+        self.assertTrue(any("تیکت" in t and "(۱)" in t for t in customers))
 
 
 class PendingCountsIsolationTests(unittest.IsolatedAsyncioTestCase):

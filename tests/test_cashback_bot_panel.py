@@ -55,13 +55,13 @@ class CashbackPanelBuilderTests(unittest.TestCase):
             settings,
             [],
             web_url="https://panel.example/cashback",
-            back_callback="nv:res:grp:shop",
+            back_callback="nv:res:grp:rewards",
             feature_prefix="res:cb",
             rule_prefix="res:cb",
         )
         data = _callbacks(markup)
         self.assertIn("res:cb:en:1", data)
-        self.assertIn("nv:res:grp:shop", data)
+        self.assertIn("nv:res:grp:rewards", data)
         urls = [b.url for row in markup.inline_keyboard for b in row if b.url]
         self.assertEqual(urls, ["https://panel.example/cashback"])
 

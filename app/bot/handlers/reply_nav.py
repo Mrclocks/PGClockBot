@@ -30,7 +30,8 @@ from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
 from app.services.button_icons import icon_kwargs
 from app.services.admin_counters import platform_pending_counts
-from app.services.admin_home_summary import payments_blocked
+from app.services.admin_home_summary import payments_blocked, shop_home_lines
+from app.services.authz import shop_feature_allowed
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message
 from app.services.faq import current_shop_has_faq
@@ -847,9 +848,13 @@ async def open_reseller_home(
         return
     ui, queue = hub.ui, hub.queue
     body = format_message(screen_title_html(ui, "r.home"), screen_caption(ui, "r.home"))
-    queue_line = format_queue_summary(queue)
-    if queue_line:
-        body = f"{body}\n\n{queue_line}"
+    # Like the admin home: today's sales of this shop and open work under the title and caption.
+    status_lines = await shop_home_lines(
+        session, ui, shop_id=hub.shop_id, show_sales=shop_feature_allowed(key="dashboard", profile=hub.profile)
+    )
+    status = "\n".join([*status_lines, format_queue_summary(queue) or ""]).strip()
+    if status:
+        body = f"{body}\n\n{status}"
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_RESELLER, push=push)
     await present_nav_panel(

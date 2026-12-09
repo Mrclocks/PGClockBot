@@ -358,7 +358,7 @@ async def res_dash(
     users_n, orders_n = summary["users"], summary["orders"]
     pending_pay, open_tickets = summary["pending"], summary["tickets"]
     text = (
-        "🏠 <b>خانه نماینده</b>\n\n"
+        "📊 <b>داشبورد</b>\n\n"
         f"👥 مشتریان: {users_n}\n"
         f"🛒 سفارش‌ها: {orders_n}\n"
         f"🧾 رسید در انتظار: {pending_pay}\n"
@@ -853,7 +853,7 @@ async def res_stats(
         return
     await callback.answer()
     text = (
-        "📊 <b>آمار</b>\n\n"
+        "🔢 <b>آمار</b>\n\n"
         f"تأیید رسید: {'بله' if has_bot_perm(profile, 'payments') else 'خیر'}\n"
         f"وب‌پنل: <code>{profile.web_username or '—'}</code>\n"
         f"ربات: <code>{('@' + profile.bot_username) if profile.bot_username else '—'}</code>\n"

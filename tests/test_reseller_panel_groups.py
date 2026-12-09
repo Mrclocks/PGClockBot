@@ -1,4 +1,4 @@
-"""Shop panel in four groups: entries keep their buttons, every screen backs up to its group."""
+"""Shop panel in six groups and two direct entries: entries keep their buttons, every screen backs up to its group."""
 
 from __future__ import annotations
 
@@ -9,13 +9,19 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from app.bot.handlers import reseller, reseller_hub, reseller_reps
 from app.bot.nav_inline import reseller_group_hub_keyboard, reseller_manage_hub_keyboard
 from app.bot.reply_keyboards import _reseller_submenu_entries
-from app.bot.reseller_hub_groups import NESTED_ACTIONS, RESELLER_GROUPS, RESELLER_HOME_ACTIONS, back_callback_for
+from app.bot.reseller_hub_groups import (
+    NESTED_ACTIONS,
+    RESELLER_GROUPS,
+    RESELLER_HOME_ACTIONS,
+    RESELLER_HOME_LAYOUT,
+    back_callback_for,
+)
 from app.services import bot_feedback_texts as feedback
 from app.services.admin_counters import PendingCounts
 from tests.test_bot_ui_keyboard_snapshots import sample_reseller_profile
 
 ENTRIES = [
-    ("res_dash", "🏠 خانه نماینده"),
+    ("res_dash", "📊 داشبورد"),
     ("res_users", "👥 مشتریان من"),
     ("res_plans", "💎 پلن‌های فروش"),
     ("res_payments", "🧾 رسیدها"),
@@ -30,21 +36,59 @@ class PanelLayoutTests(unittest.TestCase):
     def test_the_home_lists_only_groups_that_have_an_entry(self) -> None:
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=ENTRIES):
             markup = reseller_manage_hub_keyboard(MagicMock(), {})
+        # Reports always hold the staff audit and the account its quick links; the rest need a permitted entry.
         self.assertEqual(
-            _callbacks(markup), ["cmd:h", "cmd:s", "nv:res:grp:daily", "nv:res:grp:customers", "nv:res:grp:shop", "qlk:v", "menu:home"]
+            _callbacks(markup),
+            [
+                "cmd:s", "cmd:h", "nv:res:grp:customers", "nv:res:grp:sales",
+                "nv:res:grp:reports", "nv:res:grp:account", "menu:home",
+            ],
         )
 
-    def test_group_messages_sit_on_the_panel_home_beside_quick_links(self) -> None:
+    def test_a_shop_with_every_entry_sees_the_doors_in_the_designed_order(self) -> None:
         from app.bot.handlers.shop_broadcast import CB_HUB
 
-        entries = [*ENTRIES, ("res_broadcast", "📢 پیام گروهی")]
+        entries = [(action, action) for group in RESELLER_GROUPS for action in group.actions]
+        entries += [(action, action) for action in RESELLER_HOME_ACTIONS]
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries):
-            home = reseller_manage_hub_keyboard(MagicMock(), {})
-            shop_group = reseller_group_hub_keyboard("shop", MagicMock(), {})
-        rows = [row for row in home.inline_keyboard if any(b.callback_data == CB_HUB for b in row)]
-        self.assertEqual([[b.callback_data for b in row] for row in rows], [[CB_HUB, "qlk:v"]])
-        self.assertNotIn(CB_HUB, _callbacks(shop_group))
+            rows = reseller_manage_hub_keyboard(MagicMock(), {}).inline_keyboard
+        self.assertEqual(
+            [[b.callback_data for b in row] for row in rows],
+            [
+                ["cmd:s", "cmd:h"],
+                ["nv:res:grp:customers", "nv:res:grp:reps"],
+                ["nv:res:grp:sales", "nv:res:grp:rewards"],
+                [CB_HUB, "nv:res:grp:reports"],
+                ["nv:res:grp:account", "nv:res:ra:res_settings"],
+                ["menu:home"],
+            ],
+        )
+        self.assertEqual(len(RESELLER_HOME_LAYOUT), 8)
+
+    def test_group_messages_and_shop_settings_open_from_the_home_and_return_there(self) -> None:
+        from app.bot.handlers.shop_broadcast import CB_HUB
+
+        entries = [*ENTRIES, ("res_broadcast", "📢 پیام گروهی"), ("res_settings", "⚙️ تنظیمات فروشگاه")]
+        with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries):
+            home = _callbacks(reseller_manage_hub_keyboard(MagicMock(), {}))
+            groups = [_callbacks(reseller_group_hub_keyboard(group.id, MagicMock(), {})) for group in RESELLER_GROUPS]
+        self.assertIn(CB_HUB, home)
+        self.assertIn("nv:res:ra:res_settings", home)
+        for shown in groups:
+            self.assertNotIn(CB_HUB, shown)
+            self.assertNotIn("nv:res:ra:res_settings", shown)
         self.assertEqual(back_callback_for("res_broadcast"), "nv:res:home")
+        self.assertEqual(back_callback_for("res_settings"), "nv:res:home")
+
+    def test_the_queue_counts_sit_on_the_group_that_holds_the_work(self) -> None:
+        with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[*ENTRIES, ("res_tickets", "🎫")]):
+            home = reseller_manage_hub_keyboard(
+                MagicMock(), {}, pending_payments=2, pending_tickets=3, pending_deliveries=1
+            )
+        doors = {b.callback_data: b.text for row in home.inline_keyboard for b in row}
+        self.assertTrue(doors["nv:res:grp:customers"].endswith("(۳)"))
+        self.assertTrue(doors["nv:res:grp:sales"].endswith("(۳)"))
+        self.assertNotIn("(", doors["nv:res:grp:reports"])
 
     def test_campaigns_open_from_the_group_message_hub_and_return_there(self) -> None:
         from app.bot.handlers.shop_broadcast import CB_HUB, _hub_keyboard
@@ -52,7 +96,7 @@ class PanelLayoutTests(unittest.TestCase):
 
         both = [*ENTRIES, ("res_broadcast", "📢"), ("res_campaigns", "📣")]
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=both):
-            self.assertNotIn(SHOP_CAMPAIGN_PANEL_CALLBACK, _callbacks(reseller_group_hub_keyboard("shop", MagicMock(), {})))
+            self.assertNotIn(SHOP_CAMPAIGN_PANEL_CALLBACK, _callbacks(reseller_group_hub_keyboard("rewards", MagicMock(), {})))
         self.assertIn(SHOP_CAMPAIGN_PANEL_CALLBACK, _callbacks(_hub_keyboard({})))
         self.assertNotIn(SHOP_CAMPAIGN_PANEL_CALLBACK, _callbacks(_hub_keyboard({}, campaigns=False)))
         self.assertEqual(back_callback_for("res_campaigns"), CB_HUB)
@@ -65,17 +109,17 @@ class PanelLayoutTests(unittest.TestCase):
                 keys = {key for key, _ in _reseller_submenu_entries(profile, ui={})}
                 self.assertEqual("res_broadcast" in keys, expected)
 
-    def test_staff_with_campaigns_but_no_group_messages_find_them_in_the_shop_group(self) -> None:
+    def test_staff_with_campaigns_but_no_group_messages_find_them_in_the_rewards_group(self) -> None:
         from app.bot.marketing_panels import SHOP_CAMPAIGN_PANEL_CALLBACK
 
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[*ENTRIES, ("res_campaigns", "📣")]):
-            self.assertIn(SHOP_CAMPAIGN_PANEL_CALLBACK, _callbacks(reseller_group_hub_keyboard("shop", MagicMock(), {})))
-        self.assertEqual(back_callback_for("res_campaigns", nested=False), "nv:res:grp:shop")
+            self.assertIn(SHOP_CAMPAIGN_PANEL_CALLBACK, _callbacks(reseller_group_hub_keyboard("rewards", MagicMock(), {})))
+        self.assertEqual(back_callback_for("res_campaigns", nested=False), "nv:res:grp:rewards")
 
     def test_a_group_keeps_the_entries_buttons_and_backs_up_to_the_home(self) -> None:
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=ENTRIES):
-            markup = reseller_group_hub_keyboard("daily", MagicMock(), {})
-        self.assertEqual(_callbacks(markup), ["nv:res:ra:res_dash", "nv:res:ra:res_payments", "nv:res:home"])
+            markup = reseller_group_hub_keyboard("sales", MagicMock(), {})
+        self.assertEqual(_callbacks(markup), ["nv:res:ra:res_plans", "nv:res:ra:res_payments", "nv:res:home"])
 
     def test_a_forged_group_shows_nothing_but_back(self) -> None:
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=ENTRIES):
@@ -105,10 +149,10 @@ class ScreenBackTests(unittest.IsolatedAsyncioTestCase):
             patch.object(reseller, "safe_edit_text", AsyncMock()) as shown,
         ):
             await reseller.res_dash(callback, MagicMock(), MagicMock(), is_reseller_bot=True, reseller_owner_id=5)
-        self.assertEqual(_callbacks(shown.await_args.kwargs["reply_markup"]), ["nv:res:grp:daily"])
+        self.assertEqual(_callbacks(shown.await_args.kwargs["reply_markup"]), ["nv:res:grp:reports"])
 
     def test_screens_outside_the_groups_return_to_the_home(self) -> None:
-        self.assertEqual(back_callback_for("res_cancellations"), "nv:res:grp:daily")
+        self.assertEqual(back_callback_for("res_cancellations"), "nv:res:grp:sales")
         self.assertEqual(back_callback_for("res_creds"), "nv:res:home")
 
 
@@ -120,13 +164,14 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_group_opens_in_the_panel_message(self) -> None:
         hub = reseller_hub.ResellerHub(
+            shop_id=5,
             profile=MagicMock(),
             ui={},
             can_add_representative=False,
             show_owner_creds=False,
             queue=PendingCounts(),
         )
-        callback = self._callback("nv:res:grp:shop")
+        callback = self._callback("nv:res:grp:sales")
         with (
             patch.object(reseller_hub, "load_reseller_hub", AsyncMock(return_value=hub)),
             patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=ENTRIES),
@@ -135,10 +180,27 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
         ):
             await reseller_hub.nv_res_group(callback, MagicMock(), MagicMock(), AsyncMock(), is_reseller_bot=True, reseller_owner_id=5)
         self.assertIs(present.await_args.args[0], callback.message)
-        self.assertEqual(_callbacks(present.await_args.kwargs["inline"]), ["nv:res:ra:res_plans", "nv:res:home"])
+        self.assertEqual(
+            _callbacks(present.await_args.kwargs["inline"]), ["nv:res:ra:res_plans", "nv:res:ra:res_payments", "nv:res:home"]
+        )
+
+    async def test_a_group_of_an_earlier_release_opens_the_panel_home(self) -> None:
+        for retired in ("daily", "shop"):
+            callback = self._callback(f"nv:res:grp:{retired}")
+            with (
+                self.subTest(group=retired),
+                patch("app.bot.handlers.reply_nav.open_reseller_home", AsyncMock()) as home,
+                patch.object(reseller_hub, "present_nav_panel", AsyncMock()) as present,
+            ):
+                await reseller_hub.nv_res_group(
+                    callback, MagicMock(), MagicMock(), AsyncMock(), is_reseller_bot=True, reseller_owner_id=5
+                )
+            present.assert_not_awaited()
+            self.assertEqual(home.await_args.kwargs["reseller_owner_id"], 5)
+            self.assertTrue(home.await_args.kwargs["is_reseller_bot"])
 
     async def test_without_shop_access_no_group_opens(self) -> None:
-        callback = self._callback("nv:res:grp:daily")
+        callback = self._callback("nv:res:grp:customers")
         with (
             patch.object(reseller_hub, "load_reseller_actor", AsyncMock(return_value=(None, None))),
             patch.object(reseller_hub, "present_nav_panel", AsyncMock()) as present,
@@ -155,12 +217,12 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class AddRepresentativeCancelTests(unittest.IsolatedAsyncioTestCase):
-    async def test_cancel_returns_to_the_customers_group(self) -> None:
+    async def test_cancel_returns_to_the_representatives_group(self) -> None:
         callback = MagicMock(answer=AsyncMock(), from_user=SimpleNamespace(id=9))
         callback.message = MagicMock(chat=SimpleNamespace(id=9), answer=AsyncMock())
         with patch.object(reseller_reps, "replay_screen", AsyncMock(return_value=True)) as replay:
             await reseller_reps.rrep_cancel(callback, AsyncMock())
-        self.assertEqual(replay.await_args.kwargs["data"], "nv:res:grp:customers")
+        self.assertEqual(replay.await_args.kwargs["data"], "nv:res:grp:reps")
         callback.message.answer.assert_not_awaited()
 
 
