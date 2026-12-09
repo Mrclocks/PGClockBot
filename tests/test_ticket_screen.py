@@ -15,7 +15,7 @@ from aiogram.types import Message
 from sqlalchemy import select
 
 from app.bot import ticket_access
-from app.bot.handlers import ticket_screen
+from app.bot.handlers import ticket_close, ticket_screen
 from app.db.models import BotChatMessage, BotUser, Ticket, TicketMessage, TicketStatus
 from app.services import ticket_answers
 from app.services.replaceable_notices import KIND_NOTICE
@@ -219,9 +219,10 @@ class ScreenSendingTests(ScreenCase):
         await self.open(5)
         callback = MagicMock(data="tkv:cm:5", answer=AsyncMock(), message=self.typed(None), bot=MagicMock(id=1))
         p1, p2, p3 = self.patches()
-        with p1, p2, p3, patch("app.services.tickets.retire_ticket_notices", AsyncMock(return_value=0)):
+        with p1, p2, p3, patch.object(ticket_close, "safe_edit_text", AsyncMock()), \
+                patch("app.services.tickets.retire_ticket_notices", AsyncMock(return_value=0)):
             async with self.Session() as session:
-                await ticket_screen.close_with_message(callback, session, ADMIN, self.state)
+                await ticket_close.close_with_text(callback, session, ADMIN, self.state)
             message = self.typed("bye")
             async with self.Session() as session:
                 await ticket_screen.screen_input(message, session, ADMIN, self.state)
@@ -456,3 +457,63 @@ class TakeBackTests(ScreenCase):
         self.assertIs(undoable_answer([own, note], 9, now), own)
         self.assertIsNone(undoable_answer([own], 8, now))
         self.assertIsNone(undoable_answer([own], 9, now + timedelta(minutes=6)))
+
+
+class CloseReasonTests(ScreenCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        async with self.Session() as session:
+            session.add(BotUser(id=2, telegram_id=1002, referral_code="c2"))
+            await session.flush()
+            session.add_all([Ticket(id=8, user_id=1, subject="earlier", status="open"),
+                             Ticket(id=9, user_id=2, subject="someone else", status="open"),
+                             Ticket(id=10, user_id=1, subject="shop", status="open", reseller_id=SHOP)])
+            await session.commit()
+
+    async def close_by(self, code: str, text: str) -> MagicMock:
+        await self.open(5)
+        callback = MagicMock(data=f"tkv:{code}:5", answer=AsyncMock(), message=self.typed(None), bot=MagicMock(id=1))
+        message = self.typed(text)
+        p1, p2, p3 = self.patches()
+        with p1, p2, p3, patch.object(ticket_close, "safe_edit_text", AsyncMock()), \
+                patch("app.services.tickets.retire_ticket_notices", AsyncMock(return_value=0)):
+            async with self.Session() as session:
+                await ticket_close.close_with_text(callback, session, ADMIN, self.state)
+                await ticket_screen.screen_input(message, session, ADMIN, self.state)
+        return message
+
+    async def status(self) -> str:
+        async with self.Session() as session:
+            return (await session.get(Ticket, 5)).status
+
+    async def test_a_duplicate_names_the_customers_other_ticket_then_closes(self) -> None:
+        await self.close_by("dp", "#۸")
+        [answer] = await self.staff_messages()
+        self.assertIn("#۸", answer.body)
+        self.assertEqual(await self.status(), TicketStatus.CLOSED.value)
+
+    async def test_another_customers_or_another_desks_ticket_is_not_a_duplicate(self) -> None:
+        for number in ("9", "10", "5", "abc", "1" * 13):
+            with self.subTest(number=number):
+                message = await self.close_by("dp", number)
+                self.assertEqual(await self.staff_messages(), [])
+                self.assertEqual(await self.status(), TicketStatus.OPEN.value)
+                message.answer.assert_awaited_once()
+
+    async def test_a_refusal_sends_the_reason_or_the_default_one(self) -> None:
+        await self.close_by("rj", ".")
+        [answer] = await self.staff_messages()
+        self.assertIn("قابل پیگیری نیست", answer.body)
+        self.assertEqual(await self.status(), TicketStatus.CLOSED.value)
+
+    async def test_a_photo_is_not_a_reason(self) -> None:
+        await self.open(5)
+        await self.state.update_data(mode=ticket_screen.MODE_REJECT)
+        photo = self.typed(None)
+        photo.photo = [SimpleNamespace(file_id="P", file_size=1)]
+        p1, p2, p3 = self.patches()
+        with p1, p2, p3:
+            async with self.Session() as session:
+                await ticket_screen.screen_input(photo, session, ADMIN, self.state)
+        self.assertEqual(await self.staff_messages(), [])
+        self.assertEqual(await self.status(), TicketStatus.OPEN.value)

@@ -41,6 +41,7 @@ from app.services.ticket_answers import (
     undoable_answer,
 )
 from app.services.ticket_canned import list_canned
+from app.services.ticket_closing import close_as_duplicate, close_rejected
 from app.services.ticket_categories import category_titles
 from app.services.ticket_conversation import (
     ConversationScreen,
@@ -51,7 +52,7 @@ from app.services.ticket_conversation import (
     waiting_ticket_ids,
 )
 from app.services.ticket_notices import adopt_notice, ticket_of_notice, withdraw_customer_notice
-from app.services.tickets import close_ticket, get_ticket
+from app.services.tickets import get_ticket
 
 logger = logging.getLogger(__name__)
 router = Router(name="ticket_screen")
@@ -64,14 +65,11 @@ IDLE_TEXT = (
     "⏱ ارسال نشد: صفحهٔ تیکت #{tid} بیش از ۱۵ دقیقه بی‌استفاده باز بود.\n"
     "برای ارسال، تیکت را دوباره باز کنید و پیام را بفرستید."
 )
-CLOSE_TEXT = (
-    "✅ <b>بستن تیکت #{tid}</b>\n\n"
-    "✅ <b>بستن</b> — تیکت بسته می‌شود.\n"
-    "✍️ <b>بستن با پیام</b> — پیامی که بعد از این بفرستید برای مشتری می‌رود و تیکت بسته می‌شود."
-)
-CLOSE_MESSAGE_TEXT = "✍️ پیام پایانی تیکت #{tid} را بفرستید؛ برای مشتری می‌رود و بعد تیکت بسته می‌شود."
-
-
+TEXT_ONLY_TEXT = "⚠️ این‌جا متن بفرستید."
+MODE_ANSWER = "answer"
+MODE_CLOSE = "close"
+MODE_DUPLICATE = "duplicate"
+MODE_REJECT = "reject"
 TAKEN_BACK_TEXT = "🗑 پاسخ از چت مشتری پاک شد."
 UNSUPPORTED_TEXT = "⚠️ فقط متن، عکس یا فایل برای مشتری فرستاده می‌شود."
 
@@ -91,11 +89,11 @@ def screen_callback(ticket_id: int, page: int = 0) -> str:
     return f"{PREFIX}:o:{int(ticket_id)}:{int(page)}"
 
 
-def _button(text: str, data: str) -> InlineKeyboardButton:
+def button(text: str, data: str) -> InlineKeyboardButton:
     return InlineKeyboardButton(text=text, callback_data=data)
 
 
-async def _staff_ticket(
+async def staff_ticket(
     session: AsyncSession, db_user: BotUser, ticket_id: int, *, is_reseller_bot: bool, reseller_owner_id: int | None
 ) -> Ticket | None:
     """The ticket when the caller is its shop's staff (checked on every action, never trusted from state)."""
@@ -122,16 +120,16 @@ async def build_screen(
 
 
 def _file_rows(screen: ConversationScreen) -> list[list[InlineKeyboardButton]]:
-    buttons = [_button(f"{f.icon} {to_fa_digits(f.number)}", f"tkt:att:{f.message_id}") for f in screen.files[-FILE_BUTTONS:]]
+    buttons = [button(f"{f.icon} {to_fa_digits(f.number)}", f"tkt:att:{f.message_id}") for f in screen.files[-FILE_BUTTONS:]]
     return [buttons[i:i + FILES_PER_ROW] for i in range(0, len(buttons), FILES_PER_ROW)]
 
 
 def _page_row(ticket_id: int, screen: ConversationScreen) -> list[InlineKeyboardButton]:
     row = []
     if screen.page < screen.pages - 1:
-        row.append(_button("⬆️ قدیمی‌تر", screen_callback(ticket_id, screen.page + 1)))
+        row.append(button("⬆️ قدیمی‌تر", screen_callback(ticket_id, screen.page + 1)))
     if screen.page > 0:
-        row.append(_button("⬇️ جدیدتر", screen_callback(ticket_id, screen.page - 1)))
+        row.append(button("⬇️ جدیدتر", screen_callback(ticket_id, screen.page - 1)))
     return row
 
 
@@ -144,32 +142,34 @@ async def _screen_markup(
     if paging:
         rows.append(paging)
     if undoable_id is not None:
-        rows.append([_button("🗑 پس گرفتن پاسخ آخر", f"{PREFIX}:u:{undoable_id}")])
+        rows.append([button("🗑 پس گرفتن پاسخ آخر", f"{PREFIX}:u:{undoable_id}")])
     if ticket.status != TicketStatus.CLOSED.value:
-        actions = [_button("✅ بستن", f"{PREFIX}:cl:{tid}")]
+        actions = [button("✅ بستن", f"{PREFIX}:cl:{tid}")]
         if await list_canned(session, ticket.reseller_id):
-            actions.insert(0, _button("⚡️ پاسخ آماده", f"{PREFIX}:q:{tid}"))
+            actions.insert(0, button("⚡️ پاسخ آماده", f"{PREFIX}:q:{tid}"))
         rows.append(actions)
     customer = customer_markup(user_id=int(ticket.user_id), service_id=None, shop_id=ticket.reseller_id)
     if customer is not None:
         rows.extend(customer.inline_keyboard)
     previous, following = neighbours(await waiting_ticket_ids(session, ticket.reseller_id), tid)
-    nav = [_button("◀️ قبلی", screen_callback(previous))] if previous else []
-    nav.append(_button("🔙 تیکت‌ها", f"{PREFIX}:ls:{tid}"))
+    nav = [button("◀️ قبلی", screen_callback(previous))] if previous else []
+    nav.append(button("🔙 تیکت‌ها", f"{PREFIX}:ls:{tid}"))
     if following:
-        nav.append(_button("بعدی ▶️", screen_callback(following)))
+        nav.append(button("بعدی ▶️", screen_callback(following)))
     rows.append(nav)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def _remember(state: FSMContext, ticket: Ticket, screen_id: int | None, page: int, *, close_after: bool = False) -> None:
+async def remember_screen(
+    state: FSMContext, ticket: Ticket, screen_id: int | None, page: int, *, mode: str = MODE_ANSWER
+) -> None:
+    """While the screen is open, the staff member's next message does what ``mode`` says."""
     if ticket.status == TicketStatus.CLOSED.value or screen_id is None:
         await state.clear()
         return
     await state.set_state(TicketScreenStates.focus)
     await state.set_data(
-        {"ticket_id": int(ticket.id), "screen_id": int(screen_id), "page": int(page), "at": time.time(),
-         "close_after": close_after}
+        {"ticket_id": int(ticket.id), "screen_id": int(screen_id), "page": int(page), "at": time.time(), "mode": mode}
     )
 
 
@@ -186,7 +186,7 @@ async def show_screen_in_place(
     if not await safe_edit_text(message, screen.text, reply_markup=markup):
         sent = await message.answer(screen.text, reply_markup=markup)
         screen_id = int(sent.message_id)
-    await _remember(state, ticket, screen_id, screen.page)
+    await remember_screen(state, ticket, screen_id, screen.page)
 
 
 async def _redraw_at_bottom(message: Message, session: AsyncSession, state: FSMContext, ticket: Ticket) -> None:
@@ -196,7 +196,7 @@ async def _redraw_at_bottom(message: Message, session: AsyncSession, state: FSMC
     sent = await message.answer(screen.text, reply_markup=markup)
     if old_id and int(old_id) != int(sent.message_id):
         await _delete(message.bot, int(message.chat.id), int(old_id))
-    await _remember(state, ticket, int(sent.message_id), screen.page)
+    await remember_screen(state, ticket, int(sent.message_id), screen.page)
 
 
 async def _delete(bot: Bot, chat_id: int, message_id: int) -> None:
@@ -206,7 +206,7 @@ async def _delete(bot: Bot, chat_id: int, message_id: int) -> None:
         logger.debug("ticket screen message already gone chat=%s", chat_id, exc_info=True)
 
 
-def _ids(data: str | None) -> list[int]:
+def callback_ids(data: str | None) -> list[int]:
     return [int(part) for part in (data or "").split(":")[2:]]
 
 
@@ -215,8 +215,8 @@ async def open_screen(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    ticket_id, page = _ids(callback.data)
-    ticket = await _staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
+    ticket_id, page = callback_ids(callback.data)
+    ticket = await staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
                                  reseller_owner_id=reseller_owner_id)
     if ticket is None:
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
@@ -225,70 +225,15 @@ async def open_screen(
     await show_screen_in_place(callback, session, state, ticket, page)
 
 
-@router.callback_query(F.data.regexp(rf"^{PREFIX}:cl:\d{{1,12}}$"))
-async def close_menu(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
-    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
-) -> None:
-    (ticket_id,) = _ids(callback.data)
-    ticket = await _staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
-                                 reseller_owner_id=reseller_owner_id)
-    if ticket is None or ticket.status == TicketStatus.CLOSED.value:
-        await callback.answer(feedback.NO_ACCESS if ticket is None else feedback.ALREADY_CLOSED, show_alert=True)
-        return
-    await callback.answer()
-    markup = InlineKeyboardMarkup(inline_keyboard=[
-        [_button("✅ بستن", f"{PREFIX}:cx:{ticket_id}"), _button("✍️ بستن با پیام", f"{PREFIX}:cm:{ticket_id}")],
-        [_button("🔙 بازگشت", screen_callback(ticket_id))],
-    ])
-    await safe_edit_text(callback.message, CLOSE_TEXT.format(tid=ticket_id), reply_markup=markup)
-
-
-@router.callback_query(F.data.regexp(rf"^{PREFIX}:cx:\d{{1,12}}$"))
-async def close_now(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
-    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
-) -> None:
-    (ticket_id,) = _ids(callback.data)
-    ticket = await _staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
-                                 reseller_owner_id=reseller_owner_id)
-    if ticket is None:
-        await callback.answer(feedback.NO_ACCESS, show_alert=True)
-        return
-    if ticket.status == TicketStatus.CLOSED.value:
-        await callback.answer(feedback.ALREADY_CLOSED, show_alert=True)
-    else:
-        await close_ticket(session, ticket)
-        await callback.answer(feedback.TICKET_CLOSED_DONE)
-    await show_screen_in_place(callback, session, state, ticket)
-
-
-@router.callback_query(F.data.regexp(rf"^{PREFIX}:cm:\d{{1,12}}$"))
-async def close_with_message(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
-    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
-) -> None:
-    (ticket_id,) = _ids(callback.data)
-    ticket = await _staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
-                                 reseller_owner_id=reseller_owner_id)
-    if ticket is None or ticket.status == TicketStatus.CLOSED.value:
-        await callback.answer(feedback.NO_ACCESS if ticket is None else feedback.ALREADY_CLOSED, show_alert=True)
-        return
-    await callback.answer()
-    markup = InlineKeyboardMarkup(inline_keyboard=[[_button("🔙 بازگشت", screen_callback(ticket_id))]])
-    await safe_edit_text(callback.message, CLOSE_MESSAGE_TEXT.format(tid=ticket_id), reply_markup=markup)
-    await _remember(state, ticket, callback.message.message_id if callback.message else None, 0, close_after=True)
-
-
 @router.callback_query(F.data.regexp(rf"^{PREFIX}:u:\d{{1,12}}$"))
 async def take_back(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
     """Take a fresh answer back: out of the ticket, then out of the customer's chat."""
-    (message_id,) = _ids(callback.data)
+    (message_id,) = callback_ids(callback.data)
     row = await session.get(TicketMessage, message_id)
-    ticket = await _staff_ticket(session, db_user, int(row.ticket_id), is_reseller_bot=is_reseller_bot,
+    ticket = await staff_ticket(session, db_user, int(row.ticket_id), is_reseller_bot=is_reseller_bot,
                                  reseller_owner_id=reseller_owner_id) if row else None
     if ticket is None:
         await callback.answer(feedback.NO_ACCESS if row else feedback.NOT_FOUND, show_alert=True)
@@ -313,16 +258,16 @@ async def canned_menu(
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
     """The desk's canned replies; one opens its preview, from which it is sent."""
-    (ticket_id,) = _ids(callback.data)
-    ticket = await _staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
+    (ticket_id,) = callback_ids(callback.data)
+    ticket = await staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
                                  reseller_owner_id=reseller_owner_id)
     if ticket is None:
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
     await callback.answer()
     replies = await list_canned(session, ticket.reseller_id)
-    rows = [[_button(f"📋 {reply.title}"[:40], f"tkt:cr:{ticket_id}:{int(reply.id)}")] for reply in replies]
-    rows.append([_button("🔙 بازگشت", screen_callback(ticket_id))])
+    rows = [[button(f"📋 {reply.title}"[:40], f"tkt:cr:{ticket_id}:{int(reply.id)}")] for reply in replies]
+    rows.append([button("🔙 بازگشت", screen_callback(ticket_id))])
     text = f"⚡️ <b>پاسخ آماده برای تیکت #{ticket_id}</b>\nیکی را انتخاب کنید؛ پیش از ارسال نشانتان داده می‌شود."
     await safe_edit_text(callback.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
@@ -332,8 +277,8 @@ async def back_to_list(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
-    (ticket_id,) = _ids(callback.data)
-    ticket = await _staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
+    (ticket_id,) = callback_ids(callback.data)
+    ticket = await staff_ticket(session, db_user, ticket_id, is_reseller_bot=is_reseller_bot,
                                  reseller_owner_id=reseller_owner_id)
     await state.clear()
     await callback.answer()
@@ -352,17 +297,37 @@ async def back_to_list(
     await _present_admin_tickets_list(callback.message, session, edit=True)
 
 
-async def _send_from_screen(message: Message, session: AsyncSession, db_user: BotUser, ticket: Ticket, *,
-                            close_after: bool) -> None:
-    """Deliver what the staff member typed: a note, an answer, or a last answer that closes the ticket."""
-    sender = int(db_user.telegram_id)
-    actor = db_user.full_name or db_user.username
+async def _answer(message: Message, session: AsyncSession, ticket: Ticket, sender: int, actor: str | None) -> None:
     if is_note(message.text):
         await note_ticket(session, ticket, message.text, sender_tg=sender)
-    elif close_after:
-        await close_answered(message.bot, session, ticket, staff_answer(message), sender_tg=sender, actor_name=actor)
     else:
         await answer_ticket(message.bot, session, ticket, staff_answer(message), sender_tg=sender, actor_name=actor)
+
+
+async def _close(message: Message, session: AsyncSession, ticket: Ticket, sender: int, actor: str | None) -> None:
+    await close_answered(message.bot, session, ticket, staff_answer(message), sender_tg=sender, actor_name=actor)
+
+
+async def _duplicate(message: Message, session: AsyncSession, ticket: Ticket, sender: int, actor: str | None) -> None:
+    await close_as_duplicate(message.bot, session, ticket, message.text, sender_tg=sender, actor_name=actor)
+
+
+async def _reject(message: Message, session: AsyncSession, ticket: Ticket, sender: int, actor: str | None) -> None:
+    await close_rejected(message.bot, session, ticket, message.text, sender_tg=sender, actor_name=actor)
+
+
+# What the next message does, by the screen's mode; a typed number or reason must be text.
+MODE_ACTIONS = {MODE_ANSWER: _answer, MODE_CLOSE: _close, MODE_DUPLICATE: _duplicate, MODE_REJECT: _reject}
+TEXT_ONLY_MODES = frozenset({MODE_DUPLICATE, MODE_REJECT})
+
+
+async def _send_from_screen(message: Message, session: AsyncSession, db_user: BotUser, ticket: Ticket, *,
+                            mode: str) -> None:
+    """Deliver what the staff member typed, the way the screen's mode says."""
+    if mode in TEXT_ONLY_MODES and not message.text:
+        raise ValueError(TEXT_ONLY_TEXT)
+    action = MODE_ACTIONS.get(mode, _answer)
+    await action(message, session, ticket, int(db_user.telegram_id), db_user.full_name or db_user.username)
 
 
 @router.message(TicketScreenStates.focus)
@@ -375,7 +340,7 @@ async def screen_input(
         await state.clear()
         await message.answer(feedback.CANCELLED)
         return
-    ticket = await _staff_ticket(session, db_user, int(data.get("ticket_id") or 0), is_reseller_bot=is_reseller_bot,
+    ticket = await staff_ticket(session, db_user, int(data.get("ticket_id") or 0), is_reseller_bot=is_reseller_bot,
                                  reseller_owner_id=reseller_owner_id)
     if ticket is None:
         await state.clear()
@@ -383,19 +348,19 @@ async def screen_input(
         return
     if time.time() - float(data.get("at") or 0) > IDLE_SECONDS:
         await state.clear()
-        markup = InlineKeyboardMarkup(inline_keyboard=[[_button("💬 باز کردن", screen_callback(ticket.id))]])
+        markup = InlineKeyboardMarkup(inline_keyboard=[[button("💬 باز کردن", screen_callback(ticket.id))]])
         await message.answer(IDLE_TEXT.format(tid=int(ticket.id)), reply_markup=markup)
         return
     if not (message.text or message.photo or message.document):
         await message.answer(UNSUPPORTED_TEXT)
         return
-    await _deliver_and_redraw(message, session, db_user, state, ticket, close_after=bool(data.get("close_after")))
+    await _deliver_and_redraw(message, session, db_user, state, ticket, mode=str(data.get("mode") or MODE_ANSWER))
 
 
 async def _deliver_and_redraw(message: Message, session: AsyncSession, db_user: BotUser, state: FSMContext,
-                              ticket: Ticket, *, close_after: bool) -> None:
+                              ticket: Ticket, *, mode: str) -> None:
     try:
-        await _send_from_screen(message, session, db_user, ticket, close_after=close_after)
+        await _send_from_screen(message, session, db_user, ticket, mode=mode)
     except ValueError as exc:
         await message.answer(html.escape(str(exc)))
         return
@@ -423,10 +388,10 @@ async def reply_to_notice(
     is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
 ) -> None:
     """Answering a notice with a Telegram reply sends at once, then opens the ticket's screen."""
-    ticket = await _staff_ticket(session, db_user, notice_ticket_id, is_reseller_bot=is_reseller_bot,
+    ticket = await staff_ticket(session, db_user, notice_ticket_id, is_reseller_bot=is_reseller_bot,
                                  reseller_owner_id=reseller_owner_id)
     if ticket is None:
         await message.answer(feedback.NO_ACCESS)
         return
     await state.clear()
-    await _deliver_and_redraw(message, session, db_user, state, ticket, close_after=False)
+    await _deliver_and_redraw(message, session, db_user, state, ticket, mode=MODE_ANSWER)
