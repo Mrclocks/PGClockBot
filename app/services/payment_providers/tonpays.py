@@ -268,7 +268,11 @@ class TonPaysAdapter:
                 headers=self._headers(self.api_key),
             )
         except httpx.HTTPError as exc:
-            logger.warning("tonpays verify network error: %s", _snippet(str(exc), secrets=self._secrets()))
+            logger.warning(
+                "tonpays verify network error: %s",
+                _snippet(str(exc), secrets=self._secrets()),
+                extra={"provider": "tonpays", "event": "verify_network_error", "error": str(exc)[:200]},
+            )
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_NETWORK)
         if resp.status_code >= 400:
             _log_failed("verify", resp, secrets=self._secrets())
@@ -349,9 +353,12 @@ class TonPaysAdapter:
     async def verify_webhook(self, *, body: bytes, signature: str) -> VerifyResult | None:
         """Verify a TonPays webhook signature and payload.
 
-        Returns None when no secret is configured (verification skipped), or
-        for an authentic event that is not invoice.completed.
+        Returns None when:
+          - no secret is configured (verification skipped), or
+          - signature is valid but event is not invoice.completed (caller will re-verify via verify()).
         Returns a failed VerifyResult for an invalid signature or bad payload.
+        Never returns ok=True with amount=None - amount verification is done only in verify()
+        via server-to-server API call, same as Zarinpal and SunPay.
         """
         if not self.webhook_secret:
             return None
@@ -368,13 +375,12 @@ class TonPaysAdapter:
         paid = _as_paid(data.get("paid"))
         status = str(data.get("status") or "").strip().lower()
         if event != "invoice.completed" or not paid or status not in _COMPLETED_STATUSES:
+            # Signature valid, event looks like completion, but we don't trust webhook payload for amount.
+            # Caller must call verify() for server-to-server amount verification.
             return None
-        return VerifyResult(
-            ok=True,
-            external_ref=str(data.get("invoice_id") or "").strip(),
-            amount=None,
-            message="webhook authentic",
-        )
+        # Valid signature + completed event - return None to indicate "proceed to verify()"
+        # Do NOT return ok=True with amount=None - that would bypass server-to-server verification.
+        return None
 
 
 async def verify_tonpays_webhook(

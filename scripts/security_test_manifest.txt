@@ -186,6 +186,9 @@ tests/test_psp_vpn_notice.py
 tests/test_psp_settlement_review.py
 tests/test_public_https_psp_base.py
 tests/test_psp_check_button.py
+# TonPays PSP: request+verify, HMAC webhook, amount/invoice match, shop-scoped return.
+tests/test_tonpays.py
+tests/test_tonpays_integration.py
 tests/test_payment_method_labels.py
 tests/test_bbc_poll_fairness.py
 tests/test_sunpay_setup_errors.py
@@ -842,3 +845,4 @@ tests/test_admin_wallet_adjust_bot.py
 tests/test_dashboard_shop_scope.py
 # A shop's bot reply menu offers only the sections its permissions allow.
 tests/test_shop_reply_menu_permissions.py
+

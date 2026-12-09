@@ -152,15 +152,14 @@ class TonPaysWebhookTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(result)
 
-    async def test_valid_webhook_returns_ok(self) -> None:
+    async def test_valid_webhook_returns_none_proceed_to_verify(self) -> None:
+        """Valid signature + completed event returns None: caller must call verify() for amount check."""
         body = b'{"event":"invoice.completed","paid":true,"status":"completed","invoice_id":"inv-1"}'
         signature = self._signed(body, "secret")
         result = await verify_tonpays_webhook(
             api_key="key", webhook_secret="secret", body=body, signature=signature
         )
-        self.assertIsNotNone(result)
-        self.assertTrue(result.ok)
-        self.assertEqual(result.external_ref, "inv-1")
+        self.assertIsNone(result)
 
     async def test_invalid_signature_is_rejected(self) -> None:
         result = await verify_tonpays_webhook(
@@ -202,15 +201,14 @@ class TonPaysWebhookTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(result)
         self.assertFalse(result.ok)
 
-    async def test_webhook_paid_int_one_is_accepted(self) -> None:
-        """Webhook with paid: 1 (int) must be accepted like paid: true."""
+    async def test_webhook_paid_int_one_returns_none_proceed_to_verify(self) -> None:
+        """Webhook with paid: 1 (int) returns None like paid: true - caller must call verify()."""
         body = b'{"event":"invoice.completed","paid":1,"status":"completed","invoice_id":"inv-1"}'
         signature = self._signed(body, "secret")
         result = await verify_tonpays_webhook(
             api_key="key", webhook_secret="secret", body=body, signature=signature
         )
-        self.assertIsNotNone(result)
-        self.assertTrue(result.ok)
+        self.assertIsNone(result)
 
 
 

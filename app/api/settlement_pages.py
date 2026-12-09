@@ -551,9 +551,19 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
                 callback_params=params,
                 reseller_id=reseller_id,
             )
+            logger.info(
+                "psp return processed settlement=%s provider=%s status=%s",
+                settlement_id, provider_l, settlement.status,
+                extra={"settlement_id": settlement_id, "provider": provider_l, "status": settlement.status, "shop_id": reseller_id},
+            )
         except ValueError:
             return await _psp_return_unverified_page(request, session, settlement_id, params)
         except Exception:
+            logger.exception(
+                "psp return failed settlement=%s provider=%s",
+                settlement_id, provider_l,
+                extra={"settlement_id": settlement_id, "provider": provider_l, "shop_id": reseller_id},
+            )
             return await _payment_tracking_page(
                 request, session, shop_owner_id=reseller_id, settlement_id=settlement_id
             )
@@ -561,7 +571,11 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             try:
                 await deliver_psp_once(session, settlement)
             except Exception:
-                logger.exception("psp return notify failed settlement=%s", settlement.id)
+                logger.exception(
+                    "psp return notify failed settlement=%s",
+                    settlement.id,
+                    extra={"settlement_id": settlement.id, "event": "notify_failed"},
+                )
             return await _status(
                 request,
                 session,
