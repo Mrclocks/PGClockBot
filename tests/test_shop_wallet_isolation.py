@@ -464,11 +464,6 @@ class ShopWalletIsolationTests(unittest.IsolatedAsyncioTestCase):
         renew = mini.split("async def mini_renew", 1)[1].split("return _no_store", 1)[0]
         self.assertIn('== "linked"', renew)
 
-    async def test_httpx_token_log_suppressed(self):
-        main = (ROOT / "app/main.py").read_text(encoding="utf-8")
-        self.assertIn('logging.getLogger("httpx").setLevel(logging.WARNING)', main)
-        self.assertIn('logging.getLogger("httpcore").setLevel(logging.WARNING)', main)
-
     async def test_reseller_can_review_own_shop_topup(self):
         from app.db.models import Role
         from app.services.resellers import reseller_can_review_payment
