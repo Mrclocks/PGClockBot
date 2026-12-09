@@ -48,7 +48,7 @@ _CUSTOMER_GROUP_LAYOUT: GroupLayout = (
     (
         "service",
         "سرویس",
-        ("naming", "qr", "guides", "service_import", "service_actions", CUSTOMER_ALERTS_TAB),
+        ("naming", "qr", "guides", "service_actions", "service_import", CUSTOMER_ALERTS_TAB),
     ),
 )
 _AREA_LAYOUTS: dict[str, GroupLayout] = {BOT_AREA: _GROUP_LAYOUT, CUSTOMER_AREA: _CUSTOMER_GROUP_LAYOUT}
@@ -61,7 +61,8 @@ _MERGED_TABS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("identity", "هویت ربات", ("welcome", "appearance")),
     ("buttons", "دکمه‌ها", ("buttons", "colors")),
     ("delivery", "تحویل سرویس", ("naming", "qr", "guides")),
-    ("customer_services", "سرویس‌های مشتری", ("service_import", "service_actions")),
+    # «تنظیمات سرویس» comes first, so the merged tab opens on it.
+    ("customer_services", "سرویس‌های مشتری", ("service_actions", "service_import")),
 )
 # Old tab keys whose page is now a part of another one; their links still open the page they moved to.
 _MOVED_TABS = {"service_cancel": "service_actions"}

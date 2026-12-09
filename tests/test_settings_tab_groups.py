@@ -12,6 +12,7 @@ from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.settings_tab_groups import (
     FALLBACK_GROUP_KEY,
     group_settings_tabs,
+    resolve_merged_tab,
     settings_area_of,
 )
 from app.services.settings_hub import hub_sections, settings_place
@@ -162,6 +163,14 @@ class RegroupedLayoutTests(unittest.TestCase):
             keys = lambda groups: sorted(t.key for g in groups for t in g.tabs)  # noqa: E731 - tiny local reader
             self.assertEqual(keys(split), keys(every))
             self.assertEqual(len(keys(split)), len(set(keys(split))))
+
+    def test_customer_services_opens_on_service_settings_before_service_import(self):
+        self.assertEqual(resolve_merged_tab("customer_services"), "service_actions")
+        for tabs in (SETTINGS_TABS, RESELLER_SETTINGS_TABS):
+            groups = group_settings_tabs(tabs, "service_actions", area="customer")
+            merged = next(t for g in groups for t in g.tabs if t.key == "customer_services")
+            self.assertEqual([s.key for s in merged.sections], ["service_actions", "service_import"])
+            self.assertEqual([s.label for s in merged.sections], ["تنظیمات سرویس", "افزودن سرویس قبلی"])
 
     def test_each_key_names_its_area(self):
         for key in ("customer", "links", "limits", "delivery", "naming", "qr", "guides", "customer_services", "service_import", "customer_alerts"):

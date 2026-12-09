@@ -307,6 +307,9 @@ class EmergencyPageTests(RoutesHarness):
         self.assertIn("#۱", response.text)
         self.assertNotIn("#۲", response.text)
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", response.text)
+        # The desk is a tab of «مالی», shown open, next to the other finance tabs.
+        self.assertIn('class="active" href="/emergency" aria-current="page"', response.text)
+        self.assertIn('href="/finance?tab=orders"', response.text)
 
     async def test_owner_approves_and_a_shop_cannot_touch_platform_requests(self) -> None:
         shop = {**SHOP_SESSION, "permissions": ["dashboard", "emergency_service"]}

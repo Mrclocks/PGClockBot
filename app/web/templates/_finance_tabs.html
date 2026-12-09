@@ -1,22 +1,24 @@
-{# «مالی» tab strip, shared by the finance page and the owner's PAYG report. #}
-{% macro finance_tabs(finance_tab, can_orders=false, can_payments=false, cancel_alert=false, staff=none) -%}
+{# «مالی» tab strip, shared by the finance page and the finance pages that live on their own route
+   (PAYG report, emergency and reservation desks, trial users). ``access`` is a ``FinanceTabAccess``. #}
+{% macro _tab(current, key, href, label) -%}
+<a class="{% if current==key %}active{% endif %}" href="{{ href }}"{% if current==key %} aria-current="page"{% endif %}>{{ label }}</a>
+{%- endmacro %}
+
+{% macro finance_tabs(finance_tab, access, cancel_alert=false) -%}
 <nav class="section-tabs" role="tablist" aria-label="مالی">
-  {% if can_orders or can_payments %}
-  <a class="{% if finance_tab=='reports' %}active{% endif %}" href="/finance?tab=reports">گزارشات</a>
-  {% endif %}
-  {% if can_orders %}
-  <a class="{% if finance_tab=='orders' %}active{% endif %}" href="/finance?tab=orders">سفارشات</a>
-  {% endif %}
-  {% if can_payments %}
-  <a class="{% if finance_tab=='payments' %}active{% endif %}" href="/finance?tab=payments">پرداخت‌ها</a>
-  {% endif %}
-  {% if can_orders %}
-  <a class="{% if finance_tab=='delivery' %}active{% endif %}" href="/finance?tab=delivery">تحویل ناموفق</a>
-  <a class="finance-tab-cancel {% if finance_tab=='cancellations' %}active{% endif %}" href="/finance?tab=cancellations">
+  {% if access.orders or access.payments %}{{ _tab(finance_tab, 'reports', '/finance?tab=reports', 'گزارشات') }}{% endif %}
+  {% if access.orders %}{{ _tab(finance_tab, 'orders', '/finance?tab=orders', 'سفارشات') }}{% endif %}
+  {% if access.payments %}{{ _tab(finance_tab, 'payments', '/finance?tab=payments', 'پرداخت‌ها') }}{% endif %}
+  {% if access.orders %}
+  {{ _tab(finance_tab, 'delivery', '/finance?tab=delivery', 'تحویل ناموفق') }}
+  <a class="finance-tab-cancel {% if finance_tab=='cancellations' %}active{% endif %}" href="/finance?tab=cancellations"{% if finance_tab=='cancellations' %} aria-current="page"{% endif %}>
     <span class="nav-item-label"><span>درخواست‌های لغو</span>{% if cancel_alert %}<i class="nav-dot" aria-label="درخواست لغو در انتظار"></i>{% endif %}</span>
   </a>
-  <a class="{% if finance_tab=='automation' %}active{% endif %}" href="/finance?tab=automation">تمدید خودکار</a>
-  {% if staff and staff.get('web_owner') %}<a class="{% if finance_tab=='payg' %}active{% endif %}" href="/finance/payg"{% if finance_tab=='payg' %} aria-current="page"{% endif %}>نمایندگان PAYG</a>{% endif %}
+  {{ _tab(finance_tab, 'automation', '/finance?tab=automation', 'تمدید خودکار') }}
   {% endif %}
+  {% if access.emergency %}{{ _tab(finance_tab, 'emergency', '/emergency', 'سرویس اضطراری') }}{% endif %}
+  {% if access.reservations %}{{ _tab(finance_tab, 'reservations', '/reservations', 'رزرو بسته') }}{% endif %}
+  {% if access.trial_users %}{{ _tab(finance_tab, 'trial_users', '/trial-users', 'کاربران تست') }}{% endif %}
+  {% if access.orders and access.payg %}{{ _tab(finance_tab, 'payg', '/finance/payg', 'نمایندگان PAYG') }}{% endif %}
 </nav>
 {%- endmacro %}

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.mobile_bar_settings import register_mobile_bar_settings
 from app.db import Base
 from app.services import mobile_bar
+from app.services.finance_tabs import finance_tab_access
 from app.services.mobile_bar import (
     DUPLICATE_PAGE,
     SETTING_KEY,
@@ -169,7 +170,7 @@ class RouteTests(StoreTestCase):
             summary = SimpleNamespace(trials=0, buyers=0, conversion_percent=0)
             return render(
                 request, "trial_users.html",
-                {"staff": OWNER, "is_owner": True, "rows": [], "next_before": None, "summary": summary,
+                {"staff": OWNER, "finance_access": finance_tab_access(OWNER), "is_owner": True, "rows": [], "next_before": None, "summary": summary,
                  "filters": {"all": "همه"}, "active_filter": "all", "q": "", "settings_href": None,
                  "can_message": False, "can_block": False, "return_to": "/trial-users"},
             )

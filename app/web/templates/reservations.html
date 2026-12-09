@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header, row_actions, empty_state %}
+{% from "_finance_tabs.html" import finance_tabs %}
 {% block title %}رزرو بسته{% endblock %}
 {% block content %}
-{{ page_header('clock', 'رزرو بسته', back='/finance', back_label='مالی') }}
+{{ page_header('orders', 'مالی', help='finance') }}
+{{ finance_tabs('reservations', finance_access) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
 <p class="muted">مشتری پلن را همان لحظهٔ رزرو از کیف پول پرداخت کرده است و با تمام شدن حجم یا زمان سرویس، یک بار خودکار فعال می‌شود. رزروی که هنوز فعال نشده را می‌توانید لغو کنید؛ مبلغ به کیف پول همان مشتری برمی‌گردد. رزرو در حال فعال‌سازی، مثل هر سفارش تمدید، در «تحویل ناموفق» پیگیری می‌شود.</p>
