@@ -7,10 +7,10 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
 from app.bot.panel_history import panel_history
-from app.db.models import BotUser, Plan, PlanCategory, UserService
+from app.db.models import BotUser, Order, Plan, PlanCategory, UserService
 from app.services.renewal_category import renewal_unavailable_text
 from app.services.service_renewals import renewal_choices
 from tests.chat_sim import ChatSim
@@ -179,3 +179,21 @@ class UngroupedRenewalTests(_RenewalFlow):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LinkedServiceTests(_RenewalFlow):
+    """A service linked from a subscription link is view-only: no renewal or add-on path opens."""
+
+    async def test_no_renewal_or_add_on_opens_for_a_linked_service(self) -> None:
+        async with self.sim.Session() as session:
+            await session.execute(update(UserService).where(UserService.id == 70).values(remark="linked", pg_user_id=700))
+            await session.commit()
+        linked, renewal = "سرویس متصل‌شده فقط مشاهده است", "تمدید این سرویس از این مسیر ممکن نیست"
+        for data, refusal in (("svc:renew:70", linked), ("svc:renewcat:70:10", linked), ("svc:renewpay:70:1", renewal),
+                              ("svc:renewconfirm:70:1", linked), ("svc:addon:70", linked)):
+            with self.subTest(data=data):
+                self.sim.telegram.alerts.clear()
+                await self.tap(data)
+                self.assertIn(refusal, " ".join(self.sim.telegram.alerts))
+        async with self.sim.Session() as session:
+            self.assertEqual(await session.scalar(select(func.count()).select_from(Order)), 0)
