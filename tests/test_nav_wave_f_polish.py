@@ -236,15 +236,9 @@ class StaffLoyaltyAnswerInlineTests(unittest.IsolatedAsyncioTestCase):
             ]
         )
 
-        with (
-            patch(
-                "app.services.users.get_all_settings",
-                AsyncMock(return_value={"nav_mode": "inline"}),
-            ),
-            patch(
-                "app.bot.keyboards.admin_loyalty_reply_keyboard",
-                return_value="LOY_CHROME",
-            ) as chrome,
+        with patch(
+            "app.services.users.get_all_settings",
+            AsyncMock(return_value={"nav_mode": "inline"}),
         ):
             await _staff_loyalty_answer(
                 message,
@@ -255,7 +249,6 @@ class StaffLoyaltyAnswerInlineTests(unittest.IsolatedAsyncioTestCase):
                 content_inline=content,
             )
 
-        chrome.assert_not_called()
         # One panel only — no filler chrome follow-up with main KB.
         self.assertEqual(message.answer.await_count, 1)
         first = message.answer.await_args_list[0]

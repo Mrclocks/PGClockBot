@@ -15,9 +15,9 @@ def test_reply_keyboards_module_exists_and_is_substantial():
     # Core builders must live here (not only as empty stubs).
     for name in (
         "def main_reply_keyboard",
-        "def admin_reply_keyboard",
+        "def wallet_reply_keyboard",
         "def reply_action_map",
-        "def admin_ops_reply_keyboard",
+        "def cancel_reply",
     ):
         assert name in text, name
 
@@ -33,7 +33,7 @@ def test_keyboards_reexports_reply_builders():
 
     assert kb.main_reply_keyboard is rk.main_reply_keyboard
     assert kb.reply_action_map is rk.reply_action_map
-    assert kb.admin_ops_reply_keyboard is rk.admin_ops_reply_keyboard
+    assert kb.wallet_reply_keyboard is rk.wallet_reply_keyboard
     assert kb.cancel_reply is rk.cancel_reply
 
 

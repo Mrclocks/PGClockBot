@@ -138,7 +138,7 @@ async def _answer_users_nav(
         session,
         db_user,
         text=text,
-        classic=kb.admin_users_reply_keyboard(),
+        classic=None,
         state=state,
         reopen_panel=reopen_fn,
         clear_state=clear_state,

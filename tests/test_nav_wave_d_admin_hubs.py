@@ -258,10 +258,6 @@ class ShowNavKeyboardAdminInlineTests(unittest.IsolatedAsyncioTestCase):
                 "app.bot.menu_nav.build_main_reply_keyboard",
                 AsyncMock(return_value=(main_kb, {}, "admin")),
             ),
-            patch(
-                "app.bot.menu_nav.kb.admin_ops_reply_keyboard",
-                return_value="OPS_CHROME",
-            ) as ops_chrome,
         ):
             await nav.show_nav_keyboard(
                 message,
@@ -274,7 +270,6 @@ class ShowNavKeyboardAdminInlineTests(unittest.IsolatedAsyncioTestCase):
                 reseller_owner_id=None,
             )
 
-        ops_chrome.assert_not_called()
         self.assertIs(
             message.answer.await_args.kwargs.get("reply_markup"),
             main_kb,
