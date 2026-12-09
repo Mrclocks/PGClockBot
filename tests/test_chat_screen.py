@@ -195,7 +195,6 @@ class _Flow(unittest.IsolatedAsyncioTestCase):
 class OwnerSearchFlowTests(_Flow):
     async def test_searching_a_customer_keeps_the_menu_and_one_result(self) -> None:
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("افراد")
         await self.sim.tap("کاربران")
         await self.sim.tap("جستجو")
         await self.sim.type("Sid")
@@ -206,7 +205,6 @@ class OwnerSearchFlowTests(_Flow):
 
     async def test_searching_a_reseller_keeps_the_menu_and_one_result(self) -> None:
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("افراد")
         await self.sim.tap("نمایندگان")
         await self.sim.tap("جستجوی نماینده")
         await self.sim.type("Sid")
@@ -215,7 +213,6 @@ class OwnerSearchFlowTests(_Flow):
 
     async def test_opening_the_admin_panel_again_clears_the_old_screen(self) -> None:
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("افراد")
         await self.sim.tap("کاربران")
         await self.sim.type(ADMIN_PANEL)
         self.assert_one_screen()
@@ -224,7 +221,6 @@ class OwnerSearchFlowTests(_Flow):
     async def test_every_plan_kind_opens_a_screen(self) -> None:
         for kind in ("تست", "دلخواه", "فروش عمده"):
             await self.sim.type(ADMIN_PANEL)
-            await self.sim.tap("محصول")
             await self.sim.tap("پلن‌ها")
             await self.sim.tap("پلن‌های کاربران")
             await self.sim.tap(kind)
@@ -234,7 +230,6 @@ class OwnerSearchFlowTests(_Flow):
 class PlanEditFlowTests(_Flow):
     async def test_saving_a_trial_field_redraws_the_trial_screen_in_place(self) -> None:
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("محصول")
         await self.sim.tap("پلن‌ها")
         await self.sim.tap("پلن‌های کاربران")
         await self.sim.tap("تست")

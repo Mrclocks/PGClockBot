@@ -12,8 +12,8 @@ from app.services.screen_titles import caption_setting_key, title_setting_key
 from app.services.users import DEFAULT_SETTINGS, clear_settings_cache
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
-OPS_TITLE = title_setting_key("a.ops")
-OPS_CAPTION = caption_setting_key("a.ops")
+OPS_TITLE = title_setting_key("a.reports")
+OPS_CAPTION = caption_setting_key("a.reports")
 WALLET_TITLE = title_setting_key("c.wallet")
 PREMIUM = [MessageEntity(type="custom_emoji", offset=0, length=2, custom_emoji_id="5368324170671202286")]
 

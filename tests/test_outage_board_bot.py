@@ -8,7 +8,8 @@ from aiogram.types import CallbackQuery
 from sqlalchemy import select
 
 from app.bot.handlers import outage_board
-from app.bot.nav_inline import admin_ops_hub_keyboard
+from app.bot.admin_menu_entries import ServerExtras
+from app.bot.nav_inline import pg_hub_keyboard
 from app.bot.outage_board_entries import OUTAGE_BOARD_CALLBACK
 from app.db.models import BotUser, OutageIncident
 from app.services.outage_reports import (
@@ -121,19 +122,19 @@ class OutageBoardTests(PostgresTestCase):
             self.assertEqual(await count_open_incidents(session, None), 1)
 
 
-class OpsHubButtonTests(PostgresTestCase):
+class ServerHubButtonTests(PostgresTestCase):
     create_tables = False
 
     def _entry(self, markup) -> list[str]:
         return [b.text for row in markup.inline_keyboard for b in row if b.callback_data == OUTAGE_BOARD_CALLBACK]
 
     def test_button_carries_the_open_count(self) -> None:
-        (label,) = self._entry(admin_ops_hub_keyboard({}, open_outages=2))
+        (label,) = self._entry(pg_hub_keyboard({}, server=ServerExtras(open_outages=2)))
         self.assertIn("(۲)", label)
 
     def test_button_shows_without_a_count_while_reports_are_on(self) -> None:
-        (label,) = self._entry(admin_ops_hub_keyboard({}, show_outages=True))
+        (label,) = self._entry(pg_hub_keyboard({}, server=ServerExtras(show_outages=True)))
         self.assertNotIn("(", label)
 
     def test_button_is_hidden_when_reports_are_off_and_nothing_is_open(self) -> None:
-        self.assertEqual(self._entry(admin_ops_hub_keyboard({})), [])
+        self.assertEqual(self._entry(pg_hub_keyboard({}, server=ServerExtras())), [])

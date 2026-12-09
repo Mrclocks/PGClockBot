@@ -224,11 +224,11 @@ async def reopen_pg_nodes(
     state: FSMContext,
     **_kw,
 ) -> None:
-    from app.bot.handlers.reply_nav import open_admin_product_hub
+    from app.bot.handlers.reply_nav import open_pg_home
     from app.bot.nav_chrome import answer_staff_nav
 
     async def _panel(msg, sess, user, st, **_pkw):
-        await open_admin_product_hub(msg, sess, user, st, push=False)
+        await open_pg_home(msg, sess, user, st, push=False)
 
     await answer_staff_nav(
         message,

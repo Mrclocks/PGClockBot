@@ -275,15 +275,7 @@ class HubEntryTests(unittest.TestCase):
         data = _callbacks(admin_marketing_hub_keyboard({}))
         self.assertEqual(
             data,
-            [
-                "nv:adm:loy",
-                "nv:adm:gc",
-                "nv:adm:cb",
-                "dsc:l",
-                "fnl:v",
-                "tru:l:all:0",
-                "nv:adm:home",
-            ],
+            ["dsc:l", "nv:adm:gc", "nv:adm:cb", "nv:adm:loy", "nv:adm:home"],
         )
 
 

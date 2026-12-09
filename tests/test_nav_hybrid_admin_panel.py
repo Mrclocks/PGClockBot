@@ -63,19 +63,27 @@ class PresentNavPanelTests(unittest.IsolatedAsyncioTestCase):
 
 
 class GroupHubBackHomeTests(unittest.TestCase):
-    def test_ops_people_product_system_back_to_home(self):
+    def test_every_door_of_the_home_backs_to_home(self):
+        from app.bot.admin_menu import admin_reports_hub_keyboard
         from app.bot.nav_inline import (
-            admin_ops_hub_keyboard,
-            admin_people_hub_keyboard,
-            admin_product_hub_keyboard,
-            admin_system_hub_keyboard,
+            admin_broadcast_hub_keyboard,
+            admin_marketing_hub_keyboard,
+            admin_plans_audience_hub_keyboard,
+            admin_resellers_hub_keyboard,
+            admin_settings_hub_keyboard,
+            admin_users_hub_keyboard,
+            pg_hub_keyboard,
         )
 
         for kb_fn in (
-            admin_ops_hub_keyboard,
-            lambda ui: admin_people_hub_keyboard(ui, can_manage_representatives=True),
-            lambda ui: admin_product_hub_keyboard(ui, pg_features=frozenset({"pg_users"})),
-            admin_system_hub_keyboard,
+            admin_users_hub_keyboard,
+            admin_resellers_hub_keyboard,
+            admin_plans_audience_hub_keyboard,
+            admin_marketing_hub_keyboard,
+            admin_broadcast_hub_keyboard,
+            admin_reports_hub_keyboard,
+            lambda ui: pg_hub_keyboard(ui, features=frozenset({"pg_users"})),
+            admin_settings_hub_keyboard,
         ):
             data = [
                 b.callback_data
@@ -117,9 +125,13 @@ class OpenAdminHomePanelTests(unittest.IsolatedAsyncioTestCase):
                 new_callable=AsyncMock,
             ) as present,
             patch(
-                "app.bot.nav_inline.admin_groups_hub_keyboard",
+                "app.bot.admin_menu.admin_home_keyboard",
                 return_value="GROUPS",
             ) as groups,
+            patch(
+                "app.services.admin_home_summary.admin_home_lines",
+                AsyncMock(return_value=[]),
+            ),
             patch(
                 "app.services.admin_counters.pending_counts",
                 AsyncMock(

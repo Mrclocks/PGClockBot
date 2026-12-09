@@ -15,7 +15,8 @@ from aiogram.types import CallbackQuery, Chat, Message, User
 from connection_monitor_support import MonitorDatabaseCase
 
 from app.bot import keyboards
-from app.bot.nav_inline import admin_groups_hub_keyboard
+from app.bot.admin_menu_entries import ServerExtras
+from app.bot.nav_inline import pg_hub_keyboard
 from app.bot.connection_status_admin_ui import parse_monitor_callback
 from app.bot.connection_status_admin_ui import monitor_error
 from app.services.connection_monitor_accounts import ACCOUNT_MESSAGES, MonitorAccountError
@@ -50,9 +51,9 @@ class MonitorAdminBotTests(MonitorDatabaseCase):
         with self.assertRaises(ValueError):
             parse_monitor_callback("cma:pick:41")
 
-    async def test_admin_panel_has_a_direct_status_button(self) -> None:
+    async def test_server_screen_has_a_direct_status_button(self) -> None:
         ui = {**DEFAULT_SETTINGS, "btn_connection_status_admin": "تست هاست‌ها"}
-        inline = admin_groups_hub_keyboard(ui)
+        inline = pg_hub_keyboard(ui, features=frozenset(), server=ServerExtras())
         entry = next(button for row in inline.inline_keyboard for button in row if button.text == "تست هاست‌ها")
         self.assertEqual(entry.callback_data, "cma:home:0")
         with patch.object(CallbackQuery, "answer", new_callable=AsyncMock), \
@@ -95,12 +96,12 @@ class MonitorAdminBotTests(MonitorDatabaseCase):
                 await monitor_error(self.message, session, MonitorAccountError("inactive"))
         self.assertEqual(answer.call_args.args[0], ACCOUNT_MESSAGES["inactive"])
 
-    async def test_monitor_home_ends_with_a_back_button_to_the_admin_panel(self) -> None:
+    async def test_monitor_home_ends_with_a_back_button_to_the_server_screen(self) -> None:
         with patch.object(Message, "answer", new_callable=AsyncMock) as answer:
             async with self.Session() as session:
                 await show_monitor_home(self.message, session, self.access, edit=False)
         last_row = answer.call_args.kwargs["reply_markup"].inline_keyboard[-1]
-        self.assertEqual([button.callback_data for button in last_row], ["nv:adm:home"])
+        self.assertEqual([button.callback_data for button in last_row], ["nv:adm:pg"])
         self.assertEqual(last_row[0].text, "⬅️ بازگشت")
 
     async def test_back_button_follows_the_admin_configured_label_and_every_callback_stays_bounded(self) -> None:

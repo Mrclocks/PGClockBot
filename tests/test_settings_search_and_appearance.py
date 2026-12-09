@@ -10,6 +10,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 
+from app.bot.admin_menu import admin_appearance_keyboard, admin_buy_settings_keyboard, admin_help_settings_keyboard
 from app.bot.command_catalog import admin_command_entries
 from app.bot.handlers import admin_settings, command_center
 from app.bot.nav_inline import admin_settings_hub_keyboard
@@ -28,8 +29,8 @@ from app.services.settings_search import (
 from app.services.users import DEFAULT_SETTINGS
 
 UNREACHABLE_BEFORE = {
-    "btn_buy_continue", "btn_adm_hub_ops", "btn_adm_hub_people",
-    "btn_adm_hub_product", "btn_adm_hub_marketing", "btn_adm_hub_system", "btn_adm_dash",
+    "btn_buy_continue", "btn_adm_hub_reports", "btn_adm_hub_server",
+    "btn_adm_hub_marketing", "btn_adm_dash",
     "btn_adm_reports", "btn_adm_resellers", "btn_adm_loyalty",
     "btn_adm_backup", "btn_adm_exit_preview", "btn_adm_edit_mode", "btn_adm_quick_links",
 }
@@ -97,10 +98,12 @@ class AppearanceSectionTests(unittest.TestCase):
         for sec_id in ("shop", "menu", "pay", "support", "access", "limits", "guides", "notify", "service"):
             self.assertIn(sec_id, admin_settings.SECTIONS)
 
-    def test_hub_has_search_row_and_all_section_buttons(self):
+    def test_hub_has_search_row_and_reaches_every_section_in_one_more_tap_at_most(self):
         rows = admin_settings_hub_keyboard({}).inline_keyboard
         self.assertEqual(rows[0][0].callback_data, "cmd:hs")
         callbacks = {b.callback_data for row in rows for b in row}
+        for group in (admin_appearance_keyboard, admin_buy_settings_keyboard, admin_help_settings_keyboard):
+            callbacks |= {b.callback_data for row in group({}).inline_keyboard for b in row}
         for sec in admin_settings.HUB_ORDER:
             self.assertIn(f"adm:st:sec:{sec}", callbacks)
 

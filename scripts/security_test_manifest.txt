@@ -855,3 +855,8 @@ tests/test_ticket_screen.py
 tests/test_customer_ticket_screen.py
 # Staff answers from a browser: only escaped text and a few marks reach Telegram HTML; files checked by their bytes.
 tests/test_ticket_web_answers.py
+
+
+# Owner-only admin home, its new screens and the redirects of the removed group hubs.
+tests/test_admin_menu_home.py
+tests/test_admin_menu_flow.py

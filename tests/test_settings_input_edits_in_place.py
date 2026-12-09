@@ -64,8 +64,7 @@ class AdminSettingsInPlaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             edit.await_args.kwargs["text"],
             "⚙️ <b>تنظیمات سریع</b>\n"
-            "یک بخش را از دکمه‌های زیر انتخاب کنید.\n"
-            "ظاهر، رنگ دکمه‌ها و گزارش روزانه را از وب‌پنل تنظیم کنید.",
+            "یک بخش را از دکمه‌های زیر انتخاب کنید.",
         )
 
     async def test_save_sends_one_panel_when_prompt_is_unknown(self):

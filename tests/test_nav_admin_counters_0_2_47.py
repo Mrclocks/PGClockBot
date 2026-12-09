@@ -46,14 +46,16 @@ class ToFaDigitsTests(unittest.TestCase):
 
 
 class KeyboardBadgeTests(unittest.TestCase):
-    def test_admin_ops_badges_payments_and_tickets(self):
-        from app.bot.nav_inline import admin_ops_hub_keyboard
+    def test_admin_doors_badge_payments_and_tickets(self):
+        from app.bot.nav_inline import admin_plans_audience_hub_keyboard, admin_users_hub_keyboard
 
         texts = [
             b.text
-            for row in admin_ops_hub_keyboard(
-                {}, pending_payments=5, pending_tickets=2
-            ).inline_keyboard
+            for markup in (
+                admin_plans_audience_hub_keyboard({}, pending_payments=5),
+                admin_users_hub_keyboard({}, pending_tickets=2),
+            )
+            for row in markup.inline_keyboard
             for b in row
         ]
         self.assertTrue(any("(۵)" in t for t in texts))
