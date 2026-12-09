@@ -34,7 +34,7 @@ from app.services.replaceable_notices import replace_notices
 from app.services.rich_text import visible_text
 from app.services.staff_notice_card import NoticeCard, NoticeRow, rows_html
 from app.services.support_button import support_markup
-from app.services.ticket_notices import retire_answered_notices, ticket_notice_key
+from app.services.ticket_notices import customer_notice_key, retire_answered_notices, ticket_notice_key
 from app.services.users import get_all_settings, on, set_settings_bulk
 from app.services.chat_records import keeps_sent
 
@@ -1366,11 +1366,14 @@ async def notify_ticket_message(
             if shop_bot is not None:
                 send_bot = shop_bot
                 close_bot = should_close
+        sent: Message | None = None
         try:
-            await _send_card(send_bot, int(user.telegram_id), reply_card, markup)
+            sent = await _send_card(send_bot, int(user.telegram_id), reply_card, markup)
         except Exception:
             logger.debug("notify_ticket_message: ignored failure", exc_info=True)
         try:
+            if sent is not None:
+                await replace_notices(session, send_bot, customer_notice_key(int(ticket_id)), [sent])
             await retire_answered_notices(session, send_bot, int(ticket_id))
         finally:
             if close_bot:

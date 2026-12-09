@@ -73,6 +73,7 @@ FREE_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "SupportStates:body",
         "SupportStates:reply",
         "TicketActionStates:reply",
+        "TicketScreenStates:focus",
     }
 )
 

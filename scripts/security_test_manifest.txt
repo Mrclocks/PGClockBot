@@ -849,3 +849,5 @@ tests/test_shop_reply_menu_permissions.py
 tests/test_telegram_webhook.py
 # Finance tabs: emergency, reservation and trial-user tabs only for staff whose route would open them.
 tests/test_finance_tabs.py
+# Staff ticket screen: only the ticket's own desk opens it or answers through it, access re-checked per message.
+tests/test_ticket_screen.py

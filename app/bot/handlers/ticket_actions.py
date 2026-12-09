@@ -14,11 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.tg_utils import safe_edit_text
-from app.bot.auth import is_platform_admin
+from app.bot.handlers.ticket_screen import show_screen_in_place
+from app.bot.ticket_access import STAFF, ticket_actor_role
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
-from app.services.reseller_access import load_reseller_actor
-from app.services.resellers import has_bot_perm
-from app.services.ticket_canned import fill_canned, get_canned, list_canned
+from app.services.ticket_canned import fill_canned, get_canned
 from app.services.tickets import (
     add_internal_note,
     close_ticket,
@@ -40,36 +39,6 @@ NOTE_SAVED = "📝 یادداشت داخلی ثبت شد."
 class TicketActionStates(StatesGroup):
     reply = State()
     note = State()
-
-
-async def _actor_role(
-    session: AsyncSession,
-    db_user: BotUser,
-    ticket: Ticket,
-    *,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> str | None:
-    """Return 'staff' | 'owner' | None for this ticket."""
-    shop_rid = getattr(ticket, "reseller_id", None)
-    if is_platform_admin(db_user) and not is_reseller_bot:
-        # Platform staff may only handle platform tickets — never shop tickets
-        if shop_rid:
-            return None
-        return "staff"
-    if ticket.user_id == db_user.id:
-        return "owner"
-    owner_id, profile = await load_reseller_actor(
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-    )
-    if not owner_id or not profile or not has_bot_perm(profile, "tickets"):
-        return None
-    if shop_rid is not None and int(shop_rid) == int(owner_id):
-        return "staff"
-    return None
 
 
 def _thread_preview(
@@ -119,7 +88,7 @@ async def tkt_reply_start(
     if not ticket:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
-    role = await _actor_role(
+    role = await ticket_actor_role(
         session,
         db_user,
         ticket,
@@ -133,29 +102,20 @@ async def tkt_reply_start(
         await callback.answer(feedback.TICKET_CLOSED, show_alert=True)
         return
     await callback.answer()
-    as_staff = role == "staff"
-    # Prefer reopening the staff tickets list after cancel when acting as staff.
-    reopen = "res_tickets" if (as_staff and is_reseller_bot) else (
-        "adm_tickets" if as_staff else "main"
-    )
-    await state.update_data(
-        ticket_id=ticket.id, as_staff=as_staff, tkt_cancel_reopen=reopen
-    )
+    if role == STAFF:
+        # Staff answer from the ticket's conversation screen.
+        await show_screen_in_place(callback, session, state, ticket)
+        return
+    await state.update_data(ticket_id=ticket.id, as_staff=False, tkt_cancel_reopen="main")
     from app.bot.nav_input import ask_text
 
-    opener = None
-    if as_staff and ticket.user_id:
-        opener = await session.get(BotUser, int(ticket.user_id))
-    text = _thread_preview(ticket, as_staff=as_staff, opener=opener)
-    canned = await list_canned(session, ticket.reseller_id) if as_staff else []
     await ask_text(
         callback,
         state,
-        prompt=text,
+        prompt=_thread_preview(ticket, as_staff=False),
         cancel_code="tkt_rpl",
         fsm_state=TicketActionStates.reply,
         edit=True,
-        extra_inline=_staff_extra_markup(ticket, canned) if as_staff else None,
     )
 
 
@@ -293,7 +253,7 @@ async def tkt_reply_body(
     as_staff = bool(data.get("as_staff"))
     # Re-validate staff ACL on every reply (role may have changed mid-FSM)
     if as_staff:
-        role = await _actor_role(
+        role = await ticket_actor_role(
             session,
             db_user,
             ticket,
@@ -376,7 +336,7 @@ async def tkt_close(
     if not ticket:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
-    role = await _actor_role(
+    role = await ticket_actor_role(
         session,
         db_user,
         ticket,
@@ -413,20 +373,6 @@ async def _drop_ticket_buttons(callback: CallbackQuery, ticket_id: int) -> None:
         logger.debug("ticket buttons already gone", exc_info=True)
 
 
-ATTACHMENT_BUTTONS = 5
-
-
-def _staff_extra_markup(ticket: Ticket, replies: list) -> InlineKeyboardMarkup | None:
-    """Under a staff reply prompt: the latest customer attachments, then the desk's canned replies."""
-    attached = [m for m in (ticket.messages or []) if m.attachment_file_id and not m.is_staff][-ATTACHMENT_BUTTONS:]
-    rows = [[InlineKeyboardButton(text=f"📎 پیوست {m.attachment_name or ''}"[:40].strip(), callback_data=f"tkt:att:{m.id}")]
-            for m in attached]
-    canned = _canned_markup(ticket.id, replies)
-    if canned is not None:
-        rows.extend(canned.inline_keyboard)
-    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
-
-
 @router.callback_query(F.data.regexp(r"^tkt:att:\d{1,12}$"))
 async def tkt_attachment(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
@@ -435,7 +381,7 @@ async def tkt_attachment(
     """Send a customer's attachment to this ticket's staff, through the same bot that received it."""
     message = await session.get(TicketMessage, int((callback.data or "").rsplit(":", 1)[-1]))
     ticket = await get_ticket(session, int(message.ticket_id)) if message and message.attachment_file_id else None
-    role = await _actor_role(
+    role = await ticket_actor_role(
         session, db_user, ticket, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     ) if ticket else None
     if role != "staff":
@@ -454,22 +400,11 @@ async def tkt_attachment(
     await callback.answer()
 
 
-def _canned_markup(ticket_id: int, replies: list) -> InlineKeyboardMarkup | None:
-    """The desk's canned replies under a staff reply prompt, two per row."""
-    buttons = [
-        InlineKeyboardButton(text=f"📋 {reply.title}"[:40], callback_data=f"tkt:cr:{int(ticket_id)}:{int(reply.id)}")
-        for reply in replies
-    ]
-    if not buttons:
-        return None
-    return InlineKeyboardMarkup(inline_keyboard=[buttons[i:i + 2] for i in range(0, len(buttons), 2)])
-
-
 async def _staff_canned(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, **ctx):
     """(ticket, reply) when the caller is this ticket's staff and the reply is its desk's; None after a denial."""
     _, _, raw_ticket, raw_reply = (callback.data or "").split(":")
     ticket = await get_ticket(session, int(raw_ticket))
-    role = await _actor_role(session, db_user, ticket, **ctx) if ticket else None
+    role = await ticket_actor_role(session, db_user, ticket, **ctx) if ticket else None
     reply = await get_canned(session, ticket.reseller_id, int(raw_reply)) if role == "staff" else None
     if reply is None:
         await callback.answer(feedback.NO_ACCESS if ticket else feedback.NOT_FOUND, show_alert=True)
@@ -528,7 +463,7 @@ async def tkt_canned_send(
     except TelegramAPIError:
         logger.warning("canned reply saved but the customer notice failed ticket=%s", ticket.id, exc_info=True)
     if callback.message:
-        await safe_edit_text(callback.message, f"✅ پاسخ «{html.escape(reply.title)}» برای مشتری فرستاده شد.")
+        await show_screen_in_place(callback, session, state, await get_ticket(session, int(ticket.id)) or ticket)
 
 
 @router.callback_query(F.data.regexp(r"^tkt:note:\d{1,12}$"))
@@ -542,7 +477,7 @@ async def tkt_note_start(
 ):
     """Staff only: ask for a note the customer never sees."""
     ticket = await get_ticket(session, int((callback.data or "").rsplit(":", 1)[-1]))
-    role = await _actor_role(
+    role = await ticket_actor_role(
         session, db_user, ticket, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     ) if ticket else None
     if role != "staff":
@@ -587,7 +522,7 @@ async def tkt_note_body(
         return
     data = await state.get_data()
     ticket = await get_ticket(session, int(data.get("ticket_id") or 0))
-    role = await _actor_role(
+    role = await ticket_actor_role(
         session, db_user, ticket, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     ) if ticket else None
     if role != "staff":

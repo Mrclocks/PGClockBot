@@ -17,6 +17,7 @@ from alembic.operations import Operations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.bot import ticket_access
 from app.bot.handlers import support, ticket_actions
 from app.bot.handlers.support import SupportStates
 from app.db.models import BotUser, Ticket, TicketMessage
@@ -117,12 +118,12 @@ class BotAttachmentTests(BotAttachmentCase):
         callback = MagicMock(data=f"tkt:att:{message.id}", answer=AsyncMock(), bot=AsyncMock(),
                              from_user=SimpleNamespace(id=9))
         async with self.Session() as session:
-            with patch.object(ticket_actions, "is_platform_admin", return_value=False):
+            with patch.object(ticket_access, "is_platform_admin", return_value=False):
                 await ticket_actions.tkt_attachment(callback, session, await session.get(BotUser, 1))
         self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
         callback.bot.send_photo.assert_not_awaited()
         async with self.Session() as session:
-            with patch.object(ticket_actions, "is_platform_admin", return_value=True):
+            with patch.object(ticket_access, "is_platform_admin", return_value=True):
                 await ticket_actions.tkt_attachment(callback, session, BotUser(id=99, telegram_id=9, referral_code="a"))
         callback.bot.send_photo.assert_awaited_once()
         self.assertEqual(callback.bot.send_photo.await_args.args[1], "PHOTO-ID")

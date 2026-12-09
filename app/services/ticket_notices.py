@@ -12,10 +12,11 @@ import logging
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.models import Ticket
+from app.db.models import BotChatMessage, Ticket
 from app.services.replaceable_notices import clear_notices
 from app.services.reseller_bots import open_notify_bot_for_reseller
 
@@ -25,8 +26,38 @@ TICKET_CLOSED_TEXT = "✅ این تیکت بسته شد."
 TICKET_ANSWERED_TEXT = "✅ به این تیکت پاسخ داده شد."
 
 
+TICKET_KEY_PREFIX = "ticket:"
+
+
 def ticket_notice_key(ticket_id: int) -> str:
-    return f"ticket:{int(ticket_id)}"
+    return f"{TICKET_KEY_PREFIX}{int(ticket_id)}"
+
+
+def customer_notice_key(ticket_id: int) -> str:
+    """The customer's «💬 پاسخ پشتیبانی» notice of one ticket: each answer replaces the one before."""
+    return f"ticket-customer:{int(ticket_id)}"
+
+
+def _notice_row(bot_id: int, chat_id: int, message_id: int):
+    return (
+        BotChatMessage.bot_id == int(bot_id),
+        BotChatMessage.chat_id == int(chat_id),
+        BotChatMessage.message_id == int(message_id),
+        BotChatMessage.replace_key.startswith(TICKET_KEY_PREFIX, autoescape=True),
+    )
+
+
+async def ticket_of_notice(session: AsyncSession, *, bot_id: int, chat_id: int, message_id: int) -> int | None:
+    """The ticket whose staff notice this message is, or None when it is not one."""
+    key = await session.scalar(select(BotChatMessage.replace_key).where(*_notice_row(bot_id, chat_id, message_id)).limit(1))
+    raw = (key or "").removeprefix(TICKET_KEY_PREFIX)
+    return int(raw) if raw.isdecimal() else None
+
+
+async def adopt_notice(session: AsyncSession, *, bot_id: int, chat_id: int, message_id: int) -> None:
+    """The notice became the ticket's conversation screen: it must not be deleted with the other notices."""
+    await session.execute(delete(BotChatMessage).where(*_notice_row(bot_id, chat_id, message_id)))
+    await session.commit()
 
 
 async def _notice_bot(session: AsyncSession, reseller_id: int | None) -> tuple[Bot | None, bool]:
