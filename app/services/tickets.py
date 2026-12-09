@@ -151,11 +151,16 @@ async def add_reply(
     return message
 
 
-async def record_delivery(session: AsyncSession, message_id: int, customer_message_id: int) -> None:
-    """Remember where a staff answer reached the customer."""
+async def record_delivery(
+    session: AsyncSession, message_id: int, customer_message_id: int, *, attachment: TicketAttachment | None = None
+) -> None:
+    """Remember where a staff answer reached the customer, and the file it carried when it was uploaded."""
+    values: dict[str, object] = {"customer_message_id": int(customer_message_id)}
+    if attachment is not None:
+        values.update(attachment_columns(attachment))
     await session.execute(
         update(TicketMessage).where(TicketMessage.id == int(message_id))
-        .values(customer_message_id=int(customer_message_id)).execution_options(synchronize_session=False)
+        .values(**values).execution_options(synchronize_session=False)
     )
     await session.commit()
 

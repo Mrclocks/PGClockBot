@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Ticket, TicketMessage, TicketStatus
 from app.services.customer_support import ATTACHMENT_ONLY_TEXT, DOCUMENT, PHOTO
 from app.services.notifications import notify_ticket_message
-from app.services.ticket_answer_message import StaffAnswer
+from app.services.ticket_answer_message import StaffAnswer, sent_attachment
 from app.services.tickets import TicketAttachment, add_internal_note, add_reply, close_ticket, record_delivery
 
 logger = logging.getLogger(__name__)
@@ -33,12 +33,12 @@ ANSWER_MAX = 3500
 STAFF_FILE_KINDS = frozenset({PHOTO, DOCUMENT})
 
 
-def clean_answer(text: str | None, attachment: TicketAttachment | None = None) -> str:
+def clean_answer(text: str | None, attachment: TicketAttachment | None = None, *, has_file: bool = False) -> str:
     body = (text or "").replace("\r\n", "\n").strip()
     if attachment is not None and attachment.kind not in STAFF_FILE_KINDS:
         raise ValueError("این نوع فایل فرستاده نمی‌شود؛ عکس یا فایل PDF/متنی/تصویری بفرستید")
     if not body:
-        if attachment is None:
+        if attachment is None and not has_file:
             raise ValueError("پاسخ خالی است")
         return ATTACHMENT_ONLY_TEXT
     if len(body) > ANSWER_MAX:
@@ -54,18 +54,23 @@ def is_note(text: str | None) -> bool:
 async def answer_ticket(
     bot: Bot, session: AsyncSession, ticket: Ticket, answer: StaffAnswer, *, sender_tg: int, actor_name: str | None
 ) -> TicketMessage:
-    """Save a staff answer and tell the customer; raises ``ValueError`` for an empty, long or closed answer."""
-    body = clean_answer(answer.body, answer.attachment)
+    """Save a staff answer and tell the customer; raises ``ValueError`` for an empty, long or closed answer.
+
+    An uploaded file is kept on the ticket once it was sent, as the file id Telegram gave it; when it
+    could not be sent, the answer's text stays and ``customer_message_id`` is left empty.
+    """
+    body = clean_answer(answer.body, answer.attachment, has_file=answer.upload is not None)
     saved = await add_reply(session, ticket, body, int(sender_tg), is_staff=True, attachment=answer.attachment,
                             body_html=answer.body_html if answer.body.strip() else None)
-    delivered = StaffAnswer(body, saved.body_html, answer.attachment)
+    delivered = StaffAnswer(body, saved.body_html, answer.attachment, answer.upload)
     sent = await notify_ticket_message(
         bot, session, ticket_id=int(ticket.id), subject=ticket.subject, body=body, from_staff=True,
         ticket_user_id=int(ticket.user_id), actor_name=actor_name, ticket_reseller_id=ticket.reseller_id,
         answer=delivered,
     )
     if sent is not None:
-        await record_delivery(session, int(saved.id), int(sent.message_id))
+        uploaded = sent_attachment(sent, answer.upload) if answer.upload is not None else None
+        await record_delivery(session, int(saved.id), int(sent.message_id), attachment=uploaded)
     return saved
 
 

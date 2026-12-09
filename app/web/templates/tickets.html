@@ -315,7 +315,7 @@
 
     {% if t.status != 'closed' %}
     {% if canned_replies %}<form method="get" action="/tickets" id="canned-pick" hidden><input type="hidden" name="tg" value="{{ t.id }}"></form>{% endif %}
-    <form method="post" action="/tickets/bot/{{ t.id }}/reply" class="form-stack ds-body ticket-reply">
+    <form method="post" action="/tickets/bot/{{ t.id }}/reply" class="form-stack ds-body ticket-reply" enctype="multipart/form-data">
       <section class="ds-sec ds-sec-first"><div class="ds-card">
       {% if canned_replies %}
       <div class="ds-chips canned-chips" role="group" aria-label="پاسخ‌های آماده">
@@ -323,7 +323,16 @@
       </div>
       {% endif %}
       <label class="form-field">پاسخ (ارسال به تلگرام کاربر)
-        <textarea name="body" rows="3" required placeholder="متن پاسخ…">{{ canned_prefill }}</textarea>
+        <textarea name="body" rows="3" placeholder="متن پاسخ…" aria-describedby="tg-reply-format">{{ canned_prefill }}</textarea>
+        <small class="muted" id="tg-reply-format"><span dir="ltr">**پررنگ**</span>، <span dir="ltr">__کج__</span>، <span dir="ltr">`کد`</span> و <span dir="ltr">[متن](https://…)</span> در تلگرام قالب‌بندی می‌شوند.</small>
+      </label>
+      <label class="file-label upload-box">عکس یا فایل (اختیاری)
+        <input type="file" name="attachment" accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,image/jpeg,image/png,image/webp,application/pdf,text/plain" />
+        <span class="upload-box-plus" aria-hidden="true">+</span>
+        <span class="upload-box-title">انتخاب فایل</span>
+        <span class="upload-box-hint muted">عکس (JPG، PNG، WEBP)، PDF یا متن — تا ۱۰ مگابایت؛ همراه پاسخ به تلگرام کاربر می‌رود</span>
+        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+        <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
       </label>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">

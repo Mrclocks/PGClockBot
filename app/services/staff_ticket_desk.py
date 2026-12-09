@@ -23,9 +23,11 @@ from app.services.formatting import bot_user_panel_label, ticket_status_fa
 from app.services.miniapp_auth import resolve_mini_persona
 from app.services.notifications import notify_ticket_message
 from app.services.resellers import get_reseller_profile, has_bot_perm
+from app.services.ticket_answer_message import StaffAnswer
 from app.services.ticket_canned import fill_canned, list_canned
 from app.services.ticket_notices import retire_ticket_notices
 from app.services.ticket_scope import ticket_shop_clause
+from app.services.ticket_web_answers import light_markup
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +71,7 @@ class DeskReply:
     subject: str
     body: str
     repeated: bool  # the same reply was already saved a moment ago; nothing new to send
+    body_html: str | None = None
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -197,7 +200,7 @@ async def desk_reply(
     session: AsyncSession, desk: StaffDesk, ticket_id: int, body: object, *, now: datetime | None = None
 ) -> DeskReply:
     """Save a staff reply and mark the ticket answered; the caller sends the customer's notice after this commits."""
-    text = clean_reply(body)
+    text, marked = light_markup(clean_reply(body))
     moment = now or datetime.now(timezone.utc)
     ticket = await _desk_ticket(session, desk, ticket_id, lock=True)
     if ticket.status == TicketStatus.CLOSED.value:
@@ -205,9 +208,10 @@ async def desk_reply(
         raise DeskError(CLOSED)
     repeated = await _repeats_last_reply(session, ticket, desk, text, moment)
     if not repeated:
-        session.add(TicketMessage(ticket_id=ticket.id, sender_id=desk.sender_tg, is_staff=True, body=text))
+        session.add(TicketMessage(ticket_id=ticket.id, sender_id=desk.sender_tg, is_staff=True, body=text,
+                                  body_html=marked))
         ticket.status = TicketStatus.ANSWERED.value
-    result = DeskReply(int(ticket.id), int(ticket.user_id), desk.shop_id, ticket.subject or "", text, repeated)
+    result = DeskReply(int(ticket.id), int(ticket.user_id), desk.shop_id, ticket.subject or "", text, repeated, marked)
     await session.commit()
     return result
 
@@ -234,6 +238,7 @@ async def notify_desk_reply(bot: Bot, session: AsyncSession, reply: DeskReply, *
         await notify_ticket_message(
             bot, session, ticket_id=reply.ticket_id, subject=reply.subject, body=reply.body, from_staff=True,
             ticket_user_id=reply.customer_id, actor_name=actor_name, ticket_reseller_id=reply.shop_id,
+            answer=StaffAnswer(reply.body, reply.body_html),
         )
     except Exception:
         # Best effort: the customer still sees the reply in the bot's and the Mini App's ticket thread.

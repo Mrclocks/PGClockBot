@@ -853,3 +853,5 @@ tests/test_finance_tabs.py
 tests/test_ticket_screen.py
 # Customer ticket screen: only the ticket's own customer and desk open it; staff notes never shown.
 tests/test_customer_ticket_screen.py
+# Staff answers from a browser: only escaped text and a few marks reach Telegram HTML; files checked by their bytes.
+tests/test_ticket_web_answers.py

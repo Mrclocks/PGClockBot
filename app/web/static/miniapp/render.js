@@ -1203,7 +1203,8 @@
     return head + `<form class="ticket-form" data-form="desk-reply" data-id="${id}">
         ${canned.length ? `<div class="canned-list" aria-label="پاسخ‌های آماده">${canned.map((c, i) =>
           `<button type="button" class="btn ghost" data-action="desk-canned" data-index="${i}">${esc(c.title)}</button>`).join("")}</div>` : ""}
-        <label class="form-field"><span class="visually-hidden">پاسخ</span><textarea name="body" rows="4" maxlength="${limitOf(t.reply_max, 3500)}" placeholder="پاسخ خود را بنویسید"></textarea></label>
+        <label class="form-field"><span class="visually-hidden">پاسخ</span><textarea name="body" rows="4" maxlength="${limitOf(t.reply_max, 3500)}" placeholder="پاسخ خود را بنویسید" aria-describedby="desk-format-${id}"></textarea></label>
+        <p class="muted sm" id="desk-format-${id}"><span dir="ltr">**پررنگ**</span>، <span dir="ltr">__کج__</span> و <span dir="ltr">[متن](https://…)</span> در تلگرام قالب‌بندی می‌شوند.</p>
         <button type="submit" class="btn block">ارسال پاسخ</button>
       </form>
       <section class="card list-card" aria-label="بستن تیکت">
