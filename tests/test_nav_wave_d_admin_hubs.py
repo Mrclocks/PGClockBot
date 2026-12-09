@@ -198,6 +198,10 @@ class OpenPgHomeInlineTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=True),
             ),
             patch(
+                "app.bot.auth.is_bot_owner_principal",
+                AsyncMock(return_value=False),
+            ),
+            patch(
                 "app.bot.auth.bot_migrated_pg_features",
                 AsyncMock(return_value=feats),
             ),
