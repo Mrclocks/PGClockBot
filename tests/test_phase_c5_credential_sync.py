@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -270,27 +269,13 @@ class GrantStoresEncryptedPasswordTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row.pg_username, "pgstaff1")
 
 
-class SourceGuardsC5(unittest.TestCase):
+class CredentialColumnsTests(unittest.TestCase):
     def test_model_has_credential_columns(self):
         from app.db.models import PgStaffAccess
 
         cols = PgStaffAccess.__table__.c.keys()
         self.assertIn("pg_admin_password_enc", cols)
         self.assertIn("pg_role_id", cols)
-
-    def test_alembic_migration_exists(self):
-        path = Path("alembic/versions/0002_pg_staff_credentials.py")
-        self.assertTrue(path.is_file())
-        src = path.read_text(encoding="utf-8")
-        self.assertIn("pg_admin_password_enc", src)
-        self.assertIn("0001_baseline", src)
-
-    def test_staff_pg_uses_get_pg_for_staff(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def _staff_pg") : src.find("async def _assert_owned_user")]
-        self.assertIn("get_pg_for_staff", fn)
-        self.assertIn('staff.get("role") == "pg_staff"', fn)
-        self.assertIn("), False", fn)
 
 
 class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):

@@ -104,6 +104,44 @@ class ParseAndFormTests(unittest.TestCase):
         )
         self.assertEqual([r["merchant_id"] for r in merged], ["old-a", "new-b", ""])
 
+    def test_saving_without_a_webhook_secret_keeps_the_saved_one(self) -> None:
+        ui = {"psp_gateways": gateways_json(gateway("a", "key-a", provider="tonpays", webhook_secret="old-secret"))}
+        submitted = gateways_json(gateway("a", provider="tonpays", name="renamed", webhook_secret=""))
+        [row] = json.loads(merge_submitted_psp_gateways(submitted, ui))
+        self.assertEqual((row["merchant_id"], row["webhook_secret"]), ("key-a", "old-secret"))
+
+    def test_new_webhook_secret_replaces_the_saved_one(self) -> None:
+        ui = {"psp_gateways": gateways_json(gateway("a", "key-a", provider="tonpays", webhook_secret="old-secret"))}
+        submitted = gateways_json(gateway("a", provider="tonpays", webhook_secret="new-secret"))
+        [row] = json.loads(merge_submitted_psp_gateways(submitted, ui))
+        self.assertEqual(row["webhook_secret"], "new-secret")
+
+    def test_clear_flag_removes_the_webhook_secret(self) -> None:
+        ui = {"psp_gateways": gateways_json(gateway("a", "key-a", provider="tonpays", webhook_secret="old-secret"))}
+        submitted = gateways_json(gateway("a", provider="tonpays", webhook_secret="", clear_webhook_secret=True))
+        [row] = json.loads(merge_submitted_psp_gateways(submitted, ui))
+        self.assertEqual(row["webhook_secret"], "")
+        self.assertNotIn("clear_webhook_secret", row)
+
+    def test_form_json_never_contains_a_webhook_secret(self) -> None:
+        ui = {"psp_gateways": gateways_json(gateway("a", "key-a", provider="tonpays", webhook_secret="hook-secret-a"))}
+        form = psp_gateways_form_json(ui)
+        self.assertNotIn("hook-secret-a", form)
+        self.assertTrue(json.loads(form)[0]["has_webhook_secret"])
+
+    def test_each_gateway_hands_only_its_own_webhook_secret_to_the_adapter(self) -> None:
+        ui = {
+            "psp_gateways": gateways_json(
+                gateway("a", "key-a", provider="tonpays", webhook_secret="secret-a"),
+                gateway("b", "key-b", provider="tonpays", webhook_secret="secret-b"),
+                gateway("z", "key-z"),
+            )
+        }
+        settings = {g.id: g.adapter_settings() for g in all_psp_gateways(ui)}
+        self.assertEqual(settings["a"]["tonpays_webhook_secret"], "secret-a")
+        self.assertEqual(settings["b"]["tonpays_webhook_secret"], "secret-b")
+        self.assertNotIn("tonpays_webhook_secret", settings["z"])
+
     def test_new_checkouts_only_use_an_enabled_gateway(self) -> None:
         ui = {"psp_gateways": gateways_json(gateway("a", enabled=False), gateway("b"), gateway("c"))}
         self.assertEqual(choose_psp_gateway(ui, None).id, "b")

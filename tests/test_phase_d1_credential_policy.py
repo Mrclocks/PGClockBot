@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.credential_policy import (
@@ -90,30 +90,22 @@ class GeneratorTests(unittest.TestCase):
             self.assertTrue(ok, err)
 
 
-class SourceGuardTests(unittest.TestCase):
-    def test_pg_admins_create_validates(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def pg_admins_create") : src.find("async def pg_admins_web_access")]
-        self.assertIn("validate_credentials", fn)
+class ResellerPasswordPolicyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_weak_reseller_password_is_refused_and_the_old_one_kept(self):
+        from app.services.resellers import apply_reseller_panel_password
 
-    def test_cli_validates(self):
-        src = Path("scripts/set_web_password.py").read_text(encoding="utf-8")
-        self.assertIn("validate_password_strength", src)
+        profile = SimpleNamespace(web_username="shop", pg_admin_username="shop", web_password_hash="old-hash")
+        for password in ("", "short", "shop12345678"):
+            with self.subTest(password=password), self.assertRaises(ValueError):
+                await apply_reseller_panel_password(AsyncMock(), profile, password, sync_pg=False)
+        self.assertEqual(profile.web_password_hash, "old-hash")
 
-    def test_apply_reseller_validates(self):
-        src = Path("app/services/resellers.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def apply_reseller_panel_password") : src.find(
-                "def _rand_username"
-            )
-        ]
-        self.assertIn("validate_password_strength", fn)
+    async def test_a_strong_reseller_password_is_stored_hashed(self):
+        from app.services.resellers import apply_reseller_panel_password
 
-    def test_d1_did_not_require_d2_yet_marker_removed(self):
-        """D2 supersedes D1 grant-route freeze; staff path must use grant_web_access."""
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("async def pg_admins_web_access_staff", src)
-        self.assertIn("grant_web_access", src)
+        profile = SimpleNamespace(web_username="shop", pg_admin_username="shop", web_password_hash="old-hash")
+        await apply_reseller_panel_password(AsyncMock(), profile, _OK, sync_pg=False)
+        self.assertNotIn(profile.web_password_hash, ("old-hash", _OK))
 
 
 class EncryptFailClosedTests(unittest.IsolatedAsyncioTestCase):

@@ -17,7 +17,7 @@ from typing import Any
 KEY_PSP_GATEWAYS = "psp_gateways"
 LEGACY_GATEWAY_ID = "default"
 MAX_PSP_GATEWAYS = 8
-PROVIDERS = ("zarinpal", "sunpay", "mock")
+PROVIDERS = ("zarinpal", "sunpay", "tonpays", "mock")
 REQUEST_METHODS = ("GET", "POST")
 DEFAULT_GATEWAY_NAME = "درگاه آنلاین"
 
@@ -35,15 +35,20 @@ class PspGateway:
     request_method: str
     sandbox: bool
     enabled: bool
+    webhook_secret: str = ""
+    clear_webhook_secret: bool = False
 
     def adapter_settings(self) -> dict[str, str]:
         """The ``psp_*`` keys the provider adapters read, for this gateway only."""
-        return {
+        base = {
             "psp_merchant_id": self.merchant_id,
             "psp_pay_url": self.pay_url,
             "psp_sunpay_request_method": self.request_method,
             "psp_sandbox": "1" if self.sandbox else "0",
         }
+        if self.provider == "tonpays":
+            base["tonpays_webhook_secret"] = self.webhook_secret
+        return base
 
 
 def is_valid_gateway_id(raw: object) -> bool:
@@ -81,6 +86,8 @@ def _from_entry(entry: dict[str, Any]) -> PspGateway:
         request_method=_request_method(entry.get("request_method")),
         sandbox=_on(entry.get("sandbox"), False),
         enabled=_on(entry.get("enabled"), True),
+        webhook_secret=str(entry.get("webhook_secret") or "").strip()[:512],
+        clear_webhook_secret=_on(entry.get("clear_webhook_secret"), False),
     )
 
 
@@ -117,6 +124,7 @@ def _legacy_gateway(ui: dict) -> PspGateway:
         request_method=_request_method(ui.get("psp_sunpay_request_method")),
         sandbox=_on(ui.get("psp_sandbox"), True),
         enabled=True,
+        webhook_secret=str(ui.get("tonpays_webhook_secret") or "").strip()[:512],
     )
 
 
@@ -163,6 +171,7 @@ def _form_entry(gateway: PspGateway) -> dict[str, Any]:
         "name": gateway.name,
         "provider": gateway.provider,
         "has_secret": bool(gateway.merchant_id),
+        "has_webhook_secret": bool(gateway.webhook_secret),
         "pay_url": gateway.pay_url,
         "request_method": gateway.request_method,
         "sandbox": gateway.sandbox,
@@ -178,7 +187,9 @@ def psp_gateways_form_json(ui: dict) -> str:
 def _stored_entry(gateway: PspGateway) -> dict[str, Any]:
     entry = _form_entry(gateway)
     del entry["has_secret"]
+    del entry["has_webhook_secret"]
     entry["merchant_id"] = gateway.merchant_id
+    entry["webhook_secret"] = gateway.webhook_secret
     return entry
 
 
@@ -188,11 +199,15 @@ def merge_submitted_psp_gateways(submitted: str, ui: dict) -> str:
     A blank credential keeps the one already saved for that gateway id, the same rule as
     every other secret field: the panel never sends saved credentials back to the browser.
     """
-    previous = {g.id: g.merchant_id for g in all_psp_gateways(ui)}
+    saved = {g.id: g for g in all_psp_gateways(ui)}
     rows: list[dict[str, Any]] = []
     for gateway in parse_psp_gateways(submitted):
         entry = _stored_entry(gateway)
+        previous = saved.get(gateway.id)
         if not gateway.merchant_id:
-            entry["merchant_id"] = previous.get(gateway.id, "")
+            entry["merchant_id"] = previous.merchant_id if previous else ""
+        # Empty webhook_secret means "keep saved"; clear_webhook_secret flag means explicitly clear.
+        if not gateway.webhook_secret and not gateway.clear_webhook_secret:
+            entry["webhook_secret"] = previous.webhook_secret if previous else ""
         rows.append(entry)
     return json.dumps(rows, ensure_ascii=False)

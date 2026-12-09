@@ -238,6 +238,19 @@ class AutomationExclusionTests(ReservationTestCase):
         self.assertEqual((screen.blocked_reason, screen.choices), (AUTOMATION_ON, []))
         self.assertEqual((await self.state())[0].wallet_balance, 1000)
 
+    async def test_reservation_is_allowed_while_the_shop_has_automatic_renewal_paused(self):
+        async with self.Session() as session:
+            user = await session.get(BotUser, self.user_id)
+            await configure_automation(session, user, self.service_id, "renew", enabled=True, choice_id=self.current_id)
+        paused = {"pay_wallet_enabled": "1", "auto_renew_enabled": "0"}
+        with patch("app.services.service_automation.get_all_settings", new=AsyncMock(return_value=paused)):
+            async with self.Session() as session:
+                user = await session.get(BotUser, self.user_id)
+                screen = await reservation_screen(session, user, self.service_id, ui={**ON, **paused})
+            self.assertIsNone(screen.blocked_reason)
+            await self.reserve()
+        self.assertEqual((await self.state())[0].wallet_balance, 700)
+
     async def test_automatic_renewal_is_refused_while_a_reservation_is_open(self):
         await self.reserve()
         async with self.Session() as session:

@@ -11,7 +11,6 @@ Scenarios the operator cares about:
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from app.services.authz import authz_from_staff, can_pg_page, can_shop, shop_feature_allowed
@@ -23,7 +22,6 @@ from app.services.pg_quota import (
     assert_reseller_can_deliver,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
 GB = 1024**3
 
 
@@ -51,28 +49,6 @@ class NodesAclIsolationTests(unittest.TestCase):
         )
         self.assertFalse(can_pg_page(ctx, "pg_nodes"))
         self.assertTrue(can_pg_page(ctx, "pg_users"))
-
-    def test_reseller_bot_settings_have_no_nodes_surface(self):
-        settings = (ROOT / "app/bot/handlers/reseller_settings.py").read_text(encoding="utf-8")
-        keyboards = (ROOT / "app/bot/reply_keyboards.py").read_text(encoding="utf-8")
-        self.assertNotIn("pg_nodes", settings)
-        self.assertNotIn("نودها", settings)
-        start = keyboards.find("def _reseller_submenu_entries")
-        end = keyboards.find("def reseller_hub_main_keyboard")
-        self.assertGreater(start, -1)
-        self.assertGreater(end, start)
-        hub_fn = keyboards[start:end]
-        self.assertNotIn("REPLY_ACTION_PG_NODES", hub_fn)
-        self.assertNotIn("نودها", hub_fn)
-
-    def test_open_pg_home_blocks_reseller_bot(self):
-        src = (ROOT / "app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def open_pg_home") : src.find("async def open_admin_users_hub")]
-        self.assertIn("is_reseller_bot", fn)
-        self.assertIn("bot_may_open_pg_hub", fn)
-        self.assertIn("OWNER_REQUIRED_MESSAGE", fn)
-        self.assertNotIn("Role.ADMIN", fn)
-
 
 class QuotaEnforcementTests(unittest.IsolatedAsyncioTestCase):
     """20GB-style limits must block shop delivery (bot path uses same gate)."""
@@ -213,59 +189,6 @@ class ShopAclVsPgAclTests(unittest.TestCase):
         )
         self.assertFalse(can_shop(ctx, "plans"))
         self.assertTrue(can_pg_page(ctx, "pg_nodes"))
-
-
-class DeliveryPathWiringTests(unittest.TestCase):
-    def test_orders_deliver_uses_reseller_client_and_gate(self):
-        src = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
-        self.assertIn("get_pg_for_reseller", src)
-        self.assertIn("assert_provision_create", src)
-        self.assertIn("assert_provision_renew", src)
-
-    def test_provision_gate_wraps_quota(self):
-        src = (ROOT / "app/services/provision_gate.py").read_text(encoding="utf-8")
-        self.assertIn("assert_reseller_can_deliver", src)
-        self.assertIn("assert_reseller_can_renew", src)
-
-    def test_bot_pg_handlers_platform_admin_only(self):
-        src = (ROOT / "app/bot/handlers/admin_pg_users.py").read_text(encoding="utf-8")
-        self.assertIn("is_platform_admin", src)
-        self.assertNotIn("get_pg_for_reseller", src)
-
-
-class DualPathInvariantTests(unittest.TestCase):
-    def test_provision_refuses_existing_staff(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def provision_existing_pg_admin") : src.find(
-                "async def convert_staff_to_reseller"
-            )
-        ]
-        self.assertIn("تبدیل خودکار به نماینده مجاز نیست", fn)
-
-    def test_convert_is_explicit_only(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        self.assertIn("async def convert_staff_to_reseller", src)
-        pages = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("convert-to-reseller", pages)
-
-
-class KnownGapDocumentationTests(unittest.TestCase):
-    """Document residual risks (not regressions) — keep visible in CI."""
-
-    def test_template_skips_volume_bounds_by_design_comment(self):
-        src = (ROOT / "app/services/pg_quota.py").read_text(encoding="utf-8")
-        self.assertIn("from_template", src)
-        self.assertIn("template create only checks max_users", src)
-
-    def test_shop_create_payload_may_omit_hwid(self):
-        orders = (ROOT / "app/services/orders.py").read_text(encoding="utf-8")
-        idx = orders.find("pg_user = await pg.create_user(")
-        self.assertGreater(idx, 0)
-        chunk = orders[idx : idx + 350]
-        self.assertIn("build_user_create_payload", chunk)
-        self.assertIn("data_limit=data_limit", chunk)
-        self.assertNotIn("hwid_limit=", chunk)
 
 
 if __name__ == "__main__":

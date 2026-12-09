@@ -1,16 +1,14 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from contextlib import asynccontextmanager
 
 import uvicorn
-from aiogram.types import Update
-from fastapi import Request
 from sqlalchemy import select
 
 from app.api.app import create_api_app
+from app.api.telegram_webhook_pages import register_telegram_webhook
 from app.bot import create_bot, create_dispatcher
 from app.config import get_settings
 from app.db.models import Plan
@@ -22,6 +20,7 @@ from app.services.optional_packages import start_background_install
 from app.services.restore_recovery import confirm_restore_boot, recover_interrupted_restore
 from app.services.update_boot_guard import confirm_update_boot
 from app.services.pasarguard import get_pg
+from app.services.setup_wizard import SETUP_ENTRY_FILE, is_setup_complete, persist_setup_entry_url
 from app.services.shop_bot_webhook import shop_webhook_config
 from app.services.terminal_text import install_english_logging
 from app.services.users import ensure_default_settings, get_all_settings
@@ -81,6 +80,29 @@ async def seed_demo_plan() -> None:
                 await session.rollback()
             except Exception:
                 logger.debug("seed_demo_plan: ignored failure", exc_info=True)
+
+
+def announce_panel_entry(creds: dict, entry: str) -> None:
+    """Log where the web panel is; before setup, point to the protected hint file, not the gate URL."""
+    if not creds.get("password") or not is_setup_complete():
+        setup_url = persist_setup_entry_url(entry.rstrip("/"))
+        if setup_url:
+            # Never write the one-time gate token itself into logs — logs are
+            # often shipped to aggregators / broader-read files than the
+            # 0600 hint file persist_setup_entry_url() already wrote.
+            logger.warning(
+                "First-run wizard ready (valid 15 min) — read the one-time "
+                "setup URL from %s (root/owner-only) or open %s and use the "
+                "printed gate token.",
+                SETUP_ENTRY_FILE,
+                entry,
+            )
+    else:
+        logger.info(
+            "Web panel ready · user=%s · %s",
+            creds.get("username") or "admin",
+            entry,
+        )
 
 
 def main() -> None:
@@ -372,52 +394,16 @@ def main() -> None:
         settings.webhook_url, settings.webhook_path
     )
     if bot is not None and dp is not None and _wh_base:
-        from fastapi.responses import JSONResponse
-
         from app.services.webhook_secret import ensure_webhook_secret
 
         webhook_secret = (settings.webhook_secret_token or "").strip() or ensure_webhook_secret()
-
-        @api.post(_wh_path)
-        async def telegram_webhook(request: Request):
-            import hashlib
-            import secrets as _secrets
-
-            from app.services.security_policy import WEBHOOK_MAX_BODY_BYTES, content_length_ok
-
-            header = (request.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
-            # Hash both sides so compare_digest never raises on length mismatch
-            expected = hashlib.sha256(webhook_secret.encode("utf-8")).digest()
-            got = hashlib.sha256(header.encode("utf-8")).digest()
-            if not header or not _secrets.compare_digest(got, expected):
-                logger.warning(
-                    "Telegram webhook rejected (missing/invalid secret token) — "
-                    "if behind nginx, enable underscores_in_headers"
-                )
-                return JSONResponse({"ok": False}, status_code=403)
-            if not content_length_ok(request.headers.get("content-length"), WEBHOOK_MAX_BODY_BYTES):
-                return JSONResponse({"ok": False}, status_code=413)
-            body = await request.body()
-            if len(body) > WEBHOOK_MAX_BODY_BYTES:
-                return JSONResponse({"ok": False}, status_code=413)
-            try:
-                data = json.loads(body)
-            except json.JSONDecodeError:
-                return JSONResponse({"ok": False}, status_code=400)
-            update = Update.model_validate(data, context={"bot": bot})
-            # Answer Telegram as soon as the update is queued, not after it is handled: a slow handler
-            # would hold Telegram's delivery connection and could make it resend the update. The
-            # scheduler keeps one customer's updates in order. An update queued at the moment the
-            # process dies is not resent, as with polling, where the offset also moves on fetch.
-            await get_update_scheduler().submit(dp, bot, update)
-            return {"ok": True}
+        register_telegram_webhook(api, path=_wh_path, bot=bot, dp=dp, secret=webhook_secret)
 
     if shop_webhook is not None:
         from app.api.shop_bot_webhook_pages import register_shop_bot_webhook
 
         register_shop_bot_webhook(api, config=shop_webhook)
 
-    from app.services.setup_wizard import is_setup_complete, persist_setup_entry_url
     from app.services.web_auth import repair_web_admin_from_env
 
     # Migrate from .env only when web_admin.json is missing — never reset panel password
@@ -456,27 +442,7 @@ def main() -> None:
         scheme = "https" if ssl_kwargs else "http"
         entry = f"{scheme}://127.0.0.1:{settings.web_port}/"
 
-    if not creds.get("password") or not is_setup_complete():
-        setup_url = persist_setup_entry_url(entry.rstrip("/"))
-        if setup_url:
-            from app.services.setup_wizard import SETUP_ENTRY_FILE
-
-            # Never write the one-time gate token itself into logs — logs are
-            # often shipped to aggregators / broader-read files than the
-            # 0600 hint file persist_setup_entry_url() already wrote.
-            logger.warning(
-                "First-run wizard ready (valid 15 min) — read the one-time "
-                "setup URL from %s (root/owner-only) or open %s and use the "
-                "printed gate token.",
-                SETUP_ENTRY_FILE,
-                entry,
-            )
-    else:
-        logger.info(
-            "Web panel ready · user=%s · %s",
-            creds.get("username") or "admin",
-            entry,
-        )
+    announce_panel_entry(creds, entry)
 
     uvicorn.run(
         api,

@@ -497,6 +497,9 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
         if provider_l == "mock" and not settlement_mock_allowed():
             return Response(status_code=404, content="Not Found")
 
+        # Read the raw body before any form parsing: Request.form() consumes
+        # the stream, so a later Request.body() would raise "Stream consumed".
+        body = await request.body()
         params = await _request_callback_params(request)
         pre = await session.get(PaymentSettlement, settlement_id)
         if not pre:
@@ -511,6 +514,35 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             )
         reseller_id = pre.shop_owner_id
 
+        # TonPays webhook: POST with a JSON body + X-TonPays-Signature.
+        # The secret belongs to the gateway that created this settlement; never
+        # fall back to a platform-wide secret (shop tenancy, AGENTS section 3).
+        if provider_l == "tonpays" and request.method.upper() == "POST":
+            from app.services.payment_providers import verify_tonpays_webhook
+            from app.services.psp_gateways import find_psp_gateway
+            from app.services.users import get_all_settings as _tp_get_all_settings
+
+            signature = (request.headers.get("x-tonpays-signature") or "").strip()
+            # body already read at line 502 before _request_callback_params consumed the stream
+            ui = await _tp_get_all_settings(session, reseller_id=reseller_id)
+            gateway = find_psp_gateway(ui, getattr(pre, "gateway_id", None))
+            tp_secret = str((gateway.webhook_secret if gateway else "") or "").strip()
+            # No secret configured -> verification is skipped (secret is optional).
+            if tp_secret:
+                wh = await verify_tonpays_webhook(
+                    api_key=str(gateway.merchant_id or "") if gateway else "",
+                    webhook_secret=tp_secret,
+                    body=body,
+                    signature=signature,
+                )
+                if wh is not None and not wh.ok:
+                    from fastapi.responses import HTMLResponse
+                    return HTMLResponse(
+                        "<!DOCTYPE html><html lang=\"fa\" dir=\"rtl\">"
+                        "<body>امضای وب‌هوک نامعتبر است.</body></html>",
+                        status_code=400,
+                    )
+
         try:
             settlement = await complete_psp_return(
                 session,
@@ -519,9 +551,19 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
                 callback_params=params,
                 reseller_id=reseller_id,
             )
+            logger.info(
+                "psp return processed settlement=%s provider=%s status=%s",
+                settlement_id, provider_l, settlement.status,
+                extra={"settlement_id": settlement_id, "provider": provider_l, "status": settlement.status, "shop_id": reseller_id},
+            )
         except ValueError:
             return await _psp_return_unverified_page(request, session, settlement_id, params)
         except Exception:
+            logger.exception(
+                "psp return failed settlement=%s provider=%s",
+                settlement_id, provider_l,
+                extra={"settlement_id": settlement_id, "provider": provider_l, "shop_id": reseller_id},
+            )
             return await _payment_tracking_page(
                 request, session, shop_owner_id=reseller_id, settlement_id=settlement_id
             )
@@ -529,7 +571,11 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             try:
                 await deliver_psp_once(session, settlement)
             except Exception:
-                logger.exception("psp return notify failed settlement=%s", settlement.id)
+                logger.exception(
+                    "psp return notify failed settlement=%s",
+                    settlement.id,
+                    extra={"settlement_id": settlement.id, "event": "notify_failed"},
+                )
             return await _status(
                 request,
                 session,

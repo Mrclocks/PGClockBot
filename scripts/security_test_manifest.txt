@@ -70,7 +70,7 @@ tests/test_bot_friendly_errors.py
 tests/test_bot_inline_settings_owner.py
 tests/test_bot_pg_action_matrix.py
 tests/test_bot_users_reseller_id_index.py
-tests/test_cancel_tickets_isolation_3_6_6.py
+tests/test_shop_scope_isolation.py
 tests/test_client_ip_spoofing.py
 tests/test_csrf_body_replay_form_posts.py
 tests/test_csrf_csp_doctor_remaining.py
@@ -160,11 +160,11 @@ tests/test_service_naming_variables.py
 tests/test_security_audit_3_6_3.py
 tests/test_security_audit_hardening.py
 tests/test_security_hardening.py
-tests/test_security_legacy_username_parity.py
+# Renaming a panel login never takes another login's name; a shop's login stays its panel admin's name.
+tests/test_security_username_rename.py
 tests/test_service_live_info.py
 tests/test_setup_bot_placeholder_rejection.py
 tests/test_setup_gate_install_url.py
-tests/test_setup_url_log_redaction.py
 tests/test_payment_log_token_redaction.py
 tests/test_shop_bot_webhook.py
 tests/test_setup_wizard_secret_masking.py
@@ -185,10 +185,14 @@ tests/test_psp_vpn_notice.py
 tests/test_psp_settlement_review.py
 tests/test_public_https_psp_base.py
 tests/test_psp_check_button.py
+# TonPays PSP: request+verify, HMAC webhook, amount/invoice match, shop-scoped return.
+tests/test_tonpays.py
+tests/test_tonpays_integration.py
 tests/test_payment_method_labels.py
 tests/test_bbc_poll_fairness.py
 tests/test_sunpay_setup_errors.py
 tests/test_service_automation.py
+tests/test_auto_renew_shop_switch.py
 tests/test_psp_stuck_settling_recovery.py
 tests/test_customer_features.py
 tests/test_scheduler_background_jobs.py
@@ -431,7 +435,7 @@ tests/test_staff_audit_payment_decisions.py
 tests/test_shop_wallet_adjust.py
 # Manual loyalty-point changes by shop staff: own shop only, capped, once per request.
 tests/test_shop_points_adjust.py
-# Platform/shop manual adjusts require a reason and notify the customer once (not on replay).
+# Platform/shop manual adjusts require a reason, follow the chosen credit or debit mode, and notify the customer once (not on replay).
 tests/test_manual_adjust_notices.py
 # Platform wallet adjust: request-key idempotency, isolation, hostile notice text.
 tests/test_admin_wallet_adjust.py
@@ -773,4 +777,75 @@ tests/test_customer_error_pages.py
 tests/test_service_reservations.py
 # Customer's own service name in the bot: own service and own shop only, escaped on every staff screen.
 tests/test_service_naming_bot.py
+# Owner operations pages: no token or secret on a page or in the shop export, owner-only backup verify, plan copy scoped.
+tests/test_panel_ops_pages.py
+# Bot ticket answer and close from the panel: platform tickets stay out of a shop's reach.
+tests/test_panel_bot_ticket_actions.py
+# Wallet history: non-wallet purchases from the customer's own shop only, no double counting.
+tests/test_wallet_activity.py
+# Wholesale delivery failing part way: created panel users and service rows removed, retry delivers the full quantity.
+tests/test_wholesale_delivery_rollback.py
+# Mini App refuses a switched-off app, oversized or query-string initData, other people's orders and shops, and hides internal error text.
+tests/test_miniapp_guards.py
+# A payment, approval or renewal is claimed once; a second call never charges or delivers again.
+tests/test_payment_claims.py
+# Flooding updates are dropped; a Stars checkout is accepted only for the customer's own pending payment.
+tests/test_bot_guards.py
+# A shop's new PasarGuard host is created with the shop's own panel account.
+tests/test_pg_hosts_shop_panel.py
+# A failed free add-on is reopened and its claim released.
+tests/test_free_addon_failure.py
+# Every /pg write route: no write without the action permission; a shop writes through its own panel account; admin-account routes stay Owner-only.
+tests/test_pg_write_routes_authz.py
+# Panel sessions: forged, expired and deactivated-shop cookies refused; signed-in POSTs need the CSRF token and a same-site origin; every script carries the CSP nonce; health says only ok; data folder never served; forwarded IP trusted only behind the proxy.
+tests/test_panel_session_guards.py
+# Force-join: a customer who has not joined (or cannot be verified) sees the join prompt, not the shop.
+tests/test_bot_force_join.py
+# Platform bot Owner: platform orders and receipts only, and shop orders cannot be approved or rejected; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.
+tests/test_bot_owner_shop_orders.py
+# PasarGuard role: pages it does not open redirect, reset and revoke need their own actions, groups outside the allow-list are not opened, and a shop creates users with its own account.
+tests/test_pg_role_page_access.py
+# Delivery messages of a shop order use the shop's settings, never the platform's.
+tests/test_delivery_shop_settings.py
+# A renewal order without a target service is refused, not delivered.
+tests/test_incomplete_renewal_order.py
+# A shop delivery or renewal goes through the shop's own panel client; one its quota refuses never reaches the panel.
+tests/test_shop_quota_gate.py
+# Support tickets: a customer's own ticket text is escaped, and «لغو» at any step creates nothing.
+tests/test_support_ticket_escaping.py
+# Web role change: taking the shop role away removes the shop, not just the label.
+tests/test_web_role_change.py
+# Owner's manual shop wallet charge: an expired form charges nothing and a resent form charges once.
+tests/test_reseller_wallet_topup_form.py
+# Shop delivery through a client not logged in as the shop's admin: the user is handed to the shop or removed.
+tests/test_shop_delivery_owner_transfer.py
+# PasarGuard admin grants: a disabled admin gets no shop, no web access and no panel write; a shop needs a shop plan; a staff grant never makes a shop and renames a login only when confirmed; the retired grant path changes nothing.
+tests/test_pg_admin_shop_grant.py
+# Inbox dismiss buttons return only to a page of this panel.
+tests/test_inbox_return_address.py
+# The bot settings tabs show a Telegram error without the bot token.
+tests/test_bot_token_status_redaction.py
+# Cancelled, rejected or cleaned-up trial orders give the trial back.
+tests/test_trial_claim_release.py
+# A wallet purchase interrupted before the payment row keeps the customer's balance.
+tests/test_wallet_pay_crash.py
+# Owner-only menu entries render for the Owner only.
+tests/test_panel_owner_menu.py
+# The reseller access card shows login details only to the shop's owner or an active reseller.
+tests/test_reseller_access_card.py
+# Saving a reseller's edit form pushes the chosen role to its panel admin; a panel refusal is reported.
+tests/test_reseller_edit_role_sync.py
+# Only the Mini App loads Telegram's script and may be framed by Telegram; panel pages refuse framing.
+tests/test_miniapp_frame_policy.py
+# The staff remediation inventory prints no password, hash or sealed secret and changes no row.
+tests/test_staff_remediation_inventory.py
+# The bot's wallet adjust raises or lowers the balance as chosen and refuses a signed amount.
+tests/test_admin_wallet_adjust_bot.py
+# The dashboard shows a shop only its own totals, rows and bot; a bot probe never falls back to the platform token.
+tests/test_dashboard_shop_scope.py
+# A shop's bot reply menu offers only the sections its permissions allow.
+tests/test_shop_reply_menu_permissions.py
+# The platform bot's webhook secret and size checks, and that logs never carry the setup gate token or bot token.
+tests/test_telegram_webhook.py
+# Finance tabs: emergency, reservation and trial-user tabs only for staff whose route would open them.
 tests/test_finance_tabs.py

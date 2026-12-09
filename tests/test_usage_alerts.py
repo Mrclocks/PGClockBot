@@ -123,6 +123,11 @@ class AlertExtrasTests(AlertCase):
         other = await alert_extras(self.session, [await self.service(12)], shop_id=3)
         self.assertEqual(other.renew_shortfalls, {12: 200})
 
+    async def test_no_shortfall_warning_while_the_shop_has_renewal_off(self):
+        for ui in ({"auto_renew_enabled": "0"}, {"auto_renew_renew_enabled": "0"}):
+            extras = await alert_extras(self.session, [await self.service(11)], shop_id=2, ui=ui)
+            self.assertEqual(extras.renew_shortfalls, {}, ui)
+
     async def test_platform_wallet_pays_the_platform_renewal(self):
         self.assertEqual((await alert_extras(self.session, [await self.service(10)], shop_id=None)).renew_shortfalls, {})
         await self.session.execute(BotUser.__table__.update().where(BotUser.id == 1).values(wallet_balance=100))

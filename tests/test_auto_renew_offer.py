@@ -96,6 +96,14 @@ class AutoRenewOfferTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(await self.offer(second))
         self.assertEqual(await self.notices(), [])
 
+    async def test_no_offer_while_the_shop_has_renewal_off(self) -> None:
+        await self.renewal()
+        second = await self.renewal()
+        for ui in ({"auto_renew_enabled": "0"}, {"auto_renew_renew_enabled": "0"}):
+            with patch(SETTINGS, new=AsyncMock(return_value=ui)):
+                self.assertFalse(await self.offer(second))
+        self.assertEqual(await self.notices(), [])
+
     async def test_an_order_of_another_customer_is_never_offered(self) -> None:
         await self.renewal(user_id=2)
         self.assertFalse(await self.offer(await self.renewal(user_id=2)))

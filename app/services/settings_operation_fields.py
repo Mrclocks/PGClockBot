@@ -17,7 +17,8 @@ from app.services.alert_thresholds import (
     UNIT_PERCENT,
     VALUE_LIMITS,
 )
-from app.services.auto_renew_timing import BOT_FIELDS as AUTO_RENEW_BOT_FIELDS, TIMING_BOUNDS
+from app.services.auto_renew_settings import BOT_FIELDS as AUTO_RENEW_BOT_FIELDS
+from app.services.auto_renew_timing import TIMING_BOUNDS
 from app.services.trial_guard import MAX_WAIT_MINUTES
 
 # (key, short label, kind) — the shape of every bot settings field.
@@ -36,7 +37,6 @@ USAGE_ALERT_FIELDS: list[Field] = [
     ("user_alert_traffic_text", "متن هشدار کمبود حجم", "textarea"),
     ("user_alert_price_preview_enabled", "نمایش قیمت تمدید در هشدار", "toggle"),
     ("first_use_nudge_enabled", "پیام کمکی سرویس بدون مصرف", "toggle"),
-    ("auto_renew_offer_enabled", "پیشنهاد تمدید خودکار", "toggle"),
 ]
 
 # Same keys as the web «تمدید خودکار سرویس» group; a shop has its own copy.

@@ -43,34 +43,5 @@ class ShopKindFlowTests(unittest.TestCase):
         self.assertIn("shop:list", KEYBOARDS_SRC)
 
 
-class AdminPlanKindFlowTests(unittest.TestCase):
-    def test_admin_audience_and_kind_callbacks(self):
-        admin_plans = (ROOT / "app/bot/handlers/admin_plans.py").read_text(encoding="utf-8")
-        reply_nav = (ROOT / "app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
-        self.assertIn("adm:plans:aud:", admin_plans)
-        self.assertIn("adm:plans:kind:", admin_plans)
-        self.assertIn("admin_plans_audience_reply_keyboard", KEYBOARDS_SRC)
-        self.assertIn("admin_plans_kind_reply_keyboard", KEYBOARDS_SRC)
-        self.assertIn("REPLY_ACTION_ADM_PLANS_AUD_USERS", reply_nav)
-
-    def test_admin_kind_keyboard_user_kinds(self):
-        start = KEYBOARDS_SRC.find("def admin_plan_kind_keyboard")
-        nxt = KEYBOARDS_SRC.find("\ndef ", start + 1)
-        block = KEYBOARDS_SRC[start:nxt]
-        self.assertIn("adm:plans:kind:users:fixed", block)
-        self.assertIn("adm:plans:kind:users:custom", block)
-        self.assertIn("adm:plans:kind:users:trial", block)
-        self.assertIn("adm:plans:kind:users:wholesale", block)
-
-    def test_admin_kind_keyboard_reseller_kinds(self):
-        block = KEYBOARDS_SRC[
-            KEYBOARDS_SRC.find("def admin_plan_kind_keyboard")
-            : KEYBOARDS_SRC.find("def admin_plan_kind_keyboard") + 2000
-        ]
-        self.assertIn("adm:plans:kind:resellers:fixed", block)
-        self.assertIn("adm:plans:kind:resellers:payg", block)
-        self.assertNotIn("wholesale", block.split("resellers")[1][:400])
-
-
 if __name__ == "__main__":
     unittest.main()

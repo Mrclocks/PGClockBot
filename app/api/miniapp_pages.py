@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import displayed_quote, quote_product, sale_price
 from app.services.service_period import period_view
 from app.config import get_settings
@@ -415,11 +416,13 @@ async def _customer_summary(session: AsyncSession, user: BotUser, *, scope: Mini
     from app.services.loyalty import points_balance
 
     ui = await get_all_settings(session, reseller_id=scope.shop_id)
+    user_id = int(user.id)  # read before a rollback expires ``user``
     try:
-        home = (await customer_home_summary(session, int(user.id), shop_id=scope.shop_id)).payload()
+        home = (await customer_home_summary(session, user_id, shop_id=scope.shop_id)).payload()
     except SQLAlchemyError:
         await rollback_quiet(session)
-        log.warning("miniapp home summary failed user=%s", user.id, exc_info=True)
+        await session.refresh(user)  # the rollback expired it; the rest of the summary reads it
+        log.warning("miniapp home summary failed user=%s", user_id, exc_info=True)
         home = _empty_home()
     out = {
         "wallet": await get_wallet_balance(session, user, shop_id=scope.shop_id),
@@ -725,6 +728,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         ui = await _scope_ui(session, request)
         row["link_reset_allowed"] = await link_reset_button(session, svc, ui)
         row["reservation_allowed"] = shows_reservation_button(svc, ui)
+        row["auto_renew_allowed"] = bool(offered_actions(ui))
         row["emergency_allowed"] = await emergency_shows_button(session, svc, await desk_policy(session, ui, shop_id))
         row["controls"] = (await service_controls(session, svc, ui)).as_dict()
         return _no_store({"service": row})
@@ -910,6 +914,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         from app.services.orders import create_order, get_catalog_plan, pay_with_wallet
 
         user = await load_mini_user(session, request)
+        user_id = int(user.id)  # read before a rollback expires ``user``
         await _require_commerce_ready(session, user)
         await _require_shop_open(session, request)
         try:
@@ -955,7 +960,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             ) from exc
         except Exception:
             await rollback_quiet(session)
-            log.exception("mini buy failed user=%s plan=%s", user.id, plan_id)
+            log.exception("mini buy failed user=%s plan=%s", user_id, plan_id)
             raise HTTPException(500, "خرید ناموفق") from None
         response = _no_store(
             {
@@ -1028,6 +1033,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         from app.services.orders import get_catalog_plan, pay_with_wallet, renew_service_with_plan
 
         user = await load_mini_user(session, request)
+        user_id = int(user.id)  # read before a rollback expires ``user``
         await _require_commerce_ready(session, user)
         try:
             body = await request.json()
@@ -1081,7 +1087,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             ) from exc
         except Exception:
             await rollback_quiet(session)
-            log.exception("mini renew failed user=%s svc=%s", user.id, service_id)
+            log.exception("mini renew failed user=%s svc=%s", user_id, service_id)
             raise HTTPException(500, "تمدید ناموفق") from None
         response = _no_store(
             {

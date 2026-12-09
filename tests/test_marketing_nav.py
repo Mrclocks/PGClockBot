@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.api.catalog_discounts import authorized_scope
+from app.services.campaign_optout_button import LABEL_LIMIT, optout_button
 from app.api.customer_features import feature_scope
 from app.api.loyalty_pages import _shop_scope
 from app.services.funnel_access import funnel_shop_scope
@@ -307,6 +308,8 @@ class MarketingNavRenderedPageTests(unittest.TestCase):
             limit=10,
             campaigns=[],
             mode="campaigns",
+            optout=optout_button({}),
+            optout_label_limit=LABEL_LIMIT,
             group_page=group_message_page(staff),
         )
         self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
@@ -328,6 +331,8 @@ class MarketingNavRenderedPageTests(unittest.TestCase):
             limit=10,
             campaigns=[],
             mode="campaigns",
+            optout=optout_button({}),
+            optout_label_limit=LABEL_LIMIT,
             group_page="/shop-broadcast",
         )
         self.assertIn('href="/shop-broadcast" aria-label="بازگشت به پیام گروهی"', html)

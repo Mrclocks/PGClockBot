@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pasarguard import failure_text
 from app.services.trial_offer import has_claimed_trial, may_offer_trial, trial_shown_to_claimed
-from app.services.catalog_descriptions import description_html, with_descriptions
+from app.services.catalog_descriptions import description_html, with_category_intro, with_descriptions
 from app.services.chat_records import keep_sent
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id
@@ -392,7 +392,8 @@ async def _single_category_shop_screen(
         leading_rows=leading,
         extra_rows=below,
     )
-    return format_message("🛒 فروشگاه", with_descriptions(body, plans)), markup
+    text = with_category_intro(category, with_descriptions(body, plans))
+    return format_message("🛒 فروشگاه", text), markup
 
 
 async def present_shop_kind_picker(
@@ -605,7 +606,7 @@ async def shop_category_pick(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            format_message(title, with_descriptions(CATEGORY_PICK_TEXT if plans else CATEGORY_CUSTOM_ONLY_TEXT, plans)),
+            format_message(title, _category_plans_body(cat_map.get(cat_id), plans)),
             reply_markup=kb.plans_keyboard(
                 plans,
                 ui,
@@ -617,6 +618,12 @@ async def shop_category_pick(
                 extra_rows=sale_rows,
             ),
         )
+
+def _category_plans_body(category: object | None, plans: list) -> str:
+    """Body of a category's plan list: the category's description, then the pick prompt and plan notes."""
+    body = with_descriptions(CATEGORY_PICK_TEXT if plans else CATEGORY_CUSTOM_ONLY_TEXT, plans)
+    note = description_html(category) if category is not None else ""
+    return f"{note}\n\n{body}" if note else body
 
 async def _category_sale_rows(
     session: AsyncSession, ui: dict, category_id: int | None, *, has_plans: bool

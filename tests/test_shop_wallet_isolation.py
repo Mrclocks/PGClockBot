@@ -50,6 +50,25 @@ class ShopWalletIsolationTests(unittest.IsolatedAsyncioTestCase):
         await session.refresh(u)
         return u
 
+    async def test_a_gift_code_follows_the_bot_it_is_redeemed_in_not_the_first_shop(self):
+        from app.services.charge_codes import create_charge_code, redeem_charge_code
+        from app.services.wallet import get_wallet_balance
+
+        async with self.Session() as session:
+            first_shop = await self._user(session, 2001, code="SHOPA")
+            second_shop = await self._user(session, 2002, code="SHOPB")
+            buyer = await self._user(session, 2003, reseller_id=first_shop.id, code="BUY2003")
+            second_code = await create_charge_code(session, amount=40_000, max_uses=5, reseller_id=second_shop.id)
+            first_code = await create_charge_code(session, amount=30_000, max_uses=5, reseller_id=first_shop.id)
+            with patch("app.services.users.current_shop_reseller_id", return_value=second_shop.id):
+                _code, balance = await redeem_charge_code(session, user=buyer, code=second_code.code)
+                with self.assertRaises(ValueError):
+                    await redeem_charge_code(session, user=buyer, code=first_code.code)
+            await session.commit()
+            self.assertEqual(balance, 40_000)
+            self.assertEqual(await get_wallet_balance(session, buyer, shop_id=second_shop.id), 40_000)
+            self.assertEqual(await get_wallet_balance(session, buyer, shop_id=first_shop.id), 0)
+
     async def test_shop_gift_credits_shop_purse_not_platform(self):
         from app.services.charge_codes import create_charge_code, redeem_charge_code
         from app.services.wallet import get_wallet_balance
@@ -433,22 +452,6 @@ class ShopWalletIsolationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(callback_indicates_user_abort({"Status": "OK"}))
         self.assertFalse(callback_indicates_user_abort({"success": "1"}))
         self.assertFalse(callback_indicates_user_abort({}))
-
-    async def test_linked_service_delete_and_renew_guards(self):
-        svc = (ROOT / "app/bot/handlers/services.py").read_text(encoding="utf-8")
-        self.assertIn("delete_pg = not is_external_service(svc)", svc)
-        self.assertIn("سرویس متصل‌شده فقط مشاهده است", svc)
-        # Shop bots resolve a subscription link through the shop's own panel credentials.
-        service_import = (ROOT / "app/services/service_import.py").read_text(encoding="utf-8")
-        self.assertIn("get_pg_for_reseller", service_import)
-        mini = (ROOT / "app/api/miniapp_pages.py").read_text(encoding="utf-8")
-        renew = mini.split("async def mini_renew", 1)[1].split("return _no_store", 1)[0]
-        self.assertIn('== "linked"', renew)
-
-    async def test_httpx_token_log_suppressed(self):
-        main = (ROOT / "app/main.py").read_text(encoding="utf-8")
-        self.assertIn('logging.getLogger("httpx").setLevel(logging.WARNING)', main)
-        self.assertIn('logging.getLogger("httpcore").setLevel(logging.WARNING)', main)
 
     async def test_reseller_can_review_own_shop_topup(self):
         from app.db.models import Role

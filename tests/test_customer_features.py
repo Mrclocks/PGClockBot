@@ -16,9 +16,11 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api.campaign_optout_pages import register_campaign_optout_pages
 from app.api.customer_features import register_customer_features
 from app.api.miniapp_pages import register_miniapp_pages
 from app.db.models import Base, BotUser, CampaignRecipient, MarketingPreference, Order, Plan, ServiceAutomation, ServiceCancellation, ShopWallet, TargetedCampaign, UserService, WalletTransaction
+from app.services.campaign_optout_button import DEFAULT_LABEL, LABEL_LIMIT, OPTOUT_CALLBACK, optout_markup, save_optout_button
 from app.services.campaigns import audience_query, campaign_progress, change_campaign_state, create_campaign, process_campaign, set_marketing_preference
 from app.services.service_cancellations import approve_cancellation, cancellation_status, reject_cancellation, request_cancellation
 from app.services.service_renewals import assert_service_quota_available
@@ -321,6 +323,71 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         await set_marketing_preference(self.session, 1, shop_id=None, enabled=True)
         self.assertTrue((await self.session.get(MarketingPreference, (1, 0))).enabled)
 
+    async def sent_markup(self, shop_id):
+        row = await self.campaign(shop_id=shop_id)
+        bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=50)))
+        await change_campaign_state(self.session, row.id, shop_id=shop_id, action="start")
+        await process_campaign(self.session, row.id, bot, delay=0)
+        bot.send_message.assert_awaited_once()
+        return bot.send_message.call_args.kwargs["reply_markup"]
+
+    async def test_campaign_carries_the_optout_button_by_default(self):
+        markup = await self.sent_markup(None)
+        button = markup.inline_keyboard[0][0]
+        self.assertEqual((button.text, button.callback_data), (DEFAULT_LABEL, OPTOUT_CALLBACK))
+
+    async def test_a_shop_that_hides_the_optout_button_sends_without_it_and_others_keep_it(self):
+        await save_optout_button(self.session, 2, enabled=False, label="")
+        _SETTINGS_CACHE.clear()
+        platform = await self.sent_markup(None)
+        self.assertEqual(platform.inline_keyboard[0][0].text, DEFAULT_LABEL)
+        self.assertIsNone(await self.sent_markup(2))
+
+    async def test_hiding_the_button_keeps_earlier_optouts(self):
+        row = await self.campaign()
+        await save_optout_button(self.session, None, enabled=False, label="")
+        await set_marketing_preference(self.session, 1, shop_id=None, enabled=False)
+        _SETTINGS_CACHE.clear()
+        bot = SimpleNamespace(send_message=AsyncMock())
+        await change_campaign_state(self.session, row.id, shop_id=None, action="start")
+        await process_campaign(self.session, row.id, bot, delay=0)
+        bot.send_message.assert_not_awaited()
+
+    async def test_shop_label_replaces_the_default_text(self):
+        await save_optout_button(self.session, 2, enabled=True, label="  🔕   دیگر نفرست ")
+        _SETTINGS_CACHE.clear()
+        self.assertEqual((await self.sent_markup(2)).inline_keyboard[0][0].text, "🔕 دیگر نفرست")
+
+    def test_optout_label_rules(self):
+        self.assertEqual(optout_markup({}).inline_keyboard[0][0].text, DEFAULT_LABEL)
+        self.assertIsNone(optout_markup({"campaign_optout_button_enabled": "0"}))
+        with self.assertRaises(ValueError):
+            asyncio.run(save_optout_button(None, None, enabled=True, label="x" * (LABEL_LIMIT + 1)))
+
+    async def test_optout_button_setting_is_saved_for_the_staff_shop_only(self):
+        staff = {"role": "reseller", "bot_user_id": 2, "permissions": ["campaigns"]}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.panel_app(staff)), base_url="http://test") as client:
+            response = await client.post("/campaigns/optout-button", data={"optout_label": "قطع", "shop_id": "3"})
+            self.assertEqual(response.status_code, 303)
+            _SETTINGS_CACHE.clear()
+            page = await client.get("/campaigns")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('value="قطع"', page.text)
+        from app.services.users import get_all_settings
+        _SETTINGS_CACHE.clear()
+        self.assertEqual((await get_all_settings(self.session, reseller_id=2)).get("campaign_optout_button_enabled"), "0")
+        _SETTINGS_CACHE.clear()
+        self.assertNotEqual((await get_all_settings(self.session, reseller_id=3)).get("campaign_optout_button_enabled"), "0")
+        self.assertNotEqual((await get_all_settings(self.session, reseller_id=0)).get("campaign_optout_button_enabled"), "0")
+
+    async def test_optout_button_setting_needs_the_campaigns_permission(self):
+        staff = {"role": "reseller", "bot_user_id": 2, "permissions": ["orders"]}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.panel_app(staff)), base_url="http://test") as client:
+            self.assertEqual((await client.post("/campaigns/optout-button", data={"optout_enabled": "0"})).status_code, 403)
+        from app.services.users import get_all_settings
+        _SETTINGS_CACHE.clear()
+        self.assertNotEqual((await get_all_settings(self.session, reseller_id=2)).get("campaign_optout_button_enabled"), "0")
+
     async def test_lost_telegram_response_is_not_sent_twice(self):
         row = await self.campaign()
         bot = SimpleNamespace(send_message=AsyncMock(side_effect=TimeoutError("unknown delivery")))
@@ -433,6 +500,7 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
             source = (ROOT / "app/web/templates/customer_features.html").read_text().replace('{% extends "base.html" %}', '')
             return HTMLResponse(env.from_string(source).render(request=request, csrf_token="test", **data))
         register_customer_features(app, render=render, require_staff=auth, get_db=db)
+        register_campaign_optout_pages(app, require_staff=auth, get_db=db)
         return app
 
     async def test_panel_pages_deny_bare_admin_and_missing_scope(self):

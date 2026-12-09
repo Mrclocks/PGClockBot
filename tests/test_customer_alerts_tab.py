@@ -1,6 +1,6 @@
 """The messages a customer gets about their own service have their own settings page in «مشتری و سرویس».
 
-Customer alerts (low traffic and time, auto-renew, staff action and cleanup notices) used to share the
+Customer alerts (low traffic and time, staff action and cleanup notices) used to share the
 «هشدارها» page with the staff's own Telegram alerts. They now live on ``customer_alerts``; each page saves
 only its own fields, so saving one never switches off a toggle of the other.
 """
@@ -25,7 +25,6 @@ OTHER_SHOP_ID = 6
 CUSTOMER_FIELDS = (
     "user_alert_low_enabled",
     "user_alert_traffic_text",
-    "auto_renew_offer_enabled",
     "notice_text_service_renew",
     "notice_text_cleanup_warning",
 )

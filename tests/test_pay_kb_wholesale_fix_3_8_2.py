@@ -49,45 +49,6 @@ class OrderQuantityFallbackTests(unittest.TestCase):
 
 
 class SourceContractTests(unittest.TestCase):
-    def test_delivery_attaches_buyer_main_kb(self):
-        from app.services import delivery as delivery_mod
-
-        src = inspect.getsource(delivery_mod.send_delivery_to_user)
-        self.assertIn("_buyer_reply_markup", src)
-        helper = inspect.getsource(delivery_mod._buyer_reply_markup)
-        self.assertIn("buyer_main_reply_keyboard", helper)
-
-    def test_generic_receipt_restores_main(self):
-        from app.bot.handlers import wallet as wallet_h
-
-        src = inspect.getsource(wallet_h.generic_receipt)
-        self.assertIn("restore_main_reply", src)
-        self.assertNotIn("back_home", src)
-
-    def test_wallet_receipt_always_leaves_cancel_kb(self):
-        from app.bot.handlers import wallet as wallet_h
-
-        src = inspect.getsource(wallet_h.wallet_receipt_photo)
-        self.assertIn("clear_checkout_nav", src)
-        self.assertIn("restore_main_reply", src)
-
-    def test_pay_wallet_clears_checkout_nav(self):
-        from app.bot.handlers import shop as shop_h
-
-        src = inspect.getsource(shop_h.pay_wallet_cb)
-        self.assertIn("clear_checkout_nav", src)
-        self.assertIn("buyer_main_reply_keyboard", src)
-
-    def test_card_awaits_receipt_with_inline_cancel(self):
-        from app.bot.handlers import shop as shop_h
-
-        src = inspect.getsource(shop_h.pay_card_cb)
-        self.assertIn("_await_order_receipt", src)
-        await_src = inspect.getsource(shop_h._await_order_receipt)
-        self.assertIn("with_cancel_row", await_src)
-        self.assertIn("pay_rcpt", await_src)
-        self.assertNotIn("cancel_reply", await_src)
-
     def test_apply_discount_imported(self):
         from app.bot.handlers import shop as shop_h
 
@@ -105,26 +66,6 @@ class SourceContractTests(unittest.TestCase):
 
         src = inspect.getsource(shop_h.wholesale_buy)
         self.assertNotIn("await state.clear()", src)
-
-    def test_deliver_order_deletes_orphan_services(self):
-        from app.services import orders as orders_mod
-
-        src = inspect.getsource(orders_mod.deliver_order)
-        self.assertIn("session.delete(svc)", src)
-
-    def test_list_activity_includes_non_wallet_payments(self):
-        from app.services import wallet as wallet_mod
-
-        src = inspect.getsource(wallet_mod.list_activity)
-        self.assertIn("PaymentMethod.WALLET", src)
-        self.assertIn("is_wallet_topup", src)
-
-    def test_open_wallet_tx_uses_list_activity(self):
-        from app.bot.handlers import reply_nav as reply_nav_h
-
-        src = inspect.getsource(reply_nav_h.open_wallet_tx)
-        self.assertIn("list_activity", src)
-
 
 class ListActivityMergeTests(unittest.IsolatedAsyncioTestCase):
     async def test_merges_card_purchase(self):

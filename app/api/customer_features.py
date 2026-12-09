@@ -15,7 +15,9 @@ from app.services.campaigns import (
     change_campaign_state,
     create_campaign,
 )
+from app.services.campaign_optout_button import LABEL_LIMIT, optout_button
 from app.services.marketing_nav import group_message_page
+from app.services.users import get_all_settings
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services.service_cancellations import approve_cancellation, reject_cancellation
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
@@ -139,6 +141,8 @@ def register_customer_features(app, *, render, require_staff, get_db):
                 "count": count,
                 "limit": RECIPIENT_LIMIT,
                 "campaigns": history,
+                "optout_label_limit": LABEL_LIMIT,
+                "optout": optout_button(await get_all_settings(session, reseller_id=scope or 0)),
             },
         )
 

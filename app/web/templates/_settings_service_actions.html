@@ -9,6 +9,22 @@
 <form method="post" action="{{ settings_action }}" class="form-stack ds-page-form" id="settings-form">
   {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
 
+  {% call ds_toggle_sec('تمدید خودکار', 'مشتری برای سرویسش پلن یا بسته‌ای انتخاب می‌کند و هنگام تمام شدن، هزینه از کیف پولش برداشته می‌شود.', 's_auto_renew_enabled', 'ar-enabled', is_on('auto_renew_enabled'), sid='auto-renew') %}
+    <p class="ds-desc">از «🔂 تمدید خودکار» کارت سرویس روشن می‌شود. با خاموش کردن، گزینه از منوی سرویس مشتری برداشته می‌شود و خریدی انجام نمی‌شود؛ مشتری‌هایی که آن را روشن کرده بودند یک بار باخبر می‌شوند و انتخابشان برای روشن شدن دوباره می‌ماند.</p>
+    <div class="ds-rows">
+      {{ ds_switch('s_auto_renew_renew_enabled', 'تمدید خودکار با پلن', help='سرویس با پلن انتخابی مشتری تمدید می‌شود.', checked=is_on('auto_renew_renew_enabled'), id='ar-renew') }}
+      {{ ds_switch('s_auto_renew_duration_enabled', 'افزایش خودکار زمان', help='با تمام شدن زمان، بستهٔ زمان انتخابی خریده می‌شود.', checked=is_on('auto_renew_duration_enabled'), id='ar-duration') }}
+      {{ ds_switch('s_auto_renew_volume_enabled', 'افزایش خودکار حجم', help='با تمام شدن حجم، بستهٔ حجم انتخابی خریده می‌شود.', checked=is_on('auto_renew_volume_enabled'), id='ar-volume') }}
+    </div>
+    <div class="ds-grid-2">
+      {{ number_field('auto_renew_ahead_hours', 'تمدید پیش از انقضا', 'ساعت', 'فقط برای پلنی که باقی‌مانده را منتقل می‌کند و بستهٔ زمان؛ ۰ یعنی هنگام انقضا') }}
+      {{ number_field('auto_renew_reminder_first_hours', 'یادآوری اول کمبود موجودی', 'ساعت مانده', '۰ یعنی خاموش') }}
+      {{ number_field('auto_renew_reminder_last_hours', 'یادآوری آخر کمبود موجودی', 'ساعت مانده', '۰ یعنی خاموش') }}
+    </div>
+    <div class="ds-rows">{{ ds_switch('s_auto_renew_offer_enabled', 'پیشنهاد تمدید خودکار', help='بعد از دومین تمدید دستی یک سرویس، یک بار پیشنهاد روشن کردن تمدید خودکار برای مشتری می‌رود.', checked=is_on('auto_renew_offer_enabled'), id='ar-offer') }}</div>
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ تمدید خودکار</button></div>
+  {% endcall %}
+
   {% call ds_toggle_sec('توقف موقت سرویس', 'مشتری سرویسش را چند روز متوقف می‌کند و روزهای باقی‌مانده‌اش حفظ می‌شود.', 's_service_freeze_enabled', 'sf-enabled', is_on('service_freeze_enabled')) %}
     <p class="ds-desc">از «⚙️ بیشتر» سرویس متوقف می‌شود؛ با «ادامهٔ سرویس» یا در پایان مهلت، با همان روزها دوباره فعال می‌شود.</p>
     {{ plan_scope_field('service_freeze_plans', 'sf-plans') }}

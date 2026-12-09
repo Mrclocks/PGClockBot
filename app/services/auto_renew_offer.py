@@ -19,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, ServiceAutomation, UserService
+from app.services.auto_renew_settings import OFFER_KEY as SETTING_KEY, offered_actions
 from app.services.customer_notice_queue import add_notice
 from app.services.db_safe import rollback_quiet
 from app.services.service_reservation_guard import has_open_reservation
@@ -28,7 +29,6 @@ from app.services.users import get_all_settings, on
 logger = logging.getLogger(__name__)
 
 ACTION = "auto_renew_offer"
-SETTING_KEY = "auto_renew_offer_enabled"
 MANUAL_RENEWALS_BEFORE_OFFER = 2
 RENEW_NOTE_PREFIX = "renew:"
 AUTO_NOTE_SUFFIX = ":auto"
@@ -86,6 +86,8 @@ async def _is_offer_due(session: AsyncSession, order: Order, service: UserServic
         return False
     ui = await get_all_settings(session, reseller_id=int(order.reseller_id) if order.reseller_id else 0)
     if not on(ui.get(SETTING_KEY, "1")) or not on(ui.get("pay_wallet_enabled", "1")):
+        return False
+    if "renew" not in offered_actions(ui):
         return False
     # A paid reservation already decides what comes next, and automatic renewal is refused beside it.
     if await has_open_reservation(session, int(service.id)):

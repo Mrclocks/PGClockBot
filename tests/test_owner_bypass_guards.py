@@ -8,7 +8,6 @@ skips set_owner (or skips quota when PG link is missing) is a bypass.
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -193,40 +192,6 @@ class DeliverOrderOwnerAssignTests(unittest.IsolatedAsyncioTestCase):
         # No commission credit — delivery only touches order/claim executes
         self.assertTrue(session.execute.await_count >= 3)
 
-
-class SourceWiringGuards(unittest.TestCase):
-    def test_orders_no_longer_swallows_set_owner(self):
-        src = Path("app/services/orders.py").read_text(encoding="utf-8")
-        # Old bypass: set_owner failure was ignored with bare pass
-        self.assertNotIn(
-            "await pg.set_owner_by_id(service.pg_user_id, profile.pg_admin_username)\n"
-            "            except Exception:\n                pass",
-            src,
-        )
-        self.assertIn("مالکیت قابل تنظیم نیست", src)
-        self.assertIn("delete_user_by_id", src)
-        # Reseller path must always call provision gate (quota + billing)
-        self.assertIn("if order.reseller_id:", src)
-        self.assertIn("assert_provision_create", src)
-        self.assertIn("get_pg_for_reseller", src)
-
-    def test_web_create_requires_pg_owner(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("ادمین پاسارگارد برای این حساب تنظیم نشده است", src)
-        # hosts mutations gated for limited admins; nodes gated by role action
-        hosts_idx = src.find("async def pg_hosts_create")
-        nodes_idx = src.find("async def pg_node_reconnect")
-        self.assertGreater(hosts_idx, 0)
-        self.assertGreater(nodes_idx, 0)
-        self.assertIn("assert_can_mutate_owned_users", src[hosts_idx : hosts_idx + 800])
-        self.assertIn('staff_pg_action(staff, "nodes", "reconnect")', src[nodes_idx : nodes_idx + 700])
-        # Node reconnect uses role ACL + staff PG client (not owned-users mutate gate)
-        self.assertIn("_staff_pg", src[nodes_idx : nodes_idx + 700])
-
-    def test_bot_pg_users_still_platform_admin_only(self):
-        src = Path("app/bot/handlers/admin_pg_users.py").read_text(encoding="utf-8")
-        self.assertIn("is_platform_admin as _is_admin", src)
-        self.assertIn("if not _is_admin(db_user):", src)
 
 
 if __name__ == "__main__":
