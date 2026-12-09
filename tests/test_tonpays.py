@@ -1,0 +1,222 @@
+"""TonPays adapter tests — all network calls are mocked, no real DNS or HTTP."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import time
+import unittest
+from unittest.mock import patch
+
+import httpx
+
+from app.services.payment_providers.base import CheckoutRequest
+from app.services.payment_providers.tonpays import (
+    TonPaysAdapter,
+    verify_tonpays_webhook,
+)
+
+
+def _response(payload: dict, status: int = 200) -> httpx.Response:
+    return httpx.Response(status, json=payload, request=httpx.Request("GET", "https://tonpays.online"))
+
+
+class TonPaysVerifyTests(unittest.IsolatedAsyncioTestCase):
+    """Verify only succeeds for explicitly paid + completed invoices."""
+
+    async def _verify_with(self, payload: dict) -> object:
+        transport = httpx.MockTransport(lambda request: _response(payload))
+        client = httpx.AsyncClient(transport=transport)
+        adapter = TonPaysAdapter(api_key="key", webhook_secret="secret")
+        with patch("app.services.payment_providers.tonpays._http", return_value=client):
+            return await adapter.verify(
+                external_ref="inv-123",
+                amount=70_000,
+                callback_params={},
+                expected_invoice_id=None,
+            )
+
+    async def test_paid_completed_invoice_verifies(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "completed", "paid": True, "final_amount": 70_000, "invoice_id": "inv-123"}}
+        )
+        self.assertTrue(result.ok)
+        self.assertEqual(result.amount, 70_000)
+
+    async def test_pending_invoice_is_not_verified(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "pending", "paid": False, "final_amount": 70_000}}
+        )
+        self.assertFalse(result.ok)
+        self.assertEqual(result.review_reason, "not_paid")
+
+    async def test_expired_invoice_is_not_verified(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "expired", "paid": False, "final_amount": 70_000}}
+        )
+        self.assertFalse(result.ok)
+        self.assertEqual(result.review_reason, "not_paid")
+
+    async def test_canceled_invoice_is_not_verified(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "canceled", "paid": False, "final_amount": 70_000}}
+        )
+        self.assertFalse(result.ok)
+        self.assertEqual(result.review_reason, "not_paid")
+
+    async def test_unknown_status_is_not_verified(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "unknown", "paid": True, "final_amount": 70_000}}
+        )
+        self.assertFalse(result.ok)
+        self.assertEqual(result.review_reason, "not_paid")
+
+    async def test_amount_mismatch_is_rejected(self) -> None:
+        result = await self._verify_with(
+            {"data": {"status": "completed", "paid": True, "final_amount": 50_000}}
+        )
+        self.assertFalse(result.ok)
+        self.assertEqual(result.review_reason, "amount_mismatch")
+        self.assertEqual(result.amount, 50_000)
+
+    async def test_network_error_leaves_settlement_open(self) -> None:
+        def raise_error(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("offline")
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(raise_error))
+        adapter = TonPaysAdapter(api_key="key", webhook_secret="secret")
+        with patch("app.services.payment_providers.tonpays._http", return_value=client):
+            result = await adapter.verify(
+                external_ref="inv-123",
+                amount=70_000,
+                callback_params={},
+                expected_invoice_id=None,
+            )
+        self.assertFalse(result.ok)
+
+
+class TonPaysWebhookTests(unittest.IsolatedAsyncioTestCase):
+    """Webhook verification: optional secret, HMAC, replay protection."""
+
+    def _signed(self, body: bytes, secret: str, *, offset: int = 0) -> str:
+        ts = int(time.time()) + offset
+        msg = f"{ts}.".encode() + body
+        sig = hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
+        return f"t={ts},v1={sig}"
+
+    async def test_no_secret_skips_verification(self) -> None:
+        result = await verify_tonpays_webhook(
+            api_key="key", webhook_secret="", body=b"{}", signature="anything"
+        )
+        self.assertIsNone(result)
+
+    async def test_valid_webhook_returns_ok(self) -> None:
+        body = b'{"event":"invoice.completed","paid":true,"status":"completed","invoice_id":"inv-1"}'
+        signature = self._signed(body, "secret")
+        result = await verify_tonpays_webhook(
+            api_key="key", webhook_secret="secret", body=body, signature=signature
+        )
+        self.assertIsNotNone(result)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.external_ref, "inv-1")
+
+    async def test_invalid_signature_is_rejected(self) -> None:
+        result = await verify_tonpays_webhook(
+            api_key="key", webhook_secret="secret", body=b"{}", signature="t=1,v1=bad"
+        )
+        self.assertIsNotNone(result)
+        self.assertFalse(result.ok)
+
+    async def test_replay_is_rejected(self) -> None:
+        body = b'{"event":"invoice.completed","paid":true,"status":"completed"}'
+        signature = self._signed(body, "secret", offset=-400)
+        result = await verify_tonpays_webhook(
+            api_key="key", webhook_secret="secret", body=body, signature=signature
+        )
+        self.assertIsNotNone(result)
+        self.assertFalse(result.ok)
+
+    async def test_non_completed_event_is_ignored(self) -> None:
+        body = b'{"event":"invoice.expired","paid":false,"status":"expired"}'
+        signature = self._signed(body, "secret")
+        result = await verify_tonpays_webhook(
+            api_key="key", webhook_secret="secret", body=body, signature=signature
+        )
+        self.assertIsNone(result)
+
+    async def test_invalid_json_is_rejected(self) -> None:
+        body = b"not json"
+        signature = self._signed(body, "secret")
+        result = await verify_tonpays_webhook(
+            api_key="key", webhook_secret="secret", body=body, signature=signature
+        )
+        self.assertIsNotNone(result)
+        self.assertFalse(result.ok)
+
+    async def test_malformed_signature_is_rejected(self) -> None:
+        result = await verify_tonpays_webhook(
+            api_key="key", webhook_secret="secret", body=b"{}", signature="garbage"
+        )
+        self.assertIsNotNone(result)
+        self.assertFalse(result.ok)
+
+
+class TonPaysCheckoutTests(unittest.IsolatedAsyncioTestCase):
+    """Checkout creates a safe invoice and returns a TonPays URL."""
+
+    async def test_checkout_creates_invoice(self) -> None:
+        transport = httpx.MockTransport(
+            lambda request: _response({"data": {"invoice_id": "inv-1", "status": "pending"}})
+        )
+        client = httpx.AsyncClient(transport=transport)
+        adapter = TonPaysAdapter(api_key="key", webhook_secret="secret")
+        with patch("app.services.payment_providers.tonpays._http", return_value=client):
+            req = CheckoutRequest(
+                settlement_id=1,
+                payment_id=1,
+                amount=70_000,
+                currency="IRT",
+                description="test",
+                callback_url="https://bot.test/pay",
+                return_url="https://bot.test/return",
+                metadata={},
+            )
+            result = await adapter.create_checkout(req)
+        self.assertEqual(result.external_ref, "inv-1")
+        self.assertTrue(result.checkout_url.startswith("https://tonpays.online/i/"))
+        self.assertNotIn("raw", result.raw or {})
+
+    async def test_non_https_callback_is_rejected(self) -> None:
+        adapter = TonPaysAdapter(api_key="key", webhook_secret="secret")
+        req = CheckoutRequest(
+            settlement_id=1,
+            payment_id=1,
+            amount=70_000,
+            currency="IRT",
+            description="test",
+            callback_url="http://bot.test/pay",
+            return_url="https://bot.test/return",
+            metadata={},
+        )
+        with self.assertRaises(ValueError):
+            await adapter.create_checkout(req)
+
+    async def test_userinfo_callback_is_rejected(self) -> None:
+        adapter = TonPaysAdapter(api_key="key", webhook_secret="secret")
+        req = CheckoutRequest(
+            settlement_id=1,
+            payment_id=1,
+            amount=70_000,
+            currency="IRT",
+            description="test",
+            callback_url="https://user:pass@evil.test/pay",
+            return_url="https://bot.test/return",
+            metadata={},
+        )
+        with self.assertRaises(ValueError):
+            await adapter.create_checkout(req)
+
+
+if __name__ == "__main__":
+    unittest.main()

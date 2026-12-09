@@ -1,0 +1,373 @@
+"""TonPays PSP adapter — request, redirect, server-side verify (amounts in Toman).
+
+TonPays merchant API:
+  POST https://tonpays.online/api/v1/invoices/create   X-API-Key + JSON -> invoice_id
+  GET  https://tonpays.online/i/{invoice_id}            browser checkout
+  GET  https://tonpays.online/api/v1/invoices/check/{id} X-API-Key -> status/paid/final_amount
+
+Verify only succeeds when the provider explicitly confirms a completed, paid
+invoice. The amount is always taken from the provider response, never from the
+webhook body. Unknown / transport failures leave the settlement open for retry.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+import re
+import time
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import quote, urlparse
+
+import httpx
+
+from app.services.payment_providers.base import CheckoutRequest, CheckoutResult, VerifyResult
+from app.services.redact import redact
+
+logger = logging.getLogger(__name__)
+
+MIN_AMOUNT_TOMAN = 1000
+_HTTP_TIMEOUT = httpx.Timeout(20.0, connect=10.0)
+_WEBHOOK_TOLERANCE_SECONDS = 300  # +/- 5 minutes replay window
+_TONPAYS_HOST = "tonpays.online"
+_API_BASE = f"https://{_TONPAYS_HOST}/api/v1/invoices"
+# Only these provider statuses mean the money is actually settled.
+_COMPLETED_STATUSES = frozenset({"completed", "paid", "success"})
+
+# Customer-safe messages (Persian; never leak provider details to the customer).
+_CUSTOMER_UNAVAILABLE = "درگاه پرداخت در دسترس نیست؛ لطفاً بعداً تلاش کنید."
+_CUSTOMER_REQUEST_FAILED = "درخواست پرداخت ناموفق بود؛ لطفاً مجدداً تلاش کنید."
+_CUSTOMER_BAD_RESPONSE = "پاسخ نامعتبر از درگاه پرداخت دریافت شد."
+_CUSTOMER_NETWORK = "خطای شبکه در ارتباط با درگاه پرداخت."
+_CUSTOMER_NOT_PAID = "پرداخت تکمیل نشده است."
+_CUSTOMER_WRONG_AMOUNT = "مبلغ پرداخت با مبلغ سفارش مطابقت ندارد."
+_CUSTOMER_WRONG_INVOICE = "شناسه فاکتور با تسویه مطابقت ندارد."
+_CUSTOMER_INVALID_SIGNATURE = "امضای وب\u200cهوک نامعتبر است."
+_CUSTOMER_INVALID_PAYLOAD = "بدنه وب\u200cهوک نامعتبر است."
+
+_body_limit = 300
+_client: httpx.AsyncClient | None = None
+
+
+def _http() -> httpx.AsyncClient:
+    global _client
+    if _client is None or _client.is_closed:
+        _client = httpx.AsyncClient(timeout=_HTTP_TIMEOUT)
+    return _client
+
+
+async def close_client() -> None:
+    """Close the shared HTTP client; call during application shutdown."""
+    global _client
+    if _client is not None and not _client.is_closed:
+        await _client.aclose()
+    _client = None
+
+
+def _snippet(text: object, *, limit: int = _body_limit, secrets: tuple[str, ...] = ()) -> str:
+    raw = "" if text is None else str(text)
+    raw = re.sub(r"<[^>]+>", "", raw)
+    for secret in secrets:
+        value = (secret or "").strip()
+        if len(value) >= 4:
+            raw = raw.replace(value, "<redacted>")
+    return redact(raw, limit=limit)
+
+
+def _response_snippet(resp: httpx.Response, *, secrets: tuple[str, ...] = ()) -> str:
+    try:
+        text = resp.text
+    except Exception:  # pragma: no cover - defensive only
+        text = ""
+    return _snippet(text or "", secrets=secrets)
+
+
+def _log_failed(phase: str, resp: httpx.Response, *, secrets: tuple[str, ...] = ()) -> None:
+    ctype = (resp.headers.get("content-type") or "").split(";")[0].strip()
+    logger.warning(
+        "tonpays %s failed status=%s content_type=%s body=%s",
+        phase,
+        resp.status_code,
+        ctype or "-",
+        _response_snippet(resp, secrets=secrets) or "-",
+    )
+
+
+def _safe_int(value: Any, *, field: str) -> int:
+    if isinstance(value, bool) or value is None:
+        raise ValueError(f"{field} must be an integer")
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError(f"{field} must be an integer")
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{field} must be an integer") from exc
+
+
+def _is_trusted_host(host: str) -> bool:
+    """Only the exact TonPays host is trusted (case-insensitive, no subdomains)."""
+    return (host or "").strip().lower().rstrip(".") == _TONPAYS_HOST
+
+
+def _verify_signature(secret: str, body: bytes, signature: str) -> bool:
+    """Verify X-TonPays-Signature: t=<unix>,v1=<hmac_sha256_hex>."""
+    if not secret or not signature:
+        return False
+    m = re.fullmatch(r"t=(\d+),v1=([0-9a-fA-F]+)", signature.strip())
+    if not m:
+        return False
+    timestamp = int(m.group(1))
+    expected = m.group(2).lower()
+    now = int(time.time())
+    if abs(now - timestamp) > _WEBHOOK_TOLERANCE_SECONDS:
+        return False
+    computed = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(computed, expected)
+
+
+@dataclass(frozen=True, slots=True)
+class _PaidEvidence:
+    amount: int
+    reference: str
+    paid_at: str
+
+
+class TonPaysAdapter:
+    """TonPays PSP adapter."""
+
+    name = "tonpays"
+
+    def __init__(self, *, api_key: str, webhook_secret: str = "") -> None:
+        self.api_key = (api_key or "").strip()
+        self.webhook_secret = (webhook_secret or "").strip()
+
+    def _secrets(self, *extra: str) -> tuple[str, ...]:
+        return (self.api_key, self.webhook_secret, *(s for s in extra if s))
+
+    @staticmethod
+    def _headers(api_key: str) -> dict[str, str]:
+        return {"X-API-Key": api_key, "Content-Type": "application/json"}
+
+    @staticmethod
+    def checkout_page_url(invoice_ref: str) -> str:
+        safe_ref = quote(str(invoice_ref), safe="")
+        return f"https://{_TONPAYS_HOST}/i/{safe_ref}"
+
+    @staticmethod
+    def _check_url(invoice_ref: str) -> str:
+        safe_ref = quote(str(invoice_ref), safe="")
+        return f"{_API_BASE}/check/{safe_ref}"
+
+    async def create_checkout(self, req: CheckoutRequest) -> CheckoutResult:
+        if not self.api_key:
+            logger.warning("tonpays create refused: api key missing")
+            raise ValueError(_CUSTOMER_UNAVAILABLE)
+        amount = _safe_int(req.amount, field="amount")
+        if amount < MIN_AMOUNT_TOMAN:
+            raise ValueError(_CUSTOMER_REQUEST_FAILED)
+        settlement_id = _safe_int(req.settlement_id, field="settlement_id")
+        if settlement_id <= 0:
+            raise ValueError(_CUSTOMER_REQUEST_FAILED)
+
+        callback = (req.callback_url or "").strip()
+        try:
+            parts = urlparse(callback)
+        except ValueError as exc:
+            raise ValueError(_CUSTOMER_REQUEST_FAILED) from exc
+        if parts.scheme != "https" or not parts.netloc or parts.username or parts.password:
+            logger.warning("tonpays create refused: invalid callback url")
+            raise ValueError(_CUSTOMER_UNAVAILABLE)
+
+        payload = {
+            "amount": amount,
+            "invoice_id": settlement_id,
+            "callback_url": callback,
+        }
+        try:
+            resp = await _http().post(
+                f"{_API_BASE}/create",
+                json=payload,
+                headers=self._headers(self.api_key),
+            )
+        except httpx.HTTPError as exc:
+            logger.warning("tonpays request network error: %s", _snippet(str(exc), secrets=self._secrets()))
+            raise ValueError(_CUSTOMER_NETWORK) from exc
+        if resp.status_code >= 400:
+            _log_failed("create", resp, secrets=self._secrets())
+            raise ValueError(_CUSTOMER_REQUEST_FAILED)
+        try:
+            data = resp.json() if resp.content else {}
+        except ValueError:
+            _log_failed("create", resp, secrets=self._secrets())
+            raise ValueError(_CUSTOMER_BAD_RESPONSE) from None
+        if not isinstance(data, dict):
+            raise ValueError(_CUSTOMER_BAD_RESPONSE)
+
+        result = data.get("data") if isinstance(data.get("data"), dict) else data
+        invoice_ref = str(result.get("invoice_id") or result.get("id") or "").strip()
+        if not invoice_ref:
+            logger.warning("tonpays create: missing invoice id")
+            raise ValueError(_CUSTOMER_REQUEST_FAILED)
+        # Store only safe, needed fields — never the whole raw provider response.
+        safe_raw = {
+            "invoice_id": invoice_ref,
+            "amount": amount,
+            "status": str(result.get("status") or "").strip()[:32],
+        }
+        return CheckoutResult(
+            external_ref=invoice_ref,
+            checkout_url=self.checkout_page_url(invoice_ref),
+            raw=safe_raw,
+        )
+
+    async def verify(
+        self,
+        *,
+        external_ref: str,
+        amount: int,
+        callback_params: dict[str, Any],
+        expected_invoice_id: int | None = None,
+    ) -> VerifyResult:
+        invoice_ref = (external_ref or "").strip()
+        if not invoice_ref:
+            return VerifyResult(ok=False, external_ref="", message=_CUSTOMER_REQUEST_FAILED)
+        if not self.api_key:
+            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_UNAVAILABLE)
+        try:
+            expected_amount = _safe_int(amount, field="amount")
+        except ValueError as exc:
+            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_REQUEST_FAILED)
+
+        try:
+            resp = await _http().get(
+                self._check_url(invoice_ref),
+                headers=self._headers(self.api_key),
+            )
+        except httpx.HTTPError as exc:
+            logger.warning("tonpays verify network error: %s", _snippet(str(exc), secrets=self._secrets()))
+            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_NETWORK)
+        if resp.status_code >= 400:
+            _log_failed("verify", resp, secrets=self._secrets())
+            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_REQUEST_FAILED)
+        try:
+            data = resp.json() if resp.content else {}
+        except ValueError:
+            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
+        if not isinstance(data, dict):
+            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
+
+        result = data.get("data") if isinstance(data.get("data"), dict) else data
+        status = str(result.get("status") or "").strip().lower()
+        paid = result.get("paid")
+        if isinstance(paid, str):
+            paid = paid.strip().lower() in {"1", "true", "yes"}
+        paid = paid is True
+
+        # CRITICAL: "success" on the check request only means the lookup worked.
+        # Only an explicit completed + paid invoice counts as money received.
+        if status not in _COMPLETED_STATUSES or not paid:
+            logger.info("tonpays verify not paid invoice=%s status=%s paid=%s", invoice_ref, status, paid)
+            return VerifyResult(
+                ok=False,
+                external_ref=invoice_ref,
+                message=_CUSTOMER_NOT_PAID,
+                review_reason="not_paid",
+            )
+
+        paid_raw = result.get("final_amount")
+        if paid_raw is None:
+            paid_raw = result.get("amount")
+        if paid_raw is None:
+            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
+        try:
+            paid_amount = _safe_int(paid_raw, field="final_amount")
+        except ValueError:
+            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
+        if paid_amount != expected_amount:
+            logger.warning(
+                "tonpays verify amount mismatch invoice=%s expected=%s paid=%s",
+                invoice_ref,
+                expected_amount,
+                paid_amount,
+            )
+            return VerifyResult(
+                ok=False,
+                external_ref=invoice_ref,
+                amount=paid_amount,
+                message=_CUSTOMER_WRONG_AMOUNT,
+                review_reason="amount_mismatch",
+            )
+
+        if expected_invoice_id is not None:
+            echoed = result.get("invoice_id") or result.get("order_id")
+            if echoed is not None and str(echoed).strip() and str(echoed).strip() != str(expected_invoice_id):
+                logger.warning(
+                    "tonpays verify invoice mismatch invoice=%s expected=%s got=%s",
+                    invoice_ref,
+                    expected_invoice_id,
+                    echoed,
+                )
+                return VerifyResult(
+                    ok=False,
+                    external_ref=invoice_ref,
+                    amount=paid_amount,
+                    message=_CUSTOMER_WRONG_INVOICE,
+                    review_reason="invoice_mismatch",
+                )
+
+        reference = str(result.get("reference") or result.get("tracking_id") or "").strip()
+        return VerifyResult(
+            ok=True,
+            external_ref=invoice_ref,
+            amount=paid_amount,
+            message="verified",
+            reference=reference,
+            paid_at=str(result.get("paid_at") or "").strip(),
+        )
+
+    async def verify_webhook(self, *, body: bytes, signature: str) -> VerifyResult | None:
+        """Verify a TonPays webhook signature and payload.
+
+        Returns None when no secret is configured (verification skipped), or
+        for an authentic event that is not invoice.completed.
+        Returns a failed VerifyResult for an invalid signature or bad payload.
+        """
+        if not self.webhook_secret:
+            return None
+        if not _verify_signature(self.webhook_secret, body, signature):
+            logger.warning("tonpays webhook signature verification failed")
+            return VerifyResult(ok=False, external_ref="", message=_CUSTOMER_INVALID_SIGNATURE)
+        try:
+            data = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return VerifyResult(ok=False, external_ref="", message=_CUSTOMER_INVALID_PAYLOAD)
+        if not isinstance(data, dict):
+            return None
+        event = str(data.get("event") or "").strip()
+        paid = data.get("paid")
+        if isinstance(paid, str):
+            paid = paid.strip().lower() in {"1", "true", "yes"}
+        status = str(data.get("status") or "").strip().lower()
+        if event != "invoice.completed" or paid is not True or status not in _COMPLETED_STATUSES:
+            return None
+        return VerifyResult(
+            ok=True,
+            external_ref=str(data.get("invoice_id") or "").strip(),
+            amount=None,
+            message="webhook authentic",
+        )
+
+
+async def verify_tonpays_webhook(
+    *,
+    api_key: str,
+    webhook_secret: str,
+    body: bytes,
+    signature: str,
+) -> VerifyResult | None:
+    """Module-level webhook verification used by the settlement route and tests."""
+    adapter = TonPaysAdapter(api_key=api_key, webhook_secret=webhook_secret)
+    return await adapter.verify_webhook(body=body, signature=signature)

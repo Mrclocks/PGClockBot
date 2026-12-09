@@ -457,9 +457,9 @@ async def create_psp_checkout(
     gateway = _checkout_gateway(ui, gateway_id)
     provider = gateway.provider
 
-    # SunPay requires a public https callback (same resolution as BezanBeCard).
+    # SunPay and TonPays require a public https callback (same as BezanBeCard).
     # Zarinpal/mock keep the previous env-based base (http allowed for local/mock).
-    if provider == "sunpay":
+    if provider in {"sunpay", "tonpays"}:
         from app.services.public_https import https_public_base
         from app.services.payment_providers.sunpay import CUSTOMER_UNAVAILABLE
 
@@ -1039,9 +1039,11 @@ async def complete_psp_return(
     adapter = get_psp_adapter(
         provider, ui=_verify_gateway(ui, settlement).adapter_settings(), public_base_url=base
     )
-    callback_invoice_matches_settlement(
-        callback_params, settlement_id=int(settlement.id)
-    )
+    # TonPays echoes its own invoice reference, not our sequential settlement id.
+    if provider != "tonpays":
+        callback_invoice_matches_settlement(
+            callback_params, settlement_id=int(settlement.id)
+        )
     external_ref = _psp_return_external_ref(settlement, callback_params)
 
     # Real PSP: callback alone is never enough — adapter.verify talks to provider.
@@ -1283,7 +1285,7 @@ PSP_POLL_BACKOFF: tuple[tuple[timedelta, timedelta], ...] = (
     (timedelta(hours=12), timedelta(minutes=15)),
 )
 PSP_POLL_BACKOFF_MAX = timedelta(minutes=45)
-_PSP_POLLABLE = frozenset({"sunpay", "zarinpal"})
+_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays"})
 
 
 def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] | None:

@@ -511,6 +511,35 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             )
         reseller_id = pre.shop_owner_id
 
+        # TonPays webhook: POST with a JSON body + X-TonPays-Signature.
+        # The secret belongs to the gateway that created this settlement; never
+        # fall back to a platform-wide secret (shop tenancy, AGENTS section 3).
+        if provider_l == "tonpays" and request.method.upper() == "POST":
+            from app.services.payment_providers import verify_tonpays_webhook
+            from app.services.psp_gateways import find_psp_gateway
+            from app.services.users import get_all_settings as _tp_get_all_settings
+
+            signature = (request.headers.get("x-tonpays-signature") or "").strip()
+            body = await request.body()
+            ui = await _tp_get_all_settings(session, reseller_id=reseller_id)
+            gateway = find_psp_gateway(ui, getattr(pre, "gateway_id", None))
+            tp_secret = str((gateway.webhook_secret if gateway else "") or "").strip()
+            # No secret configured -> verification is skipped (secret is optional).
+            if tp_secret:
+                wh = await verify_tonpays_webhook(
+                    api_key=str(gateway.merchant_id or "") if gateway else "",
+                    webhook_secret=tp_secret,
+                    body=body,
+                    signature=signature,
+                )
+                if wh is not None and not wh.ok:
+                    from fastapi.responses import HTMLResponse
+                    return HTMLResponse(
+                        "<!DOCTYPE html><html lang=\"fa\" dir=\"rtl\">"
+                        "<body>امضای وب‌هوک نامعتبر است.</body></html>",
+                        status_code=400,
+                    )
+
         try:
             settlement = await complete_psp_return(
                 session,
