@@ -45,7 +45,7 @@ class SingleCategoryShopTests(unittest.IsolatedAsyncioTestCase):
         await add_rows(self.session, [
             BotUser(id=SHOP, telegram_id=102, referral_code="shop", role="reseller"),
             BotUser(id=OTHER_SHOP, telegram_id=103, referral_code="other", role="reseller"),
-            PlanCategory(id=10, name="ویژه", audience="users", owner_reseller_id=SHOP, is_active=True),
+            PlanCategory(id=10, name="ویژه", description="سرعت <بالا>", audience="users", owner_reseller_id=SHOP, is_active=True),
             PlanCategory(id=11, name="اقتصادی", audience="users", owner_reseller_id=SHOP, is_active=True),
             # Another shop's category never counts towards this shop's menu.
             PlanCategory(id=20, name="دیگری", audience="users", owner_reseller_id=OTHER_SHOP, is_active=True),
@@ -89,6 +89,28 @@ class SingleCategoryShopTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("shop:kind:wholesale", callbacks)
         self.assertEqual(callbacks[-1], "menu:home")
         self.assertLess(callbacks.index("shop:kind:trial"), callbacks.index("shop:catcustom:10"))
+
+    async def test_one_category_screen_names_the_category_and_its_description(self) -> None:
+        await self._open_shop()
+        text = self.edits[-1][0]
+        self.assertIn("<b>ویژه</b>", text)
+        self.assertIn("سرعت &lt;بالا&gt;", text)
+        self.assertLess(text.index("ویژه"), text.index(shop.CATEGORY_PICK_TEXT))
+
+    async def test_category_plan_list_shows_the_category_description(self) -> None:
+        self.session.add(_plan(2, 11))
+        await self.session.commit()
+        callback = MagicMock(data="shop:cat:10", answer=AsyncMock())
+        state = MagicMock(update_data=AsyncMock(), get_data=AsyncMock(return_value={}))
+        with patch.object(shop, "_answer_shop_maintenance", AsyncMock(return_value=False)), patch.object(
+            shop, "get_all_settings", AsyncMock(return_value=dict(UI))
+        ), patch.object(shop, "list_customer_services", AsyncMock(return_value=[])), patch(
+            "app.bot.menu_nav.set_shop_step", AsyncMock()
+        ):
+            await shop.shop_category_pick(callback, self.session, MagicMock(id=5), state)
+        text = self.edits[-1][0]
+        self.assertIn("ویژه", text)
+        self.assertIn("سرعت &lt;بالا&gt;", text)
 
     async def test_two_categories_or_uncategorized_plans_keep_the_category_step(self) -> None:
         for extra in (_plan(2, 11), _plan(3, None)):
