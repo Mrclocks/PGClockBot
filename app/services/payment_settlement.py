@@ -1079,6 +1079,7 @@ def _psp_return_external_ref(
         or callback_params.get("authority")
         or callback_params.get("token")
         or callback_params.get("external_ref")
+        or callback_params.get("invoice_id")
         or ""
     )
     if not external_ref:

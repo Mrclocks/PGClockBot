@@ -187,8 +187,7 @@ def _stored_entry(gateway: PspGateway) -> dict[str, Any]:
     del entry["has_secret"]
     del entry["has_webhook_secret"]
     entry["merchant_id"] = gateway.merchant_id
-    if gateway.webhook_secret:
-        entry["webhook_secret"] = gateway.webhook_secret
+    entry["webhook_secret"] = gateway.webhook_secret
     return entry
 
 
@@ -200,12 +199,24 @@ def merge_submitted_psp_gateways(submitted: str, ui: dict) -> str:
     """
     previous = {g.id: g.merchant_id for g in all_psp_gateways(ui)}
     previous_webhook = {g.id: g.webhook_secret for g in all_psp_gateways(ui)}
+    # Which submitted rows actually carried the webhook_secret key?
+    submitted_by_id: dict[str, dict[str, Any]] = {}
+    try:
+        raw_rows = json.loads(submitted or "[]")
+        if isinstance(raw_rows, list):
+            submitted_by_id = {
+                str(r.get("id") or ""): r for r in raw_rows if isinstance(r, dict)
+            }
+    except (TypeError, json.JSONDecodeError):
+        pass
     rows: list[dict[str, Any]] = []
     for gateway in parse_psp_gateways(submitted):
         entry = _stored_entry(gateway)
         if not gateway.merchant_id:
             entry["merchant_id"] = previous.get(gateway.id, "")
-        if not gateway.webhook_secret:
+        # An absent key means the panel omitted the field -> keep the saved
+        # secret. An explicit empty string means the operator cleared it.
+        if "webhook_secret" not in submitted_by_id.get(gateway.id, {}):
             entry["webhook_secret"] = previous_webhook.get(gateway.id, "")
         rows.append(entry)
     return json.dumps(rows, ensure_ascii=False)
