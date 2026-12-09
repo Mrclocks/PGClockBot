@@ -40,7 +40,7 @@ class HubSearchButtonTests(unittest.TestCase):
         self.assertEqual(_callbacks(admin_home_keyboard({}))[0], "cmd:s")
         self.assertIn("cmd:h", _callbacks(admin_settings_hub_keyboard({})))
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[("res_dash", "خانه")]):
-            self.assertEqual(_callbacks(reseller_manage_hub_keyboard(MagicMock(), {}))[:2], ["cmd:h", "cmd:s"])
+            self.assertEqual(_callbacks(reseller_manage_hub_keyboard(MagicMock(), {}))[:2], ["cmd:s", "cmd:h"])
 
 
 class BackHistoryTests(unittest.TestCase):

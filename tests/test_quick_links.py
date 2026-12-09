@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.handlers.quick_links_view import LINK_DETAILS, LINK_SEPARATOR, NO_BOT, quick_links_text
 from app.bot.hub_entries import QUICK_LINKS_CALLBACK
-from app.bot.nav_inline import admin_settings_hub_keyboard, reseller_manage_hub_keyboard
+from app.bot.nav_inline import admin_settings_hub_keyboard, reseller_group_hub_keyboard, reseller_manage_hub_keyboard
 from app.db import Base
 from app.db.models import BotUser, ResellerProfile
 from app.services.quick_links import (
@@ -122,10 +122,11 @@ class BotScreenTests(unittest.TestCase):
     def test_missing_bot_username_explains_why(self) -> None:
         self.assertIn(NO_BOT, quick_links_text(None, []))
 
-    def test_admin_settings_and_shop_home_offer_the_screen(self) -> None:
+    def test_admin_settings_and_the_shop_account_offer_the_screen(self) -> None:
         self.assertIn(QUICK_LINKS_CALLBACK, callbacks(admin_settings_hub_keyboard({})))
         profile = SimpleNamespace(bot_permissions="", web_permissions="", is_active=True, bot_username=None)
-        self.assertIn(QUICK_LINKS_CALLBACK, callbacks(reseller_manage_hub_keyboard(profile, {})))
+        self.assertIn("nv:res:grp:account", callbacks(reseller_manage_hub_keyboard(profile, {})))
+        self.assertIn(QUICK_LINKS_CALLBACK, callbacks(reseller_group_hub_keyboard("account", profile, {})))
 
 
 if __name__ == "__main__":

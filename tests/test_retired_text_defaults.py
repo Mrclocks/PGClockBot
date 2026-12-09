@@ -58,7 +58,7 @@ class RetiredDefaultRefreshTests(MonitorDatabaseCase):
             await session.commit()
             shop2 = await get_all_settings(session, reseller_id=2)
             shop3 = await get_all_settings(session, reseller_id=3)
-        self.assertEqual(shop2["btn_res_reports"], "📈 گزارش‌ها")
+        self.assertEqual(shop2["btn_res_reports"], "📈 گزارش مالی")
         self.assertEqual(shop3["btn_res_reports"], "📈 آمار فروش")
 
 
