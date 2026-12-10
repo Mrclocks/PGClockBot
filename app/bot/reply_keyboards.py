@@ -108,6 +108,13 @@ REPLY_ACTION_RESELLER_APPLY = _k.REPLY_ACTION_RESELLER_APPLY
 REPLY_ACTION_RES_ADD_REP = _k.REPLY_ACTION_RES_ADD_REP
 REPLY_ACTION_RES_PREVIEW = _k.REPLY_ACTION_RES_PREVIEW
 REPLY_ACTION_RES_ST_PANEL = _k.REPLY_ACTION_RES_ST_PANEL
+# Default labels of the removed web panel buttons: a reply keyboard sent before the removal still
+# carries them, and their actions now open the matching bot menu.
+RETIRED_ADMIN_WEB_LABELS = (
+    ("🌐 مدیریت کامل در وب‌پنل", REPLY_ACTION_ADM_USERS_WEB),
+    ("🌐 وب‌پنل", REPLY_ACTION_ADM_ST_PANEL),
+)
+RETIRED_SHOP_WEB_LABEL = "🌐 وب‌پنل"
 REPLY_ACTION_SERVICES = _k.REPLY_ACTION_SERVICES
 REPLY_ACTION_SHOP = _k.REPLY_ACTION_SHOP
 REPLY_ACTION_SUPPORT = _k.REPLY_ACTION_SUPPORT
@@ -1079,6 +1086,8 @@ def reply_action_map(
                 mapping[(text or "").strip()] = key
             for key, text in _admin_settings_submenu_entries(ui):
                 mapping[(text or "").strip()] = key
+            for text, key in RETIRED_ADMIN_WEB_LABELS:
+                mapping.setdefault(text, key)
             for key, text in _admin_backup_submenu_entries(ui):
                 mapping[(text or "").strip()] = key
             for key, text in _admin_broadcast_submenu_entries(ui):
@@ -1130,6 +1139,7 @@ def reply_action_map(
                 if shop_feature_allowed(key="shop_settings", profile=profile):
                     for key, text in _reseller_settings_submenu_entries(ui):
                         mapping[(text or "").strip()] = key
+                    mapping.setdefault(RETIRED_SHOP_WEB_LABEL, REPLY_ACTION_RES_ST_PANEL)
                 if shop_feature_allowed(key="plans", profile=profile):
                     for key, text in _reseller_plans_submenu_entries(ui):
                         mapping[(text or "").strip()] = key
