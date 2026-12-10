@@ -27,6 +27,7 @@ from app.bot.handlers.ticket_screen import (
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketStatus
 from app.services import bot_feedback_texts as feedback
+from app.services.ticket_buttons import close_button
 from app.services.tickets import close_ticket
 
 router = Router(name="ticket_close")
@@ -73,7 +74,7 @@ async def close_menu(
     await leave_screen(state)
     tid = int(ticket.id)
     markup = InlineKeyboardMarkup(inline_keyboard=[
-        [button("✅ بستن", f"{PREFIX}:cx:{tid}"), button("✍️ بستن با پیام", f"{PREFIX}:cm:{tid}")],
+        [close_button("✅ بستن", f"{PREFIX}:cx:{tid}"), button("✍️ بستن با پیام", f"{PREFIX}:cm:{tid}")],
         [button("🔁 تکراری از…", f"{PREFIX}:dp:{tid}"), button("🚫 رد با دلیل", f"{PREFIX}:rj:{tid}")],
         [button("🔙 بازگشت", screen_callback(tid))],
     ])

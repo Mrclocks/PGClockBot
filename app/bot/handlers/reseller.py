@@ -1031,22 +1031,13 @@ async def present_reseller_tickets_list(
         lines = ["🎫 <b>تیکت‌های مشتریان</b>\n"]
         rows_kb: list[list[InlineKeyboardButton]] = []
         from app.services.formatting import bot_user_ticket_who
+        from app.services.ticket_buttons import answer_button, close_button
 
         for t, u in rows:
             who = html.escape(bot_user_ticket_who(u, fallback_id=int(t.user_id)))
             lines.append(f"#{t.id} — {html.escape((t.subject or '')[:40])} — {who}")
-            rows_kb.append(
-                [
-                    InlineKeyboardButton(
-                        text=f"💬 #{t.id}",
-                        callback_data=f"tkt:reply:{t.id}",
-                    ),
-                    InlineKeyboardButton(
-                        text=f"🗃 بستن #{t.id}",
-                        callback_data=f"tkt:close:{t.id}",
-                    ),
-                ]
-            )
+            rows_kb.append([answer_button(f"💬 #{t.id}", f"tkt:reply:{t.id}"),
+                            close_button(f"🗃 بستن #{t.id}", f"tkt:close:{t.id}")])
         lines.append("\nروی دکمه پاسخ بزنید یا تیکت را ببندید.")
         text = "\n".join(lines)
         markup = with_inline_back(

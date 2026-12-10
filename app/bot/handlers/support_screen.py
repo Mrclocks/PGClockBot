@@ -34,6 +34,7 @@ from app.services.customer_support import (
     notify_staff,
     reply_customer_ticket,
 )
+from app.services.ticket_buttons import close_button
 from app.services.ticket_conversation import ConversationScreen, render_customer_screen
 from app.services.ticket_live_screens import CUSTOMER, set_renderer, unwatch, watch, watching
 from app.services.ticket_rules import TicketRules, ticket_rules
@@ -96,9 +97,9 @@ async def build_customer_screen(
         paging.append(_button("تازه‌تر ➡️", screen_callback(tid, screen.page - 1)))
     if paging:
         rows.append(paging)
-    if ticket.status != TicketStatus.CLOSED.value:
-        rows.append([_button("🗃 بستن تیکت", f"tkt:close:{tid}")])
-    rows.append([kb.back_button(ui, "support:list")])
+    bottom = [close_button("🗃 بستن تیکت", f"tkt:close:{tid}")] if ticket.status != TicketStatus.CLOSED.value else []
+    bottom.append(kb.back_button(ui, "support:list"))
+    rows.append(bottom)
     return screen, InlineKeyboardMarkup(inline_keyboard=rows), can_write
 
 

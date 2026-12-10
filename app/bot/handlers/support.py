@@ -32,6 +32,7 @@ from app.services.customer_support import (
     open_customer_ticket,
     reply_customer_ticket,
 )
+from app.services.ticket_buttons import answer_button, two_columns
 from app.services.ticket_categories import CategoryError, desk_category_id, list_categories
 from app.services.rich_screens import TICKET_THREAD, shows_rich
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
@@ -45,6 +46,14 @@ import logging
 logger = logging.getLogger(__name__)
 
 router = Router(name="support")
+
+# The list is two buttons to a row, so each ticket's status is a mark instead of a word.
+TICKET_LIST_MARK = {
+    TicketStatus.OPEN.value: "⏳",
+    TicketStatus.ANSWERED.value: "💬",
+    TicketStatus.CLOSED.value: "⚪️",
+}
+TICKET_LIST_LEGEND = "<i>⏳ در انتظار پاسخ · 💬 پاسخ داده شد · ⚪️ بسته</i>"
 
 class SupportStates(StatesGroup):
     subject = State()
@@ -272,9 +281,6 @@ async def support_body(
             is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
         )
         return
-    await state.clear()
-    from app.bot.menu_nav import restore_main_reply
-
     delivered = 0
     try:
         from app.services.notifications import notify_new_ticket
@@ -309,15 +315,22 @@ async def support_body(
             ticket.id,
             ticket.reseller_id,
         )
-    await restore_main_reply(
-        message,
-        session,
-        db_user,
-        text=format_message("✅ تیکت ثبت شد", ok_body),
-        state=state,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
+    from app.bot.nav_input import finish_text_step
+
+    # The success message turns the prompt into a panel that leads back to the customer's tickets.
+    await finish_text_step(
+        message, state, text=format_message("✅ تیکت ثبت شد", ok_body),
+        inline=ticket_created_markup(int(ticket.id)), keep_input=True,
     )
+    await state.clear()
+
+
+def ticket_created_markup(ticket_id: int) -> InlineKeyboardMarkup:
+    """Under «تیکت ثبت شد»: open the new ticket, or go back to the customer's tickets."""
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        answer_button("👁 نمایش تیکت", f"support:view:{int(ticket_id)}"),
+        InlineKeyboardButton(text="🎫 تیکت‌های من", callback_data="support:list"),
+    ]])
 
 @router.callback_query(F.data == "support:list")
 async def support_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
@@ -335,21 +348,13 @@ async def support_list(callback: CallbackQuery, session: AsyncSession, db_user: 
                 reply_markup=support_hub_keyboard(ui),
             )
         return
-    rows = [
-        [
-            InlineKeyboardButton(
-                text=f"#{t.id} — {ticket_status_fa(t.status)} — {t.subject[:20]}",
-                callback_data=f"support:view:{t.id}",
-            )
-        ]
+    rows = two_columns([
+        InlineKeyboardButton(text=f"{TICKET_LIST_MARK.get(t.status, '')} #{t.id} {(t.subject or '')[:12]}".strip(),
+                             callback_data=f"support:view:{t.id}")
         for t in tickets[:20]
-    ]
-    rows.append(
-        [
-            kb.back_button(ui, "nv:s:home")
-        ]
-    )
-    text = "📋 تیکت‌های شما:"
+    ])
+    rows.append([kb.back_button(ui, "nv:s:home")])
+    text = "📋 تیکت‌های شما:\n" + TICKET_LIST_LEGEND
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
     if callback.message:
         await safe_edit_text(callback.message, text, reply_markup=markup)
@@ -400,8 +405,7 @@ async def support_view(
     if shows_rich(ui, TICKET_THREAD):
         # The thread stays on screen as a table; «✍️ پاسخ» opens the reply step in a new message.
         markup = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="✍️ پاسخ", callback_data=f"support:rep:{ticket.id}")],
-            [kb.back_button(ui, "support:list")],
+            [answer_button("✍️ پاسخ", f"support:rep:{ticket.id}"), kb.back_button(ui, "support:list")],
         ])
         rich = ticket_thread_rich(ticket, customer_visible(ticket.messages), status_text=ticket_status_fa(ticket.status))
         await safe_edit_text(callback.message, preview, reply_markup=markup, rich_message=rich)

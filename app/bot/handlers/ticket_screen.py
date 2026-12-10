@@ -33,6 +33,7 @@ from app.services.notice_links import notice_markup
 from app.services.notifications import customer_markup
 from app.services.numbers import to_fa_digits
 from app.services.ticket_answer_message import StaffAnswer
+from app.services.ticket_buttons import answer_button, close_button, two_columns
 from app.services.ticket_answers import (
     answer_ticket,
     close_answered,
@@ -155,23 +156,23 @@ async def _screen_markup(
     paging = _page_row(tid, screen)
     if paging:
         rows.append(paging)
-    if undoable_id is not None:
-        rows.append([button("🗑 پس گرفتن پاسخ آخر", f"{PREFIX}:u:{undoable_id}")])
+    actions: list[InlineKeyboardButton] = []
     if ticket.status != TicketStatus.CLOSED.value:
-        actions = [button("✅ بستن", f"{PREFIX}:cl:{tid}")]
         if await list_canned(session, ticket.reseller_id):
-            actions.insert(0, button("⚡️ پاسخ آماده", f"{PREFIX}:q:{tid}"))
-        rows.append(actions)
+            actions.append(answer_button("⚡️ پاسخ آماده", f"{PREFIX}:q:{tid}"))
+        actions.append(close_button("✅ بستن", f"{PREFIX}:cl:{tid}"))
+    if undoable_id is not None:
+        actions.append(button("🗑 پس گرفتن پاسخ آخر", f"{PREFIX}:u:{undoable_id}"))
     # The customer card opens under the screen, so the screen (and its live updates) stays put.
     customer = notice_markup(customer_markup(user_id=int(ticket.user_id), service_id=None, shop_id=ticket.reseller_id))
-    if customer is not None:
-        rows.extend(customer.inline_keyboard)
+    actions.extend(b for row in (customer.inline_keyboard if customer else []) for b in row)
+    rows.extend(two_columns(actions))
     previous, following = neighbours(await waiting_ticket_ids(session, ticket.reseller_id), tid)
     nav = [button("◀️ قبلی", screen_callback(previous))] if previous else []
-    nav.append(button("🔙 تیکت‌ها", f"{PREFIX}:ls:{tid}"))
     if following:
         nav.append(button("بعدی ▶️", screen_callback(following)))
-    rows.append(nav)
+    nav.append(button("🔙 تیکت‌ها", f"{PREFIX}:ls:{tid}"))
+    rows.extend(two_columns(nav))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -297,7 +298,7 @@ async def canned_menu(
     await callback.answer()
     await leave_screen(state)
     replies = await list_canned(session, ticket.reseller_id)
-    rows = [[button(f"📋 {reply.title}"[:40], f"tkt:cr:{ticket_id}:{int(reply.id)}")] for reply in replies]
+    rows = two_columns([button(f"📋 {reply.title}"[:40], f"tkt:cr:{ticket_id}:{int(reply.id)}") for reply in replies])
     rows.append([button("🔙 بازگشت", screen_callback(ticket_id))])
     text = f"⚡️ <b>پاسخ آماده برای تیکت #{ticket_id}</b>\nیکی را انتخاب کنید؛ پیش از ارسال نشانتان داده می‌شود."
     await safe_edit_text(callback.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
