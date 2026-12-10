@@ -35,6 +35,7 @@ from app.services.rich_text import visible_text
 from app.services.staff_notice_card import NoticeCard, NoticeRow, rows_html
 from app.services.support_button import support_markup
 from app.services.ticket_answer_message import StaffAnswer, send_staff_answer
+from app.services.ticket_buttons import answer_button, close_button, two_columns
 from app.services.ticket_live_screens import CUSTOMER as CUSTOMER_SCREEN
 from app.services.ticket_live_screens import refresh_screens, resend_screen
 from app.services.ticket_notices import customer_notice_key, retire_answered_notices, ticket_notice_key
@@ -43,31 +44,25 @@ from app.services.chat_records import keeps_sent
 
 logger = logging.getLogger(__name__)
 
+VIEW_AND_ANSWER = "👁 نمایش و پاسخ"
+
 
 def ticket_action_markup(
     ticket_id: int,
     *,
     user_id: int | None = None,
     shop_id: int | None = None,
+    for_customer: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Reply / close under ticket notices; optional customer-card button for wallet/services."""
-    rows: list[list[InlineKeyboardButton]] = []
+    """«نمایش و پاسخ» / «بستن» under a ticket notice; staff also get the customer card and a note button."""
+    tid = int(ticket_id)
+    rows = [[answer_button(VIEW_AND_ANSWER, f"tkt:reply:{tid}"), close_button("🗃 بستن", f"tkt:close:{tid}")]]
+    if for_customer:
+        return InlineKeyboardMarkup(inline_keyboard=rows)
     customer = customer_markup(user_id=user_id, service_id=None, shop_id=shop_id)
-    if customer is not None:
-        rows.extend(customer.inline_keyboard)
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text="💬 پاسخ",
-                callback_data=f"tkt:reply:{int(ticket_id)}",
-            ),
-            InlineKeyboardButton(
-                text="🗃 بستن",
-                callback_data=f"tkt:close:{int(ticket_id)}",
-            ),
-        ]
-    )
-    rows.append([InlineKeyboardButton(text="📝 یادداشت داخلی", callback_data=f"tkt:note:{int(ticket_id)}")])
+    extra = [button for row in (customer.inline_keyboard if customer else []) for button in row]
+    extra.append(InlineKeyboardButton(text="📝 یادداشت داخلی", callback_data=f"tkt:note:{tid}"))
+    rows.extend(two_columns(extra))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -1349,17 +1344,15 @@ async def notify_ticket_message(
     ticket_reseller_id: object = _TICKET_RID_UNSET,
     answer: StaffAnswer | None = None,
 ) -> Message | None:
-    """Notify the other party of a ticket reply — always with پاسخ / بستن buttons.
+    """Notify the other party of a ticket reply with «نمایش و پاسخ» / «بستن».
 
-    For a staff reply returns the customer's message (None when it did not arrive); ``answer``
-    carries the reply's formatting or file, which go as an HTML message instead of the rich card.
+    The notice names the ticket and its subject only; the message itself is read in the ticket's
+    conversation screen. For a staff reply returns the customer's message (None when it did not
+    arrive); a staff file in ``answer`` goes as that file instead of the rich card.
     """
-    markup = ticket_action_markup(ticket_id)
-    preview = (body or "").strip()
-    if len(preview) > 500:
-        preview = preview[:500] + "…"
-
+    _ = body  # a notice names the ticket and its subject; «نمایش و پاسخ» opens the conversation
     if from_staff:
+        markup = ticket_action_markup(ticket_id, for_customer=True)
         user = await session.get(BotUser, int(ticket_user_id))
         if not user or not user.telegram_id:
             return None
@@ -1368,7 +1361,6 @@ async def notify_ticket_message(
             [
                 NoticeRow("🔢", "تیکت", f"#{ticket_id}"),
                 NoticeRow("📝", "موضوع", subject or "—", verbatim=True),
-                NoticeRow("💬", "پیام", preview or "—", verbatim=True),
             ],
         )
         send_bot = bot
@@ -1421,7 +1413,6 @@ async def notify_ticket_message(
             NoticeRow("🔢", "تیکت", f"#{ticket_id}"),
             *_buyer_rows(opener),
             NoticeRow("📝", "موضوع", subject or "—", verbatim=True),
-            NoticeRow("💬", "پیام", preview or "—", verbatim=True),
         ],
     )
     await _dispatch_dual_notify(

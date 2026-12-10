@@ -57,14 +57,14 @@ class AnswerUploadTests(unittest.TestCase):
 
 
 class UploadSendingTests(unittest.IsolatedAsyncioTestCase):
-    async def test_an_uploaded_photo_is_sent_as_a_photo_with_the_answer_as_caption(self) -> None:
+    async def test_an_uploaded_photo_is_sent_as_a_photo_under_the_ticket_line(self) -> None:
         bot = MagicMock(send_photo=AsyncMock(return_value="sent"), send_document=AsyncMock())
         answer = StaffAnswer("see <this>", upload=AnswerUpload(PNG, "a.png", "photo"))
         await send_staff_answer(bot, 5, ticket_id=3, subject="s", answer=answer, markup=None)
         file = bot.send_photo.await_args.args[1]
         self.assertIsInstance(file, BufferedInputFile)
         self.assertEqual(file.filename, "a.png")
-        self.assertIn("see &lt;this&gt;", bot.send_photo.await_args.kwargs["caption"])
+        self.assertIn("#3", bot.send_photo.await_args.kwargs["caption"])
         bot.send_document.assert_not_awaited()
 
     def test_the_ticket_keeps_the_file_id_telegram_gave_the_sent_file(self) -> None:

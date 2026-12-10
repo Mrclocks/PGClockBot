@@ -1,9 +1,8 @@
-"""A staff answer with formatting or a file, as the customer receives it.
+"""A staff answer as the customer receives it.
 
-A plain answer goes as the «💬 پاسخ پشتیبانی» rich card. An answer that carries formatting (bold,
-links, premium emoji) or a photo or file cannot fit that card, so it goes as an HTML message, or as
-the photo or file with the same text as its caption. Formatting is the Telegram HTML that Telegram
-itself produced from the staff member's message; the subject the customer typed is escaped.
+The customer's notice names the ticket and its subject; the answer itself, with the formatting
+staff gave it, is read in the ticket's conversation screen. A photo or file staff sent goes as
+that photo or file, with the same ticket line as its caption, so the customer has the file itself.
 """
 
 from __future__ import annotations
@@ -17,8 +16,8 @@ from aiogram.types import BufferedInputFile, InlineKeyboardMarkup, Message
 from app.services.tickets import TicketAttachment
 
 PHOTO = "photo"
-CAPTION_LIMIT = 1024
-TEXT_LIMIT = 4096
+# Keeps the caption inside Telegram's 1024 characters even when every subject character is escaped.
+SUBJECT_ROOM = 150
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,30 +40,24 @@ class StaffAnswer:
 
     @property
     def needs_message(self) -> bool:
-        """True when the answer cannot be shown as the plain rich card."""
-        return bool(self.body_html) or self.attachment is not None or self.upload is not None
+        """True when the answer carries a file, which goes as itself instead of the rich card."""
+        return self.attachment is not None or self.upload is not None
 
 
-def answer_text(ticket_id: int, subject: str | None, answer: StaffAnswer, *, limit: int) -> str:
-    """The customer's HTML text; falls back to the escaped plain text when the formatted one is too long."""
-    head = f"💬 <b>پاسخ پشتیبانی</b> · تیکت #{int(ticket_id)}\n📝 {html.escape(subject or '—')}"
-    body = answer.body_html or html.escape(answer.body)
-    text = f"{head}\n\n<blockquote>{body}</blockquote>"
-    if len(text) <= limit:
-        return text
-    room = max(0, limit - len(head) - 40)
-    return f"{head}\n\n<blockquote>{html.escape(answer.body[:room])}…</blockquote>"
+def answer_caption(ticket_id: int, subject: str | None) -> str:
+    """The file's caption: which ticket and its subject (escaped); the answer is read in the conversation."""
+    return f"💬 <b>پاسخ پشتیبانی</b> · تیکت #{int(ticket_id)}\n📝 {html.escape((subject or '—')[:SUBJECT_ROOM])}"
 
 
 async def send_staff_answer(
     bot: Bot, chat_id: int, *, ticket_id: int, subject: str | None, answer: StaffAnswer,
     markup: InlineKeyboardMarkup | None,
 ) -> Message:
+    """Send the answer's file to the customer; raises ``ValueError`` for an answer without one."""
     file, kind = _file_of(answer)
     if file is None:
-        text = answer_text(ticket_id, subject, answer, limit=TEXT_LIMIT)
-        return await bot.send_message(chat_id, text, reply_markup=markup, parse_mode="HTML")
-    caption = answer_text(ticket_id, subject, answer, limit=CAPTION_LIMIT)
+        raise ValueError("answer has no file")
+    caption = answer_caption(ticket_id, subject)
     if kind == PHOTO:
         return await bot.send_photo(chat_id, file, caption=caption, reply_markup=markup, parse_mode="HTML")
     return await bot.send_document(chat_id, file, caption=caption, reply_markup=markup, parse_mode="HTML")

@@ -88,6 +88,36 @@ class TicketNoticeTests(NoticeCase):
         deleted = [(c.kwargs["chat_id"], c.kwargs["message_id"]) for c in self.bot.delete_message.await_args_list]
         self.assertEqual(deleted, [(7001, 900)])
 
+    async def test_the_customers_notice_names_the_subject_only_and_offers_view_and_answer(self) -> None:
+        send_card = await self.answer(5, customer_message_id=900)
+        card, markup = send_card.await_args.args[2], send_card.await_args.args[3]
+        self.assertEqual([row.label for row in card.rows], ["تیکت", "موضوع"])
+        [[view, close]] = markup.inline_keyboard
+        self.assertEqual((view.text, view.style, view.callback_data), ("👁 نمایش و پاسخ", "success", "tkt:reply:5"))
+        self.assertEqual((close.style, close.callback_data), ("danger", "tkt:close:5"))
+
+    async def test_the_staff_notice_of_a_customer_message_has_no_message_text(self) -> None:
+        sent: list[tuple[str, object]] = []
+
+        async def send_to_chats(send_bot, targets, text, *, markup=None, photo=None, sent_messages=None, rich=None):
+            sent.append((text, markup))
+            return len(targets)
+
+        with patch.object(notifications, "_send_to_chats", send_to_chats), \
+                patch.object(notifications, "notify_enabled", AsyncMock(return_value=True)), \
+                patch.object(notifications, "get_settings", return_value=SimpleNamespace(admin_ids=[501])):
+            async with self.Session() as session:
+                await notifications.notify_ticket_message(self.bot, session, ticket_id=5, subject="subj",
+                                                          body="secret-body", from_staff=False, ticket_user_id=1,
+                                                          ticket_reseller_id=None)
+        [(text, markup)] = sent
+        self.assertIn("subj", text)
+        self.assertNotIn("secret-body", text)
+        first_row = markup.inline_keyboard[0]
+        self.assertEqual([(b.callback_data, b.style) for b in first_row],
+                         [("tkt:reply:5", "success"), ("tkt:close:5", "danger")])
+        self.assertTrue(all(len(row) <= 2 for row in markup.inline_keyboard))
+
     async def test_the_customer_keeps_only_the_latest_answer_notice_of_a_ticket(self) -> None:
         await self.answer(5, customer_message_id=900)
         await self.answer(6, customer_message_id=901)

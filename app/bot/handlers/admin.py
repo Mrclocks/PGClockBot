@@ -63,6 +63,7 @@ from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket, staff_side_label
 from app.bot.handlers.ticket_screen import screen_callback
+from app.services.ticket_buttons import two_columns
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
@@ -173,21 +174,15 @@ async def _present_admin_tickets_list(
             ).scalars().all()
         }
         lines = ["🎫 <b>تیکت‌های باز</b>\n"]
-        rows = []
+        buttons = []
         for t in tickets[:20]:
             who = html.escape(bot_user_ticket_who(users.get(int(t.user_id)), fallback_id=int(t.user_id)))
             subj = html.escape((t.subject or "")[:40])
             lines.append(f"#{t.id} — {subj} — {who}")
-            rows.append(
-                [
-                    InlineKeyboardButton(
-                        text=f"#{t.id} { (t.subject or '')[:20] }",
-                        callback_data=screen_callback(int(t.id)),
-                    )
-                ]
-            )
+            buttons.append(InlineKeyboardButton(text=f"#{t.id} {(t.subject or '')[:14]}",
+                                                callback_data=screen_callback(int(t.id))))
         markup = with_inline_back(
-            InlineKeyboardMarkup(inline_keyboard=rows), ui, USERS_HUB_CALLBACK
+            InlineKeyboardMarkup(inline_keyboard=two_columns(buttons)), ui, USERS_HUB_CALLBACK
         )
         text = "\n".join(lines)
     if edit:
