@@ -94,6 +94,12 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(refreshed["btn_style_adm_res_add"], "")
         self.assertEqual(refreshed["btn_style_adm_res_search"], "primary")
 
+    def test_a_kept_old_audience_caption_moves_to_the_new_hub_caption(self) -> None:
+        stored = {"screen_caption_a_broadcast": "مخاطبان پیام را انتخاب کنید:"}
+        refreshed = refresh_retired_defaults(stored, DEFAULT_SETTINGS)
+        self.assertEqual(refreshed["screen_caption_a_broadcast"], DEFAULT_SETTINGS["screen_caption_a_broadcast"])
+        self.assertNotIn("مخاطب", refreshed["screen_caption_a_broadcast"])
+
     def test_group_messages_offer_one_new_message_button_instead_of_five_audiences(self) -> None:
         markup = admin_broadcast_hub_keyboard(dict(DEFAULT_SETTINGS))
         self.assertEqual([b.callback_data for b in _rows(markup)[0]], [NEW_BROADCAST_CALLBACK])

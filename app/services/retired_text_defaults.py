@@ -57,7 +57,8 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
             "قبل از ریستور، بکاپ ایمنی خودکار (با .env) ساخته می‌شود."
         ),
     ),
-    "screen_caption_a_broadcast": ("مخاطب را از دکمه‌های زیر انتخاب کنید:",),
+    # The audience moved to the «✍️ پیام جدید» step; the hub caption says what the hub holds now.
+    "screen_caption_a_broadcast": ("مخاطب را از دکمه‌های زیر انتخاب کنید:", "مخاطبان پیام را انتخاب کنید:"),
     "screen_caption_a_plans_users": ("فهرست پلن‌ها را با «مشاهده پلن‌ها» ببینید؛ افزودن/کاتالوگ از دکمه‌های زیر.",),
     "screen_caption_a_plans_resellers": ("فهرست پلن‌ها را با «مشاهده پلن‌ها» ببینید؛ افزودن/کاتالوگ از دکمه‌های زیر.",),
     # Settings sections renamed when each section got one subject.
