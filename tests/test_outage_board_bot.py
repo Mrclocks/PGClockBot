@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery
 from sqlalchemy import select
 
@@ -86,8 +87,23 @@ class OutageBoardTests(PostgresTestCase):
             self.assertEqual(await count_open_incidents(session, SHOP), 1)
             self.assertEqual(await count_open_incidents(session, OTHER_SHOP), 0)
 
-    async def test_board_lists_an_incident_under_the_threshold_with_its_count(self) -> None:
+    async def test_board_is_a_rich_table_with_the_name_as_plain_text(self) -> None:
         callback = await self.tap(OUTAGE_BOARD_CALLBACK)
+        rich = callback.message.edit_text.await_args.kwargs["rich_message"]
+        (table,) = [b for b in rich.model_dump(mode="json", exclude_none=True)["blocks"] if b["type"] == "table"]
+        row = [cell["text"] if isinstance(cell["text"], str) else cell["text"]["text"] for cell in table["cells"][1]]
+        self.assertEqual(row[0], "🔴 <b>آلمان</b>")
+        self.assertEqual(row[1], "۱")
+        self.assertEqual(row[3], "زیر آستانه")
+        self.assertIn(f"ogb:v:{self.platform_incident.id}", _callbacks(callback))
+
+    async def test_board_lists_an_incident_under_the_threshold_with_its_count(self) -> None:
+        callback = _callback(OUTAGE_BOARD_CALLBACK)
+        refused = TelegramBadRequest(method=MagicMock(), message="Bad Request: rich messages are not supported")
+        callback.message.edit_text.side_effect = [refused, None]
+        with patch.object(outage_board, "review_scope", AsyncMock(return_value=(True, None))):
+            async with self.Session() as session:
+                await outage_board.outage_board(callback, session, await session.get(BotUser, 701))
         text = _shown(callback)
         self.assertIn("۱ مشتری", text)
         self.assertIn("زیر آستانهٔ اعلان", text)

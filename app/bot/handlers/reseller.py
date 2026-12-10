@@ -28,6 +28,7 @@ from app.services.customer_marks import marks_for, marks_of
 from app.bot.handlers.reseller_customer_tools import customer_tool_rows
 from app.services.customer_service_lines import service_lines
 from app.bot.handlers.finance_export_bot import export_button
+from app.services.report_rich_screens import shop_stats_rich
 from app.services.staff_rich_screens import finance_report_rich, shop_dashboard_rich
 from app.services.home_overview import reseller_shop_summary
 from app.services.formatting import (
@@ -858,8 +859,14 @@ async def res_stats(
         f"ربات: <code>{('@' + profile.bot_username) if profile.bot_username else '—'}</code>\n"
         f"ادمین پاسارگارد: <code>{profile.pg_admin_username or '—'}</code>"
     )
+    rich = shop_stats_rich(
+        approves_receipts=has_bot_perm(profile, "payments"),
+        web_username=profile.web_username or "",
+        bot_username=profile.bot_username or "",
+        panel_admin=profile.pg_admin_username or "",
+    )
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=_group_back("res_stats"))
+        await safe_edit_text(callback.message, text, reply_markup=_group_back("res_stats"), rich_message=rich)
 
 
 @router.callback_query(F.data == "res:billing")

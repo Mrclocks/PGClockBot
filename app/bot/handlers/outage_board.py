@@ -22,7 +22,7 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.numbers import to_fa_digits
-from app.services.outage_board_view import BoardEntry, board_entries, board_text
+from app.services.outage_board_view import BoardEntry, board_entries, board_rich, board_text
 from app.services.outage_reports import (
     STATUS_RESOLVED,
     OutageError,
@@ -79,7 +79,12 @@ async def outage_board(
     await callback.answer()
     board = await incident_board(session, scope)
     if callback.message:
-        await safe_edit_text(callback.message, board_text(board), reply_markup=_board_markup(board_entries(board), scope=scope))
+        await safe_edit_text(
+            callback.message,
+            board_text(board),
+            reply_markup=_board_markup(board_entries(board), scope=scope),
+            rich_message=board_rich(board),
+        )
 
 
 @router.callback_query(F.data.regexp(INCIDENT_PATTERN))

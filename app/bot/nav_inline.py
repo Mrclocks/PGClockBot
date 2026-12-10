@@ -285,6 +285,7 @@ async def present_nav_panel(
     inline: InlineKeyboardMarkup | None,
     state: FSMContext | None = None,
     prefer_edit: bool = True,
+    rich_message: InputRichMessage | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """One live panel: edit when acting on that bubble; else answer at bottom.
@@ -293,9 +294,11 @@ async def present_nav_panel(
     - Reply-keyboard / later user message → edit tracked panel only while
       ``panel_is_still_live`` (immediate tap, no intervening chat); otherwise
       clear the tracker and send a fresh panel at the bottom.
+
+    With ``rich_message`` the panel is that rich layout, and ``text`` only where Telegram refuses it.
     """
     if prefer_edit and is_bot_panel_message(message):
-        if await safe_edit_inline(message, text, reply_markup=inline, **send_kw):
+        if await _edit_panel(message, text, inline, rich_message, send_kw):
             await remember_nav_panel(state, message)
             await sweep_above(message)
             return message
@@ -311,34 +314,56 @@ async def present_nav_panel(
             and int(chat_id) == int(cur_chat)
             and panel_is_still_live(message, int(msg_id))
         ):
-            try:
-                await message.bot.edit_message_text(
-                    text,
-                    chat_id=int(chat_id),
-                    message_id=int(msg_id),
-                    reply_markup=inline,
-                    **send_kw,
-                )
-                await sweep_above(message, panel_id=int(msg_id))
+            panel = _TrackedPanel(chat_id=int(chat_id), message_id=int(msg_id))
+            if await _edit_tracked_panel(message, panel, text, inline, rich_message, send_kw):
+                await sweep_above(message, panel_id=panel.message_id)
                 return None
-            except TelegramBadRequest as e:
-                if "message is not modified" in str(e).lower():
-                    await sweep_above(message, panel_id=int(msg_id))
-                    return None
-            except Exception:
-                logger.info("present_nav_panel tracked edit failed", exc_info=True)
         elif msg_id and not panel_is_still_live(message, int(msg_id) if msg_id else None):
             # Stale tracked panel — drop it so we do not keep editing history.
             await clear_nav_panel(state)
     # Force a real send even if message is bot-owned (edit already failed above).
     try:
-        sent = await message.answer(text, reply_markup=inline, **send_kw)
+        sent = await _send_panel(message, text, inline, rich_message, send_kw)
     except Exception:
         logger.warning("present_nav_panel answer failed", exc_info=True)
         sent = None
     await remember_nav_panel(state, sent)
     await _show_as_the_panel(sent, inline)
     return sent
+
+
+@dataclass(frozen=True, slots=True)
+class _TrackedPanel:
+    chat_id: int
+    message_id: int
+
+
+async def _edit_tracked_panel(
+    message: Message,
+    panel: _TrackedPanel,
+    text: str,
+    inline: InlineKeyboardMarkup | None,
+    rich_message: InputRichMessage | None,
+    send_kw: dict[str, Any],
+) -> bool:
+    """True when the tracked panel now shows this screen: the rich layout first, then the text."""
+    attempts: list[dict[str, Any]] = []
+    if rich_message is not None:
+        attempts.append({"rich_message": rich_message, "parse_mode": None})
+    attempts.append({"text": text, **send_kw})
+    for content in attempts:
+        try:
+            await message.bot.edit_message_text(
+                chat_id=panel.chat_id, message_id=panel.message_id, reply_markup=inline, **content
+            )
+            return True
+        except TelegramBadRequest as exc:
+            if "message is not modified" in str(exc).lower():
+                return True
+            logger.info("present_nav_panel tracked edit refused: %s", exc)
+        except Exception:  # noqa: BLE001 - a panel edit must not crash the handler; a new panel is sent instead
+            logger.info("present_nav_panel tracked edit failed", exc_info=True)
+    return False
 
 
 def with_inline_back(
