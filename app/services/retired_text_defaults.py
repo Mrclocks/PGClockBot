@@ -26,8 +26,11 @@ ADMIN_MENU_RETIRED_STYLES: dict[str, tuple[str, ...]] = {
             "adm_plans_view", "adm_plans_addons", "pg_create", "pg_group", "pg_template",
         )
     },
+    "btn_style_adm_loy_overview": ("success",),
     "btn_style_adm_users_search": ("",),
     "btn_style_adm_st_find": ("",),
+    "btn_style_adm_res_search": ("",),
+    "btn_style_adm_res_add": ("primary",),
 }
 
 # Colors of shop panel buttons before only the main action of a screen was blue (catalog defaults).

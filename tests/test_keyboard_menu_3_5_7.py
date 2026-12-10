@@ -7,7 +7,6 @@ import unittest
 from app.bot.keyboards import (
     DEFAULT_MENU_ORDER,
     REMOVED_MENU_KEYS,
-    admin_reply_keyboard,
     cancel_reply,
     is_cancel_text,
     is_home_text,
@@ -16,6 +15,7 @@ from app.bot.keyboards import (
     support_reply_keyboard,
     wallet_reply_keyboard,
 )
+from app.bot.admin_menu import admin_home_keyboard
 
 
 class KeyboardMenu357Tests(unittest.TestCase):
@@ -66,15 +66,11 @@ class KeyboardMenu357Tests(unittest.TestCase):
         self.assertIn("🛠 پنل", main_flat)
         self.assertNotIn("🗓 عملیات روزانه", main_flat)
         self.assertNotIn("👥 کاربران", main_flat)
-        flat = [b.text for row in admin_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("🗓 عملیات روزانه", flat)
-        self.assertIn("👤 افراد", flat)
-        self.assertIn("📦 محصول و پاسارگارد", flat)
-        self.assertIn("🛠 سیستم", flat)
-        self.assertNotIn("👥 کاربران", flat)
-        self.assertNotIn("⚙️ تنظیمات", flat)
-        # Group messages sit at the top level of the admin panel, not inside a group.
-        self.assertIn("📢 پیام گروهی", flat)
+        flat = [b.text for row in admin_home_keyboard(ui).inline_keyboard for b in row]
+        # The admin panel home carries the doors; their leaves live one level down.
+        for door in ("👥 کاربران", "⚙️ تنظیمات", "📢 پیام گروهی"):
+            self.assertIn(door, flat)
+        self.assertNotIn("🛒 سفارش‌ها", flat)
         self.assertNotIn("📊 داشبورد", flat)
 
 

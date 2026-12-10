@@ -12,7 +12,6 @@ from app.bot.keyboards import (
     REPLY_ACTION_HOME,
     REPLY_ACTION_PAY_CARD,
     REPLY_ACTION_TOPUP_CARD,
-    admin_reply_keyboard,
     cancel_reply,
     main_reply_keyboard,
     pay_reply_keyboard,
@@ -21,6 +20,8 @@ from app.bot.keyboards import (
     topup_pay_reply_keyboard,
     wallet_reply_keyboard,
 )
+from app.bot.admin_menu import admin_home_keyboard, admin_reports_hub_keyboard
+from app.bot.nav_inline import admin_plans_audience_hub_keyboard, admin_settings_hub_keyboard
 
 
 class ReplyKeyboard360Tests(unittest.TestCase):
@@ -38,7 +39,6 @@ class ReplyKeyboard360Tests(unittest.TestCase):
             main_reply_keyboard("user", ui=ui),
             wallet_reply_keyboard(ui),
             support_reply_keyboard(ui),
-            admin_reply_keyboard(ui),
             cancel_reply(ui),
         ):
             self.assertFalse(kb.is_persistent)
@@ -49,7 +49,7 @@ class ReplyKeyboard360Tests(unittest.TestCase):
             "btn_menu_home": "🏠 منوی اصلی",
             "btn_back": "⬅️ بازگشت",
         }
-        for builder in (wallet_reply_keyboard, support_reply_keyboard, admin_reply_keyboard):
+        for builder in (wallet_reply_keyboard, support_reply_keyboard):
             flat = [b.text for row in builder(ui).keyboard for b in row]
             self.assertIn("⬅️ بازگشت", flat)
             self.assertIn("🏠 منوی اصلی", flat)
@@ -123,29 +123,18 @@ class ReplyKeyboard360Tests(unittest.TestCase):
             "btn_menu_home": "🏠 منوی اصلی",
             "btn_back": "⬅️ بازگشت",
         }
-        flat = [b.text for row in admin_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("🗓 عملیات روزانه", flat)
-        self.assertIn("👤 افراد", flat)
-        self.assertIn("📦 محصول و پاسارگارد", flat)
-        self.assertIn("🛠 سیستم", flat)
-        # Leaves live in group submenus, not the hub
+        flat = [b.text for row in admin_home_keyboard(ui).inline_keyboard for b in row]
+        self.assertIn("🤝 نمایندگان", flat)
+        # Leaves live behind the doors, not on the home
         self.assertNotIn("📊 داشبورد", flat)
-        self.assertNotIn("🤝 نمایندگان", flat)
-        self.assertNotIn("💾 بکاپ / ریستور", flat)
+        self.assertNotIn("🛒 سفارش‌ها", flat)
 
-        from app.bot.keyboards import (
-            admin_ops_reply_keyboard,
-            admin_people_reply_keyboard,
-            admin_system_reply_keyboard,
-        )
-
-        ops = [b.text for row in admin_ops_reply_keyboard(ui).keyboard for b in row]
-        people = [b.text for row in admin_people_reply_keyboard(ui).keyboard for b in row]
-        system = [b.text for row in admin_system_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("📊 داشبورد", ops)
-        self.assertIn("🛒 سفارش‌ها", ops)
-        self.assertIn("🤝 نمایندگان", people)
-        self.assertIn("💾 بکاپ / ریستور", system)
+        reports = [b.text for row in admin_reports_hub_keyboard(ui).inline_keyboard for b in row]
+        sales = [b.text for row in admin_plans_audience_hub_keyboard(ui).inline_keyboard for b in row]
+        settings = [b.text for row in admin_settings_hub_keyboard(ui).inline_keyboard for b in row]
+        self.assertIn("📊 داشبورد", reports)
+        self.assertIn("🛒 سفارش‌ها", sales)
+        self.assertIn("💾 بکاپ و نگهداری", settings)
 
     def test_guide_still_removed(self):
         self.assertNotIn("guide", DEFAULT_MENU_ORDER)

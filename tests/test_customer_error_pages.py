@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import unittest
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
@@ -18,6 +19,8 @@ from app.api.settlement_pages import register_settlement_pages
 from app.db import Base
 from app.db.models import (
     BotUser,
+    Order,
+    OrderStatus,
     Payment,
     PaymentMethod,
     PaymentSettlement,
@@ -28,7 +31,7 @@ from app.db.models import (
 )
 from app.services.payment_providers import sunpay as sunpay_mod
 from app.services.payment_providers.sunpay import close_client
-from app.services.payment_settlement import CHANNEL_PSP, idem_key_psp
+from app.services.payment_settlement import CHANNEL_PSP, idem_key_psp, notify_after_settlement
 from app.services.users import clear_settings_cache, set_setting
 from app.version import __version__
 from tests.postgres_support import scoped_async_engine
@@ -186,8 +189,8 @@ class CsrfRejectionTests(unittest.TestCase):
         self.assertNotIn("panel-status-brand", resp.text)
 
 
-class PspReturnCrashTests(unittest.IsolatedAsyncioTestCase):
-    """A delivery crash after the gateway confirmed the money must not end on a 500."""
+class _SunpayReturnFixture:
+    """One shop with a bot, a payer and an awaiting SunPay settlement for a wallet top-up."""
 
     async def asyncSetUp(self) -> None:
         from app.config import get_settings
@@ -271,6 +274,10 @@ class PspReturnCrashTests(unittest.IsolatedAsyncioTestCase):
             },
         )
 
+
+class PspReturnCrashTests(_SunpayReturnFixture, unittest.IsolatedAsyncioTestCase):
+    """A delivery crash after the gateway confirmed the money must not end on a 500."""
+
     async def _return_with_failing_delivery(self) -> httpx.Response:
         gateway = httpx.AsyncClient(transport=httpx.MockTransport(self._paid))
         try:
@@ -311,6 +318,102 @@ class PspReturnCrashTests(unittest.IsolatedAsyncioTestCase):
             assert settlement is not None and payment is not None
             self.assertEqual(settlement.status, SettlementStatus.AWAITING.value)
             self.assertEqual(payment.status, PaymentStatus.PENDING.value)
+
+
+async def _query_missing_table(session: AsyncSession) -> None:
+    """A failing statement: PostgreSQL aborts the transaction until it is rolled back."""
+    await session.execute(text("SELECT 1 FROM table_that_does_not_exist"))
+
+
+class PspReturnNoticeFailureTests(_SunpayReturnFixture, unittest.IsolatedAsyncioTestCase):
+    """A failed best-effort notice must not hide a confirmed payment behind an error page."""
+
+    async def _return_paid(self, notify: Any) -> httpx.Response:
+        gateway = httpx.AsyncClient(transport=httpx.MockTransport(self._paid))
+        try:
+            with (
+                patch.object(sunpay_mod, "_http", return_value=gateway),
+                patch.object(sunpay_mod, "_resolve_host_addresses", return_value=["8.8.8.8"]),
+                patch("app.services.payment_settlement._public_base", return_value="https://bot.test"),
+                patch("app.services.payment_settlement.notify_after_settlement", notify),
+            ):
+                return await self.web.get(
+                    f"/payments/settlement/psp/sunpay/return/{self.sid}",
+                    params={"success": "1", "token": TOKEN, "invoice_id": str(self.sid)},
+                )
+        finally:
+            await gateway.aclose()
+
+    async def _assert_settled(self) -> None:
+        async with self.Session() as session:
+            settlement = await session.get(PaymentSettlement, self.sid)
+            payment = await session.get(Payment, self.payment_id)
+            assert settlement is not None and payment is not None
+            self.assertEqual(settlement.status, SettlementStatus.SETTLED.value)
+            self.assertIsNotNone(settlement.notified_at)
+            self.assertEqual(payment.status, PaymentStatus.APPROVED.value)
+
+    async def test_notice_that_fails_on_the_database_still_shows_confirmed_page(self) -> None:
+        async def failing_notice(session: AsyncSession, _payment: Payment, _order: Any) -> None:
+            await _query_missing_table(session)
+
+        resp = await self._return_paid(failing_notice)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("پرداخت تأیید شد", resp.text)
+        self.assertNotIn(PAYMENT_TRACKING.title, resp.text)
+        self.assertIn(f"tg://resolve?domain={SHOP_BOT}", resp.text)
+        await self._assert_settled()
+
+    async def test_notice_that_swallows_a_database_error_still_shows_confirmed_page(self) -> None:
+        async def swallowing_notice(session: AsyncSession, _payment: Payment, _order: Any) -> None:
+            try:
+                await _query_missing_table(session)
+            except Exception:  # noqa: BLE001 - models a best-effort helper that hides its failure
+                return
+
+        resp = await self._return_paid(swallowing_notice)
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("پرداخت تأیید شد", resp.text)
+        self.assertNotIn(PAYMENT_TRACKING.title, resp.text)
+        await self._assert_settled()
+
+    async def test_delivery_that_fails_on_the_database_is_still_queued_for_staff(self) -> None:
+        recorded: list[tuple[int, str]] = []
+
+        async def record_failure(session: AsyncSession, *, order: Any, payment: Payment, error: str) -> None:
+            # Needs a usable session, as the real failed-delivery queue does.
+            await session.execute(text("SELECT 1"))
+            recorded.append((int(order.id), error))
+
+        async def failing_delivery(_bot: Any, _chat_id: int, session: AsyncSession, *_: Any) -> str:
+            await _query_missing_table(session)
+            return ""
+
+        async with self.Session() as session:
+            payment = await session.get(Payment, self.payment_id)
+            assert payment is not None
+            order = Order(
+                user_id=payment.user_id, reseller_id=self.shop_id, amount=AMOUNT,
+                status=OrderStatus.PAID.value,
+            )
+            session.add(order)
+            await session.flush()
+            payment.order_id = order.id
+            payment.is_wallet_topup = False
+            await session.commit()
+            bot = MagicMock()
+            bot.session.close = AsyncMock()
+            with (
+                patch("app.services.reseller_bots.open_notify_bot_for_user", AsyncMock(return_value=(bot, False))),
+                patch("app.services.delivery.send_delivery_to_user", failing_delivery),
+                patch("app.services.delivery_failures.note_delivery_send_failure", record_failure),
+            ):
+                await notify_after_settlement(session, payment, order)
+
+        self.assertEqual(len(recorded), 1)
+        self.assertEqual(recorded[0][0], order.id)
 
 
 if __name__ == "__main__":

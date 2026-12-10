@@ -112,35 +112,8 @@ def _reply_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "reply.submenu_chrome": lambda: rk.submenu_chrome_reply_keyboard(ui),
         "reply.reseller_apply": lambda: rk.reseller_apply_reply_keyboard(ui),
         "reply.review": lambda: rk.review_reply_keyboard(ui),
-        "reply.admin.hub": lambda: rk.admin_reply_keyboard(ui),
-        "reply.admin.ops": lambda: rk.admin_ops_reply_keyboard(ui),
-        "reply.admin.people": lambda: rk.admin_people_reply_keyboard(ui),
-        "reply.admin.people_without_representatives": lambda: rk.admin_people_reply_keyboard(
-            ui, can_manage_representatives=False
-        ),
-        "reply.admin.product": lambda: rk.admin_product_reply_keyboard(ui),
-        "reply.admin.marketing": lambda: rk.admin_marketing_reply_keyboard(ui),
-        "reply.admin.system": lambda: rk.admin_system_reply_keyboard(ui),
         "reply.admin.pg": lambda: rk.pg_reply_keyboard(ui),
         "reply.admin.pg_read_only": lambda: rk.pg_reply_keyboard(ui, can_create_user=False),
-        "reply.admin.users": lambda: rk.admin_users_reply_keyboard(ui),
-        "reply.admin.resellers": lambda: rk.admin_resellers_reply_keyboard(ui),
-        "reply.admin.settings": lambda: rk.admin_settings_reply_keyboard(ui),
-        "reply.admin.backup": lambda: rk.admin_backup_reply_keyboard(ui),
-        "reply.admin.broadcast": lambda: rk.admin_broadcast_reply_keyboard(ui),
-        "reply.admin.loyalty": lambda: rk.admin_loyalty_reply_keyboard(ui),
-        "reply.admin.loyalty_without_tiers": lambda: rk.admin_loyalty_reply_keyboard(
-            ui, include_tiers=False
-        ),
-        "reply.admin.plans_audience": lambda: rk.admin_plans_audience_reply_keyboard(ui),
-        "reply.admin.plans_kind_users": lambda: rk.admin_plans_kind_reply_keyboard("users", ui),
-        "reply.admin.plans_kind_resellers": lambda: rk.admin_plans_kind_reply_keyboard(
-            "resellers", ui
-        ),
-        "reply.admin.plans_add_users": lambda: rk.admin_plans_add_type_reply_keyboard("users", ui),
-        "reply.admin.plans_add_resellers": lambda: rk.admin_plans_add_type_reply_keyboard(
-            "resellers", ui
-        ),
         "reply.reseller.hub": lambda: rk.reseller_hub_main_keyboard(profile, ui),
         "reply.reseller.plans": lambda: rk.reseller_plans_reply_keyboard(ui),
         "reply.reseller.settings": lambda: rk.reseller_settings_reply_keyboard(ui),

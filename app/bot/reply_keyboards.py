@@ -836,77 +836,6 @@ def main_reply_keyboard(
     )
 
 
-def admin_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    pg_features: frozenset[str] | set[str] | None = None,
-    can_manage_representatives: bool = True,
-) -> ReplyKeyboardMarkup:
-    """Admin hub groups as an explicit submenu (with back + home)."""
-    _ = (pg_features, can_manage_representatives)  # ACL applied inside groups
-    rows = _pack_reply_rows(
-        _reply_admin_hub_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="پنل ادمین…")
-
-
-def admin_ops_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_ops_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="عملیات روزانه…")
-
-
-def admin_people_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    can_manage_representatives: bool = True,
-) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_people_entries(
-            ui, can_manage_representatives=can_manage_representatives
-        ),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="افراد…")
-
-
-def admin_product_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    pg_features: frozenset[str] | set[str] | None = None,
-) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_product_entries(ui, pg_features=pg_features),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="محصول و پاسارگارد…")
-
-
-def admin_marketing_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_marketing_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="بازاریابی…")
-
-
-def admin_system_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_system_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="سیستم…")
-
-
 def wallet_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
     rows = _pack_reply_rows(
         _wallet_submenu_entries(ui),
@@ -932,17 +861,6 @@ def loyalty_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
         footer_row=_submenu_footer(ui),
     )
     return _reply_markup(rows, placeholder="باشگاه مشتریان — یک گزینه را انتخاب کنید…")
-
-
-def admin_loyalty_reply_keyboard(
-    ui: dict | None = None, *, include_tiers: bool = True
-) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_loyalty_submenu_entries(ui, include_tiers=include_tiers),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="مدیریت باشگاه مشتریان…")
 
 
 def reseller_reply_keyboard(profile=None, ui: dict | None = None) -> ReplyKeyboardMarkup:
@@ -982,86 +900,6 @@ def pg_reply_keyboard(
         footer_row=_submenu_footer(ui),
     )
     return _reply_markup(rows, placeholder="پاسارگارد — یک گزینه را انتخاب کنید…")
-
-
-def admin_users_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(_admin_users_submenu_entries(ui), ui, footer_row=_submenu_footer(ui))
-    return _reply_markup(rows, placeholder="کاربران ربات…")
-
-
-def admin_resellers_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_resellers_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="نمایندگان…")
-
-
-def admin_settings_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_settings_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="تنظیمات…")
-
-
-def admin_backup_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_backup_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="بکاپ / ریستور…")
-
-
-def admin_broadcast_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_broadcast_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="مخاطب پیام گروهی…")
-
-
-def admin_plans_audience_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_plans_audience_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="مخاطب پلن را انتخاب کنید…")
-
-
-def admin_plans_kind_reply_keyboard(
-    audience: str,
-    ui: dict | None = None,
-) -> ReplyKeyboardMarkup:
-    """List screen reply keyboard — «افزودن پلن» + back/home (audience kept for API compat)."""
-    _ = audience
-    rows = _pack_reply_rows(
-        _admin_plans_list_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="پلن را از پیام انتخاب کنید یا افزودن…")
-
-
-def admin_plans_add_type_reply_keyboard(
-    audience: str,
-    ui: dict | None = None,
-) -> ReplyKeyboardMarkup:
-    """Type picker on reply keyboard after «افزودن پلن»."""
-    rows = _pack_reply_rows(
-        _admin_plans_add_type_entries(audience, ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="نوع پلن را انتخاب کنید…")
-
-
-def admin_plans_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    audience: str | None = None,
-) -> ReplyKeyboardMarkup:
-    """Plans hub: audience or kind step on reply keyboard."""
-    if audience in {"users", "resellers"}:
-        return admin_plans_kind_reply_keyboard(audience, ui)
-    return admin_plans_audience_reply_keyboard(ui)
 
 
 def reseller_settings_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:

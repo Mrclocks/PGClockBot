@@ -16,6 +16,7 @@ from alembic.operations import Operations
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.bot import ticket_access
 from app.bot.handlers import ticket_actions
 from app.db.models import BotUser, ResellerProfile, Ticket, TicketCannedReply, TicketMessage
 from app.services.ticket_canned import MAX_REPLIES, add_canned, delete_canned, fill_canned, list_canned
@@ -64,7 +65,7 @@ class CannedBotTests(CannedServiceTests):
         state = FSMContext(MemoryStorage(), StorageKey(bot_id=1, chat_id=1, user_id=1))
         handler = ticket_actions.tkt_canned_send if data.startswith("tkt:crs") else ticket_actions.tkt_canned_preview
         kwargs = {"state": state} if handler is ticket_actions.tkt_canned_send else {}
-        with (patch.object(ticket_actions, "is_platform_admin", return_value=admin),
+        with (patch.object(ticket_access, "is_platform_admin", return_value=admin),
               patch.object(ticket_actions, "safe_edit_text", AsyncMock()),
               patch("app.services.notifications.notify_ticket_message", AsyncMock())):
             async with self.Session() as session:

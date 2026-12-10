@@ -406,17 +406,10 @@ async def support_view(
         rich = ticket_thread_rich(ticket, customer_visible(ticket.messages), status_text=ticket_status_fa(ticket.status))
         await safe_edit_text(callback.message, preview, reply_markup=markup, rich_message=rich)
         return
-    await state.update_data(ticket_id=ticket.id)
-    from app.bot.nav_input import ask_text
+    # Breaks the import cycle support -> support_screen -> support (message_attachment).
+    from app.bot.handlers.support_screen import show_customer_screen
 
-    await ask_text(
-        callback,
-        state,
-        prompt=preview + "\n\nبرای پاسخ، پیام بفرستید یا انصراف بزنید:",
-        cancel_code="s_reply",
-        fsm_state=SupportStates.reply,
-        edit=True,
-    )
+    await show_customer_screen(callback, session, state, ticket)
 
 
 @router.callback_query(F.data.regexp(r"^support:rep:\d{1,12}$"))

@@ -19,7 +19,7 @@ from app.bot.handlers import admin, reply_nav
 from app.bot.handlers.admin import AdminStates
 from app.bot.handlers.reseller import ResellerStates
 from app.bot.handlers.support import SupportStates
-from app.bot.handlers.ticket_actions import TicketActionStates
+from app.bot.handlers.support_screen import CustomerTicketStates
 from app.db.models import BotUser, Role
 from app.services.formatting import bot_user_panel_label
 from app.services.users_quick import wrap_staff_dm
@@ -68,7 +68,7 @@ class FreeTextPromptFilterTests(unittest.TestCase):
             ResellerStates.user_message,
             SupportStates.body,
             SupportStates.reply,
-            TicketActionStates.reply,
+            CustomerTicketStates.focus,
         ):
             self.assertIn(fsm_state.state, reply_nav.FREE_TEXT_INPUT_STATES)
 

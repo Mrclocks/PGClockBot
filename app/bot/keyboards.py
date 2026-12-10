@@ -14,6 +14,7 @@ from app.bot.button_sources import is_recording, note_button_source
 from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
+from app.bot.screen_settings import screen_settings
 from app.services.button_icons import icon_kwargs
 from app.services.button_styles import (
     has_custom_plan_style_override,
@@ -697,6 +698,13 @@ def _ikb(
     **extra,
 ) -> InlineKeyboardButton:
     """Inline button; pass ``style_id`` (not a resolved ``style``) so the color stays editable."""
+    if ui is None:
+        # A screen built without settings still shows this bot's configured labels and colors.
+        ui = screen_settings()
+    if label_key == BACK_LABEL_KEY:
+        # Every «بازگشت» looks the same: the configured label, color and icon of this bot.
+        text = _label_or(ui, BACK_LABEL_KEY, text)
+        style_id = "back"
     if style_id is not None:
         style = _style(ui, style_id, fallback=style_fallback)
     if label_key == BACK_LABEL_KEY and callback_data is not None:
@@ -906,28 +914,13 @@ from app.bot.reply_keyboards import (  # noqa: E402
     _pay_method_entries,
     _topup_method_entries,
     main_reply_keyboard,
-    admin_reply_keyboard,
-    admin_ops_reply_keyboard,
-    admin_people_reply_keyboard,
-    admin_product_reply_keyboard,
-    admin_system_reply_keyboard,
     wallet_reply_keyboard,
     support_reply_keyboard,
     loyalty_reply_keyboard,
-    admin_loyalty_reply_keyboard,
     reseller_reply_keyboard,
     pay_reply_keyboard,
     topup_pay_reply_keyboard,
     pg_reply_keyboard,
-    admin_users_reply_keyboard,
-    admin_resellers_reply_keyboard,
-    admin_settings_reply_keyboard,
-    admin_backup_reply_keyboard,
-    admin_broadcast_reply_keyboard,
-    admin_plans_audience_reply_keyboard,
-    admin_plans_kind_reply_keyboard,
-    admin_plans_add_type_reply_keyboard,
-    admin_plans_reply_keyboard,
     reseller_settings_reply_keyboard,
     reseller_plans_reply_keyboard,
     reply_action_map,
@@ -1063,7 +1056,7 @@ def terms_inline_keyboard(prompt, ui: dict | None = None) -> InlineKeyboardMarku
 
 
 def admin_main_menu(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Legacy stub — live admin home uses admin_reply_keyboard / main_reply_keyboard."""
+    """Legacy stub — the admin home is the inline admin groups hub."""
     _ = ui
     return InlineKeyboardMarkup(inline_keyboard=[])
 
@@ -1675,10 +1668,7 @@ def support_contacts_keyboard(contacts: list[dict], ui: dict | None = None) -> I
 
 
 def admin_home(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Legacy inline admin hub — prefer admin_reply_keyboard (3.6+).
-
-    Kept for rare edit_text fallbacks; callers should migrate to reply KB.
-    """
+    """Legacy inline admin hub, kept for rare edit_text fallbacks."""
     back = back_button(ui, "menu:home")
     return InlineKeyboardMarkup(inline_keyboard=[[back]])
 
@@ -2055,7 +2045,7 @@ def admin_users_list_keyboard(
     has_next: bool,
     rows: list[list[InlineKeyboardButton]],
 ) -> InlineKeyboardMarkup:
-    """Entity names only (+ page nav). Static chrome on admin_users_reply_keyboard."""
+    """Entity names only (+ page nav); static actions live on the users hub."""
     nav: list[InlineKeyboardButton] = []
     if has_prev:
         nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"adm:users:list:{page - 1}"))

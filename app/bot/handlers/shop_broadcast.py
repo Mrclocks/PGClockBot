@@ -27,6 +27,7 @@ from app.bot.hub_entries import SHOP_CHANNELS
 from app.bot.share_toggle import SHARE_HINT, refresh_preview, share_toast, share_toggle_button
 from app.bot.broadcast_segments import SHOP_LIST, SHOP_PICK, TARGETED_LABEL, TITLE, targeted_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
+from app.bot.keyboards import back_button
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -176,7 +177,7 @@ def _history_keyboard(rows, ui: dict) -> InlineKeyboardMarkup:
         lines.append(
             [_ikb("پاک‌کردن تاریخچه", callback_data=CB_CLEAR, ui=ui, style_fallback="danger")]
         )
-    lines.append([_ikb("بازگشت", callback_data=CB_HUB, ui=ui, style_fallback="secondary")])
+    lines.append([back_button(ui, CB_HUB)])
     return InlineKeyboardMarkup(inline_keyboard=lines)
 
 

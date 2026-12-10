@@ -38,7 +38,7 @@ HISTORY_DEPTH = 12
 VIEW_SCREENS: frozenset[str] = frozenset({
     "nv:adm:home", "nv:adm:ops", "nv:adm:people", "nv:adm:product", "nv:adm:marketing",
     "nv:adm:system", "nv:adm:reports", "adm:st:look", "adm:st:grp:buy", "adm:st:grp:help", "nv:adm:pg", "nv:adm:loy", "nv:adm:users", "nv:adm:resellers",
-    "nv:adm:settings", "nv:adm:backup", "nv:adm:broadcast", "nv:adm:plans",
+    "nv:adm:settings", "nv:adm:backup", "nv:adm:broadcast", "nv:adm:bc:new", "nv:adm:plans",
     "nv:res:home", "nv:w:home", "nv:s:home", "nv:loy:home",
     "res:plans", "res:st:hub", "shp:bc:hub", "svc:list",
     "adm:dash", "adm:orders", "adm:cancellations", "adm:resapp:list", "adm:tickets",

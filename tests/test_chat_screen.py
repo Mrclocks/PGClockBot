@@ -56,7 +56,7 @@ class _Rules(unittest.IsolatedAsyncioTestCase):
 
 class KeyboardRuleTests(_Rules):
     async def test_a_submenu_keyboard_never_reaches_the_chat(self) -> None:
-        _, sent = await self.send("🔎 نتیجه جستجو", kb.admin_resellers_reply_keyboard())
+        _, sent = await self.send("🔎 نتیجه جستجو", kb.wallet_reply_keyboard())
         self.assertIsNone(sent.reply_markup)
 
     async def test_the_menu_keyboard_is_not_sent_again_while_it_is_shown(self) -> None:
@@ -91,7 +91,7 @@ class KeyboardRuleTests(_Rules):
 
     async def test_the_keyboard_rule_holds_while_cleanup_is_off(self) -> None:
         chat_cleanup._cleanup_on.set(False)
-        _, sent = await self.send("x", kb.admin_resellers_reply_keyboard())
+        _, sent = await self.send("x", kb.wallet_reply_keyboard())
         self.assertIsNone(sent.reply_markup)
 
 

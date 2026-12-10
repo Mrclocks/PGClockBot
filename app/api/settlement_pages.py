@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 from fastapi import Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.error_pages import PAYMENT_TRACKING, render_customer_error
@@ -54,9 +55,18 @@ async def _bot_return_href(
     session: AsyncSession | None,
     shop_owner_id: int | None,
 ) -> str:
-    """``tg://resolve?domain=…`` (or https t.me fallback) for the return CTA."""
+    """``tg://resolve?domain=…`` (or https t.me fallback) for the return CTA.
+
+    A payment page is shown after the money is settled, so a broken session (a
+    best-effort notice that failed earlier in the request) must not turn it into an
+    error page: fall back to the platform bot instead.
+    """
     if session is not None:
-        return (await shop_bot_chat_url(session, shop_owner_id=shop_owner_id)) or ""
+        try:
+            return (await shop_bot_chat_url(session, shop_owner_id=shop_owner_id)) or ""
+        except SQLAlchemyError:
+            logger.warning("shop bot link lookup failed shop=%s", shop_owner_id, exc_info=True)
+            await rollback_quiet(session)
     from app.config import get_settings
 
     uname = get_settings().bot_username
@@ -568,18 +578,21 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
                 request, session, shop_owner_id=reseller_id, settlement_id=settlement_id
             )
         if settlement.status == SettlementStatus.SETTLED.value:
+            # Read before the notice: a failed notice may roll back and expire the row.
+            settled_id = int(settlement.id)
+            settled_shop_id = settlement.shop_owner_id
             try:
                 await deliver_psp_once(session, settlement)
             except Exception:
                 logger.exception(
                     "psp return notify failed settlement=%s",
-                    settlement.id,
-                    extra={"settlement_id": settlement.id, "event": "notify_failed"},
+                    settled_id,
+                    extra={"settlement_id": settled_id, "event": "notify_failed"},
                 )
             return await _status(
                 request,
                 session,
-                shop_owner_id=settlement.shop_owner_id,
+                shop_owner_id=settled_shop_id,
                 kind="ok",
                 title="پرداخت تأیید شد",
                 message="می‌توانید به تلگرام برگردید.",
