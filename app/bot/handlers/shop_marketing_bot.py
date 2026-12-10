@@ -31,10 +31,8 @@ from app.bot.marketing_panels import (
     SHOP_CAMPAIGN_PANEL_CALLBACK,
     SHOP_GIFT_PANEL_CALLBACK,
     SHOP_GIFT_SET_PATTERN,
-    WEB_BUTTON_LABEL,
     campaigns_panel,
     gift_codes_panel,
-    panel_page_url,
 )
 from app.bot.nav_inline import present_nav_panel, with_inline_back
 from app.bot.reseller_hub_groups import back_callback_for
@@ -111,7 +109,7 @@ async def _show_gift_panel(message: Message, session: AsyncSession, state: FSMCo
     codes = await list_gift_codes(session, shop_id=shop_id, limit=GIFT_PANEL_LIMIT)
     details = {code.id: describe_code(code) for code in codes}
     text, markup = gift_codes_panel(
-        codes, details, ui=ui, web_url=panel_page_url("/gift-codes"),
+        codes, details, ui=ui,
         action_prefix="res", back_callback=back_callback_for("res_gift_codes"),
     )
     await present_nav_panel(message, text=text, inline=markup, state=state)
@@ -184,7 +182,7 @@ async def _show_campaign_panel(
     campaigns = await list_recent_campaigns(session, shop_id=shop_id, limit=CAMPAIGN_LIST_LIMIT)
     progress = await campaign_progress_map(session, [campaign.id for campaign in campaigns])
     text, markup = campaigns_panel(
-        campaigns, progress, ui=ui, web_url=panel_page_url("/campaigns"),
+        campaigns, progress, ui=ui,
         action_prefix="res", back_callback=back_callback,
     )
     await present_nav_panel(message, text=text, inline=markup, state=state)
@@ -274,11 +272,6 @@ async def _active_discounts(session: AsyncSession, shop_id: int | None) -> list[
     return list((await session.scalars(query)).all())
 
 
-def _web_rows(path: str) -> list[list[InlineKeyboardButton]]:
-    url = panel_page_url(path)
-    return [[InlineKeyboardButton(text=WEB_BUTTON_LABEL, url=url)]] if url else []
-
-
 async def _present(message: Message | None, session: AsyncSession, text: str, rows: list, back: str) -> None:
     if message is None:
         return
@@ -299,7 +292,6 @@ async def _render_discounts(message: Message | None, session: AsyncSession, acto
         [InlineKeyboardButton(text=f"⏹ توقف: {row.title}"[:64], callback_data=f"dsc:s:{int(row.id)}")]
         for row in rows_db
     ]
-    rows += _web_rows("/catalog-discounts")
     await _present(message, session, format_message("🏷 تخفیف‌ها", body), rows, actor.back("res_discounts"))
 
 
@@ -417,7 +409,7 @@ async def _render_funnel(message: Message | None, session: AsyncSession, actor: 
     # Opened from «📊 گزارش‌ها» of the owner's panel or of a shop panel.
     back = REPORTS_HUB_CALLBACK if actor.shop_id is None else actor.back("res_funnel")
     text = funnel_text(counts)
-    await _present(message, session, text, _web_rows("/funnel"), back)
+    await _present(message, session, text, [], back)
 
 
 @router.callback_query(F.data == FUNNEL_CALLBACK)

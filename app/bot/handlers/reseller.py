@@ -42,7 +42,6 @@ from app.services.reseller_access import load_reseller_actor
 from app.services.shop_membership import is_shop_customer
 from app.services.resellers import (
     create_application,
-    get_reseller_panel_base_url,
     format_reseller_plan_apply_detail,
     has_bot_perm,
     list_active_reseller_plans,
@@ -829,7 +828,7 @@ async def res_reports(
             text,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
             rich_message=finance_report_rich(
-                report, currency=get_settings().currency, panel_url=await get_reseller_panel_base_url(session)
+                report, currency=get_settings().currency
             ),
         )
 

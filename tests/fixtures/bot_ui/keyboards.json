@@ -855,15 +855,9 @@
       ],
       [
         {
-          "callback_data": "nv:adm:ra:adm_st_panel",
-          "text": "🌐 وب‌پنل"
-        },
-        {
           "callback_data": "qlk:v",
           "text": "🔗 لینک‌های سریع"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "cmd:h",
           "text": "⚡ مرکز فرمان"
@@ -977,15 +971,9 @@
       ],
       [
         {
-          "callback_data": "nv:adm:ra:adm_st_panel",
-          "text": "🌐 وب‌پنل"
-        },
-        {
           "callback_data": "qlk:v",
           "text": "🔗 لینک‌های سریع"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "cmd:h",
           "text": "⚡ مرکز فرمان"
@@ -1023,10 +1011,6 @@
         {
           "callback_data": "adm:tickets",
           "text": "🎫 تیکت‌ها (۱)"
-        },
-        {
-          "callback_data": "adm:users:webhint",
-          "text": "🌐 مدیریت کامل در وب‌پنل"
         }
       ],
       [
@@ -1320,10 +1304,6 @@
         {
           "callback_data": "nv:res:ra:res_st_bot",
           "text": "🤖 ربات"
-        },
-        {
-          "callback_data": "nv:res:ra:res_st_panel",
-          "text": "🌐 وب‌پنل"
         }
       ],
       [
@@ -3969,9 +3949,6 @@
       [
         {
           "text": "🤖 ربات"
-        },
-        {
-          "text": "🌐 وب‌پنل"
         }
       ],
       [

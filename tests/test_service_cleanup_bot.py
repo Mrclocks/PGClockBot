@@ -57,7 +57,6 @@ class CleanupBotCase(CleanupCase):
             with (
                 patch.object(view, "resolve_feature_staff", AsyncMock(return_value=staff)),
                 patch.object(view, "safe_edit_text", AsyncMock()) as edit,
-                patch.object(view, "panel_page_url", return_value=None),
                 patch.object(view, "take_reason", AsyncMock(return_value=reason)),
                 patch.object(view, "ask_reason", AsyncMock()) as ask,
             ):

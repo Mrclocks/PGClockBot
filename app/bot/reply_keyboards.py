@@ -353,7 +353,6 @@ def _admin_users_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]
     return [
         (REPLY_ACTION_ADM_USERS_LIST, _t(ui, "btn_adm_users_list")),
         (REPLY_ACTION_ADM_USERS_SEARCH, _t(ui, "btn_adm_users_search")),
-        (REPLY_ACTION_ADM_USERS_WEB, _t(ui, "btn_adm_users_web")),
     ]
 
 
@@ -379,7 +378,6 @@ def _admin_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, s
         ("adm_st_support", _t(ui, "btn_adm_st_support")),
         ("adm_st_guides", _t(ui, "btn_adm_st_guides")),
         ("adm_st_notify", _t(ui, "btn_adm_st_notify")),
-        (REPLY_ACTION_ADM_ST_PANEL, _t(ui, "btn_adm_st_panel")),
     ]
 
 
@@ -491,7 +489,6 @@ def _reseller_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str
         ("res_st_guides", _t(ui, "btn_res_st_guides")),
         ("res_st_notify", _t(ui, "btn_res_st_notify")),
         ("res_st_bot", _t(ui, "btn_res_st_bot")),
-        (REPLY_ACTION_RES_ST_PANEL, _t(ui, "btn_res_st_panel")),
     ]
 
 

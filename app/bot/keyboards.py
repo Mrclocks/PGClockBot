@@ -550,6 +550,7 @@ REPLY_ACTION_RES_PREVIEW = "res_preview"
 REPLY_ACTION_RES_ADD_REP = "res_add_rep"
 REPLY_ACTION_ADMIN_USERS = "adm_users"
 REPLY_ACTION_ADMIN_SETTINGS = "adm_settings"
+# The web-panel buttons were removed; their actions stay so buttons on older messages open the menu.
 REPLY_ACTION_ADM_ST_PANEL = "adm_st_panel"
 REPLY_ACTION_RES_ST_PANEL = "res_st_panel"
 REPLY_ACTION_ADMIN_BROADCAST = "adm_broadcast"

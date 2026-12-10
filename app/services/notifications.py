@@ -771,29 +771,6 @@ def _merge_markups(*parts: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup 
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
-def _panel_url_markup(
-    label: str,
-    path: str,
-    *,
-    shop_id: int | None = None,
-) -> InlineKeyboardMarkup | None:
-    """HTTPS panel deep-link for platform staff only.
-
-    Shop bots do not share the platform finance pages, so a shop-scoped notice
-    never gets a panel URL (even when PUBLIC_BASE_URL is https).
-    """
-    if shop_id is not None:
-        return None
-    base = str(getattr(get_settings(), "public_base_url", "") or "").rstrip("/")
-    if not base.startswith("https://"):
-        return None
-    if not path.startswith("/"):
-        path = "/" + path
-    return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=label[:64], url=base + path)]]
-    )
-
-
 def _payment_customer_shop_id(
     payment: Payment, order: Order | None
 ) -> int | None:
@@ -1634,14 +1611,7 @@ async def notify_stars_delivery_failed(
     )
     order = await session.get(Order, payment.order_id) if payment.order_id else None
     shop_id = _payment_customer_shop_id(payment, order)
-    markup = _merge_markups(
-        _panel_url_markup(
-            "بررسی تحویل‌های ناموفق",
-            "/finance?tab=delivery",
-            shop_id=shop_id,
-        ),
-        customer_markup(user_id=payment.user_id, service_id=None, shop_id=shop_id),
-    )
+    markup = customer_markup(user_id=payment.user_id, service_id=None, shop_id=shop_id)
     # A delivery failure, not a review request: no approve buttons to keep in sync.
     return await _dispatch_dual_notify(
         bot,
@@ -1662,11 +1632,6 @@ async def notify_wireguard_missing(bot: Bot, session: AsyncSession, detail: str)
         session,
         "notify_panel_delivery_failures",
         text,
-        markup=_panel_url_markup(
-            "بررسی تحویل‌های ناموفق",
-            "/finance?tab=delivery",
-            shop_id=None,
-        ),
         shop=False,
     )
 

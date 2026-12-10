@@ -29,7 +29,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for b in row
         ]
         self.assertIn("adm:st:sec:shop", settings)
-        self.assertIn("nv:adm:ra:adm_st_panel", settings)
+        self.assertNotIn("nv:adm:ra:adm_st_panel", settings)
         self.assertIn("nv:adm:home", settings)
 
     def test_backup_broadcast_plans(self):

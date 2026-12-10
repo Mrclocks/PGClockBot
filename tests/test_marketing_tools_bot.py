@@ -45,13 +45,10 @@ class PanelBuilderTests(unittest.TestCase):
         _, markup = panels.gift_codes_panel([self._code(id=999_999_999)], {})
         self.assertTrue(all(len(data.encode()) <= 64 for data in _callbacks(markup)))
 
-    def test_empty_state_and_web_button(self):
-        text, markup = panels.gift_codes_panel([], {}, web_url="https://panel.example/gift-codes")
+    def test_empty_state_has_no_web_link(self):
+        text, markup = panels.gift_codes_panel([], {})
         self.assertIn("هنوز کدی ساخته نشده", text)
-        urls = [b.url for row in markup.inline_keyboard for b in row if b.url]
-        self.assertEqual(urls, ["https://panel.example/gift-codes"])
-        _, no_url = panels.gift_codes_panel([], {})
-        self.assertFalse([b for row in no_url.inline_keyboard for b in row if b.url])
+        self.assertFalse([b for row in markup.inline_keyboard for b in row if b.url])
 
     def test_campaign_buttons_follow_the_status(self):
         rows = [
@@ -179,7 +176,7 @@ class OwnerGateHandlerTests(MarketingDbCase):
             await session.commit()
             code_id = (await session.scalar(select(ChargeCode.id)))
             callback = _callback(f"adm:gc:set:{code_id}:0")
-            with await self._owner(True), patch.object(marketing_tools, "panel_page_url", return_value=None):
+            with await self._owner(True):
                 await marketing_tools.set_gift_state(callback, session=session, db_user=BotUser(telegram_id=1), state=_state())
             self.assertFalse((await session.get(ChargeCode, code_id)).is_active)
             callback.message.edit_text.assert_awaited()
@@ -196,7 +193,7 @@ class OwnerGateHandlerTests(MarketingDbCase):
                 (marketing_tools.open_campaign_panel, marketing_tools.CAMPAIGN_PANEL_CALLBACK),
                 (marketing_tools.change_campaign, f"adm:cmp:start:{campaign_id}"),
             ]
-            with await self._owner(True), patch.object(marketing_tools, "panel_page_url", return_value=None):
+            with await self._owner(True):
                 for handler, data in taps:
                     callback = _callback(data)
                     await handler(callback, session=session, db_user=BotUser(telegram_id=1), state=_state())
@@ -206,7 +203,7 @@ class OwnerGateHandlerTests(MarketingDbCase):
 
     async def test_every_panel_has_a_back_button_to_the_hub(self):
         async with self.Session() as session:
-            with await self._owner(True), patch.object(marketing_tools, "panel_page_url", return_value=None):
+            with await self._owner(True):
                 # Campaigns were merged into group messages, so their panel returns to that hub.
                 for handler, data, back in (
                     (marketing_tools.open_gift_panel, marketing_tools.GIFT_PANEL_CALLBACK, panels.MARKETING_HUB_CALLBACK),
@@ -257,7 +254,7 @@ class OwnerGateHandlerTests(MarketingDbCase):
             await session.commit()
             rows = (await session.execute(select(TargetedCampaign).order_by(TargetedCampaign.id))).scalars().all()
             platform_id, shop_id = rows[0].id, rows[1].id
-            with await self._owner(True), patch.object(marketing_tools, "panel_page_url", return_value=None):
+            with await self._owner(True):
                 first, second, shop = (_callback(f"adm:cmp:pause:{platform_id}"), _callback(f"adm:cmp:pause:{platform_id}"), _callback(f"adm:cmp:pause:{shop_id}"))
                 for cb in (first, second, shop):
                     await marketing_tools.change_campaign(cb, session=session, db_user=BotUser(telegram_id=1), state=_state())

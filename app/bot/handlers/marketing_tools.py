@@ -23,7 +23,6 @@ from app.bot.marketing_panels import (
     GIFT_SET_PATTERN,
     campaigns_panel,
     gift_codes_panel,
-    panel_page_url,
 )
 from app.bot.nav_inline import present_nav_panel
 from app.db.models import BotUser
@@ -56,7 +55,7 @@ async def show_gift_panel(
     ui = await get_all_settings(session)
     codes = await list_gift_codes(session, shop_id=PLATFORM_SHOP, limit=GIFT_PANEL_LIMIT)
     details = {code.id: describe_code(code) for code in codes}
-    text, markup = gift_codes_panel(codes, details, ui=ui, web_url=panel_page_url("/gift-codes"))
+    text, markup = gift_codes_panel(codes, details, ui=ui)
     await nav.set_nav_level(state, nav.NAV_ADMIN_GIFTS, push=push)
     await present_nav_panel(message, text=text, inline=markup, state=state)
 
@@ -69,7 +68,7 @@ async def show_campaign_panel(
     campaigns = await list_recent_campaigns(session, shop_id=PLATFORM_SHOP, limit=CAMPAIGN_LIST_LIMIT)
     progress = await campaign_progress_map(session, [campaign.id for campaign in campaigns])
     text, markup = campaigns_panel(
-        campaigns, progress, ui=ui, web_url=panel_page_url("/campaigns"), back_callback=BROADCAST_HUB_CALLBACK
+        campaigns, progress, ui=ui, back_callback=BROADCAST_HUB_CALLBACK
     )
     await nav.set_nav_level(state, nav.NAV_ADMIN_CAMPAIGNS, push=push)
     await present_nav_panel(message, text=text, inline=markup, state=state)

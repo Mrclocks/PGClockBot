@@ -49,12 +49,11 @@ class CashbackPanelBuilderTests(unittest.TestCase):
         self.assertNotIn("<b>x</b>", text)
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", text)
 
-    def test_shop_prefixes_and_web_footer(self):
+    def test_shop_prefixes_and_no_web_link(self):
         settings = CashbackSettings(enabled=False, combine="sum", hold_hours=12, monthly_budget=1000)
         _, markup = panels.cashback_panel(
             settings,
             [],
-            web_url="https://panel.example/cashback",
             back_callback="nv:res:grp:rewards",
             feature_prefix="res:cb",
             rule_prefix="res:cb",
@@ -63,7 +62,7 @@ class CashbackPanelBuilderTests(unittest.TestCase):
         self.assertIn("res:cb:en:1", data)
         self.assertIn("nv:res:grp:rewards", data)
         urls = [b.url for row in markup.inline_keyboard for b in row if b.url]
-        self.assertEqual(urls, ["https://panel.example/cashback"])
+        self.assertEqual(urls, [])
 
     def test_patterns_reject_malformed_data(self):
         for bad in ("adm:cb:en:2", "adm:cb:set:1:2", "adm:cb:set:-1:1", "res:cb:en:", "res:cb:set:1:1:x"):
@@ -167,16 +166,15 @@ class OwnerCashbackHandlerTests(CashbackDbCase):
             state = AsyncMock()
             state.get_data = AsyncMock(return_value={})
             with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=True)):
-                with patch.object(cashback_tools, "panel_page_url", return_value=None):
-                    await cashback_tools.owner_set_rule(
-                        callback, session=session, db_user=BotUser(telegram_id=1, role=Role.ADMIN.value), state=state
-                    )
-                    await cashback_tools.owner_set_feature(
-                        SimpleNamespace(data="adm:cb:en:1", message=message, answer=AsyncMock()),
-                        session=session,
-                        db_user=BotUser(telegram_id=1, role=Role.ADMIN.value),
-                        state=state,
-                    )
+                await cashback_tools.owner_set_rule(
+                    callback, session=session, db_user=BotUser(telegram_id=1, role=Role.ADMIN.value), state=state
+                )
+                await cashback_tools.owner_set_feature(
+                    SimpleNamespace(data="adm:cb:en:1", message=message, answer=AsyncMock()),
+                    session=session,
+                    db_user=BotUser(telegram_id=1, role=Role.ADMIN.value),
+                    state=state,
+                )
             self.assertFalse((await session.get(CashbackRule, rule_id)).enabled)
             self.assertTrue((await load_settings(session, None)).enabled)
             message.edit_text.assert_awaited()
