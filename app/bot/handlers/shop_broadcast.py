@@ -104,35 +104,18 @@ async def shop_has_campaigns(
 def _hub_keyboard(ui: dict, *, campaigns: bool = True, channels: bool = False) -> InlineKeyboardMarkup:
     from app.bot.nav_inline import _hub_entry_button, _ikb, _pack_hub_keyboard, _reseller_entry_buttons, _t
 
+    # Each button has its own color setting; sending to every customer is the screen's one main action.
+    lead = _ikb("📢 همهٔ مشتریان", callback_data=CB_AUD_ALL, ui=ui, style_id="res_bc_all")
     buttons = [
-        _ikb(
-            "همهٔ مشتریان",
-            callback_data=CB_AUD_ALL,
-            ui=ui,
-            style_id="res_broadcast",
-            style_fallback="primary",
-        ),
-        _ikb(
-            TARGETED_LABEL,
-            callback_data=SHOP_LIST,
-            ui=ui,
-            style_id="res_broadcast",
-            style_fallback="primary",
-        ),
-        _ikb(
-            "تاریخچه ارسال",
-            callback_data=CB_HIST,
-            ui=ui,
-            style_id="res_broadcast",
-            style_fallback="secondary",
-        ),
+        _ikb(TARGETED_LABEL, callback_data=SHOP_LIST, ui=ui, style_id="res_bc_targeted"),
+        _ikb("📜 تاریخچه ارسال", callback_data=CB_HIST, ui=ui, style_id="res_bc_history"),
     ]
     if campaigns:
         # The campaign list (automatic and earlier campaigns) lives under group messages.
         buttons.extend(_reseller_entry_buttons([("res_campaigns", _t(ui, "btn_res_campaigns"))], ui, {}))
     if channels:
         buttons.append(_hub_entry_button(ui, SHOP_CHANNELS))
-    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_broadcast"))
+    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_broadcast"), lead=lead)
 
 
 def _confirm_keyboard(ui: dict, *, share: bool | None = None) -> InlineKeyboardMarkup:

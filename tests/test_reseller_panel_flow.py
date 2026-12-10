@@ -67,7 +67,7 @@ class ShopHomeTests(_ShopFlow):
         self.assertIn("پنل نماینده", lines[0])
         self.assertIn("یک بخش را انتخاب کنید.", lines[2])
         self.assertIn("امروز", "\n".join(lines[3:]))
-        self.assertEqual(self.callbacks(), ["cmd:s", "cmd:h", *DOORS, "menu:home"])
+        self.assertEqual(self.callbacks(), ["cmd:s", *DOORS, "cmd:h", "menu:home"])
 
     async def test_every_door_returns_to_the_shop_home(self) -> None:
         for door in DOORS:

@@ -9,7 +9,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.handlers import reply_nav, reseller_hub
-from app.bot.nav_inline import reseller_group_hub_keyboard, reseller_main_bot_hub_keyboard, reseller_manage_hub_keyboard
+from app.bot.broadcast_segments import SHOP_LIST
+from app.bot.handlers.shop_broadcast import CB_AUD_ALL, CB_HIST
+from app.bot.nav_inline import (
+    reseller_group_hub_keyboard,
+    reseller_main_bot_hub_keyboard,
+    reseller_manage_hub_keyboard,
+    reseller_plans_hub_keyboard,
+    reseller_settings_hub_keyboard,
+    shop_broadcast_hub_keyboard,
+)
 from app.bot.reseller_hub_groups import RESELLER_GROUPS, RESELLER_HOME_ACTIONS
 from app.db import Base
 from app.db.models import BotUser, Order
@@ -149,6 +158,38 @@ class ShopColorTests(unittest.TestCase):
         self.assertEqual(refreshed["btn_style_res_orders"], "danger")
         for key in SHOP_MENU_RETIRED_STYLES.keys() - {"btn_style_res_orders"}:
             self.assertEqual(refreshed[key], DEFAULT_SETTINGS[key], key)
+
+    def test_the_shop_home_opens_with_search_alone(self) -> None:
+        with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=EVERY_ENTRY):
+            rows = reseller_manage_hub_keyboard(MagicMock(), dict(DEFAULT_SETTINGS)).inline_keyboard
+        self.assertEqual([b.callback_data for b in rows[0]], ["cmd:s"])
+        self.assertTrue(all(len(row) <= 2 for row in rows))
+        self.assertEqual(rows[-2][-1].callback_data, "cmd:h")
+
+    def test_new_plan_is_alone_and_blue_on_the_shop_plans_screen(self) -> None:
+        rows = reseller_plans_hub_keyboard(dict(DEFAULT_SETTINGS)).inline_keyboard
+        self.assertEqual([(b.callback_data, b.style) for b in rows[0]], [("nv:res:ra:res_plan_add", "primary")])
+        self.assertFalse([b for row in rows[1:] for b in row if b.style == "primary"])
+
+    def test_group_message_buttons_have_their_own_colors(self) -> None:
+        ui = {**DEFAULT_SETTINGS, "btn_style_res_broadcast": "danger"}
+        rows = shop_broadcast_hub_keyboard(ui).inline_keyboard
+        self.assertEqual([(b.callback_data, b.style) for b in rows[0]], [(CB_AUD_ALL, "primary")])
+        others = {b.callback_data: b.style for row in rows[1:-1] for b in row}
+        self.assertEqual(others[SHOP_LIST], None)
+        self.assertEqual(others[CB_HIST], None)
+
+    def test_the_shop_settings_buttons_are_plain_and_carry_icons(self) -> None:
+        buttons = [b for row in reseller_settings_hub_keyboard(dict(DEFAULT_SETTINGS)).inline_keyboard for b in row]
+        self.assertFalse([b.text for b in buttons if b.style])
+        self.assertTrue(all(not b.text[0].isalpha() for b in buttons), [b.text for b in buttons])
+
+    def test_untouched_old_shop_settings_labels_gain_their_icons(self) -> None:
+        stored = {"btn_res_st_shop": "نام و متن‌ها", "btn_res_st_pay": "پرداخت", "btn_res_st_bot": "ربات من"}
+        refreshed = refresh_retired_defaults(dict(stored), DEFAULT_SETTINGS)
+        self.assertEqual(refreshed["btn_res_st_shop"], "🏪 نام و متن‌ها")
+        self.assertEqual(refreshed["btn_res_st_pay"], "💳 پرداخت")
+        self.assertEqual(refreshed["btn_res_st_bot"], "ربات من")
 
     def test_untouched_old_labels_follow_the_new_wording_and_edited_ones_stay(self) -> None:
         stored = {"btn_res_dash": "🏠 خانه نماینده", "btn_res_funnel": "📊 قیف من", "btn_res_reports": "📈 گزارش‌ها"}

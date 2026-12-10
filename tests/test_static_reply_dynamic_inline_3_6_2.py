@@ -78,12 +78,14 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
             profile=profile,
         )
         self.assertEqual(mapping["⚙️ تنظیمات فروشگاه"], "res_settings")
+        self.assertEqual(mapping["🏪 نام و متن‌ها"], "res_st_shop")
+        # Keyboards sent before the rename and before the icons still open the same sections.
         self.assertEqual(mapping["نام و متن‌ها"], "res_st_shop")
-        self.assertEqual(mapping["فروشگاه"], "res_st_shop")  # keyboards sent before the rename
-        self.assertEqual(mapping["ربات"], "res_st_bot")
+        self.assertEqual(mapping["فروشگاه"], "res_st_shop")
+        self.assertEqual(mapping["🤖 ربات"], "res_st_bot")
         self.assertEqual(mapping["➕ پلن جدید"], "res_plan_add")
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("نام و متن‌ها", flat)
+        self.assertIn("🏪 نام و متن‌ها", flat)
         self.assertIn("⬅️ بازگشت", flat)
 
     def test_reseller_map_fail_closed_without_profile(self):

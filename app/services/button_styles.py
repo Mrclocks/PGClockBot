@@ -318,6 +318,9 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_search", "label": "جستجو (نماینده)", "group": "منوی نماینده", "default": "primary"},
     {"id": "res_gift_codes", "label": "کد هدیه (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_campaigns", "label": "کمپین‌ها (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_bc_all", "label": "پیام گروهی: همهٔ مشتریان (نماینده)", "group": "منوی نماینده", "default": "primary"},
+    {"id": "res_bc_targeted", "label": "پیام گروهی: مخاطبان هدفمند (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_bc_history", "label": "پیام گروهی: تاریخچه (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_discounts", "label": "تخفیف‌ها (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_funnel", "label": "رفتار کاربران (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_settings", "label": "تنظیمات فروشگاه", "group": "منوی نماینده", "default": ""},
@@ -335,7 +338,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_st_guides", "label": "تنظیمات نماینده: آموزش اتصال", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_notify", "label": "تنظیمات نماینده: اعلان‌ها", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_bot", "label": "تنظیمات نماینده: ربات", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_panel", "label": "تنظیمات نماینده: وب‌پنل", "group": "تنظیمات نماینده", "default": "primary"},
+    {"id": "res_st_panel", "label": "تنظیمات نماینده: وب‌پنل", "group": "تنظیمات نماینده", "default": ""},
     # Channels (owner and shops): one block, so the colours page keeps it as one group.
     {"id": "adm_channels", "label": "کانال‌ها (ادمین)", "group": "کانال‌ها", "default": ""},
     {"id": "res_channels", "label": "کانال‌ها (نماینده)", "group": "کانال‌ها", "default": ""},

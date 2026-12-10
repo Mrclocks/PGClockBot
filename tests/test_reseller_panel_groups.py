@@ -40,8 +40,8 @@ class PanelLayoutTests(unittest.TestCase):
         self.assertEqual(
             _callbacks(markup),
             [
-                "cmd:s", "cmd:h", "nv:res:grp:customers", "nv:res:grp:sales",
-                "nv:res:grp:reports", "nv:res:grp:account", "menu:home",
+                "cmd:s", "nv:res:grp:customers", "nv:res:grp:sales",
+                "nv:res:grp:reports", "nv:res:grp:account", "cmd:h", "menu:home",
             ],
         )
 
@@ -55,11 +55,12 @@ class PanelLayoutTests(unittest.TestCase):
         self.assertEqual(
             [[b.callback_data for b in row] for row in rows],
             [
-                ["cmd:s", "cmd:h"],
+                ["cmd:s"],
                 ["nv:res:grp:customers", "nv:res:grp:reps"],
                 ["nv:res:grp:sales", "nv:res:grp:rewards"],
                 [CB_HUB, "nv:res:grp:reports"],
                 ["nv:res:grp:account", "nv:res:ra:res_settings"],
+                ["cmd:h"],
                 ["menu:home"],
             ],
         )

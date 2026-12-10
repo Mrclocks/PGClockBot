@@ -989,11 +989,8 @@ def reseller_manage_hub_keyboard(
     )
     if shortcuts:
         rows.append(shortcuts)
-    body = [
-        [_hub_entry_button(ui, SHOP_SEARCH), _hub_entry_button(ui, SHOP_COMMAND_CENTER)],
-        *_pairs(doors),
-    ]
-    rows.extend(arrange_buttons(body, ui))
+    # Search alone on top like the admin panel; the command center closes the doors.
+    rows.extend(arrange_buttons(_lead_then_pairs(_hub_entry_button(ui, SHOP_SEARCH), [*doors, _hub_entry_button(ui, SHOP_COMMAND_CENTER)]), ui))
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1388,7 +1385,7 @@ def reseller_settings_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMark
             callback_data=f"nv:res:ra:{key}",
             ui=ui,
             action=key,
-            style_id=key, style_fallback="primary",
+            style_id=key,
         )
         for key, text in _reseller_settings_submenu_entries(ui)
     ]
@@ -1405,11 +1402,12 @@ def reseller_plans_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
             callback_data=f"nv:res:ra:{key}",
             ui=ui,
             action=key,
-            style_id=key, style_fallback="primary",
+            style_id=key,
         )
         for key, text in _reseller_plans_submenu_entries(ui)
     ]
-    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_plans"))
+    lead = _take_lead(buttons, "nv:res:ra:res_plan_add")
+    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_plans"), lead=lead)
 
 
 def _service_button(ui: dict | None, label_key: str, fallback: str, callback_data: str, style_id: str, **kw: Any):

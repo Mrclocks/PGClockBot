@@ -54,17 +54,17 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertEqual(
             labels,
             [
-                "نام و متن‌ها",
-                "ظاهر منو",
-                "متن دکمه‌ها",
-                "پرداخت",
-                "تحویل سرویس",
-                "ورود و عضویت",
-                "قوانین خرید",
-                "پشتیبان‌ها",
-                "آموزش اتصال",
-                "اعلان‌ها",
-                "ربات",
+                "🏪 نام و متن‌ها",
+                "🎨 ظاهر منو",
+                "🔤 متن دکمه‌ها",
+                "💳 پرداخت",
+                "📦 تحویل سرویس",
+                "🔐 ورود و عضویت",
+                "🧾 قوانین خرید",
+                "🎧 پشتیبان‌ها",
+                "📚 آموزش اتصال",
+                "🔔 اعلان‌ها",
+                "🤖 ربات",
                 "🌐 وب‌پنل",
             ],
         )
@@ -141,15 +141,15 @@ class BotSettingsHubIATests(unittest.TestCase):
             is_reseller_bot=True,
             profile=profile,
         )
-        self.assertEqual(mapping["نام و متن‌ها"], "res_st_shop")
+        self.assertEqual(mapping["🏪 نام و متن‌ها"], "res_st_shop")
         # A shop keyboard sent before the rename still opens the same section.
         self.assertEqual(mapping["فروشگاه"], "res_st_shop")
-        self.assertEqual(mapping["ربات"], "res_st_bot")
-        self.assertEqual(mapping["اعلان‌ها"], "res_st_notify")
+        self.assertEqual(mapping["🤖 ربات"], "res_st_bot")
+        self.assertEqual(mapping["🔔 اعلان‌ها"], "res_st_notify")
         self.assertEqual(mapping["🌐 وب‌پنل"], "res_st_panel")
         self.assertNotIn("فروشگاه و متون", mapping)
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("نام و متن‌ها", flat)
+        self.assertIn("🏪 نام و متن‌ها", flat)
         self.assertIn("🌐 وب‌پنل", flat)
 
     def test_user_cannot_see_settings_hub_labels(self):
