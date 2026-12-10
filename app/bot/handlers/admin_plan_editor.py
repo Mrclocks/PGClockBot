@@ -149,56 +149,52 @@ async def _plan_detail_text_for(session: AsyncSession, plan: Plan) -> str:
 
 
 def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Plan link/toggle/edit actions — inherit fixed/trial kind color."""
+    """Plan edit actions, plain like every settings screen; only deleting the plan is red.
+
+    The fixed/trial kind color belongs to the customer's buy buttons, not to this editor.
+    """
     pid = p.id
-    kind_id = "shop_kind_trial" if getattr(p, "is_trial", False) else "shop_kind_fixed"
-    st = kb._style(ui, kind_id, fallback="primary")
     rows = [
-        [kb._ikb("✏️ نام", callback_data=f"adm:plan:edit:name:{pid}", style=st)],
-        [kb._ikb("✏️ قیمت", callback_data=f"adm:plan:edit:price:{pid}", style=st)],
-        [kb._ikb("✏️ مدت (روز)", callback_data=f"adm:plan:edit:days:{pid}", style=st)],
-        [kb._ikb("✏️ حجم (گیگ)", callback_data=f"adm:plan:edit:gb:{pid}", style=st)],
-        [kb._ikb("✏️ توضیح", callback_data=f"adm:plan:edit:desc:{pid}", style=st)],
-        [kb._ikb("✏️ ترتیب نمایش", callback_data=f"adm:plan:edit:sort:{pid}", style=st)],
-        [kb._ikb("✏️ پیشوند نام", callback_data=f"adm:plan:edit:prefix:{pid}", style=st)],
-        [kb._ikb("✏️ پسوند نام", callback_data=f"adm:plan:edit:suffix:{pid}", style=st)],
+        [kb._ikb("✏️ نام", callback_data=f"adm:plan:edit:name:{pid}")],
+        [kb._ikb("✏️ قیمت", callback_data=f"adm:plan:edit:price:{pid}")],
+        [kb._ikb("✏️ مدت (روز)", callback_data=f"adm:plan:edit:days:{pid}")],
+        [kb._ikb("✏️ حجم (گیگ)", callback_data=f"adm:plan:edit:gb:{pid}")],
+        [kb._ikb("✏️ توضیح", callback_data=f"adm:plan:edit:desc:{pid}")],
+        [kb._ikb("✏️ ترتیب نمایش", callback_data=f"adm:plan:edit:sort:{pid}")],
+        [kb._ikb("✏️ پیشوند نام", callback_data=f"adm:plan:edit:prefix:{pid}")],
+        [kb._ikb("✏️ پسوند نام", callback_data=f"adm:plan:edit:suffix:{pid}")],
         [
             kb._ikb(
                 "🏷 برچسب دسته",
                 callback_data=f"adm:plan:catpick:{pid}",
-                style=st,
             )
         ],
         [
             kb._ikb(
                 "🎨 رنگ دکمه",
                 callback_data=f"adm:plan:colorpick:{pid}",
-                style=st,
             )
         ],
         *[
-            [kb._ikb(carry_button_text(p, kind), callback_data=f"adm:plan:flag:carry:{code}:{p.id}", style=st)]
+            [kb._ikb(carry_button_text(p, kind), callback_data=f"adm:plan:flag:carry:{code}:{p.id}")]
             for code, kind in CARRY_CODES.items()
         ],
         [
             kb._ikb(
                 "⏸ خاموش" if p.is_active else "▶️ روشن",
                 callback_data=f"adm:plan:toggle:{p.id}",
-                style=st,
             )
         ],
         [
             kb._ikb(
                 "📋 اتصال به تمپلیت",
                 callback_data=f"adm:plan:picktpl:{p.id}",
-                style=st,
             )
         ],
         [
             kb._ikb(
                 "📁 اتصال به گروه",
                 callback_data=f"adm:plan:pickgrp:{p.id}",
-                style=st,
             )
         ],
     ]
@@ -208,7 +204,6 @@ def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMark
                 kb._ikb(
                     "🧹 حذف اتصال پاسارگارد",
                     callback_data=f"adm:plan:clearlink:{p.id}",
-                    style=st,
                 )
             ]
         )
