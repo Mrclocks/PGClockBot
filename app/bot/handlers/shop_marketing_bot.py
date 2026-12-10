@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +48,7 @@ from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 from app.services.user_errors import domain_error_text
 from app.services.users import get_all_settings
 from app.services.funnel_metrics import FUNNEL_STEPS, funnel_summary
+from app.services.report_rich_screens import DISCOUNTS_TITLE, DiscountSummary, active_discounts_rich, funnel_rich
 from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,8 @@ GIFT_PANEL_LIMIT = 8
 DISCOUNT_PANEL_LIMIT = 8
 FUNNEL_DAYS = 7
 FUNNEL_TITLE = "🧭 رفتار کاربران"
+DISCOUNTS_NOTE = "تخفیف‌ها و کاهش قیمت‌های فعال؛ ساخت و ویرایش از وب‌پنل انجام می‌شود."
+DISCOUNTS_EMPTY = "تخفیف فعالی نیست. ساخت تخفیف از وب‌پنل انجام می‌شود."
 DONE = "انجام شد"
 GIFT_NOT_FOUND = "کد یافت نشد"
 CAMPAIGN_NOT_FOUND = "کمپین یافت نشد یا وضعیت آن تغییر کرده است"
@@ -258,6 +261,16 @@ def _discount_line(row: CatalogDiscount) -> str:
     )
 
 
+def _discount_summary(row: CatalogDiscount) -> DiscountSummary:
+    return DiscountSummary(
+        title=row.title,
+        mode=MODES.get(row.mode, row.mode),
+        reduction=_reduction_text(row),
+        scope=SCOPES.get(row.scope, row.scope),
+        ends=format_date(row.ends_at, with_time=True) if row.ends_at else "",
+    )
+
+
 async def _active_discounts(session: AsyncSession, shop_id: int | None) -> list[CatalogDiscount]:
     query = (
         select(CatalogDiscount)
@@ -272,27 +285,29 @@ async def _active_discounts(session: AsyncSession, shop_id: int | None) -> list[
     return list((await session.scalars(query)).all())
 
 
-async def _present(message: Message | None, session: AsyncSession, text: str, rows: list, back: str) -> None:
+async def _present(
+    message: Message | None, session: AsyncSession, text: str, rows: list, back: str,
+    *, rich_message: InputRichMessage | None = None,
+) -> None:
     if message is None:
         return
     ui = await get_all_settings(session)
     markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, back)
-    await present_nav_panel(message, text=text, inline=markup, state=None)
+    await present_nav_panel(message, text=text, inline=markup, state=None, rich_message=rich_message)
 
 
 async def _render_discounts(message: Message | None, session: AsyncSession, actor: MarketingActor) -> None:
     rows_db = await _active_discounts(session, actor.shop_id)
-    if rows_db:
-        body = "تخفیف‌ها و کاهش قیمت‌های فعال؛ ساخت و ویرایش از وب‌پنل انجام می‌شود.\n\n" + "\n".join(
-            _discount_line(row) for row in rows_db
-        )
-    else:
-        body = "تخفیف فعالی نیست. ساخت تخفیف از وب‌پنل انجام می‌شود."
+    note = DISCOUNTS_NOTE if rows_db else DISCOUNTS_EMPTY
+    body = f"{note}\n\n" + "\n".join(_discount_line(row) for row in rows_db) if rows_db else note
     rows = [
         [InlineKeyboardButton(text=f"⏹ توقف: {row.title}"[:64], callback_data=f"dsc:s:{int(row.id)}")]
         for row in rows_db
     ]
-    await _present(message, session, format_message("🏷 تخفیف‌ها", body), rows, actor.back("res_discounts"))
+    rich = active_discounts_rich([_discount_summary(row) for row in rows_db], note=note)
+    await _present(
+        message, session, format_message(DISCOUNTS_TITLE, body), rows, actor.back("res_discounts"), rich_message=rich
+    )
 
 
 async def _discount_actor(
@@ -396,7 +411,16 @@ def funnel_text(counts: dict[str, int]) -> str:
         value = max(int(counts.get(step, 0)), 0)
         share = f" ({format_number(round(value * 100 / first))}٪)" if first and step != FUNNEL_STEPS[0] else ""
         lines.append(f"{FUNNEL_LABELS[step]}: <b>{format_number(value)}</b>{share}")
-    return format_message(FUNNEL_TITLE, f"{format_number(FUNNEL_DAYS)} روز اخیر — از باز کردن فروشگاه تا تحویل\n\n" + "\n".join(lines))
+    return format_message(FUNNEL_TITLE, f"{_funnel_subtitle()}\n\n" + "\n".join(lines))
+
+
+def _funnel_subtitle() -> str:
+    return f"{format_number(FUNNEL_DAYS)} روز اخیر — از باز کردن فروشگاه تا تحویل"
+
+
+def funnel_rich_message(counts: dict[str, int]) -> InputRichMessage:
+    steps = [(FUNNEL_LABELS[step], int(counts.get(step, 0))) for step in FUNNEL_STEPS]
+    return funnel_rich(steps, title=FUNNEL_TITLE, subtitle=_funnel_subtitle())
 
 
 async def _render_funnel(message: Message | None, session: AsyncSession, actor: MarketingActor) -> None:
@@ -408,8 +432,7 @@ async def _render_funnel(message: Message | None, session: AsyncSession, actor: 
         counts = {}
     # Opened from «📊 گزارش‌ها» of the owner's panel or of a shop panel.
     back = REPORTS_HUB_CALLBACK if actor.shop_id is None else actor.back("res_funnel")
-    text = funnel_text(counts)
-    await _present(message, session, text, [], back)
+    await _present(message, session, funnel_text(counts), [], back, rich_message=funnel_rich_message(counts))
 
 
 @router.callback_query(F.data == FUNNEL_CALLBACK)

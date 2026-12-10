@@ -30,6 +30,7 @@ from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.home_overview import bot_dashboard_summary
 from app.bot.handlers.finance_export_bot import export_button
+from app.services.report_rich_screens import pg_overview_rich
 from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
     bot_user_panel_label,
@@ -3634,8 +3635,9 @@ async def pg_stats(
             )
         return
     text = "🏠 <b>نمای کلی پاسارگارد</b>\n\n" + format_system_stats(stats)
+    rich = pg_overview_rich(stats) if isinstance(stats, dict) else None
     if callback.message:
-        await callback.message.edit_text(text[:3500], reply_markup=markup)
+        await safe_edit_text(callback.message, text[:3500], reply_markup=markup, rich_message=rich)
 
 # Node ops: app.bot.handlers.admin_pg_nodes (web /pg/nodes parity)
 

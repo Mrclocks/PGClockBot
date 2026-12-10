@@ -21,6 +21,12 @@ from app.config import get_settings
 from app.db.models import BotUser, LoyaltyReward, LoyaltyTier, PointsRule, Role
 from app.services.club_rich import club_home_rich, discounts_rich, history_rich, referral_stats_rich, rewards_rich
 from app.services.formatting import format_message, format_toman, format_uptime, kv_line
+from app.services.report_rich_screens import (
+    LOYALTY_OVERVIEW_TITLE,
+    LOYALTY_STATE_OFF,
+    LOYALTY_STATE_ON,
+    loyalty_overview_rich,
+)
 from app.services.numbers import to_fa_digits
 from app.services.loyalty import (
     EVENT_LABELS,
@@ -596,6 +602,7 @@ async def _staff_loyalty_answer(
     content_inline: InlineKeyboardMarkup | None = None,
     content_caption: str | None = None,
     state: FSMContext | None = None,
+    rich_message: InputRichMessage | None = None,
 ) -> None:
     """Staff loyalty leaf/hub — one inline panel (edit-in-place on callbacks)."""
     _ = content_caption
@@ -615,7 +622,7 @@ async def _staff_loyalty_answer(
         inline = admin_loyalty_manage_hub_keyboard(
             ui, include_tiers=can_tiers, back_callback=hub_back
         )
-    await present_inline_only(message, text=text, inline=inline)
+    await present_inline_only(message, text=text, inline=inline, rich_message=rich_message)
     _ = db_user
     _ = state
     return
@@ -697,7 +704,7 @@ async def open_admin_loyalty_overview(
     metrics = await overview_metrics(session, reseller_id=scope)
     enabled = await loyalty_enabled(session, reseller_id=scope)
     lines = [
-        kv_line("🔘", "وضعیت", "فعال" if enabled else "غیرفعال"),
+        kv_line("🔘", "وضعیت", LOYALTY_STATE_ON if enabled else LOYALTY_STATE_OFF),
         kv_line("👥", "دعوت‌ها", str(metrics.get("total_referrals") or 0)),
         kv_line("✅", "واجد شرایط", str(metrics.get("qualified_referrals") or 0)),
         kv_line("⭐", "امتیاز صادرشده", str(metrics.get("points_issued") or 0)),
@@ -709,10 +716,11 @@ async def open_admin_loyalty_overview(
         message,
         session,
         db_user,
-        format_message("📊 نمای کلی باشگاه", "\n".join(lines)),
+        format_message(LOYALTY_OVERVIEW_TITLE, "\n".join(lines)),
         can_tiers=can_tiers,
         is_reseller_bot=is_reseller_bot,
         reseller_owner_id=reseller_owner_id,
+        rich_message=loyalty_overview_rich(metrics, enabled=enabled),
     )
 
 async def _scoped_rules(session: AsyncSession, scope: int | None) -> list[PointsRule]:

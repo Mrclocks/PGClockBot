@@ -145,6 +145,13 @@ class DiscountTests(MarketingBotCase):
         self.assertIn("Platform", present.await_args.kwargs["text"])
         self.assertNotIn("Mine", present.await_args.kwargs["text"])
 
+    async def test_the_discount_list_is_rich_with_titles_kept_plain(self) -> None:
+        _, present = await self.press(view.show_discounts, "dsc:l", {"catalog_discounts": shop_staff("catalog_discounts")})
+        rich = str(present.await_args.kwargs["rich_message"].model_dump(mode="json", exclude_none=True))
+        self.assertIn("<b>Mine</b>", rich)
+        self.assertIn("۱۰٪", rich)
+        self.assertNotIn("Theirs", rich)
+
     async def test_stopping_needs_a_confirmation_and_stops_once(self) -> None:
         staff = {"catalog_discounts": shop_staff("catalog_discounts")}
         _, present = await self.press(view.confirm_stop_discount, "dsc:s:1", staff)
@@ -181,6 +188,17 @@ class FunnelTests(MarketingBotCase):
         text = present.await_args.kwargs["text"]
         self.assertIn("<b>4</b>", text)
         self.assertNotIn("<b>9</b>", text)
+
+    async def test_the_funnel_is_a_rich_table_of_the_actors_shop(self) -> None:
+        async with self.Session() as session:
+            session.add_all([
+                FunnelEvent(user_id=20, reseller_id=SHOP, step="shop_open", idempotency_key=f"a{i}") for i in range(4)
+            ] + [FunnelEvent(user_id=20, reseller_id=OTHER, step="shop_open", idempotency_key=f"b{i}") for i in range(9)])
+            await session.commit()
+        _, present = await self.press(view.show_funnel, "fnl:v", {"orders": shop_staff("orders")})
+        rich = present.await_args.kwargs["rich_message"].model_dump(mode="json", exclude_none=True)
+        table = next(block for block in rich["blocks"] if block["type"] == "table")
+        self.assertEqual(table["cells"][1][1]["text"], {"type": "bold", "text": "۴"})
 
     async def test_the_funnel_needs_orders_or_payments(self) -> None:
         callback, present = await self.press(view.show_funnel, "fnl:v", {"gift_codes": shop_staff("gift_codes")})

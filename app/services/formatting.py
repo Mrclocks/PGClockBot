@@ -471,17 +471,24 @@ def format_stat_row(key: str, value: Any) -> tuple[str, str]:
     return label_stat_key(key), format_metric(key, value)
 
 
+SYSTEM_STATS_EMPTY = "آماری نیست."
+
+
+def system_stat_rows(stats: dict[str, Any], *, limit: int = 40) -> list[tuple[str, str]]:
+    """Each plain system stat as its Persian label and readable value; nested values are skipped."""
+    return [
+        format_stat_row(str(key), val)
+        for key, val in list(stats.items())[:limit]
+        if not isinstance(val, (dict, list))
+    ]
+
+
 def format_system_stats(stats: dict | Any, *, limit: int = 40) -> str:
     """Full Persian human-readable system stats block for bot/web."""
     if not isinstance(stats, dict):
         return str(stats)
-    lines: list[str] = []
-    for key, val in list(stats.items())[:limit]:
-        if isinstance(val, (dict, list)):
-            continue
-        label, pretty = format_stat_row(str(key), val)
-        lines.append(f"• <b>{label}</b>: {pretty}")
-    return "\n".join(lines) if lines else "آماری نیست."
+    lines = [f"• <b>{label}</b>: {pretty}" for label, pretty in system_stat_rows(stats, limit=limit)]
+    return "\n".join(lines) if lines else SYSTEM_STATS_EMPTY
 
 
 TICKET_STATUS_FA = {

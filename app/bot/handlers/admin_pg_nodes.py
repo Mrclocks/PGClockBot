@@ -18,6 +18,7 @@ from app.bot.nav_input import form_origin
 from app.bot.tg_utils import parse_bot_int, safe_edit_text
 from app.db.models import BotUser
 from app.services.formatting import node_status_fa
+from app.services.report_rich_screens import pg_nodes_rich
 from app.services.redact import user_safe_error
 from app.services.pasarguard import get_pg
 from app.services import bot_feedback_texts as feedback
@@ -221,6 +222,7 @@ async def _render_nodes_list(callback: CallbackQuery, gate) -> None:
             callback.message,
             "\n\n".join(lines)[:3900],
             reply_markup=_nodes_list_kb(items),
+            rich_message=pg_nodes_rich(items),
         )
 
 

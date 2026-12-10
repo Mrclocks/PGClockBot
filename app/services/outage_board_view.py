@@ -3,7 +3,7 @@
 The web page (``/outage-reports``) shows the same board. Here it lists the open incidents, also
 those under the alert threshold, and the quiet ones (no report within the window) that nobody has
 marked fixed yet, since their customers still wait for the «fixed» message. Names are escaped for
-Telegram HTML.
+Telegram HTML; the rich layout keeps them as plain text.
 """
 
 from __future__ import annotations
@@ -11,11 +11,20 @@ from __future__ import annotations
 import html
 from dataclasses import dataclass
 
+from aiogram.types import InputRichMessage
+
 from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
 from app.services.outage_reports import ALERT_NONE, STATUS_EXPIRED, BoardRow, IncidentBoard
+from app.services.rich_report import RichGrid, RichSection, build_rich_report
 
 BOARD_TITLE = "🚨 <b>گزارش‌های قطعی</b>"
+RICH_BOARD_TITLE = "🚨 گزارش‌های قطعی"
+BOARD_HINT = "برای جزئیات و «رفع شد» روی کانفیگ بزنید."
+RICH_BOARD_HEADER = ["کانفیگ", "مشتری", "آخرین گزارش", "وضعیت"]
+STATE_OPEN = "باز"
+STATE_QUIET = "گزارش تازه‌ای نیامد"
+STATE_UNDER_THRESHOLD = "زیر آستانه"
 EMPTY = "گزارش قطعی بازی نیست."
 FEATURE_OFF_NOTE = "ℹ️ ثبت گزارش قطعی برای مشتریان خاموش است؛ از وب‌پنل روشن می‌شود."
 OPEN_MARK = "🔴"
@@ -59,20 +68,55 @@ def _row_line(row: BoardRow, *, threshold: int) -> str:
 def board_text(board: IncidentBoard) -> str:
     rows = unresolved_rows(board)
     policy = board.policy
-    lines = [
-        BOARD_TITLE,
-        f"آستانهٔ اعلان: {to_fa_digits(policy.alert_threshold)} مشتری · "
-        f"بازهٔ شمارش: {to_fa_digits(policy.window_minutes)} دقیقه",
-        "",
-    ]
+    lines = [BOARD_TITLE, _policy_line(board), ""]
     lines.extend(_row_line(row, threshold=policy.alert_threshold) for row in rows)
     if not rows:
         lines.append(EMPTY)
     else:
-        lines.append("\nبرای جزئیات و «رفع شد» روی کانفیگ بزنید.")
+        lines.append(f"\n{BOARD_HINT}")
     if not policy.enabled:
         lines.append(f"\n{FEATURE_OFF_NOTE}")
     return "\n".join(lines)
+
+
+def _policy_line(board: IncidentBoard) -> str:
+    policy = board.policy
+    return (
+        f"آستانهٔ اعلان: {to_fa_digits(policy.alert_threshold)} مشتری · "
+        f"بازهٔ شمارش: {to_fa_digits(policy.window_minutes)} دقیقه"
+    )
+
+
+def board_rich(board: IncidentBoard) -> InputRichMessage:
+    """The same board as one table; config names are plain text, never markup."""
+    rows = unresolved_rows(board)
+    threshold = board.policy.alert_threshold
+    grid = RichGrid(
+        header=RICH_BOARD_HEADER,
+        rows=[
+            [
+                f"{_mark(row)} {_host(row)}",
+                str(row.stats.customers),
+                format_date(row.incident.last_report_at, with_time=True),
+                _row_state(row, threshold=threshold),
+            ]
+            for row in rows
+        ],
+        text_columns=frozenset({0, 3}),
+    )
+    notes = [BOARD_HINT if rows else EMPTY]
+    if not board.policy.enabled:
+        notes.append(FEATURE_OFF_NOTE)
+    sections = [RichSection(text=_policy_line(board), grid=grid), RichSection(lines=notes)]
+    return build_rich_report(RICH_BOARD_TITLE, sections)
+
+
+def _row_state(row: BoardRow, *, threshold: int) -> str:
+    if row.incident.status == STATUS_EXPIRED:
+        return STATE_QUIET
+    if row.incident.alert_status == ALERT_NONE and threshold > 0:
+        return STATE_UNDER_THRESHOLD
+    return STATE_OPEN
 
 
 def board_entries(board: IncidentBoard) -> list[BoardEntry]:
