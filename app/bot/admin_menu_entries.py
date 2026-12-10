@@ -19,6 +19,8 @@ RESELLERS_HUB_CALLBACK = "nv:adm:resellers"
 SALES_HUB_CALLBACK = "nv:adm:plans"
 REWARDS_HUB_CALLBACK = "nv:adm:marketing"
 BROADCAST_HUB_CALLBACK = "nv:adm:broadcast"
+# «✍️ پیام جدید»: the audience of a new group message is its first step.
+NEW_BROADCAST_CALLBACK = "nv:adm:bc:new"
 REPORTS_HUB_CALLBACK = "nv:adm:reports"
 SERVER_HUB_CALLBACK = "nv:adm:pg"
 SETTINGS_HUB_CALLBACK = "nv:adm:settings"
@@ -40,6 +42,7 @@ RESELLERS_DOOR = HubEntry("btn_adm_resellers", RESELLERS_HUB_CALLBACK, "🤝 ن�
 SALES_DOOR = HubEntry("btn_adm_plans", SALES_HUB_CALLBACK, "📦 فروش و پلن‌ها")
 REWARDS_DOOR = HubEntry("btn_adm_hub_marketing", REWARDS_HUB_CALLBACK, "🎁 تخفیف و جوایز")
 BROADCAST_DOOR = HubEntry("btn_adm_broadcast", BROADCAST_HUB_CALLBACK, "📢 پیام گروهی")
+NEW_BROADCAST = HubEntry("btn_adm_bc_new", NEW_BROADCAST_CALLBACK, "✍️ پیام جدید")
 REPORTS_DOOR = HubEntry("btn_adm_hub_reports", REPORTS_HUB_CALLBACK, "📊 گزارش‌ها")
 SERVER_DOOR = HubEntry("btn_adm_hub_server", SERVER_HUB_CALLBACK, "🖥 سرور و اتصال")
 SETTINGS_DOOR = HubEntry("btn_adm_settings", SETTINGS_HUB_CALLBACK, "⚙️ تنظیمات")

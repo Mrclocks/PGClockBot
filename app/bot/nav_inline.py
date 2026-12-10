@@ -38,9 +38,11 @@ from app.bot.admin_menu_entries import (
     APPEARANCE_CALLBACK,
     BACKUP,
     BACKUP_SETTINGS,
+    BROADCAST_HUB_CALLBACK,
     BUY_GROUP_CALLBACK,
     CONNECTION_STATUS,
     HELP_GROUP_CALLBACK,
+    NEW_BROADCAST,
     ORDERS,
     RECEIPTS,
     SETTINGS_HUB_CALLBACK,
@@ -632,10 +634,27 @@ def _pack_hub_keyboard(
     ui: dict | None,
     *,
     back_callback: str,
+    lead: InlineKeyboardButton | None = None,
 ) -> InlineKeyboardMarkup:
-    rows = arrange_buttons(_pairs(buttons), ui)
+    """The hub's buttons two to a row; ``lead``, the screen's main action, alone on the first row."""
+    rows = arrange_buttons(_lead_then_pairs(lead, buttons), ui)
     rows.append(_hub_back_row(ui, callback_data=back_callback))
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _lead_then_pairs(
+    lead: InlineKeyboardButton | None, buttons: list[InlineKeyboardButton]
+) -> list[list[InlineKeyboardButton]]:
+    """Every screen has one layout: its main action alone and full width on top, the rest in pairs."""
+    return [[lead], *_pairs(buttons)] if lead is not None else _pairs(buttons)
+
+
+def _take_lead(buttons: list[InlineKeyboardButton], callback: str) -> InlineKeyboardButton | None:
+    """Remove and return the button opening ``callback`` (None when this person does not have it)."""
+    for index, button in enumerate(buttons):
+        if button.callback_data == callback:
+            return buttons.pop(index)
+    return None
 
 
 def _pairs(buttons: list[InlineKeyboardButton]) -> list[list[InlineKeyboardButton]]:
@@ -801,11 +820,12 @@ def pg_hub_keyboard(
     # Owner-only page: shown only when the actor's own feature set includes it, never for an unfiltered hub.
     if features is not None and "pg_admins" in features:
         buttons.append(_hub_entry_button(ui, PG_ADMINS))
+    lead = None
     if server is not None:
-        buttons.insert(0, _hub_entry_button(ui, CONNECTION_STATUS))
+        lead = _hub_entry_button(ui, CONNECTION_STATUS)
         if server.show_outages or server.open_outages > 0:
-            buttons.insert(1, _hub_entry_button(ui, ADMIN_OUTAGE_BOARD, badge=server.open_outages))
-    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback)
+            buttons.insert(0, _hub_entry_button(ui, ADMIN_OUTAGE_BOARD, badge=server.open_outages))
+    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback, lead=lead)
 
 
 @editable_screen("a.loyalty")
@@ -969,11 +989,8 @@ def reseller_manage_hub_keyboard(
     )
     if shortcuts:
         rows.append(shortcuts)
-    body = [
-        [_hub_entry_button(ui, SHOP_SEARCH), _hub_entry_button(ui, SHOP_COMMAND_CENTER)],
-        *_pairs(doors),
-    ]
-    rows.extend(arrange_buttons(body, ui))
+    # Search alone on top like the admin panel; the command center closes the doors.
+    rows.extend(arrange_buttons(_lead_then_pairs(_hub_entry_button(ui, SHOP_SEARCH), [*doors, _hub_entry_button(ui, SHOP_COMMAND_CENTER)]), ui))
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1104,10 +1121,10 @@ def admin_users_hub_keyboard(ui: dict | None = None, *, pending_tickets: int = 0
         for key, text in _admin_users_submenu_entries(ui)
         if key in cb_map
     ]
-    # Search first: finding one customer is what the owner opens this screen for most.
-    buttons.sort(key=lambda button: button.callback_data != "adm:users:search")
-    buttons.extend([_hub_entry_button(ui, TICKETS, badge=pending_tickets), _hub_entry_button(ui, ADMIN_TRIAL_USERS)])
-    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
+    # Search leads: finding one customer is what the owner opens this screen for most.
+    lead = _take_lead(buttons, "adm:users:search")
+    buttons[1:1] = [_hub_entry_button(ui, ADMIN_TRIAL_USERS), _hub_entry_button(ui, TICKETS, badge=pending_tickets)]
+    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK, lead=lead)
 
 
 @editable_screen("a.resellers")
@@ -1138,9 +1155,13 @@ def admin_resellers_hub_keyboard(ui: dict | None = None, *, pending_payg_review:
         for key, text in _admin_resellers_submenu_entries(ui)
         if key in cb_map
     ]
+    lead = _take_lead(buttons, "adm:resellers:search")
+    add = _take_lead(buttons, "adm:resellers:add")
+    if add is not None:
+        buttons.insert(min(1, len(buttons)), add)
     if pending_payg_review > 0:
         buttons.append(_hub_entry_button(ui, PAYG_REVIEW, badge=pending_payg_review))
-    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
+    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK, lead=lead)
 
 
 @editable_screen("a.settings")
@@ -1157,16 +1178,13 @@ def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool
             style_id=label_key.removeprefix("btn_"),
         )
 
-    tools = [
-        _ikb(
-            _t(ui, "btn_adm_st_find"),
-            callback_data=COMMAND_CENTER_SETTINGS_CALLBACK,
-            ui=ui,
-            label_key="btn_adm_st_find",
-            style_id="adm_st_find",
-        ),
-        _hub_entry_button(ui, ADMIN_COMMAND_CENTER),
-    ]
+    search = _ikb(
+        _t(ui, "btn_adm_st_find"),
+        callback_data=COMMAND_CENTER_SETTINGS_CALLBACK,
+        ui=ui,
+        label_key="btn_adm_st_find",
+        style_id="adm_st_find",
+    )
     sections = [
         section("btn_adm_st_shop", "adm:st:sec:shop"),
         section("btn_adm_st_menu", APPEARANCE_CALLBACK),
@@ -1177,9 +1195,12 @@ def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool
         section("btn_adm_st_notify", "adm:st:sec:notify"),
         _hub_entry_button(ui, BACKUP),
     ]
-    web = [section("btn_adm_st_panel", "nv:adm:ra:adm_st_panel"), _hub_entry_button(ui, ADMIN_QUICK_LINKS)]
-    # Search stays first whatever row layout the owner saved for the sections.
-    rows = [tools, *arrange_buttons([*_pairs(sections), web], ui)]
+    tools = [
+        [section("btn_adm_st_panel", "nv:adm:ra:adm_st_panel"), _hub_entry_button(ui, ADMIN_QUICK_LINKS)],
+        [_hub_entry_button(ui, ADMIN_COMMAND_CENTER)],
+    ]
+    # Search stays first, alone, whatever row layout the owner saved for the sections.
+    rows = [[search], *arrange_buttons([*_pairs(sections), *tools], ui)]
     rows.append(_hub_back_row(ui, callback_data=ADMIN_HOME_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1213,12 +1234,32 @@ def admin_backup_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
             _hub_entry_button(ui, ADMIN_SERVICE_CLEANUP),
         ]
     )
-    return _pack_hub_keyboard(buttons, ui, back_callback=SETTINGS_HUB_CALLBACK)
+    lead = _take_lead(buttons, cb_map["backup_create"])
+    return _pack_hub_keyboard(buttons, ui, back_callback=SETTINGS_HUB_CALLBACK, lead=lead)
 
 
 @editable_screen("a.broadcast")
 def admin_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
+    """«✍️ پیام جدید» on top (its audience is the next step), then campaigns, history and channels."""
     from app.bot.marketing_panels import CAMPAIGN_PANEL_CALLBACK
+
+    # Campaigns were merged into group messages; their list opens from here.
+    campaigns = _ikb(
+        _t(ui, "btn_adm_campaigns"),
+        callback_data=CAMPAIGN_PANEL_CALLBACK,
+        ui=ui,
+        label_key="btn_adm_campaigns",
+        style_id="adm_campaigns",
+    )
+    buttons = [campaigns, _hub_entry_button(ui, BROADCAST_HISTORY), _hub_entry_button(ui, ADMIN_CHANNELS)]
+    return _pack_hub_keyboard(
+        buttons, ui, back_callback=ADMIN_HOME_CALLBACK, lead=_hub_entry_button(ui, NEW_BROADCAST)
+    )
+
+
+@editable_screen("a.broadcast.new")
+def admin_broadcast_audience_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
+    """Who receives the new group message: the saved audiences, then a targeted list."""
     from app.bot.reply_keyboards import _admin_broadcast_submenu_entries
 
     buttons = [
@@ -1227,25 +1268,13 @@ def admin_broadcast_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
             callback_data=f"adm:broadcast:aud:{key.replace('bc_aud_', '', 1)}",
             ui=ui,
             action=key,
-            style_id=key, style_fallback="primary",
+            style_id=key,
         )
         for key, text in _admin_broadcast_submenu_entries(ui)
         if key.startswith("bc_aud_")
     ]
-    buttons.append(_ikb(TARGETED_LABEL, callback_data=PLATFORM_LIST, ui=ui, style_id="bc_targeted", style_fallback="primary"))
-    # Campaigns were merged into group messages; their list opens from here.
-    buttons.append(
-        _ikb(
-            _t(ui, "btn_adm_campaigns"),
-            callback_data=CAMPAIGN_PANEL_CALLBACK,
-            ui=ui,
-            label_key="btn_adm_campaigns",
-            style_id="adm_campaigns",
-        )
-    )
-    buttons.append(_hub_entry_button(ui, BROADCAST_HISTORY))
-    buttons.append(_hub_entry_button(ui, ADMIN_CHANNELS))
-    return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
+    buttons.append(_ikb(TARGETED_LABEL, callback_data=PLATFORM_LIST, ui=ui, style_id="bc_targeted", style_fallback=""))
+    return _pack_hub_keyboard(buttons, ui, back_callback=BROADCAST_HUB_CALLBACK)
 
 
 @editable_screen("a.plans")
@@ -1314,7 +1343,8 @@ def admin_plans_audience_keyboard(
         for key, text in _admin_plans_list_entries(ui)
         if key in cb_map
     ]
-    rows = arrange_buttons(_pairs(actions), ui)
+    lead = _take_lead(actions, "nv:adm:ra:adm_plans_add")
+    rows = arrange_buttons(_lead_then_pairs(lead, actions), ui)
     rows.extend(plan_rows or [])
     if pager:
         rows.append(pager)
@@ -1355,7 +1385,7 @@ def reseller_settings_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMark
             callback_data=f"nv:res:ra:{key}",
             ui=ui,
             action=key,
-            style_id=key, style_fallback="primary",
+            style_id=key,
         )
         for key, text in _reseller_settings_submenu_entries(ui)
     ]
@@ -1372,11 +1402,12 @@ def reseller_plans_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
             callback_data=f"nv:res:ra:{key}",
             ui=ui,
             action=key,
-            style_id=key, style_fallback="primary",
+            style_id=key,
         )
         for key, text in _reseller_plans_submenu_entries(ui)
     ]
-    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_plans"))
+    lead = _take_lead(buttons, "nv:res:ra:res_plan_add")
+    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback_for("res_plans"), lead=lead)
 
 
 def _service_button(ui: dict | None, label_key: str, fallback: str, callback_data: str, style_id: str, **kw: Any):

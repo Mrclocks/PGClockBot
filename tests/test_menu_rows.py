@@ -550,11 +550,11 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_moves_keep_the_saved_row_shapes(self) -> None:
         await self._start_editing()
-        await self._owner("edl:a:s:a.settings:3331")
+        await self._owner("edl:a:s:a.settings:3332")
         await self._owner(self._move_data(await self._panel_markup("a.settings"), 0, 1))
         rows = parse_layout(await self._platform(setting_key("a.settings")))
         assert rows is not None
-        self.assertEqual([len(row) for row in rows], [3, 3, 3, 1])
+        self.assertEqual([len(row) for row in rows], [3, 3, 3, 2])
 
     async def test_main_menu_order_is_the_web_panel_menu_order(self) -> None:
         await self._start_editing()

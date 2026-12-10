@@ -219,6 +219,7 @@ BTN_ADMIN_BACKUP: list[Field] = [
     ("btn_backup_settings", "تنظیمات بکاپ", "text"),
 ]
 BTN_ADMIN_BROADCAST: list[Field] = [
+    ("btn_adm_bc_new", "پیام گروهی: پیام جدید", "text"),
     ("btn_bc_aud_all", "پیام همگانی: همه", "text"),
     ("btn_bc_aud_users", "پیام همگانی: کاربران", "text"),
     ("btn_bc_aud_resellers", "پیام همگانی: نمایندگان", "text"),

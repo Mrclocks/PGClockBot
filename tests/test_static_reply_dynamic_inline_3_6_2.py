@@ -12,12 +12,8 @@ from app.bot.keyboards import (
     reseller_home,
     reseller_settings_reply_keyboard,
 )
-from app.bot.nav_inline import (
-    admin_backup_hub_keyboard,
-    admin_groups_hub_keyboard,
-    admin_ops_hub_keyboard,
-    admin_system_hub_keyboard,
-)
+from app.bot.admin_menu import admin_home_keyboard, admin_reports_hub_keyboard
+from app.bot.nav_inline import admin_backup_hub_keyboard, admin_settings_hub_keyboard
 
 
 class StaticReplyDynamicInline362Tests(unittest.TestCase):
@@ -82,12 +78,14 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
             profile=profile,
         )
         self.assertEqual(mapping["⚙️ تنظیمات فروشگاه"], "res_settings")
+        self.assertEqual(mapping["🏪 نام و متن‌ها"], "res_st_shop")
+        # Keyboards sent before the rename and before the icons still open the same sections.
         self.assertEqual(mapping["نام و متن‌ها"], "res_st_shop")
-        self.assertEqual(mapping["فروشگاه"], "res_st_shop")  # keyboards sent before the rename
-        self.assertEqual(mapping["ربات"], "res_st_bot")
+        self.assertEqual(mapping["فروشگاه"], "res_st_shop")
+        self.assertEqual(mapping["🤖 ربات"], "res_st_bot")
         self.assertEqual(mapping["➕ پلن جدید"], "res_plan_add")
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("نام و متن‌ها", flat)
+        self.assertIn("🏪 نام و متن‌ها", flat)
         self.assertIn("⬅️ بازگشت", flat)
 
     def test_reseller_map_fail_closed_without_profile(self):
@@ -173,14 +171,14 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
             "btn_back": "⬅️ بازگشت",
             "btn_menu_home": "🏠 منوی اصلی",
         }
-        flat = [b.text for row in admin_groups_hub_keyboard(ui).inline_keyboard for b in row]
-        self.assertIn("🗓 عملیات روزانه", flat)
-        self.assertIn("🛠 سیستم", flat)
+        flat = [b.text for row in admin_home_keyboard(ui).inline_keyboard for b in row]
+        self.assertIn("📊 گزارش‌ها", flat)
+        self.assertIn("⚙️ تنظیمات", flat)
         self.assertNotIn("📊 داشبورد", flat)
-        ops = [b.text for row in admin_ops_hub_keyboard(ui).inline_keyboard for b in row]
-        system = [b.text for row in admin_system_hub_keyboard(ui).inline_keyboard for b in row]
-        self.assertIn("📊 داشبورد", ops)
-        self.assertIn("💾 بکاپ / ریستور", system)
+        reports = [b.text for row in admin_reports_hub_keyboard(ui).inline_keyboard for b in row]
+        settings = [b.text for row in admin_settings_hub_keyboard(ui).inline_keyboard for b in row]
+        self.assertIn("📊 داشبورد", reports)
+        self.assertIn("💾 بکاپ و نگهداری", settings)
 
 
 if __name__ == "__main__":

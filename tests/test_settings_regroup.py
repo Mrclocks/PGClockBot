@@ -92,7 +92,7 @@ class StoredLabelTests(unittest.TestCase):
         stored = {"btn_adm_st_shop": "فروشگاه", "btn_res_st_limits": "محدودیت", "btn_adm_st_pay": "💳 پول"}
         refreshed = refresh_retired_defaults(dict(stored), DEFAULT_SETTINGS)
         self.assertEqual(refreshed["btn_adm_st_shop"], DEFAULT_SETTINGS["btn_adm_st_shop"])
-        self.assertEqual(refreshed["btn_res_st_limits"], "ورود و عضویت")
+        self.assertEqual(refreshed["btn_res_st_limits"], "🔐 ورود و عضویت")
         self.assertEqual(refreshed["btn_adm_st_pay"], "💳 پول")
 
     def test_hub_buttons_match_the_section_titles(self) -> None:
@@ -105,7 +105,7 @@ class StoredLabelTests(unittest.TestCase):
                 continue
             _emoji, _space, label = admin[f"adm_st_{sec}"].partition(" ")
             self.assertEqual(label, admin_settings.SECTIONS[sec]["title"], sec)
-        shop = [label for _key, label in _reseller_settings_submenu_entries()][:-1]
+        shop = [label.partition(" ")[2] for _key, label in _reseller_settings_submenu_entries()][:-1]
         self.assertEqual(shop, [reseller_settings.SECTIONS[sec]["title"] for sec in reseller_settings.HUB_ORDER])
 
 

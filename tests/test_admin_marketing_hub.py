@@ -100,9 +100,9 @@ class MarketingReplyRoutingTests(unittest.TestCase):
         self.assertNotIn("⚙️ تنظیمات", flat)
 
     def test_admin_panel_lists_group_messages_at_the_top_level(self):
-        flat = _labels(admin_groups_hub_keyboard(dict(DEFAULT_SETTINGS)))
+        flat = _labels(admin_home_keyboard(dict(DEFAULT_SETTINGS)))
         self.assertIn("📢 پیام گروهی", flat)
-        self.assertNotIn("👥 کاربران", flat)
+        self.assertNotIn("⭐ باشگاه مشتریان", flat)
 
 
 class OpenMarketingHubTests(unittest.IsolatedAsyncioTestCase):

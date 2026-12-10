@@ -14,6 +14,7 @@ from app.bot.button_sources import is_recording, note_button_source
 from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
+from app.bot.screen_settings import screen_settings
 from app.services.button_icons import icon_kwargs
 from app.services.button_styles import (
     has_custom_plan_style_override,
@@ -697,6 +698,13 @@ def _ikb(
     **extra,
 ) -> InlineKeyboardButton:
     """Inline button; pass ``style_id`` (not a resolved ``style``) so the color stays editable."""
+    if ui is None:
+        # A screen built without settings still shows this bot's configured labels and colors.
+        ui = screen_settings()
+    if label_key == BACK_LABEL_KEY:
+        # Every «بازگشت» looks the same: the configured label, color and icon of this bot.
+        text = _label_or(ui, BACK_LABEL_KEY, text)
+        style_id = "back"
     if style_id is not None:
         style = _style(ui, style_id, fallback=style_fallback)
     if label_key == BACK_LABEL_KEY and callback_data is not None:

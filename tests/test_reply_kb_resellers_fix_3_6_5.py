@@ -21,21 +21,16 @@ class ResellersLabelCollisionTests(unittest.TestCase):
         self.assertNotEqual(mapping["🤝 نمایندگان"], "bc_aud_resellers")
 
     def test_broadcast_keyboard_unique_label(self):
-        from app.bot.nav_inline import (
-            admin_broadcast_hub_keyboard,
-            admin_groups_hub_keyboard,
-            admin_people_hub_keyboard,
-        )
+        from app.bot.admin_menu import admin_home_keyboard
+        from app.bot.nav_inline import admin_broadcast_audience_keyboard
 
         ui = {"btn_back": "⬅️ بازگشت", "btn_menu_home": "🏠 منوی اصلی", "menu_layout": "compact"}
-        admin_flat = [b.text for row in admin_groups_hub_keyboard(ui).inline_keyboard for b in row]
-        people_flat = [b.text for row in admin_people_hub_keyboard(ui).inline_keyboard for b in row]
-        bc_flat = [b.text for row in admin_broadcast_hub_keyboard(ui).inline_keyboard for b in row]
-        self.assertIn("👤 افراد", admin_flat)
-        self.assertNotIn("🤝 نمایندگان", admin_flat)
-        self.assertIn("🤝 نمایندگان", people_flat)
-        self.assertIn("🤝 فقط نمایندگان", bc_flat)
-        self.assertNotIn("🤝 نمایندگان", bc_flat)
+        admin_flat = [b.text for row in admin_home_keyboard(ui).inline_keyboard for b in row]
+        audience_flat = [b.text for row in admin_broadcast_audience_keyboard(ui).inline_keyboard for b in row]
+        self.assertIn("🤝 نمایندگان", admin_flat)
+        self.assertNotIn("🤝 فقط نمایندگان", admin_flat)
+        self.assertIn("🤝 فقط نمایندگان", audience_flat)
+        self.assertNotIn("🤝 نمایندگان", audience_flat)
 
 
 class ShopChromeReplyTests(unittest.TestCase):

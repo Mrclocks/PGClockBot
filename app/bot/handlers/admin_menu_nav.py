@@ -1,6 +1,6 @@
 """Screens of the owner's admin panel added with the eight-door home.
 
-«📊 گزارش‌ها» under the home, and three settings screens that group related sections:
+«📊 گزارش‌ها» under the home, the audience step of «✍️ پیام جدید», and three settings screens that group related sections:
 «🎨 ظاهر منوها», «🛒 خرید و تحویل» and «🎧 پشتیبانی و آموزش». They only list buttons whose
 own handlers keep their guards; nothing here changes a setting.
 """
@@ -25,6 +25,7 @@ from app.bot.admin_menu_entries import (
     APPEARANCE_CALLBACK,
     BUY_GROUP_CALLBACK,
     HELP_GROUP_CALLBACK,
+    NEW_BROADCAST_CALLBACK,
     REPORTS_HUB_CALLBACK,
 )
 from app.db.models import BotUser
@@ -73,6 +74,31 @@ async def open_admin_reports_hub(
     )
 
 
+async def open_new_broadcast(
+    message: Message,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext | None = None,
+    *,
+    is_reseller_bot: bool = False,
+) -> None:
+    """The audience of a new group message; each choice starts the existing compose flow."""
+    # Local import: nav_inline imports the handler package through its screens.
+    from app.bot.nav_inline import admin_broadcast_audience_keyboard, present_nav_panel
+
+    if not await _is_owner(message, session, db_user, is_reseller_bot=is_reseller_bot):
+        return
+    ui = await get_all_settings(session)
+    if state is not None:
+        await nav.set_nav_level(state, nav.NAV_ADMIN_BROADCAST, push=False)
+    await present_nav_panel(
+        message,
+        text=with_caption(screen_heading(ui, "a.broadcast.new"), screen_caption(ui, "a.broadcast.new")),
+        inline=admin_broadcast_audience_keyboard(ui),
+        state=state,
+    )
+
+
 def settings_group_text(ui: dict[str, str], screen_id: str) -> str:
     """Heading and caption; the appearance screen also says how much was changed before."""
     text = with_caption(screen_heading(ui, screen_id), screen_caption(ui, screen_id))
@@ -116,6 +142,20 @@ async def nv_adm_reports(
     await open_admin_reports_hub(
         callback.message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
     )
+
+
+@router.callback_query(F.data == NEW_BROADCAST_CALLBACK)
+async def nv_adm_new_broadcast(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    is_reseller_bot: bool = False,
+) -> None:
+    await callback.answer()
+    if not callback.message:
+        return
+    await open_new_broadcast(callback.message, session, db_user, state, is_reseller_bot=is_reseller_bot)
 
 
 @router.callback_query(F.data.in_(SETTINGS_GROUPS.keys()))

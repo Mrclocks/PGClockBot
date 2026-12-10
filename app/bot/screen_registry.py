@@ -180,6 +180,12 @@ def _admin_screens() -> list[ScreenSpec]:
         admin(
             "a.broadcast", "پیام همگانی", lambda ctx: hubs.admin_broadcast_hub_keyboard(ctx.ui), "nv:adm:broadcast"
         ),
+        admin(
+            "a.broadcast.new",
+            "پیام جدید",
+            lambda ctx: hubs.admin_broadcast_audience_keyboard(ctx.ui),
+            "nv:adm:bc:new",
+        ),
         admin("a.plans", "فروش و پلن‌ها", lambda ctx: hubs.admin_plans_audience_hub_keyboard(ctx.ui), "nv:adm:plans"),
         admin(
             "a.plans.users",

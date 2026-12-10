@@ -238,7 +238,18 @@
     "پشتیبان‌ها": "res_st_support",
     "⬅️ بازگشت": "back",
     "🌐 وب‌پنل": "res_st_panel",
-    "🏠 منوی اصلی": "home"
+    "🎧 پشتیبان‌ها": "res_st_support",
+    "🎨 ظاهر منو": "res_st_menu",
+    "🏠 منوی اصلی": "home",
+    "🏪 نام و متن‌ها": "res_st_shop",
+    "💳 پرداخت": "res_st_pay",
+    "📚 آموزش اتصال": "res_st_guides",
+    "📦 تحویل سرویس": "res_st_access",
+    "🔐 ورود و عضویت": "res_st_limits",
+    "🔔 اعلان‌ها": "res_st_notify",
+    "🔤 متن دکمه‌ها": "res_st_labels",
+    "🤖 ربات": "res_st_bot",
+    "🧾 قوانین خرید": "res_st_buy"
   },
   "shop_owner.main_bot": {
     "⭐ باشگاه مشتریان": "loyalty",

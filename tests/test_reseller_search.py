@@ -133,11 +133,10 @@ class OwnerStepTests(ResellerSearchCase):
 
 
 class HubTests(unittest.TestCase):
-    def test_the_resellers_hub_has_a_search_button_between_list_and_requests(self):
+    def test_the_resellers_hub_opens_with_search_then_the_list_and_requests(self):
         found = buttons(admin_resellers_hub_keyboard({}))
-        self.assertIn("adm:resellers:search", found)
-        self.assertLess(found.index("adm:resellers:list:0"), found.index("adm:resellers:search"))
-        self.assertLess(found.index("adm:resellers:search"), found.index("adm:resapp:list"))
+        self.assertEqual(found[0], "adm:resellers:search")
+        self.assertLess(found.index("adm:resellers:list:0"), found.index("adm:resapp:list"))
 
     def test_the_label_is_unique_so_a_tap_resolves_to_one_action(self):
         self.assertEqual(DEFAULT_SETTINGS["btn_adm_res_search"], "🔎 جستجوی نماینده")

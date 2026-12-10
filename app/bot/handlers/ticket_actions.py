@@ -290,7 +290,7 @@ async def tkt_canned_preview(
     text = await fill_canned(session, reply, ticket)
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ ارسال برای مشتری", callback_data=f"tkt:crs:{ticket.id}:{reply.id}")],
-        [InlineKeyboardButton(text="⬅️ بازگشت", callback_data=f"tkt:reply:{ticket.id}")],
+        [kb.back_button(None, f"tkt:reply:{ticket.id}")],
     ])
     if callback.message:
         await safe_edit_text(callback.message, f"📋 <b>{html.escape(reply.title)}</b>\n\n{html.escape(text)}",

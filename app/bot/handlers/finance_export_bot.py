@@ -16,6 +16,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.handlers.cancellation_review import review_scope
+from app.bot.keyboards import back_button
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -68,7 +69,7 @@ async def export_menu(callback: CallbackQuery, session: AsyncSession, db_user: B
         return
     await callback.answer()
     rows = [[InlineKeyboardButton(text=d.title, callback_data=f"fxp:d:{d.key}")] for d in DATASETS.values()]
-    rows.append([InlineKeyboardButton(text="⬅️ بازگشت", callback_data="res:reports:week" if shop_id else "adm:reports:week")])
+    rows.append([back_button(None, "res:reports:week" if shop_id else "adm:reports:week")])
     if callback.message:
         await safe_edit_text(callback.message, "📤 <b>خروجی اکسل</b>\nکدام داده؟",
                              reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
@@ -86,7 +87,7 @@ async def export_period(callback: CallbackQuery, session: AsyncSession, db_user:
         return
     await callback.answer()
     rows = [[InlineKeyboardButton(text=label, callback_data=f"fxp:p:{dataset.key}:{key}")] for key, label in PERIODS.items()]
-    rows.append([InlineKeyboardButton(text="⬅️ بازگشت", callback_data=MENU)])
+    rows.append([back_button(None, MENU)])
     if callback.message:
         await safe_edit_text(callback.message, f"📤 <b>{dataset.title}</b>\nکدام بازه؟",
                              reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
