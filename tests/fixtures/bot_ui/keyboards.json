@@ -39,34 +39,34 @@
           "callback_data": "adm:backup:create:noenv",
           "style": "primary",
           "text": "🆕 ساخت بکاپ"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:backup:create:env",
           "style": "danger",
           "text": "🆕 بکاپ + .env"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:backup:upload",
           "text": "📤 آپلود فایل بکاپ"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "nv:adm:backup",
           "text": "🔄 تازه‌سازی لیست"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:st:sec:backup",
           "text": "⚙️ تنظیمات بکاپ"
-        },
-        {
-          "callback_data": "ssr:l:0",
-          "text": "🏷 تعیین فروشگاه سرویس"
         }
       ],
       [
+        {
+          "callback_data": "ssr:l:0",
+          "text": "🏷 تعیین فروشگاه سرویس"
+        },
         {
           "callback_data": "scl:h",
           "text": "🗑 پاکسازی سرویس‌ها"
@@ -85,40 +85,22 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "adm:broadcast:aud:all",
-          "text": "📢 همه"
-        },
-        {
-          "callback_data": "adm:broadcast:aud:users",
-          "text": "👥 مشتریان (بدون ادمین)"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:broadcast:aud:resellers",
-          "text": "🤝 فقط نمایندگان"
-        },
-        {
-          "callback_data": "adm:broadcast:aud:admins",
-          "text": "🛠 ادمین‌ها"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:bc:seg",
+          "callback_data": "nv:adm:bc:new",
           "style": "primary",
-          "text": "🎯 مخاطبان هدفمند"
-        },
+          "text": "✍️ پیام جدید"
+        }
+      ],
+      [
         {
           "callback_data": "nv:adm:cmp",
           "text": "📣 کمپین‌ها"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "bch:l",
           "text": "📜 تاریخچهٔ ارسال‌ها"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "chn:h",
           "text": "📣 کانال‌ها"
@@ -271,7 +253,6 @@
       [
         {
           "callback_data": "nv:adm:loy:overview",
-          "style": "success",
           "text": "📊 نمای کلی"
         },
         {
@@ -313,7 +294,6 @@
       [
         {
           "callback_data": "nv:adm:loy:overview",
-          "style": "success",
           "text": "📊 نمای کلی"
         },
         {
@@ -603,13 +583,13 @@
           "callback_data": "nv:adm:ra:adm_plans_add",
           "style": "primary",
           "text": "➕ افزودن پلن"
-        },
-        {
-          "callback_data": "nv:adm:ra:adm_plans_categories",
-          "text": "🏷 برچسب دسته"
         }
       ],
       [
+        {
+          "callback_data": "nv:adm:ra:adm_plans_categories",
+          "text": "🏷 برچسب دسته"
+        },
         {
           "callback_data": "nv:adm:ra:adm_plans_addons",
           "text": "⏱ بسته حجم و زمان"
@@ -631,13 +611,13 @@
           "callback_data": "nv:adm:ra:adm_plans_add",
           "style": "primary",
           "text": "➕ افزودن پلن"
-        },
-        {
-          "callback_data": "nv:adm:ra:adm_plans_categories",
-          "text": "🏷 برچسب دسته"
         }
       ],
       [
+        {
+          "callback_data": "nv:adm:ra:adm_plans_categories",
+          "text": "🏷 برچسب دسته"
+        },
         {
           "callback_data": "nv:adm:ra:adm_plans_addons",
           "text": "⏱ بسته حجم و زمان"
@@ -687,23 +667,25 @@
     "inline_keyboard": [
       [
         {
+          "callback_data": "adm:resellers:search",
+          "style": "primary",
+          "text": "🔎 جستجوی نماینده"
+        }
+      ],
+      [
+        {
           "callback_data": "adm:resellers:list:0",
           "text": "📋 لیست نمایندگان"
         },
         {
-          "callback_data": "adm:resellers:search",
-          "text": "🔎 جستجوی نماینده"
+          "callback_data": "adm:resellers:add",
+          "text": "➕ افزودن نماینده"
         }
       ],
       [
         {
           "callback_data": "adm:resapp:list",
           "text": "📋 درخواست‌های در انتظار"
-        },
-        {
-          "callback_data": "adm:resellers:add",
-          "style": "primary",
-          "text": "➕ افزودن نماینده"
         }
       ],
       [
@@ -719,12 +701,19 @@
     "inline_keyboard": [
       [
         {
+          "callback_data": "adm:resellers:search",
+          "style": "primary",
+          "text": "🔎 جستجوی نماینده"
+        }
+      ],
+      [
+        {
           "callback_data": "adm:resellers:list:0",
           "text": "📋 لیست نمایندگان"
         },
         {
-          "callback_data": "adm:resellers:search",
-          "text": "🔎 جستجوی نماینده"
+          "callback_data": "adm:resellers:add",
+          "text": "➕ افزودن نماینده"
         }
       ],
       [
@@ -732,13 +721,6 @@
           "callback_data": "adm:resapp:list",
           "text": "📋 درخواست‌های در انتظار"
         },
-        {
-          "callback_data": "adm:resellers:add",
-          "style": "primary",
-          "text": "➕ افزودن نماینده"
-        }
-      ],
-      [
         {
           "callback_data": "pcr:l:0",
           "style": "danger",
@@ -761,53 +743,53 @@
           "callback_data": "cma:home:0",
           "style": "primary",
           "text": "📡 وضعیت اتصال"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "ogb:l",
           "text": "🚨 گزارش قطعی (۲)"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:pg:stats",
           "text": "🏠 نمای کلی"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:pg:users",
           "text": "👥 کاربران"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:pg:create",
           "text": "➕ ساخت کاربر"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:pg:search",
           "text": "🔎 جستجوی یوزر"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:pg:nodes",
           "text": "🕸 نودها"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:pg:group",
           "text": "📁 ساخت گروه"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:pg:template",
           "text": "📋 ساخت تمپلیت"
-        },
-        {
-          "callback_data": "adm:pg:hosts",
-          "text": "🌐 هاست‌ها"
         }
       ],
       [
+        {
+          "callback_data": "adm:pg:hosts",
+          "text": "🌐 هاست‌ها"
+        },
         {
           "callback_data": "adm:pg:inbounds",
           "text": "📡 اینباندها"
@@ -829,10 +811,6 @@
           "callback_data": "cmd:hs",
           "style": "primary",
           "text": "🔍 جستجو در تنظیمات"
-        },
-        {
-          "callback_data": "cmd:h",
-          "text": "⚡ مرکز فرمان"
         }
       ],
       [
@@ -883,6 +861,12 @@
         {
           "callback_data": "qlk:v",
           "text": "🔗 لینک‌های سریع"
+        }
+      ],
+      [
+        {
+          "callback_data": "cmd:h",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [
@@ -949,10 +933,6 @@
           "callback_data": "cmd:hs",
           "style": "primary",
           "text": "🔍 جستجو در تنظیمات"
-        },
-        {
-          "callback_data": "cmd:h",
-          "text": "⚡ مرکز فرمان"
         }
       ],
       [
@@ -1007,6 +987,12 @@
       ],
       [
         {
+          "callback_data": "cmd:h",
+          "text": "⚡ مرکز فرمان"
+        }
+      ],
+      [
+        {
           "callback_data": "nv:adm:home",
           "text": "⬅️ بازگشت"
         }
@@ -1021,26 +1007,26 @@
           "callback_data": "adm:users:search",
           "style": "primary",
           "text": "🔎 جستجو"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:users:list:0",
           "text": "📋 لیست کاربران"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:users:webhint",
-          "text": "🌐 مدیریت کامل در وب‌پنل"
         },
-        {
-          "callback_data": "adm:tickets",
-          "text": "🎫 تیکت‌ها (۱)"
-        }
-      ],
-      [
         {
           "callback_data": "tru:l:all:0",
           "text": "🧪 کاربران تست"
+        }
+      ],
+      [
+        {
+          "callback_data": "adm:tickets",
+          "text": "🎫 تیکت‌ها (۱)"
+        },
+        {
+          "callback_data": "adm:users:webhint",
+          "text": "🌐 مدیریت کامل در وب‌پنل"
         }
       ],
       [

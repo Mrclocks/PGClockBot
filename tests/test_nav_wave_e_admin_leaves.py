@@ -35,6 +35,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
     def test_backup_broadcast_plans(self):
         from app.bot.nav_inline import (
             admin_backup_hub_keyboard,
+            admin_broadcast_audience_keyboard,
             admin_broadcast_hub_keyboard,
             admin_plans_audience_hub_keyboard,
             admin_plans_add_type_hub_keyboard,
@@ -53,7 +54,13 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for row in admin_broadcast_hub_keyboard({}).inline_keyboard
             for b in row
         ]
-        self.assertIn("adm:broadcast:aud:all", bc)
+        self.assertEqual(bc[0], "nv:adm:bc:new")
+        audiences = [
+            b.callback_data
+            for row in admin_broadcast_audience_keyboard({}).inline_keyboard
+            for b in row
+        ]
+        self.assertIn("adm:broadcast:aud:all", audiences)
 
         pa = [
             b.callback_data

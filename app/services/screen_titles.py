@@ -48,6 +48,7 @@ SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "a.help": "🎧 پشتیبانی و آموزش",
     "a.backup": "💾 بکاپ و نگهداری",
     "a.broadcast": "📢 پیام گروهی",
+    "a.broadcast.new": "✍️ پیام جدید",
     "a.plans": "📦 فروش و پلن‌ها",
     "a.plans.users": "👥 پلن‌های کاربران",
     "a.plans.resellers": "🤝 پلن‌های نمایندگان",
@@ -89,7 +90,8 @@ SCREEN_CAPTION_DEFAULTS: dict[str, str] = {
         "بکاپ همراه .env فقط پس از تأیید امنیتی جداگانه ساخته می‌شود.\n"
         "پیش از هر ریستور، یک بکاپ ایمنی کامل (همراه .env) خودکار ساخته می‌شود."
     ),
-    "a.broadcast": "مخاطبان پیام را انتخاب کنید:",
+    "a.broadcast": "پیام تازه بفرستید، یا کمپین‌ها، ارسال‌های قبلی و کانال‌ها را ببینید.",
+    "a.broadcast.new": "مخاطبان پیام را انتخاب کنید:",
     "a.plans": "پلن‌ها و کاتالوگ، سفارش‌ها و رسیدهای پرداخت.",
     "a.plans.users": _PLAN_LIST_CAPTION,
     "a.plans.resellers": _PLAN_LIST_CAPTION,

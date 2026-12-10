@@ -49,6 +49,7 @@ OLD_HEADINGS = {
     "a.settings": "⚙️ <b>تنظیمات سریع</b>",
     "a.backup": "💾 <b>بکاپ و نگهداری</b>",
     "a.broadcast": "📢 <b>پیام گروهی</b>",
+    "a.broadcast.new": "✍️ <b>پیام جدید</b>",
     "a.plans": "📦 <b>فروش و پلن‌ها</b>",
     "a.look": "🎨 <b>ظاهر منوها</b>",
     "a.buy": "🛒 <b>خرید و تحویل</b>",

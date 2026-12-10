@@ -225,9 +225,9 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_users_search", "label": "جستجوی کاربر", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_users_web", "label": "مدیریت کاربران در وب", "group": "منوی ادمین", "default": ""},
     {"id": "adm_res_list", "label": "لیست نمایندگان", "group": "منوی ادمین", "default": ""},
-    {"id": "adm_res_search", "label": "جستجوی نماینده", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_res_search", "label": "جستجوی نماینده", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_res_apps", "label": "درخواست‌های نمایندگی", "group": "منوی ادمین", "default": ""},
-    {"id": "adm_res_add", "label": "افزودن نماینده", "group": "منوی ادمین", "default": "primary"},
+    {"id": "adm_res_add", "label": "افزودن نماینده", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_aud_users", "label": "پلن‌های کاربران", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_aud_resellers", "label": "پلن‌های نمایندگان", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_add", "label": "افزودن پلن", "group": "منوی ادمین", "default": "primary"},
@@ -235,7 +235,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_plans_categories", "label": "برچسب دسته (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_plans_addons", "label": "بسته حجم و زمان (ادمین)", "group": "منوی ادمین", "default": ""},
     # Admin loyalty sub
-    {"id": "adm_loy_overview", "label": "نمای کلی باشگاه", "group": "باشگاه ادمین", "default": "success"},
+    {"id": "adm_loy_overview", "label": "نمای کلی باشگاه", "group": "باشگاه ادمین", "default": ""},
     {"id": "adm_loy_rules", "label": "قوانین امتیاز", "group": "باشگاه ادمین", "default": ""},
     {"id": "adm_loy_rewards", "label": "جوایز باشگاه (ادمین)", "group": "باشگاه ادمین", "default": ""},
     {"id": "adm_loy_tiers", "label": "سطوح باشگاه", "group": "باشگاه ادمین", "default": ""},
@@ -279,6 +279,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "backup_refresh", "label": "تازه‌سازی لیست بکاپ", "group": "بکاپ", "default": ""},
     {"id": "backup_settings", "label": "تنظیمات بکاپ", "group": "بکاپ", "default": ""},
     # Broadcast audience
+    {"id": "adm_bc_new", "label": "همگانی: پیام جدید", "group": "پیام همگانی", "default": "primary"},
     {"id": "bc_aud_all", "label": "همگانی: همه", "group": "پیام همگانی", "default": ""},
     {"id": "bc_aud_users", "label": "همگانی: کاربران", "group": "پیام همگانی", "default": ""},
     {"id": "bc_aud_resellers", "label": "همگانی: نمایندگان", "group": "پیام همگانی", "default": ""},
