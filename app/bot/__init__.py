@@ -16,6 +16,7 @@ from app.bot.panel_history import PanelHistoryMiddleware
 from app.bot.restore_gate import RestoreGateMiddleware
 from app.bot.screen_replay import install_replay_guard, set_dispatcher
 from app.bot.slow_updates import SlowUpdateMiddleware
+from app.bot.screen_settings import ScreenSettingsMiddleware
 from app.bot.middlewares import (
     DbSessionMiddleware,
     ErrorLogMiddleware,
@@ -361,6 +362,8 @@ def create_dispatcher() -> Dispatcher:
     dp.update.middleware(RateLimitMiddleware())
     dp.update.middleware(DbSessionMiddleware())
     dp.update.middleware(UserMiddleware())
+    # After the shop is known: back buttons built without settings use this bot's own.
+    dp.update.middleware(ScreenSettingsMiddleware())
     # Before the join and terms gates, so their prompts are tidied like any other screen.
     dp.update.middleware(ChatScreenMiddleware())
     dp.update.middleware(ForceJoinMiddleware())
