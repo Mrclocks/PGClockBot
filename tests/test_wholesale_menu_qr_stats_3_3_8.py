@@ -9,14 +9,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 class CompactAdminMenuTests(unittest.TestCase):
     def test_admin_home_is_legacy_stub(self):
         from app.bot.keyboards import admin_home
-        from app.bot.nav_inline import admin_ops_hub_keyboard
+        from app.bot.nav_inline import admin_plans_audience_hub_keyboard
 
         kb = admin_home({"menu_layout": "compact"})
-        # Legacy stub; the live admin panel is the inline groups hub.
+        # Legacy stub; the live admin panel is the inline eight-door home.
         self.assertEqual(len(kb.inline_keyboard), 1)
         flat = [
             b.text
-            for row in admin_ops_hub_keyboard(
+            for row in admin_plans_audience_hub_keyboard(
                 {"menu_layout": "compact", "btn_adm_payments": "🧾 رسیدها"}
             ).inline_keyboard
             for b in row
@@ -46,12 +46,12 @@ class CompactAdminMenuTests(unittest.TestCase):
         self.assertIn("🏠 نمای کلی", flat)
 
     def test_admin_inline_hubs(self):
-        from app.bot.nav_inline import admin_groups_hub_keyboard, admin_ops_hub_keyboard
+        from app.bot.admin_menu import admin_home_keyboard, admin_reports_hub_keyboard
 
         ui = {"menu_layout": "compact"}
-        hub = [b.text for row in admin_groups_hub_keyboard(ui).inline_keyboard for b in row]
-        self.assertIn("🗓 عملیات روزانه", hub)
-        flat = [b.text for row in admin_ops_hub_keyboard(ui).inline_keyboard for b in row]
+        hub = [b.text for row in admin_home_keyboard(ui).inline_keyboard for b in row]
+        self.assertIn("📊 گزارش‌ها", hub)
+        flat = [b.text for row in admin_reports_hub_keyboard(ui).inline_keyboard for b in row]
         self.assertIn("📊 داشبورد", flat)
 
 

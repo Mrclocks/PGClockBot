@@ -6,7 +6,6 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from app.bot.keyboards import main_reply_keyboard
-from app.bot.nav_inline import admin_groups_hub_keyboard, admin_people_hub_keyboard
 from app.services.identity_chrome import hierarchy_identity
 from app.services.pg_access import (
     public_pg_access_audit,
@@ -158,21 +157,6 @@ class WizardAndKeyboardSurfaceTests(unittest.TestCase):
               "btn_adm_plans": "پلن", "btn_adm_users": "کاربران", "btn_adm_pg": "پاسارگارد",
               "btn_adm_settings": "تنظیمات", "btn_adm_broadcast": "پیام", "btn_adm_preview": "پیش‌نمایش",
               "btn_back": "بازگشت", "btn_menu_home": "خانه"}
-        # Hub always shows «افراد»; ACL hides نمایندگان inside the people group
-        hub = [b.text for row in admin_groups_hub_keyboard(ui).inline_keyboard for b in row]
-        self.assertIn("👤 افراد", hub)
-        hidden = [
-            b.text
-            for row in admin_people_hub_keyboard(ui, can_manage_representatives=False).inline_keyboard
-            for b in row
-        ]
-        shown = [
-            b.text
-            for row in admin_people_hub_keyboard(ui, can_manage_representatives=True).inline_keyboard
-            for b in row
-        ]
-        self.assertNotIn("🤝 نمایندگان", hidden)
-        self.assertIn("🤝 نمایندگان", shown)
         main_hidden = [b.text for row in main_reply_keyboard("admin", ui=ui, can_manage_representatives=False).keyboard for b in row]
         self.assertNotIn("🤝 نمایندگان", main_hidden)
         # The admin main menu only carries the entry to the admin hub.
