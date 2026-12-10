@@ -549,13 +549,8 @@ async def _hub_panel(session: AsyncSession, profile) -> HubPanel:
     )
     # nav_inline imports this package's helpers; defer to avoid an import cycle.
     from app.bot.nav_inline import reseller_settings_hub_keyboard
-    from app.services.resellers import get_reseller_panel_base_url
 
-    rows = list(reseller_settings_hub_keyboard(ui).inline_keyboard)
-    base = (await get_reseller_panel_base_url(session) or "").rstrip("/")
-    if base.startswith("http"):
-        rows.insert(-1, [InlineKeyboardButton(text="🌐 تنظیمات کامل در وب‌پنل", url=f"{base}/shop-settings")])
-    return text, _kb(rows)
+    return text, _kb(list(reseller_settings_hub_keyboard(ui).inline_keyboard))
 
 
 async def _close_input(

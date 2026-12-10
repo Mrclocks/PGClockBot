@@ -108,7 +108,7 @@ class ShopSettingsBackCancelTests(unittest.IsolatedAsyncioTestCase):
         _text, markup = await reseller_settings._hub_panel(MagicMock(), PROFILE)
         buttons = [b.callback_data or b.url for row in markup.inline_keyboard for b in row]
         self.assertGreater(sum(1 for b in buttons if b and b.startswith("nv:res:ra:")), 3)
-        self.assertIn("https://panel.test/shop-settings", buttons)
+        self.assertFalse(any(b and b.startswith("http") for b in buttons))
         self.assertEqual(buttons[-1], "nv:res:home")
 
     async def test_a_typed_field_cancel_returns_to_its_subsection(self) -> None:

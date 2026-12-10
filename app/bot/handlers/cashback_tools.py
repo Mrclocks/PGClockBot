@@ -25,7 +25,6 @@ from app.bot.marketing_panels import (
     SHOP_CASHBACK_PANEL_CALLBACK,
     SHOP_CASHBACK_RULE_PATTERN,
     cashback_panel,
-    panel_page_url,
 )
 from app.bot.nav_inline import present_nav_panel
 from app.bot.reseller_hub_groups import back_callback_for
@@ -98,7 +97,6 @@ async def show_cashback_panel(
         rules,
         budget_used_amount=used,
         ui=ui,
-        web_url=panel_page_url("/cashback"),
         back_callback=back_callback,
         feature_prefix=feature_prefix,
         rule_prefix=rule_prefix,

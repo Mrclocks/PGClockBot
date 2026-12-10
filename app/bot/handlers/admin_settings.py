@@ -670,48 +670,6 @@ def _settings_hub_text(ui: dict[str, str] | None) -> str:
     return with_caption(screen_heading(ui, "a.settings"), screen_caption(ui, "a.settings"))
 
 
-async def _panel_settings_url(
-    session: AsyncSession | None = None,
-    *,
-    for_shop: bool = False,
-) -> str:
-    """Public panel URL for deep settings — never embeds tokens or secrets.
-
-    Fail-soft: if env/settings are incomplete (tests, misconfig), return a
-    relative path so hub chrome still renders without a Telegram URL button.
-    """
-    if for_shop:
-        from app.services.resellers import get_reseller_panel_base_url
-
-        if session is None:
-            return "/shop-settings"
-        try:
-            base = (await get_reseller_panel_base_url(session) or "").rstrip("/")
-        except Exception:
-            return "/shop-settings"
-        return f"{base}/shop-settings" if base else "/shop-settings"
-    try:
-        from app.services.setup_wizard import default_panel_base_url
-
-        base = (default_panel_base_url() or "").rstrip("/")
-    except Exception:
-        return "/settings"
-    return f"{base}/settings" if base else "/settings"
-
-
-async def _panel_link_row(
-    session: AsyncSession | None = None,
-    *,
-    for_shop: bool = False,
-) -> list[InlineKeyboardButton]:
-    url = await _panel_settings_url(session, for_shop=for_shop)
-    if not url.startswith("http"):
-        return []
-    return [
-        InlineKeyboardButton(text="🌐 تنظیمات کامل در وب‌پنل", url=url),
-    ]
-
-
 async def _render_hub(
     callback: CallbackQuery,
     session: AsyncSession | None = None,

@@ -223,7 +223,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_preview", "label": "پیش‌نمایش منوی کاربر (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_users_list", "label": "لیست کاربران", "group": "منوی ادمین", "default": ""},
     {"id": "adm_users_search", "label": "جستجوی کاربر", "group": "منوی ادمین", "default": "primary"},
-    {"id": "adm_users_web", "label": "مدیریت کاربران در وب", "group": "منوی ادمین", "default": ""},
     {"id": "adm_res_list", "label": "لیست نمایندگان", "group": "منوی ادمین", "default": ""},
     {"id": "adm_res_search", "label": "جستجوی نماینده", "group": "منوی ادمین", "default": "primary"},
     {"id": "adm_res_apps", "label": "درخواست‌های نمایندگی", "group": "منوی ادمین", "default": ""},
@@ -253,7 +252,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "pg_hosts", "label": "هاست‌های پاسارگارد", "group": "پاسارگارد", "default": ""},
     {"id": "pg_inbounds", "label": "اینباندهای پاسارگارد", "group": "پاسارگارد", "default": ""},
     {"id": "pg_admins", "label": "ادمین‌های پاسارگارد", "group": "پاسارگارد", "default": ""},
-    # Admin settings sub (reply hub — ids must match adm_st_* / adm_st_panel actions)
+    # Admin settings sub (reply hub — ids must match adm_st_* actions)
     {"id": "adm_st_shop", "label": "تنظیمات: نام و متن‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_menu", "label": "تنظیمات: ظاهر منو", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_labels", "label": "تنظیمات: متن دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
@@ -270,7 +269,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_st_trial", "label": "خرید و تحویل: تست و نام‌گذاری", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_supporters", "label": "پشتیبانی و آموزش: پشتیبان‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_find", "label": "تنظیمات: جستجو", "group": "تنظیمات ادمین", "default": "primary"},
-    {"id": "adm_st_panel", "label": "تنظیمات: وب‌پنل", "group": "تنظیمات ادمین", "default": ""},
     # Backup sub
     {"id": "backup_create", "label": "ساخت بکاپ (بدون .env)", "group": "بکاپ", "default": "primary"},
     {"id": "backup_create_env", "label": "بکاپ + .env", "group": "بکاپ", "default": "danger"},
@@ -326,7 +324,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_settings", "label": "تنظیمات فروشگاه", "group": "منوی نماینده", "default": ""},
     {"id": "res_service_cleanup", "label": "پاکسازی سرویس‌ها (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_preview", "label": "پیش‌نمایش منوی کاربر", "group": "منوی نماینده", "default": ""},
-    # Reseller settings sub (reply hub — ids must match res_st_* / res_st_panel)
+    # Reseller settings sub (reply hub — ids must match res_st_*)
     {"id": "res_st_shop", "label": "تنظیمات نماینده: نام و متن‌ها", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_menu", "label": "تنظیمات نماینده: ظاهر منو", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_labels", "label": "تنظیمات نماینده: متن دکمه‌ها", "group": "تنظیمات نماینده", "default": ""},
@@ -338,7 +336,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_st_guides", "label": "تنظیمات نماینده: آموزش اتصال", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_notify", "label": "تنظیمات نماینده: اعلان‌ها", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_bot", "label": "تنظیمات نماینده: ربات", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_panel", "label": "تنظیمات نماینده: وب‌پنل", "group": "تنظیمات نماینده", "default": ""},
     # Channels (owner and shops): one block, so the colours page keeps it as one group.
     {"id": "adm_channels", "label": "کانال‌ها (ادمین)", "group": "کانال‌ها", "default": ""},
     {"id": "res_channels", "label": "کانال‌ها (نماینده)", "group": "کانال‌ها", "default": ""},

@@ -12,7 +12,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot import web_panel_card
 from app.bot.list_pages import page_number
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan, ResellerProfile
@@ -30,7 +29,7 @@ from app.services.plans_catalog import (
     plan_template_denial,
     role_requires_template,
 )
-from app.services.resellers import get_reseller_panel_base_url, has_bot_perm
+from app.services.resellers import has_bot_perm
 from app.services.users import get_all_settings
 from app.services import bot_feedback_texts as feedback
 import logging
@@ -202,7 +201,8 @@ async def _cancel_to_plans(
     )
 
 
-@router.callback_query((F.data == "res:plans") | F.data.startswith("res:plans:p:"))
+# «res:plan:webhint» opened a web-panel card on older messages; it opens the plan list now.
+@router.callback_query(F.data.in_({"res:plans", "res:plan:webhint"}) | F.data.startswith("res:plans:p:"))
 async def res_plans(callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
     state: FSMContext,
     is_reseller_bot: bool = False,
@@ -232,33 +232,6 @@ async def res_plans(callback: CallbackQuery, session: AsyncSession, db_user: Bot
             reseller_owner_id=reseller_owner_id,
             push=False,
             page_index=page_number(callback.data),
-        )
-
-
-@router.callback_query(F.data == "res:plan:webhint")
-async def res_plan_webhint(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-):
-    owner_id, profile = await _actor(
-        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
-    )
-    if not owner_id or not profile:
-        await callback.answer(feedback.NOT_RESELLER, show_alert=True)
-        return
-    await callback.answer()
-    if callback.message:
-        base = (await get_reseller_panel_base_url(session) or "").rstrip("/")
-        await web_panel_card.present_web_panel_card(
-            callback.message,
-            title=web_panel_card.SHOP_PLANS_TITLE,
-            body=web_panel_card.SHOP_PLANS_BODY,
-            url=f"{base}/plans" if base else None,
-            ui=await get_all_settings(session, reseller_id=owner_id),
-            back_callback=PLANS_SCREEN,
         )
 
 

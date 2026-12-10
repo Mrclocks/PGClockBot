@@ -105,7 +105,7 @@ class StoredLabelTests(unittest.TestCase):
                 continue
             _emoji, _space, label = admin[f"adm_st_{sec}"].partition(" ")
             self.assertEqual(label, admin_settings.SECTIONS[sec]["title"], sec)
-        shop = [label.partition(" ")[2] for _key, label in _reseller_settings_submenu_entries()][:-1]
+        shop = [label.partition(" ")[2] for _key, label in _reseller_settings_submenu_entries()]
         self.assertEqual(shop, [reseller_settings.SECTIONS[sec]["title"] for sec in reseller_settings.HUB_ORDER])
 
 

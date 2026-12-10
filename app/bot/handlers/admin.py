@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import html
 import logging
 
@@ -30,7 +29,6 @@ from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, P
 from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.home_overview import bot_dashboard_summary
-from app.services.ssl_certs import public_panel_base_url
 from app.bot.handlers.finance_export_bot import export_button
 from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
@@ -411,7 +409,7 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
             text,
             reply_markup=markup,
             rich_message=finance_report_rich(
-                report, currency=get_settings().currency, panel_url=await asyncio.to_thread(public_panel_base_url)
+                report, currency=get_settings().currency
             ),
         )
 
@@ -924,14 +922,13 @@ async def adm_users_list(callback: CallbackQuery, session: AsyncSession, db_user
 
 @router.callback_query(F.data == "adm:users:webhint")
 @require_bot_owner_handler
-async def adm_users_webhint(callback: CallbackQuery, db_user: BotUser):
-    if not _is_admin(db_user):
-        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
-        return
-    await callback.answer(
-        "وب‌پنل /users: فیلتر نزدیک‌انقضا، حجم‌کم، اعلان‌ها و ویرایش کامل کاربران.",
-        show_alert=True,
-    )
+async def adm_users_webhint(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext):
+    """The web-panel hint of older messages is gone; its button opens the users menu."""
+    from app.bot.handlers.reply_nav import open_admin_users_hub
+
+    await callback.answer()
+    if callback.message:
+        await open_admin_users_hub(callback.message, session, db_user, state, push=False)
 
 @router.callback_query(F.data == "adm:users:search")
 @require_bot_owner_handler

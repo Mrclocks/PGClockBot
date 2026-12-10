@@ -1101,14 +1101,12 @@ def admin_users_hub_keyboard(ui: dict | None = None, *, pending_tickets: int = 0
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_USERS_LIST,
         REPLY_ACTION_ADM_USERS_SEARCH,
-        REPLY_ACTION_ADM_USERS_WEB,
         _admin_users_submenu_entries,
     )
 
     cb_map = {
         REPLY_ACTION_ADM_USERS_LIST: "adm:users:list:0",
         REPLY_ACTION_ADM_USERS_SEARCH: "adm:users:search",
-        REPLY_ACTION_ADM_USERS_WEB: "adm:users:webhint",
     }
     buttons = [
         _ikb(
@@ -1196,8 +1194,7 @@ def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool
         _hub_entry_button(ui, BACKUP),
     ]
     tools = [
-        [section("btn_adm_st_panel", "nv:adm:ra:adm_st_panel"), _hub_entry_button(ui, ADMIN_QUICK_LINKS)],
-        [_hub_entry_button(ui, ADMIN_COMMAND_CENTER)],
+        [_hub_entry_button(ui, ADMIN_QUICK_LINKS), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)],
     ]
     # Search stays first, alone, whatever row layout the owner saved for the sections.
     rows = [[search], *arrange_buttons([*_pairs(sections), *tools], ui)]

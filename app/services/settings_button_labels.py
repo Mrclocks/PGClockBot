@@ -116,7 +116,6 @@ BTN_ADMIN_SYS: list[Field] = [
     ("btn_adm_settings", "تنظیمات", "text"),
     ("btn_adm_broadcast", "پیام گروهی", "text"),
     ("btn_adm_preview", "پیش‌نمایش کاربر", "text"),
-    ("btn_adm_st_panel", "تنظیمات: وب‌پنل", "text"),
     ("btn_adm_st_find", "تنظیمات: جستجو", "text"),
     ("btn_adm_staff_audit", "گزارش کارکنان", "text"),
     ("btn_adm_service_shop_review", "تعیین فروشگاه سرویس", "text"),
@@ -180,7 +179,6 @@ BTN_ADMIN_PG_MORE: list[Field] = [
 BTN_ADMIN_PEOPLE_SUB: list[Field] = [
     ("btn_adm_users_list", "لیست کاربران", "text"),
     ("btn_adm_users_search", "جستجو", "text"),
-    ("btn_adm_users_web", "مدیریت کاربران در وب‌پنل", "text"),
     ("btn_adm_res_list", "لیست نمایندگان", "text"),
     ("btn_adm_res_search", "جستجوی نماینده", "text"),
     ("btn_adm_res_apps", "درخواست‌های نمایندگی", "text"),
@@ -370,7 +368,6 @@ BTN_RESELLER_SETTINGS_MORE: list[Field] = [
     ("btn_res_st_guides", "آموزش اتصال", "text"),
     ("btn_res_st_notify", "اعلان‌ها", "text"),
     ("btn_res_st_bot", "ربات", "text"),
-    ("btn_res_st_panel", "وب‌پنل", "text"),
 ]
 
 # Admin submenu labels: platform-only like the admin hub labels above.
@@ -394,7 +391,6 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
     for key, _label, _kind in group
 ) | frozenset(
     {
-        "btn_adm_st_panel",
         "btn_adm_st_find",
         "btn_connection_status_admin",
         "btn_adm_staff_audit",

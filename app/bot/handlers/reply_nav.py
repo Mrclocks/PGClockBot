@@ -20,7 +20,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
-from app.bot import web_panel_card
 from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, ServerExtras
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
@@ -1035,8 +1034,9 @@ async def dispatch_admin_inline_reply_action(
         message, session, db_user, is_reseller_bot=is_reseller_bot
     ):
         return
-    if action == kb.REPLY_ACTION_ADM_ST_PANEL or action == "adm_st_panel":
-        await _present_admin_web_panel(message, session)
+    if action == kb.REPLY_ACTION_ADM_ST_PANEL:
+        # The settings «🌐 وب‌پنل» card was removed; its button on older messages opens the settings menu.
+        await open_admin_settings_hub(message, session, db_user, state, push=False)
         return
     if action == kb.REPLY_ACTION_ADM_PLANS_ADD or action == "adm_plans_add":
         data = await state.get_data()
@@ -1722,7 +1722,7 @@ async def _soft_admin(
         elif data == "adm:users:search":
             await admin_h.adm_users_search_start(cb, state, db_user, session=session)
         elif data == "adm:users:webhint":
-            await admin_h.adm_users_webhint(cb, db_user, session=session)
+            await open_admin_users_hub(message, session, db_user, state, push=False)
         elif data == "adm:resellers:list:0":
             await admin_h.adm_resellers_list(cb, session, db_user)
         elif data == "adm:resellers:search":
@@ -2182,34 +2182,6 @@ _RESELLER_CAPACITY_ACTIONS = frozenset(
     {"res_renew", "res_buy_gb", "res_buy_users", "res_addon_packs"}
 )
 
-async def _present_admin_web_panel(message: Message, session: AsyncSession) -> None:
-    """The owner's «وب‌پنل» card, with «بازگشت» to the screen it was opened from."""
-    from app.bot.handlers.admin_settings import _panel_settings_url
-
-    await web_panel_card.present_web_panel_card(
-        message,
-        title=web_panel_card.ADMIN_SETTINGS_TITLE,
-        body=web_panel_card.ADMIN_SETTINGS_BODY,
-        url=await _panel_settings_url(session, for_shop=False),
-        ui=await get_all_settings(session),
-        back_callback=web_panel_card.ADMIN_SETTINGS_HUB,
-    )
-
-
-async def _present_shop_web_panel(message: Message, session: AsyncSession) -> None:
-    """A shop's «وب‌پنل» card, with «بازگشت» to the screen it was opened from."""
-    from app.bot.handlers.admin_settings import _panel_settings_url
-
-    await web_panel_card.present_web_panel_card(
-        message,
-        title=web_panel_card.SHOP_SETTINGS_TITLE,
-        body=web_panel_card.SHOP_SETTINGS_BODY,
-        url=await _panel_settings_url(session, for_shop=True),
-        ui=await get_all_settings(session),
-        back_callback=web_panel_card.SHOP_SETTINGS_HUB,
-    )
-
-
 async def _soft_reseller(
     message: Message,
     session: AsyncSession,
@@ -2411,12 +2383,10 @@ async def _soft_reseller(
     if action.startswith("res_st_"):
         sec = action.replace("res_st_", "", 1)
         if sec == "panel":
-            from app.services.resellers import has_bot_perm
-
-            if not has_bot_perm(profile, "shop_settings"):
-                await message.answer(feedback.NO_SHOP_SETTINGS_ACCESS)
-                return
-            await _present_shop_web_panel(message, session)
+            # The shop «🌐 وب‌پنل» card was removed; its button on older messages opens the shop settings.
+            await open_reseller_settings_hub(
+                message, session, db_user, state, is_reseller_bot=True, reseller_owner_id=reseller_owner_id, push=False
+            )
             return
         bubble = await _live_bubble(message)
         cb = _SoftCallback(bubble, f"res:st:sec:{sec}", back_callback=back_callback_for("res_settings"))
@@ -3252,9 +3222,7 @@ async def reply_main_nav(
             message, session, db_user, "adm:users:search", state, is_reseller_bot=is_reseller_bot
         )
     elif action == kb.REPLY_ACTION_ADM_USERS_WEB:
-        await _soft_admin(
-            message, session, db_user, "adm:users:webhint", state, is_reseller_bot=is_reseller_bot
-        )
+        await open_admin_users_hub(message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot)
     elif action == kb.REPLY_ACTION_ADM_RES_LIST:
         await _soft_admin(
             message, session, db_user, "adm:resellers:list:0", state, is_reseller_bot=is_reseller_bot
@@ -3272,15 +3240,9 @@ async def reply_main_nav(
             message, session, db_user, "adm:resellers:add", state, is_reseller_bot=is_reseller_bot
         )
     elif action == kb.REPLY_ACTION_ADM_ST_PANEL:
-        if not await _deny_unless_owner(
-            message, session, db_user, is_reseller_bot=is_reseller_bot
-        ):
-            return
-        await _present_admin_web_panel(message, session)
+        await open_admin_settings_hub(message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot)
     elif action == kb.REPLY_ACTION_RES_ST_PANEL:
-        from app.services.reseller_access import load_reseller_actor
-        from app.services.resellers import has_bot_perm
-
+        # The shop «🌐 وب‌پنل» card was removed; its button on older messages opens the shop settings.
         if not is_reseller_bot:
             await open_reseller_creds(
                 message,
@@ -3290,16 +3252,9 @@ async def reply_main_nav(
                 reseller_owner_id=reseller_owner_id,
             )
             return
-        owner_id, profile = await load_reseller_actor(
-            session,
-            db_user,
-            is_reseller_bot=is_reseller_bot,
-            reseller_owner_id=reseller_owner_id,
+        await open_reseller_settings_hub(
+            message, session, db_user, state, is_reseller_bot=True, reseller_owner_id=reseller_owner_id, push=False
         )
-        if not owner_id or not profile or not has_bot_perm(profile, "shop_settings"):
-            await message.answer(feedback.NO_SHOP_SETTINGS_ACCESS)
-            return
-        await _present_shop_web_panel(message, session)
     elif action.startswith("adm_st_"):
         await open_admin_settings_button(
             message, session, db_user, action.replace("adm_st_", "", 1), state, is_reseller_bot=is_reseller_bot

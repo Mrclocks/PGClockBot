@@ -74,16 +74,10 @@ class FinanceReportTests(unittest.TestCase):
         self.assertEqual(len(sections), 3)  # the shared table, payment methods, period comparison
         self.assertEqual(sum(1 for row in sections[0]["cells"] if row[0].get("is_header")), 3)
 
-    def test_footer_links_to_the_web_report_only_when_the_panel_address_is_known(self) -> None:
-        linked = dumped(finance_report_rich(report(), currency=CURRENCY, panel_url="https://panel.example/"))
-        footer = linked["blocks"][-1]
-        self.assertEqual(footer["type"], "footer")
-        link = next(part for part in footer["text"] if isinstance(part, dict))
-        self.assertEqual(link["url"], "https://panel.example/finance?tab=reports")
-        for missing in ("", "panel.example"):
-            with self.subTest(panel_url=missing):
-                blocks = dumped(finance_report_rich(report(), currency=CURRENCY, panel_url=missing))["blocks"]
-                self.assertNotEqual(blocks[-1]["type"], "footer")
+    def test_the_report_has_no_web_panel_link(self) -> None:
+        blocks = dumped(finance_report_rich(report(), currency=CURRENCY))["blocks"]
+        self.assertNotEqual(blocks[-1]["type"], "footer")
+        self.assertNotIn("http", str(blocks))
 
     def test_periods_are_compared_in_one_grid_with_a_blank_corner(self) -> None:
         grid = tables(finance_report_rich(report(), currency=CURRENCY))[-1]
@@ -134,7 +128,6 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
             stack.enter_context(patch.object(admin, "_is_admin", return_value=True))
             stack.enter_context(patch.object(admin, "get_all_settings", AsyncMock(return_value={}), create=True))
             stack.enter_context(patch("app.services.users.get_all_settings", AsyncMock(return_value={})))
-            stack.enter_context(patch.object(admin, "public_panel_base_url", return_value="https://panel.example"))
             edit = stack.enter_context(patch.object(admin, "safe_edit_text", new_callable=AsyncMock))
             for name, value in patches.items():
                 stack.enter_context(patch.object(admin, name, value))
@@ -160,7 +153,6 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(reseller, "_actor", AsyncMock(return_value=(5, MagicMock()))),
             patch.object(reseller, "has_bot_perm", return_value=True),
-            patch.object(reseller, "get_reseller_panel_base_url", AsyncMock(return_value="https://shop.example")),
             patch.object(reseller, "reseller_shop_summary", AsyncMock(return_value=summary)),
             patch("app.services.finance_reports.build_finance_report", AsyncMock(return_value=report())),
             patch.object(reseller, "safe_edit_text", new_callable=AsyncMock) as edit,

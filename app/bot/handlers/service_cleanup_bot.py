@@ -20,7 +20,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot.admin_menu_entries import BACKUP_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.handlers.action_reason import ask_reason, take_reason
-from app.bot.marketing_panels import WEB_BUTTON_LABEL, panel_page_url
 from app.bot.nav_inline import with_inline_back
 from app.bot.service_cleanup_entries import SERVICE_CLEANUP_CALLBACK
 from app.bot.tg_utils import safe_edit_text
@@ -52,7 +51,6 @@ from app.services.users import get_all_settings
 router = Router(name="service_cleanup_bot")
 
 PERMISSION = "service_cleanup"
-WEB_PATH = "/service-cleanup"
 PLATFORM_BACK = BACKUP_HUB_CALLBACK
 SHOP_BACK = "nv:res:grp:customers"
 EXEMPT_CALLBACK = "scl:x"
@@ -141,9 +139,6 @@ async def _render_summary(callback: CallbackQuery, session: AsyncSession, actor:
     preview = await build_preview(session, shop_id=actor.shop_id, policy=policy)
     rows = [_row_button(row) for row in preview.rows]
     rows.append([InlineKeyboardButton(text="🛡 سرویس‌های معاف", callback_data=EXEMPT_CALLBACK)])
-    web_url = panel_page_url(WEB_PATH)
-    if web_url:
-        rows.append([InlineKeyboardButton(text=WEB_BUTTON_LABEL, url=web_url)])
     await _edit(callback, session, _summary_text(policy, preview), rows, actor.back)
 
 

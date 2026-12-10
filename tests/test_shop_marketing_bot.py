@@ -81,7 +81,6 @@ class MarketingBotCase(unittest.IsolatedAsyncioTestCase):
             with (
                 patch.object(view, "resolve_feature_staff", side_effect=resolve),
                 patch.object(view, "present_nav_panel", AsyncMock()) as present,
-                patch.object(view, "panel_page_url", return_value=None),
             ):
                 extra = {"state": AsyncMock()} if "state" in inspect.signature(handler).parameters else {}
                 await handler(callback, session=session, db_user=SimpleNamespace(id=9), **extra)

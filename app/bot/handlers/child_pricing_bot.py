@@ -12,11 +12,10 @@ from datetime import datetime, timezone
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.keyboards import _ikb, back_button
-from app.bot.marketing_panels import WEB_BUTTON_LABEL, panel_page_url
+from app.bot.keyboards import back_button
 from app.bot.nav_inline import present_nav_panel
 from app.bot.reseller_hub_groups import back_callback_for
 from app.config import get_settings
@@ -67,12 +66,8 @@ def _plan_line(plan: ChildPricePlan, *, currency: str) -> str:
     return f"#{plan.id} — {name} — گیگ {gb} — یوزر {user}"
 
 
-def _panel_markup(ui: dict, *, web_url: str | None) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    if web_url:
-        rows.append([_ikb(WEB_BUTTON_LABEL, url=web_url, ui=ui)])
-    rows.append([back_button(ui, back_callback_for("res_child_pricing"))])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+def _panel_markup(ui: dict) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[back_button(ui, back_callback_for("res_child_pricing"))]])
 
 
 async def show_child_pricing_panel(
@@ -103,7 +98,7 @@ async def show_child_pricing_panel(
     await present_nav_panel(
         message,
         text="\n".join(lines),
-        inline=_panel_markup(ui, web_url=panel_page_url("/resellers/children-pricing")),
+        inline=_panel_markup(ui),
         state=state,
     )
 

@@ -22,7 +22,7 @@ ADMIN_MENU_RETIRED_STYLES: dict[str, tuple[str, ...]] = {
     **{
         f"btn_style_{button_id}": ("primary",)
         for button_id in (
-            "adm_command_center", "adm_st_panel", "adm_plans_aud_users", "adm_plans_aud_resellers",
+            "adm_command_center", "adm_plans_aud_users", "adm_plans_aud_resellers",
             "adm_plans_view", "adm_plans_addons", "pg_create", "pg_group", "pg_template",
         )
     },
@@ -45,7 +45,6 @@ SHOP_MENU_RETIRED_STYLES: dict[str, tuple[str, ...]] = {
     "btn_style_res_tickets": ("success",),
     "btn_style_res_loyalty": ("success",),
     "btn_style_res_plans": ("primary",),
-    "btn_style_res_st_panel": ("primary",),
     "btn_style_res_plan_addons": ("primary",),
     "btn_style_res_buy_gb": ("primary",),
     "btn_style_res_buy_users": ("primary",),
