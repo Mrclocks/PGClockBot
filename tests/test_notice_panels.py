@@ -37,7 +37,7 @@ class NoticeLinkTests(unittest.TestCase):
         self.assertEqual(
             _callbacks(notice_markup(markup)),
             # The internal note is an action like reply and close, so it is never wrapped as a panel link.
-            ["nto:adm:users:view:7", "tkt:reply:5", "tkt:close:5", "tkt:note:5"],
+            ["tkt:reply:5", "tkt:close:5", "nto:adm:users:view:7", "tkt:note:5"],
         )
 
     def test_review_buttons_are_never_wrapped(self) -> None:

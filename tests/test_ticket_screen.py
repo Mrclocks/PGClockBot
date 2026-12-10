@@ -335,20 +335,26 @@ class AnswerContentTests(ScreenCase):
 
 
 class CustomerAnswerMessageTests(unittest.IsolatedAsyncioTestCase):
-    async def test_a_file_goes_with_the_text_as_its_caption_and_the_subject_escaped(self) -> None:
-        from app.services.ticket_answer_message import CAPTION_LIMIT, StaffAnswer, send_staff_answer
+    async def test_a_file_goes_with_the_ticket_and_escaped_subject_as_its_caption(self) -> None:
+        from app.services.ticket_answer_message import StaffAnswer, send_staff_answer
         from app.services.tickets import TicketAttachment
 
         bot = MagicMock(send_photo=AsyncMock(), send_document=AsyncMock(), send_message=AsyncMock())
-        answer = StaffAnswer("x" * 2000, None, TicketAttachment("DOC", "document", "a.pdf", 5))
-        await send_staff_answer(bot, 1001, ticket_id=5, subject="<s>", answer=answer, markup=None)
+        answer = StaffAnswer("answer-body", None, TicketAttachment("DOC", "document", "a.pdf", 5))
+        await send_staff_answer(bot, 1001, ticket_id=5, subject="<s>" * 400, answer=answer, markup=None)
         caption = bot.send_document.await_args.kwargs["caption"]
-        self.assertLessEqual(len(caption), CAPTION_LIMIT)
+        self.assertLessEqual(len(caption), 1024)
+        self.assertIn("#5", caption)
         self.assertIn("&lt;s&gt;", caption)
+        self.assertNotIn("answer-body", caption, "the answer is read in the conversation screen")
         bot.send_photo.assert_not_awaited()
-        await send_staff_answer(bot, 1001, ticket_id=5, subject="s", answer=StaffAnswer("b", "<i>b</i>"), markup=None)
-        self.assertIn("<i>b</i>", bot.send_message.await_args.args[1])
 
+    def test_only_a_file_needs_its_own_message(self) -> None:
+        from app.services.ticket_answer_message import StaffAnswer
+        from app.services.tickets import TicketAttachment
+
+        self.assertFalse(StaffAnswer("b", "<i>b</i>").needs_message, "formatting stays for the screen")
+        self.assertTrue(StaffAnswer("b", None, TicketAttachment("F", "photo", None, 1)).needs_message)
 
 class AnswerDeliveryMigrationTests(unittest.TestCase):
     def test_upgrade_twice_and_downgrade_keep_the_messages(self) -> None:
@@ -587,3 +593,13 @@ class LiveNoticeRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(refresh.await_args.args[2:], (5, [9, 10]))
         self.assertEqual(send.await_args.args[1], [10])
         self.assertEqual(count, 2)
+
+
+class StaffScreenLayoutTests(ScreenCase):
+    async def test_close_is_red_and_the_buttons_go_two_to_a_row(self) -> None:
+        async with self.Session() as session:
+            ticket = await ticket_screen.get_ticket(session, 5)
+            _screen, markup = await ticket_screen.build_screen(session, ticket, 0, viewer_tg=9)
+        buttons = {b.callback_data: b for row in markup.inline_keyboard for b in row}
+        self.assertEqual(buttons["tkv:cl:5"].style, "danger")
+        self.assertTrue(all(len(row) <= 2 for row in markup.inline_keyboard))

@@ -141,8 +141,8 @@ class NumericIdInReportsTests(unittest.IsolatedAsyncioTestCase):
     def test_ticket_action_markup_adds_shop_customer_button(self) -> None:
         markup = ticket_action_markup(5, user_id=11, shop_id=22)
         flat = [btn.callback_data for row in markup.inline_keyboard for btn in row]
-        self.assertEqual(flat[0], "res:user:11")
-        self.assertIn("tkt:reply:5", flat)
+        self.assertIn("res:user:11", flat)
+        self.assertEqual(flat[:2], ["tkt:reply:5", "tkt:close:5"])
 
 
 if __name__ == "__main__":

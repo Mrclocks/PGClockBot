@@ -236,3 +236,29 @@ class StaffAnswerOnCustomerScreenTests(CustomerScreenCase):
         async with self.Session() as session:
             await withdraw_customer_notice(bot, session, chat_id=CUSTOMER_CHAT, message_id=77, ticket_id=5)
         bot.delete_message.assert_awaited_once()
+
+
+class TicketButtonLayoutTests(CustomerScreenCase):
+    async def test_the_customers_screen_has_a_red_close_beside_back(self) -> None:
+        async with self.Session() as session:
+            ticket = await session.get(Ticket, 5)
+            await session.refresh(ticket, ["messages"])
+            _screen, markup, _can = await support_screen.build_customer_screen(session, ticket, 0)
+        [close, back] = markup.inline_keyboard[-1]
+        self.assertEqual((close.callback_data, close.style), ("tkt:close:5", "danger"))
+        self.assertEqual(back.callback_data, "support:list")
+
+    def test_a_new_ticket_leads_to_itself_and_back_to_the_customers_tickets(self) -> None:
+        from app.bot.handlers.support import ticket_created_markup
+
+        [[view, tickets]] = ticket_created_markup(12).inline_keyboard
+        self.assertEqual((view.callback_data, view.style), ("support:view:12", "success"))
+        self.assertEqual(tickets.callback_data, "support:list")
+
+    def test_buttons_go_two_to_a_row(self) -> None:
+        from aiogram.types import InlineKeyboardButton
+
+        from app.services.ticket_buttons import two_columns
+
+        buttons = [InlineKeyboardButton(text=str(i), callback_data=str(i)) for i in range(5)]
+        self.assertEqual([[b.text for b in row] for row in two_columns(buttons)], [["0", "1"], ["2", "3"], ["4"]])
