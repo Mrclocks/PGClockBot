@@ -883,3 +883,4 @@ tests/test_member_join_notify.py
 tests/test_notify_bot.py
 tests/test_first_connect.py
 tests/test_service_connection_info.py
+tests/test_pay_picker_back.py
