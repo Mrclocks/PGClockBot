@@ -194,6 +194,38 @@ def job_running() -> bool:
     return _JOB_RUNNING
 
 
+def claim_job() -> bool:
+    """Take the single SSL job slot for a caller that runs its own issue; False while one runs."""
+    global _JOB_RUNNING
+    with _JOB_LOCK:
+        if _JOB_RUNNING:
+            return False
+        _JOB_RUNNING = True
+        return True
+
+
+def release_job() -> None:
+    global _JOB_RUNNING
+    with _JOB_LOCK:
+        _JOB_RUNNING = False
+
+
+def certificate_expiry() -> datetime | None:
+    """When the certificate the panel serves expires, read from the file itself."""
+    raw, _expired = _parse_expiry(LIVE_CERT)
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def refresh_live_copy(domain: str) -> bool:
+    """Copy the Let's Encrypt lineage of ``domain`` over the panel's copy; True when one was copied."""
+    return _find_and_copy_cert(normalize_domain(domain)) is not None
+
+
 def https_is_active() -> bool:
     """True only when TLS is enabled and cert files are present on disk."""
     try:
@@ -378,6 +410,11 @@ def cert_status() -> dict[str, Any]:
         "self_signed": bool(meta.get("self_signed")),
         "mode": mode,
         "last_error": meta.get("last_error"),
+        # Filled by the automatic renewal job (ssl_renewal).
+        "auto_renew": mode == "letsencrypt" and enabled,
+        "renewed_at": meta.get("renewed_at"),
+        "renew_checked_at": meta.get("renew_checked_at"),
+        "renew_error": meta.get("renew_error") or "",
         "pending_domain": normalize_domain(meta.get("pending_domain") or ""),
         "pending_email": (meta.get("pending_email") or "").strip(),
         "public_https": public_https_url(domain) if domain else "",

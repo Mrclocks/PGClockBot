@@ -79,6 +79,7 @@ JOB_LABELS: dict[str, str] = {
     "channel_posts": "پست‌های زمان‌بندی‌شدهٔ کانال",
     "first_use_nudge": "پیام سرویس بدون مصرف",
     "service_activity": "به‌روزرسانی اتصال و مصرف سرویس‌ها",
+    "ssl_renewal": "تمدید خودکار گواهی SSL پنل",
     "service_automation": "تمدید و افزایش خودکار",
     "service_reservations": "فعال‌سازی و برگشت رزرو بسته",
     "service_freezes": "پایان توقف سرویس‌ها",

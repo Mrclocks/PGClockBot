@@ -47,6 +47,8 @@ OPERATIONS = {
     "service_cleanup",
     # Puts timed quick switches back when their time comes; needs no running bot.
     "switch_reverts",
+    # Renews the panel certificate before it expires; needs no running bot.
+    "ssl_renewal",
     # Approves card receipts nobody reviewed in time; opens the bot it needs only when a receipt is due.
     "scheduled_receipt_approval",
     # Reads each converting shop's API rate into memory; needs no running bot.

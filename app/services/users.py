@@ -968,6 +968,7 @@ DEFAULT_SETTINGS = {
     "notify_service_cancellation": "1",
     "notify_outage_report": "1",
     "notify_panel_update": "1",
+    "notify_ssl_expiry": "1",
     "notify_panel_capacity": "1",
     "notify_panel_delivery_failures": "1",
     "notify_service_panel_missing": "1",

@@ -32,6 +32,7 @@ from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
 from app.jobs.service_activity import SWEEP_MINUTES as ACTIVITY_SWEEP_MINUTES, run_service_activity
 from app.jobs.panel_alert_notifications import run_panel_alert_notifications
+from app.jobs.ssl_renewal import CHECK_HOURS as SSL_CHECK_HOURS, run_ssl_renewal
 from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
 from app.jobs.paid_order_recovery import run_paid_order_recovery
@@ -734,6 +735,8 @@ def start_background_scheduler() -> None:
         ("service_activity", run_service_activity, {"minutes": ACTIVITY_SWEEP_MINUTES}, 1800),
         # Timed quick switches; one indexed query when nothing is due.
         ("switch_reverts", run_switch_reverts, {"minutes": 1}, 120),
+        # Renews the panel certificate when it is within 30 days of expiry; idle otherwise.
+        ("ssl_renewal", run_ssl_renewal, {"hours": SSL_CHECK_HOURS}, 3600),
     )
     for job_id, func, interval, grace in jobs:
         if scheduler.get_job(job_id) is None:

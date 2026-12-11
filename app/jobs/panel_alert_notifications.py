@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from aiogram import Bot
@@ -26,6 +27,7 @@ from app.services.panel_alert_notifications import (
     capacity_left,
     capacity_percent,
     capacity_signal,
+    certificate_signal,
     claim_signal,
     clear_signal,
     failure_signals,
@@ -34,7 +36,7 @@ from app.services.panel_alert_notifications import (
     update_signal,
 )
 from app.services.service_panel_presence import missing_signals, scan_panel_presence
-from app.services.ssl_certs import public_panel_base_url
+from app.services.ssl_certs import public_panel_base_url, read_meta
 from app.services.users import get_all_settings
 from app.services.volume_allocation import volume_threshold_signals
 
@@ -160,6 +162,7 @@ async def run_panel_alert_notifications(bot: Bot) -> None:
                 signal = None
             if signal is not None:
                 await announce(bot, session, signal)
+            await announce(bot, session, certificate_signal(await asyncio.to_thread(read_meta), datetime.now(timezone.utc)))
             for failure in await failure_signals(session):
                 await announce(bot, session, failure)
             await scan_panel_presence(session)

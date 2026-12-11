@@ -75,6 +75,12 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "1",
     ),
     (
+        "notify_ssl_expiry",
+        "انقضای گواهی SSL پنل",
+        "وقتی تمدید خودکار گواهی دامنهٔ پنل انجام نشده و کمتر از ۱۴ روز به انقضا مانده است؛ تا تمدید، روزی یک بار (فقط مالک اصلی)",
+        "1",
+    ),
+    (
         "notify_panel_capacity",
         "نزدیک پر شدن ظرفیت",
         "وقتی سقف حجم یا کاربر ادمین فروشگاه به درصد هشدار می‌رسد؛ با کم شدن مصرف دوباره فعال می‌شود",
@@ -178,6 +184,7 @@ PLATFORM_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset(
         "notify_account_edits",
         "notify_wallet_topup",
         "notify_panel_update",
+        "notify_ssl_expiry",
     }
 )
 
@@ -185,7 +192,9 @@ PLATFORM_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset(
 SHOP_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset({"notify_panel_capacity"})
 
 # Alerts about the panel itself rather than a sale; the settings tab marks them «سیستم».
-SYSTEM_NOTIFY_KEYS: frozenset[str] = frozenset({"notify_panel_update", "notify_panel_delivery_failures", "notify_service_panel_missing"})
+SYSTEM_NOTIFY_KEYS: frozenset[str] = frozenset(
+    {"notify_panel_update", "notify_ssl_expiry", "notify_panel_delivery_failures", "notify_service_panel_missing"}
+)
 
 # What the platform Owner sees and toggles.
 PLATFORM_NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
