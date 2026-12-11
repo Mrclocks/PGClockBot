@@ -592,9 +592,11 @@ def parse_expire(value: Any) -> Optional[datetime]:
         return datetime.fromtimestamp(ts, tz=timezone.utc)
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError:
             return None
+        # The panel sends UTC without an offset; a naive value cannot be compared with now().
+        return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
     return None
 
 
