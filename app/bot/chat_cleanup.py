@@ -28,6 +28,7 @@ from aiogram.types import Message, ReplyKeyboardMarkup
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.services.chat_message_ledger import KIND_HOME, KIND_THROWAWAY, StoredMessage, load_chat, writer
+from app.services.reminder_messages import take_reminders
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +240,7 @@ async def sweep_above(
     panel = panel_id if panel_id is not None else getattr(message, "message_id", None)
     keep = {int(i) for i in (panel, context_id) if i is not None}
     await _ensure_loaded(key)
-    stale = _take(_log, key, keep, time.monotonic())
+    stale = _take(_log, key, keep, time.monotonic()) + take_reminders(key, keep=keep)
     await delete_messages(message.bot, key[1], stale)
 
 
@@ -285,7 +286,8 @@ async def sweep_except(bot: Bot, key: ChatKey, keep: Collection[int]) -> None:
     if not is_cleanup_on():
         return
     await _ensure_loaded(key)
-    stale = _take(_log, key, keep, time.monotonic())
+    # Reminders the jobs sent since the last interaction go with the other temporaries.
+    stale = _take(_log, key, keep, time.monotonic()) + take_reminders(key, keep=set(keep))
     await delete_messages(bot, key[1], stale)
 
 

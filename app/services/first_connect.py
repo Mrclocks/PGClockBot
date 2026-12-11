@@ -29,6 +29,7 @@ from app.db.models import BotUser, UserService
 from app.services.formatting import is_on_hold_status
 from app.services.message_variables import DOMAIN_USAGE_ALERT, render_message_template
 from app.services.panel_user_batch import panel_infos
+from app.services.reminder_messages import remember_reminder
 from app.services.panel_values import panel_time
 from app.services.rich_text import rich_plain_text, rich_setting_html
 from app.services.users import get_all_settings, on
@@ -161,13 +162,14 @@ async def _send(bot: Bot, item: WatchItem) -> bool:
         return False
     text = notice_text(item.ui, service_name=item.service.pg_username or "")
     try:
-        await bot.send_message(item.owner.telegram_id, text, parse_mode="HTML")
+        sent = await bot.send_message(item.owner.telegram_id, text, parse_mode="HTML")
     except (TelegramForbiddenError, TelegramBadRequest):
         return False
     except Exception:
         # The service is already claimed, so an unknown outcome is not retried.
         logger.warning("first-connect message not confirmed for service %s", item.service.id, exc_info=True)
         return False
+    remember_reminder(bot, sent)
     return True
 
 

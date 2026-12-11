@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
 from app.services.panel_user_batch import panel_infos
+from app.services.reminder_messages import remember_reminder
 from app.services.users import get_setting, on
 
 logger = logging.getLogger(__name__)
@@ -117,13 +118,16 @@ async def _eligible(
 
 async def _send(bot: Bot, user: BotUser, service: UserService) -> bool:
     try:
-        await bot.send_message(user.telegram_id, nudge_text(service.pg_username), parse_mode="HTML", reply_markup=nudge_markup(service.id))
+        sent = await bot.send_message(
+            user.telegram_id, nudge_text(service.pg_username), parse_mode="HTML", reply_markup=nudge_markup(service.id)
+        )
     except (TelegramForbiddenError, TelegramBadRequest):
         return False
     except Exception:
         # The service is already stamped, so an unknown outcome is not retried.
         logger.warning("first-use message not confirmed for service %s", service.id, exc_info=True)
         return False
+    remember_reminder(bot, sent)
     return True
 
 
