@@ -876,3 +876,6 @@ tests/test_backup_address_restore.py
 tests/test_restore_preflight.py
 tests/test_backup_restore_page.py
 tests/test_setup_restore.py
+tests/test_ssl_env_paths.py
+tests/test_server_ssl_restore_cli.py
+tests/test_pgclock_restore_menu.py

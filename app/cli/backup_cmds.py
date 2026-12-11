@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from app.cli.context import CliContext, require_confirm
+from pathlib import Path
+
+from app.cli.context import CliContext
 from app.cli.output import CliError, header, human_size, info, kv, ok, terminal_text, warn
+from app.cli.restore_report import BLOCKED_EXIT, check_backup, print_report, require_typed_confirm
 
 
 def _bind_paths(ctx: CliContext) -> None:
@@ -64,10 +67,13 @@ def cmd_restore(
             info(f"{it.get('id')}  {human_size(it.get('size'))}  {it.get('created_at')}")
         raise CliError(f"Unknown backup id: {backup_id}")
 
-    require_confirm(
-        f"Restore from {path.name}? This overwrites live data.",
-        yes=yes,
-    )
+    if not yes:
+        # --yes is for scripts that ran restore-check first; a person sees the report and types the word.
+        report = check_backup(path)
+        print_report(report)
+        if not report.get("can_restore"):
+            raise CliError("This backup cannot be restored here yet.", code=BLOCKED_EXIT)
+        require_typed_confirm()
     result = restore_backup(
         path,
         restore_env=restore_env,
@@ -100,4 +106,28 @@ def cmd_backup_list(ctx: CliContext) -> int:
             f"engine={it.get('app_version')}  {it.get('created_at')}"
         )
     # Also print db_engine from sidecar when present
+    return 0
+
+
+def _resolve_backup(ctx: CliContext, name: str) -> Path:
+    _bind_paths(ctx)
+    from app.services.backup import get_backup_path
+
+    path = get_backup_path(name)
+    if path is None:
+        raise CliError(f"No backup named {name!r} in {ctx.data_dir / 'backups'}")
+    return path
+
+
+def cmd_restore_check(ctx: CliContext, *, name: str) -> int:
+    """Print the pre-restore report of one backup; exit 3 when it cannot be restored here."""
+    header("restore check")
+    path = _resolve_backup(ctx, name)
+    kv("file", path.name)
+    report = check_backup(path)
+    print_report(report)
+    if not report.get("can_restore"):
+        warn("This backup cannot be restored here yet.")
+        return BLOCKED_EXIT
+    ok("Ready to restore.")
     return 0

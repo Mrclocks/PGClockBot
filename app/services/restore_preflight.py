@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import socket
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -27,6 +26,7 @@ from app.services.backup_postgres import newest_restore_client
 from app.services.backup_restore import RestoreRequest, disk_need, human_size
 from app.services.numbers import to_fa_digits
 from app.services.pg_client_tools import client_major_for
+from app.services.ssl_precheck import resolve_host as _resolve
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,6 @@ WARN = "warn"
 BLOCK = "block"
 WEB_LOGIN_MEMBER = "data/web_admin.json"
 CERT_MEMBER = "data/certs/fullchain.pem"
-DNS_TIMEOUT_SEC = 5.0
 
 
 @dataclass(slots=True)
@@ -44,6 +43,9 @@ class Check:
     level: str
     title: str
     detail: str = ""
+    # Stable name and values of the check, for the server script's English wording.
+    code: str = ""
+    params: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -78,7 +80,10 @@ class Preflight:
                 "app_channel": facts.app_channel, "size": facts.size, "size_human": human_size(facts.size),
                 "include_env": facts.include_env, "public_host": facts.public_host, "note": facts.note,
             },
-            "checks": [{"level": c.level, "title": c.title, "detail": c.detail} for c in self.checks],
+            "checks": [
+                {"level": c.level, "title": c.title, "detail": c.detail, "code": c.code, "params": c.params}
+                for c in self.checks
+            ],
         }
 
 
@@ -101,19 +106,24 @@ def _version_check(manifest: dict[str, Any], facts: BackupFacts) -> tuple[Check,
     try:
         ensure_backup_not_newer(manifest)
     except BackupRestoreRefused as exc:
-        return Check(BLOCK, "نسخهٔ پنل قدیمی‌تر از بکاپ است", str(exc)), facts.app_channel or "main"
-    return Check(OK, "نسخهٔ پنل با بکاپ سازگار است", f"بکاپ از نسخهٔ {facts.app_version}"), None
+        channel = facts.app_channel or "main"
+        return Check(BLOCK, "نسخهٔ پنل قدیمی‌تر از بکاپ است", str(exc), "version_newer",
+                     {"backup_version": facts.app_version, "channel": channel}), channel
+    return Check(OK, "نسخهٔ پنل با بکاپ سازگار است", f"بکاپ از نسخهٔ {facts.app_version}", "version_ok",
+                 {"backup_version": facts.app_version}), None
 
 
 def _tools_check(manifest: dict[str, Any]) -> Check:
     needed = client_major_for(manifest)
     installed = newest_restore_client()
     if installed is not None and installed >= needed:
-        return Check(OK, "ابزار PostgreSQL آماده است", f"pg_restore نسخهٔ {to_fa_digits(installed)}")
+        return Check(OK, "ابزار PostgreSQL آماده است", f"pg_restore نسخهٔ {to_fa_digits(installed)}",
+                     "tools_ready", {"major": installed})
     return Check(
         INFO, "ابزار PostgreSQL خودکار نصب می‌شود",
         f"بکاپ با نسخهٔ {to_fa_digits(needed)} ساخته شده؛ هنگام ریستور فقط ابزار کلاینت همان نسخه نصب می‌شود "
         "و سرور دیتابیس دست نمی‌خورد. سرور باید به اینترنت دسترسی داشته باشد.",
+        "tools_install", {"major": needed},
     )
 
 
@@ -121,32 +131,27 @@ def _disk_check(zip_path: Path, manifest: dict[str, Any]) -> Check:
     request = RestoreRequest(zip_path=zip_path, manifest=manifest, restore_env=True, actor="preflight")
     need, free = disk_need(request, restore_paths())
     detail = f"لازم: {human_size(need)} · آزاد: {human_size(free)}"
+    space = {"need": need, "free": free}
     if free >= need:
-        return Check(OK, "فضای دیسک کافی است", detail)
-    return Check(WARN, "فضای دیسک کم است", detail + " · بکاپ‌های ایمنی قدیمی خودکار پاک می‌شوند؛ اگر کافی نباشد ریستور انجام نمی‌شود.")
+        return Check(OK, "فضای دیسک کافی است", detail, "disk_ok", space)
+    return Check(WARN, "فضای دیسک کم است",
+                 detail + " · بکاپ‌های ایمنی قدیمی خودکار پاک می‌شوند؛ اگر کافی نباشد ریستور انجام نمی‌شود.",
+                 "disk_low", space)
 
 
 def _env_check(facts: BackupFacts, members: set[str]) -> Check:
     if facts.include_env:
-        carried = "فایل .env و گواهی SSL" if CERT_MEMBER in members else "فایل .env"
+        has_cert = CERT_MEMBER in members
+        carried = "فایل .env و گواهی SSL" if has_cert else "فایل .env"
         return Check(OK, "تنظیمات و توکن ربات منتقل می‌شوند",
-                     f"{carried} داخل بکاپ است؛ تنظیمات مخصوص این سرور (دیتابیس، پورت) دست نمی‌خورند.")
+                     f"{carried} داخل بکاپ است؛ تنظیمات مخصوص این سرور (دیتابیس، پورت) دست نمی‌خورند.",
+                     "env_included", {"with_cert": has_cert})
     return Check(
         WARN, "این بکاپ .env ندارد",
         "داده‌ها کامل منتقل می‌شوند، ولی توکن ربات، اتصال پاسارگارد و آدرس پنل همان تنظیمات فعلی این سرور می‌مانند. "
         "برای انتقال کامل به سرور جدید، از سرور قبلی بکاپ «شامل .env» بگیرید.",
+        "env_missing",
     )
-
-
-def _resolve(host: str) -> set[str]:
-    previous = socket.getdefaulttimeout()
-    socket.setdefaulttimeout(DNS_TIMEOUT_SEC)
-    try:
-        return {str(info[4][0]) for info in socket.getaddrinfo(host, None)}
-    except OSError:
-        return set()
-    finally:
-        socket.setdefaulttimeout(previous)
 
 
 def _is_ip(host: str) -> bool:
@@ -163,15 +168,18 @@ def _domain_check(facts: BackupFacts, members: set[str], server_ip: Callable[[],
         return None
     if CERT_MEMBER not in members:
         return Check(INFO, f"دامنهٔ {host} بدون گواهی منتقل می‌شود",
-                     "پنل با آدرس فعلی این سرور باز می‌شود؛ بعد از ریستور از تنظیمات ← SSL برای دامنه گواهی بگیرید.")
+                     "پنل با آدرس فعلی این سرور باز می‌شود؛ بعد از ریستور از تنظیمات ← SSL برای دامنه گواهی بگیرید.",
+                     "domain_no_cert", {"host": host})
     addresses = _resolve(host)
     ip = server_ip()
+    where = {"host": host, "server_ip": ip}
     if ip and ip in addresses:
-        return Check(OK, f"دامنهٔ {host} به این سرور اشاره می‌کند", f"IP این سرور: {ip}")
+        return Check(OK, f"دامنهٔ {host} به این سرور اشاره می‌کند", f"IP این سرور: {ip}", "domain_ok", where)
     return Check(
         WARN, f"دامنهٔ {host} هنوز به این سرور اشاره نمی‌کند",
         f"IP این سرور {ip or 'نامشخص'} است. رکورد A دامنه را در DNS به این IP تغییر دهید؛ تا آن موقع پنل با "
         "https و IP همین سرور (با هشدار مرورگر) باز می‌شود و ربات از دامنه پیام نمی‌گیرد.",
+        "domain_elsewhere", where,
     )
 
 
@@ -179,14 +187,14 @@ def _standing_checks(members: set[str]) -> list[Check]:
     checks = [
         Check(WARN, "ربات سرور قبلی را خاموش کنید",
               "اگر سرور قبلی با همین توکن روشن بماند، دو سرور هم‌زمان پیام‌ها و کارهای زمان‌بندی‌شده (یادآورها، "
-              "تمدیدها) را اجرا می‌کنند. قبل از ریستور سرویس سرور قبلی را متوقف کنید."),
+              "تمدیدها) را اجرا می‌کنند. قبل از ریستور سرویس سرور قبلی را متوقف کنید.", "old_server"),
         Check(INFO, "بکاپ ایمنی گرفته می‌شود",
               "قبل از ریستور از وضعیت فعلی همین سرور بکاپ ایمنی ساخته می‌شود و اگر ریستور به هر دلیلی کامل نشود، "
-              "همه‌چیز خودکار به حالت قبل برمی‌گردد."),
+              "همه‌چیز خودکار به حالت قبل برمی‌گردد.", "safety_backup"),
     ]
     if WEB_LOGIN_MEMBER in members:
         checks.insert(1, Check(INFO, "رمز ورود وب‌پنل عوض می‌شود",
-                               "بعد از ریستور با نام کاربری و رمز وب‌پنل سرور قبلی وارد شوید."))
+                               "بعد از ریستور با نام کاربری و رمز وب‌پنل سرور قبلی وارد شوید.", "web_login"))
     return checks
 
 
@@ -194,7 +202,8 @@ def preflight(zip_path: Path, *, server_ip: Callable[[], str]) -> Preflight:
     """The report for ``zip_path``. Blocking (archive hashes, DNS, tool versions): run it in a thread."""
     ok, error, manifest = validate_backup_archive(zip_path)
     if not ok or manifest is None:
-        return Preflight(None, [Check(BLOCK, "فایل بکاپ قابل ریستور نیست", error or "بکاپ نامعتبر")])
+        return Preflight(None, [Check(BLOCK, "فایل بکاپ قابل ریستور نیست", error or "بکاپ نامعتبر", "invalid",
+                                      {"error": error or ""})])
     facts = _facts(zip_path, manifest)
     members = _members(zip_path)
     version, update_channel = _version_check(manifest, facts)
