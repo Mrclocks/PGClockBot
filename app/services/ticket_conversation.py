@@ -238,7 +238,8 @@ def render_customer_screen(
     parts = head + [RULE, _blocks(pages[page], _customer_heading)]
     if foot:
         parts += [RULE, *foot]
-    return ConversationScreen("\n".join(parts), page, len(pages))
+    files = [item.file for item in pages[page] if item.file]
+    return ConversationScreen("\n".join(parts), page, len(pages), files)
 
 
 async def staff_names(session: AsyncSession, messages: Sequence[TicketMessage]) -> dict[int, str]:

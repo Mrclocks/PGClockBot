@@ -262,3 +262,71 @@ class TicketButtonLayoutTests(CustomerScreenCase):
 
         buttons = [InlineKeyboardButton(text=str(i), callback_data=str(i)) for i in range(5)]
         self.assertEqual([[b.text for b in row] for row in two_columns(buttons)], [["0", "1"], ["2", "3"], ["4"]])
+
+
+class CustomerScreenFileTests(CustomerScreenCase):
+    def photo(self) -> MagicMock:
+        message = self.typed(None)
+        message.caption = "screenshot"
+        message.photo = [SimpleNamespace(file_id="photo-file", file_size=2048)]
+        return message
+
+    async def test_a_photo_joins_the_ticket_leaves_the_chat_and_gets_a_file_button(self) -> None:
+        await self.open(5)
+        message = self.photo()
+        with patch.object(support_screen, "notify_staff", self.notify):
+            async with self.Session() as session:
+                await support_screen.customer_screen_input(message, session, await self.customer(), self.state)
+        deleted = sorted(c.kwargs["message_id"] for c in message.bot.delete_message.await_args_list)
+        self.assertEqual(deleted, [40, 50])
+        async with self.Session() as session:
+            saved = await session.scalar(select(TicketMessage).where(TicketMessage.attachment_file_id == "photo-file"))
+        markup = message.answer.await_args.kwargs["reply_markup"]
+        data = [b.callback_data for row in markup.inline_keyboard for b in row]
+        self.assertIn(support_screen.file_callback(saved.id), data)
+
+    async def _file(self, *, internal: bool = False, ticket_id: int = 5) -> int:
+        async with self.Session() as session:
+            held = TicketMessage(ticket_id=ticket_id, sender_id=CUSTOMER_CHAT, is_staff=internal, is_internal=internal,
+                                 body="f", attachment_file_id="file-1", attachment_kind="photo")
+            session.add(held)
+            await session.commit()
+            return int(held.id)
+
+    async def _press(self, message_id: int, user_id: int = 1, *, desk: int | None = None) -> MagicMock:
+        callback = MagicMock(data=support_screen.file_callback(message_id), answer=AsyncMock(),
+                             from_user=SimpleNamespace(id=CUSTOMER_CHAT), bot=MagicMock(send_photo=AsyncMock(),
+                                                                                         send_document=AsyncMock()))
+        async with self.Session() as session:
+            await support_screen.send_customer_file(callback, session, await self.customer(user_id),
+                                                    reseller_owner_id=desk)
+        return callback
+
+    async def test_the_customer_gets_their_own_file_back(self) -> None:
+        callback = await self._press(await self._file())
+        callback.bot.send_photo.assert_awaited_once()
+        self.assertEqual(callback.bot.send_photo.await_args.args[1], "file-1")
+
+    async def test_another_customer_a_staff_note_or_another_desk_gets_nothing(self) -> None:
+        own = await self._file()
+        for callback in (
+            await self._press(own, user_id=2),
+            await self._press(await self._file(internal=True)),
+            await self._press(own, desk=SHOP),
+            await self._press(await self._file(ticket_id=6)),
+            await self._press(999999),
+        ):
+            callback.bot.send_photo.assert_not_awaited()
+            callback.answer.assert_awaited_once()
+            self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
+
+
+class CustomerRenderFileTests(unittest.TestCase):
+    def test_the_screen_lists_the_files_but_never_a_staff_notes_file(self) -> None:
+        ticket = Ticket(id=5, user_id=1, subject="s", status="open")
+        shared = _message(1)
+        shared.attachment_file_id, shared.attachment_kind = "f1", "photo"
+        note = _message(2, staff=True, internal=True)
+        note.attachment_file_id, note.attachment_kind = "f2", "document"
+        screen = render_customer_screen(ticket, [shared, note])
+        self.assertEqual([f.message_id for f in screen.files], [1])
