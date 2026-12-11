@@ -29,7 +29,7 @@ def test_csrf_reject_json_covers_backup_and_ajax():
 
 
 def test_backup_restore_parses_non_json_safely():
-    html = (ROOT / "app/web/templates/_settings_backup.html").read_text(encoding="utf-8")
+    html = (ROOT / "app/web/static/backup-restore.js").read_text(encoding="utf-8")
     assert "JSON.parse(text)" in html
     assert "نشست امنیتی منقضی شده" in html
     assert "panelEnsureCsrfField" in html
