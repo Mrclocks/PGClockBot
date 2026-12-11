@@ -222,17 +222,22 @@ def forget_id(key: ChatKey, message_id: int) -> None:
     writer.remove(key, [message_id])
 
 
-async def sweep_above(message: Message | None, *, panel_id: int | None = None) -> None:
+async def sweep_above(
+    message: Message | None, *, panel_id: int | None = None, context_id: int | None = None
+) -> None:
     """Delete the throwaway messages in this chat, except the panel now on screen.
 
     The panel is ``message`` itself unless ``panel_id`` names another message in the chat.
+    ``context_id`` is a message the same step edited and left above the panel (a choice
+    confirmed above a new prompt); it goes with the next step instead of this one.
     """
     if message is None or not is_cleanup_on():
         return
     key = chat_key(message)
     if key is None:
         return
-    keep = panel_id if panel_id is not None else getattr(message, "message_id", None)
+    panel = panel_id if panel_id is not None else getattr(message, "message_id", None)
+    keep = {int(i) for i in (panel, context_id) if i is not None}
     await _ensure_loaded(key)
     stale = _take(_log, key, keep, time.monotonic())
     await delete_messages(message.bot, key[1], stale)
