@@ -1445,7 +1445,7 @@ SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
 # Web-panel settings (sidebar under dashboard — not bot settings tabs)
 PANEL_SETTINGS_TABS: list[tuple[str, str]] = [
     ("general", "عمومی"),
-    ("backup", "بکاپ"),
+    ("backup", "بکاپ / ریستور"),
     ("pwa", "ظاهر و برند"),
     # Tab key stays "ssl" so saved links keep working.
     ("ssl", "دامنه‌ها"),

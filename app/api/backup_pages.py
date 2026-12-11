@@ -18,13 +18,17 @@ from app.services.backup import (
     get_backup_path,
     MAX_UPLOAD_BYTES,
     new_upload_temp_path,
+    RESTORE_CONFIRM_PHRASE,
     resolve_stale_restore_status,
     save_uploaded_backup_file,
     start_restore_async,
 )
 from app.services.backup_settings import prune_to_configured_retention
 from app.services.backup_telegram import BackupTelegramError, send_backup, send_test_message
+from app.services.numbers import to_fa_digits
 from app.services.redact import user_safe_error
+from app.services.restore_preflight import preflight
+from app.services.setup_wizard import detect_server_ip
 from app.services.web_numbers import display_datetime
 
 logger = logging.getLogger(__name__)
@@ -67,6 +71,17 @@ async def _after_manual_backup(session: AsyncSession, result: dict) -> str:
 
 
 UPLOAD_CHUNK_BYTES = 1024 * 1024
+RESTORE_SECTION = "/settings?tab=backup&section=restore"
+
+
+def _preflight_payload(path: Path) -> dict:
+    """The restore check of ``path`` as the restore modal shows it (dates and sizes already formatted)."""
+    payload = preflight(path, server_ip=detect_server_ip).as_dict()
+    facts = payload.get("facts")
+    if facts:
+        facts["created_at_label"] = display_datetime(facts.get("created_at"))
+        facts["size_label"] = to_fa_digits(facts.get("size_human") or "")
+    return payload
 
 
 async def _receive_upload(file: UploadFile, dest: Path) -> bool:
@@ -194,15 +209,28 @@ def register_backup_pages(app, *, render, require_admin, get_db):
             status_code=303,
         )
 
+    @app.get("/backup/preflight/{backup_id}")
+    async def backup_preflight(backup_id: str, staff: dict = Depends(require_admin)):
+        """What restoring this saved backup will do here; nothing changes until the admin confirms."""
+        path = get_backup_path(backup_id)
+        if not path:
+            return JSONResponse({"ok": False, "error": "بکاپ یافت نشد"}, status_code=404)
+        try:
+            payload = await asyncio.to_thread(_preflight_payload, path)
+        except OSError:
+            logger.warning("restore preflight failed for %s", path.name, exc_info=True)
+            return JSONResponse({"ok": False, "error": "خواندن فایل بکاپ ممکن نشد؛ دوباره تلاش کنید."}, status_code=500)
+        return JSONResponse({"ok": True, **payload})
+
     @app.post("/backup/restore/{backup_id}")
     async def backup_restore(
         request: Request,
         backup_id: str,
         staff: dict = Depends(require_admin),
         restore_env: str = Form(""),
-        confirm: str = Form(""),
+        confirm_phrase: str = Form(""),
     ):
-        confirm_ok = (confirm or "").strip().upper() in {"1", "YES", "ON", "TRUE", "RESTORE"}
+        confirm_ok = (confirm_phrase or "").strip() == RESTORE_CONFIRM_PHRASE
         wants_json = _wants_json(request)
 
         def err(msg: str, *, code: int = 400, status=None):
@@ -212,12 +240,12 @@ def register_backup_pages(app, *, render, require_admin, get_db):
                     body["status"] = status
                 return JSONResponse(body, status_code=code)
             return RedirectResponse(
-                "/settings?tab=backup&err=" + quote(msg),
+                RESTORE_SECTION + "&err=" + quote(msg),
                 status_code=303,
             )
 
         if not confirm_ok:
-            return err("تأیید ریستور انجام نشد")
+            return err(f"برای شروع ریستور باید «{RESTORE_CONFIRM_PHRASE}» را بنویسید")
         path = get_backup_path(backup_id)
         if not path:
             return err("بکاپ یافت نشد", code=404)
@@ -250,16 +278,15 @@ def register_backup_pages(app, *, render, require_admin, get_db):
             return JSONResponse(result)
 
         # Progressive enhancement: classic form POST — land on backup tab with ops UI.
-        return RedirectResponse(
-            "/settings?tab=backup&restore=1",
-            status_code=303,
-        )
+        return RedirectResponse(RESTORE_SECTION, status_code=303)
 
     @app.post("/backup/upload")
     async def backup_upload(
         staff: dict = Depends(require_admin),
         file: UploadFile = File(...),
+        then: str = Form(""),
     ):
+        back = RESTORE_SECTION if then == "restore" else "/settings?tab=backup"
         received = await asyncio.to_thread(new_upload_temp_path)
         try:
             too_large = await _receive_upload(file, received)
@@ -267,13 +294,13 @@ def register_backup_pages(app, *, render, require_admin, get_db):
             logger.warning("receiving a backup upload failed", exc_info=True)
             await asyncio.to_thread(received.unlink, missing_ok=True)
             return RedirectResponse(
-                "/settings?tab=backup&err=" + quote("ذخیرهٔ فایل آپلودشده روی سرور ممکن نشد؛ فضای دیسک را بررسی کنید."),
+                back + "&err=" + quote("ذخیرهٔ فایل آپلودشده روی سرور ممکن نشد؛ فضای دیسک را بررسی کنید."),
                 status_code=303,
             )
         if too_large:
             await asyncio.to_thread(received.unlink, missing_ok=True)
             return RedirectResponse(
-                "/settings?tab=backup&err=" + quote("حجم بکاپ بیش از ۵۰۰ مگابایت است"),
+                back + "&err=" + quote("حجم بکاپ بیش از ۵۰۰ مگابایت است"),
                 status_code=303,
             )
         result = await asyncio.to_thread(
@@ -283,11 +310,11 @@ def register_backup_pages(app, *, render, require_admin, get_db):
         )
         if not result.get("ok"):
             return RedirectResponse(
-                "/settings?tab=backup&err=" + quote(result.get("error") or "آپلود نامعتبر"),
+                back + "&err=" + quote(result.get("error") or "آپلود نامعتبر"),
                 status_code=303,
             )
+        check = "&check=" + quote(str(result.get("id") or "")) if then == "restore" else ""
         return RedirectResponse(
-            "/settings?tab=backup&ok="
-            + quote(f"بکاپ آپلود شد: {result.get('filename')}"),
+            back + check + "&ok=" + quote(f"بکاپ آپلود شد: {result.get('filename')}"),
             status_code=303,
         )

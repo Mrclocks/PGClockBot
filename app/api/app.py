@@ -2673,6 +2673,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 list_backups,
                 read_restore_notice,
                 resolve_stale_restore_status,
+                RESTORE_CONFIRM_PHRASE,
             )
 
             if request.query_params.get("ok"):
@@ -2680,6 +2681,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             ctx["backups"] = list_backups()
             ctx["restore_status"] = resolve_stale_restore_status()
             ctx["restore_warnings"] = read_restore_notice()
+            ctx["restore_confirm_phrase"] = RESTORE_CONFIRM_PHRASE
             ctx["local_version"] = local_version()
             ctx["db_label"] = database_label()
             # values already loaded above — do not re-import get_all_settings

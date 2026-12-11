@@ -1,7 +1,15 @@
 {% from "_icons.html" import icon %}
-{% from "macros.html" import flash_warn_icon, modal_title %}
+{% from "macros.html" import flash_warn_icon %}
+{% from "_ds.html" import ico, ds_modal_head, ds_sec, ds_switch, ds_foot %}
 {% set st = restore_status or {} %}
 {% set restore_ops = st.state == 'running' or st.awaiting_restart or st.state == 'error' or st.restart_required %}
+{% set section = 'restore' if (restore_ops or request.query_params.get('section') == 'restore') else 'backup' %}
+<nav class="section-tabs settings-tabs settings-sections" aria-label="بکاپ / ریستور">
+  <a href="/settings?tab=backup" class="{% if section == 'backup' %}active{% endif %}"{% if section == 'backup' %} aria-current="page"{% endif %}>بکاپ</a>
+  <a href="/settings?tab=backup&amp;section=restore" class="{% if section == 'restore' %}active{% endif %}"{% if section == 'restore' %} aria-current="page"{% endif %}>ریستور</a>
+</nav>
+
+{% if section == 'backup' %}
 <div class="card settings-card">
   <h2>خروجی / ورودی تنظیمات فروشگاه</h2>
   <p class="muted update-card-caption">پلن‌ها و متن‌ها/سوییچ‌ها را به‌صورت JSON جابه‌جا کنید (جدا از بکاپ کامل ZIP).</p>
@@ -79,10 +87,9 @@
       {% endif %}
     </div>
 
-    <div id="backup-op-status" class="flash warn" {% if not st.state or st.state == 'idle' or st.state == 'done' %}hidden{% endif %}>
-      <strong id="backup-op-title">{% if st.state == 'running' %}عملیات در حال اجرا{% elif st.state == 'error' %}خطا{% else %}وضعیت{% endif %}</strong>
-      <span class="muted text-block" id="backup-op-msg">{{ st.message or st.state or '' }}</span>
-      {% if st.safety_id %}<small id="backup-op-safety">بکاپ ایمنی: <code>{{ st.safety_id }}</code></small>{% endif %}
+    <div id="backup-op-status" class="flash warn" role="status" hidden>
+      <strong id="backup-op-title">وضعیت</strong>
+      <span class="muted text-block" id="backup-op-msg"></span>
     </div>
 
     <div class="settings-grid">
@@ -129,78 +136,6 @@
   </div>
 </form>
 
-<form method="post" action="/backup/upload" enctype="multipart/form-data" class="settings-form" id="backup-upload-form" data-busy-label="در حال آپلود…">
-  <div class="card settings-card">
-    <h2>آپلود بکاپ</h2>
-    <p class="muted update-card-caption">فایل ZIP بکاپ قبلی را برای بازیابی یا نگه‌داری آپلود کنید.</p>
-    <label class="upload-box">
-      <input type="file" name="file" accept=".zip,application/zip" required />
-      <span class="upload-box-plus" aria-hidden="true">+</span>
-      <span class="upload-box-title">انتخاب فایل بکاپ</span>
-      <span class="upload-box-hint muted">فایل ZIP را انتخاب کنید یا اینجا رها کنید</span>
-      <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
-      <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
-    </label>
-  </div>
-  <div class="actions sticky-actions">
-    <button class="btn" type="submit" id="backup-upload-btn">{{ icon('upload', 'btn-ico') }}آپلود</button>
-  </div>
-</form>
-
-{% if st.state and st.state != 'idle' and not restore_ops %}
-<div class="flash {% if st.state == 'error' %}err{% elif st.state == 'done' %}ok{% else %}warn{% endif %}">
-  وضعیت ریستور: {{ st.message or st.state }}
-  {% if st.safety_id %}<br/><small>بکاپ ایمنی: <code>{{ st.safety_id }}</code></small>{% endif %}
-</div>
-{% endif %}
-
-<div class="card settings-card" id="backup-restore-root"
-     data-running="{{ '1' if st.state == 'running' else '0' }}"
-     data-awaiting-restart="{{ '1' if st.awaiting_restart else '0' }}"
-     data-restart-required="{{ '1' if st.restart_required else '0' }}"
-     data-pre-boot="{{ st.pre_boot_id or '' }}"
-     data-show-ops="{{ '1' if restore_ops else '0' }}">
-  <h2>ریستور بکاپ</h2>
-  <p class="muted update-card-caption">
-    بعد از تأیید، مراحل بازیابی اینجا نمایش داده می‌شود — مشابه آپدیت پنل.
-  </p>
-  {% for warning in restore_warnings or [] %}
-  <div class="flash warn flash-has-ico" role="status">
-    {{ flash_warn_icon() }}
-    <span class="flash-copy">{{ warning }}</span>
-  </div>
-  {% endfor %}
-  <div id="backup-restore-ops" class="update-ops" {% if not restore_ops %}hidden{% endif %}>
-    <div class="flash warn update-stay-warn flash-has-ico" id="backup-restore-stay-warn" role="status">
-      {{ flash_warn_icon() }}
-      <span class="flash-copy">تا پایان عملیات از این صفحه خارج نشوید و رفرش نکنید؛ ممکن است چند دقیقه طول بکشد.</span>
-    </div>
-    <div class="progress-wrap" aria-label="نوار پیشرفت ریستور">
-      <div class="progress-bar">
-        <div class="progress-fill" id="backup-restore-fill" style="--p: {{ (st.percent or 0) if restore_ops else 0 }}"></div>
-      </div>
-      <div class="progress-meta">
-        <span id="backup-restore-step-label">{% if restore_ops %}{{ st.step or st.message or 'در حال ریستور…' }}{% else %}آماده{% endif %}</span>
-        <strong id="backup-restore-percent">{{ ((st.percent or 0) if restore_ops else 0) | fa }}٪</strong>
-      </div>
-    </div>
-    <p class="muted progress-note" id="backup-restore-state">
-      {% if restore_ops %}{{ st.message or '' }}{% endif %}
-    </p>
-    {% if st.safety_id %}<small class="muted" id="backup-restore-safety">بکاپ ایمنی: <code>{{ st.safety_id }}</code></small>{% else %}
-    <small class="muted" id="backup-restore-safety" hidden></small>{% endif %}
-    <ol class="update-steps" id="backup-restore-steps">
-      <li data-step="validate"><span class="step-dot" aria-hidden="true"></span>بررسی بکاپ</li>
-      <li data-step="safety"><span class="step-dot" aria-hidden="true"></span>پشتیبان ایمنی</li>
-      <li data-step="db"><span class="step-dot" aria-hidden="true"></span>بازیابی دیتابیس</li>
-      <li data-step="migrate"><span class="step-dot" aria-hidden="true"></span>به‌روزرسانی ساختار دیتابیس</li>
-      <li data-step="env"><span class="step-dot" aria-hidden="true"></span>بازیابی .env</li>
-      <li data-step="uploads"><span class="step-dot" aria-hidden="true"></span>بازیابی فایل‌ها</li>
-      <li data-step="restart"><span class="step-dot" aria-hidden="true"></span>راه‌اندازی مجدد سرویس</li>
-      <li data-step="done"><span class="step-dot" aria-hidden="true"></span>تمام شد</li>
-    </ol>
-  </div>
-</div>
 
 <div class="card settings-card">
   <h2>بکاپ‌های ذخیره‌شده</h2>
@@ -246,49 +181,12 @@
               data-confirm-label="حذف بکاپ">
           <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
         </form>
-        <button type="button" class="btn btn-sm"
-                data-modal-open="modal-backup-restore"
-                data-backup-id="{{ b.id }}"
-                data-backup-name="{{ b.filename }}"
-                data-backup-env="{{ '1' if b.include_env else '0' }}">{{ icon('upload', 'btn-ico') }}ریستور</button>
+        <a class="btn btn-ghost btn-sm" href="/settings?tab=backup&amp;section=restore&amp;check={{ b.id | urlencode }}">{{ icon('upload', 'btn-ico') }}ریستور</a>
       </div>
     </div>
     {% endfor %}
   </div>
   {% endif %}
-</div>
-
-<div class="ui-modal ds ds-dialog" id="modal-backup-restore" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="backup-restore-title">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('overview', 'تأیید ریستور بکاپ', tone='neutral', heading_id='backup-restore-title') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <form method="post" action="/backup/restore/0" class="form-stack ds-body" id="backup-restore-form">
-      <input type="hidden" name="confirm" value="1" />
-      <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <p class="muted">
-        همه داده‌های فعلی با بکاپ
-        <strong id="backup-restore-name">—</strong>
-        جایگزین می‌شود. قبل از ریستور یک بکاپ ایمنی خودکار ساخته می‌شود.
-      </p>
-      <label class="support-enabled">
-        <span>بازیابی .env هم <small class="muted">— برای انتقال به سرور جدید روشن کنید؛ آدرس دیتابیس و پورت همین سرور حفظ می‌شود.</small></span>
-        <span class="ui-switch">
-          <input type="checkbox" name="restore_env" value="1" id="backup-restore-env" />
-          <span class="ui-switch-track" aria-hidden="true"></span>
-        </span>
-      </label>
-      </div></section>
-      <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn btn-danger" type="submit" id="backup-restore-btn">{{ icon('upload', 'btn-ico') }}تأیید ریستور</button>
-        <button type="button" class="btn btn-ghost" data-modal-close>{{ icon('close', 'btn-ico') }}انصراف</button>
-      </div></div>
-    </form>
-  </div>
 </div>
 
 <div class="card settings-card">
@@ -297,388 +195,159 @@
     <li class="done"><span class="step-dot"></span><span>بکاپ روی دیسک سرور در <code dir="ltr">data/backups/</code> ذخیره می‌شود (حداکثر ۲۰ مورد).</span></li>
     <li class="done"><span class="step-dot"></span><span>پیش‌فرض بدون <code dir="ltr">.env</code> است؛ بکاپ با اسرار فقط با تأیید دو مرحله‌ای.</span></li>
     <li class="done"><span class="step-dot"></span><span>حتی بدون .env، رمز ورود وب‌پنل (<code dir="ltr">web_admin.json</code>) داخل آرشیو است — دانلود را جای امن نگه دارید.</span></li>
-    <li class="done"><span class="step-dot"></span><span>ریستور سرویس را ری‌استارت می‌کند تا دیتابیس جدید لود شود.</span></li>
-    <li class="done"><span class="step-dot"></span><span>اگر ریستور در هر مرحله‌ای ناموفق شود یا سرویس با داده‌های بکاپ بالا نیاید، همه‌چیز خودکار به بکاپ ایمنی برمی‌گردد.</span></li>
     <li class="done"><span class="step-dot"></span><span>هر بکاپ کلید رمزگذاری پنل (<code dir="ltr">WEB_SECRET</code>) را دارد تا ریستور روی سرور جدید رمزهای پاسارگارد را بخواند؛ فایل بکاپ را مثل رمز عبور نگه دارید.</span></li>
     <li class="done"><span class="step-dot"></span><span>بکاپ کامل پلتفرم فقط برای مالک است؛ نماینده مسیر بکاپ سرور ندارد.</span></li>
   </ol>
 </div>
-<script>
-(function () {
-  const createForm = document.getElementById('backup-create-form');
-  const includeEnv = document.getElementById('backup-include-env');
-  const confirmEnv = document.getElementById('backup-confirm-include-env');
-  const envWrap = document.getElementById('backup-env-confirm-wrap');
-  function syncEnvConfirm() {
-    if (!includeEnv || !envWrap) return;
-    const on = !!includeEnv.checked;
-    envWrap.hidden = !on;
-    if (!on && confirmEnv) confirmEnv.checked = false;
-  }
-  if (includeEnv) {
-    includeEnv.addEventListener('change', syncEnvConfirm);
-    syncEnvConfirm();
-  }
-  if (createForm) {
-    createForm.addEventListener('submit', function (e) {
-      if (includeEnv && includeEnv.checked && confirmEnv && !confirmEnv.checked) {
-        e.preventDefault();
-        envWrap && (envWrap.hidden = false);
-        if (window.showFlash) {
-          window.showFlash('برای بکاپ با .env باید تأیید امنیتی دوم را روشن کنید.', 'err');
-        } else {
-          alert('برای بکاپ با .env باید تأیید امنیتی دوم را روشن کنید.');
-        }
-      }
-    });
-  }
-  const uploadForm = document.getElementById('backup-upload-form');
-  const restoreForm = document.getElementById('backup-restore-form');
-  const restoreModal = document.getElementById('modal-backup-restore');
-  const restoreRoot = document.getElementById('backup-restore-root');
-  const restoreOps = document.getElementById('backup-restore-ops');
-  const nameEl = document.getElementById('backup-restore-name');
-  const envEl = document.getElementById('backup-restore-env');
-  const restoreBtn = document.getElementById('backup-restore-btn');
-  const statusBox = document.getElementById('backup-op-status');
-  const statusTitle = document.getElementById('backup-op-title');
-  const statusMsg = document.getElementById('backup-op-msg');
-  const fill = document.getElementById('backup-restore-fill');
-  const percentEl = document.getElementById('backup-restore-percent');
-  const stepLabel = document.getElementById('backup-restore-step-label');
-  const stateEl = document.getElementById('backup-restore-state');
-  const safetyEl = document.getElementById('backup-restore-safety');
-  const stepsRoot = document.getElementById('backup-restore-steps');
-  let pollTimer = null;
-  let waitingRestart = false;
-  let sawDown = false;
-  let restartStartedAt = 0;
-  let baselineBoot = null;
-  let baselinePid = null;
-  let blockLeave = false;
-  const STEP_ORDER = ['validate', 'safety', 'db', 'migrate', 'env', 'uploads', 'rollback', 'restart', 'done'];
-  const RESTART_MSG = 'سرویس در حال راه‌اندازی مجدد است — ممکن است چند دقیقه طول بکشد. از صفحه خارج نشوید و رفرش نکنید.';
-  const STAY_WARN = 'لطفاً تا پایان عملیات از این صفحه خارج نشوید و صفحه را رفرش نکنید.';
+{% else %}
+{% if st.state and st.state != 'idle' and not restore_ops %}
+<div class="flash {% if st.state == 'error' %}err{% elif st.state == 'done' %}ok{% else %}warn{% endif %}">
+  وضعیت آخرین ریستور: {{ st.message or st.state }}
+  {% if st.safety_id %}<br/><small>بکاپ ایمنی: <code>{{ st.safety_id }}</code></small>{% endif %}
+</div>
+{% endif %}
 
-  function setBlockLeave(on) { blockLeave = !!on; }
-  window.addEventListener('beforeunload', function (e) {
-    if (!blockLeave) return;
-    e.preventDefault();
-    e.returnValue = STAY_WARN;
-    return STAY_WARN;
-  });
+<div class="card settings-card" id="backup-restore-root"
+     data-running="{{ '1' if st.state == 'running' else '0' }}"
+     data-awaiting-restart="{{ '1' if st.awaiting_restart else '0' }}"
+     data-restart-required="{{ '1' if st.restart_required else '0' }}"
+     data-pre-boot="{{ st.pre_boot_id or '' }}"
+     data-show-ops="{{ '1' if restore_ops else '0' }}"
+     data-step-key="{{ st.step_key or 'validate' }}"
+     {% if not restore_ops and not restore_warnings %}hidden{% endif %}>
+  <h2>پیشرفت ریستور</h2>
+  <div id="backup-op-status" class="flash warn" {% if not st.state or st.state == 'idle' or st.state == 'done' %}hidden{% endif %}>
+    <strong id="backup-op-title">{% if st.state == 'running' %}عملیات در حال اجرا{% elif st.state == 'error' %}خطا{% else %}وضعیت{% endif %}</strong>
+    <span class="muted text-block" id="backup-op-msg">{{ st.message or st.state or '' }}</span>
+  </div>
+  {% for warning in restore_warnings or [] %}
+  <div class="flash warn flash-has-ico" role="status">
+    {{ flash_warn_icon() }}
+    <span class="flash-copy">{{ warning }}</span>
+  </div>
+  {% endfor %}
+  <div id="backup-restore-ops" class="update-ops" {% if not restore_ops %}hidden{% endif %}>
+    <div class="flash warn update-stay-warn flash-has-ico" id="backup-restore-stay-warn" role="status">
+      {{ flash_warn_icon() }}
+      <span class="flash-copy">تا پایان عملیات از این صفحه خارج نشوید و رفرش نکنید؛ ممکن است چند دقیقه طول بکشد.</span>
+    </div>
+    <div class="progress-wrap" aria-label="نوار پیشرفت ریستور">
+      <div class="progress-bar">
+        <div class="progress-fill" id="backup-restore-fill" data-percent="{{ (st.percent or 0) if restore_ops else 0 }}"></div>
+      </div>
+      <div class="progress-meta">
+        <span id="backup-restore-step-label">{% if restore_ops %}{{ st.step or st.message or 'در حال ریستور…' }}{% else %}آماده{% endif %}</span>
+        <strong id="backup-restore-percent">{{ ((st.percent or 0) if restore_ops else 0) | fa }}٪</strong>
+      </div>
+    </div>
+    <p class="muted progress-note" id="backup-restore-state">
+      {% if restore_ops %}{{ st.message or '' }}{% endif %}
+    </p>
+    {% if st.safety_id %}<small class="muted" id="backup-restore-safety">بکاپ ایمنی: <code>{{ st.safety_id }}</code></small>{% else %}
+    <small class="muted" id="backup-restore-safety" hidden></small>{% endif %}
+    <ol class="update-steps" id="backup-restore-steps">
+      <li data-step="validate"><span class="step-dot" aria-hidden="true"></span>بررسی بکاپ</li>
+      <li data-step="tools"><span class="step-dot" aria-hidden="true"></span>نصب ابزار PostgreSQL</li>
+      <li data-step="safety"><span class="step-dot" aria-hidden="true"></span>پشتیبان ایمنی</li>
+      <li data-step="db"><span class="step-dot" aria-hidden="true"></span>بازیابی دیتابیس</li>
+      <li data-step="migrate"><span class="step-dot" aria-hidden="true"></span>به‌روزرسانی ساختار دیتابیس</li>
+      <li data-step="env"><span class="step-dot" aria-hidden="true"></span>بازیابی .env</li>
+      <li data-step="uploads"><span class="step-dot" aria-hidden="true"></span>بازیابی فایل‌ها</li>
+      <li data-step="restart"><span class="step-dot" aria-hidden="true"></span>راه‌اندازی مجدد سرویس</li>
+      <li data-step="done"><span class="step-dot" aria-hidden="true"></span>تمام شد</li>
+    </ol>
+  </div>
+</div>
 
-  function setFormBusy(f, busy, label) {
-    if (!f) return;
-    const btn = f.querySelector('button[type="submit"], button[type="button"].btn-danger');
-    if (btn) {
-      btn.disabled = !!busy;
-      if (busy && label) {
-        if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent;
-        setButtonText(btn, label);
-      } else if (!busy && btn.dataset.idleLabel) {
-        setButtonText(btn, btn.dataset.idleLabel);
-      }
-    }
-  }
+<div class="card settings-card" id="backup-restore-guide">
+  <h2>پیش از ریستور بدانید</h2>
+  <p class="muted update-card-caption">ریستور همهٔ اطلاعات این سرور را با بکاپ جایگزین می‌کند. قبل از شروع، هر بکاپ جداگانه بررسی می‌شود و نتیجه را می‌بینید؛ تا وقتی تأیید نکنید چیزی تغییر نمی‌کند.</p>
+  <ol class="update-steps">
+    <li class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>چه چیزی منتقل می‌شود:</strong> دیتابیس کامل همهٔ فروشگاه‌ها، کاربران و سفارش‌ها، فایل‌های تیکت، رسانهٔ آموزش‌ها و پیام‌های همگانی، آیکون اپ و رمز ورود وب‌پنل.</span></li>
+    <li class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>انتقال به سرور جدید:</strong> از سرور قبلی بکاپ «شامل .env» بگیرید تا توکن ربات، اتصال پاسارگارد، آدرس پنل و گواهی SSL هم بیایند. تنظیمات مخصوص همین سرور (اتصال دیتابیس و پورت) دست نمی‌خورد.</span></li>
+    <li class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>دامنه:</strong> اگر پنل قبلی دامنه داشت و گواهی‌اش داخل بکاپ است، پنل با همان دامنه بالا می‌آید؛ رکورد A دامنه را در DNS به IP این سرور تغییر دهید (بررسی بکاپ IP این سرور و وضعیت دامنه را نشان می‌دهد). اگر گواهی در بکاپ نباشد، پنل با آدرس فعلی همین سرور باز می‌ماند و بعداً از «تنظیمات ← SSL» برای دامنه گواهی می‌گیرید.</span></li>
+    <li class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>سرور قبلی را خاموش کنید:</strong> اگر هر دو سرور با یک توکن روشن بمانند، پیام‌ها، یادآورها و تمدیدها دوبار اجرا می‌شوند.</span></li>
+    <li class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>نسخهٔ پنل:</strong> این پنل باید هم‌نسخه یا جدیدتر از بکاپ باشد. اگر قدیمی‌تر باشد، بررسی بکاپ کانال آپدیت لازم را می‌گوید.</span></li>
+    <li class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>نسخهٔ PostgreSQL:</strong> اگر بکاپ با PostgreSQL جدیدتری ساخته شده باشد، ابزار کلاینت همان نسخه خودکار نصب می‌شود و سرور دیتابیس دست نمی‌خورد.</span></li>
+    <li class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>ایمنی:</strong> قبل از ریستور یک بکاپ ایمنی از وضعیت فعلی ساخته می‌شود و اگر ریستور در هر مرحله‌ای کامل نشود یا سرویس بالا نیاید، همه‌چیز خودکار به حالت قبل برمی‌گردد.</span></li>
+    <li class="done"><span class="step-dot" aria-hidden="true"></span><span><strong>بعد از ریستور:</strong> سرویس خودکار راه‌اندازی مجدد می‌شود؛ با نام کاربری و رمز وب‌پنل سرور قبلی وارد شوید.</span></li>
+  </ol>
+</div>
 
-  function showOp(title, msg, kind) {
-    if (!statusBox) return;
-    statusBox.hidden = false;
-    statusBox.className = 'flash ' + (kind || 'warn');
-    if (statusTitle) statusTitle.textContent = title || 'وضعیت';
-    if (statusMsg) statusMsg.textContent = msg || '';
-  }
+<div class="card settings-card" id="backup-restore-pick">
+  <h2>انتخاب بکاپ</h2>
+  <p class="muted update-card-caption">یکی از بکاپ‌های ذخیره‌شده روی همین سرور را انتخاب کنید، یا فایل بکاپ سرور قبلی را از کادر پایین آپلود کنید.</p>
+  {% if not backups %}
+  <p class="muted">هنوز بکاپی روی این سرور نیست؛ فایل بکاپ را از کادر «آپلود بکاپ» آپلود کنید.</p>
+  {% else %}
+  <div class="snap-list">
+    {% for b in backups %}
+    <div class="snap-row snap-row-wrap">
+      <div class="snap-main">
+        <strong>{{ b.filename }}</strong>
+        <small class="muted text-block">
+          {{ b.created_at | datetime }} · {{ b.size_human }} · <span dir="ltr">v{{ b.app_version }}</span>
+          {% if b.note %} · {{ b.note }}{% endif %}
+        </small>
+        {% if b.include_env %}
+        <span class="badge warn badge-inline">شامل .env</span>
+        {% else %}
+        <span class="badge neutral badge-inline">بدون .env</span>
+        {% endif %}
+      </div>
+      <div class="snap-actions">
+        <button type="button" class="btn btn-ghost btn-sm"
+                data-modal-open="modal-backup-restore"
+                data-backup-check="{{ b.id }}">{{ icon('eye', 'btn-ico') }}بررسی و ریستور</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
 
-  function showRestoreOps(on) {
-    if (restoreOps) restoreOps.hidden = !on;
-    if (restoreRoot) restoreRoot.dataset.showOps = on ? '1' : '0';
-    if (!on) setBlockLeave(false);
-  }
+<form method="post" action="/backup/upload" enctype="multipart/form-data" class="settings-form" id="backup-upload-form" data-busy-label="در حال آپلود…">
+  <input type="hidden" name="then" value="restore" />
+  <div class="card settings-card">
+    <h2>آپلود بکاپ</h2>
+    <p class="muted update-card-caption">فایل ZIP بکاپ (حداکثر ۵۰۰ مگابایت) را آپلود کنید؛ بعد از آپلود، بررسی ریستور همان بکاپ خودکار باز می‌شود. برای فایل بزرگ‌تر، فایل را با گزینهٔ ریستور در منوی اسکریپت سرور بازیابی کنید.</p>
+    <label class="upload-box">
+      <input type="file" name="file" accept=".zip,application/zip" required />
+      <span class="upload-box-plus" aria-hidden="true">+</span>
+      <span class="upload-box-title">انتخاب فایل بکاپ</span>
+      <span class="upload-box-hint muted">فایل ZIP را انتخاب کنید یا اینجا رها کنید</span>
+      <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+      <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
+    </label>
+  </div>
+  <div class="actions sticky-actions">
+    <button class="btn" type="submit" id="backup-upload-btn">{{ icon('upload', 'btn-ico') }}آپلود و بررسی</button>
+  </div>
+</form>
 
-  function markSteps(stepKey) {
-    if (!stepsRoot) return;
-    const idx = STEP_ORDER.indexOf(stepKey);
-    stepsRoot.querySelectorAll('li[data-step]').forEach(function (li) {
-      const key = li.getAttribute('data-step');
-      const i = STEP_ORDER.indexOf(key);
-      li.classList.remove('done', 'current');
-      if (idx < 0) return;
-      if (i < idx) li.classList.add('done');
-      else if (i === idx) li.classList.add('current');
-    });
-  }
-
-  function markRestartUi(extra) {
-    showRestoreOps(true);
-    setBlockLeave(true);
-    setFormBusy(restoreForm, true, 'در حال راه‌اندازی مجدد…');
-    setFormBusy(createForm, true);
-    if (stepLabel) stepLabel.textContent = 'راه‌اندازی مجدد سرویس';
-    if (stateEl) stateEl.textContent = extra || RESTART_MSG;
-    if (fill) fill.style.setProperty('--p', '98');
-    if (percentEl) percentEl.textContent = '۹۸٪';
-    markSteps('restart');
-  }
-
-  async function probeHealth() {
-    try {
-      const r = await fetch('/health/detail?_=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' });
-      if (!r.ok) return null;
-      return await r.json();
-    } catch (_) { return null; }
-  }
-
-  function processChanged(h) {
-    if (!h) return false;
-    if (baselineBoot && h.boot_id && String(h.boot_id) !== baselineBoot) return true;
-    if (baselinePid && h.pid && Number(h.pid) !== baselinePid) return true;
-    return false;
-  }
-
-  function finishReload() {
-    waitingRestart = false;
-    setBlockLeave(false);
-    showRestoreOps(false);
-    clearInterval(pollTimer);
-    pollTimer = null;
-    setTimeout(function () {
-      const url = new URL(location.href);
-      url.searchParams.set('tab', 'backup');
-      url.searchParams.set('ok', 'ریستور با موفقیت انجام شد');
-      location.href = url.pathname + '?' + url.searchParams.toString();
-    }, 400);
-  }
-
-  async function beginWaitingRestart(st) {
-    if (waitingRestart) return;
-    waitingRestart = true;
-    sawDown = false;
-    restartStartedAt = Date.now();
-    markRestartUi();
-    if (st && st.pre_boot_id) baselineBoot = String(st.pre_boot_id);
-    const h0 = await probeHealth();
-    if (!baselineBoot && h0 && h0.boot_id) baselineBoot = String(h0.boot_id);
-    if (h0 && h0.pid) baselinePid = Number(h0.pid);
-    if (st && st.pre_boot_id && h0 && processChanged(h0)) {
-      finishReload();
-      return;
-    }
-    startPoll();
-  }
-
-  function applyRestoreStatus(d) {
-    if (!d || !d.state || d.state === 'idle') return;
-    if (d.safety_id && safetyEl) {
-      safetyEl.hidden = false;
-      const code = document.createElement('code');
-      code.textContent = String(d.safety_id);
-      safetyEl.replaceChildren('بکاپ ایمنی: ', code);
-    }
-    if (d.pre_boot_id && !baselineBoot) baselineBoot = String(d.pre_boot_id);
-
-    if (waitingRestart) {
-      if (!d.awaiting_restart && d.state !== 'running') {
-        if (d.state === 'error' || d.restart_required) {
-          waitingRestart = false;
-          showRestoreOps(true);
-          setFormBusy(restoreForm, false);
-          setFormBusy(createForm, false);
-          if (stateEl) stateEl.textContent = d.message || d.error || 'خطا';
-          clearInterval(pollTimer);
-          pollTimer = null;
-          return;
-        }
-        if (d.state === 'idle' || d.state === 'done') {
-          finishReload();
-          return;
-        }
-      }
-      markRestartUi();
-      return;
-    }
-
-    if (d.awaiting_restart) {
-      beginWaitingRestart(d);
-      return;
-    }
-
-    if (d.state === 'running' || d.state === 'error' || d.restart_required) showRestoreOps(true);
-
-    const pct = Number(d.percent || 0);
-    if (fill) fill.style.setProperty('--p', String(pct));
-    if (percentEl) percentEl.textContent = pct + '٪';
-    const stepKey = d.step_key || '';
-    if (stepLabel) {
-      stepLabel.textContent = d.step || d.message || (d.state === 'running' ? 'در حال ریستور…' : 'آماده');
-    }
-    if (stateEl) stateEl.textContent = d.message || '';
-    if (stepKey) markSteps(stepKey);
-
-    if (d.state === 'running') {
-      setBlockLeave(true);
-      setFormBusy(restoreForm, true, 'در حال ریستور…');
-      setFormBusy(createForm, true);
-      showOp('ریستور در حال اجرا', d.message || 'لطفاً صبر کنید…', 'warn');
-    } else if (d.state === 'error' || d.restart_required) {
-      setFormBusy(restoreForm, false);
-      setFormBusy(createForm, false);
-      setBlockLeave(false);
-      showOp(
-        d.restart_required ? 'ری‌استارت دستی لازم است' : 'ریستور ناموفق',
-        d.message || d.error || 'خطای ناشناخته',
-        'err'
-      );
-      clearInterval(pollTimer);
-      pollTimer = null;
-    } else if (d.state === 'done' && !d.awaiting_restart) {
-      setFormBusy(restoreForm, false);
-      setFormBusy(createForm, false);
-      showOp('ریستور انجام شد', d.message || 'موفق', 'ok');
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
-  }
-
-  async function pollStatus() {
-    if (waitingRestart) {
-      const elapsed = Date.now() - restartStartedAt;
-      const h = await probeHealth();
-      if (!h) {
-        sawDown = true;
-        markRestartUi(elapsed > 180000 ? (RESTART_MSG + ' در صورت نیاز: sudo systemctl restart pgclockbot') : RESTART_MSG);
-        return;
-      }
-      const changed = processChanged(h);
-      if (!changed && !sawDown) {
-        markRestartUi('منتظر راه‌اندازی مجدد…');
-        try {
-          const res = await fetch('/backup/status', { credentials: 'same-origin', cache: 'no-store' });
-          if (res.ok) {
-            const data = await res.json();
-            if (!data.awaiting_restart) applyRestoreStatus(data);
-          }
-        } catch (_) {}
-        return;
-      }
-      if (!changed && sawDown) {
-        markRestartUi('سرویس برگشت؛ در حال تأیید…');
-        return;
-      }
-      if (changed) {
-        finishReload();
-        return;
-      }
-      markRestartUi();
-      return;
-    }
-    try {
-      const res = await fetch('/backup/status', { credentials: 'same-origin', cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      applyRestoreStatus(data);
-      if (data.state === 'running' || data.awaiting_restart) return;
-      if (data.state === 'error' || (data.state === 'done' && !data.awaiting_restart)) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-      }
-    } catch (_) {}
-  }
-
-  function startPoll() {
-    if (pollTimer) return;
-    pollTimer = setInterval(function () {
-      if (!document.hidden) pollStatus();
-    }, 1500);
-    pollStatus();
-  }
-
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && pollTimer) pollStatus();
-  });
-
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest('[data-modal-open="modal-backup-restore"]');
-    if (!btn || !restoreForm) return;
-    const id = btn.getAttribute('data-backup-id') || '';
-    restoreForm.action = '/backup/restore/' + id;
-    if (nameEl) nameEl.textContent = btn.getAttribute('data-backup-name') || '—';
-    if (envEl) envEl.checked = btn.getAttribute('data-backup-env') === '1';
-  });
-
-  if (restoreForm) {
-    restoreForm.addEventListener('submit', async function (e) {
-      e.preventDefault();
-      const action = restoreForm.action || '';
-      if (!action || action.endsWith('/0')) return;
-      showRestoreOps(true);
-      setFormBusy(restoreForm, true, 'شروع ریستور…');
-      setBlockLeave(true);
-      waitingRestart = false;
-      sawDown = false;
-      baselineBoot = null;
-      baselinePid = null;
-      if (restoreModal) restoreModal.hidden = true;
-      try {
-        if (window.panelEnsureCsrfField) window.panelEnsureCsrfField(restoreForm);
-        const body = new FormData(restoreForm);
-        const res = await fetch(action, {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Accept': 'application/json', 'X-Requested-With': 'fetch' },
-          body,
-        });
-        const text = await res.text();
-        let data = null;
-        try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
-        if (!res.ok || !data || typeof data !== 'object') {
-          const err = (data && data.error) || (
-            res.status === 403
-              ? 'نشست امنیتی منقضی شده؛ صفحه را تازه کنید و دوباره تلاش کنید.'
-              : (res.ok ? 'پاسخ نامعتبر از سرور' : ('خطای سرور (' + res.status + ')'))
-          );
-          if (stateEl) stateEl.textContent = err;
-          setFormBusy(restoreForm, false);
-          setBlockLeave(false);
-          showOp('ریستور ناموفق', err, 'err');
-          return;
-        }
-        if (!data.ok) {
-          if (stateEl) stateEl.textContent = data.error || 'شروع ریستور ممکن نشد';
-          setFormBusy(restoreForm, false);
-          setBlockLeave(false);
-          showOp('ریستور ناموفق', data.error || 'شروع ریستور ممکن نشد', 'err');
-          return;
-        }
-        if (data.status) applyRestoreStatus(data.status);
-        startPoll();
-      } catch (err) {
-        if (stateEl) stateEl.textContent = 'خطا در شروع ریستور — اتصال یا نشست را بررسی کنید';
-        setFormBusy(restoreForm, false);
-        setBlockLeave(false);
-        showOp('خطا', 'خطا در شروع ریستور', 'err');
-      }
-    });
-  }
-
-  ['backup-create-form', 'backup-upload-form'].forEach(function (id) {
-    const f = document.getElementById(id);
-    if (!f) return;
-    f.addEventListener('submit', function () {
-      const label = f.getAttribute('data-busy-label') || 'در حال انجام…';
-      setFormBusy(f, true, label);
-      showOp('عملیات در حال اجرا', label, 'warn');
-    });
-  });
-
-  if (!new URLSearchParams(location.search).get('ok') && restoreRoot && restoreRoot.dataset.awaitingRestart === '1') {
-    beginWaitingRestart({
-      pre_boot_id: restoreRoot.dataset.preBoot || '',
-    });
-  }
-  if (restoreRoot && restoreRoot.dataset.running === '1') {
-    startPoll();
-    if ('{{ st.step_key or "" }}') markSteps('{{ st.step_key or "validate" }}');
-  }
-})();
-</script>
+<div class="ui-modal ds" id="modal-backup-restore" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="backup-restore-title">
+    {{ ds_modal_head('upload', 'بررسی و ریستور بکاپ', 'backup-restore-title', tone='neutral') }}
+    <form method="post" action="/backup/restore/0" class="form-stack ds-body" id="backup-restore-form" data-phrase="{{ restore_confirm_phrase }}">
+      {% call ds_sec('بکاپ', extra_class='ds-sec-first') %}
+        <p class="muted" id="backup-check-state" role="status">در حال بررسی بکاپ…</p>
+        <ul class="bc-lines" id="backup-check-facts" hidden></ul>
+      {% endcall %}
+      {% call ds_sec('نتیجهٔ بررسی', sid='backup-check-result') %}
+        <ul class="bc-lines" id="backup-check-list"></ul>
+        <div class="ds-note" data-tone="danger" id="backup-check-update" hidden>{{ ico("shield") }}<span>اول پنل را از کانال <strong id="backup-check-channel">پایدار</strong> به‌روز کنید، بعد دوباره ریستور را شروع کنید. <a href="/settings?tab=update">رفتن به آپدیت پنل</a></span></div>
+      {% endcall %}
+      {% call ds_sec('تأیید', sid='backup-check-confirm') %}
+        <div class="ds-rows">{{ ds_switch('restore_env', 'بازیابی .env و گواهی SSL', 'برای انتقال به سرور جدید روشن بماند؛ اتصال دیتابیس و پورت این سرور دست نمی‌خورد.', id='backup-restore-env') }}</div>
+        <label class="form-field">برای شروع، کلمهٔ «{{ restore_confirm_phrase }}» را بنویسید
+          <input name="confirm_phrase" id="backup-restore-phrase" type="text" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="ds-note" data-tone="danger">{{ ico("shield") }}<span>همهٔ اطلاعات فعلی این سرور با این بکاپ جایگزین می‌شود. قبل از شروع، بکاپ ایمنی خودکار ساخته می‌شود.</span></div>
+      {% endcall %}
+      {{ ds_foot('شروع ریستور', primary_class='btn btn-danger', primary_id='backup-restore-btn') }}
+    </form>
+  </div>
+</div>
+{% endif %}
+<script src="/static/backup-restore.js?v={{ asset_v('backup-restore.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>

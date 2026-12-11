@@ -69,6 +69,9 @@ MAGIC = "pgclock-backup-v1"
 # Uploads, receipts and guide files of a large shop; the 2 GiB expanded-size limit still applies.
 MAX_ARCHIVE_MEMBERS = 20000
 
+# The word an admin types in the web panel to confirm a restore; the route checks it again.
+RESTORE_CONFIRM_PHRASE = "ریستور"
+
 RESTORE_STEPS = [
     ("validate", "بررسی بکاپ", 10),
     ("tools", "نصب ابزار PostgreSQL", 18),

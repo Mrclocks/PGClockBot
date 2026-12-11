@@ -41,6 +41,7 @@ BACKUP_ROUTES = (
     ("GET", "/backup/status"),
     ("POST", "/backup/create"),
     ("POST", "/backup/restore/abc"),
+    ("GET", "/backup/preflight/abc"),
     ("POST", "/backup/delete/abc"),
     ("GET", "/backup/download/abc"),
 )

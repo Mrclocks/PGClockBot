@@ -874,3 +874,4 @@ tests/test_pg_client_tools.py
 # A restored HTTPS address is kept only with its certificate; the pre-restore report.
 tests/test_backup_address_restore.py
 tests/test_restore_preflight.py
+tests/test_backup_restore_page.py
