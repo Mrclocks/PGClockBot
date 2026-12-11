@@ -962,6 +962,7 @@ DEFAULT_SETTINGS = {
     "notify_pending_approval": "1",
     "notify_new_order": "0",
     "notify_trial_claimed": "1",
+    "notify_new_member": "0",
     "notify_wallet_topup": "1",
     "notify_new_ticket": "1",
     TICKET_REMINDER_KEY: TICKET_REMINDER_DEFAULT,

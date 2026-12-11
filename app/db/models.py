@@ -113,6 +113,8 @@ class BotUser(Base):
     color_tag: Mapped[Optional[str]] = mapped_column(String(16), nullable=True, index=True)
     risk_flags: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # CSV
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Set once the «عضو جدید» staff notice was claimed (member_join_notify); NULL = not announced yet.
+    join_notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     services: Mapped[list["UserService"]] = relationship(
         back_populates="owner", foreign_keys="UserService.bot_user_id"

@@ -135,6 +135,12 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "1",
     ),
     (
+        "notify_new_member",
+        "عضو جدید ربات",
+        "وقتی کاربر تازه‌ای ربات را استارت می‌کند — با نام، یوزرنیم، آیدی، شماره (اگر فرستاده باشد) و تاریخ و ساعت عضویت",
+        "0",
+    ),
+    (
         "notify_trial_claimed",
         "دریافت اکانت تست",
         "وقتی کاربری اکانت تست رایگان می‌گیرد — با نام، یوزرنیم و آیدی تلگرام او",
@@ -215,6 +221,7 @@ SHOP_NOTIFY_PERM_MAP: dict[str, frozenset[str]] = {
     "notify_pending_approval": frozenset({"payments"}),
     "notify_new_order": frozenset({"orders"}),
     "notify_trial_claimed": frozenset({"orders"}),
+    "notify_new_member": frozenset({"dashboard", "customer_notes"}),
     "notify_new_ticket": frozenset({"tickets"}),
     "notify_auto_approve": frozenset({"payments"}),
 }
