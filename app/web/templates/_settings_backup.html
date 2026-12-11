@@ -66,8 +66,8 @@
   <div class="card settings-card">
     <h2>بکاپ کامل اطلاعات</h2>
     <p class="muted update-card-caption">
-      آرشیو ZIP همیشه شامل دیتابیس کامل پلتفرم (همه فروشگاه‌ها)، آپلودها و فایل ورود وب‌پنل (<code dir="ltr">web_admin.json</code>) است.
-      فایل <code dir="ltr">.env</code> (توکن ربات و اسرار) پیش‌فرض <strong>خارج</strong> است — مثل بکاپ زمان‌بندی‌شده؛ فقط با سوییچ + تأیید امنیتی اضافه می‌شود.
+      آرشیو ZIP همیشه شامل دیتابیس کامل پلتفرم (همه فروشگاه‌ها)، آپلودها، فایل‌های تیکت، رسانهٔ آموزش‌ها و پیام‌های همگانی، آیکون اپ و فایل ورود وب‌پنل (<code dir="ltr">web_admin.json</code>) است.
+      فایل <code dir="ltr">.env</code> (توکن ربات و اسرار) و گواهی SSL پیش‌فرض <strong>خارج</strong> هستند — مثل بکاپ زمان‌بندی‌شده؛ فقط با سوییچ + تأیید امنیتی اضافه می‌شوند.
       قبل از هر ریستور، یک بکاپ ایمنی خودکار (با .env) ساخته می‌شود.
     </p>
     <div class="update-meta">
@@ -103,7 +103,7 @@
       <div class="setting-item full" id="backup-env-confirm-wrap" hidden>
         <div class="flash err" role="alert">
           <strong>هشدار امنیتی:</strong>
-          با روشن کردن این گزینه، توکن ربات تلگرام، رمزها و اسرار سرور داخل ZIP می‌روند.
+          با روشن کردن این گزینه، توکن ربات تلگرام، رمزها، اسرار سرور و کلید خصوصی گواهی SSL داخل ZIP می‌روند.
           حتی بدون .env، فایل <code dir="ltr">web_admin.json</code> (ورود وب‌پنل) همچنان در بکاپ هست — فایل را جای امن نگه دارید.
           {% set on_values = ['1', 'true', 'yes', 'on'] %}
           {% if values.get('backup_telegram_enabled') in on_values %}

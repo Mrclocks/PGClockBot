@@ -71,6 +71,14 @@ from app.services.restore_journal import (
 logger = logging.getLogger(__name__)
 
 WORK_DIR_NAME = ".restore-work"
+# Folders under data/ a backup carries as they are. ``user_photos`` is left out on purpose: it is a
+# cache of Telegram profile photos that refills itself.
+DATA_TREES = ("uploads", "private", "guide_media", "broadcast_media", "pwa")
+# Secret material: carried only by a backup that includes .env, like the bot token.
+SECRET_TREES = ("certs",)
+SECRET_FILES = ("webhook_secret.token",)
+# Files inside a tree that describe a moment on the old server, not data.
+TRANSIENT_TREE_FILES = frozenset({"certs/progress.json"})
 POSTGRES_DUMP_MEMBER = "data/postgres.dump"
 WEB_SECRET_MEMBER = "secrets/web_secret"
 DISK_MARGIN_BYTES = 64 * 1024 * 1024
@@ -256,12 +264,17 @@ def _stage_data_files(extract_data: Path, data_dir: Path, restore_id: str) -> li
         swaps.append(stage_copy(extract_data / in_progress, data_dir / in_progress, restore_id))
     elif (data_dir / in_progress).exists():
         swaps.append(stage_absent(data_dir / in_progress, restore_id))
-    for tree in ("uploads", "private"):
+    for tree in (*DATA_TREES, *SECRET_TREES):
         if (extract_data / tree).is_dir():
             swaps.append(stage_copy(extract_data / tree, data_dir / tree, restore_id))
         elif tree == "uploads":
             # The snapshot had no uploads: the restored panel starts with none either.
             swaps.append(stage_empty_dir(data_dir / tree, restore_id))
+    swaps.extend(
+        stage_copy(extract_data / name, data_dir / name, restore_id)
+        for name in SECRET_FILES
+        if (extract_data / name).is_file()
+    )
     return swaps
 
 
