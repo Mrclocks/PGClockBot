@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import Message
 from sqlalchemy import select
 
+from app.bot import album_batch
 from app.bot.handlers import support_screen
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services import notifications, ticket_live_screens
@@ -106,7 +108,7 @@ class CustomerScreenCase(PostgresTestCase):
     def typed(self, text: str | None) -> MagicMock:
         message = MagicMock(spec=Message)
         message.text, message.message_id, message.caption = text, 50, None
-        message.photo = message.document = None
+        message.photo = message.document = message.media_group_id = None
         message.chat = SimpleNamespace(id=CUSTOMER_CHAT)
         message.bot = self.bot()
         message.answer = AsyncMock(return_value=SimpleNamespace(message_id=60))
@@ -284,6 +286,37 @@ class CustomerScreenFileTests(CustomerScreenCase):
         markup = message.answer.await_args.kwargs["reply_markup"]
         data = [b.callback_data for row in markup.inline_keyboard for b in row]
         self.assertIn(support_screen.file_callback(saved.id), data)
+
+    async def test_an_album_refreshes_the_screen_and_alerts_staff_once(self) -> None:
+        await self.open(5)
+        photos = []
+        for index in range(3):
+            photo = self.photo()
+            photo.message_id = 50 + index
+            photo.media_group_id = "album-1"
+            photo.caption = "screenshot" if index == 0 else None
+            photo.photo = [SimpleNamespace(file_id=f"photo-{index}", file_size=2048)]
+            photos.append(photo)
+
+        async def one(photo: MagicMock) -> None:
+            async with self.Session() as session:
+                await support_screen.customer_screen_input(photo, session, await self.customer(), self.state)
+
+        with (
+            patch.object(support_screen, "notify_staff", self.notify),
+            patch.object(album_batch, "ALBUM_SETTLE_SECONDS", 0.2),
+        ):
+            await asyncio.gather(*(one(photo) for photo in photos))
+        self.notify.assert_awaited_once()
+        self.assertIn("۳ فایل", self.notify.await_args.kwargs["body"])
+        self.assertEqual(sum(photo.answer.await_count for photo in photos), 1)
+        deleted = sorted(c.kwargs["message_id"] for p in photos for c in p.bot.delete_message.await_args_list)
+        self.assertEqual(deleted, [40, 50, 51, 52])
+        async with self.Session() as session:
+            files = await session.scalars(select(TicketMessage.attachment_file_id)
+                                          .where(TicketMessage.attachment_file_id.like("photo-%")))
+            self.assertEqual(sorted(files), ["photo-0", "photo-1", "photo-2"])
+        self.assertEqual(album_batch._albums, {})
 
     async def _file(self, *, internal: bool = False, ticket_id: int = 5) -> int:
         async with self.Session() as session:
