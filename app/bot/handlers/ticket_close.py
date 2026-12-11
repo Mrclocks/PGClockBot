@@ -11,6 +11,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot import keyboards as kb
 from app.bot.handlers.ticket_screen import (
     MODE_CLOSE,
     MODE_DUPLICATE,
@@ -61,6 +62,15 @@ async def _open_ticket(
     return ticket
 
 
+def close_menu_markup(tid: int) -> InlineKeyboardMarkup:
+    """The ways to close ticket ``tid``, with the bot's own back button."""
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [close_button("✅ بستن", f"{PREFIX}:cx:{tid}"), button("✍️ بستن با پیام", f"{PREFIX}:cm:{tid}")],
+        [button("🔁 تکراری از…", f"{PREFIX}:dp:{tid}"), button("🚫 رد با دلیل", f"{PREFIX}:rj:{tid}")],
+        [kb.back_button(None, screen_callback(tid))],
+    ])
+
+
 @router.callback_query(F.data.regexp(rf"^{PREFIX}:cl:\d{{1,12}}$"))
 async def close_menu(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext,
@@ -73,12 +83,7 @@ async def close_menu(
     await callback.answer()
     await leave_screen(state)
     tid = int(ticket.id)
-    markup = InlineKeyboardMarkup(inline_keyboard=[
-        [close_button("✅ بستن", f"{PREFIX}:cx:{tid}"), button("✍️ بستن با پیام", f"{PREFIX}:cm:{tid}")],
-        [button("🔁 تکراری از…", f"{PREFIX}:dp:{tid}"), button("🚫 رد با دلیل", f"{PREFIX}:rj:{tid}")],
-        [button("🔙 بازگشت", screen_callback(tid))],
-    ])
-    await safe_edit_text(callback.message, CLOSE_TEXT.format(tid=tid), reply_markup=markup)
+    await safe_edit_text(callback.message, CLOSE_TEXT.format(tid=tid), reply_markup=close_menu_markup(tid))
 
 
 @router.callback_query(F.data.regexp(rf"^{PREFIX}:cx:\d{{1,12}}$"))
@@ -108,7 +113,7 @@ async def close_with_text(
     await callback.answer()
     mode = MODE_CODES[(callback.data or "").split(":")[1]]
     tid = int(ticket.id)
-    markup = InlineKeyboardMarkup(inline_keyboard=[[button("🔙 بازگشت", screen_callback(tid))]])
+    markup = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, screen_callback(tid))]])
     await safe_edit_text(callback.message, MODE_PROMPTS[mode].format(tid=tid), reply_markup=markup)
     screen_id = callback.message.message_id if callback.message else None
     await remember_screen(state, ticket, screen_id, 0, mode=mode)

@@ -63,7 +63,6 @@ TITLE = "🗂 دسته‌ها و پلن‌های فروشگاه"
 BTN_RENAME_CATEGORY = "✏️ نام و ایموجی"
 BTN_RENAME_PLAN = "✏️ نام"
 BTN_CLEAR_ICON = "🧹 حذف ایموجی"
-BTN_BACK = "⬅️ بازگشت"
 INHERIT_LABEL = {"c": "↺ رنگ نوع پلن", "p": "↺ رنگ دسته"}
 TEXT_SAVED = "✅ ذخیره شد."
 TEXT_MOVED = "✅ ترتیب ذخیره شد؛ در وب‌پنل هم همین است."
@@ -139,7 +138,7 @@ def _color_rows(actor: EditorActor, kind: str, row_id: int, current: str | None)
 def list_view(actor: EditorActor, catalog: rows.CatalogRows) -> tuple[str, InlineKeyboardMarkup]:
     keyboard = [[_button(f"🏷 {c.name}", _cb(actor, "c", c.id))] for c in catalog.categories]
     keyboard += [[_button(f"💎 {p.name}", _cb(actor, "p", p.id))] for p in catalog.plans]
-    keyboard.append([_button(BTN_BACK, f"{EDIT_CALLBACK_ROOT}:{audience_code(actor)}:o:c.shop")])
+    keyboard.append([kb.back_button(None, f"{EDIT_CALLBACK_ROOT}:{audience_code(actor)}:o:c.shop")])
     hint = "یک دسته یا پلن را برای تغییر نام یا رنگ انتخاب کنید." if len(keyboard) > 1 else TEXT_EMPTY
     return f"<b>{TITLE}</b>\n{hint}", InlineKeyboardMarkup(inline_keyboard=keyboard)
 
@@ -154,7 +153,7 @@ def category_view(actor: EditorActor, category: PlanCategory) -> tuple[str, Inli
     if category.icon_custom_emoji_id:
         keyboard.append([_button(BTN_CLEAR_ICON, _cb(actor, "ci", category.id))])
     keyboard += _color_rows(actor, "c", category.id, category.button_style)
-    keyboard.append([_button(BTN_BACK, _cb(actor, "l"))])
+    keyboard.append([kb.back_button(None, _cb(actor, "l"))])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
@@ -162,7 +161,7 @@ def plan_view(actor: EditorActor, plan: Plan) -> tuple[str, InlineKeyboardMarkup
     lines = [f"💎 <b>{html.escape(plan.name)}</b>", f"رنگ: {_swatch(plan.button_style, inherit=INHERIT_LABEL['p'])}"]
     keyboard = [[_button(BTN_RENAME_PLAN, _cb(actor, "pn", plan.id))]]
     keyboard += _color_rows(actor, "p", plan.id, plan.button_style)
-    keyboard.append([_button(BTN_BACK, _cb(actor, "l"))])
+    keyboard.append([kb.back_button(None, _cb(actor, "l"))])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 

@@ -302,7 +302,7 @@ async def canned_menu(
     await leave_screen(state)
     replies = await list_canned(session, ticket.reseller_id)
     rows = two_columns([button(f"📋 {reply.title}"[:40], f"tkt:cr:{ticket_id}:{int(reply.id)}") for reply in replies])
-    rows.append([button("🔙 بازگشت", screen_callback(ticket_id))])
+    rows.append([kb.back_button(None, screen_callback(ticket_id))])
     text = f"⚡️ <b>پاسخ آماده برای تیکت #{ticket_id}</b>\nیکی را انتخاب کنید؛ پیش از ارسال نشانتان داده می‌شود."
     await safe_edit_text(callback.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 

@@ -49,7 +49,6 @@ _GROUP_SCREENS = {group_id: screen_id for screen_id, group_id in SCREEN_TEXT_GRO
 PREVIEW_LENGTH = 24
 
 BTN_RESET = "↺ متن پیش‌فرض"
-BTN_BACK = "⬅️ بازگشت"
 BTN_DONE = "✅ پایان"
 TEXT_SAVED = "✅ متن ذخیره شد."
 TEXT_RESET = "✅ متن پیش‌فرض برگشت."
@@ -107,7 +106,7 @@ def list_view(request: TextRequest, group: BotTextGroup, ui: dict[str, str]) -> 
     screen_id = _GROUP_SCREENS.get(group.id)
     if request.mode == "p" and screen_id:
         back = f"{EDIT_CALLBACK_ROOT}:{request.audience}:o:{screen_id}"
-        rows.append([InlineKeyboardButton(text=BTN_BACK, callback_data=back)])
+        rows.append([kb.back_button(None, back)])
     else:
         rows.append([InlineKeyboardButton(text=BTN_DONE, callback_data=_cb(request, "x"))])
     text = f"✏️ <b>متن‌های {html.escape(group.title)}</b>\n{TEXT_LIST_HINT}"
@@ -129,7 +128,7 @@ def prompt_view(request: TextRequest, text: BotText, ui: dict[str, str]) -> tupl
     lines.append("برای انصراف: انصراف")
     rows = [
         [InlineKeyboardButton(text=BTN_RESET, callback_data=_cb(request, "r", request.index))],
-        [InlineKeyboardButton(text=BTN_BACK, callback_data=_cb(request, "l"))],
+        [kb.back_button(None, _cb(request, "l"))],
     ]
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
