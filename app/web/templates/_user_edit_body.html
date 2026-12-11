@@ -349,6 +349,12 @@
             <span class="muted">مانده زمان</span>
             <strong>{{ s.time_label }}</strong>
           </div>
+          {% for row in s.connection %}
+          <div class="user-edit-wallet-pill svc-stat-pill">
+            <span class="muted">{{ row.label }}</span>
+            <strong{% if row.verbatim %} dir="ltr"{% endif %}>{{ row.value }}</strong>
+          </div>
+          {% endfor %}
         </div>
         {% set renew_link = (renew_links or {}).get(s.service.id) %}
         {% if s.subscription_url or renew_link %}

@@ -87,6 +87,7 @@ from app.services.service_controls import service_controls
 from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_link_reset import link_reset_button
 from app.services.service_reservations import shows_reservation_button
+from app.services.service_connection_info import connection_payload, with_first_connection
 from app.services.shop_maintenance import maintenance_plain_text
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.wallet import get_wallet_balance
@@ -324,6 +325,7 @@ def _serialize_service(svc: UserService, info: dict | None = None) -> dict:
         "pending_start": pending,
         # A past moment, not an expiry: sent raw so it is never labelled "expired".
         "online_at": _iso_time(info.get("online_at")) if not upstream_err else None,
+        **connection_payload(with_first_connection(info, svc)),
         "error": info.get("error"),
         "error_code": info.get("error_code"),
         "error_message": info.get("error_message"),
@@ -342,7 +344,7 @@ def _unavailable_service_row(svc: UserService) -> dict:
         "subscription_url": "", "status": "—", "status_fa": "—",
         "traffic": "—", "traffic_pct": None, "traffic_left": "—", "expire": "—", "expire_at": None,
         "expire_days": None, "expire_days_label": "—", "pending_start": False,
-        "online_at": None, "info_fetched_at": None,
+        "online_at": None, "info_fetched_at": None, **connection_payload(None),
         **service_info_error("invalid_response"),
     }
 

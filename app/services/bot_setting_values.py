@@ -165,6 +165,7 @@ def next_select_value(key: str, current: str | None) -> str:
 EMPTY_MEANS_DEFAULT_KEYS: frozenset[str] = NOTICE_TEXT_KEYS | BOT_TEXT_KEYS | {
     "user_alert_time_text",
     "user_alert_traffic_text",
+    "first_connect_text",
     TOPUP_PRESETS_KEY,
 }
 DEFAULT_WORDS: frozenset[str] = frozenset({"پیش‌فرض", "پیشفرض", "default"})

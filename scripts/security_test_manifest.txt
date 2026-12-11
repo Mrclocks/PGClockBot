@@ -881,3 +881,5 @@ tests/test_server_ssl_restore_cli.py
 tests/test_pgclock_restore_menu.py
 tests/test_member_join_notify.py
 tests/test_notify_bot.py
+tests/test_first_connect.py
+tests/test_service_connection_info.py

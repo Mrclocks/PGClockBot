@@ -567,6 +567,11 @@ class UserService(Base):
             "ix_user_services_first_use_pending", "created_at",
             postgresql_where=text("first_use_checked_at IS NULL"),
         ),
+        # Services still watched for their first connection, least recently checked first.
+        Index(
+            "ix_user_services_first_connect_watch", text("on_hold_seen_at NULLS FIRST"), "id",
+            postgresql_where=text("first_connect_done_at IS NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -648,6 +653,11 @@ class UserService(Base):
     activity_used_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # 0 = unlimited volume.
     activity_limit_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # First-connection watch (first_connect.py): last time the service was seen waiting for its first
+    # connection, when the panel first showed it connected, and when the watch ended for it.
+    on_hold_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_connect_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     owner: Mapped["BotUser"] = relationship(

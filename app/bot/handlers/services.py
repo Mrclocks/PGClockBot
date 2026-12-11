@@ -36,6 +36,7 @@ from app.services.service_cancellation_settings import cancellation_policy
 from app.services.bot_text_render import text_html
 from app.services.rich_screens import SERVICE_CARD, shows_rich
 from app.services.service_card_rich import build_service_card_rich
+from app.services.service_connection_info import connection_lines_html, connection_rows, with_first_connection
 from app.services.delivery import RichDeliveryOutcome, send_subscription_qr_photo
 from app.services.renewal_preview_rich import build_renewal_preview_rich
 from app.services.subscription_link_card import send_link_card
@@ -629,10 +630,11 @@ async def _open_service_card(
             await record_presence(session, svc_id, PRESENT)
         await session.commit()
     # Display only, after the cache sync: saved values must never be written back as live.
-    info = period_view(with_stored_quota(info, svc), svc)
+    info = with_first_connection(period_view(with_stored_quota(info, svc), svc), svc)
     info.setdefault("username", svc.pg_username)
     info["display_name"] = getattr(svc, "display_name", None)
-    text = format_message(text_html(ui, "service_card_title"), service_card(info))
+    connection = connection_lines_html(connection_rows(info))
+    text = format_message(text_html(ui, "service_card_title"), service_card(info, connection_lines=connection))
     if callback.message:
         markup = service_card_keyboard(svc_id, ui, ended=await is_service_ended(session, svc))
         rich = build_service_card_rich(info, ui=ui) if shows_rich(ui, SERVICE_CARD) else None

@@ -543,7 +543,9 @@ CONNECTION_STATUS_RICH_KEYS = frozenset(
 
 # HTML message templates (placeholders filled by message_variables) whose bot edit keeps premium
 # emoji as <tg-emoji> tags in the stored HTML instead of a packed value.
-HTML_TEMPLATE_EMOJI_KEYS = frozenset({"user_alert_time_text", "user_alert_traffic_text", *NOTICE_TEXT_KEYS})
+HTML_TEMPLATE_EMOJI_KEYS = frozenset(
+    {"user_alert_time_text", "user_alert_traffic_text", "first_connect_text", *NOTICE_TEXT_KEYS}
+)
 
 # Message bodies packed/re-sent with entities. Button labels use icon_custom_emoji_id
 # separately (see is_button_label_key) — do not put btn_* here except legacy terms btns.

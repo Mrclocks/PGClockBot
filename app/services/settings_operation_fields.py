@@ -37,6 +37,8 @@ USAGE_ALERT_FIELDS: list[Field] = [
     ("user_alert_traffic_text", "متن هشدار کمبود حجم", "textarea"),
     ("user_alert_price_preview_enabled", "نمایش قیمت تمدید در هشدار", "toggle"),
     ("first_use_nudge_enabled", "پیام کمکی سرویس بدون مصرف", "toggle"),
+    ("first_connect_notice_enabled", "پیام تبریک اولین اتصال", "toggle"),
+    ("first_connect_text", "متن تبریک اولین اتصال", "textarea"),
 ]
 
 # Same keys as the web «تمدید خودکار سرویس» group; a shop has its own copy.
