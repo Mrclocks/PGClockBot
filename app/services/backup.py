@@ -52,6 +52,7 @@ from app.services.backup_restore import (
 )
 from app.services.restore_gate import open_gate
 from app.services.restore_journal import load_journal
+from app.services.update_channel import get_deployed_channel
 from app.services.updates import is_newer, local_version
 
 log = logging.getLogger(__name__)
@@ -70,6 +71,7 @@ MAX_ARCHIVE_MEMBERS = 20000
 
 RESTORE_STEPS = [
     ("validate", "بررسی بکاپ", 10),
+    ("tools", "نصب ابزار PostgreSQL", 18),
     ("safety", "پشتیبان ایمنی", 25),
     ("db", "بازیابی دیتابیس", 55),
     ("migrate", "به‌روزرسانی ساختار دیتابیس", 65),
@@ -439,6 +441,13 @@ def create_backup(
                 "alembic_revision": _schema_revision(),
                 # Exact counts from the dump's snapshot; a restore commits only when they match.
                 "table_rows": dumped.table_rows,
+                # A restore on a server with an older client installs this version first.
+                "pg_dump_major": dumped.tool_major,
+                "pg_server_major": dumped.server_major,
+                # Which channel and address the backup came from: a restore can tell the admin
+                # to update first, and check whether the domain points at the new server.
+                "app_channel": get_deployed_channel(),
+                "public_base_url": (get_settings().public_base_url or "").strip()[:300],
                 "files": files_meta,
                 "file_count": len(files_meta),
             }

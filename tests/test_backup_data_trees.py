@@ -101,3 +101,12 @@ def test_an_older_backup_without_the_new_folders_keeps_the_ones_on_this_server()
 
     assert result["ok"] is True, result
     assert (data_dir / "guide_media" / "kept.mp4").read_text(encoding="utf-8") == "kept"
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_the_backup_records_which_postgresql_wrote_it():
+    created = backup_mod.create_backup(note="t", created_by="test")
+    manifest = backup_mod.read_manifest(Path(created["path"]))
+    assert isinstance(manifest["pg_dump_major"], int) and manifest["pg_dump_major"] >= 12
+    assert isinstance(manifest["pg_server_major"], int) and manifest["pg_server_major"] >= 12
+    assert manifest["app_channel"] in {"main", "dev"}

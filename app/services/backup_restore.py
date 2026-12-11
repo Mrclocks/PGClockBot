@@ -42,8 +42,14 @@ from app.services.backup_env import (
     with_env_value,
     write_private_file,
 )
-from app.services.backup_postgres import BackupDatabaseError, check_dump_readable, restore_database
+from app.services.backup_postgres import (
+    VERSION_MESSAGE,
+    BackupDatabaseError,
+    check_dump_readable,
+    restore_database,
+)
 from app.services.backup_sql_stream import valid_row_counts
+from app.services.pg_client_tools import client_major_for, install_pg_client
 from app.services.restore_files import (
     FileSwap,
     apply_swap,
@@ -87,6 +93,7 @@ SAFETY_CREATED_BY_PREFIX = "safety:"
 _SECRET_FORMAT = re.compile(r"^[A-Za-z0-9_\-+/=.]{16,256}$")
 
 STEP_LABELS = {
+    "tools": "نصب ابزار PostgreSQL",
     "safety": "پشتیبان ایمنی",
     "db": "بازیابی دیتابیس",
     "migrate": "به‌روزرسانی ساختار دیتابیس",
@@ -359,7 +366,22 @@ def _new_journal(req: RestoreRequest, paths: RestorePaths, restore_id: str) -> R
     return journal
 
 
-def _prepare(journal: RestoreJournal, req: RestoreRequest, paths: RestorePaths) -> tuple[Path, Path]:
+def _ensure_dump_reader(dump: Path, manifest: dict[str, Any], report: Report) -> None:
+    """Find a pg_restore for the dump, installing the client that wrote it when none can read it."""
+    try:
+        check_dump_readable(dump)
+        return
+    except BackupDatabaseError as exc:
+        if str(exc) != VERSION_MESSAGE:
+            raise
+    report("tools")
+    install_pg_client(client_major_for(manifest))
+    check_dump_readable(dump)
+
+
+def _prepare(
+    journal: RestoreJournal, req: RestoreRequest, paths: RestorePaths, report: Report,
+) -> tuple[Path, Path]:
     """Steps that change nothing live: extraction, dump check and staged copies of the files."""
     work = Path(journal.work_dir)
     source_copy = work / "source.zip"
@@ -367,7 +389,7 @@ def _prepare(journal: RestoreJournal, req: RestoreRequest, paths: RestorePaths) 
     extract_root = work / "extract"
     dump = _extract(source_copy, extract_root, req.manifest)
     source_copy.unlink(missing_ok=True)
-    check_dump_readable(dump)
+    _ensure_dump_reader(dump, req.manifest, report)
     journal.swaps = _stage_data_files(extract_root / "data", paths.data_dir, journal.restore_id)
     save_journal(paths.data_dir, journal)
     return extract_root, dump
@@ -470,7 +492,7 @@ def run_restore(
         report(step, **extra)
 
     try:
-        extract_root, dump = _prepare(journal, req, paths)
+        extract_root, dump = _prepare(journal, req, paths, mark)
         _replace_database(journal, req, paths, dump, report=mark, safety_backup=safety_backup)
     except Exception:
         # The database transaction never committed: nothing live changed.
