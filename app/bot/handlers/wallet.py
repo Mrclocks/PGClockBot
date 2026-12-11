@@ -807,6 +807,7 @@ async def wallet_receipt_photo(
         )
         return
     photo = message.photo[-1]
+    keep_message(message)  # the buyer's receipt stays with the payment it belongs to
     await retire_prompt_buttons(message, state)
     await state.clear()
     text = await submit_receipt(
@@ -904,6 +905,7 @@ async def generic_receipt(
     if not payment:
         return
     photo = message.photo[-1]
+    keep_message(message)  # the buyer's receipt stays with the payment it belongs to
     await retire_prompt_buttons(message, state)
     text = await submit_receipt(
         session,

@@ -292,3 +292,108 @@ class SettingTests(RoutesHarness):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreciseCleanupTests(unittest.IsolatedAsyncioTestCase):
+    """The cases where a message used to stay: a photo, a notice turned into a menu, a stale tracked panel,
+    a delete refused for a passing reason, and a handler that failed after showing something."""
+
+    def setUp(self) -> None:
+        for name in ("_log", "_homes", "_kept"):
+            patcher = patch.object(chat_cleanup, name, ThrowawayLog())
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.token = chat_cleanup._cleanup_on.set(True)
+        self.addCleanup(chat_cleanup._cleanup_on.reset, self.token)
+
+    async def test_a_notice_edited_into_a_menu_goes_with_the_next_panel(self) -> None:
+        chat = _Chat()
+        notice = chat.message()
+        chat_cleanup.mark_kept((1, 100), notice.message_id)
+        await nav_inline.present_inline_only(notice, text="menu", inline=PANEL)
+        later = await nav_inline.present_inline_only(chat.message(from_bot=False), text="other", inline=PANEL)
+        self.assertIn(notice.message_id, chat.deleted())
+        self.assertNotIn(later.message_id, chat.deleted())
+
+    async def test_a_kept_record_is_never_retired_as_a_panel(self) -> None:
+        chat = _Chat()
+        record = chat.message()
+        chat_cleanup.keep_message(record)
+        await chat_cleanup.retire_panel(chat.bot, (1, 100), record.message_id)
+        self.assertEqual(chat.deleted(), [])
+
+    async def test_a_stale_tracked_panel_is_removed_even_when_off_the_temporary_list(self) -> None:
+        chat = _Chat()
+        old_panel = chat.message()
+        state = MagicMock()
+        state.get_data = AsyncMock(return_value={nav_inline.NAV_PANEL_CHAT_KEY: 100,
+                                                 nav_inline.NAV_PANEL_MSG_KEY: old_panel.message_id})
+        state.update_data = AsyncMock()
+        tap = chat.message(from_bot=False)
+        with patch.object(nav_inline, "panel_is_still_live", return_value=False), \
+                patch.object(nav_inline, "clear_nav_panel", AsyncMock()), \
+                patch.object(nav_inline, "remember_nav_panel", AsyncMock()):
+            fresh = await nav_inline.present_nav_panel(tap, text="admin", inline=PANEL, state=state)
+        self.assertIn(old_panel.message_id, chat.deleted())
+        self.assertNotIn(fresh.message_id, chat.deleted())
+
+    async def test_a_delete_refused_for_a_passing_reason_is_tried_again(self) -> None:
+        from aiogram.exceptions import TelegramRetryAfter
+
+        chat = _Chat()
+        chat_cleanup.note_id((1, 100), 7)
+        chat.bot.delete_messages.side_effect = [TelegramRetryAfter(method=MagicMock(), message="flood", retry_after=1), True]
+        await chat_cleanup.sweep_except(chat.bot, (1, 100), [])
+        await chat_cleanup.sweep_except(chat.bot, (1, 100), [])
+        self.assertEqual([c.kwargs["message_ids"] for c in chat.bot.delete_messages.await_args_list], [[7], [7]])
+
+    async def test_a_message_already_gone_is_not_tried_again(self) -> None:
+        chat = _Chat()
+        chat_cleanup.note_id((1, 100), 7)
+        chat.bot.delete_messages.side_effect = TelegramBadRequest(method=MagicMock(), message="not found")
+        await chat_cleanup.sweep_except(chat.bot, (1, 100), [])
+        await chat_cleanup.sweep_except(chat.bot, (1, 100), [])
+        self.assertEqual(chat.bot.delete_messages.await_count, 1)
+
+    def test_more_than_thirty_temporaries_are_all_remembered(self) -> None:
+        for message_id in range(1, 61):
+            chat_cleanup.note_id((1, 100), message_id)
+        self.assertEqual(len(chat_cleanup._log.take_except((1, 100), None, 1.0)), 60)
+
+
+class PersonInputTests(unittest.IsolatedAsyncioTestCase):
+    async def _update(self, message: MagicMock, handler) -> tuple[ThrowawayLog, MagicMock]:
+        log = ThrowawayLog()
+        bot = MagicMock(id=1, delete_messages=AsyncMock())
+        with (
+            patch.object(chat_cleanup, "_log", log),
+            patch.object(chat_screen, "get_all_settings", AsyncMock(return_value={"chat_cleanup_enabled": "1"})),
+            patch.object(chat_screen, "Message", MagicMock),
+        ):
+            data = {"session": MagicMock(), "bot": bot}
+            try:
+                await ChatScreenMiddleware()(handler, SimpleNamespace(message=message), data)
+            except RuntimeError:
+                pass
+        return log, bot
+
+    @staticmethod
+    def _photo(message_id: int = 9) -> MagicMock:
+        message = MagicMock(spec=["text", "photo", "chat", "bot", "message_id"])
+        message.text, message.photo, message.message_id = None, [object()], message_id
+        message.chat, message.bot = SimpleNamespace(id=100, type="private"), MagicMock(id=1)
+        return message
+
+    async def test_a_photo_the_person_sends_is_temporary(self) -> None:
+        log, _ = await self._update(self._photo(), AsyncMock())
+        self.assertEqual(log.take_except((1, 100), None, 1.0), [9])
+
+    async def test_a_handler_that_fails_after_showing_a_panel_still_tidies_the_chat(self) -> None:
+        async def failing(_event, _data):
+            chat_cleanup.note_id((1, 100), 3)
+            chat_screen.current_turn().shown.add(10)
+            raise RuntimeError("boom")
+
+        _, bot = await self._update(self._photo(), failing)
+        swept = [i for c in bot.delete_messages.await_args_list for i in c.kwargs["message_ids"]]
+        self.assertEqual(sorted(swept), [3, 9])

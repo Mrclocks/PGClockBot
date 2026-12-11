@@ -22,6 +22,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.chat_cleanup import panel_from_edit
 from app.bot.handlers.support import message_attachment
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
@@ -156,7 +157,10 @@ async def show_customer_screen(callback: CallbackQuery, session: AsyncSession, s
         return
     screen, markup, can_write = await build_customer_screen(session, ticket, page)
     screen_id = int(message.message_id)
-    if not await safe_edit_text(message, screen.text, reply_markup=markup):
+    if await safe_edit_text(message, screen.text, reply_markup=markup):
+        # The notice that opened it is the ticket's screen now; it leaves with the screen.
+        panel_from_edit(message)
+    else:
         screen_id = int((await message.answer(screen.text, reply_markup=markup)).message_id)
     await _remember(state, ticket, screen_id, screen.page, can_write=can_write)
 

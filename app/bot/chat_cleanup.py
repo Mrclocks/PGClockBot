@@ -23,7 +23,7 @@ from contextvars import ContextVar
 from typing import Any
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramNetworkError, TelegramRetryAfter, TelegramServerError
 from aiogram.types import Message, ReplyKeyboardMarkup
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -31,7 +31,8 @@ from app.services.chat_message_ledger import KIND_HOME, KIND_THROWAWAY, StoredMe
 
 logger = logging.getLogger(__name__)
 
-TRACKED_PER_CHAT = 30
+# A busy chat (a long form, a ticket conversation) can pile up this many temporaries between two panels.
+TRACKED_PER_CHAT = 100
 # Homes are replaced as soon as a new one is sent, so only a few are ever outstanding.
 TRACKED_HOMES_PER_CHAT = 5
 TRACKED_CHATS = 20_000
@@ -39,6 +40,10 @@ TRACKED_CHATS = 20_000
 DELETE_WINDOW_SECONDS = 47 * 3600
 # deleteMessages takes at most 100 ids per call.
 DELETE_BATCH = 100
+# Messages a handler made worth keeping (``keep_message``), so retiring a stale panel never deletes one.
+KEPT_PER_CHAT = 50
+# A failed delete that may work later (rate limit, network): the ids go back on the list for the next sweep.
+TRANSIENT_DELETE_ERRORS = (TelegramRetryAfter, TelegramNetworkError, TelegramServerError)
 
 _cleanup_on: ContextVar[bool] = ContextVar("chat_cleanup_on", default=False)
 
@@ -67,6 +72,9 @@ class ThrowawayLog:
         if ids is not None:
             ids.pop(int(message_id), None)
 
+    def has(self, key: ChatKey, message_id: int) -> bool:
+        return int(message_id) in self._by_chat.get(key, {})
+
     def take_except(self, key: ChatKey, keep: int | Collection[int] | None, now: float) -> list[int]:
         """Remove and return the ids still young enough to delete, except those in ``keep``."""
         ids = self._by_chat.get(key)
@@ -81,6 +89,7 @@ class ThrowawayLog:
 
 _log = ThrowawayLog()
 _homes = ThrowawayLog(per_chat=TRACKED_HOMES_PER_CHAT)
+_kept = ThrowawayLog(per_chat=KEPT_PER_CHAT)
 # Chats whose stored list was already read back since this process started.
 _loaded: OrderedDict[ChatKey, None] = OrderedDict()
 
@@ -118,6 +127,14 @@ def _take(log: ThrowawayLog, key: ChatKey, keep: int | Collection[int] | None, n
     return ids
 
 
+def _put_back(key: ChatKey, message_ids: list[int]) -> None:
+    """Ids whose delete failed for a passing reason; the next sweep tries them again."""
+    now = time.monotonic()
+    for message_id in message_ids:
+        _log.add(key, message_id, now)
+        writer.add(key, message_id, KIND_THROWAWAY)
+
+
 def is_cleanup_on() -> bool:
     return _cleanup_on.get()
 
@@ -153,6 +170,16 @@ def note_throwaway(message: Message | None, *, reply_markup: Any = None, bot: Bo
         note_id(key, int(message.message_id))
 
 
+def panel_from_edit(message: Message | None) -> None:
+    """``message`` was just edited into a menu panel: whatever it was before, it is temporary now."""
+    if message is None or not is_cleanup_on():
+        return
+    key = chat_key(message)
+    if key is not None and getattr(message, "message_id", None) is not None:
+        _kept.forget(key, int(message.message_id))
+        note_id(key, int(message.message_id))
+
+
 def note_id(key: ChatKey, message_id: int) -> None:
     """Mark a message temporary; nothing is noted while this bot's cleanup is off."""
     if not is_cleanup_on():
@@ -166,6 +193,28 @@ def keep_message(message: Message | None) -> None:
     key = chat_key(message) if message is not None else None
     if key is not None and getattr(message, "message_id", None) is not None:
         forget_id(key, int(message.message_id))
+        mark_kept(key, int(message.message_id))
+
+
+def mark_kept(key: ChatKey, message_id: int) -> None:
+    """A record (delivery, payment result, backup): no panel replacement ever deletes it."""
+    _kept.add(key, int(message_id), time.monotonic())
+
+
+def is_kept(key: ChatKey, message_id: int) -> bool:
+    return _kept.has(key, message_id)
+
+
+async def retire_panel(bot: Bot, key: ChatKey | None, message_id: int | None) -> None:
+    """A newer panel replaced this one: delete it, whether or not it is still on the temporary list.
+
+    A panel can fall off that list (it was a notice edited into a menu, or the list was read back after a
+    restart without it), and then the old menu would stay above the new one. A kept message is never deleted.
+    """
+    if key is None or message_id is None or not is_cleanup_on() or is_kept(key, int(message_id)):
+        return
+    forget_id(key, int(message_id))
+    await delete_messages(bot, key[1], [int(message_id)])
 
 
 def forget_id(key: ChatKey, message_id: int) -> None:
@@ -237,8 +286,12 @@ async def sweep_except(bot: Bot, key: ChatKey, keep: Collection[int]) -> None:
 
 async def delete_messages(bot: Bot, chat_id: int, message_ids: list[int]) -> None:
     for start in range(0, len(message_ids), DELETE_BATCH):
+        batch = message_ids[start : start + DELETE_BATCH]
         try:
-            await bot.delete_messages(chat_id=chat_id, message_ids=message_ids[start : start + DELETE_BATCH])
+            await bot.delete_messages(chat_id=chat_id, message_ids=batch)
+        except TRANSIENT_DELETE_ERRORS:
+            logger.warning("chat cleanup will retry %s messages chat=%s", len(batch), chat_id, exc_info=True)
+            _put_back((int(bot.id), int(chat_id)), batch)
         except TelegramAPIError:
             # Already gone or too old: the chat is merely less tidy.
-            logger.debug("chat cleanup could not delete %s messages", len(message_ids), exc_info=True)
+            logger.debug("chat cleanup could not delete %s messages", len(batch), exc_info=True)
