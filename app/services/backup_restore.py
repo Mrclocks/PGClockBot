@@ -30,11 +30,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from app.config import get_settings
 from app.db.alembic_runner import upgrade_head
 from app.services.backup_env import (
+    ADDRESS_KEYS,
     UNREADABLE_SECRETS_WARNING,
     env_value,
     merge_restored_env,
@@ -121,6 +123,13 @@ INCOMPLETE_MESSAGE = (
 ROLLBACK_FAILED_MESSAGE = (
     "ریستور انجام نشد و بازگشت خودکار هم کامل نشد؛ سرویس ری‌استارت می‌شود و بازگشت به بکاپ ایمنی "
     "دوباره خودکار انجام می‌شود. علت: {reason}"
+)
+
+
+ADDRESS_KEPT_WARNING = (
+    "آدرس پنل بکاپ ({address}) روی این سرور کار نمی‌کند، چون گواهی SSL آن داخل بکاپ نبود یا آدرس، IP سرور "
+    "قبلی بود؛ پنل و ربات با آدرس فعلی همین سرور کار می‌کنند. برای استفاده از دامنه، رکورد DNS آن را به IP "
+    "این سرور بدهید و از تنظیمات ← SSL گواهی بگیرید."
 )
 
 
@@ -226,6 +235,15 @@ def _needed_bytes(req: RestoreRequest, paths: RestorePaths) -> int:
     return expanded + staged_files + 2 * safety_estimate + DISK_MARGIN_BYTES
 
 
+def disk_need(req: RestoreRequest, paths: RestorePaths) -> tuple[int, int]:
+    """(bytes the restore needs, bytes free now), without freeing anything."""
+    return _needed_bytes(req, paths), shutil.disk_usage(paths.data_dir).free
+
+
+def human_size(size: int) -> str:
+    return _human(size)
+
+
 def ensure_disk_space(req: RestoreRequest, paths: RestorePaths) -> None:
     need = _needed_bytes(req, paths)
     free = shutil.disk_usage(paths.data_dir).free
@@ -302,7 +320,11 @@ def _env_after_restore(extract_root: Path, req: RestoreRequest, current: str) ->
     """
     backup_env_file = extract_root / "env" / ".env"
     env_restored = bool(req.restore_env and backup_env_file.is_file())
-    text = merge_restored_env(backup_env_file.read_text(encoding="utf-8"), current) if env_restored else current
+    text = current
+    if env_restored:
+        backup_text = backup_env_file.read_text(encoding="utf-8")
+        keep = () if address_follows(extract_root, backup_text) else ADDRESS_KEYS
+        text = merge_restored_env(backup_text, current, keep=keep)
     effective = env_value(text, "WEB_SECRET") or get_settings().web_secret or ""
     backup_secret = _backup_web_secret(extract_root)
     if not backup_secret or backup_secret == effective:
@@ -313,6 +335,43 @@ def _env_after_restore(extract_root: Path, req: RestoreRequest, current: str) ->
     if stored_secrets_readable(database_url, backup_secret) is False:
         return text, env_restored, False
     return with_env_value(text, "WEB_SECRET", backup_secret), env_restored, True
+
+
+def address_warnings(extract_root: Path, req: RestoreRequest, current: str) -> list[str]:
+    """Tell the admin when the backup's panel address was not taken over, and why."""
+    backup_env_file = extract_root / "env" / ".env"
+    if not (req.restore_env and backup_env_file.is_file()):
+        return []
+    backup_text = backup_env_file.read_text(encoding="utf-8")
+    old_address = (env_value(backup_text, "PUBLIC_BASE_URL") or "").strip()
+    if not old_address or address_follows(extract_root, backup_text):
+        return []
+    if old_address.rstrip("/") == (env_value(current, "PUBLIC_BASE_URL") or "").strip().rstrip("/"):
+        return []
+    return [ADDRESS_KEPT_WARNING.format(address=old_address[:200])]
+
+
+def _certificate_domain(extract_root: Path) -> str:
+    """The domain of the certificate the backup carries, or empty when it carries none."""
+    certs = extract_root / "data" / "certs"
+    if not (certs / "fullchain.pem").is_file() or not (certs / "privkey.pem").is_file():
+        return ""
+    try:
+        meta = json.loads((certs / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(meta.get("domain") or "").strip().lower() if isinstance(meta, dict) else ""
+
+
+def address_follows(extract_root: Path, backup_env_text: str) -> bool:
+    """The backup's panel address can work here: it is the domain whose certificate comes along.
+
+    The old server's IP address, or a domain without its certificate, never works on a new
+    server, so those keep this server's own address and webhook.
+    """
+    host = (urlsplit(env_value(backup_env_text, "PUBLIC_BASE_URL") or "").hostname or "").lower()
+    domain = _certificate_domain(extract_root)
+    return bool(host) and host == domain
 
 
 def _stage_env(env_text: str, current: str, paths: RestorePaths, restore_id: str) -> FileSwap | None:
@@ -417,6 +476,7 @@ def _apply(
     env_path = paths.root_dir / ".env"
     current = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
     env_text, env_restored, adopted = _env_after_restore(extract_root, req, current)
+    notes = address_warnings(extract_root, req, current)
     env_swap = _stage_env(env_text, current, paths, journal.restore_id)
     if env_swap is not None:
         journal.swaps.append(env_swap)
@@ -426,7 +486,7 @@ def _apply(
         apply_swap(swap)
     _tighten_permissions(paths.data_dir)
     return RestoreOutcome(
-        restore_id=journal.restore_id, safety_id=journal.safety_id, warnings=secrets_warnings(paths),
+        restore_id=journal.restore_id, safety_id=journal.safety_id, warnings=[*secrets_warnings(paths), *notes],
         env_restored=env_restored, secret_adopted=adopted,
     )
 

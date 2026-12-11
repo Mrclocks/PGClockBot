@@ -160,6 +160,13 @@ def _candidate_tools(name: str, *, server_major: int | None) -> list[str]:
     return ordered
 
 
+def newest_restore_client() -> int | None:
+    """Major version of the newest installed pg_restore; it reads every older archive format."""
+    majors = [client_major_version(tool) for tool in _candidate_tools("pg_restore", server_major=None)]
+    known = [major for major in majors if major is not None]
+    return max(known) if known else None
+
+
 def _sync_engine():
     return create_engine(
         to_sync_url(get_settings().database_url), connect_args={"connect_timeout": CONNECT_TIMEOUT_SEC},

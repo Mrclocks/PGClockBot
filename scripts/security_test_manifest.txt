@@ -871,3 +871,6 @@ tests/test_ssl_renewal.py
 tests/test_backup_data_trees.py
 # The root helper installs only a validated PostgreSQL client version.
 tests/test_pg_client_tools.py
+# A restored HTTPS address is kept only with its certificate; the pre-restore report.
+tests/test_backup_address_restore.py
+tests/test_restore_preflight.py

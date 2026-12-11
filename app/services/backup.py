@@ -876,6 +876,11 @@ def _restore_paths() -> RestorePaths:
     return RestorePaths(data_dir=DATA_DIR, root_dir=ROOT_DIR, backup_dir=BACKUP_DIR)
 
 
+def restore_paths() -> RestorePaths:
+    """Where a restore reads and writes: the data, install and backup folders."""
+    return _restore_paths()
+
+
 def _safety_backup_maker(zip_path: Path, actor: str) -> Callable[[], dict[str, Any]]:
     def make() -> dict[str, Any]:
         return create_backup(
