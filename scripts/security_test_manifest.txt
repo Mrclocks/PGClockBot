@@ -875,3 +875,4 @@ tests/test_pg_client_tools.py
 tests/test_backup_address_restore.py
 tests/test_restore_preflight.py
 tests/test_backup_restore_page.py
+tests/test_setup_restore.py

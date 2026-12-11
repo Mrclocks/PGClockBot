@@ -171,6 +171,7 @@ from app.api.plan_pages import register_plan_pages
 from app.api.category_sales_pages import register_category_sales_pages
 from app.api.custom_plan_pages import register_custom_plan_pages
 from app.api.setup_pages import register_setup_pages
+from app.api.setup_restore_pages import register_setup_restore_pages
 from app.api.update_routes import register_update_routes
 from app.api.user_list_pages import register_user_list_pages
 from app.api.order_review_pages import register_order_review_pages
@@ -1867,6 +1868,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
 
     _setup_page = register_setup_pages(app, render=render)
+    register_setup_restore_pages(app, render=render)
 
     @app.get("/", response_class=HTMLResponse)
     async def root(request: Request):

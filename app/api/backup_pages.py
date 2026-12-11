@@ -99,6 +99,24 @@ async def _receive_upload(file: UploadFile, dest: Path) -> bool:
     return False
 
 
+async def store_backup_upload(file: UploadFile) -> dict:
+    """Receive an uploaded backup ZIP and keep it when it validates; ``{"ok", "error" | "id", "filename"}``."""
+    received = await asyncio.to_thread(new_upload_temp_path)
+    try:
+        too_large = await _receive_upload(file, received)
+    except OSError:
+        logger.warning("receiving a backup upload failed", exc_info=True)
+        await asyncio.to_thread(received.unlink, missing_ok=True)
+        return {"ok": False, "error": "ذخیرهٔ فایل آپلودشده روی سرور ممکن نشد؛ فضای دیسک را بررسی کنید."}
+    if too_large:
+        await asyncio.to_thread(received.unlink, missing_ok=True)
+        return {"ok": False, "error": "حجم بکاپ بیش از ۵۰۰ مگابایت است"}
+    result = await asyncio.to_thread(save_uploaded_backup_file, received, filename=file.filename or "")
+    if not result.get("ok"):
+        return {"ok": False, "error": result.get("error") or "آپلود نامعتبر"}
+    return result
+
+
 def register_backup_pages(app, *, render, require_admin, get_db):
     @app.get("/settings/backup", response_class=HTMLResponse)
     async def backup_redirect(staff: dict = Depends(require_admin)):
@@ -287,32 +305,9 @@ def register_backup_pages(app, *, render, require_admin, get_db):
         then: str = Form(""),
     ):
         back = RESTORE_SECTION if then == "restore" else "/settings?tab=backup"
-        received = await asyncio.to_thread(new_upload_temp_path)
-        try:
-            too_large = await _receive_upload(file, received)
-        except OSError:
-            logger.warning("receiving a backup upload failed", exc_info=True)
-            await asyncio.to_thread(received.unlink, missing_ok=True)
-            return RedirectResponse(
-                back + "&err=" + quote("ذخیرهٔ فایل آپلودشده روی سرور ممکن نشد؛ فضای دیسک را بررسی کنید."),
-                status_code=303,
-            )
-        if too_large:
-            await asyncio.to_thread(received.unlink, missing_ok=True)
-            return RedirectResponse(
-                back + "&err=" + quote("حجم بکاپ بیش از ۵۰۰ مگابایت است"),
-                status_code=303,
-            )
-        result = await asyncio.to_thread(
-            save_uploaded_backup_file,
-            received,
-            filename=file.filename or "",
-        )
+        result = await store_backup_upload(file)
         if not result.get("ok"):
-            return RedirectResponse(
-                back + "&err=" + quote(result.get("error") or "آپلود نامعتبر"),
-                status_code=303,
-            )
+            return RedirectResponse(back + "&err=" + quote(str(result.get("error"))), status_code=303)
         check = "&check=" + quote(str(result.get("id") or "")) if then == "restore" else ""
         return RedirectResponse(
             back + check + "&ok=" + quote(f"بکاپ آپلود شد: {result.get('filename')}"),

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 GATE_MESSAGE = "ربات در حال بازیابی اطلاعات است؛ چند دقیقه دیگر دوباره امتحان کنید."
 # Paths the admin's restore progress page needs while the gate is closed.
-OPEN_PATH_PREFIXES = ("/backup/status", "/health", "/static/", "/favicon")
+OPEN_PATH_PREFIXES = ("/backup/status", "/setup/restore/status", "/health", "/static/", "/favicon")
 
 _closed = threading.Event()
 
