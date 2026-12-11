@@ -1,5 +1,13 @@
 {% from "_icons.html" import icon as btn_icon %}
+{% from "_ds.html" import ico, ds_sec, ds_switch %}
 {# The Owner's own Telegram alerts, operations and panel-link settings; customer alerts live on «customer_alerts». #}
+{% set section = 'bot' if (request is defined and request.query_params.get('section') == 'bot') else 'alerts' %}
+<nav class="section-tabs settings-tabs settings-sections" aria-label="هشدارهای ادمین">
+  <a href="/settings?tab=notifications" class="{% if section == 'alerts' %}active{% endif %}"{% if section == 'alerts' %} aria-current="page"{% endif %}>هشدارها</a>
+  <a href="/settings?tab=notifications&amp;section=bot" class="{% if section == 'bot' %}active{% endif %}"{% if section == 'bot' %} aria-current="page"{% endif %}>ربات اعلان</a>
+</nav>
+
+{% if section == 'alerts' %}
 <form method="post" action="/notifications" class="settings-form notify-form">
   <div class="card settings-card">
     <h2>هشدارهای ادمین اصلی</h2>
@@ -41,4 +49,51 @@
     <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره گزارش و عملیات</button>
   </div>
 </form>
+{% endif %}
+{% else %}
+{% set nb = notify_bot %}
+{% call ds_sec('اتصال', sid='notify-bot-connection') %}
+  <ul class="bc-lines">
+    <li>
+      <span class="bc-line-copy"><strong>وضعیت</strong><small>{% if nb and nb.connected %}اعلان‌هایی که پایین انتخاب کنید از این ربات می‌آیند{% else %}همهٔ اعلان‌ها از ربات اصلی می‌آیند{% endif %}</small></span>
+      <span class="bc-line-value">{% if nb and nb.connected %}<span class="badge ok">وصل</span> <span dir="ltr">@{{ nb.username }}</span>{% else %}<span class="badge neutral">وصل نیست</span>{% endif %}</span>
+    </li>
+  </ul>
+  <p class="ds-note">{{ ico('info') }}<span>یک ربات تازه در BotFather بسازید و توکنش را اینجا بگذارید. هر مدیر ({{ notify_admin_count|default(0)|fa }} نفر) باید یک بار آن ربات را در تلگرام استارت کند؛ اعلان مدیری که استارت نکرده از ربات اصلی می‌آید و گم نمی‌شود.</span></p>
+  <form method="post" action="/notifications/bot/connect" class="form-stack" autocomplete="off">
+    <label class="form-field">
+      <span>{% if nb and nb.connected %}توکن تازه (برای عوض کردن ربات){% else %}توکن ربات اعلان{% endif %}</span>
+      <input type="password" name="token" dir="ltr" required autocomplete="off" spellcheck="false" placeholder="123456789:AA…" />
+    </label>
+    <div class="actions">
+      <button class="btn{% if nb and nb.connected %} btn-ghost{% endif %}" type="submit">{{ btn_icon('telegram', 'btn-ico') }}{% if nb and nb.connected %}عوض کردن ربات{% else %}اتصال ربات اعلان{% endif %}</button>
+    </div>
+  </form>
+  {% if nb and nb.connected %}
+  <div class="actions">
+    <form method="post" action="/notifications/bot/test">
+      <button class="btn btn-ghost" type="submit">{{ btn_icon('send', 'btn-ico') }}ارسال پیام آزمایشی به مدیران</button>
+    </form>
+    <form method="post" action="/notifications/bot/disconnect">
+      <button class="btn btn-ghost" type="submit"
+        data-confirm="ربات اعلان جدا شود؟ همهٔ اعلان‌ها از ربات اصلی فرستاده می‌شوند و انتخاب‌های پایین برای اتصال بعدی می‌مانند."
+        data-confirm-title="جدا کردن ربات اعلان" data-confirm-danger="1" data-confirm-label="جدا کردن">{{ btn_icon('close', 'btn-ico') }}جدا کردن ربات</button>
+    </form>
+  </div>
+  {% endif %}
+{% endcall %}
+
+{% call ds_sec('اعلان‌های این ربات', sid='notify-bot-routes') %}
+  <p class="ds-note">{{ ico('info') }}<span>فقط اعلان‌های خبری اینجا هستند. ربات اعلان دکمه‌هایی مثل «تأیید»، «پاسخ» یا «کاربر» را اجرا نمی‌کند، پس این اعلان‌ها فقط با دکمه‌های لینک می‌آیند؛ رسیدها و تیکت‌ها همیشه از ربات اصلی می‌آیند.</span></p>
+  <form method="post" action="/notifications/bot/routes" class="form-stack">
+    <div class="ui-switch-list">
+    {% for item in notify_bot_items|default([]) %}
+      {{ ds_switch(item.route, item.title, help=('از ربات اعلان' if item.enabled else 'این هشدار در «هشدارها» خاموش است'), checked=item.routed) }}
+    {% endfor %}
+    </div>
+    <div class="actions sticky-actions">
+      <button class="btn" type="submit"{% if not (nb and nb.connected) %} disabled{% endif %}>{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ مسیر اعلان‌ها</button>
+    </div>
+  </form>
+{% endcall %}
 {% endif %}

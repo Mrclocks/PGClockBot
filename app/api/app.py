@@ -159,6 +159,7 @@ from app.api.reservation_pages import register_reservation_pages
 from app.api.child_pricing_pages import register_child_pricing_pages
 from app.api.shop_points_pages import register_shop_points_pages
 from app.api.support_settings_pages import register_support_settings_pages
+from app.api.notify_bot_pages import notify_bot_context, register_notify_bot_pages
 from app.api.account_hold_pages import register_account_hold_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.mobile_bar_settings import register_mobile_bar_settings
@@ -2429,6 +2430,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_update_routes(app, require_admin=require_admin)
 
     register_support_settings_pages(app, get_db=get_db, require_admin=require_admin)
+    register_notify_bot_pages(app, get_db=get_db, require_admin=require_admin)
 
     def _menu_tab_context(values: dict) -> dict:
         from app.bot.keyboards import DEFAULT_ACTIVE_MENU_ORDER, DEFAULT_MENU_ORDER
@@ -2634,6 +2636,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             prefs = await get_notify_prefs(session)
             ctx["notify_prefs"] = prefs
             ctx["notify_items"] = PLATFORM_NOTIFY_PREFS
+            ctx.update(await notify_bot_context(session, prefs))
         elif tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,

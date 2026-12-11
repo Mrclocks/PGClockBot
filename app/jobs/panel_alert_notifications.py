@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.db.models import ResellerProfile, ResellerSetting
 from app.db.session import SessionLocal
 from app.services.notifications import _dispatch_dual_notify
+from app.services.notify_bot import clear_routed_notices
 from app.services.replaceable_notices import alert_replace_key, clear_notices
 from app.services.reseller_bots import open_notify_bot_for_reseller
 from app.services.panel_alert_notifications import (
@@ -104,6 +105,8 @@ async def _clear_alert(bot: Bot, session: AsyncSession, signal: Signal) -> None:
             return
     try:
         await clear_notices(session, send_bot, alert_replace_key(signal.alert))
+        if signal.shop_id is None:
+            await clear_routed_notices(session, alert_replace_key(signal.alert))
     finally:
         if should_close:
             await send_bot.session.close()

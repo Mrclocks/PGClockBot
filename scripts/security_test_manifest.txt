@@ -880,3 +880,4 @@ tests/test_ssl_env_paths.py
 tests/test_server_ssl_restore_cli.py
 tests/test_pgclock_restore_menu.py
 tests/test_member_join_notify.py
+tests/test_notify_bot.py

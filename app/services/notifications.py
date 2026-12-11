@@ -18,6 +18,7 @@ from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
 from app.services.notice_links import notice_markup
+from app.services.notify_bot import deliver_platform_notice, link_buttons_only
 from app.services.payment_method_labels import payment_method_fa
 from app.services.order_target_service import is_renewal_order, order_service_labels, renewal_service_label
 from app.services.formatting import (
@@ -608,11 +609,12 @@ async def _dispatch_dual_notify(
     log = logging.getLogger(__name__)
     rid: int | None = None
 
-    async def _send(send_bot: Bot, targets: list[int]) -> int:
+    async def _send(send_bot: Bot, targets: list[int], link_only: bool = False) -> int:
         # Sending to no chat is a no-op, so chats that all show the screen need no branch here.
         targets, live = await _skip_live_screens(send_bot, session, live_ticket_id, targets)
         sent_messages: list[Message] = []
-        kwargs = _send_kwargs(markup, photo, rich)
+        # The notification bot handles no taps, so it gets the link buttons alone.
+        kwargs = _send_kwargs(link_buttons_only(markup) if link_only else markup, photo, rich)
         if (key == "notify_pending_approval" and payment is not None) or replace_key:
             kwargs["sent_messages"] = sent_messages
         count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
@@ -676,7 +678,7 @@ async def _dispatch_dual_notify(
 
     # --- Platform-only customers / wallet / account edits ---
     if platform and await notify_enabled(session, key):
-        return await _send(bot, list(get_settings().admin_ids))
+        return await deliver_platform_notice(session, key, bot, list(get_settings().admin_ids), _send)
     return 0
 
 
