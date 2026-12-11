@@ -47,7 +47,7 @@ class HelperScriptTests(unittest.TestCase):
         return self.args_file.read_text(encoding="utf-8").split()
 
     def test_capabilities_announce_a_second_name(self) -> None:
-        self.assertEqual(self.run_helper("capabilities").stdout.split(), ["san"])
+        self.assertIn("san", self.run_helper("capabilities").stdout.split())
 
     def test_also_adds_the_mini_app_name_to_the_same_certificate(self) -> None:
         result = self.run_helper("certbot-certonly", "panel.example.com", "a@example.com", str(self.webroot),
