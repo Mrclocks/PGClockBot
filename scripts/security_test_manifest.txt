@@ -781,6 +781,7 @@ tests/test_service_reservations.py
 tests/test_service_naming_bot.py
 # Owner operations pages: no token or secret on a page or in the shop export, owner-only backup verify, plan copy scoped.
 tests/test_panel_ops_pages.py
+tests/test_shop_bundle_import.py
 # Bot ticket answer and close from the panel: platform tickets stay out of a shop's reach.
 tests/test_panel_bot_ticket_actions.py
 # Wallet history: non-wallet purchases from the customer's own shop only, no double counting.

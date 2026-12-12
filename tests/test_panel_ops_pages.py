@@ -93,6 +93,7 @@ class ShopExportTests(OpsPagesCase):
         response = await self.call(OWNER_SESSION, "GET", "/settings/shop-export")
         self.assertEqual(response.status_code, 200)
         self.assertIn("attachment", response.headers["content-disposition"])
+        self.assertIn("no-store", response.headers["cache-control"])
         self.assertNotIn(BOT_TOKEN, response.text)
         self.assertNotIn(WEBHOOK_SECRET, response.text)
         bundle = json.loads(response.text)

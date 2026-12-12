@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import unittest
 
@@ -109,6 +110,26 @@ class ShopBundleImportTests(unittest.IsolatedAsyncioTestCase):
         for key in ("bbc_api_key", "card_auto_webhook_secret", "psp_merchant_id"):
             self.assertNotIn(key, settings)
         self.assertFalse([key for key in settings if key.endswith(("_token", "_secret", "_api_key", "_password"))])
+
+    async def test_export_leaves_out_gateway_credentials_and_reimport_keeps_them(self) -> None:
+        gateways = json.dumps(
+            [{"id": "zp1", "name": "Zarin", "provider": "zarinpal", "merchant_id": "MERCHANT-SECRET",
+              "webhook_secret": "HOOK-SECRET", "enabled": True}]
+        )
+        async with self.Session() as session:
+            await set_setting(session, "psp_gateways", gateways)
+            await session.commit()
+            bundle = await export_shop_bundle(session)
+        exported = json.dumps(bundle, ensure_ascii=False)
+        self.assertNotIn("MERCHANT-SECRET", exported)
+        self.assertNotIn("HOOK-SECRET", exported)
+        self.assertEqual([g["id"] for g in json.loads(bundle["settings"]["psp_gateways"])], ["zp1"])
+
+        async with self.Session() as session:
+            await import_shop_bundle(session, bundle)
+        async with self.Session() as session:
+            saved = json.loads(await get_setting(session, "psp_gateways", "[]"))
+        self.assertEqual((saved[0]["merchant_id"], saved[0]["webhook_secret"]), ("MERCHANT-SECRET", "HOOK-SECRET"))
 
 
 if __name__ == "__main__":

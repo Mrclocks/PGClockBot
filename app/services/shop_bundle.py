@@ -13,6 +13,7 @@ from app.db.models import (
     Plan,
 )
 from app.services.connection_guides import serialize_submitted_guides
+from app.services.psp_gateways import KEY_PSP_GATEWAYS, psp_gateways_without_credentials
 
 # Credentials never leave the server in a downloadable settings file.
 _SECRET_SETTING_KEYS = frozenset({"bot_token", "webhook_secret", "backup_telegram_bot_token", "psp_merchant_id"})
@@ -33,6 +34,9 @@ async def export_shop_bundle(
     values = await get_all_settings(session, reseller_id=reseller_id)
     # Keep operator-facing keys; drop secrets-ish if any sneak in
     settings = {k: v for k, v in values.items() if not _is_secret_setting(k)}
+    if KEY_PSP_GATEWAYS in settings:
+        # The gateway list stores merchant keys and webhook secrets inside its JSON value.
+        settings[KEY_PSP_GATEWAYS] = psp_gateways_without_credentials(settings[KEY_PSP_GATEWAYS])
     pq = select(Plan).order_by(Plan.sort_order.asc(), Plan.id.asc())
     if reseller_id is None:
         pq = pq.where(Plan.owner_reseller_id.is_(None))

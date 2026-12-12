@@ -184,6 +184,15 @@ def psp_gateways_form_json(ui: dict) -> str:
     return json.dumps([_form_entry(g) for g in all_psp_gateways(ui)], ensure_ascii=False)
 
 
+def psp_gateways_without_credentials(raw: str | None) -> str:
+    """The saved list with every credential left out, for a settings file that leaves the server.
+
+    An import of it keeps the credentials already saved for each gateway id (see
+    ``merge_submitted_psp_gateways``), the same as a save from the panel editor.
+    """
+    return json.dumps([_form_entry(g) for g in parse_psp_gateways(raw)], ensure_ascii=False)
+
+
 def _stored_entry(gateway: PspGateway) -> dict[str, Any]:
     entry = _form_entry(gateway)
     del entry["has_secret"]
