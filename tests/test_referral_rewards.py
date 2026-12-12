@@ -21,6 +21,7 @@ from app.services.formatting import format_toman
 from app.services.referral_rewards import (
     credited_text,
     mature_rewards,
+    reverse_after_void,
     reverse_order_reward,
     reverse_service_rewards,
     reward_amount,
@@ -243,6 +244,85 @@ class ReverseTests(RewardCase):
             self.assertEqual(await reverse_service_rewards(session, 40, reason="cancel", refunded=True), 1)
         statuses = {int(r.order_id): r.status for r in await self.rewards()}
         self.assertEqual(statuses, {1: "pending", 2: "pending", 3: "cancelled"})
+
+
+class PayoutRecheckTests(RewardCase):
+    """The payout checks the purchase again, so a failed cancellation step never pays out."""
+
+    async def add_service(self, *, renewals: tuple[int, ...] = (), **values) -> None:
+        async with self.Session() as session:
+            session.add(UserService(id=40, bot_user_id=BUYER, plan_id=3, pg_user_id=700, pg_username="svc",
+                                    remark="order:1", shop_id=SHOP_A, **values))
+            await session.flush()
+            for order_id in renewals:
+                (await session.get(Order, order_id)).service_id = 40
+            await session.commit()
+
+    async def set_service(self, **values) -> None:
+        async with self.Session() as session:
+            service = await session.get(UserService, 40)
+            for key, value in values.items():
+                setattr(service, key, value)
+            await session.commit()
+
+    async def statuses(self) -> dict[int, str]:
+        return {int(r.order_id): r.status for r in await self.rewards()}
+
+    async def test_void_whose_reversal_failed_is_not_paid_later(self) -> None:
+        await self.reward(1)
+        await self.update_order(1, status=OrderStatus.CANCELLED.value)  # what a void does to the order
+        async with self.Session() as session:
+            with patch("app.services.referral_rewards.reverse_order_reward",
+                       AsyncMock(side_effect=sa.exc.OperationalError("stmt", {}, Exception("connection lost")))):
+                await reverse_after_void(session, order_id=1, reason="void")
+        self.assertEqual(await self.statuses(), {1: "pending"})
+        self.assertEqual(await self.mature(NOW + timedelta(days=4)), 0)
+        self.assertEqual(await self.statuses(), {1: "cancelled"})
+        self.assertEqual(await self.wallet(), 0)
+        self.notices.assert_not_awaited()
+
+    async def test_reward_of_a_missing_order_is_not_paid(self) -> None:
+        await self.reward(1)
+        async with self.Session() as session:
+            await session.execute(sa.delete(Order).where(Order.id == 1))
+            await session.commit()
+        self.assertEqual(await self.mature(NOW + timedelta(days=4)), 0)
+        self.assertEqual(await self.statuses(), {1: "cancelled"})
+
+    async def test_cancelled_service_cancels_its_current_period_and_pays_older_periods(self) -> None:
+        await self.add_service(renewals=(2, 3))
+        for order_id in (1, 2, 3, 4):
+            await self.reward(order_id)
+        await self.set_service(is_cancelled=True)  # the cancellation's own reversal step never ran
+        self.assertEqual(await self.mature(NOW + timedelta(days=4)), 3)
+        self.assertEqual(await self.statuses(), {1: "available", 2: "available", 3: "cancelled", 4: "available"})
+        self.assertEqual(await self.wallet(), 30_000)
+
+    async def test_cancelled_purchase_service_cancels_the_purchase_reward(self) -> None:
+        await self.add_service(is_cancelled=True)
+        await self.reward(1)
+        self.assertEqual(await self.mature(NOW + timedelta(days=4)), 0)
+        self.assertEqual(await self.statuses(), {1: "cancelled"})
+
+    async def test_reward_waits_while_a_cancellation_is_being_decided(self) -> None:
+        await self.add_service(cancellation_pending=True)
+        await self.reward(1)
+        await self.reward(2)
+        self.assertEqual(await self.mature(NOW + timedelta(days=4)), 1)
+        self.assertEqual(await self.statuses(), {1: "pending", 2: "available"})
+        await self.set_service(cancellation_pending=False)
+        self.assertEqual(await self.mature(NOW + timedelta(days=5)), 1)
+        self.assertEqual(await self.statuses(), {1: "available", 2: "available"})
+        self.assertEqual(await self.wallet(), 20_000)
+
+    async def test_another_customers_service_with_the_same_remark_does_not_block_the_reward(self) -> None:
+        async with self.Session() as session:
+            session.add(UserService(id=41, bot_user_id=STRANGER, plan_id=3, pg_user_id=701, pg_username="other",
+                                    remark="order:1", shop_id=SHOP_B, is_cancelled=True))
+            await session.commit()
+        await self.reward(1)
+        self.assertEqual(await self.mature(NOW + timedelta(days=4)), 1)
+        self.assertEqual(await self.wallet(), 10_000)
 
 
 class MigrationTests(unittest.TestCase):

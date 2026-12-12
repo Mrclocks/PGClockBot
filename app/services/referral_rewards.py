@@ -5,7 +5,8 @@ invite was made (``BotUser.referral_shop_id``); the money only ever moves inside
 
 1. ``reward_after_delivery`` stores one ``pending`` reward per delivered order, with the percent of
    that moment, due after the shop's hold and never before its cancellation window has passed.
-2. ``mature_rewards`` (a job) credits due rewards to the referrer's wallet, once each.
+2. ``mature_rewards`` (a job) credits due rewards to the referrer's wallet, once each, after it
+   checks again that the purchase still stands, so a failed cancellation step never pays out.
 3. A void, or a cancellation of the service, inside the wait cancels the pending reward without
    moving money. A refund after the reward was credited takes it back as far as the wallet allows
    and records the rest as unrecoverable.
@@ -34,6 +35,7 @@ from app.services.referral_reward_settings import (
     REFERRAL_REWARD_DEFAULTS,
     RENEWALS_KEY,
 )
+from app.services.referral_reward_recheck import check_due_rewards
 from app.services.referral_scope import is_referral_of_shop
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, ENABLED_KEY, WINDOW_DAYS_KEY
 from app.services.users import get_setting
@@ -201,6 +203,21 @@ async def _credit_one(session: AsyncSession, reward_id: int, now: datetime) -> b
     return True
 
 
+async def _cancel_stale(session: AsyncSession, reward_ids: set[int], now: datetime) -> None:
+    """Cancel pending rewards whose purchase no longer stands; the earlier cancellation step missed them."""
+    if not reward_ids:
+        return
+    result = await session.execute(
+        update(ReferralReward)
+        .where(ReferralReward.id.in_(reward_ids), ReferralReward.status == str(RewardStatus.PENDING))
+        .values(status=str(RewardStatus.CANCELLED), resolved_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    if result.rowcount:
+        logger.warning("referral rewards cancelled at payout, purchase no longer stands: %s", sorted(reward_ids))
+
+
 async def mature_rewards(session: AsyncSession, *, now: datetime | None = None) -> int:
     """Credit every reward whose wait has passed, once each; one bad row never stops the batch."""
     now = now or datetime.now(timezone.utc)
@@ -209,8 +226,12 @@ async def mature_rewards(session: AsyncSession, *, now: datetime | None = None) 
         .where(ReferralReward.status == str(RewardStatus.PENDING), ReferralReward.available_at <= now)
         .order_by(ReferralReward.id).limit(MATURE_BATCH)
     )).all())
+    check = await check_due_rewards(session, due_ids)
+    await _cancel_stale(session, check.cancel_ids, now)
     credited_ids: list[int] = []
     for reward_id in due_ids:
+        if int(reward_id) in check.cancel_ids or int(reward_id) in check.wait_ids:
+            continue
         try:
             if await _credit_one(session, int(reward_id), now):
                 credited_ids.append(int(reward_id))
