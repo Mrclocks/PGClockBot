@@ -18,6 +18,7 @@ from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
 from app.services.notice_links import notice_markup
+from app.services.notify_bot import NoticeButtons, deliver_platform_notice
 from app.services.payment_method_labels import payment_method_fa
 from app.services.order_target_service import is_renewal_order, order_service_labels, renewal_service_label
 from app.services.formatting import (
@@ -75,6 +76,12 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "1",
     ),
     (
+        "notify_ssl_expiry",
+        "انقضای گواهی SSL پنل",
+        "وقتی تمدید خودکار گواهی دامنهٔ پنل انجام نشده و کمتر از ۱۴ روز به انقضا مانده است؛ تا تمدید، روزی یک بار (فقط مالک اصلی)",
+        "1",
+    ),
+    (
         "notify_panel_capacity",
         "نزدیک پر شدن ظرفیت",
         "وقتی سقف حجم یا کاربر ادمین فروشگاه به درصد هشدار می‌رسد؛ با کم شدن مصرف دوباره فعال می‌شود",
@@ -129,6 +136,12 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "1",
     ),
     (
+        "notify_new_member",
+        "عضو جدید ربات",
+        "وقتی کاربر تازه‌ای ربات را استارت می‌کند — با نام، یوزرنیم، آیدی، شماره (اگر فرستاده باشد) و تاریخ و ساعت عضویت",
+        "0",
+    ),
+    (
         "notify_trial_claimed",
         "دریافت اکانت تست",
         "وقتی کاربری اکانت تست رایگان می‌گیرد — با نام، یوزرنیم و آیدی تلگرام او",
@@ -178,6 +191,7 @@ PLATFORM_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset(
         "notify_account_edits",
         "notify_wallet_topup",
         "notify_panel_update",
+        "notify_ssl_expiry",
     }
 )
 
@@ -185,7 +199,9 @@ PLATFORM_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset(
 SHOP_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset({"notify_panel_capacity"})
 
 # Alerts about the panel itself rather than a sale; the settings tab marks them «سیستم».
-SYSTEM_NOTIFY_KEYS: frozenset[str] = frozenset({"notify_panel_update", "notify_panel_delivery_failures", "notify_service_panel_missing"})
+SYSTEM_NOTIFY_KEYS: frozenset[str] = frozenset(
+    {"notify_panel_update", "notify_ssl_expiry", "notify_panel_delivery_failures", "notify_service_panel_missing"}
+)
 
 # What the platform Owner sees and toggles.
 PLATFORM_NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
@@ -206,6 +222,7 @@ SHOP_NOTIFY_PERM_MAP: dict[str, frozenset[str]] = {
     "notify_pending_approval": frozenset({"payments"}),
     "notify_new_order": frozenset({"orders"}),
     "notify_trial_claimed": frozenset({"orders"}),
+    "notify_new_member": frozenset({"dashboard", "customer_notes"}),
     "notify_new_ticket": frozenset({"tickets"}),
     "notify_auto_approve": frozenset({"payments"}),
 }
@@ -592,11 +609,14 @@ async def _dispatch_dual_notify(
     log = logging.getLogger(__name__)
     rid: int | None = None
 
-    async def _send(send_bot: Bot, targets: list[int]) -> int:
+    buttons = NoticeButtons(session, bot, markup, text=text, recipients=list(get_settings().admin_ids))
+
+    async def _send(send_bot: Bot, targets: list[int], link_only: bool = False) -> int:
         # Sending to no chat is a no-op, so chats that all show the screen need no branch here.
         targets, live = await _skip_live_screens(send_bot, session, live_ticket_id, targets)
         sent_messages: list[Message] = []
-        kwargs = _send_kwargs(markup, photo, rich)
+        # The notification bot handles no taps: links, and a link that reopens the notice in the main bot.
+        kwargs = _send_kwargs(await buttons.for_send(link_only), photo, rich)
         if (key == "notify_pending_approval" and payment is not None) or replace_key:
             kwargs["sent_messages"] = sent_messages
         count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
@@ -660,7 +680,7 @@ async def _dispatch_dual_notify(
 
     # --- Platform-only customers / wallet / account edits ---
     if platform and await notify_enabled(session, key):
-        return await _send(bot, list(get_settings().admin_ids))
+        return await deliver_platform_notice(session, key, bot, list(get_settings().admin_ids), _send)
     return 0
 
 

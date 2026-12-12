@@ -2274,6 +2274,7 @@ async def pay_card_cb(
     if len(cards) > 1 and not dest_id and not random_card_enabled(ui):
         await callback.answer()
         markup = inline_picker_markup("card", cards, order_id=order_id, prefix="pay", ui=ui)
+        markup = kb.with_back_row(markup, kb.order_picker_back(order_id), ui) if markup else None
         if callback.message and markup:
             await safe_edit_text(
                 callback.message,
@@ -2372,6 +2373,7 @@ async def pay_gateway_cb(
     if len(gateways) > 1 and not dest_id:
         await callback.answer()
         markup = inline_picker_markup("gateway", gateways, order_id=order_id, prefix="pay", ui=ui)
+        markup = kb.with_back_row(markup, kb.order_picker_back(order_id), ui) if markup else None
         if callback.message and markup:
             await safe_edit_text(
                 callback.message,
@@ -2470,6 +2472,7 @@ async def pay_crypto_cb(
     if len(wallets) > 1 and not dest_id:
         await callback.answer()
         markup = inline_picker_markup("crypto", wallets, order_id=order_id, prefix="pay", ui=ui)
+        markup = kb.with_back_row(markup, kb.order_picker_back(order_id), ui) if markup else None
         if callback.message and markup:
             await safe_edit_text(
                 callback.message,

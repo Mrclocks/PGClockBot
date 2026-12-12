@@ -76,6 +76,7 @@ from app.services.payg_gate import (
     shop_charges_at_creation,
 )
 from app.services.payg_pricing import ChargeEvent, ServiceChange
+from app.services.service_connection_info import ConnectionRow, connection_lines_html, connection_rows, with_first_connection
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +178,11 @@ class ServiceSnapshot:
     expire_text: str
     subscription_url: str | None
     error: str | None = None
+
+    @property
+    def connection(self) -> list[ConnectionRow]:
+        """Last connection, subscription update, app and first connection, as far as the panel answered."""
+        return connection_rows(with_first_connection(self.pg, self.service)) if self.pg else []
 
     @property
     def time_label(self) -> str:
@@ -1673,6 +1679,8 @@ def snapshot_telegram_lines(snap: ServiceSnapshot, *, with_link: bool = True) ->
             f"{html.escape(str(snap.expire_text))} · مانده {html.escape(str(snap.time_label))}",
         ),
     ]
+    if with_link:
+        rows.extend(connection_lines_html(snap.connection))
     if with_link and snap.subscription_url:
         rows.append(kv_line("🔗", "لینک", copyable(snap.subscription_url)))
     if snap.error:

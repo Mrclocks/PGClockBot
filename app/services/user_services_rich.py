@@ -31,6 +31,11 @@ def _service_rows(snap: ServiceSnapshot, *, copyable: bool, with_link: bool) -> 
         ("📦 حجم", f"{snap.volume_text} · مانده {snap.remain_gb_text}"),
         ("📅 انقضا", f"{snap.expire_text} · مانده {snap.time_label}"),
     ]
+    if with_link:
+        rows.extend(
+            (f"{row.emoji} {row.label}", Verbatim(row.value, ltr=True) if row.verbatim else row.value)
+            for row in snap.connection
+        )
     if with_link and snap.subscription_url:
         rows.append(("🔗 لینک", Verbatim(snap.subscription_url, code=copyable, ltr=True)))
     if snap.error:

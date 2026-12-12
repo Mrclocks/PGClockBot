@@ -24,6 +24,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.chat_cleanup import panel_from_edit
 from app.bot.handlers.support import message_attachment
 from app.bot.ticket_access import STAFF, ticket_actor_role
 from app.bot.tg_utils import safe_edit_text
@@ -214,7 +215,9 @@ async def show_screen_in_place(
     await adopt_notice(session, bot_id=int(callback.bot.id), chat_id=int(message.chat.id), message_id=int(message.message_id))
     screen, markup = await build_screen(session, ticket, page, viewer_tg=int(callback.from_user.id))
     screen_id: int | None = int(message.message_id)
-    if not await safe_edit_text(message, screen.text, reply_markup=markup):
+    if await safe_edit_text(message, screen.text, reply_markup=markup):
+        panel_from_edit(message)
+    else:
         sent = await message.answer(screen.text, reply_markup=markup)
         screen_id = int(sent.message_id)
     await remember_screen(state, ticket, screen_id, screen.page)
@@ -299,7 +302,7 @@ async def canned_menu(
     await leave_screen(state)
     replies = await list_canned(session, ticket.reseller_id)
     rows = two_columns([button(f"📋 {reply.title}"[:40], f"tkt:cr:{ticket_id}:{int(reply.id)}") for reply in replies])
-    rows.append([button("🔙 بازگشت", screen_callback(ticket_id))])
+    rows.append([kb.back_button(None, screen_callback(ticket_id))])
     text = f"⚡️ <b>پاسخ آماده برای تیکت #{ticket_id}</b>\nیکی را انتخاب کنید؛ پیش از ارسال نشانتان داده می‌شود."
     await safe_edit_text(callback.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 

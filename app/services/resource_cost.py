@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.services.first_connect import CHECK_INTERVAL_MINUTES as FIRST_CONNECT_CHECK_MINUTES
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
 from app.services.job_metrics import JobStatsView
 from app.services.numbers import to_fa_digits
@@ -27,6 +28,10 @@ HEAVY_SETTINGS: dict[str, str] = {
     "first_use_nudge_enabled": (
         f"هر {to_fa_digits(FIRST_USE_CHECK_MINUTES)} دقیقه سرویس‌های تازه از پنل خوانده می‌شوند "
         "تا مصرف نداشتنشان معلوم شود."
+    ),
+    "first_connect_notice_enabled": (
+        f"هر {to_fa_digits(FIRST_CONNECT_CHECK_MINUTES)} دقیقه سرویس‌های در انتظار اتصال از پنل خوانده می‌شوند "
+        "تا اولین اتصالشان معلوم شود."
     ),
 }
 
@@ -78,7 +83,9 @@ JOB_LABELS: dict[str, str] = {
     "broadcast": "ارسال همگانی",
     "channel_posts": "پست‌های زمان‌بندی‌شدهٔ کانال",
     "first_use_nudge": "پیام سرویس بدون مصرف",
+    "first_connect": "تبریک اولین اتصال",
     "service_activity": "به‌روزرسانی اتصال و مصرف سرویس‌ها",
+    "ssl_renewal": "تمدید خودکار گواهی SSL پنل",
     "service_automation": "تمدید و افزایش خودکار",
     "service_reservations": "فعال‌سازی و برگشت رزرو بسته",
     "service_freezes": "پایان توقف سرویس‌ها",
@@ -91,7 +98,7 @@ JOB_LABELS: dict[str, str] = {
 }
 
 # Jobs behind the switches tagged above, plus the panel recount of capacity-gated shops.
-HEAVY_JOBS = frozenset({"connection_status", "expiry", "first_use_nudge", "volume_external_sync"})
+HEAVY_JOBS = frozenset({"connection_status", "expiry", "first_use_nudge", "first_connect", "volume_external_sync"})
 
 RESOURCE_VIEW_LIMIT = 10
 

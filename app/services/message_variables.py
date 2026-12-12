@@ -97,6 +97,7 @@ SETTING_DOMAIN: dict[str, str] = {
     "admin_daily_report_template": DOMAIN_DAILY_REPORT,
     "user_alert_time_text": DOMAIN_USAGE_ALERT,
     "user_alert_traffic_text": DOMAIN_USAGE_ALERT,
+    "first_connect_text": DOMAIN_USAGE_ALERT,
     **{key: DOMAIN_SERVICE_NOTICE for key in sorted(NOTICE_TEXT_KEYS)},
     # Only the invoice titles take a placeholder ({order_id}); they belong to the order domain.
     **{key: DOMAIN_ORDER for key in sorted(BOT_TEXT_PLACEHOLDERS)},
@@ -107,6 +108,7 @@ SETTING_DOMAIN: dict[str, str] = {
 _SETTING_CONTEXT_KEYS: dict[str, frozenset[str]] = {
     "user_alert_time_text": frozenset({"service_name", "days_left", "expire_date", "shop_title"}),
     "user_alert_traffic_text": frozenset({"service_name", "traffic_used", "traffic_left", "shop_title"}),
+    "first_connect_text": frozenset({"service_name", "shop_title"}),
     "welcome_text": frozenset({"user_name", "user_id", "username", "shop_title"}),
     "purchase_success_text": frozenset({"order_id", "plan_name", "plan_type", "shop_title", "url"}),
     "wallet_success_text": frozenset({"amount", "payment_id", "shop_title"}),

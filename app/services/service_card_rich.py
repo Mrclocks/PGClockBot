@@ -2,7 +2,7 @@
 
 It shows the same facts as the text card in ``formatting.service_card`` (status, traffic, expiry,
 last online), split into the rows a customer actually looks for: used, left, total, expiry and
-time left. A card that carries a panel error is not drawn rich: the text card explains the error
+time left, with the connection details (``service_connection_info``) folded below. A card that carries a panel error is not drawn rich: the text card explains the error
 and the caller keeps it. Rich blocks are plain text that Telegram does not parse, so panel values
 go in unescaped and can never become markup.
 """
@@ -37,6 +37,7 @@ from app.services.bot_text_render import RichPiece, text_rich
 from app.services.rich_report import EMPTY_VALUE, CopyItem, copy_button_rows, key_value_table
 from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
+from app.services.service_connection_info import CLIENT, FIRST_CONNECTED, ONLINE, SUB_UPDATED, connection_rows
 
 TITLE_SIZE = 2
 SERVICE_NAME_COPY_LABEL = "نام سرویس"
@@ -44,6 +45,13 @@ EXPIRED_LABEL = "منقضی"
 UNKNOWN_USAGE = "نامشخص"
 STORED_NOTE = "🕒 حجم و انقضا از آخرین اطلاعات ذخیره‌شده ({at}) است و ممکن است به‌روز نباشد."
 
+# The editable label of each connection row in the details block.
+DETAIL_LABELS = {
+    ONLINE: "service_card_label_last_online",
+    SUB_UPDATED: "service_card_label_sub_updated",
+    CLIENT: "service_card_label_client",
+    FIRST_CONNECTED: "service_card_label_first_connected",
+}
 
 Label = str | list[RichPiece]
 
@@ -68,11 +76,12 @@ def build_service_card_rich(
         key_value_table(_volume_rows(info, labels) + _expire_rows(info, labels)),
         *copy_button_rows([CopyItem(SERVICE_NAME_COPY_LABEL, username)]),
     ]
-    online = info.get("online_at")
-    if online:
-        when = to_fa_digits(format_expire(online))
-        line = InputRichBlockParagraph(text=_followed_by(labels("service_card_label_last_online"), f": {when}"))
-        blocks.append(InputRichBlockDetails(summary=labels("service_card_details"), blocks=[line]))
+    details = [
+        InputRichBlockParagraph(text=_followed_by(labels(DETAIL_LABELS[row.key]), f": {row.value}"))
+        for row in connection_rows(info)
+    ]
+    if details:
+        blocks.append(InputRichBlockDetails(summary=labels("service_card_details"), blocks=details))
     stored_at = parse_expire(info.get("stored_at"))
     if stored_at is not None:
         at = format_date(stored_at, with_time=True)

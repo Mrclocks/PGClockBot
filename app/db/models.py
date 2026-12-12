@@ -113,6 +113,8 @@ class BotUser(Base):
     color_tag: Mapped[Optional[str]] = mapped_column(String(16), nullable=True, index=True)
     risk_flags: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # CSV
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Set once the «عضو جدید» staff notice was claimed (member_join_notify); NULL = not announced yet.
+    join_notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     services: Mapped[list["UserService"]] = relationship(
         back_populates="owner", foreign_keys="UserService.bot_user_id"
@@ -565,6 +567,11 @@ class UserService(Base):
             "ix_user_services_first_use_pending", "created_at",
             postgresql_where=text("first_use_checked_at IS NULL"),
         ),
+        # Services still watched for their first connection, least recently checked first.
+        Index(
+            "ix_user_services_first_connect_watch", text("on_hold_seen_at NULLS FIRST"), "id",
+            postgresql_where=text("first_connect_done_at IS NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -646,12 +653,38 @@ class UserService(Base):
     activity_used_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # 0 = unlimited volume.
     activity_limit_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # First-connection watch (first_connect.py): last time the service was seen waiting for its first
+    # connection, when the panel first showed it connected, and when the watch ended for it.
+    on_hold_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_connect_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     owner: Mapped["BotUser"] = relationship(
         back_populates="services", foreign_keys=[bot_user_id]
     )
     plan: Mapped[Optional["Plan"]] = relationship()
+
+
+class NotifyBotHandoff(Base):
+    """A notice the notification bot sent without its buttons, waiting to be reopened in the main bot.
+
+    The notification bot handles no taps, so it shows a «باز کردن در ربات اصلی» link carrying
+    ``token``; opening it in the main bot sends ``text`` again with ``markup`` (the original buttons),
+    to a chat in ``recipients`` only, until ``expires_at``.
+    """
+
+    __tablename__ = "notify_bot_handoffs"
+    __table_args__ = (Index("ix_notify_bot_handoffs_expires_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    token: Mapped[str] = mapped_column(String(32), unique=True)
+    text: Mapped[str] = mapped_column(Text)
+    markup: Mapped[str] = mapped_column(Text)
+    # JSON list of the chat ids the notice went to.
+    recipients: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class CustomerNotice(Base):

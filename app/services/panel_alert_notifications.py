@@ -21,7 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import DeliveryFailure, PanelAlertState
 from app.services.formatting import format_bytes
 from app.services.numbers import to_fa_digits
+from app.services.date_display import format_date
 from app.services.rich_report import RichSection, build_rich_report
+from app.services.ssl_renewal import days_left, managed_domain, parse_expiry
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,7 @@ ALERT_UPDATE = "update"
 ALERT_CAPACITY = "capacity"
 ALERT_FAILURES = "delivery_failures"
 ALERT_PANEL_MISSING = "panel_missing"
+ALERT_SSL_EXPIRY = "ssl_expiry"
 
 UPDATE_PAGE_PATH = "/update"
 UPDATE_BUTTON_LABEL = "🔄 رفتن به صفحه آپدیت"
@@ -37,6 +40,14 @@ KEY_UPDATE = "notify_panel_update"
 KEY_CAPACITY = "notify_panel_capacity"
 KEY_FAILURES = "notify_panel_delivery_failures"
 KEY_PANEL_MISSING = "notify_service_panel_missing"
+KEY_SSL_EXPIRY = "notify_ssl_expiry"
+
+SSL_ALERT_DAYS = 14
+SSL_PAGE_PATH = "/settings?tab=ssl"
+SSL_BUTTON_LABEL = "🔒 رفتن به تنظیمات SSL"
+SSL_TITLE = "گواهی SSL پنل رو به انقضاست"
+SSL_PENDING_TEXT = "تمدید خودکار هنوز انجام نشده است."
+SSL_NEXT_STEP = "از تنظیمات ← SSL گواهی را تمدید کنید یا از منوی اسکریپت روی سرور."
 
 PLATFORM_SCOPE = "platform"
 REPEAT_AFTER = timedelta(hours=6)  # a growing alert is repeated at most this often
@@ -314,4 +325,31 @@ def capacity_signal(
     return Signal(
         shop_id=shop_id, alert=ALERT_CAPACITY, notify_key=KEY_CAPACITY, count=count,
         text="\n".join(lines), path="/home", rich=rich if rows else None,
+    )
+
+
+def certificate_signal(meta: dict, now: datetime) -> Signal:
+    """The panel certificate is close to expiry and automatic renewal has not fixed it yet.
+
+    The count grows by one each day left, so the alert repeats daily (within ``REPEAT_AFTER``)
+    until the certificate is renewed, which turns it off.
+    """
+    domain = managed_domain(meta)
+    expiry = parse_expiry(meta.get("expires_at"))
+    left = days_left(expiry, now) if domain else None
+    count = SSL_ALERT_DAYS + 1 - left if left is not None and left <= SSL_ALERT_DAYS else 0
+    when = format_date(expiry) if expiry else "نامشخص"
+    left_text = "منقضی شده" if left is not None and left < 0 else f"{to_fa_digits(max(left or 0, 0))} روز"
+    reason = str(meta.get("renew_error") or "") or SSL_PENDING_TEXT
+    rows = [("🌐 دامنه", domain), ("📅 انقضا", when), ("⏳ باقی‌مانده", left_text)]
+    text = "\n".join(
+        [f"🔒 <b>{SSL_TITLE}</b>"]
+        + [f"{label}: <b>{html.escape(str(value))}</b>" for label, value in rows]
+        + [html.escape(reason), SSL_NEXT_STEP]
+    )
+    rich = build_rich_report(f"🔒 {SSL_TITLE}", [RichSection(rows=list(rows), lines=[reason])], footer=SSL_NEXT_STEP)
+    return Signal(
+        shop_id=None, alert=ALERT_SSL_EXPIRY, notify_key=KEY_SSL_EXPIRY, count=max(count, 0), text=text,
+        path=SSL_PAGE_PATH, fingerprint=str(meta.get("expires_at") or "")[:64],
+        button_label=SSL_BUTTON_LABEL, rich=rich,
     )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from aiogram import Bot
@@ -16,6 +17,7 @@ from app.config import get_settings
 from app.db.models import ResellerProfile, ResellerSetting
 from app.db.session import SessionLocal
 from app.services.notifications import _dispatch_dual_notify
+from app.services.notify_bot import clear_routed_notices
 from app.services.replaceable_notices import alert_replace_key, clear_notices
 from app.services.reseller_bots import open_notify_bot_for_reseller
 from app.services.panel_alert_notifications import (
@@ -26,6 +28,7 @@ from app.services.panel_alert_notifications import (
     capacity_left,
     capacity_percent,
     capacity_signal,
+    certificate_signal,
     claim_signal,
     clear_signal,
     failure_signals,
@@ -34,7 +37,7 @@ from app.services.panel_alert_notifications import (
     update_signal,
 )
 from app.services.service_panel_presence import missing_signals, scan_panel_presence
-from app.services.ssl_certs import public_panel_base_url
+from app.services.ssl_certs import public_panel_base_url, read_meta
 from app.services.users import get_all_settings
 from app.services.volume_allocation import volume_threshold_signals
 
@@ -102,6 +105,8 @@ async def _clear_alert(bot: Bot, session: AsyncSession, signal: Signal) -> None:
             return
     try:
         await clear_notices(session, send_bot, alert_replace_key(signal.alert))
+        if signal.shop_id is None:
+            await clear_routed_notices(session, alert_replace_key(signal.alert))
     finally:
         if should_close:
             await send_bot.session.close()
@@ -160,6 +165,7 @@ async def run_panel_alert_notifications(bot: Bot) -> None:
                 signal = None
             if signal is not None:
                 await announce(bot, session, signal)
+            await announce(bot, session, certificate_signal(await asyncio.to_thread(read_meta), datetime.now(timezone.utc)))
             for failure in await failure_signals(session):
                 await announce(bot, session, failure)
             await scan_panel_presence(session)

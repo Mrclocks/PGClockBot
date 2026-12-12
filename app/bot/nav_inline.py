@@ -17,7 +17,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 
-from app.bot.chat_cleanup import note_throwaway, sweep_above
+from app.bot.chat_cleanup import chat_key, note_throwaway, panel_from_edit, retire_panel, sweep_above
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import (
     ADMIN_CHANNELS,
@@ -138,6 +138,8 @@ async def present_inline_only(
     """
     if is_bot_panel_message(message):
         if await _edit_panel(message, text, inline, rich_message, send_kw):
+            # A notice or record edited into a menu is a panel now, and goes when the screen moves on.
+            panel_from_edit(message)
             await sweep_above(message)
             return message
         # Edit failed (deleted/too old) — fall through to one new panel.
@@ -299,9 +301,11 @@ async def present_nav_panel(
     """
     if prefer_edit and is_bot_panel_message(message):
         if await _edit_panel(message, text, inline, rich_message, send_kw):
+            panel_from_edit(message)
             await remember_nav_panel(state, message)
             await sweep_above(message)
             return message
+    stale_panel: int | None = None
     if prefer_edit and state is not None and message.bot is not None:
         data = await state.get_data()
         chat_id = data.get(NAV_PANEL_CHAT_KEY)
@@ -319,8 +323,10 @@ async def present_nav_panel(
                 await sweep_above(message, panel_id=panel.message_id)
                 return None
         elif msg_id and not panel_is_still_live(message, int(msg_id) if msg_id else None):
-            # Stale tracked panel — drop it so we do not keep editing history.
+            # Stale tracked panel — drop it so we do not keep editing history, and remove it once the new one shows.
             await clear_nav_panel(state)
+            if chat_id and cur_chat is not None and int(chat_id) == int(cur_chat):
+                stale_panel = int(msg_id)
     # Force a real send even if message is bot-owned (edit already failed above).
     try:
         sent = await _send_panel(message, text, inline, rich_message, send_kw)
@@ -329,6 +335,8 @@ async def present_nav_panel(
         sent = None
     await remember_nav_panel(state, sent)
     await _show_as_the_panel(sent, inline)
+    if sent is not None and stale_panel is not None and stale_panel != int(sent.message_id):
+        await retire_panel(sent.bot, chat_key(sent), stale_panel)
     return sent
 
 

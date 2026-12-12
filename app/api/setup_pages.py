@@ -19,6 +19,7 @@ from app.config import normalize_pg_base_url, normalize_pg_subscription_path
 from app.services.pg_access import clear_platform_pg_capability_cache, resolve_platform_pg_capabilities
 from app.services.security_policy import UnsafePgUrlError, assert_safe_pg_base_url, is_placeholder_bot_token
 from app.services.service_control import schedule_panel_restart
+from app.services.setup_restore import finish_wizard_restore
 from app.services.setup_wizard import (
     begin_setup,
     current_setup_values,
@@ -77,6 +78,10 @@ async def _setup_page(
     show_done: bool = False,
     pg_audit: dict | None = None,
 ) -> Response:
+    # A wizard restore that finished while this page was away ends the wizard here (see setup_restore).
+    finished = await asyncio.to_thread(finish_wizard_restore)
+    if finished is not None:
+        return RedirectResponse(finished.target, status_code=303)
     begin_setup()
     values = current_setup_values()
     has_bot_token = bool((values.get("BOT_TOKEN") or "").strip()) and not is_placeholder_bot_token(

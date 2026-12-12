@@ -159,6 +159,7 @@ from app.api.reservation_pages import register_reservation_pages
 from app.api.child_pricing_pages import register_child_pricing_pages
 from app.api.shop_points_pages import register_shop_points_pages
 from app.api.support_settings_pages import register_support_settings_pages
+from app.api.notify_bot_pages import notify_bot_context, register_notify_bot_pages
 from app.api.account_hold_pages import register_account_hold_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.mobile_bar_settings import register_mobile_bar_settings
@@ -171,6 +172,7 @@ from app.api.plan_pages import register_plan_pages
 from app.api.category_sales_pages import register_category_sales_pages
 from app.api.custom_plan_pages import register_custom_plan_pages
 from app.api.setup_pages import register_setup_pages
+from app.api.setup_restore_pages import register_setup_restore_pages
 from app.api.update_routes import register_update_routes
 from app.api.user_list_pages import register_user_list_pages
 from app.api.order_review_pages import register_order_review_pages
@@ -1867,6 +1869,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
 
     _setup_page = register_setup_pages(app, render=render)
+    register_setup_restore_pages(app, render=render)
 
     @app.get("/", response_class=HTMLResponse)
     async def root(request: Request):
@@ -2427,6 +2430,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_update_routes(app, require_admin=require_admin)
 
     register_support_settings_pages(app, get_db=get_db, require_admin=require_admin)
+    register_notify_bot_pages(app, get_db=get_db, require_admin=require_admin)
 
     def _menu_tab_context(values: dict) -> dict:
         from app.bot.keyboards import DEFAULT_ACTIVE_MENU_ORDER, DEFAULT_MENU_ORDER
@@ -2632,6 +2636,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             prefs = await get_notify_prefs(session)
             ctx["notify_prefs"] = prefs
             ctx["notify_items"] = PLATFORM_NOTIFY_PREFS
+            ctx.update(await notify_bot_context(session, prefs))
         elif tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,
@@ -2673,6 +2678,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 list_backups,
                 read_restore_notice,
                 resolve_stale_restore_status,
+                RESTORE_CONFIRM_PHRASE,
             )
 
             if request.query_params.get("ok"):
@@ -2680,6 +2686,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             ctx["backups"] = list_backups()
             ctx["restore_status"] = resolve_stale_restore_status()
             ctx["restore_warnings"] = read_restore_notice()
+            ctx["restore_confirm_phrase"] = RESTORE_CONFIRM_PHRASE
             ctx["local_version"] = local_version()
             ctx["db_label"] = database_label()
             # values already loaded above — do not re-import get_all_settings

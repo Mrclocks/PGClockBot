@@ -4,7 +4,8 @@ Archive format (ZIP):
   manifest.json
   data/postgres.dump           (pg_dump -Fc)
   data/web_admin.json          (if present)
-  data/uploads/**              (if present)
+  data/uploads/**, private/**, guide_media/**, broadcast_media/**, pwa/**   (if present)
+  data/certs/**, data/webhook_secret.token   (only together with env/.env: secret material)
   data/setup_complete.flag     (if present)
   env/.env                     (optional; included by default for full restore)
 
@@ -34,7 +35,11 @@ from app.db.alembic_runner import alembic_config, current_revision
 from app.services.backup_env import env_value, write_private_bytes, write_private_file
 from app.services.backup_postgres import BackupDatabaseError, dump_database
 from app.services.backup_restore import (
+    DATA_TREES,
     NOT_POSTGRES_BACKUP_MESSAGE,
+    SECRET_FILES,
+    SECRET_TREES,
+    TRANSIENT_TREE_FILES,
     PENDING_RESTORE_MESSAGE,
     WEB_SECRET_MEMBER,
     BackupRestoreRefused,
@@ -47,6 +52,7 @@ from app.services.backup_restore import (
 )
 from app.services.restore_gate import open_gate
 from app.services.restore_journal import load_journal
+from app.services.update_channel import get_deployed_channel
 from app.services.updates import is_newer, local_version
 
 log = logging.getLogger(__name__)
@@ -60,9 +66,15 @@ RESTORE_STATUS_FILE = DATA_DIR / "backup_restore.json"
 RESTORE_NOTICE_FILE = DATA_DIR / "backup_restore_notice.json"
 RESTORE_NOTICE_MAX_AGE_SEC = 7 * 24 * 3600
 MAGIC = "pgclock-backup-v1"
+# Uploads, receipts and guide files of a large shop; the 2 GiB expanded-size limit still applies.
+MAX_ARCHIVE_MEMBERS = 20000
+
+# The word an admin types in the web panel to confirm a restore; the route checks it again.
+RESTORE_CONFIRM_PHRASE = "ریستور"
 
 RESTORE_STEPS = [
     ("validate", "بررسی بکاپ", 10),
+    ("tools", "نصب ابزار PostgreSQL", 18),
     ("safety", "پشتیبان ایمنی", 25),
     ("db", "بازیابی دیتابیس", 55),
     ("migrate", "به‌روزرسانی ساختار دیتابیس", 65),
@@ -236,7 +248,7 @@ def read_manifest(zip_path: Path) -> dict[str, Any] | None:
 def validate_backup_archive(zip_path: Path) -> tuple[bool, str, dict[str, Any] | None]:
     if not zip_path.is_file():
         return False, "فایل بکاپ یافت نشد", None
-    max_members = 5000
+    max_members = MAX_ARCHIVE_MEMBERS
     max_uncompressed = 2 * 1024 * 1024 * 1024  # 2 GiB expanded
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
@@ -283,6 +295,33 @@ def validate_backup_archive(zip_path: Path) -> tuple[bool, str, dict[str, Any] |
     except Exception:  # noqa: BLE001 - any unreadable archive is reported the same safe way
         log.warning("backup archive check failed for %s", zip_path.name, exc_info=True)
         return False, "بکاپ قابل بررسی نیست؛ فایل آسیب‌دیده یا ناقص است.", None
+
+
+def _copied_member(source: Path, data_tmp: Path) -> dict[str, Any]:
+    rel = source.relative_to(DATA_DIR)
+    dest = data_tmp / rel
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, dest)
+    return {"path": f"data/{rel.as_posix()}", "sha256": _sha256_file(dest), "size": dest.stat().st_size}
+
+
+def _copy_data_files(data_tmp: Path, *, with_secrets: bool) -> list[dict[str, Any]]:
+    """Copy the data folders (and, with ``with_secrets``, certificates and the webhook key) into the archive tree."""
+    trees = DATA_TREES + (SECRET_TREES if with_secrets else ())
+    members: list[dict[str, Any]] = []
+    for tree_name in trees:
+        tree = DATA_DIR / tree_name
+        if not tree.is_dir():
+            continue
+        for path in sorted(tree.rglob("*")):
+            rel = path.relative_to(DATA_DIR).as_posix()
+            if path.is_file() and not path.is_symlink() and rel not in TRANSIENT_TREE_FILES:
+                members.append(_copied_member(path, data_tmp))
+    if with_secrets:
+        members.extend(
+            _copied_member(DATA_DIR / name, data_tmp) for name in SECRET_FILES if (DATA_DIR / name).is_file()
+        )
+    return members
 
 
 def _current_web_secret() -> str:
@@ -368,25 +407,8 @@ def create_backup(
                         }
                     )
 
-            # uploads + private attachment trees
-            for tree_name in ("uploads", "private"):
-                tree = DATA_DIR / tree_name
-                if not tree.is_dir():
-                    continue
-                for path in tree.rglob("*"):
-                    if not path.is_file():
-                        continue
-                    rel = path.relative_to(DATA_DIR)
-                    dest = data_tmp / rel
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(path, dest)
-                    files_meta.append(
-                        {
-                            "path": f"data/{rel.as_posix()}",
-                            "sha256": _sha256_file(dest),
-                            "size": dest.stat().st_size,
-                        }
-                    )
+            secrets_ok = include_env and (ROOT_DIR / ".env").is_file()
+            files_meta.extend(_copy_data_files(data_tmp, with_secrets=secrets_ok))
 
             include_env_ok = False
             env_src = ROOT_DIR / ".env"
@@ -422,6 +444,13 @@ def create_backup(
                 "alembic_revision": _schema_revision(),
                 # Exact counts from the dump's snapshot; a restore commits only when they match.
                 "table_rows": dumped.table_rows,
+                # A restore on a server with an older client installs this version first.
+                "pg_dump_major": dumped.tool_major,
+                "pg_server_major": dumped.server_major,
+                # Which channel and address the backup came from: a restore can tell the admin
+                # to update first, and check whether the domain points at the new server.
+                "app_channel": get_deployed_channel(),
+                "public_base_url": (get_settings().public_base_url or "").strip()[:300],
                 "files": files_meta,
                 "file_count": len(files_meta),
             }
@@ -848,6 +877,11 @@ def read_restore_notice() -> list[str]:
 
 def _restore_paths() -> RestorePaths:
     return RestorePaths(data_dir=DATA_DIR, root_dir=ROOT_DIR, backup_dir=BACKUP_DIR)
+
+
+def restore_paths() -> RestorePaths:
+    """Where a restore reads and writes: the data, install and backup folders."""
+    return _restore_paths()
 
 
 def _safety_backup_maker(zip_path: Path, actor: str) -> Callable[[], dict[str, Any]]:

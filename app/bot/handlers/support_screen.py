@@ -12,6 +12,7 @@ from __future__ import annotations
 import html
 import logging
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from aiogram import F, Router
@@ -22,9 +23,11 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.album_batch import join_album, leave_album, settle_album
+from app.bot.chat_cleanup import panel_from_edit
 from app.bot.handlers.support import message_attachment
 from app.bot.tg_utils import safe_edit_text
-from app.db.models import BotUser, Ticket, TicketStatus
+from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services import bot_feedback_texts as feedback
 from app.services.customer_support import (
     SupportActor,
@@ -34,6 +37,7 @@ from app.services.customer_support import (
     notify_staff,
     reply_customer_ticket,
 )
+from app.services.numbers import to_fa_digits
 from app.services.ticket_buttons import close_button
 from app.services.ticket_conversation import ConversationScreen, render_customer_screen
 from app.services.ticket_live_screens import CUSTOMER, set_renderer, unwatch, watch, watching
@@ -49,7 +53,13 @@ PREFIX = "sts"
 IDLE_SECONDS = 15 * 60
 IDLE_TEXT = "صفحهٔ تیکت #{tid} مدتی باز مانده بود؛ این پیام ثبت نشد. برای ادامه دوباره بازش کنید."
 UNSUPPORTED_TEXT = "فقط متن، عکس یا فایل به تیکت اضافه می‌شود."
+ALBUM_NOTE = "📎 {count} فایل در یک آلبوم"
 CLOSED_TEXT = "این تیکت بسته است؛ پیام ثبت نشد."
+FILE_BUTTONS = 8
+FILES_PER_ROW = 4
+FILE_GONE_TEXT = "فایل در دسترس نیست"
+# ticket_messages.id is a 32-bit integer; a larger id in a forged button would fail in the database.
+MAX_MESSAGE_ID = 2**31 - 1
 
 
 class CustomerTicketStates(StatesGroup):
@@ -62,6 +72,17 @@ def screen_callback(ticket_id: int, page: int = 0) -> str:
 
 def _button(text: str, data: str) -> InlineKeyboardButton:
     return InlineKeyboardButton(text=text, callback_data=data)
+
+
+def file_callback(message_id: int) -> str:
+    return f"{PREFIX}:f:{int(message_id)}"
+
+
+def _file_rows(screen: ConversationScreen) -> list[list[InlineKeyboardButton]]:
+    """One button per file on this page, so a photo the customer sent can be opened after it left the chat."""
+    buttons = [_button(f"{f.icon} {to_fa_digits(f.number)}", file_callback(f.message_id))
+               for f in screen.files[-FILE_BUTTONS:]]
+    return [buttons[i:i + FILES_PER_ROW] for i in range(0, len(buttons), FILES_PER_ROW)]
 
 
 async def customer_ticket(session: AsyncSession, db_user: BotUser, ticket_id: int, *,
@@ -88,7 +109,7 @@ async def build_customer_screen(
     can_write = _can_write(ticket, ticket_rules(ui))
     messages = sorted(ticket.messages or [], key=lambda m: int(m.id))
     screen = render_customer_screen(ticket, messages, page=page, can_write=can_write)
-    rows: list[list[InlineKeyboardButton]] = []
+    rows = _file_rows(screen)
     tid = int(ticket.id)
     paging = []
     if screen.page + 1 < screen.pages:
@@ -141,7 +162,10 @@ async def show_customer_screen(callback: CallbackQuery, session: AsyncSession, s
         return
     screen, markup, can_write = await build_customer_screen(session, ticket, page)
     screen_id = int(message.message_id)
-    if not await safe_edit_text(message, screen.text, reply_markup=markup):
+    if await safe_edit_text(message, screen.text, reply_markup=markup):
+        # The notice that opened it is the ticket's screen now; it leaves with the screen.
+        panel_from_edit(message)
+    else:
         screen_id = int((await message.answer(screen.text, reply_markup=markup)).message_id)
     await _remember(state, ticket, screen_id, screen.page, can_write=can_write)
 
@@ -167,16 +191,29 @@ async def _delete(message: Message, message_id: int) -> None:
         logger.debug("customer ticket screen message already gone", exc_info=True)
 
 
-async def _add_message(message: Message, session: AsyncSession, db_user: BotUser, ticket: Ticket, *,
-                       shop_id: int | None) -> Ticket:
-    """Save what the customer sent to the ticket and alert its staff; raises ``SupportError``."""
+@dataclass(frozen=True, slots=True)
+class SavedInput:
+    """A customer message saved to the ticket, with what staff are told about it."""
+
+    ticket: Ticket
+    actor: SupportActor
+    staff_body: str
+
+
+async def _save_message(message: Message, session: AsyncSession, db_user: BotUser, ticket: Ticket, *,
+                        shop_id: int | None) -> SavedInput:
+    """Save what the customer sent to the ticket; raises ``SupportError``."""
     attachment = message_attachment(message)
     actor = SupportActor.of(db_user, shop_id=shop_id)
     body = message.caption if attachment else message.text
     rules = ticket_rules(await get_all_settings(session))
     saved = await reply_customer_ticket(session, actor, int(ticket.id), body=body, rules=rules, attachment=attachment)
-    await notify_staff(message.bot, session, actor, saved, body=body_with_attachment(body, attachment, rules))
-    return saved
+    return SavedInput(saved, actor, body_with_attachment(body, attachment, rules))
+
+
+def album_staff_body(body: str, photos: int) -> str:
+    """The staff alert of an album names how many files came with it."""
+    return body if photos <= 1 else f"{body}\n{ALBUM_NOTE.format(count=to_fa_digits(photos))}"
 
 
 @router.message(CustomerTicketStates.focus)
@@ -204,15 +241,50 @@ async def customer_screen_input(
     if not (message.text or message.photo or message.document):
         await message.answer(UNSUPPORTED_TEXT)
         return
+    album = (int(message.bot.id), int(message.chat.id), message.media_group_id) if message.media_group_id else None
+    leads = album is None or join_album(album)
     try:
-        saved = await _add_message(message, session, db_user, ticket, shop_id=reseller_owner_id)
+        saved = await _save_message(message, session, db_user, ticket, shop_id=reseller_owner_id)
     except SupportError as exc:
+        if album is not None and leads:
+            leave_album(album)
         await message.answer(html.escape(str(exc)))
         return
-    if message_attachment(message) is None:
-        await _delete(message, int(message.message_id))
+    # Saved: the screen below shows it, and a file stays reachable from its numbered button.
+    await _delete(message, int(message.message_id))
+    if not leads:
+        # The album's first photo refreshes the screen and alerts staff once for the whole album.
+        return
+    photos = await settle_album(album) if album else 1
+    await notify_staff(message.bot, session, saved.actor, saved.ticket, body=album_staff_body(saved.staff_body, photos))
     await _delete(message, open_screen.message_id)
-    refreshed = await get_ticket(session, int(saved.id)) or saved
+    refreshed = await get_ticket(session, int(saved.ticket.id)) or saved.ticket
     screen, markup, can_write = await build_customer_screen(session, refreshed, 0)
     sent = await message.answer(screen.text, reply_markup=markup)
     await _remember(state, refreshed, int(sent.message_id), 0, can_write=can_write)
+
+
+@router.callback_query(F.data.regexp(rf"^{PREFIX}:f:\d{{1,10}}$"))
+async def send_customer_file(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, reseller_owner_id: int | None = None,
+) -> None:
+    """Send a file of the customer's own ticket back to them; staff notes are never reachable."""
+    message_id = int((callback.data or "").rsplit(":", 1)[-1])
+    held = await session.get(TicketMessage, message_id) if 1 <= message_id <= MAX_MESSAGE_ID else None
+    ticket = None
+    if held is not None and held.attachment_file_id and not held.is_internal:
+        ticket = await customer_ticket(session, db_user, int(held.ticket_id), reseller_owner_id=reseller_owner_id)
+    if ticket is None:
+        await callback.answer(feedback.NOT_FOUND, show_alert=True)
+        return
+    caption = f"📎 تیکت #{int(ticket.id)}"
+    try:
+        if held.attachment_kind == "photo":
+            await callback.bot.send_photo(callback.from_user.id, held.attachment_file_id, caption=caption)
+        else:
+            await callback.bot.send_document(callback.from_user.id, held.attachment_file_id, caption=caption)
+    except TelegramAPIError:
+        logger.warning("customer ticket file could not be sent message=%s", held.id, exc_info=True)
+        await callback.answer(FILE_GONE_TEXT, show_alert=True)
+        return
+    await callback.answer()

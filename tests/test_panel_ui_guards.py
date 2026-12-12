@@ -279,7 +279,6 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         for rel in (
             "app/web/templates/resellers.html",
             "app/web/templates/pg_users.html",
-            "app/web/templates/_settings_backup.html",
         ):
             src = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn('data-modal-close', src)

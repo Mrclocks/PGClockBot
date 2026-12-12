@@ -30,11 +30,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from app.config import get_settings
 from app.db.alembic_runner import upgrade_head
 from app.services.backup_env import (
+    ADDRESS_KEYS,
     UNREADABLE_SECRETS_WARNING,
     env_value,
     merge_restored_env,
@@ -42,8 +44,14 @@ from app.services.backup_env import (
     with_env_value,
     write_private_file,
 )
-from app.services.backup_postgres import BackupDatabaseError, check_dump_readable, restore_database
+from app.services.backup_postgres import (
+    VERSION_MESSAGE,
+    BackupDatabaseError,
+    check_dump_readable,
+    restore_database,
+)
 from app.services.backup_sql_stream import valid_row_counts
+from app.services.pg_client_tools import client_major_for, install_pg_client
 from app.services.restore_files import (
     FileSwap,
     apply_swap,
@@ -71,6 +79,14 @@ from app.services.restore_journal import (
 logger = logging.getLogger(__name__)
 
 WORK_DIR_NAME = ".restore-work"
+# Folders under data/ a backup carries as they are. ``user_photos`` is left out on purpose: it is a
+# cache of Telegram profile photos that refills itself.
+DATA_TREES = ("uploads", "private", "guide_media", "broadcast_media", "pwa")
+# Secret material: carried only by a backup that includes .env, like the bot token.
+SECRET_TREES = ("certs",)
+SECRET_FILES = ("webhook_secret.token",)
+# Files inside a tree that describe a moment on the old server, not data.
+TRANSIENT_TREE_FILES = frozenset({"certs/progress.json"})
 POSTGRES_DUMP_MEMBER = "data/postgres.dump"
 WEB_SECRET_MEMBER = "secrets/web_secret"
 DISK_MARGIN_BYTES = 64 * 1024 * 1024
@@ -79,6 +95,7 @@ SAFETY_CREATED_BY_PREFIX = "safety:"
 _SECRET_FORMAT = re.compile(r"^[A-Za-z0-9_\-+/=.]{16,256}$")
 
 STEP_LABELS = {
+    "tools": "نصب ابزار PostgreSQL",
     "safety": "پشتیبان ایمنی",
     "db": "بازیابی دیتابیس",
     "migrate": "به‌روزرسانی ساختار دیتابیس",
@@ -106,6 +123,13 @@ INCOMPLETE_MESSAGE = (
 ROLLBACK_FAILED_MESSAGE = (
     "ریستور انجام نشد و بازگشت خودکار هم کامل نشد؛ سرویس ری‌استارت می‌شود و بازگشت به بکاپ ایمنی "
     "دوباره خودکار انجام می‌شود. علت: {reason}"
+)
+
+
+ADDRESS_KEPT_WARNING = (
+    "آدرس پنل بکاپ ({address}) روی این سرور کار نمی‌کند، چون گواهی SSL آن داخل بکاپ نبود یا آدرس، IP سرور "
+    "قبلی بود؛ پنل و ربات با آدرس فعلی همین سرور کار می‌کنند. برای استفاده از دامنه، رکورد DNS آن را به IP "
+    "این سرور بدهید و از تنظیمات ← SSL گواهی بگیرید."
 )
 
 
@@ -211,6 +235,15 @@ def _needed_bytes(req: RestoreRequest, paths: RestorePaths) -> int:
     return expanded + staged_files + 2 * safety_estimate + DISK_MARGIN_BYTES
 
 
+def disk_need(req: RestoreRequest, paths: RestorePaths) -> tuple[int, int]:
+    """(bytes the restore needs, bytes free now), without freeing anything."""
+    return _needed_bytes(req, paths), shutil.disk_usage(paths.data_dir).free
+
+
+def human_size(size: int) -> str:
+    return _human(size)
+
+
 def ensure_disk_space(req: RestoreRequest, paths: RestorePaths) -> None:
     need = _needed_bytes(req, paths)
     free = shutil.disk_usage(paths.data_dir).free
@@ -256,12 +289,17 @@ def _stage_data_files(extract_data: Path, data_dir: Path, restore_id: str) -> li
         swaps.append(stage_copy(extract_data / in_progress, data_dir / in_progress, restore_id))
     elif (data_dir / in_progress).exists():
         swaps.append(stage_absent(data_dir / in_progress, restore_id))
-    for tree in ("uploads", "private"):
+    for tree in (*DATA_TREES, *SECRET_TREES):
         if (extract_data / tree).is_dir():
             swaps.append(stage_copy(extract_data / tree, data_dir / tree, restore_id))
         elif tree == "uploads":
             # The snapshot had no uploads: the restored panel starts with none either.
             swaps.append(stage_empty_dir(data_dir / tree, restore_id))
+    swaps.extend(
+        stage_copy(extract_data / name, data_dir / name, restore_id)
+        for name in SECRET_FILES
+        if (extract_data / name).is_file()
+    )
     return swaps
 
 
@@ -282,7 +320,11 @@ def _env_after_restore(extract_root: Path, req: RestoreRequest, current: str) ->
     """
     backup_env_file = extract_root / "env" / ".env"
     env_restored = bool(req.restore_env and backup_env_file.is_file())
-    text = merge_restored_env(backup_env_file.read_text(encoding="utf-8"), current) if env_restored else current
+    text = current
+    if env_restored:
+        backup_text = backup_env_file.read_text(encoding="utf-8")
+        keep = () if address_follows(extract_root, backup_text) else ADDRESS_KEYS
+        text = merge_restored_env(backup_text, current, keep=keep)
     effective = env_value(text, "WEB_SECRET") or get_settings().web_secret or ""
     backup_secret = _backup_web_secret(extract_root)
     if not backup_secret or backup_secret == effective:
@@ -293,6 +335,43 @@ def _env_after_restore(extract_root: Path, req: RestoreRequest, current: str) ->
     if stored_secrets_readable(database_url, backup_secret) is False:
         return text, env_restored, False
     return with_env_value(text, "WEB_SECRET", backup_secret), env_restored, True
+
+
+def address_warnings(extract_root: Path, req: RestoreRequest, current: str) -> list[str]:
+    """Tell the admin when the backup's panel address was not taken over, and why."""
+    backup_env_file = extract_root / "env" / ".env"
+    if not (req.restore_env and backup_env_file.is_file()):
+        return []
+    backup_text = backup_env_file.read_text(encoding="utf-8")
+    old_address = (env_value(backup_text, "PUBLIC_BASE_URL") or "").strip()
+    if not old_address or address_follows(extract_root, backup_text):
+        return []
+    if old_address.rstrip("/") == (env_value(current, "PUBLIC_BASE_URL") or "").strip().rstrip("/"):
+        return []
+    return [ADDRESS_KEPT_WARNING.format(address=old_address[:200])]
+
+
+def _certificate_domain(extract_root: Path) -> str:
+    """The domain of the certificate the backup carries, or empty when it carries none."""
+    certs = extract_root / "data" / "certs"
+    if not (certs / "fullchain.pem").is_file() or not (certs / "privkey.pem").is_file():
+        return ""
+    try:
+        meta = json.loads((certs / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(meta.get("domain") or "").strip().lower() if isinstance(meta, dict) else ""
+
+
+def address_follows(extract_root: Path, backup_env_text: str) -> bool:
+    """The backup's panel address can work here: it is the domain whose certificate comes along.
+
+    The old server's IP address, or a domain without its certificate, never works on a new
+    server, so those keep this server's own address and webhook.
+    """
+    host = (urlsplit(env_value(backup_env_text, "PUBLIC_BASE_URL") or "").hostname or "").lower()
+    domain = _certificate_domain(extract_root)
+    return bool(host) and host == domain
 
 
 def _stage_env(env_text: str, current: str, paths: RestorePaths, restore_id: str) -> FileSwap | None:
@@ -346,7 +425,22 @@ def _new_journal(req: RestoreRequest, paths: RestorePaths, restore_id: str) -> R
     return journal
 
 
-def _prepare(journal: RestoreJournal, req: RestoreRequest, paths: RestorePaths) -> tuple[Path, Path]:
+def _ensure_dump_reader(dump: Path, manifest: dict[str, Any], report: Report) -> None:
+    """Find a pg_restore for the dump, installing the client that wrote it when none can read it."""
+    try:
+        check_dump_readable(dump)
+        return
+    except BackupDatabaseError as exc:
+        if str(exc) != VERSION_MESSAGE:
+            raise
+    report("tools")
+    install_pg_client(client_major_for(manifest))
+    check_dump_readable(dump)
+
+
+def _prepare(
+    journal: RestoreJournal, req: RestoreRequest, paths: RestorePaths, report: Report,
+) -> tuple[Path, Path]:
     """Steps that change nothing live: extraction, dump check and staged copies of the files."""
     work = Path(journal.work_dir)
     source_copy = work / "source.zip"
@@ -354,7 +448,7 @@ def _prepare(journal: RestoreJournal, req: RestoreRequest, paths: RestorePaths) 
     extract_root = work / "extract"
     dump = _extract(source_copy, extract_root, req.manifest)
     source_copy.unlink(missing_ok=True)
-    check_dump_readable(dump)
+    _ensure_dump_reader(dump, req.manifest, report)
     journal.swaps = _stage_data_files(extract_root / "data", paths.data_dir, journal.restore_id)
     save_journal(paths.data_dir, journal)
     return extract_root, dump
@@ -382,6 +476,7 @@ def _apply(
     env_path = paths.root_dir / ".env"
     current = env_path.read_text(encoding="utf-8") if env_path.is_file() else ""
     env_text, env_restored, adopted = _env_after_restore(extract_root, req, current)
+    notes = address_warnings(extract_root, req, current)
     env_swap = _stage_env(env_text, current, paths, journal.restore_id)
     if env_swap is not None:
         journal.swaps.append(env_swap)
@@ -391,7 +486,7 @@ def _apply(
         apply_swap(swap)
     _tighten_permissions(paths.data_dir)
     return RestoreOutcome(
-        restore_id=journal.restore_id, safety_id=journal.safety_id, warnings=secrets_warnings(paths),
+        restore_id=journal.restore_id, safety_id=journal.safety_id, warnings=[*secrets_warnings(paths), *notes],
         env_restored=env_restored, secret_adopted=adopted,
     )
 
@@ -457,7 +552,7 @@ def run_restore(
         report(step, **extra)
 
     try:
-        extract_root, dump = _prepare(journal, req, paths)
+        extract_root, dump = _prepare(journal, req, paths, mark)
         _replace_database(journal, req, paths, dump, report=mark, safety_backup=safety_backup)
     except Exception:
         # The database transaction never committed: nothing live changed.

@@ -268,6 +268,21 @@
     return faDigits(String(s.expire || "—").replace(/\s*·\s*/g, "، "));
   }
 
+  /** The subscription update, the app and the first connection; a tile appears only when the panel reported it. */
+  function connectionTilesHtml(s) {
+    const tiles = [];
+    if (s.sub_updated_at) {
+      tiles.push(`<div class="tile"><span>آخرین آپدیت اشتراک</span><strong title="${esc(core.formatDateTime(s.sub_updated_at))}">${esc(core.formatRelative(s.sub_updated_at) || "—")}</strong></div>`);
+    }
+    if (s.client_app) {
+      tiles.push(`<div class="tile"><span>برنامه</span><strong dir="ltr">${esc(s.client_app)}</strong></div>`);
+    }
+    if (s.first_connected_at) {
+      tiles.push(`<div class="tile"><span>اولین اتصال</span><strong title="${esc(core.formatDateTime(s.first_connected_at))}">${esc(core.formatRelative(s.first_connected_at) || "—")}</strong></div>`);
+    }
+    return tiles.join("");
+  }
+
   function serviceUsageHtml(s) {
     const fetched = s.info_fetched_at ? core.formatDateTime(s.info_fetched_at) : "";
     const pct = clampPct(s.traffic_pct);
@@ -285,6 +300,7 @@
         <div class="tile"><span>زمان باقی‌مانده</span><strong>${daysHtml(expireDaysLabel(s), s.expire_days)}</strong></div>
         <div class="tile"><span>انقضا</span><strong>${esc(expireDateText(s))}</strong></div>
         <div class="tile"><span>آخرین اتصال</span><strong title="${esc(core.formatDateTime(s.online_at))}">${esc(core.formatRelative(s.online_at) || "—")}</strong></div>
+        ${connectionTilesHtml(s)}
       </div>
       ${serviceErrorHtml(s)}
     </section>`;

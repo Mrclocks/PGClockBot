@@ -592,9 +592,11 @@ def parse_expire(value: Any) -> Optional[datetime]:
         return datetime.fromtimestamp(ts, tz=timezone.utc)
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError:
             return None
+        # The panel sends UTC without an offset; a naive value cannot be compared with now().
+        return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
     return None
 
 
@@ -819,7 +821,8 @@ def _stored_volume(info: dict) -> str:
     return f"مصرف نامشخص از {total}"
 
 
-def service_card(info: dict, currency_note: str = "") -> str:
+def service_card(info: dict, currency_note: str = "", *, connection_lines: list[str] | None = None) -> str:
+    """The service's text card; ``connection_lines`` (escaped HTML) replace the plain last-online row."""
     username = info.get("username", "—")
     status_raw = info.get("status")
     status = status_label(status_raw)
@@ -859,6 +862,9 @@ def service_card(info: dict, currency_note: str = "") -> str:
         )
     if currency_note:
         lines.extend(["", currency_note])
+    if connection_lines:
+        lines.extend(["", *connection_lines])
+        return "\n".join(lines)
     online = info.get("online_at")
     if online:
         lines.append(kv_line("⏱", "آخرین آنلاین", format_expire(online)))

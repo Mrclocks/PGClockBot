@@ -142,6 +142,16 @@
   {% if st.issued_at %}
   <p class="muted ssl-status-line">صدور: <span dir="ltr">{{ st.issued_at | datetime }}</span></p>
   {% endif %}
+  {% if st.auto_renew %}
+  <p class="muted ssl-status-line">
+    <span class="badge approved">تمدید خودکار فعال</span>
+    هر ۱۲ ساعت بررسی می‌شود و از ۳۰ روز مانده به انقضا تمدید می‌شود.
+    {% if st.renewed_at %}آخرین تمدید: <span dir="ltr">{{ st.renewed_at | datetime }}</span>{% endif %}
+  </p>
+  {% if st.renew_error %}
+  <p class="ssl-status-line"><span class="badge rejected">تمدید خودکار ناموفق</span> {{ st.renew_error }}</p>
+  {% endif %}
+  {% endif %}
   {% else %}
   <p class="muted ssl-status-line">هنوز گواهی صادر نشده.</p>
   {% endif %}

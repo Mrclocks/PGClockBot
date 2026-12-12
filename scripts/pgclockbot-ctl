@@ -42,7 +42,7 @@ case "$cmd" in
     ;;
   capabilities)
     # Features the panel may rely on; an older helper has no such subcommand.
-    echo "san"
+    echo "san pg-client"
     ;;
   certbot-certonly)
     # Usage: certbot-certonly <domain> <email> <webroot> [--force] [--also <domain>]
@@ -125,8 +125,41 @@ case "$cmd" in
     fi
     exec "$certbot_bin" "${args[@]}"
     ;;
+  install-pg-client)
+    # Usage: install-pg-client <major>
+    # Installs only the PostgreSQL client tools of that version (pg_restore reads newer backups);
+    # the database server is never touched. Uses the official apt.postgresql.org repository when
+    # the distribution does not ship that version.
+    major="${2:-}"
+    if [[ ! "$major" =~ ^(1[2-9]|2[0-5])$ ]]; then
+      echo "invalid version" >&2
+      exit 2
+    fi
+    if [[ -x "/usr/lib/postgresql/${major}/bin/pg_restore" ]]; then
+      echo "postgresql-client-${major} already installed"
+      exit 0
+    fi
+    if ! command -v apt-get >/dev/null 2>&1; then
+      echo "apt-get not found" >&2
+      exit 1
+    fi
+    export DEBIAN_FRONTEND=noninteractive
+    export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    if apt-get install -y "postgresql-client-${major}" >/dev/null 2>&1; then
+      exit 0
+    fi
+    apt-get update -y >/dev/null 2>&1 || true
+    apt-get install -y postgresql-common ca-certificates >/dev/null
+    pgdg=/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+    if [[ ! -x "$pgdg" ]]; then
+      echo "apt.postgresql.org setup script not found" >&2
+      exit 1
+    fi
+    "$pgdg" -y >/dev/null
+    apt-get install -y "postgresql-client-${major}"
+    ;;
   *)
-    echo "usage: pgclockbot-ctl start|stop|restart|try-restart|enable|disable|is-active|status|capabilities|certbot-certonly" >&2
+    echo "usage: pgclockbot-ctl start|stop|restart|try-restart|enable|disable|is-active|status|capabilities|certbot-certonly|install-pg-client" >&2
     exit 2
     ;;
 esac

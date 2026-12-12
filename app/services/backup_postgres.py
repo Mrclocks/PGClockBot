@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -107,6 +108,9 @@ class _TransientRestoreError(BackupDatabaseError):
 class DumpResult:
     size: int
     table_rows: dict[str, int] = field(default_factory=dict)
+    # Major versions of the pg_dump that wrote the dump and of the database server, when known.
+    tool_major: int | None = None
+    server_major: int | None = None
 
 
 def _executable(path: Path) -> bool:
@@ -156,10 +160,31 @@ def _candidate_tools(name: str, *, server_major: int | None) -> list[str]:
     return ordered
 
 
+def newest_restore_client() -> int | None:
+    """Major version of the newest installed pg_restore; it reads every older archive format."""
+    majors = [client_major_version(tool) for tool in _candidate_tools("pg_restore", server_major=None)]
+    known = [major for major in majors if major is not None]
+    return max(known) if known else None
+
+
 def _sync_engine():
     return create_engine(
         to_sync_url(get_settings().database_url), connect_args={"connect_timeout": CONNECT_TIMEOUT_SEC},
     )
+
+
+_VERSION_LINE = re.compile(r"\b(\d+)(?:\.\d+)*\b")
+
+
+def client_major_version(tool: str) -> int | None:
+    """Major version of a PostgreSQL client tool (``pg_dump (PostgreSQL) 17.2`` -> 17)."""
+    try:
+        proc = subprocess.run([tool, "--version"], capture_output=True, text=True, timeout=CHECK_TIMEOUT_SEC, check=False)
+    except (OSError, subprocess.SubprocessError):
+        log.debug("could not read %s --version", tool, exc_info=True)
+        return None
+    match = _VERSION_LINE.search(proc.stdout or "")
+    return int(match.group(1)) if match else None
 
 
 def server_major_version() -> int | None:
@@ -260,7 +285,8 @@ def dump_database(dest: Path) -> DumpResult:
     The counting transaction exports its snapshot and pg_dump reads that snapshot, so the counts
     describe exactly the rows in the dump even while the panel keeps writing.
     """
-    pg_dump = _require_tool("pg_dump", server_major=server_major_version())
+    server_major = server_major_version()
+    pg_dump = _require_tool("pg_dump", server_major=server_major)
     target, env = _connection()
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.unlink(missing_ok=True)
@@ -284,7 +310,10 @@ def dump_database(dest: Path) -> DumpResult:
     if proc.returncode != 0 or not dest.is_file() or dest.stat().st_size < 1:
         log.warning("pg_dump failed code=%s: %s", proc.returncode, (proc.stderr or proc.stdout or "")[:2000])
         raise BackupDatabaseError(_failure_message(proc.stderr, DUMP_FAILED_MESSAGE))
-    return DumpResult(size=dest.stat().st_size, table_rows=table_rows)
+    return DumpResult(
+        size=dest.stat().st_size, table_rows=table_rows,
+        tool_major=client_major_version(pg_dump), server_major=server_major,
+    )
 
 
 def find_dump_reader(dump_path: Path, *, server_major: int | None) -> str:

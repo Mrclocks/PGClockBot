@@ -47,6 +47,8 @@ OPERATIONS = {
     "service_cleanup",
     # Puts timed quick switches back when their time comes; needs no running bot.
     "switch_reverts",
+    # Renews the panel certificate before it expires; needs no running bot.
+    "ssl_renewal",
     # Approves card receipts nobody reviewed in time; opens the bot it needs only when a receipt is due.
     "scheduled_receipt_approval",
     # Reads each converting shop's API rate into memory; needs no running bot.
@@ -64,7 +66,7 @@ OPERATIONS = {
     # Caches each service's connection and usage for audience segments; needs no running bot.
     "service_activity",
 }
-NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts"}
+NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "first_connect", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts"}
 
 
 class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):

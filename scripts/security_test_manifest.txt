@@ -864,3 +864,25 @@ tests/test_admin_menu_flow.py
 # Shop panel home: this shop's sales only, sales hidden without the dashboard permission.
 tests/test_reseller_panel_home.py
 tests/test_reseller_panel_flow.py
+
+# Automatic panel certificate renewal and the owner-only expiry alert.
+tests/test_ssl_renewal.py
+# Secret material (certificates, webhook key) enters a backup only together with .env.
+tests/test_backup_data_trees.py
+# The root helper installs only a validated PostgreSQL client version.
+tests/test_pg_client_tools.py
+# A restored HTTPS address is kept only with its certificate; the pre-restore report.
+tests/test_backup_address_restore.py
+tests/test_restore_preflight.py
+tests/test_backup_restore_page.py
+tests/test_setup_restore.py
+tests/test_ssl_env_paths.py
+tests/test_server_ssl_restore_cli.py
+tests/test_pgclock_restore_menu.py
+tests/test_member_join_notify.py
+tests/test_notify_bot.py
+tests/test_first_connect.py
+tests/test_service_connection_info.py
+tests/test_pay_picker_back.py
+tests/test_notify_bot_handoff.py
+tests/test_reminder_messages.py

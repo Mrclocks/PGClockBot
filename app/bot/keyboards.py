@@ -781,6 +781,20 @@ def back_button(ui: dict | None, callback_data: str) -> InlineKeyboardButton:
     )
 
 
+# «بازگشت» from a card / gateway / wallet choice to the payment methods (handlers/pay_picker_back).
+PICKER_BACK_PREFIX = "pay:m:"
+TOPUP_PICKER_BACK = "wtop:mb"
+
+
+def order_picker_back(order_id: int) -> str:
+    return f"{PICKER_BACK_PREFIX}{int(order_id)}"
+
+
+def with_back_row(markup: InlineKeyboardMarkup, callback_data: str, ui: dict | None) -> InlineKeyboardMarkup:
+    """``markup`` with the bot's own back button as its last row."""
+    return InlineKeyboardMarkup(inline_keyboard=[*markup.inline_keyboard, [back_button(ui, callback_data)]])
+
+
 def _plan_row_style(
     ui: dict | None,
     plan: object,

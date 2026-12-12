@@ -636,6 +636,7 @@ async def wtop_choose_method(
         if len(items) > 1 and not dest_id and not random_card_enabled(ui):
             await callback.answer()
             markup = inline_picker_markup("card", items, order_id=0, prefix="wtop", ui=ui)
+            markup = kb.with_back_row(markup, kb.TOPUP_PICKER_BACK, ui) if markup else None
             if callback.message and markup:
                 await safe_edit_text(
                     callback.message,
@@ -658,6 +659,7 @@ async def wtop_choose_method(
         if len(items) > 1 and not dest_id:
             await callback.answer()
             markup = inline_picker_markup("gateway", items, order_id=0, prefix="wtop", ui=ui)
+            markup = kb.with_back_row(markup, kb.TOPUP_PICKER_BACK, ui) if markup else None
             if callback.message and markup:
                 await safe_edit_text(
                     callback.message,
@@ -677,6 +679,7 @@ async def wtop_choose_method(
         if len(items) > 1 and not dest_id:
             await callback.answer()
             markup = inline_picker_markup("crypto", items, order_id=0, prefix="wtop", ui=ui)
+            markup = kb.with_back_row(markup, kb.TOPUP_PICKER_BACK, ui) if markup else None
             if callback.message and markup:
                 await safe_edit_text(
                     callback.message,
@@ -807,6 +810,7 @@ async def wallet_receipt_photo(
         )
         return
     photo = message.photo[-1]
+    keep_message(message)  # the buyer's receipt stays with the payment it belongs to
     await retire_prompt_buttons(message, state)
     await state.clear()
     text = await submit_receipt(
@@ -904,6 +908,7 @@ async def generic_receipt(
     if not payment:
         return
     photo = message.photo[-1]
+    keep_message(message)  # the buyer's receipt stays with the payment it belongs to
     await retire_prompt_buttons(message, state)
     text = await submit_receipt(
         session,

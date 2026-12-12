@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +29,7 @@ from app.services.customer_notice_queue import (
     NoticeOutcome,
     add_notice,
 )
+from app.services.reminder_messages import replace_key, track_reminder
 from app.services.auto_renew_offer import ACTION as AUTO_RENEW_OFFER, OFFER_TEXT as AUTO_RENEW_OFFER_TEXT
 from app.services.service_freeze_settings import RESUMED_ACTION as FREEZE_RESUMED, RESUMED_TEXT as FREEZE_RESUMED_TEXT
 from app.services.service_transfer_settings import DONE_ACTION as TRANSFER_DONE, DONE_TEXT as TRANSFER_DONE_TEXT
@@ -308,7 +309,7 @@ async def deliver_notice(
     sells_packs = bool(packs_for and notice.action in VOLUME_PACK_ACTIONS and await packs_for(notice.shop_id))
     markup = notice_markup_for(notice, sells_volume_packs=sells_packs)
     try:
-        await _send_with_default_fallback(
+        sent = await _send_with_default_fallback(
             bot, int(notice.telegram_id), custom_text, default_text, markup=markup, notice_id=notice.id
         )
     except TelegramRetryAfter as exc:
@@ -321,6 +322,8 @@ async def deliver_notice(
     except (TelegramAPIError, OSError, TimeoutError):
         logger.warning("customer notice failed id=%s", notice.id, exc_info=True)
         return NoticeOutcome(OUTCOME_RETRY)
+    # A newer notice of the same kind about the same service replaces the older one in the chat.
+    await track_reminder(session, bot, sent, key=replace_key(f"cn:{notice.action}", notice.service_id))
     return NoticeOutcome(OUTCOME_SENT)
 
 
@@ -332,19 +335,18 @@ async def _send_with_default_fallback(
     *,
     markup: InlineKeyboardMarkup,
     notice_id: int | None,
-) -> None:
+) -> Message:
     """Send the shop's text; when Telegram refuses it (stray ``<``, open tag), send the built-in text.
 
     Without this a shop whose edited text is not valid HTML would lose every notice of that kind.
     """
     if custom_text is None:
-        await bot.send_message(chat_id, default_text, parse_mode="HTML", reply_markup=markup)
-        return
+        return await bot.send_message(chat_id, default_text, parse_mode="HTML", reply_markup=markup)
     try:
-        await bot.send_message(chat_id, custom_text, parse_mode="HTML", reply_markup=markup)
+        return await bot.send_message(chat_id, custom_text, parse_mode="HTML", reply_markup=markup)
     except TelegramBadRequest:
         logger.warning("custom notice text refused by Telegram id=%s; sending the default", notice_id, exc_info=True)
-        await bot.send_message(chat_id, default_text, parse_mode="HTML", reply_markup=markup)
+        return await bot.send_message(chat_id, default_text, parse_mode="HTML", reply_markup=markup)
 
 
 async def log_and_notify(

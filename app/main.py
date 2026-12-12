@@ -412,8 +412,13 @@ def main() -> None:
     except Exception:
         creds = load_web_admin()
 
-    from app.services.ssl_certs import uvicorn_ssl_kwargs, verify_tls_material
+    from app.services.ssl_certs import sync_tls_env, uvicorn_ssl_kwargs, verify_tls_material
 
+    try:
+        if sync_tls_env():
+            logger.info("TLS certificate paths written to .env")
+    except OSError:
+        logger.warning("could not write TLS certificate paths to .env", exc_info=True)
     ssl_kwargs = uvicorn_ssl_kwargs() or {}
     if ssl_kwargs:
         check = verify_tls_material()

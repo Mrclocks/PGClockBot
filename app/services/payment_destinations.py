@@ -9,6 +9,7 @@ import uuid
 from typing import Any
 
 from app.services.numbers import to_fa_digits
+from app.services.rich_text import button_icon_from_ui
 from app.services.button_styles import (
     resolve_payment_destination_style,
     serialize_item_button_style,
@@ -398,6 +399,8 @@ def inline_picker_markup(
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
     rows: list[list[InlineKeyboardButton]] = []
+    # The method's premium icon (set on its pay button) marks every choice, in place of the plain emoji.
+    icon = button_icon_from_ui(ui, label_key=f"btn_pay_{method}")
     for group in destination_picker_rows(method, items, order_id=order_id, prefix=prefix):
         row_btns: list[InlineKeyboardButton] = []
         for label, cb in group:
@@ -405,6 +408,9 @@ def inline_picker_markup(
             item = next((x for x in items if str(x.get("id")) == item_id), None)
             style = resolve_payment_destination_style(ui, item, method)
             kwargs: dict[str, Any] = {"text": label, "callback_data": cb}
+            if icon:
+                kwargs["text"] = label.split(" ", 1)[1] if label.startswith(PICKER_EMOJI) else label
+                kwargs["icon_custom_emoji_id"] = icon
             if style:
                 kwargs["style"] = style
             row_btns.append(InlineKeyboardButton(**kwargs))
@@ -428,6 +434,10 @@ def crypto_wallet_labels(items: list[dict[str, Any]]) -> list[str]:
         seen[name] = seen.get(name, 0) + 1
         labels.append(f"{name} ({to_fa_digits(seen[name])})" if totals[name] > 1 else name)
     return labels
+
+
+# The plain emoji each picker label starts with (see destination_picker_rows).
+PICKER_EMOJI = ("💳 ", "🌐 ", "💎 ")
 
 
 def destination_picker_rows(

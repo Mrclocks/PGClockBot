@@ -435,7 +435,7 @@ async def backup_upload_file(message: Message, db_user: BotUser, state: FSMConte
     if (doc.file_size or 0) > BOT_DOWNLOAD_LIMIT_BYTES:
         await message.answer(
             "ربات تلگرام فایل بزرگ‌تر از ۲۰ مگابایت را دریافت نمی‌کند. "
-            "این بکاپ را از وب‌پنل ← تنظیمات ← بکاپ ← «آپلود بکاپ» بارگذاری کنید."
+            "این بکاپ را از وب‌پنل ← بکاپ / ریستور ← ریستور ← «آپلود بکاپ» بارگذاری کنید."
         )
         return
     await message.answer("⏳ در حال دریافت و بررسی…")

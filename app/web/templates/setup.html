@@ -45,10 +45,13 @@
     <div class="auth-form auth-form--card setup-step" data-step="0" hidden>
       <h2 class="setup-title">خوش آمدید</h2>
       <p class="muted setup-lead">
-        چند مرحله کوتاه برای تنظیم مدیر، ربات و اتصال پاسارگارد.
-        فقط با تکمیل هر مرحله می‌توانید ادامه دهید.
+        <strong>نصب جدید:</strong> چند مرحله کوتاه برای تنظیم مدیر، ربات و اتصال پاسارگارد.
+        <br /><strong>ریستور بکاپ:</strong> اگر از نصب قبلی بکاپ دارید، آن را آپلود کنید تا همهٔ اطلاعات و تنظیمات منتقل شود و مستقیم وارد وب‌پنل شوید.
       </p>
-      <button type="button" class="btn" data-next="1">{{ icon('play', 'btn-ico') }}شروع</button>
+      <div class="setup-actions">
+        <a class="btn btn-ghost" href="/setup/restore">{{ icon('upload', 'btn-ico') }}ریستور بکاپ</a>
+        <button type="button" class="btn" data-next="1">{{ icon('play', 'btn-ico') }}نصب جدید</button>
+      </div>
     </div>
 
     {# —— Step 1: Admin —— #}
