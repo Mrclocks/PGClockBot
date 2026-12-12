@@ -19,7 +19,7 @@ from app.db.models import BotUser, Role
 from app.services.account_hold_actions import customer_hold_rows, customer_hold_scope
 from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
-from app.services.list_query import filter_by_search, normalize_search_q
+from app.services.list_query import filter_by_search, normalize_search_q, parse_record_id
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.user_search import clean_handle, with_search_matches as _with_search_matches
 
@@ -147,7 +147,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                 "marks_by_uid": await marks_for(session, scope, [int(r.user.id) for r in rows]),
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
-                "open_edit": request.query_params.get("edit"),
+                "open_edit": parse_record_id(request.query_params.get("edit")),
                 "can_manage_users": is_explicit_owner_staff(staff),
                 "can_hold_customers": customer_hold_scope(staff) is not None,
                 "customer_holds": await customer_hold_rows(session, staff, [int(r.user.id) for r in rows]),

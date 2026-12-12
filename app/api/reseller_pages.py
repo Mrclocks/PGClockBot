@@ -36,6 +36,7 @@ from app.api.pg_panel_access_pages import (
 )
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
+from app.services.list_query import parse_record_id
 from app.services.db_safe import rollback_quiet
 from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
 from app.services.platform_identity import is_explicit_owner_staff
@@ -434,7 +435,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "show_reseller_apply": show_reseller_apply,
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
-                "open_edit": request.query_params.get("edit"),
+                "open_edit": parse_record_id(request.query_params.get("edit")),
                 "q": search_q,
                 "owner_view": owner_view,
                 "can_create_l2": not owner_view,
