@@ -504,21 +504,30 @@ SESSION_MAX_AGE = 60 * 60 * 24 * 7
 
 
 def _cookie_secure(request: Request) -> bool:
+    """Secure cookies whenever the browser reached the panel over HTTPS.
+
+    That includes TLS ended by a reverse proxy the operator trusts (``TRUST_PROXY``), where the
+    panel's own certificate is off; the cookies must not then travel over plain HTTP.
+    """
+    if request.url.scheme == "https":
+        return True
+    if not get_settings().trust_proxy:
+        return False
+    forwarded = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return forwarded == "https"
+
+
+def _hsts_allowed(request: Request) -> bool:
+    """HSTS (with includeSubDomains) only while the panel serves its own certificate."""
     try:
         from app.services.ssl_certs import https_is_active
 
         if not https_is_active():
             return False
     except Exception:
+        logger.debug("_hsts_allowed: ignored failure", exc_info=True)
         return False
-    try:
-        if get_settings().trust_proxy:
-            fwd = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
-            if fwd == "https":
-                return True
-    except Exception:
-        logger.debug("_cookie_secure: ignored failure", exc_info=True)
-    return request.url.scheme == "https"
+    return _cookie_secure(request)
 
 
 def _panel_redirect(request: Request, path: str, *, status_code: int = 303) -> RedirectResponse:
@@ -1323,7 +1332,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         elif path in {"/login", "/setup", "/security"} or path.startswith("/setup/"):
             response.headers["Cache-Control"] = "no-store, private"
             response.headers["Pragma"] = "no-cache"
-        if _cookie_secure(request):
+        if _hsts_allowed(request):
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
