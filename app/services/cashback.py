@@ -54,6 +54,10 @@ EVENT_NEW = "new"
 EVENT_RENEW = "renew"
 EVENT_ADDON = "addon"
 EVENT_TOPUP = "topup"
+MODE_VOLUME = "volume"
+MODE_DURATION = "duration"
+# Rules that give gift volume or days (``cashback_gifts``); they never pay money.
+GIFT_MODES: tuple[str, ...] = (MODE_VOLUME, MODE_DURATION)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,7 +83,7 @@ def _aware(value: datetime | None) -> datetime | None:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-def _rule_applies(rule: CashbackRule, purchase: Purchase) -> bool:
+def rule_applies(rule: CashbackRule, purchase: Purchase) -> bool:
     starts, ends = _aware(rule.starts_at), _aware(rule.ends_at)
     plans, methods = _csv(rule.plan_ids), _csv(rule.payment_methods)
     return bool(
@@ -97,7 +101,7 @@ def _rule_applies(rule: CashbackRule, purchase: Purchase) -> bool:
 
 def rule_amount(rule: CashbackRule, purchase: Purchase) -> int:
     """Cashback one rule gives this purchase (0 when it does not apply); never above the price."""
-    if purchase.amount <= 0 or not _rule_applies(rule, purchase):
+    if purchase.amount <= 0 or rule.mode in GIFT_MODES or not rule_applies(rule, purchase):
         return 0
     if rule.mode == "fixed":
         amount = max(0, int(rule.fixed_amount or 0))
@@ -152,21 +156,21 @@ async def active_rules(session: AsyncSession, shop_id: int | None) -> list[Cashb
     )).all())
 
 
-def _shop_scope(column, shop_id: int | None):
+def shop_scope(column, shop_id: int | None):
     return column.is_(None) if shop_id is None else column == int(shop_id)
 
 
 async def _first_purchase(session: AsyncSession, order: Order) -> bool:
     earlier = await session.scalar(
         select(func.count()).select_from(Order).where(
-            Order.user_id == int(order.user_id), _shop_scope(Order.reseller_id, order.reseller_id),
+            Order.user_id == int(order.user_id), shop_scope(Order.reseller_id, order.reseller_id),
             Order.status == OrderStatus.DELIVERED.value, Order.id != int(order.id),
         )
     )
     return not earlier
 
 
-def _month_start(at: datetime) -> datetime:
+def month_start(at: datetime) -> datetime:
     return at.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
@@ -176,8 +180,8 @@ async def within_customer_caps(session: AsyncSession, rule: CashbackRule, *, use
         return True
     count, total = (await session.execute(
         select(func.count(), func.coalesce(func.sum(CashbackGrant.amount), 0)).where(
-            CashbackGrant.user_id == int(user_id), _shop_scope(CashbackGrant.shop_id, shop_id),
-            CashbackGrant.rule_id == int(rule.id), CashbackGrant.created_at >= _month_start(at),
+            CashbackGrant.user_id == int(user_id), shop_scope(CashbackGrant.shop_id, shop_id),
+            CashbackGrant.rule_id == int(rule.id), CashbackGrant.created_at >= month_start(at),
             CashbackGrant.status.in_([str(GrantStatus.PENDING), str(GrantStatus.AVAILABLE)]),
         )
     )).one()
@@ -186,16 +190,20 @@ async def within_customer_caps(session: AsyncSession, rule: CashbackRule, *, use
     return rule.customer_max_amount is None or int(total) + amount <= int(rule.customer_max_amount)
 
 
+async def purchase_for_order(session: AsyncSession, order: Order, *, at: datetime) -> Purchase:
+    return Purchase(
+        amount=int(order.amount), event=order_event(order), plan_id=order.plan_id,
+        payment_method=str(order.payment_method or ""), has_discount=bool(order.discount_amount or order.discount_code),
+        first_purchase=await _first_purchase(session, order), at=at,
+    )
+
+
 async def quote_cashback(session: AsyncSession, order: Order, *, at: datetime) -> tuple[int | None, int]:
     """The cashback this order earns now (rule id, amount); (None, 0) when none."""
     shop_id = order.reseller_id
     if int(order.amount or 0) <= 0 or not await cashback_enabled(session, shop_id):
         return None, 0
-    purchase = Purchase(
-        amount=int(order.amount), event=order_event(order), plan_id=order.plan_id,
-        payment_method=str(order.payment_method or ""), has_discount=bool(order.discount_amount or order.discount_code),
-        first_purchase=await _first_purchase(session, order), at=at,
-    )
+    purchase = await purchase_for_order(session, order, at=at)
     amounts: list[tuple[CashbackRule, int]] = []
     for rule in await active_rules(session, shop_id):
         amount = rule_amount(rule, purchase)

@@ -24,6 +24,9 @@ RULE_LIMIT = 50
 MAX_MONEY = 2_000_000_000
 EVENTS = ("new", "renew", "addon", "topup")
 COMBINE_MODES = ("best", "sum")
+GIFT_EXPIRE_KEY = "cashback_gift_expire_days"
+DEFAULT_GIFT_EXPIRE_DAYS = 30
+MAX_GIFT_EXPIRE_DAYS = 365
 
 
 def cashback_scope(staff: Mapping[str, Any]) -> int | None:
@@ -52,6 +55,7 @@ class RuleInput:
     customer_max_count: int | None
     customer_max_amount: int | None
     priority: int
+    gift_amount: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +64,8 @@ class CashbackSettings:
     combine: str
     hold_hours: int
     monthly_budget: int
+    # How long a gift of volume or days from a cashback rule stays usable.
+    gift_expire_days: int = DEFAULT_GIFT_EXPIRE_DAYS
 
 
 def _shop_scope(shop_id: int | None):
@@ -122,11 +128,13 @@ async def load_settings(session: AsyncSession, shop_id: int | None) -> CashbackS
             return default
 
     combine = await read("cashback_combine", "best")
+    expire_days = number(await read(GIFT_EXPIRE_KEY, str(DEFAULT_GIFT_EXPIRE_DAYS)), DEFAULT_GIFT_EXPIRE_DAYS)
     return CashbackSettings(
         enabled=(await read("cashback_enabled", "0")).lower() in {"1", "true", "on", "yes"},
         combine=combine if combine in COMBINE_MODES else "best",
         hold_hours=number(await read("cashback_hold_hours", "24"), 24),
         monthly_budget=number(await read("cashback_monthly_budget", "0"), 0),
+        gift_expire_days=expire_days if 1 <= expire_days <= MAX_GIFT_EXPIRE_DAYS else DEFAULT_GIFT_EXPIRE_DAYS,
     )
 
 
@@ -135,6 +143,7 @@ async def save_settings(session: AsyncSession, shop_id: int | None, settings: Ca
     await set_setting(session, "cashback_combine", settings.combine, reseller_id=shop_id)
     await set_setting(session, "cashback_hold_hours", str(settings.hold_hours), reseller_id=shop_id)
     await set_setting(session, "cashback_monthly_budget", str(settings.monthly_budget), reseller_id=shop_id)
+    await set_setting(session, GIFT_EXPIRE_KEY, str(settings.gift_expire_days), reseller_id=shop_id)
     await session.commit()
 
 

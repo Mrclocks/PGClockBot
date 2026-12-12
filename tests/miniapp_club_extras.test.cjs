@@ -119,6 +119,16 @@ test("cashback is hidden when empty and lists escaped offers and the pending tot
   assert.ok(html.includes("فقط اولین خرید") && html.includes("در راه کیف پول شما"));
 });
 
+test("a cashback rule that gives volume or days reads as a gift, escaped", async () => {
+  const { env } = await boot({ cashback: { enabled: true, pending_total: 0, pending: [],
+    offers: [{ name: "حجم", percent: null, fixed_amount: null, max_per_order: null, min_order_amount: 0, events: ["تمدید"],
+      first_purchase_only: false, ends_at: null, gift: "5 گیگابایت " + HOSTILE }] } });
+  const html = await open(env, "account");
+  assert.ok(html.includes("۵ گیگابایت") && html.includes("هدیه برای تمدید"));
+  assert.ok(!html.includes("کش‌بک برای تمدید"), "a gift offer is not shown as money");
+  assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
+});
+
 test("support links to the server status, which pages with its cursor and escapes names", async () => {
   const { env, s } = await boot({ servers: (url) => url.includes("after=")
     ? { status: 200, body: { servers: [{ name: "هلند", status: "down", label: "قطع", checked_at: null, stale: true }], next_after: null } }

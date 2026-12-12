@@ -24,11 +24,10 @@ from app.services.reward_grants import (
     SOURCE_INVITER,
     GrantRequest,
     GrantStatus,
+    hold_with_cancel_window,
     issue_grant,
     shop_clause,
 )
-from app.services.service_cancellation_settings import CANCEL_BOUNDS, ENABLED_KEY, WINDOW_DAYS_KEY
-from app.services.users import get_setting
 
 logger = logging.getLogger(__name__)
 
@@ -39,21 +38,6 @@ def _month_start(at: datetime) -> datetime:
 
 def _order_shop(order: Order) -> int | None:
     return int(order.reseller_id) if order.reseller_id else None
-
-
-async def hold_hours(session: AsyncSession, shop_id: int | None, settings: ReferralGiftSettings) -> int:
-    """The shop's wait before a gift is usable, never shorter than its cancellation window."""
-    hours = settings.hold_hours
-    enabled = str(await get_setting(session, ENABLED_KEY, "1", reseller_id=shop_id or 0) or "1")
-    if enabled.strip().lower() in {"1", "true", "on", "yes"}:
-        raw = str(await get_setting(session, WINDOW_DAYS_KEY, "0", reseller_id=shop_id or 0) or "0")
-        low, high = CANCEL_BOUNDS[WINDOW_DAYS_KEY]
-        try:
-            window_days = min(max(int(raw.strip()), low), high)
-        except ValueError:
-            window_days = 0
-        hours = max(hours, window_days * 24)
-    return hours
 
 
 async def _gift_buyer(
@@ -110,7 +94,7 @@ async def gift_for_order(session: AsyncSession, order: Order, *, now: datetime |
     buyer = await _gift_buyer(session, order, settings)
     if buyer is None:
         return []
-    available_at = now + timedelta(hours=await hold_hours(session, shop_id, settings))
+    available_at = now + timedelta(hours=await hold_with_cancel_window(session, shop_id, settings.hold_hours))
     expires_at = available_at + timedelta(days=settings.expire_days)
     buyer_id, referrer_id = int(buyer.id), int(buyer.referred_by_id)
     shop_key = int(shop_id or 0)

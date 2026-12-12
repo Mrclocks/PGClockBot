@@ -1658,10 +1658,12 @@ class CashbackRule(Base):
     shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(128))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    # percent (basis points, 1000 = 10%) | fixed (toman)
+    # percent (basis points, 1000 = 10%) | fixed (toman) | volume | duration (``gift_amount``)
     mode: Mapped[str] = mapped_column(String(16), default="percent")
     percent_bps: Mapped[int] = mapped_column(Integer, default=0)
     fixed_amount: Mapped[int] = mapped_column(Integer, default=0)
+    # volume (GB) | duration (days): a gift the customer puts on a service instead of money.
+    gift_amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     max_per_order: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     min_order_amount: Mapped[int] = mapped_column(Integer, default=0)
     # CSV of new | renew | addon
@@ -1799,6 +1801,8 @@ class RewardGrant(Base):
     # referral_inviter | referral_invitee
     source: Mapped[str] = mapped_column(String(32))
     source_order_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # The rule that gave it, when a rule did (a cashback rule); its monthly cap counts these.
+    source_rule_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # The other side of the event: the invited friend for the inviter, the inviter for the friend.
     source_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     issue_key: Mapped[str] = mapped_column(String(96))

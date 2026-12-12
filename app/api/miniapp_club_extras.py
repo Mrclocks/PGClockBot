@@ -78,6 +78,7 @@ def _offer_row(offer: CashbackOffer) -> dict:
         "events": list(offer.events),
         "first_purchase_only": offer.first_purchase_only,
         "ends_at": offer.ends_at.isoformat() if offer.ends_at else None,
+        "gift": offer.gift,
     }
 
 

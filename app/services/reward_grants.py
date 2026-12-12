@@ -30,6 +30,8 @@ from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
 from app.services.numbers import to_fa_digits
 from app.services.referral_gift_settings import KIND_UNITS
+from app.services.service_cancellation_settings import CANCEL_BOUNDS, ENABLED_KEY, WINDOW_DAYS_KEY
+from app.services.users import get_setting
 from app.services.wallet_notices import send_wallet_notices
 
 logger = logging.getLogger(__name__)
@@ -39,9 +41,11 @@ CUSTOMER_LIST_LIMIT = 20
 
 SOURCE_INVITER = "referral_inviter"
 SOURCE_INVITEE = "referral_invitee"
+SOURCE_CASHBACK = "cashback"
 SOURCE_LABELS: dict[str, str] = {
     SOURCE_INVITER: "دعوت از دوست",
     SOURCE_INVITEE: "هدیهٔ خوش‌آمد دعوت",
+    SOURCE_CASHBACK: "کش‌بک خرید",
 }
 
 
@@ -82,6 +86,22 @@ class GrantRequest:
     expires_at: datetime
     source_order_id: int | None = None
     source_user_id: int | None = None
+    source_rule_id: int | None = None
+
+
+async def hold_with_cancel_window(session: AsyncSession, shop_id: int | None, hours: int) -> int:
+    """``hours``, or the shop's cancellation window when longer: a gift is never usable while its
+    purchase can still be cancelled."""
+    enabled = str(await get_setting(session, ENABLED_KEY, "1", reseller_id=shop_id or 0) or "1")
+    if enabled.strip().lower() not in {"1", "true", "on", "yes"}:
+        return hours
+    raw = str(await get_setting(session, WINDOW_DAYS_KEY, "0", reseller_id=shop_id or 0) or "0")
+    low, high = CANCEL_BOUNDS[WINDOW_DAYS_KEY]
+    try:
+        window_days = min(max(int(raw.strip()), low), high)
+    except ValueError:
+        window_days = 0
+    return max(hours, window_days * 24)
 
 
 def shop_clause(shop_id: int | None) -> ColumnElement[bool]:
@@ -100,7 +120,7 @@ async def issue_grant(session: AsyncSession, request: GrantRequest) -> RewardGra
     grant = RewardGrant(
         shop_id=request.shop_id, user_id=int(request.user_id), source=request.source,
         source_order_id=request.source_order_id, source_user_id=request.source_user_id,
-        issue_key=request.issue_key, kind=request.kind, amount=int(request.amount),
+        source_rule_id=request.source_rule_id, issue_key=request.issue_key, kind=request.kind, amount=int(request.amount),
         status=str(GrantStatus.PENDING), available_at=request.available_at, expires_at=request.expires_at,
     )
     try:

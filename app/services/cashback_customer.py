@@ -20,11 +20,14 @@ from app.services.cashback import (
     EVENT_NEW,
     EVENT_RENEW,
     EVENT_TOPUP,
+    GIFT_MODES,
     GrantStatus,
     active_rules,
     cashback_enabled,
     grant_label,
 )
+from app.services.numbers import to_fa_digits
+from app.services.referral_gift_settings import KIND_UNITS
 
 PENDING_LIMIT = 5
 OFFER_LIMIT = 5
@@ -41,6 +44,7 @@ class CashbackOffer:
     events: tuple[str, ...]  # Persian words, in a fixed order
     first_purchase_only: bool
     ends_at: datetime | None
+    gift: str | None = None  # «۵ گیگابایت» when the rule gives gift volume or days instead of money
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +75,14 @@ def _running(rule: CashbackRule, now: datetime) -> bool:
 
 def _offer(rule: CashbackRule) -> CashbackOffer:
     raw_events = {part.strip() for part in (rule.events or "").split(",") if part.strip()}
+    if rule.mode in GIFT_MODES:
+        return CashbackOffer(
+            name=rule.name, percent=None, fixed_amount=None, max_per_order=None,
+            min_order_amount=max(0, int(rule.min_order_amount or 0)),
+            events=tuple(word for event, word in EVENT_WORDS.items() if event in raw_events),
+            first_purchase_only=bool(rule.first_purchase_only), ends_at=_aware(rule.ends_at),
+            gift=f"{to_fa_digits(max(0, int(rule.gift_amount or 0)))} {KIND_UNITS[rule.mode]}",
+        )
     fixed = rule.mode == "fixed"
     return CashbackOffer(
         name=rule.name,

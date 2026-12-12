@@ -1495,8 +1495,9 @@
   }
 
   function cashbackOfferText(o) {
+    const events = o.events && o.events.length ? " برای " + o.events.join(" و ") : "";
     const value = o.percent != null ? `${num(Number(o.percent).toFixed(2).replace(/\.?0+$/, ""))}٪` : money(o.fixed_amount);
-    const parts = [`${value} کش‌بک${o.events && o.events.length ? " برای " + o.events.join(" و ") : ""}`];
+    const parts = [o.gift ? `${faDigits(o.gift)} هدیه${events}` : `${value} کش‌بک${events}`];
     if (o.max_per_order != null) parts.push(`تا سقف ${money(o.max_per_order)}`);
     if (Number(o.min_order_amount) > 0) parts.push(`از خرید ${money(o.min_order_amount)} به بالا`);
     if (o.first_purchase_only) parts.push("فقط اولین خرید");

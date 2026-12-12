@@ -37,7 +37,7 @@ router = Router(name="reward_gifts")
 LIST_CALLBACK = "rg:list"
 INVITE_CALLBACK = "ref:home"
 TITLE = "🎁 هدیه‌های من"
-EMPTY_TEXT = "هنوز هدیه‌ای ندارید.\nبا دعوت دوستان، بعد از اولین خریدشان هدیهٔ حجم یا روز می‌گیرید."
+EMPTY_TEXT = "هنوز هدیه‌ای ندارید.\nبا دعوت دوستان یا کش‌بک حجم و روز فروشگاه، هدیهٔ حجم یا روز می‌گیرید."
 STATUS_ICONS: dict[str, str] = {
     GrantStatus.AVAILABLE: "✅",
     GrantStatus.PENDING: "⏳",
