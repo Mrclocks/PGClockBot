@@ -37,6 +37,7 @@ def _checkout(data: dict[str, Any]) -> CheckoutResult:
     ):
         if data.get(field) == link:
             return CheckoutResult(external_ref=ref, checkout_url=link)
+    logger.warning("Tetraminator rejected checkout links, fields=%r", sorted(data)[:24])
     raise ValueError(_ERROR)
 
 
@@ -55,12 +56,16 @@ class TetraminatorAdapter:
                 response = await _http().get(_API + path, headers=headers)
             else:
                 response = await _http().post(_API + path, headers=headers, json=body)
-            if response.status_code != (200 if body is None else 201):
-                logger.warning("Tetraminator HTTP status=%s", response.status_code)
-                raise ValueError(_ERROR)
-            data = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        except httpx.HTTPError as exc:
             logger.warning("Tetraminator request failed (%s)", type(exc).__name__)
+            raise ValueError(_ERROR) from None
+        if response.status_code != (200 if body is None else 201):
+            logger.warning("Tetraminator HTTP status=%s", response.status_code)
+            raise ValueError(_ERROR)
+        try:
+            data = response.json()
+        except ValueError:
+            logger.warning("Tetraminator returned invalid JSON")
             raise ValueError(_ERROR) from None
         if not isinstance(data, dict):
             raise ValueError(_ERROR)
