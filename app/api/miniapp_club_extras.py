@@ -65,6 +65,7 @@ def _spin_row(result: SpinResult) -> dict:
         "cost_points": result.cost_points,
         "discount_code": result.discount_code or "",
         "replayed": result.replayed,
+        "gift": result.gift_id is not None,
     }
 
 

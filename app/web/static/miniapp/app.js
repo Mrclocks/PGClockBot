@@ -2107,6 +2107,7 @@
         const res = await core.api("/api/mini/club/wheel/spin", { method: "POST", body: {} });
         state.resources.wheel = { status: "ready", data: { ...(resource("wheel").data || {}), wheel: res.wheel } };
         invalidate("club");
+        invalidate("gifts");
         state.clubHistory = null;
         core.haptic(res.result && res.result.won ? "ok" : "select");
         openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(res.result));
@@ -2177,6 +2178,7 @@
       }
       closeSheet();
       resetClub();
+      invalidate("gifts");
       if (res) {
         core.haptic("success");
         core.toast(res.message || "جایزه دریافت شد");

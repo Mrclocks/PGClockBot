@@ -42,10 +42,14 @@ CUSTOMER_LIST_LIMIT = 20
 SOURCE_INVITER = "referral_inviter"
 SOURCE_INVITEE = "referral_invitee"
 SOURCE_CASHBACK = "cashback"
+SOURCE_WHEEL = "lucky_wheel"
+SOURCE_CLUB = "club_reward"
 SOURCE_LABELS: dict[str, str] = {
     SOURCE_INVITER: "دعوت از دوست",
     SOURCE_INVITEE: "هدیهٔ خوش‌آمد دعوت",
     SOURCE_CASHBACK: "کش‌بک خرید",
+    SOURCE_WHEEL: "چرخ شانس",
+    SOURCE_CLUB: "جایزهٔ باشگاه",
 }
 
 
@@ -87,6 +91,8 @@ class GrantRequest:
     source_order_id: int | None = None
     source_user_id: int | None = None
     source_rule_id: int | None = None
+    # A prize the customer already paid for (points, a spin) is usable at once; nothing can undo it.
+    available_now: bool = False
 
 
 async def hold_with_cancel_window(session: AsyncSession, shop_id: int | None, hours: int) -> int:
@@ -121,7 +127,8 @@ async def issue_grant(session: AsyncSession, request: GrantRequest) -> RewardGra
         shop_id=request.shop_id, user_id=int(request.user_id), source=request.source,
         source_order_id=request.source_order_id, source_user_id=request.source_user_id,
         source_rule_id=request.source_rule_id, issue_key=request.issue_key, kind=request.kind, amount=int(request.amount),
-        status=str(GrantStatus.PENDING), available_at=request.available_at, expires_at=request.expires_at,
+        status=str(GrantStatus.AVAILABLE if request.available_now else GrantStatus.PENDING),
+        available_at=request.available_at, expires_at=request.expires_at,
     )
     try:
         async with session.begin_nested():

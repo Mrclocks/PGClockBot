@@ -433,44 +433,30 @@ class OversellSwitchTests(VolumeHarness):
 
 
 class PathGateTests(VolumeHarness):
-    async def test_loyalty_traffic_rejected_when_full(self) -> None:
-        from app.services.loyalty import apply_service_reward
+    async def test_loyalty_traffic_gift_rejected_when_full(self) -> None:
+        from app.services.prize_gifts import issue_prize_gift
+        from app.services.reward_grant_apply import apply_grant
+        from app.services.reward_grants import SOURCE_CLUB
 
         shop = await self._shop(ceiling_gb=2, allow_oversell=False)
         svc_id = await self._service(shop, bytes_=2 * GB)
+        panel = SimpleNamespace(
+            get_user_by_id=AsyncMock(return_value={"data_limit": 2 * GB, "status": "active"}),
+            modify_user_by_id=AsyncMock(),
+        )
         async with self.Session() as session:
             service = await session.get(UserService, svc_id)
-            user = await session.get(BotUser, service.bot_user_id)
-            with (
-                patch(
-                    "app.services.service_cancellations.lock_service_mutation",
-                    new=AsyncMock(),
-                ),
-                patch(
-                    "app.services.loyalty.service_shop_id",
-                    new=AsyncMock(return_value=shop),
-                ),
-                patch(
-                    "app.services.users.current_shop_reseller_id",
-                    return_value=shop,
-                ),
-                patch(
-                    "app.services.pasarguard.get_pg_for_reseller",
-                    new=AsyncMock(
-                        return_value=SimpleNamespace(
-                            get_user_by_id=AsyncMock(
-                                return_value={"data_limit": 2 * GB, "status": "active"}
-                            ),
-                            modify_user_by_id=AsyncMock(),
-                        )
-                    ),
-                ),
-            ):
+            customer_id = int(service.bot_user_id)
+            gift = await issue_prize_gift(
+                session, shop_id=shop, user_id=customer_id, source=SOURCE_CLUB, key="full",
+                prize_type="traffic_gb", amount=1,
+            )
+            await session.commit()
+            with patch("app.services.pasarguard.get_pg_for_reseller", new=AsyncMock(return_value=panel)):
                 with self.assertRaises(ValueError) as ctx:
-                    await apply_service_reward(
-                        session, user, service, "traffic_gb", 1
-                    )
+                    await apply_grant(session, user_id=customer_id, shop_id=shop, grant_id=gift.id, service_id=svc_id)
             self.assertEqual(str(ctx.exception), CUSTOMER_UNAVAILABLE_MSG)
+        panel.modify_user_by_id.assert_not_awaited()
 
     async def test_addon_volume_rejected_when_full(self) -> None:
         from app.services.service_addons import KIND_VOLUME, _apply_pack_to_service

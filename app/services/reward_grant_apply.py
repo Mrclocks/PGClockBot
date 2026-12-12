@@ -28,7 +28,7 @@ from app.services.referral_gift_settings import KIND_DURATION, KIND_VOLUME
 from app.services.reward_grants import GrantStatus, customer_grant
 from app.services.service_addons import PanelWriteUnknown, apply_gift_to_service
 from app.services.service_freeze_guard import assert_not_frozen
-from app.services.service_renewals import assert_service_on_panel, assert_service_quota_available
+from app.services.service_mutation_guard import assert_service_on_panel, assert_service_quota_available
 from app.services.service_scope import service_shop_id, shop_services_clause
 
 logger = logging.getLogger(__name__)

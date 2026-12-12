@@ -1491,7 +1491,8 @@
     return `<div class="result-head"><span class="row-icon tone-${won ? "amber" : "sky"}">${icon("gift")}</span>
         <div><strong>${esc(res.prize_label || (won ? "جایزه" : "این بار جایزه‌ای نبود"))}</strong>
         <span class="muted sm">${won && res.type_label ? esc(res.type_label) + "، " : ""}هزینه: ${esc(cost)}</span></div></div>
-      ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}`;
+      ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}
+      ${res.gift ? '<p class="muted sm">جایزه به «هدیه‌های من» در صفحهٔ باشگاه اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید.</p>' : ""}`;
   }
 
   function cashbackOfferText(o) {
