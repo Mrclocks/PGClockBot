@@ -594,6 +594,7 @@ tests/test_cli_postgres_only.py
 tests/test_backup_postgres_restore.py
 tests/test_backup_tool_version.py
 tests/test_backup_restore_newer_client.py
+tests/test_backup_restore_meta_commands.py
 tests/test_backup_env_restore.py
 # A failed or interrupted restore puts database, files and .env back; traffic is held meanwhile.
 tests/test_backup_restore_recovery.py
