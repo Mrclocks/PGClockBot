@@ -891,3 +891,5 @@ tests/test_service_connection_info.py
 tests/test_pay_picker_back.py
 tests/test_notify_bot_handoff.py
 tests/test_reminder_messages.py
+tests/test_operator_queues.py
+tests/test_queue_lists.py
