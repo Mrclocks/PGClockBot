@@ -12344,3 +12344,5 @@ td.cell-wrap { white-space: normal; }
 .setup-port-warn { display: flex; flex-direction: column; gap: var(--space-2); }
 .setup-auth-fields[hidden],
 .setup-port-warn[hidden] { display: none; }
+.pg-port-warn { display: flex; flex-direction: column; gap: var(--space-2); }
+.pg-port-warn[hidden] { display: none; }

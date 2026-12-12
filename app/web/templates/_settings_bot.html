@@ -102,15 +102,17 @@
             </button>
           </div>
           <small class="muted">خالی بماند تا توکن فعلی حفظ شود{% if bot_token_masked %} · فعلی: <span dir="ltr">{{ bot_token_masked }}</span>{% endif %}</small>
+          <small class="muted">توکن را از <code dir="ltr">@BotFather</code> بگیرید (<code dir="ltr">/mybots</code> ← ربات ← API Token) و کامل، بدون فاصله وارد کنید.</small>
         </label>
       </div>
       <div class="setting-item">
         <label>نام کاربری (بدون @)
           <input name="BOT_USERNAME" value="{{ env_values.get('BOT_USERNAME','') }}" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <small class="muted">همان نامی که به BotFather دادید، مثل <code dir="ltr">MyShopBot</code>.</small>
         </label>
       </div>
       <div class="setting-item">
-        {{ list_input('ADMIN_IDS', 'آیدی ادمین‌ها', env_values.get('ADMIN_IDS',''), kind='telegram', required=true, placeholder='123456789', help='آیدی هر ادمین را جداگانه اضافه کنید.') }}
+        {{ list_input('ADMIN_IDS', 'آیدی ادمین‌ها', env_values.get('ADMIN_IDS',''), kind='telegram', required=true, placeholder='123456789', help='آیدی عددی تلگرام هر ادمین را جداگانه اضافه کنید (نه @نام‌کاربری)؛ از ربات @userinfobot بگیرید.') }}
       </div>
     </div>
   </div>
@@ -178,14 +180,16 @@
 
   {# —— Pasarguard —— #}
   {% set pg_api_key_ready = (env_values.get('PG_API_KEY') or '')|length > 0 %}
+  {% set key_mode = pg_api_key_ready %}
   <div class="card settings-card">
     <h2>پاسارگارد</h2>
     <p class="muted update-card-caption">آدرس اصلی API و مشخصات ادمین متصل را وارد کنید، نه آدرس داشبورد. این ادمین لازم نیست مالک پاسارگارد باشد.</p>
+    <div class="ds-note" role="note">{{ ico('info') }}<span>یک روش ورود انتخاب کنید: <b>کلید API</b> یا <b>نام کاربری و رمز</b>؛ فقط یکی را پر کنید، نه هر دو. با ذخیره، روش دیگر پاک می‌شود.</span></div>
     <div class="settings-grid">
       <div class="setting-item full">
         <label>آدرس پنل (PG_BASE_URL)
           <input name="PG_BASE_URL" value="{{ env_values.get('PG_BASE_URL','') }}" dir="ltr" required placeholder="https://panel.example.com:8443/base" autocomplete="off" />
-          <small class="muted">با پورت و path وارد کنید — مثال: <code dir="ltr">https://panel.example.com:8443/base</code></small>
+          <small class="muted">با پورت و path وارد کنید — مثال: <code dir="ltr">https://panel.example.com:8443/base</code>. بدون پورت، ۴۴۳ برای https و ۸۰ برای http حساب می‌شود.</small>
           <small class="muted">مسیرهایی مثل <code dir="ltr">/dashboard</code> فقط UI هستند و باعث خطای ۴۰۵ می‌شوند</small>
         </label>
       </div>
@@ -195,49 +199,64 @@
           <small class="muted">مسیر لینک اشتراک در پاسارگارد؛ پیش‌فرض <code dir="ltr">/sub/</code>. اگر لینک شما با <code dir="ltr">/apilog/</code> شروع می‌شود، همان مسیر را وارد کنید. آدرس دامنه و توکن را وارد نکنید.</small>
         </label>
       </div>
-      <div class="setting-item">
-        <label>نام کاربری
-          <input name="PG_USERNAME" value="{{ env_values.get('PG_USERNAME','') }}" dir="ltr" required autocomplete="off" autocapitalize="off" spellcheck="false" />
-          <small class="muted">یوزر همان ادمین متصل در پاسارگارد</small>
-        </label>
-      </div>
-      <div class="setting-item">
-        <label>رمز
-          <div class="pw-field">
-            <input id="pg-password-input" name="PG_PASSWORD" type="password" value="" dir="ltr" autocomplete="new-password" placeholder="خالی بماند تا رمز فعلی حفظ شود" />
-            <button type="button" class="pw-toggle" data-pw-for="pg-password-input" aria-label="نمایش رمز" aria-pressed="false">
-              {{ icon('eye', 'pw-ico') }}
-            </button>
-          </div>
-          <small class="muted">رمز یا کلید API — حداقل یکی لازم است</small>
-        </label>
+      <div class="setting-item full form-field" role="group" aria-labelledby="pg-auth-title">
+        <span id="pg-auth-title">روش ورود به پاسارگارد</span>
+        <select name="PG_AUTH_METHOD" id="pg-auth-method" data-pg-auth hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
+          <option value="api_key"{% if key_mode %} selected{% endif %}>کلید API</option>
+          <option value="password"{% if not key_mode %} selected{% endif %}>نام کاربری و رمز</option>
+        </select>
+        <div class="ds-types ds-types-2" role="radiogroup" aria-labelledby="pg-auth-title" data-ds-choice data-ds-target="#pg-auth-method">
+          <button type="button" class="ds-type" role="radio" data-value="api_key">
+            <span class="ds-type-ico" aria-hidden="true">{{ ico('lock') }}</span>
+            <span class="ds-type-copy"><strong>کلید API</strong><small>پیشنهادی؛ بدون رمز، و نام کاربری خودکار خوانده می‌شود.</small></span>
+            <span class="ds-radio" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="ds-type" role="radio" data-value="password">
+            <span class="ds-type-ico" aria-hidden="true">{{ ico('user') }}</span>
+            <span class="ds-type-copy"><strong>نام کاربری و رمز</strong><small>همان یوزر و رمزی که با آن وارد داشبورد پاسارگارد می‌شوید.</small></span>
+            <span class="ds-radio" aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
       <div class="setting-item full">
+        <label>
+          <span data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>نام کاربری ادمین — اختیاری</span>
+          <span data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>نام کاربری</span>
+          <input name="PG_USERNAME" value="{{ env_values.get('PG_USERNAME','') }}" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <small class="muted" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>می‌توانید خالی بگذارید؛ نام ادمین این کلید از پاسارگارد خوانده می‌شود.</small>
+          <small class="muted" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>یوزر همان ادمین متصل در پاسارگارد</small>
+        </label>
+      </div>
+      <div class="setting-item full" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>
         <label>کلید API پاسارگارد
           <div class="pw-field">
-            <input id="pg-api-key-input" name="PG_API_KEY" type="password" value="" dir="ltr" autocomplete="new-password"
-              placeholder="{% if pg_api_key_ready %}خالی بماند تا کلید فعلی حفظ شود{% else %}اختیاری — کلید API از پنل پاسارگارد{% endif %}" />
+            <input id="pg-api-key-input" name="PG_API_KEY" data-pg-secret="api_key" type="password" value="" dir="ltr" autocomplete="new-password"
+              placeholder="{% if pg_api_key_ready %}خالی بماند تا کلید فعلی حفظ شود{% else %}کلید API از پنل پاسارگارد{% endif %}" />
             <button type="button" class="pw-toggle" data-pw-for="pg-api-key-input" aria-label="نمایش کلید API" aria-pressed="false">
               {{ icon('eye', 'pw-ico') }}
             </button>
           </div>
           <small class="muted">
-            ترجیح بر رمز برای فراخوانی API (هدر <code dir="ltr">X-Api-Key</code>).
-            کلید را در پاسارگارد برای همین ادمین بسازید.
+            در داشبورد پاسارگارد، بخش ادمین‌ها، برای همین ادمین کلید API بسازید و کامل کپی کنید. با کلید، رمز ذخیره نمی‌شود.
             {% if pg_api_key_ready %}<span class="badge approved">کلید API ذخیره‌شده</span>{% endif %}
           </small>
         </label>
       </div>
-      {% if pg_api_key_ready %}
-      <div class="setting-item full">
-        <label>
-          <span class="ui-check">
-            <input type="checkbox" name="clear_pg_api_key" value="1" />
-            حذف کلید API (بازگشت به احراز هویت با رمز)
-          </span>
+      <div class="setting-item full" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>
+        <label>رمز
+          <div class="pw-field">
+            <input id="pg-password-input" name="PG_PASSWORD" data-pg-secret="password" type="password" value="" dir="ltr" autocomplete="new-password" placeholder="خالی بماند تا رمز فعلی حفظ شود" />
+            <button type="button" class="pw-toggle" data-pw-for="pg-password-input" aria-label="نمایش رمز" aria-pressed="false">
+              {{ icon('eye', 'pw-ico') }}
+            </button>
+          </div>
+          <small class="muted">رمز همان ادمین. با نام کاربری و رمز، کلید API ذخیره نمی‌شود{% if pg_api_key_ready %} و کلید فعلی پاک می‌شود{% endif %}.</small>
         </label>
       </div>
-      {% endif %}
+      <div class="setting-item full pg-port-warn" id="pg-port-warn" data-pg-port-warn data-port-value="{{ env_values.get('WEB_PORT','9000') }}" data-url-input='[name="PG_BASE_URL"]' data-url-saved="{{ env_values.get('PG_BASE_URL','') }}" hidden>
+        <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>پورت این آدرس با پورت وب‌پنل ({{ env_values.get('WEB_PORT','9000') | fa }}) یکی است. اگر ربات و پاسارگارد روی یک سرورند، یکی بالا نمی‌آید؛ فقط اگر پاسارگارد روی سرور دیگری است با همین پورت ادامه دهید.</span></div>
+        {{ ds_switch('allow_same_port', 'با همین پورت ادامه بده', 'می‌دانم پورت یکی است؛ پاسارگارد روی سرور دیگری است.', id='pg-allow-same-port') }}
+      </div>
     </div>
   </div>
 
@@ -599,6 +618,7 @@
       const preview = await postBot({ preview: '1' });
       if (!preview.ok) {
         showErr(preview.error || 'اعتبارسنجی ناموفق بود');
+        if (preview.confirm === 'same_port' && window.PgConnection) window.PgConnection.revealPortWarning(form);
         if (saveBtn) saveBtn.disabled = false;
         return;
       }

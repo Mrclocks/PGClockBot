@@ -1,7 +1,7 @@
 "use strict";
-// The setup wizard's PasarGuard step: the web port clash warning and the one-sign-in-method rule.
+// PasarGuard connection fields: the web port clash warning and the one-sign-in-method rule.
 const assert = require("node:assert/strict");
-const {pgUrlPort, portClashes, unusedSecretName} = require("../app/web/static/setup-connection.js");
+const {pgUrlPort, portClashes, isUnusedSecret} = require("../app/web/static/pg-connection.js");
 
 assert.equal(pgUrlPort("https://panel.example.com:8443/base"), 8443);
 assert.equal(pgUrlPort("https://panel.example.com"), 443, "https without a port is 443");
@@ -17,6 +17,7 @@ assert.equal(portClashes("9000", "https://panel.example.com:8443"), false);
 assert.equal(portClashes("", "https://panel.example.com:8443"), false, "an empty port is not a clash");
 assert.equal(portClashes("8443", ""), false, "no address yet means no warning");
 
-assert.equal(unusedSecretName("api_key"), "pg_password", "with an API key the password is not sent");
-assert.equal(unusedSecretName("password"), "pg_api_key", "with a password the API key is not sent");
-console.log("setup_connection tests passed");
+assert.equal(isUnusedSecret("password", "api_key"), true, "with an API key the password is not sent");
+assert.equal(isUnusedSecret("api_key", "password"), true, "with a password the API key is not sent");
+assert.equal(isUnusedSecret("api_key", "api_key"), false);
+console.log("pg_connection tests passed");

@@ -15,7 +15,7 @@ from app.api.app import create_api_app
 # The module that holds the wizard's routes: its names are what the routes call.
 ROUTES = "app.api.setup_pages"
 # Where the PasarGuard login check and the restart are looked up when a route runs.
-LOOKUPS = {"pg_login": ROUTES, "restart": ROUTES}
+LOOKUPS = {"pg_login": "app.services.pg_connection_form", "restart": ROUTES}
 STRONG_PASSWORD = "Ab12Cd34!@xyZ"
 PG_FORM = {"pg_base_url": "https://pg.example:8443", "pg_username": "panel-admin", "pg_password": "pg-secret",
            "public_base_url": "https://bot.example.com/"}
@@ -42,7 +42,7 @@ class SetupWizardRouteTests(unittest.IsolatedAsyncioTestCase):
         stack.enter_context(patch(f"{ROUTES}.assert_safe_pg_base_url", side_effect=lambda url: url))
         self.pg_login = stack.enter_context(patch(f"{LOOKUPS['pg_login']}.resolve_platform_pg_capabilities",
                                                   AsyncMock(return_value={"ok": True})))
-        stack.enter_context(patch(f"{LOOKUPS['pg_login']}.clear_platform_pg_capability_cache"))
+        stack.enter_context(patch(f"{ROUTES}.clear_platform_pg_capability_cache"))
         self.restart = stack.enter_context(patch(f"{LOOKUPS['restart']}.schedule_panel_restart"))
         transport = httpx.ASGITransport(app=create_api_app(), client=("127.0.0.1", 50000))
         # A browser sends its Origin; the wizard refuses a POST without one once the setup_gate cookie is set.

@@ -131,7 +131,7 @@
 
       <div class="form-field" role="group" aria-labelledby="pg-auth-title">
       <span id="pg-auth-title">روش ورود به پاسارگارد</span>
-      <select name="pg_auth_method" id="pg-auth-method" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
+      <select name="pg_auth_method" id="pg-auth-method" data-pg-auth hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
         <option value="api_key"{% if pg_auth_method == 'api_key' %} selected{% endif %}>کلید API</option>
         <option value="password"{% if pg_auth_method == 'password' %} selected{% endif %}>نام کاربری و رمز</option>
       </select>
@@ -160,7 +160,7 @@
 
       <div class="setup-auth-fields" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>
         <label>کلید API پاسارگارد
-          <input name="pg_api_key" type="password" value="" autocomplete="new-password" dir="ltr"
+          <input name="pg_api_key" data-pg-secret="api_key" type="password" value="" autocomplete="new-password" dir="ltr"
                  placeholder="{% if has_pg_api_key %}خالی بماند تا کلید فعلی حفظ شود{% else %}کلید API از پنل پاسارگارد{% endif %}" />
           <small class="muted">
             در داشبورد پاسارگارد، بخش ادمین‌ها، برای ادمینی که ربات با آن کار می‌کند کلید API بسازید و کامل کپی کنید.
@@ -173,7 +173,7 @@
 
       <div class="setup-auth-fields" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>
         <label>رمز پاسارگارد
-          <input name="pg_password" type="password" value="" autocomplete="off" dir="ltr"
+          <input name="pg_password" data-pg-secret="password" type="password" value="" autocomplete="off" dir="ltr"
                  placeholder="{{ 'خالی بماند تا رمز فعلی حفظ شود' if has_pg_password else '' }}" />
           {% if has_pg_password %}<small class="muted">قبلاً ذخیره شده — برای حفظ همان رمز، این فیلد را خالی بگذارید.</small>
           {% else %}<small class="muted">رمز همان ادمین؛ اگر رمز را در پاسارگارد عوض کنید، اینجا هم باید عوض شود.</small>{% endif %}
@@ -185,7 +185,7 @@
         <input name="web_port" value="{{ values.WEB_PORT or '9000' }}" required dir="ltr" inputmode="numeric" />
         <small class="muted">پورتی که پنل همین ربات روی آن باز می‌شود (پیش‌فرض ۹۰۰۰). این پورت <b>نباید با پورت پاسارگارد یکی باشد</b>؛ اگر هر دو روی یک سرورند، یکی از دو برنامه بالا نمی‌آید. پورت باید در فایروال سرور باز باشد.</small>
       </label>
-      <div class="setup-port-warn" id="setup-port-warn"{% if not port_conflict %} hidden{% endif %}>
+      <div class="setup-port-warn" id="setup-port-warn" data-pg-port-warn data-port-input='[name="web_port"]' data-url-input='[name="pg_base_url"]'{% if not port_conflict %} hidden{% endif %}>
         <div class="ds-note" data-tone="danger" role="alert">{{ icon('shield-alert') }}<span id="setup-port-warn-text">پورت وب‌پنل با پورت پاسارگارد در آدرس آن یکی است. پورت دیگری بگذارید؛ فقط اگر پاسارگارد روی سرور دیگری است با همین پورت ادامه دهید.</span></div>
         <div class="ui-switch-list">
           {{ switch('allow_same_port', 'با همین پورت ادامه بده', help='می‌دانم پورت یکی است؛ پاسارگارد روی سرور دیگری است.', id='allow-same-port') }}
@@ -287,7 +287,7 @@
   </div>
 </div>
 <script src="/static/panel-ds.js?v={{ asset_v('panel-ds.js') if asset_v is defined else app_version }}"></script>
-<script src="/static/setup-connection.js?v={{ asset_v('setup-connection.js') if asset_v is defined else app_version }}"></script>
+<script src="/static/pg-connection.js?v={{ asset_v('pg-connection.js') if asset_v is defined else app_version }}"></script>
 <script>
 (function(){
   const params = new URLSearchParams(location.search);
@@ -420,8 +420,6 @@
         return;
       }
       const keyMode = otherForm.pg_auth_method.value === 'api_key';
-      // Only the picked method's secret is sent; a hidden field the browser autofilled must not ride along.
-      otherForm.elements[keyMode ? 'pg_password' : 'pg_api_key'].value = '';
       if (keyMode && !filled(otherForm.pg_api_key) && !hasPgApiKey) {
         e.preventDefault();
         showErr('کلید API پاسارگارد را وارد کنید.');
@@ -504,10 +502,7 @@
         if (submitBtn) submitBtn.disabled = false;
         if (cap) cap.textContent = captions[3] || '';
         showErr((data && data.error) || 'بررسی دسترسی ناموفق بود.');
-        if (data && data.confirm === 'same_port') {
-          const warn = document.getElementById('setup-port-warn');
-          if (warn) { warn.hidden = false; warn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-        }
+        if (data && data.confirm === 'same_port' && window.PgConnection) window.PgConnection.revealPortWarning(form);
         return;
       }
       setProbeStep(3, 100);
