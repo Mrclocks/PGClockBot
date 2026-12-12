@@ -51,6 +51,7 @@ class PaymentMethod(str, Enum):
     PSP = "psp"  # Iranian/online PSP with request→verify (additive)
     BBC = "bbc"  # BezanBeCard card-to-card match (per-shop API key)
     STAFF_FREE = "staff_free"  # platform owner / shop operator took their own order free
+    REWARD_GIFT = "reward_gift"  # a gift service a customer won (wheel, club, invite, cashback)
 
 
 class PaymentStatus(str, Enum):
@@ -1793,6 +1794,7 @@ class RewardGrant(Base):
         Index("ix_reward_grants_status_expires", "status", "expires_at"),
         Index("ix_reward_grants_shop_user_status", "shop_id", "user_id", "status"),
         Index("ix_reward_grants_source_order", "source_order_id"),
+        Index("uq_reward_grants_order", "order_id", unique=True, postgresql_where=text("order_id IS NOT NULL")),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -1806,9 +1808,14 @@ class RewardGrant(Base):
     # The other side of the event: the invited friend for the inviter, the inviter for the friend.
     source_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     issue_key: Mapped[str] = mapped_column(String(96))
-    # volume (GB) | duration (days), the kinds of service_addons
+    # volume (GB) | duration (days), the kinds of service_addons | service (a new service of ``plan_id``)
     kind: Mapped[str] = mapped_column(String(16))
     amount: Mapped[int] = mapped_column(Integer)
+    # A service gift's plan, with its name at issue time so a later rename never changes the gift.
+    plan_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    plan_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    # The zero-amount order that delivers a service gift; its status is the gift's real outcome.
+    order_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # pending | available | applying | applied | review | expired | cancelled
     status: Mapped[str] = mapped_column(String(16), default="pending")
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

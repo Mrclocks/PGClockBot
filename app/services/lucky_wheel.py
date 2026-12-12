@@ -48,7 +48,14 @@ from app.services.lucky_wheel_settings import (
     SETTING_SPIN_COST,
     SETTING_WHEEL_ENABLED,
 )
-from app.services.prize_gifts import is_prize_gift, issue_prize_gift
+from app.services.gift_plans import givable_plan_ids
+from app.services.prize_gifts import (
+    PRIZE_SERVICE,
+    PRIZE_SERVICE_LABEL,
+    checked_prize_value,
+    is_prize_gift,
+    issue_prize_gift,
+)
 from app.services.reward_grants import SOURCE_WHEEL
 from app.services.users import current_shop_reseller_id
 
@@ -64,6 +71,7 @@ PRIZE_TYPE_LABELS: dict[str, str] = {
     "wallet_credit": "اعتبار کیف پول",
     "discount_percent": "تخفیف درصدی",
     "free_spin": "چرخش رایگان",
+    PRIZE_SERVICE: PRIZE_SERVICE_LABEL,
 }
 
 DEFAULT_SUBMENU_ORDER = [
@@ -270,7 +278,16 @@ async def list_active_pool(
         if p.max_wins_global is not None and int(p.win_count or 0) >= int(p.max_wins_global):
             continue
         pool.append(p)
-    return pool
+    return await _without_ungivable_services(session, reseller_id, pool)
+
+
+async def _without_ungivable_services(
+    session: AsyncSession, shop_id: int | None, pool: list[LuckyWheelPrize]
+) -> list[LuckyWheelPrize]:
+    """Leave out service prizes whose plan was disabled or removed since setup, so a spin never lands on one."""
+    wanted = {int(p.prize_value or 0) for p in pool if p.prize_type == PRIZE_SERVICE}
+    givable = await givable_plan_ids(session, shop_id, wanted)
+    return [p for p in pool if p.prize_type != PRIZE_SERVICE or int(p.prize_value or 0) in givable]
 
 
 def validate_prize_fields(
@@ -294,7 +311,7 @@ def validate_prize_fields(
         if val <= 0:
             val = 1
         val = min(val, MAX_FREE_SPINS_DAILY)
-    elif prize_type in {"points", "traffic_gb", "time_days", "wallet_credit"}:
+    elif prize_type in {"points", "traffic_gb", "time_days", "wallet_credit", PRIZE_SERVICE}:
         if val <= 0:
             raise ValueError("مقدار جایزه باید مثبت باشد")
     return clean_label, prize_type, val, w
@@ -321,6 +338,7 @@ async def upsert_prize(
     clean_label, ptype, val, w = validate_prize_fields(
         label=label, prize_type=prize_type, prize_value=prize_value, weight=weight
     )
+    val = await checked_prize_value(session, shop_id=reseller_id, prize_type=ptype, value=val)
     prize: LuckyWheelPrize | None = None
     if prize_id is not None:
         prize = await session.get(LuckyWheelPrize, int(prize_id))

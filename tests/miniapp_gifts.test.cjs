@@ -18,6 +18,7 @@ const CLUB = { club: {
 const GIFT = { id: 4, label: "5 گیگابایت", kind: "volume", source: HOSTILE, status: "available", status_label: "آمادهٔ استفاده",
   available_at: "2026-12-01T00:00:00+00:00", expires_at: "2026-12-30T00:00:00+00:00" };
 const WAITING = { ...GIFT, id: 5, status: "pending", status_label: "در انتظار" };
+const SERVICE = { ...GIFT, id: 6, label: HOSTILE, kind: "service", is_service: true };
 
 function router(overrides, gifts) {
   return async (method, url, body) => {
@@ -42,6 +43,7 @@ async function boot(overrides, { gifts, confirm } = {}) {
 }
 
 const applies = (env) => env.calls.filter((c) => c.method === "POST" && /\/api\/mini\/gifts\/\d+\/apply/.test(c.url));
+const claims = (env) => env.calls.filter((c) => c.method === "POST" && /\/api\/mini\/gifts\/\d+\/claim/.test(c.url));
 const giftReads = (env) => env.calls.filter((c) => c.url === "/api/mini/gifts").length;
 
 const tests = [];
@@ -96,6 +98,31 @@ test("hand-made ids are ignored", async () => {
   await env.mini.app.ACTIONS["apply-gift"](trigger({ "data-id": 4, "data-service": -1 }));
   await settle();
   assert.equal(applies(env).length, 0);
+});
+
+test("a service gift is received in one tap, escaped, without picking a service", async () => {
+  const env = await boot([[/POST \/api\/mini\/gifts\/6\/claim/, () => ({ status: 200, body: { review: false, service_id: 9, message: "ok" } })]],
+    { gifts: [SERVICE] });
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes('data-action="claim-gift" data-id="6"'));
+  assert.ok(!html.includes('data-action="use-gift"'));
+  assert.ok(!html.includes("<img src=x"));
+  await env.mini.app.ACTIONS["claim-gift"](trigger({ "data-id": 6 }));
+  await settle();
+  assert.equal(claims(env).length, 1);
+  assert.equal(giftReads(env), 2, "the gifts are read again after receiving");
+});
+
+test("receiving a service gift is never retried and needs confirmation", async () => {
+  const declined = await boot([], { gifts: [SERVICE], confirm: false });
+  await declined.mini.app.ACTIONS["claim-gift"](trigger({ "data-id": 6 }));
+  await settle();
+  assert.equal(claims(declined).length, 0);
+  const lost = await boot([[/POST \/api\/mini\/gifts\/6\/claim/, () => { throw new Error("network"); }]], { gifts: [SERVICE] });
+  await lost.mini.app.ACTIONS["claim-gift"](trigger({ "data-id": 6 }));
+  await lost.mini.app.ACTIONS["claim-gift"](trigger({ "data-id": "6x" }));
+  await settle();
+  assert.equal(claims(lost).length, 1);
 });
 
 (async () => {

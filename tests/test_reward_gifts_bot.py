@@ -43,10 +43,10 @@ class ListViewTests(unittest.TestCase):
         self.assertEqual(buttons(markup), ["ref:home"])
 
     def test_callback_ids_must_be_positive_numbers_of_the_right_count(self) -> None:
-        self.assertEqual(reward_gifts._ids("rg:y:7:40", 2), (7, 40))
+        self.assertEqual(reward_gifts.grant_ids("rg:y:7:40", 2), (7, 40))
         for bad in ("rg:y:7", "rg:y:7:40:1", "rg:y:-7:40", "rg:y:0:40", "rg:y:7:x", "rg:y:12345678901:1"):
             with self.subTest(data=bad):
-                self.assertIsNone(reward_gifts._ids(bad, 2))
+                self.assertIsNone(reward_gifts.grant_ids(bad, 2))
 
 
 class HandlerTests(unittest.IsolatedAsyncioTestCase):

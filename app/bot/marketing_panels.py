@@ -12,7 +12,7 @@ from app.bot import keyboards as kb
 from app.bot.keyboards import _ikb, _style
 from app.db.models import CashbackRule, ChargeCode, TargetedCampaign
 from app.services.campaigns import AUDIENCES
-from app.services.cashback import GIFT_MODES
+from app.services.cashback import GIFT_MODES, MODE_SERVICE
 from app.services.cashback_rules import CashbackSettings
 from app.services.formatting import format_number, format_toman
 from app.services.referral_gift_settings import KIND_UNITS
@@ -153,6 +153,8 @@ def campaigns_panel(
 
 
 def _rule_reward(rule: CashbackRule) -> str:
+    if rule.mode == MODE_SERVICE:
+        return "سرویس هدیه"
     if rule.mode in GIFT_MODES:
         return f"{format_number(int(rule.gift_amount or 0))} {KIND_UNITS[rule.mode]} هدیه"
     if rule.mode == "fixed":

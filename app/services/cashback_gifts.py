@@ -36,6 +36,7 @@ from app.services.reward_grants import (
     SOURCE_CASHBACK,
     GrantRequest,
     GrantStatus,
+    gift_terms,
     hold_with_cancel_window,
     issue_grant,
     shop_clause,
@@ -100,15 +101,18 @@ async def gift_for_order(session: AsyncSession, order: Order, *, now: datetime |
     if quote is None:
         return None
     rule, amount = quote
+    terms = await gift_terms(session, shop_id, str(rule.mode), amount)
+    if terms is None:
+        return None
     hours = await int_setting(session, "cashback_hold_hours", DEFAULT_HOLD_HOURS, shop_id, upper=MAX_HOLD_HOURS)
     available_at = now + timedelta(hours=await hold_with_cancel_window(session, shop_id, hours))
     expire_days = await int_setting(session, GIFT_EXPIRE_KEY, DEFAULT_GIFT_EXPIRE_DAYS, shop_id,
                                     upper=MAX_GIFT_EXPIRE_DAYS)
     grant = await issue_grant(session, GrantRequest(
         shop_id=shop_id, user_id=user_id, source=SOURCE_CASHBACK, issue_key=gift_issue_key(shop_id, order_id),
-        kind=str(rule.mode), amount=amount, available_at=available_at,
+        kind=terms.kind, amount=terms.amount, available_at=available_at,
         expires_at=available_at + timedelta(days=max(1, expire_days)),
-        source_order_id=order_id, source_rule_id=int(rule.id),
+        source_order_id=order_id, source_rule_id=int(rule.id), plan_id=terms.plan_id, plan_name=terms.plan_name,
     ))
     await session.commit()
     return grant

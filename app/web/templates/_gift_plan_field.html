@@ -1,0 +1,17 @@
+{# The plan of a «سرویس هدیه» prize: the shop's own active, non-trial plans. #}
+{% macro gift_plan_field(name, plans, selected=None, label='پلن سرویس هدیه') %}
+<label class="form-field">{{ label }}
+  <select name="{{ name }}">
+    {% if selected is none %}<option value="">انتخاب پلن</option>{% endif %}
+    {% set ns = namespace(found=false) %}
+    {% for plan in plans %}
+    {% if selected is not none and plan.plan_id == selected %}{% set ns.found = true %}{% endif %}
+    <option value="{{ plan.plan_id }}" {% if selected is not none and plan.plan_id == selected %}selected{% endif %}>{{ plan.name }}</option>
+    {% endfor %}
+    {% if selected is not none and not ns.found %}
+    <option value="{{ selected }}" selected>پلن فعلی (غیرفعال یا حذف‌شده)</option>
+    {% endif %}
+  </select>
+  {% if not plans %}<small class="muted">پلن فعالی برای هدیه ندارید؛ ابتدا یک پلن فعال بسازید.</small>{% endif %}
+</label>
+{% endmacro %}

@@ -2228,6 +2228,28 @@
     });
   }
 
+  /** One request per tap and no automatic retry: the service is created at most once by the server. */
+  async function claimGift(id, trigger) {
+    if (!id) return;
+    const ok = await core.confirmAction("یک سرویس تازه از پلن این هدیه برایتان ساخته شود؟");
+    if (!ok) return;
+    await guarded("gift-claim", trigger, async () => {
+      let res = null;
+      try {
+        res = await core.api(`/api/mini/gifts/${Number(id)}/claim`, { method: "POST", body: {} });
+      } catch (err) {
+        core.toast(err.status === 0 ? "نتیجه مشخص نشد؛ هدیه‌ها دوباره خوانده شد." : err.message, "err");
+      }
+      invalidate("gifts");
+      if (res) {
+        core.haptic(res.review ? "select" : "success");
+        core.toast(res.message || "انجام شد");
+        if (!res.review) await refreshAfterChange();
+      }
+      if (state.view === "club") renderView();
+    });
+  }
+
   /* ---------- receipt review ---------- */
 
   function dropReviewImage() {
@@ -2509,6 +2531,7 @@
     },
     "club-history-more": (el) => loadMoreClubHistory(el),
     "use-gift": (el) => chooseGiftService(intAttr(el, "data-id"), el),
+    "claim-gift": (el) => claimGift(intAttr(el, "data-id"), el),
     "apply-gift": (el) => {
       const id = intAttr(el, "data-id");
       const serviceId = intAttr(el, "data-service");

@@ -45,6 +45,8 @@ from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
 from app.services.referral_rewards import mature_rewards as mature_referral_rewards
 from app.services.reward_grants import expire_grants as expire_reward_grants
 from app.services.reward_grants import mature_grants as mature_reward_grants
+from app.services.service_gift_delivery import sync_service_gifts
+from app.services.db_safe import rollback_quiet
 from app.jobs.channel_posts import CHANNEL_POSTS_CHECK_MINUTES, run_channel_posts_tick
 from app.jobs.webhook_watch import run_webhook_watch
 from app.services.alert_rearm import Thresholds, rearm_flagged_alerts
@@ -372,7 +374,8 @@ async def run_referral_reward_job() -> None:
 
 
 async def run_reward_grant_job() -> None:
-    """Every 5 minutes: make gifts whose hold passed usable, and close gifts past their deadline."""
+    """Every 5 minutes: make gifts whose hold passed usable, close gifts past their deadline, and
+    move service gifts whose order staff settled."""
     async with SessionLocal() as session:
         try:
             ready = await mature_reward_grants(session)
@@ -381,6 +384,13 @@ async def run_reward_grant_job() -> None:
                 logger.info("reward grants ready %s expired %s", ready, expired)
         except Exception:
             logger.exception("reward grant job failed")
+            await rollback_quiet(session)
+        try:
+            synced = await sync_service_gifts(session)
+            if synced:
+                logger.info("service gifts settled from their orders %s", synced)
+        except Exception:
+            logger.exception("service gift sync failed")
 
 
 async def run_coupon_winback_job() -> None:

@@ -30,6 +30,7 @@ from app.py_compat import StrEnum
 from app.services.cancellation_refund import period_order_ids
 from app.services.db_safe import rollback_and_reload, rollback_quiet
 from app.services.formatting import format_toman
+from app.services.gift_plans import not_gift_order
 from app.services.users import get_setting
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance
 from app.services.wallet_notices import send_wallet_notices
@@ -56,8 +57,10 @@ EVENT_ADDON = "addon"
 EVENT_TOPUP = "topup"
 MODE_VOLUME = "volume"
 MODE_DURATION = "duration"
-# Rules that give gift volume or days (``cashback_gifts``); they never pay money.
-GIFT_MODES: tuple[str, ...] = (MODE_VOLUME, MODE_DURATION)
+# A new service of a plan; the rule's ``gift_amount`` is the plan id.
+MODE_SERVICE = "service"
+# Rules that give gift volume, days or a service (``cashback_gifts``); they never pay money.
+GIFT_MODES: tuple[str, ...] = (MODE_VOLUME, MODE_DURATION, MODE_SERVICE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +167,7 @@ async def _first_purchase(session: AsyncSession, order: Order) -> bool:
     earlier = await session.scalar(
         select(func.count()).select_from(Order).where(
             Order.user_id == int(order.user_id), shop_scope(Order.reseller_id, order.reseller_id),
-            Order.status == OrderStatus.DELIVERED.value, Order.id != int(order.id),
+            Order.status == OrderStatus.DELIVERED.value, Order.id != int(order.id), not_gift_order(),
         )
     )
     return not earlier

@@ -3,7 +3,8 @@
 Every read and write is scoped by the shop the caller resolved from the signed-in staff. A gift
 needs a decision when it is in ``review``, or has been ``applying`` longer than any panel call can
 take (the process stopped mid-way). Staff check the service on the panel and record what happened:
-«اعمال شد» seals it; «اعمال نشد» gives it back to the customer to use again.
+«اعمال شد» seals it; «اعمال نشد» gives it back to the customer to use again. A service gift is
+never decided here: staff settle its order under failed deliveries and the gift follows it.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, RewardGrant, UserService
+from app.services.referral_gift_settings import KIND_SERVICE
 from app.services.reward_grants import GrantStatus, shop_clause
 from app.services.staff_audit import StaffActor, add_staff_action
 
@@ -124,12 +126,14 @@ async def resolve_grant(
         raise ValueError("تصمیم نامعتبر است")
     result = await session.execute(
         update(RewardGrant)
-        .where(RewardGrant.id == int(grant_id), shop_clause(shop_id), needs_decision_clause(now))
+        .where(RewardGrant.id == int(grant_id), shop_clause(shop_id), needs_decision_clause(now),
+               RewardGrant.kind != KIND_SERVICE)
         .values(**values)
         .execution_options(synchronize_session=False)
     )
     if result.rowcount != 1:
         await session.rollback()
-        raise ValueError("این هدیه نیازی به تصمیم ندارد یا تصمیم آن قبلاً ثبت شده است")
+        raise ValueError("این هدیه نیازی به تصمیم ندارد، تصمیم آن قبلاً ثبت شده یا سرویس هدیه است"
+                         " (وضعیت سرویس هدیه از سفارشش در «تحویل‌های ناموفق» خوانده می‌شود)")
     add_staff_action(session, actor, action=action, target_type="reward_grant", target_id=int(grant_id))
     await session.commit()

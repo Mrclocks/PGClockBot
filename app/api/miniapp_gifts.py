@@ -1,6 +1,7 @@
-"""Mini App: the customer's gifts of volume or days, and putting one on a service.
+"""Mini App: the customer's gifts, putting a volume or days gift on a service, and receiving a
+service gift.
 
-Thin routes over ``reward_grants`` and ``reward_grant_apply``. The customer comes from initData and
+Thin routes over ``reward_grants``, ``reward_grant_apply`` and ``service_gift_delivery``. The customer comes from initData and
 the shop from ``mini_scope``, so a shop's Mini App reaches only that shop's gifts; every id in a
 request is checked against both again in the service.
 """
@@ -26,8 +27,11 @@ from app.services.reward_grants import (
     GrantStatus,
     customer_grant,
     grant_amount_label,
+    is_service_grant,
     list_customer_grants,
 )
+from app.services.purchase_notices import notify_purchase_outside_bot
+from app.services.service_gift_delivery import RETRY_MESSAGE as SERVICE_RETRY_MESSAGE, claim_service_gift
 from app.services.service_preferences import service_label
 
 logger = logging.getLogger(__name__)
@@ -40,6 +44,7 @@ def _gift_row(grant: RewardGrant) -> dict:
         "id": int(grant.id),
         "label": grant_amount_label(grant),
         "kind": grant.kind,
+        "is_service": is_service_grant(grant),
         "source": SOURCE_LABELS.get(grant.source, "هدیه"),
         "status": str(grant.status),
         "status_label": STATUS_LABELS.get(grant.status, ""),
@@ -95,3 +100,20 @@ def register_miniapp_gifts(app: FastAPI, *, get_db) -> None:
             raise HTTPException(400, user_safe_error(exc, fallback=RETRY_MESSAGE)) from None
         return _no_store({"review": False, "gift": _gift_row(grant),
                           "message": f"{grant_amount_label(grant)} به سرویس اضافه شد"})
+
+    @app.post("/api/mini/gifts/{grant_id}/claim")
+    async def mini_gift_claim(grant_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+        user = await load_mini_user(session, request)
+        await _require_commerce_ready(session, user)
+        try:
+            order = await claim_service_gift(session, user_id=int(user.id), shop_id=mini_scope(request).shop_id,
+                                             grant_id=_valid_id(grant_id))
+        except GiftInReview as exc:
+            # The order waits for staff; it is never created a second time from here.
+            return _no_store({"review": True, "message": str(exc)})
+        except ValueError as exc:
+            await rollback_quiet(session)
+            raise HTTPException(400, user_safe_error(exc, fallback=SERVICE_RETRY_MESSAGE)) from None
+        service_id = int(order.service_id) if order.service_id else None
+        await notify_purchase_outside_bot(session, order=order, user=user)
+        return _no_store({"review": False, "service_id": service_id, "message": "سرویس هدیه ساخته شد"})

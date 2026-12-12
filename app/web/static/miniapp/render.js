@@ -1375,6 +1375,7 @@
     if (r.type === "time_days") return `${num(value)} روز اعتبار`;
     if (r.type === "wallet_credit") return `${money(value)} اعتبار کیف پول`;
     if (r.type === "discount_percent") return `${num(value)}٪ تخفیف`;
+    if (r.type === "service_plan") return r.plan_name ? `سرویس ${r.plan_name}` : (r.type_label || "");
     return r.type_label || "";
   }
 
@@ -1385,6 +1386,7 @@
     if (r.type === "time_days") return `${num(value)} روز`;
     if (r.type === "wallet_credit") return money(value);
     if (r.type === "discount_percent") return `${num(value)}٪`;
+    if (r.type === "service_plan") return r.plan_name || r.type_label || "";
     return r.type_label || "";
   }
 
@@ -1535,6 +1537,14 @@
   }
 
   /** The customer's invite gifts of volume or days; nothing while there are none. */
+  /** A service gift is received as a new service; a volume or days gift goes on a chosen service. */
+  function giftActionHtml(g) {
+    const id = Number(g.id) || 0;
+    return g.is_service
+      ? `<button type="button" class="btn sm" data-action="claim-gift" data-id="${id}">دریافت</button>`
+      : `<button type="button" class="btn sm" data-action="use-gift" data-id="${id}">استفاده</button>`;
+  }
+
   function giftsCardHtml(data) {
     const gifts = (data && data.gifts) || [];
     if (!gifts.length) return "";
@@ -1542,9 +1552,7 @@
       ${gifts.map((g) => `<div class="list-row">
         <span class="list-row-label"><span><bdi>${esc(faDigits(g.label))}</bdi></span>
           <span class="muted sm reward-desc">${esc(g.source)}، ${esc(giftDetailText(g))}</span></span>
-        ${g.status === "available"
-          ? `<button type="button" class="btn sm" data-action="use-gift" data-id="${Number(g.id) || 0}">استفاده</button>`
-          : badge(g.status_label || "", GIFT_TONES[g.status] || "")}
+        ${g.status === "available" ? giftActionHtml(g) : badge(g.status_label || "", GIFT_TONES[g.status] || "")}
       </div>`).join("")}
     </section>`;
   }

@@ -56,7 +56,13 @@ from app.services.lucky_wheel import (
 )
 from app.services.customer_notice_buttons import GIFTS
 from app.services.message_variables import DOMAIN_REFERRAL
-from app.services.prize_gifts import PrizeOutcome, stored_gift_result
+from app.services.prize_gifts import (
+    PrizeOutcome,
+    needs_target_service,
+    prize_value_text,
+    stored_gift_result,
+    typed_prize_value,
+)
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id, get_all_settings, get_setting, on, set_setting
 from app.services.redact import user_safe_error
@@ -74,6 +80,7 @@ REDEEM_ALERTS: dict[str | None, str] = {
     PrizeOutcome.APPLIED: "جایزه با موفقیت دریافت شد ✅",
     PrizeOutcome.REVIEW: "امتیاز کسر شد؛ اعمال جایزه در حال بررسی است",
     PrizeOutcome.KEPT: "امتیاز کسر شد؛ جایزه در «هدیه‌های من» ماند",
+    PrizeOutcome.SAVED: "جایزه به «هدیه‌های من» اضافه شد ✅",
 }
 WHEEL_GIFT_TEXT = "🎁 جایزه به «هدیه‌های من» اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید."
 logger = logging.getLogger(__name__)
@@ -291,7 +298,7 @@ def rewards_lines(rewards: list, points: int) -> list[str]:
         desc = (r.description or "").strip()
         lines.append(
             f"• <b>{html.escape(r.name or '')}</b>\n"
-            f"  {html.escape(type_label)}: {html.escape(to_fa_digits(r.reward_value))}"
+            f"  {html.escape(typed_prize_value(type_label, r.reward_type, r.reward_value))}"
             f" · هزینه: {to_fa_digits(r.points_cost)} امتیاز"
             + (f"\n  <i>{html.escape(desc)}</i>" if desc else "")
         )
@@ -528,8 +535,7 @@ async def _build_wheel_hub_text(session: AsyncSession, db_user: BotUser) -> tupl
             type_label = WHEEL_PRIZE_TYPE_LABELS.get(p.prize_type, p.prize_type)
             lines.append(
                 f"• {html.escape(p.label or '')} "
-                f"<i>({html.escape(type_label)}"
-                f"{f': {int(p.prize_value)}' if p.prize_type != 'none' else ''})</i>"
+                f"<i>({html.escape(typed_prize_value(type_label, p.prize_type, p.prize_value))})</i>"
             )
     else:
         lines.extend(["", "هنوز جایزه‌ای برای چرخ تعریف نشده است."])
@@ -875,7 +881,7 @@ async def open_admin_loyalty_rewards(
             tl = REWARD_TYPE_LABELS.get(r.reward_type, r.reward_type)
             st = "فعال" if r.enabled else "خاموش"
             lines.append(
-                f"• <b>{html.escape(r.name or '')}</b>\n  {html.escape(tl)}: {html.escape(to_fa_digits(r.reward_value))}"
+                f"• <b>{html.escape(r.name or '')}</b>\n  {html.escape(typed_prize_value(tl, r.reward_type, r.reward_value))}"
                 f" · {to_fa_digits(r.points_cost)} امتیاز · {st}"
             )
         body = "\n".join(lines)
@@ -1189,7 +1195,7 @@ async def loyalty_redeem(callback: CallbackQuery, session: AsyncSession, db_user
         await callback.answer("جایزه فعال نیست", show_alert=True)
         return
 
-    if reward.reward_type in ("traffic_gb", "time_days"):
+    if needs_target_service(reward.reward_type):
         services = await list_customer_services(session, db_user.id, current_shop_reseller_id(), limit=10)
         if not services:
             await callback.answer("سرویس فعالی ندارید", show_alert=True)
@@ -1258,9 +1264,11 @@ async def _do_redeem(
     lines = [
         html.escape(gift.message) if gift else "جایزه اعمال شد.",
         kv_line("🎁", "نوع", type_label),
-        kv_line("📦", "مقدار", str(red.reward_value)),
-        kv_line("⭐", "امتیاز باقی‌مانده", str(await _points(session, db_user))),
     ]
+    shown_value = prize_value_text(red.reward_type, red.reward_value)
+    if shown_value is not None:
+        lines.append(kv_line("📦", "مقدار", shown_value))
+    lines.append(kv_line("⭐", "امتیاز باقی‌مانده", str(await _points(session, db_user))))
     if red.reward_type == "discount_percent" and red.discount_code:
         lines.extend(
             [
@@ -1363,8 +1371,9 @@ async def loyalty_wheel_spin(callback: CallbackQuery, session: AsyncSession, db_
         kv_line("🏷", "جایزه", html.escape(result.prize_label or "—")),
         kv_line("🎁", "نوع", html.escape(type_label)),
     ]
-    if result.prize_type != "none":
-        lines.append(kv_line("📦", "مقدار", str(result.prize_value)))
+    shown_value = prize_value_text(result.prize_type, result.prize_value)
+    if shown_value is not None:
+        lines.append(kv_line("📦", "مقدار", shown_value))
     if result.used_free_spin:
         lines.append(kv_line("🎟", "هزینه", "چرخش رایگان"))
     elif result.cost_points:

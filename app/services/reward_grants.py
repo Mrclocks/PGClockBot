@@ -1,4 +1,7 @@
-"""Gifts of volume or days that wait in a customer's «هدیه‌های من» until they put them on a service.
+"""Gifts of volume, days or a whole service that wait in a customer's «هدیه‌های من» until used.
+
+A volume or days gift goes on a service the customer picks (``reward_grant_apply``); a service gift
+becomes a new service of its plan through a zero-amount order (``service_gift_delivery``).
 
 A grant is issued once per event (unique ``issue_key``) and moves only by atomic status claims:
 
@@ -28,8 +31,9 @@ from app.services.cancellation_refund import period_order_ids
 from app.services.customer_notice_buttons import customer_notice_markup
 from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
+from app.services.gift_plans import gift_plan
 from app.services.numbers import to_fa_digits
-from app.services.referral_gift_settings import KIND_UNITS
+from app.services.referral_gift_settings import KIND_SERVICE, KIND_UNITS
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, ENABLED_KEY, WINDOW_DAYS_KEY
 from app.services.users import get_setting
 from app.services.wallet_notices import send_wallet_notices
@@ -93,6 +97,32 @@ class GrantRequest:
     source_rule_id: int | None = None
     # A prize the customer already paid for (points, a spin) is usable at once; nothing can undo it.
     available_now: bool = False
+    # A service gift's plan (``kind`` service), checked by the caller with ``gift_plans.gift_plan``.
+    plan_id: int | None = None
+    plan_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GiftTerms:
+    """What a configured gift gives: a kind and amount, and for a service gift its checked plan."""
+
+    kind: str
+    amount: int
+    plan_id: int | None = None
+    plan_name: str | None = None
+
+
+async def gift_terms(session: AsyncSession, shop_id: int | None, kind: str, amount: int) -> GiftTerms | None:
+    """The terms of a gift set up as ``kind``/``amount`` (a service gift's amount is its plan id);
+    None when its plan can no longer be given, so the event is skipped instead of failing."""
+    if kind != KIND_SERVICE:
+        return GiftTerms(kind, int(amount))
+    try:
+        plan = await gift_plan(session, shop_id, int(amount))
+    except ValueError:
+        logger.warning("service gift skipped, plan unavailable shop=%s plan=%s", shop_id, amount)
+        return None
+    return GiftTerms(KIND_SERVICE, 1, plan.plan_id, plan.name)
 
 
 async def hold_with_cancel_window(session: AsyncSession, shop_id: int | None, hours: int) -> int:
@@ -115,8 +145,14 @@ def shop_clause(shop_id: int | None) -> ColumnElement[bool]:
 
 
 def grant_amount_label(grant: RewardGrant) -> str:
-    """«۵ گیگابایت» or «۷ روز»."""
+    """«۵ گیگابایت», «۷ روز» or «سرویس <plan>»."""
+    if grant.kind == KIND_SERVICE:
+        return f"سرویس {grant.plan_name or 'هدیه'}"
     return f"{to_fa_digits(int(grant.amount))} {KIND_UNITS.get(grant.kind, '')}".strip()
+
+
+def is_service_grant(grant: RewardGrant) -> bool:
+    return grant.kind == KIND_SERVICE
 
 
 async def issue_grant(session: AsyncSession, request: GrantRequest) -> RewardGrant | None:
@@ -127,6 +163,7 @@ async def issue_grant(session: AsyncSession, request: GrantRequest) -> RewardGra
         shop_id=request.shop_id, user_id=int(request.user_id), source=request.source,
         source_order_id=request.source_order_id, source_user_id=request.source_user_id,
         source_rule_id=request.source_rule_id, issue_key=request.issue_key, kind=request.kind, amount=int(request.amount),
+        plan_id=request.plan_id, plan_name=request.plan_name,
         status=str(GrantStatus.AVAILABLE if request.available_now else GrantStatus.PENDING),
         available_at=request.available_at, expires_at=request.expires_at,
     )
@@ -193,9 +230,11 @@ async def expire_grants(session: AsyncSession, *, now: datetime | None = None) -
 
 def available_text(grant: RewardGrant) -> str:
     source = SOURCE_LABELS.get(grant.source, "هدیه")
+    how = ("آن را از «هدیه‌های من» دریافت کنید." if is_service_grant(grant)
+           else "از «هدیه‌های من» سرویسی را که می‌خواهید انتخاب کنید.")
     return (
         f"🎁 <b>هدیهٔ {html.escape(grant_amount_label(grant))}</b> آمادهٔ استفاده است\n"
-        f"بابت {html.escape(source)}. از «هدیه‌های من» سرویسی را که می‌خواهید انتخاب کنید.\n"
+        f"بابت {html.escape(source)}. {how}\n"
         f"مهلت استفاده تا {html.escape(to_fa_digits(format_date(grant.expires_at)))}"
     )
 

@@ -1,4 +1,4 @@
-"""Invite gift: volume or days for the inviter and the invited friend after the friend's first purchase.
+"""Invite gift: volume, days or a new service for the inviter and the invited friend after the friend's first purchase.
 
 Runs right after a delivery commits and only writes ``reward_grants`` rows, so it never slows the
 delivery with a panel call and is safe to run twice (one grant per side and friend, by key). The
@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Plan, RewardGrant
 from app.services.db_safe import rollback_and_reload
-from app.services.referral_gift_settings import ReferralGiftSettings, load_settings
+from app.services.referral_gift_settings import GiftSide, ReferralGiftSettings, load_settings
 from app.services.referral_rewards import RENEWAL_NOTE_PREFIXES, RESELLER_NOTE_PREFIXES
 from app.services.referral_scope import is_referral_of_shop
 from app.services.reward_grants import (
@@ -24,6 +24,7 @@ from app.services.reward_grants import (
     SOURCE_INVITER,
     GrantRequest,
     GrantStatus,
+    gift_terms,
     hold_with_cancel_window,
     issue_grant,
     shop_clause,
@@ -99,21 +100,22 @@ async def gift_for_order(session: AsyncSession, order: Order, *, now: datetime |
     buyer_id, referrer_id = int(buyer.id), int(buyer.referred_by_id)
     shop_key = int(shop_id or 0)
 
-    def request(side: str, user_id: int, other_id: int, kind: str, amount: int) -> GrantRequest:
-        return GrantRequest(
+    async def issue(side: str, user_id: int, other_id: int, gift: GiftSide) -> RewardGrant | None:
+        terms = await gift_terms(session, shop_id, gift.kind, gift.amount)
+        if terms is None:
+            return None
+        return await issue_grant(session, GrantRequest(
             shop_id=shop_id, user_id=user_id, source=side, issue_key=f"ref-gift:{side}:{shop_key}:{buyer_id}",
-            kind=kind, amount=amount, available_at=available_at, expires_at=expires_at,
-            source_order_id=int(order.id), source_user_id=other_id,
-        )
+            kind=terms.kind, amount=terms.amount, available_at=available_at, expires_at=expires_at,
+            source_order_id=int(order.id), source_user_id=other_id, plan_id=terms.plan_id, plan_name=terms.plan_name,
+        ))
 
     issued: list[RewardGrant] = []
     if settings.invitee.amount > 0:
-        grant = await issue_grant(session, request(
-            SOURCE_INVITEE, buyer_id, referrer_id, settings.invitee.kind, settings.invitee.amount))
+        grant = await issue(SOURCE_INVITEE, buyer_id, referrer_id, settings.invitee)
         issued += [grant] if grant else []
     if settings.inviter.amount > 0 and await _inviter_under_cap(session, referrer_id, shop_id, settings, now):
-        grant = await issue_grant(session, request(
-            SOURCE_INVITER, referrer_id, buyer_id, settings.inviter.kind, settings.inviter.amount))
+        grant = await issue(SOURCE_INVITER, referrer_id, buyer_id, settings.inviter)
         issued += [grant] if grant else []
     await session.commit()
     return issued

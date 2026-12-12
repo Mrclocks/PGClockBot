@@ -32,7 +32,8 @@ from app.services.loyalty import (
     referral_link,
     referral_stats,
 )
-from app.services.prize_gifts import stored_gift_result
+from app.services.gift_plans import gift_plan_names
+from app.services.prize_gifts import PRIZE_KINDS, PRIZE_SERVICE, needs_target_service, stored_gift_result
 from app.services.service_scope import list_customer_services
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 
@@ -41,7 +42,7 @@ logger = logging.getLogger(__name__)
 HISTORY_PAGE_SIZE = 10
 REWARD_LIST_LIMIT = 30
 SERVICE_CHOICE_LIMIT = 10
-SERVICE_REWARD_TYPES = frozenset({"traffic_gb", "time_days"})
+SERVICE_REWARD_TYPES = frozenset(t for t in PRIZE_KINDS if needs_target_service(t))
 
 
 class ClubError(ValueError):
@@ -54,15 +55,17 @@ def _iso(value: datetime | None) -> str | None:
     return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
 
 
-def _reward_card(reward: LoyaltyReward, points: int) -> dict:
+def _reward_card(reward: LoyaltyReward, points: int, plan_names: dict[int, str]) -> dict:
     cost = int(reward.points_cost or 0)
+    value = int(reward.reward_value or 0)
     return {
         "id": int(reward.id),
         "name": reward.name or "",
         "description": (reward.description or "").strip(),
         "type": reward.reward_type,
         "type_label": REWARD_TYPE_LABELS.get(reward.reward_type, ""),
-        "value": int(reward.reward_value or 0),
+        "value": value,
+        "plan_name": plan_names.get(value, "") if reward.reward_type == PRIZE_SERVICE else "",
         "cost": cost,
         "needs_service": reward.reward_type in SERVICE_REWARD_TYPES,
         "affordable": 0 < cost <= points,
@@ -143,6 +146,9 @@ async def club_summary(session: AsyncSession, user: BotUser, *, shop_id: int | N
     points = await points_balance(session, user, shop_id)
     tier = await get_tier_for_points(session, points)
     rewards = (await list_active_rewards(session, reseller_id=shop_id))[:REWARD_LIST_LIMIT]
+    plan_names = await gift_plan_names(
+        session, {int(r.reward_value) for r in rewards if r.reward_type == PRIZE_SERVICE and r.reward_value},
+    )
     history, has_more = await points_history_page(session, int(user.id), shop_id=shop_id)
     services: list[dict] = []
     if any(r.reward_type in SERVICE_REWARD_TYPES for r in rewards):
@@ -156,7 +162,7 @@ async def club_summary(session: AsyncSession, user: BotUser, *, shop_id: int | N
         "tier": {"name": tier.name, "points_to_next": tier.points_to_next},
         "month_points": await month_earned_points(session, int(user.id), shop_id=shop_id),
         "referral": referral,
-        "rewards": [_reward_card(r, points) for r in rewards],
+        "rewards": [_reward_card(r, points, plan_names) for r in rewards],
         "services": services,
         "discounts": [
             _discount_card(d) for d in await list_available_discounts(session, int(user.id), shop_id=shop_id)

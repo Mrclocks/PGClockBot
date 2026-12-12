@@ -154,6 +154,7 @@ def bot_routers() -> list[Router]:
         crypto_rate_editor,
         loyalty,
         reward_gifts,
+        service_gifts,
         nav_hubs,
         notice_panels,
         marketing_tools,
@@ -271,6 +272,7 @@ def bot_routers() -> list[Router]:
         purchase_contact.router,
         loyalty.router,
         reward_gifts.router,
+        service_gifts.router,
         custom_service_name.router,
         # Before reseller.router: its «resapply:plan:» back button must leave the name step first.
         reseller_apply_name.router,

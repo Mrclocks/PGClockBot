@@ -1,7 +1,7 @@
 """A shop's invite gift: who may manage it, and its settings.
 
-The invite gift gives the inviter and the invited friend volume or days after the friend's first
-purchase. Settings are per shop (``shop_id`` None is the platform) and every read and write takes
+The invite gift gives the inviter and the invited friend volume, days or a new service of a chosen
+plan after the friend's first purchase. Settings are per shop (``shop_id`` None is the platform) and every read and write takes
 the shop from the signed-in staff (``referral_gift_scope``), never from a form field.
 """
 
@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.authz import authz_from_staff, can_shop
+from app.services.gift_plans import PLAN_ID_MAX, gift_plan
 from app.services.numbers import parse_int
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.users import get_setting, set_settings_bulk
@@ -25,9 +26,12 @@ KIND_VOLUME = "volume"
 KIND_DURATION = "duration"
 KINDS: tuple[str, ...] = (KIND_VOLUME, KIND_DURATION)
 KIND_UNITS: dict[str, str] = {KIND_VOLUME: "گیگابایت", KIND_DURATION: "روز"}
+# A whole new service of a chosen plan; its amount is the plan id where a setting stores one number.
+KIND_SERVICE = "service"
+SIDE_KINDS: tuple[str, ...] = (*KINDS, KIND_SERVICE)
 
 # Upper bounds that stop a typing slip from giving away a whole service.
-MAX_AMOUNT: dict[str, int] = {KIND_VOLUME: 500, KIND_DURATION: 365}
+MAX_AMOUNT: dict[str, int] = {KIND_VOLUME: 500, KIND_DURATION: 365, KIND_SERVICE: PLAN_ID_MAX}
 MAX_MIN_ORDER = 2_000_000_000
 MAX_HOLD_HOURS = 24 * 90
 MAX_EXPIRE_DAYS = 365
@@ -103,12 +107,14 @@ def bounded_int(raw: object, *, label: str, upper: int, default: int = 0) -> int
 
 def _kind(raw: object) -> str:
     value = str(raw or "").strip()
-    return value if value in KINDS else KIND_VOLUME
+    return value if value in SIDE_KINDS else KIND_VOLUME
 
 
-def gift_side(kind: object, amount: object, *, label: str) -> GiftSide:
+def gift_side(kind: object, amount: object, *, label: str, plan: object = None) -> GiftSide:
+    """One side from the form; a service side takes its plan from ``plan`` (empty: no gift)."""
     side_kind = _kind(kind)
-    return GiftSide(side_kind, bounded_int(amount, label=label, upper=MAX_AMOUNT[side_kind]))
+    raw = plan if side_kind == KIND_SERVICE else amount
+    return GiftSide(side_kind, bounded_int(raw, label=label, upper=MAX_AMOUNT[side_kind]))
 
 
 def _safe_int(raw: str, *, upper: int, default: int) -> int:
@@ -147,8 +153,10 @@ def settings_from_form(form: Mapping[str, Any]) -> ReferralGiftSettings:
     """The submitted settings; raises ``ValueError`` (safe to show)."""
     settings = ReferralGiftSettings(
         enabled=bool(form.get("enabled")),
-        inviter=gift_side(form.get("inviter_kind"), form.get("inviter_amount"), label="هدیهٔ دعوت‌کننده"),
-        invitee=gift_side(form.get("invitee_kind"), form.get("invitee_amount"), label="هدیهٔ دوست دعوت‌شده"),
+        inviter=gift_side(form.get("inviter_kind"), form.get("inviter_amount"), label="هدیهٔ دعوت‌کننده",
+                          plan=form.get("inviter_plan")),
+        invitee=gift_side(form.get("invitee_kind"), form.get("invitee_amount"), label="هدیهٔ دوست دعوت‌شده",
+                          plan=form.get("invitee_plan")),
         min_order_amount=bounded_int(form.get("min_order"), label="حداقل خرید", upper=MAX_MIN_ORDER),
         hold_hours=bounded_int(form.get("hold_hours"), label="دورهٔ انتظار", upper=MAX_HOLD_HOURS,
                                default=DEFAULT_HOLD_HOURS),
@@ -163,6 +171,10 @@ def settings_from_form(form: Mapping[str, Any]) -> ReferralGiftSettings:
 
 
 async def save_settings(session: AsyncSession, shop_id: int | None, settings: ReferralGiftSettings) -> None:
+    """Store the shop's settings; a service side's plan must be one the shop can give now."""
+    for side in (settings.inviter, settings.invitee):
+        if side.kind == KIND_SERVICE and side.amount > 0:
+            await gift_plan(session, shop_id, side.amount)
     values = {
         "enabled": "1" if settings.enabled else "0",
         "inviter_kind": settings.inviter.kind,

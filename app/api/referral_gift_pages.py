@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.gift_plans import gift_plan_choices
 from app.services.referral_gift_settings import (
     KIND_UNITS,
     MAX_AMOUNT,
@@ -69,7 +70,7 @@ def register_referral_gift_pages(app: FastAPI, *, render: Callable, require_staf
             "staff": staff, "settings": await load_settings(session, shop_id),
             "rows": await list_grants(session, shop_id, filter_name=active), "active_filter": active,
             "filter_cells": _filter_cells(counts, active),
-            "kind_units": KIND_UNITS, "max_amount": MAX_AMOUNT, "max_hold_hours": MAX_HOLD_HOURS,
+            "kind_units": KIND_UNITS, "max_amount": MAX_AMOUNT, "gift_plans": await gift_plan_choices(session, shop_id), "max_hold_hours": MAX_HOLD_HOURS,
             "max_expire_days": MAX_EXPIRE_DAYS, "max_monthly_cap": MAX_MONTHLY_CAP,
             "status_labels": STATUS_LABELS, "source_labels": SOURCE_LABELS, "amount_label": grant_amount_label,
             "flash_ok": request.query_params.get("ok"), "flash_err": request.query_params.get("err"),

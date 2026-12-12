@@ -25,7 +25,7 @@ from app.db.models import RewardGrant, UserService
 from app.services.account_hold_guard import assert_service_not_held
 from app.services.db_safe import rollback_quiet
 from app.services.referral_gift_settings import KIND_DURATION, KIND_VOLUME
-from app.services.reward_grants import GrantStatus, customer_grant
+from app.services.reward_grants import GrantStatus, customer_grant, is_service_grant
 from app.services.service_addons import PanelWriteUnknown, apply_gift_to_service
 from app.services.service_freeze_guard import assert_not_frozen
 from app.services.service_mutation_guard import assert_service_on_panel, assert_service_quota_available
@@ -37,6 +37,7 @@ SERVICE_CHOICES_LIMIT = 10
 LINKED_REMARK = "linked"
 REVIEW_MESSAGE = "نتیجهٔ اعمال هدیه روی سرویس معلوم نشد؛ پشتیبانی آن را بررسی می‌کند و هدیه دوباره اعمال نمی‌شود."
 RETRY_MESSAGE = "اعمال هدیه ممکن نشد؛ هدیه سر جایش است، کمی بعد دوباره تلاش کنید."
+SERVICE_GIFT_REFUSAL = "این هدیه یک سرویس تازه است؛ آن را با «دریافت سرویس» بگیرید"
 BUSY_MESSAGE = "تغییر دیگری برای این سرویس در حال انجام یا بررسی است"
 STATUS_REFUSALS: dict[str, str] = {
     GrantStatus.PENDING: "این هدیه هنوز در دورهٔ انتظار است",
@@ -81,7 +82,7 @@ async def usable_services(session: AsyncSession, grant: RewardGrant) -> list[Use
     return [s for s in rows.all() if (s.remark or "").strip() != LINKED_REMARK and service_takes_gift(s, grant.kind)]
 
 
-def _assert_usable(grant: RewardGrant, now: datetime) -> None:
+def assert_grant_usable(grant: RewardGrant, now: datetime) -> None:
     if grant.status != GrantStatus.AVAILABLE:
         raise ValueError(STATUS_REFUSALS.get(grant.status, "این هدیه قابل استفاده نیست"))
     if grant.expires_at <= now:
@@ -158,9 +159,11 @@ async def apply_grant(
     """
     now = now or datetime.now(timezone.utc)
     grant = await customer_grant(session, user_id=user_id, shop_id=shop_id, grant_id=grant_id)
+    if is_service_grant(grant):
+        raise ValueError(SERVICE_GIFT_REFUSAL)
     if grant.status == GrantStatus.APPLIED and grant.target_service_id == int(service_id):
         return grant
-    _assert_usable(grant, now)
+    assert_grant_usable(grant, now)
     service = await _checked_service(session, grant, service_id)
     # Plain values: the claim commits, and expired attributes cannot load lazily in async code.
     gift_id, kind, amount, gift_shop = int(grant.id), str(grant.kind), int(grant.amount), grant.shop_id

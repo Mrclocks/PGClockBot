@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import CashbackBudget, CashbackRule
 from app.services.authz import authz_from_staff, can_shop
+from app.services.cashback import MODE_SERVICE
+from app.services.gift_plans import gift_plan
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.users import get_setting, set_setting
 
@@ -92,6 +94,8 @@ def _apply(rule: CashbackRule, data: RuleInput) -> None:
 
 
 async def save_rule(session: AsyncSession, shop_id: int | None, data: RuleInput, *, rule_id: int | None = None) -> CashbackRule:
+    if data.mode == MODE_SERVICE:
+        await gift_plan(session, shop_id, data.gift_amount)  # the shop's own active plan, or ValueError
     if rule_id is None:
         if len(await list_rules(session, shop_id)) >= RULE_LIMIT:
             raise ValueError(f"حداکثر {RULE_LIMIT} قانون کش‌بک مجاز است")

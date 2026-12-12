@@ -33,9 +33,21 @@ from app.db.models import (
 )
 from app.services.demo_users import non_demo_customer
 from app.services.formatting import bot_user_panel_label
+from app.services.gift_plans import not_gift_order
 from app.services.referral_scope import is_referral_of_shop, referral_shop_clause
 from app.services.service_scope import customer_may_use_service
-from app.services.prize_gifts import PRIZE_KINDS, apply_prize_gift, is_prize_gift, issue_prize_gift
+from app.services.prize_gifts import (
+    PRIZE_KINDS,
+    PRIZE_SERVICE,
+    PRIZE_SERVICE_LABEL,
+    SAVED_MESSAGE,
+    PrizeOutcome,
+    apply_prize_gift,
+    checked_prize_value,
+    is_prize_gift,
+    issue_prize_gift,
+    needs_target_service,
+)
 from app.services.reward_grant_apply import service_takes_gift
 from app.services.reward_grants import SOURCE_CLUB
 
@@ -57,6 +69,7 @@ REWARD_TYPE_LABELS: dict[str, str] = {
     "time_days": "زمان (روز)",
     "wallet_credit": "اعتبار کیف پول",
     "discount_percent": "تخفیف درصدی",
+    PRIZE_SERVICE: PRIZE_SERVICE_LABEL,
 }
 
 TX_TYPE_LABELS: dict[str, str] = {
@@ -850,6 +863,7 @@ async def _is_first_delivered_purchase(session: AsyncSession, order: Order) -> b
                 Order.id != order.id,
                 Order.reseller_id == order.reseller_id if order.reseller_id else Order.reseller_id.is_(None),
                 or_(Plan.id.is_(None), Plan.is_trial.is_(False)),
+                not_gift_order(),
             )
             .limit(1)
         )
@@ -1225,6 +1239,8 @@ async def redeem_reward(
         meta: dict[str, Any] = {"reward_name": reward.name}
         if gift_id is not None:
             meta["gift_id"] = gift_id
+        if gift_id is not None and service is None:
+            meta.update({"gift_outcome": str(PrizeOutcome.SAVED), "gift_message": SAVED_MESSAGE})
         red = RewardRedemption(
             user_id=user.id,
             reward_id=reward.id,
@@ -1276,7 +1292,9 @@ async def redeem_reward(
 async def _reward_target(
     session: AsyncSession, user: BotUser, rtype: str, rval: int, *, service_id: int | None, shop_id: int | None,
 ) -> UserService | None:
-    """Check the reward can be given; the customer's chosen service for a volume or days reward."""
+    """Check the reward can be given; the customer's chosen service for a volume or days reward.
+
+    A service reward needs no service: its plan is checked and the gift waits in «هدیه‌های من»."""
     if rtype == "wallet_credit":
         if rval <= 0:
             raise ValueError("مقدار اعتبار نامعتبر است")
@@ -1287,6 +1305,9 @@ async def _reward_target(
         return None
     if not is_prize_gift(rtype):
         raise ValueError("نوع جایزه پشتیبانی نمی‌شود")
+    if not needs_target_service(rtype):
+        await checked_prize_value(session, shop_id=shop_id, prize_type=rtype, value=rval)
+        return None
     if not service_id:
         raise ValueError("یک سرویس فعال انتخاب کنید")
     service = await session.get(UserService, int(service_id))

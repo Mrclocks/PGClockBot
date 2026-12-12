@@ -1,4 +1,6 @@
-"""«🎁 هدیه‌های من»: the customer's gifts of volume or days, and putting one on a service.
+"""«🎁 هدیه‌های من»: the customer's gifts, and putting a volume or days gift on a service.
+
+A service gift is received from ``service_gifts``.
 
 The screens only parse the callback, ask ``reward_grants`` / ``reward_grant_apply`` and render.
 Every id in the callback data is checked against the customer and the shop of this bot there.
@@ -27,6 +29,7 @@ from app.services.reward_grants import (
     GrantStatus,
     customer_grant,
     grant_amount_label,
+    is_service_grant,
     list_customer_grants,
 )
 from app.services.service_preferences import service_label
@@ -37,7 +40,7 @@ router = Router(name="reward_gifts")
 LIST_CALLBACK = "rg:list"
 INVITE_CALLBACK = "ref:home"
 TITLE = "🎁 هدیه‌های من"
-EMPTY_TEXT = "هنوز هدیه‌ای ندارید.\nبا دعوت دوستان یا کش‌بک حجم و روز فروشگاه، هدیهٔ حجم یا روز می‌گیرید."
+EMPTY_TEXT = "هنوز هدیه‌ای ندارید.\nبا دعوت دوستان، کش‌بک یا جوایز باشگاه، هدیهٔ حجم، روز یا سرویس می‌گیرید."
 STATUS_ICONS: dict[str, str] = {
     GrantStatus.AVAILABLE: "✅",
     GrantStatus.PENDING: "⏳",
@@ -58,23 +61,27 @@ def _grant_line(grant: RewardGrant) -> str:
     elif grant.status == GrantStatus.PENDING:
         detail = f"قابل استفاده از {_date(grant.available_at)}"
     elif grant.status == GrantStatus.APPLYING:
-        detail = "در حال اعمال روی سرویس"
+        detail = "در حال ساخت سرویس" if is_service_grant(grant) else "در حال اعمال روی سرویس"
     else:
         detail = "در حال بررسی پشتیبانی"
     return f"{head}\n    {detail}"
 
 
+def _use_button(grant: RewardGrant) -> InlineKeyboardButton:
+    label = grant_amount_label(grant)
+    if is_service_grant(grant):
+        return InlineKeyboardButton(text=f"🎁 دریافت {label}"[:64], callback_data=f"rg:s:{int(grant.id)}")
+    return InlineKeyboardButton(text=f"🎁 استفاده از {label}"[:64], callback_data=f"rg:u:{int(grant.id)}")
+
+
 def _list_view(grants: list[RewardGrant], ui: dict) -> tuple[str, InlineKeyboardMarkup]:
     body = "\n".join(_grant_line(g) for g in grants) if grants else EMPTY_TEXT
-    rows = [
-        [InlineKeyboardButton(text=f"🎁 استفاده از {grant_amount_label(g)}", callback_data=f"rg:u:{int(g.id)}")]
-        for g in grants if g.status == GrantStatus.AVAILABLE
-    ]
+    rows = [[_use_button(g)] for g in grants if g.status == GrantStatus.AVAILABLE]
     rows.append([kb.back_button(ui, INVITE_CALLBACK)])
     return format_message(TITLE, body), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _ids(data: str | None, count: int) -> tuple[int, ...] | None:
+def grant_ids(data: str | None, count: int) -> tuple[int, ...] | None:
     """The ``count`` positive ids after ``rg:<step>:``; None for anything else."""
     parts = (data or "").split(":")[2:]
     if len(parts) != count or not all(p.isdigit() and len(p) <= 10 for p in parts):
@@ -83,7 +90,7 @@ def _ids(data: str | None, count: int) -> tuple[int, ...] | None:
     return values if all(v > 0 for v in values) else None
 
 
-async def _render_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
+async def render_gift_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
     grants = await list_customer_grants(session, user_id=int(db_user.id), shop_id=current_shop_reseller_id())
     text, markup = _list_view(grants, await get_all_settings(session))
     if callback.message:
@@ -93,12 +100,12 @@ async def _render_list(callback: CallbackQuery, session: AsyncSession, db_user: 
 @router.callback_query(F.data == LIST_CALLBACK)
 async def gifts_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
     await callback.answer()
-    await _render_list(callback, session, db_user)
+    await render_gift_list(callback, session, db_user)
 
 
 @router.callback_query(F.data.startswith("rg:u:"))
 async def gift_pick_service(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
-    ids = _ids(callback.data, 1)
+    ids = grant_ids(callback.data, 1)
     if ids is None:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
@@ -110,7 +117,7 @@ async def gift_pick_service(callback: CallbackQuery, session: AsyncSession, db_u
         return
     if grant.status != GrantStatus.AVAILABLE:
         await callback.answer("این هدیه الان قابل استفاده نیست", show_alert=True)
-        await _render_list(callback, session, db_user)
+        await render_gift_list(callback, session, db_user)
         return
     await callback.answer()
     services = await usable_services(session, grant)
@@ -131,7 +138,7 @@ async def gift_pick_service(callback: CallbackQuery, session: AsyncSession, db_u
 
 @router.callback_query(F.data.startswith("rg:c:"))
 async def gift_confirm(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
-    ids = _ids(callback.data, 2)
+    ids = grant_ids(callback.data, 2)
     if ids is None:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
@@ -163,7 +170,7 @@ async def gift_confirm(callback: CallbackQuery, session: AsyncSession, db_user: 
 
 @router.callback_query(F.data.startswith("rg:y:"))
 async def gift_apply(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
-    ids = _ids(callback.data, 2)
+    ids = grant_ids(callback.data, 2)
     if ids is None:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
@@ -177,7 +184,7 @@ async def gift_apply(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         return
     except ValueError as exc:
         await callback.answer(user_safe_error(exc, limit=190), show_alert=True)
-        await _render_list(callback, session, db_user)
+        await render_gift_list(callback, session, db_user)
         return
     await callback.answer("انجام شد")
     service = await session.get(UserService, service_id)
