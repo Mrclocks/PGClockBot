@@ -896,3 +896,4 @@ tests/test_reminder_messages.py
 tests/test_reward_grants.py
 tests/test_reward_gifts_bot.py
 tests/test_referral_gift_pages.py
+tests/test_miniapp_gifts.py
