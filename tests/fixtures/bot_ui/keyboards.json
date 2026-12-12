@@ -2196,19 +2196,15 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "adm:users:svclink:5:7",
-          "text": "🔗 لینک سرویس"
-        },
-        {
           "callback_data": "adm:users:svcrenew:5:7",
           "text": "🔄 تمدید با پلن فعلی"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:users:svcadj:5:7",
           "text": "⏱ تغییر مانده"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:users:svcdelask:5:7",
           "text": "🗑 حذف سرویس"

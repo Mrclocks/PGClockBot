@@ -1501,43 +1501,6 @@ async def adm_users_service_one(
             rich_message=service_snapshot_rich(snap),
         )
 
-@router.callback_query(F.data.startswith("adm:users:svclink:"))
-@require_bot_owner_handler
-async def adm_users_service_link(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser
-):
-    if not _is_admin(db_user):
-        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
-        return
-    parts = callback.data.split(":")
-    user_id = int(parts[3])
-    service_id = int(parts[4])
-    _user, deny = await _platform_service_customer(session, user_id, service_id)
-    if deny:
-        await callback.answer(deny, show_alert=True)
-        return
-    from app.services.bot_user_admin import get_owned_service, service_snapshot
-
-    try:
-        svc = await get_owned_service(
-            session, bot_user_id=user_id, service_id=service_id, shop_id=None
-        )
-        snap = await service_snapshot(session, svc)
-        await session.commit()
-    except ValueError as e:
-        await callback.answer(user_safe_error(e, limit=160), show_alert=True)
-        return
-    url = snap.subscription_url
-    if not url:
-        await callback.answer("لینک اشتراک برای این سرویس موجود نیست", show_alert=True)
-        return
-    await callback.answer()
-    if callback.message:
-        with keep_sent():  # the link is copied from here later
-            await callback.message.answer(
-                f"🔗 لینک سرویس #{service_id}:\n<code>{html.escape(url)}</code>"
-            )
-
 @router.callback_query(F.data.startswith("adm:users:svcrenew:"))
 @require_bot_owner_handler
 async def adm_users_service_renew(

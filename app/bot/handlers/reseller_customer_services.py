@@ -45,7 +45,6 @@ from app.services.bot_user_admin import (
     service_snapshot,
     snapshot_telegram_lines,
 )
-from app.services.chat_records import keep_sent
 from app.services.db_safe import rollback_quiet
 from app.services.pasarguard import PasarGuardError
 from app.services.redact import user_safe_error
@@ -142,7 +141,6 @@ def _services_keyboard(user_id: int, service_ids: list[int], *, can_import: bool
 def _service_actions(user_id: int, service_id: int) -> InlineKeyboardMarkup:
     ids = f"{user_id}:{service_id}"
     actions = [
-        InlineKeyboardButton(text="🔗 لینک سرویس", callback_data=f"{PREFIX}:svclink:{ids}"),
         InlineKeyboardButton(
             text="🔄 تمدید مدیریتی",
             callback_data=f"{PREFIX}:svcrenew:{ids}",
@@ -362,52 +360,6 @@ async def res_user_service_one(
             reply_markup=_service_actions(target.user_id, target.service_id),
             rich_message=service_snapshot_rich(snap),
         )
-
-
-@router.callback_query(F.data.startswith(f"{PREFIX}:svclink:"))
-async def res_user_service_link(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    is_reseller_bot: bool = False,
-    reseller_owner_id: int | None = None,
-) -> None:
-    target = await _resolve_target(
-        callback,
-        session,
-        db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_owner_id=reseller_owner_id,
-        need_service=True,
-    )
-    if target is None or target.service_id is None:
-        return
-    try:
-        svc = await get_owned_service(
-            session,
-            bot_user_id=target.user_id,
-            service_id=target.service_id,
-            shop_id=target.owner_id,
-        )
-        snap = await service_snapshot(session, svc)
-        await session.commit()
-    except ValueError as exc:
-        await _fail_known(callback, session, exc)
-        return
-    except PANEL_UNCERTAIN:
-        await _fail_uncertain(callback, session, sid=target.service_id, op="link")
-        return
-    url = snap.subscription_url
-    if not url:
-        await callback.answer("لینک اشتراک برای این سرویس موجود نیست", show_alert=True)
-        return
-    await callback.answer()
-    if callback.message:
-        with keep_sent():
-            await callback.message.answer(
-                f"🔗 لینک سرویس #{target.service_id}:\n<code>{html.escape(url)}</code>"
-            )
-
 
 async def _log_and_tell_customer(
     session: AsyncSession,
