@@ -71,6 +71,7 @@ from app.services.discount_rules import apply_automatic_discounts, release_rule_
 from app.services.trial_guard import assert_trial_account_age
 from app.services.shop_membership import ensure_member
 from app.services.cashback import grant_after_delivery
+from app.services.referral_gifts import gift_after_delivery
 from app.services.referral_rewards import reward_after_delivery
 from app.services.coupon_programs import issue_after_delivery, issue_referral_reward
 from app.services.cashback_topup import grant_after_topup
@@ -2756,6 +2757,7 @@ async def deliver_order(
             await rollback_and_reload(session, order)
         await grant_after_delivery(session, order)
         await reward_after_delivery(session, order)
+        await gift_after_delivery(session, order)
         await issue_after_delivery(session, order)
         await _issue_referrer_coupon(session, order)
         await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")

@@ -92,9 +92,10 @@ def _ref_actions_keyboard(*, share_url: str | None = None, ui: dict | None = Non
         rows.append(
             [InlineKeyboardButton(text="📤 اشتراک‌گذاری لینک", url=share_url)]
         )
-    rows.append(
-        [InlineKeyboardButton(text="📊 آمار دعوت", callback_data="ref:stats")]
-    )
+    rows.append([
+        InlineKeyboardButton(text="📊 آمار دعوت", callback_data="ref:stats"),
+        InlineKeyboardButton(text="🎁 هدیه‌های من", callback_data="rg:list"),
+    ])
     rows.append([kb.back_button(ui, CLUB_HOME)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

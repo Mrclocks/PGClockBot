@@ -22,6 +22,8 @@ OPERATIONS = {
     "cashback_mature",
     # Credits referral rewards whose wait has passed; needs no running bot.
     "referral_reward_mature",
+    # Makes gifts usable after their hold and closes expired ones; needs no running bot.
+    "reward_grants",
     # Issues win-back coupons and opens each shop's bot for the notices itself; needs no running bot.
     "coupon_win_back",
     "pg_admin_subscription",

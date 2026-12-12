@@ -53,6 +53,7 @@ JOB_LABELS: dict[str, str] = {
     "credit_cycle": "دورهٔ اعتبار نماینده‌ها",
     "cashback_mature": "آزادسازی کش‌بک",
     "referral_reward_mature": "واریز پاداش درصدی معرف",
+    "reward_grants": "آزادسازی و انقضای هدیه‌های حجم و روز",
     "coupon_win_back": "کوپن بازگشت مشتری",
     "pg_admin_subscription": "اشتراک ادمین‌های پنل",
     "order_purge": "پاکسازی سفارش‌های قدیمی",

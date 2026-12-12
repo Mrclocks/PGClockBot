@@ -1764,6 +1764,59 @@ class ReferralReward(Base):
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+# A grant in these states is changing its target service right now, or may have changed it;
+# at most one per service, and no other quota change of that service may start meanwhile.
+REWARD_GRANT_IN_FLIGHT: tuple[str, ...] = ("applying", "review")
+
+
+class RewardGrant(Base):
+    """A gift of volume or days a customer keeps until they choose the service to put it on.
+
+    Issued once per event (unique ``issue_key``), it waits (``pending``) until ``available_at``, can
+    be used until ``expires_at``, and moves to ``applying`` with its target saved before the panel is
+    called. A panel call with an unknown outcome leaves it in ``review`` for staff; it is never
+    repeated blindly. The kind and amount are stored, so a later setting change never alters a grant.
+    """
+
+    __tablename__ = "reward_grants"
+    __table_args__ = (
+        UniqueConstraint("issue_key", name="uq_reward_grants_issue_key"),
+        Index(
+            "uq_reward_grants_service_in_flight",
+            "target_service_id",
+            unique=True,
+            postgresql_where=text("status IN ('applying', 'review')"),
+        ),
+        Index("ix_reward_grants_status_available", "status", "available_at"),
+        Index("ix_reward_grants_status_expires", "status", "expires_at"),
+        Index("ix_reward_grants_shop_user_status", "shop_id", "user_id", "status"),
+        Index("ix_reward_grants_source_order", "source_order_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    # referral_inviter | referral_invitee
+    source: Mapped[str] = mapped_column(String(32))
+    source_order_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # The other side of the event: the invited friend for the inviter, the inviter for the friend.
+    source_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    issue_key: Mapped[str] = mapped_column(String(96))
+    # volume (GB) | duration (days), the kinds of service_addons
+    kind: Mapped[str] = mapped_column(String(16))
+    amount: Mapped[int] = mapped_column(Integer)
+    # pending | available | applying | applied | review | expired | cancelled
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    target_service_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    apply_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class CreditStatement(Base):
     """One closed calendar month of a shop's credit line, with the debt due and its due date.
 

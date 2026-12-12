@@ -43,6 +43,8 @@ from app.jobs.user_photo_cache import run_user_photo_prune
 from app.jobs.volume_external_sync import run_volume_external_sync
 from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
 from app.services.referral_rewards import mature_rewards as mature_referral_rewards
+from app.services.reward_grants import expire_grants as expire_reward_grants
+from app.services.reward_grants import mature_grants as mature_reward_grants
 from app.jobs.channel_posts import CHANNEL_POSTS_CHECK_MINUTES, run_channel_posts_tick
 from app.jobs.webhook_watch import run_webhook_watch
 from app.services.alert_rearm import Thresholds, rearm_flagged_alerts
@@ -367,6 +369,18 @@ async def run_referral_reward_job() -> None:
                 logger.info("referral rewards credited %s", credited)
         except Exception:
             logger.exception("referral reward maturity failed")
+
+
+async def run_reward_grant_job() -> None:
+    """Every 5 minutes: make gifts whose hold passed usable, and close gifts past their deadline."""
+    async with SessionLocal() as session:
+        try:
+            ready = await mature_reward_grants(session)
+            expired = await expire_reward_grants(session)
+            if ready or expired:
+                logger.info("reward grants ready %s expired %s", ready, expired)
+        except Exception:
+            logger.exception("reward grant job failed")
 
 
 async def run_coupon_winback_job() -> None:
@@ -727,6 +741,7 @@ def start_background_scheduler() -> None:
         ("credit_cycle", run_credit_cycle_job, {"hours": 1}, 3600),
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
         ("referral_reward_mature", run_referral_reward_job, {"minutes": 5}, 300),
+        ("reward_grants", run_reward_grant_job, {"minutes": 5}, 300),
         # Idempotent per lapse and bounded per shop, so a restart that runs it again is harmless.
         ("coupon_win_back", run_coupon_winback_job, {"hours": 6}, 3600),
         ("pg_admin_subscription", run_pg_admin_subscription_tick, {"minutes": 5}, 300),

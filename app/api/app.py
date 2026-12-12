@@ -149,6 +149,7 @@ from app.api.pg_panel_access_pages import register_pg_panel_access_pages
 from app.api.payg_charge_pages import register_payg_charge_pages
 from app.api.shop_credit_pages import register_shop_credit_pages
 from app.api.cashback_pages import register_cashback_pages
+from app.api.referral_gift_pages import register_referral_gift_pages
 from app.api.discount_rule_pages import register_discount_rule_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.billing_report_pages import register_billing_report_pages
@@ -1775,6 +1776,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_payg_charge_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_shop_credit_pages(app, require_admin=require_admin, get_db=get_db)
     register_cashback_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_referral_gift_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_discount_rule_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_billing_report_pages(app, render=render, require_admin=require_admin, get_db=get_db)

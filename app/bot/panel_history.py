@@ -55,6 +55,8 @@ VIEW_SCREENS: frozenset[str] = frozenset({
     "shop:kind:trial", "shop:kind:custom", "nv:w:topup", "nv:loy:ref", "nv:loy:wheel", "help:guide", "help:faq",
     # The FAQ question list only lists questions (an answer counts a view, so it is not replayed).
     "faq:l",
+    # «هدیه‌های من» only lists the customer's gifts.
+    "rg:list",
 })
 # Read-only screen families: the part before the id or page.
 VIEW_FAMILIES: tuple[str, ...] = (
@@ -69,6 +71,8 @@ VIEW_FAMILIES: tuple[str, ...] = (
     "svc:rsv:",
     # Renewal and pack pickers only list choices until the customer confirms.
     "svc:renew:", "svc:addon:",
+    # The gift's service picker and its confirmation change nothing until «تأیید و اعمال».
+    "rg:u:", "rg:c:",
 )
 
 PanelKey = tuple[int, int, int]

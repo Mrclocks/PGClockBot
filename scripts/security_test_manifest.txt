@@ -891,3 +891,8 @@ tests/test_service_connection_info.py
 tests/test_pay_picker_back.py
 tests/test_notify_bot_handoff.py
 tests/test_reminder_messages.py
+#
+# Invite gifts of volume or days: issued once, applied once, unknown panel outcome held for review, shop isolation.
+tests/test_reward_grants.py
+tests/test_reward_gifts_bot.py
+tests/test_referral_gift_pages.py

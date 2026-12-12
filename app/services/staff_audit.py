@@ -75,6 +75,8 @@ ACTION_LABELS = {
     "account_disable": "غیرفعال‌سازی حساب با همهٔ سرویس‌ها",
     "account_enable": "فعال‌سازی دوبارهٔ حساب",
     "finance_export": "دریافت خروجی مالی",
+    "gift_mark_applied": "ثبت اعمال هدیه روی سرویس",
+    "gift_return": "برگرداندن هدیه به مشتری",
 }
 
 TARGET_LABELS = {
@@ -88,6 +90,7 @@ TARGET_LABELS = {
     "job": "کار پس‌زمینه",
     "shop": "فروشگاه",
     "export": "خروجی",
+    "reward_grant": "هدیه",
 }
 
 
