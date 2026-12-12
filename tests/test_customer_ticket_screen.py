@@ -348,6 +348,7 @@ class CustomerScreenFileTests(CustomerScreenCase):
             await self._press(own, desk=SHOP),
             await self._press(await self._file(ticket_id=6)),
             await self._press(999999),
+            await self._press(9999999999),
         ):
             callback.bot.send_photo.assert_not_awaited()
             callback.answer.assert_awaited_once()

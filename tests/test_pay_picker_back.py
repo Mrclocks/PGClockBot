@@ -52,6 +52,13 @@ class OrderBackTests(unittest.IsolatedAsyncioTestCase):
             shown.assert_not_awaited()
             self.assertEqual(tap.answer.await_args.args[0], back.ORDER_GONE)
 
+    async def test_an_id_beyond_the_order_column_is_refused_without_a_query(self) -> None:
+        session = SimpleNamespace(get=AsyncMock())
+        tap = callback("pay:m:9999999999")
+        await back.order_picker_back(tap, session, SimpleNamespace(id=3), state=AsyncMock())
+        session.get.assert_not_awaited()
+        self.assertEqual(tap.answer.await_args.args[0], back.ORDER_GONE)
+
 
 class TopupBackTests(unittest.IsolatedAsyncioTestCase):
     async def tap(self, data: dict):

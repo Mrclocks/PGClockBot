@@ -58,6 +58,8 @@ CLOSED_TEXT = "این تیکت بسته است؛ پیام ثبت نشد."
 FILE_BUTTONS = 8
 FILES_PER_ROW = 4
 FILE_GONE_TEXT = "فایل در دسترس نیست"
+# ticket_messages.id is a 32-bit integer; a larger id in a forged button would fail in the database.
+MAX_MESSAGE_ID = 2**31 - 1
 
 
 class CustomerTicketStates(StatesGroup):
@@ -262,12 +264,13 @@ async def customer_screen_input(
     await _remember(state, refreshed, int(sent.message_id), 0, can_write=can_write)
 
 
-@router.callback_query(F.data.regexp(rf"^{PREFIX}:f:\d{{1,12}}$"))
+@router.callback_query(F.data.regexp(rf"^{PREFIX}:f:\d{{1,10}}$"))
 async def send_customer_file(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, reseller_owner_id: int | None = None,
 ) -> None:
     """Send a file of the customer's own ticket back to them; staff notes are never reachable."""
-    held = await session.get(TicketMessage, int((callback.data or "").rsplit(":", 1)[-1]))
+    message_id = int((callback.data or "").rsplit(":", 1)[-1])
+    held = await session.get(TicketMessage, message_id) if 1 <= message_id <= MAX_MESSAGE_ID else None
     ticket = None
     if held is not None and held.attachment_file_id and not held.is_internal:
         ticket = await customer_ticket(session, db_user, int(held.ticket_id), reseller_owner_id=reseller_owner_id)

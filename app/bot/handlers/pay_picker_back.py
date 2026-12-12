@@ -25,9 +25,11 @@ router = Router(name="pay_picker_back")
 ORDER_GONE = "این سفارش دیگر در دسترس نیست"
 TOPUP_GONE = "ابتدا مبلغ شارژ را وارد کنید"
 MIN_TOPUP_AMOUNT = 1000
+# orders.id is a 32-bit integer; a larger id in a forged button would fail in the database.
+MAX_ORDER_ID = 2**31 - 1
 
 
-@router.callback_query(F.data.regexp(r"^pay:m:\d{1,12}$"))
+@router.callback_query(F.data.regexp(r"^pay:m:\d{1,10}$"))
 async def order_picker_back(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -36,7 +38,8 @@ async def order_picker_back(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ) -> None:
-    order = await session.get(Order, int((callback.data or "").removeprefix(kb.PICKER_BACK_PREFIX)))
+    order_id = int((callback.data or "").removeprefix(kb.PICKER_BACK_PREFIX))
+    order = await session.get(Order, order_id) if 1 <= order_id <= MAX_ORDER_ID else None
     if not is_customer_order_in_current_shop(order, db_user.id) or order.status != OrderStatus.PENDING.value:
         await callback.answer(ORDER_GONE, show_alert=True)
         return
