@@ -25,7 +25,7 @@ MORE_WITHOUT_BUTTON = "… و {count} سرویس دیگر که دکمه ندار
 def _service_rows(snap: ServiceSnapshot, *, copyable: bool, with_link: bool) -> list[tuple[str, RichValue]]:
     username = (snap.service.pg_username or "").strip()
     rows: list[tuple[str, RichValue]] = [
-        ("👤 نام‌کاربری", Verbatim(username or EMPTY_VALUE, code=copyable and bool(username), ltr=True)),
+        ("👤 نام کاربری", Verbatim(username or EMPTY_VALUE, code=copyable and bool(username), ltr=True)),
         ("📋 پلن", Verbatim(snapshot_plan_name(snap.service) or EMPTY_VALUE)),
         ("📶 وضعیت", str(snap.status_fa)),
         ("📦 حجم", f"{snap.volume_text} · مانده {snap.remain_gb_text}"),

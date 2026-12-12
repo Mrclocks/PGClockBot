@@ -14,9 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.tg_utils import safe_edit_text
-from app.bot.handlers.ticket_screen import show_screen_in_place
+from app.bot.handlers.ticket_screen import screen_callback, show_screen_in_place
 from app.bot.handlers.support_screen import show_customer_screen
 from app.bot.ticket_access import STAFF, ticket_actor_role
+from app.bot.ticket_file_view import send_ticket_file
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services.ticket_canned import fill_canned, get_canned
 from app.services.tickets import (
@@ -247,12 +248,11 @@ async def tkt_attachment(
     if role != "staff":
         await callback.answer(feedback.NO_ACCESS if ticket else feedback.NOT_FOUND, show_alert=True)
         return
-    caption = f"📎 تیکت #{int(ticket.id)}"
     try:
-        if message.attachment_kind == "photo":
-            await callback.bot.send_photo(callback.from_user.id, message.attachment_file_id, caption=caption)
-        else:
-            await callback.bot.send_document(callback.from_user.id, message.attachment_file_id, caption=caption)
+        await send_ticket_file(
+            callback.bot, callback.from_user.id, ticket_id=int(ticket.id), kind=message.attachment_kind,
+            file_id=message.attachment_file_id, back_data=screen_callback(int(ticket.id)),
+        )
     except TelegramAPIError:
         logger.warning("ticket attachment could not be sent message=%s", message.id, exc_info=True)
         await callback.answer("فایل در دسترس نیست", show_alert=True)

@@ -2485,7 +2485,6 @@ def admin_user_services_keyboard(
 def admin_user_service_actions(user_id: int, service_id: int) -> InlineKeyboardMarkup:
     ids = f"{user_id}:{service_id}"
     actions = [
-        InlineKeyboardButton(text="🔗 لینک سرویس", callback_data=f"adm:users:svclink:{ids}"),
         InlineKeyboardButton(text="🔄 تمدید با پلن فعلی", callback_data=f"adm:users:svcrenew:{ids}"),
         InlineKeyboardButton(text="⏱ تغییر مانده", callback_data=f"adm:users:svcadj:{ids}"),
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"adm:users:svcdelask:{ids}"),

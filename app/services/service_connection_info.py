@@ -25,6 +25,8 @@ SUB_UPDATED = "sub_updated"
 CLIENT = "client"
 FIRST_CONNECTED = "first_connected"
 NOT_CONNECTED_LABEL = "هنوز وصل نشده"
+# Staff see why there is no app or update yet: the customer never added the link to an app.
+SUB_NOT_FETCHED_LABEL = "لینک هنوز دریافت نشده"
 # Longest raw client text shown when the name is not one the table below knows.
 CLIENT_DISPLAY_LENGTH = 40
 
@@ -81,8 +83,14 @@ def with_first_connection(info: dict[str, Any], service: Any) -> dict[str, Any]:
     return {**info, FIRST_CONNECTED_KEY: moment}
 
 
-def connection_rows(info: Mapping[str, Any] | None, *, now: datetime | None = None) -> list[ConnectionRow]:
-    """The connection rows the panel answer supports; none when the panel did not answer."""
+def connection_rows(
+    info: Mapping[str, Any] | None, *, now: datetime | None = None, show_unfetched: bool = False
+) -> list[ConnectionRow]:
+    """The connection rows the panel answer supports; none when the panel did not answer.
+
+    ``show_unfetched`` (staff views) keeps the subscription row when the panel reports that the link was
+    never fetched, so staff can tell a customer who never added it from one who is offline.
+    """
     if not info or info.get("error") == "upstream_unavailable":
         return []
     now = now or datetime.now(timezone.utc)
@@ -93,6 +101,8 @@ def connection_rows(info: Mapping[str, Any] | None, *, now: datetime | None = No
     sub_updated = panel_time(info.get("sub_updated_at"))
     if sub_updated is not None:
         rows.append(ConnectionRow(SUB_UPDATED, "🔄", "آخرین آپدیت اشتراک", moment_label(sub_updated, now)))
+    elif show_unfetched and "sub_updated_at" in info:
+        rows.append(ConnectionRow(SUB_UPDATED, "🔄", "آخرین آپدیت اشتراک", SUB_NOT_FETCHED_LABEL))
     client = client_label(info.get("sub_last_user_agent"))
     if client:
         rows.append(ConnectionRow(CLIENT, "📱", "برنامه", client, verbatim=True))

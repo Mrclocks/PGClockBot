@@ -27,6 +27,7 @@ from app.bot import keyboards as kb
 from app.bot.chat_cleanup import panel_from_edit
 from app.bot.handlers.support import message_attachment
 from app.bot.ticket_access import STAFF, ticket_actor_role
+from app.bot.ticket_file_view import drop_file_view, is_file_view
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services import bot_feedback_texts as feedback
@@ -215,7 +216,11 @@ async def show_screen_in_place(
     await adopt_notice(session, bot_id=int(callback.bot.id), chat_id=int(message.chat.id), message_id=int(message.message_id))
     screen, markup = await build_screen(session, ticket, page, viewer_tg=int(callback.from_user.id))
     screen_id: int | None = int(message.message_id)
-    if await safe_edit_text(message, screen.text, reply_markup=markup):
+    if is_file_view(message):
+        # «بازگشت» under an opened file: the screen comes back below and the file leaves.
+        screen_id = int((await message.answer(screen.text, reply_markup=markup)).message_id)
+        await drop_file_view(message)
+    elif await safe_edit_text(message, screen.text, reply_markup=markup):
         panel_from_edit(message)
     else:
         sent = await message.answer(screen.text, reply_markup=markup)
