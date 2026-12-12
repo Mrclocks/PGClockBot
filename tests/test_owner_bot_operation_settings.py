@@ -22,6 +22,7 @@ NEW_KEYS = (
     "user_alert_time_text",
     "user_alert_traffic_text",
     "first_use_nudge_enabled",
+    "first_connect_notice_enabled",
     "action_center_expire_days",
     "one_tap_renew_enabled",
     "capacity_warn_pct",

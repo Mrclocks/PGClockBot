@@ -565,6 +565,12 @@ class UserService(Base):
             "ix_user_services_first_use_pending", "created_at",
             postgresql_where=text("first_use_checked_at IS NULL"),
         ),
+        # Purchased services waiting for the first-connect notice; the notice claims the row, so
+        # it leaves the index. On ``id``: the check reads the newest candidates first.
+        Index(
+            "ix_user_services_first_connect_pending", "id",
+            postgresql_where=text("first_connect_notified_at IS NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -607,6 +613,10 @@ class UserService(Base):
     )
     # Set when the first-use check ran for this service, whether or not a message was sent.
     first_use_checked_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Claimed when the first-connect notice was sent for this service, so it happens once.
+    first_connect_notified_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     # Shop that sold the service (NULL = platform), written when the service is created.

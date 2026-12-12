@@ -16,6 +16,7 @@ from apscheduler.events import (
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerProfile, UserService
 from app.db.session import SessionLocal
@@ -56,6 +57,7 @@ from app.services.finance_monthly_report import deliver_monthly_reports
 from app.services.daily_report_delivery import deliver_daily_reports
 from app.services.job_trigger import register_job_interval_setter, register_job_runner
 from app.services.formatting import parse_expire
+from app.services.first_connect_notice import CHECK_INTERVAL_MINUTES as FIRST_CONNECT_CHECK_MINUTES
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
 from app.services.job_metrics import install_job_error_handler, job_metrics, tracked_job
 from app.services.lite_mode import apply_lite_mode, lite_mode_on
@@ -628,25 +630,46 @@ async def run_broadcast_tick(bot: Bot) -> None:
     from app.services.broadcast_queue import run_broadcast_worker
 
     await run_broadcast_worker(SessionLocal, bot)
+
+
+async def _shop_bot_profiles(session: AsyncSession) -> dict[int, int]:
+    """The active shop bots: reseller user id -> profile id (the bot a shop's customers are reached with)."""
+    profiles = (
+        await session.execute(
+            select(ResellerProfile.user_id, ResellerProfile.id).where(
+                ResellerProfile.is_active.is_(True), ResellerProfile.bot_token.is_not(None)
+            )
+        )
+    ).all()
+    return {int(user_id): int(profile_id) for user_id, profile_id in profiles if user_id is not None}
+
+
 async def run_first_use_nudge_tick(bot: Bot) -> None:
     """Message customers whose new service has not carried any traffic after a day."""
     from app.services.first_use_nudge import run_first_use_check
 
     async with SessionLocal() as session:
-        profiles = (
-            await session.execute(
-                select(ResellerProfile.user_id, ResellerProfile.id).where(
-                    ResellerProfile.is_active.is_(True), ResellerProfile.bot_token.is_not(None)
-                )
-            )
-        ).all()
-        profile_by_user = {int(user_id): int(profile_id) for user_id, profile_id in profiles if user_id is not None}
+        profile_by_user = await _shop_bot_profiles(session)
         try:
             await run_first_use_check(
                 session, get_pg(), lambda shop_id: _resolve_send_bot(bot, shop_id, profile_by_user)
             )
         except Exception:
             logger.exception("first-use nudge tick failed")
+
+
+async def run_first_connect_tick(bot: Bot) -> None:
+    """Congratulate customers whose purchased service just connected for the first time."""
+    from app.services.first_connect_notice import run_first_connect_check
+
+    async with SessionLocal() as session:
+        profile_by_user = await _shop_bot_profiles(session)
+        try:
+            await run_first_connect_check(
+                session, get_pg(), lambda shop_id: _resolve_send_bot(bot, shop_id, profile_by_user)
+            )
+        except Exception:
+            logger.exception("first-connect notice tick failed")
 
 
 async def run_bbc_settlement_poll() -> None:
@@ -847,6 +870,10 @@ def start_scheduler(bot: Bot) -> None:
     )
     _add_job(
         run_first_use_nudge_tick, "interval", minutes=FIRST_USE_CHECK_MINUTES, args=[bot], id="first_use_nudge",
+        max_instances=1, coalesce=True, misfire_grace_time=1800, replace_existing=True,
+    )
+    _add_job(
+        run_first_connect_tick, "interval", minutes=FIRST_CONNECT_CHECK_MINUTES, args=[bot], id="first_connect_notice",
         max_instances=1, coalesce=True, misfire_grace_time=1800, replace_existing=True,
     )
     _add_job(
