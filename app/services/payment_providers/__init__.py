@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.services.payment_providers.base import PspAdapter
 from app.services.payment_providers.mock_psp import MockPspAdapter
 from app.services.payment_providers.sunpay import SunPayAdapter
+from app.services.payment_providers.tetraminator import TetraminatorAdapter
 from app.services.payment_providers.tonpays import TonPaysAdapter, verify_tonpays_webhook
 from app.services.payment_providers.zarinpal import ZarinpalAdapter
 
@@ -26,6 +27,8 @@ def get_psp_adapter(provider: str, *, ui: dict, public_base_url: str) -> PspAdap
             pay_url=str(ui.get("psp_pay_url") or ""),
             request_method=str(ui.get("psp_sunpay_request_method") or "GET"),
         )
+    if name == "tetraminator":
+        return TetraminatorAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
     if name == "tonpays":
         return TonPaysAdapter(
             api_key=str(ui.get("psp_merchant_id") or ""),
