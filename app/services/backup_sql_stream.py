@@ -9,10 +9,14 @@ unit:
   and the restore of an older backup always failed. This works on every supported PostgreSQL
   version with the panel role's own rights (on 14 and older the ``public`` schema belongs to the
   superuser, so the schema itself is never dropped).
+* With a psql that knows ``\\restrict`` (all current minor releases), the stream starts with
+  ``\\restrict <random key>``: psql then refuses every backslash command, wherever it appears in
+  the dump (``\\!`` would run a shell command). The dump's own ``\\restrict`` markers are dropped,
+  since only this stream knows the key.
+* With an older psql, ``PsqlScriptScanner`` reads the dump as psql would and refuses it before any
+  line where psql could run a meta-command, also mid-line or after a COPY lookalike in a quote.
 * The dump, without the settings an older server rejects and the dump's own ``lock_timeout = 0``,
-  which would make the restore wait forever behind a stuck session. ``\\restrict`` markers are
-  dropped and any other psql meta-command outside COPY data is refused: psql would run it
-  (``\\!`` is a shell command) and pg_dump never writes one.
+  which would make the restore wait forever behind a stuck session.
 * Optional check that every table has exactly the row count recorded when the backup was made.
 * ``COMMIT`` only after the whole dump was read; a dump that breaks off ends without it and
   PostgreSQL rolls everything back.
@@ -22,7 +26,11 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from collections.abc import Iterable, Iterator, Mapping
+
+from app.services.backup_sql_scanner import HostileDumpError, PsqlScriptScanner
+
 
 RESTORE_LOCK_TIMEOUT = "30s"
 VERIFY_ERROR_MARKER = "pgclock-restore-verify"
@@ -37,6 +45,10 @@ ALLOWED_META_COMMANDS = (b"\\restrict ", b"\\unrestrict ")
 _COPY_START = re.compile(rb"^COPY\s.+\sFROM\s+stdin;\s*$", re.IGNORECASE)
 _COPY_END = (b"\\.\n", b"\\.\r\n", b"\\.")
 _TABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+# First minor release of each major version whose psql has ``\\restrict``; every later major has it.
+RESTRICT_FIRST_MINOR = {13: 22, 14: 19, 15: 14, 16: 10, 17: 6}
+RESTRICT_ALL_FROM_MAJOR = 18
+_PSQL_VERSION = re.compile(r"\(PostgreSQL\)\s+(\d+)(?:\.(\d+))?")
 
 DROP_OWNED_OBJECTS_SQL = """
 DO $pgclock_drop$
@@ -90,10 +102,6 @@ $pgclock_drop$;
 """
 
 
-class HostileDumpError(ValueError):
-    """The dump carries a psql meta-command that pg_dump never writes."""
-
-
 def valid_row_counts(table_rows: object) -> dict[str, int]:
     """The manifest's row counts, keeping only well-formed table names and counts."""
     if not isinstance(table_rows, Mapping):
@@ -129,18 +137,41 @@ def verify_rows_sql(table_rows: Mapping[str, int]) -> bytes:
     ).encode()
 
 
-def prelude() -> bytes:
-    """Session settings, the transaction start and the drop of every panel object."""
+def psql_supports_restrict(version_output: str) -> bool:
+    """Whether the psql that printed this ``--version`` line understands ``\\restrict``."""
+    match = _PSQL_VERSION.search(version_output or "")
+    if not match:
+        return False
+    major, minor = int(match.group(1)), int(match.group(2) or 0)
+    if major >= RESTRICT_ALL_FROM_MAJOR:
+        return True
+    first = RESTRICT_FIRST_MINOR.get(major)
+    return first is not None and minor >= first
+
+
+def new_restrict_key() -> str:
+    """A key for ``\\restrict`` that the dump cannot know, so it cannot lift the restriction."""
+    return secrets.token_hex(32)
+
+
+def prelude(restrict_key: str | None = None) -> bytes:
+    """The meta-command lock (when given), session settings, ``BEGIN`` and the drop of every panel object."""
+    lock = f"\\restrict {restrict_key}\n" if restrict_key else ""
     return (
-        f"SET lock_timeout = '{RESTORE_LOCK_TIMEOUT}';\n"
+        lock
+        + f"SET lock_timeout = '{RESTORE_LOCK_TIMEOUT}';\n"
         "SET statement_timeout = 0;\n"
         "BEGIN;\n"
         + DROP_OWNED_OBJECTS_SQL
     ).encode()
 
 
-def filter_dump(lines: Iterable[bytes]) -> Iterator[bytes]:
-    """The dump's SQL without the skipped settings; refuses meta-commands outside COPY data."""
+def filter_dump(lines: Iterable[bytes], *, scanner: PsqlScriptScanner | None = None) -> Iterator[bytes]:
+    """The dump's SQL without the skipped settings and the dump's own ``\\restrict`` markers.
+
+    Without ``scanner`` a meta-command at the start of a line is refused (psql's ``\\restrict``
+    covers the rest). With one, every line is checked the way psql reads it.
+    """
     in_copy = False
     for line in lines:
         if in_copy:
@@ -148,13 +179,19 @@ def filter_dump(lines: Iterable[bytes]) -> Iterator[bytes]:
             if line in _COPY_END:
                 in_copy = False
             continue
-        stripped = line.lstrip()
-        if stripped.startswith(b"\\"):
-            if stripped.startswith(ALLOWED_META_COMMANDS):
+        if scanner is None:
+            stripped = line.lstrip()
+            if _is_dropped(stripped):
                 continue
-            raise HostileDumpError("psql meta-command outside COPY data")
-        if stripped.startswith(SKIPPED_STATEMENTS):
-            continue
-        if _COPY_START.match(stripped):
-            in_copy = True
+            if stripped.startswith(b"\\"):
+                raise HostileDumpError("psql meta-command outside COPY data")
+            in_copy = bool(_COPY_START.match(stripped))
+        else:
+            if scanner.at_statement_start and _is_dropped(line.lstrip()):
+                continue
+            in_copy = scanner.feed(line)
         yield line
+
+
+def _is_dropped(stripped: bytes) -> bool:
+    return stripped.startswith(ALLOWED_META_COMMANDS) or stripped.startswith(SKIPPED_STATEMENTS)

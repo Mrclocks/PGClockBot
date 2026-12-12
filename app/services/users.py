@@ -2770,19 +2770,24 @@ async def delete_bot_user(
         .where(DeliveryFailure.reseller_id == user_id)
         .values(reseller_id=None)
     )
+    # A NULL shop means the platform: the shop's codes, rules and prizes would become live
+    # platform ones that anyone knowing a code could redeem for platform credit. They are switched
+    # off before the shop link is cleared; earn rules have no history and go.
     await session.execute(
-        update(ChargeCode).where(ChargeCode.reseller_id == user_id).values(reseller_id=None)
+        update(ChargeCode)
+        .where(ChargeCode.reseller_id == user_id)
+        .values(reseller_id=None, is_active=False)
     )
+    await session.execute(delete(PointsRule).where(PointsRule.reseller_id == user_id))
     await session.execute(
-        update(PointsRule).where(PointsRule.reseller_id == user_id).values(reseller_id=None)
-    )
-    await session.execute(
-        update(LoyaltyReward).where(LoyaltyReward.reseller_id == user_id).values(reseller_id=None)
+        update(LoyaltyReward)
+        .where(LoyaltyReward.reseller_id == user_id)
+        .values(reseller_id=None, enabled=False, archived=True)
     )
     await session.execute(
         update(LuckyWheelPrize)
         .where(LuckyWheelPrize.reseller_id == user_id)
-        .values(reseller_id=None)
+        .values(reseller_id=None, enabled=False, archived=True)
     )
     await session.execute(
         update(LuckyWheelSpin).where(LuckyWheelSpin.reseller_id == user_id).values(reseller_id=None)

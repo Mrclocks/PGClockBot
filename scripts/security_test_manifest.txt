@@ -171,6 +171,8 @@ tests/test_setup_wizard_secret_masking.py
 tests/test_shop_isolation_3_5_4.py
 tests/test_nav_admin_counters_0_2_47.py
 tests/test_shop_wallet_isolation.py
+tests/test_deleted_shop_offers_stay_off.py
+tests/test_referral_bonus_paid_once.py
 tests/test_psp_verify_after_disable.py
 # BezanBeCard: tenant callback token, API re-verify, merchant_order_id bind, no blind trust.
 tests/test_bezanbecard_settlement.py
@@ -594,6 +596,7 @@ tests/test_cli_postgres_only.py
 tests/test_backup_postgres_restore.py
 tests/test_backup_tool_version.py
 tests/test_backup_restore_newer_client.py
+tests/test_backup_restore_meta_commands.py
 tests/test_backup_env_restore.py
 # A failed or interrupted restore puts database, files and .env back; traffic is held meanwhile.
 tests/test_backup_restore_recovery.py
@@ -779,6 +782,7 @@ tests/test_service_reservations.py
 tests/test_service_naming_bot.py
 # Owner operations pages: no token or secret on a page or in the shop export, owner-only backup verify, plan copy scoped.
 tests/test_panel_ops_pages.py
+tests/test_shop_bundle_import.py
 # Bot ticket answer and close from the panel: platform tickets stay out of a shop's reach.
 tests/test_panel_bot_ticket_actions.py
 # Wallet history: non-wallet purchases from the customer's own shop only, no double counting.
@@ -799,6 +803,7 @@ tests/test_free_addon_failure.py
 tests/test_pg_write_routes_authz.py
 # Panel sessions: forged, expired and deactivated-shop cookies refused; signed-in POSTs need the CSRF token and a same-site origin; every script carries the CSP nonce; health says only ok; data folder never served; forwarded IP trusted only behind the proxy.
 tests/test_panel_session_guards.py
+tests/test_list_edit_param.py
 # Force-join: a customer who has not joined (or cannot be verified) sees the join prompt, not the shop.
 tests/test_bot_force_join.py
 # Platform bot Owner: platform orders and receipts only, and shop orders cannot be approved or rejected; shop staff need «تنظیمات فروشگاه» for shop settings; refusals replace the waiting bubble.

@@ -31,11 +31,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import get_settings
 from app.db.engine_url import pg_connection_parts, to_sync_url
+from app.services.backup_sql_scanner import HostileDumpError, PsqlScriptScanner
 from app.services.backup_sql_stream import (
     VERIFY_ERROR_MARKER,
-    HostileDumpError,
     filter_dump,
+    new_restrict_key,
     prelude,
+    psql_supports_restrict,
     verify_rows_sql,
 )
 
@@ -84,6 +86,9 @@ PERMISSION_MESSAGE = (
     "کاربر دیتابیس پنل اجازهٔ جایگزینی همهٔ جدول‌ها را ندارد؛ هیچ تغییری اعمال نشد. جزئیات در لاگ سرور ثبت شد."
 )
 DISK_FULL_MESSAGE = "فضای دیسک سرور دیتابیس تمام شد و ریستور انجام نشد؛ دیتابیس بدون تغییر ماند."
+
+# psql's answer to a backslash command after ``\\restrict``: the dump tried to run one.
+RESTRICTED_MARKER = "backslash commands are restricted"
 
 # Signs in tool output of a lock race another attempt can win.
 TRANSIENT_MARKERS = (
@@ -238,6 +243,7 @@ def _run(cmd: list[str], env: dict[str, str], *, timeout: int, step: str) -> sub
 
 
 _FAILURE_CAUSES = (
+    ((RESTRICTED_MARKER,), HOSTILE_MESSAGE),
     (("unsupported version", "server version mismatch", "aborting because of server version",
       "unrecognized configuration parameter"), VERSION_MESSAGE),
     ((VERIFY_ERROR_MARKER,), VERIFY_MESSAGE),
@@ -405,15 +411,31 @@ class _PumpOutcome:
     hostile: bool = False
 
 
+def psql_restricts(psql: str) -> bool:
+    """Whether this psql can lock out meta-commands with ``\\restrict``; read from ``--version``."""
+    proc = _run([psql, "--version"], os.environ.copy(), timeout=CHECK_TIMEOUT_SEC, step="psql --version")
+    if proc.returncode == 0 and psql_supports_restrict(proc.stdout or ""):
+        return True
+    log.warning("psql %s has no \\restrict; the restore checks every dump line itself", psql)
+    return False
+
+
 def _pump_sql(
-    producer: subprocess.Popen[bytes], sink: IO[bytes], outcome: _PumpOutcome, *, verify: bytes,
+    producer: subprocess.Popen[bytes], sink: IO[bytes], outcome: _PumpOutcome, *, verify: bytes, restricted: bool,
 ) -> None:
-    """Feed psql the prelude, the filtered dump and the checks; COMMIT only after a complete dump."""
+    """Feed psql the prelude, the filtered dump and the checks; COMMIT only after a complete dump.
+
+    ``restricted`` psql gets a fresh ``\\restrict`` key and refuses every meta-command itself; an
+    older psql gets only lines the scanner has read the way psql will.
+    """
+    scanner = None if restricted else PsqlScriptScanner()
     try:
-        sink.write(prelude())
-        for line in filter_dump(producer.stdout or ()):
+        sink.write(prelude(new_restrict_key() if restricted else None))
+        for line in filter_dump(producer.stdout or (), scanner=scanner):
             sink.write(line)
         if producer.wait() == 0:
+            if scanner is not None:
+                scanner.finish()
             sink.write(verify)
             sink.write(b"COMMIT;\n")
     except HostileDumpError:
@@ -444,6 +466,7 @@ def _apply_dump(
     to_sql = [pg_restore, "--no-owner", "--no-acl", "--file", "-", str(dump_path)]
     apply_sql = [psql, "--no-psqlrc", "--quiet", "--set", "ON_ERROR_STOP=1", "--output", os.devnull, *target]
     verify = verify_rows_sql(table_rows) if table_rows else b""
+    restricted = psql_restricts(psql)
     outcome = _PumpOutcome()
     with tempfile.TemporaryFile() as restore_err, tempfile.TemporaryFile() as psql_err:
         try:
@@ -453,7 +476,10 @@ def _apply_dump(
             log.warning("restore could not start its tools", exc_info=True)
             raise BackupDatabaseError(MISSING_TOOL_MESSAGE.format(tool="psql")) from exc
         pump = threading.Thread(
-            target=_pump_sql, args=(producer, consumer.stdin, outcome), kwargs={"verify": verify}, daemon=True,
+            target=_pump_sql,
+            args=(producer, consumer.stdin, outcome),
+            kwargs={"verify": verify, "restricted": restricted},
+            daemon=True,
         )
         pump.start()
         try:

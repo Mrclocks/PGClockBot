@@ -14,6 +14,7 @@ from typing import Optional
 
 import httpx
 from sqlalchemy import ColumnElement, select, update
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -221,6 +222,11 @@ async def _issue_referrer_coupon(session: AsyncSession, order: Order) -> None:
         await issue_referral_reward(session, referrer=referrer, buyer=buyer, shop_id=shop_id, keep=(order,))
 
 
+def _referral_bonus_idempotency_key(buyer_id: int) -> str:
+    """Ledger key that lets the referrer's bonus for one invited buyer be paid at most once."""
+    return f"referral_bonus:{int(buyer_id)}"
+
+
 async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None:
     """Credit referrer wallet once after invitee's first successful purchase delivery.
 
@@ -263,9 +269,15 @@ async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None
         return
     buyer_id, referrer_id = int(buyer.id), int(referrer.id)  # readable after a rollback below
     try:
+        # The key makes a concurrent delivery of the buyer's second order lose at the unique index
+        # instead of paying the bonus twice. credit_wallet rolls the loser back, which expires the
+        # order; reload it then for the loyalty and cashback steps that follow.
         await credit_wallet(
-            session, referrer, bonus, reason, shop_id=shop_id
+            session, referrer, bonus, reason, shop_id=shop_id,
+            idempotency_key=_referral_bonus_idempotency_key(buyer_id),
         )
+        if sa_inspect(order).expired_attributes:
+            await session.refresh(order)
     except Exception:
         # A failed ledger write leaves the shared session unusable, and the caller goes on to the
         # loyalty and cashback steps of the same order: roll back and reload the order for them.

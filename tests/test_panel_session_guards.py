@@ -52,6 +52,14 @@ class PublicEndpointTests(PanelSessionCase):
             with self.subTest(path=path):
                 self.assertNotIn("password", (await self.client.get(path)).text)
 
+    async def test_an_uploaded_page_opens_sandboxed_without_scripts(self) -> None:
+        (self.data_dir / "uploads" / "page.html").write_text("<script>steal()</script>", encoding="utf-8")
+        response = await self.client.get("/media/uploads/page.html")
+        policy = response.headers["content-security-policy"]
+        self.assertIn("sandbox", policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertNotIn("script-src", policy)
+
     async def test_the_retired_shop_setup_link_opens_nothing(self) -> None:
         for method in ("GET", "POST"):
             with self.subTest(method=method):
@@ -93,6 +101,36 @@ class SignInOutTests(PanelSessionCase):
         cookie = next(v for k, v in response.headers.multi_items() if k == "set-cookie" and v.startswith("session="))
         self.assertIn("httponly", cookie.lower())
         self.assertIn("samesite=lax", cookie.lower())
+
+    async def _login_cookie(self, *, trust_proxy: bool, headers: dict[str, str]):
+        real_settings = app_module.get_settings
+
+        def settings_with_proxy():
+            return real_settings().model_copy(update={"trust_proxy": trust_proxy})
+
+        with (
+            patch.object(app_module, "verify_web_admin", return_value=True),
+            patch.object(app_module, "load_web_admin", return_value={"username": "owner"}),
+            patch.object(app_module, "get_settings", settings_with_proxy),
+        ):
+            response = await self.client.post("/login", data={"username": "owner", "password": "a-password"},
+                                              headers={"origin": "http://panel.test", **headers})
+        cookie = next(v for k, v in response.headers.multi_items() if k == "set-cookie" and v.startswith("session="))
+        return response, cookie.lower()
+
+    async def test_behind_a_trusted_tls_proxy_the_session_cookie_is_secure(self) -> None:
+        response, cookie = await self._login_cookie(trust_proxy=True, headers={"x-forwarded-proto": "https"})
+        self.assertIn("; secure", cookie)
+        # HSTS stays tied to the panel's own certificate, which is off here.
+        self.assertNotIn("strict-transport-security", response.headers)
+
+    async def test_a_forwarded_proto_header_is_ignored_unless_the_proxy_is_trusted(self) -> None:
+        _response, cookie = await self._login_cookie(trust_proxy=False, headers={"x-forwarded-proto": "https"})
+        self.assertNotIn("; secure", cookie)
+
+    async def test_plain_http_keeps_the_cookie_usable(self) -> None:
+        _response, cookie = await self._login_cookie(trust_proxy=True, headers={})
+        self.assertNotIn("; secure", cookie)
 
     async def test_the_panel_signs_out_with_a_post_form(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"

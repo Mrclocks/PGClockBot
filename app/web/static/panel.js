@@ -9,6 +9,13 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+/* The colour a bot button's select shows. The stored style comes from saved or imported settings,
+   so only a known tone reaches the data-tone attribute; anything else ("inherit", "") is "default". */
+const BUTTON_TONES = ['default', 'primary', 'success', 'danger'];
+function buttonTone(value) {
+  return BUTTON_TONES.indexOf(value) >= 0 ? value : 'default';
+}
+
 /* A button label set from script: the button's leading icon (``.btn-ico``) stays in front of the new text. */
 function setButtonText(button, text) {
   const icon = button.querySelector(':scope > .btn-ico');
@@ -3085,7 +3092,7 @@ function setButtonText(button, text) {
       }
       function styleSelectHtml(cur, inheritLabel) {
         const val = cur == null ? 'inherit' : cur;
-        const tone = (!val || val === 'inherit') ? 'default' : val;
+        const tone = buttonTone(val);
         const opts = [
           ['inherit', inheritLabel || 'ارث از پیش‌فرض', 'default'],
           ['', 'سفید', 'default'],
@@ -3320,7 +3327,7 @@ function setButtonText(button, text) {
       }
       function styleSelectHtml(cur) {
         const val = cur == null ? 'inherit' : cur;
-        const tone = (!val || val === 'inherit') ? 'default' : val;
+        const tone = buttonTone(val);
         const opts = [
           ['inherit', 'ارث از پشتیبانی', 'default'],
           ['', 'سفید', 'default'],
@@ -3458,7 +3465,7 @@ function setButtonText(button, text) {
       }
       function styleSelectHtml(cur) {
         const val = cur == null ? 'primary' : String(cur);
-        const tone = !val ? 'default' : val;
+        const tone = buttonTone(val);
         const opts = [
           ['', 'سفید', 'default'],
           ['primary', 'آبی', 'primary'],
