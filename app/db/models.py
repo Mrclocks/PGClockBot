@@ -666,6 +666,27 @@ class UserService(Base):
     plan: Mapped[Optional["Plan"]] = relationship()
 
 
+class NotifyBotHandoff(Base):
+    """A notice the notification bot sent without its buttons, waiting to be reopened in the main bot.
+
+    The notification bot handles no taps, so it shows a «باز کردن در ربات اصلی» link carrying
+    ``token``; opening it in the main bot sends ``text`` again with ``markup`` (the original buttons),
+    to a chat in ``recipients`` only, until ``expires_at``.
+    """
+
+    __tablename__ = "notify_bot_handoffs"
+    __table_args__ = (Index("ix_notify_bot_handoffs_expires_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    token: Mapped[str] = mapped_column(String(32), unique=True)
+    text: Mapped[str] = mapped_column(Text)
+    markup: Mapped[str] = mapped_column(Text)
+    # JSON list of the chat ids the notice went to.
+    recipients: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CustomerNotice(Base):
     """A message telling a customer what staff did to their service, sent by a throttled worker.
 

@@ -13,6 +13,7 @@ from sqlalchemy import select
 from app.api.notify_bot_pages import flash_for_test
 from app.db.models import ResellerProfile, Setting
 from app.services import notifications, notify_bot
+from app.services.notify_bot_handoff import open_handoff
 from app.services.secret_box import hash_bot_token
 from app.services.users import clear_settings_cache, set_settings_bulk
 from tests.postgres_support import PostgresTestCase, add_shop_users
@@ -96,6 +97,7 @@ class RoutingTests(StoredTokenCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.main_bot = MagicMock(name="main")
+        self.main_bot.me = AsyncMock(return_value=SimpleNamespace(username="pg_main_bot"))
         self.notify_bot = MagicMock(name="notify", session=MagicMock(close=AsyncMock()))
         patcher = patch.object(notify_bot, "open_bot", return_value=self.notify_bot)
         patcher.start()
@@ -147,7 +149,7 @@ class RoutingTests(StoredTokenCase):
         await self.deliver("notify_new_member", send)
         send.assert_awaited_once_with(self.main_bot, ADMINS, False)
 
-    async def test_the_dispatcher_sends_a_routed_notice_with_link_buttons_only(self) -> None:
+    async def test_the_dispatcher_sends_a_routed_notice_with_its_links_and_a_way_back_to_its_buttons(self) -> None:
         await self.route("notify_new_member")
         markup = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text="کاربر", callback_data="adm:users:view:1"),
@@ -164,7 +166,14 @@ class RoutingTests(StoredTokenCase):
         bot, _chats, _text = sent.await_args.args
         self.assertIs(bot, self.notify_bot)
         buttons = [b for row in sent.await_args.kwargs["markup"].inline_keyboard for b in row]
-        self.assertEqual([b.url for b in buttons], ["https://panel.example.com/users"])
+        self.assertTrue(all(b.url for b in buttons))
+        self.assertEqual(buttons[0].url, "https://panel.example.com/users")
+        self.assertTrue(buttons[-1].url.startswith("https://t.me/pg_main_bot?start=nb_"))
+        token = buttons[-1].url.rsplit("nb_", 1)[1]
+        async with self.Session() as session:
+            handoff = await open_handoff(session, token, telegram_id=7001)
+        self.assertEqual(handoff.text, "text")
+        self.assertEqual(handoff.markup.inline_keyboard[0][0].callback_data, "adm:users:view:1")
 
     async def test_the_test_message_lists_admins_who_must_start_the_bot(self) -> None:
         await self.route("notify_new_member")

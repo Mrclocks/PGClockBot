@@ -200,6 +200,7 @@ def bot_routers() -> list[Router]:
         trial_menu,
         trial_users_view,
         stale_menu,
+        notify_bot_open,
         start,
         terms,
         support,
@@ -235,6 +236,8 @@ def bot_routers() -> list[Router]:
         bot_text_editor.shop_router,
         # Channel membership and channel posts: no customer and no reply, so their place does not matter.
         channel_events.router,
+        # Before start: a /start link that reopens a notification-bot notice.
+        notify_bot_open.router,
         start.router,
         terms.router,
         # Before purchase_contact: its phone step takes a contact only while the gate asks for one.

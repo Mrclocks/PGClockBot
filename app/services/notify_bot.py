@@ -23,9 +23,12 @@ from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramAPIError, TelegramUnauthorizedError
 from aiogram.types import InlineKeyboardMarkup
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ResellerProfile
+from app.services.db_safe import rollback_quiet
+from app.services.notify_bot_handoff import create_handoff, handoff_markup, has_tap_buttons
 from app.services.replaceable_notices import clear_notices
 from app.services.secret_box import hash_bot_token, reveal_bot_token, seal_bot_token
 from app.services.users import get_all_settings, on, set_settings_bulk
@@ -167,6 +170,46 @@ def link_buttons_only(markup: InlineKeyboardMarkup | None) -> InlineKeyboardMark
     rows = [[button for button in row if button.url] for row in markup.inline_keyboard]
     rows = [row for row in rows if row]
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+async def notify_bot_markup(
+    session: AsyncSession, main_bot: Bot, markup: InlineKeyboardMarkup | None, *, text: str, recipients: list[int]
+) -> InlineKeyboardMarkup | None:
+    """The buttons a routed notice gets: its links, and a link that reopens it in the main bot when it had taps."""
+    if not has_tap_buttons(markup):
+        return link_buttons_only(markup)
+    try:
+        username = (await main_bot.me()).username
+        if not username:
+            return link_buttons_only(markup)
+        token = await create_handoff(session, text=text, markup=markup, recipients=recipients)
+    except (TelegramAPIError, OSError, TimeoutError, SQLAlchemyError):
+        # The notice still goes out; only the way back to its buttons is missing.
+        logger.warning("notify bot handoff not saved", exc_info=True)
+        await rollback_quiet(session)
+        return link_buttons_only(markup)
+    return handoff_markup(markup, bot_username=username, token=token)
+
+
+class NoticeButtons:
+    """The buttons of one notice: as given for the main bot, worked out once for the notification bot."""
+
+    def __init__(
+        self, session: AsyncSession, main_bot: Bot, markup: InlineKeyboardMarkup | None, *, text: str,
+        recipients: list[int],
+    ) -> None:
+        self._session, self._main_bot, self._markup = session, main_bot, markup
+        self._text, self._recipients = text, recipients
+        self._routed: list[InlineKeyboardMarkup | None] = []
+
+    async def for_send(self, through_notify_bot: bool) -> InlineKeyboardMarkup | None:
+        if not through_notify_bot:
+            return self._markup
+        if not self._routed:
+            self._routed.append(await notify_bot_markup(
+                self._session, self._main_bot, self._markup, text=self._text, recipients=self._recipients
+            ))
+        return self._routed[0]
 
 
 async def _routed(session: AsyncSession, notify_key: str) -> bool:
