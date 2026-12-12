@@ -160,7 +160,7 @@
 
       <div class="setup-auth-fields" data-ds-show-when="#pg-auth-method:api_key"{% if not key_mode %} hidden{% endif %}>
         <label>کلید API پاسارگارد
-          <input name="pg_api_key" data-pg-secret="api_key" type="password" value="" autocomplete="new-password" dir="ltr"
+          <input name="pg_api_key" type="password" value="" data-pg-secret="api_key" autocomplete="new-password" dir="ltr"
                  placeholder="{% if has_pg_api_key %}خالی بماند تا کلید فعلی حفظ شود{% else %}کلید API از پنل پاسارگارد{% endif %}" />
           <small class="muted">
             در داشبورد پاسارگارد، بخش ادمین‌ها، برای ادمینی که ربات با آن کار می‌کند کلید API بسازید و کامل کپی کنید.
@@ -173,7 +173,7 @@
 
       <div class="setup-auth-fields" data-ds-show-when="#pg-auth-method:password"{% if key_mode %} hidden{% endif %}>
         <label>رمز پاسارگارد
-          <input name="pg_password" data-pg-secret="password" type="password" value="" autocomplete="off" dir="ltr"
+          <input name="pg_password" type="password" value="" data-pg-secret="password" autocomplete="off" dir="ltr"
                  placeholder="{{ 'خالی بماند تا رمز فعلی حفظ شود' if has_pg_password else '' }}" />
           {% if has_pg_password %}<small class="muted">قبلاً ذخیره شده — برای حفظ همان رمز، این فیلد را خالی بگذارید.</small>
           {% else %}<small class="muted">رمز همان ادمین؛ اگر رمز را در پاسارگارد عوض کنید، اینجا هم باید عوض شود.</small>{% endif %}

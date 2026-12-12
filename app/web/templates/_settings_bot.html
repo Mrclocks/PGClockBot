@@ -254,7 +254,7 @@
         </label>
       </div>
       <div class="setting-item full pg-port-warn" id="pg-port-warn" data-pg-port-warn data-port-value="{{ env_values.get('WEB_PORT','9000') }}" data-url-input='[name="PG_BASE_URL"]' data-url-saved="{{ env_values.get('PG_BASE_URL','') }}" hidden>
-        <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>پورت این آدرس با پورت وب‌پنل ({{ env_values.get('WEB_PORT','9000') | fa }}) یکی است. اگر ربات و پاسارگارد روی یک سرورند، یکی بالا نمی‌آید؛ فقط اگر پاسارگارد روی سرور دیگری است با همین پورت ادامه دهید.</span></div>
+        <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>پورت این آدرس با پورت وب‌پنل یکی است. اگر ربات و پاسارگارد روی یک سرورند، یکی بالا نمی‌آید؛ فقط اگر پاسارگارد روی سرور دیگری است با همین پورت ادامه دهید.</span></div>
         {{ ds_switch('allow_same_port', 'با همین پورت ادامه بده', 'می‌دانم پورت یکی است؛ پاسارگارد روی سرور دیگری است.', id='pg-allow-same-port') }}
       </div>
     </div>

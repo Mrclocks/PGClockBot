@@ -23,7 +23,7 @@ from tests.test_message_variables_entry import OWNER, _page
 
 API_KEY = "pg_key_4f1c2a9e-3b7d-4c5e"
 SAVED_BOTH = {"PG_PASSWORD": "stored-secret", "PG_API_KEY": "k" * 20}
-PROBE = "app.services.pg_connection_form.resolve_platform_pg_capabilities"
+PROBE = "app.services.pg_access.resolve_platform_pg_capabilities"
 
 
 def creds(**fields: str | None) -> PgCredentials:
@@ -109,7 +109,7 @@ class LoginCheckTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(1)
             return {"ok": True, "username": "x"}
 
-        with patch(PROBE, slow), patch("app.services.pg_connection_form.PG_CHECK_TIMEOUT_SEC", 0.01), \
+        with patch(PROBE, slow), patch("app.services.pg_access.PG_CHECK_TIMEOUT_SEC", 0.01), \
                 self.assertRaisesRegex(PgConnectionError, "پاسخ نداد"):
             await verify_pg_login(PgCredentials("", "", API_KEY), base_url="https://pg.example")
 

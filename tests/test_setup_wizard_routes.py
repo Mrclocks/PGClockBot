@@ -15,7 +15,7 @@ from app.api.app import create_api_app
 # The module that holds the wizard's routes: its names are what the routes call.
 ROUTES = "app.api.setup_pages"
 # Where the PasarGuard login check and the restart are looked up when a route runs.
-LOOKUPS = {"pg_login": "app.services.pg_connection_form", "restart": ROUTES}
+LOOKUPS = {"pg_login": "app.services.pg_access", "restart": ROUTES}
 STRONG_PASSWORD = "Ab12Cd34!@xyZ"
 PG_FORM = {"pg_base_url": "https://pg.example:8443", "pg_username": "panel-admin", "pg_password": "pg-secret",
            "public_base_url": "https://bot.example.com/"}
@@ -158,7 +158,8 @@ class SetupWizardRouteTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.json()["confirm"], "same_port")
                 self.assertIn("پورت وب‌پنل", response.json()["error"])
                 page = await self.post_pg(pg_base_url=base, web_port=port)
-                self.assertIn('id="setup-port-warn">', page.text)
+                warning = page.text.split('id="setup-port-warn"', 1)[1].split(">", 1)[0]
+                self.assertNotIn("hidden", warning)
         self.saved.assert_not_called()
         self.pg_login.assert_not_awaited()
         response = await self.post_pg(json=True, web_port="8443", allow_same_port="1")

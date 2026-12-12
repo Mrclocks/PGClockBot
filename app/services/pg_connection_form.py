@@ -11,7 +11,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from app.services.numbers import to_fa_digits
-from app.services.pg_access import PG_CHECK_TIMEOUT_MSG, PG_CHECK_TIMEOUT_SEC, resolve_platform_pg_capabilities
+from app.services import pg_access
+from app.services.pg_access import PG_CHECK_TIMEOUT_MSG
 from app.services.setup_wizard import web_port_matches_pg_url
 
 AUTH_API_KEY = "api_key"
@@ -121,11 +122,12 @@ async def verify_pg_login(credentials: PgCredentials, *, base_url: str) -> str:
     """
     try:
         caps = await asyncio.wait_for(
-            resolve_platform_pg_capabilities(
+            # Looked up on the module so the probe stays one replaceable seam.
+            pg_access.resolve_platform_pg_capabilities(
                 username=credentials.username, password=credentials.password or None,
                 api_key=credentials.api_key or None, base_url=base_url, use_cache=False,
             ),
-            timeout=PG_CHECK_TIMEOUT_SEC,
+            timeout=pg_access.PG_CHECK_TIMEOUT_SEC,
         )
     except TimeoutError:
         raise PgConnectionError(PG_CHECK_TIMEOUT_MSG) from None
