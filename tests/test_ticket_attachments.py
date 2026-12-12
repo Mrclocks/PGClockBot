@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot import ticket_access
-from app.bot.handlers import support, ticket_actions
+from app.bot.handlers import support, ticket_actions, ticket_screen
 from app.bot.handlers.support import SupportStates
 from app.db.models import BotUser, Ticket, TicketMessage
 from app.services.customer_support import SupportError, check_attachment, customer_ticket_thread
@@ -127,6 +127,9 @@ class BotAttachmentTests(BotAttachmentCase):
                 await ticket_actions.tkt_attachment(callback, session, BotUser(id=99, telegram_id=9, referral_code="a"))
         callback.bot.send_photo.assert_awaited_once()
         self.assertEqual(callback.bot.send_photo.await_args.args[1], "PHOTO-ID")
+        markup = callback.bot.send_photo.await_args.kwargs["reply_markup"]
+        self.assertEqual([b.callback_data for row in markup.inline_keyboard for b in row],
+                         [ticket_screen.screen_callback(message.ticket_id)])
 
 
 class AttachmentWebTests(RoutesHarness):

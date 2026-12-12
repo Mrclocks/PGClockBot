@@ -96,7 +96,7 @@ class CustomerScreenCase(PostgresTestCase):
 
     async def open(self, ticket_id: int, user_id: int = 1, *, desk: int | None = None) -> MagicMock:
         message = MagicMock(spec=Message)
-        message.message_id = 40
+        message.message_id, message.text, message.photo, message.document = 40, "menu", None, None
         message.answer = AsyncMock(return_value=SimpleNamespace(message_id=41))
         callback = MagicMock(data=support_screen.screen_callback(ticket_id), answer=AsyncMock(), message=message)
         with patch.object(support_screen, "safe_edit_text", AsyncMock(return_value=True)):
@@ -339,6 +339,29 @@ class CustomerScreenFileTests(CustomerScreenCase):
         callback = await self._press(await self._file())
         callback.bot.send_photo.assert_awaited_once()
         self.assertEqual(callback.bot.send_photo.await_args.args[1], "file-1")
+
+    async def test_the_opened_file_leads_back_to_its_ticket(self) -> None:
+        callback = await self._press(await self._file())
+        markup = callback.bot.send_photo.await_args.kwargs["reply_markup"]
+        self.assertEqual([b.callback_data for row in markup.inline_keyboard for b in row],
+                         [support_screen.screen_callback(5)])
+
+    async def test_back_from_an_opened_file_draws_the_screen_and_removes_the_file(self) -> None:
+        opened = MagicMock(spec=Message)
+        opened.message_id, opened.text, opened.document = 70, None, None
+        opened.photo = [SimpleNamespace(file_id="file-1")]
+        opened.answer = AsyncMock(return_value=SimpleNamespace(message_id=71))
+        opened.delete = AsyncMock()
+        callback = MagicMock(data=support_screen.screen_callback(5), answer=AsyncMock(), message=opened)
+        edit = AsyncMock(return_value=True)
+        with patch.object(support_screen, "safe_edit_text", edit):
+            async with self.Session() as session:
+                await support_screen.open_customer_screen(callback, session, await self.customer(), self.state)
+        edit.assert_not_awaited()
+        opened.answer.assert_awaited_once()
+        opened.delete.assert_awaited_once()
+        live = ticket_live_screens.watching(1, CUSTOMER_CHAT, 5, kind=ticket_live_screens.CUSTOMER)
+        self.assertEqual(live.message_id, 71)
 
     async def test_another_customer_a_staff_note_or_another_desk_gets_nothing(self) -> None:
         own = await self._file()

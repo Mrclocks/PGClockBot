@@ -148,6 +148,22 @@ class ScreenAccessTests(ScreenCase):
         self.assertEqual(await self.state.get_state(), ticket_screen.TicketScreenStates.focus.state)
         self.assertEqual((await self.state.get_data())["screen_id"], 40)
 
+    async def test_back_from_an_opened_file_draws_the_screen_and_removes_the_file(self) -> None:
+        opened = self.typed(None)
+        opened.message_id, opened.photo = 70, [SimpleNamespace(file_id="PHOTO-ID")]
+        opened.answer = AsyncMock(return_value=SimpleNamespace(message_id=71))
+        opened.delete = AsyncMock()
+        callback = MagicMock(data=ticket_screen.screen_callback(5), answer=AsyncMock(), message=opened,
+                             bot=opened.bot, from_user=SimpleNamespace(id=9))
+        edit = AsyncMock(return_value=True)
+        with patch.object(ticket_access, "is_platform_admin", return_value=True), \
+                patch.object(ticket_screen, "safe_edit_text", edit):
+            async with self.Session() as session:
+                await ticket_screen.open_screen(callback, session, ADMIN, self.state)
+        edit.assert_not_awaited()
+        opened.delete.assert_awaited_once()
+        self.assertEqual((await self.state.get_data())["screen_id"], 71)
+
     async def test_platform_staff_cannot_open_a_shop_ticket(self) -> None:
         callback = await self.open(6)
         self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))

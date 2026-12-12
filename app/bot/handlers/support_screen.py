@@ -26,6 +26,7 @@ from app.bot import keyboards as kb
 from app.bot.album_batch import join_album, leave_album, settle_album
 from app.bot.chat_cleanup import panel_from_edit
 from app.bot.handlers.support import message_attachment
+from app.bot.ticket_file_view import drop_file_view, is_file_view, send_ticket_file
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services import bot_feedback_texts as feedback
@@ -162,7 +163,11 @@ async def show_customer_screen(callback: CallbackQuery, session: AsyncSession, s
         return
     screen, markup, can_write = await build_customer_screen(session, ticket, page)
     screen_id = int(message.message_id)
-    if await safe_edit_text(message, screen.text, reply_markup=markup):
+    if is_file_view(message):
+        # «بازگشت» under an opened file: the screen comes back below and the file leaves.
+        screen_id = int((await message.answer(screen.text, reply_markup=markup)).message_id)
+        await drop_file_view(message)
+    elif await safe_edit_text(message, screen.text, reply_markup=markup):
         # The notice that opened it is the ticket's screen now; it leaves with the screen.
         panel_from_edit(message)
     else:
@@ -277,12 +282,11 @@ async def send_customer_file(
     if ticket is None:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
-    caption = f"📎 تیکت #{int(ticket.id)}"
     try:
-        if held.attachment_kind == "photo":
-            await callback.bot.send_photo(callback.from_user.id, held.attachment_file_id, caption=caption)
-        else:
-            await callback.bot.send_document(callback.from_user.id, held.attachment_file_id, caption=caption)
+        await send_ticket_file(
+            callback.bot, callback.from_user.id, ticket_id=int(ticket.id), kind=held.attachment_kind,
+            file_id=held.attachment_file_id, back_data=screen_callback(int(ticket.id)),
+        )
     except TelegramAPIError:
         logger.warning("customer ticket file could not be sent message=%s", held.id, exc_info=True)
         await callback.answer(FILE_GONE_TEXT, show_alert=True)
