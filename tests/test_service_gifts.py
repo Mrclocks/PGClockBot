@@ -404,6 +404,22 @@ class PrizeServiceGiftTests(ServiceGiftCase):
             [gift] = list(await session.scalars(select(RewardGrant)))
         self.assertEqual((gift.kind, gift.plan_id, gift.shop_id), (KIND_SERVICE, SHOP_PLAN, SHOP))
 
+    async def test_club_reward_with_a_disabled_plan_is_refused_without_spending_points(self) -> None:
+        async with self.Session() as session:
+            session.add(LoyaltyReward(id=2, name="سرویس", reward_type=PRIZE_SERVICE, reward_value=SHOP_PLAN,
+                                      points_cost=200, enabled=True, reseller_id=SHOP))
+            session.add(ShopPoints(user_id=CUSTOMER, reseller_id=SHOP, balance=500))
+            await session.commit()
+            (await session.get(Plan, SHOP_PLAN)).is_active = False
+            await session.commit()
+        async with self.Session() as session:
+            with self.assertRaises(ValueError):
+                await redeem_reward(session, await self.customer(session), 2, idempotency_key="r-2", service_id=None)
+        async with self.Session() as session:
+            points = await session.scalar(select(ShopPoints.balance).where(ShopPoints.user_id == CUSTOMER))
+            gifts = await session.scalar(select(func.count()).select_from(RewardGrant))
+        self.assertEqual((points, gifts), (500, 0))
+
     async def test_issue_refuses_a_plan_disabled_since_setup(self) -> None:
         async with self.Session() as session:
             with self.assertRaises(ValueError):
