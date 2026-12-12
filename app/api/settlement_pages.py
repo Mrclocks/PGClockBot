@@ -629,6 +629,22 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
         )
 
 
+def _register_blupal(app: Any, get_db: Callable[..., Any]) -> None:
+    @app.post("/payments/settlement/blupal/{tenant_key}/webhook")
+    async def blupal_webhook(
+        tenant_key: int, request: Request, session: AsyncSession = Depends(get_db)
+    ) -> JSONResponse:
+        from app.services.blupal_webhook import schedule_inquiry
+
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 65536:
+                return JSONResponse({"received": False}, status_code=413)
+            body.extend(chunk)
+        accepted = await schedule_inquiry(session, tenant_key, bytes(body))
+        return JSONResponse({"received": accepted}, status_code=200 if accepted else 400)
+
+
 def _register_card_auto(app: Any, get_db: Callable[..., Any]) -> None:
     async def _card_auto_webhook_for_shop(
         request: Request,
@@ -810,5 +826,6 @@ def register_settlement_pages(app, *, get_db):
     _register_checkout_go(app, get_db)
     _register_mock_psp(app, get_db)
     _register_psp_return(app, get_db)
+    _register_blupal(app, get_db)
     _register_card_auto(app, get_db)
     _register_bbc(app, get_db)

@@ -8,6 +8,7 @@ const SPECIFIC = ["merchant", "api_key", "sandbox", "pay_url", "request_method",
 const shownFor = (provider) => SPECIFIC.filter((field) => fields.isShown(field, provider));
 
 assert.deepEqual(shownFor("zarinpal"), ["merchant", "sandbox"]);
+assert.deepEqual(shownFor("blupal"), ["api_key"]);
 assert.deepEqual(shownFor("sunpay"), ["api_key", "pay_url", "request_method"]);
 assert.deepEqual(shownFor("tonpays"), ["api_key", "webhook_secret"]);
 assert.deepEqual(shownFor("mock"), []);
