@@ -59,6 +59,8 @@ OPERATIONS = {
     "user_photo_prune",
     # Resumes frozen services at their deadline; queues the notice, so it needs no running bot.
     "service_freezes",
+    # Watches on-hold services for their first connection; queues the notice, so it needs no running bot.
+    "first_connect",
     # Retries the subscription link rotation of transferred services; needs no running bot.
     "service_transfers",
     # Reads the panel for customer link changes whose answer was lost; needs no running bot.
@@ -66,7 +68,7 @@ OPERATIONS = {
     # Caches each service's connection and usage for audience segments; needs no running bot.
     "service_activity",
 }
-NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "first_connect", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts"}
+NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts"}
 
 
 class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):

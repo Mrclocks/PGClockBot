@@ -40,6 +40,11 @@ from app.services.service_reservation_settings import (
 )
 from app.services.order_expiry_texts import EXPIRED_ACTION as ORDER_EXPIRED, EXPIRED_TEXT as ORDER_EXPIRED_TEXT
 from app.services.outage_settings import RESOLVED_ACTION as OUTAGE_RESOLVED, RESOLVED_TEXT as OUTAGE_RESOLVED_TEXT
+from app.services.first_connect_texts import (
+    ACTION as FIRST_CONNECT,
+    DEFAULT_TEXT as FIRST_CONNECT_TEXT,
+    custom_text as first_connect_custom_text,
+)
 from app.services.customer_notice_buttons import (
     auto_renew_button,
     buy_new_button,
@@ -139,7 +144,7 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     """The Persian message; every dynamic part is escaped for Telegram HTML."""
     fixed = {
         AUTO_RENEW_OFFER: AUTO_RENEW_OFFER_TEXT, FREEZE_RESUMED: FREEZE_RESUMED_TEXT, TRANSFER_DONE: TRANSFER_DONE_TEXT,
-        ORDER_EXPIRED: ORDER_EXPIRED_TEXT, OUTAGE_RESOLVED: OUTAGE_RESOLVED_TEXT,
+        ORDER_EXPIRED: ORDER_EXPIRED_TEXT, OUTAGE_RESOLVED: OUTAGE_RESOLVED_TEXT, FIRST_CONNECT: FIRST_CONNECT_TEXT,
     }.get(action)
     if fixed is not None:
         return fixed.format(name=html.escape(service_name or "—"))
@@ -162,6 +167,9 @@ def custom_notice_text(ui: dict, action: str, *, service_name: str, reason: str)
 
     Values are escaped by ``render_message_template``; the template itself is the shop's own HTML.
     """
+    if action == FIRST_CONNECT:
+        # This notice keeps its own setting and placeholders from before it was queued.
+        return first_connect_custom_text(ui, service_name=service_name or "—")
     template = rich_setting_html(ui.get(notice_text_key(action))).strip()
     if not template:
         return None

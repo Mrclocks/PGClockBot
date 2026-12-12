@@ -642,14 +642,11 @@ async def _shop_bot_profiles(session) -> dict[int, int]:
     return {int(user_id): int(profile_id) for user_id, profile_id in profiles if user_id is not None}
 
 
-async def run_first_connect_tick(bot: Bot) -> None:
-    """Congratulate customers whose on-hold service has just connected for the first time."""
+async def run_first_connect_tick() -> None:
+    """Queue the congratulation for customers whose on-hold service has just connected for the first time."""
     async with SessionLocal() as session:
-        profile_by_user = await _shop_bot_profiles(session)
         try:
-            await run_first_connect_watch(
-                session, get_pg(), lambda shop_id: _resolve_send_bot(bot, shop_id, profile_by_user)
-            )
+            await run_first_connect_watch(session, get_pg())
         except Exception:
             logger.exception("first-connect tick failed")
 
@@ -756,6 +753,8 @@ def start_background_scheduler() -> None:
         ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
         # Reads the panel for customer link changes whose answer was lost; never revokes again.
         ("service_link_resets", run_service_link_resets, {"minutes": 2}, 240),
+        # Watches on-hold services for their first connection; queues the notice, so it needs no bot.
+        ("first_connect", run_first_connect_tick, {"minutes": FIRST_CONNECT_CHECK_MINUTES}, 300),
         # Caches each service's connection and period usage for audience segments; batched panel reads, no bot.
         ("service_activity", run_service_activity, {"minutes": ACTIVITY_SWEEP_MINUTES}, 1800),
         # Timed quick switches; one indexed query when nothing is due.
@@ -876,10 +875,6 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_first_use_nudge_tick, "interval", minutes=FIRST_USE_CHECK_MINUTES, args=[bot], id="first_use_nudge",
         max_instances=1, coalesce=True, misfire_grace_time=1800, replace_existing=True,
-    )
-    _add_job(
-        run_first_connect_tick, "interval", minutes=FIRST_CONNECT_CHECK_MINUTES, args=[bot], id="first_connect",
-        max_instances=1, coalesce=True, misfire_grace_time=300, replace_existing=True,
     )
     _add_job(
         run_service_automation_tick,
