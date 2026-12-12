@@ -384,6 +384,8 @@ class ApplyServiceAddonUnpackTests(unittest.IsolatedAsyncioTestCase):
         session.execute = AsyncMock(return_value=claim_result)
         session.commit = AsyncMock()
         session.refresh = AsyncMock()
+        # No gift is being put on the service (``lock_service_mutation`` asks with ``scalar``).
+        session.scalar = AsyncMock(return_value=None)
         # Pack/service missing → ValueError after successful unpack
         session.get = AsyncMock(return_value=None)
 
