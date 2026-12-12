@@ -297,7 +297,9 @@ class RenewalResetTests(unittest.TestCase):
 
         svc = UserService(id=1, bot_user_id=1, pg_user_id=1, pg_username="u", cleanup_warn_stage=3, cleanup_volume_warn_stage=2,
                           quota_expire_at=NOW - timedelta(days=5), volume_exhausted_at=NOW, quota_status="limited")
-        sync_service_quota_cache(svc, info={"status": "active", "expire": int((NOW + timedelta(days=30)).timestamp()), "data_limit": 10})
+        # A renewal counts only when the new expiry is still ahead of the real clock, not the fixed NOW.
+        renewed_to = datetime.now(timezone.utc) + timedelta(days=30)
+        sync_service_quota_cache(svc, info={"status": "active", "expire": int(renewed_to.timestamp()), "data_limit": 10})
         self.assertEqual((svc.cleanup_warn_stage, svc.cleanup_volume_warn_stage), (0, 0))
 
 
