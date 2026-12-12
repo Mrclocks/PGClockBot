@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 _API = "https://blupal.top/api/v1/invoices"
 _LINK = re.compile(r"https://blupal\.top/payment/[A-Za-z0-9_-]{1,256}")
 _RIALS_PER_TOMAN = 10
+_MIN_TOMAN = 10_000
+_MAX_TOMAN = 50_000_000
 _ERROR = "ارتباط با بلوپال ناموفق بود. دوباره تلاش کنید."
 _client: httpx.AsyncClient | None = None
 
@@ -29,6 +31,12 @@ def invoice_ref(value: object) -> str:
     if type(value) is int and 0 < value < 10**20:
         return str(value)
     return ""
+
+
+def _transaction_ref(value: object) -> str:
+    if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+        return value
+    return invoice_ref(value)
 
 
 def _checkout(data: dict[str, Any], rials: int) -> CheckoutResult:
@@ -77,7 +85,7 @@ class BluPalAdapter:
         return data
 
     async def create_checkout(self, req: CheckoutRequest) -> CheckoutResult:
-        if req.currency != "IRT" or type(req.amount) is not int or not 10_000 <= req.amount <= 50_000_000:
+        if req.currency != "IRT" or type(req.amount) is not int or not _MIN_TOMAN <= req.amount <= _MAX_TOMAN:
             raise ValueError("مبلغ بلوپال باید بین ۱۰٬۰۰۰ و ۵۰٬۰۰۰٬۰۰۰ تومان باشد.")
         rials = req.amount * _RIALS_PER_TOMAN
         return _checkout(await self._request("create", rials=rials), rials)
@@ -104,4 +112,4 @@ class BluPalAdapter:
         paid = data.get("amount")
         if type(paid) is not int or paid <= 0 or paid != amount * _RIALS_PER_TOMAN:
             return VerifyResult(False, external_ref, review_reason="amount_mismatch")
-        return VerifyResult(True, external_ref, amount=amount, reference=invoice_ref(data.get("transaction_id")))
+        return VerifyResult(True, external_ref, amount=amount, reference=_transaction_ref(data.get("transaction_id")))

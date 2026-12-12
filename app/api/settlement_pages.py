@@ -630,11 +630,14 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
 
 
 def _register_blupal(app: Any, get_db: Callable[..., Any]) -> None:
-    @app.post("/payments/settlement/blupal/{tenant_key}/webhook")
+    @app.post("/payments/settlement/blupal/{tenant_key}/webhook/{token}")
     async def blupal_webhook(
-        tenant_key: int, request: Request, session: AsyncSession = Depends(get_db)
+        tenant_key: int, token: str, request: Request, session: AsyncSession = Depends(get_db)
     ) -> JSONResponse:
-        from app.services.blupal_webhook import schedule_inquiry
+        from app.services.blupal_webhook import schedule_inquiry, valid_token
+
+        if not valid_token(tenant_key, token):
+            return JSONResponse({"received": False}, status_code=404)
 
         body = bytearray()
         async for chunk in request.stream():

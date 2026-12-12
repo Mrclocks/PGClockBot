@@ -21,6 +21,7 @@
     sandbox: ["zarinpal"],
     pay_url: ["sunpay"],
     request_method: ["sunpay"],
+    blupal_url: ["blupal"],
     webhook_secret: ["tonpays"],
   };
 

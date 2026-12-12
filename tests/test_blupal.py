@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.settlement_pages import register_settlement_pages
 from app.db.models import BotUser, Payment, PaymentMethod, PaymentSettlement, PaymentStatus, SettlementStatus
+from app.services import blupal_webhook
 from app.services.payment_providers import blupal
 from app.services.payment_providers.base import CheckoutRequest
 from app.services.payment_settlement import complete_psp_return, create_psp_checkout, poll_psp_settlements
@@ -95,6 +96,18 @@ class BluPalAdapterTests(IsolatedAsyncioTestCase):
                 client.return_value.get = AsyncMock(return_value=response)
                 result = await adapter.verify(external_ref="123", amount=100000, callback_params=EVENT)
                 self.assertFalse(result.ok)
+
+    async def test_tracking_reference_preserves_string_and_integer(self) -> None:
+        adapter = blupal.BluPalAdapter(api_key=KEY)
+        for value in (456, "00456", "blu-23"):
+            with self.subTest(value=value), patch.object(blupal, "_http") as client:
+                response = httpx.Response(
+                    200, json={**PAID, "transaction_id": value}, request=httpx.Request("GET", "https://blupal.top")
+                )
+                client.return_value.get = AsyncMock(return_value=response)
+                result = await adapter.verify(external_ref="123", amount=100000, callback_params={})
+                self.assertTrue(result.ok)
+                self.assertEqual(result.reference, str(value))
 
     async def test_timeout(self) -> None:
         adapter = blupal.BluPalAdapter(api_key=KEY)
@@ -188,7 +201,13 @@ class BluPalSettlementTests(PostgresTestCase):
 
         app = FastAPI()
         register_settlement_pages(app, get_db=get_db)
-        path = "/payments/settlement/blupal/9201/webhook"
+        cfg = patch.object(blupal_webhook, "get_settings")
+        cfg.start().return_value.web_secret = "a-long-web-secret-for-local-testing"
+        self.addCleanup(cfg.stop)
+        with patch.object(blupal_webhook, "https_public_base", return_value="https://bot.test"):
+            path = blupal_webhook.webhook_url(9201)
+            other = blupal_webhook.webhook_url(9202)
+            self.assertNotEqual(path.split("/")[-1], other.split("/")[-1])
         async with (
             self.Session() as session,
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://bot.test") as http,
@@ -197,7 +216,10 @@ class BluPalSettlementTests(PostgresTestCase):
             row.next_check_at = datetime.now(timezone.utc) + timedelta(hours=1)
             await session.commit()
             self.assertEqual((await http.post(path, json={**EVENT, "mode": "sandbox"})).status_code, 400)
-            await http.post(path.replace("9201", "9202"), json=EVENT)
+            swapped = path.replace("/9201/", "/9202/")
+            self.assertEqual((await http.post(swapped, json=EVENT)).status_code, 404)
+            self.assertEqual((await http.post(other, json=EVENT)).status_code, 200)
+            self.assertEqual((await http.post(path.rsplit("/", 1)[0], json=EVENT)).status_code, 404)
             self.assertEqual(await poll_psp_settlements(session), 0)
             for _ in range(2):
                 response = await http.post(path, json=EVENT)

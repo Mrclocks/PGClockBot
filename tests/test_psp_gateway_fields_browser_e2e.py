@@ -23,6 +23,7 @@ from tests.test_delete_reason_browser_e2e import _free_port, _launch
 from tests.test_message_variables_entry import OWNER, _page
 
 ROOT = Path(__file__).resolve().parents[1]
+HOOK = "https://panel.example/payments/settlement/blupal/0/webhook/" + "a" * 64
 GATEWAYS = [
     {"id": "g1", "name": "SunPay", "provider": "sunpay", "merchant_id": "k", "pay_url": "https://pay.example"},
     {"id": "g2", "name": "TonPays", "provider": "tonpays", "merchant_id": "k", "webhook_secret": "w"},
@@ -44,7 +45,7 @@ def _payment_settings_html() -> str:
     return _page(
         "settings.html", "/settings", OWNER, query=b"tab=payment", tabs=SETTINGS_TABS, tab="payment",
         is_panel_settings=False, groups={name: SETTING_GROUPS[name] for name in tab_groups},
-        tab_groups=tab_groups, values=values,
+        tab_groups=tab_groups, values=values, blupal_webhook_url=HOOK,
     )
 
 
@@ -86,6 +87,9 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
                     tonpays = rows.nth(1).evaluate(VISIBLE_FIELDS)
                     tetra = rows.nth(2).evaluate(VISIBLE_FIELDS)
                     blu = rows.nth(3).evaluate(VISIBLE_FIELDS)
+                    hook = rows.nth(3).locator(".pay-dest-psp-blupal-url")
+                    self.assertEqual(hook.input_value(), HOOK)
+                    self.assertFalse(hook.is_editable())
                     rows.nth(1).evaluate(PICK_ZARINPAL)
                     zarinpal = rows.nth(1).evaluate(VISIBLE_FIELDS)
                     checkboxes_outside_switches = page.locator(
@@ -102,7 +106,8 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
         self.assertEqual(
             tonpays, [*common, "pay-dest-psp-key", "pay-dest-psp-webhook", "pay-dest-psp-webhook-clear", "pay-dest-psp-enabled"]
         )
-        self.assertEqual(blu, [*common, "pay-dest-psp-key", "pay-dest-psp-enabled"])
+        self.assertNotIn(HOOK, json.dumps(saved))
+        self.assertEqual(blu, [*common, "pay-dest-psp-key", "pay-dest-psp-blupal-url", "pay-dest-psp-enabled"])
         self.assertEqual(tetra, [*common, "pay-dest-psp-key", "pay-dest-psp-enabled"])
         self.assertEqual(zarinpal, [*common, "pay-dest-psp-key", "pay-dest-psp-sandbox", "pay-dest-psp-enabled"])
         self.assertEqual(checkboxes_outside_switches, 0, "on/off fields are switches")

@@ -3138,7 +3138,7 @@ function setButtonText(button, text) {
           '</label>'
         );
       }
-      function pspRowHtml(item) {
+      function pspRowHtml(item, hookUrl) {
         const fields = window.PspFields;
         const id = item.id || uid();
         const saved = item.id ? ' data-pay-dest-saved' : '';
@@ -3157,6 +3157,7 @@ function setButtonText(button, text) {
               '</select></label>' +
               '<label' + only('merchant') + '>مرچنت (Merchant ID)<input type="password" class="pay-dest-psp-key" data-psp-key="zarinpal" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" /></label>' +
               '<label' + only('api_key') + '>کلید API<input type="password" class="pay-dest-psp-key" data-psp-key="api" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" /></label>' +
+              '<label' + only('blupal_url') + '>آدرس وب‌هوک بلوپال (اختیاری)<input type="text" readonly class="pay-dest-psp-blupal-url" dir="ltr" value="' + escapeHtml(hookUrl) + '" placeholder="ابتدا آدرس عمومی HTTPS پنل را تنظیم کنید" /></label>' +
               '<label' + only('pay_url') + '>آدرس پایه<input type="text" class="pay-dest-psp-url" dir="ltr" value="' + escapeHtml(item.pay_url) + '" placeholder="https://pay.example.com" autocomplete="off" /></label>' +
               '<label' + only('request_method') + '>روش درخواست<select class="pay-dest-psp-method">' +
                 optionsHtml([['GET', 'GET (مستند)'], ['POST', 'POST']], item.request_method || 'GET') +
@@ -3186,8 +3187,8 @@ function setButtonText(button, text) {
           sandbox: checked('.pay-dest-psp-sandbox'), enabled: checked('.pay-dest-psp-enabled'), sort: idx,
         };
       }
-      function rowHtml(kind, item, inheritLabel) {
-        if (kind === 'psp') return pspRowHtml(item || {});
+      function rowHtml(kind, item, inheritLabel, root) {
+        if (kind === 'psp') return pspRowHtml(item || {}, root.dataset.blupalUrl || '');
         const id = (item && item.id) || uid();
         const styleHtml = styleSelectHtml(storedStyleValue(item), inheritLabel);
         if (kind === 'cards') {
@@ -3267,7 +3268,7 @@ function setButtonText(button, text) {
         const kind = root.getAttribute('data-pay-dest');
         const inheritLabel = root.getAttribute('data-style-inherit-label') || 'ارث از پیش‌فرض';
         if (!list) return;
-        const rows = (items && items.length ? items : [{}]).map((item) => rowHtml(kind, item, inheritLabel)).join('');
+        const rows = (items && items.length ? items : [{}]).map((item) => rowHtml(kind, item, inheritLabel, root)).join('');
         list.innerHTML = rows + addBtnHtml();
         sync(root);
       }
@@ -3281,7 +3282,7 @@ function setButtonText(button, text) {
             const list = root.querySelector('[data-pay-dest-list]');
             const add = list && list.querySelector('[data-pay-dest-add]');
             const kind = root.getAttribute('data-pay-dest');
-            const html = rowHtml(kind, {}, inheritLabel);
+            const html = rowHtml(kind, {}, inheritLabel, root);
             if (add) add.insertAdjacentHTML('beforebegin', html);
             else if (list) list.insertAdjacentHTML('afterbegin', html);
             sync(root);
@@ -3296,7 +3297,7 @@ function setButtonText(button, text) {
               if (!list.querySelector('[data-pay-dest-row]')) {
                 const kind = root.getAttribute('data-pay-dest');
                 const add = list.querySelector('[data-pay-dest-add]');
-                if (add) add.insertAdjacentHTML('beforebegin', rowHtml(kind, {}, inheritLabel));
+                if (add) add.insertAdjacentHTML('beforebegin', rowHtml(kind, {}, inheritLabel, root));
               }
               sync(root);
             }

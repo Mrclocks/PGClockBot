@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 from datetime import datetime, timezone
@@ -9,11 +10,36 @@ from datetime import datetime, timezone
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
+from app.services.public_https import https_public_base
+from app.services.security_policy import is_placeholder_secret
 from app.db.models import PaymentSettlement, SettlementStatus
 from app.services.payment_providers.blupal import invoice_ref
 from app.services.payment_settlement import CHANNEL_PSP, PSP_POLL_WINDOW
 
 logger = logging.getLogger(__name__)
+
+
+def _token(tenant_key: int) -> str:
+    secret = get_settings().web_secret.strip()
+    if not secret or is_placeholder_secret(secret):
+        return ""
+    payload = f"blupal-webhook-v1:{tenant_key}".encode()
+    return hmac.digest(secret.encode(), payload, "sha256").hex()
+
+
+def webhook_url(tenant_key: int) -> str:
+    base = https_public_base()
+    token = _token(tenant_key)
+    if not base or not token:
+        return ""
+    return f"{base}/payments/settlement/blupal/{tenant_key}/webhook/{token}"
+
+
+def valid_token(tenant_key: int, token: str) -> bool:
+    if not 0 <= tenant_key < 2**31 or not token.isascii() or len(token) != 64:
+        return False
+    return hmac.compare_digest(_token(tenant_key), token)
 
 
 def _event_ref(body: bytes) -> str:
