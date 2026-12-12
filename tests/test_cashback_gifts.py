@@ -51,7 +51,7 @@ class FormTests(unittest.TestCase):
                 rule_from_form({**GIFT_FORM, **extra})
 
     def test_unknown_mode_falls_back_to_percent(self) -> None:
-        self.assertEqual(rule_from_form({**GIFT_FORM, "mode": "service", "percent": "10"}).mode, "percent")
+        self.assertEqual(rule_from_form({**GIFT_FORM, "mode": "bogus", "percent": "10"}).mode, "percent")
 
     def test_gift_deadline_setting(self) -> None:
         self.assertEqual(settings_from_form({"gift_expire_days": "۱۰"}).gift_expire_days, 10)
