@@ -24,6 +24,7 @@ NEW_SHOP_KEYS = (
     "user_alert_time_text",
     "user_alert_traffic_text",
     "first_use_nudge_enabled",
+    "first_connect_notice_enabled",
     "trial_min_account_minutes",
     "service_import_enabled",
     "service_import_mode",

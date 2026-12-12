@@ -987,6 +987,8 @@ DEFAULT_SETTINGS = {
     "user_alert_time_text": "",
     "user_alert_traffic_text": "",
     "first_use_nudge_enabled": "0",
+    # Congratulate the customer the first time their purchased service connects (first_connect_notice.py).
+    "first_connect_notice_enabled": "1",
     # Renewal price (and the wallet's shortfall) under the low-time and low-volume alerts.
     "user_alert_price_preview_enabled": "1",
     # Expired / volume-finished service cleanup (service_cleanup.py keeps the same defaults).
@@ -1790,6 +1792,12 @@ SETTING_GROUPS = {
             "پیام کمکی برای سرویس بدون مصرف",
             "toggle",
             "اگر ۲۴ ساعت پس از تحویل سرویس هنوز هیچ ترافیکی مصرف نشده باشد، یک بار پیام کمکی با دکمهٔ آموزش اتصال و پشتیبانی برای کاربر می‌رود.",
+        ),
+        (
+            "first_connect_notice_enabled",
+            "پیام اولین اتصال سرویس",
+            "toggle",
+            "اولین باری که سرویس خریداری‌شده وصل می‌شود، یک پیام خوش‌آمد با دکمهٔ مشاهدهٔ سرویس برای کاربر می‌رود. متن پیام در «متن پیام‌ها › متن‌های اولین اتصال» قابل ویرایش است.",
         ),
     ],
     "گزارش روزانه": [

@@ -42,6 +42,8 @@ class BotTextGroup:
 
 
 ORDER_ID = "order_id"
+# The service's name as the customer knows it (service_preferences.service_label).
+SERVICE_NAME_VAR = "service_name"
 
 INVOICE = BotTextGroup(
     "inv",
@@ -103,7 +105,21 @@ SERVICE_CARD = BotTextGroup(
     ),
 )
 
-GROUPS: tuple[BotTextGroup, ...] = (INVOICE, WALLET, SERVICE_NAME, SERVICE_CARD)
+FIRST_CONNECT = BotTextGroup(
+    "fcn",
+    "اولین اتصال",
+    (
+        BotText(
+            "first_connect_notice",
+            "پیام اولین اتصال",
+            "سرویس {service_name} برای اولین بار وصل شد. از اینترنت آزاد لذت ببرید.",
+            placeholders=(SERVICE_NAME_VAR,),
+        ),
+        BotText("first_connect_btn_view", "دکمهٔ مشاهدهٔ سرویس", "مشاهده سرویس", kind=BUTTON),
+    ),
+)
+
+GROUPS: tuple[BotTextGroup, ...] = (INVOICE, WALLET, SERVICE_NAME, SERVICE_CARD, FIRST_CONNECT)
 GROUPS_BY_ID: dict[str, BotTextGroup] = {group.id: group for group in GROUPS}
 TEXTS: dict[str, BotText] = {text.key: text for group in GROUPS for text in group.texts}
 BOT_TEXT_DEFAULTS: dict[str, str] = {key: text.default for key, text in TEXTS.items()}
