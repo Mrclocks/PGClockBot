@@ -499,6 +499,8 @@ def _redirect_msg(path: str, *, ok: str | None = None, err: str | None = None) -
 
 
 SESSION_MAX_AGE = 60 * 60 * 24 * 7
+# Shop media is shown inline, never run: no scripts, no requests, a unique opaque origin.
+PUBLIC_UPLOADS_CSP = "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox"
 
 
 
@@ -581,7 +583,13 @@ def create_api_app(lifespan=None) -> FastAPI:
             return response
 
     class _PublicUploads(StaticFiles):
-        """Public shop media only — never serve private ticket attachments."""
+        """Public shop media only — never serve private ticket attachments.
+
+        Every file is served under a sandboxing CSP: an HTML or SVG file that reached the folder
+        (a restored backup copies it as it is) opens without scripts and outside the panel's
+        origin, so it cannot act with an admin's session. Images embedded with ``<img>`` are
+        not affected.
+        """
 
         async def get_response(self, path, scope):  # type: ignore[override]
             rel = (path or "").lstrip("/").replace("\\", "/")
@@ -589,7 +597,9 @@ def create_api_app(lifespan=None) -> FastAPI:
                 from starlette.responses import Response
 
                 return Response(status_code=404)
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
+            response.headers["Content-Security-Policy"] = PUBLIC_UPLOADS_CSP
+            return response
 
     app.mount("/static", _CachedStatic(directory=str(WEB_DIR / "static")), name="static")
     guide_dir = WEB_DIR / "static" / "guide"

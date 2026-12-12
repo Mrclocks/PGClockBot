@@ -52,6 +52,14 @@ class PublicEndpointTests(PanelSessionCase):
             with self.subTest(path=path):
                 self.assertNotIn("password", (await self.client.get(path)).text)
 
+    async def test_an_uploaded_page_opens_sandboxed_without_scripts(self) -> None:
+        (self.data_dir / "uploads" / "page.html").write_text("<script>steal()</script>", encoding="utf-8")
+        response = await self.client.get("/media/uploads/page.html")
+        policy = response.headers["content-security-policy"]
+        self.assertIn("sandbox", policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertNotIn("script-src", policy)
+
     async def test_the_retired_shop_setup_link_opens_nothing(self) -> None:
         for method in ("GET", "POST"):
             with self.subTest(method=method):
