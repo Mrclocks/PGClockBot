@@ -357,7 +357,10 @@ class OwnerOwnPurchaseTests(_Flow):
         await self.sim.type(ADMIN_PANEL)
         panel = self.sim.telegram.visible()[-1]
         await self.sim._tap(panel, "adm:payments")
-        listed = [m for m in self.sim.telegram.visible() if m.text.startswith("پرداخت #")]
+        queue = self.sim.telegram.visible()[-1]
+        for payment_id in (71, 72):
+            await self.sim._tap(queue, f"oq:p:rv:{payment_id}")
+        listed = [m for m in self.sim.telegram.visible() if m.text.startswith("رسید #")]
         self.assertEqual(len(listed), 2, self.sim.screen())
         approve = next(data for text, data in listed[0].inline[0] if "تأیید" in text)
         await self.sim._tap(listed[0], approve)
