@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 GATEWAYS = [
     {"id": "g1", "name": "SunPay", "provider": "sunpay", "merchant_id": "k", "pay_url": "https://pay.example"},
     {"id": "g2", "name": "TonPays", "provider": "tonpays", "merchant_id": "k", "webhook_secret": "w"},
-    {"id": "g3", "name": "BluPal", "provider": "blupal", "merchant_id": "k"},
+    {"id": "g3", "name": "Tetraminator", "provider": "tetraminator", "merchant_id": "k"},
+    {"id": "g4", "name": "BluPal", "provider": "blupal", "merchant_id": "k"},
 ]
 # panel.js parks a label's native <select> right after the label, outside it.
 VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > label'))
@@ -83,7 +84,8 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
                     rows = page.locator('[data-pay-dest="psp"] [data-pay-dest-row]')
                     sunpay = rows.nth(0).evaluate(VISIBLE_FIELDS)
                     tonpays = rows.nth(1).evaluate(VISIBLE_FIELDS)
-                    blu = rows.nth(2).evaluate(VISIBLE_FIELDS)
+                    tetra = rows.nth(2).evaluate(VISIBLE_FIELDS)
+                    blu = rows.nth(3).evaluate(VISIBLE_FIELDS)
                     rows.nth(1).evaluate(PICK_ZARINPAL)
                     zarinpal = rows.nth(1).evaluate(VISIBLE_FIELDS)
                     checkboxes_outside_switches = page.locator(
@@ -101,9 +103,10 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
             tonpays, [*common, "pay-dest-psp-key", "pay-dest-psp-webhook", "pay-dest-psp-webhook-clear", "pay-dest-psp-enabled"]
         )
         self.assertEqual(blu, [*common, "pay-dest-psp-key", "pay-dest-psp-enabled"])
+        self.assertEqual(tetra, [*common, "pay-dest-psp-key", "pay-dest-psp-enabled"])
         self.assertEqual(zarinpal, [*common, "pay-dest-psp-key", "pay-dest-psp-sandbox", "pay-dest-psp-enabled"])
         self.assertEqual(checkboxes_outside_switches, 0, "on/off fields are switches")
-        self.assertEqual([entry["provider"] for entry in saved], ["sunpay", "zarinpal", "blupal"])
+        self.assertEqual([entry["provider"] for entry in saved], ["sunpay", "zarinpal", "tetraminator", "blupal"])
 
 
 if __name__ == "__main__":

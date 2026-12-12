@@ -11,6 +11,7 @@ assert.deepEqual(shownFor("zarinpal"), ["merchant", "sandbox"]);
 assert.deepEqual(shownFor("blupal"), ["api_key"]);
 assert.deepEqual(shownFor("sunpay"), ["api_key", "pay_url", "request_method"]);
 assert.deepEqual(shownFor("tonpays"), ["api_key", "webhook_secret"]);
+assert.deepEqual(shownFor("tetraminator"), ["api_key"]);
 assert.deepEqual(shownFor("mock"), []);
 // Shared fields show for every provider.
 for (const [provider] of fields.PROVIDERS) {

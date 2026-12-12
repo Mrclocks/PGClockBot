@@ -60,7 +60,9 @@ from app.services.users import get_all_settings
 logger = logging.getLogger(__name__)
 
 CHANNEL_PSP = "psp"
-_PSP_STORED_REF_ONLY = frozenset({"blupal", "tonpays"})
+_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal"})
+_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator"})
+_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal"})
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"
@@ -458,16 +460,16 @@ async def create_psp_checkout(
     gateway = _checkout_gateway(ui, gateway_id)
     provider = gateway.provider
 
-    # SunPay and TonPays require a public https callback (same as BezanBeCard).
+    # These providers require a public https callback (same as BezanBeCard).
     # Zarinpal/mock keep the previous env-based base (http allowed for local/mock).
-    if provider in {"sunpay", "tonpays"}:
+    if provider in _PSP_REQUIRES_HTTPS:
         from app.services.public_https import https_public_base
         from app.services.payment_providers.sunpay import CUSTOMER_UNAVAILABLE
 
         base = https_public_base()
         if not base:
             logger.warning(
-                "sunpay checkout refused: no https public base "
+                "PSP checkout refused: no https public base "
                 "(enable panel TLS or set PUBLIC_BASE_URL/WEBHOOK_URL to https)"
             )
             raise ValueError(CUSTOMER_UNAVAILABLE)
@@ -1046,8 +1048,6 @@ async def complete_psp_return(
         external_ref = (settlement.external_ref or "").strip()
         if not external_ref:
             raise ValueError("شناسه تراکنش موجود نیست")
-        # Compare the gateway's echoed order id with our own reference only; the
-        # gateway's invoice id is a different value and must never be compared with it.
         expected_id = _expected_merchant_ref(settlement)
     else:
         callback_invoice_matches_settlement(
@@ -1308,7 +1308,6 @@ PSP_POLL_BACKOFF: tuple[tuple[timedelta, timedelta], ...] = (
     (timedelta(hours=12), timedelta(minutes=15)),
 )
 PSP_POLL_BACKOFF_MAX = timedelta(minutes=45)
-_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "blupal"})
 
 
 def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] | None:
@@ -1317,14 +1316,14 @@ def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] |
     token = (settlement.external_ref or "").strip()
     if not token or provider not in _PSP_POLLABLE:
         return None
-    if provider == "blupal":
-        return {}
     if provider == "sunpay":
         return {
             "success": "1",
             "token": token,
             "invoice_id": str(int(settlement.id)),
         }
+    if provider in {"tetraminator", "blupal"}:
+        return {}
     if provider == "tonpays":
         # TonPays verify() uses external_ref from DB only, ignores callback_params.
         # Return minimal params for consistency.

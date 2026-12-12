@@ -7,16 +7,17 @@
 
   const PROVIDERS = [
     ["zarinpal", "زرین‌پال"],
-    ["blupal", "بلوپال (BluPal)"],
     ["sunpay", "سان‌پی (SunPay)"],
     ["tonpays", "تون‌پیز (TonPays)"],
+    ["tetraminator", "تترامیناتور (Tetraminator)"],
+    ["blupal", "بلوپال (BluPal)"],
     ["mock", "Mock (فقط تست محلی)"],
   ];
 
   // Field -> providers that use it. Fields not listed (name, provider, enabled) are shared.
   const FIELD_PROVIDERS = {
     merchant: ["zarinpal"],
-    api_key: ["blupal", "sunpay", "tonpays"],
+    api_key: ["sunpay", "tonpays", "tetraminator", "blupal"],
     sandbox: ["zarinpal"],
     pay_url: ["sunpay"],
     request_method: ["sunpay"],
