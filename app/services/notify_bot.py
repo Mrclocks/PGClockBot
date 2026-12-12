@@ -3,8 +3,9 @@
 The owner connects it with a token from BotFather (checked with ``getMe``, stored sealed with
 ``secret_box``) and chooses, notice by notice, whether it comes from the main bot or from this one.
 This bot only sends: it receives no updates, so a button that acts in the bot (approve, reply,
-open a screen) would do nothing there. Only informational notices can be routed to it, and they
-go with their link buttons alone. An admin who never started the notification bot still gets the
+open a screen) would do nothing there. Only informational notices can be routed to it; they keep
+their link buttons, and one with action buttons gets a link that reopens it, buttons and all, in the
+main bot (``notify_bot_handoff``). An admin who never started the notification bot still gets the
 notice from the main bot, so routing a notice never loses it.
 
 Platform owner only: shop notices always come from the shop's own bot.
