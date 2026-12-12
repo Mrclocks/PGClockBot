@@ -182,3 +182,22 @@ async def own_account_summary(session: AsyncSession, bot_user_id: int, *, now: d
         nearest = nearest.replace(tzinfo=timezone.utc)
     days_left = None if nearest is None else max(0, (nearest - moment).days)
     return {"wallet": int(wallet or 0), "services": int(row[0] or 0), "nearest_expiry_days": days_left}
+
+
+class TodaySummary(TypedDict):
+    revenue: int
+    orders: int
+    yesterday: int
+    change_pct: int | None
+
+
+async def today_summary(session: AsyncSession, *, reseller_id: int | None) -> TodaySummary:
+    """Today's delivered revenue and orders (Tehran day) against yesterday, from the same query as the trend."""
+    trend = await sales_trend_or_empty(session, reseller_id=reseller_id)
+    today = trend["days"][-1] if trend["days"] else {"orders": 0}
+    return {
+        "revenue": int(trend["today"]),
+        "orders": int(today["orders"]),
+        "yesterday": int(trend["yesterday"]),
+        "change_pct": trend["today_change_pct"],
+    }

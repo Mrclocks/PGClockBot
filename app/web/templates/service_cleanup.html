@@ -169,7 +169,7 @@
         <tr>
           <td class="col-status"><span class="badge {{ item.tone }}">{{ item.label }}</span></td>
           <td class="col-num">{{ item.count | num }}</td>
-          <td class="col-hide-sm">{% if item.last_at %}<bdi dir="ltr" class="mono">{{ item.last_at }}</bdi>{% else %}—{% endif %}</td>
+          <td class="col-hide-sm">{% if item.last_at %}<bdi dir="ltr" class="mono">{{ item.last_at | fa }}</bdi>{% else %}—{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

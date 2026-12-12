@@ -178,6 +178,29 @@ class StaleUpdateStatusTests(unittest.TestCase):
         self.assertEqual(out["state"], "error")
         self.assertIn("ناتمام", out.get("error") or "")
 
+    def test_an_error_left_by_an_older_updater_clears_once_the_new_version_runs(self):
+        # 0.9.1 and earlier switched the code first and then failed on pip, leaving this error behind.
+        for state in ("error", "running"):
+            with self.subTest(state=state):
+                self._write({"state": state, "started_at": self._iso_ago(900), "from_version": "1.7.34",
+                             "to_version": "1.7.35", "error": "pip install ناموفق"})
+                out = pu.resolve_stale_update_status()
+                self.assertEqual(out["state"], "idle")
+                self.assertFalse(out.get("error"))
+
+    def test_an_error_stays_while_the_running_version_did_not_change(self):
+        for from_version, to_version in (("1.7.35", "1.7.36"), ("1.7.35", "1.7.35"), ("1.7.34", "1.7.36")):
+            with self.subTest(from_version=from_version, to_version=to_version):
+                self._write({"state": "error", "from_version": from_version, "to_version": to_version,
+                             "error": "pip install ناموفق"})
+                self.assertEqual(pu.resolve_stale_update_status()["state"], "error")
+
+    def test_a_running_update_is_left_alone_even_after_the_version_changed(self):
+        self._write({"state": "running", "started_at": self._iso_ago(5), "from_version": "1.7.34",
+                     "to_version": "1.7.35"})
+        with patch.object(pu, "_thread_alive", return_value=True):
+            self.assertEqual(pu.resolve_stale_update_status()["state"], "running")
+
     def test_restart_required_kept(self):
         self._write(
             {

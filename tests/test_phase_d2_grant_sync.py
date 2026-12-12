@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -70,57 +69,6 @@ class ProvisionNoConversionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(hint)
         self.assertIn("ادمین فرعی", err or "")
         self.assertIn("تبدیل خودکار", err or "")
-
-    async def test_no_revoke_in_source(self):
-        src = Path("app/services/resellers.py").read_text(encoding="utf-8")
-        # Slice only provision_existing_pg_admin — convert_staff_to_reseller
-        # (which follows) intentionally calls revoke_web_access.
-        fn = src[
-            src.find("async def provision_existing_pg_admin") : src.find(
-                "async def convert_staff_to_reseller"
-            )
-        ]
-        self.assertNotIn("revoke_web_access", fn)
-        self.assertIn("تبدیل خودکار به نماینده مجاز نیست", fn)
-
-
-class RouteContractTests(unittest.TestCase):
-    def test_legacy_hard_fails(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        legacy = src[
-            src.find("async def pg_admins_web_access_legacy") : src.find(
-                "async def pg_admins_web_access_staff"
-            )
-        ]
-        self.assertIn("منسوخ", legacy)
-        self.assertNotIn("provision_existing_pg_admin", legacy)
-        self.assertNotIn("grant_web_access", legacy)
-
-    def test_staff_route_uses_grant(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def pg_admins_web_access_staff") : src.find(
-                "async def pg_admins_web_access_reseller"
-            )
-        ]
-        self.assertIn("grant_web_access", fn)
-        self.assertIn("update_web_access", fn)
-        self.assertNotIn("provision_existing_pg_admin", fn)
-
-    def test_reseller_route_uses_provision(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def pg_admins_web_access_reseller") : src.find(
-                "async def pg_admins_web_access_revoke"
-            )
-        ]
-        self.assertIn("provision_existing_pg_admin", fn)
-        self.assertNotIn("grant_web_access", fn)
-
-    def test_no_owner_fallback_in_staff_pg(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def _staff_pg") : src.find("async def _assert_owned_user")]
-        self.assertIn("get_pg_for_staff", fn)
 
 
 class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):

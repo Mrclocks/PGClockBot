@@ -219,3 +219,10 @@ def test_delivery_card_receives_pending_info(service, pending_info):
     assert "در انتظار اتصال" in out["text"]
     assert "0 از 30 گیگ" in out["text"]
     assert "60 روز (پس از اتصال)" in out["text"]
+
+
+@pytest.mark.parametrize("limit", [0, None])
+def test_a_service_without_a_volume_limit_reads_as_unlimited_not_infinity(service, pending_info, limit):
+    out = _serialize_service(service, {**pending_info, "status": "active", "data_limit": limit, "used_traffic": 5 * GB})
+    assert out["traffic"] == "5 گیگ از نامحدود"
+    assert "∞" not in out["traffic"] and "—" not in out["traffic"]

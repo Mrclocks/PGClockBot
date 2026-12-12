@@ -1,7 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { nextFoldState, isWeakDevice, holdsPageScroll, searchPin, TOP_ZONE, FOLD_AFTER, OPEN_AFTER } = require('../app/web/static/header-motion.js');
+const {
+  nextFoldState, isWeakDevice, holdsPageScroll, waitsForTransition, searchPin,
+  TOP_ZONE, FOLD_AFTER, OPEN_AFTER, TRANSITION_WAIT_MS,
+} = require('../app/web/static/header-motion.js');
 
 function run(positions) {
   let state = { folded: false, anchor: 0 };
@@ -106,4 +109,14 @@ test('the results list scrolls itself when it has more than it shows', () => {
 test('without the search the page scrolls as usual', () => {
   assert.equal(holdsPageScroll({ searching: false, inResults: false, resultsScroll: false }), false);
   assert.equal(holdsPageScroll(undefined), false);
+});
+
+test('the bar is set afresh once the page transition ends', () => {
+  assert.equal(waitsForTransition(true, 100), true);
+  assert.equal(waitsForTransition(false, 100), false);
+});
+
+test('a transition that never reports its end does not keep the bar waiting', () => {
+  assert.equal(waitsForTransition(true, TRANSITION_WAIT_MS), false);
+  assert.equal(waitsForTransition(undefined, 0), false);
 });

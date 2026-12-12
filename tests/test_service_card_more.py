@@ -1,4 +1,4 @@
-"""The service card keeps the daily actions; the rest lives on «⚙️ بیشتر»."""
+"""The service card keeps the main actions and automatic renewal; the rest lives on «⚙️ بیشتر», with no refresh."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.bot.handlers import services
-from app.bot.nav_inline import service_card_keyboard, service_more_keyboard
+from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard, service_more_keyboard
 from app.services import bot_feedback_texts as feedback
 
 
@@ -16,19 +16,24 @@ def _callbacks(markup) -> list[str]:
 
 
 class CardLayoutTests(unittest.TestCase):
-    def test_the_card_has_the_daily_actions_and_more(self) -> None:
+    def test_the_card_has_the_main_actions_automatic_renewal_and_more(self) -> None:
         self.assertEqual(
             _callbacks(service_card_keyboard(7, {})),
-            ["svc:renew:7", "svc:addon:7", "svc:link:7", "guide:svc:7", "svc:more:7", "svc:list"],
+            ["svc:renew:7", "svc:addon:7", "svc:link:7", "guide:svc:7", "svc:auto:7", "svc:more:7", "svc:list"],
         )
 
-    def test_more_holds_the_rest_and_backs_up_to_the_card(self) -> None:
+    def test_more_holds_the_rest_without_refresh_and_backs_up_to_the_card(self) -> None:
+        options = ServiceCardOptions(wireguard=True, emergency=True, link_reset=True, freeze="pause", transfer="start", cancel=True)
         self.assertEqual(
-            _callbacks(service_more_keyboard(7, {}, wireguard=True)),
-            ["svc:view:7", "svc:wg:7", "svc:auto:7", "svc:cancel:7", "svc:delask:7", "svc:view:7"],
+            _callbacks(service_more_keyboard(7, {}, options=options)),
+            ["svc:nm:7", "svc:wg:7", "svc:emg:7", "svc:lnk:7", "svc:frz:7", "svc:trn:7", "svc:cancel:7", "svc:delask:7", "svc:view:7"],
         )
-        self.assertNotIn("svc:wg:7", _callbacks(service_more_keyboard(7, {})))
-        self.assertNotIn("svc:cancel:7", _callbacks(service_more_keyboard(7, {}, external=True)))
+        self.assertEqual(_callbacks(service_more_keyboard(7, {})), ["svc:nm:7", "svc:delask:7", "svc:view:7"])
+
+    def test_delete_has_a_row_of_its_own(self) -> None:
+        rows = service_more_keyboard(7, {}, options=ServiceCardOptions(cancel=True)).inline_keyboard
+        delete_row = next(row for row in rows if any(b.callback_data == "svc:delask:7" for b in row))
+        self.assertEqual(len(delete_row), 1)
 
     def test_an_edited_label_is_kept(self) -> None:
         texts = [b.text for row in service_card_keyboard(7, {"btn_svc_more": "🔧 سایر"}).inline_keyboard for b in row]

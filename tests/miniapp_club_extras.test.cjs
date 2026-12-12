@@ -1,0 +1,165 @@
+"use strict";
+// Mini App wheel, cashback and server status: escaped text, one spin per tap, hidden empty cards, keyset paging.
+const assert = require("node:assert/strict");
+const { loadMiniApp, trigger, settle } = require("./miniapp_env.cjs");
+
+const HOSTILE = "<img src=x onerror=alert(1)>";
+
+function me(brand) {
+  return {
+    persona: "user", commerce_allowed: true, currency: "تومان", panel_base: "", brand: brand || null,
+    nav: [{ id: "home", label: "خانه", icon: "home" }, { id: "account", label: "حساب", icon: "account" }],
+    user: { id: 1, name: "a" },
+    customer: { wallet: 0, wallet_pay_enabled: true, qr_enabled: true, commerce_allowed: true, home: { service_count: 0, attention: [], recent: [] } },
+  };
+}
+
+const CLUB = { club: {
+  enabled: true, points: 300, tier: null, month_points: 0,
+  referral: { code: "R", link: "https://t.me/ClockBot?start=ref_R", invited: 0, earned_points: 0 },
+  rewards: [], services: [], discounts: [], history: [], history_more: false,
+} };
+
+function wheel(over) {
+  return { wheel: { enabled: true, can_spin: true, block_reason: "", spin_cost: 10, free_spins_left: 0, points: 300,
+    spins_today: 1, daily_limit: 3, ...(over || {}) }, prizes: [HOSTILE, "۵ گیگ"] };
+}
+
+function router(s) {
+  return async (method, url, body) => {
+    s.calls.push([method, url, body]);
+    for (const [pattern, handler] of s.overrides || []) if (pattern.test(method + " " + url)) return handler(body, url);
+    if (url === "/api/mini/me") return { status: 200, body: me(s.brand) };
+    if (url === "/api/mini/club") return { status: 200, body: CLUB };
+    if (url === "/api/mini/club/wheel") return { status: 200, body: s.wheel || wheel() };
+    if (url === "/api/mini/cashback") return { status: 200, body: s.cashback || { enabled: false, offers: [], pending: [], pending_total: 0 } };
+    if (url === "/api/mini/support") return { status: 200, body: { faq: [], tickets: [] } };
+    if (url.startsWith("/api/mini/connection-status")) return s.servers(url);
+    if (url.startsWith("/api/mini/activity")) return { status: 200, body: { items: [] } };
+    if (url === "/api/mini/topup") return { status: 200, body: { recent: [] } };
+    return { status: 404, body: { detail: "پیدا نشد" } };
+  };
+}
+
+async function boot(extra) {
+  const s = { calls: [], servers: () => ({ status: 200, body: { servers: [], next_after: null } }), ...(extra || {}) };
+  const env = loadMiniApp({ routes: router(s) });
+  env.context.Telegram.WebApp.openTelegramLink = (url) => env.calls.push({ method: "TG_LINK", url });
+  env.mini.app.start();
+  await settle();
+  return { env, s };
+}
+
+async function open(env, view) {
+  env.mini.app.go(view);
+  await settle();
+  return env.element("root").innerHTML;
+}
+
+const spins = (s) => s.calls.filter(([m, u]) => m === "POST" && u === "/api/mini/club/wheel/spin");
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test("the wheel card escapes prize names and offers one spin button", async () => {
+  const { env } = await boot();
+  const html = await open(env, "club");
+  assert.ok(html.includes("چرخ شانس") && html.includes("&lt;img") && !html.includes("<img src=x"));
+  assert.equal(html.split('data-action="wheel-spin"').length - 1, 1);
+  assert.ok(html.includes("هر چرخش ۱۰ امتیاز"));
+});
+
+test("a closed wheel is not drawn and a blocked one says why without a button", async () => {
+  let { env } = await boot({ wheel: wheel({ enabled: false }) });
+  assert.ok(!(await open(env, "club")).includes("چرخ شانس"));
+  ({ env } = await boot({ wheel: wheel({ can_spin: false, block_reason: HOSTILE }) }));
+  const html = await open(env, "club");
+  assert.ok(!html.includes('data-action="wheel-spin"') && html.includes("&lt;img"));
+});
+
+test("a double tap spins once and the result sheet shows the escaped prize", async () => {
+  let release;
+  const gate = new Promise((done) => { release = done; });
+  const result = { prize_label: HOSTILE, prize_type: "points", type_label: "امتیاز", prize_value: 20, won: true,
+    used_free_spin: false, cost_points: 10, discount_code: "", replayed: false };
+  const { env, s } = await boot({ overrides: [[/POST \/api\/mini\/club\/wheel\/spin/, async () => { await gate;
+    return { status: 200, body: { result, wheel: wheel({ can_spin: false, block_reason: "سقف امروز پر شد" }).wheel } }; }]] });
+  await open(env, "club");
+  const button = trigger({});
+  env.mini.app.ACTIONS["wheel-spin"](button);
+  env.mini.app.ACTIONS["wheel-spin"](button);
+  release();
+  await settle();
+  assert.equal(spins(s).length, 1);
+  const sheet = env.element("sheet-body").innerHTML;
+  assert.ok(sheet.includes("&lt;img") && !sheet.includes("<img src=x") && sheet.includes("هزینه: ۱۰ امتیاز"));
+  assert.ok(env.element("root").innerHTML.includes("سقف امروز پر شد"), "the club shows the wheel the server returned");
+});
+
+test("a refused spin shows the server's message and reads the wheel again", async () => {
+  const { env, s } = await boot({ overrides: [[/POST \/api\/mini\/club\/wheel\/spin/, () => ({ status: 400, body: { detail: "امتیاز کافی نیست" } })]] });
+  await open(env, "club");
+  const before = s.calls.filter(([, u]) => u === "/api/mini/club/wheel").length;
+  env.mini.app.ACTIONS["wheel-spin"](trigger({}));
+  await settle();
+  assert.ok(env.toasts.some((t) => t.textContent.includes("امتیاز کافی نیست")));
+  assert.ok(s.calls.filter(([, u]) => u === "/api/mini/club/wheel").length > before);
+});
+
+test("cashback is hidden when empty and lists escaped offers and the pending total", async () => {
+  let { env } = await boot();
+  assert.ok(!(await open(env, "account")).includes("کش‌بک"));
+  ({ env } = await boot({ cashback: { enabled: true, pending_total: 150,
+    offers: [{ name: HOSTILE, percent: 12.5, fixed_amount: null, max_per_order: 5000, min_order_amount: 0, events: ["خرید"],
+      first_purchase_only: true, ends_at: null }],
+    pending: [{ amount: 150, available_at: null, label: HOSTILE }] } }));
+  const html = await open(env, "account");
+  assert.ok(html.includes("کش‌بک") && html.includes("کش‌بک برای خرید"));
+  assert.ok(html.includes("&lt;img") && !html.includes("<img src=x"));
+  assert.ok(html.includes("فقط اولین خرید") && html.includes("در راه کیف پول شما"));
+});
+
+test("support links to the server status, which pages with its cursor and escapes names", async () => {
+  const { env, s } = await boot({ servers: (url) => url.includes("after=")
+    ? { status: 200, body: { servers: [{ name: "هلند", status: "down", label: "قطع", checked_at: null, stale: true }], next_after: null } }
+    : { status: 200, body: { servers: [{ name: HOSTILE, status: "healthy", label: "در دسترس", checked_at: null, stale: false }], next_after: 41 } } });
+  assert.ok((await open(env, "support")).includes('data-view="servers"'));
+  let html = await open(env, "servers");
+  assert.ok(html.includes("&lt;img") && !html.includes("<img src=x") && html.includes('data-action="servers-more"'));
+  env.mini.app.ACTIONS["servers-more"]();
+  env.mini.app.ACTIONS["servers-more"]();
+  await settle();
+  html = env.element("root").innerHTML;
+  assert.ok(html.includes("هلند") && html.includes("ممکن است قدیمی باشد") && !html.includes('data-action="servers-more"'));
+  assert.deepEqual(s.calls.filter(([, u]) => u.startsWith("/api/mini/connection-status")).map(([, u]) => u),
+    ["/api/mini/connection-status", "/api/mini/connection-status?after=41"]);
+});
+
+test("no published servers reads as an empty state, and a failure offers a retry", async () => {
+  let { env } = await boot();
+  assert.ok((await open(env, "servers")).includes("هنوز منتشر نشده"));
+  ({ env } = await boot({ servers: () => ({ status: 503, body: { detail: "در دسترس نیست" } }) }));
+  assert.ok((await open(env, "servers")).includes('data-action="retry"'));
+});
+
+test("the invite message names the shop as plain text", async () => {
+  const { env } = await boot({ brand: { name: "فروشگاه & <b>" } });
+  await open(env, "club");
+  env.mini.app.ACTIONS["share-invite"]();
+  const [url] = env.calls.filter((c) => c.method === "TG_LINK").map((c) => new URL(c.url));
+  assert.equal(url.searchParams.get("url"), "https://t.me/ClockBot?start=ref_R");
+  assert.ok(url.searchParams.get("text").startsWith("من از «فروشگاه & <b>» سرویس می‌گیرم."));
+  assert.equal([...url.searchParams.keys()].join(","), "url,text");
+});
+
+(async () => {
+  for (const [name, fn] of tests) {
+    try {
+      await fn();
+    } catch (err) {
+      console.error(`FAIL ${name}`);
+      throw err;
+    }
+  }
+  console.log(`Mini App club extras: ${tests.length} checks passed`);
+})().catch((err) => { console.error(err); process.exit(1); });

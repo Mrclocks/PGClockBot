@@ -23,7 +23,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import case, or_, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pasarguard import failure_text
@@ -457,9 +457,9 @@ async def create_psp_checkout(
     gateway = _checkout_gateway(ui, gateway_id)
     provider = gateway.provider
 
-    # SunPay requires a public https callback (same resolution as BezanBeCard).
+    # SunPay and TonPays require a public https callback (same as BezanBeCard).
     # Zarinpal/mock keep the previous env-based base (http allowed for local/mock).
-    if provider == "sunpay":
+    if provider in {"sunpay", "tonpays"}:
         from app.services.public_https import https_public_base
         from app.services.payment_providers.sunpay import CUSTOMER_UNAVAILABLE
 
@@ -1039,17 +1039,28 @@ async def complete_psp_return(
     adapter = get_psp_adapter(
         provider, ui=_verify_gateway(ui, settlement).adapter_settings(), public_base_url=base
     )
-    callback_invoice_matches_settlement(
-        callback_params, settlement_id=int(settlement.id)
-    )
-    external_ref = _psp_return_external_ref(settlement, callback_params)
+    # External reference must be the one saved at checkout, never taken from
+    # an unauthenticated callback (prevents cross-shop invoice substitution).
+    if provider == "tonpays":
+        external_ref = (settlement.external_ref or "").strip()
+        if not external_ref:
+            raise ValueError("شناسه تراکنش موجود نیست")
+        # Compare the gateway's echoed order id with our own reference only; the
+        # gateway's invoice id is a different value and must never be compared with it.
+        expected_id = _tonpays_merchant_ref(settlement) or None
+    else:
+        callback_invoice_matches_settlement(
+            callback_params, settlement_id=int(settlement.id)
+        )
+        external_ref = _psp_return_external_ref(settlement, callback_params)
+        expected_id = int(settlement.id)
 
     # Real PSP: callback alone is never enough — adapter.verify talks to provider.
     verified = await adapter.verify(
         external_ref=external_ref,
         amount=int(settlement.amount),
         callback_params=callback_params,
-        expected_invoice_id=int(settlement.id),
+        expected_invoice_id=expected_id,
     )
     if not verified.ok:
         await _handle_unverified_return(session, settlement, verified)
@@ -1067,6 +1078,19 @@ async def complete_psp_return(
     )
     await session.refresh(settlement)
     return settlement
+
+
+def _tonpays_merchant_ref(settlement: PaymentSettlement) -> str:
+    """Our merchant reference saved at checkout, or "" when the row has none."""
+    if not settlement.provider_payload:
+        return ""
+    try:
+        payload = json.loads(settlement.provider_payload)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    return str(payload.get("merchant_ref") or "").strip()
 
 
 def _psp_return_external_ref(
@@ -1283,7 +1307,7 @@ PSP_POLL_BACKOFF: tuple[tuple[timedelta, timedelta], ...] = (
     (timedelta(hours=12), timedelta(minutes=15)),
 )
 PSP_POLL_BACKOFF_MAX = timedelta(minutes=45)
-_PSP_POLLABLE = frozenset({"sunpay", "zarinpal"})
+_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays"})
 
 
 def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] | None:
@@ -1298,6 +1322,10 @@ def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] |
             "token": token,
             "invoice_id": str(int(settlement.id)),
         }
+    if provider == "tonpays":
+        # TonPays verify() uses external_ref from DB only, ignores callback_params.
+        # Return minimal params for consistency.
+        return {"invoice_id": token}
     # zarinpal
     return {"Status": "OK", "Authority": token}
 
@@ -1382,10 +1410,18 @@ async def deliver_psp_once(session: AsyncSession, settlement: PaymentSettlement)
     if payment is None:
         return
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
+    payment_id = int(payment.id)
     try:
         await notify_after_settlement(session, payment, order)
+    except SQLAlchemyError:
+        logger.exception("psp delivery notice failed payment=%s", payment_id)
+        # The notice claim is committed; an aborted transaction would fail every later
+        # query of the caller (the payment return page, the poller), which still reads
+        # the settlement the rollback expired.
+        await rollback_quiet(session)
+        await session.refresh(settlement)
     except Exception:
-        logger.exception("psp delivery notice failed payment=%s", payment.id)
+        logger.exception("psp delivery notice failed payment=%s", payment_id)
 
 
 def psp_poll_delay(age: timedelta) -> timedelta:
@@ -1498,6 +1534,7 @@ async def notify_after_settlement(
     from app.services.notifications import notify_new_subscription, notify_wallet_topup_ok
     from app.services.reseller_bots import open_notify_bot_for_user
 
+    payment_id = int(payment.id)
     user = await session.get(BotUser, payment.user_id)
     if not user:
         return
@@ -1508,6 +1545,13 @@ async def notify_after_settlement(
         try:
             await send_delivery_to_user(bot, user.telegram_id, session, payment, order)
         except Exception as send_exc:
+            if isinstance(send_exc, SQLAlchemyError):
+                # A failed statement aborts the transaction; recording the failure needs a
+                # fresh one, and the rollback expires the rows it is recorded on.
+                await rollback_quiet(session)
+                await session.refresh(payment)
+                if order is not None:
+                    await session.refresh(order)
             if order is not None:
                 try:
                     from app.services.delivery_failures import note_delivery_send_failure
@@ -1515,11 +1559,16 @@ async def notify_after_settlement(
                     await note_delivery_send_failure(
                         session, order=order, payment=payment, error=str(send_exc)
                     )
+                except SQLAlchemyError:
+                    logger.warning(
+                        "settlement delivery failure not recorded payment=%s", payment_id, exc_info=True
+                    )
+                    await rollback_quiet(session)
                 except Exception:
                     logger.debug("notify_after_settlement: ignored failure", exc_info=True)
             # Do not re-raise into callers that might confuse with payment failure —
             # financial approve already committed.
-            logger.exception("settlement notify delivery failed payment=%s", payment.id)
+            logger.exception("settlement notify delivery failed payment=%s", payment_id)
             return
         if payment.is_wallet_topup:
             await notify_wallet_topup_ok(bot, session, payment, user.telegram_id)

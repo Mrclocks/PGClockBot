@@ -105,6 +105,16 @@ class TransferTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(n.action, n.telegram_id) for n in notices], [("service_transfer_done", 1001)])
         self.assertIn("svc&lt;b&gt;", notice_text("service_transfer_done", service_name="svc<b>", reason=""))
 
+    async def test_the_new_owner_does_not_inherit_the_senders_name_or_muted_alerts(self) -> None:
+        async with self.Session() as session:
+            await session.execute(
+                UserService.__table__.update().where(UserService.id == 10).values(display_name="Mom's phone", alerts_muted=True)
+            )
+            await session.commit()
+        await self.accept(await self.make())
+        service = await self.service()
+        self.assertEqual((service.bot_user_id, service.display_name, service.alerts_muted), (FRIEND, None, False))
+
     async def test_a_link_works_once_even_for_two_people_at_once(self) -> None:
         token = await self.make()
         results = await asyncio.gather(self.accept(token), self.accept(token, user_id=OTHER), return_exceptions=True)

@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from app.services.admin_counters import PendingCounts
+
 
 class LeafHubKeyboardTests(unittest.TestCase):
     def test_users_and_settings_callbacks(self):
@@ -19,7 +21,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for b in row
         ]
         self.assertIn("adm:users:list:0", users)
-        self.assertIn("nv:adm:people", users)
+        self.assertIn("nv:adm:home", users)
 
         settings = [
             b.callback_data
@@ -27,12 +29,13 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for b in row
         ]
         self.assertIn("adm:st:sec:shop", settings)
-        self.assertIn("nv:adm:ra:adm_st_panel", settings)
-        self.assertIn("nv:adm:system", settings)
+        self.assertNotIn("nv:adm:ra:adm_st_panel", settings)
+        self.assertIn("nv:adm:home", settings)
 
     def test_backup_broadcast_plans(self):
         from app.bot.nav_inline import (
             admin_backup_hub_keyboard,
+            admin_broadcast_audience_keyboard,
             admin_broadcast_hub_keyboard,
             admin_plans_audience_hub_keyboard,
             admin_plans_add_type_hub_keyboard,
@@ -51,7 +54,13 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for row in admin_broadcast_hub_keyboard({}).inline_keyboard
             for b in row
         ]
-        self.assertIn("adm:broadcast:aud:all", bc)
+        self.assertEqual(bc[0], "nv:adm:bc:new")
+        audiences = [
+            b.callback_data
+            for row in admin_broadcast_audience_keyboard({}).inline_keyboard
+            for b in row
+        ]
+        self.assertIn("adm:broadcast:aud:all", audiences)
 
         pa = [
             b.callback_data
@@ -82,7 +91,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for b in row
         ]
         self.assertIn("nv:res:ra:res_st_shop", rs)
-        self.assertEqual(rs[-1], "nv:res:grp:shop")
+        self.assertEqual(rs[-1], "nv:res:home")
         self.assertNotIn("nv:res:close", rs)
 
         rp = [
@@ -107,6 +116,10 @@ class OpenAdminUsersInlineTests(unittest.IsolatedAsyncioTestCase):
         state.update_data = AsyncMock()
 
         with (
+            patch(
+                "app.bot.handlers.reply_nav.platform_pending_counts",
+                AsyncMock(return_value=PendingCounts()),
+            ),
             patch(
                 "app.bot.handlers.reply_nav._deny_unless_owner",
                 AsyncMock(return_value=True),
@@ -200,6 +213,10 @@ class OpenAdminPlansInlineTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
+                "app.bot.handlers.reply_nav.platform_pending_counts",
+                AsyncMock(return_value=PendingCounts()),
+            ),
+            patch(
                 "app.bot.handlers.reply_nav._deny_unless_owner",
                 AsyncMock(return_value=True),
             ),
@@ -281,10 +298,6 @@ class ShowNavLeafInlineTests(unittest.IsolatedAsyncioTestCase):
                 "app.bot.menu_nav.build_main_reply_keyboard",
                 AsyncMock(return_value=(main_kb, {}, "admin")),
             ),
-            patch(
-                "app.bot.menu_nav.kb.admin_users_reply_keyboard",
-                return_value="USERS_CHROME",
-            ) as chrome,
         ):
             await nav.show_nav_keyboard(
                 message,
@@ -297,7 +310,6 @@ class ShowNavLeafInlineTests(unittest.IsolatedAsyncioTestCase):
                 reseller_owner_id=None,
             )
 
-        chrome.assert_not_called()
         self.assertIs(
             message.answer.await_args.kwargs.get("reply_markup"),
             main_kb,

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,15 +29,23 @@ from app.services.customer_notice_queue import (
     NoticeOutcome,
     add_notice,
 )
+from app.services.reminder_messages import replace_key, track_reminder
 from app.services.auto_renew_offer import ACTION as AUTO_RENEW_OFFER, OFFER_TEXT as AUTO_RENEW_OFFER_TEXT
 from app.services.service_freeze_settings import RESUMED_ACTION as FREEZE_RESUMED, RESUMED_TEXT as FREEZE_RESUMED_TEXT
 from app.services.service_transfer_settings import DONE_ACTION as TRANSFER_DONE, DONE_TEXT as TRANSFER_DONE_TEXT
+from app.services.service_reservation_settings import (
+    NOTICE_REMINDER as RESERVATION_REMINDER,
+    NOTICE_RESERVED as RESERVATION_RESERVED,
+    NOTICE_TEXTS as RESERVATION_NOTICE_TEXTS,
+)
 from app.services.order_expiry_texts import EXPIRED_ACTION as ORDER_EXPIRED, EXPIRED_TEXT as ORDER_EXPIRED_TEXT
+from app.services.outage_settings import RESOLVED_ACTION as OUTAGE_RESOLVED, RESOLVED_TEXT as OUTAGE_RESOLVED_TEXT
 from app.services.customer_notice_buttons import (
     auto_renew_button,
     buy_new_button,
     help_row,
     renew_button,
+    reservation_button,
     services_button,
     support_button,
     volume_pack_button,
@@ -131,13 +139,16 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     """The Persian message; every dynamic part is escaped for Telegram HTML."""
     fixed = {
         AUTO_RENEW_OFFER: AUTO_RENEW_OFFER_TEXT, FREEZE_RESUMED: FREEZE_RESUMED_TEXT, TRANSFER_DONE: TRANSFER_DONE_TEXT,
-        ORDER_EXPIRED: ORDER_EXPIRED_TEXT,
+        ORDER_EXPIRED: ORDER_EXPIRED_TEXT, OUTAGE_RESOLVED: OUTAGE_RESOLVED_TEXT,
     }.get(action)
     if fixed is not None:
         return fixed.format(name=html.escape(service_name or "—"))
     template = CLEANUP_NOTICE_TEXTS.get(action)
     if template is not None:
         return template.format(name=html.escape(service_name or "—"), date=html.escape(reason or "—"))
+    template = RESERVATION_NOTICE_TEXTS.get(action)
+    if template is not None:
+        return template.format(name=html.escape(service_name or "—"), detail=html.escape(reason or "—"))
     title = ACTION_NOTICE_TITLES[action]
     lines = [f"<b>{title}</b>", f"سرویس: <code>{html.escape(service_name or '—')}</code>", f"علت: {html.escape(reason)}"]
     hint = ACTION_NOTICE_HINTS.get(action)
@@ -252,6 +263,8 @@ def _way_out_rows(notice: CustomerNotice, *, sells_volume_packs: bool) -> list[l
         return []
     if notice.action == AUTO_RENEW_OFFER:
         return [[auto_renew_button(int(notice.service_id))]]
+    if notice.action in (RESERVATION_RESERVED, RESERVATION_REMINDER):
+        return [[reservation_button(int(notice.service_id))]]
     rows = []
     if notice.action in VOLUME_PACK_ACTIONS and sells_volume_packs:
         rows.append([volume_pack_button(int(notice.service_id))])
@@ -296,7 +309,7 @@ async def deliver_notice(
     sells_packs = bool(packs_for and notice.action in VOLUME_PACK_ACTIONS and await packs_for(notice.shop_id))
     markup = notice_markup_for(notice, sells_volume_packs=sells_packs)
     try:
-        await _send_with_default_fallback(
+        sent = await _send_with_default_fallback(
             bot, int(notice.telegram_id), custom_text, default_text, markup=markup, notice_id=notice.id
         )
     except TelegramRetryAfter as exc:
@@ -309,6 +322,8 @@ async def deliver_notice(
     except (TelegramAPIError, OSError, TimeoutError):
         logger.warning("customer notice failed id=%s", notice.id, exc_info=True)
         return NoticeOutcome(OUTCOME_RETRY)
+    # A newer notice of the same kind about the same service replaces the older one in the chat.
+    await track_reminder(session, bot, sent, key=replace_key(f"cn:{notice.action}", notice.service_id))
     return NoticeOutcome(OUTCOME_SENT)
 
 
@@ -320,19 +335,18 @@ async def _send_with_default_fallback(
     *,
     markup: InlineKeyboardMarkup,
     notice_id: int | None,
-) -> None:
+) -> Message:
     """Send the shop's text; when Telegram refuses it (stray ``<``, open tag), send the built-in text.
 
     Without this a shop whose edited text is not valid HTML would lose every notice of that kind.
     """
     if custom_text is None:
-        await bot.send_message(chat_id, default_text, parse_mode="HTML", reply_markup=markup)
-        return
+        return await bot.send_message(chat_id, default_text, parse_mode="HTML", reply_markup=markup)
     try:
-        await bot.send_message(chat_id, custom_text, parse_mode="HTML", reply_markup=markup)
+        return await bot.send_message(chat_id, custom_text, parse_mode="HTML", reply_markup=markup)
     except TelegramBadRequest:
         logger.warning("custom notice text refused by Telegram id=%s; sending the default", notice_id, exc_info=True)
-        await bot.send_message(chat_id, default_text, parse_mode="HTML", reply_markup=markup)
+        return await bot.send_message(chat_id, default_text, parse_mode="HTML", reply_markup=markup)
 
 
 async def log_and_notify(

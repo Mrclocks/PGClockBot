@@ -17,7 +17,7 @@ import re
 from html.parser import HTMLParser
 from typing import Any, Callable, Mapping, Sequence
 
-from aiogram.types import MessageEntity
+from aiogram.types import MessageEntity, RichTextCustomEmoji
 
 from app.services.bot_texts import BOT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
@@ -132,6 +132,62 @@ def visible_text(raw: str | None) -> str:
     parser.feed(rich_plain_text(raw))
     parser.close()
     return "".join(parser.parts).strip()
+
+
+class _RichPieces(HTMLParser):
+    """Splits a Telegram-HTML template into plain text and premium emoji; every other tag is dropped."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.pieces: list[str | RichTextCustomEmoji] = []
+        self._emoji_id: str | None = None
+        self._emoji_text: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "br":
+            self._add("\n")
+        elif tag == "tg-emoji":
+            self._emoji_id = dict(attrs).get("emoji-id") or None
+            self._emoji_text = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag != "tg-emoji" or self._emoji_id is None:
+            return
+        fallback = "".join(self._emoji_text)
+        if self._emoji_id.isdigit() and fallback:
+            self.pieces.append(RichTextCustomEmoji(custom_emoji_id=self._emoji_id, alternative_text=fallback))
+        else:
+            self._add(fallback)
+        self._emoji_id = None
+
+    def handle_data(self, data: str) -> None:
+        if self._emoji_id is not None:
+            self._emoji_text.append(data)
+        else:
+            self._add(data)
+
+    def _add(self, text: str) -> None:
+        if self.pieces and isinstance(self.pieces[-1], str):
+            self.pieces[-1] += text
+        elif text:
+            self.pieces.append(text)
+
+
+def html_rich_pieces(template: str) -> list[str | RichTextCustomEmoji]:
+    """A Telegram-HTML template as rich-message pieces: its text (tags dropped) and its premium emoji.
+
+    Placeholders stay in the text pieces, so the caller fills them with plain values afterwards and a
+    value can never become a tag.
+    """
+    parser = _RichPieces()
+    parser.feed(template or "")
+    parser.close()
+    pieces = parser.pieces
+    if pieces and isinstance(pieces[0], str):
+        pieces[0] = pieces[0].lstrip()
+    if pieces and isinstance(pieces[-1], str):
+        pieces[-1] = pieces[-1].rstrip()
+    return [piece for piece in pieces if piece != ""]
 
 
 def content_fingerprint(raw: str | None) -> str:
@@ -487,7 +543,9 @@ CONNECTION_STATUS_RICH_KEYS = frozenset(
 
 # HTML message templates (placeholders filled by message_variables) whose bot edit keeps premium
 # emoji as <tg-emoji> tags in the stored HTML instead of a packed value.
-HTML_TEMPLATE_EMOJI_KEYS = frozenset({"user_alert_time_text", "user_alert_traffic_text", *NOTICE_TEXT_KEYS})
+HTML_TEMPLATE_EMOJI_KEYS = frozenset(
+    {"user_alert_time_text", "user_alert_traffic_text", "first_connect_text", *NOTICE_TEXT_KEYS}
+)
 
 # Message bodies packed/re-sent with entities. Button labels use icon_custom_emoji_id
 # separately (see is_button_label_key) — do not put btn_* here except legacy terms btns.

@@ -10,6 +10,7 @@ from __future__ import annotations
 from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
 
 from app.db.models import Role
+from app.services.auto_renew_settings import offered_actions
 from app.services.chat_cleanup_config import is_menu_keyboard_persistent
 from app.services.users import on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
@@ -107,6 +108,13 @@ REPLY_ACTION_RESELLER_APPLY = _k.REPLY_ACTION_RESELLER_APPLY
 REPLY_ACTION_RES_ADD_REP = _k.REPLY_ACTION_RES_ADD_REP
 REPLY_ACTION_RES_PREVIEW = _k.REPLY_ACTION_RES_PREVIEW
 REPLY_ACTION_RES_ST_PANEL = _k.REPLY_ACTION_RES_ST_PANEL
+# Default labels of the removed web panel buttons: a reply keyboard sent before the removal still
+# carries them, and their actions now open the matching bot menu.
+RETIRED_ADMIN_WEB_LABELS = (
+    ("🌐 مدیریت کامل در وب‌پنل", REPLY_ACTION_ADM_USERS_WEB),
+    ("🌐 وب‌پنل", REPLY_ACTION_ADM_ST_PANEL),
+)
+RETIRED_SHOP_WEB_LABEL = "🌐 وب‌پنل"
 REPLY_ACTION_SERVICES = _k.REPLY_ACTION_SERVICES
 REPLY_ACTION_SHOP = _k.REPLY_ACTION_SHOP
 REPLY_ACTION_SUPPORT = _k.REPLY_ACTION_SUPPORT
@@ -352,7 +360,6 @@ def _admin_users_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]
     return [
         (REPLY_ACTION_ADM_USERS_LIST, _t(ui, "btn_adm_users_list")),
         (REPLY_ACTION_ADM_USERS_SEARCH, _t(ui, "btn_adm_users_search")),
-        (REPLY_ACTION_ADM_USERS_WEB, _t(ui, "btn_adm_users_web")),
     ]
 
 
@@ -366,7 +373,7 @@ def _admin_resellers_submenu_entries(ui: dict | None = None) -> list[tuple[str, 
 
 
 def _admin_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    # Labels MUST match admin_settings.SECTIONS[*]["title"] for HUB_ORDER keys
+    # One button per admin_settings.HUB_ORDER section, in that order, then the web panel.
     return [
         ("adm_st_shop", _t(ui, "btn_adm_st_shop")),
         ("adm_st_menu", _t(ui, "btn_adm_st_menu")),
@@ -378,7 +385,6 @@ def _admin_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, s
         ("adm_st_support", _t(ui, "btn_adm_st_support")),
         ("adm_st_guides", _t(ui, "btn_adm_st_guides")),
         ("adm_st_notify", _t(ui, "btn_adm_st_notify")),
-        (REPLY_ACTION_ADM_ST_PANEL, _t(ui, "btn_adm_st_panel")),
     ]
 
 
@@ -490,7 +496,6 @@ def _reseller_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str
         ("res_st_guides", _t(ui, "btn_res_st_guides")),
         ("res_st_notify", _t(ui, "btn_res_st_notify")),
         ("res_st_bot", _t(ui, "btn_res_st_bot")),
-        (REPLY_ACTION_RES_ST_PANEL, _t(ui, "btn_res_st_panel")),
     ]
 
 
@@ -835,77 +840,6 @@ def main_reply_keyboard(
     )
 
 
-def admin_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    pg_features: frozenset[str] | set[str] | None = None,
-    can_manage_representatives: bool = True,
-) -> ReplyKeyboardMarkup:
-    """Admin hub groups as an explicit submenu (with back + home)."""
-    _ = (pg_features, can_manage_representatives)  # ACL applied inside groups
-    rows = _pack_reply_rows(
-        _reply_admin_hub_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="پنل ادمین…")
-
-
-def admin_ops_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_ops_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="عملیات روزانه…")
-
-
-def admin_people_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    can_manage_representatives: bool = True,
-) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_people_entries(
-            ui, can_manage_representatives=can_manage_representatives
-        ),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="افراد…")
-
-
-def admin_product_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    pg_features: frozenset[str] | set[str] | None = None,
-) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_product_entries(ui, pg_features=pg_features),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="محصول و پاسارگارد…")
-
-
-def admin_marketing_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_marketing_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="بازاریابی…")
-
-
-def admin_system_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _reply_admin_system_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="سیستم…")
-
-
 def wallet_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
     rows = _pack_reply_rows(
         _wallet_submenu_entries(ui),
@@ -931,17 +865,6 @@ def loyalty_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
         footer_row=_submenu_footer(ui),
     )
     return _reply_markup(rows, placeholder="باشگاه مشتریان — یک گزینه را انتخاب کنید…")
-
-
-def admin_loyalty_reply_keyboard(
-    ui: dict | None = None, *, include_tiers: bool = True
-) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_loyalty_submenu_entries(ui, include_tiers=include_tiers),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="مدیریت باشگاه مشتریان…")
 
 
 def reseller_reply_keyboard(profile=None, ui: dict | None = None) -> ReplyKeyboardMarkup:
@@ -981,86 +904,6 @@ def pg_reply_keyboard(
         footer_row=_submenu_footer(ui),
     )
     return _reply_markup(rows, placeholder="پاسارگارد — یک گزینه را انتخاب کنید…")
-
-
-def admin_users_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(_admin_users_submenu_entries(ui), ui, footer_row=_submenu_footer(ui))
-    return _reply_markup(rows, placeholder="کاربران ربات…")
-
-
-def admin_resellers_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_resellers_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="نمایندگان…")
-
-
-def admin_settings_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_settings_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="تنظیمات…")
-
-
-def admin_backup_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_backup_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="بکاپ / ریستور…")
-
-
-def admin_broadcast_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_broadcast_submenu_entries(ui), ui, footer_row=_submenu_footer(ui)
-    )
-    return _reply_markup(rows, placeholder="مخاطب پیام گروهی…")
-
-
-def admin_plans_audience_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
-    rows = _pack_reply_rows(
-        _admin_plans_audience_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="مخاطب پلن را انتخاب کنید…")
-
-
-def admin_plans_kind_reply_keyboard(
-    audience: str,
-    ui: dict | None = None,
-) -> ReplyKeyboardMarkup:
-    """List screen reply keyboard — «افزودن پلن» + back/home (audience kept for API compat)."""
-    _ = audience
-    rows = _pack_reply_rows(
-        _admin_plans_list_entries(ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="پلن را از پیام انتخاب کنید یا افزودن…")
-
-
-def admin_plans_add_type_reply_keyboard(
-    audience: str,
-    ui: dict | None = None,
-) -> ReplyKeyboardMarkup:
-    """Type picker on reply keyboard after «افزودن پلن»."""
-    rows = _pack_reply_rows(
-        _admin_plans_add_type_entries(audience, ui),
-        ui,
-        footer_row=_submenu_footer(ui),
-    )
-    return _reply_markup(rows, placeholder="نوع پلن را انتخاب کنید…")
-
-
-def admin_plans_reply_keyboard(
-    ui: dict | None = None,
-    *,
-    audience: str | None = None,
-) -> ReplyKeyboardMarkup:
-    """Plans hub: audience or kind step on reply keyboard."""
-    if audience in {"users", "resellers"}:
-        return admin_plans_kind_reply_keyboard(audience, ui)
-    return admin_plans_audience_reply_keyboard(ui)
 
 
 def reseller_settings_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:
@@ -1219,6 +1062,8 @@ def reply_action_map(
             # Legacy service-action reply labels (stale keyboards after Wave B)
             for key, text in _service_action_entries(ui):
                 mapping.setdefault((text or "").strip(), key)
+            for text, key in _RETIRED_SERVICE_ACTION_LABELS:
+                mapping.setdefault(text, key)
 
         if platform_admin:
             for key, text in _wallet_submenu_entries(ui):
@@ -1241,6 +1086,8 @@ def reply_action_map(
                 mapping[(text or "").strip()] = key
             for key, text in _admin_settings_submenu_entries(ui):
                 mapping[(text or "").strip()] = key
+            for text, key in RETIRED_ADMIN_WEB_LABELS:
+                mapping.setdefault(text, key)
             for key, text in _admin_backup_submenu_entries(ui):
                 mapping[(text or "").strip()] = key
             for key, text in _admin_broadcast_submenu_entries(ui):
@@ -1292,6 +1139,7 @@ def reply_action_map(
                 if shop_feature_allowed(key="shop_settings", profile=profile):
                     for key, text in _reseller_settings_submenu_entries(ui):
                         mapping[(text or "").strip()] = key
+                    mapping.setdefault(RETIRED_SHOP_WEB_LABEL, REPLY_ACTION_RES_ST_PANEL)
                 if shop_feature_allowed(key="plans", profile=profile):
                     for key, text in _reseller_plans_submenu_entries(ui):
                         mapping[(text or "").strip()] = key
@@ -1348,17 +1196,26 @@ def reseller_apply_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup
     )
 
 
+# Labels older keyboards still carry: refresh (now opening the card again) and the former automation name.
+_RETIRED_SERVICE_ACTION_LABELS: tuple[tuple[str, str], ...] = (
+    ("♻️ رفرش وضعیت", REPLY_ACTION_SVC_REFRESH),
+    ("⚙️ تنظیمات خودکار", REPLY_ACTION_SVC_AUTO),
+)
+
+
 def _service_action_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    return [
+    entries = [
         (REPLY_ACTION_SVC_LINK, _t(ui, "btn_sub_link")),
         (REPLY_ACTION_SVC_GUIDE, _t(ui, "btn_guides") or "📘 آموزش اتصال"),
         (REPLY_ACTION_SVC_CANCEL, "📝 درخواست لغو سرویس"),
         (REPLY_ACTION_SVC_RENEW, _t(ui, "btn_renew")),
         (REPLY_ACTION_SVC_ADDON, _t(ui, "btn_svc_addon") or "➕ حجم / زمان"),
-        (REPLY_ACTION_SVC_AUTO, "⚙️ تنظیمات خودکار"),
-        (REPLY_ACTION_SVC_REFRESH, "♻️ رفرش وضعیت"),
+        (REPLY_ACTION_SVC_AUTO, _t(ui, "btn_svc_auto") or "🔂 تمدید خودکار"),
         (REPLY_ACTION_SVC_DELETE, "🗑 حذف سرویس"),
     ]
+    if offered_actions(ui or {}):
+        return entries
+    return [entry for entry in entries if entry[0] != REPLY_ACTION_SVC_AUTO]
 
 
 def service_actions_reply_keyboard(ui: dict | None = None) -> ReplyKeyboardMarkup:

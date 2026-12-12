@@ -29,6 +29,9 @@ SERVER_LOCAL_KEYS = (
     "CONNECTION_MONITOR_XRAY_SHA256",
     "DEPLOYED_CHANNEL",
 )
+# Where the panel and the webhook are reached. A backup's HTTPS address is kept only when its
+# certificate comes along; otherwise the panel would announce an address it cannot serve.
+ADDRESS_KEYS = ("PUBLIC_BASE_URL", "WEBHOOK_URL")
 # Columns encrypted with WEB_SECRET (fixed allow-list: the names go into SQL).
 ENCRYPTED_COLUMNS = (
     ("reseller_profiles", "pg_admin_password_enc"),
@@ -69,24 +72,42 @@ def env_value(text: str, key: str) -> str | None:
     return value
 
 
-def merge_restored_env(backup_text: str, current_text: str) -> str:
-    """The backup's ``.env`` with this server's own keys kept as they are now."""
+def merge_restored_env(backup_text: str, current_text: str, *, keep: tuple[str, ...] = ()) -> str:
+    """The backup's ``.env`` with this server's own keys (and the ``keep`` keys) as they are now.
+
+    A kept key this server does not set is dropped from the backup's lines too.
+    """
     current = _assignments(current_text)
+    local = (*SERVER_LOCAL_KEYS, *keep)
     lines: list[str] = []
     seen: set[str] = set()
     for line in backup_text.splitlines():
         match = _ASSIGNMENT.match(line)
         key = match.group(1) if match else None
-        if key in SERVER_LOCAL_KEYS:
+        if key in local:
             seen.add(key)
             if key in current:
                 lines.append(current[key])
                 continue
+            if key in keep:
+                continue
         lines.append(line)
-    missing = [current[key] for key in SERVER_LOCAL_KEYS if key in current and key not in seen]
+    missing = [current[key] for key in local if key in current and key not in seen]
     if missing:
         lines += ["", "# Kept from this server during backup restore", *missing]
     return "\n".join(lines) + "\n"
+
+
+def with_env_value(text: str, key: str, value: str) -> str:
+    """``text`` with ``key`` set to ``value``: the last assignment is replaced, or one is appended."""
+    line = f'{key}="{value}"'
+    lines = text.splitlines()
+    for index in range(len(lines) - 1, -1, -1):
+        match = _ASSIGNMENT.match(lines[index])
+        if match and match.group(1) == key:
+            lines[index] = line
+            return "\n".join(lines) + "\n"
+    return "\n".join([*lines, line]) + "\n"
 
 
 def write_private_bytes(path: Path, content: bytes) -> None:

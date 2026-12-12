@@ -80,6 +80,28 @@ class Phase2AProvisionTests(unittest.IsolatedAsyncioTestCase):
             return_value=username,
         )
 
+    async def test_the_main_admin_prefix_wraps_a_level1_name(self) -> None:
+        from app.db.models import Setting
+
+        async with self.Session() as session:
+            owner = await ensure_owner_principal(session)
+            session.add(Setting(key="shop_username_prefix", value="xcel"))
+            await session.commit()
+            with self._patch_pg(), self._patch_owner_env():
+                result = await provision_level1_principal(
+                    session,
+                    _owner_staff(owner),
+                    Level1ProvisionRequest(
+                        pg_username="Principal_P",
+                        pg_password=_PG_PASSWORD,
+                        idempotency_key="prov-prefix-1",
+                        pg_role_id=10,
+                    ),
+                )
+                await session.commit()
+        self.assertEqual(result.pg_username, "xcel_principal_p")
+        self.assertEqual(self._pg.create_admin.await_args.args[0]["username"], "xcel_principal_p")
+
     async def test_a_owner_can_create_level1(self) -> None:
         async with self.Session() as session:
             owner = await ensure_owner_principal(session)

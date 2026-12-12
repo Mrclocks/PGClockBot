@@ -7,7 +7,8 @@
      opacity) and stays off on desktop.
    - The header shapes turn into the next page's shapes when the page changes (CSS view transitions). On a weak
      phone the new page's own start-up work leaves the morph without frames, so there the outgoing page skips it
-     and the page changes as it did before. */
+     and the page changes as it did before. Once a transition ends, the bottom bar's box is set afresh for one
+     frame: iOS Safari could otherwise keep the bar where the page was during the transition, halfway up the screen. */
 (function (root) {
   'use strict';
 
@@ -19,6 +20,9 @@
   var OPEN_AFTER = 32;
   var FOLDED_CLASS = 'hdr-folded';
   var SWAP_CLASS = 'hdr-swapping';
+  var RESEAT_CLASS = 'dock-reseat';
+  // A page transition lasts well under a second; past this the bar is set afresh anyway.
+  var TRANSITION_WAIT_MS = 3000;
   // The page morph needs a fast phone: measured with the processor 3 times slower it already drops frames while
   // the new page starts up. Chromium reports memory rounded down to a power of two (a 6 GB phone reports 4), and
   // only its top tier reports 8.
@@ -77,14 +81,21 @@
     return !(state.inResults && state.resultsScroll);
   }
 
+  /** Whether to keep waiting for a page transition to end before setting the bottom bar afresh. Pure. */
+  function waitsForTransition(isActive, elapsedMs) {
+    return Boolean(isActive) && elapsedMs < TRANSITION_WAIT_MS;
+  }
+
   var api = {
     nextFoldState: nextFoldState,
     isWeakDevice: isWeakDevice,
     holdsPageScroll: holdsPageScroll,
+    waitsForTransition: waitsForTransition,
     searchPin: searchPin,
     TOP_ZONE: TOP_ZONE,
     FOLD_AFTER: FOLD_AFTER,
     OPEN_AFTER: OPEN_AFTER,
+    TRANSITION_WAIT_MS: TRANSITION_WAIT_MS,
   };
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
@@ -102,10 +113,46 @@
     // this class gives its shapes the transition glass in time for the picture (panel-nav-modes.css).
     document.documentElement.classList.add(SWAP_CLASS);
   });
-  // A page restored from the back-forward cache comes back with its live glass.
-  root.addEventListener('pageshow', function () {
+  // A page restored from the back-forward cache comes back with its live glass, and its bar set afresh.
+  root.addEventListener('pageshow', function (event) {
     document.documentElement.classList.remove(SWAP_CLASS);
+    if (event.persisted) reseatDock();
   });
+
+  /** For one frame the bar's box drops its own layer (panel-nav-modes.css), so it is placed on the screen afresh. */
+  function reseatDock() {
+    var dock = document.querySelector('.bottom-dock');
+    if (!dock) return;
+    var html = document.documentElement;
+    html.classList.add(RESEAT_CLASS);
+    void dock.offsetHeight;
+    root.requestAnimationFrame(function () {
+      html.classList.remove(RESEAT_CLASS);
+    });
+  }
+
+  function isTransitionActive() {
+    try {
+      return document.documentElement.matches(':active-view-transition');
+    } catch (err) {
+      // An engine without the selector runs no page transitions (the CSS is gated on it).
+      return false;
+    }
+  }
+
+  /** Sets the bar afresh once the page transition that showed this page, if any, has ended. */
+  function initDockReseat() {
+    if (!document.querySelector('.bottom-dock')) return;
+    var started = root.performance.now();
+    function check() {
+      if (waitsForTransition(isTransitionActive(), root.performance.now() - started)) {
+        root.requestAnimationFrame(check);
+        return;
+      }
+      reseatDock();
+    }
+    check();
+  }
 
   function initFold() {
     // A page without the header brand (the login page) has nothing to fold; CSS limits the fold to phones.
@@ -185,6 +232,7 @@
   function init() {
     initFold();
     initSearchPin();
+    initDockReseat();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

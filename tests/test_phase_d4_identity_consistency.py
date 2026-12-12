@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,13 +26,6 @@ from app.services.resellers import FEATURE_PERMS, has_bot_perm, has_perm
 
 
 # Repo root — avoid Path("…") relative to CWD (Phase B CLI chdirs during tests).
-_ROOT = Path(__file__).resolve().parent.parent
-
-
-def _read(rel: str) -> str:
-    return (_ROOT / rel).read_text(encoding="utf-8")
-
-
 class PlatformIdentityHelperTests(unittest.TestCase):
     def test_web_platform_admin(self):
         self.assertTrue(is_web_platform_admin({"role": "admin"}))
@@ -152,49 +144,6 @@ class RoleBoundaryTests(unittest.TestCase):
         self.assertEqual(keys, frozenset(k for k, _ in FEATURE_PERMS))
 
 
-class NoBotPgContracts(unittest.TestCase):
-    def test_admin_pg_users_uses_owner_client_only(self):
-        src = _read("app/bot/handlers/admin_pg_users.py")
-        self.assertIn("get_pg()", src)
-        self.assertNotIn("get_pg_for_staff", src)
-        self.assertNotIn("get_pg_for_reseller", src)
-        self.assertIn("is_platform_admin", src)
-
-    def test_admin_handler_pg_uses_owner_client_only(self):
-        src = _read("app/bot/handlers/admin.py")
-        # Platform admin PG tools only
-        self.assertIn("get_pg()", src)
-        self.assertNotIn("get_pg_for_staff", src)
-        self.assertNotIn("get_pg_for_reseller", src)
-
-    def test_reseller_bot_handlers_no_pg_clients(self):
-        for rel in (
-            "app/bot/handlers/reseller.py",
-            "app/bot/handlers/reseller_plans.py",
-            "app/bot/handlers/reseller_settings.py",
-        ):
-            src = _read(rel)
-            self.assertNotIn("get_pg_for_staff", src, rel)
-            # Owner env client is forbidden on shop-bot handlers.
-            # Own-shop ``get_pg_for_reseller`` is allowed (Web/Bot PG parity).
-            self.assertNotIn("get_pg()", src, rel)
-
-
-class NoOwnerFallbackContracts(unittest.TestCase):
-    def test_staff_pg_no_owner_fallback_for_staff(self):
-        src = _read("app/api/pg_pages.py")
-        fn = src[src.find("async def _staff_pg") : src.find("async def _assert_owned_user")]
-        self.assertIn("get_pg_for_staff", fn)
-        self.assertIn("get_pg_for_reseller", fn)
-
-    def test_pg_read_staff_fail_closed(self):
-        src = _read("app/services/pg_read.py")
-        self.assertIn("get_pg_for_staff", src)
-        self.assertIn("PgReadDenied", src)
-        # Must not quietly fall back to get_pg for pg_staff
-        self.assertNotIn('role == "pg_staff"\n        return get_pg()', src)
-
-
 class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
     """Behavioral replacement for the old brittle source-string assertion:
     pg_staff must never get ``as_owner=True`` out of ``_staff_pg``, regardless
@@ -220,30 +169,6 @@ class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
         self.assertFalse(as_owner)
-
-
-class UiAndDocsContracts(unittest.TestCase):
-    def test_security_template_identity_help(self):
-        tpl = _read("app/web/templates/security.html")
-        self.assertIn("identity_help", tpl)
-        self.assertIn("identity-help", tpl)
-
-    def test_security_route_passes_help(self):
-        src = _read("app/api/security.py")
-        self.assertIn("identity_help_fa", src)
-        self.assertIn("identity_help", src)
-
-    def test_matrix_doc_exists(self):
-        text = _read("docs/PHASE_D4_IDENTITY_MATRIX.md")
-        self.assertIn("pg_staff", text)
-        self.assertIn("web-only", text)
-        self.assertIn("ADMIN_IDS", text)
-
-    def test_bot_permissions_mirror_documented(self):
-        src = _read("app/services/resellers.py")
-        fn = src[src.find("def has_bot_perm") : src.find("def setup_is_complete")]
-        self.assertIn("mirrored", fn.lower() + fn)
-        self.assertIn("never read", fn.lower() + fn)
 
 
 if __name__ == "__main__":

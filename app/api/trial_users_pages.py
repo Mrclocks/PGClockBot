@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import recover_session
+from app.services.finance_tabs import TRIAL_USERS_PERMISSION, finance_tab_access, trial_users_shop_scope
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 from app.services.table_bulk import parse_bulk_ids, redirect_bulk, sanitize_return_to
 from app.services.trial_user_actions import block_trial_users, message_trial_users, reset_trials
 from app.services.trial_users import (
@@ -22,7 +22,7 @@ from app.services.trial_users import (
 )
 
 TRIAL_USERS_PATH = "/trial-users"
-VIEW_PERMISSION = "trial_users"
+VIEW_PERMISSION = TRIAL_USERS_PERMISSION
 MANAGE_PERMISSION = "trial_users_manage"
 SETTINGS_PERMISSION = "shop_settings"
 OWNER_SETTINGS_HREF = "/settings?tab=limits"
@@ -31,11 +31,9 @@ SHOP_SETTINGS_HREF = "/shop-settings?tab=limits"
 
 def trial_users_scope(staff: dict, permission: str = VIEW_PERMISSION) -> int | None:
     """The shop whose trial takers this staff member may handle; 403 when none."""
-    if not can_shop(authz_from_staff(staff), permission):
-        raise HTTPException(403)
     try:
-        return resolve_shop_scope_id(staff)
-    except ShopScopeError:
+        return trial_users_shop_scope(staff, permission)
+    except PermissionError:
         raise HTTPException(403) from None
 
 
@@ -84,6 +82,7 @@ def register_trial_users_pages(
             "trial_users.html",
             {
                 "staff": staff,
+                "finance_access": finance_tab_access(staff),
                 "rows": page.rows,
                 "next_before": page.next_before,
                 "summary": summary,

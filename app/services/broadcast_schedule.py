@@ -12,8 +12,8 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from app.services.daily_report import format_jalali_parts
 from app.services.numbers import to_fa_digits
+from app.services.date_display import date_parts
 
 TEHRAN = ZoneInfo("Asia/Tehran")
 SCHEDULE_MAX_DAYS = 7
@@ -32,7 +32,7 @@ class DayChoice:
 
 
 def _date_label(day: datetime) -> str:
-    parts = format_jalali_parts(day)
+    parts = date_parts(day)
     return f"{to_fa_digits(parts['day'])} {parts['month_name']}"
 
 

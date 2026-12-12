@@ -242,7 +242,7 @@
         <td class="cell-tight li-value">{% if p %}<bdi dir="ltr">{{ p.percent | num }}%</bdi>{% else %}—{% endif %}</td>
         <td class="col-hide-sm li-sub">{% if p %}{{ p.valid_days | num }} روز{% else %}—{% endif %}</td>
         {% set result = coupon_results.get(trigger) %}
-        <td class="col-hide-sm li-sub">{% if result and result.issued %}{{ result.issued | num }} صادر · {{ result.used | num }} استفاده{% else %}—{% endif %}</td>
+        <td class="col-hide-sm li-sub">{% if result and result.issued %}{{ result.issued | num }} صادر · {{ result.used | num }} استفاده{% if result.sales %} · فروش <bdi dir="ltr">{{ result.sales | money }}</bdi>{% endif %}{% else %}—{% endif %}</td>
         <td class="cell-tight li-badge"><span class="badge {{ 'ok' if p and p.enabled else 'neutral' }}">{{ 'روشن' if p and p.enabled else 'خاموش' }}</span></td>
         <td class="col-actions">
           {% call row_actions() %}

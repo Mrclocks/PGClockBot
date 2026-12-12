@@ -51,8 +51,11 @@ class RecorderTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(tally.db_seconds, 0)
 
     async def test_a_statement_records_the_app_line_that_ran_it(self) -> None:
-        from app.services.users import get_all_settings
+        from app.services.users import clear_settings_cache, get_all_settings
 
+        # A test that ran earlier in this process may have left the settings cached, and a cache
+        # hit runs no statement at all.
+        clear_settings_cache()
         engine = scoped_async_engine()
         self.addAsyncCleanup(engine.dispose)
         self.recorder.attach(engine)

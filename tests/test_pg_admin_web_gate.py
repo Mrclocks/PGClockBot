@@ -5,6 +5,13 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from urllib.parse import unquote
+
+from sqlalchemy import update
+
+from app.db.models import ResellerProfile
+from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
+from tests.test_update_owner_only import SHOP_SESSION, RoutesHarness
 
 
 class ClassifyPgAdminTests(unittest.TestCase):
@@ -149,17 +156,29 @@ class PurgeOrphanTests(unittest.IsolatedAsyncioTestCase):
         session.commit.assert_awaited()
 
 
-class LoginWiringTests(unittest.TestCase):
-    def test_login_uses_access_denied_message(self):
-        from pathlib import Path
+class ShopSessionGateTests(RoutesHarness):
+    """A shop whose panel admin the gate refuses, or whose profile is off, is signed out with the reason."""
 
-        from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
+    async def open_home(self) -> str:
+        cookie = f"session={self.signer.dumps(SHOP_SESSION)}; csrf=token"
+        response = await self.client.get("/home", headers={"cookie": cookie})
+        self.assertEqual(response.status_code, 303)
+        location = unquote(response.headers["location"])
+        self.assertIn("/login?err=", location)
+        return location
 
-        src = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("PG_ACCESS_DENIED_MSG", src)
-        self.assertIn("enforce_pg_admin_web_gate", src)
-        self.assertIn("login?err=", src)
-        self.assertTrue(PG_ACCESS_DENIED_MSG)
+    async def test_a_refused_panel_admin_is_signed_out_with_the_gate_message(self) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5)
+                               .values(pg_admin_username="shopadmin"))
+        gate = AsyncMock(return_value=(False, "ادمین شما غیرفعال است"))
+        with patch("app.services.pg_staff_access.enforce_pg_admin_web_gate", gate):
+            self.assertIn("ادمین شما غیرفعال است", await self.open_home())
+
+    async def test_an_inactive_shop_is_signed_out_with_the_access_message(self) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5).values(is_active=False))
+        self.assertIn(PG_ACCESS_DENIED_MSG, await self.open_home())
 
 
 if __name__ == "__main__":

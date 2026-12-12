@@ -328,6 +328,11 @@ def _has_bot_token() -> bool:
     return bool(token) and not is_placeholder_bot_token(token)
 
 
+def has_login_and_bot() -> bool:
+    """True when a real panel login and bot token are configured (what a restored .env brings)."""
+    return _has_web_password() and _has_bot_token()
+
+
 def _has_admin_ids() -> bool:
     raw = _env_get("ADMIN_IDS")
     if not raw:

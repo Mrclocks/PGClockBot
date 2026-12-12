@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import io
 import unittest
 import zipfile
@@ -62,20 +61,6 @@ class CaptionComposeTests(unittest.TestCase):
 
 
 class DeliveryOrderContractTests(unittest.TestCase):
-    def test_guides_after_qr_and_wireguard(self):
-        from app.services import delivery as delivery_mod
-
-        src = inspect.getsource(delivery_mod._deliver_subscription_order)
-        qr_i = src.index("send_subscription_qr_photo")
-        wg_i = src.index("deliver_wireguard")
-        guide_i = src.index("_send_delivery_guides")
-        self.assertLess(qr_i, wg_i)
-        self.assertLess(wg_i, guide_i)
-        self.assertIn("caption_header", src)
-        self.assertIn("_delivery_qr_header", src)
-        dispatcher = inspect.getsource(delivery_mod.send_delivery_to_user)
-        self.assertIn("_deliver_subscription_order", dispatcher)
-
     def test_shop_no_delivering_toast(self):
         shop = Path("app/bot/handlers/shop.py").read_text(encoding="utf-8")
         self.assertNotIn("سرویس در حال تحویل است", shop)
@@ -88,10 +73,13 @@ class DeliveryOrderContractTests(unittest.TestCase):
 
 
 class DeliveryFlowMockTests(unittest.IsolatedAsyncioTestCase):
-    async def test_qr_success_skips_ready_text_then_wg_then_guides(self):
+    async def test_refused_rich_message_falls_back_to_qr_then_wg_then_guides(self):
+        from aiogram.exceptions import TelegramBadRequest
+
         from app.services.delivery import send_delivery_to_user
 
         bot = AsyncMock()
+        bot.send_rich_message.side_effect = TelegramBadRequest(method=MagicMock(), message="Bad Request: not supported")
         session = AsyncMock()
         order = MagicMock(
             id=6,
@@ -170,9 +158,11 @@ class DeliveryFlowMockTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.delivery._send_delivery_guides",
                 AsyncMock(side_effect=_guides),
             ),
+            patch("app.services.delivery._guides_on_delivery", AsyncMock(return_value=True)),
         ):
             await send_delivery_to_user(bot, 100, session, None, order)
 
+        bot.send_rich_message.assert_awaited_once()
         self.assertEqual(call_order, ["qr", "wg", "guides"])
         bot.send_message.assert_not_awaited()
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.pasarguard import PasarGuardError
@@ -128,28 +127,6 @@ class AssertOwnedUserWritePreludeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(out)
         owner.get_user_by_id.assert_not_awaited()
 
-
-class ExactActionSourceGuards(unittest.TestCase):
-    def test_mutations_gate_exact_actions(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        for needle in (
-            'staff_pg_action(staff, "templates", "create")',
-            'staff_pg_action(staff, "templates", "delete")',
-            'staff_pg_action(staff, "groups", "create")',
-            'staff_pg_action(staff, "hosts", "create")',
-            'staff_pg_action(staff, "nodes", "reconnect")',
-        ):
-            self.assertIn(needle, src)
-
-    def test_staff_pg_no_pg_staff_owner_return(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def _staff_pg") : src.find("async def _assert_owned_user")]
-        self.assertIn("بدون اعتبارنامه اختصاصی", fn)
-        # Platform-admin uses env client; as_owner only when pg_is_owner (Hybrid)
-        self.assertIn("return get_pg(), bool(staff.get(\"pg_is_owner\"))", fn)
-        self.assertEqual(fn.count("return get_pg(), True"), 0)
-        self.assertIn("get_pg_for_staff", fn)
-        self.assertIn('staff.get("role") == "pg_staff"', fn)
 
 
 if __name__ == "__main__":

@@ -21,14 +21,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, ServiceAutomation, ServiceCancellation, ShopWallet, UserService
 from app.services.cashback import reverse_after_refund
+from app.services.referral_rewards import reverse_after_cancellation
 from app.services.cancellation_customer_notice import notify_cancellation_decision
 from app.services.cancellation_refund import RefundQuote, outside_window, period_payment, quote_refund, remaining_share
+from app.services.cancellation_snapshot import ConnectionSnapshot, prior_refund_count, snapshot_from_info
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_cancellation_settings import AUTO_ACTOR, CancellationPolicy, cancellation_policy
 from app.services.service_automation import service_shop_id
 from app.services.service_freeze_guard import assert_not_frozen
 from app.services.service_transfer_guard import assert_not_transferred
 from app.services.service_import import is_external_service
+from app.services.service_period import period_view
 from app.services.wallet import credit_wallet
 
 STATUS_LABELS = {"pending": "در انتظار بررسی", "processing": "در حال غیرفعال‌سازی", "review": "نیازمند بررسی و تلاش مجدد", "approved": "لغو شد؛ اعتبار به کیف پول همین فروشگاه برگشت", "rejected": "درخواست رد شد", "withdrawn": "درخواست پس گرفته شد"}
@@ -111,17 +114,29 @@ async def _panel_info(session: AsyncSession, service: UserService, shop_id: int 
     return info
 
 
+@dataclass(frozen=True, slots=True)
+class _Quote:
+    """What a new request would record: why it cannot be made, or the refund and the panel facts it read."""
+
+    blocked: str | None = None
+    refund: RefundQuote | None = None
+    connection: ConnectionSnapshot | None = None
+
+
 async def _quote(
     session: AsyncSession, service: UserService, policy: CancellationPolicy, *, shop_id: int | None, now: datetime,
-) -> tuple[str | None, RefundQuote | None]:
-    """(blocked reason, quote) of a new request under ``policy``; the panel is read only when needed."""
+) -> _Quote:
+    """The quote of a new request under ``policy``; the panel is read only when needed."""
     payment = await period_payment(session, service)
     if outside_window(policy, payment, service, now):
-        return WINDOW_MESSAGE, None
+        return _Quote(blocked=WINDOW_MESSAGE)
     info = await _panel_info(session, service, shop_id)
     if info is None:
-        return None, None
-    return None, quote_refund(policy, payment, remaining_share(info, service, payment.started_at, now))
+        return _Quote()
+    share = remaining_share(info, service, payment.started_at, now)
+    # Usage of the current period, as the customer's service card shows it, not lifetime usage.
+    connection = snapshot_from_info(period_view(info, service))
+    return _Quote(refund=quote_refund(policy, payment, share), connection=connection)
 
 
 async def _request_block(session: AsyncSession, service: UserService, policy: CancellationPolicy) -> str | None:
@@ -147,20 +162,37 @@ async def cancellation_offer(
     blocked = await _request_block(session, service, policy)
     if blocked:
         return CancellationOffer(status, policy, blocked, None)
-    blocked, quote = await _quote(session, service, policy, shop_id=shop_id, now=datetime.now(timezone.utc))
-    return CancellationOffer(status, policy, blocked, quote)
+    quote = await _quote(session, service, policy, shop_id=shop_id, now=datetime.now(timezone.utc))
+    return CancellationOffer(status, policy, quote.blocked, quote.refund)
+
+
+def _connection_fields(connection: ConnectionSnapshot | None, now: datetime) -> dict[str, Any]:
+    if connection is None:
+        return {}
+    return {
+        "connection_read_at": now,
+        "last_online_at": connection.last_online_at,
+        "sub_updated_at": connection.sub_updated_at,
+        "sub_client": connection.sub_client,
+        "used_bytes": connection.used_bytes,
+        "data_limit_bytes": connection.data_limit_bytes,
+    }
 
 
 async def _insert_request(
     session: AsyncSession, user: BotUser, service: UserService, *, shop_id: int | None, reason: str,
-    quote: RefundQuote | None,
+    quote: _Quote, now: datetime,
 ) -> None:
     user_id = int(user.id)
+    refund = quote.refund
+    prior_refunds = await prior_refund_count(session, user_id=user_id, shop_id=shop_id, now=now)
     session.add(ServiceCancellation(
         service_id=service.id, user_id=user_id, reseller_id=shop_id, reason=reason, pg_user_id=service.pg_user_id,
-        paid_amount=quote.paid_amount if quote else None,
-        remaining_percent=quote.remaining_percent if quote else None,
-        suggested_refund=quote.amount if quote else None,
+        paid_amount=refund.paid_amount if refund else None,
+        remaining_percent=refund.remaining_percent if refund else None,
+        suggested_refund=refund.amount if refund else None,
+        prior_refunds=prior_refunds,
+        **_connection_fields(quote.connection, now),
     ))
     try:
         await session.commit()
@@ -195,16 +227,17 @@ async def request_cancellation(
     blocked = await _request_block(session, service, policy)
     if blocked:
         raise ValueError(blocked)
-    blocked, quote = await _quote(session, service, policy, shop_id=shop_id, now=datetime.now(timezone.utc))
-    if blocked:
-        raise ValueError(blocked)
-    await _insert_request(session, user, service, shop_id=shop_id, reason=reason, quote=quote)
+    now = datetime.now(timezone.utc)
+    quote = await _quote(session, service, policy, shop_id=shop_id, now=now)
+    if quote.blocked:
+        raise ValueError(quote.blocked)
+    await _insert_request(session, user, service, shop_id=shop_id, reason=reason, quote=quote, now=now)
     user = await session.get(BotUser, user_id)
     status = await cancellation_status(session, user, service_id, shop_id=shop_id)
     if status is None:
         raise ValueError("درخواست قبلی این سرویس نیاز به بررسی پشتیبانی دارد")
-    if status["status"] == "pending" and quote is not None and policy.auto_allows(quote.amount):
-        await _approve_automatically(session, int(status["id"]), shop_id=shop_id, amount=quote.amount)
+    if status["status"] == "pending" and quote.refund is not None and policy.auto_allows(quote.refund.amount):
+        await _approve_automatically(session, int(status["id"]), shop_id=shop_id, amount=quote.refund.amount)
         user = await session.get(BotUser, user_id)
         status = await cancellation_status(session, user, service_id, shop_id=shop_id)
     return status
@@ -344,5 +377,7 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
     # Reached only when this call moved the request to approved: the failure branch above raises.
     if amount:
         await reverse_after_refund(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}")
+    await reverse_after_cancellation(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}",
+                                     refunded=bool(amount))
     await notify_cancellation_decision(session, request_id)
     return row

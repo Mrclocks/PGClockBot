@@ -25,6 +25,8 @@ from app.db.models import (
     Role,
 )
 from app.db.session import SessionLocal
+from app.api.error_pages import ErrorAudience, render_customer_error, request_error_audience
+from app.api.fastapi_telemetry import telemetry_options
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view, register_guide_media_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
@@ -128,6 +130,7 @@ from app.services.users import (
 )
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
 from app.services.service_actions_page import SERVICE_ACTION_TABS, normalize_service_action_values, service_actions_context
+from app.services.crypto_rate_rules import normalize_rules_form, web_view as crypto_rate_web_view
 from app.services.web_auth import (
     admin_session_version,
     load_web_admin,
@@ -139,6 +142,7 @@ from app.api.random_discounts import register_random_discounts
 from app.api.connection_status_pages import register_connection_status_pages
 from app.api.funnel_pages import register_funnel_pages
 from app.api.marketing_pages import register_marketing_pages
+from app.api.campaign_optout_pages import register_campaign_optout_pages
 from app.api.tools_pages import register_tools_pages
 from app.api.maintenance_pages import register_maintenance_pages
 from app.api.panel_search_pages import register_panel_search_pages
@@ -154,9 +158,14 @@ from app.api.cashback_pages import register_cashback_pages
 from app.api.discount_rule_pages import register_discount_rule_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.billing_report_pages import register_billing_report_pages
+from app.api.ticket_canned_pages import register_ticket_canned_pages
+from app.api.finance_export_pages import register_finance_export_pages
+from app.api.emergency_pages import register_emergency_pages
+from app.api.reservation_pages import register_reservation_pages
 from app.api.child_pricing_pages import register_child_pricing_pages
 from app.api.shop_points_pages import register_shop_points_pages
 from app.api.support_settings_pages import register_support_settings_pages
+from app.api.notify_bot_pages import notify_bot_context, register_notify_bot_pages
 from app.api.account_hold_pages import register_account_hold_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.mobile_bar_settings import register_mobile_bar_settings
@@ -166,12 +175,16 @@ from app.api.trial_reset_pages import register_trial_reset_pages
 from app.api.trial_users_pages import register_trial_users_pages
 from app.api.gift_code_pages import register_gift_code_pages
 from app.api.plan_pages import register_plan_pages
+from app.api.category_sales_pages import register_category_sales_pages
+from app.api.custom_plan_pages import register_custom_plan_pages
 from app.api.setup_pages import register_setup_pages
+from app.api.setup_restore_pages import register_setup_restore_pages
 from app.api.update_routes import register_update_routes
 from app.api.user_list_pages import register_user_list_pages
 from app.api.order_review_pages import register_order_review_pages
 from app.api.bot_overview_pages import register_bot_overview_pages
 from app.api.dashboard_trend_pages import register_dashboard_trend_pages
+from app.api.restore_gate_middleware import register_restore_gate
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.bbc_settlement import bbc_enable_error
 from app.api.home_pages import register_home_pages
@@ -193,6 +206,7 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 
 from app.services.formatting import node_status_fa, order_status_fa, pg_user_status_fa, ticket_status_fa
+from app.services.date_display import browser_calendar
 from app.services.web_numbers import WEB_NUMBER_FILTERS
 
 templates.env.filters.update(WEB_NUMBER_FILTERS)
@@ -201,7 +215,9 @@ templates.env.filters["ticket_status"] = ticket_status_fa
 templates.env.filters["node_status"] = node_status_fa
 templates.env.filters["pg_user_status"] = pg_user_status_fa
 templates.env.globals["app_version"] = local_version()
+templates.env.globals["date_calendar"] = browser_calendar
 templates.env.globals["psp_gateways_form_json"] = psp_gateways_form_json
+templates.env.globals["crypto_rate_view"] = crypto_rate_web_view
 templates.env.globals["miniapp_accent_presets"] = ACCENT_PRESETS
 templates.env.globals["setting_visibility"] = SETTING_VISIBILITY
 templates.env.globals["setting_risk_notes"] = SETTING_RISK_NOTES
@@ -491,26 +507,37 @@ def _redirect_msg(path: str, *, ok: str | None = None, err: str | None = None) -
 
 
 SESSION_MAX_AGE = 60 * 60 * 24 * 7
+# Shop media is shown inline, never run: no scripts, no requests, a unique opaque origin.
+PUBLIC_UPLOADS_CSP = "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox"
 
 
 
 
 def _cookie_secure(request: Request) -> bool:
+    """Secure cookies whenever the browser reached the panel over HTTPS.
+
+    That includes TLS ended by a reverse proxy the operator trusts (``TRUST_PROXY``), where the
+    panel's own certificate is off; the cookies must not then travel over plain HTTP.
+    """
+    if request.url.scheme == "https":
+        return True
+    if not get_settings().trust_proxy:
+        return False
+    forwarded = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    return forwarded == "https"
+
+
+def _hsts_allowed(request: Request) -> bool:
+    """HSTS (with includeSubDomains) only while the panel serves its own certificate."""
     try:
         from app.services.ssl_certs import https_is_active
 
         if not https_is_active():
             return False
     except Exception:
+        logger.debug("_hsts_allowed: ignored failure", exc_info=True)
         return False
-    try:
-        if get_settings().trust_proxy:
-            fwd = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
-            if fwd == "https":
-                return True
-    except Exception:
-        logger.debug("_cookie_secure: ignored failure", exc_info=True)
-    return request.url.scheme == "https"
+    return _cookie_secure(request)
 
 
 def _panel_redirect(request: Request, path: str, *, status_code: int = 303) -> RedirectResponse:
@@ -549,7 +576,9 @@ def create_api_app(lifespan=None) -> FastAPI:
     ``login_guard``) rather than growing this file further. Domain page
     routers already live under ``register_*_pages``.
     """
-    app = FastAPI(title="PGClockBot Panel", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(
+        title="PGClockBot Panel", docs_url=None, redoc_url=None, lifespan=lifespan, **telemetry_options()
+    )
     # GZipMiddleware is registered LAST (outermost) near ``return app`` so CSP
     # nonce injection sees uncompressed HTML. Adding it here compresses first and
     # silently breaks every bare <script> under a nonce-based CSP.
@@ -562,7 +591,13 @@ def create_api_app(lifespan=None) -> FastAPI:
             return response
 
     class _PublicUploads(StaticFiles):
-        """Public shop media only — never serve private ticket attachments."""
+        """Public shop media only — never serve private ticket attachments.
+
+        Every file is served under a sandboxing CSP: an HTML or SVG file that reached the folder
+        (a restored backup copies it as it is) opens without scripts and outside the panel's
+        origin, so it cannot act with an admin's session. Images embedded with ``<img>`` are
+        not affected.
+        """
 
         async def get_response(self, path, scope):  # type: ignore[override]
             rel = (path or "").lstrip("/").replace("\\", "/")
@@ -570,7 +605,9 @@ def create_api_app(lifespan=None) -> FastAPI:
                 from starlette.responses import Response
 
                 return Response(status_code=404)
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
+            response.headers["Content-Security-Policy"] = PUBLIC_UPLOADS_CSP
+            return response
 
     app.mount("/static", _CachedStatic(directory=str(WEB_DIR / "static")), name="static")
     guide_dir = WEB_DIR / "static" / "guide"
@@ -990,6 +1027,8 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         return _dep
 
+    register_restore_gate(app)
+
     @app.middleware("http")
     async def setup_gate(request: Request, call_next):
         path = request.url.path
@@ -1143,6 +1182,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                             {"ok": False, "error": message},
                             status_code=403,
                         )
+                    if request_error_audience(request) is ErrorAudience.CUSTOMER:
+                        return render_customer_error(request, status_code=403)
                     return render_panel_status(
                         request,
                         code=403,
@@ -1309,7 +1350,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         elif path in {"/login", "/setup", "/security"} or path.startswith("/setup/"):
             response.headers["Cache-Control"] = "no-store, private"
             response.headers["Pragma"] = "no-cache"
-        if _cookie_secure(request):
+        if _hsts_allowed(request):
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
@@ -1403,6 +1444,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         if wants_json:
             detail = exc.detail if isinstance(exc.detail, (str, dict, list)) else "خطا"
             return JSONResponse({"detail": detail}, status_code=exc.status_code)
+        if request_error_audience(request) is ErrorAudience.CUSTOMER:
+            return render_customer_error(request, status_code=exc.status_code)
         if exc.status_code == 404:
             return _status_page(
                 request,
@@ -1499,6 +1542,8 @@ def create_api_app(lifespan=None) -> FastAPI:
             return JSONResponse(
                 {"detail": "خطای داخلی سرور", "ref": ref}, status_code=500
             )
+        if request_error_audience(request) is ErrorAudience.CUSTOMER:
+            return render_customer_error(request, status_code=500, ref=ref)
         return _status_page(
             request,
             code=500,
@@ -1634,6 +1679,9 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.faq_pages import register_faq_pages
 
     register_faq_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    from app.api.outage_pages import register_outage_pages
+
+    register_outage_pages(app, render=render, require_perm=require_perm, get_db=get_db)
     from app.api.backup_pages import register_backup_pages
 
     register_backup_pages(app, render=render, require_admin=require_admin, get_db=get_db)
@@ -1653,16 +1701,24 @@ def create_api_app(lifespan=None) -> FastAPI:
         require_staff=require_staff,
         get_db=get_db,
     )
+    from app.api.miniapp_club_extras import register_miniapp_club_extras
     from app.api.miniapp_codes import register_miniapp_codes
+    from app.api.miniapp_custom_plan import register_miniapp_custom_plan
     from app.api.miniapp_feeds import register_miniapp_feeds
     from app.api.miniapp_guides import register_miniapp_guides
     from app.api.miniapp_loyalty import register_miniapp_loyalty
     from app.api.miniapp_onboarding import register_miniapp_onboarding
+    from app.api.miniapp_orders import register_miniapp_orders
     from app.api.miniapp_pages import register_miniapp_pages
+    from app.api.miniapp_emergency import register_miniapp_emergency
     from app.api.miniapp_link_reset import register_miniapp_link_reset
+    from app.api.miniapp_reservation import register_miniapp_reservation
     from app.api.miniapp_renewal import register_miniapp_renewal
     from app.api.miniapp_reseller import register_miniapp_reseller
     from app.api.miniapp_review import register_miniapp_review
+    from app.api.miniapp_staff_desk import register_miniapp_staff_desk
+    from app.api.miniapp_service_controls import register_miniapp_service_controls
+    from app.api.miniapp_service_prefs import register_miniapp_service_prefs
     from app.api.miniapp_support import register_miniapp_support
     from app.api.miniapp_topup import register_miniapp_topup
 
@@ -1670,17 +1726,26 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_feeds(app, get_db=get_db)
     register_miniapp_renewal(app, get_db=get_db)
     register_miniapp_link_reset(app, get_db=get_db)
+    register_miniapp_reservation(app, get_db=get_db)
+    register_miniapp_emergency(app, get_db=get_db)
     register_miniapp_topup(app, get_db=get_db)
     register_miniapp_support(app, get_db=get_db)
     register_miniapp_codes(app, get_db=get_db)
+    register_miniapp_custom_plan(app, get_db=get_db)
     register_miniapp_guides(app, get_db=get_db)
     register_miniapp_loyalty(app, get_db=get_db)
+    register_miniapp_club_extras(app, get_db=get_db)
     register_miniapp_reseller(app, get_db=get_db)
     register_miniapp_review(app, get_db=get_db)
+    register_miniapp_staff_desk(app, get_db=get_db)
     register_miniapp_onboarding(app, get_db=get_db)
+    register_miniapp_orders(app, get_db=get_db)
+    register_miniapp_service_prefs(app, get_db=get_db)
+    register_miniapp_service_controls(app, get_db=get_db)
     from app.api.customer_features import register_customer_features
 
     register_customer_features(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_campaign_optout_pages(app, require_staff=require_staff, get_db=get_db)
     from app.api.automation_review_pages import register_automation_review_pages
     from app.api.broadcast_queue_pages import register_broadcast_queue_pages, register_platform_broadcast_pages
     from app.api.payment_void_pages import register_payment_void_pages
@@ -1719,6 +1784,10 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_discount_rule_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_billing_report_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_ticket_canned_pages(app, require_staff=require_staff, get_db=get_db)
+    register_finance_export_pages(app, require_staff=require_staff, get_db=get_db)
+    register_emergency_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_reservation_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_child_pricing_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
@@ -1825,6 +1894,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         )
 
     _setup_page = register_setup_pages(app, render=render)
+    register_setup_restore_pages(app, render=render)
 
     @app.get("/", response_class=HTMLResponse)
     async def root(request: Request):
@@ -2358,6 +2428,8 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_plan_pages(
         app, render=render, redirect_msg=_redirect_msg, require_perm=require_perm, get_db=get_db
     )
+    register_category_sales_pages(app, require_perm=require_perm, get_db=get_db)
+    register_custom_plan_pages(app, render=render, require_perm=require_perm, get_db=get_db)
 
 
     register_order_review_pages(app, get_db=get_db, redirect_msg=_redirect_msg, require_perm=require_perm)
@@ -2383,6 +2455,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_update_routes(app, require_admin=require_admin)
 
     register_support_settings_pages(app, get_db=get_db, require_admin=require_admin)
+    register_notify_bot_pages(app, get_db=get_db, require_admin=require_admin)
 
     def _menu_tab_context(values: dict) -> dict:
         from app.bot.keyboards import DEFAULT_ACTIVE_MENU_ORDER, DEFAULT_MENU_ORDER
@@ -2588,6 +2661,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             prefs = await get_notify_prefs(session)
             ctx["notify_prefs"] = prefs
             ctx["notify_items"] = PLATFORM_NOTIFY_PREFS
+            ctx.update(await notify_bot_context(session, prefs))
         elif tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,
@@ -2629,6 +2703,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 list_backups,
                 read_restore_notice,
                 resolve_stale_restore_status,
+                RESTORE_CONFIRM_PHRASE,
             )
 
             if request.query_params.get("ok"):
@@ -2636,6 +2711,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             ctx["backups"] = list_backups()
             ctx["restore_status"] = resolve_stale_restore_status()
             ctx["restore_warnings"] = read_restore_notice()
+            ctx["restore_confirm_phrase"] = RESTORE_CONFIRM_PHRASE
             ctx["local_version"] = local_version()
             ctx["db_label"] = database_label()
             # values already loaded above — do not re-import get_all_settings
@@ -3238,6 +3314,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 payload[key] = val
         normalize_threshold_form(payload)
         normalize_service_action_values(payload)
+        normalize_rules_form(payload)
         if tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,

@@ -1,4 +1,4 @@
-"""What the web «توقف و انتقال» and «لغو سرویس» settings sections need, and how their values are kept valid.
+"""What the web «تنظیمات سرویس» settings section needs, and how its values are kept valid.
 
 The sections are the customer's own actions on a service. The page shows the shop's plans for each
 action's plan list and the bounds of each number; saving clamps every number to the same bounds
@@ -13,15 +13,21 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.auto_renew_timing import TIMING_BOUNDS
 from app.services.plan_scope import plan_choices
 from app.services.service_cancellation_settings import CANCEL_BOUNDS, CHOICES as CANCEL_CHOICES, normalize_choices
+from app.services.service_emergency_settings import EMERGENCY_BOUNDS
 from app.services.service_freeze_settings import FREEZE_BOUNDS
 from app.services.service_transfer_settings import TRANSFER_BOUNDS
+from app.services.service_reservation_settings import RESERVATION_BOUNDS
 from app.services.service_link_reset_settings import LINK_RESET_BOUNDS
 
-NUMBER_BOUNDS: dict[str, tuple[int, int]] = {**FREEZE_BOUNDS, **TRANSFER_BOUNDS, **LINK_RESET_BOUNDS, **CANCEL_BOUNDS}
+NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
+    **FREEZE_BOUNDS, **TRANSFER_BOUNDS, **LINK_RESET_BOUNDS, **CANCEL_BOUNDS, **EMERGENCY_BOUNDS,
+    **RESERVATION_BOUNDS, **TIMING_BOUNDS,
+}
 # Settings tabs rendered with service_actions_context.
-SERVICE_ACTION_TABS = frozenset({"service_actions", "service_cancel"})
+SERVICE_ACTION_TABS = frozenset({"service_actions"})
 
 
 async def service_actions_context(session: AsyncSession, shop_id: int | None) -> dict[str, Any]:

@@ -45,6 +45,12 @@
     return numbers && numbers.faNumber ? numbers.faNumber(value) : String(value);
   }
 
+  /** The Intl date locale for the Owner's chosen calendar (fa-number.js); plain Persian when it is missing. */
+  function dateLocale() {
+    const numbers = root.PanelNumbers;
+    return numbers && numbers.dateLocale ? numbers.dateLocale() : "fa-IR";
+  }
+
   function csrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
     return meta ? meta.getAttribute("content") || "" : "";
@@ -54,7 +60,7 @@
     tr.querySelector('[data-ea="name"]').textContent = model.name;
     tr.querySelector('[data-ea="username"]').textContent = model.username;
     tr.querySelector('[data-ea="customer"]').textContent = model.customer;
-    tr.querySelector('[data-ea="when"]').textContent = model.when ? new Date(model.when).toLocaleString("fa-IR") : "—";
+    tr.querySelector('[data-ea="when"]').textContent = model.when ? new Date(model.when).toLocaleString(dateLocale()) : "—";
     const badge = tr.querySelector('[data-ea="status"]');
     badge.textContent = model.status.label;
     badge.classList.add(model.status.tone);

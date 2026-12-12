@@ -136,12 +136,7 @@ def _pack_detail_kb(pack: ResellerPlanExtraPack) -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="✏️ مقدار", callback_data=f"adm:resx:e:{pk}")],
             [InlineKeyboardButton(text="🎨 رنگ دکمه", callback_data=f"adm:resx:c:{pk}")],
             [InlineKeyboardButton(text="🗑 حذف", callback_data=f"adm:resx:d:{pk}")],
-            [
-                InlineKeyboardButton(
-                    text="◀️ بازگشت",
-                    callback_data=f"adm:resx:k:{pid}:{pack.kind}",
-                )
-            ],
+            [kb.back_button(None, f"adm:resx:k:{pid}:{pack.kind}")],
         ]
     )
 

@@ -5,17 +5,22 @@ Predicates match ``finance_reports.shop_ops_snapshot`` / ``home_overview``
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, Payment, PaymentStatus, Ticket, TicketStatus
+from app.services.db_safe import rollback_quiet
 from app.services.demo_users import non_demo_customer
 from app.services.numbers import to_fa_digits
 from app.services.ticket_scope import ticket_shop_clause
 from app.services.service_cancellations import pending_cancellation_count
 from app.services.delivery_failures import count_stuck_paid_orders
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,8 +70,8 @@ async def count_pending_payments(
 
 
 async def count_open_tickets(session: AsyncSession, *, shop_id: int | None) -> int:
-    """Open + answered (matches ``list_open_tickets`` / bot ticket lists)."""
-    base = Ticket.status != TicketStatus.CLOSED.value
+    """Tickets waiting for staff: an answered ticket waits for the customer, so it is not in the queue."""
+    base = Ticket.status == TicketStatus.OPEN.value
     q = (
         select(func.count())
         .select_from(Ticket)
@@ -88,6 +93,16 @@ async def pending_counts(
     return PendingCounts(
         payments=payments, tickets=tickets, cancellations=cancellations, deliveries=deliveries
     )
+
+
+async def platform_pending_counts(session: AsyncSession) -> PendingCounts:
+    """The platform's queue badges; a failed count shows no badge instead of breaking the menu."""
+    try:
+        return await pending_counts(session, shop_id=None)
+    except SQLAlchemyError:
+        await rollback_quiet(session)
+        logger.warning("platform pending counts failed", exc_info=True)
+        return PendingCounts()
 
 
 def badge_suffix(count: int) -> str:

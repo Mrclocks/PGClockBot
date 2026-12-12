@@ -126,6 +126,7 @@ class ShopBotServicePanelAclTests(unittest.IsolatedAsyncioTestCase):
             patch.object(handler, "admin_renew_service", renew),
             patch.object(handler, "service_snapshot", AsyncMock()),
             patch.object(handler, "snapshot_telegram_lines", return_value=""),
+            patch.object(handler, "service_snapshot_rich", return_value=None),
             patch.object(handler, "safe_edit_text", AsyncMock()),
         ):
             await handler.res_user_service_renew(

@@ -19,6 +19,7 @@ BUY_NEW = ("🛒 خرید سرویس جدید", "shop:list")
 RENEW_LABEL = "🔄 تمدید سرویس"
 VOLUME_PACK_LABEL = "📦 خرید بستهٔ حجم"
 AUTO_RENEW_LABEL = "⚙️ روشن کردن تمدید خودکار"
+RESERVATION_LABEL = "📌 بستهٔ رزروشده"
 # Style id of the renew button in «رنگ دکمه‌ها»; the id stays so saved colours keep working.
 RENEW_STYLE_ID = "one_tap_renew"
 
@@ -39,6 +40,11 @@ def renew_button(service_id: int, ui: dict | None = None) -> InlineKeyboardButto
 def auto_renew_button(service_id: int) -> InlineKeyboardButton:
     """Opens the automatic-renewal settings of one service under the notice."""
     return _open(AUTO_RENEW_LABEL, f"svc:auto:{int(service_id)}")
+
+
+def reservation_button(service_id: int) -> InlineKeyboardButton:
+    """Opens the reservation screen of one service under the notice (to see or cancel it)."""
+    return _open(RESERVATION_LABEL, f"svc:rsv:{int(service_id)}")
 
 
 def volume_pack_button(service_id: int) -> InlineKeyboardButton:

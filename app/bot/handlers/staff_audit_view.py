@@ -7,12 +7,14 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.nav_inline import with_inline_back
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.formatting import format_message, format_number
+from app.services.report_rich_screens import AUDIT_EMPTY, AUDIT_REASON_PREVIEW, AUDIT_TITLE, staff_actions_rich
 from app.services.shop_scope import is_platform_admin
 from app.services.staff_audit import list_staff_actions, staff_action_views, staff_audit_scope
 from app.services.users import get_all_settings
@@ -22,9 +24,8 @@ router = Router(name="staff_audit_view")
 # Every shop has this permission; the log itself is limited to the shop owner below.
 BASE_PERMISSION = "dashboard"
 PAGE_SIZE = 8
-PLATFORM_BACK = "nv:adm:system"
+PLATFORM_BACK = REPORTS_HUB_CALLBACK
 SHOP_BACK = "nv:res:home"
-REASON_PREVIEW = 120
 
 
 async def audit_shop_scope(
@@ -63,16 +64,18 @@ async def show_staff_actions(
     lines = []
     for view in views:
         amount = f" · {format_number(view.amount)}" if view.amount is not None else ""
-        reason = f"\n   ↳ {html.escape(view.reason[:REASON_PREVIEW])}" if view.reason else ""
+        reason = f"\n   ↳ {html.escape(view.reason[:AUDIT_REASON_PREVIEW])}" if view.reason else ""
         lines.append(
             f"• {html.escape(view.when)} — <b>{html.escape(view.action)}</b> · {html.escape(view.target)}{amount}\n"
             f"   {html.escape(view.actor_kind)}: {html.escape(view.actor)}{reason}"
         )
-    body = "\n\n".join(lines) or "هنوز اقدامی ثبت نشده است."
+    body = "\n\n".join(lines) or AUDIT_EMPTY
     nav = []
     if len(rows) == PAGE_SIZE:
         nav.append([InlineKeyboardButton(text="قدیمی‌تر ▶️", callback_data=f"saud:l:{rows[-1].id}")])
     ui = await get_all_settings(session)
     markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=nav), ui, PLATFORM_BACK if is_platform_admin(staff) else SHOP_BACK)
     if callback.message:
-        await safe_edit_text(callback.message, format_message("🧾 گزارش اقدامات کارکنان", body), reply_markup=markup)
+        await safe_edit_text(
+            callback.message, format_message(AUDIT_TITLE, body), reply_markup=markup, rich_message=staff_actions_rich(views)
+        )

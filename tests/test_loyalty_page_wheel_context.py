@@ -12,6 +12,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.services.formatting import format_money
 from app.services.message_variables import template_variable_specs
+from app.services.web_numbers import WEB_NUMBER_FILTERS
 from tests.postgres_support import scoped_async_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,7 @@ def _jinja_env() -> Environment:
     )
     env.filters["gb"] = lambda v: str(v)
     env.filters["money"] = format_money
+    env.filters.update({name: WEB_NUMBER_FILTERS[name] for name in ("date", "datetime", "month")})
     env.globals["template_variable_specs"] = template_variable_specs
     return env
 

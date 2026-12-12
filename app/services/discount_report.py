@@ -1,11 +1,11 @@
-"""What a shop's automatic discounts did: uses and money per rule, issued and used coupons."""
+"""What a shop's automatic discounts did: uses and money per rule; issued and used coupons and the sales they brought."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import case, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import LoyaltyDiscountEntitlement, Order, OrderDiscount, OrderStatus
@@ -26,6 +26,8 @@ class RuleResult:
 class CouponResult:
     issued: int
     used: int
+    # Paid amount of the delivered orders of this shop that used one of these coupons.
+    sales: int = 0
 
 
 async def rule_results(session: AsyncSession, shop_id: int | None, *, since: datetime) -> dict[int, RuleResult]:
@@ -47,15 +49,24 @@ async def rule_results(session: AsyncSession, shop_id: int | None, *, since: dat
 
 
 async def coupon_results(session: AsyncSession, shop_id: int | None, *, since: datetime) -> dict[str, CouponResult]:
-    """Coupons each program issued since ``since`` and how many of them were used."""
+    """Coupons each program issued since ``since``, how many were used, and what the orders that used them paid."""
+    consumed = LoyaltyDiscountEntitlement.status == "consumed"
+    shop_order = Order.reseller_id.is_(None) if shop_id is None else Order.reseller_id == int(shop_id)
+    paid_sale = and_(consumed, Order.status == OrderStatus.DELIVERED.value, shop_order)
     results: dict[str, CouponResult] = {}
     for trigger in TRIGGERS:
-        issued, used = (await session.execute(
-            select(func.count(), func.coalesce(func.sum(case((LoyaltyDiscountEntitlement.status == "consumed", 1), else_=0)), 0))
+        issued, used, sales = (await session.execute(
+            select(
+                func.count(LoyaltyDiscountEntitlement.id),
+                func.coalesce(func.sum(case((consumed, 1), else_=0)), 0),
+                func.coalesce(func.sum(case((paid_sale, Order.amount), else_=0)), 0),
+            )
+            .select_from(LoyaltyDiscountEntitlement)
+            .outerjoin(Order, Order.id == LoyaltyDiscountEntitlement.consumed_order_id)
             .where(
                 LoyaltyDiscountEntitlement.issue_key.startswith(f"{trigger}:{coupon_shop_key(shop_id)}:", autoescape=True),
                 LoyaltyDiscountEntitlement.created_at >= since,
             )
         )).one()
-        results[trigger] = CouponResult(issued=int(issued or 0), used=int(used or 0))
+        results[trigger] = CouponResult(issued=int(issued or 0), used=int(used or 0), sales=int(sales or 0))
     return results

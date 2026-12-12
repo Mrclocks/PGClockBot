@@ -18,15 +18,13 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertNotIn("service", HUB_ORDER)
         self.assertIn("service", SECTIONS)  # deep plans callbacks still resolve
         self.assertIn("access", SECTIONS)
-        self.assertEqual(SECTIONS["shop"]["title"], "نام و متن‌ها")
-        self.assertEqual(SECTIONS["menu"]["title"], "ظاهر منو")
+        self.assertEqual(SECTIONS["shop"]["title"], "فروشگاه و متن‌ها")
+        self.assertEqual(SECTIONS["menu"]["title"], "چیدمان، رنگ و تاریخ")
         self.assertEqual(SECTIONS["access"]["title"], "تحویل سرویس")
 
         labels = [lab for _, lab in _admin_settings_submenu_entries()]
-        self.assertEqual(
-            labels,
-            [SECTIONS[sec]["title"] for sec in HUB_ORDER] + ["🌐 وب‌پنل"],
-        )
+        self.assertEqual(len(labels), len(HUB_ORDER))
+        self.assertNotIn("🌐 وب‌پنل", labels)
         self.assertNotIn("سرویس و دسترسی", labels)
         self.assertNotIn("فروشگاه و متون", labels)
 
@@ -56,18 +54,17 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertEqual(
             labels,
             [
-                "نام و متن‌ها",
-                "ظاهر منو",
-                "متن دکمه‌ها",
-                "پرداخت",
-                "تحویل سرویس",
-                "ورود و عضویت",
-                "قوانین خرید",
-                "پشتیبان‌ها",
-                "آموزش اتصال",
-                "اعلان‌ها",
-                "ربات",
-                "🌐 وب‌پنل",
+                "🏪 نام و متن‌ها",
+                "🎨 ظاهر منو",
+                "🔤 متن دکمه‌ها",
+                "💳 پرداخت",
+                "📦 تحویل سرویس",
+                "🔐 ورود و عضویت",
+                "🧾 قوانین خرید",
+                "🎧 پشتیبان‌ها",
+                "📚 آموزش اتصال",
+                "🔔 اعلان‌ها",
+                "🤖 ربات",
             ],
         )
 
@@ -143,16 +140,15 @@ class BotSettingsHubIATests(unittest.TestCase):
             is_reseller_bot=True,
             profile=profile,
         )
-        self.assertEqual(mapping["نام و متن‌ها"], "res_st_shop")
+        self.assertEqual(mapping["🏪 نام و متن‌ها"], "res_st_shop")
         # A shop keyboard sent before the rename still opens the same section.
         self.assertEqual(mapping["فروشگاه"], "res_st_shop")
-        self.assertEqual(mapping["ربات"], "res_st_bot")
-        self.assertEqual(mapping["اعلان‌ها"], "res_st_notify")
-        self.assertEqual(mapping["🌐 وب‌پنل"], "res_st_panel")
+        self.assertEqual(mapping["🤖 ربات"], "res_st_bot")
+        self.assertEqual(mapping["🔔 اعلان‌ها"], "res_st_notify")
         self.assertNotIn("فروشگاه و متون", mapping)
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("نام و متن‌ها", flat)
-        self.assertIn("🌐 وب‌پنل", flat)
+        self.assertIn("🏪 نام و متن‌ها", flat)
+        self.assertNotIn("🌐 وب‌پنل", flat)
 
     def test_user_cannot_see_settings_hub_labels(self):
         from app.bot.keyboards import reply_action_map
@@ -189,21 +185,21 @@ class BotSettingsHubIATests(unittest.TestCase):
         ids = {item["id"] for item in BUTTON_STYLE_CATALOG}
         for sec in HUB_ORDER:
             self.assertIn(f"adm_st_{sec}", ids, sec)
-        self.assertIn("adm_st_panel", ids)
+        self.assertNotIn("adm_st_panel", ids)
         self.assertEqual(STYLE_ALIASES.get("adm_st_service"), "adm_st_access")
         self.assertNotIn("adm_st_service", ids)
 
         for sec in RES_HUB:
             self.assertIn(f"res_st_{sec}", ids, sec)
-        self.assertIn("res_st_panel", ids)
+        self.assertNotIn("res_st_panel", ids)
 
         admin_actions = {a for a, _ in _admin_settings_submenu_entries()}
         self.assertEqual(admin_actions & ids, admin_actions)
-        self.assertIn(REPLY_ACTION_ADM_ST_PANEL, admin_actions)
+        self.assertNotIn(REPLY_ACTION_ADM_ST_PANEL, admin_actions)
 
         res_actions = {a for a, _ in _reseller_settings_submenu_entries()}
         self.assertEqual(res_actions & ids, res_actions)
-        self.assertIn(REPLY_ACTION_RES_ST_PANEL, res_actions)
+        self.assertNotIn(REPLY_ACTION_RES_ST_PANEL, res_actions)
 
 
 if __name__ == "__main__":

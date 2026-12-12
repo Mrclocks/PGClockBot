@@ -24,6 +24,13 @@
     {{ ds_modal_head('download', 'تعمیر نصب', 'repair-title') }}
     <div class="ds-body">
       <div class="upd-hero" data-repair-hero data-tone="">
+        {#- The version being installed again, as large as on the update page. #}
+        <div class="upd-versions" dir="ltr">
+          <div class="upd-ver">
+            <small dir="rtl">نسخهٔ فعلی</small>
+            <strong>v{{ app_version }}</strong>
+          </div>
+        </div>
         <div class="upd-prog" role="progressbar" aria-labelledby="repair-step" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="upd-bar"><div class="upd-fill" data-repair-fill></div></div>
           <div class="upd-progline" aria-live="polite">

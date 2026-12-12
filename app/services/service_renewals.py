@@ -157,6 +157,14 @@ def renewal_terms(plan) -> dict:
     }
 
 
+def terms_group_ids(terms: dict) -> list[int]:
+    """The panel groups frozen on the terms (only a reservation from another category has them)."""
+    raw = terms.get("group_ids")
+    if not isinstance(raw, list):
+        return []
+    return [int(g) for g in raw if type(g) is int and g > 0]
+
+
 def terms_carry(terms: dict) -> tuple[bool, bool]:
     """``(volume, time)`` carry of frozen terms; orders paid before the split hold one flag."""
     both = bool(terms.get("carry_remaining", True))
@@ -238,19 +246,23 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
     payload = {"status": "on_hold" if pending_start else "active", "data_limit": limit or 0, "expire": target_expire or 0}
     if pending_start:
         payload["on_hold_expire_duration"] = new_seconds
+    group_ids = terms_group_ids(terms)
+    if group_ids:
+        # A reservation from another category moves the user onto the new plan's groups.
+        payload["group_ids"] = group_ids
     volume_label = lambda value: "نامحدود" if value is None else format_bytes(value)
     time_label = lambda value: "نامحدود" if value is None else f"{value / 86400:.2f}".rstrip("0").rstrip(".") + " روز"
     carry_note = {True: " (منتقل می‌شود)", False: " (از بین می‌رود)"}
-    lines = [
-        f"حجم مانده: {volume_label(remaining)}{carry_note[carry_volume]}",
-        f"حجم پلن: {volume_label(added)}",
-        f"حجم پس از تمدید: {volume_label(new_remaining)}",
-        f"زمان مانده: {time_label(old_seconds)}{carry_note[carry_time]}",
-        f"زمان پلن: {time_label(seconds or None)}",
-        f"زمان پس از تمدید: {time_label(new_seconds)}" + (" پس از اتصال" if pending_start else ""),
+    rows = [
+        ("حجم مانده", f"{volume_label(remaining)}{carry_note[carry_volume]}"),
+        ("حجم پلن", volume_label(added)),
+        ("حجم پس از تمدید", volume_label(new_remaining)),
+        ("زمان مانده", f"{time_label(old_seconds)}{carry_note[carry_time]}"),
+        ("زمان پلن", time_label(seconds or None)),
+        ("زمان پس از تمدید", time_label(new_seconds) + (" پس از اتصال" if pending_start else "")),
     ]
     if target_expire:
-        lines.append(f"انقضای جدید: {format_expire_short(target_expire)}")
+        rows.append(("انقضای جدید", format_expire_short(target_expire)))
     warnings = _renewal_warnings(
         carry_volume=carry_volume, carry_time=carry_time, on_hold=on_hold, remaining=remaining,
         added=added, old_seconds=old_seconds, seconds=seconds, new_seconds=new_seconds,
@@ -265,7 +277,9 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
         "carry_volume": carry_volume, "carry_time": carry_time,
         # Where the new period starts, for display (service_period); not part of the panel write.
         "period_start": {"used": used, "lifetime": info.get("lifetime_used_traffic")},
-        "lines": lines, "warnings": warnings, "notice": PREVIEW_NOTICE,
+        # The same figures as label/value pairs (the rich preview's table) and as text lines.
+        "rows": rows, "lines": [f"{label}: {value}" for label, value in rows],
+        "warnings": warnings, "notice": PREVIEW_NOTICE,
     }
 
 

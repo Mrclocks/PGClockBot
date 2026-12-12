@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import html
 import logging
 
@@ -12,6 +11,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK, SALES_HUB_CALLBACK, USERS_HUB_CALLBACK
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.broadcast_media_input import TEXT_PROMPT
 from app.bot.handlers.admin_broadcast_confirm import preview_broadcast
@@ -29,7 +29,8 @@ from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, P
 from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.color_tags import risk_mark
 from app.services.home_overview import bot_dashboard_summary
-from app.services.ssl_certs import public_panel_base_url
+from app.bot.handlers.finance_export_bot import export_button
+from app.services.report_rich_screens import pg_overview_rich
 from app.services.staff_rich_screens import admin_dashboard_rich, finance_report_rich
 from app.services.formatting import (
     bot_user_panel_label,
@@ -60,15 +61,21 @@ from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
-from app.services.tickets import get_ticket, reply_ticket
+from app.services.tickets import get_ticket, reply_ticket, staff_side_label
+from app.bot.handlers.ticket_screen import screen_callback
+from app.services.ticket_buttons import two_columns
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
+from app.services.user_services_rich import service_snapshot_rich, user_services_rich
+from app.services.users_quick import quick_renew_target, quick_renew_user
+from app.bot.quick_renew_confirm import confirmed_ids, quick_renew_confirm_markup, quick_renew_confirm_text
 from app.services.billing import is_payg
 from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
     get_owned_service,
+    platform_service_customer,
     service_snapshot,
     snapshot_telegram_lines,
 )
@@ -133,7 +140,7 @@ async def _answer_users_nav(
         session,
         db_user,
         text=text,
-        classic=kb.admin_users_reply_keyboard(),
+        classic=None,
         state=state,
         reopen_panel=reopen_fn,
         clear_state=clear_state,
@@ -156,7 +163,7 @@ async def _present_admin_tickets_list(
     tickets = await _list_open(session, platform_only=True)
     ui = await get_all_settings(session)
     if not tickets:
-        markup = with_inline_back(None, ui, "nv:adm:ops")
+        markup = with_inline_back(None, ui, USERS_HUB_CALLBACK)
         text = "تیکت بازی وجود ندارد."
     else:
         user_ids = {int(t.user_id) for t in tickets[:20]}
@@ -167,21 +174,15 @@ async def _present_admin_tickets_list(
             ).scalars().all()
         }
         lines = ["🎫 <b>تیکت‌های باز</b>\n"]
-        rows = []
+        buttons = []
         for t in tickets[:20]:
             who = html.escape(bot_user_ticket_who(users.get(int(t.user_id)), fallback_id=int(t.user_id)))
             subj = html.escape((t.subject or "")[:40])
             lines.append(f"#{t.id} — {subj} — {who}")
-            rows.append(
-                [
-                    InlineKeyboardButton(
-                        text=f"#{t.id} { (t.subject or '')[:20] }",
-                        callback_data=f"adm:ticket:{t.id}",
-                    )
-                ]
-            )
+            buttons.append(InlineKeyboardButton(text=f"#{t.id} {(t.subject or '')[:14]}",
+                                                callback_data=screen_callback(int(t.id))))
         markup = with_inline_back(
-            InlineKeyboardMarkup(inline_keyboard=rows), ui, "nv:adm:ops"
+            InlineKeyboardMarkup(inline_keyboard=two_columns(buttons)), ui, USERS_HUB_CALLBACK
         )
         text = "\n".join(lines)
     if edit:
@@ -259,6 +260,7 @@ def _admin_ticket_actions_markup(
             ),
         ]
     )
+    rows.append([_ikb("📝 یادداشت داخلی", callback_data=f"tkt:note:{ticket_id}", ui=ui)])
     return with_inline_back(
         InlineKeyboardMarkup(inline_keyboard=rows), ui, "adm:tickets"
     )
@@ -319,7 +321,7 @@ async def adm_dash(callback: CallbackQuery, session: AsyncSession, db_user: BotU
 
         ui = await get_all_settings(session)
         markup = (
-            with_inline_back(None, ui, "nv:adm:ops")
+            with_inline_back(None, ui, REPORTS_HUB_CALLBACK)
         )
         await safe_edit_text(
             callback.message,
@@ -391,18 +393,19 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
             )
         )
     rows.append(period_row)
+    rows.append([export_button()])
     if callback.message:
         from app.bot.nav_inline import with_inline_back
 
         ui = await get_all_settings(session)
         markup = InlineKeyboardMarkup(inline_keyboard=rows)
-        markup = with_inline_back(markup, ui, "nv:adm:ops")
+        markup = with_inline_back(markup, ui, REPORTS_HUB_CALLBACK)
         await safe_edit_text(
             callback.message,
             text,
             reply_markup=markup,
             rich_message=finance_report_rich(
-                report, currency=get_settings().currency, panel_url=await asyncio.to_thread(public_panel_base_url)
+                report, currency=get_settings().currency
             ),
         )
 
@@ -440,7 +443,7 @@ async def adm_orders(callback: CallbackQuery, session: AsyncSession, db_user: Bo
     if not merged:
         if callback.message:
             markup = (
-                with_inline_back(None, ui, "nv:adm:ops")
+                with_inline_back(None, ui, SALES_HUB_CALLBACK)
             )
             await callback.message.edit_text("هنوز سفارشی ثبت نشده است.", reply_markup=markup)
         return
@@ -455,7 +458,7 @@ async def adm_orders(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         rows.append(stuck_orders.entry_row(stuck_count))
     if callback.message:
         markup = InlineKeyboardMarkup(inline_keyboard=rows)
-        markup = with_inline_back(markup, ui, "nv:adm:ops")
+        markup = with_inline_back(markup, ui, SALES_HUB_CALLBACK)
         await callback.message.edit_text(
             "🛒 <b>سفارش‌ها</b>\nیکی را برای جزئیات و تأیید/رد انتخاب کنید:\n"
             "<i>⚠ = پرداخت‌شده بدون سرویس (نیاز به تلاش مجدد تحویل)</i>",
@@ -760,7 +763,7 @@ async def adm_payments(callback: CallbackQuery, session: AsyncSession, db_user: 
     from app.bot.nav_inline import with_inline_back
 
     ui = await get_all_settings(session)
-    back = with_inline_back(None, ui, "nv:adm:ops")
+    back = with_inline_back(None, ui, SALES_HUB_CALLBACK)
     if not payments:
         if callback.message:
             await callback.message.edit_text(feedback.NO_PENDING_RECEIPT, reply_markup=back)
@@ -838,6 +841,16 @@ async def _platform_shop_user(
     user = await session.get(BotUser, int(user_id))
     return user, _deny_if_outside_platform_shop(user)
 
+
+async def _platform_service_customer(
+    session: AsyncSession, user_id: int, service_id: int
+) -> tuple[BotUser | None, str | None]:
+    """Service screens follow the service's shop, so a platform sale opens for a shop-attributed customer."""
+    try:
+        return await platform_service_customer(session, bot_user_id=user_id, service_id=service_id), None
+    except ValueError as exc:
+        return None, user_safe_error(exc, limit=160)
+
 @router.callback_query(F.data.startswith("adm:users:list:"))
 @require_bot_owner_handler
 async def adm_users_list(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
@@ -905,14 +918,13 @@ async def adm_users_list(callback: CallbackQuery, session: AsyncSession, db_user
 
 @router.callback_query(F.data == "adm:users:webhint")
 @require_bot_owner_handler
-async def adm_users_webhint(callback: CallbackQuery, db_user: BotUser):
-    if not _is_admin(db_user):
-        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
-        return
-    await callback.answer(
-        "وب‌پنل /users: فیلتر نزدیک‌انقضا، حجم‌کم، اعلان‌ها و ویرایش کامل کاربران.",
-        show_alert=True,
-    )
+async def adm_users_webhint(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext):
+    """The web-panel hint of older messages is gone; its button opens the users menu."""
+    from app.bot.handlers.reply_nav import open_admin_users_hub
+
+    await callback.answer()
+    if callback.message:
+        await open_admin_users_hub(callback.message, session, db_user, state, push=False)
 
 @router.callback_query(F.data == "adm:users:search")
 @require_bot_owner_handler
@@ -1338,35 +1350,69 @@ async def adm_users_tag_set(
     if callback.message:
         await _render_user_card(callback.message, session, user, edit=True)
 
-@router.callback_query(F.data.startswith("adm:users:renew:"))
+@router.callback_query(F.data.regexp(r"^adm:users:renew:\d{1,10}$"))
 @require_bot_owner_handler
 async def adm_users_quick_renew(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
+    """Name the service and plan quick renew would use; nothing changes until it is confirmed."""
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    try:
-        uid = int((callback.data or "").rsplit(":", 1)[-1])
-    except ValueError:
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
+    uid = int((callback.data or "").rsplit(":", 1)[-1])
     user = await session.get(BotUser, uid)
     deny = _deny_if_outside_platform_shop(user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
-    from app.services.users_quick import quick_renew_user
-
     try:
-        _svc, label = await quick_renew_user(session, user, shop_id=None)
+        target = await quick_renew_target(session, user, shop_id=None)
+    except ValueError as e:
+        await callback.answer(user_safe_error(e, limit=160), show_alert=True)
+        return
+    await callback.answer()
+    if callback.message:
+        await safe_edit_text(
+            callback.message,
+            quick_renew_confirm_text(target),
+            reply_markup=quick_renew_confirm_markup(
+                confirm_callback=f"adm:users:renewok:{uid}:{target.service_id}",
+                back_callback=f"adm:users:view:{uid}",
+            ),
+        )
+
+
+@router.callback_query(F.data.regexp(r"^adm:users:renewok:\d{1,10}:\d{1,10}$"))
+@require_bot_owner_handler
+async def adm_users_quick_renew_confirm(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser
+):
+    """Renew the service named on the confirm step, after checking it is still this customer's."""
+    if not _is_admin(db_user):
+        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
+        return
+    ids = confirmed_ids(callback.data)
+    if ids is None:
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
+    uid, service_id = ids
+    user = await session.get(BotUser, uid)
+    deny = _deny_if_outside_platform_shop(user)
+    if deny:
+        await callback.answer(deny, show_alert=True)
+        return
+    try:
+        _svc, label = await quick_renew_user(session, user, service_id=service_id, shop_id=None)
         await session.commit()
         await callback.answer(f"تمدید شد: {label}"[:180], show_alert=True)
     except ValueError as e:
+        await rollback_quiet(session)
         await callback.answer(user_safe_error(e, limit=160), show_alert=True)
     except Exception as e:
+        await rollback_quiet(session)
+        logger.warning("admin quick renew failed uid=%s sid=%s", uid, service_id, exc_info=True)
         await callback.answer(user_safe_error(e, limit=160), show_alert=True)
-    if callback.message and user:
+    if callback.message:
         await _render_user_card(callback.message, session, user, edit=True)
 
 @router.callback_query(F.data.startswith("adm:users:svcs:"))
@@ -1402,10 +1448,12 @@ async def adm_users_services(
                 ),
             )
         return
+    shown = snaps[:SERVICE_BUTTON_LIMIT]
+    without_button = max(0, len(snaps) - SERVICE_BUTTON_LIMIT)
     text = format_services_list(
         format_services_list_header(user_id, subject="کاربر"),
-        [snapshot_telegram_lines(snap, with_link=False) for snap in snaps[:SERVICE_BUTTON_LIMIT]],
-        without_button=max(0, len(snaps) - SERVICE_BUTTON_LIMIT),
+        [snapshot_telegram_lines(snap, with_link=False) for snap in shown],
+        without_button=without_button,
     )
     if callback.message:
         await safe_edit_text(
@@ -1414,6 +1462,7 @@ async def adm_users_services(
             reply_markup=kb.admin_user_services_keyboard(
                 user_id, [s.service.id for s in snaps]
             ),
+            rich_message=user_services_rich(user_id, shown, subject="کاربر", without_button=without_button),
         )
 
 @router.callback_query(F.data.startswith("adm:users:svc:"))
@@ -1427,7 +1476,7 @@ async def adm_users_service_one(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1449,44 +1498,8 @@ async def adm_users_service_one(
             callback.message,
             snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap),
         )
-
-@router.callback_query(F.data.startswith("adm:users:svclink:"))
-@require_bot_owner_handler
-async def adm_users_service_link(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser
-):
-    if not _is_admin(db_user):
-        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
-        return
-    parts = callback.data.split(":")
-    user_id = int(parts[3])
-    service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
-    if deny:
-        await callback.answer(deny, show_alert=True)
-        return
-    from app.services.bot_user_admin import get_owned_service, service_snapshot
-
-    try:
-        svc = await get_owned_service(
-            session, bot_user_id=user_id, service_id=service_id, shop_id=None
-        )
-        snap = await service_snapshot(session, svc)
-        await session.commit()
-    except ValueError as e:
-        await callback.answer(user_safe_error(e, limit=160), show_alert=True)
-        return
-    url = snap.subscription_url
-    if not url:
-        await callback.answer("لینک اشتراک برای این سرویس موجود نیست", show_alert=True)
-        return
-    await callback.answer()
-    if callback.message:
-        with keep_sent():  # the link is copied from here later
-            await callback.message.answer(
-                f"🔗 لینک سرویس #{service_id}:\n<code>{html.escape(url)}</code>"
-            )
 
 @router.callback_query(F.data.startswith("adm:users:svcrenew:"))
 @require_bot_owner_handler
@@ -1499,7 +1512,7 @@ async def adm_users_service_renew(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1545,6 +1558,7 @@ async def adm_users_service_renew(
             callback.message,
             "✅ تمدید انجام شد\n\n" + snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap, notice="✅ تمدید انجام شد"),
         )
 
 @router.callback_query(F.data.startswith("adm:users:svcdelask:"))
@@ -1558,7 +1572,7 @@ async def adm_users_service_delete_ask(
     parts = callback.data.split(":")
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1610,7 +1624,7 @@ async def adm_users_service_delete(
         return
     user_id = int(parts[3])
     service_id = int(parts[4])
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1720,6 +1734,7 @@ async def _adm_confirm_service_adjust(
             callback.message,
             "✅ مانده سرویس به‌روز شد\n\n" + snapshot_telegram_lines(snap),
             reply_markup=kb.admin_user_service_actions(user_id, service_id),
+            rich_message=service_snapshot_rich(snap, notice="✅ مانده سرویس به‌روز شد"),
         )
     return True
 
@@ -1777,7 +1792,7 @@ async def adm_users_service_adjust(
     except ValueError:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
-    _user, deny = await _platform_shop_user(session, user_id)
+    _user, deny = await _platform_service_customer(session, user_id, service_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -3124,8 +3139,9 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
         f"وضعیت: <b>{status_fa.get(app.status, app.status)}</b>\n"
         f"کاربر: {u.full_name or u.username or u.telegram_id if u else '—'}\n"
         f"تلگرام: <code>{u.telegram_id if u else '—'}</code>\n"
-        f"نوع: <b>{mode_label}</b>\n\n"
-        f"{detail}"
+        f"نوع: <b>{mode_label}</b>\n"
+        + (f"نام کاربری درخواستی: <code>{html.escape(app.requested_username)}</code>\n" if app.requested_username else "")
+        + f"\n{detail}"
     )
     if callback.message:
         pending_pay = app.status == ResellerApplicationStatus.PENDING_PAYMENT.value
@@ -3302,7 +3318,7 @@ def _ticket_thread_text(ticket: Ticket, opener: BotUser | None = None) -> str:
         "",
     ]
     for m in (ticket.messages or [])[-12:]:
-        who = "پشتیبانی" if m.is_staff else "کاربر"
+        who = staff_side_label(m)
         lines.append(f"<b>{who}:</b> {html.escape(m.body or '')}")
     return "\n".join(lines)
 
@@ -3577,8 +3593,9 @@ async def pg_stats(
             )
         return
     text = "🏠 <b>نمای کلی پاسارگارد</b>\n\n" + format_system_stats(stats)
+    rich = pg_overview_rich(stats) if isinstance(stats, dict) else None
     if callback.message:
-        await callback.message.edit_text(text[:3500], reply_markup=markup)
+        await safe_edit_text(callback.message, text[:3500], reply_markup=markup, rich_message=rich)
 
 # Node ops: app.bot.handlers.admin_pg_nodes (web /pg/nodes parity)
 

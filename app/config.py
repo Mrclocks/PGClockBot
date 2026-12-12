@@ -157,6 +157,10 @@ class Settings(BaseSettings):
     # Opt-in: shop bots receive updates by webhook too (needs WEBHOOK_URL); off keeps them polling.
     shop_bot_webhook: bool = Field(default=False, alias="SHOP_BOT_WEBHOOK")
     public_base_url: str = Field(default="", alias="PUBLIC_BASE_URL")
+    # The certificate the panel serves over HTTPS; written when HTTPS is turned on (ssl_certs).
+    ssl_certfile: str = Field(default="", alias="SSL_CERTFILE")
+    ssl_keyfile: str = Field(default="", alias="SSL_KEYFILE")
+    ssl_domain: str = Field(default="", alias="SSL_DOMAIN")
     # Optional public docs site (e.g. https://docs.example.com). Empty = same-origin /help/
     docs_base_url: str = Field(default="", alias="DOCS_BASE_URL")
     # When 1, trust X-Forwarded-For / X-Forwarded-Proto (only behind a real reverse proxy)
@@ -194,6 +198,9 @@ class Settings(BaseSettings):
         "webhook_path",
         "webhook_secret_token",
         "public_base_url",
+        "ssl_certfile",
+        "ssl_keyfile",
+        "ssl_domain",
         "docs_base_url",
         "currency",
         "default_locale",

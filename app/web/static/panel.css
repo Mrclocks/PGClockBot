@@ -42,6 +42,16 @@
   /* Bot / PG solid chrome — no gradient borders */
   --bot-line: #e08a3c;
   --pg-line: #3d8fd1;
+  /* Internet operator tags on the outage page; the light theme darkens each for contrast on white. */
+  --op-mci: #2dd4bf;
+  --op-irancell: #facc15;
+  --op-rightel: #f472b6;
+  --op-tci: #60a5fa;
+  --op-shatel: #c084fc;
+  --op-mobinnet: #4ade80;
+  --op-asiatech: #818cf8;
+  --op-red: #f87171;
+  --op-other: #f4f4f5;
   /* Motion — visible but calm */
   --motion-fast: 180ms;
   --motion-med: 280ms;
@@ -1700,6 +1710,29 @@ input:active, select:active, textarea:active {
 /* Symmetric padding for text fields only — select keeps asymmetric room for chevron */
 input {
   padding: 0 var(--space-2);
+}
+/* Date and time fields: iOS draws them natively with a minimum width wider than a half column, so two of them side
+   by side spilled out of their card. Without the native look they take the column's width like any field and still
+   open the system picker, but iOS then puts the value at the top-right of the box. The value is centred like a
+   picker button. The centring sits on the value's own box (iOS) and edit row (Chrome): the field-level rules for
+   alignment and line height are long :not() chains that outrank any selector written for the field itself. The
+   line is as tall as the box below the 3px Latin-digit nudge (see the number fields rule). */
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"])::-webkit-date-and-time-value {
+  margin: 0;
+  line-height: calc(var(--btn-h) - 2px - 3px);
+  text-align: center;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"])::-webkit-datetime-edit {
+  flex: 1 1 auto;
+  padding: 0;
+  text-align: center;
 }
 /* Wide / multi-line editors — same corner language as cards, never full pill */
 textarea,
@@ -6181,6 +6214,15 @@ html[data-theme="light"] {
   --ok-text: #15803d;
   --danger-text: #b91c1c;
   --warn-text: #a16207;
+  --op-mci: #0f766e;
+  --op-irancell: #a16207;
+  --op-rightel: #be185d;
+  --op-tci: #1d4ed8;
+  --op-shatel: #7e22ce;
+  --op-mobinnet: #15803d;
+  --op-asiatech: #1e3a8a;
+  --op-red: #b91c1c;
+  --op-other: #3f3f46;
   --modal-frost-bg: color-mix(in srgb, var(--bg-card) 58%, transparent);
   --modal-frost-bg-fallback: color-mix(in srgb, var(--bg-card) 94%, transparent);
 }
@@ -10195,15 +10237,6 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"]:hover {
 .pay-dest-fields input {
   width: 100%;
 }
-.pay-dest-fields .pay-dest-check {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--fs-3);
-}
-.pay-dest-fields .pay-dest-check input {
-  width: auto;
-}
 .pay-dest-remove-btn {
   width: 100%;
   justify-content: center;
@@ -12058,7 +12091,8 @@ html[data-theme="light"] .ov-spark-up, html[data-theme="light"] .ov-chart-legend
 .magic-link-input { height: var(--btn-h); min-height: var(--btn-h); }
 /* The panel font draws Latin digits higher than Persian letters; number fields move their text
    down a little so the digits read centred like the Persian text of other fields. */
-input[dir="ltr"], input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], input[data-money] {
+input[dir="ltr"], input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], input[data-money],
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
   padding-top: 3px; padding-bottom: 0;
 }
 /* A colour card's menu sits at the bottom, so menus in one row line up even when a label wraps. */
@@ -12298,7 +12332,8 @@ td.cell-wrap { white-space: normal; }
 .ds .ds-chips.plan-cat-chips { --ds-chip-cols: 3; }
 .ds .plan-cat-chips > button { gap: var(--space-1); overflow: hidden; }
 .plan-cat-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.plan-cat-chip-off { font-size: var(--fs-1); color: var(--muted-fg); }
+/* A short note after a chip's name: «خاموش» on a category, or a category custom plan's state («روشن · بالا»). */
+.plan-cat-chip-off, .plan-cat-chip-note { font-size: var(--fs-1); color: var(--muted-fg); white-space: nowrap; }
 .ds .plan-cat-chips > .plan-cat-chip-new { color: var(--brand); border-style: dashed; }
 /* Adding a category in the form: name, bot colour and a round «+», one row at field height. */
 .plan-cat-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }

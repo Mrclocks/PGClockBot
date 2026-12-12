@@ -16,6 +16,8 @@ from typing import Any
 from aiogram.types import InlineKeyboardMarkup
 
 from app.bot import nav_inline as hubs
+from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK
+from app.bot.admin_menu_entries import SETTINGS_HUB_CALLBACK as ADMIN_SETTINGS_CALLBACK
 from app.bot.edit_mode import without_editor
 from app.bot.reseller_hub_groups import RESELLER_GROUPS, RESELLER_HOME_CALLBACK
 from app.bot.screen_registry import SCREENS, Audience, ScreenContext
@@ -24,8 +26,6 @@ from app.services.resellers import has_bot_perm
 
 logger = logging.getLogger(__name__)
 
-ADMIN_HOME_CALLBACK = "nv:adm:home"
-ADMIN_SETTINGS_CALLBACK = "nv:adm:settings"
 SHOP_SETTINGS_CALLBACK = "res:st:hub"
 SHOP_SETTINGS_PERMISSION = "shop_settings"
 PATH_SEPARATOR = " › "

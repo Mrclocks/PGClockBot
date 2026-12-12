@@ -1,85 +1,62 @@
-"""Crypto conversion settings in the owner and shop bots, validated like their readers read them.
+"""Crypto conversion settings in the owner and shop bots.
 
-The API address must be public https (no internal host), the asset, rate, margin and JSON path
-must have the shape the rate job accepts, and a shop changes only its own copy.
+Only the quote validity is a plain setting; the API address, divisor and margin belong to each asset's
+rule (its editor is tested in tests/test_crypto_rate_rules.py). Values a shop saved for them before
+each asset had its own are written into every asset's rule, so nothing it set is lost.
 """
 
 from __future__ import annotations
 
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-
 from app.bot.handlers import admin_settings, reseller_settings
 from app.services.bot_setting_values import NUMBER_BOUNDS, SELECT_OPTIONS
-from app.services.crypto_rates import config_from_settings, normalize_rate_setting
+from app.services.crypto_rates import config_from_settings, stored_rules
 
-KEYS = (
-    "crypto_rate_mode",
-    "crypto_rate_asset",
-    "crypto_rate_manual",
-    "crypto_rate_api_url",
-    "crypto_rate_api_path",
-    "crypto_rate_api_divisor",
-    "crypto_rate_margin_percent",
-    "crypto_quote_minutes",
-)
+SHARED_KEYS = ("crypto_rate_api_url", "crypto_rate_api_divisor", "crypto_rate_margin_percent")
 SHOP_ID = 31
+EARLIER_SHARED = {
+    "crypto_rate_api_url": "https://api.example.com/rate",
+    "crypto_rate_api_divisor": "10",
+    "crypto_rate_margin_percent": "1.5",
+}
 
 
-class NormalizeTests(unittest.TestCase):
-    def test_valid_values_are_stored_in_the_form_the_reader_uses(self) -> None:
-        stored = {
-            "crypto_rate_mode": "api",
-            "crypto_rate_asset": normalize_rate_setting("crypto_rate_asset", " usdt "),
-            "crypto_rate_manual": normalize_rate_setting("crypto_rate_manual", "۹۸۵۰۰"),
-            "crypto_rate_margin_percent": normalize_rate_setting("crypto_rate_margin_percent", "1.5"),
-            "crypto_rate_api_url": normalize_rate_setting("crypto_rate_api_url", "https://api.example.com/rate"),
-            "crypto_rate_api_path": normalize_rate_setting("crypto_rate_api_path", "data.0.price"),
+class EarlierSharedValueTests(unittest.TestCase):
+    def test_each_asset_rule_carries_the_values_saved_for_all_assets(self) -> None:
+        settings = {**EARLIER_SHARED, "crypto_asset_rates": json.dumps({"USDT": {"mode": "api", "path": "data.0.price"}})}
+        rule = stored_rules(settings)["USDT"]
+        self.assertEqual((rule.url, rule.divisor, rule.margin), ("https://api.example.com/rate", "10", "1.5"))
+        resolved = config_from_settings(settings).assets["USDT"]
+        self.assertEqual((resolved.api_url, resolved.margin_bps, str(resolved.divisor)), (rule.url, 150, "10"))
+
+    def test_an_asset_own_value_wins_and_defaults_are_not_written(self) -> None:
+        own = {"mode": "api", "path": "p", "url": "https://rates.example.org/x", "margin": "0.5"}
+        settings = {
+            "crypto_rate_api_url": "",
+            "crypto_rate_api_divisor": "1",
+            "crypto_rate_margin_percent": "0",
+            "crypto_asset_rates": json.dumps({"TON": own, "USDT": {"mode": "manual", "manual": "98500"}}),
         }
-        config = config_from_settings(stored)
-        self.assertIsNotNone(config)
-        self.assertEqual(config.asset, "USDT")
-        self.assertEqual(str(config.manual_rate), "98500")
-        self.assertEqual(config.margin_bps, 150)
-        self.assertEqual(config.api_path, "data.0.price")
+        rules = stored_rules(settings)
+        self.assertEqual((rules["TON"].url, rules["TON"].margin, rules["TON"].divisor), (own["url"], "0.5", ""))
+        self.assertEqual((rules["USDT"].url, rules["USDT"].margin, rules["USDT"].divisor), ("", "", ""))
 
-    def test_hostile_values_are_refused(self) -> None:
-        cases = {
-            "crypto_rate_api_url": (
-                "http://api.example.com", "https://127.0.0.1/x", "https://10.0.0.2/x", "https://user:pw@example.com/",
-                "https://example.com:8443/", "javascript:alert(1)", "",
-            ),
-            "crypto_rate_asset": ("U", "US DT", "<b>", "A" * 17),
-            "crypto_rate_manual": ("nan", "-5", "0", "1e5", "1.2.3", "99999999999999"),
-            "crypto_rate_margin_percent": ("21", "-1", "nan", "abc"),
-            "crypto_rate_api_path": ("a/b", "a..b", ".a", "a." + ".".join(["x"] * 9), "<script>"),
-        }
-        for key, values in cases.items():
-            for raw in values:
-                with self.subTest(key=key, raw=raw), self.assertRaises(ValueError):
-                    normalize_rate_setting(key, raw)
-
-    def test_thousand_separators_are_accepted_in_the_rate(self) -> None:
-        self.assertEqual(normalize_rate_setting("crypto_rate_manual", "۹۸٬۵۰۰"), "98500")
-        self.assertEqual(normalize_rate_setting("crypto_rate_manual", "98,500"), "98500")
-
-    def test_optional_texts_are_cleared_with_a_dash(self) -> None:
-        for key in ("crypto_rate_manual", "crypto_rate_api_url", "crypto_rate_api_path"):
-            self.assertEqual(normalize_rate_setting(key, "-"), "")
-        with self.assertRaises(ValueError):
-            normalize_rate_setting("crypto_rate_asset", "-")
+    def test_the_single_asset_setup_also_gets_them(self) -> None:
+        settings = {**EARLIER_SHARED, "crypto_rate_mode": "api", "crypto_rate_asset": "USDT", "crypto_rate_api_path": "p"}
+        self.assertEqual(stored_rules(settings)["USDT"].url, "https://api.example.com/rate")
 
 
 class FieldTests(unittest.TestCase):
-    def test_both_bots_offer_every_conversion_setting(self) -> None:
+    def test_both_bots_offer_only_the_quote_validity_as_a_plain_field(self) -> None:
         for fields in (admin_settings.FIELDS, reseller_settings.FIELDS):
-            for key in KEYS:
-                self.assertIn(key, fields)
-
-    def test_choices_and_bounds_match_the_reader(self) -> None:
-        self.assertEqual([value for value, _ in SELECT_OPTIONS["crypto_rate_mode"]], ["off", "manual", "api"])
+            self.assertIn("crypto_quote_minutes", fields)
+            for key in (*SHARED_KEYS, "crypto_rate_mode", "crypto_rate_asset", "crypto_rate_manual", "crypto_rate_api_path"):
+                self.assertNotIn(key, fields)
+        self.assertNotIn("crypto_rate_mode", SELECT_OPTIONS)
         self.assertEqual(NUMBER_BOUNDS["crypto_quote_minutes"], (1, 120))
 
 
@@ -95,15 +72,10 @@ class ShopSaveTests(unittest.IsolatedAsyncioTestCase):
             await reseller_settings.settings_edit_save(message, state, MagicMock(), SimpleNamespace(id=1))
         return saved, message
 
-    async def test_valid_url_is_saved_for_the_shop(self) -> None:
-        saved, _ = await self.save("crypto_rate_api_url", "https://api.example.com/rate")
-        self.assertEqual(saved.await_args.args[1:], ("crypto_rate_api_url", "https://api.example.com/rate"))
+    async def test_valid_minutes_are_saved_for_the_shop(self) -> None:
+        saved, _ = await self.save("crypto_quote_minutes", "20")
+        self.assertEqual(saved.await_args.args[1:], ("crypto_quote_minutes", "20"))
         self.assertEqual(saved.await_args.kwargs["reseller_id"], SHOP_ID)
-
-    async def test_internal_url_is_refused_with_a_persian_message(self) -> None:
-        saved, message = await self.save("crypto_rate_api_url", "https://192.168.1.1/rate")
-        saved.assert_not_awaited()
-        self.assertIn("داخلی", message.answer.await_args.args[0])
 
     async def test_bad_number_is_refused(self) -> None:
         saved, _ = await self.save("crypto_quote_minutes", "500")
@@ -111,19 +83,19 @@ class ShopSaveTests(unittest.IsolatedAsyncioTestCase):
 
 
 class OwnerSaveTests(unittest.IsolatedAsyncioTestCase):
-    async def test_owner_asset_is_saved_upper_case(self) -> None:
+    async def test_owner_minutes_are_saved_with_latin_digits(self) -> None:
         actor = patch.object(admin_settings, "_ensure_settings_actor", AsyncMock(return_value=True))
         actor.start()
         self.addCleanup(actor.stop)
-        state = AsyncMock(get_data=AsyncMock(return_value={"edit_key": "crypto_rate_asset"}))
-        message = MagicMock(text="trx", entities=None, answer=AsyncMock(), delete=AsyncMock())
+        state = AsyncMock(get_data=AsyncMock(return_value={"edit_key": "crypto_quote_minutes"}))
+        message = MagicMock(text="۲۰", entities=None, answer=AsyncMock(), delete=AsyncMock())
         with (
             patch.object(admin_settings, "_is_admin", return_value=True),
             patch.object(admin_settings, "set_setting", AsyncMock()) as saved,
             patch.object(admin_settings, "_finish_settings_text_edit", AsyncMock()),
         ):
             await admin_settings.settings_edit_save(message, state, MagicMock(), SimpleNamespace(id=1))
-        self.assertEqual(saved.await_args.args[1:], ("crypto_rate_asset", "TRX"))
+        self.assertEqual(saved.await_args.args[1:], ("crypto_quote_minutes", "20"))
 
 
 if __name__ == "__main__":

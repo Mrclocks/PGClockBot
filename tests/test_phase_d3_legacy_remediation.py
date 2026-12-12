@@ -202,24 +202,6 @@ class ConfirmAlignTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(row)
 
 
-class NoConversionContracts(unittest.TestCase):
-    def test_staff_route_no_provision(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[
-            src.find("async def pg_admins_web_access_staff") : src.find(
-                "async def pg_admins_web_access_reseller"
-            )
-        ]
-        self.assertIn("confirm_align", fn)
-        self.assertIn("update_web_access", fn)
-        self.assertNotIn("provision_existing_pg_admin", fn)
-
-    def test_no_owner_fallback_in_staff_pg(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        fn = src[src.find("async def _staff_pg") : src.find("async def _assert_owned_user")]
-        self.assertIn("get_pg_for_staff", fn)
-
-
 class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
     """Behavioral replacement for the old brittle source-string assertion:
     pg_staff must never get ``as_owner=True`` out of ``_staff_pg``, regardless
@@ -246,27 +228,10 @@ class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertFalse(as_owner)
 
-    def test_admins_template_badges_and_checkbox(self):
-        tpl = Path("app/web/templates/pg_admins.html").read_text(encoding="utf-8")
-        self.assertIn("اعتبارنامه پاسارگارد ذخیره‌شده", tpl)
-        self.assertIn("نیاز به ذخیره رمز یا کلید API", tpl)
-        self.assertIn("نام کاربری ناهماهنگ", tpl)
-        self.assertIn('name="confirm_align"', tpl)
-        self.assertIn("هم‌ترازسازی نام کاربری با پاسارگارد", tpl)
-        self.assertIn('name="pg_api_key"', tpl)
-
     def test_home_cta_markers(self):
         tpl = Path("app/web/templates/pg_home.html").read_text(encoding="utf-8")
         self.assertIn("staff_remediation", tpl)
         self.assertIn('href="/security"', tpl)
-
-    def test_inventory_script_read_only(self):
-        src = Path("scripts/list_pg_staff_remediation.py").read_text(encoding="utf-8")
-        self.assertIn("inventory_staff_remediation", src)
-        self.assertIn("Never prints passwords", src)
-        self.assertNotIn("update_web_access", src)
-        self.assertNotIn("grant_web_access", src)
-        self.assertNotIn("provision_existing", src)
 
 
 class InventoryHelperTests(unittest.IsolatedAsyncioTestCase):

@@ -63,6 +63,21 @@ class AdminExactLookupTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.client, "request", new=AsyncMock(side_effect=panel.answer)):
             return await self.client.get_admin_gate(username)
 
+    async def test_the_token_holder_resolves_itself_without_any_directory_read(self) -> None:
+        def forbidden(params: dict[str, Any]) -> Any:
+            raise PasarGuardError("forbidden", 403)
+
+        panel = _FakePanel(forbidden)
+        gate, admin = await self._gate(panel, "OWNER")
+        self.assertEqual((gate, admin["id"]), ("ok", 1))
+        self.assertEqual(panel.directory_calls, [])
+
+    async def test_a_direct_match_skips_the_directory_scan(self) -> None:
+        panel = _FakePanel(_admins("x", 3), direct={"id": 9, "username": "ali"})
+        gate, admin = await self._gate(panel, "ali")
+        self.assertEqual((gate, admin["id"]), ("ok", 9))
+        self.assertEqual(panel.directory_calls, [])
+
     async def test_single_similar_name_is_not_accepted_as_the_admin(self) -> None:
         panel = _FakePanel([{"id": 9, "username": "alireza", "used_traffic": 10**12}])
         gate, admin = await self._gate(panel, "ali")

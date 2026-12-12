@@ -66,6 +66,16 @@ _validated_targets: dict[str, tuple[str, float]] = {}
 _discovered_api_bases: dict[str, str] = {}
 
 
+def _consume_task_outcome(task: asyncio.Task[Any]) -> None:
+    if not task.cancelled():
+        task.exception()
+
+
+def _bearer_value(headers: dict[str, str]) -> str:
+    """The token a request was sent with, so a 401 discards exactly that one."""
+    return (headers.get("Authorization") or "").removeprefix("Bearer ")
+
+
 def _remember_api_base(configured: str, api_base: str) -> None:
     if len(_discovered_api_bases) >= MAX_VALIDATED_TARGETS:
         _discovered_api_bases.clear()
@@ -475,6 +485,7 @@ class PasarGuardClient:
             self._token = (self.settings.pg_access_token or None) or None
         if self._token == "":
             self._token = None
+        self._login_flight: asyncio.Task[str] | None = None
         self._client = new_panel_http_client(self.base_url)
         self._http_rebuild = HttpRebuildState()
 
@@ -593,6 +604,30 @@ class PasarGuardClient:
                 return self._token
             # Renew before PasarGuard starts answering 401, saving a failed round trip.
             self._token = None
+        return await self._join_login()
+
+    async def _join_login(self) -> str:
+        """Run at most one password login per client and share its outcome.
+
+        Startup work and requests that arrive together all find no token; without
+        this each of them logged in, and PasarGuard notified every login. Waiters
+        share a failure too, so a wrong password or a dead panel is tried once.
+        """
+        flight = getattr(self, "_login_flight", None)
+        if flight is None or flight.done() or flight.get_loop() is not asyncio.get_running_loop():
+            flight = asyncio.create_task(self._log_in())
+            # A login whose callers were all cancelled must not log an unretrieved error.
+            flight.add_done_callback(_consume_task_outcome)
+            self._login_flight = flight
+        # One cancelled caller must not cancel the login the others wait for.
+        return await asyncio.shield(flight)
+
+    def discard_rejected_token(self, rejected: str) -> None:
+        """Forget ``rejected`` only if it is still current; a newer token stays."""
+        if rejected and self._token == rejected:
+            self._token = None
+
+    async def _log_in(self) -> str:
         await self._ensure_api_base()
         if self._login_username:
             username = self._login_username
@@ -762,7 +797,8 @@ class PasarGuardClient:
                 # Bearer: clear JWT and re-login once. API key: same key cannot recover —
                 # skip retry (would only double the same unauthorized request).
                 if not self._api_key:
-                    self._token = None
+                    # Concurrent 401s for one expired token then share a single re-login.
+                    self.discard_rejected_token(_bearer_value(headers))
                     headers.update(await self._headers())
                     resp = await send_request(self._http(), method, path, headers=headers, **kwargs)
         except Exception as exc:

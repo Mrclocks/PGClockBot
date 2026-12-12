@@ -124,6 +124,8 @@ def test_restore_requires_confirmation(install_tree, monkeypatch):
         return install_tree / "data" / "backups" / "pgclock-backup-x.zip"
 
     monkeypatch.setattr("app.services.backup.get_backup_path", fake_get)
+    # The confirmation comes after the pre-restore report; this backup passes it.
+    monkeypatch.setattr("app.cli.backup_cmds.check_backup", lambda _path: {"can_restore": True, "checks": []})
     monkeypatch.setattr("builtins.input", lambda *_a, **_k: "n")
     with pytest.raises(CliError) as ei:
         cmd_restore(ctx, backup_id="x", yes=False)

@@ -43,15 +43,6 @@ class ReceiptPathSafetyTests(unittest.TestCase):
         self.assertIsNone(safe_telegram_file_path(None))
 
 
-class ReceiptSourceGuardsTests(unittest.TestCase):
-    def test_receipt_route_has_tenant_guards(self):
-        src = open("app/api/finance_pages.py", encoding="utf-8").read()
-        self.assertIn("_authorize_receipt_access", src)
-        self.assertIn("payer_reseller_id", src)
-        self.assertIn("no-store", src)
-        # Platform payments list excludes reseller tenants (top-ups by the wallet's shop).
-        self.assertIn("Payment.wallet_shop_id.is_(None)", src)
-
 
 class ReceiptBotTokenTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:

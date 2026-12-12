@@ -17,10 +17,11 @@ from sqlalchemy import select
 from app.bot import chat_cleanup, chat_screen
 from app.bot import keyboards as kb
 from app.bot.chat_cleanup import ThrowawayLog
+from app.bot.import_prompt import HOME_ADD_NOTE, HOME_ADD_ONLY_NOTE, HOME_BOTH_NOTE, HOME_TRIAL_NOTE
 from app.db.models import BotUser, Plan
 from app.services.chat_records import keep_sent
 from app.services.users import clear_settings_cache
-from tests.chat_sim import ChatSim
+from tests.chat_sim import ChatSim, Shown
 from tests.test_chat_cleanup import _Chat
 
 ADMIN_PANEL = "🛠 پنل ادمین"
@@ -55,7 +56,7 @@ class _Rules(unittest.IsolatedAsyncioTestCase):
 
 class KeyboardRuleTests(_Rules):
     async def test_a_submenu_keyboard_never_reaches_the_chat(self) -> None:
-        _, sent = await self.send("🔎 نتیجه جستجو", kb.admin_resellers_reply_keyboard())
+        _, sent = await self.send("🔎 نتیجه جستجو", kb.wallet_reply_keyboard())
         self.assertIsNone(sent.reply_markup)
 
     async def test_the_menu_keyboard_is_not_sent_again_while_it_is_shown(self) -> None:
@@ -90,7 +91,7 @@ class KeyboardRuleTests(_Rules):
 
     async def test_the_keyboard_rule_holds_while_cleanup_is_off(self) -> None:
         chat_cleanup._cleanup_on.set(False)
-        _, sent = await self.send("x", kb.admin_resellers_reply_keyboard())
+        _, sent = await self.send("x", kb.wallet_reply_keyboard())
         self.assertIsNone(sent.reply_markup)
 
 
@@ -134,6 +135,14 @@ class PhoneStepCancelTests(unittest.IsolatedAsyncioTestCase):
         message.answer.assert_not_awaited()
 
 
+HOME_OFFER_NOTES = (HOME_ADD_NOTE, HOME_ADD_ONLY_NOTE, HOME_BOTH_NOTE, HOME_TRIAL_NOTE)
+
+
+def is_home_offer(shown: Shown) -> bool:
+    """The rich «add a previous service / free trial» note the home sends under the welcome by design."""
+    return any(note in shown.text for note in HOME_OFFER_NOTES)
+
+
 class _Flow(unittest.IsolatedAsyncioTestCase):
     owner = True
 
@@ -169,6 +178,16 @@ class _Flow(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(m.from_bot for m in others), self.sim.screen())
         self.assertLessEqual(len(others), 1, self.sim.screen())
 
+    def assert_home_only(self) -> list[Shown]:
+        """The welcome with the menu, plus at most one home offer note; returns the welcome messages."""
+        visible = self.sim.telegram.visible()
+        offers = [m for m in visible if is_home_offer(m)]
+        welcome = [m for m in visible if not is_home_offer(m)]
+        self.assertEqual(len(welcome), 1, self.sim.screen())
+        self.assertLessEqual(len(offers), 1, self.sim.screen())
+        self.assertTrue(all(m.from_bot for m in offers), self.sim.screen())
+        return welcome
+
     def panel_text(self) -> str:
         return [m for m in self.sim.telegram.visible() if m.keyboard is None][-1].text
 
@@ -176,7 +195,6 @@ class _Flow(unittest.IsolatedAsyncioTestCase):
 class OwnerSearchFlowTests(_Flow):
     async def test_searching_a_customer_keeps_the_menu_and_one_result(self) -> None:
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("افراد")
         await self.sim.tap("کاربران")
         await self.sim.tap("جستجو")
         await self.sim.type("Sid")
@@ -187,7 +205,6 @@ class OwnerSearchFlowTests(_Flow):
 
     async def test_searching_a_reseller_keeps_the_menu_and_one_result(self) -> None:
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("افراد")
         await self.sim.tap("نمایندگان")
         await self.sim.tap("جستجوی نماینده")
         await self.sim.type("Sid")
@@ -196,7 +213,6 @@ class OwnerSearchFlowTests(_Flow):
 
     async def test_opening_the_admin_panel_again_clears_the_old_screen(self) -> None:
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("افراد")
         await self.sim.tap("کاربران")
         await self.sim.type(ADMIN_PANEL)
         self.assert_one_screen()
@@ -205,7 +221,6 @@ class OwnerSearchFlowTests(_Flow):
     async def test_every_plan_kind_opens_a_screen(self) -> None:
         for kind in ("تست", "دلخواه", "فروش عمده"):
             await self.sim.type(ADMIN_PANEL)
-            await self.sim.tap("محصول")
             await self.sim.tap("پلن‌ها")
             await self.sim.tap("پلن‌های کاربران")
             await self.sim.tap(kind)
@@ -215,7 +230,6 @@ class OwnerSearchFlowTests(_Flow):
 class PlanEditFlowTests(_Flow):
     async def test_saving_a_trial_field_redraws_the_trial_screen_in_place(self) -> None:
         await self.sim.type(ADMIN_PANEL)
-        await self.sim.tap("محصول")
         await self.sim.tap("پلن‌ها")
         await self.sim.tap("پلن‌های کاربران")
         await self.sim.tap("تست")
@@ -261,6 +275,13 @@ class CustomerFlowTests(_Flow):
         self.assertEqual(len(self.sim.telegram.keyboard_carriers()), 1)
 
     async def test_moving_between_menus_never_piles_up_messages(self) -> None:
+        from app.db.models import Setting
+
+        # The simulator renders text messages only; the rich club panel is covered in test_club_rich.
+        async with self.sim.Session() as session:
+            session.add(Setting(key="rich_club", value="0"))
+            await session.commit()
+        clear_settings_cache()
         for label in ("🟢🛒 خرید سرویس", "🟡👛 کیف پول", "🟣🎧 پشتیبانی", "⭐ باشگاه مشتریان"):
             await self.sim.type(label)
             self.assert_one_screen()
@@ -405,15 +426,14 @@ class HomeIsAFreshStartTests(_Flow):
     async def test_back_to_home_leaves_one_welcome_and_nothing_else(self) -> None:
         await self.sim.type("🟡👛 کیف پول")
         await self.sim.tap("بازگشت")
-        visible = self.sim.telegram.visible()
-        self.assertEqual(len(visible), 1, self.sim.screen())
-        self.assertIsNotNone(visible[0].keyboard)
+        [welcome] = self.assert_home_only()
+        self.assertIsNotNone(welcome.keyboard)
 
     async def test_restart_after_several_menus_leaves_one_welcome(self) -> None:
         for label in ("🟡👛 کیف پول", "🟣🎧 پشتیبانی", "⭐ باشگاه مشتریان"):
             await self.sim.type(label)
         await self.sim.type("🔄 شروع مجدد")
-        self.assertEqual(len(self.sim.telegram.visible()), 1, self.sim.screen())
+        self.assert_home_only()
 
     async def test_a_notice_rides_on_the_welcome_instead_of_its_own_message(self) -> None:
         from app.bot.menu_nav import restore_main_reply
@@ -424,9 +444,8 @@ class HomeIsAFreshStartTests(_Flow):
             user = (await session.execute(select(BotUser).where(BotUser.telegram_id == self.sim.telegram_id))).scalar_one()
             with chat_cleanup.cleanup_switch(True):  # as inside a real update
                 await restore_main_reply(message, session, user, text="✅ تیکت ثبت شد", is_reseller_bot=False, reseller_owner_id=None)
-        visible = self.sim.telegram.visible()
-        self.assertEqual(len(visible), 1, self.sim.screen())
-        self.assertIn("✅ تیکت ثبت شد", visible[0].text)
+        [welcome] = self.assert_home_only()
+        self.assertIn("✅ تیکت ثبت شد", welcome.text)
 
 
 class MyServicesBackTests(_Flow):
@@ -443,7 +462,9 @@ class MyServicesBackTests(_Flow):
         label = next(text for row in self.sim.telegram.keyboard for text in row if "سرویس" in text and "من" in text)
         await self.sim.type(label)
         await self.sim.tap("بازگشت")
-        self.assertEqual(len(self.sim.telegram.visible()), 1, self.sim.screen())
+        self.assert_home_only()
+        offers = [m for m in self.sim.telegram.visible() if is_home_offer(m)]
+        self.assertEqual(len(offers), 1, "the rich offer note is shown under the welcome")
 
 
 class AlwaysOpenMenuSettingTests(unittest.TestCase):

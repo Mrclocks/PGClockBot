@@ -8,7 +8,7 @@ The person sees one bottom keyboard, one live panel and the messages worth keepi
   ``fresh_keyboard()``. When a new keyboard message is sent the older ones are deleted, so
   exactly one message carries the menu.
 - **Temporary by default.** Every other message the bot sends or edits in the chat of the
-  current update, and every text the person types there, is temporary. When an update shows
+  current update, and everything the person sends there (text, photo, file, contact), is temporary. When an update shows
   something, the temporary messages from earlier updates are deleted.
 - **Records stay.** Deliveries, configs, credentials, payment results and backups are sent
   inside ``chat_records.keep_sent()``; ``chat_cleanup.keep_message`` keeps a panel that turned
@@ -181,7 +181,9 @@ async def _after_send(key: ChatKey, sent: Message, new_keyboard: str | None) -> 
         # The new keyboard message replaces the older ones; a delivery carrying it stays itself.
         await chat_cleanup.replace_carrier(sent, track=not is_keeping())
         return
-    if active is not None and active.key == key and not is_keeping():
+    if is_keeping():
+        chat_cleanup.mark_kept(key, int(sent.message_id))
+    elif active is not None and active.key == key:
         chat_cleanup.note_id(key, int(sent.message_id))
 
 
@@ -202,6 +204,13 @@ async def end_turn(bot: Bot, active: Turn | None) -> None:
     if active is None or not active.shown or not chat_cleanup.is_cleanup_on():
         return
     await chat_cleanup.sweep_except(bot, active.key, active.shown)
+
+
+async def _end_turn_quietly(bot: Bot, active: Turn | None) -> None:
+    try:
+        await end_turn(bot, active)
+    except Exception:  # noqa: BLE001 - tidying the chat must never replace the handler's own outcome
+        logger.warning("chat cleanup after an update failed", exc_info=True)
 
 
 def install_screen_rules(bot: Bot) -> Bot:
@@ -240,10 +249,13 @@ class ChatScreenMiddleware(BaseMiddleware):
         cleanup_on = is_chat_cleanup_on(await get_all_settings(session))
         key, message = _update_key(bot, event) if cleanup_on else (None, None)
         with chat_cleanup.cleanup_switch(cleanup_on), turn(key) as active:
-            if key is not None and message is not None and message.text:
-                # Typed text and menu taps are temporary; a ticket's text is kept by its handler.
+            if key is not None and message is not None:
+                # Whatever the person sends (text, menu tap, photo, file, contact) is temporary; a handler keeps
+                # what is worth keeping, such as a ticket's text or a payment receipt.
                 chat_cleanup.note_id(key, int(message.message_id))
-            result = await handler(event, data)
-            if bot is not None:
-                await end_turn(bot, active)
-            return result
+            try:
+                return await handler(event, data)
+            finally:
+                # A handler that failed after showing something still leaves a tidy chat.
+                if bot is not None:
+                    await _end_turn_quietly(bot, active)

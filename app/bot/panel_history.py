@@ -37,16 +37,14 @@ HISTORY_DEPTH = 12
 # most), so sending their callback again from «بازگشت» is the same as tapping them again.
 VIEW_SCREENS: frozenset[str] = frozenset({
     "nv:adm:home", "nv:adm:ops", "nv:adm:people", "nv:adm:product", "nv:adm:marketing",
-    "nv:adm:system", "nv:adm:pg", "nv:adm:loy", "nv:adm:users", "nv:adm:resellers",
-    "nv:adm:settings", "nv:adm:backup", "nv:adm:broadcast", "nv:adm:plans",
+    "nv:adm:system", "nv:adm:reports", "adm:st:look", "adm:st:grp:buy", "adm:st:grp:help", "nv:adm:pg", "nv:adm:loy", "nv:adm:users", "nv:adm:resellers",
+    "nv:adm:settings", "nv:adm:backup", "nv:adm:broadcast", "nv:adm:bc:new", "nv:adm:plans",
     "nv:res:home", "nv:w:home", "nv:s:home", "nv:loy:home",
     "res:plans", "res:st:hub", "shp:bc:hub", "svc:list",
     "adm:dash", "adm:orders", "adm:cancellations", "adm:resapp:list", "adm:tickets",
     "autorv:list", "payvoid:list",
     "res:dash", "res:orders", "res:tickets", "res:cancellations",
     "qlk:v",
-    # The «وب‌پنل» cards only show a link, so «بازگشت» leads to the screen they were opened from.
-    "nv:adm:ra:adm_st_panel", "nv:res:ra:res_st_panel", "res:plan:webhint",
     # The scenario list and the «panel is down» scenario's confirmation: nothing changes before a tap.
     # The command center itself (cmd:h) is an input prompt, not a view: recording it made the panel
     # home's «بازگشت» lead back into it.
@@ -67,6 +65,8 @@ VIEW_FAMILIES: tuple[str, ...] = (
     "res:users:", "res:user:", "res:cancel:view:",
     "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "tru:l:", "saud:l:",
     "svc:auto:",
+    # The reservation screen shows the open reservation or the plans; paying needs a confirm.
+    "svc:rsv:",
     # Renewal and pack pickers only list choices until the customer confirms.
     "svc:renew:", "svc:addon:",
 )

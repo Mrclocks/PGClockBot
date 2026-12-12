@@ -15,6 +15,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import RESELLERS_HUB_CALLBACK
 from app.bot.auth import require_bot_owner
 from app.bot.nav_inline import with_inline_back
 from app.bot.payg_review_entries import PAYG_REVIEW_CALLBACK
@@ -25,13 +26,14 @@ from app.services.formatting import format_message, format_number, format_toman,
 from app.services.payg_charges import list_review_charges, resolve_review_charge
 from app.services.user_errors import domain_error_text
 from app.services.users import get_all_settings
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
 router = Router(name="payg_charge_review")
 
 LIST_CALLBACK = PAYG_REVIEW_CALLBACK
-BACK_CALLBACK = "nv:adm:ops"
+BACK_CALLBACK = RESELLERS_HUB_CALLBACK
 PAGE_SIZE = 8
 ID = r"(\d{1,12})"
 TITLE = "🧾 بازبینی هزینه‌های PAYG"
@@ -123,7 +125,7 @@ async def show_list(callback: CallbackQuery, session: AsyncSession, db_user: Bot
 
 
 def _card_text(charge: ResellerCharge, shop_name: str) -> str:
-    created = charge.created_at.strftime("%Y-%m-%d %H:%M") if charge.created_at else "—"
+    created = format_date(charge.created_at, with_time=True) if charge.created_at else "—"
     lines = [
         kv_line("🏬", "نماینده", html.escape(shop_name)),
         kv_line("🔁", "تغییر", html.escape(_event_text(charge))),

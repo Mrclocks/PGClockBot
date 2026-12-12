@@ -43,6 +43,13 @@ LIVE_CERT = CERT_DIR / "fullchain.pem"
 LIVE_KEY = CERT_DIR / "privkey.pem"
 ACME_HELPER = CERT_DIR / "acme_http80.py"
 
+ENV_CERTFILE = "SSL_CERTFILE"
+ENV_KEYFILE = "SSL_KEYFILE"
+ENV_DOMAIN = "SSL_DOMAIN"
+ENV_SOURCE = "env"
+DATA_SOURCE = "data"
+CLEARED_TLS_ENV = {ENV_CERTFILE: "", ENV_KEYFILE: "", ENV_DOMAIN: ""}
+
 _PROGRESS_LOCK = threading.Lock()
 _JOB_LOCK = threading.Lock()
 _JOB_RUNNING = False
@@ -182,16 +189,110 @@ def _clear_pending_issue(
     return data
 
 
-def cert_files_exist() -> bool:
+def _live_copy_exists() -> bool:
     return LIVE_CERT.is_file() and LIVE_KEY.is_file()
 
 
+def _env_cert_paths() -> tuple[Path, Path] | None:
+    """The certificate and key named in ``.env``, when both are set and present on disk."""
+    settings = get_settings()
+    cert = (getattr(settings, "ssl_certfile", "") or "").strip()
+    key = (getattr(settings, "ssl_keyfile", "") or "").strip()
+    if not cert or not key:
+        return None
+    paths = (Path(cert), Path(key))
+    return paths if paths[0].is_file() and paths[1].is_file() else None
+
+
+def cert_files_exist() -> bool:
+    cert, key = resolve_cert_paths()
+    return cert.is_file() and key.is_file()
+
+
 def resolve_cert_paths() -> tuple[Path, Path]:
-    return LIVE_CERT, LIVE_KEY
+    """The certificate the panel serves: the ``.env`` paths first, then the panel's own copy.
+
+    A path in ``.env`` that no longer exists (a restore from a server installed in another folder)
+    falls back to the copy in ``data/certs``, and the next start writes that copy's path back.
+    """
+    return _env_cert_paths() or (LIVE_CERT, LIVE_KEY)
+
+
+def cert_paths_source() -> str:
+    """``env`` when ``.env`` names the served certificate, ``data`` when the panel's copy is used."""
+    return ENV_SOURCE if _env_cert_paths() is not None else DATA_SOURCE
+
+
+def tls_env_keys(domain: str) -> dict[str, str]:
+    """``.env`` keys that point uvicorn at the panel's copy of the certificate for ``domain``."""
+    return {
+        ENV_CERTFILE: str(LIVE_CERT.resolve()),
+        ENV_KEYFILE: str(LIVE_KEY.resolve()),
+        ENV_DOMAIN: normalize_domain(domain),
+    }
+
+
+def _meta_domain(meta: dict[str, Any]) -> str:
+    return normalize_domain(meta.get("domain") or meta.get("host") or meta.get("panel_domain") or "")
+
+
+def sync_tls_env() -> bool:
+    """Write the served certificate's paths into ``.env`` when HTTPS is on and they are missing.
+
+    Runs at every start, so an install that only had ``meta.json`` gets the keys once, and a path
+    left by a restore from another folder is corrected. Paths an operator set that exist stay.
+    """
+    meta = read_meta()
+    if not meta.get("ssl_enabled") or not _live_copy_exists():
+        return False
+    domain = _meta_domain(meta)
+    if _env_cert_paths() is not None:
+        if (getattr(get_settings(), "ssl_domain", "") or "").strip() or not domain:
+            return False
+        updates = {ENV_DOMAIN: domain}
+    else:
+        updates = tls_env_keys(domain)
+    from app.services.setup_wizard import update_env_keys  # deferred: setup_wizard imports this module
+
+    update_env_keys(updates)
+    get_settings.cache_clear()
+    return True
 
 
 def job_running() -> bool:
     return _JOB_RUNNING
+
+
+def claim_job() -> bool:
+    """Take the single SSL job slot for a caller that runs its own issue; False while one runs."""
+    global _JOB_RUNNING
+    with _JOB_LOCK:
+        if _JOB_RUNNING:
+            return False
+        _JOB_RUNNING = True
+        return True
+
+
+def release_job() -> None:
+    global _JOB_RUNNING
+    with _JOB_LOCK:
+        _JOB_RUNNING = False
+
+
+def certificate_expiry() -> datetime | None:
+    """When the certificate the panel serves expires, read from the file itself."""
+    raw, _expired = _parse_expiry(resolve_cert_paths()[0])
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def refresh_live_copy(domain: str) -> bool:
+    """Copy the Let's Encrypt lineage of ``domain`` over the panel's copy; True when one was copied."""
+    return _find_and_copy_cert(normalize_domain(domain)) is not None
 
 
 def https_is_active() -> bool:
@@ -305,6 +406,11 @@ def _port_in_use(port: int = 80) -> bool:
             logger.debug("_port_in_use: ignored failure", exc_info=True)
 
 
+def port_in_use(port: int) -> bool:
+    """True when something on this server already listens on ``port`` (IPv4 loopback)."""
+    return _port_in_use(port)
+
+
 def install_certbot() -> dict[str, Any]:
     if certbot_available():
         return {"ok": True, "path": certbot_bin()}
@@ -368,6 +474,7 @@ def cert_status() -> dict[str, Any]:
         "certbot_path": certbot_bin(),
         "cert_path": str(cert_path.resolve()) if cert_path.is_file() else str(LIVE_CERT),
         "key_path": str(key_path.resolve()) if key_path.is_file() else str(LIVE_KEY),
+        "paths_source": cert_paths_source(),
         "letsencrypt_live": meta.get("letsencrypt_live") or "",
         "domain": domain,
         "email": meta.get("email") or "",
@@ -378,6 +485,11 @@ def cert_status() -> dict[str, Any]:
         "self_signed": bool(meta.get("self_signed")),
         "mode": mode,
         "last_error": meta.get("last_error"),
+        # Filled by the automatic renewal job (ssl_renewal).
+        "auto_renew": mode == "letsencrypt" and enabled,
+        "renewed_at": meta.get("renewed_at"),
+        "renew_checked_at": meta.get("renew_checked_at"),
+        "renew_error": meta.get("renew_error") or "",
         "pending_domain": normalize_domain(meta.get("pending_domain") or ""),
         "pending_email": (meta.get("pending_email") or "").strip(),
         "public_https": public_https_url(domain) if domain else "",
@@ -1069,8 +1181,8 @@ def _public_address_keys(current: dict[str, str], url: str) -> dict[str, str]:
 
 
 def enable_https(*, restart: bool = True) -> dict[str, Any]:
-    """Turn on uvicorn TLS + PUBLIC_BASE_URL, then optionally restart."""
-    if not cert_files_exist():
+    """Turn on uvicorn TLS, write the certificate paths and PUBLIC_BASE_URL to .env, optionally restart."""
+    if not _live_copy_exists():
         return {"ok": False, "error": "ابتدا گواهی را دریافت کنید"}
     meta = read_meta()
     domain = normalize_domain(
@@ -1084,7 +1196,7 @@ def enable_https(*, restart: bool = True) -> dict[str, Any]:
     try:
         from app.services.setup_wizard import current_setup_values, update_env_keys
 
-        update_env_keys(_public_address_keys(current_setup_values(), url))
+        update_env_keys({**_public_address_keys(current_setup_values(), url), **tls_env_keys(domain)})
         get_settings.cache_clear()
     except Exception as exc:
         logger.warning("PUBLIC_BASE_URL update failed: %s", exc)
@@ -1148,7 +1260,7 @@ def disable_https(*, restart: bool = True) -> dict[str, Any]:
     try:
         from app.services.setup_wizard import default_http_panel_url, update_env_keys
 
-        update_env_keys({"PUBLIC_BASE_URL": default_http_panel_url().rstrip("/")})
+        update_env_keys({"PUBLIC_BASE_URL": default_http_panel_url().rstrip("/"), **CLEARED_TLS_ENV})
         get_settings.cache_clear()
     except Exception as exc:
         logger.warning("PUBLIC_BASE_URL http revert failed: %s", exc)

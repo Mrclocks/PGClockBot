@@ -112,8 +112,9 @@
     return (Number(value) || 0).toLocaleString("fa-IR");
   }
 
+  /** An amount as the web panel shows it: Persian digits, «٬» between thousands, then the currency. */
   function money(value) {
-    return num(value).replace(/٬/g, ",") + " " + settings.currency;
+    return num(value) + " " + settings.currency;
   }
 
   /** Persian/Arabic digits to ASCII, separators and spaces removed; "" when not a whole number. */
@@ -129,20 +130,31 @@
     settings.currency = String(value || "تومان");
   }
 
+  /** The currency word money() adds, for layouts that show it apart from the figure. */
+  function currency() {
+    return settings.currency;
+  }
+
   /** Persian digits in labels the server builds with ASCII digits ("27.9 از 30 گیگ"). */
   function faDigits(value) {
     return String(value == null ? "" : value).replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]).replace(/\./g, "٫");
   }
 
-  /** A date in the reader's Persian calendar, without the time. */
+  /** The Intl date locale for the Owner's chosen calendar (fa-number.js); plain Persian when it is missing. */
+  function dateLocale() {
+    const numbers = root.PanelNumbers;
+    return numbers && numbers.dateLocale ? numbers.dateLocale() : "fa-IR";
+  }
+
+  /** A date in the Owner's chosen calendar (Jalali by default), without the time. */
   function formatDate(iso) {
     if (!iso) return "";
     const d = new Date(iso);
     if (!Number.isFinite(d.getTime())) return "";
     try {
-      return new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium" }).format(d);
+      return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }).format(d);
     } catch (_) {
-      return d.toLocaleDateString("fa-IR");
+      return d.toLocaleDateString(dateLocale());
     }
   }
 
@@ -151,9 +163,9 @@
     const d = new Date(iso);
     if (!Number.isFinite(d.getTime())) return "";
     try {
-      return new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" }).format(d);
+      return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium", timeStyle: "short" }).format(d);
     } catch (_) {
-      return d.toLocaleString("fa-IR");
+      return d.toLocaleString(dateLocale());
     }
   }
 
@@ -369,19 +381,30 @@
     }, 1400);
   }
 
-  /** Follow the Telegram light/dark theme; CSS reads Telegram's --tg-theme-* variables. */
+  // The panel's page colour in each theme (miniapp.css --background).
+  const PAGE_COLOR = Object.freeze({ dark: "#09090b", light: "#fafafa" });
+
+  /** Telegram's header, overscroll and bottom bar in the page colour, so no grey band frames the app. */
+  function paintTelegramChrome(tg, color) {
+    // Bot API 6.9 takes any colour for the header; older apps only know their own theme keys.
+    const anyColor = typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.9");
+    try {
+      tg.setHeaderColor(anyColor ? color : "bg_color");
+      tg.setBackgroundColor(anyColor ? color : "bg_color");
+    } catch (_) {}
+    try {
+      if (typeof tg.setBottomBarColor === "function" && tg.isVersionAtLeast("7.10")) tg.setBottomBarColor(color);
+    } catch (_) {}
+  }
+
+  /** Follow Telegram's light or dark mode; the colours themselves are the web panel's. */
   function applyTheme() {
     const doc = root.document;
     if (!doc || !doc.documentElement) return;
     const tg = webApp();
     const scheme = tg && tg.colorScheme === "light" ? "light" : "dark";
     doc.documentElement.setAttribute("data-theme", scheme);
-    if (!tg) return;
-    try {
-      // The page uses secondary_bg (see miniapp.css), so Telegram's header and overscroll match it.
-      tg.setHeaderColor("secondary_bg_color");
-      tg.setBackgroundColor("secondary_bg_color");
-    } catch (_) {}
+    if (tg) paintTelegramChrome(tg, PAGE_COLOR[scheme]);
   }
 
   const ACCENT_HEX = /^#[0-9a-f]{6}$/i;
@@ -539,7 +562,7 @@
   }
 
   const core = Object.freeze({
-    webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, formatDateTime, formatDate, formatRelative, faDigits,
+    webApp, getInitData, outsideTelegram, botUsername, whenTelegram, sdkPending, sdkFailed, shopKey, esc, safeUrl, safePanelPath, num, money, parseAmount, setCurrency, currency, formatDateTime, formatDate, formatRelative, faDigits,
     haptic, toast, confirmAction, openExternal, openTelegramLink, api, ApiError, onAuthLost, onGate, isGateError, closeApp, copyText, markCopied,
     applyTheme, applyBrand, inkFor, initTelegram, requestWriteAccessOnce,
     onHomeScreenChange, canAddToHomeScreen, addToHomeScreen,

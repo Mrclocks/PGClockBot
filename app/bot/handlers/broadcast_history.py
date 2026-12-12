@@ -4,7 +4,7 @@ from __future__ import annotations
 import html
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +17,7 @@ from app.services import bot_feedback_texts as feedback
 from app.services.broadcast_audience import stored_label
 from app.services.broadcast_queue import ACTIVE_STATUSES, STATUS_LABELS, cancel_broadcast
 from app.services.formatting import format_message, format_number, info_block, kv_line
+from app.services.report_rich_screens import BROADCAST_TITLE, BroadcastCard, broadcast_card_rich
 from app.services.users import get_all_settings
 
 router = Router(name="broadcast_history")
@@ -31,11 +32,14 @@ async def _is_owner(session: AsyncSession, db_user: BotUser, is_reseller_bot: bo
     return not is_reseller_bot and await require_bot_owner(session, db_user, is_reseller_bot=False, notify=False)
 
 
-async def _edit(callback: CallbackQuery, session: AsyncSession, text: str, rows: list, back: str) -> None:
+async def _edit(
+    callback: CallbackQuery, session: AsyncSession, text: str, rows: list, back: str,
+    *, rich_message: InputRichMessage | None = None,
+) -> None:
     ui = await get_all_settings(session)
     markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, back)
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=markup)
+        await safe_edit_text(callback.message, text, reply_markup=markup, rich_message=rich_message)
 
 
 def _label(log: BroadcastLog) -> str:
@@ -52,10 +56,20 @@ async def _render_list(callback: CallbackQuery, session: AsyncSession) -> None:
 
 
 async def _render_card(callback: CallbackQuery, session: AsyncSession, log: BroadcastLog) -> None:
+    card = BroadcastCard(
+        log_id=int(log.id),
+        status=STATUS_LABELS.get(log.status, log.status),
+        audience=stored_label(log.audience_spec, log.audience, shop_id=log.shop_id),
+        ok_count=int(log.ok_count or 0),
+        fail_count=int(log.fail_count or 0),
+        review_count=int(log.review_count or 0),
+        total=int(log.total or 0),
+        text=(log.text or "")[:TEXT_PREVIEW],
+    )
     lines = [
         kv_line("🔢", "شناسه", f"#{log.id}"),
-        kv_line("📌", "وضعیت", STATUS_LABELS.get(log.status, log.status)),
-        kv_line("🎯", "مخاطبان", html.escape(stored_label(log.audience_spec, log.audience, shop_id=log.shop_id))),
+        kv_line("📌", "وضعیت", html.escape(card.status)),
+        kv_line("🎯", "مخاطبان", html.escape(card.audience)),
         kv_line("✅", "موفق", format_number(log.ok_count)),
         kv_line("❌", "ناموفق", format_number(log.fail_count)),
         kv_line("❓", "نتیجهٔ نامعلوم", format_number(log.review_count)),
@@ -65,7 +79,10 @@ async def _render_card(callback: CallbackQuery, session: AsyncSession, log: Broa
     rows = []
     if log.status in ACTIVE_STATUSES:
         rows.append([InlineKeyboardButton(text="⛔ توقف ارسال", callback_data=f"bch:c:{log.id}")])
-    await _edit(callback, session, format_message("📜 وضعیت ارسال", body), rows, BROADCAST_HISTORY_CALLBACK)
+    await _edit(
+        callback, session, format_message(BROADCAST_TITLE, body), rows, BROADCAST_HISTORY_CALLBACK,
+        rich_message=broadcast_card_rich(card),
+    )
 
 
 @router.callback_query(F.data == BROADCAST_HISTORY_CALLBACK)

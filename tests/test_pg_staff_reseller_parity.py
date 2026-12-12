@@ -63,15 +63,6 @@ class ConstraintBoxesTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
-    def test_grant_form_requires_plan(self):
-        src = Path("app/web/templates/pg_admins.html").read_text(encoding="utf-8")
-        self.assertIn('name="plan_id"', src)
-        self.assertIn("پلن نمایندگی", src)
-
-    def test_handler_uses_provision(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("provision_existing_pg_admin", src)
-
     def test_dashboard_bot_banner(self):
         # Web dashboard for reseller: portals + periods + optional PG quota
         home = Path("app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")

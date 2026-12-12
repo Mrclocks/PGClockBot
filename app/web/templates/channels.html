@@ -138,8 +138,8 @@
     {% for row in history %}
       <tr>
         <td class="mono cell-tight"><bdi dir="ltr">{{ row.post.id }}</bdi></td>
-        <td class="mono muted cell-tight"><bdi dir="ltr">{{ (row.post.created_at | string)[:16] }}</bdi></td>
-        <td class="col-hide-sm li-sub"><bdi dir="auto">{{ row.channel.title if row.channel else '—' }}</bdi> · {{ row.kind_label }}<span class="li-only"> · <bdi dir="ltr">{{ (row.post.created_at | string)[:16] }}</bdi></span></td>
+        <td class="mono muted cell-tight"><bdi dir="ltr">{{ row.post.created_at | datetime }}</bdi></td>
+        <td class="col-hide-sm li-sub"><bdi dir="auto">{{ row.channel.title if row.channel else '—' }}</bdi> · {{ row.kind_label }}<span class="li-only"> · <bdi dir="ltr">{{ row.post.created_at | datetime }}</bdi></span></td>
         <td class="broadcast-snippet li-title"><a href="{{ page_path }}/posts/{{ row.post.id }}"><span dir="auto">{{ ((row.post.text or row.kind_label) | striptags)[:120] }}</span></a></td>
         <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.stats.visitors | fa }}</bdi> ورود<span class="li-hide">{% if row.stats.taps %} · لمس {{ row.stats.taps | num }}{% endif %} · تازه {{ row.stats.new_people | num }} · خریدار {{ row.stats.buyers | num }}</span><small class="muted text-block li-hide">{{ ('زمان‌بندی‌شده برای ' ~ row.scheduled_for) if row.scheduled_for else row.status_label }}</small></td>
         <td class="col-actions">

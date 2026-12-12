@@ -43,6 +43,8 @@ def _item_style(ui: dict, item_style: str | None = None) -> str | None:
 
 
 _CALLBACK_DATA_MAX = 64
+# ``guide:list:…:new`` comes from a delivery card, which must stay in the chat.
+_NEW_MESSAGE_TOKEN = "new"
 _AUDIENCE_TOKENS = frozenset({"user", "reseller"})
 
 
@@ -163,7 +165,9 @@ async def show_guides_list(
     *,
     svc_id: int | None = None,
     audience: str | None = None,
+    as_new_message: bool = False,
 ) -> None:
+    """The guides list; ``as_new_message`` keeps the message the button sits on (a delivery card)."""
     ui = await get_all_settings(session)
     # Default user: service/VPN surfaces. Pass audience="reseller" only for panel onboarding.
     aud = "reseller" if audience == "reseller" else "user"
@@ -184,7 +188,9 @@ async def show_guides_list(
     )
     if isinstance(target, CallbackQuery):
         await target.answer()
-        if target.message:
+        if target.message and as_new_message:
+            await target.message.answer(text, reply_markup=markup)
+        elif target.message:
             await safe_edit_text(target.message, text, reply_markup=markup)
         return
     await target.answer(text, reply_markup=markup)
@@ -195,7 +201,7 @@ async def guide_list_cb(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser
 ):
     parts = (callback.data or "").split(":")
-    # guide:list:{svc_id}[:audience]
+    # guide:list:{svc_id}[:audience][:new]
     svc_id = 0
     audience = None
     try:
@@ -210,6 +216,7 @@ async def guide_list_cb(
         db_user,
         svc_id=svc_id or None,
         audience=audience,
+        as_new_message=len(parts) > 4 and parts[4] == _NEW_MESSAGE_TOKEN,
     )
 
 

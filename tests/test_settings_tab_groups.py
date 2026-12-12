@@ -12,6 +12,7 @@ from app.services.resellers import RESELLER_SETTINGS_TABS
 from app.services.settings_tab_groups import (
     FALLBACK_GROUP_KEY,
     group_settings_tabs,
+    resolve_merged_tab,
     settings_area_of,
 )
 from app.services.settings_hub import hub_sections, settings_place
@@ -152,7 +153,7 @@ class RegroupedLayoutTests(unittest.TestCase):
         for tabs in (SETTINGS_TABS, RESELLER_SETTINGS_TABS):
             groups = group_settings_tabs(tabs, "naming", area="customer")
             layout = {g.label: [t.key for t in g.tabs] for g in groups}
-            self.assertEqual(layout, {"مشتری": ["links", "limits"], "سرویس": ["delivery", "customer_services"]})
+            self.assertEqual(layout, {"مشتری": ["links", "limits"], "سرویس": ["delivery", "customer_services", "customer_alerts"]})
             self.assertEqual([g.label for g in groups if g.is_active], ["سرویس"])
 
     def test_every_tab_is_in_exactly_one_area_and_none_is_lost(self):
@@ -163,8 +164,16 @@ class RegroupedLayoutTests(unittest.TestCase):
             self.assertEqual(keys(split), keys(every))
             self.assertEqual(len(keys(split)), len(set(keys(split))))
 
+    def test_customer_services_opens_on_service_settings_before_service_import(self):
+        self.assertEqual(resolve_merged_tab("customer_services"), "service_actions")
+        for tabs in (SETTINGS_TABS, RESELLER_SETTINGS_TABS):
+            groups = group_settings_tabs(tabs, "service_actions", area="customer")
+            merged = next(t for g in groups for t in g.tabs if t.key == "customer_services")
+            self.assertEqual([s.key for s in merged.sections], ["service_actions", "service_import"])
+            self.assertEqual([s.label for s in merged.sections], ["تنظیمات سرویس", "افزودن سرویس قبلی"])
+
     def test_each_key_names_its_area(self):
-        for key in ("customer", "links", "limits", "delivery", "naming", "qr", "guides", "customer_services", "service_import"):
+        for key in ("customer", "links", "limits", "delivery", "naming", "qr", "guides", "customer_services", "service_import", "customer_alerts"):
             self.assertEqual(settings_area_of(key), "customer", key)
         for key in ("", "welcome", "identity", "messages", "variables", "notifications", "bot", "unknown"):
             self.assertEqual(settings_area_of(key), "bot", key)

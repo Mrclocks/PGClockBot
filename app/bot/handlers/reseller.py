@@ -27,6 +27,8 @@ from app.bot.message_button_picker import ask_for_buttons, register_flow
 from app.services.customer_marks import marks_for, marks_of
 from app.bot.handlers.reseller_customer_tools import customer_tool_rows
 from app.services.customer_service_lines import service_lines
+from app.bot.handlers.finance_export_bot import export_button
+from app.services.report_rich_screens import shop_stats_rich
 from app.services.staff_rich_screens import finance_report_rich, shop_dashboard_rich
 from app.services.home_overview import reseller_shop_summary
 from app.services.formatting import (
@@ -41,7 +43,6 @@ from app.services.reseller_access import load_reseller_actor
 from app.services.shop_membership import is_shop_customer
 from app.services.resellers import (
     create_application,
-    get_reseller_panel_base_url,
     format_reseller_plan_apply_detail,
     has_bot_perm,
     list_active_reseller_plans,
@@ -56,11 +57,16 @@ from app.bot.handlers.reseller_package import change_button, renew_button
 from app.bot.handlers.subscription_lookup import ASK_CALLBACK
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.tg_utils import safe_edit_text
+from app.bot.reseller_apply_name_step import ask_requested_username
 from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 import logging
+from app.services.date_display import format_date
+from app.services.db_safe import rollback_quiet
+from app.services.users_quick import quick_renew_target, quick_renew_user
+from app.bot.quick_renew_confirm import confirmed_ids, quick_renew_confirm_markup, quick_renew_confirm_text
 
 logger = logging.getLogger(__name__)
 
@@ -352,7 +358,7 @@ async def res_dash(
     users_n, orders_n = summary["users"], summary["orders"]
     pending_pay, open_tickets = summary["pending"], summary["tickets"]
     text = (
-        "🏠 <b>خانه نماینده</b>\n\n"
+        "📊 <b>داشبورد</b>\n\n"
         f"👥 مشتریان: {users_n}\n"
         f"🛒 سفارش‌ها: {orders_n}\n"
         f"🧾 رسید در انتظار: {pending_pay}\n"
@@ -674,7 +680,7 @@ async def _send_shop_dm(
 register_flow(SHOP_DM_FLOW, _send_shop_dm)
 
 
-@router.callback_query(F.data.startswith("res:userrenew:"))
+@router.callback_query(F.data.regexp(r"^res:userrenew:\d{1,10}$"))
 async def res_user_quick_renew(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -682,34 +688,88 @@ async def res_user_quick_renew(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
+    """Name the service and plan quick renew would use; nothing changes until it is confirmed."""
+    owner_id, user = await _quick_renew_customer(
+        callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    if user is None:
+        return
+    try:
+        target = await quick_renew_target(session, user, shop_id=owner_id)
+    except ValueError as e:
+        await callback.answer(user_safe_error(e, limit=160), show_alert=True)
+        return
+    await callback.answer()
+    if callback.message:
+        await safe_edit_text(
+            callback.message,
+            quick_renew_confirm_text(target),
+            reply_markup=quick_renew_confirm_markup(
+                confirm_callback=f"res:userrenewok:{user.id}:{target.service_id}",
+                back_callback=f"res:user:{user.id}",
+            ),
+        )
+
+
+@router.callback_query(F.data.regexp(r"^res:userrenewok:\d{1,10}:\d{1,10}$"))
+async def res_user_quick_renew_confirm(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+):
+    """Renew the service named on the confirm step, after checking it is still this shop's customer's."""
+    owner_id, user = await _quick_renew_customer(
+        callback, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    ids = confirmed_ids(callback.data)
+    if user is None or ids is None:
+        return
+    try:
+        _svc, label = await quick_renew_user(session, user, service_id=ids[1], shop_id=owner_id)
+        await session.commit()
+        outcome = f"✅ تمدید شد: {label}"
+    except ValueError as e:
+        await rollback_quiet(session)
+        outcome = f"⚠️ {user_safe_error(e, limit=160)}"
+    except Exception as e:
+        await rollback_quiet(session)
+        logger.warning("shop quick renew failed shop=%s sid=%s", owner_id, ids[1], exc_info=True)
+        outcome = f"⚠️ {user_safe_error(e, limit=160)}"
+    await callback.answer(outcome[:180], show_alert=True)
+    if callback.message:
+        await safe_edit_text(callback.message, html.escape(outcome), reply_markup=_user_card_back(int(user.id)))
+
+
+async def _quick_renew_customer(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    *,
+    is_reseller_bot: bool,
+    reseller_owner_id: int | None,
+) -> tuple[int, BotUser | None]:
+    """(shop, customer) for a quick-renew tap; the customer is None after the refusal is shown.
+
+    The shop comes from the acting staff member, the customer id from the callback's second field,
+    and the customer must belong to that shop.
+    """
     owner_id, profile = await _actor(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     if not owner_id or not profile:
         await callback.answer(feedback.RESELLERS_ONLY, show_alert=True)
-        return
+        return 0, None
     if not has_bot_perm(profile, "dashboard"):
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
-        return
-    try:
-        uid = int((callback.data or "").rsplit(":", 1)[-1])
-    except ValueError:
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
+        return int(owner_id), None
+    uid = int((callback.data or "").split(":")[2])
     user = await session.get(BotUser, uid)
     if not user or not await is_shop_customer(session, user, int(owner_id)):
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
-        return
-    from app.services.users_quick import quick_renew_user
-
-    try:
-        _svc, label = await quick_renew_user(session, user, shop_id=int(owner_id))
-        await session.commit()
-        await callback.answer(f"تمدید شد: {label}"[:180], show_alert=True)
-    except ValueError as e:
-        await callback.answer(user_safe_error(e, limit=160), show_alert=True)
-    except Exception as e:
-        await callback.answer(user_safe_error(e, limit=160), show_alert=True)
+        return int(owner_id), None
+    return int(owner_id), user
 
 
 @router.callback_query(F.data.startswith("res:reports"))
@@ -761,6 +821,7 @@ async def res_reports(
             )
         )
     rows.append(period_row)
+    rows.append([export_button()])
     rows.extend(_group_back("res_reports").inline_keyboard)
     if callback.message:
         await safe_edit_text(
@@ -768,7 +829,7 @@ async def res_reports(
             text,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
             rich_message=finance_report_rich(
-                report, currency=get_settings().currency, panel_url=await get_reseller_panel_base_url(session)
+                report, currency=get_settings().currency
             ),
         )
 
@@ -792,14 +853,20 @@ async def res_stats(
         return
     await callback.answer()
     text = (
-        "📊 <b>آمار</b>\n\n"
+        "🔢 <b>آمار</b>\n\n"
         f"تأیید رسید: {'بله' if has_bot_perm(profile, 'payments') else 'خیر'}\n"
         f"وب‌پنل: <code>{profile.web_username or '—'}</code>\n"
         f"ربات: <code>{('@' + profile.bot_username) if profile.bot_username else '—'}</code>\n"
         f"ادمین پاسارگارد: <code>{profile.pg_admin_username or '—'}</code>"
     )
+    rich = shop_stats_rich(
+        approves_receipts=has_bot_perm(profile, "payments"),
+        web_username=profile.web_username or "",
+        bot_username=profile.bot_username or "",
+        panel_admin=profile.pg_admin_username or "",
+    )
     if callback.message:
-        await safe_edit_text(callback.message, text, reply_markup=_group_back("res_stats"))
+        await safe_edit_text(callback.message, text, reply_markup=_group_back("res_stats"), rich_message=rich)
 
 
 @router.callback_query(F.data == "res:billing")
@@ -964,22 +1031,13 @@ async def present_reseller_tickets_list(
         lines = ["🎫 <b>تیکت‌های مشتریان</b>\n"]
         rows_kb: list[list[InlineKeyboardButton]] = []
         from app.services.formatting import bot_user_ticket_who
+        from app.services.ticket_buttons import answer_button, close_button
 
         for t, u in rows:
             who = html.escape(bot_user_ticket_who(u, fallback_id=int(t.user_id)))
             lines.append(f"#{t.id} — {html.escape((t.subject or '')[:40])} — {who}")
-            rows_kb.append(
-                [
-                    InlineKeyboardButton(
-                        text=f"💬 #{t.id}",
-                        callback_data=f"tkt:reply:{t.id}",
-                    ),
-                    InlineKeyboardButton(
-                        text=f"🗃 بستن #{t.id}",
-                        callback_data=f"tkt:close:{t.id}",
-                    ),
-                ]
-            )
+            rows_kb.append([answer_button(f"💬 #{t.id}", f"tkt:reply:{t.id}"),
+                            close_button(f"🗃 بستن #{t.id}", f"tkt:close:{t.id}")])
         lines.append("\nروی دکمه پاسخ بزنید یا تیکت را ببندید.")
         text = "\n".join(lines)
         markup = with_inline_back(
@@ -1443,12 +1501,41 @@ async def resapply_buy(
     if not plan:
         await callback.answer("این پلن پیدا نشد", show_alert=True)
         return
+    await callback.answer()
+    if callback.message:
+        await ask_requested_username(callback.message, state, session, plan_id=int(plan.id), ui=ui)
+
+
+async def submit_reseller_application(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    *,
+    plan_id: int,
+    requested_username: str | None,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> bool:
+    """Open the application after the name step; ``False`` when it was refused."""
+    owner_id, _profile = await _actor(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    deny = _can_start_reseller_apply(db_user, owner_id)
+    plans = {p.id: p for p in await list_active_reseller_plans(session)}
+    plan = plans.get(int(plan_id))
+    if deny or not plan:
+        await callback.answer(deny or "این پلن پیدا نشد", show_alert=True)
+        return False
     try:
-        app, order = await create_application(session, user=db_user, plan=plan)
+        app, order = await create_application(
+            session, user=db_user, plan=plan, requested_username=requested_username
+        )
     except ValueError as e:
         await callback.answer(user_safe_error(e), show_alert=True)
-        return
+        return False
 
+    ui = await get_all_settings(session)
     await callback.answer()
     mode_label = reseller_billing_mode_label(reseller_plan_mode_of(plan))
     if order is None:
@@ -1467,6 +1554,7 @@ async def resapply_buy(
             f"کاربر: {html.escape(db_user.full_name or str(db_user.telegram_id))}\n"
             f"نوع: {mode_label}\n"
             f"پلن: {html.escape(plan.name)}"
+            + (f"\nنام کاربری درخواستی: <code>{html.escape(app.requested_username)}</code>" if app.requested_username else "")
         )
         for aid in get_settings().admin_ids:
             try:
@@ -1478,7 +1566,7 @@ async def resapply_buy(
                     )
             except Exception:
                 logger.debug("resapply_buy: ignored failure", exc_info=True)
-        return
+        return True
 
     if not kb.any_checkout_method_enabled(ui):
         if callback.message:
@@ -1487,7 +1575,7 @@ async def resapply_buy(
                 format_message("⚠️ پرداخت غیرفعال", "روش پرداختی فعال نیست. با پشتیبانی تماس بگیرید."),
                 reply_markup=kb.back_home(ui),
             )
-        return
+        return True
 
     summary = format_message(
         f"🧾 سفارش نمایندگی #{order.id}",
@@ -1507,6 +1595,7 @@ async def resapply_buy(
             is_reseller_bot=is_reseller_bot,
             reseller_owner_id=reseller_owner_id,
         )
+    return True
 
 
 async def _capacity_context(
@@ -1582,7 +1671,7 @@ async def res_renew(
     exp_line = ""
     if exp is not None:
         try:
-            exp_line = f"\nانقضای فعلی: <b>{exp.strftime('%Y-%m-%d %H:%M')}</b> UTC"
+            exp_line = f"\nانقضای فعلی: <b>{format_date(exp, with_time=True)}</b>"
         except Exception:
             exp_line = ""
     explain = (RENEW_EXPLAIN + f"\n{WALLET_PAY_HINT}") if timed else NO_TIME_RENEWAL

@@ -25,6 +25,13 @@ from app.services.redact import user_safe_error
 from app.services.shop_scope import ShopScopeError, is_platform_admin as staff_is_platform_admin
 from app.services import bot_feedback_texts as feedback
 
+EDIT_NAME_LABEL = "✏️ نام"
+EDIT_DESCRIPTION_LABEL = "📝 توضیح"
+EDIT_LABEL = "✏️ ویرایش"
+DELETE_LABEL = "🗑 حذف"
+TAP_TO_TOGGLE = "روی نام هر مورد بزنید تا روشن یا خاموش شود."
+CATEGORY_LIST_TEXT = f"🏷 <b>برچسب دسته</b>\n{TAP_TO_TOGGLE}"
+ADDON_LIST_TEXT = f"⏱ <b>بسته حجم / زمان</b>\n{TAP_TO_TOGGLE}"
 router = Router(name="plan_catalog_manage")
 
 
@@ -128,28 +135,24 @@ def _cat_list_markup(
     back_callback: str = "pcm:back",
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
+    # The name on a row of its own so it is never cut off; its actions under it, with words.
     for c in cats[:25]:
         mark = "✅" if c.is_active else "⏸"
         name = (getattr(c, "name", None) or "").strip() or "دسته"
         rows.append(
             [
                 kb._ikb(
-                    f"{mark} {name}"[:48],
+                    f"{mark} {name}"[:64],
                     callback_data=f"pcm:cat:tog:{c.id}",
                     icon_custom_emoji_id=getattr(c, "icon_custom_emoji_id", None),
-                ),
-                InlineKeyboardButton(
-                    text="✏️",
-                    callback_data=f"pcm:cat:edit:{c.id}",
-                ),
-                InlineKeyboardButton(
-                    text="📝",
-                    callback_data=f"pcm:cat:desc:{c.id}",
-                ),
-                InlineKeyboardButton(
-                    text="🗑",
-                    callback_data=f"pcm:cat:del:{c.id}",
-                ),
+                )
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(text=EDIT_NAME_LABEL, callback_data=f"pcm:cat:edit:{c.id}"),
+                InlineKeyboardButton(text=EDIT_DESCRIPTION_LABEL, callback_data=f"pcm:cat:desc:{c.id}"),
+                InlineKeyboardButton(text=DELETE_LABEL, callback_data=f"pcm:cat:del:{c.id}"),
             ]
         )
     rows.append(
@@ -184,20 +187,11 @@ def _addon_list_markup(
     for p in packs[:25]:
         mark = "✅" if p.is_active else "⏸"
         label = f"{mark} {p.name} · {kind_label(p.kind)} {amount_label(p)}"
+        rows.append([InlineKeyboardButton(text=label[:64], callback_data=f"pcm:addon:tog:{p.id}")])
         rows.append(
             [
-                InlineKeyboardButton(
-                    text=label[:48],
-                    callback_data=f"pcm:addon:tog:{p.id}",
-                ),
-                InlineKeyboardButton(
-                    text="✏️",
-                    callback_data=f"pcm:addon:edit:{p.id}",
-                ),
-                InlineKeyboardButton(
-                    text="🗑",
-                    callback_data=f"pcm:addon:del:{p.id}",
-                ),
+                InlineKeyboardButton(text=EDIT_LABEL, callback_data=f"pcm:addon:edit:{p.id}"),
+                InlineKeyboardButton(text=DELETE_LABEL, callback_data=f"pcm:addon:del:{p.id}"),
             ]
         )
     rows.append(
@@ -250,7 +244,7 @@ async def open_categories_manage(
     body = (
         "هنوز برچسب دسته‌ای نیست."
         if not cats
-        else f"تعداد: {len(cats)} — روشن/خاموش · ویرایش نام · حذف"
+        else f"تعداد: {len(cats)}\n{TAP_TO_TOGGLE}"
     )
     ui = await get_all_settings(
         session, reseller_id=int(reseller_owner_id) if reseller_owner_id else None
@@ -409,7 +403,7 @@ async def pcm_cat_list(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            "🏷 <b>برچسب دسته</b>\nروشن/خاموش · ویرایش · حذف",
+            CATEGORY_LIST_TEXT,
             reply_markup=_cat_list_markup(cats, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
@@ -654,7 +648,7 @@ async def pcm_cat_toggle(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            "🏷 <b>برچسب دسته</b>\nروشن/خاموش · ویرایش · حذف",
+            CATEGORY_LIST_TEXT,
             reply_markup=_cat_list_markup(cats, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
@@ -695,7 +689,7 @@ async def pcm_cat_delete(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            "🏷 <b>برچسب دسته</b>\nروشن/خاموش · ویرایش · حذف",
+            CATEGORY_LIST_TEXT,
             reply_markup=_cat_list_markup(cats, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
@@ -962,7 +956,7 @@ async def pcm_addon_list(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            "⏱ <b>بسته حجم / زمان</b>\nروشن/خاموش · ویرایش · حذف",
+            ADDON_LIST_TEXT,
             reply_markup=_addon_list_markup(packs, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
@@ -1230,7 +1224,7 @@ async def pcm_addon_toggle(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            "⏱ <b>بسته حجم / زمان</b>\nروشن/خاموش · ویرایش · حذف",
+            ADDON_LIST_TEXT,
             reply_markup=_addon_list_markup(packs, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
@@ -1271,7 +1265,7 @@ async def pcm_addon_delete(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            "⏱ <b>بسته حجم / زمان</b>\nروشن/خاموش · ویرایش · حذف",
+            ADDON_LIST_TEXT,
             reply_markup=_addon_list_markup(packs, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 

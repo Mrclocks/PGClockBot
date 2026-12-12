@@ -7,15 +7,20 @@ import logging
 from typing import Any
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db.models import BotUser, Order, OrderStatus, Payment
+from app.db.models import BotUser, Order, OrderStatus, Payment, ServiceEmergency, UserService
+from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
 from app.services.notice_links import notice_markup
+from app.services.notify_bot import NoticeButtons, deliver_platform_notice
+from app.services.payment_method_labels import payment_method_fa
+from app.services.order_target_service import is_renewal_order, order_service_labels, renewal_service_label
 from app.services.formatting import (
     format_bytes,
     format_bytes_ratio,
@@ -27,12 +32,20 @@ from app.services.formatting import (
     kv_line,
 )
 from app.services.replaceable_notices import replace_notices
+from app.services.rich_text import visible_text
+from app.services.staff_notice_card import NoticeCard, NoticeRow, rows_html
 from app.services.support_button import support_markup
-from app.services.ticket_notices import ticket_notice_key
+from app.services.ticket_answer_message import StaffAnswer, send_staff_answer
+from app.services.ticket_buttons import answer_button, close_button, two_columns
+from app.services.ticket_live_screens import CUSTOMER as CUSTOMER_SCREEN
+from app.services.ticket_live_screens import refresh_screens, resend_screen
+from app.services.ticket_notices import customer_notice_key, retire_answered_notices, ticket_notice_key
 from app.services.users import get_all_settings, on, set_settings_bulk
 from app.services.chat_records import keeps_sent
 
 logger = logging.getLogger(__name__)
+
+VIEW_AND_ANSWER = "👁 نمایش و پاسخ"
 
 
 def ticket_action_markup(
@@ -40,24 +53,17 @@ def ticket_action_markup(
     *,
     user_id: int | None = None,
     shop_id: int | None = None,
+    for_customer: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Reply / close under ticket notices; optional customer-card button for wallet/services."""
-    rows: list[list[InlineKeyboardButton]] = []
+    """«نمایش و پاسخ» / «بستن» under a ticket notice; staff also get the customer card and a note button."""
+    tid = int(ticket_id)
+    rows = [[answer_button(VIEW_AND_ANSWER, f"tkt:reply:{tid}"), close_button("🗃 بستن", f"tkt:close:{tid}")]]
+    if for_customer:
+        return InlineKeyboardMarkup(inline_keyboard=rows)
     customer = customer_markup(user_id=user_id, service_id=None, shop_id=shop_id)
-    if customer is not None:
-        rows.extend(customer.inline_keyboard)
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text="💬 پاسخ",
-                callback_data=f"tkt:reply:{int(ticket_id)}",
-            ),
-            InlineKeyboardButton(
-                text="🗃 بستن",
-                callback_data=f"tkt:close:{int(ticket_id)}",
-            ),
-        ]
-    )
+    extra = [button for row in (customer.inline_keyboard if customer else []) for button in row]
+    extra.append(InlineKeyboardButton(text="📝 یادداشت داخلی", callback_data=f"tkt:note:{tid}"))
+    rows.extend(two_columns(extra))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -67,6 +73,12 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "notify_panel_update",
         "نسخه جدید پنل",
         "وقتی نسخه جدیدی برای آپدیت آماده می‌شود (فقط مالک اصلی)",
+        "1",
+    ),
+    (
+        "notify_ssl_expiry",
+        "انقضای گواهی SSL پنل",
+        "وقتی تمدید خودکار گواهی دامنهٔ پنل انجام نشده و کمتر از ۱۴ روز به انقضا مانده است؛ تا تمدید، روزی یک بار (فقط مالک اصلی)",
         "1",
     ),
     (
@@ -94,6 +106,18 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "1",
     ),
     (
+        "notify_outage_report",
+        "گزارش قطعی مشتریان",
+        "وقتی تعداد مشتریانی که قطعی یک کانفیگ را گزارش داده‌اند به آستانهٔ «گزارش قطعی» می‌رسد؛ برای هر مورد یک بار",
+        "1",
+    ),
+    (
+        "notify_service_emergency",
+        "درخواست سرویس اضطراری",
+        "وقتی مشتری برای سرویس تمام‌شده‌اش سرویس اضطراری می‌خواهد و تأیید شما لازم است",
+        "1",
+    ),
+    (
         "notify_service_import_request",
         "درخواست افزودن سرویس قبلی",
         "وقتی «افزودن سرویس قبلی» روی تأیید ادمین است و مشتری درخواست جدید ثبت می‌کند؛ همراه لینک بررسی در پنل",
@@ -110,6 +134,12 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
         "اشتراک جدید / تمدید",
         "وقتی اشتراک جدید یا تمدید سرویس تحویل شد (خرید کیف‌پول یا تأیید پرداخت)",
         "1",
+    ),
+    (
+        "notify_new_member",
+        "عضو جدید ربات",
+        "وقتی کاربر تازه‌ای ربات را استارت می‌کند — با نام، یوزرنیم، آیدی، شماره (اگر فرستاده باشد) و تاریخ و ساعت عضویت",
+        "0",
     ),
     (
         "notify_trial_claimed",
@@ -161,6 +191,7 @@ PLATFORM_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset(
         "notify_account_edits",
         "notify_wallet_topup",
         "notify_panel_update",
+        "notify_ssl_expiry",
     }
 )
 
@@ -168,7 +199,9 @@ PLATFORM_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset(
 SHOP_ONLY_NOTIFY_KEYS: frozenset[str] = frozenset({"notify_panel_capacity"})
 
 # Alerts about the panel itself rather than a sale; the settings tab marks them «سیستم».
-SYSTEM_NOTIFY_KEYS: frozenset[str] = frozenset({"notify_panel_update", "notify_panel_delivery_failures", "notify_service_panel_missing"})
+SYSTEM_NOTIFY_KEYS: frozenset[str] = frozenset(
+    {"notify_panel_update", "notify_ssl_expiry", "notify_panel_delivery_failures", "notify_service_panel_missing"}
+)
 
 # What the platform Owner sees and toggles.
 PLATFORM_NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
@@ -178,6 +211,8 @@ PLATFORM_NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
 # Shop notify key → at least one of these feature perms is required to see/toggle it.
 SHOP_NOTIFY_PERM_MAP: dict[str, frozenset[str]] = {
     "notify_service_cancellation": frozenset({"orders"}),
+    "notify_service_emergency": frozenset({"emergency_service"}),
+    "notify_outage_report": frozenset({"outage_reports"}),
     "notify_panel_capacity": frozenset({"dashboard"}),
     "notify_panel_delivery_failures": frozenset({"orders"}),
     "notify_service_panel_missing": frozenset({"orders"}),
@@ -187,6 +222,7 @@ SHOP_NOTIFY_PERM_MAP: dict[str, frozenset[str]] = {
     "notify_pending_approval": frozenset({"payments"}),
     "notify_new_order": frozenset({"orders"}),
     "notify_trial_claimed": frozenset({"orders"}),
+    "notify_new_member": frozenset({"dashboard", "customer_notes"}),
     "notify_new_ticket": frozenset({"tickets"}),
     "notify_auto_approve": frozenset({"payments"}),
 }
@@ -290,6 +326,26 @@ async def notify_enabled(
     return bool(prefs.get(key, False))
 
 
+async def _rich_unless_refused(
+    bot: Bot, chat_id: int, rich: InputRichMessage, markup: InlineKeyboardMarkup | None
+) -> Message | None:
+    """The sent rich message, or None when Telegram refuses it and the text should go instead.
+
+    Any other error is raised: the message may be in the chat, so it is not sent again as text.
+    """
+    try:
+        return await bot.send_rich_message(chat_id=chat_id, rich_message=rich, reply_markup=markup)
+    except TelegramBadRequest:
+        logger.warning("rich notice refused chat_id=%s; sending the text", chat_id, exc_info=True)
+        return None
+
+
+async def _send_card(bot: Bot, chat_id: int, card: NoticeCard, markup: InlineKeyboardMarkup | None) -> Message:
+    """One chat gets ``card`` as a rich message, or as its HTML text where Telegram refuses rich."""
+    message = await _rich_unless_refused(bot, chat_id, card.rich(), markup)
+    return message or await bot.send_message(chat_id, card.text(), reply_markup=markup, parse_mode="HTML")
+
+
 @keeps_sent
 async def _send_to_chats(
     bot: Bot,
@@ -299,7 +355,9 @@ async def _send_to_chats(
     markup: InlineKeyboardMarkup | None = None,
     photo: str | None = None,
     sent_messages: list[Message] | None = None,
+    rich: InputRichMessage | None = None,
 ) -> int:
+    """Send ``text`` to each chat once; with ``rich`` the rich message first and ``text`` only where it is refused."""
     import asyncio
     import logging
 
@@ -327,7 +385,8 @@ async def _send_to_chats(
     async def _one(admin_id: int) -> None:
         nonlocal ok
         try:
-            if photo:
+            message = await _rich_unless_refused(bot, admin_id, rich, markup) if rich is not None else None
+            if message is None and photo:
                 message = await bot.send_photo(
                     admin_id,
                     photo=photo,
@@ -335,7 +394,7 @@ async def _send_to_chats(
                     reply_markup=markup,
                     parse_mode="HTML",
                 )
-            else:
+            elif message is None:
                 message = await bot.send_message(
                     admin_id, text, reply_markup=markup, parse_mode="HTML"
                 )
@@ -491,6 +550,26 @@ async def _shop_recipient_chat_ids(
     return ids
 
 
+def _send_kwargs(
+    markup: InlineKeyboardMarkup | None, photo: str | None, rich: InputRichMessage | None
+) -> dict[str, Any]:
+    """Keyword arguments for ``_send_to_chats``; ``rich`` only when there is one."""
+    kwargs: dict[str, Any] = {"markup": markup, "photo": photo}
+    if rich is not None:
+        kwargs["rich"] = rich
+    return kwargs
+
+
+async def _skip_live_screens(
+    bot: Bot, session: AsyncSession, ticket_id: int | None, targets: list[int]
+) -> tuple[list[int], int]:
+    """Redraw open screens of ``ticket_id``; returns the chats still to notify and how many were redrawn."""
+    if ticket_id is None:
+        return targets, 0
+    live = await refresh_screens(bot, session, ticket_id, targets)
+    return [t for t in targets if int(t) not in live], len(live)
+
+
 async def _dispatch_dual_notify(
     bot: Bot,
     session: AsyncSession,
@@ -506,8 +585,15 @@ async def _dispatch_dual_notify(
     platform: bool = True,
     shop: bool = True,
     replace_key: str | None = None,
+    rich: InputRichMessage | None = None,
+    live_ticket_id: int | None = None,
 ) -> int:
     """Route staff notifications with hard shop isolation.
+
+    With ``live_ticket_id`` a chat that has that ticket's conversation screen open gets the screen
+    redrawn instead of the notice (``ticket_live_screens``).
+
+    With ``rich`` each chat gets that rich message, and ``text`` only where Telegram refuses it.
 
     With ``replace_key`` the message replaces the previous one of that key in each chat
     (``replaceable_notices``) instead of piling up.
@@ -523,12 +609,17 @@ async def _dispatch_dual_notify(
     log = logging.getLogger(__name__)
     rid: int | None = None
 
-    async def _send(send_bot: Bot, targets: list[int]) -> int:
+    buttons = NoticeButtons(session, bot, markup, text=text, recipients=list(get_settings().admin_ids))
+
+    async def _send(send_bot: Bot, targets: list[int], link_only: bool = False) -> int:
+        # Sending to no chat is a no-op, so chats that all show the screen need no branch here.
+        targets, live = await _skip_live_screens(send_bot, session, live_ticket_id, targets)
         sent_messages: list[Message] = []
-        kwargs = {"markup": markup, "photo": photo}
+        # The notification bot handles no taps: links, and a link that reopens the notice in the main bot.
+        kwargs = _send_kwargs(await buttons.for_send(link_only), photo, rich)
         if (key == "notify_pending_approval" and payment is not None) or replace_key:
             kwargs["sent_messages"] = sent_messages
-        count = await _send_to_chats(send_bot, targets, text, **kwargs)
+        count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
         if replace_key:
             await replace_notices(session, send_bot, replace_key, sent_messages)
             return count
@@ -538,7 +629,7 @@ async def _dispatch_dual_notify(
             )
 
             for message in sent_messages:
-                await remember_review_message(session, payment.id, send_bot, message)
+                await remember_review_message(session, payment.id, send_bot, message, rich=rich, text=text)
             await session.commit()
             # Another admin may have acted while fan-out was still sending.
             await sync_review_messages(session, payment.id, bot=send_bot)
@@ -589,7 +680,7 @@ async def _dispatch_dual_notify(
 
     # --- Platform-only customers / wallet / account edits ---
     if platform and await notify_enabled(session, key):
-        return await _send(bot, list(get_settings().admin_ids))
+        return await deliver_platform_notice(session, key, bot, list(get_settings().admin_ids), _send)
     return 0
 
 
@@ -695,29 +786,6 @@ def _merge_markups(*parts: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup 
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
-def _panel_url_markup(
-    label: str,
-    path: str,
-    *,
-    shop_id: int | None = None,
-) -> InlineKeyboardMarkup | None:
-    """HTTPS panel deep-link for platform staff only.
-
-    Shop bots do not share the platform finance pages, so a shop-scoped notice
-    never gets a panel URL (even when PUBLIC_BASE_URL is https).
-    """
-    if shop_id is not None:
-        return None
-    base = str(getattr(get_settings(), "public_base_url", "") or "").rstrip("/")
-    if not base.startswith("https://"):
-        return None
-    if not path.startswith("/"):
-        path = "/" + path
-    return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=label[:64], url=base + path)]]
-    )
-
-
 def _payment_customer_shop_id(
     payment: Payment, order: Order | None
 ) -> int | None:
@@ -727,12 +795,29 @@ def _payment_customer_shop_id(
     return order.reseller_id if order is not None else None
 
 
-def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[str]:
-    """Who the report is about: name, @username and numeric Telegram id, each on its own line.
+def _joined(*parts: str) -> str:
+    """Several short values on one report row, skipping the empty ones."""
+    return " · ".join(part for part in parts if part)
 
-    Built from the user row and escaped here, so a customer's name can never break the
-    staff message. The id is plain text (no <code>) so Telegram offers it for copying
-    like any other number; a synthetic placeholder id is not shown.
+
+def _reference_row(*, payment_id: int | None = None, order_id: int | None = None) -> NoticeRow:
+    """Payment and order numbers share one row; the order alone when there is no payment."""
+    if payment_id is None:
+        return NoticeRow("🧾", "سفارش", f"#{order_id}")
+    return NoticeRow("🧾", "پرداخت", _joined(f"#{payment_id}", f"سفارش #{order_id}" if order_id else ""))
+
+
+def _amount_row(amount: int, method: str | None, *, icon: str = "💰") -> NoticeRow:
+    """The amount with how it was paid, so the method needs no row of its own."""
+    shown = format_toman(amount, get_settings().currency)
+    return NoticeRow(icon, "مبلغ", _joined(shown, payment_method_fa(method) if method else ""))
+
+
+def _buyer_rows(user: BotUser | None, telegram_id: int | None = None) -> list[NoticeRow]:
+    """Who the report is about: name, @username and numeric Telegram id, each on its own row.
+
+    Built from the user row as plain text, so a customer's name can never break the staff
+    message. The @username and the id are copyable; a synthetic placeholder id is not shown.
     """
     from app.services.platform_identity import deliverable_telegram_id
 
@@ -740,13 +825,22 @@ def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[s
     username = (getattr(user, "username", None) or "").strip().lstrip("@")
     raw = telegram_id if telegram_id else getattr(user, "telegram_id", None)
     tid = deliverable_telegram_id(raw) if raw else None
-    label = html.escape(name) if name else (f"@{html.escape(username)}" if username else (str(tid) if tid else "—"))
-    lines = [kv_line("👤", "کاربر", label)]
+    if name:
+        rows = [NoticeRow("👤", "کاربر", name, verbatim=True)]
+    elif username:
+        rows = [NoticeRow("👤", "کاربر", f"@{username}", code=True, ltr=True)]
+    else:
+        rows = [NoticeRow("👤", "کاربر", str(tid) if tid else "—", code=bool(tid), ltr=bool(tid))]
     if username and name:
-        lines.append(kv_line("🔗", "یوزرنیم", f"@{html.escape(username)}"))
+        rows.append(NoticeRow("🔗", "یوزرنیم", f"@{username}", code=True, ltr=True))
     if tid:
-        lines.append(kv_line("🆔", "آیدی", str(tid)))
-    return lines
+        rows.append(NoticeRow("🆔", "آیدی", str(tid), code=True, ltr=True))
+    return rows
+
+
+def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[str]:
+    """``_buyer_rows`` as Telegram HTML lines."""
+    return rows_html(_buyer_rows(user, telegram_id))
 
 
 async def notify_new_subscription(
@@ -769,36 +863,23 @@ async def notify_new_subscription(
     if not needs_approval and order.status != OrderStatus.DELIVERED.value:
         logger.warning("delivered notice skipped: order=%s status=%s", order.id, order.status)
         return
-    settings = get_settings()
     user = await session.get(BotUser, order.user_id) if order.user_id else None
     _ = user_name  # kept for callers; the report is built from the user row
-    lines = [
-        kv_line("🧾", "سفارش", f"#{order.id}"),
-        *_buyer_lines(user, user_tg_id),
-        kv_line("💰", "مبلغ", format_toman(order.amount, settings.currency)),
-    ]
-    addon_details = await _addon_order_detail_lines(session, order)
-    if addon_details:
-        kind, details = addon_details
-        lines.append(kv_line("📦", "نوع", kind))
-        lines.extend(details)
-    elif plan_name:
-        lines.append(kv_line("💎", "پلن", plan_name))
-    if order.payment_method and not addon_details:
-        from app.services.payment_method_labels import payment_method_fa
-
-        lines.append(kv_line("💳", "پرداخت", payment_method_fa(order.payment_method)))
-    lines.append(kv_line("📌", "وضعیت", "نیاز به تأیید" if needs_approval else "تحویل‌شده"))
+    # An add-on's kind is already the title, so it gets no «نوع» row here.
+    rows, addon_details = await _order_rows(
+        session, order, user, user_tg_id, plan_name=plan_name, show_kind=False
+    )
+    rows.append(NoticeRow("📌", "وضعیت", "نیاز به تأیید" if needs_approval else "تحویل‌شده"))
     if after_retry:
-        lines.append(kv_line("🔁", "پیگیری", "بعد از قطعی موقت پنل، با تلاش خودکار انجام شد"))
+        rows.append(NoticeRow("🔁", "پیگیری", "بعد از قطعی موقت پنل، با تلاش خودکار انجام شد"))
     note = (order.note or "").strip()
     if addon_details:
-        title = f"➕ {addon_details[0]}"
+        title = f"➕ {addon_details}"
     elif note.startswith("renew:"):
         title = "🔄 تمدید اشتراک"
     else:
         title = "🆕 اشتراک جدید"
-    text = format_message(title, info_block(lines))
+    card = NoticeCard(title, rows)
     if needs_approval:
         markup = _approval_markup(order_id=order.id)
     else:
@@ -814,24 +895,92 @@ async def notify_new_subscription(
         bot,
         session,
         "notify_new_subscription",
-        text,
+        card.text(),
         markup=markup,
         order=order,
+        rich=card.rich(),
     )
 
 
-def _crypto_quote_lines(payment: Payment) -> list[str]:
-    """What the customer was asked to pay in crypto, to check the receipt against."""
-    from app.services.crypto_rates import quote_lines
+async def _order_rows(
+    session: AsyncSession,
+    order: Order,
+    user: BotUser | None,
+    user_tg_id: int | None,
+    *,
+    plan_name: str | None,
+    show_kind: bool = True,
+) -> tuple[list[NoticeRow], str | None]:
+    """The order, its amount and buyer and what was bought; also the add-on kind when it is one."""
+    rows = [
+        _reference_row(order_id=order.id),
+        _amount_row(order.amount, order.payment_method),
+        *_buyer_rows(user, user_tg_id),
+    ]
+    addon_details = await _addon_order_detail_rows(session, order)
+    if addon_details:
+        kind, details = addon_details
+        kind_rows = [NoticeRow("📦", "نوع", kind)] if show_kind else []
+        return [*rows, *kind_rows, *details], kind
+    if plan_name:
+        rows.append(NoticeRow("💎", "پلن", plan_name, verbatim=True))
+    return [*rows, *await _renewal_service_rows(session, order)], None
 
+
+def _service_row(label: str) -> NoticeRow:
+    """«سرویس» row; a real username keeps its own left-to-right run, a bare ``#id`` does not."""
+    return NoticeRow("🔗", "سرویس", label, ltr=not label.startswith("#"))
+
+
+async def _renewal_service_rows(session: AsyncSession, order: Order) -> list[NoticeRow]:
+    """Which of the customer's services a renewal extends, so several services are not confused."""
+    label = await renewal_service_label(session, order)
+    return [_service_row(label)] if label else []
+
+
+PENDING_REVIEW_TITLE = "⏳ نیاز به تأیید"
+PENDING_REVIEW_HINT = "از دکمه‌های زیر تأیید یا رد کنید."
+
+
+def _crypto_quote_rows(payment: Payment) -> list[NoticeRow]:
+    """The wallet, its full copyable address and the crypto amount asked for, to check the receipt against."""
+    from app.services.crypto_rates import quote_lines, wallet_line
+
+    wallet = wallet_line(payment)
+    rows = [NoticeRow("👛", "ولت", wallet, ltr=True)] if wallet else []
+    address = str(getattr(payment, "crypto_address", None) or "").strip()
+    if address:
+        rows.append(NoticeRow("📍", "آدرس ولت", address, code=True, ltr=True))
     quote = quote_lines(payment)
     if quote is None:
-        return []
+        return rows
     amount, rate, validity = quote
-    lines = [kv_line("💎", "مبلغ مورد انتظار", html.escape(amount)), kv_line("📈", "نرخ (تومان)", html.escape(rate))]
+    rows += [NoticeRow("💎", "مبلغ مورد انتظار", amount, ltr=True), NoticeRow("📈", "نرخ (تومان)", rate)]
     if validity:
-        lines.append(kv_line("⏳", "اعتبار نرخ", html.escape(validity)))
-    return lines
+        rows.append(NoticeRow("⏳", "اعتبار نرخ", validity))
+    return rows
+
+
+def _payment_head_rows(
+    payment: Payment, order: Order | None, user: BotUser | None, telegram_id: int | None = None
+) -> list[NoticeRow]:
+    """Reference, amount with its method, crypto quote and buyer: the top of a receipt report."""
+    order_id = None if payment.is_wallet_topup else payment.order_id
+    method = getattr(payment, "method", None) or (order.payment_method if order is not None else None)
+    return [
+        _reference_row(payment_id=payment.id, order_id=order_id),
+        _amount_row(payment.amount, method),
+        *_crypto_quote_rows(payment),
+        *_buyer_rows(user, telegram_id),
+    ]
+
+
+async def _payment_purpose_rows(session: AsyncSession, payment: Payment, order: Order | None) -> list[NoticeRow]:
+    """«نوع» and what was bought; a wallet top-up needs nothing more than its kind."""
+    if payment.is_wallet_topup:
+        return [NoticeRow("📦", "نوع", "شارژ کیف پول")]
+    kind, detail_rows = await _pending_order_detail_rows(session, order, payment)
+    return [NoticeRow("📦", "نوع", kind), *detail_rows]
 
 
 async def notify_pending_approval(
@@ -843,35 +992,13 @@ async def notify_pending_approval(
     user_name: str | None = None,
     extra_note: str | None = None,
 ) -> None:
-    settings = get_settings()
     user = await session.get(BotUser, payment.user_id) if payment.user_id else None
     _ = user_name  # kept for callers; the report is built from the user row
-    order: Order | None = None
-
-    lines = [
-        kv_line("🧾", "پرداخت", f"#{payment.id}"),
-        kv_line("💰", "مبلغ", format_toman(payment.amount, settings.currency)),
-        *_crypto_quote_lines(payment),
-        *_buyer_lines(user, user_tg_id),
-    ]
-
-    if payment.is_wallet_topup:
-        lines.append(kv_line("📦", "نوع", "شارژ کیف پول"))
-        lines.append(kv_line("📝", "بابت", "افزایش موجودی کیف پول کاربر"))
-    else:
-        if payment.order_id:
-            order = await session.get(Order, payment.order_id)
-        kind, detail_lines = await _pending_order_detail_lines(session, order, payment)
-        lines.append(kv_line("📦", "نوع", kind))
-        if payment.order_id:
-            lines.append(kv_line("🛒", "سفارش", f"#{payment.order_id}"))
-        lines.extend(detail_lines)
-
-    note = (extra_note or "").strip()
-    tail = "از دکمه‌های زیر تأیید یا رد کنید."
-    if note:
-        tail = f"{note}\n\n{tail}"
-    text = format_message("⏳ نیاز به تأیید", info_block(lines) + "\n\n" + tail)
+    order = await session.get(Order, payment.order_id) if payment.order_id and not payment.is_wallet_topup else None
+    rows = [*_payment_head_rows(payment, order, user, user_tg_id), *await _payment_purpose_rows(session, payment, order)]
+    card = NoticeCard(
+        PENDING_REVIEW_TITLE, rows, notes=[extra_note or "", PENDING_REVIEW_HINT], photo=_receipt_photo(payment)
+    )
     # Always payrev so shop staff can act on their own bot; ordrev is platform-only.
     shop_id = _payment_customer_shop_id(payment, order)
     markup = _merge_markups(
@@ -883,53 +1010,38 @@ async def notify_pending_approval(
         bot,
         session,
         "notify_pending_approval",
-        text,
+        card.text(),
         markup=markup,
         photo=payment.receipt_file_id,
         payment=payment,
         shop=not payment.is_wallet_topup or payment.wallet_shop_id is not None,
+        rich=card.rich(),
     )
 
 
-def _capacity_order_detail_lines(order: Order, note: str) -> tuple[str, list[str]]:
-    """Kind and kv lines for a reseller capacity order, from its frozen entitlement."""
+def _capacity_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
+    """Kind and rows for a reseller capacity order, from its frozen entitlement."""
     from app.services.reseller_capacity_orders import describe, parse_note
 
-    label = "خرید ظرفیت نمایندگی"
-    lines = [kv_line("📝", "بابت", label)]
     parsed = parse_note(note)
-    if parsed is not None:
-        lines.append(kv_line("➕", "مقدار افزایش", describe(parsed)))
-    if order.payment_method:
-        from app.services.payment_method_labels import payment_method_fa
-
-        lines.append(kv_line("💳", "روش", html.escape(payment_method_fa(order.payment_method))))
-    return label, lines
+    rows = [NoticeRow("➕", "مقدار افزایش", describe(parsed))] if parsed is not None else []
+    return "خرید ظرفیت نمایندگی", rows
 
 
-def _package_order_detail_lines(order: Order, note: str) -> tuple[str, list[str]]:
-    """Kind and kv lines for a reseller package renew/upgrade order."""
+def _package_order_detail_rows(note: str) -> tuple[str, list[NoticeRow]]:
+    """Kind and rows for a reseller package renew/upgrade order."""
     from app.services.reseller_package_orders import parse_note
 
-    label = "تمدید بسته نمایندگی"
-    lines = [kv_line("📝", "بابت", label)]
     parsed = parse_note(note)
-    if parsed is not None:
-        lines.append(kv_line("📦", "شناسه بسته", str(parsed[0])))
-    if order.payment_method:
-        from app.services.payment_method_labels import payment_method_fa
-
-        lines.append(kv_line("💳", "روش", html.escape(payment_method_fa(order.payment_method))))
-    return label, lines
+    rows = [NoticeRow("📦", "شناسه بسته", str(parsed[0]))] if parsed is not None else []
+    return "تمدید بسته نمایندگی", rows
 
 
-async def _addon_order_detail_lines(
+async def _addon_order_detail_rows(
     session: AsyncSession, order: Order
-) -> tuple[str, list[str]] | None:
+) -> tuple[str, list[NoticeRow]] | None:
     """Describe the purchased entitlement from its snapshot, including its service."""
-    import html as html_mod
-
-    from app.db.models import ServiceAddonPack, UserService
+    from app.db.models import ServiceAddonPack
     from app.services.service_addons import (
         format_amount_label,
         kind_label,
@@ -938,9 +1050,9 @@ async def _addon_order_detail_lines(
 
     note = (order.note or "").strip()
     if note.startswith("res_cap:"):
-        return _capacity_order_detail_lines(order, note)
+        return _capacity_order_detail_rows(note)
     if note.startswith("res_pkg:"):
-        return _package_order_detail_lines(order, note)
+        return _package_order_detail_rows(note)
     if not note.startswith("svc_addon:"):
         return None
     parsed = parse_addon_note(note)
@@ -964,140 +1076,119 @@ async def _addon_order_detail_lines(
         if kind in {"volume", "duration"}
         else "افزایش حجم یا زمان"
     )
-    lines = [kv_line("📝", "بابت", label + " سرویس")]
     pack_name = pack.name if pack else (f"#{pack_id}" if pack_id else "—")
-    lines.append(kv_line("📦", "بسته", html_mod.escape(pack_name)))
-    if kind in {"volume", "duration"} and amount is not None:
-        lines.append(kv_line("➕", "مقدار افزایش", format_amount_label(kind, amount)))
-    svc = await session.get(UserService, service_id) if service_id else None
-    if svc and svc.bot_user_id != order.user_id:
-        svc = None
-    service_name = (svc.pg_username if svc else None) or (
-        f"#{service_id}" if service_id else "—"
-    )
-    lines.append(kv_line("🔗", "سرویس", html_mod.escape(service_name)))
-    if order.payment_method:
-        from app.services.payment_method_labels import payment_method_fa
+    amount_text = format_amount_label(kind, amount) if kind in {"volume", "duration"} and amount is not None else ""
+    rows = [_pack_row(pack_name, amount_text)]
+    if service_id:
+        labels = await order_service_labels(session, [(order, int(service_id))])
+        rows.append(_service_row(labels[0]))
+    else:
+        rows.append(NoticeRow("🔗", "سرویس", "—"))
+    return label, rows
 
-        lines.append(
-            kv_line(
-                "💳",
-                "روش",
-                html_mod.escape(payment_method_fa(order.payment_method)),
-            )
-        )
-    return label, lines
+
+def _compact(text: str) -> str:
+    return "".join(normalize_digits(text).split()).replace("\u200c", "")
+
+
+def _pack_row(pack_name: str, amount_text: str) -> NoticeRow:
+    """The bought pack and its amount on one row; a name like «10 گیگ» already states the amount."""
+    if amount_text and _compact(amount_text) not in _compact(pack_name):
+        return NoticeRow("📦", "بسته", _joined(pack_name, amount_text), verbatim=True)
+    return NoticeRow("📦", "بسته", pack_name, verbatim=True)
+
+
+def _plain_detail_rows(detail_html: str) -> list[NoticeRow]:
+    """«label: value» rows of a reseller plan's apply detail; its type and entry price are shown elsewhere."""
+    rows: list[NoticeRow] = []
+    for line in (detail_html or "").splitlines():
+        plain = visible_text(line)
+        if not plain or plain.startswith("نوع:") or plain.startswith("قیمت ورود:") or ":" not in plain:
+            continue
+        label, _, value = plain.partition(":")
+        rows.append(NoticeRow("•", label.strip(), value.strip() or "—"))
+    return rows
+
+
+async def _reseller_app_detail_rows(session: AsyncSession, note: str) -> list[NoticeRow]:
+    """Rows for a reseller application fee: the requested plan, its billing mode and terms."""
+    from app.db.models import ResellerApplication, ResellerPlan
+    from app.services.resellers import (
+        format_reseller_plan_apply_detail,
+        reseller_billing_mode_label,
+        reseller_plan_mode_of,
+    )
+
+    rows: list[NoticeRow] = []
+    try:
+        app_id = int(note.split(":", 1)[1])
+    except ValueError:
+        app_id = 0
+    app = await session.get(ResellerApplication, app_id) if app_id else None
+    rplan = await session.get(ResellerPlan, app.plan_id) if app and app.plan_id else None
+    if rplan is None:
+        return [*rows, NoticeRow("💎", "پلن", "—")]
+    rows.append(NoticeRow("💎", "پلن", rplan.name or "—", verbatim=True))
+    rows.append(NoticeRow("🏷", "نوع", reseller_billing_mode_label(reseller_plan_mode_of(rplan))))
+    if app.requested_username:
+        rows.append(NoticeRow("🪪", "نام کاربری درخواستی", app.requested_username, code=True, ltr=True))
+    detail = format_reseller_plan_apply_detail(rplan, currency=get_settings().currency)
+    return [*rows, *_plain_detail_rows(detail)]
+
+
+def _plan_purchase_rows(
+    order: Order, plan: Any, qty: int, *, renewed_service: str | None = None
+) -> tuple[str, list[NoticeRow]]:
+    """Kind and rows for a plan purchase, renewal or wholesale order.
+
+    The plan name already carries its volume and duration, so they get no rows of their own.
+    """
+    plan_name = (plan.name if plan else None) or "—"
+    note = (order.note or "").strip()
+    rows: list[NoticeRow] = []
+    if note.startswith("renew:"):
+        kind = "تمدید اشتراک"
+        if renewed_service:
+            rows.append(_service_row(renewed_service))
+    elif qty > 1 or note.startswith("wholesale:"):
+        kind = "خرید عمده"
+        rows.append(NoticeRow("📦", "تعداد", str(qty)))
+    else:
+        kind = "خرید اشتراک"
+    return kind, [*rows, NoticeRow("💎", "پلن", plan_name, verbatim=True)]
+
+
+async def _pending_order_detail_rows(
+    session: AsyncSession,
+    order: Order | None,
+    payment: Payment | None,
+) -> tuple[str, list[NoticeRow]]:
+    """Return (kind_label, extra rows) describing what the receipt is for."""
+    from app.db.models import Plan
+    from app.services.orders import order_quantity
+
+    _ = payment  # kept for callers; the order says what was bought
+    if order is None:
+        return "خرید اشتراک", [NoticeRow("ℹ️", "جزئیات", "سفارش در دسترس نیست")]
+    addon_details = await _addon_order_detail_rows(session, order)
+    if addon_details:
+        return addon_details
+    note = (order.note or "").strip()
+    if note.startswith("reseller_app:"):
+        return "درخواست نمایندگی", await _reseller_app_detail_rows(session, note)
+    plan = await session.get(Plan, order.plan_id) if order.plan_id else None
+    renewed = await renewal_service_label(session, order)
+    return _plan_purchase_rows(order, plan, order_quantity(order), renewed_service=renewed)
 
 
 async def _pending_order_detail_lines(
     session: AsyncSession,
     order: Order | None,
-    payment: Payment,
+    payment: Payment | None,
 ) -> tuple[str, list[str]]:
-    """Return (kind_label, extra kv lines) describing what the receipt is for."""
-    from app.db.models import Plan
-    from app.services.orders import order_quantity
-
-    if order is None:
-        return "خرید اشتراک", [kv_line("📝", "بابت", "رسید خرید — جزئیات سفارش در دسترس نیست")]
-
-    addon_details = await _addon_order_detail_lines(session, order)
-    if addon_details:
-        return addon_details
-
-    note = (order.note or "").strip()
-    qty = order_quantity(order)
-    plan = await session.get(Plan, order.plan_id) if order.plan_id else None
-    plan_name = (plan.name if plan else None) or "—"
-    extras: list[str] = []
-
-    if note.startswith("reseller_app:"):
-        kind = "درخواست نمایندگی"
-        extras.append(kv_line("📝", "بابت", "پرداخت هزینه پلن نمایندگی"))
-        plan_name = "—"
-        try:
-            app_id = int(note.split(":", 1)[1])
-        except ValueError:
-            app_id = 0
-        if app_id:
-            from app.db.models import ResellerApplication, ResellerPlan
-            from app.services.resellers import (
-                format_reseller_plan_apply_detail,
-                reseller_billing_mode_label,
-                reseller_plan_mode_of,
-            )
-
-            app = await session.get(ResellerApplication, app_id)
-            rplan = (
-                await session.get(ResellerPlan, app.plan_id)
-                if app and app.plan_id
-                else None
-            )
-            if rplan is not None:
-                plan_name = rplan.name or "—"
-                extras.append(kv_line("💎", "پلن", plan_name))
-                extras.append(
-                    kv_line(
-                        "🏷",
-                        "نوع",
-                        reseller_billing_mode_label(reseller_plan_mode_of(rplan)),
-                    )
-                )
-                # PAYG / fixed detail lines (rate, groups)
-                detail = format_reseller_plan_apply_detail(
-                    rplan, currency=get_settings().currency
-                )
-                for line in (detail or "").splitlines():
-                    raw = (line or "").strip()
-                    if not raw or raw.startswith("نوع:") or raw.startswith("قیمت ورود:"):
-                        continue
-                    # Strip simple HTML tags from detail for notify kv lines
-                    plain = (
-                        raw.replace("<b>", "")
-                        .replace("</b>", "")
-                        .replace("<code>", "")
-                        .replace("</code>", "")
-                    )
-                    if ":" in plain:
-                        label, _, val = plain.partition(":")
-                        extras.append(kv_line("•", label.strip(), val.strip() or "—"))
-                return kind, extras
-        extras.append(kv_line("💎", "پلن", plan_name))
-        return kind, extras
-
-    if note.startswith("renew:"):
-        kind = "تمدید اشتراک"
-        extras.append(kv_line("📝", "بابت", f"تمدید سرویس با پلن «{plan_name}»"))
-    elif qty > 1 or note.startswith("wholesale:"):
-        kind = "خرید عمده"
-        extras.append(
-            kv_line("📝", "بابت", f"خرید عمده {qty} سرویس از پلن «{plan_name}»")
-        )
-        extras.append(kv_line("📦", "تعداد", str(qty)))
-    else:
-        kind = "خرید اشتراک"
-        extras.append(kv_line("📝", "بابت", f"خرید پلن «{plan_name}»"))
-
-    extras.append(kv_line("💎", "پلن", plan_name))
-    if plan is not None:
-        if plan.data_limit_gb is not None:
-            extras.append(kv_line("📶", "حجم پلن", f"{plan.data_limit_gb} گیگابایت"))
-        from app.services.formatting import format_plan_duration_days
-
-        extras.append(
-            kv_line("📅", "مدت پلن", format_plan_duration_days(plan.duration_days))
-        )
-    if order.payment_method:
-        from app.services.payment_method_labels import payment_method_fa
-
-        extras.append(
-            kv_line(
-                "💳",
-                "روش",
-                payment_method_fa(order.payment_method),
-            )
-        )
-    return kind, extras
+    """``_pending_order_detail_rows`` as Telegram HTML lines."""
+    kind, rows = await _pending_order_detail_rows(session, order, payment)
+    return kind, rows_html(rows)
 
 
 async def notify_new_order(
@@ -1108,26 +1199,15 @@ async def notify_new_order(
     user_tg_id: int | None,
     plan_name: str | None = None,
 ) -> None:
-    settings = get_settings()
     user = await session.get(BotUser, order.user_id) if order.user_id else None
-    lines = [
-        kv_line("🧾", "سفارش", f"#{order.id}"),
-        *_buyer_lines(user, user_tg_id),
-        kv_line("💰", "مبلغ", format_toman(order.amount, settings.currency)),
-    ]
-    addon_details = await _addon_order_detail_lines(session, order)
-    if addon_details:
-        kind, details = addon_details
-        lines.append(kv_line("📦", "نوع", kind))
-        lines.extend(details)
-    elif plan_name:
-        lines.append(kv_line("💎", "پلن", plan_name))
-    text = format_message("🛒 سفارش جدید", info_block(lines))
+    rows, _ = await _order_rows(session, order, user, user_tg_id, plan_name=plan_name)
+    card = NoticeCard("🛒 سفارش جدید", rows)
     await _dispatch_dual_notify(
         bot,
         session,
         "notify_new_order",
-        text,
+        card.text(),
+        rich=card.rich(),
         markup=customer_markup(
             user_id=order.user_id,
             service_id=None,
@@ -1152,24 +1232,22 @@ async def notify_wallet_topup_ok(
         return
     if not await notify_enabled(session, "notify_wallet_topup"):
         return
-    settings = get_settings()
     user = await session.get(BotUser, payment.user_id) if payment.user_id else None
-    text = format_message(
+    card = NoticeCard(
         "💰 شارژ کیف پول",
-        info_block(
-            [
-                kv_line("🧾", "پرداخت", f"#{payment.id}"),
-                kv_line("💵", "مبلغ", format_toman(payment.amount, settings.currency)),
-                *_buyer_lines(user, user_tg_id),
-                kv_line("✅", "وضعیت", "تأیید و واریز شد"),
-            ]
-        ),
+        [
+            _reference_row(payment_id=payment.id),
+            _amount_row(payment.amount, getattr(payment, "method", None), icon="💵"),
+            *_buyer_rows(user, user_tg_id),
+            NoticeRow("✅", "وضعیت", "تأیید و واریز شد"),
+        ],
     )
     await _dispatch_dual_notify(
         bot,
         session,
         "notify_wallet_topup",
-        text,
+        card.text(),
+        rich=card.rich(),
         markup=customer_markup(
             user_id=payment.user_id,
             service_id=None,
@@ -1190,8 +1268,6 @@ async def notify_new_ticket(
     ticket_user_id: int | None = None,
     ticket_reseller_id: object = _TICKET_RID_UNSET,
 ) -> int:
-    import html as html_mod
-
     _ = user_name  # kept for callers; identity is built from the user row
     user = await session.get(BotUser, int(ticket_user_id)) if ticket_user_id else None
     if ticket_reseller_id is not _TICKET_RID_UNSET:
@@ -1201,21 +1277,20 @@ async def notify_new_ticket(
 
         trow = await session.get(TicketModel, int(ticket_id))
         shop_id = int(trow.reseller_id) if trow is not None and trow.reseller_id else None
-    text = format_message(
+    card = NoticeCard(
         "🎫 تیکت جدید",
-        info_block(
-            [
-                kv_line("🔢", "شماره", f"#{ticket_id}"),
-                *_buyer_lines(user),
-                kv_line("📝", "موضوع", html_mod.escape(subject or "—")),
-            ]
-        ),
+        [
+            NoticeRow("🔢", "شماره", f"#{ticket_id}"),
+            *_buyer_rows(user),
+            NoticeRow("📝", "موضوع", subject or "—", verbatim=True),
+        ],
     )
     return await _dispatch_dual_notify(
         bot,
         session,
         "notify_new_ticket",
-        text,
+        card.text(),
+        rich=card.rich(),
         markup=ticket_action_markup(
             ticket_id,
             user_id=int(ticket_user_id) if ticket_user_id else None,
@@ -1232,25 +1307,22 @@ async def notify_ticket_reminder(
     subject: str, waiting_seconds: int,
 ) -> int:
     """Remind the ticket's own shop staff (or the platform admins) that it still waits for an answer."""
-    import html as html_mod
-
     user = await session.get(BotUser, int(user_id))
-    text = format_message(
+    card = NoticeCard(
         "⏰ تیکت بی‌پاسخ",
-        info_block(
-            [
-                kv_line("🔢", "شماره", f"#{int(ticket_id)}"),
-                *_buyer_lines(user),
-                kv_line("📝", "موضوع", html_mod.escape(subject or "—")),
-                kv_line("⏳", "در انتظار پاسخ", format_uptime(waiting_seconds)),
-            ]
-        ),
+        [
+            NoticeRow("🔢", "شماره", f"#{int(ticket_id)}"),
+            *_buyer_rows(user),
+            NoticeRow("📝", "موضوع", subject or "—", verbatim=True),
+            NoticeRow("⏳", "در انتظار پاسخ", format_uptime(waiting_seconds)),
+        ],
     )
     return await _dispatch_dual_notify(
         bot,
         session,
         "notify_new_ticket",
-        text,
+        card.text(),
+        rich=card.rich(),
         markup=ticket_action_markup(int(ticket_id), user_id=int(user_id), shop_id=shop_id),
         ticket_user_id=int(user_id),
         ticket_reseller_id=shop_id,
@@ -1259,6 +1331,26 @@ async def notify_ticket_reminder(
 
 
 @keeps_sent
+async def _deliver_staff_answer(
+    bot: Bot, session: AsyncSession, chat_id: int, ticket_id: int, *, subject: str | None,
+    answer: StaffAnswer | None, card: NoticeCard, markup: InlineKeyboardMarkup,
+) -> tuple[Message | None, bool]:
+    """Give the customer a staff answer: the message that carries it, and whether that is a notice.
+
+    A customer with the ticket's screen open gets a plain answer inside that screen, sent again at
+    the bottom so it arrives with a sound. A formatted answer or a file still comes as its own
+    message, and the open screen is brought up to date silently.
+    """
+    if answer is not None and answer.needs_message:
+        sent = await send_staff_answer(bot, chat_id, ticket_id=ticket_id, subject=subject, answer=answer, markup=markup)
+        await refresh_screens(bot, session, ticket_id, [chat_id], kind=CUSTOMER_SCREEN)
+        return sent, True
+    screen = await resend_screen(bot, session, ticket_id, chat_id, kind=CUSTOMER_SCREEN)
+    if screen is not None:
+        return screen, False
+    return await _send_card(bot, chat_id, card, markup), True
+
+
 async def notify_ticket_message(
     bot: Bot,
     session: AsyncSession,
@@ -1270,28 +1362,26 @@ async def notify_ticket_message(
     ticket_user_id: int,
     actor_name: str | None = None,
     ticket_reseller_id: object = _TICKET_RID_UNSET,
-) -> None:
-    """Notify the other party of a ticket reply — always with پاسخ / بستن buttons."""
-    import html as html_mod
+    answer: StaffAnswer | None = None,
+) -> Message | None:
+    """Notify the other party of a ticket reply with «نمایش و پاسخ» / «بستن».
 
-    markup = ticket_action_markup(ticket_id)
-    preview = (body or "").strip()
-    if len(preview) > 500:
-        preview = preview[:500] + "…"
-
+    The notice names the ticket and its subject only; the message itself is read in the ticket's
+    conversation screen. For a staff reply returns the customer's message (None when it did not
+    arrive); a staff file in ``answer`` goes as that file instead of the rich card.
+    """
+    _ = body  # a notice names the ticket and its subject; «نمایش و پاسخ» opens the conversation
     if from_staff:
+        markup = ticket_action_markup(ticket_id, for_customer=True)
         user = await session.get(BotUser, int(ticket_user_id))
         if not user or not user.telegram_id:
-            return
-        text = format_message(
+            return None
+        reply_card = NoticeCard(
             "💬 پاسخ پشتیبانی",
-            info_block(
-                [
-                    kv_line("🔢", "تیکت", f"#{ticket_id}"),
-                    kv_line("📝", "موضوع", html_mod.escape(subject or "—")),
-                    kv_line("💬", "پیام", html_mod.escape(preview or "—")),
-                ]
-            ),
+            [
+                NoticeRow("🔢", "تیکت", f"#{ticket_id}"),
+                NoticeRow("📝", "موضوع", subject or "—", verbatim=True),
+            ],
         )
         send_bot = bot
         close_bot = False
@@ -1309,19 +1399,24 @@ async def notify_ticket_message(
             if shop_bot is not None:
                 send_bot = shop_bot
                 close_bot = should_close
+        sent: Message | None = None
+        is_notice = True
         try:
-            await send_bot.send_message(
-                int(user.telegram_id), text, reply_markup=markup, parse_mode="HTML"
-            )
+            sent, is_notice = await _deliver_staff_answer(send_bot, session, int(user.telegram_id), int(ticket_id),
+                                               subject=subject, answer=answer, card=reply_card, markup=markup)
         except Exception:
             logger.debug("notify_ticket_message: ignored failure", exc_info=True)
+        try:
+            if sent is not None and is_notice:
+                await replace_notices(session, send_bot, customer_notice_key(int(ticket_id)), [sent])
+            await retire_answered_notices(session, send_bot, int(ticket_id))
         finally:
             if close_bot:
                 try:
                     await send_bot.session.close()
                 except Exception:
                     logger.debug("notify_ticket_message: ignored failure", exc_info=True)
-        return
+        return sent
 
     _ = actor_name  # kept for callers; identity is built from the user row
     opener = await session.get(BotUser, int(ticket_user_id)) if ticket_user_id else None
@@ -1332,22 +1427,20 @@ async def notify_ticket_message(
 
         trow = await session.get(TicketModel, int(ticket_id))
         shop_id = int(trow.reseller_id) if trow is not None and trow.reseller_id else None
-    text = format_message(
+    card = NoticeCard(
         "🎫 پیام جدید تیکت",
-        info_block(
-            [
-                kv_line("🔢", "تیکت", f"#{ticket_id}"),
-                *_buyer_lines(opener),
-                kv_line("📝", "موضوع", html_mod.escape(subject or "—")),
-                kv_line("💬", "پیام", html_mod.escape(preview or "—")),
-            ]
-        ),
+        [
+            NoticeRow("🔢", "تیکت", f"#{ticket_id}"),
+            *_buyer_rows(opener),
+            NoticeRow("📝", "موضوع", subject or "—", verbatim=True),
+        ],
     )
     await _dispatch_dual_notify(
         bot,
         session,
         "notify_new_ticket",
-        text,
+        card.text(),
+        rich=card.rich(),
         markup=ticket_action_markup(
             ticket_id,
             user_id=int(ticket_user_id) if ticket_user_id else None,
@@ -1356,7 +1449,9 @@ async def notify_ticket_message(
         ticket_user_id=ticket_user_id,
         ticket_reseller_id=ticket_reseller_id,
         replace_key=ticket_notice_key(ticket_id),
+        live_ticket_id=int(ticket_id),
     )
+    return None
 
 
 def _receipt_photo(payment: Payment) -> str | None:
@@ -1422,20 +1517,11 @@ async def notify_auto_approve(
     if order is not None:
         # Delivery set the service id after this session first loaded the order.
         await session.refresh(order)
-    lines = [
-        kv_line("🧾", "پرداخت", f"#{payment.id}"),
-        kv_line("💰", "مبلغ", format_toman(payment.amount, get_settings().currency)),
-        *_buyer_lines(user),
-    ]
-    if payment.is_wallet_topup:
-        lines.append(kv_line("📦", "نوع", "شارژ کیف پول"))
-    else:
-        kind, detail_lines = await _pending_order_detail_lines(session, order, payment)
-        lines.append(kv_line("📦", "نوع", kind))
-        lines.extend(detail_lines)
-    lines.append(kv_line("✅", "نتیجه", "خودکار تأیید شد"))
+    # The title already says it was approved automatically, so no «نتیجه» row repeats it.
+    rows = [*_payment_head_rows(payment, order, user), *await _payment_purpose_rows(session, payment, order)]
     if reason:
-        lines.append(kv_line("⏱", "علت", html.escape(reason)))
+        rows.append(NoticeRow("⏱", "علت", reason, verbatim=True))
+    card = NoticeCard("⚡ تأیید خودکار", rows, photo=_receipt_photo(payment))
     shop_id = payment.wallet_shop_id if payment.is_wallet_topup else (order.reseller_id if order else None)
     is_agency_fee = bool(order and (order.note or "").startswith("reseller_app:"))
     # Local import: payment_voids imports services that import this module.
@@ -1447,7 +1533,7 @@ async def notify_auto_approve(
         bot,
         session,
         "notify_auto_approve",
-        format_message("⚡ تأیید خودکار", info_block(lines)),
+        card.text(),
         markup=customer_markup(
             user_id=payment.user_id,
             service_id=None if is_agency_fee or order is None else order.service_id,
@@ -1457,6 +1543,7 @@ async def notify_auto_approve(
         photo=_receipt_photo(payment),
         payment=payment,
         shop=not payment.is_wallet_topup or payment.wallet_shop_id is not None,
+        rich=card.rich(),
     )
 
 
@@ -1477,16 +1564,13 @@ async def notify_settlement_review(
     # Local import: app.bot imports the handler modules, which import this module.
     from app.bot import create_bot
 
-    settings = get_settings()
     user = await session.get(BotUser, payment.user_id) if payment.user_id else None
-    lines = [
-        kv_line("🧾", "پرداخت", f"#{payment.id}"),
-        kv_line("💰", "مبلغ", format_toman(payment.amount, settings.currency)),
-        *_buyer_lines(user),
+    rows = [
+        _reference_row(payment_id=payment.id, order_id=payment.order_id),
+        NoticeRow("💰", "مبلغ", format_toman(payment.amount, get_settings().currency)),
+        *_buyer_rows(user),
     ]
-    if payment.order_id:
-        lines.append(kv_line("🛒", "سفارش", f"#{payment.order_id}"))
-    text = format_message(title, info_block(lines) + f"\n\n{reason}")
+    card = NoticeCard(title, rows, notes=[reason])
     # No payment= : avoid remember_review_message / commit mid-notice for a non-receipt flow.
     markup = customer_markup(user_id=payment.user_id, service_id=None, shop_id=shop_id)
     bot = create_bot()
@@ -1496,9 +1580,10 @@ async def notify_settlement_review(
             bot,
             session,
             "notify_pending_approval",
-            text,
+            card.text(),
             markup=markup,
             ticket_reseller_id=shop_id,
+            rich=card.rich(),
         )
     finally:
         await bot.session.close()
@@ -1525,35 +1610,28 @@ async def notify_stars_delivery_failed(
 ) -> int:
     """Staff of the payment's shop (platform admins for the platform): a paid Stars
     payment could not be delivered; never reaches another shop's or the platform's staff."""
-    import html as html_mod
-
-    text = format_message(
+    card = NoticeCard(
         "⚠️ تحویل استارز ناموفق",
-        info_block([
-            kv_line("🧾", "پرداخت", f"#{payment.id}"),
-            kv_line("👤", "کاربر", f"<code>{int(telegram_id)}</code>"),
-            kv_line("🔖", "شناسهٔ پرداخت", f"<code>{html_mod.escape(charge_id or '—')}</code>"),
-            kv_line("↩️", "بازگشت استارز", _stars_refund_status(refunded=refunded, held=held)),
-        ]) + f"\n\n<code>{html_mod.escape(error[:300])}</code>",
+        [
+            NoticeRow("🧾", "پرداخت", f"#{payment.id}"),
+            NoticeRow("👤", "کاربر", str(int(telegram_id)), code=True, ltr=True),
+            NoticeRow("🔖", "شناسهٔ پرداخت", charge_id or "—", code=True, ltr=True),
+            NoticeRow("↩️", "بازگشت استارز", _stars_refund_status(refunded=refunded, held=held)),
+        ],
+        notes=[f"<code>{html.escape(error[:300])}</code>"],
     )
     order = await session.get(Order, payment.order_id) if payment.order_id else None
     shop_id = _payment_customer_shop_id(payment, order)
-    markup = _merge_markups(
-        _panel_url_markup(
-            "بررسی تحویل‌های ناموفق",
-            "/finance?tab=delivery",
-            shop_id=shop_id,
-        ),
-        customer_markup(user_id=payment.user_id, service_id=None, shop_id=shop_id),
-    )
+    markup = customer_markup(user_id=payment.user_id, service_id=None, shop_id=shop_id)
     # A delivery failure, not a review request: no approve buttons to keep in sync.
     return await _dispatch_dual_notify(
         bot,
         session,
         "notify_panel_delivery_failures",
-        text,
+        card.text(),
         markup=markup,
         payment=payment,
+        rich=card.rich(),
     )
 
 
@@ -1565,11 +1643,6 @@ async def notify_wireguard_missing(bot: Bot, session: AsyncSession, detail: str)
         session,
         "notify_panel_delivery_failures",
         text,
-        markup=_panel_url_markup(
-            "بررسی تحویل‌های ناموفق",
-            "/finance?tab=delivery",
-            shop_id=None,
-        ),
         shop=False,
     )
 
@@ -1609,32 +1682,30 @@ async def notify_approved_delivery_stuck(
         if action == "resend"
         else "پرداخت دوباره‌تأیید نمی‌شود — فقط تحویل/شارژ ناقص ادامه می‌یابد."
     )
-    lines = [
-        kv_line("🧾", "پرداخت", f"#{payment.id}"),
-        kv_line("💰", "مبلغ", format_toman(payment.amount, settings.currency)),
-        *_buyer_lines(user, user_tg_id),
-        kv_line("✅", "وضعیت پرداخت", "تأیید شده"),
-        kv_line("⚠️", "تشخیص", diag.label_fa),
+    rows = [
+        _reference_row(payment_id=payment.id, order_id=payment.order_id),
+        NoticeRow("💰", "مبلغ", format_toman(payment.amount, settings.currency)),
+        *_buyer_rows(user, user_tg_id),
+        NoticeRow("✅", "وضعیت پرداخت", "تأیید شده"),
+        NoticeRow("⚠️", "تشخیص", diag.label_fa),
     ]
-    if payment.order_id:
-        lines.append(kv_line("🛒", "سفارش", f"#{payment.order_id}"))
     if err:
-        lines.append(kv_line("📝", "خطا", err))
-    follow_up = f"\n\n{staff_follow_up_note(order, payment)}" if order is not None else ""
-    text = format_message(
-        "⚠️ تحویل پس از تأیید ناقص ماند",
-        info_block(lines) + f"\n\n{action_hint}{follow_up}",
+        rows.append(NoticeRow("📝", "خطا", err, verbatim=True))
+    follow_up = staff_follow_up_note(order, payment) if order is not None else ""
+    card = NoticeCard(
+        "⚠️ تحویل پس از تأیید ناقص ماند", rows, notes=[action_hint, follow_up], photo=_receipt_photo(payment)
     )
     markup = kb.payment_action_markup(int(payment.id), action=action)
     await _dispatch_dual_notify(
         bot,
         session,
         "notify_pending_approval",
-        text,
+        card.text(),
         markup=markup,
         photo=payment.receipt_file_id,
         payment=payment,
         shop=not payment.is_wallet_topup or payment.wallet_shop_id is not None,
+        rich=card.rich(),
     )
 
 
@@ -1656,15 +1727,16 @@ async def notify_auto_recovery_closed(
     """
     settings = get_settings()
     user = await session.get(BotUser, order.user_id) if order.user_id else None
-    kind = "تمدید" if (order.note or "").startswith("renew:") else "خرید سرویس"
-    lines = [
-        kv_line("🛒", "سفارش", f"#{order.id}"),
-        kv_line("📦", "نوع", kind),
-        *_buyer_lines(user),
-        kv_line("📝", "علت", html.escape(reason)),
+    kind = "تمدید" if is_renewal_order(order) else "خرید سرویس"
+    rows = [
+        NoticeRow("🛒", "سفارش", f"#{order.id}"),
+        NoticeRow("📦", "نوع", kind),
+        *await _renewal_service_rows(session, order),
+        *_buyer_rows(user),
+        NoticeRow("📝", "علت", reason, verbatim=True),
     ]
     if refunded is not None:
-        lines.append(kv_line("↩️", "برگشت به کیف پول", format_toman(refunded, settings.currency)))
+        rows.append(NoticeRow("↩️", "برگشت به کیف پول", format_toman(refunded, settings.currency)))
         title = "↩️ تحویل انجام نشد؛ مبلغ برگشت داده شد"
         hint = "سفارش لغو شد و مشتری از بازگشت مبلغ باخبر شد. کاری لازم نیست."
     else:
@@ -1673,13 +1745,15 @@ async def notify_auto_recovery_closed(
             "شاید تغییر در پاسارگارد اعمال شده باشد، پس مبلغ خودکار برنگشت. سرویس را در پنل بررسی کنید و از "
             "«تحویل ناموفق» یکی از «تحویل دستی انجام شد» یا «لغو و بازگشت وجه» را بزنید."
         )
+    card = NoticeCard(title, rows, notes=[hint])
     await _dispatch_dual_notify(
         bot,
         session,
         AUTO_RECOVERY_KEY,
-        format_message(title, info_block(lines) + f"\n\n{hint}"),
+        card.text(),
         markup=customer_markup(user_id=order.user_id, service_id=order.service_id, shop_id=order.reseller_id),
         order=order,
+        rich=card.rich(),
     )
 
 
@@ -2071,3 +2145,27 @@ async def notify_account_edit(
             result["admins"] = False
 
     return result
+
+
+async def notify_service_emergency(bot: Bot, session: AsyncSession, request: ServiceEmergency) -> int:
+    """Ask the request's own shop staff (or the platform admins) to approve an emergency service."""
+    user = await session.get(BotUser, int(request.user_id))
+    service = await session.get(UserService, int(request.service_id))
+    service_name = getattr(service, "pg_username", None)
+    card = NoticeCard(
+        "🆘 درخواست سرویس اضطراری",
+        [
+            NoticeRow("🔢", "شماره", f"#{int(request.id)}"),
+            *_buyer_rows(user),
+            NoticeRow("📦", "سرویس", service_name or "—", ltr=bool(service_name)),
+            NoticeRow("🎁", "هدیه", f"{to_fa_digits(request.gb)} گیگ و {to_fa_digits(request.hours)} ساعت"),
+        ],
+    )
+    markup = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ تأیید", callback_data=f"emg:ok:{int(request.id)}"),
+        InlineKeyboardButton(text="❌ رد", callback_data=f"emg:no:{int(request.id)}"),
+    ]])
+    return await _dispatch_dual_notify(
+        bot, session, "notify_service_emergency", card.text(), markup=markup,
+        ticket_user_id=int(request.user_id), ticket_reseller_id=request.shop_id, rich=card.rich(),
+    )
