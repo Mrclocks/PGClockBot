@@ -182,7 +182,7 @@ class ServiceSnapshot:
     @property
     def connection(self) -> list[ConnectionRow]:
         """Last connection, subscription update, app and first connection, as far as the panel answered."""
-        return connection_rows(with_first_connection(self.pg, self.service)) if self.pg else []
+        return connection_rows(with_first_connection(self.pg, self.service), show_unfetched=True) if self.pg else []
 
     @property
     def time_label(self) -> str:

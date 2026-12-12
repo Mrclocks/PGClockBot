@@ -15,6 +15,7 @@ from app.services.service_connection_info import (
     client_label,
     connection_lines_html,
     connection_payload,
+    SUB_NOT_FETCHED_LABEL,
     connection_rows,
     with_first_connection,
 )
@@ -128,6 +129,25 @@ class StaffCardTests(unittest.TestCase):
     def test_the_rich_staff_card_lists_the_rows(self) -> None:
         rich = service_snapshot_rich(self.snapshot(PANEL))
         self.assertIn("آخرین آپدیت اشتراک", str(rich.blocks))
+
+    def test_staff_see_that_a_link_was_never_fetched(self) -> None:
+        never = {**PANEL, "online_at": None, "sub_updated_at": None, "sub_last_user_agent": None}
+        rows = {row.label: row.value for row in self.snapshot(never).connection}
+        self.assertEqual(rows["آخرین آپدیت اشتراک"], SUB_NOT_FETCHED_LABEL)
+        self.assertIn(SUB_NOT_FETCHED_LABEL, snapshot_telegram_lines(self.snapshot(never)))
+        self.assertIn(SUB_NOT_FETCHED_LABEL, str(service_snapshot_rich(self.snapshot(never)).blocks))
+
+    def test_customers_and_panels_without_the_field_get_no_unfetched_row(self) -> None:
+        never = {**PANEL, "sub_updated_at": None}
+        self.assertNotIn("آخرین آپدیت اشتراک", labels(connection_rows(never, now=NOW)))
+        without_field = {key: value for key, value in PANEL.items() if key != "sub_updated_at"}
+        self.assertNotIn("آخرین آپدیت اشتراک", labels(connection_rows(without_field, now=NOW, show_unfetched=True)))
+
+    def test_the_username_label_breaks_between_words_on_a_narrow_screen(self) -> None:
+        # Telegram wraps the narrow label column; a label joined by a non-joiner broke mid-word.
+        rich = str(service_snapshot_rich(self.snapshot(PANEL)).blocks)
+        self.assertIn("نام کاربری", rich)
+        self.assertNotIn("نام\u200cکاربری", rich)
 
 
 class MiniAppPayloadTests(unittest.TestCase):
