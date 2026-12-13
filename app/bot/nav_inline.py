@@ -705,7 +705,7 @@ def queue_shortcut_row(
     payments_cb: str = "adm:payments",
     tickets_cb: str = "adm:tickets",
     cancellations_cb: str = "adm:cancellations",
-    deliveries_cb: str = "adm:orders",
+    deliveries_cb: str = "stk:l:0",
 ) -> list[InlineKeyboardButton]:
     """Non-zero queue counts → danger shortcuts (side by side)."""
     from app.services.admin_counters import with_badge
@@ -1018,7 +1018,6 @@ def reseller_manage_hub_keyboard(
         payments_cb="res:payments",
         tickets_cb="res:tickets",
         cancellations_cb="res:cancellations",
-        deliveries_cb="res:orders",
     )
     if shortcuts:
         rows.append(shortcuts)

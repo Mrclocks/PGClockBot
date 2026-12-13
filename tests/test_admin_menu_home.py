@@ -78,7 +78,7 @@ class HomeKeyboardTests(unittest.TestCase):
         quiet = _rows(admin_menu.admin_home_keyboard(_ui(), queue=PendingCounts()))
         busy = _rows(admin_menu.admin_home_keyboard(_ui(), queue=PendingCounts(payments=3, deliveries=1)))
         self.assertEqual(quiet[0], ["cmd:s"])
-        self.assertEqual(busy[0], ["adm:payments", "adm:orders"])
+        self.assertEqual(busy[0], ["adm:payments", "stk:l:0"])
         self.assertEqual(busy[1:], quiet)
 
     def test_search_is_the_only_blue_button_on_the_home(self) -> None:

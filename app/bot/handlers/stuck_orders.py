@@ -34,12 +34,9 @@ from app.services.stuck_order_resolution import (
     tell_customer_refunded,
 )
 from app.services.delivery_failure_queue import NOTHING_TO_DISMISS, dismiss_delivery_failures
-from app.services.delivery_failures import (
-    DeliveryNotRetryable,
-    list_open_delivery_failures,
-    list_stuck_paid_orders,
-    retry_delivery,
-)
+from app.services.delivery_failures import DeliveryNotRetryable, retry_delivery
+from app.services.numbers import to_fa_digits
+from app.services.operator_queues import count_delivery_queue, delivery_queue_page
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -47,7 +44,6 @@ router = Router(name="stuck_orders")
 
 PERMISSION = "orders"
 PAGE_SIZE = 8
-QUEUE_LIMIT = 100
 ERROR_PREVIEW_LIMIT = 220
 ID = r"(\d{1,12})"
 PLATFORM_BACK = "adm:orders"
@@ -132,45 +128,32 @@ async def _edit(callback: CallbackQuery, session: AsyncSession, text: str, rows:
         await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
-async def _queue(session: AsyncSession, shop_id: int | None) -> list[Order]:
-    """Orders with an open failure or stuck without a service, newest first, one query per source."""
-    failures = await list_open_delivery_failures(session, reseller_id=shop_id, limit=QUEUE_LIMIT)
-    stuck = await list_stuck_paid_orders(session, reseller_id=shop_id, limit=QUEUE_LIMIT)
-    ids = {int(f.order_id) for f in failures} | {int(o.id) for o in stuck}
-    if not ids:
-        return []
-    rows = await session.scalars(select(Order).where(Order.id.in_(ids)).order_by(Order.id.desc()))
-    return list(rows)
-
-
 async def queue_count(session: AsyncSession, shop_id: int | None) -> int:
-    return len(await _queue(session, shop_id))
+    return await count_delivery_queue(session, shop_id=shop_id)
 
 
 async def _render_list(callback: CallbackQuery, session: AsyncSession, staff: dict, page: int) -> None:
-    orders = await _queue(session, resolve_shop_scope_id(staff))
-    if not orders:
+    result = await delivery_queue_page(session, shop_id=resolve_shop_scope_id(staff), page=page, page_size=PAGE_SIZE)
+    if not result.total:
         await _edit(callback, session, format_message("🚧 تحویل ناموفق و گیرکرده", "همهٔ تحویل‌ها سالم است؛ موردی نیاز به بررسی ندارد. ✅"), [], _back(staff))
         return
-    last_page = (len(orders) - 1) // PAGE_SIZE
-    page = min(page, last_page)
     rows = [
         [InlineKeyboardButton(
             text=f"#{o.id} · {order_status_fa(o.status)} · {format_toman(o.amount, get_settings().currency)}"[:64],
             callback_data=f"stk:v:{o.id}",
         )]
-        for o in orders[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
+        for o in result.items
     ]
     nav = []
-    if page > 0:
-        nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"stk:l:{page - 1}"))
-    if page < last_page:
-        nav.append(InlineKeyboardButton(text="بعد ▶️", callback_data=f"stk:l:{page + 1}"))
+    if result.has_previous:
+        nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"stk:l:{result.page - 1}"))
+    if result.has_next:
+        nav.append(InlineKeyboardButton(text="بعد ▶️", callback_data=f"stk:l:{result.page + 1}"))
     if nav:
         rows.append(nav)
     text = format_message(
         "🚧 تحویل ناموفق و گیرکرده",
-        f"{len(orders)} سفارش نیاز به بررسی دارد. یکی را برای دیدن علت و اقدام انتخاب کنید.",
+        f"{to_fa_digits(result.total)} سفارش نیاز به بررسی دارد. یکی را برای دیدن علت و اقدام انتخاب کنید.",
     )
     await _edit(callback, session, text, rows, _back(staff))
 

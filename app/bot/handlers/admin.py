@@ -11,7 +11,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK, SALES_HUB_CALLBACK, USERS_HUB_CALLBACK
+from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK, SALES_HUB_CALLBACK
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.broadcast_media_input import TEXT_PROMPT
 from app.bot.handlers.admin_broadcast_confirm import preview_broadcast
@@ -62,8 +62,6 @@ from app.services.subscription_lookup import link_token
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket, staff_side_label
-from app.bot.handlers.ticket_screen import screen_callback
-from app.services.ticket_buttons import two_columns
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
@@ -86,7 +84,7 @@ from app.services.action_reasons import bot_actor
 from app.services.customer_action_notices import NoticeTarget, log_and_notify
 from app.bot.handlers.automation_review import review_button
 from app.bot.handlers.cancellation_review import show_card as show_cancellation_card
-from app.bot.handlers import stuck_orders
+from app.bot.handlers import queue_lists, stuck_orders
 from app.bot.handlers.payment_voids import void_button
 from app.bot.handlers.make_reseller_plan import ask_reseller_plan
 from app.bot.handlers.start_watch import watch_offer_markup
@@ -155,43 +153,8 @@ async def _present_admin_tickets_list(
     *,
     edit: bool = False,
 ) -> None:
-    """Render open platform tickets as an inline panel (list + Back)."""
-    from app.bot.nav_inline import present_inline_only, with_inline_back
-    from app.services.formatting import bot_user_ticket_who
-    from app.services.tickets import list_open_tickets as _list_open
-
-    tickets = await _list_open(session, platform_only=True)
-    ui = await get_all_settings(session)
-    if not tickets:
-        markup = with_inline_back(None, ui, USERS_HUB_CALLBACK)
-        text = "تیکت بازی وجود ندارد."
-    else:
-        user_ids = {int(t.user_id) for t in tickets[:20]}
-        users = {
-            int(u.id): u
-            for u in (
-                await session.execute(select(BotUser).where(BotUser.id.in_(user_ids or [0])))
-            ).scalars().all()
-        }
-        lines = ["🎫 <b>تیکت‌های باز</b>\n"]
-        buttons = []
-        for t in tickets[:20]:
-            who = html.escape(bot_user_ticket_who(users.get(int(t.user_id)), fallback_id=int(t.user_id)))
-            subj = html.escape((t.subject or "")[:40])
-            lines.append(f"#{t.id} — {subj} — {who}")
-            buttons.append(InlineKeyboardButton(text=f"#{t.id} {(t.subject or '')[:14]}",
-                                                callback_data=screen_callback(int(t.id))))
-        markup = with_inline_back(
-            InlineKeyboardMarkup(inline_keyboard=two_columns(buttons)), ui, USERS_HUB_CALLBACK
-        )
-        text = "\n".join(lines)
-    if edit:
-        try:
-            await message.edit_text(text, reply_markup=markup)
-            return
-        except Exception:
-            logger.debug("_present_admin_tickets_list: ignored failure", exc_info=True)
-    await present_inline_only(message, text=text, inline=markup)
+    """Platform tickets waiting for staff, paged like the badge that counts them."""
+    await queue_lists.show_tickets(message, session, queue_lists.PLATFORM_SCOPE, edit=edit)
 
 
 async def _answer_tickets_nav(
@@ -689,43 +652,8 @@ async def adm_cancellations(callback: CallbackQuery, session: AsyncSession, db_u
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     await callback.answer()
-    from app.bot.nav_inline import with_inline_back
-    from app.services.service_cancellations import (
-        OPEN_OPERATOR_STATUSES,
-        STATUS_LABELS,
-        list_cancellation_requests,
-    )
-
-    rows, _next = await list_cancellation_requests(session, None, limit=40)
-    rows = [(r, u) for r, u in rows if r.status in OPEN_OPERATOR_STATUSES][:20]
-    ui = await get_all_settings(session)
-    if not rows:
-        markup = with_inline_back(None, ui, "nv:adm:home")
-        if callback.message:
-            await callback.message.edit_text(feedback.NO_PENDING_CANCELLATION, reply_markup=markup)
-        return
-    lines = ["📝 <b>درخواست‌های لغو</b>\n"]
-    kb_rows: list[list[InlineKeyboardButton]] = []
-    for row, pg_user in rows:
-        st = STATUS_LABELS.get(row.status, row.status)
-        lines.append(
-            f"#{row.id} — سرویس {row.service_id}"
-            f"{f' ({html.escape(pg_user)})' if pg_user else ''} — {st}"
-        )
-        kb_rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"#{row.id}",
-                    callback_data=f"adm:cancel:view:{row.id}",
-                )
-            ]
-        )
-    lines.append("\n<i>یکی را برای تأیید یا رد انتخاب کنید.</i>")
-    markup = with_inline_back(
-        InlineKeyboardMarkup(inline_keyboard=kb_rows), ui, "nv:adm:home"
-    )
     if callback.message:
-        await callback.message.edit_text("\n".join(lines), reply_markup=markup)
+        await queue_lists.show_cancellations(callback.message, session, queue_lists.PLATFORM_SCOPE)
 
 
 @router.callback_query(F.data.regexp(r"^adm:cancel:view:\d+$"))
@@ -746,45 +674,8 @@ async def adm_payments(callback: CallbackQuery, session: AsyncSession, db_user: 
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     await callback.answer()
-    from app.services.action_center import payment_shop_clause
-
-    result = await session.execute(
-        select(Payment)
-        .outerjoin(Order, Order.id == Payment.order_id)
-        .where(
-            Payment.status == PaymentStatus.PENDING.value,
-            Payment.receipt_file_id.is_not(None),
-            payment_shop_clause(None),
-        )
-        .order_by(Payment.id.desc())
-        .limit(15)
-    )
-    payments = list(result.scalars().all())
-    from app.bot.nav_inline import with_inline_back
-
-    ui = await get_all_settings(session)
-    back = with_inline_back(None, ui, SALES_HUB_CALLBACK)
-    if not payments:
-        if callback.message:
-            await callback.message.edit_text(feedback.NO_PENDING_RECEIPT, reply_markup=back)
-        return
-    for p in payments:
-        caption = f"پرداخت #{p.id} — {format_toman(p.amount, get_settings().currency)}"
-        try:
-            with keep_sent():  # a notice or review item, never a temporary panel
-                await callback.bot.send_photo(
-                    db_user.telegram_id,
-                    photo=p.receipt_file_id,
-                    caption=caption,
-                    reply_markup=kb.payment_review(p.id),
-                )
-        except Exception:
-            with keep_sent():  # a notice or review item, never a temporary panel
-                await callback.bot.send_message(
-                    db_user.telegram_id, caption, reply_markup=kb.payment_review(p.id)
-                )
     if callback.message:
-        await callback.message.edit_text("رسیدها ارسال شد.", reply_markup=back)
+        await queue_lists.show_receipts(callback.message, session, queue_lists.PLATFORM_SCOPE)
 
 register_admin_plan_editor(router)
 

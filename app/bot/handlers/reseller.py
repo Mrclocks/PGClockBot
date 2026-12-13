@@ -6,7 +6,7 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
@@ -14,10 +14,7 @@ from app.config import get_settings
 from app.db.models import (
     BotUser,
     Order,
-    Payment,
-    PaymentStatus,
     Role,
-    Ticket,
     TicketStatus,
 )
 from app.services.chat_records import keep_sent
@@ -34,7 +31,6 @@ from app.services.home_overview import reseller_shop_summary
 from app.services.formatting import (
     bot_user_panel_label,
     format_message,
-    format_user_label,
     format_number,
     format_toman,
     order_status_fa,
@@ -52,7 +48,7 @@ from app.services.resellers import (
 )
 from app.bot.handlers.automation_review import review_button
 from app.bot.handlers.cancellation_review import show_card as show_cancellation_card
-from app.bot.handlers import stuck_orders
+from app.bot.handlers import queue_lists, stuck_orders
 from app.bot.handlers.reseller_package import change_button, renew_button
 from app.bot.handlers.subscription_lookup import ASK_CALLBACK
 from app.bot.reseller_hub_groups import back_callback_for
@@ -1001,9 +997,6 @@ async def present_reseller_tickets_list(
     edit: bool = False,
 ) -> bool:
     """Render shop ticket list; returns False when actor/ACL fails."""
-    from app.bot.nav_inline import with_inline_back
-    from app.services.users import get_all_settings
-
     owner_id, profile = await _actor(
         session,
         db_user,
@@ -1012,43 +1005,7 @@ async def present_reseller_tickets_list(
     )
     if not owner_id or not profile or not has_bot_perm(profile, "tickets"):
         return False
-    result = await session.execute(
-        select(Ticket, BotUser)
-        .join(BotUser, BotUser.id == Ticket.user_id)
-        .where(
-            Ticket.status.in_([TicketStatus.OPEN.value, TicketStatus.ANSWERED.value]),
-            Ticket.reseller_id == owner_id,
-        )
-        .order_by(Ticket.id.desc())
-        .limit(15)
-    )
-    rows = result.all()
-    ui = await get_all_settings(session)
-    if not rows:
-        markup = with_inline_back(None, ui, back_callback_for("res_tickets"))
-        text = "تیکت بازی از مشتریان ندارید."
-    else:
-        lines = ["🎫 <b>تیکت‌های مشتریان</b>\n"]
-        rows_kb: list[list[InlineKeyboardButton]] = []
-        from app.services.formatting import bot_user_ticket_who
-        from app.services.ticket_buttons import answer_button, close_button
-
-        for t, u in rows:
-            who = html.escape(bot_user_ticket_who(u, fallback_id=int(t.user_id)))
-            lines.append(f"#{t.id} — {html.escape((t.subject or '')[:40])} — {who}")
-            rows_kb.append([answer_button(f"💬 #{t.id}", f"tkt:reply:{t.id}"),
-                            close_button(f"🗃 بستن #{t.id}", f"tkt:close:{t.id}")])
-        lines.append("\nروی دکمه پاسخ بزنید یا تیکت را ببندید.")
-        text = "\n".join(lines)
-        markup = with_inline_back(
-            InlineKeyboardMarkup(inline_keyboard=rows_kb), ui, back_callback_for("res_tickets")
-        )
-    if edit:
-        await safe_edit_text(message, text, reply_markup=markup)
-    else:
-        from app.bot.nav_inline import present_inline_only
-
-        await present_inline_only(message, text=text, inline=markup)
+    await queue_lists.show_tickets(message, session, queue_lists.shop_scope(int(owner_id)), edit=edit)
     return True
 
 
@@ -1101,43 +1058,8 @@ async def res_cancellations(
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
     await callback.answer()
-    from app.bot.nav_inline import with_inline_back
-    from app.services.service_cancellations import (
-        OPEN_OPERATOR_STATUSES,
-        STATUS_LABELS,
-        list_cancellation_requests,
-    )
-
-    rows, _next = await list_cancellation_requests(session, int(owner_id), limit=40)
-    rows = [(r, u) for r, u in rows if r.status in OPEN_OPERATOR_STATUSES][:20]
-    ui = await get_all_settings(session)
-    if not rows:
-        markup = with_inline_back(None, ui, back_callback_for("res_cancellations"))
-        if callback.message:
-            await safe_edit_text(
-                callback.message, feedback.NO_PENDING_CANCELLATION, reply_markup=markup
-            )
-        return
-    lines = ["📝 <b>درخواست‌های لغو</b>\n"]
-    kb_rows: list[list[InlineKeyboardButton]] = []
-    for row, pg_user in rows:
-        st = STATUS_LABELS.get(row.status, row.status)
-        who = f" ({html.escape(str(pg_user))})" if pg_user else ""
-        lines.append(f"#{row.id} — سرویس {row.service_id}{who} — {st}")
-        kb_rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"#{row.id}",
-                    callback_data=f"res:cancel:view:{row.id}",
-                )
-            ]
-        )
-    lines.append("\n<i>یکی را برای تأیید یا رد انتخاب کنید.</i>")
-    markup = with_inline_back(
-        InlineKeyboardMarkup(inline_keyboard=kb_rows), ui, back_callback_for("res_cancellations")
-    )
     if callback.message:
-        await safe_edit_text(callback.message, "\n".join(lines), reply_markup=markup)
+        await queue_lists.show_cancellations(callback.message, session, queue_lists.shop_scope(int(owner_id)))
 
 
 @router.callback_query(F.data.regexp(r"^res:cancel:view:\d+$"))
@@ -1172,52 +1094,8 @@ async def res_payments(
         await callback.answer("اجازهٔ تأیید رسید را ندارید", show_alert=True)
         return
     await callback.answer()
-    result = await session.execute(
-        select(Payment, BotUser)
-        .join(BotUser, BotUser.id == Payment.user_id)
-        .outerjoin(Order, Order.id == Payment.order_id)
-        .where(
-            # The payment's own shop: a wallet top-up's purse or the order's shop, not the payer's attribution.
-            or_(
-                (Payment.is_wallet_topup.is_(True)) & (Payment.wallet_shop_id == owner_id),
-                (Payment.is_wallet_topup.is_(False)) & (Order.reseller_id == owner_id),
-            ),
-            Payment.status == PaymentStatus.PENDING.value,
-            Payment.receipt_file_id.is_not(None),
-        )
-        .order_by(Payment.id.desc())
-        .limit(20)
-    )
-    rows = result.all()
-    if not rows:
-        if callback.message:
-            await safe_edit_text(callback.message, feedback.NO_PENDING_RECEIPT, reply_markup=_group_back("res_payments"))
-        return
-    for payment, user in rows:
-        caption = (
-            f"رسید #{payment.id}\nکاربر: {format_user_label(user)}\n"
-            f"مبلغ: {format_toman(payment.amount, get_settings().currency)}"
-        )
-        try:
-            if payment.receipt_file_id:
-                with keep_sent():  # a notice or review item, never a temporary panel
-                    await callback.bot.send_photo(
-                        db_user.telegram_id,
-                        photo=payment.receipt_file_id,
-                        caption=caption,
-                        reply_markup=kb.payment_review(payment.id),
-                    )
-            else:
-                with keep_sent():  # a notice or review item, never a temporary panel
-                    await callback.bot.send_message(
-                        db_user.telegram_id,
-                        caption,
-                        reply_markup=kb.payment_review(payment.id),
-                    )
-        except Exception:
-            logger.debug("res_payments: ignored failure", exc_info=True)
     if callback.message:
-        await safe_edit_text(callback.message, "✅ رسیدهای در انتظار برایتان فرستاده شد. هر کدام را تأیید یا رد کنید.", reply_markup=_group_back("res_payments"))
+        await queue_lists.show_receipts(callback.message, session, queue_lists.shop_scope(int(owner_id)))
 
 
 def _resapply_list_back_for_plan(plan) -> str:
