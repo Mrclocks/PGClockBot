@@ -90,9 +90,10 @@
 {%- endmacro %}
 
 {# On a wide screen the list is the menu beside each page, so the list page opens its first page instead
-   (settings-nav.js). It runs before the list is drawn; a page that carries a message (ok/err) stays. #}
-{% macro settings_open_first(sections, nonce=none) -%}
-{%- set first = first_settings_href(sections) -%}
+   (settings-nav.js). It runs before the list is drawn; a page that carries a message (ok/err) stays. ``first``
+   names that page when it is not the first row (an area whose first row opens another area's page). #}
+{% macro settings_open_first(sections, nonce=none, first=none) -%}
+{%- set first = first if first is not none else first_settings_href(sections) -%}
 {%- if first %}
 <script src="/static/settings-nav.js?v={{ asset_v('settings-nav.js') if asset_v is defined else app_version }}"{% if nonce %} nonce="{{ nonce }}"{% endif %} data-settings-first="{{ first }}"></script>
 {%- endif %}

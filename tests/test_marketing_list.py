@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 
 
@@ -12,10 +13,12 @@ from app.api.marketing_pages import register_marketing_pages
 from app.services.marketing_nav import (
     SECTION_DESCRIPTIONS,
     SECTION_ICONS,
+    marketing_area_nav,
     marketing_hub_sections,
     marketing_sections,
 )
 from app.services.panel_nav import MARKETING_LIST_HREF, build_sidebar, viewer_from_context
+from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
 OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None}
 SHOP_DISCOUNTS_ONLY = {"role": "reseller", "permissions": ["catalog_discounts"], "bot_user_id": 5}
@@ -57,6 +60,24 @@ class MarketingListServiceTests(unittest.TestCase):
             self.assertTrue(items["marketing"].active, path)
 
 
+class MarketingMenuServiceTests(unittest.TestCase):
+    """On a desktop the marketing list is a menu beside every marketing page (DESIGN_SYSTEM.md §6-2)."""
+
+    def test_the_menu_holds_the_list_rows_and_marks_the_open_page(self) -> None:
+        sections = marketing_sections(OWNER)
+        nav = marketing_area_nav(sections, "/gift-codes")
+        self.assertEqual(hrefs(nav.sections), hrefs(marketing_hub_sections(sections)))
+        self.assertEqual(nav.active_href, "/gift-codes")
+
+    def test_a_page_that_is_not_a_row_marks_nothing(self) -> None:
+        # Campaigns open from the group-message page for the owner, so they are not a row of the list.
+        self.assertEqual(marketing_area_nav(marketing_sections(OWNER), "/campaigns").active_href, "")
+
+    def test_a_shop_menu_holds_only_its_own_sections(self) -> None:
+        nav = marketing_area_nav(marketing_sections(SHOP_DISCOUNTS_ONLY), "/catalog-discounts")
+        self.assertEqual(hrefs(nav.sections), ["/catalog-discounts"])
+
+
 class MarketingListRouteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         from app.api.app import render
@@ -83,6 +104,13 @@ class MarketingListRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('href="/catalog-discounts"', response.text)
         self.assertIn('href="/broadcast"', response.text)
 
+    async def test_the_list_opens_its_first_section_on_a_desktop(self) -> None:
+        self.staff = OWNER
+        html = (await self.client.get(MARKETING_LIST_HREF)).text
+        first = hrefs(marketing_hub_sections(marketing_sections(OWNER)))[0]
+        self.assertIn(f'data-settings-first="{first}"', html)
+        self.assertNotIn('<nav class="settings-nav', html)
+
     async def test_a_shop_gets_only_its_own_sections(self) -> None:
         self.staff = SHOP_DISCOUNTS_ONLY
         hub = (await self.client.get(MARKETING_LIST_HREF)).text.split('class="settings-hub', 1)[1].split("</main>", 1)[0]
@@ -97,6 +125,33 @@ class MarketingListRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_visitor_without_a_session_is_refused(self) -> None:
         self.staff = None
         self.assertEqual((await self.client.get(MARKETING_LIST_HREF)).status_code, 401)
+
+
+class MarketingMenuPageTests(RoutesHarness):
+    """Every marketing page carries the area's menu after its header, with its own row marked."""
+
+    PAGES = (
+        "/loyalty?tab=overview", "/loyalty?tab=transactions", "/catalog-discounts", "/discount-rules",
+        "/random-discounts", "/gift-codes", "/cashback", "/trial-users", "/funnel", "/channels",
+    )
+
+    async def page(self, path: str) -> str:
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}"
+        response = await self.client.get(path, headers={"cookie": cookie})
+        self.assertEqual(response.status_code, 200, path)
+        return response.text
+
+    async def test_each_marketing_page_marks_itself_in_the_menu(self) -> None:
+        for path in self.PAGES:
+            with self.subTest(path=path):
+                html = await self.page(path)
+                self.assertLess(html.index('class="page-head'), html.index('<nav class="settings-nav'))
+                menu = html.split('<nav class="settings-nav', 1)[1].split("</nav>", 1)[0]
+                marked = re.findall(r'href="([^"]+)" aria-current="page"', menu)
+                self.assertEqual(marked, [path.replace("&", "&amp;")])
+
+    async def test_campaigns_opened_from_group_messages_have_no_marketing_menu(self) -> None:
+        self.assertNotIn('<nav class="settings-nav', await self.page("/campaigns"))
 
 
 if __name__ == "__main__":

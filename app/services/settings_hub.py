@@ -203,6 +203,15 @@ def system_settings_nav(active: str) -> SettingsNav:
     )
 
 
+def area_nav(sections: tuple[HubSection, ...], active_href: str) -> SettingsNav:
+    """The desktop menu of an area whose list rows are pages of their own (marketing, tools).
+
+    ``active_href`` is the open page's own row href; one that is not a row (a page reached another way) marks none.
+    """
+    hrefs = {row.href for section in sections for row in section.rows}
+    return SettingsNav(sections=sections, active_href=active_href if active_href in hrefs else "")
+
+
 def first_settings_href(sections: tuple[HubSection, ...]) -> str:
     """The page a desktop opens instead of the list: the first row of the first group, if any."""
     for section in sections:

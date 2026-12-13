@@ -350,8 +350,10 @@ p, li, .hint, .flash, .flash-copy, label, small.muted,
   min-height: 0;
   height: 100%;
   max-height: 100dvh;
-  /* Top chrome: --page-title-gap. Bottom inset lives on .site-footer only. */
-  padding: var(--page-title-gap) var(--space-4) 0;
+  /* Top chrome: --page-title-gap. Bottom inset lives on .site-footer only. --main-gutter is also what the footer
+     reaches back over, so its bar spans the whole content column edge to edge. */
+  --main-gutter: var(--space-4);
+  padding: var(--page-title-gap) var(--main-gutter) 0;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
@@ -3934,6 +3936,9 @@ code.env-fname {
 
 .site-footer {
   margin-top: auto;
+  /* Full width: the bar steps out over .main's side gutter and keeps its content on the page's edge. */
+  margin-inline: calc(-1 * var(--main-gutter, 0px));
+  padding-inline: var(--main-gutter, 0px);
   padding-top: var(--page-title-gap);
   /* Same inset owner as .side-foot — desktop/mobile/PWA one path */
   padding-bottom: var(--bottom-inset);
@@ -5546,7 +5551,8 @@ form.settings-form > .actions.sticky-actions,
     min-width: 0;
     width: 100%;
     /* Bottom inset lives on .site-footer only — never here (that split separators). */
-    padding: var(--page-title-gap) var(--space-2) 0;
+    --main-gutter: var(--space-2);
+    padding: var(--page-title-gap) var(--main-gutter) 0;
     overflow-x: clip;
     overflow-y: visible;
     display: flex;

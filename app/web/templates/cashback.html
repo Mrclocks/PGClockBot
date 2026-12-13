@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state %}
+{% from "_settings_hub.html" import settings_menu %}
 {% from "_ds.html" import ds_switch, ds_sec, ds_toggle_sec, ds_modal_head, ds_foot %}
 {% set event_labels = {'new': 'تازه', 'renew': 'تمدید', 'addon': 'اضافه', 'topup': 'شارژ کیف پول'} %}
 
@@ -85,6 +86,7 @@
   <button type="button" class="btn" data-modal-open="modal-cb-rule-new">{{ act_label('قانون تازه', 'قانون') }}</button>
   {%- endif %}
 {% endcall %}
+{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/cashback')) }}
 
 
 <form method="post" action="/cashback/settings" class="form-stack ds-page-form">
