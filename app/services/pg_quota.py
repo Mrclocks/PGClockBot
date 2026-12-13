@@ -327,13 +327,12 @@ def _check_sent_hwid(
 ) -> None:
     """Check the device limit PasarGuard will apply to this write.
 
-    The payload builders never send ``0``: it reaches PasarGuard as "no limit given",
-    and PasarGuard then uses its HWID fallback. When that fallback depends on global
-    settings this panel cannot read, PasarGuard alone decides.
+    ``None`` is not sent, so PasarGuard applies its HWID fallback; when that fallback
+    depends on global settings this panel cannot read, PasarGuard alone decides. ``0`` is
+    sent as is and means unlimited devices, which a role maximum refuses.
     """
-    sent = hwid_limit if hwid_limit is not None and hwid_limit > 0 else None
-    if sent is not None:
-        _check_hwid_bounds(limits, sent, require_finite=True)
+    if hwid_limit is not None:
+        _check_hwid_bounds(limits, hwid_limit, require_finite=True)
         return
     known, fallback = _hwid_settings_value(admin, role)
     if known:
