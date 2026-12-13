@@ -41,7 +41,9 @@ from app.db.models import (
 from app.services.delivery_recovery_policy import is_delivered
 from app.services.orders import DeliveryAttempt, approve_payment
 from app.services.shop_scope import payment_shop_id
+from app.services import crypto_rates
 from app.services.payment_providers import get_psp_adapter
+from app.services.payment_providers.nowpayments import PRICE_USD_KEY, usd_price_for
 from app.services.psp_gateways import PspGateway, choose_psp_gateway, find_psp_gateway
 from app.services.payment_providers.base import CheckoutRequest, VerifyResult
 from app.services.payment_providers.card_auto import (
@@ -60,15 +62,27 @@ from app.services.users import get_all_settings
 logger = logging.getLogger(__name__)
 
 CHANNEL_PSP = "psp"
-_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal", "cubepay"})
-_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator", "cubepay"})
-_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal", "cubepay"})
+_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal", "abangateway", "nowpayments", "cubepay"})
+_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator", "abangateway", "nowpayments", "cubepay"})
+_PSP_POLLABLE = frozenset(
+    {
+        "sunpay",
+        "zarinpal",
+        "tonpays",
+        "tetraminator",
+        "blupal",
+        "aqayepardakht",
+        "abangateway",
+        "nowpayments",
+        "cubepay",
+    }
+)
 # Providers that send no return address, so checkout does not need a public base URL.
 _PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal"})
 # Providers whose verify compares the order id we sent (saved as ``merchant_ref``).
-_PSP_ECHO_MERCHANT_REF = frozenset({"tonpays", "cubepay"})
+_PSP_ECHO_MERCHANT_REF = frozenset({"tonpays", "nowpayments", "cubepay"})
 # Providers whose verify reads only the stored invoice id, so polling sends no params.
-_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "cubepay"})
+_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "aqayepardakht", "abangateway", "cubepay"})
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"
@@ -181,11 +195,11 @@ def callback_indicates_user_abort(callback_params: dict[str, Any]) -> bool:
     """
     if not callback_params:
         return False
-    # Zarinpal-style Status=OK / NOK
+    # Zarinpal-style Status=OK / NOK; Aqayepardakht sends status=1 / 0.
     status = str(
         callback_params.get("Status") or callback_params.get("status") or ""
     ).strip().upper()
-    if status and status not in {"OK", "PAID", "SUCCESS"}:
+    if status and status not in {"OK", "PAID", "SUCCESS", "1"}:
         return True
     # SunPay-style success=1 / 0 (only when the key is present)
     if "success" in callback_params:
@@ -465,6 +479,9 @@ async def create_psp_checkout(
 
     gateway = _checkout_gateway(ui, gateway_id)
     provider = gateway.provider
+    provider_metadata = _provider_checkout_metadata(
+        provider, ui, shop_owner_id=shop_owner_id, toman=int(payment.amount)
+    )
 
     # These providers require a public https callback (same as BezanBeCard).
     # Zarinpal/mock keep the previous env-based base (http allowed for local/mock).
@@ -575,7 +592,7 @@ async def create_psp_checkout(
         description=description or f"order-payment-{payment.id}",
         callback_url=callback_url,
         return_url=callback_url,
-        metadata={"payment_id": int(payment.id)},
+        metadata={"payment_id": int(payment.id), **provider_metadata},
     )
     try:
         result = await adapter.create_checkout(req)
@@ -601,6 +618,24 @@ async def create_psp_checkout(
     await session.commit()
     await session.refresh(settlement)
     return settlement
+
+
+def _provider_checkout_metadata(
+    provider: str, ui: dict[str, Any], *, shop_owner_id: int | None, toman: int
+) -> dict[str, str]:
+    """What a provider needs beyond the toman amount, worked out before any row is written.
+
+    NOWPayments prices its invoice in dollars: the toman amount is converted with the
+    shop's USDT rate from the crypto rate settings, the rate its crypto wallets quote with.
+    """
+    if provider != "nowpayments":
+        return {}
+    config = crypto_rates.config_from_settings(ui)
+    quote = crypto_rates.quote_for(config, scope=int(shop_owner_id or 0), wallet_asset="USDT", toman=toman)
+    if quote is None:
+        logger.warning("nowpayments checkout refused: no USDT rate configured shop=%s", shop_owner_id)
+        raise crypto_rates.RateUnavailable(crypto_rates.UNAVAILABLE_TEXT)
+    return {PRICE_USD_KEY: str(usd_price_for(quote.amount_micro))}
 
 
 async def create_card_auto_awaiting(
@@ -1134,6 +1169,10 @@ async def _handle_unverified_return(
     msg = (verified.message or "تأیید درگاه ناموفق بود")[:500]
     if settlement.status == SettlementStatus.AWAITING.value:
         settlement.error_message = msg
+        if verified.reference:
+            # A payment the gateway opened for this invoice and has not finished: the
+            # poller re-checks it by this reference (see _psp_poll_callback_params).
+            settlement.provider_payload = merge_verify_details(settlement.provider_payload, verified)
         await session.commit()
     raise ValueError(msg)
 
@@ -1330,12 +1369,26 @@ def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] |
         }
     if provider in _PSP_POLL_WITHOUT_PARAMS:
         return {}
+    if provider == "nowpayments":
+        payment_id = _verified_reference(settlement)
+        return {"payment_id": payment_id} if payment_id else {}
     if provider == "tonpays":
         # TonPays verify() uses external_ref from DB only, ignores callback_params.
         # Return minimal params for consistency.
         return {"invoice_id": token}
     # zarinpal
     return {"Status": "OK", "Authority": token}
+
+
+def _verified_reference(settlement: PaymentSettlement) -> str:
+    """The provider reference a verify of this settlement saved, or ""."""
+    try:
+        payload = json.loads(settlement.provider_payload or "{}")
+    except json.JSONDecodeError:
+        return ""
+    details = payload.get("verify") if isinstance(payload, dict) else None
+    reference = details.get("reference") if isinstance(details, dict) else None
+    return reference.strip() if isinstance(reference, str) else ""
 
 
 # A claim older than this is not a settle in progress: approve and delivery have timeouts.
