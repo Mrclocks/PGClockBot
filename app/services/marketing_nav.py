@@ -182,11 +182,11 @@ def _feature_rule(permission: str) -> Callable[[Mapping[str, Any]], bool]:
 _SECTION_RULES: tuple[tuple[Callable[[Mapping[str, Any]], bool], tuple[MarketingSection, ...]], ...] = (
     (_feature_rule("loyalty"), _CLUB_SECTIONS),
     (_can_open_referral_gifts, (_REFERRAL_GIFTS_SECTION,)),
+    (_can_open_cashback, (_CASHBACK_SECTION,)),
     (_feature_rule("catalog_discounts"), (_DISCOUNT_SECTION,)),
     (_can_open_discount_rules, (_DISCOUNT_RULES_SECTION,)),
-    (_feature_rule("random_discounts"), (_RANDOM_DISCOUNT_SECTION,)),
     (_can_open_gift_codes, (_GIFT_CODE_SECTION,)),
-    (_can_open_cashback, (_CASHBACK_SECTION,)),
+    (_feature_rule("random_discounts"), (_RANDOM_DISCOUNT_SECTION,)),
     (_feature_rule("campaigns"), (_CAMPAIGN_SECTION,)),
     (_feature_rule("trial_users"), (_TRIAL_USERS_SECTION,)),
     (_can_open_funnel, (_FUNNEL_SECTION,)),
@@ -220,8 +220,9 @@ class MarketingGroup:
 # (group key, label, section keys in display order). Group messages are not listed: they have their own sidebar entry
 # (panel_nav.BROADCAST_KEY), and campaigns open from the group-message page for staff who may open it.
 _GROUP_LAYOUT: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("club", "باشگاه مشتریان", (CLUB, CLUB_TRANSACTIONS, REFERRAL_GIFTS)),
-    ("offers", "تخفیف و کد هدیه", (DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK)),
+    # Rewards first: the club, then the two that reward a purchase, then the points ledger; offers from the most used.
+    ("club", "باشگاه مشتریان", (CLUB, REFERRAL_GIFTS, CASHBACK, CLUB_TRANSACTIONS)),
+    ("offers", "تخفیف و کد هدیه", (DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS)),
     ("campaigns", "کمپین‌ها", (CAMPAIGNS,)),
     ("trials", "کاربران تست", (TRIAL_USERS,)),
     ("funnel", "رفتار کاربر", (FUNNEL,)),
@@ -248,12 +249,12 @@ def marketing_groups(sections: tuple[MarketingSection, ...]) -> tuple[MarketingG
 SECTION_DESCRIPTIONS: dict[str, str] = {
     CLUB: "امتیاز، سطح‌ها، جوایز و دعوت دوستان",
     CLUB_TRANSACTIONS: "تعدیل دستی و آخرین تراکنش‌های امتیاز",
-    REFERRAL_GIFTS: "حجم یا روز هدیه برای دعوت دوستان و خرید اولشان",
+    REFERRAL_GIFTS: "حجم، روز یا سرویس هدیه برای دعوت دوستان",
     DISCOUNTS: "تخفیف درصدی یا مبلغی روی پلن‌ها",
     DISCOUNT_RULES: "اولین خرید، مشتری قبلی، برگشتی و تمدید زودهنگام",
     RANDOM_DISCOUNTS: "مبلغ نهایی متفاوت برای هر سفارش",
     GIFT_CODES: "کد شارژ کیف پول یا تخفیف برای کاربران",
-    CASHBACK: "برگشت بخشی از مبلغ خرید به کیف پول",
+    CASHBACK: "پول، حجم، روز یا سرویس هدیه بعد از خرید",
     CAMPAIGNS: "پیام هدفمند به گروهی از کاربران",
     BROADCAST: "پیام همگانی به کاربران ربات",
     SHOP_BROADCAST: "پیام همگانی به کاربران فروشگاه",

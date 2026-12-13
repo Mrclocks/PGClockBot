@@ -7,12 +7,15 @@
 {% set strip_keys = 'settings,supports,stab,saved,ok,err,msg,_' %}
 {% set show_referral_tab = referral_tab_groups and referral_tab_groups|length > 0 %}
 {% set loy_tab = loyalty_settings_tab or 'club' %}
-{% set rows = [{'key': 'club', 'label': 'باشگاه', 'desc': 'روشن بودن باشگاه و امتیاز هر خرید', 'icon': 'loyalty', 'url': 'settings=club'}] %}
-{% if show_referral_tab %}{% set rows = rows + [{'key': 'referral', 'label': 'معرف و دعوت', 'desc': 'پاداش دعوت و متن پیام معرفی', 'icon': 'users-pair', 'url': 'settings=referral'}] %}{% endif %}
-{% set rows = rows + [
+{# By priority: turn the club on, how points are earned, what they buy, the wheel, invites, then tiers. #}
+{% set rows = [
+  {'key': 'club', 'label': 'باشگاه', 'desc': 'روشن بودن باشگاه و امتیاز هر خرید', 'icon': 'loyalty', 'url': 'settings=club'},
   {'key': 'rules', 'label': 'قوانین امتیاز', 'desc': 'کارهایی که امتیاز می‌دهند', 'icon': 'queue', 'url': 'settings=rules'},
   {'key': 'rewards', 'label': 'جوایز', 'desc': 'جوایزی که با امتیاز گرفته می‌شوند', 'icon': 'gift', 'url': 'settings=rewards'},
   {'key': 'wheel', 'label': 'چرخ شانس', 'desc': 'جایزه‌ها و شانس هر خانهٔ چرخ', 'icon': 'refresh', 'url': 'settings=wheel'},
+] %}
+{% if show_referral_tab %}{% set rows = rows + [{'key': 'referral', 'label': 'معرف و دعوت', 'desc': 'پاداش دعوت و متن پیام معرفی', 'icon': 'users-pair', 'url': 'settings=referral'}] %}{% endif %}
+{% set rows = rows + [
   {'key': 'tiers', 'label': 'سطوح', 'desc': 'سطح‌های مشتری و امتیاز لازم برای هر سطح', 'icon': 'sales', 'url': 'settings=tiers'},
 ] %}
 {# ?settings=1 opens the list; a named section opens that section. #}

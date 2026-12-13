@@ -1,8 +1,9 @@
-{# The plan of a «سرویس هدیه» prize: the shop's own active, non-trial plans. #}
-{% macro gift_plan_field(name, plans, selected=None, label='پلن سرویس هدیه') %}
-<label class="form-field">{{ label }}
+{# The plan of a «سرویس هدیه» prize: the shop's own active, non-trial plans. show_when follows the type field. #}
+{% macro gift_plan_field(name, plans, selected=None, label='پلن سرویس هدیه', hint='', show_when='', hidden=false, empty_label='انتخاب پلن') %}
+<label class="form-field"{% if show_when %} data-ds-show-when="{{ show_when }}"{% endif %}{% if hidden %} hidden{% endif %}>
+  {{ label }}
   <select name="{{ name }}">
-    {% if selected is none %}<option value="">انتخاب پلن</option>{% endif %}
+    {% if selected is none %}<option value="">{{ empty_label }}</option>{% endif %}
     {% set ns = namespace(found=false) %}
     {% for plan in plans %}
     {% if selected is not none and plan.plan_id == selected %}{% set ns.found = true %}{% endif %}
@@ -12,6 +13,7 @@
     <option value="{{ selected }}" selected>پلن فعلی (غیرفعال یا حذف‌شده)</option>
     {% endif %}
   </select>
-  {% if not plans %}<small class="muted">پلن فعالی برای هدیه ندارید؛ ابتدا یک پلن فعال بسازید.</small>{% endif %}
+  {% set note = hint if plans else 'پلن فعالی برای هدیه ندارید؛ ابتدا یک پلن فعال بسازید.' %}
+  {% if note %}<small class="muted">{{ note }}</small>{% endif %}
 </label>
 {% endmacro %}
