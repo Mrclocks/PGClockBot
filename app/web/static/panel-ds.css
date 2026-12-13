@@ -192,7 +192,9 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
    text, one control, an optional hint) shares three rows with the field beside it, so labels, inputs and hints line
    up. A field with any other structure keeps its own column layout. */
 @supports (grid-template-rows: subgrid) {
-  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) {
+  /* :not(#ds-pair) only raises specificity above panel.css's label:has(> input…) flex stack, which otherwise keeps a
+     field with a bare input out of the shared rows. [hidden] still wins: its display:none is marked important. */
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))):not(#ds-pair) {
     display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--g2); align-content: start;
   }
   .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) { align-items: end; }
