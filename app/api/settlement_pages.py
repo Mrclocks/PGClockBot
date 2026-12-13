@@ -30,6 +30,9 @@ from app.services.bot_links import (
     shop_bot_https_url,
 )
 from app.services.db_safe import rollback_quiet
+from app.services.payment_providers.nowpayments import ipn_signature_valid
+from app.services.psp_gateways import find_psp_gateway
+from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
 
@@ -484,6 +487,26 @@ async def _psp_return_unverified_page(
     )
 
 
+async def _nowpayments_signature_rejected(
+    provider: str, request: Request, session: AsyncSession, settlement: Any, body: bytes
+) -> Response | None:
+    """NOWPayments posts its IPN to the return address: once the shop saved an IPN secret,
+    an unsigned or wrongly signed POST is refused before anything else runs.
+
+    Without a secret the POST is still harmless: verify looks the payment up with the API key.
+    """
+    if provider != "nowpayments" or request.method.upper() != "POST":
+        return None
+    ui = await get_all_settings(session, reseller_id=settlement.shop_owner_id)
+    gateway = find_psp_gateway(ui, settlement.gateway_id)
+    secret = (gateway.webhook_secret if gateway else "").strip()
+    signature = request.headers.get("x-nowpayments-sig") or ""
+    if not secret or ipn_signature_valid(secret=secret, body=body, signature=signature):
+        return None
+    logger.info("nowpayments ipn signature rejected settlement=%s", settlement.id)
+    return JSONResponse({"ok": False}, status_code=401)
+
+
 def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
     @app.api_route(
         "/payments/settlement/psp/{provider}/return/{settlement_id}",
@@ -523,6 +546,9 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
                 watermark="404",
             )
         reseller_id = pre.shop_owner_id
+        rejected = await _nowpayments_signature_rejected(provider_l, request, session, pre, body)
+        if rejected is not None:
+            return rejected
 
         # TonPays webhook: POST with a JSON body + X-TonPays-Signature.
         # The secret belongs to the gateway that created this settlement; never
