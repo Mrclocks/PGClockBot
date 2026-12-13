@@ -913,3 +913,4 @@ tests/test_cashback_gifts.py
 tests/test_prize_gifts.py
 tests/test_service_gifts.py
 tests/test_service_gifts_bot.py
+tests/test_device_limit.py

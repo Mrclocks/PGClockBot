@@ -223,8 +223,8 @@
           </label>
         </div>
         <label class="form-field">سقف دستگاه (HWID)
-          <input name="hwid_limit" type="number" min="0" step="1" placeholder="مثلاً 2" inputmode="numeric" />
-          <small class="muted">خالی = طبق سقف نقش (در صورت وجود) یا نامحدود</small>
+          <input name="hwid_limit" type="number" min="0" max="100" step="1" dir="ltr" placeholder="مثلاً 2" inputmode="numeric" />
+          <small class="muted">خالی = پیش‌فرض پنل (قالب، نقش یا تنظیمات) · ۰ = بدون محدودیت دستگاه</small>
         </label>
         {% if groups %}
         <div class="form-field">
@@ -298,8 +298,8 @@
         </label>
       </div>
       <label class="form-field">سقف دستگاه (HWID)
-        <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" placeholder="مثلاً 2" inputmode="numeric" />
-        <small class="muted">۰ یا خالی = نامحدود</small>
+        <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" dir="ltr" placeholder="مثلاً 2" inputmode="numeric" />
+        <small class="muted">خالی = پیش‌فرض پنل (قالب، نقش یا تنظیمات) · ۰ = بدون محدودیت دستگاه</small>
       </label>
       {% if groups %}
       <div class="form-field">

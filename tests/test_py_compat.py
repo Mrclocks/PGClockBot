@@ -37,6 +37,13 @@ class StrEnumTests(unittest.TestCase):
         self.assertEqual(ErrorAudience.CUSTOMER, "customer")
         self.assertEqual(f"{ErrorAudience.PANEL}", "panel")
 
+    def test_device_limit_policy_loads_and_reads_as_its_value(self) -> None:
+        from app.services.device_limit import HwidPolicy
+
+        self.assertEqual(HwidPolicy.UNLIMITED, "unlimited")
+        self.assertEqual(f"{HwidPolicy.LIMIT}", "limit")
+        self.assertIs(HwidPolicy("panel"), HwidPolicy.PANEL)
+
 
 class TimeoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_slow_block_raises_the_builtin_timeout_error(self) -> None:
