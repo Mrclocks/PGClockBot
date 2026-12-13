@@ -1938,6 +1938,11 @@
       core.toast("موضوع و متن پیام را بنویسید", "err");
       return;
     }
+    const subjectMax = Number(form.getAttribute("data-subject-max")) || 0;
+    if (subjectMax > 0 && subject.length > subjectMax) {
+      core.toast(`موضوع طولانی است؛ کوتاه‌تر بنویسید (حداکثر ${core.num(subjectMax)} حرف).`, "err");
+      return;
+    }
     await guarded("ticket-new", form.querySelector("button[type=submit]"), async () => {
       try {
         const picked = form.elements && form.elements.category;

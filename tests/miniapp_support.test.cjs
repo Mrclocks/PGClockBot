@@ -39,13 +39,13 @@ async function boot(overrides) {
   return env;
 }
 
-function form(kind, fields, id) {
+function form(kind, fields, id, attrs) {
   const button = { disabled: false, isConnected: true };
   const elements = {};
   for (const [k, v] of Object.entries(fields)) elements[k] = { value: v };
   return {
     elements,
-    getAttribute: (name) => ({ "data-form": kind, "data-id": id == null ? null : String(id) }[name] ?? null),
+    getAttribute: (name) => ({ "data-form": kind, "data-id": id == null ? null : String(id), ...(attrs || {}) }[name] ?? null),
     querySelector: () => button,
   };
 }
@@ -152,6 +152,31 @@ test("the new-ticket form takes the desk's length limits", async () => {
   env.mini.app.ACTIONS["ticket-new"](trigger({}));
   await settle();
   assert.ok(env.element("sheet-body").innerHTML.includes('maxlength="500"'));
+});
+
+test("the subject says to keep it short and a longer one is refused, never cut", async () => {
+  const hint = "کوتاه بنویسید، حداکثر ۳۰ حرف";
+  const env = await boot([
+    [/GET \/api\/mini\/support$/, () => ({ status: 200, body: { ...SUPPORT, subject_max: 30, subject_hint: hint } })],
+    [/POST \/api\/mini\/support\/tickets$/, () => ({ status: 200, body: { ticket_id: 5, message: "ok" } })],
+  ]);
+  env.mini.app.go("support");
+  await settle();
+  env.mini.app.ACTIONS["ticket-new"](trigger({}));
+  await settle();
+  const sheet = env.element("sheet-body").innerHTML;
+  assert.ok(sheet.includes(hint), "the hint sits under the subject");
+  assert.ok(sheet.includes('data-subject-max="30"'));
+  assert.ok(!/name="subject"[^>]*maxlength/.test(sheet), "the subject is never cut while typing");
+  const toastsBefore = env.toasts.length;
+  await env.mini.app.submitForm(form("ticket-new", { subject: "ب".repeat(31), body: "x" }, null, { "data-subject-max": "30" }));
+  await settle();
+  assert.equal(posts(env, "/support/tickets").length, 0, "a long subject is never sent");
+  assert.ok(env.toasts.length > toastsBefore, "the customer is told why");
+  assert.ok(env.toasts.slice(toastsBefore).some((t) => String(t.textContent || "").includes("کوتاه‌تر")));
+  await env.mini.app.submitForm(form("ticket-new", { subject: "ب".repeat(30), body: "x" }, null, { "data-subject-max": "30" }));
+  await settle();
+  assert.equal(posts(env, "/support/tickets").length, 1);
 });
 
 test("with categories the new-ticket form offers them and sends the choice", async () => {

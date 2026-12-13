@@ -34,7 +34,13 @@ from app.services.ticket_web_answers import UPLOAD_MAX, WebAnswer, answer_from_w
 from app.services.ticket_attachments import AttachmentUnavailable, attachment_media, download_ticket_attachment
 from app.services.ticket_categories import list_categories
 from app.services.ticket_canned import VARIABLES_HELP as CANNED_VARIABLES_HELP, fill_canned, list_canned
-from app.services.ticket_rules import GROUP_TITLE as TICKET_RULES_GROUP, TAB_KEY as TICKET_RULES_TAB
+from app.services.ticket_rules import (
+    GROUP_TITLE as TICKET_RULES_GROUP,
+    SUBJECT_HINT,
+    SUBJECT_MAX,
+    SUBJECT_TOO_LONG,
+    TAB_KEY as TICKET_RULES_TAB,
+)
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.support_nav import support_tabs
 import logging
@@ -246,6 +252,9 @@ def register_panel_tickets_pages(app: FastAPI, *, render, require_staff, get_db)
             "open_new": bool(new),
             "status_labels": STATUS_LABELS,
             "priority_labels": PRIORITY_LABELS,
+            "subject_max": SUBJECT_MAX,
+            "subject_hint": SUBJECT_HINT,
+            "subject_too_long": SUBJECT_TOO_LONG,
             "status_badge": STATUS_BADGE,
             "priority_badge": PRIORITY_BADGE,
             "is_owner": is_platform_admin(staff),

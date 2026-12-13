@@ -1,6 +1,7 @@
 """Support ticket rules each desk (the platform or a shop) sets for its customers.
 
-``users`` reads these to build the settings tabs, so this module imports nothing from the app.
+``users`` reads these to build the settings tabs, so this module imports nothing from the app but the
+leaf digit formatter.
 Every value is read through ``ticket_rules``, which falls back to the default for anything that
 is not a whole number in range, so a broken stored value can never lift a limit.
 """
@@ -11,6 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
+
+from app.services.numbers import to_fa_digits
 
 ENABLED_KEY = "tickets_enabled"
 OPEN_LIMIT_KEY = "ticket_open_limit"
@@ -24,7 +27,10 @@ ATTACHMENT_MB_KEY = "ticket_attachment_max_mb"
 
 TAB_KEY = "ticket_rules"
 GROUP_TITLE = "قوانین تیکت"
-SUBJECT_MAX = 120
+# A subject is a short title shown in ticket lists and on buttons; the details go in the message.
+SUBJECT_MAX = 30
+SUBJECT_HINT = f"کوتاه بنویسید، حداکثر {to_fa_digits(SUBJECT_MAX)} حرف؛ توضیح کامل را در متن پیام بنویسید."
+SUBJECT_TOO_LONG = f"موضوع طولانی است؛ کوتاه‌تر بنویسید (حداکثر {to_fa_digits(SUBJECT_MAX)} حرف)."
 TICKETS_CLOSED_TEXT = "ثبت تیکت تازه فعلاً بسته است؛ از راه‌های ارتباطی پشتیبانی استفاده کنید."
 
 TICKET_RULE_DEFAULTS: dict[str, str] = {

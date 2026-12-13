@@ -4122,6 +4122,31 @@ code.env-fname {
 .setting-help-summary:focus-visible {
   color: var(--foreground);
 }
+/* «راهنما» that opens a guide page: the same quiet label, with a chevron pointing forward (RTL: left). */
+.setting-help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  align-self: flex-start;
+  font-size: var(--fs-2);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--muted-fg);
+  text-decoration: none;
+}
+.setting-help-link::after {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border-left: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.75;
+}
+.setting-help-link:hover,
+.setting-help-link:focus-visible {
+  color: var(--foreground);
+}
 .setting-help-body {
   margin: var(--space-1) 0 0;
   font-size: var(--fs-2);
