@@ -299,6 +299,23 @@
 {% endif %}
 {%- endmacro %}
 
+{# Settings switches taught by a guide page (setting key → guide topic). Their «راهنما» opens that page
+   instead of expanding the long help. #}
+{% set setting_guides = {
+  'pay_psp_enabled': 'payment-gateways',
+} %}
+
+{# «راهنما» that opens a guide page in a new tab, so unsaved settings stay put.
+   Falls back to the inline help when the topic is unknown. #}
+{% macro setting_guide_link(topic_id, help='') -%}
+{% set topic = (guide_topics or {}).get(topic_id) %}
+{% if topic %}
+  <a class="setting-help-link" href="{{ topic.href }}" target="_blank" rel="noopener" aria-label="راهنمای {{ topic.title }} (در برگهٔ تازه)">راهنما</a>
+{% else %}
+  {{ setting_help(help) }}
+{% endif %}
+{%- endmacro %}
+
 {# Modal chrome title — same icon-box language as page_title, plus a short caption #}
 {% macro modal_title(name, text, tone='brand', heading='h2', heading_id=None) -%}
 <div class="modal-title">

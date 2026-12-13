@@ -1,5 +1,5 @@
 {% from "_list_input.html" import list_input %}
-{% from "macros.html" import setting_help %}
+{% from "macros.html" import setting_help, setting_guide_link, setting_guides %}
 {% from "_icons.html" import icon %}
 {% set key = field[0] %}
 {% set label = field[1] %}
@@ -34,7 +34,11 @@
   <label class="toggle-row ui-switch-row">
     <span class="ui-switch-copy">
       <strong>{{ label }}{% if heavy_note %} <span class="ds-badge" data-tone="warn">{{ heavy_label }}</span>{% endif %}</strong>
+      {% if setting_guides.get(key) %}
+      {{ setting_guide_link(setting_guides[key], help) }}
+      {% else %}
       {{ setting_help(help) }}
+      {% endif %}
       {% if heavy_note %}<small class="muted" id="heavy-note-{{ key }}">{{ heavy_note }}</small>{% endif %}
     </span>
     <span class="ui-switch">
