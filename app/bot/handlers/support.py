@@ -28,6 +28,7 @@ from app.services.customer_support import (
     body_with_attachment,
     check_attachment,
     can_reopen,
+    SUBJECT_PROMPT,
     clean_subject,
     open_customer_ticket,
     reply_customer_ticket,
@@ -159,7 +160,7 @@ async def ask_category_or_subject(target, session: AsyncSession, state: FSMConte
         else:
             await message.answer(text, reply_markup=markup)
         return
-    await ask_text(target, state, prompt="موضوع تیکت را بنویسید:", cancel_code="s_subj",
+    await ask_text(target, state, prompt=SUBJECT_PROMPT, cancel_code="s_subj",
                    fsm_state=SupportStates.subject, edit=edit)
 
 
@@ -175,7 +176,7 @@ async def support_category(callback: CallbackQuery, session: AsyncSession, state
         return
     await callback.answer()
     await state.update_data(category_id=category_id)
-    await ask_text(callback, state, prompt="موضوع تیکت را بنویسید:", cancel_code="s_subj",
+    await ask_text(callback, state, prompt=SUBJECT_PROMPT, cancel_code="s_subj",
                    fsm_state=SupportStates.subject, edit=True)
 
 @router.message(SupportStates.subject)

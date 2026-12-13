@@ -155,7 +155,8 @@
     <form method="post" action="/tickets/panel/create" class="form-stack ds-body" enctype="multipart/form-data">
       <section class="ds-sec ds-sec-first"><div class="ds-card">
       <label class="form-field">موضوع
-        <input name="subject" required maxlength="255" minlength="3" placeholder="مثلاً مشکل اتصال به نود" autocomplete="off" />
+        <input name="subject" required minlength="3" pattern=".{3,{{ subject_max }}}" title="{{ subject_too_long }}" placeholder="مثلاً مشکل اتصال به نود" autocomplete="off" />
+        <small class="muted">{{ subject_hint }}</small>
       </label>
       <label class="form-field">اولویت
         <select name="priority">

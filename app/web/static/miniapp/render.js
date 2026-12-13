@@ -1242,17 +1242,22 @@
     return Number.isInteger(n) && n > 0 ? n : fallback;
   }
 
-  /** ``limits``: the support payload's ``subject_max``, ``body_max`` and ``categories``. */
+  /**
+   * ``limits``: the support payload's ``subject_max``, ``subject_hint``, ``body_max`` and ``categories``.
+   * The subject has no ``maxlength``: a longer one is refused with a message on submit, never cut silently.
+   */
   function ticketNewFormHtml(limits) {
     const l = limits || {};
+    const subjectMax = limitOf(l.subject_max, 30);
     const categories = Array.isArray(l.categories) ? l.categories : [];
     const categoryField = categories.length
       ? `<label class="form-field"><span>دسته</span><select name="category">${categories.map((c) =>
         `<option value="${Number(c.id) || 0}">${esc(c.title)}</option>`).join("")}</select></label>`
       : "";
-    return `<form class="ticket-form" data-form="ticket-new">
+    const subjectHint = l.subject_hint || `کوتاه بنویسید، حداکثر ${num(subjectMax)} حرف.`;
+    return `<form class="ticket-form" data-form="ticket-new" data-subject-max="${subjectMax}">
       ${categoryField}
-      <label class="form-field"><span>موضوع</span><input type="text" name="subject" maxlength="${limitOf(l.subject_max, 120)}" autocomplete="off"></label>
+      <label class="form-field"><span>موضوع</span><input type="text" name="subject" autocomplete="off"><span class="muted sm">${esc(subjectHint)}</span></label>
       <label class="form-field"><span>متن پیام</span><textarea name="body" rows="5" maxlength="${limitOf(l.body_max, 2000)}"></textarea></label>
       <button type="submit" class="btn block">ثبت تیکت</button>
     </form>`;

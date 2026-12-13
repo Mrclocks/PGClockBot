@@ -25,7 +25,13 @@ from app.services.rich_text import visible_text
 from app.services.support_contacts import active_support_contacts, parse_support_contacts, support_chat_url
 from app.services.numbers import to_fa_digits
 from app.services.ticket_categories import CategoryError, desk_category_id
-from app.services.ticket_rules import SUBJECT_MAX, TICKETS_CLOSED_TEXT, TicketRules
+from app.services.ticket_rules import (
+    SUBJECT_HINT,
+    SUBJECT_MAX,
+    SUBJECT_TOO_LONG,
+    TICKETS_CLOSED_TEXT,
+    TicketRules,
+)
 from app.services.tickets import TicketAttachment, create_ticket, reply_ticket
 
 logger = logging.getLogger(__name__)
@@ -58,6 +64,7 @@ def support_overview(ui: dict, rules: TicketRules, categories: list | None = Non
         "contacts": contacts,
         "accepts_new": rules.accepts_new,
         "subject_max": SUBJECT_MAX,
+        "subject_hint": SUBJECT_HINT,
         "body_max": rules.body_max,
         "categories": [{"id": int(c.id), "title": c.title} for c in categories or []],
     }
@@ -148,9 +155,20 @@ async def customer_ticket_thread(
     }
 
 
+SUBJECT_PROMPT = f"موضوع تیکت را بنویسید.\n{SUBJECT_HINT}"
+
+
 def clean_subject(value: object) -> str:
     """The ticket subject as stored; raises ``SupportError`` when it is empty or too long."""
+    if isinstance(value, str) and len(value.strip()) > SUBJECT_MAX:
+        raise SupportError(SUBJECT_TOO_LONG)
     return _clean_text(value, field="موضوع", limit=SUBJECT_MAX)
+
+
+def short_subject(text: str) -> str:
+    """``text`` cut to the subject limit with «…», for subjects the bot writes itself."""
+    text = " ".join(text.split())
+    return text if len(text) <= SUBJECT_MAX else text[: SUBJECT_MAX - 1].rstrip() + "…"
 
 
 def clean_body(value: object, rules: TicketRules) -> str:

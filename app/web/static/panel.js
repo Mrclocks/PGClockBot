@@ -2336,7 +2336,8 @@ function setButtonText(button, text) {
         if (!v || v.valid) return null;
         if (v.valueMissing) return MSG.valueMissing;
         if (v.typeMismatch) return MSG.typeMismatch;
-        if (v.patternMismatch) return MSG.patternMismatch;
+        // A pattern field's title says what it accepts, e.g. «موضوع طولانی است؛ کوتاه‌تر بنویسید».
+        if (v.patternMismatch) return (el.getAttribute('title') || '').trim() || MSG.patternMismatch;
         if (v.tooShort) return MSG.tooShort;
         if (v.tooLong) return MSG.tooLong;
         if (v.rangeUnderflow) return MSG.rangeUnderflow;

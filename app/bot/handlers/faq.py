@@ -29,6 +29,7 @@ from app.db.models import FaqItem
 from app.services import bot_feedback_texts as feedback
 from app.services.button_icons import ICON_KEY
 from app.services.button_styles import style_or_none
+from app.services.customer_support import short_subject
 from app.services.faq import (
     NOT_FOUND,
     FaqButton,
@@ -52,7 +53,6 @@ LIST_TITLE = "❓ <b>سوالات متداول</b>\nسوال خود را انت�
 EMPTY_LIST = "❓ <b>سوالات متداول</b>\nهنوز سوالی ثبت نشده است. از بخش پشتیبانی برای ما پیام بفرستید."
 BTN_NOT_ANSWERED = "🙋 جوابم را نگرفتم — تیکت"
 ASK_TICKET_BODY = "❓ <b>{question}</b>\n\nمشکل خود را بنویسید؛ همین سوال موضوع تیکت می‌شود."
-TICKET_SUBJECT_MAX = 120
 # The support ticket body prompt; with ``return_to`` its «بازگشت» reopens the answer.
 TICKET_CANCEL_CODE = "s_body"
 
@@ -174,7 +174,7 @@ async def faq_ticket(
         await callback.answer(NOT_FOUND if item_id else feedback.INVALID, show_alert=True)
         return
     await callback.answer()
-    subject = f"❓ {item.question}"[:TICKET_SUBJECT_MAX]
+    subject = short_subject(f"❓ {item.question}")
     await state.update_data(subject=subject)
     ui = await get_all_settings(session)
     await ask_text(
