@@ -479,7 +479,13 @@
   function planMetaText(p) {
     const days = p.days ? `${num(p.days)} روز` : "نامحدود";
     const gb = p.gb == null || p.gb === "" ? "حجم نامحدود" : `${num(p.gb)} گیگ`;
-    return `${days}، ${gb}`;
+    return `${days}، ${gb}${deviceMetaText(p.devices)}`;
+  }
+
+  /** The plan's device limit: null leaves it to the panel (nothing shown), 0 is unlimited. */
+  function deviceMetaText(devices) {
+    if (typeof devices !== "number" || !Number.isInteger(devices) || devices < 0) return "";
+    return devices === 0 ? "، دستگاه نامحدود" : `، ${num(devices)} دستگاه`;
   }
 
   /** ``customOffers`` (the server's ``custom_plans``) add each «پلن دلخواه» after the catalog plans. */

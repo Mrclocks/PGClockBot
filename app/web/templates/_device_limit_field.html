@@ -1,0 +1,30 @@
+{# A plan's PasarGuard device (HWID) limit: three choices on a hidden select, and the count as a
+   dependent field. The count input is only hidden, so it keeps its value when the choice comes back.
+   snap: the live PasarGuard limit snapshot; a role maximum takes «نامحدود» away, as PasarGuard does. #}
+{% macro device_limit_field(id_prefix, policy='panel', limit=none, snap=none) -%}
+{% set hwid_min = snap.hwid_min if snap and snap.restricted else none %}
+{% set hwid_max = snap.hwid_max if snap and snap.restricted else none %}
+{% set allow_unlimited = hwid_max is none and not hwid_min %}
+{% set policy = policy if policy in ['panel', 'limit', 'unlimited'] else 'panel' %}
+{% if policy == 'unlimited' and not allow_unlimited %}{% set policy = 'limit' %}{% endif %}
+{% set select_id = id_prefix ~ '-hwid-policy' %}
+<div class="form-field">
+  <span class="ds-label-text" id="{{ id_prefix }}-hwid-label">سقف دستگاه (HWID)</span>
+  <select name="hwid_policy" id="{{ select_id }}" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+    <option value="panel"{% if policy == 'panel' %} selected{% endif %}>پیش‌فرض پنل</option>
+    <option value="limit"{% if policy == 'limit' %} selected{% endif %}>تعداد مشخص</option>
+    {% if allow_unlimited %}<option value="unlimited"{% if policy == 'unlimited' %} selected{% endif %}>نامحدود</option>{% endif %}
+  </select>
+  <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="{{ id_prefix }}-hwid-label" data-ds-choice data-ds-target="#{{ select_id }}">
+    <button type="button" role="radio" data-value="panel">پیش‌فرض پنل</button>
+    <button type="button" role="radio" data-value="limit">تعداد مشخص</button>
+    {% if allow_unlimited %}<button type="button" role="radio" data-value="unlimited">نامحدود</button>{% endif %}
+  </div>
+  <small class="muted">پیش‌فرض پنل: سقف تمپلیت، نقش یا تنظیمات پاسارگارد. تعداد مشخص و نامحدود در ساخت و هر تمدید روی سرویس نوشته می‌شود.</small>
+</div>
+<label class="form-field" data-ds-show-when="#{{ select_id }}:limit"{% if policy != 'limit' %} hidden{% endif %}>
+  <span class="ds-label-text">تعداد دستگاه</span>
+  <span class="ds-unit"><input name="hwid_limit" type="number" min="{{ hwid_min or 1 }}" max="{{ hwid_max or 100 }}" step="1" value="{{ limit if limit is not none else '' }}" inputmode="numeric" dir="ltr" aria-label="تعداد دستگاه" /><span class="ds-unit-label">دستگاه</span></span>
+  {% if hwid_min or hwid_max %}<small class="muted">بازهٔ نقش شما: {{ (hwid_min or 1) | fa }} تا {{ (hwid_max or 100) | fa }} دستگاه</small>{% endif %}
+</label>
+{%- endmacro %}

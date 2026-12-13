@@ -13,6 +13,7 @@ from app.db.models import (
     Plan,
 )
 from app.services.connection_guides import serialize_submitted_guides
+from app.services.plan_hwid import device_limit_export, device_limit_from_import, set_plan_device_limit
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, psp_gateways_without_credentials
 
 # Credentials never leave the server in a downloadable settings file.
@@ -54,6 +55,7 @@ async def export_shop_bundle(
             "pg_username_prefix": p.pg_username_prefix,
             "pg_username_suffix": p.pg_username_suffix,
             "pg_username_pattern": p.pg_username_pattern,
+            **device_limit_export(p),
             "is_active": bool(p.is_active),
             "is_trial": bool(p.is_trial),
             "sort_order": p.sort_order,
@@ -115,7 +117,7 @@ async def _validate_import_plan(
     """Apply the same template / group / quota gates as manual plan create."""
     if not staff:
         return
-    from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
+    from app.services.pg_quota import PgQuotaError, assert_plan_devices_within_limits, assert_user_plan_within_limits
     from app.services.plans_catalog import (
         plan_groups_denial,
         plan_template_denial,
@@ -147,6 +149,9 @@ async def _validate_import_plan(
             duration_days=duration_days,
             label="پلن ایمپورت",
             session=session,
+        )
+        await assert_plan_devices_within_limits(
+            staff, device_limit_from_import(raw), template_id=tpl_id, label="پلن ایمپورت", session=session
         )
     except PgQuotaError as exc:
         raise ValueError(exc.message) from exc
@@ -261,7 +266,7 @@ def _plan_from_import(raw: dict[str, Any], *, reseller_id: int | None) -> Plan:
         value = raw.get(key)
         return None if value is None else str(value)[:limit] or None
 
-    return Plan(
+    plan = Plan(
         name=str(raw.get("name")).strip()[:128],
         description=text("description", 2000),
         price=_import_int(raw.get("price"), "قیمت", default=0),
@@ -277,6 +282,8 @@ def _plan_from_import(raw: dict[str, Any], *, reseller_id: int | None) -> Plan:
         is_trial=False,
         sort_order=_import_int(raw.get("sort_order"), "ترتیب", default=0),
     )
+    set_plan_device_limit(plan, device_limit_from_import(raw))
+    return plan
 
 
 async def _retire_catalog_plans(session: AsyncSession, *, reseller_id: int | None) -> tuple[int, int]:
