@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from app.services.payment_providers.abangateway import AbanGatewayAdapter
+from app.services.payment_providers.aqayepardakht import AqayepardakhtAdapter
 from app.services.payment_providers.base import PspAdapter
 from app.services.payment_providers.blupal import BluPalAdapter
+from app.services.payment_providers.cubepay import CubePayAdapter
 from app.services.payment_providers.mock_psp import MockPspAdapter
+from app.services.payment_providers.nowpayments import NowPaymentsAdapter
 from app.services.payment_providers.sunpay import SunPayAdapter
 from app.services.payment_providers.tetraminator import TetraminatorAdapter
 from app.services.payment_providers.tonpays import TonPaysAdapter, verify_tonpays_webhook
@@ -23,6 +27,13 @@ def get_psp_adapter(provider: str, *, ui: dict, public_base_url: str) -> PspAdap
             merchant_id=str(ui.get("psp_merchant_id") or ""),
             sandbox=str(ui.get("psp_sandbox") or "1") in {"1", "true", "yes", "on"},
         )
+    if name == "aqayepardakht":
+        return AqayepardakhtAdapter(
+            pin=str(ui.get("psp_merchant_id") or ""),
+            sandbox=str(ui.get("psp_sandbox") or "0") in {"1", "true", "yes", "on"},
+        )
+    if name == "abangateway":
+        return AbanGatewayAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
     if name == "sunpay":
         # Credential reuses psp_merchant_id (مرچنت/کلید API); PAY_URL is psp_pay_url.
         # validate_sunpay_pay_url runs inside the adapter (https-only, no private hosts).
@@ -33,6 +44,10 @@ def get_psp_adapter(provider: str, *, ui: dict, public_base_url: str) -> PspAdap
         )
     if name == "tetraminator":
         return TetraminatorAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
+    if name == "nowpayments":
+        return NowPaymentsAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
+    if name == "cubepay":
+        return CubePayAdapter(api_token=str(ui.get("psp_merchant_id") or ""))
     if name == "variza":
         return VarizaAdapter(
             api_token=str(ui.get("psp_merchant_id") or ""),
