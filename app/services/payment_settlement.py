@@ -60,13 +60,15 @@ from app.services.users import get_all_settings
 logger = logging.getLogger(__name__)
 
 CHANNEL_PSP = "psp"
-_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal"})
-_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator"})
-_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal"})
+_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal", "cubepay"})
+_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator", "cubepay"})
+_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal", "cubepay"})
 # Providers that send no return address, so checkout does not need a public base URL.
 _PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal"})
+# Providers whose verify compares the order id we sent (saved as ``merchant_ref``).
+_PSP_ECHO_MERCHANT_REF = frozenset({"tonpays", "cubepay"})
 # Providers whose verify reads only the stored invoice id, so polling sends no params.
-_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal"})
+_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "cubepay"})
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"
@@ -1086,8 +1088,8 @@ async def complete_psp_return(
 
 
 def _expected_merchant_ref(settlement: PaymentSettlement) -> str | None:
-    """Only TonPays echoes a separate merchant order reference."""
-    if settlement.provider != "tonpays" or not settlement.provider_payload:
+    """The merchant order reference saved at checkout, for providers that echo one."""
+    if settlement.provider not in _PSP_ECHO_MERCHANT_REF or not settlement.provider_payload:
         return None
     try:
         payload = json.loads(settlement.provider_payload)
