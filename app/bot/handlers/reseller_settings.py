@@ -220,7 +220,7 @@ SECTIONS: dict[str, dict] = {
                 *BTN_PAY_GATEWAY,
             ]),
             ("psp", "درگاه API", [
-                ("psp_provider", "ارائه‌دهنده (zarinpal/sunpay/tonpays/tetraminator/blupal/aqayepardakht/abangateway/mock)", "text"),
+                ("psp_provider", "ارائه‌دهنده (zarinpal/sunpay/tonpays/tetraminator/blupal/aqayepardakht/abangateway/nowpayments/mock)", "text"),
                 ("psp_merchant_id", "مرچنت / کلید API", SECRET),
                 ("psp_pay_url", "آدرس پایه سان‌پی (PAY_URL)", "text"),
                 ("psp_sunpay_request_method", "روش /api/request سان‌پی (GET/POST)", "text"),
