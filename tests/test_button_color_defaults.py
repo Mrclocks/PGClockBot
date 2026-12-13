@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from app.services.button_styles import BUTTON_STYLE_CATALOG, STYLE_OPTIONS
+from app.services.button_styles import BUTTON_STYLE_CATALOG, STYLE_OPTIONS, colors_page_grouped_sections
 from app.services.retired_text_defaults import refresh_retired_defaults
 from app.services.users import DEFAULT_SETTINGS
 from tests.postgres_support import scoped_sync_engine
@@ -49,6 +49,19 @@ class StoredColorReadTests(unittest.TestCase):
                     self.assertEqual(refresh_retired_defaults({key: color}, DEFAULT_SETTINGS)[key], color)
 
 
+class OwnerColorsPageTests(unittest.TestCase):
+    def test_each_colour_field_appears_once_on_the_owner_page(self) -> None:
+        keys = [
+            item["key"]
+            for _tab, _label, _caption, groups in colors_page_grouped_sections()
+            for _name, items in groups
+            for item in items
+        ]
+        duplicated = sorted({key for key in keys if keys.count(key) > 1})
+        self.assertEqual(duplicated, [])
+        self.assertEqual(set(keys), {f"btn_style_{item['id']}" for item in BUTTON_STYLE_CATALOG})
+
+
 class ColorSaveRoundTripTests(CustomServiceNameHarness):
     async def test_owner_keeps_blue_on_the_buttons_that_used_to_be_blue_by_default(self) -> None:
         keys = ("btn_style_adm_res_add", "btn_style_adm_command_center", "btn_style_adm_plans_view")
@@ -66,6 +79,12 @@ class ColorSaveRoundTripTests(CustomServiceNameHarness):
         stored = await self.stored(None)
         for key, value in picks.items():
             self.assertEqual(stored[key], value, key)
+
+    async def test_a_channel_colour_changed_on_the_owner_page_is_saved(self) -> None:
+        page = (await self.call(OWNER_SESSION, "GET", "/settings?tab=colors")).text
+        self.assertEqual(_selected(page, "btn_style_channel_add"), [DEFAULT_SETTINGS["btn_style_channel_add"]])
+        await self.form(OWNER_SESSION, "/settings?tab=colors", {"s_btn_style_channel_add": "danger"})
+        self.assertEqual((await self.stored(None))["btn_style_channel_add"], "danger")
 
     async def test_a_shop_keeps_the_earlier_default_colour_it_picks_and_other_shops_are_untouched(self) -> None:
         response = await self.form(SHOP_SESSION, "/shop-settings?tab=colors", {"s_btn_style_res_plans": "primary"})

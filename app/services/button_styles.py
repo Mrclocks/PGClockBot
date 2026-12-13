@@ -854,7 +854,9 @@ COLORS_PAGE_TABS: list[tuple[str, str, list[str]]] = [
         "پیام همگانی",
         "کانال‌ها",
     ]),
-    ("reseller", "نماینده", ["منوی نماینده", "تنظیمات نماینده", "کانال‌ها"]),
+    # «کانال‌ها» stays on the admin tab only: one form holds every tab, and a group on two tabs
+    # posts each colour twice, so the copy on the other tab silently wins on save.
+    ("reseller", "نماینده", ["منوی نماینده", "تنظیمات نماینده"]),
 ]
 
 
