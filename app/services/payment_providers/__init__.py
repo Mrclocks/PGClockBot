@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.services.payment_providers.abangateway import AbanGatewayAdapter
 from app.services.payment_providers.aqayepardakht import AqayepardakhtAdapter
+from app.services.payment_providers.atlaspay import AtlasPayAdapter
 from app.services.payment_providers.base import PspAdapter
 from app.services.payment_providers.blupal import BluPalAdapter
 from app.services.payment_providers.cubepay import CubePayAdapter
@@ -20,6 +21,8 @@ def get_psp_adapter(provider: str, *, ui: dict, public_base_url: str) -> PspAdap
     name = (provider or "mock").strip().lower()
     if name in {"", "mock"}:
         return MockPspAdapter(public_base_url=public_base_url)
+    if name == "atlaspay":
+        return AtlasPayAdapter(api_key=str(ui.get("psp_merchant_id") or ""), payload=ui.get("atlas_payload"))
     if name == "blupal":
         return BluPalAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
     if name == "zarinpal":

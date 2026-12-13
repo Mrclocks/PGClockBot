@@ -17,6 +17,7 @@ assert.deepEqual(shownFor("abangateway"), ["api_key", "webhook_secret"]);
 assert.deepEqual(shownFor("nowpayments"), ["api_key", "webhook_secret"]);
 assert.deepEqual(shownFor("cubepay"), ["api_key"]);
 assert.deepEqual(shownFor("variza"), ["api_key", "webhook_secret", "variza_url"]);
+assert.deepEqual(shownFor("atlaspay"), ["api_key"]);
 assert.deepEqual(shownFor("mock"), []);
 // Shared fields show for every provider.
 for (const [provider] of fields.PROVIDERS) {

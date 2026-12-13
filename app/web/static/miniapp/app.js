@@ -1897,7 +1897,8 @@
   function openTopupLink() {
     const t = state.topupCurrent;
     const url = t && (t.method === "psp" ? t.checkout_url : t.gateway_link);
-    if (!core.openExternal(url)) core.toast("لینک پرداخت معتبر نیست", "err");
+    const open = t && t.atlas_total ? core.openTelegramLink : core.openExternal;
+    if (!open(url)) core.toast("لینک پرداخت معتبر نیست", "err");
   }
 
   async function checkTopup(settlementId, trigger) {
@@ -2513,6 +2514,10 @@
     topup: () => openTopup(),
     "topup-receipt": (el) => openReceiptSheet(intAttr(el, "data-id")),
     "open-topup-link": () => openTopupLink(),
+    "atlas-receipt": () => {
+      const url = state.topupCurrent && state.topupCurrent.atlas_receipt_url;
+      if (url) core.openTelegramLink(url);
+    },
     "check-topup": (el) => checkTopup(intAttr(el, "data-id"), el),
     "copy-value": (el) => copyValue(el),
     guides: (el) => showGuides(intAttr(el, "data-id")),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 
@@ -18,11 +18,19 @@ class CheckoutRequest:
     metadata: dict[str, Any]
 
 
+@dataclass(frozen=True, repr=False)
+class Card:
+    number: str
+    holder: str
+    bank: str
+
+
 @dataclass(frozen=True)
 class CheckoutResult:
     external_ref: str
     checkout_url: str
     raw: dict[str, Any] | None = None
+    card: Card | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

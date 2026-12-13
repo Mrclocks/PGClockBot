@@ -16,13 +16,14 @@
     ["nowpayments", "ناوپیمنتس (NOWPayments، ارز دیجیتال)"],
     ["cubepay", "کیوب‌پی (CubePay)"],
     ["variza", "واریزا (Variza)"],
+    ["atlaspay", "اطلس‌پی (AtlasPay)"],
     ["mock", "Mock (فقط تست محلی)"],
   ];
 
   // Field -> providers that use it. Fields not listed (name, provider, enabled) are shared.
   const FIELD_PROVIDERS = {
     merchant: ["zarinpal"],
-    api_key: ["sunpay", "tonpays", "tetraminator", "blupal", "aqayepardakht", "abangateway", "nowpayments", "cubepay", "variza"],
+    api_key: ["sunpay", "tonpays", "tetraminator", "blupal", "aqayepardakht", "abangateway", "nowpayments", "cubepay", "variza", "atlaspay"],
     sandbox: ["zarinpal", "aqayepardakht"],
     pay_url: ["sunpay"],
     request_method: ["sunpay"],

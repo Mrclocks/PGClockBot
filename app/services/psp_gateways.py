@@ -28,6 +28,7 @@ PROVIDERS = (
     "nowpayments",
     "cubepay",
     "variza",
+    "atlaspay",
     "mock",
 )
 REQUEST_METHODS = ("GET", "POST")

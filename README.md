@@ -12,7 +12,7 @@
 
 ### 💳 فروش و پرداخت
 - پلن‌های کاربر و خرید مهمان؛ کیف پول، کارت‌به‌کارت، درگاه لینک، رمزارز، استارز
-- درگاه آنلاین (مثل SunPay، [بلوپال](docs/BLUPAL.md)، [تترامیناتور](docs/TETRAMINATOR.md)، [آقای پرداخت](docs/AQAYEPARDAKHT.md)، [آبان گیت وی](docs/ABANGATEWAY.md)، [NOWPayments](docs/NOWPAYMENTS.md)، [کیوب‌پی](docs/CUBEPAY.md) و [واریزا](docs/VARIZA.md)) و چند API به‌ازای هر فروشگاه
+- درگاه آنلاین (مثل [اطلس‌پی](docs/ATLASPAY.md)، SunPay، [بلوپال](docs/BLUPAL.md)، [تترامیناتور](docs/TETRAMINATOR.md)، [آقای پرداخت](docs/AQAYEPARDAKHT.md)، [آبان گیت وی](docs/ABANGATEWAY.md)، [NOWPayments](docs/NOWPAYMENTS.md)، [کیوب‌پی](docs/CUBEPAY.md) و [واریزا](docs/VARIZA.md)) و چند API به‌ازای هر فروشگاه
 - تمدید، سرویس‌های من، هشدار انقضا/حجم و پیشنهاد شارژ
 - تمدید خودکار و افزایش خودکار زمان/حجم از کیف پول (per-service)
 - ابطال پرداخت تأییدشده و پیگیری سفارش توسط خود مشتری

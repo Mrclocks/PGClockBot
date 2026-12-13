@@ -36,10 +36,11 @@ GATEWAYS = [
     {"id": "g7", "name": "NOWPayments", "provider": "nowpayments", "merchant_id": "k", "webhook_secret": "w"},
     {"id": "g8", "name": "CubePay", "provider": "cubepay", "merchant_id": "k"},
 ]
-# A shop keeps at most eight gateways, so the two rows with a webhook address get their own page.
+# A shop keeps at most eight gateways, so the rows that do not fit get their own page.
 HOOK_GATEWAYS = [
     {"id": "h1", "name": "BluPal", "provider": "blupal", "merchant_id": "k"},
     {"id": "h2", "name": "Variza", "provider": "variza", "merchant_id": "k", "webhook_secret": "w"},
+    {"id": "h3", "name": "AtlasPay", "provider": "atlaspay", "merchant_id": "k"},
 ]
 # panel.js parks a label's native <select> right after the label, outside it.
 VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > :is(label, .form-field)'))
@@ -183,6 +184,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
                     variza = rows.nth(1).evaluate(VISIBLE_FIELDS)
                     variza_copy = rows.nth(1).locator(VARIZA_COPY).get_attribute("data-copy")
                     notes = rows.nth(1).evaluate(VISIBLE_NOTES)
+                    atlas = rows.nth(2).evaluate(VISIBLE_FIELDS)
                     saved = json.loads(page.locator('[data-pay-dest="psp"] [data-pay-dest-json]').input_value())
                 finally:
                     browser.close()
@@ -202,7 +204,8 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
         self.assertIn("Webhook Secret", notes[0])
         self.assertIn("الزامی", notes[1])
         self.assertNotIn(VARIZA_HOOK, json.dumps(saved))
-        self.assertEqual([entry["provider"] for entry in saved], ["blupal", "variza"])
+        self.assertEqual(atlas, ["pay-dest-psp-name", "pay-dest-psp-provider", "pay-dest-psp-key", "pay-dest-psp-enabled"])
+        self.assertEqual([entry["provider"] for entry in saved], ["blupal", "variza", "atlaspay"])
 
     def test_blupal_row_without_public_https_explains_instead_of_offering_a_copy(self) -> None:
         try:

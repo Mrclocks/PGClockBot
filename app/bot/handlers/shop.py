@@ -38,7 +38,7 @@ from app.bot import keyboards as kb
 from app.bot import category_sales_keyboards as sales_kb
 from app.bot.chat_cleanup import keep_message
 from app.bot.handlers.purchase_contact import prompt_purchase_contact_if_needed
-from app.bot.handlers.psp_check import PICK_GATEWAY_TEXT, psp_check_button, psp_gateway_picker
+from app.bot.handlers.psp_check import PICK_GATEWAY_TEXT, checkout_message, psp_gateway_picker
 from app.bot.tg_utils import safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, Order, Payment, PaymentMethod, Plan, PlanCategory
@@ -2632,9 +2632,9 @@ async def pay_psp_cb(
     state: FSMContext | None = None,
 ):
     """Additive API PSP checkout (mock / zarinpal) — no receipt photo required."""
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from aiogram.types import InlineKeyboardMarkup
 
-    from app.services.payment_settlement import create_psp_checkout
+    from app.services.payment_settlement import create_psp_checkout_with_details
 
     ui = await get_all_settings(session)
     if not on(ui.get("pay_psp_enabled")):
@@ -2653,7 +2653,7 @@ async def pay_psp_cb(
         payment = await start_method_payment(
             session, order, db_user.id, PaymentMethod.PSP.value
         )
-        settlement = await create_psp_checkout(
+        settlement, card = await create_psp_checkout_with_details(
             session,
             payment,
             description=f"سفارش #{order.id}",
@@ -2679,17 +2679,7 @@ async def pay_psp_cb(
             "پس از پرداخت، به همین چت ربات برگردید؛ تأیید و تحویل خودکار است."
         )
     body += f"\n\n(پرداخت #{payment.id})"
-    from app.services.payment_settlement import (
-        public_checkout_button_url,
-        with_psp_checkout_guidance,
-    )
-
-    body = with_psp_checkout_guidance(body)
-    rows: list[list[InlineKeyboardButton]] = []
-    link = public_checkout_button_url(settlement, ui=ui)
-    if link.startswith("http://") or link.startswith("https://"):
-        rows.append([InlineKeyboardButton(text="🏦 ورود به درگاه", url=link)])
-        rows.append([psp_check_button(int(settlement.id))])
+    body, rows = checkout_message(callback, db_user, settlement, ui, body, card)
     if callback.message:
         from app.bot.nav_input import cancel_keyboard
 

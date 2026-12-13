@@ -1,7 +1,7 @@
 """Wallet top-up outside the bot chat (Mini App): options, start, receipt, status.
 
 The money rules stay where they already live: ``create_wallet_topup`` creates the
-pending payment, ``create_psp_checkout`` the gateway session, ``submit_receipt``
+pending payment, ``create_psp_checkout_with_details`` the gateway session, ``submit_receipt``
 reviews or auto-approves a receipt, and approval credits the wallet once. This module
 only chooses a destination, enforces the Mini App's limits and turns an uploaded
 image into the Telegram file the reviewers already work with.
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -26,11 +26,18 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, PaymentMethod, PaymentStatus
-from app.services.crypto_rates import CryptoQuote, RateUnavailable, format_amount, quote_for_wallet, record_crypto_payment
+from app.services.atlaspay_instructions import instructions
+from app.services.chat_records import keeps_sent
+from app.services.crypto_rates import (
+    CryptoQuote,
+    RateUnavailable,
+    format_amount,
+    quote_for_wallet,
+    record_crypto_payment,
+)
 from app.services.db_safe import rollback_quiet
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
 from app.services.orders import MAX_TOPUP_AMOUNT, MIN_TOPUP_AMOUNT, create_wallet_topup
-from app.services.payment_limits import PaymentLimitError, assert_review_room
 from app.services.payment_destinations import (
     card_by_id,
     crypto_by_id,
@@ -42,17 +49,17 @@ from app.services.payment_destinations import (
     pick_card,
     random_card_enabled,
 )
+from app.services.payment_limits import PaymentLimitError, assert_review_room
 from app.services.payment_settlement import (
     PspCheckOutcome,
     create_card_auto_awaiting,
-    create_psp_checkout,
+    create_psp_checkout_with_details,
     public_checkout_button_url,
 )
 from app.services.psp_gateways import enabled_psp_gateways
 from app.services.receipts import submit_receipt
 from app.services.rich_text import visible_text
 from app.services.users import on
-from app.services.chat_records import keeps_sent
 
 logger = logging.getLogger(__name__)
 
@@ -242,6 +249,9 @@ class TopupStart:
     # The converted amount to send (in ``crypto_asset``) and until when it holds, when the shop converts this asset.
     crypto_amount: str | None = None
     crypto_quote_expires_at: str | None = None
+    atlas_receipt_url: str | None = None
+    atlas_card: str | None = field(default=None, repr=False)
+    atlas_total: int | None = None
     checkout_url: str | None = None
     settlement_id: int | None = None
     note: str | None = None
@@ -368,12 +378,19 @@ async def _prepare_payment(
         payment_id=int(payment.id), method=method, amount=value, needs_receipt=method in RECEIPT_METHODS,
     )
     if method == "psp":
-        settlement = await create_psp_checkout(
+        settlement, card = await create_psp_checkout_with_details(
             session, payment, description=f"شارژ کیف پول #{payment.id}", gateway_id=str(destination["id"])
         )
         url = public_checkout_button_url(settlement, ui=ui)
         start.checkout_url = url if url.startswith(("https://", "http://")) else None
         start.settlement_id = int(settlement.id)
+        if getattr(settlement, "provider", "") == "atlaspay":
+            info = instructions(settlement, card)
+            start.note = info.text
+            start.atlas_receipt_url = info.receipt or None
+            start.atlas_total = info.total
+            start.atlas_card = info.card_number
+            start.checkout_url = settlement.checkout_url if info.can_pay else None
     elif method == "card":
         start.card_number = str(destination.get("number") or "")
         start.card_holder = str(destination.get("holder") or "") or None

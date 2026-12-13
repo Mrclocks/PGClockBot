@@ -45,7 +45,7 @@ from app.services import crypto_rates
 from app.services.payment_providers import get_psp_adapter
 from app.services.payment_providers.nowpayments import PRICE_USD_KEY, usd_price_for
 from app.services.psp_gateways import PspGateway, choose_psp_gateway, find_psp_gateway
-from app.services.payment_providers.base import CheckoutRequest, VerifyResult
+from app.services.payment_providers.base import Card, CheckoutRequest, VerifyResult
 from app.services.payment_providers.card_auto import (
     parse_card_auto_event,
     verify_signature,
@@ -63,7 +63,7 @@ logger = logging.getLogger(__name__)
 
 CHANNEL_PSP = "psp"
 _PSP_STORED_REF_ONLY = frozenset(
-    {"tonpays", "tetraminator", "blupal", "abangateway", "nowpayments", "cubepay", "variza"}
+    {"tonpays", "tetraminator", "blupal", "abangateway", "nowpayments", "cubepay", "variza", "atlaspay"}
 )
 _PSP_REQUIRES_HTTPS = frozenset(
     {"sunpay", "tonpays", "tetraminator", "abangateway", "nowpayments", "cubepay", "variza"}
@@ -79,14 +79,17 @@ _PSP_POLLABLE = frozenset(
         "abangateway",
         "nowpayments",
         "cubepay",
+        "atlaspay",
     }
 )
 # Providers that send no return address, so checkout does not need a public base URL.
-_PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal"})
+_PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal", "atlaspay"})
 # Providers whose verify compares the order id we sent (saved as ``merchant_ref``).
 _PSP_ECHO_MERCHANT_REF = frozenset({"tonpays", "nowpayments", "cubepay"})
 # Providers whose verify reads only the stored invoice id, so polling sends no params.
-_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "aqayepardakht", "abangateway", "cubepay"})
+_PSP_POLL_WITHOUT_PARAMS = frozenset(
+    {"tetraminator", "blupal", "aqayepardakht", "abangateway", "cubepay", "atlaspay"}
+)
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"
@@ -454,6 +457,17 @@ def _verify_gateway(ui: dict, settlement: PaymentSettlement) -> PspGateway:
     return gateway
 
 
+async def _checkout_metadata(
+    session: AsyncSession, payment: Payment, provider: str, provider_metadata: dict[str, str]
+) -> dict[str, int | str]:
+    metadata: dict[str, int | str] = {"payment_id": int(payment.id), **provider_metadata}
+    if provider == "atlaspay":
+        # Receipt ownership must come from the payer, never from request data.
+        buyer = await session.scalar(select(BotUser.telegram_id).where(BotUser.id == payment.user_id))
+        metadata["telegram_id"] = int(buyer or 0)
+    return metadata
+
+
 async def create_psp_checkout(
     session: AsyncSession,
     payment: Payment,
@@ -462,6 +476,20 @@ async def create_psp_checkout(
     description: str = "",
     gateway_id: str | None = None,
 ) -> PaymentSettlement:
+    row, _ = await create_psp_checkout_with_details(
+        session, payment, reseller_id=reseller_id, description=description, gateway_id=gateway_id
+    )
+    return row
+
+
+async def create_psp_checkout_with_details(
+    session: AsyncSession,
+    payment: Payment,
+    *,
+    reseller_id: int | None = None,
+    description: str = "",
+    gateway_id: str | None = None,
+) -> tuple[PaymentSettlement, Card | None]:
     """Create or reuse the single open PSP settlement for this payment (race-safe).
 
     ``gateway_id`` picks one of the shop's enabled gateways (the first when omitted). An
@@ -516,7 +544,7 @@ async def create_psp_checkout(
 
     if existing:
         if _checkout_to_keep(existing):
-            return existing
+            return existing, None
         # FAILED / CREATED without URL / stale → reuse same row (deterministic key).
         settlement = existing
         settlement.shop_owner_id = shop_owner_id
@@ -555,12 +583,12 @@ async def create_psp_checkout(
             if inserted is not None and inserted.status == SettlementStatus.AWAITING.value and (
                 inserted.checkout_url or ""
             ).strip():
-                return inserted
+                return inserted, None
             if inserted is not None and inserted.status in {
                 SettlementStatus.SETTLING.value,
                 SettlementStatus.SETTLED.value,
             }:
-                return inserted
+                return inserted, None
             raced = await _await_open_settlement(
                 session,
                 idem=idem,
@@ -571,14 +599,14 @@ async def create_psp_checkout(
             if raced is None:
                 raise ValueError("ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید")
             if raced.status == SettlementStatus.FAILED.value:
-                return raced
+                return raced, None
             if raced.status in {
                 SettlementStatus.SETTLING.value,
                 SettlementStatus.SETTLED.value,
             }:
-                return raced
+                return raced, None
             if (raced.checkout_url or "").strip():
-                return raced
+                return raced, None
             raise ValueError("ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید")
         settlement = inserted
 
@@ -596,7 +624,7 @@ async def create_psp_checkout(
         description=description or f"order-payment-{payment.id}",
         callback_url=callback_url,
         return_url=callback_url,
-        metadata={"payment_id": int(payment.id), **provider_metadata},
+        metadata=await _checkout_metadata(session, payment, provider, provider_metadata),
     )
     try:
         result = await adapter.create_checkout(req)
@@ -621,7 +649,7 @@ async def create_psp_checkout(
         payment.receipt_file_id = f"psp:{provider}:{result.external_ref}"[:255]
     await session.commit()
     await session.refresh(settlement)
-    return settlement
+    return settlement, result.card
 
 
 def _provider_checkout_metadata(
@@ -1062,9 +1090,8 @@ async def complete_psp_return(
     ui = await get_all_settings(session, reseller_id=settlement.shop_owner_id)
 
     base = _public_base() or "http://127.0.0.1:8000"
-    adapter = get_psp_adapter(
-        provider, ui=_verify_gateway(ui, settlement).adapter_settings(), public_base_url=base
-    )
+    credentials = _verification_settings(ui, settlement)
+    adapter = get_psp_adapter(provider, ui=credentials, public_base_url=base)
     # External reference must be the one saved at checkout, never taken from
     # an unauthenticated callback (prevents cross-shop invoice substitution).
     if provider in _PSP_STORED_REF_ONLY:
@@ -1171,6 +1198,13 @@ async def _finish_verified_psp(
     )
     await session.refresh(settlement)
     return settlement
+
+
+def _verification_settings(ui: dict, settlement: PaymentSettlement) -> dict[str, str]:
+    credentials = _verify_gateway(ui, settlement).adapter_settings()
+    if settlement.provider == "atlaspay":
+        credentials["atlas_payload"] = settlement.provider_payload or ""
+    return credentials
 
 
 def _expected_merchant_ref(settlement: PaymentSettlement) -> str | None:
