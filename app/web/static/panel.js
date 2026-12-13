@@ -3138,6 +3138,27 @@ function setButtonText(button, text) {
           '</label>'
         );
       }
+      const PSP_COPY_ICON = '<svg class="btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></svg>';
+      /** Muted provider rules under the API key; each follows the row's provider select. */
+      function pspNotesHtml(only) {
+        const notes = window.PspFields.NOTES;
+        return Object.keys(notes).map((key) => '<small class="muted"' + only(key) + '>' + escapeHtml(notes[key]) + '</small>').join('');
+      }
+      /** BluPal's webhook address as the read-only copy box; without a public HTTPS base it says what to set first. */
+      function pspHookHtml(hookUrl, attrs) {
+        const label = 'آدرس وب‌هوک بلوپال';
+        const box = hookUrl
+          ? '<div class="magic-link-field has-copy" dir="ltr">' +
+              '<input class="magic-link-input pay-dest-psp-blupal-url" type="text" readonly value="' + escapeHtml(hookUrl) + '" title="' + escapeHtml(hookUrl) + '" aria-label="' + label + '" />' +
+              '<button type="button" class="magic-link-copy" data-copy="' + escapeHtml(hookUrl) + '" data-copy-idle="کپی" aria-label="کپی ' + label + '">' + PSP_COPY_ICON + 'کپی</button>' +
+            '</div>' +
+            '<small class="muted">اختیاری است. این آدرس را در داشبورد بلوپال برای کلید همین فروشگاه ثبت کنید.</small>'
+          : '<div class="magic-link-field" dir="ltr">' +
+              '<input class="magic-link-input pay-dest-psp-blupal-url" type="text" readonly value="—" aria-label="' + label + '" />' +
+            '</div>' +
+            '<small class="muted">اختیاری است. برای نمایش آدرس، ابتدا آدرس عمومی HTTPS پنل را تنظیم کنید.</small>';
+        return '<div class="form-field magic-link-item"' + attrs + '><span class="magic-link-label">' + label + '</span>' + box + '</div>';
+      }
       function pspRowHtml(item, hookUrl) {
         const fields = window.PspFields;
         const id = item.id || uid();
@@ -3156,8 +3177,9 @@ function setButtonText(button, text) {
                 optionsHtml(fields.PROVIDERS, provider) +
               '</select></label>' +
               '<label' + only('merchant') + '>مرچنت (Merchant ID)<input type="password" class="pay-dest-psp-key" data-psp-key="zarinpal" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" /></label>' +
-              '<label' + only('api_key') + '>کلید API<input type="password" class="pay-dest-psp-key" data-psp-key="api" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" /></label>' +
-              '<label' + only('blupal_url') + '>آدرس وب‌هوک بلوپال (اختیاری)<input type="text" readonly class="pay-dest-psp-blupal-url" dir="ltr" value="' + escapeHtml(hookUrl) + '" placeholder="ابتدا آدرس عمومی HTTPS پنل را تنظیم کنید" /></label>' +
+              '<label' + only('api_key') + '>کلید API<input type="password" class="pay-dest-psp-key" data-psp-key="api" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" />' +
+                pspNotesHtml(only) + '</label>' +
+              pspHookHtml(hookUrl, only('blupal_url')) +
               '<label' + only('pay_url') + '>آدرس پایه<input type="text" class="pay-dest-psp-url" dir="ltr" value="' + escapeHtml(item.pay_url) + '" placeholder="https://pay.example.com" autocomplete="off" /></label>' +
               '<label' + only('request_method') + '>روش درخواست<select class="pay-dest-psp-method">' +
                 optionsHtml([['GET', 'GET (مستند)'], ['POST', 'POST']], item.request_method || 'GET') +

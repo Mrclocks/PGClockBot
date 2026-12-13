@@ -38,4 +38,12 @@ assert.equal(showWhenMatches(keyRule, "sunpay"), true);
 assert.equal(showWhenMatches(keyRule, "tonpays"), true);
 assert.equal(showWhenMatches(keyRule, "zarinpal"), false);
 
+// Each provider note has text and shows only for its own provider.
+assert.deepEqual(Object.keys(fields.NOTES).sort(), ["note_blupal", "note_tetraminator"]);
+for (const [provider] of fields.PROVIDERS) {
+  const notes = Object.keys(fields.NOTES).filter((key) => fields.isShown(key, provider));
+  assert.deepEqual(notes, provider === "blupal" || provider === "tetraminator" ? ["note_" + provider] : []);
+}
+assert.match(fields.NOTES.note_blupal, /blu_live_/);
+
 console.log("psp_fields.test.cjs ok");
