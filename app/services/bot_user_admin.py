@@ -50,6 +50,7 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.pg_access import staff_user_actions
+from app.services.plan_hwid import plan_hwid_value, template_followup_payload
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
 from app.services.redact import user_safe_error
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance, list_transactions
@@ -533,6 +534,7 @@ async def admin_provision_service(
         data_limit = int(float(plan.data_limit_gb) * GB)
     if plan.duration_days:
         expire = int(time.time()) + int(plan.duration_days) * 86400
+    hwid_value = plan_hwid_value(plan)
 
     # Always run provision gate when staff is present (Owner Hybrid limited role too).
     # Reseller shop also passes username/role for quota ownership checks.
@@ -546,7 +548,9 @@ async def admin_provision_service(
                 pg_role_id=pg_role_id,
                 data_limit=data_limit,
                 expire_ts=expire,
+                hwid_limit=hwid_value,
                 from_template=bool(plan.pg_template_id),
+                template_id=plan.pg_template_id or None,
                 quantity=1,
             )
         except ProvisionError as e:
@@ -589,6 +593,7 @@ async def admin_provision_service(
                     group_ids=group_ids or [],
                     data_limit=data_limit,
                     expire_ts=expire,
+                    hwid_limit=hwid_value,
                     note=note,
                 )
             )
@@ -597,6 +602,9 @@ async def admin_provision_service(
             pg_uid = int(raw_uid)
         if plan_uses_panel_groups(plan):
             assert_panel_assigned_group(pg_user if isinstance(pg_user, dict) else None)
+        followup = template_followup_payload(plan, is_custom=False, data_limit=data_limit, expire_ts=expire)
+        if followup and pg_uid:
+            await pg.modify_user_by_id(pg_uid, followup)
 
         if shop_rid and getattr(pg, "_login_username", None) is None:
             owner_name = (pg_owner or "").strip()

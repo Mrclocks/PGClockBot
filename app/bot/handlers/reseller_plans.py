@@ -23,6 +23,12 @@ from app.services.plan_panel_groups import (
     panel_groups_offered,
     resolve_plan_group_target,
 )
+from app.services.plan_hwid import (
+    BOT_DEVICE_PROMPT,
+    change_plan_device_limit,
+    device_limit_from_bot_text,
+    plan_device_status,
+)
 from app.services.renewal_carry import CARRY_CODES, carry_button_text, carry_status_text, toggle_plan_carry
 from app.services.plans_catalog import (
     load_pg_plan_options,
@@ -53,6 +59,7 @@ class ResellerPlanStates(StatesGroup):
     category = State()
     mode = State()
     edit_description = State()
+    edit_hwid = State()
 
 
 async def _actor(
@@ -129,6 +136,7 @@ def _plan_item_kb(plan: Plan) -> InlineKeyboardMarkup:
                 for code, kind in CARRY_CODES.items()
             ],
             [InlineKeyboardButton(text="✏️ توضیح", callback_data=f"res:plan:desc:{plan.id}")],
+            [InlineKeyboardButton(text="📱 سقف دستگاه", callback_data=f"res:plan:hwid:{plan.id}")],
             [
                 InlineKeyboardButton(
                     text="🏷 برچسب دسته",
@@ -165,6 +173,7 @@ def _plan_text(plan: Plan, *, category_name: str | None = None) -> str:
         f"برچسب دسته: {cat}\n"
         f"توضیح: {description}\n"
         f"مانده در تمدید: {carry_status_text(plan)}\n"
+        f"سقف دستگاه: {plan_device_status(plan)}\n"
         f"پاسارگارد: {src}\n"
         f"وضعیت: {'فعال' if plan.is_active else 'خاموش'}"
     )
@@ -335,6 +344,93 @@ async def res_plan_description_save(
     if text == "-":
         text, premium = "", None
     plan.description, plan.description_rich = text or None, premium
+    await session.commit()
+    await state.clear()
+    await message.answer(
+        feedback.SAVED_CHECK + "\n\n" + await _plan_text_for(session, plan),
+        reply_markup=_plan_item_kb(plan),
+    )
+
+
+def _shop_quota_staff(profile: ResellerProfile) -> dict:
+    """The shop's PasarGuard admin, as delivery checks role limits for it."""
+    return {
+        "role": "reseller",
+        "bot_user_id": int(profile.user_id),
+        "pg_admin_username": profile.pg_admin_username,
+        "pg_role_id": profile.pg_role_id,
+    }
+
+
+@router.callback_query(F.data.regexp(r"^res:plan:hwid:\d+$"))
+async def res_plan_hwid_ask(
+    callback: CallbackQuery,
+    state: FSMContext,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+):
+    from app.bot.nav_input import ask_text
+
+    owner_id, profile = await _actor(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    if not owner_id or not profile:
+        await callback.answer(feedback.NOT_RESELLER, show_alert=True)
+        return
+    if not has_bot_perm(profile, "plans"):
+        await callback.answer(feedback.NO_ACCESS, show_alert=True)
+        return
+    plan = await session.get(Plan, int(callback.data.split(":")[-1]))
+    if not plan or plan.owner_reseller_id != owner_id:
+        await callback.answer(feedback.NOT_FOUND, show_alert=True)
+        return
+    await state.update_data(hwid_plan_id=int(plan.id))
+    await callback.answer()
+    await ask_text(
+        callback,
+        state,
+        prompt=BOT_DEVICE_PROMPT,
+        cancel_code="rs_pln",
+        fsm_state=ResellerPlanStates.edit_hwid,
+        edit=True,
+    )
+
+
+@router.message(ResellerPlanStates.edit_hwid)
+async def res_plan_hwid_save(
+    message: Message,
+    state: FSMContext,
+    session: AsyncSession,
+    db_user: BotUser,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+):
+    owner_id, profile = await _actor(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    if not owner_id or not profile or not has_bot_perm(profile, "plans"):
+        await state.clear()
+        return
+    if kb.is_cancel_text(message.text):
+        await _cancel_to_plans(
+            message, state, session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+        )
+        return
+    data = await state.get_data()
+    plan = await session.get(Plan, int(data.get("hwid_plan_id") or 0))
+    # Re-checked at the write: the plan must still belong to this shop.
+    if not plan or plan.owner_reseller_id != owner_id:
+        await state.clear()
+        await message.answer(feedback.NOT_FOUND)
+        return
+    try:
+        limit = device_limit_from_bot_text(message.text)
+        await change_plan_device_limit(_shop_quota_staff(profile), plan, limit, session=session)
+    except ValueError as exc:
+        await message.answer(html.escape(str(exc)))
+        return
     await session.commit()
     await state.clear()
     await message.answer(

@@ -77,9 +77,14 @@ async def assert_provision_create(
     expire_ts: int | None = None,
     hwid_limit: int | None = None,
     from_template: bool = False,
+    template_id: int | None = None,
     quantity: int = 1,
 ) -> None:
-    """Gate for creating users (shop delivery or PG panel create)."""
+    """Gate for creating users (shop delivery or PG panel create).
+
+    With ``template_id`` the template's device limit (or ``hwid_limit``, written after a
+    template create) is checked against the role, which PasarGuard skips for templates.
+    """
     rid = reseller_user_id
     if rid is None and staff is not None:
         rid = reseller_id_from_staff(staff)
@@ -97,6 +102,7 @@ async def assert_provision_create(
                 expire_ts=expire_ts,
                 hwid_limit=hwid_limit,
                 from_template=from_template,
+                template_id=template_id,
                 quantity=quantity,
                 session=session,
             )
@@ -108,6 +114,7 @@ async def assert_provision_create(
                 expire_ts=expire_ts,
                 hwid_limit=hwid_limit,
                 from_template=from_template,
+                template_id=template_id,
                 quantity=quantity,
                 session=session,
                 reseller_user_id=rid,
@@ -119,6 +126,7 @@ async def assert_provision_create(
                 expire_ts=expire_ts,
                 hwid_limit=hwid_limit,
                 from_template=from_template,
+                template_id=template_id,
                 quantity=quantity,
                 session=session,
             )
@@ -135,10 +143,14 @@ async def assert_provision_renew(
     pg_role_id: int | None = None,
     data_limit: int | None = None,
     expire_ts: int | None = None,
+    hwid_limit: int | None = None,
     from_template: bool = False,
     to_on_hold: bool = False,
 ) -> None:
-    """Gate for renewals / template re-apply (``to_on_hold``: the renewal moves the user to on-hold)."""
+    """Gate for renewals / template re-apply (``to_on_hold``: the renewal moves the user to on-hold).
+
+    ``hwid_limit`` is the device limit the renewal writes; ``None`` leaves the user's own.
+    """
     rid = reseller_user_id
     if rid is None and staff is not None:
         rid = reseller_id_from_staff(staff)
@@ -157,8 +169,10 @@ async def assert_provision_renew(
                     staff,
                     data_limit=data_limit,
                     expire_ts=expire_ts,
+                    hwid_limit=hwid_limit,
                     data_limit_changed=data_limit is not None,
                     expire_changed=expire_ts is not None,
+                    hwid_changed=hwid_limit is not None,
                     to_on_hold=to_on_hold,
                     session=session,
                 )
@@ -168,6 +182,7 @@ async def assert_provision_renew(
                 pg_role_id=pg_role_id,
                 data_limit=data_limit,
                 expire_ts=expire_ts,
+                hwid_limit=hwid_limit,
                 from_template=from_template,
                 to_on_hold=to_on_hold,
                 session=session,

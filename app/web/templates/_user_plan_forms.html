@@ -4,6 +4,7 @@
 {% from "_icons.html" import label_icon %}
 {% from "_plan_category_field.html" import plan_category_field %}
 {% from "_custom_plan_form.html" import custom_plan_fields, first_free_place with context %}
+{% from "_device_limit_field.html" import device_limit_field %}
 
 {% macro group_tags(selected=(), panel_groups=false) -%}
 <div class="ds-tags">
@@ -80,6 +81,7 @@
           {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_data_max %}<small class="muted">سقف زنده: {{ pg_limit_snapshot.per_user_data_max | bytes }}</small>{% endif %}
         </div>
       </div>
+      {{ device_limit_field('user-plan', snap=pg_limit_snapshot) }}
       <div class="ds-rows">
         {{ ds_switch('carry_remaining_volume', 'انتقال حجم مانده در تمدید', 'حجم مانده سرویس به حجم پلن اضافه می‌شود؛ خاموش: فقط حجم همین پلن', true) }}
         {{ ds_switch('carry_remaining_time', 'انتقال زمان مانده در تمدید', 'روزهای مانده سرویس به مدت پلن اضافه می‌شود؛ خاموش: دوره از همین الان با مدت همین پلن شروع می‌شود', true) }}
@@ -160,6 +162,7 @@
           <span class="ds-unit" data-unlimited-label="نامحدود"><input name="data_limit_gb" id="trial-plan-gb" type="number" step="0.1" min="0" value="{% if trial and trial.data_limit_gb is not none %}{{ trial.data_limit_gb }}{% elif not trial %}1{% endif %}" inputmode="decimal" dir="ltr" aria-label="حجم (گیگ)" /><span class="ds-unit-label">گیگ</span></span>
         </div>
       </div>
+      {{ device_limit_field('trial-plan', trial.hwid_policy if trial else 'panel', trial.hwid_limit if trial else none, pg_limit_snapshot) }}
     {% endcall %}
     {% call ds_sec('اتصال پاسارگارد', sid='utp-sec-pg') %}
       {{ pg_mode('trial-mode', 'mode', trial and trial.pg_template_id, template_only=pg_template_only) }}

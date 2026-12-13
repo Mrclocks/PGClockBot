@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
+from app.services.device_limit import DeviceLimit, HwidPolicy, device_limit_from_panel
 from app.services.formatting import format_bytes
 import logging
 
@@ -306,6 +307,53 @@ def _hwid_settings_value(admin: Mapping[str, Any], role: Mapping[str, Any] | Non
             return True, _as_int(hwid.get("fallback_limit"))
         return False, None
     return False, None
+
+
+TEMPLATE_DEVICES_UNREADABLE_MSG = "سقف دستگاه تمپلیت از پاسارگارد خوانده نشد؛ دوباره تلاش کنید"
+TEMPLATE_DEVICE_OVERRIDE_DENIED_MSG = (
+    "نقش شما فقط ساخت از تمپلیت را مجاز می‌داند؛ سقف دستگاه پلن تمپلیتی باید «پیش‌فرض پنل» باشد"
+)
+
+
+async def _template_hwid_limit(pg: Any, template_id: int) -> int | None:
+    """The template's ``hwid_limit`` as PasarGuard will copy it onto the new user."""
+    try:
+        template = await pg.get_user_template(int(template_id))
+    except Exception as exc:
+        logger.warning("Reading PasarGuard template %s for its device limit failed", template_id, exc_info=True)
+        raise PgQuotaError(TEMPLATE_DEVICES_UNREADABLE_MSG) from exc
+    if not isinstance(template, Mapping):
+        raise PgQuotaError(TEMPLATE_DEVICES_UNREADABLE_MSG)
+    return device_limit_from_panel(template.get("hwid_limit")).panel_value
+
+
+async def _check_template_devices(
+    staff: dict,
+    admin: Mapping[str, Any],
+    role: Mapping[str, Any] | None,
+    limits: dict[str, Any],
+    *,
+    template_id: int,
+    hwid_override: int | None,
+    session: Any | None,
+    client: Any | None,
+) -> None:
+    """Hold a template user to the role's device bounds.
+
+    PasarGuard skips the role HWID bounds when it creates a user from a template, so a
+    template with more (or unlimited) devices would pass a role maximum. ``hwid_override``
+    is the plan's own limit, written after the create and checked by PasarGuard as a
+    manual edit, which a template-only role refuses.
+    """
+    if hwid_override is not None:
+        if _role_requires_template(admin, role):
+            raise PgQuotaError(TEMPLATE_DEVICE_OVERRIDE_DENIED_MSG)
+        _check_hwid_bounds(limits, hwid_override, require_finite=True)
+        return
+    if hwid_bounds(limits) == (None, None):
+        return
+    pg = await _quota_pg_client(staff, session=session, client=client)
+    _check_sent_hwid(admin, role, limits, await _template_hwid_limit(pg, template_id))
 
 
 def _check_on_hold_timeout_not_required(limits: dict[str, Any]) -> None:
@@ -650,6 +698,57 @@ async def assert_user_plan_within_limits(
         raise PgQuotaError(f"{label}: {exc.message}") from exc
 
 
+async def assert_plan_devices_within_limits(
+    staff: dict,
+    device_limit: DeviceLimit,
+    *,
+    template_id: int | None,
+    label: str = "پلن",
+    session: Any | None = None,
+    client: Any | None = None,
+) -> None:
+    """Reject a plan device limit that delivery could not write for this staff's role.
+
+    Checked as delivery writes it: on a template plan the plan's own limit, or the
+    template's when the plan leaves it to the panel.
+    """
+    if not staff_needs_quota_check(staff):
+        return
+    admin, role = await _load_admin_and_role(staff, session=session, client=client)
+    if _role_is_owner(admin, role):
+        return
+    limits = merge_role_limits(admin, role)
+    try:
+        await _check_plan_devices(
+            staff, admin, role, limits, device_limit, template_id=template_id, session=session, client=client
+        )
+    except PgQuotaError as exc:
+        raise PgQuotaError(f"{label}: {exc.message}") from exc
+
+
+async def _check_plan_devices(
+    staff: dict,
+    admin: Mapping[str, Any],
+    role: Mapping[str, Any] | None,
+    limits: dict[str, Any],
+    device_limit: DeviceLimit,
+    *,
+    template_id: int | None,
+    session: Any | None,
+    client: Any | None,
+) -> None:
+    hwid_value = device_limit.panel_value
+    if template_id is not None:
+        await _check_template_devices(
+            staff, admin, role, limits, template_id=template_id, hwid_override=hwid_value,
+            session=session, client=client,
+        )
+        return
+    if device_limit.policy is not HwidPolicy.PANEL and _role_requires_template(admin, role):
+        raise PgQuotaError(MANUAL_WRITE_DENIED_MSG)
+    _check_sent_hwid(admin, role, limits, hwid_value)
+
+
 async def assert_custom_plan_range_within_limits(
     staff: dict,
     *,
@@ -717,11 +816,17 @@ async def assert_can_create_user(
     expire_ts: int | None = None,
     hwid_limit: int | None = None,
     from_template: bool = False,
+    template_id: int | None = None,
     quantity: int = 1,
     session: Any | None = None,
     client: Any | None = None,
 ) -> None:
-    """Enforce quotas before creating a user that will be owned by this staff."""
+    """Enforce quotas before creating a user that will be owned by this staff.
+
+    With ``from_template`` and a ``template_id``, ``hwid_limit`` is the device limit written
+    after the create (``None`` keeps the template's), and the result is held to the role's
+    device bounds.
+    """
     if not staff_needs_quota_check(staff):
         return
 
@@ -733,8 +838,14 @@ async def assert_can_create_user(
     _check_max_users(admin, limits, need=max(1, int(quantity or 1)))
 
     if from_template:
-        # PasarGuard: template create only checks max_users (+ write gate).
-        # HWID/volume come from the template; PG enforces when authenticated as admin.
+        # PasarGuard: template create only checks max_users (+ write gate); volume and
+        # expiry come from the template. Its device limit is checked here because
+        # PasarGuard does not.
+        if template_id is not None:
+            await _check_template_devices(
+                staff, admin, role, limits, template_id=template_id, hwid_override=hwid_limit,
+                session=session, client=client,
+            )
         return
     if _role_requires_template(admin, role):
         raise PgQuotaError(MANUAL_WRITE_DENIED_MSG)
@@ -807,6 +918,7 @@ async def assert_reseller_can_deliver(
     expire_ts: int | None = None,
     hwid_limit: int | None = None,
     from_template: bool = False,
+    template_id: int | None = None,
     quantity: int = 1,
     session: Any | None = None,
     reseller_user_id: int | None = None,
@@ -842,6 +954,7 @@ async def assert_reseller_can_deliver(
         expire_ts=expire_ts,
         hwid_limit=hwid_limit,
         from_template=from_template,
+        template_id=template_id,
         quantity=quantity,
         session=session,
         client=own_client,

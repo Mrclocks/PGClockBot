@@ -52,6 +52,7 @@ INVOICE = BotTextGroup(
         BotText("checkout_label_plan", "برچسب پلن", "💎 پلن"),
         BotText("checkout_label_duration", "برچسب مدت", "⏱ مدت"),
         BotText("checkout_label_volume", "برچسب حجم", "📦 حجم"),
+        BotText("checkout_label_devices", "برچسب سقف دستگاه", "📱 دستگاه"),
         BotText("checkout_label_quantity", "برچسب تعداد", "🔢 تعداد"),
         BotText("checkout_label_price", "برچسب قیمت", "🏷 قیمت"),
         BotText("checkout_label_service_name", "برچسب نام سرویس", "✏️ نام سرویس"),
