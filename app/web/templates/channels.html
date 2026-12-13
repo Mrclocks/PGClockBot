@@ -16,7 +16,7 @@
   <a class="btn btn-ghost" href="{{ '/broadcast' if is_platform else '/shop-broadcast' }}">{{ icon('broadcast', 'more-ico') }}پیام گروهی</a>
   {%- endif %}
 {% endcall %}
-{{ settings_menu(marketing_area_nav(marketing_sections|default(()), page_path)) }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), page_path)) }}{% endif %}
 <p class="muted page-intro">ربات را ادمین کانال کنید تا پست با دکمه منتشر کند، زیر پست‌های کانال دکمه بگذارد یا زیر هر پست تازه خودکار دکمه بیاورد. دکمه‌ها لینک ربات‌اند: با لمس، گفتگوی خود مشتری با ربات روی همان بخش باز می‌شود و با فوروارد هم می‌مانند.</p>
 
 <div class="card card-flush" id="chn-list">

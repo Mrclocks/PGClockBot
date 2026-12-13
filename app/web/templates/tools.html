@@ -6,7 +6,7 @@
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('tools', 'ابزار و پاکسازی') }}
-{{ settings_open_first(hub, nonce=csp_nonce, first=tools_first_page(tool_sections|default(()))) }}
+{{ settings_open_first(hub, nonce=csp_nonce, first=(tools_first_page(tool_sections|default(())) if tools_first_page is defined else '')) }}
 {{ settings_hub(hub) }}
 </div>
 {% endblock %}

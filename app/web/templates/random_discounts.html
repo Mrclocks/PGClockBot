@@ -12,7 +12,7 @@
   <button type="button" class="btn" data-modal-open="modal-random-discount">{{ act_label('تخفیف تازه', 'تخفیف') }}</button>
   {%- endif %}
 {% endcall %}
-{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/random-discounts')) }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/random-discounts')) }}{% endif %}
   {% if request.query_params.get('error') %}<div class="flash warn" role="alert">{{ request.query_params.get('error') }}</div>{% endif %}
   <div class="card">
     <h2>مبلغ متفاوت برای سفارش‌ها</h2>

@@ -10,7 +10,7 @@
   <a class="btn btn-ghost page-act-icon" href="/tools/health">{{ act_label('تازه‌سازی', icon_name='refresh') }}</a>
   {%- endif %}
 {% endcall %}
-{{ settings_menu(tools_area_nav(tool_sections|default(()), '/tools/health')) }}
+{% if tools_area_nav is defined %}{{ settings_menu(tools_area_nav(tool_sections|default(()), '/tools/health')) }}{% endif %}
 {{ status_hub(groups) }}
 </div>
 {% endblock %}

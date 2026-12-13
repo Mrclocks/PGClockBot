@@ -7,7 +7,7 @@
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('trash', 'پاکسازی سرویس‌ها', back='/tools', back_label='ابزار و پاکسازی') }}
-{{ settings_menu(tools_area_nav(tool_sections|default(()), '/service-cleanup')) }}
+{% if tools_area_nav is defined %}{{ settings_menu(tools_area_nav(tool_sections|default(()), '/service-cleanup')) }}{% endif %}
 
 <div class="settings-domain-stack">
 <div class="card settings-card">

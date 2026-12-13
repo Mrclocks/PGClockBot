@@ -168,7 +168,7 @@
   <button type="button" class="btn" data-modal-open="modal-dr-rule-new">{{ act_label('قانون تازه', 'قانون') }}</button>
   {%- endif %}
 {% endcall %}
-{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/discount-rules')) }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/discount-rules')) }}{% endif %}
 
 <form method="post" action="/discount-rules/budget" class="form-stack ds-page-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

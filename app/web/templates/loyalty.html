@@ -13,7 +13,7 @@
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-loyalty-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
   {%- endif %}
 {% endcall %}
-{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/loyalty?tab=transactions' if tab == 'transactions' else '/loyalty?tab=overview')) }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/loyalty?tab=transactions' if tab == 'transactions' else '/loyalty?tab=overview')) }}{% endif %}
 
 
 {% if tab == 'overview' %}

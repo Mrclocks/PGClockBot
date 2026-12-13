@@ -12,7 +12,7 @@
   <a class="btn btn-ghost page-act-icon" href="{{ settings_href }}" aria-label="تنظیمات و محدودیت اکانت تست">{{ act_label('تنظیمات', icon_name='settings') }}</a>
   {%- endif %}
 {% endcall %}
-{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/trial-users')) }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/trial-users')) }}{% endif %}
 
 
 {% set q_suffix = ('q=' ~ (q | urlencode)) if q else '' %}
