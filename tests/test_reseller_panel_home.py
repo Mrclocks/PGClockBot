@@ -25,7 +25,7 @@ from app.db.models import BotUser, Order
 from app.services.admin_counters import PendingCounts
 from app.services.admin_home_summary import SHOP_PAYMENTS_OFF_LINE, shop_home_lines, today_line
 from app.services.quick_switches import PAYMENT_METHOD_KEYS
-from app.services.retired_text_defaults import SHOP_MENU_RETIRED_STYLES, refresh_retired_defaults
+from app.services.retired_text_defaults import refresh_retired_defaults
 from app.services.users import DEFAULT_SETTINGS
 from tests.postgres_support import scoped_async_engine
 
@@ -151,13 +151,10 @@ class ShopColorTests(unittest.TestCase):
             styles = _styled(reseller_main_bot_hub_keyboard(MagicMock(), dict(DEFAULT_SETTINGS), show_pg=True))
         self.assertEqual({data for data, style in styles.items() if style == "primary"}, {"nv:res:ra:res_renew"})
 
-    def test_untouched_old_colors_follow_the_new_defaults_and_chosen_ones_stay(self) -> None:
-        stored = {key: previous[0] for key, previous in SHOP_MENU_RETIRED_STYLES.items()}
-        stored["btn_style_res_orders"] = "danger"
+    def test_chosen_shop_colors_stay_even_when_they_equal_an_earlier_default(self) -> None:
+        stored = {"btn_style_res_dash": "success", "btn_style_res_plans": "primary", "btn_style_res_orders": "danger"}
         refreshed = refresh_retired_defaults(dict(stored), DEFAULT_SETTINGS)
-        self.assertEqual(refreshed["btn_style_res_orders"], "danger")
-        for key in SHOP_MENU_RETIRED_STYLES.keys() - {"btn_style_res_orders"}:
-            self.assertEqual(refreshed[key], DEFAULT_SETTINGS[key], key)
+        self.assertEqual(refreshed, stored)
 
     def test_the_shop_home_opens_with_search_alone(self) -> None:
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=EVERY_ENTRY):

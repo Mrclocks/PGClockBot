@@ -249,12 +249,10 @@ class AppearanceNoteTests(unittest.TestCase):
 
 
 class MigrationTests(unittest.TestCase):
-    def test_untouched_old_colors_follow_the_new_defaults_and_chosen_ones_stay(self) -> None:
+    def test_chosen_colors_stay_even_when_they_equal_an_earlier_default(self) -> None:
         stored = {"btn_style_adm_users": "success", "btn_style_adm_orders": "danger", "btn_style_adm_command_center": "primary"}
         refreshed = refresh_retired_defaults(dict(stored), DEFAULT_SETTINGS)
-        self.assertEqual(refreshed["btn_style_adm_users"], DEFAULT_SETTINGS["btn_style_adm_users"])
-        self.assertEqual(refreshed["btn_style_adm_orders"], "danger")
-        self.assertEqual(refreshed["btn_style_adm_command_center"], DEFAULT_SETTINGS["btn_style_adm_command_center"])
+        self.assertEqual(refreshed, stored)
 
     def test_untouched_old_labels_follow_the_new_wording_and_edited_ones_stay(self) -> None:
         stored = {"btn_adm_hub_marketing": "🎯 بازاریابی", "btn_adm_plans": "📦 محصولات من"}

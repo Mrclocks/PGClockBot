@@ -88,11 +88,10 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual([b.callback_data for b in rows[1]], ["adm:resellers:list:0", "adm:resellers:add"])
         self.assertIsNone(rows[1][1].style)
 
-    def test_an_owner_who_kept_the_old_blue_add_button_gets_the_new_default(self) -> None:
+    def test_an_owner_who_picks_the_old_colors_of_the_representative_buttons_keeps_them(self) -> None:
         stored = {"btn_style_adm_res_add": "primary", "btn_style_adm_res_search": ""}
-        refreshed = refresh_retired_defaults(stored, DEFAULT_SETTINGS)
-        self.assertEqual(refreshed["btn_style_adm_res_add"], "")
-        self.assertEqual(refreshed["btn_style_adm_res_search"], "primary")
+        refreshed = refresh_retired_defaults(dict(stored), DEFAULT_SETTINGS)
+        self.assertEqual(refreshed, stored)
 
     def test_a_kept_old_audience_caption_moves_to_the_new_hub_caption(self) -> None:
         stored = {"screen_caption_a_broadcast": "مخاطبان پیام را انتخاب کنید:"}

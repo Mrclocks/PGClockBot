@@ -4,61 +4,15 @@ Defaults are written to the database on first start. A stored value that still e
 earlier default was never edited, so it is shown with the current default instead; a value
 an admin or shop changed stays as it is. Old button labels also keep matching the button on
 keyboards that were sent before the rewording.
+
+Button colours (``btn_style_*``) never belong here: a colour has only four values, so a colour
+picked on purpose looks exactly like an untouched old default and would be reset on every read.
+A new colour default moves the stored untouched rows once, with a migration.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-
-# Colors of admin buttons before only the main action of a screen was blue (catalog defaults).
-ADMIN_MENU_RETIRED_STYLES: dict[str, tuple[str, ...]] = {
-    **{
-        f"btn_style_{button_id}": ("success",)
-        for button_id in (
-            "adm_hub_marketing", "adm_dash", "adm_reports", "adm_orders", "adm_payments", "adm_tickets",
-            "adm_outage_reports", "adm_plans", "adm_users", "adm_resellers", "adm_loyalty", "adm_pg", "pg_stats",
-        )
-    },
-    **{
-        f"btn_style_{button_id}": ("primary",)
-        for button_id in (
-            "adm_command_center", "adm_plans_aud_users", "adm_plans_aud_resellers",
-            "adm_plans_view", "adm_plans_addons", "pg_create", "pg_group", "pg_template",
-        )
-    },
-    "btn_style_adm_loy_overview": ("success",),
-    "btn_style_adm_users_search": ("",),
-    "btn_style_adm_st_find": ("",),
-    "btn_style_adm_res_search": ("",),
-    "btn_style_adm_res_add": ("primary",),
-}
-
-# Colors of shop panel buttons before only the main action of a screen was blue (catalog defaults).
-SHOP_MENU_RETIRED_STYLES: dict[str, tuple[str, ...]] = {
-    "btn_style_res_dash": ("success",),
-    "btn_style_res_users": ("success",),
-    "btn_style_res_billing": ("success",),
-    "btn_style_res_reports": ("success",),
-    "btn_style_res_stats": ("success",),
-    "btn_style_res_orders": ("success",),
-    "btn_style_res_payments": ("success",),
-    "btn_style_res_tickets": ("success",),
-    "btn_style_res_loyalty": ("success",),
-    "btn_style_res_plans": ("primary",),
-    "btn_style_res_plan_addons": ("primary",),
-    "btn_style_res_buy_gb": ("primary",),
-    "btn_style_res_buy_users": ("primary",),
-    "btn_style_res_addon_packs": ("primary",),
-    "btn_style_res_cashback": ("primary",),
-    "btn_style_res_child_pricing": ("primary",),
-    "btn_style_res_command_center": ("primary",),
-    "btn_style_res_gift_codes": ("primary",),
-    "btn_style_res_campaigns": ("primary",),
-    "btn_style_res_discounts": ("primary",),
-    "btn_style_res_funnel": ("primary",),
-    "btn_style_res_grp_customers": ("success",),
-    "btn_style_res_grp_account": ("primary",),
-}
 
 RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     # The shop settings buttons gained the icons the admin settings buttons have.
@@ -129,7 +83,6 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
         "یک بخش را از دکمه‌های زیر انتخاب کنید.\nظاهر، رنگ، گزارش روزانه → وب‌پنل.",
         "یک بخش را از دکمه‌های زیر انتخاب کنید.\nظاهر، رنگ دکمه‌ها و گزارش روزانه را از وب‌پنل تنظیم کنید.",
     ),
-    **ADMIN_MENU_RETIRED_STYLES,
     # The shop panel home became six groups and two direct entries, named like the admin panel.
     "btn_res_dash": ("🏠 خانه نماینده",),
     "btn_res_funnel": ("📊 رفتار کاربر",),
@@ -137,7 +90,6 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "screen_caption_r_home": ("یک بخش را از دکمه‌های زیر انتخاب کنید.",),
     "screen_caption_r_customers": ("فهرست مشتریان و نمایندگان زیرمجموعه.",),
     "screen_caption_r_account": ("کیف پول، تمدید، بسته‌های حجم/کاربر، گزارش و آمار.",),
-    **SHOP_MENU_RETIRED_STYLES,
 }
 
 
