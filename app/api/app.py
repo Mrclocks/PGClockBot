@@ -2598,8 +2598,11 @@ def create_api_app(lifespan=None) -> FastAPI:
         # Bot settings tabs only in horizontal nav; panel tabs use sidebar.
         page_tabs = SETTINGS_TABS if tab not in PANEL_SETTINGS_KEYS else []
 
+        from app.services.blupal_webhook import webhook_url
+
         ctx: dict = {
             "staff": staff,
+            "blupal_webhook_url": webhook_url(0) if tab == "payment" else "",
             "values": values,
             "groups": groups,
             "tab_groups": tab_groups,

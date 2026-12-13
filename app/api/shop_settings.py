@@ -281,8 +281,11 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             groups = {name: kept for name, fields in groups.items() if (kept := [f for f in fields if f[0] not in hidden])}
 
         profile = await _load_profile(session, rid)
+        from app.services.blupal_webhook import webhook_url
+
         ctx: dict = {
             "staff": staff,
+            "blupal_webhook_url": webhook_url(rid) if tab == "payment" else "",
             "values": values,
             "groups": groups,
             "tab_groups": list(groups.keys()),

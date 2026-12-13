@@ -4,10 +4,11 @@ const assert = require("node:assert/strict");
 const fields = require("../app/web/static/psp-fields.js");
 const { showWhenMatches } = require("../app/web/static/panel-ds.js");
 
-const SPECIFIC = ["merchant", "api_key", "sandbox", "pay_url", "request_method", "webhook_secret"];
+const SPECIFIC = ["merchant", "api_key", "sandbox", "pay_url", "request_method", "webhook_secret", "blupal_url"];
 const shownFor = (provider) => SPECIFIC.filter((field) => fields.isShown(field, provider));
 
 assert.deepEqual(shownFor("zarinpal"), ["merchant", "sandbox"]);
+assert.deepEqual(shownFor("blupal"), ["api_key", "blupal_url"]);
 assert.deepEqual(shownFor("sunpay"), ["api_key", "pay_url", "request_method"]);
 assert.deepEqual(shownFor("tonpays"), ["api_key", "webhook_secret"]);
 assert.deepEqual(shownFor("tetraminator"), ["api_key"]);
