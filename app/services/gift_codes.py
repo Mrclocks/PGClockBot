@@ -24,6 +24,7 @@ from app.db.models import (
     RandomDiscount,
 )
 from app.services.authz import authz_from_staff, can_shop
+from app.services.gift_plans import not_gift_order
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.staff_audit import StaffActor, add_staff_action
 from app.services.date_display import format_date
@@ -374,6 +375,7 @@ async def check_first_purchase(
                 ),
                 Order.amount + Order.discount_amount > 0,
                 or_(Plan.is_trial.is_(False), Order.note.like("svc_addon:%")),
+                not_gift_order(),
             )
             .limit(1)
         )

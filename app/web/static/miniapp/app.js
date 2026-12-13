@@ -211,6 +211,7 @@
     club: () => core.api("/api/mini/club"),
     wheel: () => core.api("/api/mini/club/wheel"),
     cashback: () => core.api("/api/mini/cashback"),
+    gifts: () => core.api("/api/mini/gifts"),
     review: () => core.api("/api/mini/review"),
     resub: () => core.api("/api/mini/reseller/subscription"),
   };
@@ -1122,8 +1123,10 @@
     if (body) return viewHead("باشگاه مشتریان") + body;
     if (!state.clubHistory) state.clubHistory = { items: r.data.club.history || [], hasMore: !!r.data.club.history_more };
     const wheel = resource("wheel");
+    const gifts = resource("gifts");
     return viewHead("باشگاه مشتریان")
-      + R.clubHtml(r.data.club, state.clubHistory, wheel.status === "ready" ? R.wheelCardHtml(wheel.data) : "");
+      + R.clubHtml(r.data.club, state.clubHistory, wheel.status === "ready" ? R.wheelCardHtml(wheel.data) : "",
+        gifts.status === "ready" ? R.giftsCardHtml(gifts.data) : "");
   }
 
   function reviewViewHtml() {
@@ -2104,6 +2107,7 @@
         const res = await core.api("/api/mini/club/wheel/spin", { method: "POST", body: {} });
         state.resources.wheel = { status: "ready", data: { ...(resource("wheel").data || {}), wheel: res.wheel } };
         invalidate("club");
+        invalidate("gifts");
         state.clubHistory = null;
         core.haptic(res.result && res.result.won ? "ok" : "select");
         openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(res.result));
@@ -2174,12 +2178,74 @@
       }
       closeSheet();
       resetClub();
+      invalidate("gifts");
       if (res) {
         core.haptic("success");
         core.toast(res.message || "جایزه دریافت شد");
         if (res.discount_code) openSheet("reward-code", "کد تخفیف شما", R.rewardCodeHtml(res.discount_code));
       }
       if (!res || reward.type === "wallet_credit" || reward.needs_service) await refreshAfterChange();
+      if (state.view === "club") renderView();
+    });
+  }
+
+  /* ---------- invite gifts of volume or days ---------- */
+
+  async function chooseGiftService(id, trigger) {
+    await guarded("gift-services", trigger, async () => {
+      let res;
+      try {
+        res = await core.api(`/api/mini/gifts/${Number(id)}/services`);
+      } catch (err) {
+        invalidate("gifts");
+        core.toast(err.message, "err");
+        if (state.view === "club") renderView();
+        return;
+      }
+      openSheet("gift", "هدیهٔ " + core.faDigits(res.gift.label), R.giftServicePickerHtml(res.gift, res.services));
+    });
+  }
+
+  /** One request per tap and no automatic retry: an unknown result is settled by reading the gifts again. */
+  async function applyGift(id, serviceId, trigger) {
+    const ok = await core.confirmAction("هدیه روی این سرویس اعمال شود؟ بعد از اعمال جابه‌جا نمی‌شود.");
+    if (!ok) return;
+    await guarded("gift-apply", trigger, async () => {
+      let res = null;
+      try {
+        res = await core.api(`/api/mini/gifts/${Number(id)}/apply`, { method: "POST", body: { service_id: serviceId } });
+      } catch (err) {
+        core.toast(err.status === 0 ? "نتیجه مشخص نشد؛ هدیه‌ها دوباره خوانده شد." : err.message, "err");
+      }
+      closeSheet();
+      invalidate("gifts");
+      if (res) {
+        core.haptic(res.review ? "select" : "success");
+        core.toast(res.message || "انجام شد");
+        if (!res.review) await refreshAfterChange();
+      }
+      if (state.view === "club") renderView();
+    });
+  }
+
+  /** One request per tap and no automatic retry: the service is created at most once by the server. */
+  async function claimGift(id, trigger) {
+    if (!id) return;
+    const ok = await core.confirmAction("یک سرویس تازه از پلن این هدیه برایتان ساخته شود؟");
+    if (!ok) return;
+    await guarded("gift-claim", trigger, async () => {
+      let res = null;
+      try {
+        res = await core.api(`/api/mini/gifts/${Number(id)}/claim`, { method: "POST", body: {} });
+      } catch (err) {
+        core.toast(err.status === 0 ? "نتیجه مشخص نشد؛ هدیه‌ها دوباره خوانده شد." : err.message, "err");
+      }
+      invalidate("gifts");
+      if (res) {
+        core.haptic(res.review ? "select" : "success");
+        core.toast(res.message || "انجام شد");
+        if (!res.review) await refreshAfterChange();
+      }
       if (state.view === "club") renderView();
     });
   }
@@ -2464,6 +2530,13 @@
       if (reward && serviceId) redeemReward(reward, serviceId, el);
     },
     "club-history-more": (el) => loadMoreClubHistory(el),
+    "use-gift": (el) => chooseGiftService(intAttr(el, "data-id"), el),
+    "claim-gift": (el) => claimGift(intAttr(el, "data-id"), el),
+    "apply-gift": (el) => {
+      const id = intAttr(el, "data-id");
+      const serviceId = intAttr(el, "data-service");
+      if (id && serviceId) applyGift(id, serviceId, el);
+    },
     "checkout-pay": (el) => payCheckout(el),
     "checkout-cancel": (el) => cancelCheckout(el),
     "custom-step": (el) => stepCustom(el),

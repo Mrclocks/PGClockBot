@@ -22,8 +22,12 @@ from app.api.miniapp_pages import register_miniapp_pages
 from app.db.models import Base, BotUser, CampaignRecipient, MarketingPreference, Order, Plan, ServiceAutomation, ServiceCancellation, ShopWallet, TargetedCampaign, UserService, WalletTransaction
 from app.services.campaign_optout_button import DEFAULT_LABEL, LABEL_LIMIT, OPTOUT_CALLBACK, optout_markup, save_optout_button
 from app.services.campaigns import audience_query, campaign_progress, change_campaign_state, create_campaign, process_campaign, set_marketing_preference
+from app.services.prize_gifts import issue_prize_gift
+from app.services.reward_grant_apply import apply_grant
+from app.services.reward_grants import SOURCE_CLUB
 from app.services.service_cancellations import approve_cancellation, cancellation_status, reject_cancellation, request_cancellation
 from app.services.service_renewals import assert_service_quota_available
+from app.services.service_scope import service_shop_id
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_shop_reseller_id
 from app.services.numbers import to_fa_digits
 from app.services.web_numbers import WEB_NUMBER_FILTERS
@@ -253,9 +257,14 @@ class CustomerFeaturesTests(unittest.IsolatedAsyncioTestCase):
         await self.approve(row["id"])
         auto = await self.session.get(ServiceAutomation, 11)
         self.assertFalse(auto.renew_enabled or auto.volume_enabled)
-        from app.services.loyalty import apply_service_reward
-        with self.assertRaises(ValueError):
-            await apply_service_reward(self.session, self.user, self.service, "time_days", 1)
+        shop_id = await service_shop_id(self.session, self.service)
+        writes = self.panel.writes
+        gift = await issue_prize_gift(self.session, shop_id=shop_id, user_id=self.user.id, source=SOURCE_CLUB,
+                                      key="cancelled", prize_type="time_days", amount=1)
+        await self.session.commit()
+        with self.assertRaisesRegex(ValueError, "هدیه نمی‌پذیرد"):
+            await apply_grant(self.session, user_id=self.user.id, shop_id=shop_id, grant_id=gift.id, service_id=11)
+        self.assertEqual(self.panel.writes, writes)
 
     async def test_invalid_refund_amounts_are_rejected(self):
         row = await self.request()

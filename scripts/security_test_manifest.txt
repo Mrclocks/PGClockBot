@@ -893,3 +893,13 @@ tests/test_notify_bot_handoff.py
 tests/test_reminder_messages.py
 tests/test_operator_queues.py
 tests/test_queue_lists.py
+#
+# Invite gifts of volume or days: issued once, applied once, unknown panel outcome held for review, shop isolation.
+tests/test_reward_grants.py
+tests/test_reward_gifts_bot.py
+tests/test_referral_gift_pages.py
+tests/test_miniapp_gifts.py
+tests/test_cashback_gifts.py
+tests/test_prize_gifts.py
+tests/test_service_gifts.py
+tests/test_service_gifts_bot.py

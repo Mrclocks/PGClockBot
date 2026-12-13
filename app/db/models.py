@@ -51,6 +51,7 @@ class PaymentMethod(str, Enum):
     PSP = "psp"  # Iranian/online PSP with request→verify (additive)
     BBC = "bbc"  # BezanBeCard card-to-card match (per-shop API key)
     STAFF_FREE = "staff_free"  # platform owner / shop operator took their own order free
+    REWARD_GIFT = "reward_gift"  # a gift service a customer won (wheel, club, invite, cashback)
 
 
 class PaymentStatus(str, Enum):
@@ -1658,10 +1659,12 @@ class CashbackRule(Base):
     shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(128))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    # percent (basis points, 1000 = 10%) | fixed (toman)
+    # percent (basis points, 1000 = 10%) | fixed (toman) | volume | duration (``gift_amount``)
     mode: Mapped[str] = mapped_column(String(16), default="percent")
     percent_bps: Mapped[int] = mapped_column(Integer, default=0)
     fixed_amount: Mapped[int] = mapped_column(Integer, default=0)
+    # volume (GB) | duration (days): a gift the customer puts on a service instead of money.
+    gift_amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     max_per_order: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     min_order_amount: Mapped[int] = mapped_column(Integer, default=0)
     # CSV of new | renew | addon
@@ -1760,6 +1763,67 @@ class ReferralReward(Base):
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reversed_amount: Mapped[int] = mapped_column(Integer, default=0)
     unrecoverable_amount: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# A grant in these states is changing its target service right now, or may have changed it;
+# at most one per service, and no other quota change of that service may start meanwhile.
+REWARD_GRANT_IN_FLIGHT: tuple[str, ...] = ("applying", "review")
+
+
+class RewardGrant(Base):
+    """A gift of volume or days a customer keeps until they choose the service to put it on.
+
+    Issued once per event (unique ``issue_key``), it waits (``pending``) until ``available_at``, can
+    be used until ``expires_at``, and moves to ``applying`` with its target saved before the panel is
+    called. A panel call with an unknown outcome leaves it in ``review`` for staff; it is never
+    repeated blindly. The kind and amount are stored, so a later setting change never alters a grant.
+    """
+
+    __tablename__ = "reward_grants"
+    __table_args__ = (
+        UniqueConstraint("issue_key", name="uq_reward_grants_issue_key"),
+        Index(
+            "uq_reward_grants_service_in_flight",
+            "target_service_id",
+            unique=True,
+            postgresql_where=text("status IN ('applying', 'review')"),
+        ),
+        Index("ix_reward_grants_status_available", "status", "available_at"),
+        Index("ix_reward_grants_status_expires", "status", "expires_at"),
+        Index("ix_reward_grants_shop_user_status", "shop_id", "user_id", "status"),
+        Index("ix_reward_grants_source_order", "source_order_id"),
+        Index("uq_reward_grants_order", "order_id", unique=True, postgresql_where=text("order_id IS NOT NULL")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"))
+    # referral_inviter | referral_invitee
+    source: Mapped[str] = mapped_column(String(32))
+    source_order_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # The rule that gave it, when a rule did (a cashback rule); its monthly cap counts these.
+    source_rule_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # The other side of the event: the invited friend for the inviter, the inviter for the friend.
+    source_user_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    issue_key: Mapped[str] = mapped_column(String(96))
+    # volume (GB) | duration (days), the kinds of service_addons | service (a new service of ``plan_id``)
+    kind: Mapped[str] = mapped_column(String(16))
+    amount: Mapped[int] = mapped_column(Integer)
+    # A service gift's plan, with its name at issue time so a later rename never changes the gift.
+    plan_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    plan_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    # The zero-amount order that delivers a service gift; its status is the gift's real outcome.
+    order_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # pending | available | applying | applied | review | expired | cancelled
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    target_service_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    apply_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    review_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 

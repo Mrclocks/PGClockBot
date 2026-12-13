@@ -30,6 +30,7 @@ from app.services.marketing_nav import (
     FUNNEL,
     GIFT_CODES,
     RANDOM_DISCOUNTS,
+    REFERRAL_GIFTS,
     SHOP_BROADCAST,
     TRIAL_USERS,
     MarketingSection,
@@ -127,8 +128,8 @@ class MarketingSectionVisibilityTests(unittest.TestCase):
     def test_owner_sees_every_section_in_order(self):
         self.assertEqual(
             _keys(OWNER),
-            [CLUB, CLUB_TRANSACTIONS, DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK, CAMPAIGNS, TRIAL_USERS,
-             FUNNEL, BROADCAST, CHANNELS],
+            [CLUB, CLUB_TRANSACTIONS, REFERRAL_GIFTS, DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK,
+             CAMPAIGNS, TRIAL_USERS, FUNNEL, BROADCAST, CHANNELS],
         )
 
     def test_legacy_admin_without_owner_principal_gets_no_tenant_sections(self):

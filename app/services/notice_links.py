@@ -50,6 +50,7 @@ NOTICE_SCREENS: frozenset[str] = frozenset({
     "nv:s:home",
     "nv:w:home",
     "nv:loy:home",
+    "rg:list",
     "svc:list",
     "shop:list",
     # Customer screens a group message button may open (message_buttons.SCREENS).

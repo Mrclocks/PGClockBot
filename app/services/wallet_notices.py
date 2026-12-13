@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from aiogram.types import InlineKeyboardMarkup
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,8 +23,11 @@ logger = logging.getLogger(__name__)
 SEND_INTERVAL_SECONDS = 0.05
 
 
-async def send_wallet_notices(session: AsyncSession, shop_id: int | None, notices: list[tuple[int, str]]) -> None:
-    """Send each ``(user_id, html_text)`` through the shop's bot with a wallet button."""
+async def send_wallet_notices(
+    session: AsyncSession, shop_id: int | None, notices: list[tuple[int, str]], *,
+    markup: InlineKeyboardMarkup | None = None,
+) -> None:
+    """Send each ``(user_id, html_text)`` through the shop's bot with ``markup`` (a wallet button by default)."""
     if not notices:
         return
     users = {int(u.id): u for u in (await session.scalars(
@@ -31,7 +35,7 @@ async def send_wallet_notices(session: AsyncSession, shop_id: int | None, notice
     first = users.get(int(notices[0][0]))
     if first is None:
         return
-    wallet_markup = customer_notice_markup(wallet=True)
+    wallet_markup = markup or customer_notice_markup(wallet=True)
     try:
         bot, should_close = await open_notify_bot_for_user(session, first, shop_id=shop_id)
     except ShopBotUnavailable:

@@ -31,6 +31,7 @@ from app.db.models import (
 from app.services.formatting import format_toman
 from app.services.cashback import reverse_after_refund
 from app.services.referral_rewards import reverse_after_void
+from app.services.reward_grants import cancel_after_void as cancel_gifts_after_void
 from app.services.cashback_topup import reverse_after_topup_void
 from app.services.service_transfer_guard import order_service_was_transferred
 from app.services.loyalty import reverse_order_points
@@ -315,6 +316,7 @@ async def _reverse_points(session: AsyncSession, order: Order | None, payment_id
         await session.rollback()
     await reverse_after_refund(session, order_id=int(order.id), reason=f"ابطال پرداخت #{payment_id}")
     await reverse_after_void(session, order_id=int(order.id), reason=f"ابطال پرداخت #{payment_id}")
+    await cancel_gifts_after_void(session, order_id=int(order.id), reason=f"ابطال پرداخت #{payment_id}")
 
 
 async def void_approved_payment(

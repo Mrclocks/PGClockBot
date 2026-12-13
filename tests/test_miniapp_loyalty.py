@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api import miniapp_loyalty
 from app.api.miniapp_loyalty import register_miniapp_loyalty
 from app.db.models import (
+    RewardGrant,
     Base,
     BotUser,
     LoyaltyReward,
@@ -23,7 +24,9 @@ from app.db.models import (
     UserService,
     WalletTransaction,
 )
-from app.services.customer_loyalty import HISTORY_PAGE_SIZE, UNKNOWN_OUTCOME_MESSAGE
+from app.services.customer_loyalty import HISTORY_PAGE_SIZE
+from app.services.reward_grant_apply import REVIEW_MESSAGE
+from app.services.service_addons import PanelWriteUnknown
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine
 
@@ -75,7 +78,7 @@ class MiniAppClubTestCase(unittest.IsolatedAsyncioTestCase):
         await self.session.commit()
         self.shop_token = set_shop_reseller_id(None)
         miniapp_loyalty._bot_username_cache.clear()
-        self.apply_service_reward = AsyncMock()
+        self.apply_to_panel = AsyncMock()
 
         async def load_user(session, _request):
             return await session.scalar(select(BotUser).where(BotUser.id == self.caller_id))
@@ -88,8 +91,8 @@ class MiniAppClubTestCase(unittest.IsolatedAsyncioTestCase):
             patch("app.services.miniapp_auth.is_bot_platform_admin", side_effect=lambda u: u.role == "admin"),
             patch("app.api.miniapp_loyalty.get_settings", return_value=SimpleNamespace(bot_username="")),
             patch("app.api.miniapp_loyalty.open_notify_bot_for_user", AsyncMock(return_value=(self.bot, True))),
-            # The panel is not under test: the grant is recorded by the mock.
-            patch("app.services.loyalty.apply_service_reward", self.apply_service_reward),
+            # The panel is not under test: the gift engine's panel write is recorded by the mock.
+            patch("app.services.reward_grant_apply.apply_gift_to_service", self.apply_to_panel),
         ]
         for p in self.patches:
             p.start()
@@ -202,32 +205,54 @@ class ClubRedeemTests(MiniAppClubTestCase):
         self.assertEqual((await self.user()).points_balance, 500)
         self.assertEqual(await self.redemptions(), 0)
 
+    async def gifts(self) -> list[RewardGrant]:
+        self.session.expire_all()
+        return list(await self.session.scalars(select(RewardGrant).order_by(RewardGrant.id)))
+
     async def test_service_reward_goes_to_the_callers_platform_service_only(self) -> None:
         self.assertEqual((await self.redeem(3)).status_code, 400, "a service must be chosen")
         for service_id in (11, 12, 999):
             with self.subTest(service_id=service_id):
                 self.assertEqual((await self.redeem(3, service_id=service_id)).status_code, 400)
-        self.apply_service_reward.assert_not_awaited()
-        self.assertEqual((await self.redeem(3, service_id=10)).status_code, 200)
-        self.apply_service_reward.assert_awaited_once()
-        self.assertEqual(self.apply_service_reward.await_args.args[2].id, 10)
+        self.apply_to_panel.assert_not_awaited()
+        self.assertEqual(await self.gifts(), [], "a refused target issues no gift")
+        response = await self.redeem(3, service_id=10)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["message"], "جایزه روی سرویس اعمال شد")
+        self.apply_to_panel.assert_awaited_once()
+        self.assertEqual(self.apply_to_panel.await_args.args[1].id, 10)
+        self.assertEqual(self.apply_to_panel.await_args.kwargs["amount"], 5)
+        self.assertEqual([(g.status, g.target_service_id, g.shop_id) for g in await self.gifts()], [("applied", 10, None)])
         self.assertEqual((await self.user()).points_balance, 300)
 
-    async def test_panel_timeout_reports_unknown_outcome_and_keeps_points(self) -> None:
-        self.apply_service_reward.side_effect = httpx.ReadTimeout("slow panel")
+    async def test_panel_timeout_spends_points_and_sends_the_gift_to_review(self) -> None:
+        self.apply_to_panel.side_effect = PanelWriteUnknown("slow panel")
         response = await self.redeem(3, service_id=10)
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["detail"], UNKNOWN_OUTCOME_MESSAGE)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["message"], REVIEW_MESSAGE)
         self.assertNotIn("slow panel", response.text)
-        self.assertEqual((await self.user()).points_balance, 500)
-        self.assertEqual(await self.redemptions(), 0)
+        self.assertEqual((await self.user()).points_balance, 300)
+        self.assertEqual(await self.redemptions(), 1)
+        self.assertEqual([g.status for g in await self.gifts()], ["review"])
+        self.apply_to_panel.reset_mock(side_effect=True)
+        self.assertEqual((await self.redeem(3, service_id=10)).status_code, 200)
+        self.apply_to_panel.assert_not_awaited()
+        self.assertEqual([g.status for g in await self.gifts()], ["review", "available"],
+                         "the service stays locked while its gift is in review; the new gift waits in the list")
+
+    async def test_panel_refusal_keeps_the_gift_for_another_service(self) -> None:
+        self.apply_to_panel.side_effect = ValueError("ظرفیت کافی نیست")
+        response = await self.redeem(3, service_id=10)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("هدیه‌های من", response.json()["message"])
+        self.assertEqual((await self.user()).points_balance, 300)
+        self.assertEqual([(g.status, g.target_service_id) for g in await self.gifts()], [("available", None)])
 
     async def test_failed_grant_without_the_panel_spends_nothing(self) -> None:
         with patch("app.services.wallet.credit_wallet", AsyncMock(side_effect=RuntimeError("db detail"))):
             response = await self.redeem(1)
         self.assertEqual(response.status_code, 500)
         self.assertNotIn("db detail", response.text)
-        self.assertNotEqual(response.json()["detail"], UNKNOWN_OUTCOME_MESSAGE, "no panel call, so the outcome is known")
         user = await self.user()
         self.assertEqual((user.points_balance, user.wallet_balance), (500, 0))
 

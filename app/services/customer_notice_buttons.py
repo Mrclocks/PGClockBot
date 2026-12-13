@@ -14,6 +14,7 @@ from app.services.support_button import SUPPORT_BUTTON_LABEL, SUPPORT_NOTICE_CAL
 
 WALLET = ("👛 کیف پول", "nv:w:home")
 CLUB = ("⭐ باشگاه مشتریان", "nv:loy:home")
+GIFTS = ("🎁 هدیه‌های من", "rg:list")
 MY_SERVICES = ("📦 سرویس‌های من", "svc:list")
 BUY_NEW = ("🛒 خرید سرویس جدید", "shop:list")
 RENEW_LABEL = "🔄 تمدید سرویس"
@@ -69,9 +70,10 @@ def help_row(*, services: bool = True) -> list[InlineKeyboardButton]:
 
 
 def customer_notice_markup(
-    *, wallet: bool = False, club: bool = False, services: bool = False, support: bool = False
+    *, wallet: bool = False, club: bool = False, services: bool = False, support: bool = False, gifts: bool = False
 ) -> InlineKeyboardMarkup | None:
-    row = [_open(text, data) for wanted, (text, data) in ((wallet, WALLET), (club, CLUB), (services, MY_SERVICES)) if wanted]
+    choices = ((gifts, GIFTS), (wallet, WALLET), (club, CLUB), (services, MY_SERVICES))
+    row = [_open(text, data) for wanted, (text, data) in choices if wanted]
     rows = [row] if row else []
     if support:
         rows.append(support_row())

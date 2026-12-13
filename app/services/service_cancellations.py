@@ -19,9 +19,19 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, Order, ServiceAutomation, ServiceCancellation, ShopWallet, UserService
+from app.db.models import (
+    REWARD_GRANT_IN_FLIGHT,
+    BotUser,
+    Order,
+    RewardGrant,
+    ServiceAutomation,
+    ServiceCancellation,
+    ShopWallet,
+    UserService,
+)
 from app.services.cashback import reverse_after_refund
 from app.services.referral_rewards import reverse_after_cancellation
+from app.services.reward_grants import cancel_after_cancellation as cancel_gifts_after_cancellation
 from app.services.cancellation_customer_notice import notify_cancellation_decision
 from app.services.cancellation_refund import RefundQuote, outside_window, period_payment, quote_refund, remaining_share
 from app.services.cancellation_snapshot import ConnectionSnapshot, prior_refund_count, snapshot_from_info
@@ -53,6 +63,17 @@ async def lock_service_mutation(session, service_id):
     ).values(is_cancelled=False).execution_options(synchronize_session=False))
     if result.rowcount != 1:
         raise ValueError("این سرویس لغو شده یا لغو آن در حال بررسی است")
+    # A gift being put on the service changes its quota outside the order claims; wait for it.
+    if await gift_in_flight(session, service_id):
+        raise ValueError("تغییر دیگری برای این سرویس در حال انجام یا بررسی است")
+
+
+async def gift_in_flight(session: AsyncSession, service_id: int) -> bool:
+    """Whether a gift is being put on the service, or may have been and waits for review."""
+    gift = await session.scalar(select(RewardGrant.id).where(
+        RewardGrant.target_service_id == int(service_id), RewardGrant.status.in_(REWARD_GRANT_IN_FLIGHT),
+    ).limit(1))
+    return gift is not None
 
 
 async def owned_cancellation_service(session, user, service_id, shop_id):
@@ -337,7 +358,7 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
         Order.service_id == service.id,
         or_(Order.service_mutation_pending.is_(True), Order.status.not_in(["delivered", "rejected", "cancelled"])),
     ).limit(1))
-    if busy:
+    if busy or await gift_in_flight(session, service.id):
         await session.rollback()
         raise ValueError("سفارش باز سرویس باید پیش از لغو تعیین تکلیف شود")
     await session.commit()
@@ -379,5 +400,6 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
         await reverse_after_refund(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}")
     await reverse_after_cancellation(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}",
                                      refunded=bool(amount))
+    await cancel_gifts_after_cancellation(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}")
     await notify_cancellation_decision(session, request_id)
     return row

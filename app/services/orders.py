@@ -71,6 +71,9 @@ from app.services.discount_rules import apply_automatic_discounts, release_rule_
 from app.services.trial_guard import assert_trial_account_age
 from app.services.shop_membership import ensure_member
 from app.services.cashback import grant_after_delivery
+from app.services.cashback_gifts import gift_after_delivery as cashback_gift_after_delivery
+from app.services.referral_gifts import gift_after_delivery
+from app.services.gift_plans import is_gift_order
 from app.services.referral_rewards import reward_after_delivery
 from app.services.coupon_programs import issue_after_delivery, issue_referral_reward
 from app.services.cashback_topup import grant_after_topup
@@ -1140,6 +1143,12 @@ async def _assert_shop_can_afford_plan(
         ChargeEvent.CREATE, data_limit_bytes=plan_limit_bytes(plan), days=int(plan.duration_days or 0)
     )
     await _assert_affordable(session, shop_rid, change, quantity=quantity)
+
+
+async def assert_plan_deliverable(session: AsyncSession, shop_rid: int | None, plan: Plan) -> None:
+    """Refuse a new service of ``plan`` the shop cannot deliver now (volume ceiling, PAYG balance)."""
+    await _assert_plan_volume_available(session, shop_rid, plan)
+    await _assert_shop_can_afford_plan(session, shop_rid, plan)
 
 
 async def _assert_affordable(
@@ -2446,6 +2455,33 @@ async def reject_order(session: AsyncSession, order: Order, *, note: str = "") -
 
 
 @outside_web_read_budget
+async def _reward_new_sale(session: AsyncSession, order: Order) -> None:
+    """The rewards of a committed new sale. Each is best effort, and a failed one rolls the shared
+    session back so the next one (cashback last) still runs."""
+    order_id = int(order.id)
+    try:
+        await _maybe_pay_referral_bonus(session, order)
+    except Exception:
+        logger.warning("referral bonus step failed order=%s", order_id, exc_info=True)
+        await rollback_and_reload(session, order)
+    try:
+        from app.services.loyalty import consume_loyalty_discount_for_order, on_order_delivered
+
+        await consume_loyalty_discount_for_order(session, order)
+        await session.commit()
+        await on_order_delivered(session, order)
+    except Exception:
+        logger.warning("loyalty on_order_delivered failed order=%s", order_id, exc_info=True)
+        await rollback_and_reload(session, order)
+    await grant_after_delivery(session, order)
+    await cashback_gift_after_delivery(session, order)
+    await reward_after_delivery(session, order)
+    await gift_after_delivery(session, order)
+    await issue_after_delivery(session, order)
+    await _issue_referrer_coupon(session, order)
+    await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")
+
+
 async def deliver_order(
     session: AsyncSession, order: Order, *, attempt: DeliveryAttempt | None = None
 ) -> Order:
@@ -2738,27 +2774,9 @@ async def deliver_order(
         await finish_charge(session, payg_charge, commit=False)
         await session.commit()
         await session.refresh(order)
-        # The order is committed as delivered. Each reward below is best effort, and a failed one rolls
-        # the shared session back so the next one (cashback last) still runs.
-        try:
-            await _maybe_pay_referral_bonus(session, order)
-        except Exception:
-            logger.warning("referral bonus step failed order=%s", order_id, exc_info=True)
-            await rollback_and_reload(session, order)
-        try:
-            from app.services.loyalty import consume_loyalty_discount_for_order, on_order_delivered
-
-            await consume_loyalty_discount_for_order(session, order)
-            await session.commit()
-            await on_order_delivered(session, order)
-        except Exception:
-            logger.warning("loyalty on_order_delivered failed order=%s", order_id, exc_info=True)
-            await rollback_and_reload(session, order)
-        await grant_after_delivery(session, order)
-        await reward_after_delivery(session, order)
-        await issue_after_delivery(session, order)
-        await _issue_referrer_coupon(session, order)
-        await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")
+        # A gift service is not a sale: it earns no points, cashback, invite gift or coupon.
+        if not is_gift_order(order):
+            await _reward_new_sale(session, order)
         return order
     except Exception as exc:
         if attempt is not None:
@@ -3126,6 +3144,7 @@ async def _notify_renewal_delivered(session: AsyncSession, order: Order) -> None
     except Exception:
         logger.warning("loyalty on_order_delivered renew failed order=%s", order.id, exc_info=True)
     await grant_after_delivery(session, order)
+    await cashback_gift_after_delivery(session, order)
     await reward_after_delivery(session, order)
     await issue_after_delivery(session, order)
     await queue_auto_renew_offer(session, order)

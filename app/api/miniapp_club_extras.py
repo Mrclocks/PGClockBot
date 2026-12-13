@@ -65,6 +65,7 @@ def _spin_row(result: SpinResult) -> dict:
         "cost_points": result.cost_points,
         "discount_code": result.discount_code or "",
         "replayed": result.replayed,
+        "gift": result.gift_id is not None,
     }
 
 
@@ -78,6 +79,7 @@ def _offer_row(offer: CashbackOffer) -> dict:
         "events": list(offer.events),
         "first_purchase_only": offer.first_purchase_only,
         "ends_at": offer.ends_at.isoformat() if offer.ends_at else None,
+        "gift": offer.gift,
     }
 
 

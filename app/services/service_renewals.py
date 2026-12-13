@@ -9,11 +9,10 @@ from dataclasses import dataclass, field
 from datetime import timezone
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.catalog_pricing import quote_product
-from app.db.models import Order, Plan
+from app.db.models import Plan
 from app.services.orders import list_active_plans
 from app.services.plan_categories import shop_categories_for_menu
 from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries
@@ -25,11 +24,13 @@ from app.services.formatting import (
 from app.services.account_hold_guard import assert_service_not_held
 from app.services.service_freeze_guard import assert_not_frozen
 from app.services.service_live_info import validate_service_info
+from app.services.service_mutation_guard import (  # noqa: F401 - re-exported for existing importers
+    SERVICE_REMOVED_FROM_PANEL,
+    assert_service_on_panel,
+    assert_service_quota_available,
+)
 
 GB = 1024**3
-SERVICE_REMOVED_FROM_PANEL = (
-    "این سرویس از پنل حذف شده است؛ تمدید یا افزایش آن ممکن نیست. برای بررسی با پشتیبانی تماس بگیرید."
-)
 PREVIEW_NOTICE = "پیش‌نمایش بر اساس مانده فعلی است؛ مصرف و گذشت زمان تا اجرای تمدید از مانده کم می‌شود."
 
 
@@ -281,24 +282,6 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
         "rows": rows, "lines": [f"{label}: {value}" for label, value in rows],
         "warnings": warnings, "notice": PREVIEW_NOTICE,
     }
-
-
-def assert_service_on_panel(service: Any) -> None:
-    """Refuse to sell a renewal or a pack for a service the panel confirmed it no longer has.
-
-    The flag is set only after a clean 404 (see ``service_panel_presence``); taking money for it
-    would only end in a paid order that can never be delivered.
-    """
-    if getattr(service, "panel_missing_at", None) is not None:
-        raise ValueError(SERVICE_REMOVED_FROM_PANEL)
-
-
-async def assert_service_quota_available(session, service_id: int):
-    from app.services.service_cancellations import lock_service_mutation
-    await lock_service_mutation(session, service_id)
-    query = select(Order.id).where(Order.service_id == service_id, Order.service_mutation_pending.is_(True))
-    if await session.scalar(query.limit(1)) is not None:
-        raise ValueError("تغییر سهمیهٔ قبلی این سرویس هنوز تعیین تکلیف نشده است؛ با پشتیبانی تماس بگیرید")
 
 
 async def validate_renewal_selection(session, *, user_id, service, plan, shop_id):

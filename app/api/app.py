@@ -149,6 +149,7 @@ from app.api.pg_panel_access_pages import register_pg_panel_access_pages
 from app.api.payg_charge_pages import register_payg_charge_pages
 from app.api.shop_credit_pages import register_shop_credit_pages
 from app.api.cashback_pages import register_cashback_pages
+from app.api.referral_gift_pages import register_referral_gift_pages
 from app.api.discount_rule_pages import register_discount_rule_pages
 from app.api.reseller_finance_pages import register_reseller_finance_pages
 from app.api.billing_report_pages import register_billing_report_pages
@@ -1699,6 +1700,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.miniapp_codes import register_miniapp_codes
     from app.api.miniapp_custom_plan import register_miniapp_custom_plan
     from app.api.miniapp_feeds import register_miniapp_feeds
+    from app.api.miniapp_gifts import register_miniapp_gifts
     from app.api.miniapp_guides import register_miniapp_guides
     from app.api.miniapp_loyalty import register_miniapp_loyalty
     from app.api.miniapp_onboarding import register_miniapp_onboarding
@@ -1729,6 +1731,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_miniapp_guides(app, get_db=get_db)
     register_miniapp_loyalty(app, get_db=get_db)
     register_miniapp_club_extras(app, get_db=get_db)
+    register_miniapp_gifts(app, get_db=get_db)
     register_miniapp_reseller(app, get_db=get_db)
     register_miniapp_review(app, get_db=get_db)
     register_miniapp_staff_desk(app, get_db=get_db)
@@ -1775,6 +1778,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_payg_charge_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     register_shop_credit_pages(app, require_admin=require_admin, get_db=get_db)
     register_cashback_pages(app, render=render, require_staff=require_staff, get_db=get_db)
+    register_referral_gift_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_discount_rule_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_reseller_finance_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_billing_report_pages(app, render=render, require_admin=require_admin, get_db=get_db)

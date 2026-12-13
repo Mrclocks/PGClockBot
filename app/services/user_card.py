@@ -36,6 +36,7 @@ USER_CARD_PAGES: dict[str, str] = {
     "cleanup": "/service-cleanup",
     "applications": "/resellers/applications",
     "loyalty": "/loyalty",
+    "gifts": "/referral-gifts",
 }
 
 PAID_ORDER_STATUSES = (

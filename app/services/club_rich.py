@@ -14,6 +14,7 @@ from aiogram.types import InputRichMessage
 from app.services.date_display import format_date
 from app.services.formatting import format_toman
 from app.services.numbers import to_fa_digits
+from app.services.prize_gifts import typed_prize_value
 from app.services.rich_report import RichGrid, RichSection, Verbatim, build_rich_report
 
 NO_EXPIRY = "بدون انقضا"
@@ -36,7 +37,7 @@ def rewards_rich(rewards: Sequence[Any], points: int, type_labels: dict[str, str
         return build_rich_report("🎁 جوایز", sections)
     grid = RichGrid(
         header=["جایزه", "نوع و مقدار", "هزینه (امتیاز)"],
-        rows=[[r.name or "—", f"{type_labels.get(r.reward_type, r.reward_type)}: {to_fa_digits(r.reward_value)}",
+        rows=[[r.name or "—", typed_prize_value(type_labels.get(r.reward_type, r.reward_type), r.reward_type, r.reward_value),
                str(r.points_cost)] for r in rewards],
         text_columns=frozenset({0, 1}),
     )

@@ -1375,6 +1375,7 @@
     if (r.type === "time_days") return `${num(value)} روز اعتبار`;
     if (r.type === "wallet_credit") return `${money(value)} اعتبار کیف پول`;
     if (r.type === "discount_percent") return `${num(value)}٪ تخفیف`;
+    if (r.type === "service_plan") return r.plan_name ? `سرویس ${r.plan_name}` : (r.type_label || "");
     return r.type_label || "";
   }
 
@@ -1385,6 +1386,7 @@
     if (r.type === "time_days") return `${num(value)} روز`;
     if (r.type === "wallet_credit") return money(value);
     if (r.type === "discount_percent") return `${num(value)}٪`;
+    if (r.type === "service_plan") return r.plan_name || r.type_label || "";
     return r.type_label || "";
   }
 
@@ -1491,12 +1493,14 @@
     return `<div class="result-head"><span class="row-icon tone-${won ? "amber" : "sky"}">${icon("gift")}</span>
         <div><strong>${esc(res.prize_label || (won ? "جایزه" : "این بار جایزه‌ای نبود"))}</strong>
         <span class="muted sm">${won && res.type_label ? esc(res.type_label) + "، " : ""}هزینه: ${esc(cost)}</span></div></div>
-      ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}`;
+      ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}
+      ${res.gift ? '<p class="muted sm">جایزه به «هدیه‌های من» در صفحهٔ باشگاه اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید.</p>' : ""}`;
   }
 
   function cashbackOfferText(o) {
+    const events = o.events && o.events.length ? " برای " + o.events.join(" و ") : "";
     const value = o.percent != null ? `${num(Number(o.percent).toFixed(2).replace(/\.?0+$/, ""))}٪` : money(o.fixed_amount);
-    const parts = [`${value} کش‌بک${o.events && o.events.length ? " برای " + o.events.join(" و ") : ""}`];
+    const parts = [o.gift ? `${faDigits(o.gift)} هدیه${events}` : `${value} کش‌بک${events}`];
     if (o.max_per_order != null) parts.push(`تا سقف ${money(o.max_per_order)}`);
     if (Number(o.min_order_amount) > 0) parts.push(`از خرید ${money(o.min_order_amount)} به بالا`);
     if (o.first_purchase_only) parts.push("فقط اولین خرید");
@@ -1523,6 +1527,47 @@
     </section>`;
   }
 
+  const GIFT_TONES = { available: "ok", pending: "", applying: "warn", review: "warn" };
+
+  function giftDetailText(g) {
+    if (g.status === "available") return `مهلت استفاده تا ${core.formatDate(g.expires_at) || "—"}`;
+    if (g.status === "pending") return `قابل استفاده از ${core.formatDate(g.available_at) || "—"}`;
+    if (g.status === "applying") return "در حال اعمال روی سرویس";
+    return "در حال بررسی پشتیبانی";
+  }
+
+  /** The customer's invite gifts of volume or days; nothing while there are none. */
+  /** A service gift is received as a new service; a volume or days gift goes on a chosen service. */
+  function giftActionHtml(g) {
+    const id = Number(g.id) || 0;
+    return g.is_service
+      ? `<button type="button" class="btn sm" data-action="claim-gift" data-id="${id}">دریافت</button>`
+      : `<button type="button" class="btn sm" data-action="use-gift" data-id="${id}">استفاده</button>`;
+  }
+
+  function giftsCardHtml(data) {
+    const gifts = (data && data.gifts) || [];
+    if (!gifts.length) return "";
+    return `<section class="card list-card" aria-label="هدیه‌های من"><h2 class="card-title">هدیه‌های من</h2>
+      ${gifts.map((g) => `<div class="list-row">
+        <span class="list-row-label"><span><bdi>${esc(faDigits(g.label))}</bdi></span>
+          <span class="muted sm reward-desc">${esc(g.source)}، ${esc(giftDetailText(g))}</span></span>
+        ${g.status === "available" ? giftActionHtml(g) : badge(g.status_label || "", GIFT_TONES[g.status] || "")}
+      </div>`).join("")}
+    </section>`;
+  }
+
+  /** Which service the gift goes on; a confirmation follows the tap. */
+  function giftServicePickerHtml(gift, services) {
+    if (!services || !services.length) {
+      return emptyHtml(`سرویسی ندارید که این هدیه را بپذیرد (سرویس فعال با حجم و زمان محدود). تا ${core.formatDate(gift.expires_at) || "—"} فرصت دارید.`);
+    }
+    return `<p class="muted sm"><bdi>${esc(faDigits(gift.label))}</bdi> به کدام سرویس اضافه شود؟ بعد از اعمال، هدیه جابه‌جا نمی‌شود.</p>
+      <div class="plan-list">${services.map((s) => `<button type="button" class="plan-option" data-action="apply-gift" data-id="${Number(gift.id) || 0}" data-service="${Number(s.id) || 0}">
+        <span class="plan-meta"><strong dir="ltr">${esc(s.name)}</strong></span>${icon("chevron", 16)}
+      </button>`).join("")}</div>`;
+  }
+
   const SERVER_TONES = { healthy: "ok", degraded: "warn", down: "danger" };
 
   /** Published server checks, as the shop's staff chose to show them; never a probe started from here. */
@@ -1537,12 +1582,12 @@
       ${hasMore ? '<button type="button" class="btn ghost block" data-action="servers-more">سرورهای بیشتر</button>' : ""}`;
   }
 
-  /** ``wheelHtml`` is the wheel card, drawn by the caller from its own request. */
-  function clubHtml(club, history, wheelHtml) {
+  /** ``wheelHtml`` and ``giftsHtml`` are cards the caller draws from their own requests. */
+  function clubHtml(club, history, wheelHtml, giftsHtml) {
     if (!club.enabled) {
-      return clubReferralHtml(club.referral) + '<section class="card"><p class="muted">امتیاز و جوایز فعلاً غیرفعال است.</p></section>';
+      return clubReferralHtml(club.referral) + (giftsHtml || "") + '<section class="card"><p class="muted">امتیاز و جوایز فعلاً غیرفعال است.</p></section>';
     }
-    return clubPointsHtml(club) + (wheelHtml || "") + clubReferralHtml(club.referral) + clubRewardsHtml(club.rewards)
+    return clubPointsHtml(club) + (wheelHtml || "") + clubReferralHtml(club.referral) + (giftsHtml || "") + clubRewardsHtml(club.rewards)
       + clubDiscountsHtml(club.discounts) + clubHistoryHtml(history.items, history.hasMore);
   }
 
@@ -1683,7 +1728,7 @@
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, cashbackCardHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
+    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);
