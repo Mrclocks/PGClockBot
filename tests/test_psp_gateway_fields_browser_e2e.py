@@ -18,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.services.blupal_webhook import SHOP_MISSING_HINT
 from app.services.users import DEFAULT_SETTINGS, SETTING_GROUPS, SETTINGS_TABS, TAB_SETTING_GROUPS
 from tests.test_delete_reason_browser_e2e import _free_port, _launch
 from tests.test_message_variables_entry import OWNER, _page
@@ -41,13 +42,13 @@ PICK_ZARINPAL = """row => { const select = row.querySelector('.pay-dest-psp-prov
   select.value = 'zarinpal'; select.dispatchEvent(new Event('change', { bubbles: true })); }"""
 
 
-def _payment_settings_html(hook: str = HOOK) -> str:
+def _payment_settings_html(hook: str = HOOK, hint: str = "") -> str:
     tab_groups = TAB_SETTING_GROUPS["payment"]
     values = {**DEFAULT_SETTINGS, "pay_psp_enabled": "1", "psp_gateways": json.dumps(GATEWAYS)}
     return _page(
         "settings.html", "/settings", OWNER, query=b"tab=payment", tabs=SETTINGS_TABS, tab="payment",
         is_panel_settings=False, groups={name: SETTING_GROUPS[name] for name in tab_groups},
-        tab_groups=tab_groups, values=values, blupal_webhook_url=hook,
+        tab_groups=tab_groups, values=values, blupal_webhook_url=hook, blupal_webhook_hint=hint,
     )
 
 
@@ -128,7 +129,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
             from playwright.sync_api import sync_playwright
         except ImportError as exc:  # optional dependency in some environments
             raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
-        server, port = _serve(_payment_settings_html(hook=""))
+        server, port = _serve(_payment_settings_html(hook="", hint=SHOP_MISSING_HINT))
         try:
             with sync_playwright() as playwright:
                 browser = _launch(playwright)
@@ -145,7 +146,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
             server.should_exit = True
         self.assertEqual(copy_buttons, 0)
         self.assertEqual(value, "—")
-        self.assertTrue(any("HTTPS" in note for note in notes))
+        self.assertIn(SHOP_MISSING_HINT, notes)
 
 
 if __name__ == "__main__":

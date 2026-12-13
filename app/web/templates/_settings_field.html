@@ -134,7 +134,7 @@
     <div class="pay-dest-rows" data-pay-dest-list></div>
   </div>
   {% elif kind == 'psp_gateways' %}
-  <div class="pay-dest-list" data-pay-dest="psp" data-blupal-url="{{ blupal_webhook_url | default('') }}">
+  <div class="pay-dest-list" data-pay-dest="psp" data-blupal-url="{{ blupal_webhook_url | default('') }}" data-blupal-hint="{{ blupal_webhook_hint | default('') }}">
     <div class="pay-dest-head">
       <strong class="pay-dest-title">{{ label }}</strong>
       {{ setting_help(help, class_name='pay-dest-help') }}
