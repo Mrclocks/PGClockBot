@@ -3144,22 +3144,33 @@ function setButtonText(button, text) {
         const notes = window.PspFields.NOTES;
         return Object.keys(notes).map((key) => '<small class="muted"' + only(key) + '>' + escapeHtml(notes[key]) + '</small>').join('');
       }
-      /** BluPal's webhook address as the read-only copy box; without a public HTTPS base it says what to set first. */
-      function pspHookHtml(hookUrl, attrs) {
-        const label = 'آدرس وب‌هوک بلوپال';
+      /* Provider webhook addresses the shop copies into the provider's dashboard. */
+      const PSP_HOOKS = {
+        blupal: {
+          label: 'آدرس وب‌هوک بلوپال', cls: 'pay-dest-psp-blupal-url', need: 'اختیاری است.',
+          where: 'این آدرس را در داشبورد بلوپال برای کلید همین فروشگاه ثبت کنید.',
+        },
+        variza: {
+          label: 'آدرس وب‌هوک واریزا', cls: 'pay-dest-psp-variza-url', need: 'الزامی است.',
+          where: 'این آدرس را در پنل واریزا به‌عنوان آدرس وب‌هوک ثبت کنید.',
+        },
+      };
+      /** A provider's webhook address as the read-only copy box; without a public HTTPS base it says what to set first. */
+      function pspHookHtml(hook, hookUrl, attrs) {
+        const label = hook.label;
         const box = hookUrl
           ? '<div class="magic-link-field has-copy" dir="ltr">' +
-              '<input class="magic-link-input pay-dest-psp-blupal-url" type="text" readonly value="' + escapeHtml(hookUrl) + '" title="' + escapeHtml(hookUrl) + '" aria-label="' + label + '" />' +
+              '<input class="magic-link-input ' + hook.cls + '" type="text" readonly value="' + escapeHtml(hookUrl) + '" title="' + escapeHtml(hookUrl) + '" aria-label="' + label + '" />' +
               '<button type="button" class="magic-link-copy" data-copy="' + escapeHtml(hookUrl) + '" data-copy-idle="کپی" aria-label="کپی ' + label + '">' + PSP_COPY_ICON + 'کپی</button>' +
             '</div>' +
-            '<small class="muted">اختیاری است. این آدرس را در داشبورد بلوپال برای کلید همین فروشگاه ثبت کنید.</small>'
+            '<small class="muted">' + hook.need + ' ' + hook.where + '</small>'
           : '<div class="magic-link-field" dir="ltr">' +
-              '<input class="magic-link-input pay-dest-psp-blupal-url" type="text" readonly value="—" aria-label="' + label + '" />' +
+              '<input class="magic-link-input ' + hook.cls + '" type="text" readonly value="—" aria-label="' + label + '" />' +
             '</div>' +
-            '<small class="muted">اختیاری است. برای نمایش آدرس، ابتدا آدرس عمومی HTTPS پنل را تنظیم کنید.</small>';
+            '<small class="muted">' + hook.need + ' برای نمایش آدرس، ابتدا آدرس عمومی HTTPS پنل را تنظیم کنید.</small>';
         return '<div class="form-field magic-link-item"' + attrs + '><span class="magic-link-label">' + label + '</span>' + box + '</div>';
       }
-      function pspRowHtml(item, hookUrl) {
+      function pspRowHtml(item, hookUrls) {
         const fields = window.PspFields;
         const id = item.id || uid();
         const saved = item.id ? ' data-pay-dest-saved' : '';
@@ -3179,7 +3190,8 @@ function setButtonText(button, text) {
               '<label' + only('merchant') + '>مرچنت (Merchant ID)<input type="password" class="pay-dest-psp-key" data-psp-key="zarinpal" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" /></label>' +
               '<label' + only('api_key') + '>کلید API<input type="password" class="pay-dest-psp-key" data-psp-key="api" dir="ltr" value="" autocomplete="new-password" placeholder="' + escapeHtml(keyHint) + '" />' +
                 pspNotesHtml(only) + '</label>' +
-              pspHookHtml(hookUrl, only('blupal_url')) +
+              pspHookHtml(PSP_HOOKS.blupal, hookUrls.blupal, only('blupal_url')) +
+              pspHookHtml(PSP_HOOKS.variza, hookUrls.variza, only('variza_url')) +
               '<label' + only('pay_url') + '>آدرس پایه<input type="text" class="pay-dest-psp-url" dir="ltr" value="' + escapeHtml(item.pay_url) + '" placeholder="https://pay.example.com" autocomplete="off" /></label>' +
               '<label' + only('request_method') + '>روش درخواست<select class="pay-dest-psp-method">' +
                 optionsHtml([['GET', 'GET (مستند)'], ['POST', 'POST']], item.request_method || 'GET') +
@@ -3210,7 +3222,9 @@ function setButtonText(button, text) {
         };
       }
       function rowHtml(kind, item, inheritLabel, root) {
-        if (kind === 'psp') return pspRowHtml(item || {}, root.dataset.blupalUrl || '');
+        if (kind === 'psp') {
+          return pspRowHtml(item || {}, { blupal: root.dataset.blupalUrl || '', variza: root.dataset.varizaUrl || '' });
+        }
         const id = (item && item.id) || uid();
         const styleHtml = styleSelectHtml(storedStyleValue(item), inheritLabel);
         if (kind === 'cards') {

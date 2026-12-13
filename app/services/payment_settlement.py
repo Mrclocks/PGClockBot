@@ -60,8 +60,8 @@ from app.services.users import get_all_settings
 logger = logging.getLogger(__name__)
 
 CHANNEL_PSP = "psp"
-_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal"})
-_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator"})
+_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal", "variza"})
+_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator", "variza"})
 _PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal"})
 # Providers that send no return address, so checkout does not need a public base URL.
 _PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal"})
@@ -1002,32 +1002,10 @@ async def complete_psp_return(
     if provider == "mock" and not settlement_mock_allowed():
         raise ValueError("تسویه mock غیرفعال است")
 
-    settlement = await session.get(PaymentSettlement, int(settlement_id))
-    if not settlement or settlement.channel != CHANNEL_PSP:
-        raise ValueError("تسویه یافت نشد")
-    if settlement.provider != provider:
-        raise ValueError("ارائه‌دهنده ناسازگار است")
-    if not _shop_ids_equal(settlement.shop_owner_id, reseller_id):
-        raise ValueError("محدوده فروشگاه ناسازگار است")
-
-    payment = await session.get(Payment, int(settlement.payment_id))
-    if not payment:
-        raise ValueError("پرداخت یافت نشد")
-    if int(payment.amount) != int(settlement.amount):
-        raise ValueError("مبلغ پرداخت با تسویه هم‌خوانی ندارد")
-
-    if settlement.status == SettlementStatus.SETTLED.value:
-        # Repair path if needed.
-        await settle_and_approve(
-            session,
-            settlement,
-            expected_amount=int(settlement.amount),
-            external_ref=settlement.external_ref,
-            reviewer_tg=0,
-        )
-        await session.refresh(settlement)
-        return settlement
-    if is_in_review(settlement):
+    settlement, payment = await _load_psp_settlement(
+        session, provider=provider, settlement_id=settlement_id, reseller_id=reseller_id
+    )
+    if await _is_settled_or_in_review(session, settlement):
         return settlement
 
     if provider == "mock":
@@ -1067,6 +1045,75 @@ async def complete_psp_return(
         callback_params=callback_params,
         expected_invoice_id=expected_id,
     )
+    return await _finish_verified_psp(session, settlement, payment, verified, external_ref=external_ref)
+
+
+async def settle_signed_psp_event(
+    session: AsyncSession,
+    *,
+    provider: str,
+    settlement_id: int,
+    reseller_id: int | None,
+    verified: VerifyResult,
+) -> PaymentSettlement:
+    """Settle from a provider event the caller authenticated with the shop's own secret.
+
+    Only for a provider without an inquiry API, whose signed event is the confirmation.
+    ``verified`` must come from that signed event, never from request parameters.
+    """
+    settlement, payment = await _load_psp_settlement(
+        session, provider=provider, settlement_id=settlement_id, reseller_id=reseller_id
+    )
+    if await _is_settled_or_in_review(session, settlement):
+        return settlement
+    external_ref = (settlement.external_ref or "").strip()
+    return await _finish_verified_psp(session, settlement, payment, verified, external_ref=external_ref)
+
+
+async def _load_psp_settlement(
+    session: AsyncSession, *, provider: str, settlement_id: int, reseller_id: int | None
+) -> tuple[PaymentSettlement, Payment]:
+    """The PSP settlement of this shop and provider with its payment; ``ValueError`` otherwise."""
+    settlement = await session.get(PaymentSettlement, int(settlement_id))
+    if not settlement or settlement.channel != CHANNEL_PSP:
+        raise ValueError("تسویه یافت نشد")
+    if settlement.provider != provider:
+        raise ValueError("ارائه‌دهنده ناسازگار است")
+    if not _shop_ids_equal(settlement.shop_owner_id, reseller_id):
+        raise ValueError("محدوده فروشگاه ناسازگار است")
+
+    payment = await session.get(Payment, int(settlement.payment_id))
+    if not payment:
+        raise ValueError("پرداخت یافت نشد")
+    if int(payment.amount) != int(settlement.amount):
+        raise ValueError("مبلغ پرداخت با تسویه هم‌خوانی ندارد")
+    return settlement, payment
+
+
+async def _is_settled_or_in_review(session: AsyncSession, settlement: PaymentSettlement) -> bool:
+    """True when there is nothing left to verify; a settled row gets its approval repaired."""
+    if settlement.status == SettlementStatus.SETTLED.value:
+        await settle_and_approve(
+            session,
+            settlement,
+            expected_amount=int(settlement.amount),
+            external_ref=settlement.external_ref,
+            reviewer_tg=0,
+        )
+        await session.refresh(settlement)
+        return True
+    return is_in_review(settlement)
+
+
+async def _finish_verified_psp(
+    session: AsyncSession,
+    settlement: PaymentSettlement,
+    payment: Payment,
+    verified: VerifyResult,
+    *,
+    external_ref: str,
+) -> PaymentSettlement:
+    """Approve a paid result, send an unusable one to review, raise for a retriable one."""
     if not verified.ok:
         await _handle_unverified_return(session, settlement, verified)
         return settlement
