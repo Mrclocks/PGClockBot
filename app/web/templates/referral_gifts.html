@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, empty_state, stat_strip %}
-{% from "_ds.html" import ds_toggle_sec %}
 {% from "_settings_hub.html" import settings_menu %}
+{% from "_ds.html" import ds_toggle_sec %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals %}
 {% set status_tones = {'pending': 'neutral', 'available': 'ok', 'applying': 'warn', 'applied': 'ok', 'review': 'warn', 'expired': 'neutral', 'cancelled': 'neutral'} %}
 
