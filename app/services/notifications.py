@@ -17,8 +17,9 @@ from app.db.models import BotUser, Order, OrderStatus, Payment, ServiceEmergency
 from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
+from app.services.notice_cleanup import remember_for_cleanup, with_delete_button
 from app.services.notice_links import notice_markup
-from app.services.notify_bot import NoticeButtons, deliver_platform_notice
+from app.services.notify_bot import ROUTABLE_KEYS, NoticeButtons, deliver_platform_notice
 from app.services.payment_method_labels import payment_method_fa
 from app.services.order_target_service import is_renewal_order, order_service_labels, renewal_service_label
 from app.services.formatting import (
@@ -560,6 +561,17 @@ def _send_kwargs(
     return kwargs
 
 
+def _removable_markup(markup: InlineKeyboardMarkup | None, removable: bool) -> InlineKeyboardMarkup | None:
+    """``markup`` with the red delete row when the notice may be deleted by hand."""
+    return with_delete_button(markup) if removable else markup
+
+
+def _clear_on_next_interaction(bot: Bot, key: str, sent: list[Message], removable: bool) -> None:
+    """Informational notices (the notification bot's routable keys) go with the chat's next interaction."""
+    if removable and key in ROUTABLE_KEYS:
+        remember_for_cleanup(bot, sent)
+
+
 async def _skip_live_screens(
     bot: Bot, session: AsyncSession, ticket_id: int | None, targets: list[int]
 ) -> tuple[list[int], int]:
@@ -616,14 +628,17 @@ async def _dispatch_dual_notify(
         targets, live = await _skip_live_screens(send_bot, session, live_ticket_id, targets)
         sent_messages: list[Message] = []
         # The notification bot handles no taps: links, and a link that reopens the notice in the main bot.
-        kwargs = _send_kwargs(await buttons.for_send(link_only), photo, rich)
-        if (key == "notify_pending_approval" and payment is not None) or replace_key:
-            kwargs["sent_messages"] = sent_messages
+        # A payment under review is acted on, and its message is edited when another admin decides.
+        removable = payment is None and not link_only
+        routed_markup = _removable_markup(await buttons.for_send(link_only), removable)
+        kwargs = _send_kwargs(routed_markup, photo, rich)
+        kwargs["sent_messages"] = sent_messages
         count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
+        _clear_on_next_interaction(send_bot, key, sent_messages, removable)
         if replace_key:
             await replace_notices(session, send_bot, replace_key, sent_messages)
             return count
-        if sent_messages:
+        if sent_messages and key == "notify_pending_approval" and payment is not None:
             from app.services.payment_review_messages import (
                 remember_review_message, sync_review_messages,
             )

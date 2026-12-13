@@ -52,14 +52,14 @@ class SendPathTests(unittest.IsolatedAsyncioTestCase):
         markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📊", callback_data="adm:dash")]])
         with patch("app.services.replaceable_notices.replace_notices", AsyncMock()):
             await send_replacing_report(MagicMock(), bot, [5], "report", replace_key=DAILY_REPORT_KEY, reply_markup=markup)
-        self.assertEqual(_callbacks(bot.send_message.await_args.kwargs["reply_markup"]), ["nto:adm:dash"])
+        self.assertEqual(_callbacks(bot.send_message.await_args.kwargs["reply_markup"]), ["nto:adm:dash", "ntc"])
 
-    async def test_a_report_without_buttons_is_sent_as_before(self) -> None:
+    async def test_a_report_without_buttons_still_gets_the_delete_button(self) -> None:
         bot = MagicMock()
         bot.send_message = AsyncMock(return_value=MagicMock())
         with patch("app.services.replaceable_notices.replace_notices", AsyncMock()):
             await send_replacing_report(MagicMock(), bot, [5], "report", replace_key=DAILY_REPORT_KEY, parse_mode="HTML")
-        self.assertNotIn("reply_markup", bot.send_message.await_args.kwargs)
+        self.assertEqual(_callbacks(bot.send_message.await_args.kwargs["reply_markup"]), ["ntc"])
 
     async def test_the_link_alert_opens_the_pasarguard_hub_and_the_outage_scenario(self) -> None:
         bot = MagicMock()
