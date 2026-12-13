@@ -15,7 +15,7 @@ from app.bot import bbc_checkout_view as bbc_view
 from app.bot import keyboards as kb
 from app.bot.chat_cleanup import keep_message
 from app.bot.handlers.customer_orders import with_orders_button
-from app.bot.handlers.psp_check import PICK_GATEWAY_TEXT, psp_check_button, psp_gateway_picker
+from app.bot.handlers.psp_check import PICK_GATEWAY_TEXT, checkout_message, psp_gateway_picker
 from app.bot.tg_utils import safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, Order, Payment, PaymentMethod, PaymentStatus
@@ -512,17 +512,7 @@ async def _show_psp_topup(
     except Exception:
         body = f"مبلغ {amount_txt} را از درگاه آنلاین پرداخت کنید."
     body += f"\n\n(پرداخت #{payment.id})"
-    from app.services.payment_settlement import (
-        public_checkout_button_url,
-        with_psp_checkout_guidance,
-    )
-
-    body = with_psp_checkout_guidance(body)
-    rows: list[list[InlineKeyboardButton]] = []
-    link = public_checkout_button_url(settlement, ui=ui)
-    if link.startswith("http://") or link.startswith("https://"):
-        rows.append([InlineKeyboardButton(text="🏦 ورود به درگاه", url=link)])
-        rows.append([psp_check_button(int(settlement.id))])
+    body, rows = checkout_message(callback, db_user, settlement, ui, body)
     rows.append(
         [kb.back_button(ui, "wallet:home")]
     )

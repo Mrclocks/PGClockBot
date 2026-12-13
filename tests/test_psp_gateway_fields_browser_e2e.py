@@ -29,6 +29,7 @@ GATEWAYS = [
     {"id": "g2", "name": "TonPays", "provider": "tonpays", "merchant_id": "k", "webhook_secret": "w"},
     {"id": "g3", "name": "Tetraminator", "provider": "tetraminator", "merchant_id": "k"},
     {"id": "g4", "name": "BluPal", "provider": "blupal", "merchant_id": "k"},
+    {"id": "g5", "name": "AtlasPay", "provider": "atlaspay", "merchant_id": "k"},
 ]
 # panel.js parks a label's native <select> right after the label, outside it.
 VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > label'))
@@ -86,6 +87,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
                     sunpay = rows.nth(0).evaluate(VISIBLE_FIELDS)
                     tonpays = rows.nth(1).evaluate(VISIBLE_FIELDS)
                     tetra = rows.nth(2).evaluate(VISIBLE_FIELDS)
+                    atlas = rows.nth(4).evaluate(VISIBLE_FIELDS)
                     blu = rows.nth(3).evaluate(VISIBLE_FIELDS)
                     hook = rows.nth(3).locator(".pay-dest-psp-blupal-url")
                     self.assertEqual(hook.input_value(), HOOK)
@@ -108,10 +110,11 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
         )
         self.assertNotIn(HOOK, json.dumps(saved))
         self.assertEqual(blu, [*common, "pay-dest-psp-key", "pay-dest-psp-blupal-url", "pay-dest-psp-enabled"])
+        self.assertEqual(atlas, [*common, "pay-dest-psp-key", "pay-dest-psp-enabled"])
         self.assertEqual(tetra, [*common, "pay-dest-psp-key", "pay-dest-psp-enabled"])
         self.assertEqual(zarinpal, [*common, "pay-dest-psp-key", "pay-dest-psp-sandbox", "pay-dest-psp-enabled"])
         self.assertEqual(checkboxes_outside_switches, 0, "on/off fields are switches")
-        self.assertEqual([entry["provider"] for entry in saved], ["sunpay", "zarinpal", "tetraminator", "blupal"])
+        self.assertEqual([entry["provider"] for entry in saved], ["sunpay", "zarinpal", "tetraminator", "blupal", "atlaspay"])
 
 
 if __name__ == "__main__":

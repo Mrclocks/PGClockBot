@@ -35,12 +35,18 @@
   {% call stats() %}{{ stat('موجودی کیف پول', balance, ico_wallet) }}{% if credit and credit.usage.limit %}{{ stat('اعتبار قابل استفاده', credit.usage.available, ico_credit) }}{% endif %}{% endcall %}
   {% if topup %}
   <div class="card" id="topup-instructions">
+    {% if topup.atlas_total %}
+    <h2>پرداخت اطلس‌پی</h2>
+    {% for line in topup.note.splitlines() %}<p>{{ line }}</p>{% endfor %}
+    {% else %}
     <h2>پرداخت <span dir="ltr">{{ topup.amount | money }}</span></h2>
+    {% endif %}
     {% if topup.card_number %}<p>به کارت <b dir="ltr">{{ topup.card_number }}</b>{% if topup.card_holder %} به نام {{ topup.card_holder }}{% endif %} واریز کنید و تصویر رسید را بفرستید.</p>{% endif %}
     {% if topup.crypto_address %}<p>{% if topup.crypto_amount %}<b dir="ltr">{{ topup.crypto_amount }}</b> {% endif %}{{ topup.crypto_asset }} ({{ topup.crypto_network }}) به آدرس <b dir="ltr">{{ topup.crypto_address }}</b></p>{% endif %}
     {% if topup.gateway_link %}<p><a class="btn" href="{{ topup.gateway_link }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}پرداخت در {{ topup.gateway_name or 'درگاه' }}</a></p>{% endif %}
     {% if topup.checkout_url %}<p><a class="btn" href="{{ topup.checkout_url }}" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}رفتن به درگاه پرداخت</a></p>{% endif %}
-    {% if topup.note %}<p class="muted">{{ topup.note }}</p>{% endif %}
+    {% if topup.atlas_receipt_url %}<p><a class="btn ghost" href="{{ topup.atlas_receipt_url }}" rel="noopener noreferrer">📎 ارسال رسید</a></p>{% endif %}
+    {% if topup.note and not topup.atlas_total %}<p class="muted">{{ topup.note }}</p>{% endif %}
     {% if topup.needs_receipt %}
     <form method="post" action="/my-subscription/wallet/topup/{{ topup.payment_id }}/receipt" enctype="multipart/form-data" class="form-stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

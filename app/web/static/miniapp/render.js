@@ -1092,7 +1092,7 @@
   }
 
   function topupPayHtml(t) {
-    const rows = [`<div class="sum-row is-total"><span>مبلغ</span><span>${esc(money(t.amount))}</span></div>`];
+    const rows = t.atlas_total ? [`<p class="sm pre-line">${esc(t.note)}</p>`] : [`<div class="sum-row is-total"><span>مبلغ</span><span>${esc(money(t.amount))}</span></div>`];
     if (t.method === "card") {
       rows.push(copyRow("شمارهٔ کارت", t.card_number || ""));
       if (t.card_holder) rows.push(`<p class="sm">به نام ${esc(t.card_holder)}</p>`);
@@ -1110,10 +1110,11 @@
       rows.push(t.checkout_url
         ? '<button type="button" class="btn block" data-action="open-topup-link">ورود به درگاه پرداخت</button>'
         : errorHtml("لینک درگاه آماده نشد؛ دوباره تلاش کنید."));
+      if (t.atlas_receipt_url) rows.push('<button type="button" class="btn block ghost" data-action="atlas-receipt">📎 ارسال رسید</button>');
       if (t.settlement_id) rows.push(`<button type="button" class="btn block ghost" data-action="check-topup" data-id="${Number(t.settlement_id) || 0}">بررسی پرداخت</button>`);
       rows.push('<p class="muted sm">پس از پرداخت، کیف پول خودکار شارژ می‌شود؛ اگر برنگشتید «بررسی پرداخت» را بزنید.</p>');
     }
-    if (t.note) rows.push(`<p class="muted sm pre-line">${esc(t.note)}</p>`);
+    if (t.note && !t.atlas_total) rows.push(`<p class="muted sm pre-line">${esc(t.note)}</p>`);
     rows.push(`<p class="muted sm">شمارهٔ پرداخت: ${esc(num(t.payment_id))}</p>`);
     if (t.needs_receipt) rows.push(receiptFormHtml(t.payment_id));
     return rows.join("");

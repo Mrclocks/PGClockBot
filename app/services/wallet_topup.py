@@ -242,6 +242,8 @@ class TopupStart:
     # The converted amount to send (in ``crypto_asset``) and until when it holds, when the shop converts this asset.
     crypto_amount: str | None = None
     crypto_quote_expires_at: str | None = None
+    atlas_receipt_url: str | None = None
+    atlas_total: int | None = None
     checkout_url: str | None = None
     settlement_id: int | None = None
     note: str | None = None
@@ -374,6 +376,14 @@ async def _prepare_payment(
         url = public_checkout_button_url(settlement, ui=ui)
         start.checkout_url = url if url.startswith(("https://", "http://")) else None
         start.settlement_id = int(settlement.id)
+        if getattr(settlement, "provider", "") == "atlaspay":
+            from app.services.atlaspay_instructions import instructions
+
+            info = instructions(settlement)
+            start.note = info.text
+            start.atlas_receipt_url = info.receipt or None
+            start.atlas_total = info.total
+            start.checkout_url = settlement.checkout_url if info.can_pay else None
     elif method == "card":
         start.card_number = str(destination.get("number") or "")
         start.card_holder = str(destination.get("holder") or "") or None
