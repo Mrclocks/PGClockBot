@@ -12,6 +12,7 @@ assert.deepEqual(shownFor("blupal"), ["api_key", "blupal_url"]);
 assert.deepEqual(shownFor("sunpay"), ["api_key", "pay_url", "request_method"]);
 assert.deepEqual(shownFor("tonpays"), ["api_key", "webhook_secret"]);
 assert.deepEqual(shownFor("tetraminator"), ["api_key"]);
+assert.deepEqual(shownFor("aqayepardakht"), ["api_key", "sandbox"]);
 assert.deepEqual(shownFor("abangateway"), ["api_key", "webhook_secret"]);
 assert.deepEqual(shownFor("mock"), []);
 // Shared fields show for every provider.
@@ -43,10 +44,11 @@ assert.equal(showWhenMatches(keyRule, "tonpays"), true);
 assert.equal(showWhenMatches(keyRule, "zarinpal"), false);
 
 // Each provider note has text and shows only for its own provider.
-assert.deepEqual(Object.keys(fields.NOTES).sort(), ["note_abangateway", "note_blupal", "note_tetraminator"]);
+assert.deepEqual(Object.keys(fields.NOTES).sort(), ["note_abangateway", "note_aqayepardakht", "note_blupal", "note_tetraminator"]);
 for (const [provider] of fields.PROVIDERS) {
   const notes = Object.keys(fields.NOTES).filter((key) => fields.isShown(key, provider));
-  assert.deepEqual(notes, ["blupal", "tetraminator", "abangateway"].includes(provider) ? ["note_" + provider] : []);
+  const hasNote = ["blupal", "tetraminator", "aqayepardakht", "abangateway"].includes(provider);
+  assert.deepEqual(notes, hasNote ? ["note_" + provider] : []);
 }
 assert.match(fields.NOTES.note_blupal, /blu_live_/);
 
