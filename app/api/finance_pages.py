@@ -17,6 +17,7 @@ from app.services.order_purge import purge_panel_context
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
+from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.finance_charts import finance_charts, method_segments
 from app.services.finance_tabs import finance_tab_access
@@ -113,6 +114,13 @@ def _groups_for_tab(tab: str) -> tuple[list[str], dict]:
     return tab_groups, groups
 
 
+def _set_blupal_webhook(ctx: dict, *, tenant_key: int, for_platform: bool) -> None:
+    """The BluPal webhook of the shop whose payment settings this page edits; tenant 0 is the main shop."""
+    address = blupal_webhook_address(tenant_key, for_platform=for_platform)
+    ctx["blupal_webhook_url"] = address.url
+    ctx["blupal_webhook_hint"] = address.missing_hint
+
+
 def register_finance_pages(app, *, render, require_staff, get_db):
     @app.get("/finance", response_class=HTMLResponse)
     async def finance_page(
@@ -199,6 +207,8 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "billing_tab_groups": [],
             "billing_groups": {},
             "payment_settings_action": "",
+            "blupal_webhook_url": "",
+            "blupal_webhook_hint": "",
             "billing_settings_action": "",
             "cleanup_settings_action": "",
             "soft_cancel_retired_notice": False,
@@ -238,6 +248,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             next_base = f"/finance?tab={tab}"
             if is_platform_admin(staff):
                 ctx["values"] = await get_all_settings(session)
+                _set_blupal_webhook(ctx, tenant_key=0, for_platform=True)
                 ctx["payment_settings_action"] = (
                     f"/settings?tab=payment&next={quote(next_base + '&settings=payment')}"
                 )
@@ -255,6 +266,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 rid = shop_owner_id(staff)
                 if rid:
                     ctx["values"] = await get_all_settings(session, reseller_id=rid)
+                    _set_blupal_webhook(ctx, tenant_key=rid, for_platform=False)
                     ctx["crypto_rate_scope"] = rid
                     ctx["payment_settings_action"] = (
                         f"/shop-settings?tab=payment&next={quote(next_base + '&settings=payment')}"

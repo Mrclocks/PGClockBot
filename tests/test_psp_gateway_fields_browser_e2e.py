@@ -18,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.services.blupal_webhook import SHOP_MISSING_HINT
 from app.services.users import DEFAULT_SETTINGS, SETTING_GROUPS, SETTINGS_TABS, TAB_SETTING_GROUPS
 from tests.test_delete_reason_browser_e2e import _free_port, _launch
 from tests.test_message_variables_entry import OWNER, _page
@@ -53,13 +54,16 @@ PICK_ZARINPAL = """row => { const select = row.querySelector('.pay-dest-psp-prov
   select.value = 'zarinpal'; select.dispatchEvent(new Event('change', { bubbles: true })); }"""
 
 
-def _payment_settings_html(hook: str = HOOK, gateways: list[dict[str, str]] = GATEWAYS) -> str:
+def _payment_settings_html(
+    hook: str = HOOK, hint: str = "", gateways: list[dict[str, str]] = GATEWAYS
+) -> str:
     tab_groups = TAB_SETTING_GROUPS["payment"]
     values = {**DEFAULT_SETTINGS, "pay_psp_enabled": "1", "psp_gateways": json.dumps(gateways)}
     return _page(
         "settings.html", "/settings", OWNER, query=b"tab=payment", tabs=SETTINGS_TABS, tab="payment",
         is_panel_settings=False, groups={name: SETTING_GROUPS[name] for name in tab_groups},
-        tab_groups=tab_groups, values=values, blupal_webhook_url=hook, variza_webhook_url=hook and VARIZA_HOOK,
+        tab_groups=tab_groups, values=values, blupal_webhook_url=hook, blupal_webhook_hint=hint,
+        variza_webhook_url=hook and VARIZA_HOOK,
     )
 
 
@@ -205,7 +209,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
             from playwright.sync_api import sync_playwright
         except ImportError as exc:  # optional dependency in some environments
             raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
-        server, port = _serve(_payment_settings_html(hook="", gateways=HOOK_GATEWAYS))
+        server, port = _serve(_payment_settings_html(hook="", hint=SHOP_MISSING_HINT, gateways=HOOK_GATEWAYS))
         try:
             with sync_playwright() as playwright:
                 browser = _launch(playwright)
@@ -225,7 +229,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
             server.should_exit = True
         self.assertEqual(copy_buttons, 0)
         self.assertEqual(value, "—")
-        self.assertTrue(any("HTTPS" in note for note in notes))
+        self.assertIn(SHOP_MISSING_HINT, notes)
         self.assertEqual(variza_value, "—")
         self.assertTrue(any("الزامی" in note for note in variza_notes))
 

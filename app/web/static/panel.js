@@ -3156,7 +3156,8 @@ function setButtonText(button, text) {
         },
       };
       /** A provider's webhook address as the read-only copy box; without a public HTTPS base it says what to set first. */
-      function pspHookHtml(hook, hookUrl, attrs) {
+      function pspHookHtml(hook, address, attrs) {
+        const hookUrl = address.url;
         const label = hook.label;
         const box = hookUrl
           ? '<div class="magic-link-field has-copy" dir="ltr">' +
@@ -3167,7 +3168,7 @@ function setButtonText(button, text) {
           : '<div class="magic-link-field" dir="ltr">' +
               '<input class="magic-link-input ' + hook.cls + '" type="text" readonly value="—" aria-label="' + label + '" />' +
             '</div>' +
-            '<small class="muted">' + hook.need + ' برای نمایش آدرس، ابتدا آدرس عمومی HTTPS پنل را تنظیم کنید.</small>';
+            '<small class="muted">' + (address.hint ? escapeHtml(address.hint) : hook.need + ' برای نمایش آدرس، ابتدا آدرس عمومی HTTPS پنل را تنظیم کنید.') + '</small>';
         return '<div class="form-field magic-link-item"' + attrs + '><span class="magic-link-label">' + label + '</span>' + box + '</div>';
       }
       function pspRowHtml(item, hookUrls) {
@@ -3223,7 +3224,10 @@ function setButtonText(button, text) {
       }
       function rowHtml(kind, item, inheritLabel, root) {
         if (kind === 'psp') {
-          return pspRowHtml(item || {}, { blupal: root.dataset.blupalUrl || '', variza: root.dataset.varizaUrl || '' });
+          return pspRowHtml(item || {}, {
+            blupal: { url: root.dataset.blupalUrl || '', hint: root.dataset.blupalHint || '' },
+            variza: { url: root.dataset.varizaUrl || '', hint: '' },
+          });
         }
         const id = (item && item.id) || uid();
         const styleHtml = styleSelectHtml(storedStyleValue(item), inheritLabel);
