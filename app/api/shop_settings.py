@@ -17,6 +17,7 @@ from app.db.models import ResellerProfile
 from app.api.safe_next import safe_internal_next
 from app.services.bbc_settlement import bbc_enable_error
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
+from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.services.resellers import (
     RESELLER_SETTINGS_TABS,
     SHOP_SETTINGS_DOMAIN_POST_TABS,
@@ -285,6 +286,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         ctx: dict = {
             "staff": staff,
             "blupal_webhook_url": blupal_webhook_url(rid) if tab == "payment" else "",
+            "variza_webhook_url": variza_webhook_url(rid) if tab == "payment" else "",
             "values": values,
             "groups": groups,
             "tab_groups": list(groups.keys()),

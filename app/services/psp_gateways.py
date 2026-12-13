@@ -27,6 +27,7 @@ PROVIDERS = (
     "abangateway",
     "nowpayments",
     "cubepay",
+    "variza",
     "mock",
 )
 REQUEST_METHODS = ("GET", "POST")
@@ -59,6 +60,8 @@ class PspGateway:
         }
         if self.provider == "tonpays":
             base["tonpays_webhook_secret"] = self.webhook_secret
+        if self.provider == "variza":
+            base["variza_webhook_secret"] = self.webhook_secret
         return base
 
 

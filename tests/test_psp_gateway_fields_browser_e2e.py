@@ -24,6 +24,7 @@ from tests.test_message_variables_entry import OWNER, _page
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = "https://panel.example/payments/settlement/blupal/0/webhook/" + "a" * 64
+VARIZA_HOOK = "https://panel.example/payments/settlement/variza/0/webhook/" + "b" * 64
 GATEWAYS = [
     {"id": "g1", "name": "SunPay", "provider": "sunpay", "merchant_id": "k", "pay_url": "https://pay.example"},
     {"id": "g2", "name": "TonPays", "provider": "tonpays", "merchant_id": "k", "webhook_secret": "w"},
@@ -34,6 +35,11 @@ GATEWAYS = [
     {"id": "g7", "name": "NOWPayments", "provider": "nowpayments", "merchant_id": "k", "webhook_secret": "w"},
     {"id": "g8", "name": "CubePay", "provider": "cubepay", "merchant_id": "k"},
 ]
+# A shop keeps at most eight gateways, so the two rows with a webhook address get their own page.
+HOOK_GATEWAYS = [
+    {"id": "h1", "name": "BluPal", "provider": "blupal", "merchant_id": "k"},
+    {"id": "h2", "name": "Variza", "provider": "variza", "merchant_id": "k", "webhook_secret": "w"},
+]
 # panel.js parks a label's native <select> right after the label, outside it.
 VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > :is(label, .form-field)'))
   .filter(label => label.offsetParent !== null)
@@ -41,17 +47,19 @@ VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > :
     .className.match(/pay-dest-psp-[a-z-]+/)[0])"""
 VISIBLE_NOTES = """row => Array.from(row.querySelectorAll('.pay-dest-fields small.muted'))
   .filter(note => note.offsetParent !== null).map(note => note.textContent)"""
+BLUPAL_COPY = ".magic-link-item:has(.pay-dest-psp-blupal-url) .magic-link-copy"
+VARIZA_COPY = ".magic-link-item:has(.pay-dest-psp-variza-url) .magic-link-copy"
 PICK_ZARINPAL = """row => { const select = row.querySelector('.pay-dest-psp-provider');
   select.value = 'zarinpal'; select.dispatchEvent(new Event('change', { bubbles: true })); }"""
 
 
-def _payment_settings_html(hook: str = HOOK) -> str:
+def _payment_settings_html(hook: str = HOOK, gateways: list[dict[str, str]] = GATEWAYS) -> str:
     tab_groups = TAB_SETTING_GROUPS["payment"]
-    values = {**DEFAULT_SETTINGS, "pay_psp_enabled": "1", "psp_gateways": json.dumps(GATEWAYS)}
+    values = {**DEFAULT_SETTINGS, "pay_psp_enabled": "1", "psp_gateways": json.dumps(gateways)}
     return _page(
         "settings.html", "/settings", OWNER, query=b"tab=payment", tabs=SETTINGS_TABS, tab="payment",
         is_panel_settings=False, groups={name: SETTING_GROUPS[name] for name in tab_groups},
-        tab_groups=tab_groups, values=values, blupal_webhook_url=hook,
+        tab_groups=tab_groups, values=values, blupal_webhook_url=hook, variza_webhook_url=hook and VARIZA_HOOK,
     )
 
 
@@ -100,7 +108,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
                     hook = rows.nth(3).locator(".pay-dest-psp-blupal-url")
                     self.assertEqual(hook.input_value(), HOOK)
                     self.assertFalse(hook.is_editable())
-                    copy_target = rows.nth(3).locator(".magic-link-copy").get_attribute("data-copy")
+                    copy_target = rows.nth(3).locator(BLUPAL_COPY).get_attribute("data-copy")
                     notes = [rows.nth(index).evaluate(VISIBLE_NOTES) for index in range(8)]
                     rows.nth(1).evaluate(PICK_ZARINPAL)
                     zarinpal = rows.nth(1).evaluate(VISIBLE_FIELDS)
@@ -152,22 +160,65 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
             ["sunpay", "zarinpal", "tetraminator", "blupal", "aqayepardakht", "abangateway", "nowpayments", "cubepay"],
         )
 
+    def test_variza_row_offers_its_own_webhook_address_and_requires_the_secret(self) -> None:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:  # optional dependency in some environments
+            raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
+        server, port = _serve(_payment_settings_html(gateways=HOOK_GATEWAYS))
+        try:
+            with sync_playwright() as playwright:
+                browser = _launch(playwright)
+                try:
+                    page = browser.new_page(viewport={"width": 390, "height": 844})
+                    errors: list[str] = []
+                    page.on("pageerror", lambda exc: errors.append(str(exc)))
+                    page.goto(f"http://127.0.0.1:{port}/settings?tab=payment")
+                    rows = page.locator('[data-pay-dest="psp"] [data-pay-dest-row]')
+                    blupal_copy = rows.nth(0).locator(BLUPAL_COPY).get_attribute("data-copy")
+                    variza = rows.nth(1).evaluate(VISIBLE_FIELDS)
+                    variza_copy = rows.nth(1).locator(VARIZA_COPY).get_attribute("data-copy")
+                    notes = rows.nth(1).evaluate(VISIBLE_NOTES)
+                    saved = json.loads(page.locator('[data-pay-dest="psp"] [data-pay-dest-json]').input_value())
+                finally:
+                    browser.close()
+        finally:
+            server.should_exit = True
+        self.assertEqual(errors, [])
+        self.assertEqual(
+            variza,
+            [
+                "pay-dest-psp-name", "pay-dest-psp-provider", "pay-dest-psp-key", "pay-dest-psp-variza-url",
+                "pay-dest-psp-webhook", "pay-dest-psp-webhook-clear", "pay-dest-psp-enabled",
+            ],
+        )
+        self.assertEqual(blupal_copy, HOOK)
+        self.assertEqual(variza_copy, VARIZA_HOOK)
+        self.assertEqual(len(notes), 2)
+        self.assertIn("Webhook Secret", notes[0])
+        self.assertIn("الزامی", notes[1])
+        self.assertNotIn(VARIZA_HOOK, json.dumps(saved))
+        self.assertEqual([entry["provider"] for entry in saved], ["blupal", "variza"])
+
     def test_blupal_row_without_public_https_explains_instead_of_offering_a_copy(self) -> None:
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as exc:  # optional dependency in some environments
             raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
-        server, port = _serve(_payment_settings_html(hook=""))
+        server, port = _serve(_payment_settings_html(hook="", gateways=HOOK_GATEWAYS))
         try:
             with sync_playwright() as playwright:
                 browser = _launch(playwright)
                 try:
                     page = browser.new_page(viewport={"width": 390, "height": 844})
                     page.goto(f"http://127.0.0.1:{port}/settings?tab=payment")
-                    row = page.locator('[data-pay-dest="psp"] [data-pay-dest-row]').nth(3)
+                    row = page.locator('[data-pay-dest="psp"] [data-pay-dest-row]').nth(0)
                     copy_buttons = row.locator(".magic-link-copy").count()
                     value = row.locator(".pay-dest-psp-blupal-url").input_value()
                     notes = row.evaluate(VISIBLE_NOTES)
+                    variza_row = page.locator('[data-pay-dest="psp"] [data-pay-dest-row]').nth(1)
+                    variza_value = variza_row.locator(".pay-dest-psp-variza-url").input_value()
+                    variza_notes = variza_row.evaluate(VISIBLE_NOTES)
                 finally:
                     browser.close()
         finally:
@@ -175,6 +226,8 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
         self.assertEqual(copy_buttons, 0)
         self.assertEqual(value, "—")
         self.assertTrue(any("HTTPS" in note for note in notes))
+        self.assertEqual(variza_value, "—")
+        self.assertTrue(any("الزامی" in note for note in variza_notes))
 
 
 if __name__ == "__main__":

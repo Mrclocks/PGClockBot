@@ -12,6 +12,7 @@ from app.services.payment_providers.nowpayments import NowPaymentsAdapter
 from app.services.payment_providers.sunpay import SunPayAdapter
 from app.services.payment_providers.tetraminator import TetraminatorAdapter
 from app.services.payment_providers.tonpays import TonPaysAdapter, verify_tonpays_webhook
+from app.services.payment_providers.variza import VarizaAdapter
 from app.services.payment_providers.zarinpal import ZarinpalAdapter
 
 
@@ -47,6 +48,11 @@ def get_psp_adapter(provider: str, *, ui: dict, public_base_url: str) -> PspAdap
         return NowPaymentsAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
     if name == "cubepay":
         return CubePayAdapter(api_token=str(ui.get("psp_merchant_id") or ""))
+    if name == "variza":
+        return VarizaAdapter(
+            api_token=str(ui.get("psp_merchant_id") or ""),
+            webhook_secret=str(ui.get("variza_webhook_secret") or ""),
+        )
     if name == "tonpays":
         return TonPaysAdapter(
             api_key=str(ui.get("psp_merchant_id") or ""),

@@ -22,6 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.error_pages import PAYMENT_TRACKING, render_customer_error
+from app.api.variza_webhook_route import register_variza_webhook
 from app.db.models import SettlementStatus
 from app.services.bot_links import (
     bot_deep_link,
@@ -879,5 +880,6 @@ def register_settlement_pages(app, *, get_db):
     _register_mock_psp(app, get_db)
     _register_psp_return(app, get_db)
     _register_blupal(app, get_db)
+    register_variza_webhook(app, get_db)
     _register_card_auto(app, get_db)
     _register_bbc(app, get_db)

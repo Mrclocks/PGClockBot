@@ -15,24 +15,27 @@
     ["abangateway", "آبان گیت وی (AbanGateway)"],
     ["nowpayments", "ناوپیمنتس (NOWPayments، ارز دیجیتال)"],
     ["cubepay", "کیوب‌پی (CubePay)"],
+    ["variza", "واریزا (Variza)"],
     ["mock", "Mock (فقط تست محلی)"],
   ];
 
   // Field -> providers that use it. Fields not listed (name, provider, enabled) are shared.
   const FIELD_PROVIDERS = {
     merchant: ["zarinpal"],
-    api_key: ["sunpay", "tonpays", "tetraminator", "blupal", "aqayepardakht", "abangateway", "nowpayments", "cubepay"],
+    api_key: ["sunpay", "tonpays", "tetraminator", "blupal", "aqayepardakht", "abangateway", "nowpayments", "cubepay", "variza"],
     sandbox: ["zarinpal", "aqayepardakht"],
     pay_url: ["sunpay"],
     request_method: ["sunpay"],
     blupal_url: ["blupal"],
-    webhook_secret: ["tonpays", "abangateway", "nowpayments"],
+    variza_url: ["variza"],
+    webhook_secret: ["tonpays", "abangateway", "nowpayments", "variza"],
     note_tetraminator: ["tetraminator"],
     note_blupal: ["blupal"],
     note_aqayepardakht: ["aqayepardakht"],
     note_abangateway: ["abangateway"],
     note_nowpayments: ["nowpayments"],
     note_cubepay: ["cubepay"],
+    note_variza: ["variza"],
   };
 
   // One muted line under the API key: a rule the provider enforces only when a customer pays.
@@ -43,6 +46,7 @@
     note_abangateway: "کلید API (\u2066ag_live_\u2069 یا \u2066ag_test_\u2069) و کلید امضای وب‌هوک را از پنل آبان گیت وی بردارید. به آدرس عمومی HTTPS پنل نیاز دارد.",
     note_nowpayments: "کلید API و \u2066IPN Secret\u2069 را از داشبورد NOWPayments بردارید و IPN Secret را در «رمز وب‌هوک» بگذارید. مبلغ با نرخ تتر (\u2066USDT\u2069) تنظیمات ارز دیجیتال به دلار تبدیل می‌شود. به آدرس عمومی HTTPS پنل نیاز دارد.",
     note_cubepay: "توکن API را از ربات مدیریت فروشندهٔ کیوب‌پی بگیرید. به آدرس عمومی HTTPS پنل نیاز دارد. مبلغ به ریال فرستاده می‌شود.",
+    note_variza: "توکن API و رمز وب‌هوک (\u2066Webhook Secret\u2069) را از پنل واریزا بردارید؛ بدون رمز وب‌هوک لینک پرداخت ساخته نمی‌شود. به آدرس عمومی HTTPS پنل نیاز دارد.",
     note_blupal: "فقط کلید واقعی بلوپال پذیرفته می‌شود که با \u2066blu_live_\u2069 شروع می‌شود. مبلغ هر پرداخت باید بین ۱۰٬۰۰۰ و ۵۰٬۰۰۰٬۰۰۰ تومان باشد.",
   };
 
