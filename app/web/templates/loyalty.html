@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import modal_title, page_header, act_label, empty_state %}
+{% from "_settings_hub.html" import settings_menu %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% block title %}باشگاه مشتریان{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
@@ -12,6 +13,7 @@
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-loyalty-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
   {%- endif %}
 {% endcall %}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/loyalty?tab=transactions' if tab == 'transactions' else '/loyalty?tab=overview')) }}{% endif %}
 
 
 {% if tab == 'overview' %}

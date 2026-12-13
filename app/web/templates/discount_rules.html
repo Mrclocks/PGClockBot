@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state, switch_chip %}
+{% from "_settings_hub.html" import settings_menu %}
 {% from "_ds.html" import ds_switch, ds_sec, ds_modal_head, ds_foot %}
 {% set audience_labels = {'all': 'همهٔ مشتریان', 'first': 'اولین خرید', 'repeat': 'مشتریان قبلی', 'returning': 'مشتریان برگشتی', 'early_renewal': 'تمدید زودهنگام'} %}
 {% set event_labels = {'new': 'تازه', 'renew': 'تمدید', 'addon': 'اضافه'} %}
@@ -167,6 +168,7 @@
   <button type="button" class="btn" data-modal-open="modal-dr-rule-new">{{ act_label('قانون تازه', 'قانون') }}</button>
   {%- endif %}
 {% endcall %}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/discount-rules')) }}{% endif %}
 
 <form method="post" action="/discount-rules/budget" class="form-stack ds-page-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

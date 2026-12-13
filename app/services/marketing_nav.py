@@ -19,7 +19,7 @@ from app.services.funnel_access import funnel_shop_scope
 from app.services.gift_codes import gift_code_scope
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.referral_gift_settings import referral_gift_scope
-from app.services.settings_hub import HubRow, HubSection
+from app.services.settings_hub import HubRow, HubSection, SettingsNav, area_nav
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 
 CLUB = "club"
@@ -299,3 +299,8 @@ def marketing_hub_sections(sections: tuple[MarketingSection, ...]) -> tuple[HubS
         )
         for group in marketing_groups(sections)
     )
+
+
+def marketing_area_nav(sections: tuple[MarketingSection, ...], active_href: str) -> SettingsNav:
+    """The marketing list as the menu beside each marketing page on a desktop (DESIGN_SYSTEM.md §6-2)."""
+    return area_nav(marketing_hub_sections(sections), active_href)
