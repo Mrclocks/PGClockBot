@@ -236,6 +236,12 @@ class RoleDeviceBoundsTests(unittest.TestCase):
             with self.assertRaises(PgQuotaError):
                 asyncio.run(assert_plan_devices_within_limits(SHOP_STAFF, PANEL_DEFAULT, template_id=4))
 
+    def test_panel_default_without_template_needs_no_panel_lookup(self) -> None:
+        load = AsyncMock(side_effect=AssertionError("must not read the role"))
+        with patch("app.services.pg_quota._load_admin_and_role", new=load):
+            asyncio.run(assert_plan_devices_within_limits(SHOP_STAFF, PANEL_DEFAULT, template_id=None))
+        load.assert_not_awaited()
+
     def test_owner_role_is_not_limited(self) -> None:
         self.assertIsNone(run_role_check(
             lambda: assert_plan_devices_within_limits(SHOP_STAFF, UNLIMITED_DEVICES, template_id=None),

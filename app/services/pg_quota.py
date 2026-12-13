@@ -714,6 +714,9 @@ async def assert_plan_devices_within_limits(
     """
     if not staff_needs_quota_check(staff):
         return
+    if device_limit.policy is HwidPolicy.PANEL and not template_id:
+        # Nothing is written and no template is copied: the panel applies the role's own default.
+        return
     admin, role = await _load_admin_and_role(staff, session=session, client=client)
     if _role_is_owner(admin, role):
         return
