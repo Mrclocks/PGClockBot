@@ -62,11 +62,11 @@ logger = logging.getLogger(__name__)
 CHANNEL_PSP = "psp"
 _PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal"})
 _PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator"})
-_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal"})
+_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal", "aqayepardakht"})
 # Providers that send no return address, so checkout does not need a public base URL.
 _PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal"})
 # Providers whose verify reads only the stored invoice id, so polling sends no params.
-_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal"})
+_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "aqayepardakht"})
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"
@@ -179,11 +179,11 @@ def callback_indicates_user_abort(callback_params: dict[str, Any]) -> bool:
     """
     if not callback_params:
         return False
-    # Zarinpal-style Status=OK / NOK
+    # Zarinpal-style Status=OK / NOK; Aqayepardakht sends status=1 / 0.
     status = str(
         callback_params.get("Status") or callback_params.get("status") or ""
     ).strip().upper()
-    if status and status not in {"OK", "PAID", "SUCCESS"}:
+    if status and status not in {"OK", "PAID", "SUCCESS", "1"}:
         return True
     # SunPay-style success=1 / 0 (only when the key is present)
     if "success" in callback_params:

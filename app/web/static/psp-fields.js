@@ -11,26 +11,29 @@
     ["tonpays", "تون‌پیز (TonPays)"],
     ["tetraminator", "تترامیناتور (Tetraminator)"],
     ["blupal", "بلوپال (BluPal)"],
+    ["aqayepardakht", "آقای پرداخت"],
     ["mock", "Mock (فقط تست محلی)"],
   ];
 
   // Field -> providers that use it. Fields not listed (name, provider, enabled) are shared.
   const FIELD_PROVIDERS = {
     merchant: ["zarinpal"],
-    api_key: ["sunpay", "tonpays", "tetraminator", "blupal"],
-    sandbox: ["zarinpal"],
+    api_key: ["sunpay", "tonpays", "tetraminator", "blupal", "aqayepardakht"],
+    sandbox: ["zarinpal", "aqayepardakht"],
     pay_url: ["sunpay"],
     request_method: ["sunpay"],
     blupal_url: ["blupal"],
     webhook_secret: ["tonpays"],
     note_tetraminator: ["tetraminator"],
     note_blupal: ["blupal"],
+    note_aqayepardakht: ["aqayepardakht"],
   };
 
   // One muted line under the API key: a rule the provider enforces only when a customer pays.
   // \u2066…\u2069 keeps a Latin key prefix left-to-right inside the Persian sentence.
   const NOTES = {
     note_tetraminator: "به آدرس عمومی HTTPS پنل نیاز دارد. مبلغ فاکتور به تومان فرستاده می‌شود.",
+    note_aqayepardakht: "کد پین درگاه را از پنل آقای پرداخت در همین کادر وارد کنید. مبلغ به تومان فرستاده می‌شود. حالت آزمایشی را فقط برای تست روشن کنید: پین لازم ندارد و پولی جابه‌جا نمی‌شود، ولی پرداخت آزمایشی هم سفارش را تأیید می‌کند.",
     note_blupal: "فقط کلید واقعی بلوپال پذیرفته می‌شود که با \u2066blu_live_\u2069 شروع می‌شود. مبلغ هر پرداخت باید بین ۱۰٬۰۰۰ و ۵۰٬۰۰۰٬۰۰۰ تومان باشد.",
   };
 
