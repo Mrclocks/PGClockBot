@@ -32,6 +32,7 @@ GATEWAYS = [
     {"id": "g5", "name": "Aqayepardakht", "provider": "aqayepardakht", "merchant_id": "k"},
     {"id": "g6", "name": "AbanGateway", "provider": "abangateway", "merchant_id": "k", "webhook_secret": "w"},
     {"id": "g7", "name": "NOWPayments", "provider": "nowpayments", "merchant_id": "k", "webhook_secret": "w"},
+    {"id": "g8", "name": "CubePay", "provider": "cubepay", "merchant_id": "k"},
 ]
 # panel.js parks a label's native <select> right after the label, outside it.
 VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > :is(label, .form-field)'))
@@ -95,11 +96,12 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
                     aqaye = rows.nth(4).evaluate(VISIBLE_FIELDS)
                     aban = rows.nth(5).evaluate(VISIBLE_FIELDS)
                     nowpayments = rows.nth(6).evaluate(VISIBLE_FIELDS)
+                    cubepay = rows.nth(7).evaluate(VISIBLE_FIELDS)
                     hook = rows.nth(3).locator(".pay-dest-psp-blupal-url")
                     self.assertEqual(hook.input_value(), HOOK)
                     self.assertFalse(hook.is_editable())
                     copy_target = rows.nth(3).locator(".magic-link-copy").get_attribute("data-copy")
-                    notes = [rows.nth(index).evaluate(VISIBLE_NOTES) for index in range(7)]
+                    notes = [rows.nth(index).evaluate(VISIBLE_NOTES) for index in range(8)]
                     rows.nth(1).evaluate(PICK_ZARINPAL)
                     zarinpal = rows.nth(1).evaluate(VISIBLE_FIELDS)
                     checkboxes_outside_switches = page.locator(
@@ -128,6 +130,7 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
             nowpayments,
             [*common, "pay-dest-psp-key", "pay-dest-psp-webhook", "pay-dest-psp-webhook-clear", "pay-dest-psp-enabled"],
         )
+        self.assertEqual(cubepay, [*common, "pay-dest-psp-key", "pay-dest-psp-enabled"])
         self.assertEqual(zarinpal, [*common, "pay-dest-psp-key", "pay-dest-psp-sandbox", "pay-dest-psp-enabled"])
         self.assertEqual(checkboxes_outside_switches, 0, "on/off fields are switches")
         self.assertEqual(copy_target, HOOK)
@@ -142,9 +145,11 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
         self.assertIn("ag_live_", notes[5][0])
         self.assertEqual(len(notes[6]), 1)
         self.assertIn("USDT", notes[6][0])
+        self.assertEqual(len(notes[7]), 1)
+        self.assertIn("HTTPS", notes[7][0])
         self.assertEqual(
             [entry["provider"] for entry in saved],
-            ["sunpay", "zarinpal", "tetraminator", "blupal", "aqayepardakht", "abangateway", "nowpayments"],
+            ["sunpay", "zarinpal", "tetraminator", "blupal", "aqayepardakht", "abangateway", "nowpayments", "cubepay"],
         )
 
     def test_blupal_row_without_public_https_explains_instead_of_offering_a_copy(self) -> None:

@@ -6,6 +6,7 @@ from app.services.payment_providers.abangateway import AbanGatewayAdapter
 from app.services.payment_providers.aqayepardakht import AqayepardakhtAdapter
 from app.services.payment_providers.base import PspAdapter
 from app.services.payment_providers.blupal import BluPalAdapter
+from app.services.payment_providers.cubepay import CubePayAdapter
 from app.services.payment_providers.mock_psp import MockPspAdapter
 from app.services.payment_providers.nowpayments import NowPaymentsAdapter
 from app.services.payment_providers.sunpay import SunPayAdapter
@@ -44,6 +45,8 @@ def get_psp_adapter(provider: str, *, ui: dict, public_base_url: str) -> PspAdap
         return TetraminatorAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
     if name == "nowpayments":
         return NowPaymentsAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
+    if name == "cubepay":
+        return CubePayAdapter(api_token=str(ui.get("psp_merchant_id") or ""))
     if name == "tonpays":
         return TonPaysAdapter(
             api_key=str(ui.get("psp_merchant_id") or ""),

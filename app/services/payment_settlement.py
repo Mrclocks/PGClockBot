@@ -62,17 +62,27 @@ from app.services.users import get_all_settings
 logger = logging.getLogger(__name__)
 
 CHANNEL_PSP = "psp"
-_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal", "abangateway", "nowpayments"})
-_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator", "abangateway", "nowpayments"})
+_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal", "abangateway", "nowpayments", "cubepay"})
+_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator", "abangateway", "nowpayments", "cubepay"})
 _PSP_POLLABLE = frozenset(
-    {"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal", "aqayepardakht", "abangateway", "nowpayments"}
+    {
+        "sunpay",
+        "zarinpal",
+        "tonpays",
+        "tetraminator",
+        "blupal",
+        "aqayepardakht",
+        "abangateway",
+        "nowpayments",
+        "cubepay",
+    }
 )
 # Providers that send no return address, so checkout does not need a public base URL.
 _PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal"})
 # Providers whose verify compares the order id we sent (saved as ``merchant_ref``).
-_PSP_ECHO_MERCHANT_REF = frozenset({"tonpays", "nowpayments"})
+_PSP_ECHO_MERCHANT_REF = frozenset({"tonpays", "nowpayments", "cubepay"})
 # Providers whose verify reads only the stored invoice id, so polling sends no params.
-_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "aqayepardakht", "abangateway"})
+_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "aqayepardakht", "abangateway", "cubepay"})
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"

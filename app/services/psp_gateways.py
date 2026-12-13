@@ -26,6 +26,7 @@ PROVIDERS = (
     "aqayepardakht",
     "abangateway",
     "nowpayments",
+    "cubepay",
     "mock",
 )
 REQUEST_METHODS = ("GET", "POST")
