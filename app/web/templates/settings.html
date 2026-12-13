@@ -190,6 +190,11 @@
 {# Fields tied to a switch or a choice (SETTING_VISIBILITY) appear as soon as it changes, before saving. #}
 <script src="/static/settings-show-when.js?v={{ asset_v('settings-show-when.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 
+{% if tab in ('bot', 'general') %}
+{# PasarGuard connection fields: the port clash warning and the one sign-in method rule. #}
+<script src="/static/pg-connection.js?v={{ asset_v('pg-connection.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% endif %}
+
 {% if tab == 'naming' %}
 <script>
 (function(){

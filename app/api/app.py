@@ -62,6 +62,12 @@ from app.services.setup_wizard import (
     setup_gate_ok,
     update_env_keys,
 )
+from app.services.pg_connection_form import (
+    PgConnectionError,
+    check_web_port,
+    resolve_pg_credentials,
+    verify_pg_login,
+)
 from app.services.security_policy import (
     UnsafePgUrlError,
     assert_safe_pg_base_url,
@@ -2826,7 +2832,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             from fastapi.responses import JSONResponse
 
             from app.services.pasarguard import reset_pg
-            from app.services.pg_access import check_pg_credentials, clear_platform_pg_capability_cache
+            from app.services.pg_access import clear_platform_pg_capability_cache
             from app.services.setup_wizard import current_setup_values
 
             ajax = str(form.get("ajax") or "") == "1"
@@ -2845,42 +2851,22 @@ def create_api_app(lifespan=None) -> FastAPI:
                 sub_path = normalize_pg_subscription_path(str(form.get("PG_SUBSCRIPTION_PATH") or "/sub"))
             except (ValueError, UnsafePgUrlError) as exc:
                 return pg_result(False, str(exc), code=400)
-            username = str(form.get("PG_USERNAME") or "").strip()
-            password = str(form.get("PG_PASSWORD") or "").strip() or current.get("PG_PASSWORD", "")
-            clear_key = str(form.get("clear_pg_api_key") or "").strip().lower() in {
-                "1", "on", "true", "yes",
-            }
-            raw_key = str(form.get("PG_API_KEY") or "").replace("\r", "").strip()
-            if clear_key:
-                api_key = ""
-            elif raw_key:
-                if len(raw_key) < 16:
-                    return pg_result(
-                        False,
-                        "کلید API پاسارگارد کوتاه است — مقدار کامل را از پنل پاسارگارد کپی کنید",
-                        code=400,
-                    )
-                api_key = raw_key
-            else:
-                api_key = (current.get("PG_API_KEY") or "").strip()
-            if not username or not (password or api_key):
-                return pg_result(
-                    False,
-                    "نام کاربری و (رمز یا کلید API) الزامی است؛ فیلد خالی مقدار فعلی را حفظ می‌کند",
-                    code=400,
+            # One sign-in method; the login is checked before saving, so a refused one never reaches .env.
+            try:
+                credentials = resolve_pg_credentials(
+                    method=str(form.get("PG_AUTH_METHOD") or ""), username=str(form.get("PG_USERNAME") or ""),
+                    password=str(form.get("PG_PASSWORD") or ""), api_key=str(form.get("PG_API_KEY") or ""),
+                    saved=current,
                 )
-            # Save runs the same check as Test: a refused login is never written to .env.
-            connection_error = await check_pg_credentials(
-                username=username, password=password, api_key=api_key, base_url=base
-            )
-            if connection_error:
-                return pg_result(False, connection_error, code=400)
+                username = await verify_pg_login(credentials, base_url=base)
+            except PgConnectionError as exc:
+                return pg_result(False, str(exc), code=400)
             if action == "test":
                 return pg_result(True, f"اتصال پاسارگارد موفق است؛ مسیر سابسکریپشن: {sub_path}/")
             update_env_keys({
                 "PG_BASE_URL": base, "PG_SUBSCRIPTION_PATH": sub_path,
-                "PG_USERNAME": username, "PG_PASSWORD": password,
-                "PG_API_KEY": api_key,
+                "PG_USERNAME": username, "PG_PASSWORD": credentials.password,
+                "PG_API_KEY": credentials.api_key,
             })
             get_settings.cache_clear()
             reset_pg()
@@ -2994,10 +2980,10 @@ def create_api_app(lifespan=None) -> FastAPI:
             preview = str(form.get("preview") or "").strip() == "1"
             confirmed = str(form.get("confirm_restart") or "").strip() == "1"
 
-            def _bot_err(msg: str, *, code: int = 400):
+            def _bot_err(msg: str, *, code: int = 400, confirm: str | None = None):
                 if ajax or preview:
                     return JSONResponse(
-                        {"ok": False, "error": msg, "needs_confirm": False},
+                        {"ok": False, "error": msg, "needs_confirm": False, "confirm": confirm},
                         status_code=code,
                     )
                 return RedirectResponse(
@@ -3014,12 +3000,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                     pg_base = await asyncio.to_thread(assert_safe_pg_base_url, pg_base)
                 except UnsafePgUrlError as exc:
                     return _bot_err(str(exc))
-            pg_user = str(form.get("PG_USERNAME") or "").strip()
-            pg_pass = str(form.get("PG_PASSWORD") or "").strip()
-            clear_pg_key = str(form.get("clear_pg_api_key") or "").strip().lower() in {
-                "1", "on", "true", "yes",
-            }
-            pg_api_key_raw = str(form.get("PG_API_KEY") or "").replace("\r", "").strip()
             update_mode_raw = str(form.get("BOT_UPDATE_MODE") or "").strip().lower()
             webhook_url_raw = str(form.get("WEBHOOK_URL") or "").strip()
             webhook_path_raw = str(form.get("WEBHOOK_PATH") or "").strip()
@@ -3036,25 +3016,26 @@ def create_api_app(lifespan=None) -> FastAPI:
                 return _bot_err(str(exc))
             if not token:
                 token = (current.get("BOT_TOKEN") or "").strip()
-            if not pg_pass:
-                pg_pass = (current.get("PG_PASSWORD") or "").strip()
-            if clear_pg_key:
-                pg_api_key = ""
-            elif pg_api_key_raw:
-                if len(pg_api_key_raw) < 16:
-                    return _bot_err(
-                        "کلید API پاسارگارد کوتاه است — مقدار کامل را از پنل پاسارگارد کپی کنید"
-                    )
-                pg_api_key = pg_api_key_raw
-            else:
-                pg_api_key = (current.get("PG_API_KEY") or "").strip()
-            if not token or not uname or not ids_raw or not pg_base or not pg_user or not (
-                pg_pass or pg_api_key
-            ):
-                return _bot_err(
-                    "همه فیلدهای الزامی را پر کنید "
-                    "(برای پاسارگارد: نام کاربری + رمز یا کلید API)"
+            if not token or not uname or not ids_raw or not pg_base:
+                return _bot_err("همه فیلدهای الزامی را پر کنید")
+            try:
+                pg_credentials = resolve_pg_credentials(
+                    method=str(form.get("PG_AUTH_METHOD") or ""), username=str(form.get("PG_USERNAME") or ""),
+                    password=str(form.get("PG_PASSWORD") or ""), api_key=str(form.get("PG_API_KEY") or ""),
+                    saved=current,
                 )
+                if pg_base != normalize_pg_base_url(str(current.get("PG_BASE_URL") or "").strip()):
+                    # Asked when the address changes; a clash the operator already accepted is not asked again.
+                    check_web_port(int(web_port), pg_base, allow_same_port=form.get("allow_same_port"))
+                pg_user = pg_credentials.username
+                if not pg_user:
+                    # An API key without a username: the panel names the key's admin.
+                    pg_user = await verify_pg_login(pg_credentials, base_url=pg_base)
+            except PgConnectionError as exc:
+                return _bot_err(str(exc), confirm=exc.confirm)
+            except ValueError:
+                return _bot_err("پورت نامعتبر است")
+            pg_pass, pg_api_key = pg_credentials.password, pg_credentials.api_key
             if token != str(current.get("BOT_TOKEN") or "").strip():
                 # Checked before anything is written: a mistyped token no longer restarts into a dead bot.
                 try:
@@ -3213,6 +3194,15 @@ def create_api_app(lifespan=None) -> FastAPI:
                     "/settings?tab=general&err=" + quote("پورت نامعتبر است"),
                     status_code=303,
                 )
+            if str(port_n) != str(current.get("WEB_PORT") or "9000").strip():
+                try:
+                    check_web_port(port_n, str(current.get("PG_BASE_URL") or ""),
+                                   allow_same_port=form.get("allow_same_port"))
+                except PgConnectionError as exc:
+                    return RedirectResponse(
+                        f"/settings?tab=general&confirm={exc.confirm or ''}&err=" + quote(str(exc)),
+                        status_code=303,
+                    )
             payload = {
                 "WEB_PORT": str(port_n),
                 "PUBLIC_BASE_URL": public_base,
