@@ -2,35 +2,8 @@
 
 from __future__ import annotations
 
-import inspect
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
-
-
-class ShopKeyboardAttachTests(unittest.TestCase):
-    def test_open_shop_list_attaches_inline_via_present_helper(self):
-        from app.bot.handlers import reply_nav, shop
-
-        src = inspect.getsource(reply_nav.open_shop_list)
-        self.assertIn("present_shop_kind_picker", src)
-        self.assertIn('mode="send"', src)
-        helper = inspect.getsource(shop.present_shop_kind_picker)
-        self.assertIn("shop_kind_keyboard", helper)
-        # Must send inline on the shop message — not ReplyKeyboard-then-edit
-        self.assertIn("reply_markup=inline", helper)
-        self.assertNotIn("edit_reply_markup(", helper)
-        # Option B: single inline message (no lasting shop reply chrome)
-        self.assertIn("present_inline_only", helper)
-        self.assertNotIn(".delete(", helper)
-
-    def test_shop_list_callback_edits_without_orphan_caption(self):
-        from app.bot.handlers import shop
-
-        src = inspect.getsource(shop.shop_list)
-        self.assertIn("present_shop_kind_picker", src)
-        self.assertIn('mode="edit"', src)
-        self.assertNotIn('"فروشگاه:"', src)
 
 
 class ShopCategoryDisplayFixTests(unittest.IsolatedAsyncioTestCase):
@@ -109,30 +82,6 @@ class ShopCategoryDisplayFixTests(unittest.IsolatedAsyncioTestCase):
         edit.assert_awaited_once()
         self.assertEqual(edit.await_args.kwargs.get("reply_markup"), "INLINE")
         message.answer.assert_not_awaited()
-
-
-class ShopOrphanCaptionSourceGuards(unittest.TestCase):
-    def test_no_orphan_shop_caption_answers(self):
-        shop = Path("app/bot/handlers/shop.py").read_text(encoding="utf-8")
-        reply = Path("app/bot/handlers/reply_nav.py").read_text(encoding="utf-8")
-        self.assertNotIn('"فروشگاه:"', shop)
-        self.assertNotIn('"فروشگاه:"', reply)
-        self.assertNotIn("'فروشگاه:'", shop)
-        self.assertNotIn("'فروشگاه:'", reply)
-
-    def test_open_shop_list_uses_present_helper(self):
-        from app.bot.handlers import reply_nav
-
-        src = inspect.getsource(reply_nav.open_shop_list)
-        self.assertIn("present_shop_kind_picker", src)
-        self.assertIn('mode="send"', src)
-
-    def test_shop_list_uses_edit_mode(self):
-        from app.bot.handlers import shop
-
-        src = inspect.getsource(shop.shop_list)
-        self.assertIn("present_shop_kind_picker", src)
-        self.assertIn('mode="edit"', src)
 
 
 if __name__ == "__main__":

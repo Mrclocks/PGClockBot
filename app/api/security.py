@@ -11,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import ResellerProfile
+from app.services.resellers import apply_reseller_panel_password
 from app.services.setup_wizard import update_env_keys
+from app.services.shop_identity import align_web_login, load_shop_login
+from app.services.shop_scope import shop_owner_id
 from app.services.web_auth import (
     change_web_admin_password,
     change_web_admin_username,
@@ -52,15 +55,19 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
     async def security_page(
         request: Request,
         staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
     ):
         from app.services.platform_identity import identity_help_fa
 
+        rid = shop_owner_id(staff) if staff.get("role") == "reseller" else None
+        shop_login = await load_shop_login(session, rid) if rid else None
         return render(
             request,
             "security.html",
             {
                 "staff": staff,
                 "current_username": staff.get("username") or "",
+                "shop_login": shop_login,
                 "identity_help": identity_help_fa(staff.get("role")),
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
@@ -83,7 +90,8 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         cur_pass = current_password or ""
         new_pass = new_password or ""
 
-        if not old_u or not cur_pass or not new_u or not new_pass:
+        # A shop's login is fixed to its PasarGuard admin, so the form has no new username for it.
+        if not old_u or not cur_pass or not new_pass or (not new_u and role != "reseller"):
             return _err("همه فیلدها الزامی هستند")
 
         ok, err = validate_password_strength(new_pass)
@@ -166,33 +174,19 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         if role != "reseller":
             return RedirectResponse("/logout", status_code=303)
 
-        from app.services.shop_scope import shop_owner_id
-
-        rid = shop_owner_id(staff)
-        if not rid:
-            return RedirectResponse("/logout", status_code=303)
-        result = await session.execute(
-            select(ResellerProfile).where(ResellerProfile.user_id == rid)
+        return await _change_shop_credentials(
+            request, staff, session, old_u=old_u, cur_pass=cur_pass, new_u=new_u, new_pass=new_pass
         )
-        profile = result.scalar_one_or_none()
-        current_u = (profile.web_username if profile else "") or (staff.get("username") or "")
-        if (
-            not profile
-            or old_u.lower() != str(current_u).lower()
-            or not verify_password_hash(cur_pass, profile.web_password_hash)
-        ):
-            return _err("یوزر یا رمز قدیم اشتباه است")
 
+    async def _new_shop_login(session: AsyncSession, profile: ResellerProfile, new_u: str) -> str:
+        """The login after the change: the PasarGuard admin name when the shop has one."""
+        if (profile.pg_admin_username or "").strip():
+            return await align_web_login(session, profile)
+        if not new_u:
+            raise ValueError("همه فیلدها الزامی هستند")
         cleaned, uerr = validate_web_username(new_u, lowercase=True)
         if uerr:
-            return _err(uerr)
-
-        pg_u = (profile.pg_admin_username or "").strip().lower()
-        if pg_u and cleaned != pg_u:
-            return _err(
-                "نام کاربری باید همان یوزر پاسارگارد باشد (ورود یکپارچه وب‌پنل و پاسارگارد)"
-            )
-
+            raise ValueError(uerr)
         if cleaned != (profile.web_username or ""):
             from app.services.pg_staff_access import access_by_web_username
 
@@ -202,18 +196,36 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
                     ResellerProfile.id != profile.id,
                 )
             )
-            if clash.scalar_one_or_none():
-                return _err("این نام کاربری قبلاً گرفته شده")
-            if await access_by_web_username(session, cleaned):
-                return _err("این نام کاربری قبلاً گرفته شده")
-            admin_u = (load_web_admin().get("username") or "").strip().lower()
-            if cleaned == admin_u:
-                return _err("این نام کاربری برای ادمین اصلی رزرو است")
+            if clash.scalar_one_or_none() or await access_by_web_username(session, cleaned):
+                raise ValueError("این نام کاربری قبلاً گرفته شده")
+            if cleaned == (load_web_admin().get("username") or "").strip().lower():
+                raise ValueError("این نام کاربری برای ادمین اصلی رزرو است")
             profile.web_username = cleaned
+        return cleaned
 
+    async def _change_shop_credentials(
+        request: Request,
+        staff: dict,
+        session: AsyncSession,
+        *,
+        old_u: str,
+        cur_pass: str,
+        new_u: str,
+        new_pass: str,
+    ) -> RedirectResponse:
+        rid = shop_owner_id(staff)
+        if not rid:
+            return RedirectResponse("/logout", status_code=303)
+        profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == rid))
+        current_u = (profile.web_username if profile else "") or (staff.get("username") or "")
+        if (
+            not profile
+            or old_u.lower() != str(current_u).lower()
+            or not verify_password_hash(cur_pass, profile.web_password_hash)
+        ):
+            return _err("یوزر یا رمز قدیم اشتباه است")
         try:
-            from app.services.resellers import apply_reseller_panel_password
-
+            login = await _new_shop_login(session, profile, new_u)
             await apply_reseller_panel_password(session, profile, new_pass, sync_pg=True)
         except ValueError as e:
             return _err(str(e))
@@ -221,7 +233,7 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
         return _refresh_session(
             request,
             staff,
-            username=profile.web_username or cleaned,
+            username=profile.web_username or login,
             pv=(profile.web_password_hash or "")[:24],
         )
 

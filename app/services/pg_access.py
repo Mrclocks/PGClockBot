@@ -283,6 +283,9 @@ def full_pg_owner_features() -> list[str]:
     return out
 
 
+PG_KEY_ADMIN_UNREADABLE_MSG = "حساب این کلید API از پاسارگارد خوانده نشد؛ نام کاربری ادمین را هم وارد کنید"
+
+
 class _CredentialsRejected(Exception):
     """The panel answered that the probed credentials cannot be used."""
 
@@ -348,6 +351,9 @@ async def _read_probe_admin(client: Any, uname: str, *, uses_api_key: bool) -> d
         current = None
     if isinstance(current, dict) and current:
         return current
+    if not uname:
+        # An API key alone names its admin only through GET /api/admin; there is no name to look up.
+        raise _CredentialsRejected(PG_KEY_ADMIN_UNREADABLE_MSG)
     admin = await client.get_admin(uname)
     if isinstance(admin, dict):
         return admin
@@ -447,8 +453,9 @@ async def resolve_platform_pg_capabilities(
         "role": None,
         "admin": None,
     }
-    if not uname or not (pwd or key):
-        empty["error"] = "اعتبارنامه پاسارگارد ناقص است (نام کاربری + رمز یا کلید API)"
+    # An API key identifies its admin by itself; a password needs the username it belongs to.
+    if not key and not (uname and pwd):
+        empty["error"] = "اعتبارنامه پاسارگارد ناقص است (کلید API، یا نام کاربری + رمز)"
         return empty
 
     client: PasarGuardClient | None = None

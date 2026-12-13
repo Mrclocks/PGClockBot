@@ -200,7 +200,7 @@ class PaygAlertsDatabaseTests(unittest.IsolatedAsyncioTestCase):
 
         self.markups = []
 
-        async def fake_send(_session, shop_user_id, chat_ids, text, *, markup=None) -> None:
+        async def fake_send(_session, shop_user_id, chat_ids, text, *, markup=None, rich=None) -> None:
             self.markups.append(None if markup is None else markup.inline_keyboard[0][0].callback_data)
             kind = "reseller" if shop_user_id == profile.user_id else "owner"
             sent.append((shop_user_id, list(chat_ids), text if kind == "owner" else "reseller"))

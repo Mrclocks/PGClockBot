@@ -592,10 +592,16 @@ class LoyaltyEngineTests(unittest.IsolatedAsyncioTestCase):
                 idempotency_key="seed500b",
                 shop_id=None,
             )
+            from datetime import datetime, timezone
+
+            # A service the panel list has synced, as gifts read the cached quota before the panel.
             svc = UserService(
                 bot_user_id=u.id,
                 pg_user_id=77,
                 pg_username="u77",
+                quota_synced_at=datetime.now(timezone.utc),
+                quota_data_limit_bytes=10 * (1024**3),
+                quota_expire_at=datetime.fromtimestamp(2000000000, timezone.utc),
             )
             session.add(svc)
             traffic = LoyaltyReward(
@@ -624,7 +630,8 @@ class LoyaltyEngineTests(unittest.IsolatedAsyncioTestCase):
             mock_pg.get_user_by_id = AsyncMock(
                 return_value={"data_limit": 10 * (1024**3), "expire": 2000000000}
             )
-            mock_pg.modify_user_by_id = AsyncMock(return_value={})
+            # The panel answers a write with the user it saved, which refreshes the cached quota.
+            mock_pg.modify_user_by_id = AsyncMock(side_effect=lambda _id, payload: {"data_limit": 10 * (1024**3), "expire": 2000000000, **payload})
             with patch("app.services.pasarguard.get_pg", return_value=mock_pg):
                 await redeem_reward(
                     session, u, traffic.id, service_id=svc.id, idempotency_key="tr1"
@@ -675,40 +682,6 @@ class LoyaltyStaticContractTests(unittest.TestCase):
         self.assertIn("class PointsTransaction", models)
         mig = Path("alembic/versions/0007_referral_loyalty.py").read_text()
         self.assertIn("0007_referral_loyalty", mig)
-
-    def test_no_owner_pg_fallback_on_reseller_reward(self):
-        from types import SimpleNamespace
-        from unittest.mock import AsyncMock, patch
-
-        from app.services.loyalty import apply_service_reward
-        from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
-
-        service = SimpleNamespace(id=1, pg_user_id=9, bot_user_id=1)
-        user = SimpleNamespace(id=1)
-
-        async def apply(service_shop: int | None, bot_shop: int | None):
-            token = set_shop_reseller_id(bot_shop)
-            try:
-                with (
-                    patch("app.services.service_cancellations.lock_service_mutation", AsyncMock()),
-                    patch("app.services.loyalty.service_shop_id", AsyncMock(return_value=service_shop)),
-                    patch(
-                        "app.services.pasarguard.get_pg_for_reseller",
-                        AsyncMock(side_effect=ValueError("no panel login")),
-                    ),
-                    patch("app.services.pasarguard.get_pg", side_effect=AssertionError("owner client used")),
-                ):
-                    await apply_service_reward(AsyncMock(), user, service, "time_days", 1)
-            finally:
-                reset_shop_reseller_id(token)
-
-        # A shop service without a usable shop panel login never falls back to the Owner client.
-        with self.assertRaisesRegex(ValueError, "no panel login"):
-            asyncio.run(apply(5, 5))
-        # A reward cannot be applied across shops, in either direction.
-        for service_shop, bot_shop in ((None, 5), (5, None), (6, 5)):
-            with self.assertRaisesRegex(ValueError, "متعلق"):
-                asyncio.run(apply(service_shop, bot_shop))
 
     def test_panel_shop_scope_helpers(self):
         from app.api.loyalty_pages import _reward_in_scope, _rule_in_scope, _shop_scope

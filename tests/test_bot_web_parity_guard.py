@@ -24,20 +24,20 @@ from app.services.users import PLATFORM_ONLY_SETTING_GROUPS, SETTING_GROUPS, TAB
 # Sidebar item -> where the bot offers it.
 NAV_IN_BOT: dict[str, str] = {
     "home": "پنل ادمین › عملیات روزانه › داشبورد",
-    "shop_overview": "پنل نماینده › کارهای روزانه › خانه نماینده",
+    "shop_overview": "پنل نماینده › گزارش‌ها › داشبورد",
     "my_subscription": "پنل نماینده › حساب من › تمدید و بسته‌ها",
     "users": "پنل ادمین › افراد › کاربران",
     "customers": "پنل نماینده › مشتریان › مشتریان من",
-    "my_resellers": "پنل نماینده › مشتریان › افزودن نماینده",
+    "my_resellers": "پنل نماینده › نمایندگان › افزودن نماینده",
     "resellers": "پنل ادمین › افراد › نمایندگان",
     "finance": "سفارش‌ها، رسیدها، لغو سرویس و شکست تحویل در عملیات روزانه",
-    "plans": "پنل ادمین › محصول › پلن‌ها؛ پنل نماینده › پلن‌های فروش",
+    "plans": "پنل ادمین › محصول › پلن‌ها؛ پنل نماینده › فروش و پلن‌ها › پلن‌های فروش",
     "tickets": "تیکت‌ها در عملیات روزانه",
     "staff_actions": "گزارش کارکنان (سیستم ادمین، حساب نماینده)",
     "bot_settings": "پنل ادمین › سیستم › تنظیمات",
-    "shop_settings": "پنل نماینده › فروشگاه من › تنظیمات فروشگاه",
+    "shop_settings": "پنل نماینده › تنظیمات فروشگاه",
     "customer_settings": "پنل ادمین › سیستم › تنظیمات (لینک سریع، محدودیت‌ها، تحویل و سرویس‌های مشتری)",
-    "shop_customer_settings": "پنل نماینده › فروشگاه من › تنظیمات فروشگاه (همان بخش‌های مشتری و سرویس)",
+    "shop_customer_settings": "پنل نماینده › تنظیمات فروشگاه (همان بخش‌های مشتری و سرویس)",
     "pg_overview": "پاسارگارد › نمای کلی",
     "pg_users": "پاسارگارد › کاربران، ساخت، جستجو",
     "pg_nodes": "پاسارگارد › نودها",
@@ -52,6 +52,7 @@ NAV_PARTLY_IN_BOT: dict[str, str] = {
     "inbox": "ربات فقط صف رسید، تیکت، لغو و تحویل را نشان می‌دهد؛ هشدارهای سیستمی فقط در وب",
     "pg_admins": "ربات فهرست ادمین‌ها را نشان می‌دهد؛ ساخت، حذف و تمدید فقط در وب",
     "pg_tickets": "تیکت‌های داخلی پنل برای کارکنان پاسارگارد هنوز در ربات نیست",
+    "outage_support": "مشتری در ربات قطعی را گزارش می‌دهد و مدیر هشدار می‌گیرد؛ جدول گزارش‌ها فقط در وب",
     "service_cleanup": "پیش‌نمایش، مهلت و معافیت در ربات؛ قانون (روزها و هشدارها) فقط در وب",
 }
 # Sidebar item -> why it stays on the web.
@@ -81,6 +82,7 @@ MARKETING_PARTLY_IN_BOT: dict[str, str] = {
 MARKETING_WEB_ONLY: dict[str, str] = {
     marketing_nav.RANDOM_DISCOUNTS: "مدیریت بازه و محافظت مبلغ در وب؛ اعمال خودکار و استفاده از کد در ربات و مینی‌اپ",
     marketing_nav.DISCOUNT_RULES: "قانون‌ها و کوپن‌های خودکار فقط در وب؛ اعمال خودکار و انتخاب کوپن در ربات و مینی‌اپ",
+    marketing_nav.REFERRAL_GIFTS: "تنظیمات و بررسی هدیه‌ها فقط در وب؛ دیدن و اعمال هدیه در ربات مشتری",
 }
 
 # Owner-bot settings that are not fields of the web settings tabs, and where the web edits them.
@@ -119,6 +121,7 @@ BOT_OTHER_EDITORS: dict[str, str] = {
         "payment_cards", "payment_gateways", "payment_crypto_wallets",
     )},
     "connection_guides": "تنظیمات › آموزش اتصال (ویرایشگر آموزش‌ها، gde:*)",
+    "crypto_asset_rates": "پرداخت › رمزارز › نرخ تبدیل هر ارز (ویرایشگر cre:*)",
 }
 
 # Web settings that stay on the web for both bots, and why.

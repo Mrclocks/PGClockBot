@@ -20,7 +20,7 @@
   {%- endif %}
 {% endcall %}
 
-{{ finance_tabs('payg', can_orders=can_orders, can_payments=can_payments, staff=staff) }}
+{{ finance_tabs('payg', finance_access) }}
 
 {% set ico_debt %}{{ icon('money') }}{% endset %}
 {% set ico_payg %}{{ icon('payg') }}{% endset %}

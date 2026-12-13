@@ -125,6 +125,62 @@ test("a closed ticket offers no reply form", async () => {
   assert.ok(!env.element("root").innerHTML.includes('data-form="ticket-reply"'));
 });
 
+test("a closed ticket the desk still reopens keeps its reply form and says so", async () => {
+  const env = await boot([[/GET \/api\/mini\/support\/tickets\/5$/, () => ({ status: 200,
+    body: thread({ status: "closed", is_closed: true, can_reply: true, body_max: 300 }) })]]);
+  env.mini.app.go("ticket", { ticketId: 5 });
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes('data-form="ticket-reply"'));
+  assert.ok(html.includes("دوباره باز"));
+  assert.ok(html.includes('maxlength="300"'));
+});
+
+test("with new tickets off the support page offers no new-ticket button", async () => {
+  const env = await boot([[/GET \/api\/mini\/support$/, () => ({ status: 200, body: { ...SUPPORT, accepts_new: false } })]]);
+  env.mini.app.go("support");
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(!html.includes('data-action="ticket-new"'));
+  assert.ok(html.includes("بسته است"));
+});
+
+test("the new-ticket form takes the desk's length limits", async () => {
+  const env = await boot([[/GET \/api\/mini\/support$/, () => ({ status: 200, body: { ...SUPPORT, subject_max: 120, body_max: 500 } })]]);
+  env.mini.app.go("support");
+  await settle();
+  env.mini.app.ACTIONS["ticket-new"](trigger({}));
+  await settle();
+  assert.ok(env.element("sheet-body").innerHTML.includes('maxlength="500"'));
+});
+
+test("with categories the new-ticket form offers them and sends the choice", async () => {
+  const env = await boot([
+    [/GET \/api\/mini\/support$/, () => ({ status: 200, body: { ...SUPPORT, categories: [{ id: 3, title: HOSTILE }] } })],
+    [/POST \/api\/mini\/support\/tickets$/, () => ({ status: 200, body: { ticket_id: 5, message: "ok" } })],
+  ]);
+  env.mini.app.go("support");
+  await settle();
+  env.mini.app.ACTIONS["ticket-new"](trigger({}));
+  await settle();
+  const sheet = env.element("sheet-body").innerHTML;
+  assert.ok(sheet.includes('name="category"') && sheet.includes('value="3"'));
+  assert.ok(sheet.includes("&lt;img") && !sheet.includes("<img src=x"));
+  await env.mini.app.submitForm(form("ticket-new", { subject: "vpn", body: "down", category: "3" }));
+  await settle();
+  assert.deepEqual(posts(env, "/support/tickets")[0].body, { subject: "vpn", body: "down", category: 3 });
+});
+
+test("a message sent with an attachment shows a marker, never a link", async () => {
+  const env = await boot([[/GET \/api\/mini\/support\/tickets\/5$/, () => ({ status: 200,
+    body: thread({ messages: [{ id: 1, from_staff: false, body: "x", created_at: null, attachment: true }] }) })]]);
+  env.mini.app.go("ticket", { ticketId: 5 });
+  await settle();
+  const html = env.element("root").innerHTML;
+  assert.ok(html.includes("📎"));
+  assert.ok(!html.includes("/attachment/"));
+});
+
 test("Back goes ticket → support → account → home", async () => {
   const env = await boot();
   env.mini.app.go("ticket", { ticketId: 5 });

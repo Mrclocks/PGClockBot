@@ -1,0 +1,9 @@
+{# «پشتیبانی» tab strip, shared by the tickets page and the outage reports page; shown only when both are open to the viewer. #}
+{% macro support_tabs(tabs, active) -%}
+{% if tabs and tabs.has_strip %}
+<nav class="section-tabs" role="tablist" aria-label="پشتیبانی">
+  <a class="{% if active == 'tickets' %}active{% endif %}" href="/tickets"{% if active == 'tickets' %} aria-current="page"{% endif %}>تیکت‌ها</a>
+  <a class="{% if active == 'outage' %}active{% endif %}" href="/outage-reports"{% if active == 'outage' %} aria-current="page"{% endif %}>گزارش قطعی</a>
+</nav>
+{% endif %}
+{%- endmacro %}

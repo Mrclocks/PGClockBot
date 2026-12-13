@@ -42,6 +42,7 @@ class SetupWizardTemplateMaskingTests(unittest.TestCase):
         has_bot_token: bool,
         has_pg_password: bool,
         has_pg_api_key: bool = False,
+        pg_auth_method: str = "password",
     ) -> str:
         resp = render(
             _fake_request(),
@@ -60,6 +61,7 @@ class SetupWizardTemplateMaskingTests(unittest.TestCase):
                 "has_bot_token": has_bot_token,
                 "has_pg_password": has_pg_password,
                 "has_pg_api_key": has_pg_api_key,
+                "pg_auth_method": pg_auth_method,
                 "initial_step": 2,
                 "show_done": False,
             },
@@ -97,12 +99,17 @@ class SetupWizardTemplateMaskingTests(unittest.TestCase):
         pwd_tag = html[html.index('name="pg_password"') : html.index('name="pg_password"') + 180]
         self.assertNotIn("required", pwd_tag)
         self.assertIn("کلید API ذخیره‌شده", html)
-        self.assertIn('name="clear_pg_api_key"', html)
+
+    def test_saved_api_key_preselects_the_api_key_method(self):
+        html = self._render(has_bot_token=True, has_pg_password=False, has_pg_api_key=True, pg_auth_method="api_key")
+        self.assertIn('<option value="api_key" selected>', html)
+        self.assertNotIn('<option value="password" selected>', html)
 
     def test_api_key_field_present(self):
-        html = self._render(has_bot_token=False, has_pg_password=False)
+        html = self._render(has_bot_token=False, has_pg_password=False, pg_auth_method="password")
         self.assertIn('name="pg_api_key"', html)
-        self.assertIn("X-Api-Key", html)
+        self.assertIn('name="pg_auth_method"', html)
+        self.assertIn('<option value="password" selected>', html)
 
 
 class SetupBotEmptyTokenKeepsPreviousTests(unittest.IsolatedAsyncioTestCase):

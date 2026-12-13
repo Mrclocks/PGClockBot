@@ -93,11 +93,13 @@ for (const file of ["catalog_price.js", "miniapp/core.js", "miniapp/render.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../app/web/static", file), "utf8"), context);
 }
 const {core, render} = context.PGMini;
-assert.equal(core.money(1250000), "۱,۲۵۰,۰۰۰ تومان");
+// Amounts read as in the web panel: Persian digits and «٬» between thousands (DESIGN_SYSTEM.md §2).
+assert.equal(core.money(1250000), "۱٬۲۵۰٬۰۰۰ تومان");
+assert.equal(core.currency(), "تومان");
 assert.equal(core.money(0), "۰ تومان");
-assert.ok(render.planOptionsHtml([{id: 1, price: 1250000, name: "<img>", days: 30}]).includes("۱,۲۵۰,۰۰۰"));
+assert.ok(render.planOptionsHtml([{id: 1, price: 1250000, name: "<img>", days: 30}]).includes("۱٬۲۵۰٬۰۰۰"));
 assert.ok(render.planOptionsHtml([{id: 1, price: 0, name: "<img>"}]).includes("&lt;img&gt;"));
-assert.ok(render.activityHtml([{amount: -1250000}]).includes("۱,۲۵۰,۰۰۰"));
+assert.ok(render.activityHtml([{amount: -1250000}]).includes("۱٬۲۵۰٬۰۰۰"));
 core.setCurrency("<img>");
 assert.ok(render.planOptionsHtml([{id: 1, price: 1250000}]).includes("&lt;img&gt;"));
 assert.ok(!render.planOptionsHtml([{id: 1, price: 1250000}]).includes("<img>"));

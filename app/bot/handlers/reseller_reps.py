@@ -6,6 +6,7 @@ are ignored. PG ``admins.create`` is required; Sub-Representatives are denied.
 
 from __future__ import annotations
 
+import html
 import uuid
 
 from aiogram import F, Router
@@ -34,6 +35,7 @@ from app.services.representative_unification import (
     assert_staff_can_manage_representatives,
 )
 from app.services import bot_feedback_texts as feedback
+from app.services.shop_usernames import load_shop_username_affixes, naming_hint
 import logging
 
 logger = logging.getLogger(__name__)
@@ -88,9 +90,11 @@ async def start_add_representative(
         await message.answer("ساخت نماینده برای این حساب فعال نیست.")
         return
     await state.set_state(ResellerRepStates.username)
+    affixes = await load_shop_username_affixes(session)
     await message.answer(
         "➕ افزودن نماینده\n\nنام کاربری پاسارگارد نمایندهٔ جدید را بفرستید.\n"
-        "نمایندهٔ جدید زیرمجموعهٔ همین حساب ساخته می‌شود."
+        "نمایندهٔ جدید زیرمجموعهٔ همین حساب ساخته می‌شود.\n"
+        f"<i>{html.escape(naming_hint(affixes))}</i>"
     )
 
 

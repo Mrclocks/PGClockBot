@@ -46,14 +46,16 @@ class ToFaDigitsTests(unittest.TestCase):
 
 
 class KeyboardBadgeTests(unittest.TestCase):
-    def test_admin_ops_badges_payments_and_tickets(self):
-        from app.bot.nav_inline import admin_ops_hub_keyboard
+    def test_admin_doors_badge_payments_and_tickets(self):
+        from app.bot.nav_inline import admin_plans_audience_hub_keyboard, admin_users_hub_keyboard
 
         texts = [
             b.text
-            for row in admin_ops_hub_keyboard(
-                {}, pending_payments=5, pending_tickets=2
-            ).inline_keyboard
+            for markup in (
+                admin_plans_audience_hub_keyboard({}, pending_payments=5),
+                admin_users_hub_keyboard({}, pending_tickets=2),
+            )
+            for row in markup.inline_keyboard
             for b in row
         ]
         self.assertTrue(any("(۵)" in t for t in texts))
@@ -74,22 +76,32 @@ class KeyboardBadgeTests(unittest.TestCase):
             home = [
                 b.text
                 for row in reseller_manage_hub_keyboard(
-                    profile, {"btn_res_grp_daily": "📥 کارهای روزانه"}, pending_payments=7, pending_tickets=1
+                    profile,
+                    {"btn_res_grp_sales": "📦 فروش", "btn_res_grp_customers": "👥 مشتریان"},
+                    pending_payments=7,
+                    pending_tickets=1,
                 ).inline_keyboard
                 for b in row
             ]
             texts = [
                 b.text
                 for row in reseller_group_hub_keyboard(
-                    "daily", profile, {}, pending_payments=7, pending_tickets=1
+                    "sales", profile, {}, pending_payments=7, pending_tickets=1
                 ).inline_keyboard
                 for b in row
             ]
-        # The group carries the sum, its entries their own count.
-        self.assertIn("📥 کارهای روزانه (۸)", home)
+            customers = [
+                b.text
+                for row in reseller_group_hub_keyboard(
+                    "customers", profile, {}, pending_payments=7, pending_tickets=1
+                ).inline_keyboard
+                for b in row
+            ]
+        # Each group carries the count of its own work, its entries their own count.
+        self.assertIn("📦 فروش (۷)", home)
+        self.assertIn("👥 مشتریان (۱)", home)
         self.assertTrue(any("رسید" in t and "(۷)" in t for t in texts))
-        self.assertTrue(any("تیکت" in t and "(۱)" in t for t in texts))
-        self.assertTrue(any(t == "خانه" for t in texts))
+        self.assertTrue(any("تیکت" in t and "(۱)" in t for t in customers))
 
 
 class PendingCountsIsolationTests(unittest.IsolatedAsyncioTestCase):
@@ -327,8 +339,13 @@ class PendingCountsIsolationTests(unittest.IsolatedAsyncioTestCase):
     async def test_shop_a_excludes_platform_and_shop_b(self):
         counts = await pending_counts(self.session, shop_id=10)
         self.assertEqual(counts.payments, 2)  # order + topup; demo excluded
-        self.assertEqual(counts.tickets, 1)
+        self.assertEqual(counts.tickets, 0)  # shop 10's only ticket is answered: it waits for the customer
         self.assertEqual(counts.cancellations, 1)
+
+    async def test_an_answered_ticket_leaves_the_queue(self):
+        await add_rows(self.session, [Ticket(user_id=1, subject="answered", status="answered")])
+        counts = await pending_counts(self.session, shop_id=None)
+        self.assertEqual(counts.tickets, 1)
 
     async def test_shop_b_isolated_from_shop_a(self):
         counts = await pending_counts(self.session, shop_id=20)

@@ -31,6 +31,7 @@ NOTICE_SCREEN_PREFIXES: tuple[str, ...] = (
     "cnrv:v:",
     "payvoid:v:",
     "svc:auto:",
+    "svc:rsv:",
     "svc:renew:",
     "svc:addon:",
 )
@@ -49,6 +50,7 @@ NOTICE_SCREENS: frozenset[str] = frozenset({
     "nv:s:home",
     "nv:w:home",
     "nv:loy:home",
+    "rg:list",
     "svc:list",
     "shop:list",
     # Customer screens a group message button may open (message_buttons.SCREENS).

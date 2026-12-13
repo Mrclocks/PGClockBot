@@ -46,7 +46,9 @@ class ResellerApplyOnMainKbTests(unittest.TestCase):
 
 class QueueShortcutTests(unittest.TestCase):
     def test_only_nonzero_shortcuts(self):
-        from app.bot.nav_inline import admin_groups_hub_keyboard, queue_shortcut_row
+        from app.bot.admin_menu import admin_home_keyboard
+        from app.bot.nav_inline import queue_shortcut_row
+        from app.services.admin_counters import PendingCounts
 
         row = queue_shortcut_row({}, payments=0, tickets=2, cancellations=0)
         self.assertEqual(len(row), 1)
@@ -60,23 +62,18 @@ class QueueShortcutTests(unittest.TestCase):
             "adm:cancellations",
         ])
 
-        kb = admin_groups_hub_keyboard(
-            {},
-            pending_payments=0,
-            pending_tickets=3,
-            pending_cancellations=0,
-        )
+        kb = admin_home_keyboard({}, queue=PendingCounts(tickets=3))
         first = kb.inline_keyboard[0]
         self.assertEqual(len(first), 1)
         self.assertEqual(first[0].callback_data, "adm:tickets")
 
     def test_empty_queue_no_shortcut_row(self):
-        from app.bot.nav_inline import admin_groups_hub_keyboard
+        from app.bot.admin_menu import admin_home_keyboard
 
-        kb = admin_groups_hub_keyboard({})
-        # With no open work the panel starts with the command center and search, not a shortcut row
+        kb = admin_home_keyboard({})
+        # With no open work the panel starts with search, not a shortcut row
         cbs = [b.callback_data for b in kb.inline_keyboard[0]]
-        self.assertEqual(cbs, ["cmd:h", "cmd:s"])
+        self.assertEqual(cbs, ["cmd:s"])
 
 
 class TicketActionsMarkupTests(unittest.TestCase):

@@ -212,7 +212,7 @@ test("ticket numbers and reward amounts keep their direction; reward rows do not
   const club = R.clubHtml({ enabled: true, points: 10, month_points: 0, tier: {}, referral: {}, discounts: [], history: [],
     rewards: [{ id: 1, name: "اعتبار کیف پول", type: "wallet_credit", value: 50000, cost: 2000, affordable: false }] }, { items: [], hasMore: false });
   assert.equal(club.split("اعتبار کیف پول").length - 1, 1, "the reward name appears once");
-  assert.ok(club.includes("<bdi>۵۰,۰۰۰ تومان</bdi>"));
+  assert.ok(club.includes("<bdi>۵۰٬۰۰۰ تومان</bdi>"));
 });
 
 test("tapping a tab gives a selection tick; other buttons that switch screens do not", async () => {
@@ -224,6 +224,66 @@ test("tapping a tab gives a selection tick; other buttons that switch screens do
   assert.equal(ticks, 1);
   env.mini.app.ACTIONS.goto({ getAttribute: (n) => (n === "data-view" ? "shop" : null), classList: { contains: () => false } });
   assert.equal(ticks, 1);
+});
+
+const SUPPORT_CIRCLE = 'class="head-btn" data-action="goto" data-view="support"';
+
+test("the home header carries a support circle with the unread count only when support is open", async () => {
+  const customer = (badges) => ({ ...me("user").customer, badges });
+  let env = await boot(me("user", { customer: customer({ support: 2 }) }));
+  let html = env.element("root").innerHTML;
+  assert.ok(html.includes(SUPPORT_CIRCLE), "support circle in the header");
+  assert.ok(html.includes('<span class="head-count" aria-hidden="true">۲</span>'), "unread count on the circle");
+  env = await boot(me("user", { customer: customer({ support: 250 }) }));
+  assert.ok(env.element("root").innerHTML.includes('class="head-count" aria-hidden="true">۹۹+<'), "large counts are capped");
+  env = await boot(me("user", { customer: customer({ support: 0 }) }));
+  html = env.element("root").innerHTML;
+  assert.ok(html.includes(SUPPORT_CIRCLE) && !html.includes("head-count"), "no count when nothing is waiting");
+  env = await boot(me("user", { sections: ["services", "shop"], shop: { name: "s" } }), { pathname: `/miniapp/s/${KEY}/` });
+  assert.ok(!env.element("root").innerHTML.includes(SUPPORT_CIRCLE), "no circle when the shop has support closed");
+});
+
+test("the brand capsule shows the caption, or the role when the shop has none", async () => {
+  let env = await boot(me("user", { brand: { name: "Nova", tagline: "VPN پرسرعت", logo_url: "", accent: "", notice: "" } }));
+  let html = env.element("root").innerHTML;
+  assert.ok(html.includes('<i class="brand-dot" aria-hidden="true"></i><span>VPN پرسرعت</span>'));
+  env = await boot(me("user", { brand: { name: "Nova", tagline: "  ", logo_url: "", accent: "", notice: "" } }));
+  html = env.element("root").innerHTML;
+  assert.ok(html.includes('<i class="brand-dot" aria-hidden="true"></i><span>مشتری</span>'));
+});
+
+test("the wallet card shows the balance with its unit and marks whether payments are open", async () => {
+  let env = await boot(me("user"));
+  let html = env.element("root").innerHTML;
+  assert.ok(html.includes('<bdi>۱٬۰۰۰</bdi><span class="hero-unit">تومان</span>'), "Persian digits, «٬» and the unit apart");
+  assert.ok(html.includes("hero-chip is-ok"), "open payments read as a positive state");
+  const customer = { ...me("user").customer, wallet_pay_enabled: false };
+  env = await boot(me("user", { customer }));
+  html = env.element("root").innerHTML;
+  assert.ok(html.includes('class="hero-chip"') && !html.includes("hero-chip is-ok"), "view-only stays neutral");
+});
+
+test("with loyalty on, the wallet card keeps two buttons and reaches the club from the points line", async () => {
+  const customer = { ...me("user").customer, loyalty_enabled: true, points: 1500 };
+  const html = (await boot(me("user", { customer }))).element("root").innerHTML;
+  const card = html.slice(html.indexOf('class="hero-card"'), html.indexOf("</section>", html.indexOf('class="hero-card"')));
+  assert.equal(card.split('<button type="button" class="btn').length - 1, 2, "never a third button that would not fit a phone");
+  assert.ok(card.includes('class="hero-sub hero-link" data-action="goto" data-view="club">۱٬۵۰۰ امتیاز در باشگاه'));
+});
+
+test("an on-hold service says when its time starts, and no «·» sits between Persian digits", async () => {
+  const R = (await boot(me("user"))).mini.render;
+  const base = { id: 1, username: "s", status: "on_hold", traffic: "0 بایت از نامحدود", traffic_left: "نامحدود", subscription_url: "" };
+  let html = R.serviceDetailHtml({ ...base, pending_start: true, expire: "30 روز · در انتظار اتصال" }, { walletPay: false, qr: false });
+  assert.ok(html.includes("<strong>پس از اولین اتصال</strong>"));
+  html = R.serviceDetailHtml({ ...base, status: "active", expire: "30 روز · منقضی" }, { walletPay: false, qr: false });
+  assert.ok(html.includes("<strong>۳۰ روز، منقضی</strong>") && !html.includes("·"));
+});
+
+test("a long service name in a renewal notice is cut with «…», never broken at a hyphen", async () => {
+  const R = (await boot(me("user"))).mini.render;
+  const html = R.attentionCardHtml({ id: 2, username: "office-vpn-very-long", status: "active", remaining_label: "2 روز" });
+  assert.ok(html.includes('<bdi class="notice-name" dir="ltr">office-vpn-very-long</bdi>'));
 });
 
 (async () => {

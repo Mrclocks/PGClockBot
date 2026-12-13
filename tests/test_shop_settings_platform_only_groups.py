@@ -62,8 +62,6 @@ class ShopNotificationsTabTests(PlatformOnlyGroupsHarness):
         self.assertEqual(response.status_code, 200)
         for key in PG_LINK_KEYS:
             self.assertNotIn(f'name="s_{key}"', response.text)
-        # The shop's own customer alert settings stay.
-        self.assertIn('name="s_user_alert_low_enabled"', response.text)
 
     async def test_forged_shop_save_does_not_store_panel_link_switches(self) -> None:
         data = {f"s_{key}": "1" for key in PG_LINK_KEYS}
@@ -74,7 +72,7 @@ class ShopNotificationsTabTests(PlatformOnlyGroupsHarness):
     async def test_saving_shop_alerts_does_not_switch_off_hidden_operations_toggles(self) -> None:
         # The page shows only the shop's alerts; the save used to store "0" for the unseen toggles.
         response = await self.form(
-            SHOP_SESSION, "/shop-settings?tab=notifications", {"s_user_alert_low_enabled": "1"}
+            SHOP_SESSION, "/shop-settings?tab=customer_alerts", {"s_user_alert_low_enabled": "1"}
         )
         self.assertEqual(response.status_code, 303)
         self.assertEqual(await self.shop_rows(OPERATIONS_KEYS), {})

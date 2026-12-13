@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Plan, ServiceCancellation, UserService
+from app.services.cancellation_snapshot import connection_lines
 from app.services.numbers import to_fa_digits
 from app.services.service_cancellation_settings import AUTO_ACTOR
 from app.services.formatting import (
@@ -18,6 +19,7 @@ from app.services.formatting import (
     info_block,
     kv_line,
 )
+from app.services.date_display import format_date
 
 REASON_PREVIEW_LIMIT = 800
 UNLIMITED_LABEL = "نامحدود"
@@ -46,9 +48,7 @@ def _expire_label(service: UserService) -> str:
 def _created_label(created_at: datetime | None) -> str:
     if created_at is None:
         return "—"
-    if created_at.tzinfo is None:
-        created_at = created_at.replace(tzinfo=timezone.utc)
-    return created_at.astimezone().strftime("%Y/%m/%d %H:%M")
+    return format_date(created_at, with_time=True)
 
 
 def cancellation_detail_lines(
@@ -69,6 +69,7 @@ def cancellation_detail_lines(
             lines.append(kv_line("🏷", "پلن", html.escape(plan_name)))
         lines.append(kv_line("📊", "حجم", _volume_label(service)))
         lines.append(kv_line("⏳", "انقضا", _expire_label(service)))
+    lines.extend(connection_lines(row, now=datetime.now(timezone.utc)))
     lines.append(kv_line("🕒", "زمان ثبت", _created_label(row.created_at)))
     if row.refund_amount is not None and row.status != "pending":
         lines.append(kv_line("💰", "اعتبار تعیین‌شده", format_toman(int(row.refund_amount), currency)))

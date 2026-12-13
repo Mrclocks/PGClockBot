@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace as NS
 
-from app.services.catalog_descriptions import describe_items, with_descriptions
+from app.services.catalog_descriptions import category_intro, describe_items, with_category_intro, with_descriptions
 
 
 class CatalogDescriptionTests(unittest.TestCase):
@@ -15,6 +15,13 @@ class CatalogDescriptionTests(unittest.TestCase):
 
     def test_long_description_is_clipped(self) -> None:
         self.assertLess(len(describe_items([NS(name="A", description="x" * 5000)])), 400)
+
+    def test_category_intro_shows_escaped_name_and_description(self) -> None:
+        intro = category_intro(NS(name="VIP <x>", description="<i>fast</i>", description_rich=None))
+        self.assertEqual(intro, "<b>VIP &lt;x&gt;</b>\n&lt;i&gt;fast&lt;/i&gt;")
+
+    def test_category_intro_without_description_shows_only_the_name(self) -> None:
+        self.assertEqual(with_category_intro(NS(name="VIP", description=" "), "body"), "<b>VIP</b>\n\nbody")
 
 
 if __name__ == "__main__":

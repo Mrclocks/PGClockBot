@@ -14,6 +14,7 @@ from app.db.models import ShopStaffAction, UserService
 from app.services import service_cleanup as cleanup
 from app.services import service_cleanup_manage as manage
 from app.services.service_cleanup import CleanupPolicy, CleanupPolicyError
+from app.services.date_display import format_date
 from tests.test_service_cleanup import (
     NOW,
     OTHER_SHOP,
@@ -56,16 +57,16 @@ class ManageServiceTests(CleanupCase):
         async with await self.session() as session:
             until = await manage.extend_deadline(session, shop_id=SHOP, service_id=1, days=10, policy=POLICY, now=NOW)
             row = await session.get(UserService, 1)
-            self.assertEqual(until, (NOW + timedelta(days=2 + 10)).strftime("%Y-%m-%d"))  # deadline was in 2 days
+            self.assertEqual(until, format_date(NOW + timedelta(days=2 + 10)))  # deadline was in 2 days
             self.assertEqual((row.cleanup_warn_stage, row.cleanup_volume_warn_stage, row.cleanup_warned_at), (0, 0, None))
 
     async def test_extending_an_overdue_service_counts_from_now_and_never_lowers_a_hold(self) -> None:
         await self.add_service(1, 20, SHOP, quota_expire_at=NOW - timedelta(days=50))
         async with await self.session() as session:
             first = await manage.extend_deadline(session, shop_id=SHOP, service_id=1, days=5, policy=POLICY, now=NOW)
-            self.assertEqual(first, (NOW + timedelta(days=5)).strftime("%Y-%m-%d"))
+            self.assertEqual(first, format_date(NOW + timedelta(days=5)))
             again = await manage.extend_deadline(session, shop_id=SHOP, service_id=1, days=5, policy=POLICY, now=NOW)
-            self.assertEqual(again, (NOW + timedelta(days=10)).strftime("%Y-%m-%d"))
+            self.assertEqual(again, format_date(NOW + timedelta(days=10)))
 
     async def test_extending_another_scopes_service_changes_nothing(self) -> None:
         await self.add_service(2, 21, OTHER_SHOP, quota_expire_at=NOW - timedelta(days=20), cleanup_warn_stage=3)

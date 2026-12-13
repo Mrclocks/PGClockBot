@@ -46,6 +46,7 @@ class ShopConfirmTests(unittest.IsolatedAsyncioTestCase):
             ("admin_extend_service", self.extend),
             ("service_snapshot", AsyncMock()),
             ("snapshot_telegram_lines", MagicMock(return_value="")),
+            ("service_snapshot_rich", MagicMock(return_value=None)),
             ("safe_edit_text", AsyncMock()),
         ):
             patcher = patch.object(shop_handler, name, value)
@@ -111,6 +112,7 @@ class PlatformAdminConfirmTests(unittest.IsolatedAsyncioTestCase):
             ("admin_extend_service", self.extend),
             ("service_snapshot", AsyncMock()),
             ("snapshot_telegram_lines", MagicMock(return_value="")),
+            ("service_snapshot_rich", MagicMock(return_value=None)),
             ("safe_edit_text", AsyncMock()),
         ):
             patcher = patch.object(admin_handler, name, value)

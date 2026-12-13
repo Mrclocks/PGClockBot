@@ -13,8 +13,10 @@ from app.bot.chat_screen import ChatScreenMiddleware, install_screen_rules
 from app.bot.edit_mode import EditModeMiddleware
 from app.bot.entry_gate import EntryApprovalMiddleware
 from app.bot.panel_history import PanelHistoryMiddleware
+from app.bot.restore_gate import RestoreGateMiddleware
 from app.bot.screen_replay import install_replay_guard, set_dispatcher
 from app.bot.slow_updates import SlowUpdateMiddleware
+from app.bot.screen_settings import ScreenSettingsMiddleware
 from app.bot.middlewares import (
     DbSessionMiddleware,
     ErrorLogMiddleware,
@@ -134,16 +136,25 @@ def bot_routers() -> list[Router]:
         connection_status,
         customer_orders,
         checkout_cancel,
+        pay_picker_back,
         custom_service_name,
+        reseller_apply_name,
         service_freeze,
+        ticket_canned_bot,
+        finance_export_bot,
+        service_emergency,
         service_transfer,
+        service_reservation,
         service_link_reset,
         entry_approval,
         guide_editor,
         faq_editor,
         start_watch,
         payment_destinations_editor,
+        crypto_rate_editor,
         loyalty,
+        reward_gifts,
+        service_gifts,
         nav_hubs,
         notice_panels,
         marketing_tools,
@@ -154,6 +165,7 @@ def bot_routers() -> list[Router]:
         command_switches,
         shop_credit_bot,
         nav_marketing,
+        admin_menu_nav,
         shop_broadcast,
         payment_voids,
         payg_charge_review,
@@ -178,6 +190,7 @@ def bot_routers() -> list[Router]:
         service_import,
         service_import_assign_bot,
         service_search,
+        service_naming,
         service_cleanup_bot,
         service_shop_review_view,
         shop,
@@ -185,16 +198,24 @@ def bot_routers() -> list[Router]:
         staff_free_checkout,
         staff_audit_view,
         stuck_orders,
+        queue_lists,
         subscription_lookup,
         trial_menu,
         trial_users_view,
         stale_menu,
+        notify_bot_open,
         start,
         terms,
         support,
         faq,
+        outage_board,
+        outage_report,
+        outage_review,
         services,
         ticket_actions,
+        ticket_close,
+        support_screen,
+        ticket_screen,
         wallet,
     )
     from app.bot import nav_input as nav_input_mod
@@ -218,6 +239,8 @@ def bot_routers() -> list[Router]:
         bot_text_editor.shop_router,
         # Channel membership and channel posts: no customer and no reply, so their place does not matter.
         channel_events.router,
+        # Before start: a /start link that reopens a notification-bot notice.
+        notify_bot_open.router,
         start.router,
         terms.router,
         # Before purchase_contact: its phone step takes a contact only while the gate asks for one.
@@ -232,6 +255,7 @@ def bot_routers() -> list[Router]:
         nav_hubs.router,
         reseller_hub.router,
         nav_marketing.router,
+        admin_menu_nav.router,
         marketing_tools.router,
         cashback_tools.router,
         shop_marketing_bot.router,
@@ -248,9 +272,17 @@ def bot_routers() -> list[Router]:
         connection_status_admin_input.router,
         purchase_contact.router,
         loyalty.router,
+        reward_gifts.router,
+        service_gifts.router,
         custom_service_name.router,
+        # Before reseller.router: its «resapply:plan:» back button must leave the name step first.
+        reseller_apply_name.router,
         service_freeze.router,
+        ticket_canned_bot.router,
+        finance_export_bot.router,
+        service_emergency.router,
         service_transfer.router,
+        service_reservation.router,
         service_link_reset.router,
         shop.router,
         staff_free_checkout.router,
@@ -258,21 +290,31 @@ def bot_routers() -> list[Router]:
         wallet.router,
         customer_orders.router,
         checkout_cancel.router,
+        pay_picker_back.router,
         service_import.router,
         service_import_assign_bot.router,
         home_trial.router,
         service_search.router,
+        service_naming.router,
         subscription_lookup.router,
         services.router,
         guides.router,
         support.router,
         faq.router,
+        outage_report.router,
+        outage_review.router,
+        outage_board.router,
+        # Before ticket_actions: the ticket screens take typed messages and replies to ticket notices.
+        support_screen.router,
+        ticket_screen.router,
+        ticket_close.router,
         ticket_actions.router,
         payments.router,
         payment_voids.router,
         automation_review.router,
         cancellation_review.router,
         stuck_orders.router,
+        queue_lists.router,
         trial_users_view.router,
         staff_audit_view.router,
         admin_broadcast_confirm.router,
@@ -304,6 +346,8 @@ def bot_routers() -> list[Router]:
         start_watch.router,
         payment_destinations_editor.owner_router,
         payment_destinations_editor.shop_router,
+        crypto_rate_editor.owner_router,
+        crypto_rate_editor.shop_router,
         admin_backup.router,
         admin_pg_users.router,
         admin_pg_nodes.router,
@@ -323,11 +367,14 @@ def bot_routers() -> list[Router]:
 
 def create_dispatcher() -> Dispatcher:
     dp = Dispatcher(storage=MemoryStorage())
+    dp.update.outer_middleware(RestoreGateMiddleware())
     dp.update.middleware(SlowUpdateMiddleware())
     dp.update.middleware(ErrorLogMiddleware())
     dp.update.middleware(RateLimitMiddleware())
     dp.update.middleware(DbSessionMiddleware())
     dp.update.middleware(UserMiddleware())
+    # After the shop is known: back buttons built without settings use this bot's own.
+    dp.update.middleware(ScreenSettingsMiddleware())
     # Before the join and terms gates, so their prompts are tidied like any other screen.
     dp.update.middleware(ChatScreenMiddleware())
     dp.update.middleware(ForceJoinMiddleware())
@@ -361,6 +408,7 @@ def create_dispatcher() -> Dispatcher:
         faq_editor,
         start_watch,
         payment_destinations_editor,
+        crypto_rate_editor,
         reseller_plan_extra_packs_admin,
         screen_editor,
         menu_rows_editor,
@@ -382,6 +430,7 @@ def create_dispatcher() -> Dispatcher:
         faq_editor.owner_router,
         start_watch.router,
         payment_destinations_editor.owner_router,
+        crypto_rate_editor.owner_router,
         screen_editor.owner_router,
         catalog_row_editor.owner_router,
         menu_rows_editor.owner_router,

@@ -1,0 +1,136 @@
+{# The fields of one custom plan (پلن دلخواه): where it sits, prices, range, PasarGuard link and bot display.
+   Used by «افزودن پلن ← دلخواه» (create) and the custom plan's edit page; the caller wraps it in its form.
+   A shop has one custom plan per place: «منوی اصلی» or one users category. A place that already sells another
+   custom plan cannot be chosen; choosing another place for an existing plan moves it there. #}
+{% from "_ds.html" import ds_sec, ico %}
+
+{% macro custom_plan_fields(p, view, board, place, templates=[], groups=[], pg_template_only=false, position_labels={}, tones={}, values={}, editing=false, limit_snapshot=none) -%}
+{% set taken = board.taken_places() %}
+{% set category_views = board.by_category.values() | list %}
+{% set category_ids = category_views | map(attribute='place') | join(',') %}
+{% set link_template = view.link.template_id is not none or pg_template_only %}
+{% set selected_groups = (view.link.group_ids or '').split(',') %}
+{% call ds_sec('جای پلن در ربات', sid=p ~ '-sec-place') %}
+  <div class="form-field plan-cat-field">
+    <span class="ds-label-text" id="{{ p }}-place-label">کجا دیده شود</span>
+    <select name="place" id="{{ p }}-place" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
+      <option value="shop"{% if place == 'shop' %} selected{% endif %}>منوی اصلی فروشگاه</option>
+      {% for cv in category_views %}
+      <option value="{{ cv.place }}"{% if place == cv.place %} selected{% endif %}>{{ cv.category.name }}</option>
+      {% endfor %}
+    </select>
+    <div class="ds-chips plan-cat-chips" role="radiogroup" aria-labelledby="{{ p }}-place-label" data-ds-choice data-ds-target="#{{ p }}-place">
+      {% set shop_busy = 'shop' in taken and place != 'shop' %}
+      <button type="button" role="radio" data-value="shop"{% if shop_busy %} disabled aria-disabled="true"{% endif %}>
+        <span class="plan-cat-chip-name">منوی اصلی فروشگاه</span>{% if shop_busy %}<span class="plan-cat-chip-note">پلن دلخواه دارد</span>{% endif %}
+      </button>
+      {% for cv in category_views %}
+      {% set busy = cv.place in taken and place != cv.place %}
+      {% if cv.category.is_active or place == cv.place %}
+      <button type="button" role="radio" data-value="{{ cv.place }}" data-tone="{{ tones.get(cv.category.id, 'default') }}" title="{{ cv.category.name }}"{% if busy %} disabled aria-disabled="true"{% endif %}>
+        <span class="plan-cat-dot" aria-hidden="true"></span><span class="plan-cat-chip-name" dir="auto">{{ cv.category.name }}</span>{% if busy %}<span class="plan-cat-chip-note">پلن دلخواه دارد</span>{% elif not cv.category.is_active %}<span class="plan-cat-chip-off">خاموش</span>{% endif %}
+      </button>
+      {% endif %}
+      {% endfor %}
+    </div>
+    <small class="muted">«منوی اصلی» کنار دکمهٔ دسته‌ها در ربات می‌آید. با انتخاب یک دسته، دکمهٔ «پلن دلخواه» فقط داخل همان دسته است و سرویس‌هایش با پلن‌ها و بسته‌های همان دسته تمدید و شارژ می‌شوند.{% if editing %} با عوض کردن جا، پلن و سفارش‌های دلخواه قبلی‌اش به جای تازه می‌روند.{% endif %}</small>
+  </div>
+  {% if category_ids %}
+  <div class="form-field" data-ds-show-when="#{{ p }}-place:{{ category_ids }}"{% if place == 'shop' %} hidden{% endif %}>
+    <span class="ds-label-text" id="{{ p }}-position-label">جای دکمه در دسته</span>
+    <select name="custom_position" id="{{ p }}-position" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+      {% for value, label in position_labels.items() %}<option value="{{ value }}"{% if value == view.position %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="{{ p }}-position-label" data-ds-choice data-ds-target="#{{ p }}-position">
+      {% for value, label in position_labels.items() %}<button type="button" role="radio" data-value="{{ value }}">{{ label }}</button>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+{% endcall %}
+
+{% call ds_sec('قیمت', sid=p ~ '-sec-price') %}
+  <p class="ds-desc">مشتری حجم و روز دلخواه می‌چیند؛ قیمت از روی هر گیگ و هر روز حساب می‌شود.</p>
+  <div class="ds-grid-2">
+    <label class="form-field"><span class="ds-label-text">قیمت هر گیگ <span class="ds-req" aria-hidden="true">*</span></span>
+      <span class="ds-unit"><input name="custom_plan_price_per_gb" type="number" data-money min="0" required value="{{ view.terms.price_per_gb }}" inputmode="numeric" dir="ltr" data-ds-label="قیمت هر گیگ" /><span class="ds-unit-label">تومان</span></span>
+    </label>
+    <label class="form-field"><span class="ds-label-text">قیمت هر روز <span class="ds-req" aria-hidden="true">*</span></span>
+      <span class="ds-unit"><input name="custom_plan_price_per_day" type="number" data-money min="0" required value="{{ view.terms.price_per_day }}" inputmode="numeric" dir="ltr" data-ds-label="قیمت هر روز" /><span class="ds-unit-label">تومان</span></span>
+    </label>
+  </div>
+{% endcall %}
+
+{% call ds_sec('محدودهٔ انتخاب مشتری', sid=p ~ '-sec-range') %}
+  <div class="ds-grid-2">
+    {% for name, label, unit, value in [
+      ('custom_plan_min_gb', 'حداقل حجم', 'گیگ', view.terms.min_gb),
+      ('custom_plan_max_gb', 'حداکثر حجم', 'گیگ', view.terms.max_gb),
+      ('custom_plan_min_days', 'حداقل مدت', 'روز', view.terms.min_days),
+      ('custom_plan_max_days', 'حداکثر مدت', 'روز', view.terms.max_days)] %}
+    <label class="form-field"><span class="ds-label-text">{{ label }} <span class="ds-req" aria-hidden="true">*</span></span>
+      <span class="ds-unit"><input name="{{ name }}" type="number" min="1" required value="{{ value }}" inputmode="numeric" dir="ltr" data-ds-label="{{ label }}" /><span class="ds-unit-label">{{ unit }}</span></span>
+      {% if name == 'custom_plan_max_gb' and limit_snapshot and limit_snapshot.restricted and limit_snapshot.per_user_data_max %}<small class="muted">سقف زنده: {{ limit_snapshot.per_user_data_max | bytes }}</small>{% endif %}
+      {% if name == 'custom_plan_max_days' and limit_snapshot and limit_snapshot.restricted and limit_snapshot.per_user_expire_max %}<small class="muted">سقف زنده: {{ ((limit_snapshot.per_user_expire_max // 86400) or 1) | fa }} روز</small>{% endif %}
+    </label>
+    {% endfor %}
+  </div>
+{% endcall %}
+
+{% call ds_sec('اتصال پاسارگارد', sid=p ~ '-sec-pg') %}
+  <p class="ds-desc">سرویس‌های این پلن دلخواه با همین گروه‌ها یا تمپلیت ساخته می‌شوند.</p>
+  <select name="mode" id="{{ p }}-mode" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+    {% if not pg_template_only %}<option value="custom"{% if not link_template %} selected{% endif %}>custom</option>{% endif %}
+    <option value="template"{% if link_template %} selected{% endif %}>template</option>
+  </select>
+  {% if pg_template_only %}
+  <small class="muted">نقش پاسارگارد این حساب فقط ساخت سرویس با تمپلیت را مجاز می‌داند.</small>
+  {% else %}
+  <div class="sales-seg ds-seg" role="radiogroup" aria-label="روش ساخت در پاسارگارد" data-ds-choice data-ds-target="#{{ p }}-mode">
+    <button type="button" role="radio" data-value="custom">گروه اینباند</button>
+    <button type="button" role="radio" data-value="template">تمپلیت</button>
+  </div>
+  {% endif %}
+  <div class="form-field" data-ds-show-when="#{{ p }}-mode:custom"{% if link_template %} hidden{% endif %}>
+    <span class="ds-label-text">گروه‌ها</span>
+    <div class="ds-tags">
+      {% for g in groups %}
+      <label class="ds-tag"><input type="checkbox" name="group_{{ g.get('id') }}" value="{{ g.get('id') }}"{% if g.get('id')|string in selected_groups %} checked{% endif %} />{{ ico('check') }}{{ g.get('name') or g.get('id') }}</label>
+      {% else %}
+      <span class="muted">گروهی نیست — از منوی پاسارگارد → گروه‌ها بسازید.</span>
+      {% endfor %}
+    </div>
+  </div>
+  <label class="form-field" data-ds-show-when="#{{ p }}-mode:template"{% if not link_template %} hidden{% endif %}>تمپلیت
+    <select name="custom_plan_template_id">
+      <option value="">انتخاب کنید…</option>
+      {% for t in templates %}
+      <option value="{{ t.get('id') }}"{% if view.link.template_id is not none and view.link.template_id|string == t.get('id')|string %} selected{% endif %}>#{{ t.get('id') }} — {{ t.get('name') or 'بدون نام' }}</option>
+      {% endfor %}
+    </select>
+  </label>
+{% endcall %}
+
+{% call ds_sec('نمایش در ربات', sid=p ~ '-sec-bot') %}
+  <p class="ds-desc">رنگ دکمه و نام‌گذاری سرویس برای همهٔ پلن‌های دلخواه فروشگاه یکی است.</p>
+  {% set button_style_name = 'custom_plan_button_style' %}
+  {% set raw_custom_style = values.get('custom_plan_button_style') %}
+  {% set plan_button_style = raw_custom_style if raw_custom_style in ['primary', 'success', 'danger'] else 'inherit' %}
+  {% set plan_color_compact = true %}
+  <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}</div>
+  <div class="ds-divider"></div>
+  {% set naming_prefix = values.get('custom_plan_username_prefix','') %}{% set naming_suffix = values.get('custom_plan_username_suffix','') %}{% set naming_pattern = values.get('custom_plan_username_pattern','') %}
+  {% set naming_prefix_name = 'custom_plan_username_prefix' %}{% set naming_suffix_name = 'custom_plan_username_suffix' %}{% set naming_pattern_name = 'custom_plan_username_pattern' %}
+  {% set naming_preview_id = p ~ '-naming-sample' %}
+  {% set global_prefix = values.get('pg_username_prefix','clk') %}{% set global_suffix = values.get('pg_username_suffix','') %}{% set global_pattern = values.get('pg_username_pattern','{prefix}_{random}{suffix}') %}
+  {% include "_plan_naming_fields.html" %}
+{% endcall %}
+{%- endmacro %}
+
+{# The first place still free for a new custom plan: the main menu, then the active categories in order; '' when none. #}
+{% macro first_free_place(board) -%}
+{%- set taken = board.taken_places() -%}
+{%- set ns = namespace(place='') -%}
+{%- if 'shop' not in taken %}{% set ns.place = 'shop' %}{% endif -%}
+{%- for cv in board.by_category.values() if not ns.place and cv.category.is_active and cv.place not in taken %}{% set ns.place = cv.place %}{% endfor -%}
+{{ ns.place }}
+{%- endmacro %}

@@ -28,7 +28,7 @@ from app.services.message_buttons import (
     stored_inputs,
     stored_keyboard,
 )
-from app.services.rich_text import rich_plain_text
+from app.services.rich_text import rich_plain_text, visible_text
 from app.services.telegram_html import normalize_telegram_html
 from app.services.users import current_shop_reseller_id
 
@@ -208,6 +208,26 @@ async def faq_buttons(session: AsyncSession, *, reseller_id: int | None) -> list
         FaqButton(int(row.id), button_label(row.question), row.button_style, clean_icon_id(row.icon_custom_emoji_id))
         for row in rows
     ]
+
+
+@dataclass(frozen=True, slots=True)
+class FaqEntry:
+    """One question for a client that cannot show Telegram HTML: the answer as plain text."""
+
+    item_id: int
+    question: str
+    answer: str
+
+
+async def customer_faq(session: AsyncSession, *, reseller_id: int | None) -> list[FaqEntry]:
+    """The shop's active questions in order, with tags (bold, links, premium emoji) reduced to their text."""
+    rows = await session.execute(
+        select(FaqItem.id, FaqItem.question, FaqItem.answer)
+        .where(_shop(reseller_id), FaqItem.is_active.is_(True))
+        .order_by(FaqItem.sort_order, FaqItem.id)
+        .limit(MAX_FAQ_ITEMS)
+    )
+    return [FaqEntry(int(row.id), row.question, visible_text(row.answer)) for row in rows]
 
 
 async def has_active_faq(session: AsyncSession, *, reseller_id: int | None) -> bool:

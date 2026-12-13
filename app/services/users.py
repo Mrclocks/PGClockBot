@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import BotUser, Order, Role, Setting, UserService
+from app.services.qrcode_gen import QR_SIZE_CHOICES
 from app.services.button_styles import default_settings as button_style_defaults
 from app.services.screen_titles import SCREEN_TEXT_TAB, screen_text_defaults, screen_text_setting_groups
 from app.services.settings_button_labels import appearance_button_subs, shop_button_subs
@@ -43,9 +44,9 @@ from app.services.entry_approval_config import (
     touches_entry_approval,
 )
 from app.services.receipt_risk import RISK_DEFAULTS as RECEIPT_RISK_DEFAULTS, WEB_FIELDS as RECEIPT_RISK_FIELDS
-from app.services.auto_renew_timing import (
+from app.services.auto_renew_settings import (
+    AUTO_RENEW_DEFAULTS,
     GROUP_TITLE as AUTO_RENEW_GROUP,
-    TIMING_DEFAULTS as AUTO_RENEW_DEFAULTS,
     WEB_FIELDS as AUTO_RENEW_FIELDS,
 )
 from app.services.service_transfer_settings import (
@@ -53,16 +54,45 @@ from app.services.service_transfer_settings import (
     TRANSFER_DEFAULTS,
     WEB_FIELDS as SERVICE_TRANSFER_FIELDS,
 )
+from app.services.service_reservation_settings import (
+    GROUP_TITLE as SERVICE_RESERVATION_GROUP,
+    RESERVATION_DEFAULTS,
+    WEB_FIELDS as SERVICE_RESERVATION_FIELDS,
+)
 from app.services.service_link_reset_settings import (
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
     LINK_RESET_DEFAULTS,
     WEB_FIELDS as SERVICE_LINK_RESET_FIELDS,
+)
+from app.services.date_display import (
+    DATE_DISPLAY_DEFAULTS,
+    GROUP_TITLE as DATE_DISPLAY_GROUP,
+    WEB_FIELDS as DATE_DISPLAY_FIELDS,
+    apply_date_display_setting,
+)
+from app.services.ticket_rules import (
+    GROUP_TITLE as TICKET_RULES_GROUP,
+    TAB_KEY as TICKET_RULES_TAB,
+    TICKET_RULE_DEFAULTS,
+    WEB_FIELDS as TICKET_RULES_FIELDS,
+)
+from app.services.rich_screens import (
+    GROUP_TITLE as RICH_SCREENS_GROUP,
+    RICH_SCREEN_DEFAULTS,
+    WEB_FIELDS as RICH_SCREENS_FIELDS,
+)
+from app.services.service_emergency_settings import (
+    EMERGENCY_DEFAULTS,
+    GROUP_TITLE as SERVICE_EMERGENCY_GROUP,
+    OWNER_FIELDS as SERVICE_EMERGENCY_OWNER_FIELDS,
+    WEB_FIELDS as SERVICE_EMERGENCY_FIELDS,
 )
 from app.services.service_freeze_settings import (
     FREEZE_DEFAULTS,
     GROUP_TITLE as SERVICE_FREEZE_GROUP,
     WEB_FIELDS as SERVICE_FREEZE_FIELDS,
 )
+from app.services.referral_reward_settings import REFERRAL_REWARD_DEFAULTS, REFERRAL_REWARD_FIELDS
 from app.services.service_cancellation_settings import (
     CANCEL_DEFAULTS,
     GROUP_TITLE as SERVICE_CANCEL_GROUP,
@@ -705,6 +735,7 @@ async def set_setting(
     await session.commit()
     # Only invalidate platform cache — do not flush isolated shop caches
     clear_settings_cache(0)
+    apply_date_display_setting(writes)
 
 
 async def _keep_saved_psp_credentials(
@@ -795,6 +826,7 @@ async def set_settings_bulk(
             session.add(Setting(key=key, value=value))
     await session.commit()
     clear_settings_cache(0)
+    apply_date_display_setting(values)
 
 
 DEFAULT_SETTINGS = {
@@ -872,6 +904,8 @@ DEFAULT_SETTINGS = {
     "crypto_rate_api_divisor": "1",
     "crypto_rate_margin_percent": "0",
     "crypto_quote_minutes": "15",
+    # Per-asset conversion rules (crypto_rates.ASSETS_KEY); blank keeps reading the single-asset keys above.
+    "crypto_asset_rates": "",
     "auto_approve_after_minutes": "0",
     "auto_approve_after_max_amount": "0",
     "auto_approve_after_returning_only": "1",
@@ -921,17 +955,21 @@ DEFAULT_SETTINGS = {
     "qr_enabled": "1",
     "qr_caption": "📱 QR اشتراک\nبا دوربین گوشی اسکن کنید یا در کلاینت Import کنید.",
     "qr_background": "",
+    "qr_size": "large",
     "show_sub_link_in_text": "1",
     # Admin Telegram notification toggles (settings → اعلان‌ها)
     "notify_new_subscription": "1",
     "notify_pending_approval": "1",
     "notify_new_order": "0",
     "notify_trial_claimed": "1",
+    "notify_new_member": "0",
     "notify_wallet_topup": "1",
     "notify_new_ticket": "1",
     TICKET_REMINDER_KEY: TICKET_REMINDER_DEFAULT,
     "notify_service_cancellation": "1",
+    "notify_outage_report": "1",
     "notify_panel_update": "1",
+    "notify_ssl_expiry": "1",
     "notify_panel_capacity": "1",
     "notify_panel_delivery_failures": "1",
     "notify_service_panel_missing": "1",
@@ -951,8 +989,9 @@ DEFAULT_SETTINGS = {
     "user_alert_time_text": "",
     "user_alert_traffic_text": "",
     "first_use_nudge_enabled": "0",
-    # One message after the second manual renewal of a service, pointing to automatic renewal.
-    "auto_renew_offer_enabled": "1",
+    # «تبریک! متصل شدی» when an on-hold service first connects (first_connect.py); empty text = built-in.
+    "first_connect_notice_enabled": "1",
+    "first_connect_text": "",
     # Renewal price (and the wallet's shortfall) under the low-time and low-volume alerts.
     "user_alert_price_preview_enabled": "1",
     # Expired / volume-finished service cleanup (service_cleanup.py keeps the same defaults).
@@ -988,6 +1027,7 @@ DEFAULT_SETTINGS = {
     "btn_support_list": "📋 تیکت‌های من",
     "btn_guide": "📘 راهنما",
     "btn_faq": "❓ سوالات متداول",
+    "btn_outage_report": "🚨 گزارش قطعی",
     "btn_referral": "👥 دعوت دوستان",
     "btn_loyalty": "⭐ باشگاه مشتریان",
     "btn_loy_points": "⭐ امتیاز من",
@@ -1005,9 +1045,12 @@ DEFAULT_SETTINGS = {
     "btn_adm_hub_ops": "🗓 عملیات روزانه",
     "btn_adm_hub_people": "👤 افراد",
     "btn_adm_hub_product": "📦 محصول و پاسارگارد",
-    "btn_adm_hub_marketing": "🎯 بازاریابی",
+    "btn_adm_hub_marketing": "🎁 تخفیف و جوایز",
+    "btn_adm_hub_reports": "📊 گزارش‌ها",
+    "btn_adm_hub_server": "🖥 سرور و اتصال",
     "btn_adm_hub_system": "🛠 سیستم",
     "btn_adm_payg_review": "🧾 بازبینی PAYG",
+    "btn_adm_outage_reports": "🚨 گزارش قطعی",
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     "btn_res_service_cleanup": "🗑 پاکسازی سرویس‌ها",
@@ -1021,22 +1064,25 @@ DEFAULT_SETTINGS = {
     "btn_pg_template": "📋 ساخت تمپلیت",
     "btn_adm_users_list": "📋 لیست کاربران",
     "btn_adm_users_search": "🔎 جستجو",
-    "btn_adm_users_web": "🌐 مدیریت کامل در وب‌پنل",
     "btn_adm_res_list": "📋 لیست نمایندگان",
     "btn_adm_res_search": "🔎 جستجوی نماینده",
     "btn_adm_res_apps": "📋 درخواست‌های در انتظار",
     "btn_adm_res_add": "➕ افزودن نماینده",
-    "btn_adm_st_shop": "نام و متن‌ها",
-    "btn_adm_st_menu": "ظاهر منو",
-    "btn_adm_st_labels": "متن دکمه‌ها",
-    "btn_adm_st_pay": "پرداخت",
-    "btn_adm_st_support": "پشتیبان‌ها",
-    "btn_adm_st_access": "تحویل سرویس",
-    "btn_adm_st_limits": "ورود و عضویت",
-    "btn_adm_st_buy": "قوانین خرید",
-    "btn_adm_st_guides": "آموزش اتصال",
-    "btn_adm_st_notify": "اعلان‌ها",
-    "btn_adm_st_panel": "🌐 وب‌پنل",
+    "btn_adm_st_shop": "🏪 فروشگاه و متن‌ها",
+    "btn_adm_st_menu": "🎨 ظاهر منوها",
+    "btn_adm_st_labels": "🔤 متن دکمه‌ها",
+    "btn_adm_st_layout": "🧩 چیدمان، رنگ و تاریخ",
+    "btn_adm_st_rules": "🧾 قوانین خرید",
+    "btn_adm_st_trial": "🧪 تست و نام‌گذاری",
+    "btn_adm_st_supporters": "🎧 پشتیبان‌ها",
+    "btn_adm_st_pay": "💳 پرداخت",
+    "btn_adm_st_support": "🎧 پشتیبانی و آموزش",
+    "btn_adm_st_access": "📦 تحویل سرویس",
+    "btn_adm_st_limits": "🔐 ورود و عضویت",
+    "btn_adm_st_buy": "🛒 خرید و تحویل",
+    "btn_adm_st_guides": "📚 آموزش اتصال",
+    "btn_adm_st_notify": "🔔 اعلان‌ها",
+    "btn_adm_st_backup": "💾 بکاپ و نگهداری",
     "btn_backup_create": "🆕 ساخت بکاپ",
     "btn_backup_create_env": "🆕 بکاپ + .env",
     "btn_backup_upload": "📤 آپلود فایل بکاپ",
@@ -1058,29 +1104,30 @@ DEFAULT_SETTINGS = {
     "btn_res_plan_add": "➕ پلن جدید",
     "btn_res_plan_categories": "🏷 برچسب دسته",
     "btn_res_plan_addons": "⏱ بسته حجم/زمان",
-    "btn_res_st_shop": "نام و متن‌ها",
-    "btn_res_st_menu": "ظاهر منو",
-    "btn_res_st_labels": "متن دکمه‌ها",
-    "btn_res_st_pay": "پرداخت",
-    "btn_res_st_support": "پشتیبان‌ها",
-    "btn_res_st_access": "تحویل سرویس",
-    "btn_res_st_limits": "ورود و عضویت",
-    "btn_res_st_buy": "قوانین خرید",
-    "btn_res_st_guides": "آموزش اتصال",
-    "btn_res_st_notify": "اعلان‌ها",
-    "btn_res_st_bot": "ربات",
-    "btn_res_st_panel": "🌐 وب‌پنل",
-    "btn_svc_refresh": "♻️ رفرش وضعیت",
+    "btn_res_st_shop": "🏪 نام و متن‌ها",
+    "btn_res_st_menu": "🎨 ظاهر منو",
+    "btn_res_st_labels": "🔤 متن دکمه‌ها",
+    "btn_res_st_pay": "💳 پرداخت",
+    "btn_res_st_support": "🎧 پشتیبان‌ها",
+    "btn_res_st_access": "📦 تحویل سرویس",
+    "btn_res_st_limits": "🔐 ورود و عضویت",
+    "btn_res_st_buy": "🧾 قوانین خرید",
+    "btn_res_st_guides": "📚 آموزش اتصال",
+    "btn_res_st_notify": "🔔 اعلان‌ها",
+    "btn_res_st_bot": "🤖 ربات",
     "btn_svc_wireguard": "🔐 فایل WireGuard",
-    "btn_svc_auto": "⚙️ تنظیمات خودکار",
+    "btn_svc_auto": "🔂 تمدید خودکار",
     "btn_svc_cancel": "📝 درخواست لغو سرویس",
     "btn_svc_delete": "🗑 حذف سرویس",
     "btn_svc_freeze": "⏸ توقف موقت سرویس",
+    "btn_svc_emergency": "🆘 سرویس اضطراری",
     "btn_svc_unfreeze": "▶️ ادامهٔ سرویس",
     "btn_svc_transfer": "🔁 انتقال به شخص دیگر",
     "btn_svc_transfer_cancel": "✖️ لغو لینک انتقال",
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
     "btn_svc_more": "⚙️ بیشتر",
+    "btn_svc_reserve": "📌 رزرو بسته",
+    "btn_svc_name": "✏️ نام‌گذاری سرویس",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",
     "btn_adm_plans_view": "📋 مشاهده پلن‌ها",
@@ -1110,11 +1157,11 @@ DEFAULT_SETTINGS = {
     "btn_res_command_center": "⚡ مرکز فرمان",
     "btn_res_search": "🔎 جستجو",
     "btn_adm_discounts": "🏷 تخفیف‌ها",
-    "btn_adm_funnel": "📊 رفتار کاربر",
+    "btn_adm_funnel": "🧭 رفتار کاربران",
     "btn_res_gift_codes": "🎁 کد هدیه",
     "btn_res_campaigns": "📣 کمپین‌ها",
     "btn_res_discounts": "🏷 تخفیف‌ها",
-    "btn_res_funnel": "📊 رفتار کاربر",
+    "btn_res_funnel": "🧭 رفتار کاربران",
     "btn_adm_loy_overview": "📊 نمای کلی",
     "btn_adm_loy_rules": "📐 قوانین امتیاز",
     "btn_adm_loy_rewards": "🎁 جوایز",
@@ -1123,11 +1170,11 @@ DEFAULT_SETTINGS = {
     "btn_adm_loy_ref_text": "📝 متن دعوت",
     "btn_res_addon_packs": "📦 بسته‌های حجم/کاربر",
     "btn_res_renew": "🔄 تمدید سرویس",
-    "btn_res_dash": "🏠 خانه نماینده",
+    "btn_res_dash": "📊 داشبورد",
     "btn_res_users": "👥 مشتریان من",
     "btn_res_add_rep": "➕ افزودن نماینده",
-    "btn_res_reports": "📈 گزارش‌ها",
-    "btn_res_stats": "📊 آمار",
+    "btn_res_reports": "📈 گزارش مالی",
+    "btn_res_stats": "🔢 آمار",
     "btn_res_plans": "💎 پلن‌های فروش",
     "btn_res_orders": "🛒 سفارش‌های مشتریان",
     "btn_res_payments": "🧾 رسیدهای در انتظار",
@@ -1136,22 +1183,25 @@ DEFAULT_SETTINGS = {
     "btn_res_broadcast": "📢 پیام گروهی",
     "btn_res_settings": "⚙️ تنظیمات فروشگاه",
     "btn_res_billing": "💰 کیف پول PAYG",
-    "btn_res_grp_daily": "📥 کارهای روزانه",
     "btn_res_grp_customers": "👥 مشتریان",
-    "btn_res_grp_shop": "🏪 فروشگاه من",
+    "btn_res_grp_reps": "🤝 نمایندگان",
+    "btn_res_grp_sales": "📦 فروش و پلن‌ها",
+    "btn_res_grp_rewards": "🎁 تخفیف و جوایز",
+    "btn_res_grp_reports": "📊 گزارش‌ها",
     "btn_res_grp_account": "💼 حساب من",
     "btn_adm_dash": "📊 داشبورد",
-    "btn_adm_reports": "📈 گزارش‌ها",
+    "btn_adm_reports": "📈 گزارش مالی",
     "btn_adm_orders": "🛒 سفارش‌ها",
     "btn_adm_payments": "🧾 رسیدها",
     "btn_adm_tickets": "🎫 تیکت‌ها",
-    "btn_adm_plans": "📦 پلن‌ها",
+    "btn_adm_plans": "📦 فروش و پلن‌ها",
     "btn_adm_pg": "🖥 پاسارگارد",
     "btn_adm_users": "👥 کاربران",
     "btn_adm_resellers": "🤝 نمایندگان",
     "btn_adm_loyalty": "⭐ باشگاه مشتریان",
     "btn_adm_settings": "⚙️ تنظیمات",
     "btn_adm_broadcast": "📢 پیام گروهی",
+    "btn_adm_bc_new": "✍️ پیام جدید",
     "btn_adm_backup": "💾 بکاپ / ریستور",
     "btn_adm_preview": "👁 پیش‌نمایش منوی کاربر",
     "btn_adm_exit_preview": "🛠 بازگشت به پنل ادمین",
@@ -1186,6 +1236,8 @@ DEFAULT_SETTINGS = {
     "pg_username_prefix": "clk",
     "pg_username_suffix": "",
     "pg_username_pattern": "{prefix}_{random}{suffix}",
+    "shop_username_prefix": "",
+    "shop_username_suffix": "",
     "custom_plan_enabled": "0",
     "custom_plan_price_per_gb": "1000",
     "custom_plan_price_per_day": "500",
@@ -1221,6 +1273,7 @@ DEFAULT_SETTINGS = {
     "psp_gateways": "[]",
     "psp_provider": "zarinpal",
     "psp_merchant_id": "",
+    "tonpays_webhook_secret": "",
     "psp_pay_url": "",
     "psp_sunpay_request_method": "GET",
     # Telegram «ورود به درگاه»: direct PSP URL (default) or panel /go/ hop.
@@ -1331,14 +1384,26 @@ DEFAULT_SETTINGS.update(screen_text_defaults())
 DEFAULT_SETTINGS.update(MONITOR_TEXT_DEFAULTS)
 DEFAULT_SETTINGS.update(ENTRY_APPROVAL_DEFAULTS)
 DEFAULT_SETTINGS.update(FREEZE_DEFAULTS)
+DEFAULT_SETTINGS.update(DATE_DISPLAY_DEFAULTS)
+DEFAULT_SETTINGS.update(TICKET_RULE_DEFAULTS)
+DEFAULT_SETTINGS.update(RICH_SCREEN_DEFAULTS)
+DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
+DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
+DEFAULT_SETTINGS.update(RESERVATION_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
+DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 DEFAULT_SETTINGS.update(notice_text_defaults())
 DEFAULT_SETTINGS.update(BOT_TEXT_DEFAULTS)
+
+# Low traffic / time alerts sent to the customer about their own service.
+USAGE_ALERT_GROUP = "هشدار سرویس کاربر"
+# The settings tab of the «مشتری و سرویس» area that holds every message the customer gets about a service.
+CUSTOMER_ALERTS_TAB = "customer_alerts"
 
 # field kinds: text | textarea | toggle | select | number | image
 # (key, label, kind, help?, options?)
@@ -1357,9 +1422,9 @@ SETTINGS_TABS: list[tuple[str, str]] = [
     ("naming", "قالب نام‌گذاری"),
     ("limits", "قوانین و محدودیت‌ها"),
     ("service_import", "افزودن سرویس قبلی"),
-    ("service_actions", "کارهای مشتری روی سرویس"),
-    ("service_cancel", "لغو سرویس"),
+    ("service_actions", "تنظیمات سرویس"),
     ("guides", "آموزش اتصال"),
+    (CUSTOMER_ALERTS_TAB, "اعلان‌های مشتری"),
     ("notifications", "هشدارها"),
     ("daily_report", "گزارش روزانه"),
 ]
@@ -1371,6 +1436,7 @@ SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "finance": "/finance?tab=orders&settings=payment",
     "supports": "/tickets?supports=1",
+    TICKET_RULES_TAB: "/tickets?supports=1&stab=rules",
     "loyalty": "/loyalty?settings=referral",
     "reseller": "/resellers",
     # Merged into «قوانین و محدودیت‌ها»
@@ -1383,7 +1449,7 @@ SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
 # Web-panel settings (sidebar under dashboard — not bot settings tabs)
 PANEL_SETTINGS_TABS: list[tuple[str, str]] = [
     ("general", "عمومی"),
-    ("backup", "بکاپ"),
+    ("backup", "بکاپ / ریستور"),
     ("pwa", "ظاهر و برند"),
     # Tab key stays "ssl" so saved links keep working.
     ("ssl", "دامنه‌ها"),
@@ -1402,13 +1468,6 @@ SETTING_VISIBILITY: dict[str, tuple[str, tuple[str, ...]]] = {
     "auto_approve_after_minutes": ("auto_approve_payments", ("1",)),
     "auto_approve_after_max_amount": ("auto_approve_payments", ("1",)),
     "auto_approve_after_returning_only": ("auto_approve_payments", ("1",)),
-    "crypto_rate_asset": ("crypto_rate_mode", ("manual", "api")),
-    "crypto_rate_manual": ("crypto_rate_mode", ("manual", "api")),
-    "crypto_rate_margin_percent": ("crypto_rate_mode", ("manual", "api")),
-    "crypto_quote_minutes": ("crypto_rate_mode", ("manual", "api")),
-    "crypto_rate_api_url": ("crypto_rate_mode", ("api",)),
-    "crypto_rate_api_path": ("crypto_rate_mode", ("api",)),
-    "crypto_rate_api_divisor": ("crypto_rate_mode", ("api",)),
     "backup_telegram_allow_env": ("backup_telegram_enabled", ("1",)),
     **entry_approval_visibility(),
 }
@@ -1424,14 +1483,19 @@ SETTING_RISK_NOTES: dict[str, str] = {
 
 # Main-bot switch only: a shop gets the name step from its package permission instead.
 CUSTOM_SERVICE_NAME_GROUP = "نام دلخواه سرویس"
+# Shop logins are platform-wide names on the one panel; a shop never names another shop.
+SHOP_USERNAME_GROUP = "نام کاربری نماینده"
 # Only the main bot's Owner configures connection monitoring, so these prompts never reach a shop.
 MONITOR_ADMIN_TEXTS_GROUP = "متن‌های مدیریت وضعیت اتصال"
 # The one panel link is watched and reported platform-wide; a shop value would change nothing.
 PG_LINK_HEALTH_GROUP = "سلامت ارتباط پاسارگارد"
 # Action center, one-tap renew, capacity warning and funnel tracking are the Owner's operations settings.
 OPERATIONS_GROUP = "گزارش و عملیات"
+# Only the Owner decides whether shops may give free emergency traffic on the one panel.
+SERVICE_EMERGENCY_OWNER_GROUP = "سرویس اضطراری نماینده‌ها"
 PLATFORM_ONLY_SETTING_GROUPS: frozenset[str] = frozenset(
-    {CUSTOM_SERVICE_NAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP, OPERATIONS_GROUP}
+    {CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP, MONITOR_ADMIN_TEXTS_GROUP, PG_LINK_HEALTH_GROUP,
+     OPERATIONS_GROUP, DATE_DISPLAY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP}
 )
 
 SETTING_GROUPS = {
@@ -1554,6 +1618,7 @@ SETTING_GROUPS = {
     ],
     "متن دعوت دوستان": [
         ("referral_bonus", "پاداش دعوت (تومان)", "number", "هدیه به معرف بعد از خرید موفق دعوت‌شده"),
+        *REFERRAL_REWARD_FIELDS,
         ("referral_text", "متن دعوت دوستان", "textarea", "متغیرها: {code} {link} — فهرست: /message-variables"),
     ],
     BUTTON_LABELS_GROUP: [
@@ -1572,6 +1637,7 @@ SETTING_GROUPS = {
         ("btn_restart", "دکمه شروع مجدد", "text", "ردیف آخر کیبورد اصلی؛ منو را از نو می‌سازد. روشن/خاموش‌کردنش در تب «منوی بات» است."),
         ("btn_support_new", "دکمه تیکت جدید", "text", "زیرمنوی پشتیبانی (حالت تیکت)"),
         ("btn_support_list", "دکمه تیکت‌های من", "text", "زیرمنوی پشتیبانی (حالت تیکت)"),
+        ("btn_outage_report", "دکمه گزارش قطعی", "text", "زیرمنوی پشتیبانی؛ وقتی «گزارش قطعی» روشن است"),
         ("btn_guide", "دکمه راهنما", "text", ""),
         ("btn_faq", "دکمه سوالات", "text", ""),
         ("btn_loyalty", "دکمه باشگاه مشتریان", "text", "منوی اصلی ربات"),
@@ -1595,26 +1661,25 @@ SETTING_GROUPS = {
         ("btn_connection_status", "دکمه وضعیت اتصال مشتری", "text", "منوی اصلی"),
         ("btn_trial", "دکمه دریافت تست", "text", "منوی اصلی؛ محل نمایش از تنظیم پلن تست"),
         ("btn_menu_home", "دکمه منوی اصلی (کیبورد)", "text", "خروج از پیش‌نمایش / خانه"),
-        ("btn_adm_hub_ops", "گروه عملیات روزانه (ادمین)", "text", "هاب پنل ادمین"),
-        ("btn_adm_hub_people", "گروه افراد (ادمین)", "text", "هاب پنل ادمین"),
-        ("btn_adm_hub_product", "گروه محصول و پاسارگارد (ادمین)", "text", "هاب پنل ادمین"),
-        ("btn_adm_hub_marketing", "گروه بازاریابی (ادمین)", "text", "هاب پنل ادمین"),
-        ("btn_adm_hub_system", "گروه سیستم (ادمین)", "text", "هاب پنل ادمین"),
-        ("btn_adm_edit_mode", "دکمه حالت ویرایش منوها", "text", "هاب پنل ادمین"),
-        ("btn_adm_dash", "دکمه داشبورد (ادمین)", "text", "هاب عملیات"),
-        ("btn_adm_reports", "دکمه گزارش‌ها (ادمین)", "text", "هاب عملیات"),
-        ("btn_adm_orders", "دکمه سفارش‌ها (ادمین)", "text", "هاب عملیات"),
-        ("btn_adm_payments", "دکمه رسیدها (ادمین)", "text", "هاب عملیات"),
-        ("btn_adm_tickets", "دکمه تیکت‌ها (ادمین)", "text", "هاب عملیات"),
-        ("btn_adm_plans", "دکمه پلن‌ها (ادمین)", "text", "هاب محصول"),
-        ("btn_adm_pg", "دکمه پاسارگارد (ادمین)", "text", "هاب محصول"),
-        ("btn_adm_users", "دکمه کاربران (ادمین)", "text", "هاب افراد"),
-        ("btn_adm_resellers", "دکمه نمایندگان (ادمین)", "text", "هاب افراد"),
-        ("btn_adm_loyalty", "دکمه باشگاه (ادمین)", "text", "هاب بازاریابی"),
-        ("btn_adm_settings", "دکمه تنظیمات (ادمین)", "text", "هاب سیستم"),
-        ("btn_adm_broadcast", "دکمه پیام گروهی (ادمین)", "text", "هاب بازاریابی"),
-        ("btn_adm_backup", "دکمه بکاپ (ادمین)", "text", "هاب سیستم"),
-        ("btn_adm_preview", "دکمه پیش‌نمایش کاربر (ادمین)", "text", "هاب سیستم"),
+        ("btn_adm_users", "دکمه کاربران (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_resellers", "دکمه نمایندگان (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_plans", "دکمه فروش و پلن‌ها (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_hub_marketing", "دکمه تخفیف و جوایز (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_broadcast", "دکمه پیام گروهی (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_bc_new", "دکمه پیام جدید (ادمین)", "text", "پیام گروهی"),
+        ("btn_adm_hub_reports", "دکمه گزارش‌ها (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_hub_server", "دکمه سرور و اتصال (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_settings", "دکمه تنظیمات (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_dash", "دکمه داشبورد (ادمین)", "text", "گزارش‌ها"),
+        ("btn_adm_reports", "دکمه گزارش مالی (ادمین)", "text", "گزارش‌ها"),
+        ("btn_adm_orders", "دکمه سفارش‌ها (ادمین)", "text", "فروش و پلن‌ها"),
+        ("btn_adm_payments", "دکمه رسیدها (ادمین)", "text", "فروش و پلن‌ها"),
+        ("btn_adm_tickets", "دکمه تیکت‌ها (ادمین)", "text", "کاربران"),
+        ("btn_adm_pg", "دکمه پاسارگارد (ادمین)", "text", "سرور و اتصال"),
+        ("btn_adm_loyalty", "دکمه باشگاه (ادمین)", "text", "تخفیف و جوایز"),
+        ("btn_adm_edit_mode", "دکمه حالت ویرایش منوها", "text", "تنظیمات ← ظاهر منوها"),
+        ("btn_adm_backup", "دکمه بکاپ (ادمین)", "text", "تنظیمات ← بکاپ و نگهداری"),
+        ("btn_adm_preview", "دکمه پیش‌نمایش کاربر (ادمین)", "text", "تنظیمات ← ظاهر منوها"),
         ("btn_adm_exit_preview", "خروج از پیش‌نمایش", "text", "روی کیبورد هنگام پیش‌نمایش منوی کاربر"),
         ("btn_buy_continue", "ادامه خرید (فروشگاه)", "text", "زیر جزئیات پلن"),
         ("btn_shop_kind_trial", "دکمه تست (فروشگاه)", "text", "قدم اول خرید"),
@@ -1686,7 +1751,7 @@ SETTING_GROUPS = {
             "از این روز حساب نماینده تعلیق می‌شود؛ با پرداخت خودکار باز می‌شود",
         ),
     ],
-    "هشدار سرویس کاربر": [
+    USAGE_ALERT_GROUP: [
         (
             "user_alert_low_enabled",
             "ارسال خودکار هشدار کمبود به کاربر",
@@ -1717,7 +1782,7 @@ SETTING_GROUPS = {
             "user_alert_traffic_text",
             "متن هشدار کمبود حجم",
             "textarea",
-            "خالی = متن پیش‌فرض. متغیرها: {service_name} {traffic_used} {shop_title}",
+            "خالی = متن پیش‌فرض. متغیرها: {service_name} {traffic_left} {traffic_used} {shop_title}",
         ),
         (
             "user_alert_price_preview_enabled",
@@ -1732,10 +1797,16 @@ SETTING_GROUPS = {
             "اگر ۲۴ ساعت پس از تحویل سرویس هنوز هیچ ترافیکی مصرف نشده باشد، یک بار پیام کمکی با دکمهٔ آموزش اتصال و پشتیبانی برای کاربر می‌رود.",
         ),
         (
-            "auto_renew_offer_enabled",
-            "پیشنهاد تمدید خودکار",
+            "first_connect_notice_enabled",
+            "پیام تبریک اولین اتصال",
             "toggle",
-            "بعد از دومین تمدید دستی یک سرویس، یک بار پیامی با دکمهٔ «روشن کردن تمدید خودکار» برای مشتری می‌رود. برای هر سرویس فقط یک بار؛ اگر پرداخت با کیف پول خاموش باشد فرستاده نمی‌شود.",
+            "وقتی سرویسی که در انتظار اولین اتصال است برای اولین بار وصل شود، یک بار پیام «تبریک! متصل شدی» برای کاربر می‌رود.",
+        ),
+        (
+            "first_connect_text",
+            "متن تبریک اولین اتصال",
+            "textarea",
+            "خالی = متن پیش‌فرض. متغیرها: {service_name} {shop_title}",
         ),
     ],
     "گزارش روزانه": [
@@ -1750,6 +1821,13 @@ SETTING_GROUPS = {
             "گزارش نمایندگان زیرمجموعه",
             "toggle",
             "همان ساعت، خلاصهٔ عملکرد هر نمایندهٔ مستقیم (کاربر، خرید، فروش، حجم) برایتان فرستاده می‌شود.",
+        ),
+        (
+            # The key is read by finance_monthly_report, which imports this module.
+            "finance_monthly_report_enabled",
+            "گزارش ماهانهٔ مالی (اکسل)",
+            "toggle",
+            "روز اول هر ماه، همان ساعت، فایل اکسل سفارش‌ها، پرداخت‌ها و کیف پول ماه قبل برای همین گیرنده‌ها فرستاده می‌شود.",
         ),
         (
             "admin_daily_report_hour",
@@ -1869,6 +1947,13 @@ SETTING_GROUPS = {
         ("show_sub_link_in_text", "نمایش لینک در کپشن QR", "toggle", "لینک متنی هم در کپشن QR باشد"),
         ("qr_caption", "کپشن عکس QR", "textarea", "جزئیات لینک/حجم/زمان خودکار اضافه می‌شود. متغیر: {url} یا {sub_link}"),
         ("qr_background", "عکس پس‌زمینه QR", "image", "اختیاری — PNG/JPG"),
+        (
+            "qr_size",
+            "اندازه QR",
+            "select",
+            "بزرگ: مثل قبل. متوسط و کوچک: کد در همان عکس کوچک‌تر می‌شود تا حاشیه و عکس پس‌زمینه بیشتر دیده شود.",
+            list(QR_SIZE_CHOICES),
+        ),
     ],
     # Payment settings: one section per payment method, its switch first.
     "کیف پول": [
@@ -1950,8 +2035,13 @@ SETTING_GROUPS = {
         ("card_pay_text", "راهنمای کارت‌به‌کارت", "textarea", "متغیرها: {amount} {card} {holder}"),
         ("btn_pay_card", "متن دکمه کارت به کارت", "text", ""),
     ],
-    "درگاه پرداخت": [
-        ("pay_gateway_enabled", "درگاه پرداخت (لینک + رسید)", "toggle", "لینک درگاه خارجی + ارسال رسید — روش قبلی حفظ می‌شود"),
+    "لینک پرداخت با رسید": [
+        (
+            "pay_gateway_enabled",
+            "لینک پرداخت با رسید",
+            "toggle",
+            "مشتری با لینک شما پرداخت می‌کند و رسید می‌فرستد؛ پرداخت بعد از تأیید رسید ثبت می‌شود",
+        ),
         (
             "payment_gateways",
             "درگاه‌ها",
@@ -1971,18 +2061,13 @@ SETTING_GROUPS = {
         ),
         ("crypto_pay_text", "راهنمای رمزارز", "textarea", "متغیرها: {amount} {asset} {network} {address}"),
         (
-            "crypto_rate_mode",
-            "تبدیل مبلغ تومان به رمزارز",
-            "select",
-            "خاموش: مبلغ تومان نمایش داده می‌شود. نرخ دستی یا API: مبلغ به ارز مبنا تبدیل و با نرخ قفل‌شده روی پرداخت ثبت می‌شود.",
-            [("off", "خاموش"), ("manual", "نرخ دستی"), ("api", "نرخ از API")],
+            "crypto_asset_rates",
+            "تبدیل تومان به هر ارز",
+            "crypto_asset_rates",
+            "هر ارزِ آدرس‌های ولت یک ردیف دارد: خاموش (فقط مبلغ تومان)، نرخ دستی یا نرخ از API. "
+            "چند ولتِ یک ارز، حتی در شبکه‌های مختلف، همان یک نرخ را دارند. "
+            "مبلغ با نرخ همان ارز تبدیل و روی پرداخت قفل می‌شود.",
         ),
-        ("crypto_rate_asset", "ارز مبنای تبدیل", "text", "مثلاً USDT؛ فقط آدرس‌هایی که همین ارز را دارند تبدیل می‌شوند."),
-        ("crypto_rate_manual", "نرخ دستی (تومان برای هر واحد)", "text", "مثلاً 98500. در حالت API، پشتیبان وقتی API پاسخ نمی‌دهد."),
-        ("crypto_rate_api_url", "آدرس API نرخ (HTTPS)", "text", "فقط https عمومی؛ پاسخ باید JSON باشد. نرخ هر دقیقه خوانده می‌شود."),
-        ("crypto_rate_api_path", "مسیر عدد در JSON", "text", "با نقطه، مثلاً stats.usdt-rls.latest یا data.0.price"),
-        ("crypto_rate_api_divisor", "تقسیم‌کنندهٔ نرخ API", "number", "اگر API ریال می‌دهد 10 بگذارید تا به تومان تبدیل شود. پیش‌فرض 1."),
-        ("crypto_rate_margin_percent", "حاشیه روی مبلغ (٪)", "text", "مثلاً 1.5: مشتری این درصد بیشتر از نرخ بازار می‌پردازد. 0 تا 20."),
         ("crypto_quote_minutes", "اعتبار نرخ (دقیقه)", "number", "مدتی که نرخ برای مشتری معتبر است؛ ۱ تا ۱۲۰. پیش‌فرض ۱۵."),
         ("btn_pay_crypto", "متن دکمه رمزارز", "text", ""),
     ],
@@ -2084,6 +2169,21 @@ SETTING_GROUPS = {
             "text",
             "متغیرها: {prefix} {random} {suffix} {id} {plan_volume} {plan_unit} {username} — پیش‌فرض: {prefix}_{random}{suffix}. "
             "نام دلخواه خریدار جای {random} می‌نشیند (بدون {random}: الگوی پیش‌فرض).",
+        ),
+    ],
+    SHOP_USERNAME_GROUP: [
+        (
+            "shop_username_prefix",
+            "پیشوند نام نماینده",
+            "text",
+            "اختیاری، مثلاً xcel — به اول یوزر هر نماینده‌ی جدید (وب‌پنل و ادمین پاسارگارد) اضافه می‌شود. "
+            "فقط حروف انگلیسی، عدد و - _ @ . — اگر جداکننده نگذارید «_» گذاشته می‌شود.",
+        ),
+        (
+            "shop_username_suffix",
+            "پسوند نام نماینده",
+            "text",
+            "اختیاری — به ته یوزر هر نماینده‌ی جدید اضافه می‌شود. روی نماینده‌های فعلی اثری ندارد.",
         ),
     ],
     CUSTOM_SERVICE_NAME_GROUP: [
@@ -2232,7 +2332,13 @@ SETTING_GROUPS = {
 SETTING_GROUPS.update(screen_text_setting_groups())
 SETTING_GROUPS[ENTRY_APPROVAL_GROUP] = entry_approval_setting_fields()
 SETTING_GROUPS[SERVICE_FREEZE_GROUP] = list(SERVICE_FREEZE_FIELDS)
+SETTING_GROUPS[DATE_DISPLAY_GROUP] = list(DATE_DISPLAY_FIELDS)
+SETTING_GROUPS[TICKET_RULES_GROUP] = list(TICKET_RULES_FIELDS)
+SETTING_GROUPS[RICH_SCREENS_GROUP] = list(RICH_SCREENS_FIELDS)
+SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
+SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
+SETTING_GROUPS[SERVICE_RESERVATION_GROUP] = list(SERVICE_RESERVATION_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
 SETTING_GROUPS[AUTO_RENEW_GROUP] = list(AUTO_RENEW_FIELDS)
@@ -2264,8 +2370,8 @@ SETTING_GROUPS.update(BOT_TEXT_WEB_GROUPS)
 # Map tab id → which SETTING_GROUPS cards to show (menu/notifications/update/naming special)
 TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "menu": [],
-    "welcome": ["خوش‌آمد و هویت"],
-    "messages": ["متن پیام‌ها", *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
+    "welcome": ["خوش‌آمد و هویت", DATE_DISPLAY_GROUP],
+    "messages": ["متن پیام‌ها", RICH_SCREENS_GROUP, *BOT_TEXT_WEB_GROUPS, MONITOR_ADMIN_TEXTS_GROUP],
     "buttons": [BUTTON_LABELS_GROUP, *BUTTON_LABEL_GROUPS_MORE],
     SCREEN_TEXT_TAB: list(screen_text_setting_groups()),
     "colors": ["رنگ دکمه‌ها"],
@@ -2275,8 +2381,8 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "کارت به کارت",
         "تأیید خودکار کارت به کارت",
         "رسیدها",
-        "درگاه پرداخت",
         "درگاه آنلاین API",
+        "لینک پرداخت با رسید",
         "بزن به کارت",
         "رمزارز",
         "استارز تلگرام",
@@ -2284,8 +2390,10 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "وضعیت فروش",
     ],
     "supports": ["متن پشتیبانی ربات"],
+    # Its own save unit: the support-text form would otherwise reset the «ثبت تیکت تازه» switch.
+    TICKET_RULES_TAB: [TICKET_RULES_GROUP],
     "loyalty": ["متن دعوت دوستان"],
-    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP],
+    "naming": ["نام‌گذاری سرویس در پاسارگارد", CUSTOM_SERVICE_NAME_GROUP, SHOP_USERNAME_GROUP],
     "limits": [
         # Right under the requests list it controls.
         ENTRY_APPROVAL_GROUP,
@@ -2300,20 +2408,18 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     ],
     "guides": ["آموزش اتصال"],
     "service_import": ["افزودن سرویس قبلی", "مسیرها و ادمین‌های مجاز"],
-    "service_actions": [SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP],
-    "service_cancel": [SERVICE_CANCEL_GROUP],
+    "service_actions": [
+        SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
+        SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP, SERVICE_RESERVATION_GROUP, SERVICE_CANCEL_GROUP,
+        AUTO_RENEW_GROUP,
+    ],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],
     "terms": ["قوانین ورود به ربات", "قوانین خرید پلن کاربر", "قوانین خرید پلن نماینده"],
     "billing": ["مدیریت PAYG"],
-    "notifications": [
-        "هشدار سرویس کاربر",
-        AUTO_RENEW_GROUP,
-        NOTICE_STAFF_ACTION_GROUP,
-        NOTICE_CLEANUP_GROUP,
-        OPERATIONS_GROUP,
-        PG_LINK_HEALTH_GROUP,
-    ],
+    # What the customer is told about their own service; the staff's own alerts stay on «notifications».
+    CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
+    "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],
     "daily_report": ["گزارش روزانه"],
     "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
     "pwa": [],
@@ -2459,6 +2565,7 @@ async def get_all_settings(
 
     data = enrich_payment_settings(refresh_retired_defaults(readable_monitor_texts(data), DEFAULT_SETTINGS))
     apply_legacy_alert_days(data)
+    apply_date_display_setting(data)
     _SETTINGS_CACHE[cache_key] = (now, dict(data))
     return data
 
@@ -2663,19 +2770,24 @@ async def delete_bot_user(
         .where(DeliveryFailure.reseller_id == user_id)
         .values(reseller_id=None)
     )
+    # A NULL shop means the platform: the shop's codes, rules and prizes would become live
+    # platform ones that anyone knowing a code could redeem for platform credit. They are switched
+    # off before the shop link is cleared; earn rules have no history and go.
     await session.execute(
-        update(ChargeCode).where(ChargeCode.reseller_id == user_id).values(reseller_id=None)
+        update(ChargeCode)
+        .where(ChargeCode.reseller_id == user_id)
+        .values(reseller_id=None, is_active=False)
     )
+    await session.execute(delete(PointsRule).where(PointsRule.reseller_id == user_id))
     await session.execute(
-        update(PointsRule).where(PointsRule.reseller_id == user_id).values(reseller_id=None)
-    )
-    await session.execute(
-        update(LoyaltyReward).where(LoyaltyReward.reseller_id == user_id).values(reseller_id=None)
+        update(LoyaltyReward)
+        .where(LoyaltyReward.reseller_id == user_id)
+        .values(reseller_id=None, enabled=False, archived=True)
     )
     await session.execute(
         update(LuckyWheelPrize)
         .where(LuckyWheelPrize.reseller_id == user_id)
-        .values(reseller_id=None)
+        .values(reseller_id=None, enabled=False, archived=True)
     )
     await session.execute(
         update(LuckyWheelSpin).where(LuckyWheelSpin.reseller_id == user_id).values(reseller_id=None)

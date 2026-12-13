@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl" data-theme="dark">
+<html lang="fa" dir="rtl" data-theme="dark" data-calendar="{{ date_calendar() if date_calendar is defined else 'persian' }}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -32,6 +32,7 @@
       <div id="sheet-body" class="sheet-body"></div>
     </section>
   </div>
+  <script src="/static/fa-number.js?v={{ asset_v('fa-number.js') if asset_v is defined else app_version }}" defer></script>
   <script src="/static/catalog_price.js?v={{ asset_v('catalog_price.js') if asset_v is defined else app_version }}&discounts=1" defer></script>
   <script src="/static/miniapp/core.js?v={{ asset_v('miniapp/core.js') if asset_v is defined else app_version }}&brand=4" defer></script>
   <script src="/static/miniapp/render.js?v={{ asset_v('miniapp/render.js') if asset_v is defined else app_version }}&brand=4" defer></script>

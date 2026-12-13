@@ -5,6 +5,11 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from app.services.referral_reward_settings import REFERRAL_REWARD_DEFAULTS
+
+# The fixed bonus and the percentage reward are saved with the referral text.
+REFERRAL_KEYS = {"referral_text", "referral_bonus", *REFERRAL_REWARD_DEFAULTS}
+
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "app/web/templates"
 
@@ -236,7 +241,7 @@ class DomainSettingGroupsTests(unittest.TestCase):
         self.assertNotIn("referral_text", msg_keys)
         self.assertEqual(keys_for_tab("supports"), {"support_text", "ticket_reminder_hours"})
         # The referral wallet bonus sits with the referral text, not among payment methods
-        self.assertEqual(keys_for_tab("loyalty"), {"referral_text", "referral_bonus"})
+        self.assertEqual(keys_for_tab("loyalty"), REFERRAL_KEYS)
         self.assertNotIn("referral_bonus", keys_for_tab("payment"))
         # Required-referral moved from payment modal → limits tab
         self.assertEqual(
@@ -255,7 +260,7 @@ class DomainSettingGroupsTests(unittest.TestCase):
             {f[0] for f in SETTING_GROUPS["معرف اجباری"]},
             {"referral_required", "referral_required_text"},
         )
-        self.assertEqual({f[0] for f in SETTING_GROUPS["متن دعوت دوستان"]}, {"referral_bonus", "referral_text"})
+        self.assertEqual({f[0] for f in SETTING_GROUPS["متن دعوت دوستان"]}, REFERRAL_KEYS)
 
 
 class SafeNextTests(unittest.TestCase):

@@ -21,6 +21,7 @@ PLATFORM_ONLY_BTN_KEYS: frozenset[str] = frozenset(
         "btn_adm_payments",
         "btn_adm_tickets",
         "btn_adm_payg_review",
+        "btn_adm_outage_reports",
         "btn_adm_plans",
         "btn_adm_pg",
         "btn_adm_users",
@@ -36,6 +37,8 @@ PLATFORM_ONLY_BTN_KEYS: frozenset[str] = frozenset(
         "btn_adm_hub_product",
         "btn_adm_hub_marketing",
         "btn_adm_hub_system",
+        "btn_adm_hub_reports",
+        "btn_adm_hub_server",
         "btn_adm_dash",
         "btn_adm_reports",
         "btn_adm_resellers",
@@ -66,6 +69,7 @@ BTN_WALLET_SUB: list[Field] = [
 BTN_SUPPORT_SUB: list[Field] = [
     ("btn_support_new", "تیکت جدید", "text"),
     ("btn_support_list", "تیکت‌های من", "text"),
+    ("btn_outage_report", "گزارش قطعی", "text"),
 ]
 
 BTN_LOYALTY_SUB: list[Field] = [
@@ -101,9 +105,10 @@ BTN_ADMIN_OPS: list[Field] = [
     ("btn_adm_orders", "سفارش‌ها", "text"),
     ("btn_adm_payments", "رسیدها", "text"),
     ("btn_adm_tickets", "تیکت‌ها", "text"),
-    ("btn_adm_plans", "پلن‌ها", "text"),
+    ("btn_adm_plans", "فروش و پلن‌ها", "text"),
     ("btn_adm_pg", "پاسارگارد", "text"),
     ("btn_adm_payg_review", "بازبینی هزینه‌های PAYG", "text"),
+    ("btn_adm_outage_reports", "گزارش قطعی", "text"),
 ]
 
 BTN_ADMIN_SYS: list[Field] = [
@@ -111,7 +116,6 @@ BTN_ADMIN_SYS: list[Field] = [
     ("btn_adm_settings", "تنظیمات", "text"),
     ("btn_adm_broadcast", "پیام گروهی", "text"),
     ("btn_adm_preview", "پیش‌نمایش کاربر", "text"),
-    ("btn_adm_st_panel", "تنظیمات: وب‌پنل", "text"),
     ("btn_adm_st_find", "تنظیمات: جستجو", "text"),
     ("btn_adm_staff_audit", "گزارش کارکنان", "text"),
     ("btn_adm_service_shop_review", "تعیین فروشگاه سرویس", "text"),
@@ -132,11 +136,9 @@ BTN_SHOP_KINDS: list[Field] = [
 ]
 
 BTN_ADMIN_HUBS: list[Field] = [
-    ("btn_adm_hub_ops", "گروه عملیات روزانه", "text"),
-    ("btn_adm_hub_people", "گروه افراد", "text"),
-    ("btn_adm_hub_product", "گروه محصول و پاسارگارد", "text"),
-    ("btn_adm_hub_marketing", "گروه بازاریابی", "text"),
-    ("btn_adm_hub_system", "گروه سیستم", "text"),
+    ("btn_adm_hub_marketing", "تخفیف و جوایز", "text"),
+    ("btn_adm_hub_reports", "گزارش‌ها", "text"),
+    ("btn_adm_hub_server", "سرور و اتصال", "text"),
     ("btn_adm_edit_mode", "حالت ویرایش منوها", "text"),
     ("btn_adm_quick_links", "لینک‌های سریع", "text"),
     ("btn_adm_command_center", "مرکز فرمان", "text"),
@@ -144,7 +146,7 @@ BTN_ADMIN_HUBS: list[Field] = [
 
 BTN_ADMIN_HUB_ITEMS: list[Field] = [
     ("btn_adm_dash", "داشبورد", "text"),
-    ("btn_adm_reports", "گزارش‌ها", "text"),
+    ("btn_adm_reports", "گزارش مالی", "text"),
     ("btn_adm_resellers", "نمایندگان", "text"),
     ("btn_adm_loyalty", "باشگاه (ادمین)", "text"),
     ("btn_adm_backup", "بکاپ / ریستور", "text"),
@@ -177,7 +179,6 @@ BTN_ADMIN_PG_MORE: list[Field] = [
 BTN_ADMIN_PEOPLE_SUB: list[Field] = [
     ("btn_adm_users_list", "لیست کاربران", "text"),
     ("btn_adm_users_search", "جستجو", "text"),
-    ("btn_adm_users_web", "مدیریت کاربران در وب‌پنل", "text"),
     ("btn_adm_res_list", "لیست نمایندگان", "text"),
     ("btn_adm_res_search", "جستجوی نماینده", "text"),
     ("btn_adm_res_apps", "درخواست‌های نمایندگی", "text"),
@@ -185,8 +186,8 @@ BTN_ADMIN_PEOPLE_SUB: list[Field] = [
 ]
 
 BTN_ADMIN_SETTINGS_SUB: list[Field] = [
-    ("btn_adm_st_shop", "تنظیمات: نام و متن‌ها", "text"),
-    ("btn_adm_st_menu", "تنظیمات: ظاهر منو", "text"),
+    ("btn_adm_st_shop", "تنظیمات: فروشگاه و متن‌ها", "text"),
+    ("btn_adm_st_menu", "تنظیمات: ظاهر منوها", "text"),
     ("btn_adm_st_labels", "تنظیمات: متن دکمه‌ها", "text"),
     ("btn_adm_st_pay", "تنظیمات: پرداخت", "text"),
     ("btn_adm_st_access", "تنظیمات: تحویل سرویس", "text"),
@@ -194,10 +195,18 @@ BTN_ADMIN_SETTINGS_SUB: list[Field] = [
 
 BTN_ADMIN_SETTINGS_MORE: list[Field] = [
     ("btn_adm_st_limits", "تنظیمات: ورود و عضویت", "text"),
-    ("btn_adm_st_buy", "تنظیمات: قوانین خرید", "text"),
-    ("btn_adm_st_support", "تنظیمات: پشتیبان‌ها", "text"),
+    ("btn_adm_st_buy", "تنظیمات: خرید و تحویل", "text"),
+    ("btn_adm_st_support", "تنظیمات: پشتیبانی و آموزش", "text"),
     ("btn_adm_st_guides", "تنظیمات: آموزش اتصال", "text"),
     ("btn_adm_st_notify", "تنظیمات: اعلان‌ها", "text"),
+    ("btn_adm_st_backup", "تنظیمات: بکاپ و نگهداری", "text"),
+]
+
+BTN_ADMIN_SETTINGS_GROUPS: list[Field] = [
+    ("btn_adm_st_layout", "ظاهر منوها: چیدمان، رنگ و تاریخ", "text"),
+    ("btn_adm_st_rules", "خرید و تحویل: قوانین خرید", "text"),
+    ("btn_adm_st_trial", "خرید و تحویل: تست و نام‌گذاری", "text"),
+    ("btn_adm_st_supporters", "پشتیبانی و آموزش: پشتیبان‌ها", "text"),
 ]
 
 BTN_ADMIN_BACKUP: list[Field] = [
@@ -208,6 +217,7 @@ BTN_ADMIN_BACKUP: list[Field] = [
     ("btn_backup_settings", "تنظیمات بکاپ", "text"),
 ]
 BTN_ADMIN_BROADCAST: list[Field] = [
+    ("btn_adm_bc_new", "پیام گروهی: پیام جدید", "text"),
     ("btn_bc_aud_all", "پیام همگانی: همه", "text"),
     ("btn_bc_aud_users", "پیام همگانی: کاربران", "text"),
     ("btn_bc_aud_resellers", "پیام همگانی: نمایندگان", "text"),
@@ -231,14 +241,13 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
     ("btn_adm_broadcast_history", "تاریخچهٔ ارسال‌ها", "text"),
     ("btn_adm_channels", "کانال‌ها", "text"),
     ("btn_adm_discounts", "تخفیف‌ها", "text"),
-    ("btn_adm_funnel", "رفتار کاربر", "text"),
+    ("btn_adm_funnel", "رفتار کاربران", "text"),
 ]
 
 BTN_SERVICE_MORE: list[Field] = [
-    ("btn_svc_refresh", "رفرش وضعیت", "text"),
     ("btn_svc_more", "بیشتر", "text"),
     ("btn_svc_wireguard", "فایل WireGuard", "text"),
-    ("btn_svc_auto", "تنظیمات خودکار", "text"),
+    ("btn_svc_auto", "تمدید خودکار", "text"),
     ("btn_svc_cancel", "درخواست لغو سرویس", "text"),
     ("btn_svc_delete", "حذف سرویس", "text"),
     ("btn_svc_add_existing", "اتصال اشتراک قبلی", "text"),
@@ -248,9 +257,12 @@ BTN_SERVICE_MORE: list[Field] = [
 BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_freeze", "توقف موقت سرویس", "text"),
     ("btn_svc_unfreeze", "ادامهٔ سرویس", "text"),
+    ("btn_svc_emergency", "سرویس اضطراری", "text"),
     ("btn_svc_transfer", "انتقال به شخص دیگر", "text"),
     ("btn_svc_transfer_cancel", "لغو لینک انتقال", "text"),
     ("btn_svc_link_reset", "تغییر لینک اشتراک", "text"),
+    ("btn_svc_reserve", "رزرو بسته", "text"),
+    ("btn_svc_name", "نام‌گذاری سرویس", "text"),
 ]
 
 BTN_ADMIN_PLAN_KINDS: list[Field] = [
@@ -270,10 +282,16 @@ BTN_ADMIN_LOYALTY_SUB: list[Field] = [
 ]
 
 BTN_RESELLER_GROUPS: list[Field] = [
-    ("btn_res_grp_daily", "گروه کارهای روزانه", "text"),
     ("btn_res_grp_customers", "گروه مشتریان", "text"),
-    ("btn_res_grp_shop", "گروه فروشگاه من", "text"),
+    ("btn_res_grp_reps", "گروه نمایندگان", "text"),
+    ("btn_res_grp_sales", "گروه فروش و پلن‌ها", "text"),
+    ("btn_res_grp_rewards", "گروه تخفیف و جوایز", "text"),
+    ("btn_res_grp_reports", "گروه گزارش‌ها", "text"),
     ("btn_res_grp_account", "گروه حساب من", "text"),
+]
+
+# The tools on the shop panel home and in its groups; kept apart so each list stays within the 8-field budget.
+BTN_RESELLER_TOOLS: list[Field] = [
     ("btn_res_quick_links", "لینک‌های سریع", "text"),
     ("btn_res_channels", "کانال‌ها", "text"),
     ("btn_res_command_center", "مرکز فرمان", "text"),
@@ -281,10 +299,10 @@ BTN_RESELLER_GROUPS: list[Field] = [
 ]
 
 BTN_RESELLER_HUB: list[Field] = [
-    ("btn_res_dash", "خانه نماینده", "text"),
+    ("btn_res_dash", "داشبورد", "text"),
     ("btn_res_users", "مشتریان من", "text"),
     ("btn_res_add_rep", "افزودن نماینده", "text"),
-    ("btn_res_reports", "گزارش‌ها", "text"),
+    ("btn_res_reports", "گزارش مالی", "text"),
     ("btn_res_stats", "آمار", "text"),
     ("btn_res_plans", "پلن‌های فروش", "text"),
     ("btn_res_orders", "سفارش‌های مشتریان", "text"),
@@ -314,7 +332,7 @@ BTN_RESELLER_MARKETING: list[Field] = [
     ("btn_res_gift_codes", "کد هدیه", "text"),
     ("btn_res_campaigns", "کمپین‌ها", "text"),
     ("btn_res_discounts", "تخفیف‌ها", "text"),
-    ("btn_res_funnel", "رفتار کاربر", "text"),
+    ("btn_res_funnel", "رفتار کاربران", "text"),
 ]
 
 # «📣 کانال‌ها»: adding a channel, and Telegram's channel picker that keyboard opens (owner and shops alike).
@@ -350,7 +368,6 @@ BTN_RESELLER_SETTINGS_MORE: list[Field] = [
     ("btn_res_st_guides", "آموزش اتصال", "text"),
     ("btn_res_st_notify", "اعلان‌ها", "text"),
     ("btn_res_st_bot", "ربات", "text"),
-    ("btn_res_st_panel", "وب‌پنل", "text"),
 ]
 
 # Admin submenu labels: platform-only like the admin hub labels above.
@@ -363,6 +380,7 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
         BTN_ADMIN_PEOPLE_SUB,
         BTN_ADMIN_SETTINGS_SUB,
         BTN_ADMIN_SETTINGS_MORE,
+        BTN_ADMIN_SETTINGS_GROUPS,
         BTN_ADMIN_BACKUP,
         BTN_ADMIN_BROADCAST,
         BTN_ADMIN_PLANS_SUB,
@@ -373,7 +391,6 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
     for key, _label, _kind in group
 ) | frozenset(
     {
-        "btn_adm_st_panel",
         "btn_adm_st_find",
         "btn_connection_status_admin",
         "btn_adm_staff_audit",
@@ -431,7 +448,8 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_pg_more", "دکمه‌های ادمین — هاست، اینباند و ادمین پاسارگارد", BTN_ADMIN_PG_MORE),
         ("btn_adm_people_sub", "دکمه‌های ادمین — کاربران و نمایندگان", BTN_ADMIN_PEOPLE_SUB),
         ("btn_adm_settings_sub", "دکمه‌های ادمین — بخش‌های تنظیمات", BTN_ADMIN_SETTINGS_SUB),
-        ("btn_adm_settings_more", "دکمه‌های ادمین — قوانین و پشتیبانی در تنظیمات", BTN_ADMIN_SETTINGS_MORE),
+        ("btn_adm_settings_more", "دکمه‌های ادمین — بخش‌های بیشتر تنظیمات", BTN_ADMIN_SETTINGS_MORE),
+        ("btn_adm_settings_groups", "دکمه‌های ادمین — زیربخش‌های گروه‌های تنظیمات", BTN_ADMIN_SETTINGS_GROUPS),
         ("btn_adm_backup_sub", "دکمه‌های ادمین — بکاپ", BTN_ADMIN_BACKUP),
         ("btn_adm_broadcast_sub", "دکمه‌های ادمین — پیام همگانی", BTN_ADMIN_BROADCAST),
         ("btn_adm_plans_sub", "دکمه‌های ادمین — پلن‌ها", BTN_ADMIN_PLANS_SUB),
@@ -441,6 +459,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_service_more", "دکمه‌های مدیریت سرویس", BTN_SERVICE_MORE),
         ("btn_service_pause", "دکمه‌های توقف، انتقال و تغییر لینک سرویس", BTN_SERVICE_PAUSE_TRANSFER),
         ("btn_res_groups", "دکمه‌های پنل نماینده — گروه‌ها", BTN_RESELLER_GROUPS),
+        ("btn_res_tools", "دکمه‌های پنل نماینده — جستجو، مرکز فرمان و لینک‌ها", BTN_RESELLER_TOOLS),
         ("btn_res_hub", "دکمه‌های پنل نماینده", BTN_RESELLER_HUB),
         ("btn_res_hub_more", "دکمه‌های پنل نماینده — مشتریان و حساب", BTN_RESELLER_HUB_MORE),
         ("btn_res_hub_extra", "دکمه‌های پنل نماینده — قیمت، کش‌بک و گزارش‌ها", BTN_RESELLER_HUB_EXTRA),

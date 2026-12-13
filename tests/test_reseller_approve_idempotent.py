@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db.models import (
     Base,
     BotUser,
+    Order,
     ResellerApplication,
     ResellerApplicationStatus,
     ResellerPlan,
@@ -21,6 +22,7 @@ from app.services.resellers import (
     ALREADY_RESELLER,
     APP_IN_PROGRESS,
     approve_application,
+    mark_application_paid,
     provision_reseller,
 )
 from tests.postgres_support import scoped_async_engine
@@ -144,6 +146,25 @@ class ApproveIdempotentTests(unittest.IsolatedAsyncioTestCase):
                 await approve_application(session, stuck, reviewer_tg=2)
             self.assertEqual(str(caught.exception), APP_IN_PROGRESS)
             self.assertEqual(self.pg.create_calls, 0)
+
+    async def test_paying_for_an_application_approves_it_once(self) -> None:
+        async with self.Session() as session:
+            session.add_all([
+                BotUser(id=11, telegram_id=111, referral_code="u11", role="user", wallet_balance=0),
+                ResellerApplication(id=3, user_id=11, plan_id=1,
+                                    status=ResellerApplicationStatus.PENDING_PAYMENT.value),
+            ])
+            await session.commit()
+            order = Order(user_id=11, amount=0, status="paid", note="reseller_app:3")
+            app = await mark_application_paid(session, order)
+            self.assertEqual(app.status, ResellerApplicationStatus.APPROVED.value)
+            self.assertEqual(self.pg.create_calls, 1)
+            self.assertTrue(order.__dict__["_reseller_app_creds"]["pg_username"])
+
+            repeat = Order(user_id=11, amount=0, status="paid", note="reseller_app:3")
+            await mark_application_paid(session, repeat)
+            self.assertEqual(self.pg.create_calls, 1)
+            self.assertNotIn("_reseller_app_creds", repeat.__dict__)
 
 
 if __name__ == "__main__":

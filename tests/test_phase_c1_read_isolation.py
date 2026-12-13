@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import ast
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.pg_read import (
-    PG_READ_ISOLATION_MSG,
     PgReadDenied,
     effective_pg_menu_keys,
     staff_has_own_pg_read,
@@ -163,35 +160,6 @@ class FilterFailClosedTests(unittest.TestCase):
         )
 
 
-class SourceGuardReadPathsTests(unittest.TestCase):
-    def test_list_gets_use_staff_pg_read_client(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        for marker in (
-            'async def pg_users(',
-            'async def pg_templates(',
-            'async def pg_groups(',
-            'async def pg_hosts(',
-            'async def pg_nodes(',
-            'async def pg_inbounds(',
-        ):
-            idx = src.find(marker)
-            self.assertGreater(idx, 0, marker)
-            chunk = src[idx : idx + 900]
-            self.assertIn("staff_pg_read_client", chunk, marker)
-            # Must not hardcode owner client for the list fetch
-            self.assertNotIn("pg = get_pg()", chunk, marker)
-
-    def test_writes_still_use_staff_pg(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("async def _staff_pg(", src)
-        self.assertIn("await _staff_pg(session, staff)", src)
-
-    def test_overview_no_unscoped_user_fallback(self):
-        src = Path("app/services/pg_overview.py").read_text(encoding="utf-8")
-        self.assertIn("never fall back to an unscoped", src)
-        # The dangerous pattern: get_users without admin= after empty filtered list
-        self.assertNotIn("get_users(limit=stats", src)
-
 
 class OwnedUserStatsIsolationTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_unscoped_fallback(self):
@@ -206,6 +174,19 @@ class OwnedUserStatsIsolationTests(unittest.IsolatedAsyncioTestCase):
         pg.get_users.assert_awaited()
         kwargs = pg.get_users.await_args.kwargs
         self.assertEqual(kwargs.get("admin"), "alice")
+
+    async def test_users_of_other_admins_are_not_counted(self):
+        from app.services.pg_overview import _owned_user_stats
+
+        pg = MagicMock()
+        pg.get_users = AsyncMock(return_value={"users": [
+            {"username": "a1", "status": "active", "admin": {"username": "alice"}},
+            {"username": "b1", "status": "active", "admin": {"username": "bob"}},
+            {"username": "b2", "status": "expired", "admin": {"username": "bob"}},
+        ]})
+        stats = await _owned_user_stats(pg, "alice", fallback_total=3)
+        self.assertEqual((stats["total"], stats["active"], stats["expired"]), (1, 1, 0))
+        pg.get_users.assert_awaited_once()
 
 
 if __name__ == "__main__":

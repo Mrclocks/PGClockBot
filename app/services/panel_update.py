@@ -9,14 +9,21 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
+import zipfile
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from app.config import DATA_DIR, ROOT_DIR
-from app.services.connection_monitor_install_update import setup_updated_monitor_core
+from app.services import update_runner
+from app.services.update_channel import channel_branch, channel_label_fa, get_update_channel, set_deployed_channel
 from app.services.update_database_guard import (
     UNSUPPORTED_DATABASE_MESSAGE,
     installed_database_url,
@@ -59,15 +66,7 @@ def _env_with_path() -> dict[str, str]:
         GIT_TERMINAL_PROMPT="0",
     )
 
-STEPS = [
-    ("prepare", "آماده‌سازی", 5),
-    ("backup", "پشتیبان‌گیری", 15),
-    ("fetch", "ارتباط با گیت‌هاب", 35),
-    ("pull", "اعمال کد", 55),
-    ("deps", "نصب وابستگی‌ها", 80),
-    ("restart", "راه‌اندازی مجدد سرویس", 95),
-    ("done", "تمام شد", 100),
-]
+STEPS = update_runner.STEPS
 
 
 def _now() -> str:
@@ -156,79 +155,12 @@ def _set_step(key: str, message: str | None = None) -> None:
     _append_log(message or meta[1])
 
 
-def _run(cmd: list[str], *, cwd: Path | None = None, timeout: int = 300) -> tuple[int, str]:
-    try:
-        # Resolve first token if it's a bare command name
-        exe = cmd[0]
-        if "/" not in exe and not Path(exe).exists():
-            resolved = _which(exe)
-            if not resolved:
-                return 1, f"دستور «{exe}» روی سرور پیدا نشد (PATH ناقص است)"
-            cmd = [resolved, *cmd[1:]]
-        proc = subprocess.run(
-            cmd,
-            cwd=str(cwd or _repo_root()),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            env=_env_with_path(),
-        )
-        out = ((proc.stdout or "") + (proc.stderr or "")).strip()
-        return proc.returncode, out
-    except FileNotFoundError as e:
-        return 1, f"فایل/دستور پیدا نشد: {e.filename or e}"
-    except subprocess.TimeoutExpired:
-        return 1, "timeout"
-    except Exception as e:
-        return 1, str(e)
+def _run(cmd: list[str], *, cwd: Path | None = None, timeout: int = 300,
+         extra_env: dict[str, str] | None = None) -> tuple[int, str]:
+    return update_runner.run_command(cmd, cwd=cwd or _repo_root(), timeout=timeout, extra_env=extra_env)
 
 
-def _python_bin() -> str:
-    root = _repo_root()
-    venv_py = root / ".venv" / "bin" / "python"
-    if venv_py.exists():
-        return str(venv_py)
-    return sys.executable
-
-
-def _pip_install() -> tuple[int, str]:
-    py = _python_bin()
-    root = _repo_root()
-    req = root / "requirements.txt"
-    if not req.exists():
-        return 0, "no requirements.txt"
-    # Skip pip when requirements.txt hash is unchanged (big win on weak VPS)
-    hash_file = root / ".venv" / ".requirements.sha256"
-    try:
-        import hashlib
-
-        digest = hashlib.sha256(req.read_bytes()).hexdigest()
-        if hash_file.exists() and hash_file.read_text(encoding="utf-8").strip() == digest:
-            return 0, "requirements unchanged — skipped pip"
-    except Exception:
-        digest = None
-    code, out = _run(
-        [
-            py,
-            "-m",
-            "pip",
-            "install",
-            "-q",
-            "--disable-pip-version-check",
-            "--no-input",
-            "-r",
-            str(req),
-        ],
-        timeout=600,
-    )
-    if code == 0 and digest:
-        try:
-            hash_file.parent.mkdir(parents=True, exist_ok=True)
-            hash_file.write_text(digest + "\n", encoding="utf-8")
-        except Exception:
-            logger.debug("_pip_install: ignored failure", exc_info=True)
-    return code, out
-
+_last_line = update_runner.last_line
 
 
 def _restart_service() -> tuple[bool, str]:
@@ -339,26 +271,29 @@ def _ensure_git() -> str | None:
     return git
 
 
-def _update_via_archive(root: Path, *, ref: str | None = None) -> None:
-    """Download a branch/tag zip from GitHub and overlay onto install dir.
+def _current_head(git: str | None, root: Path) -> str | None:
+    """The commit now checked out, kept to restore it when the new code does not start."""
+    if not git or not (root / ".git").exists():
+        return None
+    code, out = _run([git, "rev-parse", "HEAD"], cwd=root, timeout=30)
+    head = out.strip().splitlines()[-1] if out.strip() else ""
+    return head if code == 0 and len(head) >= 7 else None
 
-    ``ref`` is a branch name (default ``main``) or a release tag like ``v3.0.3``.
-    """
-    import tempfile
-    import zipfile
-    from urllib.error import URLError, HTTPError
-    from urllib.request import Request, urlopen
 
+def _archive_url(ref: str | None) -> tuple[str, str]:
+    """The GitHub zip of a branch (default ``main``) or a release tag like ``v3.0.3``, and its label."""
     from app.version import GITHUB_REPO
 
     ref_name = (ref or "main").strip() or "main"
     if ref_name.startswith(("v", "V")) or _looks_like_version(ref_name):
         tag = ref_name if ref_name.startswith(("v", "V")) else f"v{ref_name.lstrip('vV')}"
-        url = f"https://github.com/{GITHUB_REPO}/archive/refs/tags/{tag}.zip"
-        label = tag
-    else:
-        url = f"https://github.com/{GITHUB_REPO}/archive/refs/heads/{ref_name}.zip"
-        label = ref_name
+        return f"https://github.com/{GITHUB_REPO}/archive/refs/tags/{tag}.zip", tag
+    return f"https://github.com/{GITHUB_REPO}/archive/refs/heads/{ref_name}.zip", ref_name
+
+
+def _download_archive(ref: str | None, workdir: Path) -> Path:
+    """Download and unpack the new version into ``workdir``; the install directory is not touched."""
+    url, label = _archive_url(ref)
     _append_log(f"دانلود آرشیو گیت‌هاب ({label})…")
     req = Request(url, headers={"User-Agent": "PGClockBot-Panel-Update"})
     try:
@@ -370,41 +305,25 @@ def _update_via_archive(root: Path, *, ref: str | None = None) -> None:
         raise RuntimeError("آرشیو دانلودشده خالی یا ناقص است")
     if len(data) > 200 * 1024 * 1024:
         raise RuntimeError("آرشیو آپدیت بیش از حد بزرگ است")
-
-    preserve_top = {".env", "data", ".venv", ".git"}
-    with tempfile.TemporaryDirectory(prefix="pgclock-upd-") as tmp:
-        zpath = Path(tmp) / "src.zip"
-        zpath.write_bytes(data)
-        with zipfile.ZipFile(zpath, "r") as zf:
-            # Reject zip-slip / oversized archives before extraction
-            max_uncompressed = 512 * 1024 * 1024
-            total = 0
-            for info in zf.infolist():
-                name = info.filename.replace("\\", "/")
-                if name.startswith("/") or ".." in name.split("/"):
-                    raise RuntimeError("آرشیو آپدیت مسیر ناامن دارد")
-                total += max(0, int(info.file_size or 0))
-                if total > max_uncompressed:
-                    raise RuntimeError("حجم آرشیو آپدیت بیش از حد مجاز است")
-            zf.extractall(tmp)
-        extracted = [p for p in Path(tmp).iterdir() if p.is_dir() and p.name != "__MACOSX"]
-        if not extracted:
-            raise RuntimeError("محتوای آرشیو پیدا نشد")
-        src = extracted[0]
-        copied = 0
-        for path in src.rglob("*"):
-            if not path.is_file():
-                continue
-            rel = path.relative_to(src)
-            if rel.parts and rel.parts[0] in preserve_top:
-                continue
-            if rel.parts and str(rel.parts[0]).startswith(".env.bak"):
-                continue
-            dest = root / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, dest)
-            copied += 1
-        _append_log(f"تعداد فایل به‌روز شده: {copied}")
+    zpath = workdir / "src.zip"
+    zpath.write_bytes(data)
+    unpacked = workdir / "src"
+    with zipfile.ZipFile(zpath, "r") as zf:
+        # Reject zip-slip / oversized archives before extraction
+        max_uncompressed = 512 * 1024 * 1024
+        total = 0
+        for info in zf.infolist():
+            name = info.filename.replace("\\", "/")
+            if name.startswith("/") or ".." in name.split("/"):
+                raise RuntimeError("آرشیو آپدیت مسیر ناامن دارد")
+            total += max(0, int(info.file_size or 0))
+            if total > max_uncompressed:
+                raise RuntimeError("حجم آرشیو آپدیت بیش از حد مجاز است")
+        zf.extractall(unpacked)
+    extracted = [p for p in unpacked.iterdir() if p.is_dir() and p.name != "__MACOSX"]
+    if not extracted:
+        raise RuntimeError("محتوای آرشیو پیدا نشد")
+    return extracted[0]
 
 
 def _looks_like_version(value: str | None) -> bool:
@@ -468,141 +387,230 @@ def _finish_error(err: Exception | str) -> None:
     _append_log(f"خطا: {msg}")
 
 
+def _begin_status(target_version: str | None) -> None:
+    write_status(
+        {
+            "state": "running",
+            "percent": 0,
+            "error": None,
+            "finished_at": None,
+            "started_at": _now(),
+            "from_version": local_version(),
+            "to_version": target_version,
+            "log": [],
+            "awaiting_restart": False,
+            "restart_required": False,
+            "pre_boot_id": None,
+            "step": "",
+            "step_key": "",
+            "message": "شروع آپدیت…",
+        }
+    )
+
+
+def _backup_env(root: Path) -> None:
+    _set_step("backup", "پشتیبان .env")
+    env_path = root / ".env"
+    if env_path.exists():
+        bak = root / f".env.bak.{datetime.now().astimezone().strftime('%Y%m%d%H%M%S')}"
+        shutil.copy2(env_path, bak)
+        _append_log(f"پشتیبان env: {bak.name}")
+
+
+def _remember_channel_refspec(git: str, root: Path, refspec: str) -> None:
+    """Make every later fetch fill ``origin/<branch>``, including fetches by older updaters.
+
+    ``get.sh`` clones with ``--single-branch``, so ``remote.origin.fetch`` maps only ``main``.
+    Updaters up to 0.9.2 run a bare ``git fetch origin dev``; with the mapping stored here
+    that fetch creates ``origin/dev`` as well, so a later bug of that kind cannot block an update.
+    """
+    code, out = _run([git, "config", "--get-all", "remote.origin.fetch"], cwd=root, timeout=30)
+    if code == 0 and refspec in out.splitlines():
+        return
+    code, out = _run([git, "config", "--add", "remote.origin.fetch", refspec], cwd=root, timeout=30)
+    if code != 0:
+        _append_log(f"ثبت refspec کانال ناموفق: {_last_line(out)}")
+
+
+def _git_ref_commit(git: str, root: Path, ref: str) -> bool:
+    code, _ = _run([git, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=root, timeout=30)
+    return code == 0
+
+
+def _git_fetch(git: str, root: Path, branch: str) -> str | None:
+    """``origin/<branch>`` once fetched, or None to fall back to the GitHub archive.
+
+    The refspec is explicit because ``get.sh`` clones with ``--single-branch``: a bare
+    ``git fetch origin dev`` then only fills FETCH_HEAD and ``origin/dev`` never exists.
+    """
+    _set_step("fetch", f"git fetch origin {branch}…")
+    refspec = f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+    _remember_channel_refspec(git, root, refspec)
+    code, out = _run([git, "fetch", "--no-tags", "--prune", "origin", refspec], cwd=root, timeout=120)
+    if out:
+        _append_log(_last_line(out))
+    if code != 0:
+        _append_log(f"git fetch ناموفق — سوییچ به zip: {(out or '')[:160]}")
+        return None
+    remote_ref = f"origin/{branch}"
+    if not _git_ref_commit(git, root, remote_ref):
+        _append_log(f"{remote_ref} بعد از fetch پیدا نشد — سوییچ به zip")
+        return None
+    return remote_ref
+
+
+# The second stage may install packages and run the startup check; it gets far longer than one git call.
+RUNNER_TIMEOUT_SEC = 40 * 60
+_RUNNER_MODULE_FILE = Path("app") / "services" / "update_runner.py"
+_FINAL_OUTCOMES = ("ready", "failed")
+HALFWAY_MESSAGE = (
+    "آپدیت کامل نشد و ریستارت نشد. "
+    "آپدیت را از ترمینال سرور با «bash pgclock.sh update» بزنید."
+)
+
+
+@dataclass(slots=True)
+class NewVersion:
+    """The unpacked new version and, on a git install, the fetched ref it came from."""
+
+    source: Path
+    git_ref: str | None
+
+
+def _extract_tar(archive: Path, dest: Path) -> None:
+    with tarfile.open(archive) as tar:
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(dest, filter="data")
+            return
+        for member in tar.getmembers():
+            name = member.name.replace("\\", "/")
+            if name.startswith("/") or ".." in name.split("/") or member.issym() or member.islnk():
+                raise tarfile.TarError(f"unsafe path in update archive: {member.name}")
+        tar.extractall(dest)  # noqa: S202 - every member was checked above (Python without data_filter)
+
+
+def _git_snapshot(git: str, root: Path, remote_ref: str, workdir: Path) -> Path | None:
+    """Unpack the fetched commit beside the install, so its own second stage can run; None to use the archive."""
+    archive = workdir / "git-src.tar"
+    code, out = _run([git, "archive", "--format=tar", "-o", str(archive), remote_ref], cwd=root, timeout=180)
+    if code != 0:
+        _append_log(f"git archive ناموفق — سوییچ به zip: {_last_line(out)}")
+        return None
+    dest = workdir / "git-src"
+    try:
+        _extract_tar(archive, dest)
+    except (tarfile.TarError, OSError) as exc:
+        _append_log(f"باز کردن نسخهٔ جدید ناموفق — سوییچ به zip: {str(exc)[:160]}")
+        return None
+    return dest
+
+
+def _fetch_new_version(root: Path, *, git: str | None, branch: str, workdir: Path) -> NewVersion:
+    if git and (root / ".git").exists():
+        remote_ref = _git_fetch(git, root, branch)
+        if remote_ref:
+            source = _git_snapshot(git, root, remote_ref, workdir)
+            if source is not None:
+                return NewVersion(source=source, git_ref=remote_ref)
+    _set_step("fetch", "دانلود نسخه جدید…")
+    return NewVersion(source=_download_archive(branch, workdir), git_ref=None)
+
+
+def _run_second_stage(runner_dir: Path, *, root: Path, new: NewVersion, git: str | None,
+                      previous_head: str | None, result_path: Path) -> dict[str, Any] | None:
+    """Run the update runner found in ``runner_dir``; its result, or None when it gave none."""
+    result_path.unlink(missing_ok=True)
+    command = [
+        update_runner.python_bin(root), "-m", "app.services.update_runner",
+        "--protocol", str(update_runner.RUNNER_PROTOCOL), "--root", str(root), "--source", str(new.source),
+        "--result", str(result_path), "--git", git or "", "--git-ref", new.git_ref or "",
+        "--previous-head", previous_head or "",
+    ]
+    # The runner imports from runner_dir; PYTHONSAFEPATH would keep the working directory off sys.path.
+    code, out = _run(command, cwd=runner_dir, timeout=RUNNER_TIMEOUT_SEC,
+                     extra_env={"PYTHONPATH": str(runner_dir), "PYTHONSAFEPATH": ""})
+    try:
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        result = None
+    if not isinstance(result, dict):
+        _append_log(f"مرحلهٔ دوم آپدیت اجرا نشد (کد {code}): {_last_line(out)}")
+        return None
+    if result.get("outcome") not in _FINAL_OUTCOMES:
+        _append_log(f"مرحلهٔ دوم آپدیت نیمه‌کاره ماند (کد {code}): {_last_line(out)}")
+    return result
+
+
+def _apply_new_version(root: Path, *, git: str | None, previous_head: str | None, new: NewVersion,
+                       workdir: Path) -> None:
+    """Let the new version's own runner apply it; the installed runner only when the new one could not run.
+
+    A runner that stopped halfway on a git install is undone first; without git there is nothing to undo
+    with, so the update stops and points to the terminal.
+    """
+    runner_dirs = [new.source] if (new.source / _RUNNER_MODULE_FILE).is_file() else []
+    runner_dirs.append(root)
+    for runner_dir in runner_dirs:
+        result = _run_second_stage(runner_dir, root=root, new=new, git=git, previous_head=previous_head,
+                                   result_path=workdir / "runner-result.json")
+        outcome = (result or {}).get("outcome")
+        if outcome == "ready":
+            return
+        if outcome == "failed":
+            raise RuntimeError(str(result.get("message") or "آپدیت ناموفق بود"))
+        if outcome == "started" and not _restore_git_head(git, root, previous_head):
+            raise RuntimeError(HALFWAY_MESSAGE)
+    raise RuntimeError(HALFWAY_MESSAGE)
+
+
+def _restore_git_head(git: str | None, root: Path, previous_head: str | None) -> bool:
+    if not (git and previous_head):
+        return False
+    code, _ = _run([git, "reset", "--hard", previous_head], cwd=root, timeout=120)
+    return code == 0
+
+
+def _restart_into_new_code(target_version: str | None, root: Path) -> None:
+    write_status({"to_version": _read_local_version_file(root) or target_version})
+    _set_step("restart", "راه‌اندازی مجدد…")
+    ok, note = _restart_service()
+    _append_log(note)
+    if not ok:
+        _finish_ok(
+            "کد آپدیت شد؛ ریستارت خودکار ممکن نشد. "
+            "یک‌بار روی سرور: sudo systemctl restart pgclockbot",
+            restart_required=True,
+        )
+        return
+    time.sleep(0.4)
+    _finish_ok(
+        "آپدیت انجام شد — سرویس در حال راه‌اندازی مجدد است. "
+        "ممکن است چند دقیقه طول بکشد؛ از صفحه خارج نشوید و رفرش نکنید. صفحه به‌صورت خودکار تازه می‌شود.",
+        awaiting_restart=True,
+    )
+
+
 def _do_update(target_version: str | None) -> None:
     try:
         root = _repo_root()
-        write_status(
-            {
-                "state": "running",
-                "percent": 0,
-                "error": None,
-                "finished_at": None,
-                "started_at": _now(),
-                "from_version": local_version(),
-                "to_version": target_version,
-                "log": [],
-                "awaiting_restart": False,
-                "restart_required": False,
-                "pre_boot_id": None,
-                "step": "",
-                "step_key": "",
-                "message": "شروع آپدیت…",
-            }
-        )
+        _begin_status(target_version)
         _set_step("prepare", "شروع آپدیت…")
         _append_log(f"root={root}")
-
         git = _ensure_git()
-        if git:
-            _append_log(f"git={git}")
-        else:
-            _append_log("git در دسترس نیست — از آرشیو zip استفاده می‌شود")
-
-        _set_step("backup", "پشتیبان .env")
-        env_path = root / ".env"
-        if env_path.exists():
-            bak = root / f".env.bak.{datetime.now().astimezone().strftime('%Y%m%d%H%M%S')}"
-            shutil.copy2(env_path, bak)
-            _append_log(f"پشتیبان env: {bak.name}")
-
-        from app.services.update_channel import channel_branch, channel_label_fa, get_update_channel
-
+        _append_log(f"git={git}" if git else "git در دسترس نیست — از آرشیو zip استفاده می‌شود")
+        _backup_env(root)
         channel = get_update_channel()
         branch = channel_branch(channel)
         _append_log(f"کانال آپدیت: {channel_label_fa(channel)} ({branch})")
-
-        use_git = bool(git and (root / ".git").exists())
-        if use_git:
-            _set_step("fetch", f"git fetch origin {branch}…")
-            code, out = _run(
-                [git, "fetch", "--no-tags", "--prune", "origin", branch],
-                cwd=root,
-                timeout=120,
-            )
-            if out:
-                _append_log(out.splitlines()[-1][:200])
-            if code != 0:
-                _append_log(f"git fetch ناموفق — سوییچ به zip: {(out or '')[:160]}")
-                use_git = False
-            else:
-                remote_ref = f"origin/{branch}"
-                _set_step("pull", f"دریافت کد ({remote_ref})…")
-                # Deploy the configured update channel (main=stable / dev).
-                code, out = _run(
-                    [git, "checkout", "-f", "-B", branch, remote_ref],
-                    cwd=root,
-                    timeout=120,
-                )
-                if code != 0:
-                    _append_log(
-                        f"checkout {branch} ناموفق — سوییچ به zip: {(out or '')[:160]}"
-                    )
-                    use_git = False
-                else:
-                    code2, out2 = _run(
-                        [git, "reset", "--hard", remote_ref], cwd=root, timeout=120
-                    )
-                    if code2 != 0:
-                        _append_log(f"reset ناموفق — سوییچ به zip: {(out2 or '')[:160]}")
-                        use_git = False
-                    else:
-                        _run(
-                            [
-                                git,
-                                "clean",
-                                "-fd",
-                                "--exclude=.env",
-                                "--exclude=data",
-                                "--exclude=.venv",
-                                "--exclude=.env.bak.*",
-                            ],
-                            cwd=root,
-                            timeout=60,
-                        )
-                        _append_log(f"کد با {remote_ref} همگام شد")
-                        if out2:
-                            _append_log(out2.splitlines()[-1][:200])
-
-        if not use_git:
-            _set_step("fetch", "دانلود نسخه جدید…")
-            _update_via_archive(root, ref=branch)
-            _set_step("pull", "اعمال فایل‌ها…")
-            _append_log("کد از آرشیو گیت‌هاب اعمال شد")
-
-        from app.services.update_channel import set_deployed_channel
-
+        previous_head = _current_head(git, root)
+        with tempfile.TemporaryDirectory(prefix="pgclock-upd-") as tmp:
+            workdir = Path(tmp)
+            new_version = _fetch_new_version(root, git=git, branch=branch, workdir=workdir)
+            _apply_new_version(root, git=git, previous_head=previous_head, new=new_version, workdir=workdir)
         # Code tip is now this channel — badge follows DEPLOYED_CHANNEL after restart.
         set_deployed_channel(channel)
         _append_log(f"کانال نصب‌شده: {channel_label_fa(channel)}")
-
-        _set_step("deps", "نصب پکیج‌های پایتون…")
-        code, out = _pip_install()
-        if code != 0:
-            raise RuntimeError(f"pip install ناموفق: {out[:400]}")
-        _append_log("وابستگی‌ها نصب شد")
-        setup_updated_monitor_core(root, runner=_run, log=_append_log)
-
-        ver_file_ver = _read_local_version_file(root)
-        new_ver = ver_file_ver or target_version
-        write_status({"to_version": new_ver or target_version})
-
-        _set_step("restart", "راه‌اندازی مجدد…")
-        ok, note = _restart_service()
-        _append_log(note)
-        if not ok:
-            _finish_ok(
-                "کد آپدیت شد؛ ریستارت خودکار ممکن نشد. "
-                "یک‌بار روی سرور: sudo systemctl restart pgclockbot",
-                restart_required=True,
-            )
-            return
-
-        time.sleep(0.4)
-        _finish_ok(
-            "آپدیت انجام شد — سرویس در حال راه‌اندازی مجدد است. "
-            "ممکن است چند دقیقه طول بکشد؛ از صفحه خارج نشوید و رفرش نکنید. صفحه به‌صورت خودکار تازه می‌شود.",
-            awaiting_restart=True,
-        )
+        _restart_into_new_code(target_version, root)
     except Exception as e:
         _finish_error(e)
 
@@ -672,6 +680,20 @@ AWAITING_RESTART_TIMEOUT_SEC = 12 * 60
 STALE_RUNNING_TIMEOUT_SEC = 20 * 60
 
 
+def _update_already_landed(status: dict[str, Any]) -> bool:
+    """The running process is the version the update was going to, so its unfinished or failed status is stale.
+
+    An older updater could switch the code, fail on a later step and leave an error; once the service
+    restarts into the new code, that error no longer describes the panel.
+    """
+    if status.get("state") not in ("running", "error") or _thread_alive():
+        return False
+    running = local_version()
+    from_version = str(status.get("from_version") or "").strip()
+    to_version = str(status.get("to_version") or "").strip()
+    return bool(from_version and to_version) and is_newer(running, from_version) and not is_newer(to_version, running)
+
+
 def resolve_stale_update_status() -> dict[str, Any]:
     """
     Recover stuck panel_update.json so the update UI stays usable.
@@ -685,6 +707,8 @@ def resolve_stale_update_status() -> dict[str, Any]:
     st = read_status()
     local = local_version()
     to_ver = str(st.get("to_version") or "").strip()
+    if _update_already_landed(st):
+        return clear_idle_status()
 
     # Zombie running (process restarted mid-update, thread gone).
     if st.get("state") == "running":

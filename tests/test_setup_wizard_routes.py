@@ -15,11 +15,12 @@ from app.api.app import create_api_app
 # The module that holds the wizard's routes: its names are what the routes call.
 ROUTES = "app.api.setup_pages"
 # Where the PasarGuard login check and the restart are looked up when a route runs.
-LOOKUPS = {"pg_login": ROUTES, "restart": ROUTES}
+LOOKUPS = {"pg_login": "app.services.pg_access", "restart": ROUTES}
 STRONG_PASSWORD = "Ab12Cd34!@xyZ"
 PG_FORM = {"pg_base_url": "https://pg.example:8443", "pg_username": "panel-admin", "pg_password": "pg-secret",
            "public_base_url": "https://bot.example.com/"}
 REAL_TOKEN = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"
+API_KEY = "pg_key_4f1c2a9e-3b7d-4c5e"
 BOT_FORM = {"bot_username": "@shop_bot", "admin_ids": "1001, 1002"}
 
 
@@ -41,7 +42,7 @@ class SetupWizardRouteTests(unittest.IsolatedAsyncioTestCase):
         stack.enter_context(patch(f"{ROUTES}.assert_safe_pg_base_url", side_effect=lambda url: url))
         self.pg_login = stack.enter_context(patch(f"{LOOKUPS['pg_login']}.resolve_platform_pg_capabilities",
                                                   AsyncMock(return_value={"ok": True})))
-        stack.enter_context(patch(f"{LOOKUPS['pg_login']}.clear_platform_pg_capability_cache"))
+        stack.enter_context(patch(f"{ROUTES}.clear_platform_pg_capability_cache"))
         self.restart = stack.enter_context(patch(f"{LOOKUPS['restart']}.schedule_panel_restart"))
         transport = httpx.ASGITransport(app=create_api_app(), client=("127.0.0.1", 50000))
         # A browser sends its Origin; the wizard refuses a POST without one once the setup_gate cookie is set.
@@ -120,21 +121,60 @@ class SetupWizardRouteTests(unittest.IsolatedAsyncioTestCase):
         response = await self.post_pg(json=True)
         self.assertEqual(response.json(), {"ok": True, "next": "/setup?step=4"})
 
-    async def test_an_empty_secret_keeps_the_saved_one_and_the_key_can_be_cleared(self) -> None:
+    async def test_an_empty_secret_keeps_the_saved_one_of_the_picked_method_and_drops_the_other(self) -> None:
         self.stored.update({"PG_PASSWORD": "stored-secret", "PG_API_KEY": "k" * 20})
-        await self.post_pg(pg_password="")
-        self.assertEqual(self.saved.call_args.args[0]["PG_PASSWORD"], "stored-secret")
-        self.assertEqual(self.saved.call_args.args[0]["PG_API_KEY"], "k" * 20)
-        await self.post_pg(clear_pg_api_key="on")
-        self.assertEqual(self.saved.call_args.args[0]["PG_API_KEY"], "")
+        await self.post_pg(pg_auth_method="password", pg_password="")
+        saved = self.saved.call_args.args[0]
+        self.assertEqual((saved["PG_PASSWORD"], saved["PG_API_KEY"]), ("stored-secret", ""))
+        await self.post_pg(pg_auth_method="api_key", pg_password="")
+        saved = self.saved.call_args.args[0]
+        self.assertEqual((saved["PG_PASSWORD"], saved["PG_API_KEY"]), ("", "k" * 20))
+
+    async def test_an_api_key_and_a_password_together_are_refused(self) -> None:
+        for method in ("api_key", "password", ""):
+            with self.subTest(method=method):
+                response = await self.post_pg(json=True, pg_auth_method=method, pg_api_key=API_KEY)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("فقط یک روش اتصال", response.json()["error"])
+        self.saved.assert_not_called()
+        self.pg_login.assert_not_awaited()
+
+    async def test_an_api_key_without_a_username_saves_the_admin_the_panel_names(self) -> None:
+        self.pg_login.return_value = {"ok": True, "username": "key-owner"}
+        response = await self.post_pg(pg_auth_method="api_key", pg_username="", pg_password="", pg_api_key=API_KEY)
+        self.assertEqual(response.headers["location"], "/setup?step=4")
+        self.assertEqual(self.pg_login.await_args.kwargs["username"], "")
+        self.assertEqual(self.pg_login.await_args.kwargs["api_key"], API_KEY)
+        self.assertIsNone(self.pg_login.await_args.kwargs["password"])
+        saved = self.saved.call_args.args[0]
+        self.assertEqual((saved["PG_USERNAME"], saved["PG_PASSWORD"], saved["PG_API_KEY"]), ("key-owner", "", API_KEY))
+
+    async def test_a_web_port_equal_to_the_pasarguard_port_needs_confirmation(self) -> None:
+        for base, port in (("https://pg.example:8443", "8443"), ("https://pg.example", "443"),
+                           ("http://pg.example/base", "80")):
+            with self.subTest(base=base):
+                response = await self.post_pg(json=True, pg_base_url=base, web_port=port)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["confirm"], "same_port")
+                self.assertIn("پورت وب‌پنل", response.json()["error"])
+                page = await self.post_pg(pg_base_url=base, web_port=port)
+                warning = page.text.split('id="setup-port-warn"', 1)[1].split(">", 1)[0]
+                self.assertNotIn("hidden", warning)
+        self.saved.assert_not_called()
+        self.pg_login.assert_not_awaited()
+        response = await self.post_pg(json=True, web_port="8443", allow_same_port="1")
+        self.assertEqual(response.json(), {"ok": True, "next": "/setup?step=4"})
+        self.assertEqual(self.saved.call_args.args[0]["WEB_PORT"], "8443")
 
     async def test_the_pasarguard_step_refuses_bad_fields_and_saves_nothing(self) -> None:
+        key_only = {"pg_auth_method": "api_key", "pg_password": ""}
         cases = (
             ({"pg_base_url": "   "}, "آدرس پاسارگارد الزامی است"),
             ({"pg_subscription_path": "https://x/sub"}, "مسیر سابسکریپشن نامعتبر است"),
             ({"pg_username": ""}, "نام کاربری پاسارگارد الزامی است"),
-            ({"pg_api_key": "short"}, "کلید API پاسارگارد کوتاه است"),
-            ({"pg_password": ""}, "رمز یا کلید API پاسارگارد الزامی است"),
+            ({**key_only, "pg_api_key": "short"}, "کلید API پاسارگارد کوتاه است"),
+            ({**key_only, "pg_api_key": ""}, "کلید API پاسارگارد را وارد کنید"),
+            ({"pg_password": ""}, "رمز پاسارگارد الزامی است"),
             ({"web_port": "70000"}, "پورت وب نامعتبر است"),
             ({"web_port": "abc"}, "پورت وب نامعتبر است"),
         )

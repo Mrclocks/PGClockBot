@@ -26,10 +26,8 @@ from app.db.models import (
     LuckyWheelPrize,
     LuckyWheelSpin,
     LuckyWheelUserState,
-    UserService,
 )
 from app.services.loyalty import (
-    apply_service_reward,
     credit_points,
     debit_points,
     issue_discount_entitlement,
@@ -50,7 +48,15 @@ from app.services.lucky_wheel_settings import (
     SETTING_SPIN_COST,
     SETTING_WHEEL_ENABLED,
 )
-from app.services.service_scope import customer_may_use_service, shop_services_clause
+from app.services.gift_plans import givable_plan_ids
+from app.services.prize_gifts import (
+    PRIZE_SERVICE,
+    PRIZE_SERVICE_LABEL,
+    checked_prize_value,
+    is_prize_gift,
+    issue_prize_gift,
+)
+from app.services.reward_grants import SOURCE_WHEEL
 from app.services.users import current_shop_reseller_id
 
 logger = logging.getLogger(__name__)
@@ -65,6 +71,7 @@ PRIZE_TYPE_LABELS: dict[str, str] = {
     "wallet_credit": "اعتبار کیف پول",
     "discount_percent": "تخفیف درصدی",
     "free_spin": "چرخش رایگان",
+    PRIZE_SERVICE: PRIZE_SERVICE_LABEL,
 }
 
 DEFAULT_SUBMENU_ORDER = [
@@ -93,6 +100,7 @@ class SpinResult:
     used_free_spin: bool
     replayed: bool = False
     discount_code: str | None = None
+    gift_id: int | None = None  # a volume or days prize, waiting in «هدیه‌های من»
 
 
 @dataclass(frozen=True)
@@ -270,7 +278,16 @@ async def list_active_pool(
         if p.max_wins_global is not None and int(p.win_count or 0) >= int(p.max_wins_global):
             continue
         pool.append(p)
-    return pool
+    return await _without_ungivable_services(session, reseller_id, pool)
+
+
+async def _without_ungivable_services(
+    session: AsyncSession, shop_id: int | None, pool: list[LuckyWheelPrize]
+) -> list[LuckyWheelPrize]:
+    """Leave out service prizes whose plan was disabled or removed since setup, so a spin never lands on one."""
+    wanted = {int(p.prize_value or 0) for p in pool if p.prize_type == PRIZE_SERVICE}
+    givable = await givable_plan_ids(session, shop_id, wanted)
+    return [p for p in pool if p.prize_type != PRIZE_SERVICE or int(p.prize_value or 0) in givable]
 
 
 def validate_prize_fields(
@@ -294,7 +311,7 @@ def validate_prize_fields(
         if val <= 0:
             val = 1
         val = min(val, MAX_FREE_SPINS_DAILY)
-    elif prize_type in {"points", "traffic_gb", "time_days", "wallet_credit"}:
+    elif prize_type in {"points", "traffic_gb", "time_days", "wallet_credit", PRIZE_SERVICE}:
         if val <= 0:
             raise ValueError("مقدار جایزه باید مثبت باشد")
     return clean_label, prize_type, val, w
@@ -321,6 +338,7 @@ async def upsert_prize(
     clean_label, ptype, val, w = validate_prize_fields(
         label=label, prize_type=prize_type, prize_value=prize_value, weight=weight
     )
+    val = await checked_prize_value(session, shop_id=reseller_id, prize_type=ptype, value=val)
     prize: LuckyWheelPrize | None = None
     if prize_id is not None:
         prize = await session.get(LuckyWheelPrize, int(prize_id))
@@ -466,34 +484,6 @@ async def _user_prize_wins(session: AsyncSession, user_id: int, prize_id: int) -
     )
 
 
-async def _resolve_service(
-    session: AsyncSession, user: BotUser, service_id: int | None
-) -> UserService | None:
-    scope = shop_prize_scope()
-    if service_id is not None:
-        svc = await session.get(UserService, int(service_id))
-        if not await customer_may_use_service(session, svc, int(user.id), scope):
-            raise ValueError("سرویس معتبر نیست")
-        if not svc.pg_user_id:
-            raise ValueError("سرویس به پنل متصل نیست")
-        return svc
-    rows = list(
-        (
-            await session.execute(
-                select(UserService)
-                .where(
-                    UserService.bot_user_id == int(user.id),
-                    UserService.pg_user_id.is_not(None),
-                    shop_services_clause(scope),
-                )
-                .order_by(UserService.id.desc())
-                .limit(1)
-            )
-        ).scalars().all()
-    )
-    return rows[0] if rows else None
-
-
 async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelStatus:
     scope = shop_prize_scope(user)
     if not await wheel_feature_enabled(session, reseller_id=scope):
@@ -556,12 +546,50 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
     )
 
 
+def _replayed(row: LuckyWheelSpin) -> SpinResult:
+    return SpinResult(
+        spin=row,
+        prize_type=row.prize_type,
+        prize_value=int(row.prize_value or 0),
+        prize_label=row.prize_label_snapshot or "",
+        cost_points=int(row.cost_points or 0),
+        used_free_spin=bool(row.used_free_spin),
+        replayed=True,
+        discount_code=row.discount_code,
+        gift_id=_stored_gift_id(row),
+    )
+
+
+def _stored_gift_id(row: LuckyWheelSpin) -> int | None:
+    try:
+        gift_id = json.loads(row.meta_json or "{}").get("gift_id")
+    except (ValueError, AttributeError):
+        return None
+    return gift_id if isinstance(gift_id, int) and not isinstance(gift_id, bool) else None
+
+
+async def _stored_spin_row(session: AsyncSession, key: str) -> LuckyWheelSpin | None:
+    return (
+        await session.execute(select(LuckyWheelSpin).where(LuckyWheelSpin.idempotency_key == key))
+    ).scalar_one_or_none()
+
+
+async def _stored_spin(session: AsyncSession, user: BotUser, key: str, scope: int | None) -> SpinResult | None:
+    """The spin already saved under ``key``, replayed; None when this key has not spun yet."""
+    existing = await _stored_spin_row(session, key)
+    if existing is None:
+        return None
+    # The slot key counts spins in every bot; a replay never shows another customer's or club's spin.
+    if int(existing.user_id) != int(user.id) or (existing.reseller_id or None) != (scope or None):
+        raise ValueError("چند لحظه بعد دوباره تلاش کنید")
+    return _replayed(existing)
+
+
 async def spin(
     session: AsyncSession,
     user: BotUser,
     *,
     idempotency_key: str,
-    service_id: int | None = None,
     random_fn: RandomFn | None = None,
 ) -> SpinResult:
     """Execute one spin. Idempotent on idempotency_key. Fail closed."""
@@ -570,25 +598,9 @@ async def spin(
         raise ValueError("کلید یکتایی نامعتبر است")
 
     scope = shop_prize_scope(user)
-    existing = (
-        await session.execute(
-            select(LuckyWheelSpin).where(LuckyWheelSpin.idempotency_key == key)
-        )
-    ).scalar_one_or_none()
-    if existing:
-        # The slot key counts spins in every bot; a replay never shows another customer's or club's spin.
-        if int(existing.user_id) != int(user.id) or (existing.reseller_id or None) != (scope or None):
-            raise ValueError("چند لحظه بعد دوباره تلاش کنید")
-        return SpinResult(
-            spin=existing,
-            prize_type=existing.prize_type,
-            prize_value=int(existing.prize_value or 0),
-            prize_label=existing.prize_label_snapshot or "",
-            cost_points=int(existing.cost_points or 0),
-            used_free_spin=bool(existing.used_free_spin),
-            replayed=True,
-            discount_code=existing.discount_code,
-        )
+    replay = await _stored_spin(session, user, key, scope)
+    if replay:
+        return replay
 
     if not await wheel_feature_enabled(session, reseller_id=scope):
         raise ValueError("چرخ شانس غیرفعال است")
@@ -650,12 +662,6 @@ async def spin(
     ):
         raise ValueError("سقف این جایزه پر شده؛ دوباره تلاش کنید")
 
-    service: UserService | None = None
-    if prize.prize_type in ("traffic_gb", "time_days"):
-        service = await _resolve_service(session, user, service_id)
-        if not service:
-            raise ValueError("برای این جایزه به یک سرویس فعال نیاز دارید")
-
     spin_row = LuckyWheelSpin(
         user_id=int(user.id),
         reseller_id=scope,
@@ -667,13 +673,19 @@ async def spin(
         used_free_spin=used_free,
         status="completed",
         points_tx_id=pts_tx_id,
-        service_id=int(service.id) if service else None,
         idempotency_key=key,
     )
     session.add(spin_row)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError:
+        # A second tap computed the same key and lost the race: drop its debit and show the stored spin.
+        await session.rollback()
+        await session.refresh(user)
+        return await spin(session, user, idempotency_key=key, random_fn=random_fn)
 
     discount_code: str | None = None
+    gift_id: int | None = None
     meta: dict[str, Any] = {"prize_id": prize.id}
 
     try:
@@ -704,8 +716,14 @@ async def spin(
                 shop_id=int(scope) if scope is not None else None,
                 commit=False,
             )
-        elif ptype in ("traffic_gb", "time_days") and service is not None:
-            await apply_service_reward(session, user, service, ptype, pval)
+        elif is_prize_gift(ptype) and pval > 0:
+            # A gift the customer puts on a service of their choice; no panel call inside this transaction.
+            gift = await issue_prize_gift(
+                session, shop_id=scope, user_id=int(user.id), source=SOURCE_WHEEL, key=key, prize_type=ptype,
+                amount=pval,
+            )
+            gift_id = int(gift.id)
+            meta["gift_id"] = gift_id
         elif ptype == "discount_percent" and pval > 0:
             ent = await issue_discount_entitlement(
                 session,
@@ -739,22 +757,9 @@ async def spin(
         await session.refresh(user)
     except IntegrityError:
         await session.rollback()
-        again = (
-            await session.execute(
-                select(LuckyWheelSpin).where(LuckyWheelSpin.idempotency_key == key)
-            )
-        ).scalar_one_or_none()
+        again = await _stored_spin_row(session, key)
         if again:
-            return SpinResult(
-                spin=again,
-                prize_type=again.prize_type,
-                prize_value=int(again.prize_value or 0),
-                prize_label=again.prize_label_snapshot or "",
-                cost_points=int(again.cost_points or 0),
-                used_free_spin=bool(again.used_free_spin),
-                replayed=True,
-                discount_code=again.discount_code,
-            )
+            return _replayed(again)
         raise
     except Exception:
         await session.rollback()
@@ -769,7 +774,18 @@ async def spin(
         used_free_spin=bool(spin_row.used_free_spin),
         replayed=False,
         discount_code=discount_code,
+        gift_id=gift_id,
     )
+
+
+async def next_spin_key(session: AsyncSession, user_id: int) -> str:
+    """The slot key of the customer's next spin, as the bot builds it.
+
+    Two requests that race (a double tap, or the bot and the Mini App at once) get the same key, so
+    ``spin`` runs once and the other request replays its result.
+    """
+    done = await session.scalar(select(func.count(LuckyWheelSpin.id)).where(LuckyWheelSpin.user_id == int(user_id)))
+    return f"tg:wheel:{int(user_id)}:{int(done or 0)}"
 
 
 async def list_recent_spins(

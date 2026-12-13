@@ -19,6 +19,8 @@ from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
+from app.services.admin_home_summary import payments_blocked
+from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services.notifications import NOTIFY_PREFS, PLATFORM_NOTIFY_PREFS
@@ -45,6 +47,7 @@ from app.services.users import (
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE
 from app.services.miniapp_shop import PLATFORM_SWITCH as MINIAPP_SHOPS_SWITCH, set_platform_shop_miniapps
 from app.services.reseller_bots import schedule_shop_menu_sync
+from app.bot.admin_menu_entries import APPEARANCE_CALLBACK, BUY_GROUP_CALLBACK, HELP_GROUP_CALLBACK
 from app.bot.backup_entry import BACKUP_PANEL_CALLBACK
 from app.services.bbc_settlement import ENABLED_KEY as BBC_ENABLED_KEY, bbc_enable_error
 from app.services.service_import_config import (
@@ -71,6 +74,7 @@ from app.services.settings_message_texts import (
     MESSAGE_TEXT_SUBS,
     PROFILE_BOT_FIELDS,
 )
+from app.services.qrcode_gen import QR_SIZE_KEY
 from app.services.bot_setting_values import (
     NUMBER_BOUNDS,
     NUMBER_UNLIMITED_VALUES,
@@ -88,14 +92,22 @@ from app.services.bot_setting_values import (
 from app.services.receipt_risk import BOT_FIELDS as RECEIPT_RISK_BOT_FIELDS
 from app.services.service_cancellation_settings import BOT_FIELDS as SERVICE_CANCEL_BOT_FIELDS, GROUP_TITLE as SERVICE_CANCEL_GROUP
 from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS, GROUP_TITLE as WHEEL_GROUP
+from app.services.ticket_rules import BOT_FIELDS as TICKET_RULES_BOT_FIELDS, GROUP_TITLE as TICKET_RULES_GROUP
+from app.services.rich_screens import BOT_FIELDS as RICH_SCREENS_BOT_FIELDS, GROUP_TITLE as RICH_SCREENS_GROUP
+from app.services.service_emergency_settings import GROUP_TITLE as SERVICE_EMERGENCY_GROUP, OWNER_BOT_FIELDS as SERVICE_EMERGENCY_OWNER_BOT_FIELDS
 from app.services.service_freeze_settings import BOT_FIELDS as SERVICE_FREEZE_BOT_FIELDS, GROUP_TITLE as SERVICE_FREEZE_GROUP
 from app.services.service_transfer_settings import (
     BOT_FIELDS as SERVICE_TRANSFER_BOT_FIELDS,
     GROUP_TITLE as SERVICE_TRANSFER_GROUP,
 )
+from app.services.date_display import BOT_FIELDS as DATE_DISPLAY_BOT_FIELDS, GROUP_TITLE as DATE_DISPLAY_GROUP
 from app.services.service_link_reset_settings import (
     BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
+)
+from app.services.service_reservation_settings import (
+    BOT_FIELDS as SERVICE_RESERVATION_BOT_FIELDS,
+    GROUP_TITLE as SERVICE_RESERVATION_GROUP,
 )
 from app.services.settings_operation_fields import (
     AUTO_APPROVE_AFTER_FIELDS,
@@ -127,6 +139,7 @@ from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
     labels_audience_panel,
     labels_home_panel,
+    support_sub_rows,
     resolve_sub,
     sub_back,
 )
@@ -258,22 +271,22 @@ Field = tuple[str, str, str]
 SECTIONS: dict[str, dict] = {
     # One subject per section; section ids stay stable so buttons on older messages keep working.
     "shop": {
-        "title": "نام و متن‌ها",
+        "title": "فروشگاه و متن‌ها",
         "subs": [
             ("identity", "نام و خوش‌آمد", [
                 ("shop_title", "نام فروشگاه", "text"),
                 ("welcome_text", "پیام /start", "textarea"),
             ]),
             ("texts", "متن‌های ضروری", [
-                ("support_text", "متن پشتیبانی", "textarea"),
-                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
                 ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
+            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
             ("invite", "دعوت دوستان", [
                 ("referral_text", "متن دعوت", "textarea"),
                 ("referral_bonus", "پاداش دعوت", "number"),
+                *REFERRAL_REWARD_BOT_FIELDS,
             ]),
             ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,
@@ -287,17 +300,20 @@ SECTIONS: dict[str, dict] = {
         ],
     },
     "menu": {
-        "title": "ظاهر منو",
+        "title": "چیدمان، رنگ و تاریخ",
+        "back": APPEARANCE_CALLBACK,
         "subs": [
             ("layout", "چیدمان کیبورد", "menu_layout"),
             ("order", "ترتیب دکمه‌ها", "menu_order"),
             ("editor", "حالت ویرایش منوها", [
                 ("screen_editor_enabled", "ویرایش منوها از داخل ربات", "toggle"),
             ]),
+            ("dates", DATE_DISPLAY_GROUP, DATE_DISPLAY_BOT_FIELDS),
         ],
     },
     LABELS_SECTION: {
         "title": "متن دکمه‌ها",
+        "back": APPEARANCE_CALLBACK,
         "kind": "labels",
         "subs": button_label_subs(include_platform=True),
     },
@@ -337,7 +353,7 @@ SECTIONS: dict[str, dict] = {
                 *BTN_PAY_GATEWAY,
             ]),
             ("psp", "درگاه API", [
-                ("psp_provider", "ارائه‌دهنده (zarinpal/sunpay/mock)", "text"),
+                ("psp_provider", "ارائه‌دهنده (zarinpal/sunpay/tonpays/tetraminator/blupal/mock)", "text"),
                 ("psp_merchant_id", "مرچنت / کلید API", SECRET),
                 ("psp_pay_url", "آدرس پایه سان‌پی (PAY_URL)", "text"),
                 ("psp_sunpay_request_method", "روش /api/request سان‌پی (GET/POST)", "text"),
@@ -379,16 +395,27 @@ SECTIONS: dict[str, dict] = {
     },
     "support": {
         "title": "پشتیبان‌ها",
+        "back": HELP_GROUP_CALLBACK,
         "kind": "supports",
+        # Same three parts as the web support modal: contacts (the panel itself), text, ticket rules.
+        "subs": [
+            ("suptext", "متن پشتیبانی", [
+                ("support_text", "متن پشتیبانی", "textarea"),
+                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
+            ]),
+            ("tkrules", TICKET_RULES_GROUP, TICKET_RULES_BOT_FIELDS),
+        ],
     },
     # Day-to-day access controls (hub-facing).
     "access": {
         "title": "تحویل سرویس",
+        "back": BUY_GROUP_CALLBACK,
         "subs": [
             ("qr", "QR اشتراک", [
                 ("qr_enabled", "ارسال خودکار QR", "toggle"),
                 ("show_sub_link_in_text", "لینک در کپشن", "toggle"),
                 ("qr_caption", "کپشن QR", "textarea"),
+                (QR_SIZE_KEY, "اندازه QR", "select"),
             ]),
             # Allowed paths and panel admins describe the one panel and stay on the web.
             ("import", "افزودن سرویس قبلی", [
@@ -399,7 +426,9 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
+            ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
+            ("reserve", SERVICE_RESERVATION_GROUP, SERVICE_RESERVATION_BOT_FIELDS),
             ("linkreset", SERVICE_LINK_RESET_GROUP, SERVICE_LINK_RESET_BOT_FIELDS),
             ("svccancel", SERVICE_CANCEL_GROUP, SERVICE_CANCEL_BOT_FIELDS),
             # Same keys as the web «مینی‌اپ» tab; the brand colour stays on the web (it has a preview).
@@ -439,6 +468,7 @@ SECTIONS: dict[str, dict] = {
     },
     "buy": {
         "title": "قوانین خرید",
+        "back": BUY_GROUP_CALLBACK,
         "subs": [
             ("trial_gate", "اکانت تست", [
                 ("trial_require_contact", "تأیید شماره تماس", "toggle"),
@@ -468,6 +498,7 @@ SECTIONS: dict[str, dict] = {
     },
     "guides": {
         "title": "آموزش اتصال",
+        "back": HELP_GROUP_CALLBACK,
         "subs": [
             ("labels", "متن دکمه‌ها", [
                 ("btn_guides", "دکمه فهرست آموزش", "text"),
@@ -479,11 +510,16 @@ SECTIONS: dict[str, dict] = {
     # not listed on the settings reply keyboard (HUB_ORDER).
     "service": {
         "title": "پلن تست و نام‌گذاری",
+        "back": BUY_GROUP_CALLBACK,
         "subs": [
             ("naming", "نام در پاسارگارد", [
                 ("pg_username_prefix", "پیشوند", "text"),
                 ("pg_username_suffix", "پسوند", "text"),
                 ("pg_username_pattern", "الگو", "text"),
+            ]),
+            ("shopname", "نام نماینده", [
+                ("shop_username_prefix", "پیشوند نام نماینده", "text"),
+                ("shop_username_suffix", "پسوند نام نماینده", "text"),
             ]),
             ("trial", "پلن تست", "trial"),
             ("custom", "پلن دلخواه", "custom"),
@@ -513,6 +549,7 @@ SECTIONS: dict[str, dict] = {
             ("daily", "گزارش روزانه", [
                 ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
                 ("subordinate_report_enabled", "گزارش نمایندگان زیرمجموعه", "toggle"),
+                ("finance_monthly_report_enabled", "گزارش ماهانهٔ مالی (اکسل)", "toggle"),
                 ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، به وقت تهران)", "number"),
             ]),
             ("usage_alerts", "هشدار سرویس کاربر", USAGE_ALERT_FIELDS),
@@ -633,48 +670,6 @@ def _settings_hub_text(ui: dict[str, str] | None) -> str:
     return with_caption(screen_heading(ui, "a.settings"), screen_caption(ui, "a.settings"))
 
 
-async def _panel_settings_url(
-    session: AsyncSession | None = None,
-    *,
-    for_shop: bool = False,
-) -> str:
-    """Public panel URL for deep settings — never embeds tokens or secrets.
-
-    Fail-soft: if env/settings are incomplete (tests, misconfig), return a
-    relative path so hub chrome still renders without a Telegram URL button.
-    """
-    if for_shop:
-        from app.services.resellers import get_reseller_panel_base_url
-
-        if session is None:
-            return "/shop-settings"
-        try:
-            base = (await get_reseller_panel_base_url(session) or "").rstrip("/")
-        except Exception:
-            return "/shop-settings"
-        return f"{base}/shop-settings" if base else "/shop-settings"
-    try:
-        from app.services.setup_wizard import default_panel_base_url
-
-        base = (default_panel_base_url() or "").rstrip("/")
-    except Exception:
-        return "/settings"
-    return f"{base}/settings" if base else "/settings"
-
-
-async def _panel_link_row(
-    session: AsyncSession | None = None,
-    *,
-    for_shop: bool = False,
-) -> list[InlineKeyboardButton]:
-    url = await _panel_settings_url(session, for_shop=for_shop)
-    if not url.startswith("http"):
-        return []
-    return [
-        InlineKeyboardButton(text="🌐 تنظیمات کامل در وب‌پنل", url=url),
-    ]
-
-
 async def _render_hub(
     callback: CallbackQuery,
     session: AsyncSession | None = None,
@@ -691,7 +686,7 @@ async def _render_hub(
     await safe_edit_text(
         callback.message,
         _settings_hub_text(ui),
-        reply_markup=admin_settings_hub_keyboard(ui),
+        reply_markup=admin_settings_hub_keyboard(ui, payment_warning=payments_blocked(ui)),
     )
 
 
@@ -708,7 +703,7 @@ async def _render_section(callback: CallbackQuery, session: AsyncSession, sec_id
         await _render_notify(callback, session)
         return
     if sec.get("kind") == "labels":
-        text, markup = labels_home_panel("adm", sec["subs"])
+        text, markup = labels_home_panel("adm", sec["subs"], back=sec["back"])
         if callback.message:
             await safe_edit_text(callback.message, text, reply_markup=markup)
         return
@@ -893,8 +888,9 @@ async def _supports_panel(session: AsyncSession) -> Panel:
         )
     if not contacts:
         rows.append([InlineKeyboardButton(text="لیست خالی است", callback_data="adm:st:noop")])
+    rows.extend(support_sub_rows("adm"))
     rows.append([faq_entry_button(for_reseller=False)])
-    rows.append(_back_row("adm:st:hub"))
+    rows.append(_back_row(SECTIONS["support"]["back"]))
     return (
         "🎧 <b>پشتیبان‌ها</b>\n"
         "۱ نفر → دکمه پشتیبانی مستقیم به چت می‌رود\n"
@@ -1061,7 +1057,7 @@ async def _settings_location_panel(
         if not sec:
             return None
         if sec.get("kind") == "labels":
-            return labels_home_panel("adm", sec["subs"])
+            return labels_home_panel("adm", sec["subs"], back=sec["back"])
         rows: list[list[InlineKeyboardButton]] = []
         for sub in sec.get("subs") or []:
             rows.append(
@@ -1072,7 +1068,7 @@ async def _settings_location_panel(
                     )
                 ]
             )
-        rows.append(_back_row("adm:st:hub"))
+        rows.append(_back_row(sec.get("back") or "adm:st:hub"))
         return f"⚙️ <b>{sec['title']}</b>\nزیر‌بخش را انتخاب کنید:", _kb(rows)
 
     found = resolve_sub(SECTIONS, sec_id, sub_id)

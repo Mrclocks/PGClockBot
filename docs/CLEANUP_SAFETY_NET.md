@@ -9,7 +9,7 @@ put their output in the description.
 ```bash
 export TEST_DATABASE_URL=postgresql+asyncpg://user:password@127.0.0.1:5432/pgclock_test
 python -m pytest tests -q -p no:cacheprovider -n 8   # full suite: no new failure
-bash scripts/run_security_tests.sh                   # what CI runs
+bash scripts/run_security_tests.sh                   # security subset (CI runs it inside the full suite)
 python scripts/postgres_only_check.py
 scripts/lint_changed.sh
 python scripts/design_check.py

@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.models import Ticket, TicketMessage, TicketStatus
+from app.services.numbers import to_fa_digits
 from app.services.ticket_notices import retire_ticket_notices
 from app.services.ticket_scope import ticket_shop_clause
 from app.services.users import current_shop_reseller_id
@@ -18,12 +22,18 @@ async def create_ticket(
     sender_tg: int,
     *,
     reseller_id: int | None = None,
+    category_id: int | None = None,
+    attachment: TicketAttachment | None = None,
 ) -> Ticket:
-    """Create a support ticket scoped to the current shop bot (or platform)."""
+    """Create a support ticket scoped to the current shop bot (or platform).
+
+    ``category_id`` must already be checked against the desk (``ticket_categories.desk_category_id``).
+    """
     shop_rid = reseller_id if reseller_id is not None else current_shop_reseller_id()
     ticket = Ticket(
         user_id=user_id,
         subject=subject[:250],
+        category_id=category_id,
         status=TicketStatus.OPEN.value,
         reseller_id=int(shop_rid) if shop_rid else None,
     )
@@ -35,11 +45,31 @@ async def create_ticket(
             sender_id=sender_tg,
             is_staff=False,
             body=body,
+            **attachment_columns(attachment),
         )
     )
     await session.commit()
     await session.refresh(ticket)
     return ticket
+
+
+@dataclass(frozen=True, slots=True)
+class TicketAttachment:
+    """A customer's photo or file: the Telegram file id of the desk's bot, never the file itself."""
+
+    file_id: str
+    kind: str
+    name: str | None
+    size: int
+
+
+def attachment_columns(attachment: TicketAttachment | None) -> dict[str, object]:
+    if attachment is None:
+        return {}
+    return {
+        "attachment_file_id": attachment.file_id[:255], "attachment_kind": attachment.kind,
+        "attachment_name": (attachment.name or "")[:128] or None, "attachment_size": int(attachment.size),
+    }
 
 
 STAFF_OUTBOUND_SUBJECT = "پیام پشتیبانی"
@@ -87,21 +117,52 @@ async def reply_ticket(
     sender_tg: int,
     *,
     is_staff: bool,
+    attachment: TicketAttachment | None = None,
 ) -> Ticket:
+    await add_reply(session, ticket, body, sender_tg, is_staff=is_staff, attachment=attachment)
+    return ticket
+
+
+async def add_reply(
+    session: AsyncSession,
+    ticket: Ticket,
+    body: str,
+    sender_tg: int,
+    *,
+    is_staff: bool,
+    attachment: TicketAttachment | None = None,
+    body_html: str | None = None,
+) -> TicketMessage:
+    """Save a reply and move the ticket to whoever must answer next; returns the saved message."""
     if ticket.status == TicketStatus.CLOSED.value:
         raise ValueError("تیکت بسته شده است")
-    session.add(
-        TicketMessage(
-            ticket_id=ticket.id,
-            sender_id=sender_tg,
-            is_staff=is_staff,
-            body=body,
-        )
+    message = TicketMessage(
+        ticket_id=ticket.id,
+        sender_id=sender_tg,
+        is_staff=is_staff,
+        body=body,
+        body_html=body_html,
+        **attachment_columns(attachment),
     )
+    session.add(message)
     ticket.status = TicketStatus.ANSWERED.value if is_staff else TicketStatus.OPEN.value
     await session.commit()
     await session.refresh(ticket)
-    return ticket
+    return message
+
+
+async def record_delivery(
+    session: AsyncSession, message_id: int, customer_message_id: int, *, attachment: TicketAttachment | None = None
+) -> None:
+    """Remember where a staff answer reached the customer, and the file it carried when it was uploaded."""
+    values: dict[str, object] = {"customer_message_id": int(customer_message_id)}
+    if attachment is not None:
+        values.update(attachment_columns(attachment))
+    await session.execute(
+        update(TicketMessage).where(TicketMessage.id == int(message_id))
+        .values(**values).execution_options(synchronize_session=False)
+    )
+    await session.commit()
 
 
 async def close_ticket(session: AsyncSession, ticket: Ticket) -> Ticket:
@@ -133,10 +194,12 @@ async def list_user_tickets(
 
 
 async def get_ticket(session: AsyncSession, ticket_id: int) -> Ticket | None:
+    """The ticket with its messages as they are now, even when this session loaded it before."""
     result = await session.execute(
         select(Ticket)
         .where(Ticket.id == ticket_id)
         .options(selectinload(Ticket.messages))
+        .execution_options(populate_existing=True)
     )
     return result.scalar_one_or_none()
 
@@ -159,3 +222,36 @@ async def list_open_tickets(
         q = select(Ticket).where(base, ticket_shop_clause(None))
     result = await session.execute(q.order_by(Ticket.id.desc()).limit(limit))
     return list(result.scalars().all())
+
+
+NOTE_MAX = 2000
+
+
+def staff_side_label(message: TicketMessage) -> str:
+    """Who wrote a message, as staff see it; an internal note is marked so it is never mistaken for a reply."""
+    if message.is_internal:
+        return "📝 یادداشت داخلی"
+    return "پشتیبانی" if message.is_staff else "کاربر"
+
+
+def customer_visible(messages: Iterable[TicketMessage]) -> list[TicketMessage]:
+    """The messages a customer may see: never a staff internal note."""
+    return [message for message in messages if not message.is_internal]
+
+
+async def add_internal_note(session: AsyncSession, ticket: Ticket, body: str, sender_tg: int) -> TicketMessage:
+    """A staff-only note on the ticket; the status and the customer are left untouched."""
+    text = (body or "").replace("\r\n", "\n").strip()
+    if not text:
+        raise ValueError("متن یادداشت خالی است")
+    if len(text) > NOTE_MAX:
+        raise ValueError(f"یادداشت حداکثر {to_fa_digits(NOTE_MAX)} حرف است")
+    note = TicketMessage(ticket_id=int(ticket.id), sender_id=int(sender_tg), is_staff=True, is_internal=True, body=text)
+    session.add(note)
+    # Keep updated_at: a note is not a change the customer or the reopen window should see.
+    await session.execute(
+        update(Ticket).where(Ticket.id == int(ticket.id)).values(updated_at=Ticket.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    return note

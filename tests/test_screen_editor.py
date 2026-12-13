@@ -541,8 +541,8 @@ class EditorInputRoutingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_new_name_with_the_letters_of_a_menu_label_is_saved(self) -> None:
         cases = [
-            ("a.people", "btn_adm_users", "👍 کاربران", nav.NAV_ADMIN_PEOPLE),
-            ("a.people", "btn_back", "🔙 بازگشت", nav.NAV_ADMIN_PEOPLE),
+            ("a.home", "btn_adm_users", "👍 کاربران", nav.NAV_ADMIN),
+            ("a.home", "btn_back", "🔙 بازگشت", nav.NAV_ADMIN),
             ("c.main", "btn_restart", "♻️ شروع مجدد", nav.NAV_MAIN),
         ]
         for screen_id, label_key, text, level in cases:
@@ -560,7 +560,7 @@ class EditorInputRoutingTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self._stored("btn_back"))
 
     async def test_a_premium_emoji_name_is_saved_with_its_emoji(self) -> None:
-        await self._type_new_name("a.people", "btn_adm_users", "👥 کاربران", premium=True, nav_level=nav.NAV_ADMIN_PEOPLE)
+        await self._type_new_name("a.home", "btn_adm_users", "👥 کاربران", premium=True, nav_level=nav.NAV_ADMIN)
         stored = await self._stored("btn_adm_users")
         ui = {"btn_adm_users": stored}
         self.assertEqual(button_icon_custom_emoji_id(stored), PREMIUM_EMOJI_ID)
@@ -568,13 +568,13 @@ class EditorInputRoutingTests(unittest.IsolatedAsyncioTestCase):
 
 
 class EntryPointTests(unittest.IsolatedAsyncioTestCase):
-    async def test_owner_opens_edit_mode_from_the_admin_home(self) -> None:
-        from app.bot.nav_inline import admin_groups_hub_keyboard
+    async def test_owner_opens_edit_mode_from_the_appearance_screen(self) -> None:
+        from app.bot.admin_menu import admin_appearance_keyboard
 
-        data = [b.callback_data for row in admin_groups_hub_keyboard(default_ui()).inline_keyboard for b in row]
+        data = [b.callback_data for row in admin_appearance_keyboard(default_ui()).inline_keyboard for b in row]
         self.assertIn("ed:a:h", data)
         _text, markup = ui_module.switches_view(OWNER, feature_on=True, minutes_left=0)
-        self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "nv:adm:home")
+        self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "adm:st:look")
 
     async def _shop_menu_section_data(self, *, feature_on: bool) -> list[str]:
         from app.bot.handlers import reseller_settings

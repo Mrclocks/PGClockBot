@@ -5,6 +5,8 @@ from typing import Any, Mapping, Optional
 import html as html_mod
 import logging
 
+from app.services.date_display import format_date
+
 logger = logging.getLogger(__name__)
 
 
@@ -469,17 +471,24 @@ def format_stat_row(key: str, value: Any) -> tuple[str, str]:
     return label_stat_key(key), format_metric(key, value)
 
 
+SYSTEM_STATS_EMPTY = "آماری نیست."
+
+
+def system_stat_rows(stats: dict[str, Any], *, limit: int = 40) -> list[tuple[str, str]]:
+    """Each plain system stat as its Persian label and readable value; nested values are skipped."""
+    return [
+        format_stat_row(str(key), val)
+        for key, val in list(stats.items())[:limit]
+        if not isinstance(val, (dict, list))
+    ]
+
+
 def format_system_stats(stats: dict | Any, *, limit: int = 40) -> str:
     """Full Persian human-readable system stats block for bot/web."""
     if not isinstance(stats, dict):
         return str(stats)
-    lines: list[str] = []
-    for key, val in list(stats.items())[:limit]:
-        if isinstance(val, (dict, list)):
-            continue
-        label, pretty = format_stat_row(str(key), val)
-        lines.append(f"• <b>{label}</b>: {pretty}")
-    return "\n".join(lines) if lines else "آماری نیست."
+    lines = [f"• <b>{label}</b>: {pretty}" for label, pretty in system_stat_rows(stats, limit=limit)]
+    return "\n".join(lines) if lines else SYSTEM_STATS_EMPTY
 
 
 TICKET_STATUS_FA = {
@@ -583,9 +592,11 @@ def parse_expire(value: Any) -> Optional[datetime]:
         return datetime.fromtimestamp(ts, tz=timezone.utc)
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError:
             return None
+        # The panel sends UTC without an offset; a naive value cannot be compared with now().
+        return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
     return None
 
 
@@ -648,11 +659,10 @@ def format_expire(value: Any, *, status: Any = None, expire_duration: Any = None
                 return f"{format_expire_duration_days(dur)} (پس از اتصال)"
             return "پس از اتصال"
         return "نامحدود"
-    local = dt.astimezone()
     remaining = dt - datetime.now(timezone.utc)
     days = max(0, remaining.days)
     hours = max(0, remaining.seconds // 3600)
-    return f"{local.strftime('%Y/%m/%d %H:%M')} ({days} روز و {hours} ساعت)"
+    return f"{format_date(dt, with_time=True)} ({days} روز و {hours} ساعت)"
 
 
 def format_expire_short(
@@ -669,9 +679,9 @@ def format_expire_short(
         return "—"
     remaining = dt - datetime.now(timezone.utc)
     if remaining.total_seconds() <= 0:
-        return f"{dt.astimezone().strftime('%Y/%m/%d')} · منقضی"
+        return f"{format_date(dt)} · منقضی"
     days = max(1, int((remaining.total_seconds() + 86399) // 86400))
-    return f"{dt.astimezone().strftime('%Y/%m/%d')} · {days} روز"
+    return f"{format_date(dt)} · {days} روز"
 
 
 def expire_remaining_days(
@@ -811,7 +821,8 @@ def _stored_volume(info: dict) -> str:
     return f"مصرف نامشخص از {total}"
 
 
-def service_card(info: dict, currency_note: str = "") -> str:
+def service_card(info: dict, currency_note: str = "", *, connection_lines: list[str] | None = None) -> str:
+    """The service's text card; ``connection_lines`` (escaped HTML) replace the plain last-online row."""
     username = info.get("username", "—")
     status_raw = info.get("status")
     status = status_label(status_raw)
@@ -836,6 +847,9 @@ def service_card(info: dict, currency_note: str = "") -> str:
     ]
     if bar is not None:
         lines.insert(-1, f"<code>{bar}</code>")
+    own_name = str(info.get("display_name") or "").strip()
+    if own_name:
+        lines.insert(0, f"📝 <b>{html_mod.escape(own_name)}</b>")
     if info.get("error_message"):
         lines.extend(["", "⚠️ خطا در دریافت اطلاعات سرویس: " + html_mod.escape(str(info["error_message"]))])
         if info.get("error_code"):
@@ -844,10 +858,13 @@ def service_card(info: dict, currency_note: str = "") -> str:
     if stored_at is not None:
         lines.append(
             "🕒 حجم و انقضا از آخرین اطلاعات ذخیره‌شده "
-            f"({stored_at.astimezone().strftime('%Y/%m/%d %H:%M')}) است و ممکن است به‌روز نباشد."
+            f"({format_date(stored_at, with_time=True)}) است و ممکن است به‌روز نباشد."
         )
     if currency_note:
         lines.extend(["", currency_note])
+    if connection_lines:
+        lines.extend(["", *connection_lines])
+        return "\n".join(lines)
     online = info.get("online_at")
     if online:
         lines.append(kv_line("⏱", "آخرین آنلاین", format_expire(online)))

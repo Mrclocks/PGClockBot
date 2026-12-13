@@ -16,9 +16,18 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from app.config import normalize_pg_base_url, normalize_pg_subscription_path
-from app.services.pg_access import clear_platform_pg_capability_cache, resolve_platform_pg_capabilities
+from app.services.pg_access import clear_platform_pg_capability_cache
+from app.services.pg_connection_form import (
+    PgConnectionError,
+    WebPortConflict,
+    check_web_port,
+    resolve_pg_credentials,
+    saved_auth_method,
+    verify_pg_login,
+)
 from app.services.security_policy import UnsafePgUrlError, assert_safe_pg_base_url, is_placeholder_bot_token
 from app.services.service_control import schedule_panel_restart
+from app.services.setup_restore import finish_wizard_restore
 from app.services.setup_wizard import (
     begin_setup,
     current_setup_values,
@@ -40,12 +49,13 @@ logger = logging.getLogger(__name__)
 
 SetupPage = Callable[..., Awaitable[Response]]
 FINISH_STEP = 4
-MIN_PG_API_KEY_LENGTH = 16
-TRUE_WORDS = {"1", "on", "true", "yes"}
+SAME_PORT_CONFIRM = WebPortConflict.confirm
 
 
 class SetupInputError(ValueError):
     """A wizard field that cannot be saved; the message is shown to the operator as it is."""
+
+    confirm: str | None = None
 
 
 def _https_ready() -> bool:
@@ -76,14 +86,19 @@ async def _setup_page(
     ok: str | None = None,
     show_done: bool = False,
     pg_audit: dict | None = None,
+    confirm: str | None = None,
 ) -> Response:
+    # A wizard restore that finished while this page was away ends the wizard here (see setup_restore).
+    finished = await asyncio.to_thread(finish_wizard_restore)
+    if finished is not None:
+        return RedirectResponse(finished.target, status_code=303)
     begin_setup()
     values = current_setup_values()
     has_bot_token = bool((values.get("BOT_TOKEN") or "").strip()) and not is_placeholder_bot_token(
         values.get("BOT_TOKEN")
     )
     # Never echo a saved secret into the page source. A re-run of the wizard keeps it when its field is left
-    # blank (see _bot_values and _pg_credentials), so the page never needs it.
+    # blank (see _bot_values and resolve_pg_credentials), so the page never needs it.
     display_values = dict(values)
     display_values["BOT_TOKEN"] = ""
     display_values["PG_PASSWORD"] = ""
@@ -102,6 +117,8 @@ async def _setup_page(
             "has_bot_token": has_bot_token,
             "has_pg_password": bool((values.get("PG_PASSWORD") or "").strip()),
             "has_pg_api_key": bool((values.get("PG_API_KEY") or "").strip()),
+            "pg_auth_method": saved_auth_method(values),
+            "port_conflict": confirm == SAME_PORT_CONFIRM,
             "initial_step": step,
             "show_done": show_done,
             "flash_err": err or request.query_params.get("err"),
@@ -171,26 +188,6 @@ async def _pg_base_url(raw: str) -> str:
         raise SetupInputError(str(exc)) from exc
 
 
-def _pg_credentials(pg_password: str, pg_api_key: str, clear_pg_api_key: str) -> tuple[str, str]:
-    """The password and API key to save; an empty field keeps the saved value, which the page never shows."""
-    saved = current_setup_values()
-    raw_key = (pg_api_key or "").replace("\r", "").strip()
-    if str(clear_pg_api_key or "").strip().lower() in TRUE_WORDS:
-        api_key = ""
-    elif raw_key:
-        if len(raw_key) < MIN_PG_API_KEY_LENGTH:
-            raise SetupInputError("کلید API پاسارگارد کوتاه است — مقدار کامل را از پنل پاسارگارد کپی کنید.")
-        api_key = raw_key
-    else:
-        api_key = (saved.get("PG_API_KEY") or "").strip()
-    password = pg_password
-    if not (password or "").strip():
-        password = (saved.get("PG_PASSWORD") or "").strip()
-        if not password and not api_key:
-            raise SetupInputError("رمز یا کلید API پاسارگارد الزامی است (حداقل یکی برای ادمین متصل).")
-    return password, api_key
-
-
 def _web_port(raw: str) -> int:
     try:
         port = int((raw or "9000").strip())
@@ -201,32 +198,17 @@ def _web_port(raw: str) -> int:
     return port
 
 
-async def _check_pg_login(*, username: str, password: str, api_key: str, base_url: str) -> None:
-    """Log in with the account before saving it (fail closed on a bad login)."""
-    caps = await resolve_platform_pg_capabilities(
-        username=username, password=password.strip() or None, api_key=api_key or None, base_url=base_url,
-        use_cache=False,
-    )
-    if not caps.get("ok"):
-        detail = caps.get("error") or "نامعتبر"
-        raise SetupInputError(
-            f"ورود به پاسارگارد ناموفق بود: {detail}. "
-            "علت محتمل: آدرس، نام کاربری، رمز یا کلید API اشتباه. "
-            "راه حل: اعتبارنامه همان ادمین متصل در پاسارگارد را وارد کنید "
-            "(لزوماً owner پاسارگارد نیست)."
-        )
-
-
 async def _pg_values(form: dict[str, str]) -> dict[str, str | int | None]:
     """The PasarGuard and web settings to save, checked in the order the operator fills them in."""
     sub_path = _subscription_path(form["pg_subscription_path"])
     base = await _pg_base_url(form["pg_base_url"])
-    username = (form["pg_username"] or "").strip()
-    if not username:
-        raise SetupInputError("نام کاربری پاسارگارد الزامی است.")
-    password, api_key = _pg_credentials(form["pg_password"], form["pg_api_key"], form["clear_pg_api_key"])
+    credentials = resolve_pg_credentials(
+        method=form["pg_auth_method"], username=form["pg_username"], password=form["pg_password"],
+        api_key=form["pg_api_key"], saved=current_setup_values(),
+    )
     port = _web_port(form["web_port"])
-    await _check_pg_login(username=username, password=password, api_key=api_key, base_url=base)
+    check_web_port(port, base, allow_same_port=form["allow_same_port"])
+    username = await verify_pg_login(credentials, base_url=base)
     public = (form["public_base_url"] or "").strip().rstrip("/")
     if public.startswith("https://"):
         public = "http://" + public[len("https://"):]
@@ -234,8 +216,8 @@ async def _pg_values(form: dict[str, str]) -> dict[str, str | int | None]:
         "PG_BASE_URL": base,
         "PG_SUBSCRIPTION_PATH": sub_path,
         "PG_USERNAME": username,
-        "PG_PASSWORD": (password or "").strip(),
-        "PG_API_KEY": api_key,
+        "PG_PASSWORD": credentials.password,
+        "PG_API_KEY": credentials.api_key,
         "WEB_PORT": str(port),
         "PUBLIC_BASE_URL": public,
         "CURRENCY": (form["currency"] or "").strip() or "تومان",
@@ -254,11 +236,16 @@ async def _finish_target(request: Request) -> str:
     return force_http_login_url(trusted_finish_next(next_url, request_host=request.url.hostname or ""))
 
 
-async def _field_error(page: SetupPage, request: Request, message: str, *, step: int) -> Response:
-    """The step's form again with the message, or JSON for the page's own probe request."""
+async def _field_error(
+    page: SetupPage, request: Request, exc: SetupInputError | PgConnectionError, *, step: int
+) -> Response:
+    """The step's form again with the message, or JSON for the page's own probe request.
+
+    ``confirm`` names a warning the operator may accept and resend (the shared port), so the page can offer it.
+    """
     if _wants_json(request):
-        return JSONResponse({"ok": False, "error": message}, status_code=400)
-    return await page(request, step=step, err=message)
+        return JSONResponse({"ok": False, "error": str(exc), "confirm": exc.confirm}, status_code=400)
+    return await page(request, step=step, err=str(exc), confirm=exc.confirm)
 
 
 def register_setup_pages(app: FastAPI, *, render: Callable) -> SetupPage:
@@ -314,8 +301,9 @@ def register_setup_pages(app: FastAPI, *, render: Callable) -> SetupPage:
         pg_username: str = Form(""),
         pg_password: str = Form(""),
         pg_api_key: str = Form(""),
-        clear_pg_api_key: str = Form(""),
+        pg_auth_method: str = Form(""),
         web_port: str = Form("9000"),
+        allow_same_port: str = Form(""),
         public_base_url: str = Form(""),
         currency: str = Form("تومان"),
     ) -> Response:
@@ -327,11 +315,12 @@ def register_setup_pages(app: FastAPI, *, render: Callable) -> SetupPage:
         try:
             values = await _pg_values({
                 "pg_base_url": pg_base_url, "pg_subscription_path": pg_subscription_path, "pg_username": pg_username,
-                "pg_password": pg_password, "pg_api_key": pg_api_key, "clear_pg_api_key": clear_pg_api_key,
-                "web_port": web_port, "public_base_url": public_base_url, "currency": currency,
+                "pg_password": pg_password, "pg_api_key": pg_api_key, "pg_auth_method": pg_auth_method,
+                "web_port": web_port, "allow_same_port": allow_same_port, "public_base_url": public_base_url,
+                "currency": currency,
             })
-        except SetupInputError as exc:
-            return await _field_error(page, request, str(exc), step=3)
+        except (SetupInputError, PgConnectionError) as exc:
+            return await _field_error(page, request, exc, step=3)
         ensure_web_secret()
         update_env_keys(values)
         clear_platform_pg_capability_cache()

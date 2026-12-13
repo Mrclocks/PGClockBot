@@ -53,7 +53,8 @@ class InlineOnlyPanelTests(unittest.IsolatedAsyncioTestCase):
         message = _user_message()
         db_user = MagicMock(reseller_id=None)
         with (
-            patch.object(loyalty, "get_all_settings", AsyncMock(return_value={})),
+            # The text panel; the rich club layout has its own tests.
+            patch.object(loyalty, "get_all_settings", AsyncMock(return_value={"rich_club": "0"})),
             patch.object(loyalty, "loyalty_enabled", AsyncMock(return_value=True)),
             patch.object(loyalty, "build_loyalty_text", AsyncMock(return_value="points")),
         ):
@@ -69,7 +70,8 @@ class InlineOnlyPanelTests(unittest.IsolatedAsyncioTestCase):
         session = AsyncMock()
         db_user = MagicMock(reseller_id=None, points_balance=10)
         with (
-            patch.object(loyalty, "get_all_settings", AsyncMock(return_value={})),
+            # The text panel; the rich club layout has its own tests.
+            patch.object(loyalty, "get_all_settings", AsyncMock(return_value={"rich_club": "0"})),
             patch.object(loyalty, "list_active_rewards", AsyncMock(return_value=[])),
         ):
             await loyalty.open_loyalty_rewards_message(message, session, db_user)

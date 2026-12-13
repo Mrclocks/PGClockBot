@@ -1,5 +1,5 @@
 """The «مشتری و سرویس» settings area: its own list, menu and sidebar entry for the owner and a shop, holding the
-quick links, limits, delivery and customer-service pages, which no longer sit in the bot settings list."""
+quick links, limits, delivery, customer-service and customer-alert pages, which no longer sit in the bot settings list."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION
 
 HUB_ROW = re.compile(r'<a class="hub-row" href="([^"]+)"')
 MENU_ROW = re.compile(r'<a class="settings-nav-item" href="([^"]+)"')
-CUSTOMER_PAGES = ["links", "limits", "delivery", "customer_services"]
+CUSTOMER_PAGES = ["links", "limits", "delivery", "customer_services", "customer_alerts"]
 
 
 def hrefs(base: str, keys: list[str]) -> list[str]:

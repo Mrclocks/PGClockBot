@@ -21,6 +21,17 @@ def parse_list_page(raw: str | None, *, default: int = 1) -> int:
     return max(1, page)
 
 
+def parse_record_id(raw: str | None) -> int | None:
+    """A record id from a query string (``?edit=12``); anything but plain ASCII digits is None.
+
+    The page builds a fetch path from it, so ``../logout`` or ``12/x`` must never get through.
+    """
+    text = str(raw or "").strip()
+    if not text or not text.isascii() or not text.isdigit():
+        return None
+    return int(text)
+
+
 def list_offset(page: int, page_size: int) -> int:
     size = max(1, int(page_size))
     return (max(1, int(page)) - 1) * size

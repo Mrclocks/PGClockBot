@@ -129,7 +129,8 @@ class GenerateWithPlanTests(unittest.IsolatedAsyncioTestCase):
 
 class PlansUiNamingTests(unittest.TestCase):
     def test_custom_modal_has_inline_naming_no_settings_link(self):
-        html = template_with_includes("plans.html")
+        # The custom plan form is a macro shared with its edit page, imported rather than included.
+        html = template_with_includes("plans.html") + template_with_includes("_custom_plan_form.html")
         self.assertNotIn('href="/settings?tab=naming"', html)
         self.assertIn("custom_plan_username_prefix", html)
         self.assertIn("_plan_naming_fields.html", html)

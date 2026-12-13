@@ -8,6 +8,8 @@ import re
 import uuid
 from typing import Any
 
+from app.services.numbers import to_fa_digits
+from app.services.rich_text import button_icon_from_ui
 from app.services.button_styles import (
     resolve_payment_destination_style,
     serialize_item_button_style,
@@ -397,6 +399,8 @@ def inline_picker_markup(
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
     rows: list[list[InlineKeyboardButton]] = []
+    # The method's premium icon (set on its pay button) marks every choice, in place of the plain emoji.
+    icon = button_icon_from_ui(ui, label_key=f"btn_pay_{method}")
     for group in destination_picker_rows(method, items, order_id=order_id, prefix=prefix):
         row_btns: list[InlineKeyboardButton] = []
         for label, cb in group:
@@ -404,11 +408,36 @@ def inline_picker_markup(
             item = next((x for x in items if str(x.get("id")) == item_id), None)
             style = resolve_payment_destination_style(ui, item, method)
             kwargs: dict[str, Any] = {"text": label, "callback_data": cb}
+            if icon:
+                kwargs["text"] = label.split(" ", 1)[1] if label.startswith(PICKER_EMOJI) else label
+                kwargs["icon_custom_emoji_id"] = icon
             if style:
                 kwargs["style"] = style
             row_btns.append(InlineKeyboardButton(**kwargs))
         rows.append(row_btns)
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+
+def crypto_wallet_labels(items: list[dict[str, Any]]) -> list[str]:
+    """«USDT · TRC20» for each wallet, in order; wallets that share both get «(۱)», «(۲)», ….
+
+    The address is never part of the label: a tail of it means nothing to a customer and reads as
+    something to copy. The full address is shown, with its copy button, once a wallet is picked.
+    """
+    names = [f"{item.get('asset') or 'USDT'} · {item.get('network') or 'TRC20'}" for item in items]
+    totals: dict[str, int] = {}
+    for name in names:
+        totals[name] = totals.get(name, 0) + 1
+    seen: dict[str, int] = {}
+    labels: list[str] = []
+    for name in names:
+        seen[name] = seen.get(name, 0) + 1
+        labels.append(f"{name} ({to_fa_digits(seen[name])})" if totals[name] > 1 else name)
+    return labels
+
+
+# The plain emoji each picker label starts with (see destination_picker_rows).
+PICKER_EMOJI = ("💳 ", "🌐 ", "💎 ")
 
 
 def destination_picker_rows(
@@ -420,7 +449,9 @@ def destination_picker_rows(
 ) -> list[list[tuple[str, str]]]:
     """Build inline-keyboard rows [(label, callback_data), ...]."""
     rows: list[list[tuple[str, str]]] = []
-    for item in items[:8]:
+    shown = items[:8]
+    crypto_labels = crypto_wallet_labels(shown) if method == "crypto" else []
+    for index, item in enumerate(shown):
         if method == "card":
             label = f"💳 …{item['number'][-4:]}"
             if item.get("holder"):
@@ -430,8 +461,7 @@ def destination_picker_rows(
             label = f"🌐 {(item.get('name') or 'درگاه')[:24]}"
             cb = f"{prefix}:gateway:{order_id}:{item['id']}"
         else:
-            asset = item.get("asset") or "USDT"
-            label = f"💎 {asset} …{item['address'][-6:]}"
+            label = f"💎 {crypto_labels[index]}"
             cb = f"{prefix}:crypto:{order_id}:{item['id']}"
         rows.append([(label, cb)])
     return rows

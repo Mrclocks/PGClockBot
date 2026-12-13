@@ -51,6 +51,8 @@ from app.services.lucky_wheel import (
     upsert_prize,
 )
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.prize_gifts import PRIZE_SERVICE, staff_prize_value
+from app.services.gift_plans import gift_plan_choices
 from app.services.shop_manual_adjust import ManualAdjustError, new_request_key, parse_request_key
 from app.services.shop_membership import assert_customer_in_staff_scope
 from app.services.shop_points_adjust import shop_points_form_context
@@ -322,6 +324,8 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
                 "txs": txs,
                 "event_labels": EVENT_LABELS,
                 "reward_type_labels": REWARD_TYPE_LABELS,
+                "service_prize_type": PRIZE_SERVICE,
+                "gift_plans": await gift_plan_choices(session, scope),
                 "loyalty_enabled": loyalty_enabled,
                 "wallet_rate": wallet_rate,
                 "is_platform_admin": staff.get("role") == "admin",
@@ -433,12 +437,13 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         name: str = Form(...),
         description: str = Form(""),
         reward_type: str = Form(...),
-        reward_value: int = Form(...),
+        reward_value: int = Form(0),
         points_cost: int = Form(...),
         sort_order: int = Form(100),
         min_purchase_toman: int = Form(0),
         max_discount_toman: str = Form(""),
         expires_days: str = Form(""),
+        gift_plan_id: str = Form(""),
     ):
         try:
             scope = _shop_scope(staff)
@@ -448,6 +453,12 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             return RedirectResponse(
                 f"/loyalty?tab=overview&settings=rewards&err={quote('نوع جایزه نامعتبر')}", status_code=303
             )
+        try:
+            reward_value = await staff_prize_value(
+                session, shop_id=scope, prize_type=reward_type, value=int(reward_value), plan_field=gift_plan_id,
+            )
+        except ValueError as exc:
+            return RedirectResponse(f"/loyalty?tab=overview&settings=rewards&err={quote(str(exc))}", status_code=303)
         if int(reward_value) <= 0 or int(points_cost) <= 0:
             return RedirectResponse(
                 f"/loyalty?tab=overview&settings=rewards&err={quote('مقدار و هزینه باید مثبت باشند')}",
@@ -507,6 +518,12 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             return RedirectResponse(
                 f"/loyalty?tab=overview&settings=rewards&err={quote('جایزه پیدا نشد')}", status_code=303
             )
+        try:
+            reward_value = await staff_prize_value(
+                session, shop_id=scope, prize_type=reward.reward_type, value=int(reward_value),
+            )
+        except ValueError as exc:
+            return RedirectResponse(f"/loyalty?tab=overview&settings=rewards&err={quote(str(exc))}", status_code=303)
         reward.name = (name or reward.name).strip()[:128]
         reward.description = (description or "").strip() or None
         reward.reward_value = max(1, int(reward_value))
@@ -671,6 +688,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         min_purchase_toman: int = Form(0),
         max_discount_toman: str = Form(""),
         expires_days: str = Form(""),
+        gift_plan_id: str = Form(""),
     ):
         try:
             scope = _shop_scope(staff)
@@ -679,12 +697,15 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         mx = str(max_discount_toman or "").strip()
         ex = str(expires_days or "").strip()
         try:
+            value = await staff_prize_value(
+                session, shop_id=scope, prize_type=prize_type, value=int(prize_value), plan_field=gift_plan_id,
+            )
             await upsert_prize(
                 session,
                 reseller_id=scope,
                 label=label,
                 prize_type=prize_type,
-                prize_value=int(prize_value),
+                prize_value=value,
                 weight=int(weight),
                 sort_order=int(sort_order),
                 enabled=True,

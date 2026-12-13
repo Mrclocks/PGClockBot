@@ -27,6 +27,7 @@ from aiogram.methods import (
     SendDocument,
     SendMessage,
     SendPhoto,
+    SendRichMessage,
     TelegramMethod,
 )
 from aiogram.types import (
@@ -45,7 +46,7 @@ from tests.postgres_support import scoped_async_engine
 BOT_ID = 777000
 TOKEN = "123456:TEST"
 SHOP_TOKEN = "654321:SHOP"
-_SEND_TYPES = (SendMessage, SendPhoto, SendDocument)
+_SEND_TYPES = (SendMessage, SendRichMessage, SendPhoto, SendDocument)
 
 
 @dataclass
@@ -248,7 +249,10 @@ class ChatSim:
             self._patches.append(p)
         from app.services import chat_message_ledger
 
-        chat_message_ledger.writer.sessions = self.Session
+        # Restored in stop(): a later test must not reach this chat's database through the shared writer.
+        writer = patch.object(chat_message_ledger.writer, "sessions", self.Session)
+        writer.start()
+        self._patches.append(writer)
         from app.bot import create_bot
 
         self.bot = create_bot(TOKEN, session=self.telegram)

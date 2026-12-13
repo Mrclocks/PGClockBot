@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from app.cli.context import CliContext
 from app.cli.output import CliError, err
 
 
@@ -54,6 +55,22 @@ def build_parser() -> argparse.ArgumentParser:
     rst.add_argument("--env", action="store_true", help="Also restore .env")
     rst.add_argument("--no-restart", action="store_true", help="Do not schedule service restart")
 
+    chk = sub.add_parser("restore-check", help="Show what restoring a backup will do here")
+    chk.add_argument("backup_id", help="Backup id or file name in data/backups/")
+
+    ssl = sub.add_parser("ssl", help="Panel certificate: status, check, issue, renew, ip, disable")
+    ssl_sub = ssl.add_subparsers(dest="ssl_action", required=True)
+    ssl_sub.add_parser("status", help="Certificate, expiry and the paths in .env")
+    ssl_check = ssl_sub.add_parser("check", help="Check DNS and port 80 for a domain")
+    ssl_check.add_argument("domain")
+    ssl_issue = ssl_sub.add_parser("issue", help="Issue a Let's Encrypt certificate and turn HTTPS on")
+    ssl_issue.add_argument("domain")
+    ssl_issue.add_argument("--email", required=True)
+    ssl_sub.add_parser("renew", help="Renew the Let's Encrypt certificate now")
+    ssl_ip = ssl_sub.add_parser("ip", help="Temporary self-signed certificate for the server IP")
+    ssl_ip.add_argument("--ip", default="", help="IPv4 address (default: detected)")
+    ssl_sub.add_parser("disable", help="Turn HTTPS off")
+
     sub.add_parser("migrate", help="Apply Alembic migrations")
 
     rev = sub.add_parser("shop-review", help="List or assign services whose selling shop is unknown")
@@ -69,6 +86,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Machine-readable JSON report",
     )
     return p
+
+
+def _run_ssl(ctx: CliContext, args: argparse.Namespace) -> int:
+    from app.cli import ssl_cmds  # deferred like every command: keeps `pgclock status` fast
+
+    action = args.ssl_action
+    if action == "check":
+        return ssl_cmds.cmd_ssl_check(ctx, domain=args.domain)
+    if action == "issue":
+        return ssl_cmds.cmd_ssl_issue(ctx, domain=args.domain, email=args.email)
+    if action == "ip":
+        return ssl_cmds.cmd_ssl_ip(ctx, ip=args.ip)
+    handlers = {"status": ssl_cmds.cmd_ssl_status, "renew": ssl_cmds.cmd_ssl_renew, "disable": ssl_cmds.cmd_ssl_disable}
+    return handlers[action](ctx)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -134,6 +165,12 @@ def main(argv: list[str] | None = None) -> int:
                 restore_env=bool(args.env),
                 restart=not bool(args.no_restart),
             )
+        if cmd == "restore-check":
+            from app.cli.backup_cmds import cmd_restore_check
+
+            return cmd_restore_check(ctx, name=args.backup_id)
+        if cmd == "ssl":
+            return _run_ssl(ctx, args)
         if cmd == "migrate":
             from app.cli.migrate_cmds import cmd_migrate
 

@@ -65,8 +65,8 @@ _RETRIAL = ToolSection(
     "تست دوباره برای همه، خریدارها یا کاربران بدون خرید", "trial",
 )
 _BACKUP = ToolSection(
-    BACKUP, "بکاپ", "/settings?tab=backup",
-    "ساخت، بازگردانی و بکاپ زمان‌بندی‌شده", "download",
+    BACKUP, "بکاپ / ریستور", "/settings?tab=backup",
+    "ساخت بکاپ، ریستور روی همین سرور یا سرور جدید", "download",
 )
 
 # (group label, section keys in display order); a group with none of them is left out.

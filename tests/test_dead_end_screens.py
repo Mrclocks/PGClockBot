@@ -36,8 +36,9 @@ class ResultScreenTests(unittest.TestCase):
 
     def test_the_backup_panel_keeps_its_actions_files_and_a_way_back(self) -> None:
         data = _callbacks(admin_backup.backup_hub_markup([], {}))
-        self.assertEqual(data[-1], "nv:adm:system")
-        self.assertEqual(data.count("nv:adm:system"), 1)
+        self.assertEqual(data[-1], "nv:adm:settings")
+        self.assertEqual(data.count("nv:adm:settings"), 1)
+        self.assertEqual(data.count("adm:st:sec:backup"), 1)
 
     def test_club_screens_back_up_to_the_club(self) -> None:
         self.assertEqual(_callbacks(loyalty._ref_actions_keyboard())[-1], loyalty.CLUB_HOME)

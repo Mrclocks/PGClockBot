@@ -132,7 +132,7 @@ class MarketingMenuPageTests(RoutesHarness):
 
     PAGES = (
         "/loyalty?tab=overview", "/loyalty?tab=transactions", "/catalog-discounts", "/discount-rules",
-        "/random-discounts", "/gift-codes", "/cashback", "/trial-users", "/funnel", "/channels",
+        "/random-discounts", "/gift-codes", "/cashback", "/referral-gifts", "/funnel", "/channels",
     )
 
     async def page(self, path: str) -> str:

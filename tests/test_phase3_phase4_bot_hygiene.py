@@ -3,12 +3,8 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-
-ROOT = Path(__file__).resolve().parents[1]
-
 
 class BotAdminChromePhase3Tests(unittest.IsolatedAsyncioTestCase):
     async def test_sticky_admin_without_admin_ids_gets_user_menu(self):
@@ -62,38 +58,28 @@ class UserSafeErrorPhase3Tests(unittest.TestCase):
         self.assertEqual(out, "خطای داخلی. دوباره تلاش کنید.")
 
 
-class Phase3Phase4SourceGuards(unittest.TestCase):
-    def test_wallet_payments_shop_use_user_safe_error(self):
-        wallet = (ROOT / "app/bot/handlers/wallet.py").read_text(encoding="utf-8")
-        payments = (ROOT / "app/bot/handlers/payments.py").read_text(encoding="utf-8")
-        shop = (ROOT / "app/bot/handlers/shop.py").read_text(encoding="utf-8")
-        # Phase 1 moved payrev approve/resume/resend errors into the action module.
-        actions = (ROOT / "app/services/payment_review_actions.py").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("user_safe_error", wallet)
-        self.assertIn("user_safe_error", payments)
-        self.assertIn("user_safe_error", shop)
-        self.assertIn("user_safe_error(e)", wallet)
-        self.assertIn('format_message("❌ خطا"', wallet)
-        self.assertIn("user_safe_error", actions)
-        self.assertIn("user_safe_error(exc)", actions)
-        self.assertIn("user_safe_error(send_exc)", actions)
+class GiftCodeFailureTextTests(unittest.IsolatedAsyncioTestCase):
+    async def test_an_unexpected_failure_never_shows_the_database_error(self):
+        from app.bot.handlers.wallet import redeem_gift_for_user
 
-    def test_scheduler_logs_shop_bot_close_failures(self):
-        # The nightly reports, the only place that opens a shop bot, moved out of the scheduler.
-        src = (ROOT / "app/services/daily_report_delivery.py").read_text(encoding="utf-8")
-        idx = src.find("bot.session.close")
-        self.assertGreater(idx, 0)
-        block = src[idx - 220 : idx + 260]
-        self.assertIn("logger.debug", block)
-        self.assertIn("session close failed", block)
-        self.assertNotIn("except Exception:\n                            pass", block)
+        message = SimpleNamespace(answer=AsyncMock())
+        failure = RuntimeError('relation "charge_codes" does not exist at /app/services/charge_codes.py')
+        with patch("app.services.charge_codes.redeem_charge_code", AsyncMock(side_effect=failure)):
+            redeemed = await redeem_gift_for_user(message, AsyncMock(), SimpleNamespace(id=1), "CODE")
+        self.assertFalse(redeemed)
+        reply = message.answer.await_args.args[0]
+        for detail in ("charge_codes", "relation", "/app/"):
+            self.assertNotIn(detail, reply)
 
-    def test_effective_menu_role_documents_phase3(self):
-        src = (ROOT / "app/services/reseller_access.py").read_text(encoding="utf-8")
-        self.assertIn("ADMIN_IDS", src[src.find("async def effective_menu_role") :])
-        self.assertIn("Sticky", src[src.find("async def effective_menu_role") :])
+
+class ShopBotCloseTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_failed_close_of_a_shop_bot_is_logged_and_never_raised(self):
+        from app.services.daily_report_delivery import _close_bot
+
+        bot = SimpleNamespace(session=SimpleNamespace(close=AsyncMock(side_effect=OSError("socket gone"))))
+        with self.assertLogs("app.services.daily_report_delivery", level="DEBUG") as logs:
+            await _close_bot(bot, 7)
+        self.assertIn("shop=7", logs.output[0])
 
 
 if __name__ == "__main__":

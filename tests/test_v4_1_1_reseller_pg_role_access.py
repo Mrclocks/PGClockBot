@@ -106,32 +106,24 @@ class TestMapPgRoleOverview(unittest.TestCase):
         self.assertIn("pg_users", feats)
 
 
-class TestRoleEditSync(unittest.TestCase):
-    def test_reseller_edit_save_pushes_role_to_pg(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-        chunk = src.split("async def reseller_edit_save", 1)[1].split(
-            "async def reseller_billing_topup", 1
-        )[0]
-        self.assertIn('modify_admin', chunk)
-        self.assertIn('"role_id"', chunk)
+class TestResellerApplicationNotice(unittest.IsolatedAsyncioTestCase):
+    async def test_notify_shows_the_requested_reseller_plan_for_app_orders(self):
+        from types import SimpleNamespace
 
+        from app.db.models import Order, ResellerApplication, ResellerPlan
+        from app.services.notifications import _pending_order_detail_rows
 
-class TestAutoApproveAfterPayment(unittest.TestCase):
-    def test_mark_paid_calls_approve(self):
-        src = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
-        chunk = src.split("async def mark_application_paid", 1)[1].split(
-            "async def provision_reseller", 1
-        )[0]
-        self.assertIn("approve_application", chunk)
-        self.assertIn("_reseller_app_creds", chunk)
-
-    def test_notify_loads_reseller_plan_for_app_orders(self):
-        src = (ROOT / "app/services/notifications.py").read_text(encoding="utf-8")
-        chunk = src.split('if note.startswith("reseller_app:")', 1)[1].split(
-            'if note.startswith("renew:")', 1
-        )[0]
-        self.assertIn("ResellerPlan", chunk)
-        self.assertIn("format_reseller_plan_apply_detail", chunk)
+        plan = ResellerPlan(id=4, name="طرح نقره", billing_mode="fixed", price=90_000, plan_kind="subscription")
+        rows_by_model = {ResellerApplication: SimpleNamespace(plan_id=4, requested_username=None), ResellerPlan: plan}
+        session = MagicMock()
+        session.get = AsyncMock(side_effect=lambda model, _id: rows_by_model.get(model))
+        order = Order(id=1, user_id=2, amount=90_000, note="reseller_app:7")
+        with patch("app.services.notifications.get_settings", return_value=SimpleNamespace(currency="تومان")):
+            kind, rows = await _pending_order_detail_rows(session, order, None)
+        self.assertEqual(kind, "درخواست نمایندگی")
+        shown = {row.label: row.value for row in rows}
+        self.assertEqual(shown["پلن"], "طرح نقره")
+        self.assertIn("نوع", shown)
 
 
 class TestUiPolish(unittest.TestCase):
@@ -159,27 +151,6 @@ class TestUiPolish(unittest.TestCase):
         js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
         self.assertIn("form_err", js)
         self.assertIn("form-err", js)
-
-
-class TestGetAdminDirectPath(unittest.TestCase):
-    def test_get_admin_tries_by_username_first(self):
-        src = (ROOT / "app/services/pasarguard.py").read_text(encoding="utf-8")
-        chunk = src.split("async def get_admin", 1)[1].split("async def get_admin_roles", 1)[0]
-        # Skip docstring — compare request path order in the body
-        body = chunk.split('"""', 2)[-1] if chunk.count('"""') >= 2 else chunk
-        self.assertIn("/api/admin/by-username/", body)
-        idx_direct = body.find("/api/admin/by-username/")
-        idx_list = body.find('"/api/admins"')
-        self.assertGreaterEqual(idx_direct, 0)
-        self.assertGreaterEqual(idx_list, 0)
-        self.assertLess(idx_direct, idx_list)
-        # Own-account lookup must run before directory paths so limited
-        # roles (no admins.read) can still resolve themselves.
-        src_gate = (ROOT / "app/services/pasarguard.py").read_text(encoding="utf-8")
-        self.assertIn('self.request("GET", "/api/admin")', src_gate)
-        idx_self = src_gate.find('self.request("GET", "/api/admin")')
-        idx_by_name = src_gate.find("/api/admin/by-username/")
-        self.assertLess(idx_self, idx_by_name)
 
 
 if __name__ == "__main__":

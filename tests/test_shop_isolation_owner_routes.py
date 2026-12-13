@@ -57,6 +57,33 @@ class OwnerShopBoundaryTests(RoutesHarness):
         self.assertIn("ok", parse_qs(urlsplit(response.headers["location"]).query))
         self.assertFalse(await self.exists(BotUser, 8))
 
+    async def add_orders(self) -> None:
+        async with AsyncSession(bind=self.engine, expire_on_commit=False) as session:
+            session.add_all([
+                Order(id=71, user_id=7, amount=7_100, status="awaiting_receipt", reseller_id=SHOP_ID),
+                Order(id=81, user_id=8, amount=8_100, status="awaiting_receipt"),
+            ])
+            await session.commit()
+
+    async def order_status(self, order_id: int) -> str:
+        async with AsyncSession(bind=self.engine) as session:
+            return (await session.get(Order, order_id)).status
+
+    async def test_owner_cannot_approve_or_reject_a_shop_order(self):
+        await self.add_orders()
+        for action in ("approve", "reject"):
+            with self.subTest(action=action):
+                response = await self.post(f"/orders/71/{action}", reason="checked")
+                self.assertIn("err", parse_qs(urlsplit(response.headers["location"]).query))
+                self.assertEqual(await self.order_status(71), "awaiting_receipt")
+
+    async def test_owner_order_list_shows_only_platform_orders(self):
+        await self.add_orders()
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}"
+        page = (await self.client.get("/finance?tab=orders", headers={"cookie": cookie})).text
+        self.assertIn("/orders/81", page)
+        self.assertNotIn("/orders/71", page)
+
     async def test_owner_cannot_approve_a_shop_wallet_topup(self):
         async with AsyncSession(bind=self.engine, expire_on_commit=False) as session:
             session.add(Payment(

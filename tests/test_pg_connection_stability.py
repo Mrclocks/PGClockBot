@@ -232,6 +232,40 @@ class ApiBaseDiscoveryTests(unittest.IsolatedAsyncioTestCase):
             await client.close()
         self.assertEqual(calls, ["/dashboard/openapi.json", "/openapi.json"])
 
+    async def test_only_a_server_that_identifies_as_pasarguard_becomes_the_api_root(self) -> None:
+        from app.config import Settings
+
+        settings = Settings(
+            _env_file=None, PG_BASE_URL="https://127.0.0.1/dashboard", PG_USERNAME="owner",
+            PG_PASSWORD="x", PG_API_KEY="", PG_ACCESS_TOKEN="",
+        )
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            # Another service: an API doc that is not PasarGuard's, and a guarded /api/system.
+            if request.url.path.endswith("/openapi.json"):
+                return httpx.Response(200, text='{"info": {"title": "Internal billing"}}')
+            return httpx.Response(401)
+
+        def factory(base_url: str, **kwargs) -> httpx.AsyncClient:
+            return httpx.AsyncClient(base_url=base_url, transport=httpx.MockTransport(respond))
+
+        with patch("app.services.pasarguard.get_settings", return_value=settings), patch.object(
+            pasarguard, "new_panel_http_client", side_effect=factory
+        ):
+            client = PasarGuardClient(username="owner", access_token="t")
+            client._validated_base, client._validated_until = client.base_url, float("inf")
+            await client._ensure_api_base()
+        self.assertFalse(getattr(client, "_api_base_resolved", False))
+        self.assertEqual(pasarguard._discovered_api_bases, {})
+        await client.close()
+
+    async def test_the_panel_client_does_not_follow_redirects(self) -> None:
+        client = pasarguard.new_panel_http_client(BASE)
+        try:
+            self.assertFalse(client.follow_redirects)
+        finally:
+            await client.aclose()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,6 +19,7 @@ from app.services.referral_registration import (
     normalize_referral_code,
     referral_required_outbound,
 )
+from app.services.member_join_notify import announce_new_member
 from app.services.reseller_bots import lookup_reseller_by_bot_token
 from app.services.shop_customer_block import blocked_notice
 from app.services.users import (
@@ -663,6 +664,8 @@ class UserMiddleware(BaseMiddleware):
                         except Exception:
                             logger.debug("__call__: ignored failure", exc_info=True)
                     return None
+                if bot is not None and user.join_notified_at is None:
+                    await announce_new_member(bot, session, user)
                 if typed_code and user.referred_by_id:
                     from aiogram.filters.command import CommandObject
                     from app.bot.handlers.start import cmd_start

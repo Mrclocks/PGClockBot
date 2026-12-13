@@ -34,14 +34,14 @@ class CoverageTests(unittest.TestCase):
         for action in (*ACTION_NOTICE_TITLES, *CLEANUP_NOTICE_TEXTS):
             self.assertIn(notice_text_key(action), NOTICE_TEXT_KEYS, action)
 
-    def test_texts_are_on_the_notifications_tab_and_in_both_bots(self) -> None:
-        tab_keys = keys_for_tab("notifications")
+    def test_texts_are_on_the_customer_alerts_tab_and_in_both_bots(self) -> None:
+        tab_keys = keys_for_tab("customer_alerts")
         for key in NOTICE_TEXT_KEYS:
             with self.subTest(key=key):
                 self.assertIn(key, tab_keys)
                 self.assertIn(key, admin_settings.FIELDS)
                 self.assertIn(key, reseller_settings.FIELDS)
-        groups = TAB_SETTING_GROUPS["notifications"]
+        groups = TAB_SETTING_GROUPS["customer_alerts"]
         self.assertTrue(all(name in SETTING_GROUPS for name in groups))
 
 
@@ -175,7 +175,7 @@ if __name__ == "__main__":
 
 
 class WebTabTests(RoutesHarness):
-    """The texts are on the owner's and the shop's notifications tab; a shop saves only its own copy."""
+    """The texts are on the owner's and the shop's customer alerts tab; a shop saves only its own copy."""
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -184,7 +184,7 @@ class WebTabTests(RoutesHarness):
 
     async def test_both_pages_render_the_text_fields(self) -> None:
         field = f'name="s_{notice_text_key("pg_user_revoke_sub")}"'
-        for session, path in ((OWNER_SESSION, "/settings?tab=notifications"), (SHOP_SESSION, "/shop-settings?tab=notifications")):
+        for session, path in ((OWNER_SESSION, "/settings?tab=customer_alerts"), (SHOP_SESSION, "/shop-settings?tab=customer_alerts")):
             with self.subTest(path=path):
                 response = await self.call(session, "GET", path)
                 self.assertEqual(response.status_code, 200)
@@ -195,7 +195,7 @@ class WebTabTests(RoutesHarness):
         cookie = f"session={self.signer.dumps(SHOP_SESSION)}; csrf=token"
         headers = {"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test"}
         response = await self.client.post(
-            "/shop-settings?tab=notifications", headers=headers, data={f"s_{key}": "تمدید شد: {service_name}"}
+            "/shop-settings?tab=customer_alerts", headers=headers, data={f"s_{key}": "تمدید شد: {service_name}"}
         )
         self.assertEqual(response.status_code, 303)
         async with async_sessionmaker(self.engine, expire_on_commit=False)() as session:

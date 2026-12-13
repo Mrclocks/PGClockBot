@@ -1,4 +1,4 @@
-"""General add-on packs fit every plan category; category packs stay category-only."""
+"""General add-on packs fit every service; a category pack fits its category and services without one."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ import sqlalchemy as sa
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import BotUser, Plan, PlanCategory, ServiceAddonPack, UserService
+from app.db.models import BotUser, Order, Plan, PlanCategory, ServiceAddonPack, UserService
+from app.services.custom_plans import CUSTOM_ORDER_NOTE
 from app.services.plan_categories import delete_category
 from app.services.service_addons import (
     create_addon_order,
@@ -57,9 +58,13 @@ class AddonCase(unittest.IsolatedAsyncioTestCase):
                 Plan(id=1, name="vip", price=1, category_id=1),
                 Plan(id=2, name="eco", price=1, category_id=2),
                 Plan(id=3, name="bare", price=1),
+                Plan(id=4, name="پلن دلخواه", price=1, is_active=False),
                 UserService(id=10, bot_user_id=1, plan_id=1, pg_user_id=1, pg_username="vip-svc"),
                 UserService(id=11, bot_user_id=1, plan_id=3, pg_user_id=2, pg_username="bare-svc"),
                 UserService(id=12, bot_user_id=6, plan_id=1, pg_user_id=3, pg_username="shop-svc"),
+                UserService(id=13, bot_user_id=1, plan_id=4, pg_user_id=4, pg_username="custom-svc"),
+                UserService(id=14, bot_user_id=6, plan_id=3, pg_user_id=5, pg_username="shop-bare-svc"),
+                Order(id=40, user_id=1, plan_id=4, amount=1, status="completed", note=CUSTOM_ORDER_NOTE),
                 ServiceAddonPack(id=1, name="G5", kind="volume", amount=5, price=800, is_general=True),
                 ServiceAddonPack(id=2, name="G10", kind="volume", amount=10, price=1000, is_general=True),
                 ServiceAddonPack(id=3, name="VIP10", kind="volume", amount=10, price=3000, category_id=1, is_general=False),
@@ -85,8 +90,17 @@ class AddonCase(unittest.IsolatedAsyncioTestCase):
 
 class VisibilityTests(AddonCase):
     async def test_general_packs_reach_every_category_and_uncategorized_services(self):
-        self.assertEqual(await self.names(11, "volume"), ["G5", "G10"])
         self.assertEqual(await self.names(10, "duration"), ["D7"])
+        self.assertEqual(await self.names(11, "duration"), ["D7"])
+
+    async def test_a_service_without_a_category_sees_every_categorys_packs(self):
+        self.assertEqual(await self.names(11, "volume"), ["G5", "G10", "VIP10", "ECO5"])
+
+    async def test_a_custom_plan_service_sees_every_categorys_packs(self):
+        self.assertEqual(await self.names(13, "volume"), ["G5", "G10", "VIP10", "ECO5"])
+
+    async def test_a_shop_service_without_a_category_sees_only_its_shops_packs(self):
+        self.assertEqual(await self.names(14, "volume", shop_id=5), ["SHOP10"])
 
     async def test_a_category_pack_beats_a_general_pack_of_the_same_size(self):
         self.assertEqual(await self.names(10, "volume"), ["G5", "VIP10"])
@@ -94,7 +108,7 @@ class VisibilityTests(AddonCase):
     async def test_other_categories_and_inactive_packs_stay_hidden(self):
         for name in ("ECO5", "OFF"):
             self.assertNotIn(name, await self.names(10, "volume"))
-            self.assertNotIn(name, await self.names(11, "volume"))
+        self.assertNotIn("OFF", await self.names(11, "volume"))
 
     async def test_a_shop_sees_only_its_own_packs(self):
         self.assertEqual(await self.names(12, "volume", shop_id=5), ["SHOP10"])
@@ -129,9 +143,15 @@ class PurchaseTests(AddonCase):
             with self.assertRaises(ValueError):
                 await create_addon_order(session, user_id=1, service=service, pack=pack)
 
-    async def test_a_category_pack_is_refused_for_an_uncategorized_service(self):
+    async def test_a_category_pack_can_be_bought_for_a_custom_plan_service(self):
         async with self.Session() as session:
-            service, pack = await session.get(UserService, 11), await session.get(ServiceAddonPack, 3)
+            service, pack = await session.get(UserService, 13), await session.get(ServiceAddonPack, 3)
+            order = await create_addon_order(session, user_id=1, service=service, pack=pack)
+            self.assertEqual(order.amount, 3000)
+
+    async def test_another_shops_pack_is_refused_for_a_service_without_a_category(self):
+        async with self.Session() as session:
+            service, pack = await session.get(UserService, 11), await session.get(ServiceAddonPack, 7)
             with self.assertRaises(ValueError):
                 await create_addon_order(session, user_id=1, service=service, pack=pack)
 

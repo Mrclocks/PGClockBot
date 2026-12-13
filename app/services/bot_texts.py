@@ -100,6 +100,9 @@ SERVICE_CARD = BotTextGroup(
         BotText("service_card_label_time_left", "برچسب زمان مانده", "زمان مانده"),
         BotText("service_card_details", "عنوان جزئیات بیشتر", "جزئیات بیشتر"),
         BotText("service_card_label_last_online", "برچسب آخرین آنلاین", "⏱ آخرین آنلاین"),
+        BotText("service_card_label_sub_updated", "برچسب آخرین آپدیت اشتراک", "🔄 آخرین آپدیت اشتراک"),
+        BotText("service_card_label_client", "برچسب برنامه متصل", "📱 برنامه"),
+        BotText("service_card_label_first_connected", "برچسب اولین اتصال", "🟢 اولین اتصال"),
     ),
 )
 

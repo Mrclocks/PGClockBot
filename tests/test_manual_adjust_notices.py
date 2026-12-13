@@ -156,6 +156,32 @@ class PlatformWalletReasonTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             self.assertEqual(int((await session.get(BotUser, 1)).wallet_balance or 0), 15_000)
 
+    async def test_web_platform_wallet_follows_the_chosen_mode(self):
+        from fastapi import FastAPI
+        import httpx
+        from app.api.user_pages import register_user_pages
+        from app.db.models import BotUser
+
+        staff = {
+            "role": "admin", "username": "root", "org_principal_id": 1,
+            "org_depth": 0, "org_parent_id": None, "org_status": "active",
+        }
+
+        async def get_db():
+            async with self.Session() as session:
+                yield session
+
+        app = FastAPI()
+        register_user_pages(app, render=lambda *a, **k: None, require_admin=lambda: staff, get_db=get_db)
+        with patch("app.services.manual_adjust_notices.schedule_customer_notice"):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                for mode, location in (("debit", "ok="), ("noop", "err=")):
+                    resp = await client.post("/users/1/wallet-credit", data={
+                        "amount": "4000", "mode": mode, "note": "اصلاح موجودی", "nonce": secrets.token_hex(8)})
+                    self.assertIn(location, resp.headers["location"])
+        async with self.Session() as session:
+            self.assertEqual(int((await session.get(BotUser, 1)).wallet_balance or 0), 6_000)
+
     async def test_bot_reason_step_rejects_short_reason(self):
         from app.bot.handlers.admin_wallet_adjust import adm_users_wallet_reason_save
 
