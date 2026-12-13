@@ -40,6 +40,16 @@ class VerifyResult:
     review_reason: str = ""
 
 
+# Bounds what a rejected provider response can put in one log line.
+_LOGGED_FIELDS = 24
+_LOGGED_FIELD_CHARS = 32
+
+
+def response_field_names(data: dict[str, Any]) -> list[str]:
+    """Field names of a provider response for a log line, without any of its values."""
+    return [str(name)[:_LOGGED_FIELD_CHARS] for name in sorted(data, key=str)[:_LOGGED_FIELDS]]
+
+
 class PspAdapter(Protocol):
     name: str
 

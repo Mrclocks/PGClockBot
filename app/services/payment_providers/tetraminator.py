@@ -8,7 +8,12 @@ from typing import Any
 
 import httpx
 
-from app.services.payment_providers.base import CheckoutRequest, CheckoutResult, VerifyResult
+from app.services.payment_providers.base import (
+    CheckoutRequest,
+    CheckoutResult,
+    VerifyResult,
+    response_field_names,
+)
 
 logger = logging.getLogger(__name__)
 _API = "https://api.tetraminator.com/v1"
@@ -37,7 +42,7 @@ def _checkout(data: dict[str, Any]) -> CheckoutResult:
     ):
         if data.get(field) == link:
             return CheckoutResult(external_ref=ref, checkout_url=link)
-    logger.warning("Tetraminator rejected checkout links, fields=%r", sorted(data)[:24])
+    logger.warning("Tetraminator rejected checkout links, fields=%r", response_field_names(data))
     raise ValueError(_ERROR)
 
 

@@ -45,6 +45,15 @@ def test_rejected_links_log_only_field_names(caplog: pytest.LogCaptureFixture) -
     assert "private-link" not in caplog.text
 
 
+def test_rejected_response_logs_bounded_field_names(caplog: pytest.LogCaptureFixture) -> None:
+    data = {"status": True, "pay_id": REF, "a" * 500: 1, **{f"f{index:03}": index for index in range(60)}}
+    with pytest.raises(ValueError):
+        tetraminator._checkout(data)
+    assert "a" * 33 not in caplog.text
+    assert "a" * 32 in caplog.text
+    assert "f059" not in caplog.text
+
+
 def _request(currency: str = "IRT", callback: str = "https://shop.test/return") -> CheckoutRequest:
     return CheckoutRequest(1, 2, 500000, currency, "invoice", callback, callback, {})
 
