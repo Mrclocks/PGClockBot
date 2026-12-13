@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.services.payment_providers.abangateway import AbanGatewayAdapter
 from app.services.payment_providers.aqayepardakht import AqayepardakhtAdapter
 from app.services.payment_providers.base import PspAdapter
 from app.services.payment_providers.blupal import BluPalAdapter
@@ -28,6 +29,8 @@ def get_psp_adapter(provider: str, *, ui: dict, public_base_url: str) -> PspAdap
             pin=str(ui.get("psp_merchant_id") or ""),
             sandbox=str(ui.get("psp_sandbox") or "0") in {"1", "true", "yes", "on"},
         )
+    if name == "abangateway":
+        return AbanGatewayAdapter(api_key=str(ui.get("psp_merchant_id") or ""))
     if name == "sunpay":
         # Credential reuses psp_merchant_id (مرچنت/کلید API); PAY_URL is psp_pay_url.
         # validate_sunpay_pay_url runs inside the adapter (https-only, no private hosts).
