@@ -16,8 +16,17 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, PaymentSettlement
+from app.services.atlaspay_instructions import FA_DIGITS, instructions
 from app.services.chat_records import keep_sent
-from app.services.payment_settlement import PspCheckOutcome, check_psp_payment, claim_psp_check_slot
+from app.services.formatting import format_toman
+from app.services.payment_providers.base import Card
+from app.services.payment_settlement import (
+    PspCheckOutcome,
+    check_psp_payment,
+    claim_psp_check_slot,
+    public_checkout_button_url,
+    with_psp_checkout_guidance,
+)
 from app.services.psp_gateways import PspGateway
 from app.services.redact import user_safe_error
 from app.services.users import current_shop_reseller_id
@@ -49,23 +58,27 @@ def psp_check_button(settlement_id: int) -> InlineKeyboardButton:
 
 
 def checkout_message(
-    callback: CallbackQuery, buyer: BotUser, settlement: PaymentSettlement, ui: dict, body: str
+    callback: CallbackQuery, buyer: BotUser, settlement: PaymentSettlement, ui: dict, body: str,
+    card: Card | None = None,
 ) -> tuple[str, list[list[InlineKeyboardButton]]]:
-    from app.services.atlaspay_instructions import instructions
-    from app.services.payment_settlement import public_checkout_button_url, with_psp_checkout_guidance
-
     rows: list[list[InlineKeyboardButton]] = []
     if getattr(settlement, "provider", "") == "atlaspay":
         if (not callback.message or callback.message.chat.type != "private"
             or callback.message.chat.id != buyer.telegram_id or callback.from_user.id != buyer.telegram_id):
             return "اطلاعات پرداخت فقط در گفت‌وگوی خصوصی خریدار نمایش داده می‌شود.", []
-        info = instructions(settlement)
+        info = instructions(settlement, card)
         if info.can_pay:
             rows.append([InlineKeyboardButton(text="💳 پرداخت", url=settlement.checkout_url)])
             if info.receipt:
                 rows.append([InlineKeyboardButton(text="📎 ارسال رسید", url=info.receipt)])
         rows.append([psp_check_button(int(settlement.id))])
-        return escape(info.text), rows
+        lines = []
+        if info.total:
+            lines.append(f"مبلغ دقیق واریز با کارمزد: {format_toman(info.total).translate(FA_DIGITS)}")
+        if info.card_number:
+            lines.append(f"شماره کارت: <code>{escape(info.card_number)}</code>")
+        lines.append(escape(info.text))
+        return "\n".join(lines), rows
     link = public_checkout_button_url(settlement, ui=ui)
     if link.startswith(("http://", "https://")):
         rows.append([InlineKeyboardButton(text="🏦 ورود به درگاه", url=link)])

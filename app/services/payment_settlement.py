@@ -43,8 +43,7 @@ from app.services.orders import DeliveryAttempt, approve_payment
 from app.services.shop_scope import payment_shop_id
 from app.services.payment_providers import get_psp_adapter
 from app.services.psp_gateways import PspGateway, choose_psp_gateway, find_psp_gateway
-from app.services.payment_providers.atlaspay import AtlasCheckout
-from app.services.payment_providers.base import CheckoutRequest, CheckoutResult, VerifyResult
+from app.services.payment_providers.base import Card, CheckoutRequest, VerifyResult
 from app.services.payment_providers.card_auto import (
     parse_card_auto_event,
     verify_signature,
@@ -435,12 +434,6 @@ def _verify_gateway(ui: dict, settlement: PaymentSettlement) -> PspGateway:
     return gateway
 
 
-def _attach_checkout_card(settlement: PaymentSettlement, result: CheckoutResult) -> None:
-    # Unmapped and only available during the current request, never in provider_payload.
-    if isinstance(result, AtlasCheckout):
-        settlement._atlas_card = result.card
-
-
 async def _checkout_metadata(session: AsyncSession, payment: Payment, provider: str) -> dict[str, int]:
     metadata = {"payment_id": int(payment.id)}
     if provider == "atlaspay":
@@ -458,6 +451,20 @@ async def create_psp_checkout(
     description: str = "",
     gateway_id: str | None = None,
 ) -> PaymentSettlement:
+    row, _ = await create_psp_checkout_with_details(
+        session, payment, reseller_id=reseller_id, description=description, gateway_id=gateway_id
+    )
+    return row
+
+
+async def create_psp_checkout_with_details(
+    session: AsyncSession,
+    payment: Payment,
+    *,
+    reseller_id: int | None = None,
+    description: str = "",
+    gateway_id: str | None = None,
+) -> tuple[PaymentSettlement, Card | None]:
     """Create or reuse the single open PSP settlement for this payment (race-safe).
 
     ``gateway_id`` picks one of the shop's enabled gateways (the first when omitted). An
@@ -509,7 +516,7 @@ async def create_psp_checkout(
 
     if existing:
         if _checkout_to_keep(existing):
-            return existing
+            return existing, None
         # FAILED / CREATED without URL / stale → reuse same row (deterministic key).
         settlement = existing
         settlement.shop_owner_id = shop_owner_id
@@ -548,12 +555,12 @@ async def create_psp_checkout(
             if inserted is not None and inserted.status == SettlementStatus.AWAITING.value and (
                 inserted.checkout_url or ""
             ).strip():
-                return inserted
+                return inserted, None
             if inserted is not None and inserted.status in {
                 SettlementStatus.SETTLING.value,
                 SettlementStatus.SETTLED.value,
             }:
-                return inserted
+                return inserted, None
             raced = await _await_open_settlement(
                 session,
                 idem=idem,
@@ -564,14 +571,14 @@ async def create_psp_checkout(
             if raced is None:
                 raise ValueError("ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید")
             if raced.status == SettlementStatus.FAILED.value:
-                return raced
+                return raced, None
             if raced.status in {
                 SettlementStatus.SETTLING.value,
                 SettlementStatus.SETTLED.value,
             }:
-                return raced
+                return raced, None
             if (raced.checkout_url or "").strip():
-                return raced
+                return raced, None
             raise ValueError("ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید")
         settlement = inserted
 
@@ -602,7 +609,6 @@ async def create_psp_checkout(
         await session.commit()
         raise
 
-    _attach_checkout_card(settlement, result)
     checkout_url = result.checkout_url
     if provider == "mock":
         checkout_url = _embed_mock_token(checkout_url, token)
@@ -615,7 +621,7 @@ async def create_psp_checkout(
         payment.receipt_file_id = f"psp:{provider}:{result.external_ref}"[:255]
     await session.commit()
     await session.refresh(settlement)
-    return settlement
+    return settlement, result.card
 
 
 async def create_card_auto_awaiting(

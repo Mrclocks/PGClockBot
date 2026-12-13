@@ -36,7 +36,13 @@
   {% if topup %}
   <div class="card" id="topup-instructions">
     {% if topup.atlas_total %}
-    <h2>پرداخت اطلس‌پی</h2>
+    <h2>مبلغ دقیق واریز با کارمزد <span dir="ltr">{{ topup.atlas_total | money }}</span> تومان</h2>
+    {% if topup.atlas_card %}
+    <div class="magic-link-field has-copy" dir="ltr">
+      <input class="magic-link-input" type="text" readonly value="{{ topup.atlas_card }}" id="atlas-card" aria-label="شماره کارت" />
+      <button type="button" class="magic-link-copy" data-copy="{{ topup.atlas_card }}" data-copy-from="#atlas-card" data-copy-idle="کپی" aria-label="کپی شماره کارت">{{ icon('copy', 'btn-ico') }}کپی</button>
+    </div>
+    {% endif %}
     {% for line in topup.note.splitlines() %}<p>{{ line }}</p>{% endfor %}
     {% else %}
     <h2>پرداخت <span dir="ltr">{{ topup.amount | money }}</span></h2>
@@ -45,7 +51,7 @@
     {% if topup.crypto_address %}<p>{% if topup.crypto_amount %}<b dir="ltr">{{ topup.crypto_amount }}</b> {% endif %}{{ topup.crypto_asset }} ({{ topup.crypto_network }}) به آدرس <b dir="ltr">{{ topup.crypto_address }}</b></p>{% endif %}
     {% if topup.gateway_link %}<p><a class="btn" href="{{ topup.gateway_link }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}پرداخت در {{ topup.gateway_name or 'درگاه' }}</a></p>{% endif %}
     {% if topup.checkout_url %}<p><a class="btn" href="{{ topup.checkout_url }}" rel="noopener noreferrer">{{ icon('external', 'btn-ico') }}رفتن به درگاه پرداخت</a></p>{% endif %}
-    {% if topup.atlas_receipt_url %}<p><a class="btn ghost" href="{{ topup.atlas_receipt_url }}" rel="noopener noreferrer">📎 ارسال رسید</a></p>{% endif %}
+    {% if topup.atlas_receipt_url %}<p><a class="btn btn-ghost" href="{{ topup.atlas_receipt_url }}" rel="noopener noreferrer">{{ icon('receipt', 'btn-ico') }}ارسال رسید</a></p>{% endif %}
     {% if topup.note and not topup.atlas_total %}<p class="muted">{{ topup.note }}</p>{% endif %}
     {% if topup.needs_receipt %}
     <form method="post" action="/my-subscription/wallet/topup/{{ topup.payment_id }}/receipt" enctype="multipart/form-data" class="form-stack">

@@ -477,7 +477,7 @@ async def _show_psp_topup(
     gateway_id: str | None,
 ) -> None:
     """Wallet top-up through an API gateway; asks which one first when the shop has several."""
-    from app.services.payment_settlement import create_psp_checkout
+    from app.services.payment_settlement import create_psp_checkout_with_details
 
     choices = gateway_choices(ui)
     if choices and gateway_id is None:
@@ -492,7 +492,7 @@ async def _show_psp_topup(
     await callback.answer("در حال آماده‌سازی درگاه…")
     try:
         payment = await create_wallet_topup(session, db_user.id, amount, method=method)
-        settlement = await create_psp_checkout(
+        settlement, card = await create_psp_checkout_with_details(
             session, payment, description=f"شارژ کیف پول #{payment.id}", gateway_id=gateway_id
         )
     except ValueError as e:
@@ -512,7 +512,7 @@ async def _show_psp_topup(
     except Exception:
         body = f"مبلغ {amount_txt} را از درگاه آنلاین پرداخت کنید."
     body += f"\n\n(پرداخت #{payment.id})"
-    body, rows = checkout_message(callback, db_user, settlement, ui, body)
+    body, rows = checkout_message(callback, db_user, settlement, ui, body, card)
     rows.append(
         [kb.back_button(ui, "wallet:home")]
     )

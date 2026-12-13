@@ -15,7 +15,7 @@ from app.bot.handlers.psp_check import checkout_message
 from app.db.models import BotUser, Payment, PaymentMethod, PaymentStatus, SettlementStatus
 from app.services.payment_providers import atlaspay
 from app.services.payment_providers.base import CheckoutRequest
-from app.services.payment_settlement import complete_psp_return, create_psp_checkout, poll_psp_settlements
+from app.services.payment_settlement import complete_psp_return, create_psp_checkout_with_details, poll_psp_settlements
 from app.services.psp_settlement_review import is_in_review
 from app.services.users import clear_settings_cache, set_settings_bulk
 from app.services.wallet import get_wallet_balance
@@ -55,17 +55,17 @@ def _message(data: dict, chat: int = 7002) -> tuple:
         external_ref=result.external_ref,
         checkout_url=result.checkout_url,
         provider_payload=json.dumps(result.raw),
-        _atlas_card=result.card,
     )
     callback = SimpleNamespace(
         message=SimpleNamespace(chat=SimpleNamespace(type="private", id=chat)), from_user=SimpleNamespace(id=7002)
     )
-    return checkout_message(callback, SimpleNamespace(telegram_id=7002), row, {}, "100,000")
+    return checkout_message(callback, SimpleNamespace(telegram_id=7002), row, {}, "100,000", result.card)
 
 
 def test_direct_card_and_receipt_in_one_private_message() -> None:
-    text, rows = _message(DIRECT)
-    assert all(v in text for v in (CARD, "109,739", "Ali &lt;Foo&gt;", "Bank", "abc123", "۲ دقیقه", "یک رسید"))
+    text, rows = _message({**DIRECT, "paymentDeadlineAt": "2099-01-01T10:15:00Z"})
+    assert "۱۳:۴۵" in text and "۲۰ دقیقه" not in text
+    assert all(v in text for v in (f"<code>{CARD}</code>", "۱۰۹٬۷۳۹", "Ali &lt;Foo&gt;", "Bank", "abc123", "۲ دقیقه", "یک رسید"))
     assert "100,000" not in text
     assert rows[0][0].url == LINK
     assert rows[1][0].url == RECEIPT
@@ -89,6 +89,7 @@ def test_masked_card_still_has_receipt_and_legacy_link_is_optional() -> None:
         {"receiptBotLink": RECEIPT.replace("atlaspaybot", "elsewhere")},
         {"totalAmountToman": 99999},
         {"orderId": True},
+        {"totalAmountToman": "109739"},
         {"paymentDeadlineAt": "bad"},
     ],
 )
@@ -98,6 +99,24 @@ def test_invalid_checkout(change: dict) -> None:
 
 
 class AtlasAdapterTests(IsolatedAsyncioTestCase):
+    async def test_reference_survives_timeout(self) -> None:
+        adapter = atlaspay.AtlasPayAdapter(api_key=KEY)
+        req = CheckoutRequest(1, 2, 100000, "IRT", "test", "", "", {"telegram_id": 7})
+        refs = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            refs.append(json.loads(request.content)["merchantOrderRef"])
+            if len(refs) == 1:
+                raise httpx.ReadTimeout("timeout")
+            return httpx.Response(400)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            with patch.object(atlaspay, "_http", return_value=client):
+                for _ in range(2):
+                    with self.assertRaises(ValueError):
+                        await adapter.create_checkout(req)
+        self.assertEqual(refs[0], refs[1])
+
     async def test_missing_buyer_and_bad_amount(self) -> None:
         with patch.object(atlaspay, "_http") as client:
             for amount, buyer in [(49999, 7), (2000001, 7), (100000, None)]:
@@ -172,11 +191,11 @@ class AtlasPaySettlementTests(PostgresTestCase):
             )
             session.add(payment)
             await session.commit()
-            row = await create_psp_checkout(session, payment, reseller_id=9201, gateway_id="atlas")
+            row, card = await create_psp_checkout_with_details(session, payment, reseller_id=9201, gateway_id="atlas")
             self.assertEqual(row.checkout_url, LINK)
             self.assertNotIn(CARD, row.provider_payload)
             self.assertNotIn("Ali", row.provider_payload)
-            self.assertEqual(row._atlas_card.number, CARD)
+            self.assertEqual(card.number, CARD)
             self.sid = row.id
             self.args = dict(provider="atlaspay", settlement_id=row.id, callback_params={"invoice_id": "999"})
 
@@ -216,6 +235,9 @@ class AtlasPaySettlementTests(PostgresTestCase):
     async def test_missing_delivery_flag(self) -> None:
         self.inquiry.pop("requiresManualDelivery")
         await self._review({})
+
+    async def test_string_amount(self) -> None:
+        await self._review({"totalAmountToman": "109739"})
 
     async def test_wrong_reference(self) -> None:
         await self._review({"merchantOrderRef": "other"})
@@ -264,6 +286,7 @@ class AtlasPaySettlementTests(PostgresTestCase):
             await session.commit()
             start = await _prepare_payment(session, payment, "psp", {"id": "atlas"}, {})
             self.assertEqual(start.atlas_total, 109739)
-            self.assertIn(CARD, start.note)
+            self.assertEqual(start.atlas_card, CARD)
+            self.assertNotIn(CARD, start.note)
             self.assertEqual(start.atlas_receipt_url, RECEIPT)
             self.assertFalse(start.needs_receipt)

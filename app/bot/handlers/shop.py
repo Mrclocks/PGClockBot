@@ -2631,7 +2631,7 @@ async def pay_psp_cb(
     """Additive API PSP checkout (mock / zarinpal) — no receipt photo required."""
     from aiogram.types import InlineKeyboardMarkup
 
-    from app.services.payment_settlement import create_psp_checkout
+    from app.services.payment_settlement import create_psp_checkout_with_details
 
     ui = await get_all_settings(session)
     if not on(ui.get("pay_psp_enabled")):
@@ -2650,7 +2650,7 @@ async def pay_psp_cb(
         payment = await start_method_payment(
             session, order, db_user.id, PaymentMethod.PSP.value
         )
-        settlement = await create_psp_checkout(
+        settlement, card = await create_psp_checkout_with_details(
             session,
             payment,
             description=f"سفارش #{order.id}",
@@ -2676,7 +2676,7 @@ async def pay_psp_cb(
             "پس از پرداخت، به همین چت ربات برگردید؛ تأیید و تحویل خودکار است."
         )
     body += f"\n\n(پرداخت #{payment.id})"
-    body, rows = checkout_message(callback, db_user, settlement, ui, body)
+    body, rows = checkout_message(callback, db_user, settlement, ui, body, card)
     if callback.message:
         from app.bot.nav_input import cancel_keyboard
 

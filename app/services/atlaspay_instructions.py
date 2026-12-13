@@ -7,7 +7,10 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from app.db.models import PaymentSettlement
-from app.services.payment_providers.atlaspay import Card, deadline, receipt_link, saved_order
+from app.services.payment_providers.atlaspay import deadline, receipt_link, saved_order
+from app.services.payment_providers.base import Card
+
+FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
 
 @dataclass(frozen=True)
@@ -16,9 +19,10 @@ class Instructions:
     receipt: str = field(repr=False)
     can_pay: bool
     total: int | None = None
+    card_number: str | None = field(default=None, repr=False)
 
 
-def instructions(row: PaymentSettlement) -> Instructions:
+def instructions(row: PaymentSettlement, card: Card | None = None) -> Instructions:
     saved = saved_order(row.provider_payload)
     expires = deadline(saved.get("deadline"))
     if not expires or expires <= datetime.now(timezone.utc):
@@ -28,15 +32,12 @@ def instructions(row: PaymentSettlement) -> Instructions:
             False,
         )
     receipt = receipt_link(saved.get("receipt"), str(row.external_ref))
-    card: Card | None = getattr(row, "_atlas_card", None)
     local = expires.astimezone(ZoneInfo("Asia/Tehran"))
     lines = [
-        f"مبلغ دقیق واریز با کارمزد: {saved['total']:,} تومان",
         "مبلغ را گرد نکنید و کارمزد جداگانه اضافه نکنید.",
-        f"مهلت پرداخت تا {local:%H:%M} به وقت تهران (۲۰ دقیقه از ایجاد سفارش)",
+        f"مهلت پرداخت تا {local:%H:%M} به وقت تهران".translate(FA_DIGITS),
     ]
     if card:
-        lines.append(f"شماره کارت: {card.number}")
         if card.holder:
             lines.append(f"به نام: {card.holder}")
         if card.bank:
@@ -48,4 +49,4 @@ def instructions(row: PaymentSettlement) -> Instructions:
             "اگر تا ۲ دقیقه پس از واریز تأیید نشد، با همین حساب تلگرام از «📎 ارسال رسید» تصویر رسید را در ربات اطلس‌پی بفرستید. هر سفارش فقط یک رسید می‌پذیرد."
         )
     lines.append(f"کد پیگیری: {saved['tracking']}")
-    return Instructions("\n".join(lines), receipt, True, saved["total"])
+    return Instructions("\n".join(lines), receipt, True, saved["total"], card.number if card else None)

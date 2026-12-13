@@ -5,14 +5,12 @@ from __future__ import annotations
 import json
 import logging
 import re
-import secrets
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
 import httpx
 
-from app.services.payment_providers.base import CheckoutRequest, CheckoutResult, VerifyResult
+from app.services.payment_providers.base import Card, CheckoutRequest, CheckoutResult, VerifyResult
 
 logger = logging.getLogger(__name__)
 _URL = "https://api.atlaspay.space/api/v1/orders"
@@ -36,6 +34,10 @@ def positive(value: object) -> int:
     if isinstance(value, str) and re.fullmatch("[0-9]{1,20}", value):
         return int(value)
     return 0
+
+
+def _amount(value: object) -> int:
+    return positive(value) if type(value) is int else 0
 
 
 def saved_order(payload: str | None) -> dict[str, Any]:
@@ -70,19 +72,6 @@ def receipt_link(value: object, ref: str) -> str:
     return _link(value, f"{_BOT}?start=r_{ref}_")
 
 
-@dataclass(frozen=True, repr=False)
-class Card:
-    number: str
-    holder: str
-    bank: str
-
-
-@dataclass(frozen=True)
-class AtlasCheckout(CheckoutResult):
-    # Transient, never part of provider_payload.
-    card: Card | None = field(default=None, repr=False)
-
-
 def _direct_card(data: dict[str, Any]) -> Card | None:
     number = data.get("cardNumber")
     if not isinstance(number, str) or not re.fullmatch("[0-9]{16}", number):
@@ -90,9 +79,9 @@ def _direct_card(data: dict[str, Any]) -> Card | None:
     return Card(number, str(data.get("cardHolderName") or "")[:100], str(data.get("bankName") or "")[:100])
 
 
-def _checkout(data: dict[str, Any], merchant: str, amount: int) -> AtlasCheckout:
+def _checkout(data: dict[str, Any], merchant: str, amount: int) -> CheckoutResult:
     ref = positive(data.get("orderId"))
-    total = positive(data.get("totalAmountToman"))
+    total = _amount(data.get("totalAmountToman"))
     tracking = data.get("trackingCode")
     expires = deadline(data.get("paymentDeadlineAt"))
     link = _link(data.get("customerStartLink"), f"{_BOT}/pay?startapp=order_{ref}_")
@@ -120,7 +109,7 @@ def _checkout(data: dict[str, Any], merchant: str, amount: int) -> AtlasCheckout
         "deadline": expires.isoformat(),
         "receipt": receipt,
     }
-    return AtlasCheckout(str(ref), link, raw, _direct_card(data))
+    return CheckoutResult(str(ref), link, raw, _direct_card(data))
 
 
 def _paid(data: dict[str, Any], saved: dict[str, Any], ref: str, amount: int, *, inquiry: bool = False) -> VerifyResult:
@@ -139,13 +128,13 @@ def _paid(data: dict[str, Any], saved: dict[str, Any], ref: str, amount: int, *,
     ):
         return VerifyResult(False, ref, review_reason="invoice_mismatch")
     tracking = str(saved["tracking"])
-    actual = positive(data.get("actualReceivedAmountToman"))
+    actual = _amount(data.get("actualReceivedAmountToman"))
     if data.get("requiresManualDelivery") is not False:
         return VerifyResult(False, ref, amount=actual or None, reference=tracking, review_reason="atlas_manual")
     if (
         saved.get("base") != amount
-        or positive(data.get("totalAmountToman")) != saved.get("total")
-        or positive(data.get("baseAmountToman", amount)) != amount
+        or _amount(data.get("totalAmountToman")) != saved.get("total")
+        or _amount(data.get("baseAmountToman", amount)) != amount
         or (data.get("actualReceivedAmountToman") is not None and actual != saved.get("total"))
     ):
         return VerifyResult(False, ref, amount=actual or None, reference=tracking, review_reason="amount_mismatch")
@@ -188,7 +177,7 @@ class AtlasPayAdapter:
         buyer = positive(req.metadata.get("telegram_id"))
         if not buyer:
             raise ValueError("برای پرداخت اطلس‌پی شناسهٔ تلگرام خریدار لازم است.")
-        merchant = f"pg-{req.settlement_id}-{secrets.token_hex(8)}"
+        merchant = f"pg-{req.settlement_id}-{req.payment_id}"
         data = await self._request(
             "", {"merchantOrderRef": merchant, "baseAmountToman": req.amount, "customerTelegramId": buyer}
         )
