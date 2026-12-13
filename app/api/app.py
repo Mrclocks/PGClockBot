@@ -189,6 +189,7 @@ from app.api.restore_gate_middleware import register_restore_gate
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.bbc_settlement import bbc_enable_error
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
+from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.api.home_pages import register_home_pages
 from app.api.pg_pages import register_pg_pages
 from app.api.service_import_assign_pages import register_service_import_assign_pages
@@ -2602,6 +2603,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         ctx: dict = {
             "staff": staff,
             "blupal_webhook_url": blupal_webhook_url(0) if tab == "payment" else "",
+            "variza_webhook_url": variza_webhook_url(0) if tab == "payment" else "",
             "values": values,
             "groups": groups,
             "tab_groups": tab_groups,

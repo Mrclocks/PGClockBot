@@ -41,7 +41,9 @@ from app.db.models import (
 from app.services.delivery_recovery_policy import is_delivered
 from app.services.orders import DeliveryAttempt, approve_payment
 from app.services.shop_scope import payment_shop_id
+from app.services import crypto_rates
 from app.services.payment_providers import get_psp_adapter
+from app.services.payment_providers.nowpayments import PRICE_USD_KEY, usd_price_for
 from app.services.psp_gateways import PspGateway, choose_psp_gateway, find_psp_gateway
 from app.services.payment_providers.base import Card, CheckoutRequest, VerifyResult
 from app.services.payment_providers.card_auto import (
@@ -60,13 +62,34 @@ from app.services.users import get_all_settings
 logger = logging.getLogger(__name__)
 
 CHANNEL_PSP = "psp"
-_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal", "atlaspay"})
-_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator"})
-_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal", "atlaspay"})
+_PSP_STORED_REF_ONLY = frozenset(
+    {"tonpays", "tetraminator", "blupal", "abangateway", "nowpayments", "cubepay", "variza", "atlaspay"}
+)
+_PSP_REQUIRES_HTTPS = frozenset(
+    {"sunpay", "tonpays", "tetraminator", "abangateway", "nowpayments", "cubepay", "variza"}
+)
+_PSP_POLLABLE = frozenset(
+    {
+        "sunpay",
+        "zarinpal",
+        "tonpays",
+        "tetraminator",
+        "blupal",
+        "aqayepardakht",
+        "abangateway",
+        "nowpayments",
+        "cubepay",
+        "atlaspay",
+    }
+)
 # Providers that send no return address, so checkout does not need a public base URL.
 _PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal", "atlaspay"})
+# Providers whose verify compares the order id we sent (saved as ``merchant_ref``).
+_PSP_ECHO_MERCHANT_REF = frozenset({"tonpays", "nowpayments", "cubepay"})
 # Providers whose verify reads only the stored invoice id, so polling sends no params.
-_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "atlaspay"})
+_PSP_POLL_WITHOUT_PARAMS = frozenset(
+    {"tetraminator", "blupal", "aqayepardakht", "abangateway", "cubepay", "atlaspay"}
+)
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"
@@ -179,11 +202,11 @@ def callback_indicates_user_abort(callback_params: dict[str, Any]) -> bool:
     """
     if not callback_params:
         return False
-    # Zarinpal-style Status=OK / NOK
+    # Zarinpal-style Status=OK / NOK; Aqayepardakht sends status=1 / 0.
     status = str(
         callback_params.get("Status") or callback_params.get("status") or ""
     ).strip().upper()
-    if status and status not in {"OK", "PAID", "SUCCESS"}:
+    if status and status not in {"OK", "PAID", "SUCCESS", "1"}:
         return True
     # SunPay-style success=1 / 0 (only when the key is present)
     if "success" in callback_params:
@@ -486,6 +509,9 @@ async def create_psp_checkout_with_details(
 
     gateway = _checkout_gateway(ui, gateway_id)
     provider = gateway.provider
+    provider_metadata = _provider_checkout_metadata(
+        provider, ui, shop_owner_id=shop_owner_id, toman=int(payment.amount)
+    )
 
     # These providers require a public https callback (same as BezanBeCard).
     # Zarinpal/mock keep the previous env-based base (http allowed for local/mock).
@@ -596,7 +622,7 @@ async def create_psp_checkout_with_details(
         description=description or f"order-payment-{payment.id}",
         callback_url=callback_url,
         return_url=callback_url,
-        metadata=await _checkout_metadata(session, payment, provider),
+        metadata={**await _checkout_metadata(session, payment, provider), **provider_metadata},
     )
     try:
         result = await adapter.create_checkout(req)
@@ -622,6 +648,24 @@ async def create_psp_checkout_with_details(
     await session.commit()
     await session.refresh(settlement)
     return settlement, result.card
+
+
+def _provider_checkout_metadata(
+    provider: str, ui: dict[str, Any], *, shop_owner_id: int | None, toman: int
+) -> dict[str, str]:
+    """What a provider needs beyond the toman amount, worked out before any row is written.
+
+    NOWPayments prices its invoice in dollars: the toman amount is converted with the
+    shop's USDT rate from the crypto rate settings, the rate its crypto wallets quote with.
+    """
+    if provider != "nowpayments":
+        return {}
+    config = crypto_rates.config_from_settings(ui)
+    quote = crypto_rates.quote_for(config, scope=int(shop_owner_id or 0), wallet_asset="USDT", toman=toman)
+    if quote is None:
+        logger.warning("nowpayments checkout refused: no USDT rate configured shop=%s", shop_owner_id)
+        raise crypto_rates.RateUnavailable(crypto_rates.UNAVAILABLE_TEXT)
+    return {PRICE_USD_KEY: str(usd_price_for(quote.amount_micro))}
 
 
 async def create_card_auto_awaiting(
@@ -1025,32 +1069,10 @@ async def complete_psp_return(
     if provider == "mock" and not settlement_mock_allowed():
         raise ValueError("تسویه mock غیرفعال است")
 
-    settlement = await session.get(PaymentSettlement, int(settlement_id))
-    if not settlement or settlement.channel != CHANNEL_PSP:
-        raise ValueError("تسویه یافت نشد")
-    if settlement.provider != provider:
-        raise ValueError("ارائه‌دهنده ناسازگار است")
-    if not _shop_ids_equal(settlement.shop_owner_id, reseller_id):
-        raise ValueError("محدوده فروشگاه ناسازگار است")
-
-    payment = await session.get(Payment, int(settlement.payment_id))
-    if not payment:
-        raise ValueError("پرداخت یافت نشد")
-    if int(payment.amount) != int(settlement.amount):
-        raise ValueError("مبلغ پرداخت با تسویه هم‌خوانی ندارد")
-
-    if settlement.status == SettlementStatus.SETTLED.value:
-        # Repair path if needed.
-        await settle_and_approve(
-            session,
-            settlement,
-            expected_amount=int(settlement.amount),
-            external_ref=settlement.external_ref,
-            reviewer_tg=0,
-        )
-        await session.refresh(settlement)
-        return settlement
-    if is_in_review(settlement):
+    settlement, payment = await _load_psp_settlement(
+        session, provider=provider, settlement_id=settlement_id, reseller_id=reseller_id
+    )
+    if await _is_settled_or_in_review(session, settlement):
         return settlement
 
     if provider == "mock":
@@ -1089,6 +1111,75 @@ async def complete_psp_return(
         callback_params=callback_params,
         expected_invoice_id=expected_id,
     )
+    return await _finish_verified_psp(session, settlement, payment, verified, external_ref=external_ref)
+
+
+async def settle_signed_psp_event(
+    session: AsyncSession,
+    *,
+    provider: str,
+    settlement_id: int,
+    reseller_id: int | None,
+    verified: VerifyResult,
+) -> PaymentSettlement:
+    """Settle from a provider event the caller authenticated with the shop's own secret.
+
+    Only for a provider without an inquiry API, whose signed event is the confirmation.
+    ``verified`` must come from that signed event, never from request parameters.
+    """
+    settlement, payment = await _load_psp_settlement(
+        session, provider=provider, settlement_id=settlement_id, reseller_id=reseller_id
+    )
+    if await _is_settled_or_in_review(session, settlement):
+        return settlement
+    external_ref = (settlement.external_ref or "").strip()
+    return await _finish_verified_psp(session, settlement, payment, verified, external_ref=external_ref)
+
+
+async def _load_psp_settlement(
+    session: AsyncSession, *, provider: str, settlement_id: int, reseller_id: int | None
+) -> tuple[PaymentSettlement, Payment]:
+    """The PSP settlement of this shop and provider with its payment; ``ValueError`` otherwise."""
+    settlement = await session.get(PaymentSettlement, int(settlement_id))
+    if not settlement or settlement.channel != CHANNEL_PSP:
+        raise ValueError("تسویه یافت نشد")
+    if settlement.provider != provider:
+        raise ValueError("ارائه‌دهنده ناسازگار است")
+    if not _shop_ids_equal(settlement.shop_owner_id, reseller_id):
+        raise ValueError("محدوده فروشگاه ناسازگار است")
+
+    payment = await session.get(Payment, int(settlement.payment_id))
+    if not payment:
+        raise ValueError("پرداخت یافت نشد")
+    if int(payment.amount) != int(settlement.amount):
+        raise ValueError("مبلغ پرداخت با تسویه هم‌خوانی ندارد")
+    return settlement, payment
+
+
+async def _is_settled_or_in_review(session: AsyncSession, settlement: PaymentSettlement) -> bool:
+    """True when there is nothing left to verify; a settled row gets its approval repaired."""
+    if settlement.status == SettlementStatus.SETTLED.value:
+        await settle_and_approve(
+            session,
+            settlement,
+            expected_amount=int(settlement.amount),
+            external_ref=settlement.external_ref,
+            reviewer_tg=0,
+        )
+        await session.refresh(settlement)
+        return True
+    return is_in_review(settlement)
+
+
+async def _finish_verified_psp(
+    session: AsyncSession,
+    settlement: PaymentSettlement,
+    payment: Payment,
+    verified: VerifyResult,
+    *,
+    external_ref: str,
+) -> PaymentSettlement:
+    """Approve a paid result, send an unusable one to review, raise for a retriable one."""
     if not verified.ok:
         await _handle_unverified_return(session, settlement, verified)
         return settlement
@@ -1115,8 +1206,8 @@ def _verification_settings(ui: dict, settlement: PaymentSettlement) -> dict[str,
 
 
 def _expected_merchant_ref(settlement: PaymentSettlement) -> str | None:
-    """Only TonPays echoes a separate merchant order reference."""
-    if settlement.provider != "tonpays" or not settlement.provider_payload:
+    """The merchant order reference saved at checkout, for providers that echo one."""
+    if settlement.provider not in _PSP_ECHO_MERCHANT_REF or not settlement.provider_payload:
         return None
     try:
         payload = json.loads(settlement.provider_payload)
@@ -1161,6 +1252,10 @@ async def _handle_unverified_return(
     msg = (verified.message or "تأیید درگاه ناموفق بود")[:500]
     if settlement.status == SettlementStatus.AWAITING.value:
         settlement.error_message = msg
+        if verified.reference:
+            # A payment the gateway opened for this invoice and has not finished: the
+            # poller re-checks it by this reference (see _psp_poll_callback_params).
+            settlement.provider_payload = merge_verify_details(settlement.provider_payload, verified)
         await session.commit()
     raise ValueError(msg)
 
@@ -1357,12 +1452,26 @@ def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] |
         }
     if provider in _PSP_POLL_WITHOUT_PARAMS:
         return {}
+    if provider == "nowpayments":
+        payment_id = _verified_reference(settlement)
+        return {"payment_id": payment_id} if payment_id else {}
     if provider == "tonpays":
         # TonPays verify() uses external_ref from DB only, ignores callback_params.
         # Return minimal params for consistency.
         return {"invoice_id": token}
     # zarinpal
     return {"Status": "OK", "Authority": token}
+
+
+def _verified_reference(settlement: PaymentSettlement) -> str:
+    """The provider reference a verify of this settlement saved, or ""."""
+    try:
+        payload = json.loads(settlement.provider_payload or "{}")
+    except json.JSONDecodeError:
+        return ""
+    details = payload.get("verify") if isinstance(payload, dict) else None
+    reference = details.get("reference") if isinstance(details, dict) else None
+    return reference.strip() if isinstance(reference, str) else ""
 
 
 # A claim older than this is not a settle in progress: approve and delivery have timeouts.

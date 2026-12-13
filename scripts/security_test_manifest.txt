@@ -182,6 +182,11 @@ tests/test_psp_return_page_states.py
 tests/test_atlaspay.py
 # BluPal PSP: live invoices, scoped webhook scheduling, amount and reference checks.
 tests/test_blupal.py
+tests/test_aqayepardakht.py
+tests/test_abangateway.py
+tests/test_nowpayments.py
+tests/test_cubepay.py
+tests/test_variza.py
 # SunPay PSP: request→verify, amount/invoice match, soft cancel, shop-scoped return.
 tests/test_sunpay_psp.py
 tests/test_psp_settlement_poll.py

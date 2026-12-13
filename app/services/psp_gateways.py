@@ -17,7 +17,20 @@ from typing import Any
 KEY_PSP_GATEWAYS = "psp_gateways"
 LEGACY_GATEWAY_ID = "default"
 MAX_PSP_GATEWAYS = 8
-PROVIDERS = ("zarinpal", "sunpay", "tonpays", "tetraminator", "blupal", "atlaspay", "mock")
+PROVIDERS = (
+    "zarinpal",
+    "sunpay",
+    "tonpays",
+    "tetraminator",
+    "blupal",
+    "aqayepardakht",
+    "abangateway",
+    "nowpayments",
+    "cubepay",
+    "variza",
+    "atlaspay",
+    "mock",
+)
 REQUEST_METHODS = ("GET", "POST")
 DEFAULT_GATEWAY_NAME = "درگاه آنلاین"
 
@@ -48,6 +61,8 @@ class PspGateway:
         }
         if self.provider == "tonpays":
             base["tonpays_webhook_secret"] = self.webhook_secret
+        if self.provider == "variza":
+            base["variza_webhook_secret"] = self.webhook_secret
         return base
 
 
