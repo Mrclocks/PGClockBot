@@ -11,8 +11,8 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from enum import StrEnum
 
+from app.py_compat import StrEnum
 from app.services.numbers import normalize_number_text, to_fa_digits
 
 # PasarGuard sets no upper bound; anything above this is a typo, not a device count.
