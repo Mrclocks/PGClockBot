@@ -5,40 +5,36 @@ services still watched from the panel in batches, least recently checked first:
 
 * still on hold: remember that it was seen waiting (``on_hold_seen_at``) and check it again later;
 * connected after it was seen waiting: record the first connection, claim the service
-  (``UPDATE ... WHERE first_connect_done_at IS NULL``) and message the customer once;
+  (``UPDATE ... WHERE first_connect_done_at IS NULL``) and queue one customer notice;
 * anything else (an ordinary service, or one never seen waiting): end the watch quietly.
 
-The claim is committed before the message is sent, so a crash or a second run never repeats it.
+The claim and the queued notice commit together, so a crash or a second run never queues it twice.
+The customer notice queue sends it in throttled steps and keeps its delivery state: it waits out a
+Telegram flood limit, skips a customer who blocked the bot, and moves an unknown outcome to review
+instead of sending again.
 A service that connects before any run saw it waiting is not congratulated; the watch window and
 the run interval keep that gap short.
 """
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from aiogram import Bot
-from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
+from app.services.customer_notice_queue import add_notice
+from app.services.first_connect_texts import ACTION, ENABLED_KEY
 from app.services.formatting import is_on_hold_status
-from app.services.message_variables import DOMAIN_USAGE_ALERT, render_message_template
 from app.services.panel_user_batch import panel_infos
-from app.services.reminder_messages import remember_reminder
 from app.services.panel_values import panel_time
-from app.services.rich_text import rich_plain_text, rich_setting_html
 from app.services.users import get_all_settings, on
 
 logger = logging.getLogger(__name__)
 
-ENABLED_KEY = "first_connect_notice_enabled"
-TEXT_KEY = "first_connect_text"
-DEFAULT_TEXT = "🎉 تبریک! متصل شدی\nسرویس <b>{service_name}</b> وصل شد و زمان آن از همین حالا شروع شده است."
 # How often the scheduler runs the watch (app/jobs/scheduler.py).
 CHECK_INTERVAL_MINUTES = 5
 # On-hold services older than this are no longer watched.
@@ -76,17 +72,6 @@ def classify(info: dict[str, Any], *, seen_waiting: bool) -> str:
     if seen_waiting and is_connected(info):
         return Outcome.CONNECTED
     return Outcome.CLOSE
-
-
-def notice_text(ui: dict[str, str], *, service_name: str) -> str:
-    """The shop's text, or the built-in one when blank; every value is escaped for Telegram HTML."""
-    template = rich_setting_html(ui.get(TEXT_KEY)).strip() or DEFAULT_TEXT
-    return render_message_template(
-        template,
-        domain=DOMAIN_USAGE_ALERT,
-        service_name=service_name,
-        shop_title=rich_plain_text(ui.get("shop_title")),
-    )
 
 
 async def _candidates(session: AsyncSession, now: datetime, skipped: set[int]) -> list[UserService]:
@@ -145,42 +130,37 @@ async def _mark_waiting(session: AsyncSession, service_ids: list[int], now: date
         )
 
 
-async def claim_first_connect(session: AsyncSession, service_id: int, *, connected_at: datetime, now: datetime) -> bool:
-    """End the watch for the service and record its first connection; False when another run did it."""
+async def claim_first_connect(session: AsyncSession, item: WatchItem, *, connected_at: datetime, now: datetime) -> bool:
+    """End the watch, record the first connection and queue the notice in one commit.
+
+    Returns whether a notice was queued; False when another run claimed the service first or the
+    customer cannot be messaged.
+    """
+    service, owner = item.service, item.owner
     claim = await session.execute(
         update(UserService)
-        .where(UserService.id == service_id, UserService.first_connect_done_at.is_(None))
+        .where(UserService.id == int(service.id), UserService.first_connect_done_at.is_(None))
         .values(first_connect_done_at=now, first_connected_at=connected_at)
         .execution_options(synchronize_session=False)
     )
+    queued = claim.rowcount == 1 and owner is not None and not owner.is_blocked
+    if queued:
+        add_notice(
+            session, shop_id=int(service.shop_id) if service.shop_id else None, bot_user_id=int(owner.id),
+            telegram_id=int(owner.telegram_id), action=ACTION, service_name=service.pg_username or "",
+            reason="", service_id=int(service.id),
+        )
     await session.commit()
-    return claim.rowcount == 1
-
-
-async def _send(bot: Bot, item: WatchItem) -> bool:
-    if item.owner is None or item.owner.is_blocked:
-        return False
-    text = notice_text(item.ui, service_name=item.service.pg_username or "")
-    try:
-        sent = await bot.send_message(item.owner.telegram_id, text, parse_mode="HTML")
-    except (TelegramForbiddenError, TelegramBadRequest):
-        return False
-    except Exception:
-        # The service is already claimed, so an unknown outcome is not retried.
-        logger.warning("first-connect message not confirmed for service %s", item.service.id, exc_info=True)
-        return False
-    remember_reminder(bot, sent)
-    return True
+    return queued
 
 
 async def _settle_batch(
     session: AsyncSession,
     items: list[WatchItem],
     infos: list[dict[str, Any] | None],
-    send_bot_for: Callable[[int | None], Bot | None],
     now: datetime,
 ) -> tuple[int, set[int]]:
-    """Apply one batch of panel answers; returns how many customers were messaged and the unread services."""
+    """Apply one batch of panel answers; returns how many notices were queued and the unread services."""
     waiting, closed, connected, unread = [], [], [], set()
     for item, info in zip(items, infos, strict=True):
         if info is None:
@@ -196,22 +176,16 @@ async def _settle_batch(
     await _mark_waiting(session, waiting, now)
     await _close(session, closed, now)
     await session.commit()
-    sent = 0
+    queued = 0
     for item, connected_at in connected:
-        if not await claim_first_connect(session, int(item.service.id), connected_at=connected_at, now=now):
-            continue
-        bot = send_bot_for(int(item.service.shop_id) if item.service.shop_id else None)
-        if bot is not None and await _send(bot, item):
-            sent += 1
-    return sent, unread
+        queued += int(await claim_first_connect(session, item, connected_at=connected_at, now=now))
+    return queued, unread
 
 
-async def run_first_connect_watch(
-    session: AsyncSession, pg: Any, send_bot_for: Callable[[int | None], Bot | None], *, now: datetime | None = None
-) -> int:
-    """Check one bounded slice of watched services; returns how many customers were congratulated."""
+async def run_first_connect_watch(session: AsyncSession, pg: Any, *, now: datetime | None = None) -> int:
+    """Check one bounded slice of watched services; returns how many notices were queued."""
     now = now or datetime.now(timezone.utc)
-    sent = 0
+    queued = 0
     skipped: set[int] = set()
     for _ in range(MAX_BATCHES):
         services = await _candidates(session, now, skipped)
@@ -224,9 +198,9 @@ async def run_first_connect_watch(
         # No connection waits idle in a transaction on the panel (sessions do not expire on commit).
         await session.commit()
         infos = await panel_infos(pg, [item.service for item in enabled])
-        batch_sent, unread = await _settle_batch(session, enabled, infos, send_bot_for, now)
-        sent += batch_sent
+        batch_queued, unread = await _settle_batch(session, enabled, infos, now)
+        queued += batch_queued
         skipped |= unread
         if len(services) < BATCH_SIZE:
             break
-    return sent
+    return queued

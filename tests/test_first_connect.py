@@ -1,4 +1,4 @@
-"""«تبریک! متصل شدی»: once per on-hold service, per-shop switch and text, the shop's own bot, and a safe migration."""
+"""«تبریک! متصل شدی»: queued once per on-hold service, sent by the notice queue through the shop's own bot, and a safe migration."""
 from __future__ import annotations
 
 import importlib.util
@@ -7,14 +7,17 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock
 
-from aiogram.exceptions import TelegramForbiddenError
+from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import Base, BotUser, UserService
+from app.db.models import Base, BotUser, CustomerNotice, UserService
 from app.services import first_connect as watch
+from app.services.customer_action_notices import deliver_notice
+from app.services.customer_notice_queue import process_notice_batch
+from app.services.first_connect_texts import ACTION, ENABLED_KEY, TEXT_KEY
 from app.services.users import _SETTINGS_CACHE, clear_settings_cache, set_setting
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
@@ -85,14 +88,33 @@ class WatchCase(unittest.IsolatedAsyncioTestCase):
             created_at=self.now - timedelta(days=age_days),
         )
 
-    def bot_for(self, shop_id: int | None):
+    async def bot_for(self, shop_id: int | None):
         return {None: self.platform_bot, 2: self.shop_bot}.get(shop_id)
 
     async def run_watch(self, *, minutes_later: int = 0) -> int:
         async with self.Session() as session:
             return await watch.run_first_connect_watch(
-                session, self.panel, self.bot_for, now=self.now + timedelta(minutes=minutes_later)
+                session, self.panel, now=self.now + timedelta(minutes=minutes_later)
             )
+
+    async def connect(self, *service_ids: int) -> int:
+        """Let the watch see the services waiting, then connected; returns how many notices were queued."""
+        await self.run_watch()
+        for service_id in service_ids:
+            self.panel.states[service_id] = CONNECTED
+        return await self.run_watch(minutes_later=5)
+
+    async def deliver(self, *, minutes_later: int = 0) -> int:
+        """Run one batch of the customer notice worker, as its scheduler job does."""
+        async with self.Session() as session:
+            async def send(notice: CustomerNotice):
+                return await deliver_notice(session, self.bot_for, notice)
+
+            return await process_notice_batch(session, send, now=self.now + timedelta(minutes=minutes_later))
+
+    async def notices(self) -> list[CustomerNotice]:
+        async with self.Session() as session:
+            return list(await session.scalars(select(CustomerNotice).order_by(CustomerNotice.id)))
 
     async def row(self, service_id: int) -> UserService:
         async with self.Session() as session:
@@ -105,35 +127,41 @@ class FirstConnectWatchTests(WatchCase):
         self.assertIsNotNone((await self.row(10)).on_hold_seen_at)
         self.panel.states[10] = CONNECTED
         self.assertEqual(await self.run_watch(minutes_later=5), 1)
+        [notice] = await self.notices()
+        self.assertEqual((notice.action, notice.telegram_id, notice.service_id, notice.shop_id, notice.status),
+                         (ACTION, 1001, 10, None, "pending"))
+        row = await self.row(10)
+        self.assertIsNotNone(row.first_connect_done_at)
+        self.assertEqual(row.first_connected_at, datetime(2026, 12, 10, 8, 0, tzinfo=timezone.utc))
+        self.assertEqual(await self.deliver(), 1)
         self.platform_bot.send_message.assert_awaited_once()
         chat_id, body = self.platform_bot.send_message.await_args.args
         self.assertEqual(chat_id, 1001)
         self.assertIn("تبریک! متصل شدی", body)
         self.assertIn("svc10", body)
-        row = await self.row(10)
-        self.assertIsNotNone(row.first_connect_done_at)
-        self.assertEqual(row.first_connected_at, datetime(2026, 12, 10, 8, 0, tzinfo=timezone.utc))
-        await self.run_watch(minutes_later=10)
+        self.assertEqual(await self.run_watch(minutes_later=10), 0)
+        self.assertEqual(await self.deliver(minutes_later=10), 0)
         self.platform_bot.send_message.assert_awaited_once()
+        self.assertEqual([n.status for n in await self.notices()], ["sent"])
 
     async def test_a_service_never_seen_waiting_is_closed_without_a_message(self) -> None:
         self.panel.states[10] = NEVER_HELD
         await self.run_watch()
-        self.platform_bot.send_message.assert_not_awaited()
+        self.assertEqual(await self.notices(), [])
         self.assertIsNotNone((await self.row(10)).first_connect_done_at)
         self.assertIsNone((await self.row(10)).first_connected_at)
 
     async def test_a_shop_service_is_congratulated_by_the_shop_bot_only(self) -> None:
-        await self.run_watch()
-        self.panel.states[11] = CONNECTED
-        await self.run_watch(minutes_later=5)
+        await self.connect(11)
+        self.assertEqual([n.shop_id for n in await self.notices()], [2])
+        await self.deliver()
         self.shop_bot.send_message.assert_awaited_once()
         self.assertEqual(self.shop_bot.send_message.await_args.args[0], 1004)
         self.platform_bot.send_message.assert_not_awaited()
 
     async def test_a_shop_with_the_notice_off_is_not_read_and_leaves_the_watch(self) -> None:
         async with self.Session() as session:
-            await set_setting(session, watch.ENABLED_KEY, "0", reseller_id=2)
+            await set_setting(session, ENABLED_KEY, "0", reseller_id=2)
         clear_settings_cache()
         await self.run_watch()
         self.assertNotIn(11, self.panel.read_ids)
@@ -142,28 +170,49 @@ class FirstConnectWatchTests(WatchCase):
 
     async def test_the_shop_text_is_used_and_customer_values_are_escaped(self) -> None:
         async with self.Session() as session:
-            await set_setting(session, watch.TEXT_KEY, "وصل شدی {service_name} در {shop_title}")
+            await set_setting(session, TEXT_KEY, "وصل شدی {service_name} در {shop_title}")
             await set_setting(session, "shop_title", "<b>Shop</b>")
         clear_settings_cache()
-        await self.run_watch()
-        self.panel.states[10] = CONNECTED
-        await self.run_watch(minutes_later=5)
+        await self.connect(10)
+        await self.deliver()
         body = self.platform_bot.send_message.await_args.args[1]
         self.assertTrue(body.startswith("وصل شدی svc10"))
         self.assertIn("&lt;b&gt;Shop&lt;/b&gt;", body)
 
-    async def test_a_blocked_customer_and_a_refused_send_are_not_retried(self) -> None:
-        await self.run_watch()
-        self.panel.states[10] = CONNECTED
-        self.panel.states[15] = CONNECTED
-        self.platform_bot.send_message.side_effect = TelegramForbiddenError(method=None, message="blocked")
-        self.assertEqual(await self.run_watch(minutes_later=5), 0)
-        # Only the reachable customer was tried; both services left the watch.
-        self.assertEqual(self.platform_bot.send_message.await_count, 1)
+    async def test_a_blocked_customer_gets_no_notice_and_leaves_the_watch(self) -> None:
+        self.assertEqual(await self.connect(10, 15), 1)
+        self.assertEqual([n.service_id for n in await self.notices()], [10])
         self.assertIsNotNone((await self.row(15)).first_connect_done_at)
+
+    async def test_a_flood_limited_notice_is_sent_after_the_wait(self) -> None:
+        await self.connect(10)
+        self.platform_bot.send_message.side_effect = TelegramRetryAfter(method=None, message="flood", retry_after=30)
+        await self.deliver()
+        [notice] = await self.notices()
+        self.assertEqual(notice.status, "pending")
+        self.assertEqual(notice.next_attempt_at, self.now + timedelta(seconds=31))
         self.platform_bot.send_message.side_effect = None
-        await self.run_watch(minutes_later=10)
+        self.assertEqual(await self.deliver(), 0)  # still inside the wait
+        self.assertEqual(await self.deliver(minutes_later=1), 1)
+        self.assertEqual(self.platform_bot.send_message.await_count, 2)
+        self.assertEqual([n.status for n in await self.notices()], ["sent"])
+
+    async def test_a_customer_who_blocked_the_bot_is_not_retried(self) -> None:
+        await self.connect(10)
+        self.platform_bot.send_message.side_effect = TelegramForbiddenError(method=None, message="blocked")
+        await self.deliver()
+        await self.deliver(minutes_later=5)
         self.assertEqual(self.platform_bot.send_message.await_count, 1)
+        self.assertEqual([n.status for n in await self.notices()], ["skipped"])
+
+    async def test_a_send_with_an_unknown_outcome_goes_to_review_and_is_not_repeated(self) -> None:
+        await self.connect(10)
+        self.platform_bot.send_message.side_effect = RuntimeError("connection reset after the request")
+        await self.deliver()
+        self.platform_bot.send_message.side_effect = None
+        await self.deliver(minutes_later=10)
+        self.assertEqual(self.platform_bot.send_message.await_count, 1)
+        self.assertEqual([n.status for n in await self.notices()], ["review"])
 
     async def test_an_unread_service_stays_watched_and_old_or_cancelled_services_are_skipped(self) -> None:
         self.panel.states[10] = None
@@ -174,11 +223,13 @@ class FirstConnectWatchTests(WatchCase):
         self.assertNotIn(16, self.panel.read_ids)
         self.assertNotIn(17, self.panel.read_ids)
 
-    async def test_a_second_claim_of_the_same_service_loses(self) -> None:
+    async def test_a_second_claim_of_the_same_service_loses_and_queues_nothing(self) -> None:
         async with self.Session() as session:
-            first = await watch.claim_first_connect(session, 10, connected_at=self.now, now=self.now)
-            second = await watch.claim_first_connect(session, 10, connected_at=self.now, now=self.now)
+            item = watch.WatchItem(await session.get(UserService, 10), await session.get(BotUser, 1), {})
+            first = await watch.claim_first_connect(session, item, connected_at=self.now, now=self.now)
+            second = await watch.claim_first_connect(session, item, connected_at=self.now, now=self.now)
         self.assertEqual((first, second), (True, False))
+        self.assertEqual(len(await self.notices()), 1)
 
     async def test_a_waiting_service_checked_in_this_run_is_not_read_twice(self) -> None:
         await self.run_watch()
