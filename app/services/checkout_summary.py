@@ -24,6 +24,7 @@ from app.services.cashback import quote_cashback
 from app.services.db_safe import rollback_quiet
 from app.services.discount_rules import rule_name_for_order
 from app.services.orders import CUSTOM_ORDER_NOTE
+from app.services.plan_hwid import plan_device_label
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,9 @@ async def _plan_lines(
         label_row(ui, "checkout_label_duration", f"<b>{format_plan_duration_days(plan.duration_days)}</b>", suffix=each),
         label_row(ui, "checkout_label_volume", f"<b>{_volume(plan)}</b>", suffix=each),
     ]
+    devices = plan_device_label(plan)
+    if devices:
+        lines.append(label_row(ui, "checkout_label_devices", f"<b>{devices}</b>", suffix=each))
     if quantity > 1:
         lines.append(label_row(ui, "checkout_label_quantity", f"<b>{quantity}</b>"))
     if not custom:

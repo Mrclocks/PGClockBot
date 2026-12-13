@@ -16,6 +16,7 @@ from app.services.service_freeze_guard import close_freezes_of_pg_user
 from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
 from app.services.credential_policy import validate_pg_username
 from app.services.customer_action_notices import notify_customers, pg_user_targets
+from app.services.device_limit import device_limit_edit, parse_device_limit_text
 from app.services.formatting import data_limit_to_gb, pg_expire_fields
 from app.services.numbers import normalize_number_text, parse_float, parse_int, parse_optional_float, parse_optional_int
 from app.services.pasarguard import (
@@ -848,10 +849,8 @@ def register_pg_pages(
 
                 gb_raw = str(form.get("data_limit_gb") or "").strip()
                 days_raw = str(form.get("duration_days") or "").strip()
-                hwid_raw = str(form.get("hwid_limit") or "").strip()
                 data_limit = None
                 expire_ts = None
-                hwid_limit = None
                 if gb_raw:
                     try:
                         gb = parse_float(gb_raw)
@@ -870,13 +869,10 @@ def register_pg_pages(
                             expire_ts = int(time.time()) + days * 86400
                     except ValueError:
                         return _pg_form_err("مدت نامعتبر است", modal="create")
-                if hwid_raw:
-                    try:
-                        hwid_limit = parse_int(hwid_raw)
-                        if hwid_limit < 0:
-                            raise ValueError
-                    except ValueError:
-                        return _pg_form_err("سقف دستگاه (HWID) نامعتبر است", modal="create")
+                try:
+                    hwid_limit = parse_device_limit_text(str(form.get("hwid_limit") or "")).panel_value
+                except ValueError as ve:
+                    return _pg_form_err(str(ve), modal="create")
 
                 try:
                     await assert_provision_create(
@@ -980,11 +976,9 @@ def register_pg_pages(
 
         gb_raw = str(form.get("data_limit_gb") or "").strip()
         days_raw = str(form.get("duration_days") or "").strip()
-        hwid_raw = str(form.get("hwid_limit") or "").strip()
         data_limit = 0  # 0 = unlimited
         expire_ts = 0  # clear expire when empty
-        hwid_limit = None
-        hwid_changed = False
+        device_text = str(form.get("hwid_limit") or "") if "hwid_limit" in form else None
         if gb_raw:
             try:
                 gb = parse_float(gb_raw)
@@ -1001,17 +995,6 @@ def register_pg_pages(
                 expire_ts = int(time.time()) + days * 86400 if days > 0 else 0
             except ValueError:
                 return _pg_form_err("مدت نامعتبر است", modal="edit", uid=user_id)
-        if "hwid_limit" in form:
-            hwid_changed = True
-            if hwid_raw:
-                try:
-                    hwid_limit = parse_int(hwid_raw)
-                    if hwid_limit < 0:
-                        raise ValueError
-                except ValueError:
-                    return _pg_form_err("سقف دستگاه (HWID) نامعتبر است", modal="edit", uid=user_id)
-            else:
-                hwid_limit = 0  # unlimited
 
         hold = None
         charges: list = []
@@ -1019,16 +1002,23 @@ def register_pg_pages(
             current = await _assert_owned_user(staff, user_id, session=session)
             if current is None:
                 return RedirectResponse(f"/pg/users?err={_q('دسترسی ندارید')}", status_code=303)
+            # Only a real change is sent, so saving the form never rewrites a device limit.
+            try:
+                device_write = (
+                    device_limit_edit(device_text, current.get("hwid_limit")) if device_text is not None else None
+                )
+            except ValueError as ve:
+                return _pg_form_err(str(ve), modal="edit", uid=user_id)
             try:
                 await assert_provision_modify(
                     session,
                     staff,
                     data_limit=data_limit,
                     expire_ts=expire_ts,
-                    hwid_limit=hwid_limit,
+                    hwid_limit=device_write.hwid_limit if device_write else None,
                     data_limit_changed=True,
                     expire_changed=True,
-                    hwid_changed=hwid_changed,
+                    hwid_changed=device_write is not None,
                 )
             except (ProvisionError, PgQuotaError) as qe:
                 return _pg_form_err(getattr(qe, "message", str(qe)), modal="edit", uid=user_id)
@@ -1056,7 +1046,8 @@ def register_pg_pages(
                 group_ids=resolved_ids,
                 data_limit=data_limit,
                 expire_ts=expire_ts,
-                hwid_limit=hwid_limit if hwid_changed else None,
+                hwid_limit=device_write.hwid_limit if device_write else None,
+                clear_hwid_limit=bool(device_write and device_write.clear_hwid_limit),
                 status=str(current.get("status") or "") or None,
             )
             hold = await hold_staff_edit(

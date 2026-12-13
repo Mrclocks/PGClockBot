@@ -314,6 +314,12 @@ def _field_errors_detail(fields: dict[str, Any]) -> str | None:
     return "؛ ".join(parts)[:400] or None
 
 
+def _checked_hwid_limit(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("hwid_limit must be a non-negative integer")
+    return value
+
+
 def build_user_create_payload(
     *,
     username: str,
@@ -355,9 +361,8 @@ def build_user_create_payload(
                 .replace("+00:00", "Z")
             )
     if hwid_limit is not None:
-        # 0 / negative → omit (unlimited); positive → device cap
-        if int(hwid_limit) > 0:
-            payload["hwid_limit"] = int(hwid_limit)
+        # None inherits the role/global fallback; 0 turns the HWID check off.
+        payload["hwid_limit"] = _checked_hwid_limit(hwid_limit)
     if note:
         payload["note"] = note
     return payload
@@ -407,9 +412,15 @@ def build_user_modify_payload(
     data_limit: int | None = None,
     expire_ts: int | None = None,
     hwid_limit: int | None = None,
+    clear_hwid_limit: bool = False,
     status: str | None = None,
 ) -> dict[str, Any]:
-    """Body for ``PUT /api/user/{id}``; ``status`` may be the user's current status as read from the panel."""
+    """Body for ``PUT /api/user/{id}``; ``status`` may be the user's current status as read from the panel.
+
+    ``hwid_limit`` is sent when given (``0`` turns the HWID check off). ``clear_hwid_limit``
+    sends an explicit ``null``, which PasarGuard reads as "inherit the role/global fallback";
+    leaving both out keeps the user's current value.
+    """
     from datetime import datetime, timezone
 
     payload: dict[str, Any] = {}
@@ -429,8 +440,12 @@ def build_user_modify_payload(
                 .isoformat()
                 .replace("+00:00", "Z")
             )
+    if hwid_limit is not None and clear_hwid_limit:
+        raise ValueError("hwid_limit and clear_hwid_limit are mutually exclusive")
     if hwid_limit is not None:
-        payload["hwid_limit"] = int(hwid_limit) if int(hwid_limit) > 0 else None
+        payload["hwid_limit"] = _checked_hwid_limit(hwid_limit)
+    elif clear_hwid_limit:
+        payload["hwid_limit"] = None
     status = writable_user_status(status, quota_changed=data_limit is not None or expire_ts is not None)
     if status:
         payload["status"] = status
@@ -865,6 +880,14 @@ class PasarGuardClient:
 
     async def reset_user_by_id(self, user_id: int) -> dict:
         return await self.request("POST", f"/api/user/by-id/{user_id}/reset")
+
+    async def get_user_hwids(self, user_id: int) -> dict:
+        """The user's registered devices: ``{"hwids": [...], "count": n}`` (``hwids.read``)."""
+        return await self.request("GET", f"/api/user/{user_id}/hwids", use_cache=False)
+
+    async def reset_user_hwids(self, user_id: int) -> dict:
+        """Remove every registered device of the user (``hwids.delete``)."""
+        return await self.request("POST", f"/api/user/{user_id}/hwids/reset")
 
     async def revoke_sub_by_id(self, user_id: int) -> dict:
         return await self.request("POST", f"/api/user/by-id/{user_id}/revoke_sub")

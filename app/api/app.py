@@ -32,7 +32,8 @@ from app.api.guide_media_pages import guides_media_view, register_guide_media_pa
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
 from app.services.panel_nav import build_dock, sidebar_for_template
-from app.services.tools_nav import tool_sections
+from app.services.marketing_nav import marketing_area_nav
+from app.services.tools_nav import tool_sections, tools_area_nav, tools_first_page
 from app.services.resellers import feature_perm_groups
 from app.services.user_card import can_open_user_card
 from app.services.reseller_bots import schedule_shop_menu_sync
@@ -189,6 +190,7 @@ from app.api.restore_gate_middleware import register_restore_gate
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
 from app.services.bbc_settlement import bbc_enable_error
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
+from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.api.home_pages import register_home_pages
 from app.api.pg_pages import register_pg_pages
 from app.api.service_import_assign_pages import register_service_import_assign_pages
@@ -248,6 +250,9 @@ templates.env.globals["system_settings_nav"] = system_settings_nav
 templates.env.globals["first_settings_href"] = first_settings_href
 templates.env.globals["system_settings_groups"] = system_settings_groups
 templates.env.globals["system_hub_sections"] = system_hub_sections
+templates.env.globals["marketing_area_nav"] = marketing_area_nav
+templates.env.globals["tools_area_nav"] = tools_area_nav
+templates.env.globals["tools_first_page"] = tools_first_page
 # Request context overrides these; they keep templates that render without a signed-in person working.
 templates.env.globals["panel_brand"] = DEFAULT_BRAND
 templates.env.globals["panel_brand_css"] = BRAND_PRESET_CSS
@@ -2602,6 +2607,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         ctx: dict = {
             "staff": staff,
             "blupal_webhook_url": blupal_webhook_url(0) if tab == "payment" else "",
+            "variza_webhook_url": variza_webhook_url(0) if tab == "payment" else "",
             "values": values,
             "groups": groups,
             "tab_groups": tab_groups,

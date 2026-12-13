@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from sqlalchemy import update
@@ -18,6 +19,20 @@ from app.services.public_https import https_public_base
 from app.services.security_policy import is_placeholder_secret
 
 logger = logging.getLogger(__name__)
+
+# Shown instead of the address. A shop cannot fix either cause, so it is sent to the admin.
+# U+2066/U+2069 keep the Latin names left-to-right inside the Persian sentence.
+MISSING_HTTPS_HINT = "اختیاری است. برای نمایش آدرس، آدرس عمومی HTTPS پنل را در تنظیمات › دامنه‌ها تنظیم کنید."
+MISSING_SECRET_HINT = "اختیاری است. کلید ⁦WEB_SECRET⁩ پنل در فایل ⁦.env⁩ سرور تنظیم نشده است؛ پس از تنظیم آن، آدرس نمایش داده می‌شود."
+SHOP_MISSING_HINT = "اختیاری است. آدرس هنوز آماده نیست؛ از مدیر پنل بخواهید آدرس عمومی HTTPS پنل را تنظیم کند."
+
+
+@dataclass(frozen=True, slots=True)
+class WebhookAddress:
+    """A shop's webhook URL, or why it cannot be built yet."""
+
+    url: str
+    missing_hint: str
 
 
 def _token(tenant_key: int) -> str:
@@ -34,6 +49,15 @@ def webhook_url(tenant_key: int) -> str:
     if not base or not token:
         return ""
     return f"{base}/payments/settlement/blupal/{tenant_key}/webhook/{token}"
+
+
+def webhook_address(tenant_key: int, *, for_platform: bool) -> WebhookAddress:
+    """The URL for the payment settings of this shop, with a hint for whoever can fix a missing one."""
+    url = webhook_url(tenant_key)
+    if url or not for_platform:
+        return WebhookAddress(url, "" if url else SHOP_MISSING_HINT)
+    hint = MISSING_HTTPS_HINT if not https_public_base() else MISSING_SECRET_HINT
+    return WebhookAddress("", hint)
 
 
 def valid_token(tenant_key: int, token: str) -> bool:

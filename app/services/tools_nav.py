@@ -16,7 +16,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.order_purge import purge_scope
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.service_cleanup import cleanup_scope
-from app.services.settings_hub import HubRow, HubSection
+from app.services.settings_hub import HubRow, HubSection, SettingsNav, area_nav
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 
 TOOLS_LIST_HREF = "/tools"
@@ -148,3 +148,17 @@ def tools_hub_sections(sections: tuple[ToolSection, ...]) -> tuple[HubSection, .
         if rows:
             hub.append(HubSection(label=label, rows=rows))
     return tuple(hub)
+
+
+def tools_area_nav(sections: tuple[ToolSection, ...], active_href: str) -> SettingsNav:
+    """The tools list as the menu beside each tool page on a desktop (DESIGN_SYSTEM.md §6-2)."""
+    return area_nav(tools_hub_sections(sections), active_href)
+
+
+def tools_first_page(sections: tuple[ToolSection, ...]) -> str:
+    """The page a desktop opens instead of the tools list: the first tool that is a page of this area's menu.
+
+    The order cleanup row opens a modal of the finance page, which has no tools menu, so it is never opened
+    in place of the list.
+    """
+    return next((s.href for s in sections if s.key != ORDER_CLEANUP), "")

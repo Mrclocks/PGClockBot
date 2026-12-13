@@ -199,8 +199,17 @@ def _legacy_keep_extras_default(context) -> bool:
     return True if value is None else bool(value)
 
 
+# NULL-safe on purpose: a CHECK whose result is NULL passes, so "limit" with no number must be
+# refused by IS NOT NULL rather than by the BETWEEN alone.
+PLAN_HWID_CHECK = (
+    "(hwid_policy = 'limit' AND hwid_limit IS NOT NULL AND hwid_limit BETWEEN 1 AND 100)"
+    " OR (hwid_policy IN ('panel', 'unlimited') AND hwid_limit IS NULL)"
+)
+
+
 class Plan(Base):
     __tablename__ = "plans"
+    __table_args__ = (CheckConstraint(PLAN_HWID_CHECK, name="ck_plans_hwid"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(128))
@@ -248,6 +257,13 @@ class Plan(Base):
     carry_remaining_time: Mapped[bool] = mapped_column(
         Boolean, default=_legacy_carry_default, server_default=text("true")
     )
+    # PasarGuard device (HWID) limit the plan gives each service; see app/services/device_limit.py.
+    # "panel" sends nothing (template, role or global setting decides), "limit" sends hwid_limit,
+    # "unlimited" sends 0 (no device check).
+    hwid_policy: Mapped[str] = mapped_column(
+        String(16), default="panel", server_default=text("'panel'")
+    )
+    hwid_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Plan-scoped customer extra stairs (volume GB / duration months), like reseller fixed.
     allow_buy_extra: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")

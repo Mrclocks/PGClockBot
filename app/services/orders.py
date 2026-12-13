@@ -64,6 +64,7 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.purchase_contact import CONTACT_REQUIRED_MESSAGE, purchase_contact_needed, require_purchase_contact
+from app.services.plan_hwid import make_room_for_device_limit, plan_hwid_value, template_followup_payload
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
 from app.services.random_discounts import apply_random_discount
 from app.services.order_discounts import record_code_discount, release_order_discounts
@@ -2593,6 +2594,7 @@ async def deliver_order(
             data_limit = int(plan.data_limit_gb * (1024**3))
         if plan.duration_days:
             expire = int(time.time()) + plan.duration_days * 86400
+        hwid_value = plan_hwid_value(plan)
 
         # Reseller shop orders must always quota-check + assign ownership.
         # Creating as owner without set_owner would bypass PasarGuard max_users.
@@ -2605,13 +2607,15 @@ async def deliver_order(
                     pg_role_id=pg_role_id,
                     data_limit=data_limit,
                     expire_ts=expire,
+                    hwid_limit=hwid_value,
                     from_template=bool(plan.pg_template_id),
+                    template_id=plan.pg_template_id or None,
                     quantity=qty,
                 )
             except ProvisionError as e:
                 raise ValueError(e.message) from e
 
-        from app.services.pasarguard import build_user_create_payload, build_user_modify_payload, parse_group_ids
+        from app.services.pasarguard import build_user_create_payload, parse_group_ids
 
         group_ids = None
         if not plan.pg_template_id:
@@ -2658,6 +2662,7 @@ async def deliver_order(
                             group_ids=group_ids or [],
                             data_limit=data_limit,
                             expire_ts=expire,
+                            hwid_limit=hwid_value,
                             note=note,
                         )
                     )
@@ -2692,11 +2697,11 @@ async def deliver_order(
             if plan_uses_panel_groups(plan):
                 # After recording the id, so the rollback below deletes the groupless user.
                 assert_panel_assigned_group(pg_user)
-            if plan.pg_template_id and _order_note(order) == CUSTOM_ORDER_NOTE and pg_uid:
-                # A template brings its own volume and expiry; the buyer paid for the chosen ones.
-                applied = await pg.modify_user_by_id(
-                    int(pg_uid), build_user_modify_payload(data_limit=data_limit, expire_ts=expire)
-                )
+            followup = template_followup_payload(
+                plan, is_custom=_order_note(order) == CUSTOM_ORDER_NOTE, data_limit=data_limit, expire_ts=expire
+            )
+            if followup and pg_uid:
+                applied = await pg.modify_user_by_id(int(pg_uid), followup)
                 if isinstance(applied, dict):
                     pg_user = {**pg_user, **applied}
             # When creating via the shop's own PG admin, ownership is already that admin.
@@ -3024,7 +3029,7 @@ async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict 
 
 async def _assert_renewal_provision_gate(
     session: AsyncSession, order: Order, plan: Plan, run: _RenewalRun,
-    *, data_limit: int | None, gate_expire: int | None, to_on_hold: bool = False,
+    *, data_limit: int | None, gate_expire: int | None, hwid_limit: int | None = None, to_on_hold: bool = False,
 ) -> None:
     if not order.reseller_id:
         return
@@ -3037,6 +3042,7 @@ async def _assert_renewal_provision_gate(
             pg_role_id=pg_role_id,
             data_limit=data_limit,
             expire_ts=gate_expire,
+            hwid_limit=hwid_limit,
             from_template=bool(plan.pg_template_id) if run.snapshot is None else False,
             to_on_hold=to_on_hold,
         )
@@ -3085,6 +3091,7 @@ async def _write_renewal_target(
     await session.commit()
     # From here a retry must reuse the saved target instead of recomputing it.
     run.write_attempted = True
+    await make_room_for_device_limit(pg, service.pg_user_id, payload.get("hwid_limit"))
     pg_user = None
     if run.had_saved_target and payload["status"] == "on_hold":
         pg_user = await _started_on_hold_renewal(pg, service, snapshot, payload)
@@ -3243,6 +3250,7 @@ async def apply_renewal(
         payload, data_limit, expire, gate_expire = await _renewal_targets(pg, service, plan, snapshot)
         await _assert_renewal_provision_gate(
             session, order, plan, run, data_limit=data_limit, gate_expire=gate_expire,
+            hwid_limit=(payload or {}).get("hwid_limit"),
             to_on_hold=bool(payload and payload.get("status") == "on_hold"),
         )
         volume_hold = await _hold_renewal_volume(session, order, service, plan, pg, run, data_limit=data_limit)

@@ -15,6 +15,7 @@ from app.services.catalog_pricing import quote_product
 from app.db.models import Plan
 from app.services.orders import list_active_plans
 from app.services.plan_categories import shop_categories_for_menu
+from app.services.plan_hwid import renewal_device_payload, renewal_device_summary, renewal_device_terms
 from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries
 from app.services.renewal_category import offered_plans, refuse_other_category
 from app.services.formatting import (
@@ -155,6 +156,9 @@ def renewal_terms(plan) -> dict:
         "carry_time": plan_carries(plan, CARRY_TIME),
         # Read by code before the split (a rollback): true only when both parts carry.
         "carry_remaining": plan_carries(plan, CARRY_VOLUME) and plan_carries(plan, CARRY_TIME),
+        # The plan's device limit wins on every renewal; absent leaves the user's own (and keeps
+        # quotes issued before device limits equal to the terms of a plan that sets none).
+        **renewal_device_terms(plan),
     }
 
 
@@ -247,6 +251,7 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
     payload = {"status": "on_hold" if pending_start else "active", "data_limit": limit or 0, "expire": target_expire or 0}
     if pending_start:
         payload["on_hold_expire_duration"] = new_seconds
+    payload.update(renewal_device_payload(terms))
     group_ids = terms_group_ids(terms)
     if group_ids:
         # A reservation from another category moves the user onto the new plan's groups.
@@ -269,6 +274,9 @@ def calculate_renewal(info: dict, terms: dict, *, now: int | None = None) -> dic
         added=added, old_seconds=old_seconds, seconds=seconds, new_seconds=new_seconds,
         volume_after=volume_label(new_remaining), time_after=time_label(new_seconds),
     )
+    device_row, device_warning = renewal_device_summary(info.get("hwid_limit"), terms)
+    rows.extend(device_row)
+    warnings.extend(device_warning)
     return {
         "payload": payload, "remaining_bytes": remaining,
         # What this renewal moves into the new period (renewal_category refuses it across categories).

@@ -3,6 +3,7 @@
 {% from "macros.html" import switch_chip, page_header %}
 {% from "_ds.html" import ds_sec, ds_switch %}
 {% from "_plan_category_field.html" import plan_category_field %}
+{% from "_device_limit_field.html" import device_limit_field %}
 {% block title %}ویرایش پلن{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
@@ -41,6 +42,7 @@
         {% if pg_limit_snapshot and pg_limit_snapshot.restricted and pg_limit_snapshot.per_user_data_max %}<small class="muted">سقف زنده: {{ pg_limit_snapshot.per_user_data_max | bytes }}</small>{% endif %}
       </div>
     </div>
+    {{ device_limit_field('edit-plan', plan.hwid_policy, plan.hwid_limit, pg_limit_snapshot) }}
     <div class="ds-rows">
       {{ ds_switch('carry_remaining_volume', 'انتقال حجم مانده در تمدید', 'حجم مانده سرویس به حجم پلن اضافه می‌شود؛ خاموش: فقط حجم همین پلن', plan.carry_remaining_volume) }}
       {{ ds_switch('carry_remaining_time', 'انتقال زمان مانده در تمدید', 'روزهای مانده سرویس به مدت پلن اضافه می‌شود؛ خاموش: دوره از همین الان با مدت همین پلن شروع می‌شود', plan.carry_remaining_time) }}

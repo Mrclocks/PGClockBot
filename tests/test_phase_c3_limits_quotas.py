@@ -146,14 +146,16 @@ class PayloadHwidTests(unittest.TestCase):
         )
         self.assertEqual(p["hwid_limit"], 3)
 
-    def test_create_payload_omits_unlimited(self):
+    def test_create_payload_sends_zero_as_unlimited_devices(self):
+        # PasarGuard reads 0 as "no device check"; leaving it out would apply the fallback.
         p = build_user_create_payload(
             username="u1", group_ids=[1], hwid_limit=0
         )
-        self.assertNotIn("hwid_limit", p)
+        self.assertEqual(p["hwid_limit"], 0)
 
-    def test_modify_payload_clears_with_zero(self):
-        p = build_user_modify_payload(hwid_limit=0)
+    def test_modify_payload_sends_zero_and_clears_only_on_request(self):
+        self.assertEqual(build_user_modify_payload(hwid_limit=0)["hwid_limit"], 0)
+        p = build_user_modify_payload(clear_hwid_limit=True)
         self.assertIn("hwid_limit", p)
         self.assertIsNone(p["hwid_limit"])
 

@@ -128,9 +128,14 @@ class MarketingSectionVisibilityTests(unittest.TestCase):
     def test_owner_sees_every_section_in_order(self):
         self.assertEqual(
             _keys(OWNER),
-            [CLUB, CLUB_TRANSACTIONS, REFERRAL_GIFTS, DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK,
+            [CLUB, CLUB_TRANSACTIONS, REFERRAL_GIFTS, CASHBACK, DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS,
              CAMPAIGNS, TRIAL_USERS, FUNNEL, BROADCAST, CHANNELS],
         )
+
+    def test_topics_list_rewards_by_priority(self):
+        groups = {g.key: [s.key for s in g.sections] for g in marketing_groups(marketing_sections(OWNER))}
+        self.assertEqual(groups["club"], [CLUB, REFERRAL_GIFTS, CASHBACK, CLUB_TRANSACTIONS])
+        self.assertEqual(groups["offers"], [DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS])
 
     def test_legacy_admin_without_owner_principal_gets_no_tenant_sections(self):
         self.assertEqual(marketing_sections(LEGACY_ADMIN), ())

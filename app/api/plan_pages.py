@@ -20,7 +20,9 @@ from app.db.models import Plan
 from app.services.category_sales import CUSTOM_POSITIONS
 from app.services.category_sales_admin import category_sales_rows, tier_rows
 from app.services.custom_plan_places import custom_plan_board
+from app.services.device_limit import PANEL_DEFAULT
 from app.services.plan_category_impact import category_delete_confirms, uncategorized_plans_notice
+from app.services.plan_hwid import form_template_id, plan_device_limit, resolve_plan_device_limit, set_plan_device_limit
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.renewal_carry import set_plan_carry_from_form
@@ -316,6 +318,14 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             owner_id = require_catalog_owner_id(staff)
         except ShopScopeError as e:
             return RedirectResponse(f"/plans?err={quote(e.message)}", status_code=303)
+        # Before any PasarGuard write below (a template made alongside the plan).
+        try:
+            device_limit = await resolve_plan_device_limit(
+                staff, form, current=PANEL_DEFAULT, template_id=form_template_id(mode, pg_template_id),
+                label="پلن فروش", session=session,
+            )
+        except ValueError as e:
+            return RedirectResponse(f"/plans?err={quote(str(e))}", status_code=303)
 
         if mode == "template":
             tpl = int(pg_template_id) if str(pg_template_id).strip() else None
@@ -400,6 +410,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             description=description or None,
             is_active=True,
         )
+        set_plan_device_limit(plan, device_limit)
         set_plan_carry_from_form(plan, form)
         from app.services.service_addons import (
             apply_plan_extra_rates_from_form,
@@ -525,6 +536,13 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             q = q.where(Plan.owner_reseller_id.is_(None))
         result = await session.execute(q)
         trial = result.scalar_one_or_none()
+        try:
+            device_limit = await resolve_plan_device_limit(
+                staff, form, current=plan_device_limit(trial), template_id=tpl, label="پلن تست", session=session
+            )
+        except ValueError as e:
+            await session.rollback()
+            return RedirectResponse(f"/plans?err={quote(str(e))}", status_code=303)
         if not trial:
             trial = Plan(
                 name=name,
@@ -555,6 +573,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             trial.pg_username_pattern = uname_pattern
             trial.button_style = button_style
             trial.is_active = enabled
+        set_plan_device_limit(trial, device_limit)
         await session.commit()
         return RedirectResponse(
             f"/plans?ok={quote('تنظیمات پلن تست ذخیره شد')}",
@@ -778,6 +797,12 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 return RedirectResponse(f"/plans/{plan_id}/edit?err={quote(str(e))}", status_code=303)
             group_csv = group_target.group_csv
             panel_groups = group_target.panel_groups
+        try:
+            device_limit = await resolve_plan_device_limit(
+                staff, form, current=plan_device_limit(plan), template_id=tpl, label="ویرایش پلن", session=session
+            )
+        except ValueError as e:
+            return RedirectResponse(f"/plans/{plan_id}/edit?err={quote(str(e))}", status_code=303)
 
         plan.name = name.strip()
         plan.price = price
@@ -788,6 +813,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         plan.pg_template_id = tpl
         plan.pg_group_ids = group_csv
         plan.pg_panel_groups = panel_groups
+        set_plan_device_limit(plan, device_limit)
         set_plan_carry_from_form(plan, form)
         from app.services.orders import parse_naming_form
         from app.services.button_styles import parse_plan_button_style_form
