@@ -12,12 +12,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from pathlib import Path
 
 from aiogram.exceptions import TelegramAPIError
+from aiogram.types import Message
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select, text
 
 from app.db.models import BotUser
 from app.services import member_join_notify as join
+from app.services import reminder_messages
+from app.services.notice_links import NOTICE_CLOSE_CALLBACK
 from app.services.users import clear_settings_cache, set_settings_bulk
 from tests.postgres_support import PostgresTestCase, add_shop_users, scoped_sync_engine
 
@@ -64,7 +67,7 @@ class JoinCase(PostgresTestCase):
     async def announce(self, user_id: int) -> int:
         async with self.Session() as session:
             user = await session.get(BotUser, user_id)
-            return await join.announce_new_member(MagicMock(token="main:t"), session, user)
+            return await join.announce_new_member(MagicMock(token="main:t", id=getattr(self, "bot_id", 1)), session, user)
 
     async def notified_at(self, user_id: int) -> datetime | None:
         async with self.Session() as session:
@@ -72,6 +75,24 @@ class JoinCase(PostgresTestCase):
 
 
 class JoinNoticeTests(JoinCase):
+    async def test_the_notice_can_be_deleted_by_hand_and_by_the_next_sweep(self) -> None:
+        await self.turn_on()
+        reminder_messages._reminders.clear()
+        self.bot_id = 4242
+
+        async def deliver(bot, chat_ids, text, **kwargs):
+            kwargs["sent_messages"].append(Message.model_validate(
+                {"message_id": 77, "date": 0, "chat": {"id": chat_ids[0], "type": "private"}}
+            ))
+            return 1
+
+        self.send.side_effect = deliver
+        self.assertEqual(await self.announce(1), 1)
+        last_row = self.send.await_args.kwargs["markup"].inline_keyboard[-1]
+        self.assertEqual(last_row[0].callback_data, NOTICE_CLOSE_CALLBACK)
+        self.assertEqual(last_row[0].style, "danger")
+        self.assertEqual(reminder_messages.take_reminders((self.bot_id, PLATFORM_ADMINS[0])), [77])
+
     async def test_the_notice_is_off_by_default(self) -> None:
         self.assertEqual(await self.announce(1), 0)
         self.send.assert_not_awaited()

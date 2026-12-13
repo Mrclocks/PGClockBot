@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotChatMessage
 from app.services.chat_message_ledger import DELETE_WINDOW
 from app.services.db_safe import rollback_quiet
+from app.services.notice_cleanup import remember_for_cleanup, with_delete_button
 from app.services.notice_links import notice_markup
 
 logger = logging.getLogger(__name__)
@@ -193,8 +194,7 @@ async def send_replacing_report(
     With ``rich_message`` each chat gets the rich layout, and ``text`` only where Telegram rejects it.
     Returns how many chats received it; a chat that cannot be reached is skipped and logged.
     """
-    if send_kw.get("reply_markup") is not None:
-        send_kw["reply_markup"] = notice_markup(send_kw["reply_markup"])
+    send_kw["reply_markup"] = with_delete_button(notice_markup(send_kw.get("reply_markup")))
     sent: list[Message] = []
     for chat_id in chat_ids:
         try:
@@ -202,6 +202,7 @@ async def send_replacing_report(
         except TelegramAPIError:
             logger.warning("report send failed key=%s chat=%s", replace_key, chat_id, exc_info=True)
     await replace_notices(session, bot, replace_key, sent, replaced_text=REPORT_REPLACED_TEXT)
+    remember_for_cleanup(bot, sent)
     return len(sent)
 
 
