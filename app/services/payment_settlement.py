@@ -64,6 +64,10 @@ CHANNEL_PSP = "psp"
 _PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator", "blupal", "atlaspay"})
 _PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator"})
 _PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator", "blupal", "atlaspay"})
+# Providers that send no return address, so checkout does not need a public base URL.
+_PSP_WITHOUT_RETURN_URL = frozenset({"mock", "blupal", "atlaspay"})
+# Providers whose verify reads only the stored invoice id, so polling sends no params.
+_PSP_POLL_WITHOUT_PARAMS = frozenset({"tetraminator", "blupal", "atlaspay"})
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"
@@ -491,7 +495,7 @@ async def create_psp_checkout(
             raise ValueError(CUSTOMER_UNAVAILABLE)
     else:
         base = _public_base()
-        if not base and provider not in {"mock", "blupal", "atlaspay"}:
+        if not base and provider not in _PSP_WITHOUT_RETURN_URL:
             raise ValueError("PUBLIC_BASE_URL برای بازگشت درگاه تنظیم نشده")
         if not base:
             base = "http://127.0.0.1:8000"
@@ -1345,7 +1349,7 @@ def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] |
             "token": token,
             "invoice_id": str(int(settlement.id)),
         }
-    if provider in {"tetraminator", "blupal", "atlaspay"}:
+    if provider in _PSP_POLL_WITHOUT_PARAMS:
         return {}
     if provider == "tonpays":
         # TonPays verify() uses external_ref from DB only, ignores callback_params.

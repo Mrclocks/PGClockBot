@@ -32,21 +32,23 @@ GATEWAYS = [
     {"id": "g5", "name": "AtlasPay", "provider": "atlaspay", "merchant_id": "k"},
 ]
 # panel.js parks a label's native <select> right after the label, outside it.
-VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > label'))
+VISIBLE_FIELDS = """row => Array.from(row.querySelectorAll('.pay-dest-fields > :is(label, .form-field)'))
   .filter(label => label.offsetParent !== null)
   .map(label => (label.querySelector('[class*="pay-dest-psp-"]') || label.nextElementSibling)
     .className.match(/pay-dest-psp-[a-z-]+/)[0])"""
+VISIBLE_NOTES = """row => Array.from(row.querySelectorAll('.pay-dest-fields small.muted'))
+  .filter(note => note.offsetParent !== null).map(note => note.textContent)"""
 PICK_ZARINPAL = """row => { const select = row.querySelector('.pay-dest-psp-provider');
   select.value = 'zarinpal'; select.dispatchEvent(new Event('change', { bubbles: true })); }"""
 
 
-def _payment_settings_html() -> str:
+def _payment_settings_html(hook: str = HOOK) -> str:
     tab_groups = TAB_SETTING_GROUPS["payment"]
     values = {**DEFAULT_SETTINGS, "pay_psp_enabled": "1", "psp_gateways": json.dumps(GATEWAYS)}
     return _page(
         "settings.html", "/settings", OWNER, query=b"tab=payment", tabs=SETTINGS_TABS, tab="payment",
         is_panel_settings=False, groups={name: SETTING_GROUPS[name] for name in tab_groups},
-        tab_groups=tab_groups, values=values, blupal_webhook_url=HOOK,
+        tab_groups=tab_groups, values=values, blupal_webhook_url=hook,
     )
 
 
@@ -92,6 +94,8 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
                     hook = rows.nth(3).locator(".pay-dest-psp-blupal-url")
                     self.assertEqual(hook.input_value(), HOOK)
                     self.assertFalse(hook.is_editable())
+                    copy_target = rows.nth(3).locator(".magic-link-copy").get_attribute("data-copy")
+                    notes = [rows.nth(index).evaluate(VISIBLE_NOTES) for index in range(4)]
                     rows.nth(1).evaluate(PICK_ZARINPAL)
                     zarinpal = rows.nth(1).evaluate(VISIBLE_FIELDS)
                     checkboxes_outside_switches = page.locator(
@@ -114,7 +118,37 @@ class OnlineGatewayFieldsTests(unittest.TestCase):
         self.assertEqual(tetra, [*common, "pay-dest-psp-key", "pay-dest-psp-enabled"])
         self.assertEqual(zarinpal, [*common, "pay-dest-psp-key", "pay-dest-psp-sandbox", "pay-dest-psp-enabled"])
         self.assertEqual(checkboxes_outside_switches, 0, "on/off fields are switches")
+        self.assertEqual(copy_target, HOOK)
+        self.assertEqual(notes[0], [])
+        self.assertEqual(len(notes[2]), 1)
+        self.assertIn("HTTPS", notes[2][0])
+        self.assertEqual(len(notes[3]), 2)
+        self.assertIn("blu_live_", notes[3][0])
         self.assertEqual([entry["provider"] for entry in saved], ["sunpay", "zarinpal", "tetraminator", "blupal", "atlaspay"])
+
+    def test_blupal_row_without_public_https_explains_instead_of_offering_a_copy(self) -> None:
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:  # optional dependency in some environments
+            raise unittest.SkipTest(f"playwright not installed: {exc}") from exc
+        server, port = _serve(_payment_settings_html(hook=""))
+        try:
+            with sync_playwright() as playwright:
+                browser = _launch(playwright)
+                try:
+                    page = browser.new_page(viewport={"width": 390, "height": 844})
+                    page.goto(f"http://127.0.0.1:{port}/settings?tab=payment")
+                    row = page.locator('[data-pay-dest="psp"] [data-pay-dest-row]').nth(3)
+                    copy_buttons = row.locator(".magic-link-copy").count()
+                    value = row.locator(".pay-dest-psp-blupal-url").input_value()
+                    notes = row.evaluate(VISIBLE_NOTES)
+                finally:
+                    browser.close()
+        finally:
+            server.should_exit = True
+        self.assertEqual(copy_buttons, 0)
+        self.assertEqual(value, "—")
+        self.assertTrue(any("HTTPS" in note for note in notes))
 
 
 if __name__ == "__main__":

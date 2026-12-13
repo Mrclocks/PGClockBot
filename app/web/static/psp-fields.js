@@ -24,6 +24,15 @@
     request_method: ["sunpay"],
     blupal_url: ["blupal"],
     webhook_secret: ["tonpays"],
+    note_tetraminator: ["tetraminator"],
+    note_blupal: ["blupal"],
+  };
+
+  // One muted line under the API key: a rule the provider enforces only when a customer pays.
+  // \u2066…\u2069 keeps a Latin key prefix left-to-right inside the Persian sentence.
+  const NOTES = {
+    note_tetraminator: "به آدرس عمومی HTTPS پنل نیاز دارد. مبلغ فاکتور به تومان فرستاده می‌شود.",
+    note_blupal: "فقط کلید واقعی بلوپال پذیرفته می‌شود که با \u2066blu_live_\u2069 شروع می‌شود. مبلغ هر پرداخت باید بین ۱۰٬۰۰۰ و ۵۰٬۰۰۰٬۰۰۰ تومان باشد.",
   };
 
   function knownProvider(provider) {
@@ -49,7 +58,7 @@
       (isShown(field, provider) ? "" : " hidden");
   }
 
-  const api = { PROVIDERS, FIELD_PROVIDERS, knownProvider, isShown, providerSelectId, showWhenAttrs };
+  const api = { PROVIDERS, FIELD_PROVIDERS, NOTES, knownProvider, isShown, providerSelectId, showWhenAttrs };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.PspFields = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -8,7 +8,12 @@ from typing import Any
 
 import httpx
 
-from app.services.payment_providers.base import CheckoutRequest, CheckoutResult, VerifyResult
+from app.services.payment_providers.base import (
+    CheckoutRequest,
+    CheckoutResult,
+    VerifyResult,
+    response_field_names,
+)
 
 logger = logging.getLogger(__name__)
 _API = "https://blupal.top/api/v1/invoices"
@@ -52,7 +57,7 @@ def _checkout(data: dict[str, Any], rials: int) -> CheckoutResult:
         or not isinstance(link, str)
         or not _LINK.fullmatch(link)
     ):
-        logger.warning("BluPal rejected invoice response, fields=%r", sorted(data)[:24])
+        logger.warning("BluPal rejected invoice response, fields=%r", response_field_names(data))
         raise ValueError(_ERROR)
     return CheckoutResult(external_ref=ref, checkout_url=link)
 
