@@ -60,6 +60,9 @@ from app.services.users import get_all_settings
 logger = logging.getLogger(__name__)
 
 CHANNEL_PSP = "psp"
+_PSP_STORED_REF_ONLY = frozenset({"tonpays", "tetraminator"})
+_PSP_REQUIRES_HTTPS = frozenset({"sunpay", "tonpays", "tetraminator"})
+_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays", "tetraminator"})
 CHANNEL_CARD_AUTO = "card_auto"
 CHANNEL_BBC = "bbc"
 BBC_PROVIDER = "bezanbecard"
@@ -457,16 +460,16 @@ async def create_psp_checkout(
     gateway = _checkout_gateway(ui, gateway_id)
     provider = gateway.provider
 
-    # SunPay and TonPays require a public https callback (same as BezanBeCard).
+    # These providers require a public https callback (same as BezanBeCard).
     # Zarinpal/mock keep the previous env-based base (http allowed for local/mock).
-    if provider in {"sunpay", "tonpays"}:
+    if provider in _PSP_REQUIRES_HTTPS:
         from app.services.public_https import https_public_base
         from app.services.payment_providers.sunpay import CUSTOMER_UNAVAILABLE
 
         base = https_public_base()
         if not base:
             logger.warning(
-                "sunpay checkout refused: no https public base "
+                "PSP checkout refused: no https public base "
                 "(enable panel TLS or set PUBLIC_BASE_URL/WEBHOOK_URL to https)"
             )
             raise ValueError(CUSTOMER_UNAVAILABLE)
@@ -1041,13 +1044,11 @@ async def complete_psp_return(
     )
     # External reference must be the one saved at checkout, never taken from
     # an unauthenticated callback (prevents cross-shop invoice substitution).
-    if provider == "tonpays":
+    if provider in _PSP_STORED_REF_ONLY:
         external_ref = (settlement.external_ref or "").strip()
         if not external_ref:
             raise ValueError("شناسه تراکنش موجود نیست")
-        # Compare the gateway's echoed order id with our own reference only; the
-        # gateway's invoice id is a different value and must never be compared with it.
-        expected_id = _tonpays_merchant_ref(settlement) or None
+        expected_id = _expected_merchant_ref(settlement)
     else:
         callback_invoice_matches_settlement(
             callback_params, settlement_id=int(settlement.id)
@@ -1080,17 +1081,17 @@ async def complete_psp_return(
     return settlement
 
 
-def _tonpays_merchant_ref(settlement: PaymentSettlement) -> str:
-    """Our merchant reference saved at checkout, or "" when the row has none."""
-    if not settlement.provider_payload:
-        return ""
+def _expected_merchant_ref(settlement: PaymentSettlement) -> str | None:
+    """Only TonPays echoes a separate merchant order reference."""
+    if settlement.provider != "tonpays" or not settlement.provider_payload:
+        return None
     try:
         payload = json.loads(settlement.provider_payload)
     except json.JSONDecodeError:
-        return ""
+        return None
     if not isinstance(payload, dict):
-        return ""
-    return str(payload.get("merchant_ref") or "").strip()
+        return None
+    return str(payload.get("merchant_ref") or "").strip() or None
 
 
 def _psp_return_external_ref(
@@ -1307,7 +1308,6 @@ PSP_POLL_BACKOFF: tuple[tuple[timedelta, timedelta], ...] = (
     (timedelta(hours=12), timedelta(minutes=15)),
 )
 PSP_POLL_BACKOFF_MAX = timedelta(minutes=45)
-_PSP_POLLABLE = frozenset({"sunpay", "zarinpal", "tonpays"})
 
 
 def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] | None:
@@ -1322,6 +1322,8 @@ def _psp_poll_callback_params(settlement: PaymentSettlement) -> dict[str, Any] |
             "token": token,
             "invoice_id": str(int(settlement.id)),
         }
+    if provider == "tetraminator":
+        return {}
     if provider == "tonpays":
         # TonPays verify() uses external_ref from DB only, ignores callback_params.
         # Return minimal params for consistency.
