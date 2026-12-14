@@ -103,7 +103,8 @@ class EntityOnlyInlineTests(unittest.TestCase):
 
         self.assertEqual(service_actions(1).inline_keyboard, [])
         flat = [b.text for row in service_actions_reply_keyboard().keyboard for b in row]
-        self.assertIn("♻️ رفرش وضعیت", flat)
+        self.assertNotIn("♻️ رفرش وضعیت", flat)  # opening the card already reads the panel
+        self.assertIn("🔂 تمدید خودکار", flat)
         self.assertIn("⬅️ بازگشت", flat)
 
 

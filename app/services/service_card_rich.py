@@ -2,7 +2,7 @@
 
 It shows the same facts as the text card in ``formatting.service_card`` (status, traffic, expiry,
 last online), split into the rows a customer actually looks for: used, left, total, expiry and
-time left. A card that carries a panel error is not drawn rich: the text card explains the error
+time left, with the connection details (``service_connection_info``) folded below. A card that carries a panel error is not drawn rich: the text card explains the error
 and the caller keeps it. Rich blocks are plain text that Telegram does not parse, so panel values
 go in unescaped and can never become markup.
 """
@@ -18,6 +18,7 @@ from aiogram.types import (
     InputRichBlockParagraph,
     InputRichBlockSectionHeading,
     InputRichMessage,
+    RichTextBold,
     RichTextCode,
 )
 
@@ -33,14 +34,24 @@ from app.services.formatting import (
     status_label,
 )
 from app.services.bot_text_render import RichPiece, text_rich
-from app.services.rich_report import EMPTY_VALUE, key_value_table
+from app.services.rich_report import EMPTY_VALUE, CopyItem, copy_button_rows, key_value_table
+from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
+from app.services.service_connection_info import CLIENT, FIRST_CONNECTED, ONLINE, SUB_UPDATED, connection_rows
 
 TITLE_SIZE = 2
+SERVICE_NAME_COPY_LABEL = "نام سرویس"
 EXPIRED_LABEL = "منقضی"
 UNKNOWN_USAGE = "نامشخص"
 STORED_NOTE = "🕒 حجم و انقضا از آخرین اطلاعات ذخیره‌شده ({at}) است و ممکن است به‌روز نباشد."
 
+# The editable label of each connection row in the details block.
+DETAIL_LABELS = {
+    ONLINE: "service_card_label_last_online",
+    SUB_UPDATED: "service_card_label_sub_updated",
+    CLIENT: "service_card_label_client",
+    FIRST_CONNECTED: "service_card_label_first_connected",
+}
 
 Label = str | list[RichPiece]
 
@@ -57,19 +68,23 @@ def build_service_card_rich(
         return None
     labels = _Labels(ui)
     username = str(info.get("username") or EMPTY_VALUE)
+    own_name = str(info.get("display_name") or "").strip()
     blocks: list[Any] = [
         InputRichBlockSectionHeading(text=title or labels("service_card_title"), size=TITLE_SIZE),
+        *([InputRichBlockParagraph(text=["📝 ", RichTextBold(text=own_name)])] if own_name else []),
         InputRichBlockParagraph(text=["👤 ", RichTextCode(text=username), "   ", status_label(info.get("status"))]),
         key_value_table(_volume_rows(info, labels) + _expire_rows(info, labels)),
+        *copy_button_rows([CopyItem(SERVICE_NAME_COPY_LABEL, username)]),
     ]
-    online = info.get("online_at")
-    if online:
-        when = to_fa_digits(format_expire(online))
-        line = InputRichBlockParagraph(text=_followed_by(labels("service_card_label_last_online"), f": {when}"))
-        blocks.append(InputRichBlockDetails(summary=labels("service_card_details"), blocks=[line]))
+    details = [
+        InputRichBlockParagraph(text=_followed_by(labels(DETAIL_LABELS[row.key]), f": {row.value}"))
+        for row in connection_rows(info)
+    ]
+    if details:
+        blocks.append(InputRichBlockDetails(summary=labels("service_card_details"), blocks=details))
     stored_at = parse_expire(info.get("stored_at"))
     if stored_at is not None:
-        at = stored_at.astimezone().strftime("%Y/%m/%d %H:%M")
+        at = format_date(stored_at, with_time=True)
         blocks.append(InputRichBlockFooter(text=STORED_NOTE.format(at=to_fa_digits(at))))
     return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
 
@@ -123,7 +138,7 @@ def _expire_rows(info: Mapping[str, Any], labels: _Labels) -> list[tuple[Label, 
     raw = info.get("expire") if "expire" in info else info.get("expire_date")
     duration = hold_duration_from_info(info)
     expires_at = parse_expire(raw)
-    expiry = expires_at.astimezone().strftime("%Y/%m/%d %H:%M") if expires_at else format_expire(
+    expiry = format_date(expires_at, with_time=True) if expires_at else format_expire(
         raw, status=status, expire_duration=duration
     )
     rows: list[tuple[Label, str]] = [(expiry_label, expiry)]

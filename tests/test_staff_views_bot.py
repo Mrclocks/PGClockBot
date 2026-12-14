@@ -203,6 +203,13 @@ class StaffViewsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("&lt;b&gt;gift&lt;/b&gt;", text)
         self.assertNotIn("root", text)
 
+    async def test_the_log_is_a_rich_message_with_staff_text_kept_plain(self) -> None:
+        _, edit = await self.audit_view(SHOP_STAFF, 5)
+        rich = edit.await_args.kwargs["rich_message"].model_dump(mode="json", exclude_none=True)
+        self.assertIn("<owner>", str(rich))
+        self.assertIn("<b>gift</b>", str(rich))
+        self.assertNotIn("root", str(rich))
+
     async def test_a_shop_bot_admin_who_is_not_the_owner_is_denied(self) -> None:
         callback, edit = await self.audit_view(SHOP_STAFF, 7)
         callback.answer.assert_awaited_once_with(feedback.NO_ACCESS, show_alert=True)

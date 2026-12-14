@@ -197,7 +197,6 @@ def switch_blocker(current: ResellerPlan | None, target: ResellerPlan) -> str | 
         target.pg_role_id == current.pg_role_id
         and _group_set(target) == _group_set(current)
         and _perm_set(target) == _perm_set(current)
-        and bool(target.create_pg_admin) == bool(current.create_pg_admin)
     )
     return None if same_rules else NEEDS_SUPPORT
 

@@ -1,9 +1,8 @@
-"""Text and keyboards for the admin gift-code and campaign panels (pure, no I/O besides the panel URL)."""
+"""Text and keyboards for the admin gift-code, campaign and cashback panels (pure, no I/O)."""
 
 from __future__ import annotations
 
 import html
-import logging
 import re
 from collections.abc import Mapping, Sequence
 
@@ -13,10 +12,10 @@ from app.bot import keyboards as kb
 from app.bot.keyboards import _ikb, _style
 from app.db.models import CashbackRule, ChargeCode, TargetedCampaign
 from app.services.campaigns import AUDIENCES
+from app.services.cashback import GIFT_MODES, MODE_SERVICE
 from app.services.cashback_rules import CashbackSettings
 from app.services.formatting import format_number, format_toman
-
-logger = logging.getLogger(__name__)
+from app.services.referral_gift_settings import KIND_UNITS
 
 MARKETING_HUB_CALLBACK = "nv:adm:marketing"
 GIFT_PANEL_CALLBACK = "nv:adm:gc"
@@ -35,7 +34,6 @@ SHOP_CASHBACK_PANEL_CALLBACK = "res:cb"
 SHOP_CASHBACK_FEATURE_PATTERN = re.compile(r"^res:cb:en:([01])\Z")
 SHOP_CASHBACK_RULE_PATTERN = re.compile(r"^res:cb:set:(\d{1,9}):([01])\Z")
 
-WEB_BUTTON_LABEL = "🌐 مدیریت کامل در وب‌پنل"
 
 CAMPAIGN_STATUS_LABELS = {
     "draft": "پیش‌نویس",
@@ -48,29 +46,12 @@ PRICE_ANNOUNCEMENT_AUDIENCE = "catalog_discount"
 PRICE_ANNOUNCEMENT_LABEL = "اطلاع‌رسانی تغییر قیمت"
 
 
-def panel_page_url(path: str) -> str | None:
-    """Absolute panel URL for a Telegram URL button, or ``None`` when no public base is configured."""
-    from app.services.setup_wizard import default_panel_base_url
-
-    try:
-        base = (default_panel_base_url() or "").rstrip("/")
-    except Exception:  # best effort: the panel works without the shortcut button
-        logger.warning("panel base url unavailable", exc_info=True)
-        return None
-    return f"{base}{path}" if base.startswith("http") else None
-
-
 def _footer_rows(
     ui: Mapping | None,
-    web_url: str | None,
     *,
     back_callback: str = MARKETING_HUB_CALLBACK,
 ) -> list[list[InlineKeyboardButton]]:
-    rows: list[list[InlineKeyboardButton]] = []
-    if web_url:
-        rows.append([_ikb(WEB_BUTTON_LABEL, url=web_url, ui=dict(ui or {}))])
-    rows.append([kb.back_button(dict(ui or {}), back_callback)])
-    return rows
+    return [[kb.back_button(dict(ui or {}), back_callback)]]
 
 
 def _gift_amount(code: ChargeCode) -> str:
@@ -84,7 +65,6 @@ def gift_codes_panel(
     details: Mapping[int, Mapping[str, str]],
     *,
     ui: Mapping | None = None,
-    web_url: str | None = None,
     action_prefix: str = "adm",
     back_callback: str = MARKETING_HUB_CALLBACK,
 ) -> tuple[str, InlineKeyboardMarkup]:
@@ -111,7 +91,7 @@ def gift_codes_panel(
         )
     if not codes:
         lines.append("هنوز کدی ساخته نشده. ساخت کد از وب‌پنل انجام می‌شود.")
-    rows.extend(_footer_rows(ui, web_url, back_callback=back_callback))
+    rows.extend(_footer_rows(ui, back_callback=back_callback))
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -126,7 +106,6 @@ def campaigns_panel(
     progress: Mapping[int, Mapping[str, int]],
     *,
     ui: Mapping | None = None,
-    web_url: str | None = None,
     action_prefix: str = "adm",
     back_callback: str = MARKETING_HUB_CALLBACK,
 ) -> tuple[str, InlineKeyboardMarkup]:
@@ -169,11 +148,15 @@ def campaigns_panel(
             )
     if not campaigns:
         lines.append("هنوز کمپینی ساخته نشده.")
-    rows.extend(_footer_rows(ui, web_url, back_callback=back_callback))
+    rows.extend(_footer_rows(ui, back_callback=back_callback))
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _rule_reward(rule: CashbackRule) -> str:
+    if rule.mode == MODE_SERVICE:
+        return "سرویس هدیه"
+    if rule.mode in GIFT_MODES:
+        return f"{format_number(int(rule.gift_amount or 0))} {KIND_UNITS[rule.mode]} هدیه"
     if rule.mode == "fixed":
         return f"ثابت {format_toman(int(rule.fixed_amount or 0))}"
     percent = int(rule.percent_bps or 0) / 100
@@ -186,7 +169,6 @@ def cashback_panel(
     *,
     budget_used_amount: int = 0,
     ui: Mapping | None = None,
-    web_url: str | None = None,
     back_callback: str = MARKETING_HUB_CALLBACK,
     feature_prefix: str = "adm:cb",
     rule_prefix: str = "adm:cb",
@@ -232,5 +214,5 @@ def cashback_panel(
         )
     if not rules:
         lines.append("هنوز قانونی ساخته نشده. ساخت قانون از وب‌پنل انجام می‌شود.")
-    rows.extend(_footer_rows(ui, web_url, back_callback=back_callback))
+    rows.extend(_footer_rows(ui, back_callback=back_callback))
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)

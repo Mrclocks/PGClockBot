@@ -16,6 +16,7 @@ from app.services.users import PANEL_SETTINGS_TABS
 # ``/settings?tab=system`` is the list of the system settings area; the pages keep their own keys.
 SYSTEM_LIST_TAB = "system"
 SECURITY_TAB = SettingsTab("security", "امنیت", "/security")
+PROXY_TAB = SettingsTab("proxy", "پروکسی خروجی", "/settings/proxy")
 
 # One line per settings page: what you change there, in the words of its own fields.
 TAB_DESCRIPTIONS: dict[str, str] = {
@@ -38,10 +39,10 @@ TAB_DESCRIPTIONS: dict[str, str] = {
     "limits": "قوانین خرید و محدودیت‌های فروش",
     "faq": "سوال‌هایی که مشتری زیر «پشتیبانی» می‌بیند، هر کدام یک دکمه",
     "service_import": "افزودن سرویس‌های قبلی کاربران",
-    "service_actions": "کارهایی که مشتری خودش روی سرویسش انجام می‌دهد: توقف موقت و انتقال به مشتری دیگر",
-    "service_cancel": "لغو سرویس توسط مشتری: روش تأیید و مبلغ برگشتی به کیف پول",
+    "service_actions": "کارهایی که مشتری خودش روی سرویسش انجام می‌دهد: تمدید خودکار، توقف، انتقال، رزرو، تغییر لینک، سرویس اضطراری و لغو",
     "customer_services": "افزودن سرویس قبلی، توقف موقت، انتقال و لغو سرویس توسط مشتری",
-    "notifications": "هشدارهای ربات به ادمین‌ها",
+    "notifications": "پیام‌هایی که ربات دربارهٔ رویدادها برای شما در تلگرام می‌فرستد",
+    "customer_alerts": "هشدار حجم و زمان، تمدید خودکار و پیام‌هایی که مشتری دربارهٔ سرویسش می‌گیرد",
     "daily_report": "گزارش روزانهٔ فروش",
     "bot": "توکن و اتصال ربات اختصاصی فروشگاه",
 }
@@ -68,9 +69,9 @@ TAB_ICONS: dict[str, str] = {
     "faq": "chat",
     "service_import": "download",
     "service_actions": "time",
-    "service_cancel": "wallet",
     "customer_services": "download",
     "notifications": "inbox",
+    "customer_alerts": "expiring",
     "daily_report": "sales",
     "bot": "bot",
 }
@@ -78,12 +79,13 @@ TAB_ICONS: dict[str, str] = {
 
 SYSTEM_DESCRIPTIONS: dict[str, str] = {
     "general": "پورت و نشانی وب‌پنل و تنظیمات پایه",
-    "backup": "خروجی و ورودی تنظیمات و بکاپ زمان‌بندی‌شده",
+    "backup": "ساخت و زمان‌بندی بکاپ، ریستور و انتقال به سرور جدید",
     "pwa": "نوار موبایل، نام و رنگ برند وب‌پنل",
     "ssl": "دامنهٔ وب‌پنل و مینی‌اپ و وضعیت گواهی",
     "bot": "توکن ربات، دریافت پیام و اتصال پاسارگارد",
     "update": "نسخهٔ نصب‌شده و به‌روزرسانی پنل",
     "security": "هویت ادمین وب و تلگرام، نام کاربری و رمز",
+    "proxy": "اتصال تلگرام، پاسارگارد و درگاه‌ها از راه پروکسی",
 }
 SYSTEM_ICONS: dict[str, str] = {
     "general": "gear",
@@ -93,6 +95,7 @@ SYSTEM_ICONS: dict[str, str] = {
     "bot": "connection",
     "update": "refresh",
     "security": "shield",
+    "proxy": "nodes",
 }
 
 
@@ -169,7 +172,7 @@ def settings_place(groups: tuple[SettingsTabGroup, ...], active: str) -> Setting
 
 def system_settings_groups(active: str = "") -> tuple[SettingsTabGroup, ...]:
     """The system settings area as one untitled group: the web panel's own pages and security."""
-    tabs = (*(SettingsTab(key, label) for key, label in PANEL_SETTINGS_TABS), SECURITY_TAB)
+    tabs = (*(SettingsTab(key, label) for key, label in PANEL_SETTINGS_TABS), PROXY_TAB, SECURITY_TAB)
     return (SettingsTabGroup(key="system", label="", tabs=tabs, is_active=any(tab.shows(active) for tab in tabs)),)
 
 
@@ -201,6 +204,15 @@ def system_settings_nav(active: str) -> SettingsNav:
         system_settings_groups(active), "/settings", active,
         area_icon="gear", descriptions=SYSTEM_DESCRIPTIONS, icons=SYSTEM_ICONS,
     )
+
+
+def area_nav(sections: tuple[HubSection, ...], active_href: str) -> SettingsNav:
+    """The desktop menu of an area whose list rows are pages of their own (marketing, tools).
+
+    ``active_href`` is the open page's own row href; one that is not a row (a page reached another way) marks none.
+    """
+    hrefs = {row.href for section in sections for row in section.rows}
+    return SettingsNav(sections=sections, active_href=active_href if active_href in hrefs else "")
 
 
 def first_settings_href(sections: tuple[HubSection, ...]) -> str:

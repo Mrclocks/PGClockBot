@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import setting_help, row_actions, page_header, card_title %}
+{% from "_settings_hub.html" import settings_menu %}
 {% from "_user_card_modals.html" import user_card_link, user_card_button, user_card_hint, user_card_modals with context %}
 {% block title %}پاکسازی سرویس‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('trash', 'پاکسازی سرویس‌ها', back='/tools', back_label='ابزار و پاکسازی') }}
+{% if tools_area_nav is defined %}{{ settings_menu(tools_area_nav(tool_sections|default(()), '/service-cleanup')) }}{% endif %}
 
 <div class="settings-domain-stack">
 <div class="card settings-card">
@@ -169,7 +171,7 @@
         <tr>
           <td class="col-status"><span class="badge {{ item.tone }}">{{ item.label }}</span></td>
           <td class="col-num">{{ item.count | num }}</td>
-          <td class="col-hide-sm">{% if item.last_at %}<bdi dir="ltr" class="mono">{{ item.last_at }}</bdi>{% else %}—{% endif %}</td>
+          <td class="col-hide-sm">{% if item.last_at %}<bdi dir="ltr" class="mono">{{ item.last_at | fa }}</bdi>{% else %}—{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

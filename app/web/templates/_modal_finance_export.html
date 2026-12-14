@@ -1,0 +1,50 @@
+{# «مالی» › «⋯» › «خروجی اکسل»: one dataset of the caller's own shop for a date range. A GET form: it changes nothing. #}
+{% from "_ds.html" import ds_modal_head, ds_sec %}
+{% from "_icons.html" import icon %}
+<div class="ui-modal ds{% if open_export %} open{% endif %}" id="modal-finance-export"{% if not open_export %} hidden{% endif %}>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-finance-export-title">
+    {{ ds_modal_head('download', 'خروجی اکسل', 'modal-finance-export-title') }}
+    <form method="get" action="{{ export_action }}" class="form-stack ds-body" data-finance-export>
+      {% if open_export and flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+      <div class="flash err" data-export-error role="alert" hidden></div>
+      {% call ds_sec('چه چیزی', extra_class='ds-sec-first') %}
+        <div class="form-field">
+          <span class="ds-label-text">داده</span>
+          <select name="dataset" id="export-dataset" data-ui-select="1" hidden>
+            {% for key, title in export_datasets %}<option value="{{ key }}"{% if key == export_dataset %} selected{% endif %}>{{ title }}</option>{% endfor %}
+          </select>
+          <div class="sales-seg ds-seg" role="radiogroup" aria-label="دادهٔ خروجی" data-ds-choice data-ds-target="#export-dataset">
+            {% for key, title in export_datasets %}<button type="button" role="radio" data-value="{{ key }}">{{ title }}</button>{% endfor %}
+          </div>
+        </div>
+      {% endcall %}
+      {% call ds_sec('بازهٔ زمانی') %}
+        <div class="ds-grid-2">
+          <label class="form-field">از تاریخ <input type="date" name="from" value="{{ export_from }}" max="{{ export_today }}" required dir="ltr"></label>
+          <label class="form-field">تا تاریخ <input type="date" name="to" value="{{ export_to }}" required dir="ltr"></label>
+        </div>
+        <small class="muted">حداکثر {{ export_max_days|num }} روز. زمان‌ها در فایل به وقت تهران و تاریخ شمسی‌اند.</small>
+      {% endcall %}
+      {% call ds_sec('قالب فایل') %}
+        <div class="form-field">
+          <select name="format" id="export-format" data-ui-select="1" hidden>
+            <option value="xlsx"{% if export_format == 'xlsx' %} selected{% endif %}>xlsx</option><option value="csv"{% if export_format == 'csv' %} selected{% endif %}>csv</option>
+          </select>
+          <div class="sales-seg ds-seg" role="radiogroup" aria-label="قالب فایل" data-ds-choice data-ds-target="#export-format">
+            <button type="button" role="radio" data-value="xlsx">اکسل (xlsx)</button>
+            <button type="button" role="radio" data-value="csv">CSV</button>
+          </div>
+        </div>
+      {% endcall %}
+      {# On a phone that can share files, panel script builds the file first and the second button hands it to the
+         share sheet, so an installed panel never navigates away to the file preview. Only one button shows. #}
+      <div class="ui-modal-sticky-save ds-foot">
+        <div class="ds-foot-btns">
+          <button type="submit" class="btn" data-export-build>{{ icon('download', 'btn-ico') }}<span data-export-build-label>دریافت فایل</span></button>
+          <button type="button" class="btn" data-export-share hidden>{{ icon('upload', 'btn-ico') }}ذخیره یا ارسال فایل</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>

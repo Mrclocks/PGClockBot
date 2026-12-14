@@ -9,9 +9,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import httpx
 
 from app.services.payment_providers.base import CheckoutRequest, CheckoutResult, VerifyResult
+from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ class ZarinpalAdapter:
                 "settlement_id": str(req.settlement_id),
             },
         }
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with route_http_client(ProxyRoute.PAYMENT, timeout=20.0) as client:
             resp = await client.post(request_url, json=payload)
             data = resp.json() if resp.content else {}
         errors = data.get("errors")
@@ -101,7 +101,7 @@ class ZarinpalAdapter:
             "authority": external_ref,
         }
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with route_http_client(ProxyRoute.PAYMENT, timeout=20.0) as client:
                 resp = await client.post(verify_url, json=payload)
                 data = resp.json() if resp.content else {}
         except Exception as exc:

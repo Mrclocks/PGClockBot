@@ -11,13 +11,16 @@ from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.api.finance_export_pages import export_context
 from app.services.cleanup_settings import ACK_RETIRED_PATH, SAVE_PATH as CLEANUP_SAVE_PATH
 from app.services.order_purge import purge_panel_context
 from app.services.stale_order_cleanup import soft_cancel_retired_notice_on
 from app.db.models import BotUser, Order, Payment, Plan
 from app.services.authz import authz_from_staff, can_shop
+from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.finance_charts import finance_charts, method_segments
+from app.services.finance_tabs import finance_tab_access
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
@@ -30,6 +33,7 @@ from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, extra_receipt_counts, receipt_file_id
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.shop_scope import is_platform_admin, payment_shop_id, shop_owner_id
+from app.services.order_target_service import renewal_service_labels
 from app.services.stuck_order_resolution import describe_stuck_orders
 from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
 
@@ -108,6 +112,13 @@ def _groups_for_tab(tab: str) -> tuple[list[str], dict]:
     tab_groups = TAB_SETTING_GROUPS.get(tab, [])
     groups = {name: SETTING_GROUPS[name] for name in tab_groups if name in SETTING_GROUPS}
     return tab_groups, groups
+
+
+def _set_blupal_webhook(ctx: dict, *, tenant_key: int, for_platform: bool) -> None:
+    """The BluPal webhook of the shop whose payment settings this page edits; tenant 0 is the main shop."""
+    address = blupal_webhook_address(tenant_key, for_platform=for_platform)
+    ctx["blupal_webhook_url"] = address.url
+    ctx["blupal_webhook_hint"] = address.missing_hint
 
 
 def register_finance_pages(app, *, render, require_staff, get_db):
@@ -196,6 +207,8 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "billing_tab_groups": [],
             "billing_groups": {},
             "payment_settings_action": "",
+            "blupal_webhook_url": "",
+            "blupal_webhook_hint": "",
             "billing_settings_action": "",
             "cleanup_settings_action": "",
             "soft_cancel_retired_notice": False,
@@ -217,7 +230,11 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "automation_missing_bots": [],
             "automation_flash_err": request.query_params.get("error"),
             "cancel_flash_err": request.query_params.get("error"),
+            "finance_access": finance_tab_access(staff),
         }
+        ctx.update(export_context(
+            staff, open_modal=request.query_params.get("export") == "1", entered=request.query_params,
+        ))
 
         if can_finance_settings:
             # Owner/platform settings only for real Owner. Scoped staff without
@@ -231,6 +248,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             next_base = f"/finance?tab={tab}"
             if is_platform_admin(staff):
                 ctx["values"] = await get_all_settings(session)
+                _set_blupal_webhook(ctx, tenant_key=0, for_platform=True)
                 ctx["payment_settings_action"] = (
                     f"/settings?tab=payment&next={quote(next_base + '&settings=payment')}"
                 )
@@ -248,6 +266,8 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 rid = shop_owner_id(staff)
                 if rid:
                     ctx["values"] = await get_all_settings(session, reseller_id=rid)
+                    _set_blupal_webhook(ctx, tenant_key=rid, for_platform=False)
+                    ctx["crypto_rate_scope"] = rid
                     ctx["payment_settings_action"] = (
                         f"/shop-settings?tab=payment&next={quote(next_base + '&settings=payment')}"
                     )
@@ -358,6 +378,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                     if p.order_id is not None and p.order_id not in payments_by_order:
                         payments_by_order[p.order_id] = p
             ctx["orders"] = orders
+            ctx["order_renewal_services"] = await renewal_service_labels(session, list(orders))
             ctx["payments_by_order"] = payments_by_order
             ctx["extra_receipts"] = await extra_receipt_counts(
                 session, [int(p.id) for p in payments_by_order.values()]
@@ -550,6 +571,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["delivery_diag_by_order"] = diag_by_order
                 ctx["delivery_payments_by_order"] = payments_by_order
                 ctx["stuck_reasons"] = await describe_stuck_orders(session, stuck)
+                ctx["renewal_services"] = await renewal_service_labels(session, list(orders_by_id.values()))
             except Exception:
                 logger.exception("delivery failures tab failed")
                 await rollback_quiet(session)
@@ -563,6 +585,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["stuck_reasons"] = {}
 
         elif tab == "cancellations" and can_orders:
+            from app.services.cancellation_snapshot import facts_by_request
             from app.services.service_cancellations import (
                 STATUS_LABELS,
                 list_cancellation_requests,
@@ -580,6 +603,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 session, scope, before=before, limit=50
             )
             ctx["cancel_requests"] = rows
+            ctx["cancel_facts"] = facts_by_request(row for row, _username in rows)
             ctx["cancel_next_before"] = next_before
             ctx["cancel_labels"] = STATUS_LABELS
             ctx["can_approve_cancel"] = can_payments

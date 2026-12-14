@@ -53,6 +53,7 @@
     <div class="user-card-service">
       <div><strong>{{ s.plan_name or s.label }}</strong><span class="li-tone-{{ s.expire_tone or 'none' }}">{{ s.expire_text }}</span></div>
       <div class="muted">{% if s.pg_username %}<bdi dir="ltr">{{ s.pg_username }}</bdi>{% else %}<span></span>{% endif %}<span>{{ s.volume_text }}</span></div>
+      {% if s.customer_name %}<div class="muted"><span>نام انتخابی مشتری</span><bdi dir="auto">{{ s.customer_name }}</bdi></div>{% endif %}
     </div>
     {% else %}
     <p class="muted user-card-empty">سرویسی در این فروشگاه ندارد.</p>

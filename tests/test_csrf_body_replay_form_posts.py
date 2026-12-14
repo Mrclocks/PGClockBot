@@ -7,6 +7,7 @@ settings to flash «ذخیره شد» with no write, and POST /plans to 422 miss
 from __future__ import annotations
 
 import unittest
+from urllib.parse import unquote
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, call
 
@@ -15,6 +16,7 @@ from fastapi.responses import JSONResponse
 from starlette.testclient import TestClient
 
 from app.services.csrf import CSRF_FORM_FIELD, CSRF_HEADER, extract_csrf_from_request
+from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -224,11 +226,23 @@ class CsrfExtractUnitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(req.method_calls[0], call.body())
 
 
-class SettingsEmptyPayloadGuardTests(unittest.TestCase):
-    def test_settings_save_rejects_empty_payload_when_keys_expected(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("elif known:", src)
-        self.assertIn("ذخیره انجام نشد", src)
+class SettingsEmptyPayloadGuardTests(RoutesHarness):
+    """A settings save whose form arrives without any field of the tab reports a failure, not «saved»."""
+
+    async def post_settings(self, tab: str, data: dict[str, str]):
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
+        headers = {"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test"}
+        return await self.client.post(f"/settings?tab={tab}", headers=headers, data={"csrf_token": "token", **data})
+
+    async def test_an_empty_form_is_not_reported_as_saved(self) -> None:
+        response = await self.post_settings("supports", {})
+        location = unquote(response.headers["location"])
+        self.assertIn("ذخیره انجام نشد", location)
+        self.assertNotIn("saved=1", location)
+
+    async def test_a_form_with_the_tab_fields_is_saved(self) -> None:
+        response = await self.post_settings("supports", {"s_support_text": "پشتیبانی"})
+        self.assertIn("saved=1", response.headers["location"])
 
 
 if __name__ == "__main__":

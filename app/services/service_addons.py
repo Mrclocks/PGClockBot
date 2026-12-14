@@ -38,6 +38,7 @@ from app.services.account_hold_guard import assert_service_not_held
 from app.services.service_freeze_guard import assert_not_frozen
 from app.services.plans_catalog import require_catalog_owner_id
 from app.services.cashback import grant_after_delivery
+from app.services.referral_rewards import reward_after_delivery
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
     SHORTFALL_FOR_CUSTOMER,
@@ -166,23 +167,21 @@ def category_ids_equal(a: int | None, b: int | None) -> bool:
 def pack_matches_service_category(
     pack: ServiceAddonPack | None, service_category_id: int | None
 ) -> bool:
-    """A pack without a category fits every category of its shop; a categorised pack only its own.
+    """A pack without a category fits every service of its shop; a categorised pack its own category.
 
     «Without a category» is decided by ``category_id`` alone, so a pack whose category was
     removed (or whose ``is_general`` flag was never set) is still offered everywhere instead of
-    vanishing. Cross-category purchase of a category pack stays fail-closed.
-    Plan-scoped packs are not judged here — use ``pack_matches_service``.
+    vanishing. A service whose plan has no category (a custom «پلن دلخواه» order) belongs to no
+    category, so every category's pack fits it. A categorised service cannot buy another
+    category's pack. Plan-scoped packs are not judged here — use ``pack_matches_service``.
     """
     if not pack:
         return False
     if getattr(pack, "plan_id", None) is not None:
         return False
-    if pack.is_general or pack.category_id is None:
+    if pack.is_general or pack.category_id is None or service_category_id is None:
         return True
-    return category_ids_equal(
-        int(pack.category_id),
-        int(service_category_id) if service_category_id is not None else None,
-    )
+    return category_ids_equal(int(pack.category_id), int(service_category_id))
 
 
 def pack_matches_service(
@@ -316,7 +315,7 @@ async def list_shop_packs(
 ) -> list[ServiceAddonPack]:
     """List shop packs. Pass ``service_category_id`` to get what a service of that plan
     category may buy: the general packs plus the packs tied to that category (``None``
-    means a service without a category, which only sees general packs).
+    means a service without a category, which sees the packs of every category).
 
     Omit it (default) to return every shop pack (admin lists).
     """
@@ -337,12 +336,15 @@ async def list_shop_packs(
     if service_category_id is not ...:
         # Plan-scoped packs are offered only via list_packs_for_plan / list_packs_for_service.
         q = q.where(ServiceAddonPack.plan_id.is_(None))
-        fits = or_(ServiceAddonPack.is_general.is_(True), ServiceAddonPack.category_id.is_(None))
         if service_category_id is not None:
-            fits = or_(fits, ServiceAddonPack.category_id == int(service_category_id))
-        q = q.where(fits)
+            q = q.where(or_(
+                ServiceAddonPack.is_general.is_(True),
+                ServiceAddonPack.category_id.is_(None),
+                ServiceAddonPack.category_id == int(service_category_id),
+            ))
     packs = list((await session.execute(q)).scalars().all())
-    if service_category_id is not ...:
+    if service_category_id not in (..., None):
+        # One category's price replaces the general one; across every category both stay listed.
         packs = prefer_category_packs(packs)
     await annotate_prices(session, packs, shop_id=rid)
     return packs
@@ -1354,6 +1356,7 @@ async def apply_service_addon(
         await session.commit()
         await session.refresh(order)
         await grant_after_delivery(session, order)
+        await reward_after_delivery(session, order)
         return order
     except Exception:
         if not pg_applied:
@@ -1437,19 +1440,23 @@ async def _charge_pack(
     change: ServiceChange,
     order_id: int | None,
     hold: HeldVolume | None,
+    change_key: str | None = None,
+    created_by: str = "addon",
 ) -> ResellerCharge | None:
     """Take the shop's PAYG charge for a pack before the panel write; frees the hold on refusal."""
     if not shop_id or not await shop_charges_at_creation(session, int(shop_id)):
         return None
+    if change_key is None:
+        change_key = f"addon:{int(order_id)}" if order_id else f"addon:{new_request_key()}"
     try:
         return await charge_shop_change(
             session,
             shop_id=int(shop_id),
             change=change,
-            request_key=f"addon:{int(order_id)}" if order_id else f"addon:{new_request_key()}",
+            request_key=change_key,
             pg_username=str(service.pg_username or ""),
             panel_target={"service_id": int(service.id), "order_id": order_id},
-            created_by="addon",
+            created_by=created_by,
         )
     except ProvisionError as e:
         log.warning("payg pack charge refused service=%s: %s", service.id, e.message)
@@ -1518,10 +1525,16 @@ async def _apply_pack_to_service(
     amount: float,
     order_reseller_id: int | None,
     order_id: int | None = None,
+    change_key: str | None = None,
+    created_by: str = "addon",
+    flag_unknown_write: bool = False,
 ) -> None:
     """Additive PG mutate — never falls back across shop PG credentials.
 
-    Unlimited volume/time services are rejected (not converted to limited).
+    Unlimited volume/time services are rejected (not converted to limited). ``change_key`` names the
+    volume hold and the PAYG charge when the change is not an order (a gift); ``created_by`` labels
+    the charge. With ``flag_unknown_write`` a write that may have reached the panel raises
+    ``PanelWriteUnknown``; every other error is then known to come before the write.
     """
     from app.services.bot_user_admin import sync_service_quota_cache
     from app.services.formatting import is_on_hold_status, parse_expire
@@ -1599,15 +1612,22 @@ async def _apply_pack_to_service(
     else:
         raise ValueError("نوع بسته پشتیبانی نمی‌شود")
 
+    hold_key = change_key or (f"addon:{int(order_id)}" if order_id else new_hold_key("addon"))
     hold = await _hold_pack_volume(
         session, service, shop_id=order_reseller_id,
-        new_limit=data_limit_bytes if kind == KIND_VOLUME else None, key=f"addon:{int(order_id)}" if order_id else new_hold_key("addon"),
+        new_limit=data_limit_bytes if kind == KIND_VOLUME else None, key=hold_key,
     )
     charge = await _charge_pack(
         session, service, shop_id=order_reseller_id, order_id=order_id, hold=hold,
         change=_pack_change(kind, current_limit=current_limit, new_limit=data_limit_bytes, days=pack_days),
+        change_key=change_key, created_by=created_by,
     )
-    await _write_charged_pack(session, pg, service, payload, hold, charge)
+    try:
+        await _write_charged_pack(session, pg, service, payload, hold, charge)
+    except Exception as exc:
+        if flag_unknown_write and not is_hard_panel_rejection(exc):
+            raise PanelWriteUnknown("the panel write may have been applied") from exc
+        raise
     # Cache sync is best-effort — PG already mutated. Never fail the delivery
     # claim here or a retry would double-apply the same addon.
     try:
@@ -1622,3 +1642,23 @@ async def _apply_pack_to_service(
             getattr(service, "id", None),
             kind,
         )
+
+
+class PanelWriteUnknown(Exception):
+    """A pack or gift write failed in a way that may still have changed the panel user."""
+
+
+async def apply_gift_to_service(
+    session: AsyncSession, service: UserService, *, kind: str, amount: int, shop_id: int | None, change_key: str,
+) -> None:
+    """Put a gift of volume or days on ``service`` the way a pack is applied: shop ceiling, PAYG charge, panel.
+
+    ``PanelWriteUnknown`` means the panel may have applied it; any other error means it did not
+    (raised before the write, or the panel refused it).
+    """
+    if kind not in VALID_KINDS:
+        raise ValueError("نوع هدیه نامعتبر است")
+    await _apply_pack_to_service(
+        session, service, kind=kind, amount=float(amount), order_reseller_id=shop_id,
+        change_key=change_key, created_by="gift", flag_unknown_write=True,
+    )

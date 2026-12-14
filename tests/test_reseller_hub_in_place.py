@@ -122,15 +122,15 @@ class SubScreenBackTests(unittest.IsolatedAsyncioTestCase):
 
 
 class AccessCardTests(unittest.IsolatedAsyncioTestCase):
-    def test_card_keyboard_has_back_to_hub(self) -> None:
+    def test_card_keyboard_has_back_to_its_group(self) -> None:
         profile = SimpleNamespace(bot_username="shop_bot", plan=None)
         cbs = _callbacks(reseller_access_card_keyboard(profile, {}))
-        self.assertEqual(cbs, ["nv:res:home"])
+        self.assertEqual(cbs, ["nv:res:grp:account"])
 
     def test_card_keyboard_without_bot_still_has_back(self) -> None:
         profile = SimpleNamespace(bot_username=None, plan=None)
         self.assertEqual(
-            _callbacks(reseller_access_card_keyboard(profile, {})), ["nv:res:home"]
+            _callbacks(reseller_access_card_keyboard(profile, {})), ["nv:res:grp:account"]
         )
 
     async def test_open_creds_edits_panel_with_back(self) -> None:
@@ -147,7 +147,7 @@ class AccessCardTests(unittest.IsolatedAsyncioTestCase):
         ):
             await reply_nav.open_reseller_creds(MagicMock(), MagicMock(), user)
         present.assert_awaited_once()
-        self.assertIn("nv:res:home", _callbacks(present.await_args.kwargs["inline"]))
+        self.assertIn("nv:res:grp:account", _callbacks(present.await_args.kwargs["inline"]))
 
 
 if __name__ == "__main__":

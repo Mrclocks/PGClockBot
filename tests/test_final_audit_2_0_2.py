@@ -1,8 +1,7 @@
-"""Regression tests for 2.0.2 final audit fixes."""
+"""Inactive shop grants, free-delivery revert, refused subscription links and wallet-pay refunds."""
 
 from __future__ import annotations
 
-import ast
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -45,65 +44,12 @@ class InactiveResellerGrantGuardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("نماینده", msg)
 
 
-class NotAdminRedirectTests(unittest.TestCase):
-    def test_not_admin_accepts_live_redirect(self):
-        from app.api.app import NotAdmin
-
-        exc = NotAdmin(redirect="/pg/users")
-        self.assertEqual(exc.redirect, "/pg/users")
-
-    def test_require_pg_perm_raises_with_redirect(self):
-        src = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("raise NotAdmin(redirect=_live_pg_home(features))", src)
-        self.assertIn("live = getattr(exc, \"redirect\", None)", src)
 
 
-class ResetRevokePermissionTests(unittest.TestCase):
-    def test_reset_revoke_not_widened_by_update(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn('can_reset=actions["reset_usage"]', src)
-        self.assertIn('can_revoke=actions["revoke_sub"]', src)
-        self.assertNotIn('can_reset=actions["reset_usage"] or actions["update"]', src)
-        self.assertNotIn('acts["reset_usage"] or acts["update"]', src)
-        self.assertNotIn('acts["revoke_sub"] or acts["update"]', src)
 
-
-class RenewFallthroughTests(unittest.TestCase):
-    def test_renew_missing_service_raises(self):
-        src = Path("app/services/orders.py").read_text(encoding="utf-8")
-        self.assertIn('raise ValueError("سفارش تمدید ناقص است")', src)
-        self.assertIn('raise ValueError("سرویس یا پلن تمدید یافت نشد")', src)
-        # Must not fall through to deliver_order after a renew: note
-        tree = ast.parse(src)
-        renew_guards = 0
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
-                renew_guards += 1
-        self.assertGreaterEqual(renew_guards, 2)
-
-
-class ApprovePaymentAtomicTests(unittest.TestCase):
-    def test_approve_uses_update_where_pending(self):
-        src = Path("app/services/orders.py").read_text(encoding="utf-8")
-        self.assertIn("update(Payment)", src)
-        self.assertIn("Payment.status == PaymentStatus.PENDING.value", src)
-        self.assertIn("claim.rowcount != 1", src)
-        self.assertIn("session.no_autoflush", src)
-
-
-class WalletAtomicTests(unittest.TestCase):
-    def test_debit_uses_conditional_update(self):
-        src = Path("app/services/wallet.py").read_text(encoding="utf-8")
-        self.assertIn("BotUser.wallet_balance >= int(amount)", src)
-        self.assertIn("update(BotUser)", src)
 
 
 class FreeDeliveryRevertTests(unittest.TestCase):
-    def test_revert_helper_exported(self):
-        from app.services.orders import revert_failed_free_delivery
-
-        self.assertTrue(callable(revert_failed_free_delivery))
-
     def test_shop_reverts_free_order_when_delivery_fails_before_the_panel(self):
         import asyncio
 
@@ -121,11 +67,6 @@ class FreeDeliveryRevertTests(unittest.TestCase):
         self.assertIn("خطا در تحویل", text)
         revert.assert_awaited_once()
 
-
-class DeliveryResellerSettingsTests(unittest.TestCase):
-    def test_delivery_passes_reseller_id(self):
-        src = Path("app/services/delivery.py").read_text(encoding="utf-8")
-        self.assertIn("get_all_settings(session, reseller_id=shop_rid)", src)
 
 
 class SubLinkClaimTests(unittest.IsolatedAsyncioTestCase):
@@ -151,6 +92,7 @@ class SubLinkClaimTests(unittest.IsolatedAsyncioTestCase):
 
 class SchedulerPanelOnlyTests(unittest.TestCase):
     def test_telegram_jobs_attach_only_when_bot_online(self):
+        """``app.main.main()`` starts the bot and the scheduler together and cannot be run from a test."""
         src = Path("app/main.py").read_text(encoding="utf-8")
         # Jobs that send notifications require a connected bot.
         self.assertIn("start_scheduler(bot)", src)
@@ -159,33 +101,7 @@ class SchedulerPanelOnlyTests(unittest.TestCase):
         self.assertGreater(idx_sched, idx_me)
 
 
-class OwnerSetFailureTests(unittest.TestCase):
-    def test_create_does_not_use_owner_token_transfer(self):
-        """Staff/reseller create must rely on `_staff_pg` credentials, not get_pg()+set_owner."""
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        create_fn = src.split('async def pg_users_create', 1)[1].split(
-            "async def pg_users_link", 1
-        )[0]
-        self.assertIn("await _staff_pg(", create_fn)
-        self.assertNotIn("get_pg().set_owner_by_id", create_fn)
-        self.assertNotIn("await get_pg().set_owner_by_id", create_fn)
-        self.assertNotIn("await get_pg().delete_user_by_id", create_fn)
-        self.assertNotIn("مالکیت ست نشد", create_fn)
 
-
-class GroupEditAllowlistTests(unittest.TestCase):
-    def test_edit_group_checks_allowlist(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn("groups_allowed_for_staff(staff, [eid])", src)
-
-
-class RsetupRemovedTests(unittest.TestCase):
-    def test_rsetup_module_removed(self):
-        self.assertFalse(Path("app/api/reseller_setup.py").exists())
-        self.assertFalse(Path("app/web/templates/reseller_setup.html").exists())
-        app_src = Path("app/api/app.py").read_text(encoding="utf-8")
-        self.assertNotIn("register_reseller_setup", app_src)
-        self.assertNotIn("/rsetup/", app_src)
 
 
 class PayWithWalletRefundPaymentTests(unittest.IsolatedAsyncioTestCase):

@@ -17,7 +17,8 @@ from app.services.alert_thresholds import (
     UNIT_PERCENT,
     VALUE_LIMITS,
 )
-from app.services.auto_renew_timing import BOT_FIELDS as AUTO_RENEW_BOT_FIELDS, TIMING_BOUNDS
+from app.services.auto_renew_settings import BOT_FIELDS as AUTO_RENEW_BOT_FIELDS
+from app.services.auto_renew_timing import TIMING_BOUNDS
 from app.services.trial_guard import MAX_WAIT_MINUTES
 
 # (key, short label, kind) — the shape of every bot settings field.
@@ -36,7 +37,8 @@ USAGE_ALERT_FIELDS: list[Field] = [
     ("user_alert_traffic_text", "متن هشدار کمبود حجم", "textarea"),
     ("user_alert_price_preview_enabled", "نمایش قیمت تمدید در هشدار", "toggle"),
     ("first_use_nudge_enabled", "پیام کمکی سرویس بدون مصرف", "toggle"),
-    ("auto_renew_offer_enabled", "پیشنهاد تمدید خودکار", "toggle"),
+    ("first_connect_notice_enabled", "پیام تبریک اولین اتصال", "toggle"),
+    ("first_connect_text", "متن تبریک اولین اتصال", "textarea"),
 ]
 
 # Same keys as the web «تمدید خودکار سرویس» group; a shop has its own copy.
@@ -78,15 +80,8 @@ STARS_FIELDS: list[Field] = [
     ("stars_description", "توضیح فاکتور", "text"),
 ]
 
-# Same keys as the web «رمزارز» conversion settings; the shop's own copy in the shop bot.
+# The one conversion setting shared by every asset; each asset's own rule has its editor (crypto_rate_editor).
 CRYPTO_RATE_FIELDS: list[Field] = [
-    ("crypto_rate_mode", "تبدیل تومان به رمزارز", "select"),
-    ("crypto_rate_asset", "ارز مبنای تبدیل", "text"),
-    ("crypto_rate_manual", "نرخ دستی (تومان برای هر واحد)", "text"),
-    ("crypto_rate_api_url", "آدرس API نرخ (HTTPS)", "text"),
-    ("crypto_rate_api_path", "مسیر عدد در JSON", "text"),
-    ("crypto_rate_api_divisor", "تقسیم‌کنندهٔ نرخ API", "number"),
-    ("crypto_rate_margin_percent", "حاشیه روی مبلغ (٪)", "text"),
     ("crypto_quote_minutes", "اعتبار نرخ (دقیقه)", "number"),
 ]
 

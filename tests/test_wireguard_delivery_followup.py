@@ -7,10 +7,11 @@ import unittest
 import zipfile
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.bot.nav_inline import service_more_keyboard
+from app.bot.nav_inline import ServiceCardOptions, service_more_keyboard
 from app.services import wireguard_send
 from app.services import wireguard_delivery
 from app.services.pasarguard import PasarGuardError, WireGuardResponse
+from app.services.notifications import wireguard_missing_card
 from app.services.wireguard_delivery import (
     MAX_WIREGUARD_FILES,
     REASON_DISABLED,
@@ -186,9 +187,9 @@ class DeliverWireGuardTests(unittest.IsolatedAsyncioTestCase):
             await wireguard_send.deliver_wireguard(
                 self.bot, 100, MagicMock(), sub_url=SUB_URL, username="<b>x</b>", expected=True, ui={}
             )
-        detail = self.alert.await_args.args[2]
-        self.assertIn("&lt;b&gt;x&lt;/b&gt;", detail)
-        self.assertNotIn("<b>x</b>", detail)
+        card = wireguard_missing_card(self.alert.await_args.args[2], **self.alert.await_args.kwargs)
+        self.assertIn("<code>&lt;b&gt;x&lt;/b&gt;</code>", card.text())
+        self.assertNotIn("<b>x</b>", card.text())
 
 
 class ServicePageTests(unittest.IsolatedAsyncioTestCase):
@@ -197,7 +198,7 @@ class ServicePageTests(unittest.IsolatedAsyncioTestCase):
         return [button.callback_data for row in markup.inline_keyboard for button in row]
 
     def test_the_button_shows_only_for_a_wireguard_service(self) -> None:
-        self.assertIn("svc:wg:7", self._callbacks(service_more_keyboard(7, {}, wireguard=True)))
+        self.assertIn("svc:wg:7", self._callbacks(service_more_keyboard(7, {}, options=ServiceCardOptions(wireguard=True))))
         self.assertNotIn("svc:wg:7", self._callbacks(service_more_keyboard(7, {})))
 
     async def _more(self, *, panel_user: dict) -> list[str]:

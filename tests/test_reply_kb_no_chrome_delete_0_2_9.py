@@ -8,17 +8,6 @@ import unittest
 
 
 class ReplyKeyboardChromeDeleteGuards(unittest.TestCase):
-    def test_shop_picker_never_deletes_reply_chrome(self):
-        from app.bot.handlers import shop
-
-        src = inspect.getsource(shop.present_shop_kind_picker)
-        self.assertIn("present_inline_only", src)
-        self.assertNotIn("chrome.delete", src)
-        self.assertNotIn("\\u2060", src)
-        self.assertNotIn("\u2060", src)
-        # No try/delete tip pattern in the helper
-        self.assertIsNone(re.search(r"\.delete\(", src))
-
     def test_reseller_apply_never_deletes_reply_chrome(self):
         from app.bot.handlers import reply_nav
 

@@ -111,4 +111,4 @@ def register_miniapp_loyalty(app: FastAPI, *, get_db) -> None:
             # The redemption rolled back as a whole: no points were spent and nothing was granted.
             logger.exception("mini app club redeem failed user=%s reward=%s", user_id, reward_id)
             raise HTTPException(500, "بازخرید ناموفق بود؛ دوباره تلاش کنید") from None
-        return _no_store({**result, "message": "جایزه با موفقیت دریافت شد"})
+        return _no_store({**result, "message": result.get("gift_message") or "جایزه با موفقیت دریافت شد"})

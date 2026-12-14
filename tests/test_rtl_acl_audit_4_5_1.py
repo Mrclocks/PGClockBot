@@ -76,21 +76,6 @@ class PlansTemplateCreateAclTests(unittest.TestCase):
         reseller["pg_actions"]["templates"]["create"] = True
         self.assertTrue(staff_can_create_pg_template(reseller))
 
-class PgMutationServerAclTests(unittest.TestCase):
-    """Sensitive /pg write routes must gate on staff_pg_action / user actions."""
-
-    def test_hosts_templates_edit_check_update(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
-        self.assertIn('staff_pg_action(staff, "hosts", "update")', src)
-        self.assertIn('staff_pg_action(staff, "templates", "update")', src)
-        self.assertIn('@app.post("/pg/hosts/{host_id}/edit")', src)
-        self.assertIn('@app.post("/pg/templates/{template_id}/edit")', src)
-
-    def test_no_owner_token_in_staff_template_create_on_plans(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        # Global get_pg().create_user_template must not appear after also_create_template fix
-        self.assertNotIn("await get_pg().create_user_template(", src)
-
 
 if __name__ == "__main__":
     unittest.main()

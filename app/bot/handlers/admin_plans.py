@@ -1554,12 +1554,6 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(
-                    text=("✅ " if plan.create_pg_admin else "⬜️ ") + "ساخت ادمین PG",
-                    callback_data=f"adm:resplan:flag:pgadmin:{pid}",
-                )
-            ],
-            [
-                InlineKeyboardButton(
                     text=("✅ " if plan.share_pg_panel_url else "⬜️ ") + "ارسال لینک پنل PG",
                     callback_data=f"adm:resplan:flag:sharepg:{pid}",
                 )
@@ -1676,7 +1670,7 @@ KEEP_EXTRA_FLAGS = {"keepgb": "gb", "keepusers": "users"}
 
 
 @router.callback_query(
-    F.data.regexp(r"^adm:resplan:flag:(pgadmin|sharepg|buyextra|carryperiod|keepgb|keepusers):\d+$")
+    F.data.regexp(r"^adm:resplan:flag:(sharepg|buyextra|carryperiod|keepgb|keepusers):\d+$")
 )
 @require_bot_owner_handler
 async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
@@ -1718,14 +1712,7 @@ async def resplan_flag_toggle(callback: CallbackQuery, session: AsyncSession, db
             return
         kind = KEEP_EXTRA_FLAGS[flag]
         set_plan_keeps_extra(plan, kind, not plan_keeps_extra(plan, kind))
-    elif flag == "pgadmin":
-        plan.create_pg_admin = not bool(plan.create_pg_admin)
-        if not plan.create_pg_admin:
-            plan.share_pg_panel_url = False
     else:
-        if not bool(plan.create_pg_admin):
-            await callback.answer("اول ساخت ادمین پنل را فعال کنید", show_alert=True)
-            return
         plan.share_pg_panel_url = not bool(plan.share_pg_panel_url)
     await _persist(session)
     await callback.answer(feedback.UPDATED)

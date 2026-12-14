@@ -14,6 +14,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import USERS_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.nav_inline import with_inline_back
 from app.bot.nav_input import CancelEntry, ask_text, finish_text_step, register_cancel_code, try_legacy_cancel
@@ -38,7 +39,7 @@ MESSAGE_CANCEL_CODE = "tru_msg"
 TEXT_PREVIEW = 300
 REQUEST_KEY_PREFIX = "tru:"
 PAGE_SIZE = 8
-PLATFORM_BACK = "nv:adm:marketing"
+PLATFORM_BACK = USERS_HUB_CALLBACK
 SHOP_BACK = "nv:res:home"
 
 

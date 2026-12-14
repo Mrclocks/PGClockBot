@@ -4,7 +4,7 @@
 
 فروش اشتراک، نمایندگی، کیف پول و عملیات پاسارگارد؛ رابط ربات فارسی، پنل وب روی پورت `9000`.
 
-**نسخه پایدار `0.8.5`** روی شاخهٔ `main` — نصب پیش‌فرض همین کانال است. شاخهٔ `dev` برای پیش‌نسخه‌های آزمایشی است.
+**نسخه پایدار `0.9.9`** روی شاخهٔ `main` — نصب پیش‌فرض همین کانال است. شاخهٔ `dev` برای پیش‌نسخه‌های آزمایشی است.
 
 ---
 
@@ -12,7 +12,7 @@
 
 ### 💳 فروش و پرداخت
 - پلن‌های کاربر و خرید مهمان؛ کیف پول، کارت‌به‌کارت، درگاه لینک، رمزارز، استارز
-- درگاه آنلاین (مثل SunPay) و چند API به‌ازای هر فروشگاه
+- درگاه آنلاین (مثل [اطلس‌پی](docs/ATLASPAY.md)، SunPay، [بلوپال](docs/BLUPAL.md)، [تترامیناتور](docs/TETRAMINATOR.md)، [آقای پرداخت](docs/AQAYEPARDAKHT.md)، [آبان گیت وی](docs/ABANGATEWAY.md)، [NOWPayments](docs/NOWPAYMENTS.md)، [کیوب‌پی](docs/CUBEPAY.md) و [واریزا](docs/VARIZA.md)) و چند API به‌ازای هر فروشگاه
 - تمدید، سرویس‌های من، هشدار انقضا/حجم و پیشنهاد شارژ
 - تمدید خودکار و افزایش خودکار زمان/حجم از کیف پول (per-service)
 - ابطال پرداخت تأییدشده و پیگیری سفارش توسط خود مشتری
@@ -53,7 +53,7 @@
 bash <(curl -fsSL https://raw.githubusercontent.com/Mrclocks/PGClockBot/main/get.sh)
 ```
 
-نصب پیش‌فرض از **`main` (پایدار 0.8)** است. برای کانال توسعه:
+نصب پیش‌فرض از **`main` (پایدار 0.9)** است. برای کانال توسعه:
 
 ```bash
 PGCLOCK_CHANNEL=dev bash <(curl -fsSL https://raw.githubusercontent.com/Mrclocks/PGClockBot/dev/get.sh)
@@ -96,6 +96,8 @@ bash pgclock.sh
 | `9` Doctor | تشخیص فقط‌خواندنی |
 | `10` Uninstall | حذف کامل |
 | `11` Setup Xray | هستهٔ تست اتصال |
+| `12` SSL | وضعیت گواهی، دریافت برای دامنه، تمدید، گواهی موقت IP، خاموش‌کردن HTTPS |
+| `13` Restore | ریستور فایل بکاپی که در `data/backups/` گذاشته‌اید |
 | `0` Exit | خروج |
 
 میانبر بدون منو:
@@ -140,10 +142,16 @@ pgclock logs -f           # دنبال کردن لاگ
 pgclock health
 pgclock backup --note "pre-update"
 pgclock backup --list
+pgclock restore-check <backup_id>   # چه چیزی ریستور می‌شود، قبل از هر تغییر
 pgclock restore <backup_id> -y
+pgclock ssl status                # گواهی، تاریخ انقضا و مسیرهای SSL_CERTFILE / SSL_KEYFILE در .env
+pgclock ssl issue panel.example.com --email you@example.com
+pgclock ssl renew
 pgclock migrate
 pgclock doctor
 ```
+
+برای ریستور روی سرور، فایل بکاپ را (مثلاً با `scp`) در پوشهٔ `data/backups/` پروژه بگذارید و گزینهٔ `13` را بزنید؛ منو گزارش بررسی را نشان می‌دهد، با تایپ `restore` تأیید می‌گیرد، سرویس را متوقف می‌کند، ریستور را با همان موتور پنل انجام می‌دهد و سرویس را دوباره روشن می‌کند.
 
 بدون نصب سراسری، از ریشهٔ پروژه:
 

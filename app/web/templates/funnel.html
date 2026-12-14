@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header %}
+{% from "_settings_hub.html" import settings_menu %}
 {% block title %}رفتار کاربر{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('orders', 'رفتار کاربر', 'neutral', help='funnel', back='/marketing', back_label='بازاریابی') }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/funnel')) }}{% endif %}
 
 
 {% include "_funnel_panel.html" %}

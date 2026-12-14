@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.handlers import payg_charge_review as view
-from app.bot.nav_inline import admin_ops_hub_keyboard
+from app.bot.nav_inline import admin_resellers_hub_keyboard
 from app.db import Base
 from app.db.models import BotUser, ResellerCharge, ResellerPlan, ResellerProfile
 from app.services import bot_feedback_texts as feedback
@@ -130,10 +130,10 @@ class PaygReviewBotTests(unittest.IsolatedAsyncioTestCase):
             edit.assert_not_awaited()
 
 
-class OpsHubEntryTests(unittest.TestCase):
-    def test_the_ops_hub_shows_the_review_only_while_charges_wait(self) -> None:
+class ResellersHubEntryTests(unittest.TestCase):
+    def test_the_resellers_hub_shows_the_review_only_while_charges_wait(self) -> None:
         ui = dict(DEFAULT_SETTINGS)
-        self.assertNotIn(view.LIST_CALLBACK, callbacks(admin_ops_hub_keyboard(ui)))
-        markup = admin_ops_hub_keyboard(ui, pending_payg_review=3)
+        self.assertNotIn(view.LIST_CALLBACK, callbacks(admin_resellers_hub_keyboard(ui)))
+        markup = admin_resellers_hub_keyboard(ui, pending_payg_review=3)
         button = next(b for row in markup.inline_keyboard for b in row if b.callback_data == view.LIST_CALLBACK)
         self.assertIn("۳", button.text)

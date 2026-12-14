@@ -10,12 +10,13 @@ after the claim is committed; notify failures never raise.
 from __future__ import annotations
 
 import asyncio
-import html
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramRetryAfter
+from aiogram.types import InlineKeyboardMarkup, InputRichMessage
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,11 +24,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.models import Setting
 from app.services import pg_link_health
-from app.services.formatting import format_message, info_block, kv_line
 from app.services.pg_link_watchdog import WATCHDOG_FAILURES_FOR_ALERT, consecutive_failures as watchdog_failure_streak
 from app.services.pg_read_resilience import circuit_status
 from app.services.staff_notice_buttons import link_alert_markup
+from app.services.staff_notice_card import NoticeCard, NoticeRow, rich_unless_refused
 from app.services.users import clear_settings_cache, get_setting, set_setting
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +61,7 @@ ALERT_UP = "up"
 class LinkAlertDecision:
     sent_type: str | None
     text: str | None
+    rich: InputRichMessage | None = None
 
 
 def _truthy(raw: str | None) -> bool:
@@ -83,35 +86,40 @@ def _iso(moment: datetime) -> str:
 
 
 def _tehran_stamp(moment: datetime) -> str:
-    return moment.astimezone(pg_link_health.DISPLAY_ZONE).strftime("%Y-%m-%d %H:%M:%S")
+    return format_date(moment, with_seconds=True)
+
+
+def _panel_row() -> list[NoticeRow]:
+    base = (get_settings().pg_base_url or "").strip()
+    return [NoticeRow("🌐", "آدرس پنل", base, code=True, ltr=True)] if base else []
+
+
+def compose_down_card(*, failure_kind: str | None, when: datetime | None = None) -> NoticeCard:
+    """The failure kind, the Tehran time and the panel address (copyable); never a credential."""
+    kind = failure_kind if failure_kind in pg_link_health.KIND_LABELS else "dropped"
+    stamp = _tehran_stamp(when or datetime.now(timezone.utc))
+    return NoticeCard("⚠️ قطع ارتباط با پاسارگارد", [
+        NoticeRow("📛", "نوع خطا", pg_link_health.KIND_LABELS[kind]),
+        NoticeRow("🕒", "زمان (تهران)", stamp, code=True),
+        *_panel_row(),
+    ])
+
+
+def compose_up_card(*, when: datetime | None = None) -> NoticeCard:
+    stamp = _tehran_stamp(when or datetime.now(timezone.utc))
+    return NoticeCard("✅ ارتباط با پاسارگارد برقرار شد", [
+        NoticeRow("🕒", "زمان (تهران)", stamp, code=True),
+        *_panel_row(),
+    ])
 
 
 def compose_down_text(*, failure_kind: str | None, when: datetime | None = None) -> str:
     """Safe HTML: failure kind label + Tehran time only."""
-    kind = failure_kind if failure_kind in pg_link_health.KIND_LABELS else "dropped"
-    label = pg_link_health.KIND_LABELS[kind]
-    stamp = _tehran_stamp(when or datetime.now(timezone.utc))
-    return format_message(
-        "⚠️ قطع ارتباط با پاسارگارد",
-        info_block(
-            [
-                kv_line("📛", "نوع خطا", html.escape(label)),
-                kv_line("🕒", "زمان (تهران)", f"<code>{html.escape(stamp)}</code>"),
-            ]
-        ),
-    )
+    return compose_down_card(failure_kind=failure_kind, when=when).text()
 
 
-def compose_up_text(*, when: datetime | None = None) -> str:
-    stamp = _tehran_stamp(when or datetime.now(timezone.utc))
-    return format_message(
-        "✅ ارتباط با پاسارگارد برقرار شد",
-        info_block(
-            [
-                kv_line("🕒", "زمان (تهران)", f"<code>{html.escape(stamp)}</code>"),
-            ]
-        ),
-    )
+def _decision(sent_type: str, card: NoticeCard) -> LinkAlertDecision:
+    return LinkAlertDecision(sent_type, card.text(), card.rich())
 
 
 def link_is_down(*, watchdog_failed: bool = False, watchdog_streak: int = 0) -> bool:
@@ -287,7 +295,7 @@ async def decide_link_alert(
         if not await _claim_down(session, now=moment):
             return LinkAlertDecision(None, None)
         kind = failure_kind or pg_link_health.latest_failure_kind()
-        return LinkAlertDecision(ALERT_DOWN, compose_down_text(failure_kind=kind, when=moment))
+        return _decision(ALERT_DOWN, compose_down_card(failure_kind=kind, when=moment))
 
     await _clear_since(session, DOWN_SINCE_KEY)
     if not _truthy(await get_setting(session, OUTAGE_ACTIVE_KEY, "0")):
@@ -302,11 +310,19 @@ async def decide_link_alert(
     if not await _claim_up(session, now=moment):
         return LinkAlertDecision(None, None)
     await _clear_since(session, UP_SINCE_KEY)
-    return LinkAlertDecision(ALERT_UP, compose_up_text(when=moment))
+    return _decision(ALERT_UP, compose_up_card(when=moment))
 
 
-async def _send_to_owners(text: str, *, is_down: bool) -> int:
-    """Best-effort HTML message to ADMIN_IDS; honours TelegramRetryAfter."""
+async def _send_alert(
+    bot: Bot, chat_id: int, text: str, rich: InputRichMessage | None, markup: InlineKeyboardMarkup
+) -> None:
+    if rich is not None and await rich_unless_refused(bot, chat_id, rich, markup) is not None:
+        return
+    await bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=markup)
+
+
+async def _send_to_owners(text: str, *, is_down: bool, rich: InputRichMessage | None = None) -> int:
+    """Best-effort message to ADMIN_IDS, rich where Telegram takes it; honours TelegramRetryAfter."""
     from app.bot import create_bot
 
     chat_ids = list(dict.fromkeys(int(i) for i in (get_settings().admin_ids or ()) if int(i) > 0))
@@ -319,7 +335,7 @@ async def _send_to_owners(text: str, *, is_down: bool) -> int:
             for attempt in range(2):
                 try:
                     await asyncio.wait_for(
-                        bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=link_alert_markup(is_down=is_down)),
+                        _send_alert(bot, chat_id, text, rich, link_alert_markup(is_down=is_down)),
                         timeout=20,
                     )
                     delivered += 1
@@ -366,7 +382,7 @@ async def notify_link_health_change(
         if decision.text is None:
             return None
         # Claim already committed inside set_setting; send outside any open unit of work.
-        await _send_to_owners(decision.text, is_down=decision.sent_type == ALERT_DOWN)
+        await _send_to_owners(decision.text, is_down=decision.sent_type == ALERT_DOWN, rich=decision.rich)
         return decision.sent_type
     except Exception:
         logger.warning("PasarGuard link alert notify failed", exc_info=True)

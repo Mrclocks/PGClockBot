@@ -10,10 +10,10 @@ from app.bot.keyboards import (
     REPLY_ACTION_HOME,
     REPLY_ACTION_SHOP,
     _menu_layout,
-    admin_reply_keyboard,
     main_reply_keyboard,
     reply_action_map,
 )
+from app.bot.admin_menu import admin_home_keyboard
 from app.services.resellers import format_credentials_message
 
 
@@ -95,9 +95,8 @@ class ReplyKeyboardMenuTests(unittest.TestCase):
         ]
         self.assertIn("🛠 پنل ادمین", main_flat)
         self.assertNotIn("🗓 عملیات روزانه", main_flat)
-        flat = [b.text for row in admin_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("🗓 عملیات روزانه", flat)
-        self.assertIn("👤 افراد", flat)
+        flat = [b.text for row in admin_home_keyboard(ui).inline_keyboard for b in row]
+        self.assertIn("👥 کاربران", flat)
         self.assertNotIn("🛒 سفارش‌ها", flat)
         self.assertNotIn("📊 داشبورد", flat)
 

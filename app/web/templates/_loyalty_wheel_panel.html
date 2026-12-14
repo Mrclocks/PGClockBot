@@ -1,6 +1,19 @@
 {% from "_icons.html" import icon %}
 {# Lucky wheel editor — used inside loyalty settings modal #}
 {% from "macros.html" import switch, empty_state %}
+{% from "_gift_plan_field.html" import gift_plan_field %}
+{% set plan_options = gift_plans | default([]) %}
+{% set service_type = service_prize_type | default('service_plan') %}
+{# Unit of each prize type that has an amount; «بدون جایزه» has none and a service gift has a plan instead. #}
+{% set prize_units = {'points': 'امتیاز', 'traffic_gb': 'گیگابایت', 'time_days': 'روز', 'wallet_credit': 'تومان', 'discount_percent': '٪', 'free_spin': 'چرخش'} %}
+{% set prize_hints = {
+  'points': 'امتیازی که به حساب برنده اضافه می‌شود',
+  'traffic_gb': 'هدیه‌ای که برنده روی سرویس دلخواهش اعمال می‌کند',
+  'time_days': 'هدیه‌ای که برنده روی سرویس دلخواهش اعمال می‌کند',
+  'wallet_credit': 'مبلغی که به کیف پول برنده اضافه می‌شود',
+  'discount_percent': 'درصد تخفیف خرید بعدی، از ۱ تا ۱۰۰',
+  'free_spin': 'تعداد چرخش رایگانی که برنده می‌گیرد',
+} %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint with context %}
 {% set submenu_labels = {
   'loy_referral': 'دعوت دوستان',
@@ -23,18 +36,18 @@
       <div class="form-row">
         <label class="form-field">هزینه هر چرخش (امتیاز)
           <input name="lucky_wheel_spin_cost_points" type="number" min="0" max="1000000" value="{{ lucky_wheel_spin_cost_points }}" dir="ltr" />
-          <small class="muted">۰ = رایگان (بدون امتیاز)</small>
+          <small class="muted">۰ یعنی رایگان و بدون امتیاز</small>
         </label>
         <label class="form-field">سقف روزانه
           <input name="lucky_wheel_daily_limit" type="number" min="0" max="100" value="{{ lucky_wheel_daily_limit }}" dir="ltr" />
-          <small class="muted">۰ = نامحدود</small>
+          <small class="muted">۰ یعنی نامحدود</small>
         </label>
         <label class="form-field">کولدون (ثانیه)
           <input name="lucky_wheel_cooldown_seconds" type="number" min="0" max="86400" value="{{ lucky_wheel_cooldown_seconds }}" dir="ltr" />
         </label>
         <label class="form-field">هر چند روز یک‌بار
           <input name="lucky_wheel_interval_days" type="number" min="0" max="365" value="{{ lucky_wheel_interval_days }}" dir="ltr" />
-          <small class="muted">۰ = بدون محدودیت روزانه؛ ۷ = هر مشتری هفته‌ای یک‌بار</small>
+          <small class="muted">۰ یعنی بدون محدودیت روزانه؛ ۷ یعنی هر مشتری هفته‌ای یک‌بار</small>
         </label>
         <label class="form-field">چرخش رایگان روزانه
           <input name="lucky_wheel_free_spins_daily" type="number" min="0" max="50" value="{{ lucky_wheel_free_spins_daily }}" dir="ltr" />
@@ -91,23 +104,39 @@
     <form method="post" action="/loyalty/wheel/prizes/create" class="form-stack">
       <label class="form-field">برچسب<input name="label" required maxlength="128" placeholder="مثلاً ۱۰ گیگ" /></label>
       <div class="form-row">
-        <label class="form-field">نوع
-          <select name="prize_type">
+        <label class="form-field">نوع جایزه
+          <select name="prize_type" id="lw-new-type">
             {% for k,v in wheel_prize_type_labels.items() %}
             <option value="{{ k }}">{{ v }}</option>
             {% endfor %}
           </select>
+          <small class="muted">فیلدهای زیر با همین نوع عوض می‌شوند</small>
         </label>
-        <label class="form-field">مقدار<input name="prize_value" type="number" data-money-kind="prize_type" data-money-value="wallet_credit" min="0" value="0" dir="ltr" /></label>
-        <label class="form-field">وزن<input name="weight" type="number" min="1" max="10000" value="10" dir="ltr" /></label>
-        <label class="form-field">ترتیب<input name="sort_order" type="number" value="100" dir="ltr" /></label>
+        <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="10" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر</small></label>
+        <label class="form-field" data-ds-show-when="#lw-new-type:{{ prize_units.keys() | join(',') }}">
+          مقدار
+          <span class="ds-unit"><input name="prize_value" type="number" data-money-kind="prize_type" data-money-value="wallet_credit" min="0" value="0" inputmode="numeric" dir="ltr" />
+            {% for kind, unit in prize_units.items() %}<span class="ds-unit-label" data-ds-show-when="#lw-new-type:{{ kind }}" hidden>{{ unit }}</span>{% endfor %}
+          </span>
+          {% for kind, hint in prize_hints.items() %}<small class="muted" data-ds-show-when="#lw-new-type:{{ kind }}" hidden>{{ hint }}</small>{% endfor %}
+        </label>
+        {{ gift_plan_field('gift_plan_id', plan_options, hint='برنده یک سرویس تازه از این پلن می‌گیرد و هزینهٔ ساخت مثل یک فروش از فروشگاه کسر می‌شود', show_when='#lw-new-type:' ~ service_type, hidden=true) }}
       </div>
-      <p class="muted">فقط برای تخفیف درصدی:</p>
-      <div class="form-row">
-        <label class="form-field">حداقل خرید (تومان)<input name="min_purchase_toman" type="number" data-money min="0" value="0" dir="ltr" /></label>
-        <label class="form-field">سقف تخفیف (تومان)<input name="max_discount_toman" type="number" data-money min="0" placeholder="اختیاری" dir="ltr" /></label>
-        <label class="form-field">انقضا (روز)<input name="expires_days" type="number" min="1" placeholder="اختیاری" dir="ltr" /></label>
+      <div class="form-row" data-ds-show-when="#lw-new-type:discount_percent" hidden>
+        <label class="form-field">حداقل خرید
+          <span class="ds-unit"><input name="min_purchase_toman" type="number" data-money min="0" value="0" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">۰ یعنی برای هر خریدی</small>
+        </label>
+        <label class="form-field">سقف تخفیف
+          <span class="ds-unit"><input name="max_discount_toman" type="number" data-money min="0" placeholder="اختیاری" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">خالی یعنی بدون سقف</small>
+        </label>
+        <label class="form-field">مهلت استفاده
+          <span class="ds-unit"><input name="expires_days" type="number" min="1" placeholder="اختیاری" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
+          <small class="muted">خالی یعنی بدون انقضا</small>
+        </label>
       </div>
+      <label class="form-field">ترتیب <input name="sort_order" type="number" value="100" inputmode="numeric" dir="ltr" /><small class="muted">جای این خانه روی چرخ؛ عدد کمتر زودتر می‌آید</small></label>
       <div class="actions"><button class="btn" type="submit">{{ icon('plus', 'btn-ico') }}ایجاد بخش</button></div>
     </form>
   </div>
@@ -130,19 +159,35 @@
     <form method="post" action="/loyalty/wheel/prizes/{{ prize.id }}/save" class="form-stack">
       <label class="form-field">برچسب<input name="label" value="{{ prize.label }}" required maxlength="128" /></label>
       <div class="form-row">
-        <label class="form-field">مقدار<input name="prize_value" type="number" {% if prize.prize_type == 'wallet_credit' %}data-money{% endif %} min="0" value="{{ prize.prize_value }}" dir="ltr" /></label>
-        <label class="form-field">وزن<input name="weight" type="number" min="1" max="10000" value="{{ prize.weight }}" dir="ltr" /></label>
-        <label class="form-field">ترتیب<input name="sort_order" type="number" value="{{ prize.sort_order }}" dir="ltr" /></label>
-        <label class="form-field">سقف کل<input name="max_wins_global" type="number" min="0" value="{{ prize.max_wins_global if prize.max_wins_global is not none else '' }}" placeholder="نامحدود" dir="ltr" /></label>
-        <label class="form-field">سقف هر کاربر<input name="max_wins_per_user" type="number" min="0" value="{{ prize.max_wins_per_user if prize.max_wins_per_user is not none else '' }}" placeholder="نامحدود" dir="ltr" /></label>
+        {% if prize.prize_type == service_type %}
+        {{ gift_plan_field('prize_value', plan_options, selected=prize.prize_value, hint='برنده یک سرویس تازه از این پلن می‌گیرد') }}
+        {% elif prize.prize_type in prize_units %}
+        <label class="form-field">مقدار
+          <span class="ds-unit"><input name="prize_value" type="number" {% if prize.prize_type == 'wallet_credit' %}data-money{% endif %} min="0" value="{{ prize.prize_value }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">{{ prize_units[prize.prize_type] }}</span></span>
+          {% if prize_hints.get(prize.prize_type, '') %}<small class="muted">{{ prize_hints.get(prize.prize_type, '') }}</small>{% endif %}
+        </label>
+        {% endif %}
+        <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="{{ prize.weight }}" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر</small></label>
+        <label class="form-field">سقف کل <input name="max_wins_global" type="number" min="0" value="{{ prize.max_wins_global if prize.max_wins_global is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
+        <label class="form-field">سقف هر کاربر <input name="max_wins_per_user" type="number" min="0" value="{{ prize.max_wins_per_user if prize.max_wins_per_user is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
       </div>
       {% if prize.prize_type == 'discount_percent' %}
       <div class="form-row">
-        <label class="form-field">حداقل خرید<input name="min_purchase_toman" type="number" data-money min="0" value="{{ prize.min_purchase_toman or 0 }}" dir="ltr" /></label>
-        <label class="form-field">سقف تخفیف<input name="max_discount_toman" type="number" data-money min="0" value="{{ prize.max_discount_toman if prize.max_discount_toman is not none else '' }}" dir="ltr" /></label>
-        <label class="form-field">انقضا (روز)<input name="expires_days" type="number" min="1" value="{{ prize.expires_days if prize.expires_days is not none else '' }}" dir="ltr" /></label>
+        <label class="form-field">حداقل خرید
+          <span class="ds-unit"><input name="min_purchase_toman" type="number" data-money min="0" value="{{ prize.min_purchase_toman or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">۰ یعنی برای هر خریدی</small>
+        </label>
+        <label class="form-field">سقف تخفیف
+          <span class="ds-unit"><input name="max_discount_toman" type="number" data-money min="0" value="{{ prize.max_discount_toman if prize.max_discount_toman is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">خالی یعنی بدون سقف</small>
+        </label>
+        <label class="form-field">مهلت استفاده
+          <span class="ds-unit"><input name="expires_days" type="number" min="1" value="{{ prize.expires_days if prize.expires_days is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
+          <small class="muted">خالی یعنی بدون انقضا</small>
+        </label>
       </div>
       {% endif %}
+      <label class="form-field">ترتیب <input name="sort_order" type="number" value="{{ prize.sort_order }}" inputmode="numeric" dir="ltr" /><small class="muted">جای این خانه روی چرخ؛ عدد کمتر زودتر می‌آید</small></label>
       <div class="ui-switch-list">
         {{ switch('enabled', 'فعال', checked=prize.enabled) }}
       </div>

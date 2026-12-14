@@ -80,9 +80,21 @@ test("service times and usage read in Persian digits and calendar", async () => 
   assert.ok(html.includes("۱۴۰۵"), "dates use the Persian calendar");
 });
 
-test("Telegram's header and overscroll use the page colour", async () => {
+test("Telegram's header, overscroll and bottom bar use the panel's page colour", async () => {
   const env = await boot({ routes: router() });
-  assert.deepEqual(env.context.Telegram.WebApp.colors, { header: "secondary_bg_color", background: "secondary_bg_color" });
+  assert.deepEqual(env.context.Telegram.WebApp.colors, { header: "#09090b", background: "#09090b", bottomBar: "#09090b" });
+  const tg = env.context.Telegram.WebApp;
+  tg.colorScheme = "light";
+  tg.events.themeChanged();
+  assert.deepEqual(tg.colors, { header: "#fafafa", background: "#fafafa", bottomBar: "#fafafa" });
+});
+
+test("a Telegram app before Bot API 6.9 gets its own theme key instead of a colour", async () => {
+  const env = loadMiniApp({ routes: router() });
+  env.context.Telegram.WebApp.version = "6.1";
+  env.mini.app.start();
+  await settle();
+  assert.deepEqual(env.context.Telegram.WebApp.colors, { header: "bg_color", background: "bg_color" });
 });
 
 test("Telegram's top insets apply only while the app is fullscreen", async () => {
@@ -105,7 +117,7 @@ test("launch reads only /me and escapes customer text", async () => {
   const html = env.element("root").innerHTML;
   assert.ok(html.includes("&lt;img src=x"));
   assert.ok(!html.includes("<img src=x"));
-  assert.ok(html.includes("۵۰۰,۰۰۰ تومان"));
+  assert.ok(html.includes('<bdi>۵۰۰٬۰۰۰</bdi><span class="hero-unit">تومان</span>'), "the balance with its unit beside it");
   assert.ok(env.element("nav").innerHTML.includes('aria-current="page"'));
 });
 
@@ -337,7 +349,7 @@ test("cancellation sheet follows the shop's settings and escapes the server's re
   await settle();
   let html = env.element("sheet-body").innerHTML;
   assert.ok(html.includes('data-auto="1"'), "automatic mode is marked on the form for the confirm text");
-  assert.ok(html.includes("۴۵,۰۰۰"), "the quoted amount is shown");
+  assert.ok(html.includes("۴۵٬۰۰۰"), "the quoted amount is shown");
   assert.ok(html.includes("برگشت‌پذیر نیست"), "automatic cancellation warns that it cannot be undone");
 
   offer = { can_request: false, blocked_reason: HOSTILE, auto: false, refund: "remaining", fee_percent: 0, quote: null };

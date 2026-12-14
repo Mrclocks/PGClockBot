@@ -49,8 +49,8 @@ class ThresholdParsingTests(unittest.TestCase):
         normalize_threshold_form(payload)
         self.assertEqual(payload, {"shop_title": "x"})
 
-    def test_unit_keys_belong_to_the_notifications_tab(self):
-        keys = keys_for_tab("notifications")
+    def test_unit_keys_belong_to_the_customer_alerts_tab(self):
+        keys = keys_for_tab("customer_alerts")
         self.assertIn("user_alert_low_traffic_unit", keys)
         self.assertIn("user_alert_low_time_unit", keys)
 

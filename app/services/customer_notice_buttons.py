@@ -14,11 +14,13 @@ from app.services.support_button import SUPPORT_BUTTON_LABEL, SUPPORT_NOTICE_CAL
 
 WALLET = ("👛 کیف پول", "nv:w:home")
 CLUB = ("⭐ باشگاه مشتریان", "nv:loy:home")
+GIFTS = ("🎁 هدیه‌های من", "rg:list")
 MY_SERVICES = ("📦 سرویس‌های من", "svc:list")
 BUY_NEW = ("🛒 خرید سرویس جدید", "shop:list")
 RENEW_LABEL = "🔄 تمدید سرویس"
 VOLUME_PACK_LABEL = "📦 خرید بستهٔ حجم"
 AUTO_RENEW_LABEL = "⚙️ روشن کردن تمدید خودکار"
+RESERVATION_LABEL = "📌 بستهٔ رزروشده"
 # Style id of the renew button in «رنگ دکمه‌ها»; the id stays so saved colours keep working.
 RENEW_STYLE_ID = "one_tap_renew"
 
@@ -39,6 +41,11 @@ def renew_button(service_id: int, ui: dict | None = None) -> InlineKeyboardButto
 def auto_renew_button(service_id: int) -> InlineKeyboardButton:
     """Opens the automatic-renewal settings of one service under the notice."""
     return _open(AUTO_RENEW_LABEL, f"svc:auto:{int(service_id)}")
+
+
+def reservation_button(service_id: int) -> InlineKeyboardButton:
+    """Opens the reservation screen of one service under the notice (to see or cancel it)."""
+    return _open(RESERVATION_LABEL, f"svc:rsv:{int(service_id)}")
 
 
 def volume_pack_button(service_id: int) -> InlineKeyboardButton:
@@ -63,9 +70,10 @@ def help_row(*, services: bool = True) -> list[InlineKeyboardButton]:
 
 
 def customer_notice_markup(
-    *, wallet: bool = False, club: bool = False, services: bool = False, support: bool = False
+    *, wallet: bool = False, club: bool = False, services: bool = False, support: bool = False, gifts: bool = False
 ) -> InlineKeyboardMarkup | None:
-    row = [_open(text, data) for wanted, (text, data) in ((wallet, WALLET), (club, CLUB), (services, MY_SERVICES)) if wanted]
+    choices = ((gifts, GIFTS), (wallet, WALLET), (club, CLUB), (services, MY_SERVICES))
+    row = [_open(text, data) for wanted, (text, data) in choices if wanted]
     rows = [row] if row else []
     if support:
         rows.append(support_row())

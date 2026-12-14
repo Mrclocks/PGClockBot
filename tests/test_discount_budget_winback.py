@@ -204,6 +204,28 @@ class ReportTests(_Base):
         self.assertEqual((mine[TRIGGER_NEXT_PURCHASE].issued, mine[TRIGGER_NEXT_PURCHASE].used), (2, 1))
         self.assertEqual(other[TRIGGER_NEXT_PURCHASE].issued, 0)
 
+    async def test_win_back_sales_count_only_delivered_orders_of_the_same_shop(self) -> None:
+        async with self.Session() as session:
+            await save_program(session, SHOP_A, TRIGGER_WIN_BACK, WIN_BACK)
+            delivered = await self.delivered(session, user_id=1, shop=SHOP_A, days_ago=1)
+            cancelled = Order(user_id=2, plan_id=1, amount=70_000, reseller_id=SHOP_A, status=OrderStatus.CANCELLED.value)
+            elsewhere = Order(user_id=3, plan_id=1, amount=50_000, reseller_id=SHOP_B, status=OrderStatus.DELIVERED.value)
+            session.add_all([cancelled, elsewhere])
+            await session.commit()
+            for user_id, order in ((1, delivered), (2, cancelled), (3, elsewhere)):
+                coupon = await issue_coupon(session, shop_id=SHOP_A, trigger=TRIGGER_WIN_BACK,
+                                            user=await session.get(BotUser, user_id),
+                                            issue_key=f"{TRIGGER_WIN_BACK}:{SHOP_A}:{order.id}")
+                coupon.status, coupon.consumed_order_id = "consumed", order.id
+            await issue_coupon(session, shop_id=SHOP_A, trigger=TRIGGER_WIN_BACK, user=await session.get(BotUser, 1),
+                               issue_key=f"{TRIGGER_WIN_BACK}:{SHOP_A}:unused")
+            await session.commit()
+            since = datetime.now(timezone.utc) - timedelta(days=30)
+            mine = (await coupon_results(session, SHOP_A, since=since))[TRIGGER_WIN_BACK]
+            other = (await coupon_results(session, SHOP_B, since=since))[TRIGGER_WIN_BACK]
+        self.assertEqual((mine.issued, mine.used, mine.sales), (4, 3, 100_000))
+        self.assertEqual((other.issued, other.sales), (0, 0))
+
 
 class MigrationTests(unittest.TestCase):
     def test_upgrade_twice_and_downgrade_keeps_programs(self) -> None:

@@ -199,7 +199,7 @@
                       data-days="{{ s.days_left if s.days_left is not none else 9999 }}"
                       data-alert="{{ '1' if s.has_alert else '0' }}"
                       data-name="{{ s.plan_name or s.label }}"
-                      {% if s.id == sel.id %}selected{% endif %}>{{ s.label }}</option>
+                      {% if s.id == sel.id %}selected{% endif %}>{{ s.label }}{% if s.customer_name %} · {{ s.customer_name }}{% endif %}</option>
               {% endfor %}
             </select>
           </label>

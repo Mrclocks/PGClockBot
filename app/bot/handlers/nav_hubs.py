@@ -412,86 +412,24 @@ async def nv_res_close(
     )
     await clear_nav_panel(state)
 
-@router.callback_query(F.data == "nv:adm:ops")
-async def nv_adm_ops(
+# Group hubs merged into the admin home; their buttons stay on messages sent before.
+RETIRED_ADMIN_HUBS = frozenset({"nv:adm:ops", "nv:adm:people", "nv:adm:product", "nv:adm:system"})
+
+
+@router.callback_query(F.data.in_(RETIRED_ADMIN_HUBS))
+async def nv_adm_retired_hub(
     callback: CallbackQuery,
     session: AsyncSession,
     db_user: BotUser,
     state: FSMContext,
     is_reseller_bot: bool = False,
-):
-    from app.bot.handlers.reply_nav import open_admin_ops_hub
+) -> None:
+    from app.bot.handlers.reply_nav import open_admin_home
 
     await callback.answer()
     if not callback.message:
         return
-    await open_admin_ops_hub(
-        callback.message,
-        session,
-        db_user,
-        state,
-        push=False,
-        is_reseller_bot=is_reseller_bot,
-    )
-
-@router.callback_query(F.data == "nv:adm:people")
-async def nv_adm_people(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    is_reseller_bot: bool = False,
-):
-    from app.bot.handlers.reply_nav import open_admin_people_hub
-
-    await callback.answer()
-    if not callback.message:
-        return
-    await open_admin_people_hub(
-        callback.message,
-        session,
-        db_user,
-        state,
-        push=False,
-        is_reseller_bot=is_reseller_bot,
-    )
-
-@router.callback_query(F.data == "nv:adm:product")
-async def nv_adm_product(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    is_reseller_bot: bool = False,
-):
-    from app.bot.handlers.reply_nav import open_admin_product_hub
-
-    await callback.answer()
-    if not callback.message:
-        return
-    await open_admin_product_hub(
-        callback.message,
-        session,
-        db_user,
-        state,
-        push=False,
-        is_reseller_bot=is_reseller_bot,
-    )
-
-@router.callback_query(F.data == "nv:adm:system")
-async def nv_adm_system(
-    callback: CallbackQuery,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    is_reseller_bot: bool = False,
-):
-    from app.bot.handlers.reply_nav import open_admin_system_hub
-
-    await callback.answer()
-    if not callback.message:
-        return
-    await open_admin_system_hub(
+    await open_admin_home(
         callback.message,
         session,
         db_user,

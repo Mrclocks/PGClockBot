@@ -164,7 +164,7 @@ class StaffNotifyActionButtonsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.action, "approve")
         approve.assert_awaited_once()
 
-    async def test_platform_stars_failure_links_delivery_tab(self) -> None:
+    async def test_platform_stars_failure_links_only_the_customer(self) -> None:
         payment = await self.session.get(Payment, 22)
         await notify_stars_delivery_failed(
             None,
@@ -177,7 +177,7 @@ class StaffNotifyActionButtonsTests(unittest.IsolatedAsyncioTestCase):
         )
         markup = self.dispatch.await_args.kwargs["markup"]
         self.assertEqual(_callbacks(markup), ["adm:users:view:1"])
-        self.assertEqual(_urls(markup), ["https://panel.example/finance?tab=delivery"])
+        self.assertEqual(_urls(markup), [])
 
     async def test_shop_stars_failure_has_user_but_no_panel_url(self) -> None:
         payment = await self.session.get(Payment, 23)
@@ -194,24 +194,9 @@ class StaffNotifyActionButtonsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_callbacks(markup), ["res:user:1"])
         self.assertEqual(_urls(markup), [])
 
-    async def test_wireguard_missing_links_delivery_tab(self) -> None:
+    async def test_wireguard_missing_has_no_buttons(self) -> None:
         await notify_wireguard_missing(None, self.session, "no conf")
-        markup = self.dispatch.await_args.kwargs["markup"]
-        self.assertEqual(_callbacks(markup), [])
-        self.assertEqual(_urls(markup), ["https://panel.example/finance?tab=delivery"])
-
-    async def test_panel_url_omitted_without_https(self) -> None:
-        self.settings.public_base_url = "http://panel.example"
-        await notify_wireguard_missing(None, self.session, "no conf")
-        self.assertIsNone(self.dispatch.await_args.kwargs["markup"])
-        payment = await self.session.get(Payment, 22)
-        await notify_stars_delivery_failed(
-            None, self.session, payment, telegram_id=1010, charge_id="ch", refunded=True, error="x"
-        )
-        self.assertEqual(
-            _urls(self.dispatch.await_args.kwargs["markup"]),
-            [],
-        )
+        self.assertIsNone(self.dispatch.await_args.kwargs.get("markup"))
 
     def test_reseller_app_review_can_add_user_button(self) -> None:
         self.assertEqual(
@@ -262,6 +247,11 @@ class PendingApprovalNoticeCommitTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.bot.send_photo = AsyncMock()
+        self.bot.send_rich_message = AsyncMock(
+            return_value=SimpleNamespace(
+                message_id=77, chat=SimpleNamespace(id=9001), photo=None, html_text="", rich_message=object(),
+            )
+        )
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -281,7 +271,8 @@ class PendingApprovalNoticeCommitTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payment.status, PaymentStatus.PENDING.value)
             count = await session.scalar(select(func.count()).select_from(PaymentReviewMessage))
             self.assertEqual(int(count or 0), 1)
-            self.assertEqual(self.bot.send_message.await_count, 2)
+            self.assertEqual(self.bot.send_rich_message.await_count, 2)
+            self.bot.send_message.assert_not_awaited()
 
 
 if __name__ == "__main__":

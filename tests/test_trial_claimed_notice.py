@@ -114,8 +114,8 @@ class TrialNoticeTests(TrialNoticeCase):
         await self.notify(await self.order())
 
         text = self.send.await_args.args[2]
-        self.assertIn("ندارد", text)
-        self.assertIn("&lt;b&gt;x&lt;/b&gt;&amp;", text)
+        self.assertIn("<b>کاربر:</b> &lt;b&gt;x&lt;/b&gt;&amp;", text)
+        self.assertNotIn("یوزرنیم", text)
         self.assertNotIn("<b>x</b>", text)
 
     async def test_telegram_failure_is_swallowed(self) -> None:

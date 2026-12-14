@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import row_actions, page_header, empty_state, stat_strip %}
+{% from "_settings_hub.html" import settings_menu %}
+{% from "_ds.html" import ds_toggle_sec %}
+{% from "_gift_plan_field.html" import gift_plan_field %}
+{% from "_user_card_modals.html" import user_card_link, user_card_modals %}
+{% set status_tones = {'pending': 'neutral', 'available': 'ok', 'applying': 'warn', 'applied': 'ok', 'review': 'warn', 'expired': 'neutral', 'cancelled': 'neutral'} %}
+
+{# One side of the invite, as one column: the kind, then only the field that kind needs (an amount for volume or
+   days, a plan for a service). 0 or no plan means this side gets nothing. #}
+{% macro gift_side_fields(prefix, title, side) %}
+{% set kind_id = 'rg-' ~ prefix ~ '-kind' %}
+<div class="form-stack">
+  <div class="form-field">
+    <span class="ds-label-text">{{ title }}</span>
+    <select name="{{ prefix }}_kind" id="{{ kind_id }}" data-ui-select="1" hidden>
+      {% for value in ('volume', 'duration', 'service') %}
+      <option value="{{ value }}"{% if side.kind == value %} selected{% endif %}>{{ value }}</option>
+      {% endfor %}
+    </select>
+    <div class="sales-seg ds-seg" role="radiogroup" aria-label="نوع {{ title }}" data-ds-choice data-ds-target="#{{ kind_id }}">
+      <button type="button" role="radio" data-value="volume">حجم</button>
+      <button type="button" role="radio" data-value="duration">روز</button>
+      <button type="button" role="radio" data-value="service">سرویس</button>
+    </div>
+  </div>
+  <label class="form-field" data-ds-show-when="#{{ kind_id }}:volume,duration"{% if side.kind == 'service' %} hidden{% endif %}>
+    {{ 'مقدار ' ~ title }}
+    <span class="ds-unit"><input name="{{ prefix }}_amount" type="number" min="0" max="{{ max_amount['duration'] }}" inputmode="numeric" dir="ltr" value="{{ side.amount if side.kind != 'service' else 0 }}" />
+      <span class="ds-unit-label" data-ds-show-when="#{{ kind_id }}:volume"{% if side.kind != 'volume' %} hidden{% endif %}>{{ kind_units['volume'] }}</span>
+      <span class="ds-unit-label" data-ds-show-when="#{{ kind_id }}:duration"{% if side.kind != 'duration' %} hidden{% endif %}>{{ kind_units['duration'] }}</span>
+    </span>
+    <small class="muted" data-ds-show-when="#{{ kind_id }}:volume"{% if side.kind != 'volume' %} hidden{% endif %}>۰ یعنی این طرف هدیه نمی‌گیرد · تا {{ max_amount['volume'] | num }} گیگابایت</small>
+    <small class="muted" data-ds-show-when="#{{ kind_id }}:duration"{% if side.kind != 'duration' %} hidden{% endif %}>۰ یعنی این طرف هدیه نمی‌گیرد · تا {{ max_amount['duration'] | num }} روز</small>
+  </label>
+  {{ gift_plan_field(prefix ~ '_plan', gift_plans, selected=(side.amount if side.kind == 'service' and side.amount else none),
+                     label='پلن سرویس ' ~ title, hint='یک سرویس تازه از این پلن ساخته می‌شود و هزینهٔ ساخت مثل یک فروش از فروشگاه کسر می‌شود',
+                     show_when='#' ~ kind_id ~ ':service', hidden=(side.kind != 'service'), empty_label='بدون هدیه') }}
+</div>
+{% endmacro %}
+
+{% block title %}هدیهٔ دعوت{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{{ page_header('gift', 'هدیهٔ دعوت', back='/marketing', back_label='بازاریابی') }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/referral-gifts')) }}{% endif %}
+
+<form method="post" action="/referral-gifts/settings" class="form-stack ds-page-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% call ds_toggle_sec('هدیهٔ دعوت', 'وقتی دوستِ دعوت‌شده اولین خریدش را انجام دهد، حجم، روز یا یک سرویس تازه به هر دو طرف هدیه داده می‌شود و مشتری آن را از «هدیه‌های من» استفاده می‌کند.', 'enabled', 'rg-enabled', settings.enabled) %}
+    {% if settings.enabled and not settings.gives_anything %}
+    <div class="ds-note">هنوز برای هیچ طرف هدیه‌ای تعیین نشده است؛ تا مقدار هدیه را وارد نکنید هدیه‌ای داده نمی‌شود.</div>
+    {% endif %}
+    <div class="ds-grid-2">
+      {{ gift_side_fields('inviter', 'هدیهٔ دعوت‌کننده', settings.inviter) }}
+      {{ gift_side_fields('invitee', 'هدیهٔ دوست دعوت‌شده', settings.invitee) }}
+    </div>
+    <div class="ds-grid-2">
+      <label class="form-field">حداقل مبلغ خرید
+        <span class="ds-unit"><input name="min_order" type="number" data-money min="0" inputmode="numeric" dir="ltr" value="{{ settings.min_order_amount }}" /><span class="ds-unit-label">تومان</span></span>
+        <small class="muted">۰ یعنی هر خرید پولی</small>
+      </label>
+      <label class="form-field">سقف ماهانهٔ هر دعوت‌کننده
+        <span class="ds-unit"><input name="monthly_cap" type="number" min="0" max="{{ max_monthly_cap }}" inputmode="numeric" dir="ltr" value="{{ settings.monthly_cap }}" /><span class="ds-unit-label">هدیه</span></span>
+        <small class="muted">۰ یعنی دعوت‌کننده هدیه نمی‌گیرد</small>
+      </label>
+      <label class="form-field">دورهٔ انتظار
+        <span class="ds-unit"><input name="hold_hours" type="number" min="0" max="{{ max_hold_hours }}" inputmode="numeric" dir="ltr" value="{{ settings.hold_hours }}" /><span class="ds-unit-label">ساعت</span></span>
+        <small class="muted">هدیه بعد از این مدت آزاد می‌شود؛ کمتر از مهلت لغو سرویس نمی‌شود</small>
+      </label>
+      <label class="form-field">مهلت استفاده
+        <span class="ds-unit"><input name="expire_days" type="number" min="1" max="{{ max_expire_days }}" inputmode="numeric" dir="ltr" value="{{ settings.expire_days }}" /><span class="ds-unit-label">روز</span></span>
+        <small class="muted">هدیهٔ استفاده‌نشده بعد از این مدت منقضی می‌شود</small>
+      </label>
+    </div>
+    <div class="ds-note">فقط اولین خرید پولی دوست دعوت‌شده هدیه دارد؛ خرید تست، تمدید و خرید نماینده حساب نمی‌شود. اگر پرداخت باطل یا سرویس لغو شود، هدیهٔ آزادنشده هم لغو می‌شود. هدیهٔ حجم و روز روی سرویس‌های نامحدود اعمال نمی‌شود و هزینه‌اش مثل حجم اضافه از اعتبار فروشگاه کم می‌شود؛ هزینهٔ سرویس هدیه مثل یک فروش کم می‌شود.</div>
+    <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ تنظیمات</button></div>
+  {% endcall %}
+</form>
+
+{{ stat_strip(filter_cells, 'وضعیت هدیه‌ها') }}
+
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>هدیه‌ها</h2></div>
+  {% if active_filter == 'review' and rows %}
+  <div class="ds-note">نتیجهٔ اعمال این هدیه‌ها روشن نیست. پیش از تصمیم، حجم یا تاریخ انقضای سرویس را در پنل ببینید: اگر هدیه اضافه شده «اعمال شد» و اگر نه «برگرداندن به مشتری» را بزنید.</div>
+  {% endif %}
+  <div class="table-wrap"><table class="table-compact table-list-sm">
+    <thead><tr>
+      <th>مشتری</th><th>هدیه</th><th class="col-hide-sm">منبع</th><th class="col-hide-sm">سرویس</th><th class="col-status">وضعیت</th>
+      <th class="col-hide-sm">تاریخ</th>
+      <th class="col-actions"><span class="sr-only">اقدام</span></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ rows | length | num }} هدیه</span></th>
+    </tr></thead>
+    <tbody>
+    {% for row in rows %}
+      {% set g = row.grant %}
+      <tr>
+        <td class="li-title">{{ user_card_link(g.user_id, row.customer, 'gifts') }}</td>
+        <td class="cell-tight li-value">{{ amount_label(g) }}</td>
+        <td class="col-hide-sm li-sub">{{ source_labels.get(g.source, g.source) }}</td>
+        <td class="col-hide-sm"><span dir="auto">{{ row.service or '—' }}</span></td>
+        <td class="cell-tight li-badge"><span class="badge {{ status_tones.get(g.status, 'neutral') }}">{{ status_labels.get(g.status, g.status) }}</span></td>
+        <td class="col-hide-sm">{{ g.created_at | date }}</td>
+        <td class="col-actions">
+          {% if row.needs_decision and g.kind == 'service' %}
+          <span class="muted li-sub">سفارش #{{ g.order_id | num }} در «تحویل‌های ناموفق»</span>
+          {% elif row.needs_decision %}
+          {% call row_actions() %}
+          <form method="post" action="/referral-gifts/{{ g.id }}/resolve" data-confirm="در پنل دیدید که {{ amount_label(g) }} به سرویس اضافه شده است؟ هدیه اعمال‌شده ثبت می‌شود." data-confirm-title="ثبت اعمال هدیه" data-confirm-label="اعمال شد">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="outcome" value="applied">
+            <input type="hidden" name="filter" value="{{ active_filter }}">
+            <button class="btn btn-sm" type="submit">{{ btn_icon('check', 'btn-ico') }}اعمال شد</button>
+          </form>
+          <form method="post" action="/referral-gifts/{{ g.id }}/resolve" data-confirm="در پنل دیدید که هدیه اضافه نشده است؟ هدیه دوباره در اختیار مشتری قرار می‌گیرد و می‌تواند آن را روی سرویس دلخواه اعمال کند." data-confirm-title="برگرداندن هدیه" data-confirm-label="برگرداندن">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="outcome" value="returned">
+            <input type="hidden" name="filter" value="{{ active_filter }}">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('refresh', 'btn-ico') }}برگرداندن به مشتری</button>
+          </form>
+          {% endcall %}
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      {{ empty_state('هدیه‌ای در این بخش نیست.', 'gift', colspan=7) }}
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+</div>
+{{ user_card_modals(return_page='gifts') }}
+{% endblock %}

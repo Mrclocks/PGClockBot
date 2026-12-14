@@ -139,3 +139,16 @@ def reminder_text(*, label: str, hours_left: float, price: int, balance: int) ->
         f"موجودی فعلی کیف پول: <b>{format_toman(max(0, balance))}</b>\n"
         "برای جلوگیری از قطع شدن سرویس، کیف پول را شارژ کنید."
     )
+
+
+def run_time_text(action: str, choice: Any, timing: RenewTiming) -> str:
+    """When an automatic purchase runs, as the customer reads it on the service's automation screen.
+
+    It follows the shop's timing: a purchase that loses nothing runs ``ahead_hours`` before the
+    expiry; any other waits for it. Volume always waits until the volume has run out.
+    """
+    if action == "volume":
+        return "با تمام شدن حجم"
+    ahead = timing.ahead_hours > 0 and choice is not None and renews_without_loss(action, choice)
+    time_part = f"حدود {timing.ahead_hours} ساعت پیش از پایان زمان" if ahead else "با پایان زمان"
+    return time_part if action == "duration" else f"{time_part}، یا با تمام شدن حجم"

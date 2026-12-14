@@ -615,7 +615,7 @@ class ConnectionUiCopyTests(unittest.TestCase):
         self.assertIn('name="PG_API_KEY"', html)
         self.assertIn("ادمین متصل", html)
         self.assertIn("لازم نیست مالک پاسارگارد باشد", html)
-        self.assertIn('name="clear_pg_api_key"', html)
+        self.assertIn('name="PG_AUTH_METHOD"', html)
 
 
 if __name__ == "__main__":

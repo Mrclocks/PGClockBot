@@ -30,6 +30,7 @@ class ServiceGlance:
 
     id: int
     username: str
+    display_name: str | None
     status: str | None
     status_fa: str
     days_left: int | None
@@ -71,6 +72,7 @@ def _glance(service: UserService, now: datetime) -> ServiceGlance:
     return ServiceGlance(
         id=int(service.id),
         username=service.pg_username or "",
+        display_name=service.display_name or None,
         status=status,
         status_fa=status_label_plain(status) if status else "نامشخص",
         days_left=days,

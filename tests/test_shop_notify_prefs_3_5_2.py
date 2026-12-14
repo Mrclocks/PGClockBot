@@ -28,7 +28,7 @@ class CatalogAclTests(unittest.TestCase):
         self.assertIn("notify_new_ticket", ticket_only)
         self.assertNotIn("notify_account_edits", ticket_only)
         self.assertNotIn("notify_wallet_topup", ticket_only)
-        self.assertEqual(PLATFORM_ONLY_NOTIFY_KEYS, frozenset({"notify_account_edits", "notify_wallet_topup", "notify_panel_update"}))
+        self.assertEqual(PLATFORM_ONLY_NOTIFY_KEYS, frozenset({"notify_account_edits", "notify_wallet_topup", "notify_panel_update", "notify_ssl_expiry"}))
 
 
 class IsolationLogicTests(unittest.IsolatedAsyncioTestCase):

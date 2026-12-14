@@ -61,6 +61,12 @@ class BroadcastHistoryBotTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("&lt;b&gt;hello&lt;/b&gt;", edit.await_args.args[1])
         self.assertIn("bch:c:1", callbacks(edit.await_args.kwargs["reply_markup"]))
 
+    async def test_the_card_is_a_rich_message_with_the_text_kept_plain(self) -> None:
+        _, edit = await self.press("bch:v:1")
+        rich = edit.await_args.kwargs["rich_message"].model_dump(mode="json", exclude_none=True)
+        self.assertIn("<b>hello</b>", str(rich))
+        self.assertIn("📜 وضعیت ارسال", str(rich))
+
     async def test_finished_broadcast_offers_no_stop(self) -> None:
         _, edit = await self.press("bch:v:2")
         self.assertNotIn("bch:c:2", callbacks(edit.await_args.kwargs["reply_markup"]))

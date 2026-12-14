@@ -23,6 +23,7 @@ from app.services.pg_access import (
     PG_ADMIN_DISABLED_MSG,
     PG_API_KEY_REJECTED_MSG,
     PG_CHECK_TIMEOUT_MSG,
+    PG_KEY_ADMIN_UNREADABLE_MSG,
     check_pg_credentials,
     public_pg_access_audit,
     resolve_platform_pg_capabilities,
@@ -60,7 +61,7 @@ class _ProbeHarness(unittest.IsolatedAsyncioTestCase):
     def tearDown(self) -> None:
         pg_read_cache.clear_store()
 
-    async def _probe(self, handler: Handler, **credentials: str) -> dict:
+    async def _probe(self, handler: Handler, *, username: str = "seller", **credentials: str) -> dict:
         def recording(request: httpx.Request) -> httpx.Response:
             self.requests.append((request.method, request.url.path))
             return handler(request)
@@ -75,7 +76,7 @@ class _ProbeHarness(unittest.IsolatedAsyncioTestCase):
              patch.object(PasarGuardClient, "_ensure_safe_target", skip_dns_check), \
              patch("app.services.pg_access.assert_safe_pg_base_url", side_effect=lambda url, **_kw: url):
             return await resolve_platform_pg_capabilities(
-                username="seller", base_url=BASE, use_cache=False, **credentials
+                username=username, base_url=BASE, use_cache=False, **credentials
             )
 
 
@@ -139,6 +140,24 @@ class CapabilityProbeCredentialTests(_ProbeHarness):
         self.assertTrue(caps["ok"])
         self.assertEqual(caps["username"], "seller")
         self.assertEqual(caps["features"], [])
+
+    async def test_api_key_without_a_username_reads_the_admin_from_the_panel(self) -> None:
+        caps = await self._probe(lambda _req: _json(200, LIMITED_ADMIN), username="", api_key=API_KEY)
+        self.assertTrue(caps["ok"])
+        self.assertEqual(caps["username"], "seller")
+        self.assertIn("pg_templates", caps["features"])
+
+    async def test_api_key_without_a_username_fails_when_the_panel_hides_the_admin(self) -> None:
+        caps = await self._probe(lambda _req: _json(403, {"detail": "Permission denied"}), username="", api_key=API_KEY)
+        self.assertFalse(caps["ok"])
+        self.assertEqual(caps["error"], PG_KEY_ADMIN_UNREADABLE_MSG)
+        self.assertEqual(self.requests, [("GET", "/api/admin")])
+
+    async def test_password_without_a_username_is_refused_before_any_request(self) -> None:
+        caps = await self._probe(lambda _req: _json(200, LIMITED_ADMIN), username="", password="right-password")
+        self.assertFalse(caps["ok"])
+        self.assertIn("ناقص", caps["error"])
+        self.assertEqual(self.requests, [])
 
     async def test_password_login_still_reads_the_role(self) -> None:
         def panel(request: httpx.Request) -> httpx.Response:

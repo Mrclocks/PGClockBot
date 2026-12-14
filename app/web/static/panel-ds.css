@@ -69,8 +69,12 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
   padding: 0 var(--g4) calc(var(--modal-save-footer-h, 0px) + var(--g4));
   scrollbar-gutter: auto;
 }
-/* The last content ends 16 above the footer line, like the 16 below it; without a footer, 16 above the edge. */
+/* The last content ends 16 above the footer line, like the 16 below it. Without a footer (the user and reseller card)
+   it ends 24 above the edge, safe area included, so the last box does not sit on the bottom of the sheet. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: var(--g4); }
+.ui-modal.ds:not(.ds-dialog) .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll:not(:has(.ds-foot)) {
+  padding-bottom: calc(var(--g6) + var(--safe-bottom));
+}
 /* A dialog's footer sits in its form: no extra space under it, and 16 between the message and the footer line. */
 .ui-modal.ds.ds-dialog .ui-modal-panel[data-scroll-shell="1"]:not(:has(> .ui-modal-sticky-save)) > .ui-modal-scroll { padding-bottom: 0; }
 /* A dialog without a footer (a progress dialog) ends 16 above the edge, safe area included. */
@@ -182,6 +186,20 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .ds-card-flush { padding: 0; gap: 0; overflow: hidden; }
 .ds .ds-divider { height: 1px; background: var(--line); margin: 0 calc(-1 * var(--box-pad)); }
 .ds .ds-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--box-gap) var(--g3); align-items: start; }
+/* A field in a half column may shrink below its content width (date and time fields: see panel.css). */
+.ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
+/* Side by side, a label that wraps to two lines would push its input below its neighbour's. A plain field (label
+   text, one control, an optional hint) shares three rows with the field beside it, so labels, inputs and hints line
+   up. A field with any other structure keeps its own column layout. */
+@supports (grid-template-rows: subgrid) {
+  /* :not(#ds-pair) only raises specificity above panel.css's label:has(> input…) flex stack, which otherwise keeps a
+     field with a bare input out of the shared rows. [hidden] still wins: its display:none is marked important. */
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))):not(#ds-pair) {
+    display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--g2); align-content: start;
+  }
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) { align-items: end; }
+  .ds .ds-grid-2 > .form-field:not(:has(> :nth-child(3))) > small { align-self: start; }
+}
 /* Two-column field grids: a field left without a partner takes the whole row instead of half a row beside an empty
    half (panel-ds.js marks it, counting only the fields on screen). */
 .ds-row-alone { grid-column: 1 / -1; }
@@ -253,6 +271,10 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .ds-note[hidden] { display: none; }
 .ds .ds-note[data-tone="danger"] { background: color-mix(in srgb, var(--destructive) 9%, transparent); }
 .ds .ds-note[data-tone="danger"] svg { stroke: var(--destructive); }
+/* A restart in progress: the note's words over the update page's bar (restart-wait.js). */
+.ds .ds-note.restart-wait { flex-direction: column; align-items: stretch; gap: var(--g3); --tone: var(--brand); }
+/* The page's forms are inert while the panel restarts; dimmed so they read as locked. */
+.ds form[inert] { opacity: 0.5; }
 /* A colour field is a plain field, never a box inside the card. */
 .ds .btn-color-card, .ds .plan-color-card {
   padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important;
@@ -1248,3 +1270,49 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .upd-hero:not([data-tone="ok"]) .upd-status .ico { display: none; }
 /* While installing, the progress line names the step, so the status capsule would repeat it. */
 .ds.upd[data-show-ops="1"] .upd-hero:not([data-tone="err"]) .upd-status { display: none; }
+
+/* Ticket internal note: staff only, set apart from replies by a dashed edge in the warning tone. */
+.ticket-msg--note { border-style: dashed; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, transparent); }
+.ticket-note-form .ds-acc > summary { cursor: pointer; }
+/* Canned replies: two titles per row on a phone, a row of their own in the settings list. */
+.ds .canned-chips { --ds-chip-cols: 2; }
+.ds .canned-row { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); }
+.ds .canned-row-text { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+
+/* ===================================================================== Outage reports (outage_reports.html)
+   Operator and province tags sit side by side: each operator keeps its own colour (--op-* tokens), every
+   province takes the panel's brand colour, so the two kinds read apart at a glance. */
+.ds .og-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); }
+.ds .badge.og-tag {
+  border-color: color-mix(in srgb, var(--tag-color) 45%, transparent);
+  background: color-mix(in srgb, var(--tag-color) 14%, transparent);
+  color: var(--tag-color);
+  white-space: nowrap;
+}
+.ds .og-tag-count { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.ds .og-province { --tag-color: var(--brand-fg); }
+.ds .og-op-mci { --tag-color: var(--op-mci); }
+.ds .og-op-irancell { --tag-color: var(--op-irancell); }
+.ds .og-op-rightel { --tag-color: var(--op-rightel); }
+.ds .og-op-tci { --tag-color: var(--op-tci); }
+.ds .og-op-shatel { --tag-color: var(--op-shatel); }
+.ds .og-op-mobinnet { --tag-color: var(--op-mobinnet); }
+.ds .og-op-asiatech { --tag-color: var(--op-asiatech); }
+.ds :is(.og-op-hiweb, .og-op-parsonline) { --tag-color: var(--op-red); }
+.ds .og-op-other { --tag-color: var(--op-other); }
+/* Desktop: the config name with its reporters under it, the count with the last report under it, and the
+   tags taking the remaining width so they wrap as rows of chips rather than a column. */
+.ds .og-table td.og-config { min-width: 9rem; max-width: 14rem; white-space: normal; }
+.ds .og-config-name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds .og-people { display: block; margin-top: var(--g1); font-size: var(--fs-2); line-height: 1.5; color: var(--muted-fg); }
+.ds .og-count { white-space: nowrap; }
+.ds .og-count > small { display: block; margin-top: var(--g1); font-size: var(--fs-1); }
+.ds .og-table td.og-tags-cell { width: 100%; min-width: 12rem; white-space: normal; }
+.ds .og-table .li-child > .li-value { font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
+@media (max-width: 880px) {
+  /* In the phone list the tags are chips of line two itself, so they scroll sideways with it. */
+  .ds .table-list-sm td.li-sub .og-tags,
+  .ds .table-list-sm .li-child .og-tags { display: contents; }
+  .ds .table-list-sm .og-tags > * { flex: 0 0 auto; }
+  .ds .table-list-sm .li-child > .li-sub { display: flex; align-items: center; gap: var(--g1); overflow-x: auto; scrollbar-width: none; }
+}

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 
 from app.bot.handlers import services as services_handlers
-from app.bot.nav_inline import service_more_keyboard
+from app.bot.nav_inline import ServiceCardOptions, service_more_keyboard
 from app.db.models import BotUser, UserService
 from tests.test_service_import import ImportCase
 
@@ -24,12 +24,12 @@ def _callback(data: str):
 
 
 class ServiceCardKeyboardTests(unittest.TestCase):
-    def test_a_sold_service_offers_cancellation(self):
-        self.assertIn("svc:cancel:7", _callbacks(service_more_keyboard(7)))
+    def test_a_service_that_may_be_cancelled_offers_cancellation(self):
+        self.assertIn("svc:cancel:7", _callbacks(service_more_keyboard(7, options=ServiceCardOptions(cancel=True))))
 
-    def test_an_external_service_has_no_cancel_button_but_keeps_everything_else(self):
-        sold = _callbacks(service_more_keyboard(7))
-        external = _callbacks(service_more_keyboard(7, external=True))
+    def test_without_cancellation_more_keeps_everything_else(self):
+        sold = _callbacks(service_more_keyboard(7, options=ServiceCardOptions(cancel=True)))
+        external = _callbacks(service_more_keyboard(7))
         self.assertNotIn("svc:cancel:7", external)
         self.assertEqual([c for c in sold if c != "svc:cancel:7"], external)
 

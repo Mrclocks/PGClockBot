@@ -26,6 +26,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot import keyboards as kb
 from app.bot.edit_mode import EDIT_CALLBACK_ROOT, MENU_ROWS_ROOT, audience_code
 from app.bot.handlers.screen_editor import (
     TEXT_EDIT_MODE_EXPIRED,
@@ -82,7 +83,6 @@ BTN_WIDEN = "➕"
 BTN_NARROW = "➖"
 BTN_SAVE = "✅ ذخیره"
 BTN_RESET = "↺ پیش‌فرض"
-BTN_BACK = "⬅️ بازگشت"
 TEXT_HINT = "با ➖ و ➕ تعداد ستون هر ردیف را کم و زیاد کنید؛ ترتیب دکمه‌ها همان می‌ماند."
 TEXT_ROW_HINT = "برای تغییر تعداد ستون این ردیف، ➖ یا ➕ کنارش را بزنید."
 TEXT_UNSAVED = "⚠️ این چیدمان هنوز ذخیره نشده."
@@ -178,7 +178,7 @@ def rows_view(
         _button(BTN_SAVE, _cb(actor, "s", spec.id, sizes), style="success"),
         _button(BTN_RESET, _cb(actor, "r", spec.id), style="danger"),
     ])
-    keyboard.append([_button(BTN_BACK, f"{EDIT_CALLBACK_ROOT}:{audience_code(actor)}:o:{spec.id}")])
+    keyboard.append([kb.back_button(None, f"{EDIT_CALLBACK_ROOT}:{audience_code(actor)}:o:{spec.id}")])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 

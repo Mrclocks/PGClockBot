@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.api.payg_charge_pages import REVIEW_PATH, register_payg_charge_pages
 from app.db.models import Base
 from app.services.cashback_rules import CashbackSettings
+from app.services.finance_tabs import finance_tab_access
 from tests.postgres_support import scoped_async_engine
 
 NOW = datetime(2026, 11, 8, 12, tzinfo=timezone.utc)
@@ -110,7 +111,7 @@ def _pages(filled: bool) -> dict[str, str]:
         "credit": page("my_finance.html", "/my-subscription/credit", SHOP, tab="credit", **money),
         "charges": page("my_finance.html", "/my-subscription/charges", SHOP, tab="charges", **money),
         "report": page("payg_report.html", "/finance/payg", OWNER, rows=[row] if filled else [],
-                       can_orders=True, can_payments=True),
+                       finance_access=finance_tab_access(OWNER)),
         "children": page("children_pricing.html", "/resellers/children-pricing", L1, plans=[plan] if filled else [],
                          children=[{"shop_id": 6, "label": "c", "plan_id": 4, "credit_limit": 1}] if filled else [],
                          free_credit=0),

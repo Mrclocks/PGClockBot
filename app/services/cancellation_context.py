@@ -8,16 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Plan, ServiceCancellation, UserService
+from app.services.cancellation_snapshot import connection_facts
 from app.services.numbers import to_fa_digits
 from app.services.service_cancellation_settings import AUTO_ACTOR
-from app.services.formatting import (
-    format_bytes,
-    format_expire,
-    format_toman,
-    format_user_label,
-    info_block,
-    kv_line,
-)
+from app.services.formatting import format_bytes, format_expire, format_toman, info_block
+from app.services.staff_notice_card import NoticeRow, customer_rows, rows_html
+from app.services.date_display import format_date
 
 REASON_PREVIEW_LIMIT = 800
 UNLIMITED_LABEL = "نامحدود"
@@ -46,9 +42,52 @@ def _expire_label(service: UserService) -> str:
 def _created_label(created_at: datetime | None) -> str:
     if created_at is None:
         return "—"
-    if created_at.tzinfo is None:
-        created_at = created_at.replace(tzinfo=timezone.utc)
-    return created_at.astimezone().strftime("%Y/%m/%d %H:%M")
+    return format_date(created_at, with_time=True)
+
+
+def _service_rows(service: UserService, plan_name: str | None) -> list[NoticeRow]:
+    rows = [
+        NoticeRow("📦", "سرویس", service.pg_username or "—", code=bool(service.pg_username), ltr=True),
+        NoticeRow("🔢", "شناسهٔ سرویس", f"#{service.id}"),
+    ]
+    if plan_name:
+        rows.append(NoticeRow("🏷", "پلن", plan_name, verbatim=True))
+    rows.append(NoticeRow("📊", "حجم", _volume_label(service)))
+    rows.append(NoticeRow("⏳", "انقضا", _expire_label(service)))
+    return rows
+
+
+def _decision_rows(row: ServiceCancellation, currency: str) -> list[NoticeRow]:
+    rows = []
+    if row.refund_amount is not None and row.status != "pending":
+        rows.append(NoticeRow("💰", "اعتبار تعیین‌شده", format_toman(int(row.refund_amount), currency)))
+    elif row.status in UNDECIDED_STATUSES and row.suggested_refund is not None:
+        rows.append(NoticeRow("💡", "مبلغ پیشنهادی", suggestion_label(row, currency)))
+    if row.processed_by == AUTO_ACTOR:
+        rows.append(NoticeRow("🤖", "تأیید", "خودکار، طبق تنظیمات «لغو سرویس»"))
+    return rows
+
+
+def cancellation_detail_rows(
+    row: ServiceCancellation,
+    user: BotUser | None,
+    service: UserService | None,
+    plan_name: str | None,
+    *,
+    currency: str,
+) -> list[NoticeRow]:
+    """Request, customer and service facts as plain rows; the panel username and ids are copyable."""
+    rows = [NoticeRow("🧾", "درخواست", f"#{row.id}")]
+    if user is not None:
+        rows += customer_rows(user)
+    if service is not None:
+        rows += _service_rows(service, plan_name)
+    rows += [
+        NoticeRow(fact.emoji, fact.label, fact.value, code=fact.verbatim)
+        for fact in connection_facts(row, now=datetime.now(timezone.utc))
+    ]
+    rows.append(NoticeRow("🕒", "زمان ثبت", _created_label(row.created_at)))
+    return rows + _decision_rows(row, currency)
 
 
 def cancellation_detail_lines(
@@ -60,23 +99,7 @@ def cancellation_detail_lines(
     currency: str,
 ) -> str:
     """Request, customer and service facts as one RTL info block (HTML-safe)."""
-    lines = [kv_line("🧾", "درخواست", f"#{row.id}")]
-    if user is not None:
-        lines.append(kv_line("👤", "مشتری", format_user_label(user)))
-    if service is not None:
-        lines.append(kv_line("📦", "سرویس", f"<code>{html.escape(service.pg_username)}</code> (#{service.id})"))
-        if plan_name:
-            lines.append(kv_line("🏷", "پلن", html.escape(plan_name)))
-        lines.append(kv_line("📊", "حجم", _volume_label(service)))
-        lines.append(kv_line("⏳", "انقضا", _expire_label(service)))
-    lines.append(kv_line("🕒", "زمان ثبت", _created_label(row.created_at)))
-    if row.refund_amount is not None and row.status != "pending":
-        lines.append(kv_line("💰", "اعتبار تعیین‌شده", format_toman(int(row.refund_amount), currency)))
-    elif row.status in UNDECIDED_STATUSES and row.suggested_refund is not None:
-        lines.append(kv_line("💡", "مبلغ پیشنهادی", suggestion_label(row, currency)))
-    if row.processed_by == AUTO_ACTOR:
-        lines.append(kv_line("🤖", "تأیید", "خودکار، طبق تنظیمات «لغو سرویس»"))
-    return info_block(lines)
+    return info_block(rows_html(cancellation_detail_rows(row, user, service, plan_name, currency=currency)))
 
 
 def suggestion_label(row: ServiceCancellation, currency: str) -> str:

@@ -41,6 +41,7 @@ BACKUP_ROUTES = (
     ("GET", "/backup/status"),
     ("POST", "/backup/create"),
     ("POST", "/backup/restore/abc"),
+    ("GET", "/backup/preflight/abc"),
     ("POST", "/backup/delete/abc"),
     ("GET", "/backup/download/abc"),
 )
@@ -87,9 +88,11 @@ class RoutesHarness(unittest.IsolatedAsyncioTestCase):
         await self.client.aclose()
         await self.engine.dispose()
 
-    async def call(self, session_payload: dict, method: str, path: str) -> httpx.Response:
+    async def call(
+        self, session_payload: dict, method: str, path: str, *, headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
         cookie = f"session={self.signer.dumps(session_payload)}; csrf=token"
-        headers = {"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test"}
+        headers = {"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test", **(headers or {})}
         return await self.client.request(method, path, headers=headers, json={} if method == "POST" else None)
 
 

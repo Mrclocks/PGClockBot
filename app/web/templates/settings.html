@@ -46,6 +46,9 @@
     {% include "_settings_reset_defaults.html" %}
   {% elif tab == 'notifications' %}
     {% include "_settings_notifications.html" %}
+  {% elif tab == 'customer_alerts' %}
+    {% set settings_action = '/settings?tab=customer_alerts' %}
+    {% include "_settings_customer_alerts.html" %}
   {% elif tab == 'daily_report' %}
     {% set settings_action = '/settings?tab=daily_report' %}
     {% include "_settings_daily_report.html" %}
@@ -158,9 +161,6 @@
   {% elif tab == 'service_actions' %}
     {% set settings_action = '/settings?tab=service_actions' %}
     {% include "_settings_service_actions.html" %}
-  {% elif tab == 'service_cancel' %}
-    {% set settings_action = '/settings?tab=service_cancel' %}
-    {% include "_settings_service_cancel.html" %}
   {% else %}
     {% if tab == 'service_import' %}
       {% include "_settings_service_import.html" %}
@@ -189,6 +189,11 @@
 </div>
 {# Fields tied to a switch or a choice (SETTING_VISIBILITY) appear as soon as it changes, before saving. #}
 <script src="/static/settings-show-when.js?v={{ asset_v('settings-show-when.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+
+{% if tab in ('bot', 'general') %}
+{# PasarGuard connection fields: the port clash warning and the one sign-in method rule. #}
+<script src="/static/pg-connection.js?v={{ asset_v('pg-connection.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% endif %}
 
 {% if tab == 'naming' %}
 <script>

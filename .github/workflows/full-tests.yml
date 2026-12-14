@@ -50,9 +50,12 @@ jobs:
 
       # The browser tests (tests/*_browser_e2e.py) skip themselves without Playwright; CI runs them.
       # CI-only: the app never imports Playwright, so it stays out of requirements-dev.txt.
+      # Pinned: each Playwright release ships a newer Chromium, and the layout tests measure pixels, so an
+      # unpinned install turns a browser update into failures on pull requests that change no page.
+      # Raise it on purpose, together with any layout fix the newer Chromium needs.
       - name: Install Playwright and Chromium
         run: |
-          pip install "playwright>=1.47,<2"
+          pip install "playwright==1.65.3"
           python -m playwright install --with-deps chromium
 
       - name: Run every test

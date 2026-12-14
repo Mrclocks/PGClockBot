@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotChatMessage
 from app.services.chat_message_ledger import DELETE_WINDOW
 from app.services.db_safe import rollback_quiet
+from app.services.notice_cleanup import remember_for_cleanup, with_delete_button
 from app.services.notice_links import notice_markup
 
 logger = logging.getLogger(__name__)
@@ -138,11 +139,14 @@ async def clear_notices(
     return len(stored)
 
 
-async def settle_notices(session: AsyncSession, bot: Bot, replace_key: str, text: str) -> int:
+async def settle_notices(
+    session: AsyncSession, bot: Bot, replace_key: str, text: str, *, rich: InputRichMessage | None = None
+) -> int:
     """A request was decided: turn its message in every staff chat of this bot into ``text``.
 
     Unlike :func:`clear_notices` the message stays, without buttons, so each admin sees what
-    was decided. Returns how many messages were found.
+    was decided. With ``rich`` each message becomes that rich card, and ``text`` where Telegram
+    refuses the rich edit. Returns how many messages were found.
     """
     try:
         stored = await _stored(session, int(bot.id), replace_key, None)
@@ -151,10 +155,7 @@ async def settle_notices(session: AsyncSession, bot: Bot, replace_key: str, text
         await rollback_quiet(session)
         return 0
     for item in stored:
-        try:
-            await bot.edit_message_text(text=text, chat_id=item.chat_id, message_id=item.message_id, reply_markup=None)
-        except TelegramAPIError:
-            logger.debug("notice settle failed chat=%s message=%s", item.chat_id, item.message_id, exc_info=True)
+        await _settle_one(bot, item, text, rich)
     try:
         await _forget(session, [s.row_id for s in stored])
         await session.commit()
@@ -162,6 +163,20 @@ async def settle_notices(session: AsyncSession, bot: Bot, replace_key: str, text
         logger.warning("notice settle: write failed key=%s", replace_key, exc_info=True)
         await rollback_quiet(session)
     return len(stored)
+
+
+async def _settle_one(bot: Bot, item: _Stored, text: str, rich: InputRichMessage | None) -> None:
+    target = dict(chat_id=item.chat_id, message_id=item.message_id, reply_markup=None)
+    try:
+        if rich is not None:
+            try:
+                await bot.edit_message_text(rich_message=rich, **target)
+                return
+            except TelegramBadRequest:
+                logger.debug("rich settle refused chat=%s; editing as text", item.chat_id, exc_info=True)
+        await bot.edit_message_text(text=text, **target)
+    except TelegramAPIError:
+        logger.debug("notice settle failed chat=%s message=%s", item.chat_id, item.message_id, exc_info=True)
 
 
 async def send_replacing_report(
@@ -179,8 +194,7 @@ async def send_replacing_report(
     With ``rich_message`` each chat gets the rich layout, and ``text`` only where Telegram rejects it.
     Returns how many chats received it; a chat that cannot be reached is skipped and logged.
     """
-    if send_kw.get("reply_markup") is not None:
-        send_kw["reply_markup"] = notice_markup(send_kw["reply_markup"])
+    send_kw["reply_markup"] = with_delete_button(notice_markup(send_kw.get("reply_markup")))
     sent: list[Message] = []
     for chat_id in chat_ids:
         try:
@@ -188,6 +202,7 @@ async def send_replacing_report(
         except TelegramAPIError:
             logger.warning("report send failed key=%s chat=%s", replace_key, chat_id, exc_info=True)
     await replace_notices(session, bot, replace_key, sent, replaced_text=REPORT_REPLACED_TEXT)
+    remember_for_cleanup(bot, sent)
     return len(sent)
 
 

@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.services.authz import authz_from_staff, can_shop
+from app.services.users import CUSTOMER_ALERTS_TAB
 
 FALLBACK_GROUP_KEY = "more"
 FALLBACK_GROUP_LABEL = "سایر"
@@ -44,7 +45,11 @@ _GROUP_LAYOUT: GroupLayout = (
 # The «مشتری و سرویس» area: what the customer may do, and how a service reaches them and is handled later.
 _CUSTOMER_GROUP_LAYOUT: GroupLayout = (
     ("customer", "مشتری", ("links", "limits", FAQ_TAB_KEY)),
-    ("service", "سرویس", ("naming", "qr", "guides", "service_import", "service_actions", "service_cancel")),
+    (
+        "service",
+        "سرویس",
+        ("naming", "qr", "guides", "service_actions", "service_import", CUSTOMER_ALERTS_TAB),
+    ),
 )
 _AREA_LAYOUTS: dict[str, GroupLayout] = {BOT_AREA: _GROUP_LAYOUT, CUSTOMER_AREA: _CUSTOMER_GROUP_LAYOUT}
 _CUSTOMER_TAB_KEYS = frozenset(key for _group, _label, keys in _CUSTOMER_GROUP_LAYOUT for key in keys)
@@ -56,15 +61,17 @@ _MERGED_TABS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("identity", "هویت ربات", ("welcome", "appearance")),
     ("buttons", "دکمه‌ها", ("buttons", "colors")),
     ("delivery", "تحویل سرویس", ("naming", "qr", "guides")),
-    ("customer_services", "سرویس‌های مشتری", ("service_import", "service_actions", "service_cancel")),
+    # «تنظیمات سرویس» comes first, so the merged tab opens on it.
+    ("customer_services", "سرویس‌های مشتری", ("service_actions", "service_import")),
 )
+# Old tab keys whose page is now a part of another one; their links still open the page they moved to.
+_MOVED_TABS = {"service_cancel": "service_actions"}
 # Section names inside a merged tab, where the old tab name no longer fits.
 _SECTION_LABELS = {
     "welcome": "خوش‌آمد",
     "appearance": "پروفایل تلگرام",
     "service_import": "افزودن سرویس قبلی",
-    "service_actions": "توقف و انتقال",
-    "service_cancel": "لغو سرویس",
+    "service_actions": "تنظیمات سرویس",
     "buttons": "متن دکمه‌ها",
 }
 
@@ -107,7 +114,7 @@ def tabs_with_message_variables(
 def tabs_with_page_tabs(tabs: Sequence[tuple[str, str]], staff: dict) -> list[tuple[str, str]]:
     """``tabs`` plus every tab with its own page (message variables, FAQ) that ``staff`` may open.
 
-    Both pages are bot settings of the staff's own shop, so they share the ``shop_settings`` rule.
+    Both are bot settings of the staff's own shop (``shop_settings``).
     """
     merged = tabs_with_message_variables(tabs, staff)
     if can_open_message_variables(staff):
@@ -151,6 +158,7 @@ def area_page_tab(tab: str) -> tuple[str, str, bool]:
 
 def settings_area_of(key: str) -> str:
     """The area a tab key (a page, a section of a merged page, or an area list) belongs to."""
+    key = _MOVED_TABS.get(key, key)
     members = next((members for merged, _label, members in _MERGED_TABS if merged == key), (key,))
     if key == CUSTOMER_LIST_TAB or any(member in _CUSTOMER_TAB_KEYS for member in members):
         return CUSTOMER_AREA
@@ -183,7 +191,8 @@ def group_settings_tabs(
 
 
 def resolve_merged_tab(key: str) -> str:
-    """The tab key to render for ``key``: a merged tab opens its first section."""
+    """The tab key to render for ``key``: a merged tab opens its first section, a moved tab its new page."""
+    key = _MOVED_TABS.get(key, key)
     for merged_key, _label, members in _MERGED_TABS:
         if key == merged_key:
             return members[0]

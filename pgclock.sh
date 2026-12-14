@@ -1251,8 +1251,31 @@ ensure_venv() {
     fi
     ok "Python dependencies installed"
   fi
+  install_optional_python_deps
   PY="${SCRIPT_DIR}/.venv/bin/python"
   PIP="${SCRIPT_DIR}/.venv/bin/pip"
+}
+
+# Packages outside requirements.txt (see app/services/optional_packages.py). Best effort: the service
+# starts without them and installs them itself, so a server without the package index is not blocked.
+install_optional_python_deps() {
+  [[ -f requirements-optional.txt ]] || return 0
+  local hash_file=".venv/.requirements-optional.sha256"
+  local new_hash=""
+  if command -v sha256sum >/dev/null 2>&1; then
+    new_hash="$(sha256sum requirements-optional.txt | awk '{print $1}')"
+  fi
+  if [[ -n "$new_hash" && -f "$hash_file" && "$(cat "$hash_file" 2>/dev/null)" == "$new_hash" ]]; then
+    return 0
+  fi
+  info "Installing optional Python packages…"
+  if pip install -r requirements-optional.txt --disable-pip-version-check --no-input --timeout 20 --retries 2; then
+    [[ -n "$new_hash" ]] && printf '%s\n' "$new_hash" > "$hash_file"
+    ok "Optional Python packages installed"
+  else
+    warn "Optional Python packages were not installed; the service retries them after it starts"
+  fi
+  return 0
 }
 
 service_installed() {
@@ -1761,6 +1784,10 @@ PY
   fi
   # Keep channel keys in sync even when reusing an existing .env.
   persist_channel_env "$INSTALL_CHANNEL"
+
+  if [[ "$fresh" -eq 1 ]]; then
+    prompt_install_proxy
+  fi
 
   ensure_monitor_xray
 
@@ -2585,6 +2612,9 @@ cmd_help() {
     bash pgclock.sh status          Quick status
     bash pgclock.sh doctor          Read-only diagnostics (OK/WARN/FAIL)
     bash pgclock.sh xray            Install/repair connection-test Xray
+    bash pgclock.sh ssl             SSL certificate: status, issue, renew, IP, off
+    bash pgclock.sh proxy           Outbound proxy for Telegram, the panel and payments
+    bash pgclock.sh restore         Restore a backup .zip from data/backups/
     bash pgclock.sh uninstall       Remove service / data
     bash pgclock.sh help            This help
 
@@ -2595,7 +2625,8 @@ cmd_help() {
 
   Global CLI (after install):
     pgclock status|start|stop|restart|logs|health
-    pgclock backup|restore|migrate|doctor [--json]
+    pgclock backup|restore|restore-check|migrate|doctor [--json]
+    pgclock ssl status|check|issue|renew|ip|disable
     sudo bash scripts/install_global_cli.sh
 
   One-liner (clone OR update existing folder, then menu):
@@ -2610,6 +2641,286 @@ EOF
 }
 
 # ── UI ──────────────────────────────────────────────────
+# ── SSL and restore from the server terminal ───────────
+# Both run the Python CLI (app/cli) as the service user, so every file they write
+# (certificates, .env, restored data) stays readable by the panel.
+service_user() {
+  local user=""
+  if service_installed; then
+    user="$(systemctl show -p User --value "$SERVICE_NAME" 2>/dev/null || true)"
+  fi
+  [[ -z "$user" || "$user" == "-" ]] && user="$(whoami)"
+  printf '%s\n' "$user"
+}
+
+run_cli() {
+  if [[ ! -x "$PY" ]]; then
+    err "venv missing. Run Install first."
+    return 1
+  fi
+  local user
+  user="$(service_user)"
+  if [[ "$user" == "$(whoami)" ]]; then
+    "$PY" -m app.cli --root "$SCRIPT_DIR" "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo -u "$user" -H "$PY" -m app.cli --root "$SCRIPT_DIR" "$@"
+  else
+    runuser -u "$user" -- "$PY" -m app.cli --root "$SCRIPT_DIR" "$@"
+  fi
+}
+
+normalize_domain_input() {
+  local value="${1,,}"
+  value="${value#http://}"
+  value="${value#https://}"
+  value="${value%%/*}"
+  value="${value%%:*}"
+  printf '%s\n' "$value"
+}
+
+open_acme_port() {
+  # Let's Encrypt reaches this server on port 80 for the HTTP check.
+  if command -v ufw >/dev/null 2>&1 && sudo_wrap ufw status 2>/dev/null | grep -q "Status: active"; then
+    sudo_wrap ufw allow 80/tcp >/dev/null 2>&1 && ok "Firewall: port 80/tcp allowed"
+  fi
+}
+
+ensure_certbot() {
+  command -v certbot >/dev/null 2>&1 && return 0
+  info "Installing certbot…"
+  sudo_wrap apt-get install -y certbot >/dev/null 2>&1 || sudo_wrap apt-get install -y certbot || true
+  command -v certbot >/dev/null 2>&1
+}
+
+show_panel_address() {
+  local base
+  base="$(panel_public_base_url)"
+  echo ""
+  echo -e "  Panel     : ${B}${base}/login${N}"
+}
+
+ssl_apply_and_restart() {
+  # $@ = arguments of `pgclock ssl …`; restart only when the certificate step worked.
+  if run_cli ssl "$@"; then
+    restart_service_if_any || true
+    show_panel_address
+    return 0
+  fi
+  err "Nothing was changed on the running panel."
+  return 1
+}
+
+ssl_issue_domain() {
+  local domain email
+  domain="$(normalize_domain_input "$(ask "Panel domain (e.g. panel.example.com)")")"
+  run_cli ssl check "$domain" || {
+    warn "Fix the items marked x above, then try again."
+    return 1
+  }
+  email="$(ask "Let's Encrypt email")"
+  open_acme_port
+  ensure_certbot || {
+    err "certbot could not be installed. Run: sudo apt-get install -y certbot"
+    return 1
+  }
+  ssl_apply_and_restart issue "$domain" --email "$email"
+}
+
+cmd_ssl() {
+  while true; do
+    banner_small "SSL certificate"
+    run_cli ssl status || true
+    echo ""
+    echo -e "  ${B}1)${N} Issue for a domain   Let's Encrypt, HTTPS on"
+    echo -e "  ${B}2)${N} Renew now"
+    echo -e "  ${B}3)${N} Temporary for the IP Self-signed (browser warning)"
+    echo -e "  ${B}4)${N} Check a domain       DNS and port 80, changes nothing"
+    echo -e "  ${B}5)${N} Turn HTTPS off"
+    echo -e "  ${B}0)${N} Back"
+    echo ""
+    local choice=""
+    prompt_read choice "  ${B}Select${N}: "
+    case "${choice}" in
+      1) ssl_issue_domain || true ; pause ;;
+      2) open_acme_port ; ssl_apply_and_restart renew || true ; pause ;;
+      3) ssl_apply_and_restart ip --ip "$(detect_server_ip)" || true ; pause ;;
+      4) run_cli ssl check "$(normalize_domain_input "$(ask "Domain")")" || true ; pause ;;
+      5)
+        if ask_yn "Turn HTTPS off? The panel moves to http://IP:port" N; then
+          ssl_apply_and_restart disable || true
+        fi
+        pause
+        ;;
+      0) return 0 ;;
+      "") ;;
+      *) err "Invalid option." ; pause ;;
+    esac
+  done
+}
+
+proxy_set_route() {
+  # $1 = telegram|panel|payment. The address goes through stdin so a password never lands in argv.
+  local route="$1" address
+  address="$(ask_secret "Proxy for ${route} (socks5://host:port or http://host:port, input hidden)")"
+  if printf '%s\n' "$address" | run_cli proxy set "$route"; then
+    restart_service_if_any || true
+  fi
+}
+
+proxy_clear_route() {
+  if run_cli proxy clear "$1"; then
+    restart_service_if_any || true
+  fi
+}
+
+install_proxy_route() {
+  # Ask until the address is accepted or skipped; $1 = route, $2 = question.
+  local route="$1" question="$2" address
+  ask_yn "$question" N || return 0
+  while true; do
+    address="$(ask_secret "Proxy for ${route} (socks5://host:port or http://host:port, input hidden)")"
+    printf '%s\n' "$address" | run_cli proxy set "$route" && return 0
+    ask_yn "Try another address?" Y || return 0
+  done
+}
+
+prompt_install_proxy() {
+  # Servers in Iran cannot reach Telegram; servers abroad may be refused by Iranian gateways.
+  step "Outbound proxy (optional)"
+  install_proxy_route telegram "Does this server need a proxy to reach Telegram?"
+  install_proxy_route panel "Does it need a proxy to reach the PasarGuard panel?"
+  install_proxy_route payment "Does it need a proxy to reach payment gateways (e.g. a server outside Iran)?"
+}
+
+cmd_proxy() {
+  while true; do
+    banner_small "Outbound proxy"
+    run_cli proxy status || true
+    echo ""
+    echo -e "  ${B}1)${N} Telegram proxy       Set the address"
+    echo -e "  ${B}2)${N} Panel proxy          Set the address"
+    echo -e "  ${B}3)${N} Payment proxy        Set the address"
+    echo -e "  ${B}4)${N} Direct again         Clear one route"
+    echo -e "  ${B}5)${N} Turn all off         Every route connects directly"
+    echo -e "  ${B}0)${N} Back"
+    echo ""
+    local choice=""
+    prompt_read choice "  ${B}Select${N}: "
+    case "${choice}" in
+      1) proxy_set_route telegram ; pause ;;
+      2) proxy_set_route panel ; pause ;;
+      3) proxy_set_route payment ; pause ;;
+      4)
+        local route=""
+        prompt_read route "  ${B}Route to clear (telegram/panel/payment)${N}: "
+        case "${route}" in
+          telegram|panel|payment) proxy_clear_route "$route" ;;
+          *) err "Unknown route." ;;
+        esac
+        pause
+        ;;
+      5)
+        if ask_yn "Connect Telegram, the panel and payments directly?" N; then
+          proxy_clear_route all
+        fi
+        pause
+        ;;
+      0) return 0 ;;
+      "") ;;
+      *) err "Invalid option." ; pause ;;
+    esac
+  done
+}
+
+backup_inbox() { printf '%s\n' "${SCRIPT_DIR}/data/backups"; }
+
+list_server_backups() {
+  # Newest first; every .zip in the folder, whatever its name.
+  local dir
+  dir="$(backup_inbox)"
+  find "$dir" -maxdepth 1 -type f -name '*.zip' -printf '%T@ %f\n' 2>/dev/null | sort -rn | head -n 20 | cut -d' ' -f2-
+}
+
+hand_backup_to_service() {
+  # A file copied in with scp as root must be readable by the service user, and by no one else.
+  local file="$1" user group
+  user="$(service_user)"
+  group="$(id -gn "$user" 2>/dev/null || echo "$user")"
+  sudo_wrap chown "${user}:${group}" "$file" 2>/dev/null || true
+  sudo_wrap chmod 600 "$file" 2>/dev/null || true
+}
+
+_menu_line() {
+  # Like _tty, but never onto stdout: the caller's stdout is being captured.
+  if [[ -w /dev/tty ]] && printf '%b\n' "$*" > /dev/tty 2>/dev/null; then
+    return 0
+  fi
+  printf '%b\n' "$*" >&2
+}
+
+choose_server_backup() {
+  # Prints the chosen file name on stdout; menus and hints go to the terminal.
+  local dir files choice
+  dir="$(backup_inbox)"
+  mapfile -t files < <(list_server_backups)
+  _menu_line "  Put the backup file in: ${B}${dir}/${N}"
+  _menu_line "  ${D}From your computer: scp backup.zip root@$(detect_server_ip):${dir}/${N}"
+  _menu_line ""
+  if [[ ${#files[@]} -eq 0 ]]; then
+    _menu_line "  ${Y}!${N} No .zip file in ${dir} yet."
+    return 1
+  fi
+  local i
+  for i in "${!files[@]}"; do
+    _menu_line "  ${B}$((i + 1)))${N} ${files[$i]}"
+  done
+  _menu_line ""
+  prompt_read choice "  ${B}Backup number${N} ${D}[0 = back]${N}: "
+  if [[ ! "$choice" =~ ^[0-9]+$ ]] || (( choice < 1 || choice > ${#files[@]} )); then
+    return 1
+  fi
+  printf '%s\n' "${files[$((choice - 1))]}"
+}
+
+cmd_restore_server() {
+  banner_small "Restore a backup"
+  local name rc word
+  name="$(choose_server_backup)" || return 0
+  hand_backup_to_service "$(backup_inbox)/${name}"
+  rc=0
+  run_cli restore-check "$name" || rc=$?
+  if [[ "$rc" -eq 3 ]]; then
+    warn "Not restored. If the backup is newer than this panel, run Update first, then restore."
+    return 1
+  elif [[ "$rc" -ne 0 ]]; then
+    err "The backup could not be checked."
+    return 1
+  fi
+  echo ""
+  local env_flag=()
+  if ask_yn "Also restore .env and the SSL certificate from the backup (if it has them)?" Y; then
+    env_flag=(--env)
+  fi
+  warn "This replaces all data on this server. A safety backup is taken first."
+  prompt_read word "  ${B}Type restore to continue${N}: "
+  if [[ "${word,,}" != "restore" ]]; then
+    info "Cancelled; nothing was changed."
+    return 0
+  fi
+  stop_service_if_any
+  rc=0
+  run_cli restore "$name" --yes --no-restart "${env_flag[@]}" || rc=$?
+  restart_service_if_any || true
+  if [[ "$rc" -ne 0 ]]; then
+    err "Restore failed; this server was put back as it was. Logs: journalctl -u ${SERVICE_NAME} -n 80"
+    return 1
+  fi
+  print_success "Restore complete"
+  show_panel_address
+  info "Sign in with the web panel username and password of the server the backup came from."
+  return 0
+}
+
 banner() {
   {
     echo ""
@@ -2622,7 +2933,7 @@ banner() {
      |_|  |_|_|   \____|_|\___/ \___|_|\_\____/ \___/ \__|
 ART
     printf '%s\n' "$N"
-    printf '  %sPasarGuard Telegram Shop · CLI manager · stable 0.8%s\n' "$D" "$N"
+    printf '  %sPasarGuard Telegram Shop · CLI manager · stable 0.9%s\n' "$D" "$N"
     echo ""
   } > /dev/tty
 }
@@ -2701,6 +3012,9 @@ show_menu() {
     printf '  %s9)%s  Doctor         Read-only diagnostics (OK/WARN/FAIL)\n' "$O" "$N"
     printf '  %s10)%s Uninstall      Remove EVERYTHING (full wipe)\n' "$O" "$N"
     printf '  %s11)%s Setup Xray     Install/repair the connection-test core\n' "$O" "$N"
+    printf '  %s12)%s SSL            Certificate status, issue, renew\n' "$O" "$N"
+    printf '  %s13)%s Restore        Restore a backup file on this server\n' "$O" "$N"
+    printf '  %s14)%s Proxy          Telegram / panel / payment through a proxy\n' "$O" "$N"
     printf '  %s0)%s  Exit\n' "$O" "$N"
     echo ""
   } > /dev/tty
@@ -2723,6 +3037,9 @@ run_menu() {
       9|doctor)    cmd_doctor ; pause ;;
       10|uninstall) cmd_uninstall ; pause ;;
       11|xray) cmd_xray ; pause ;;
+      12|ssl) cmd_ssl ;;
+      13|restore) cmd_restore_server || true ; pause ;;
+      14|proxy) cmd_proxy ;;
       # Back-compat shortcuts — honor .env / PGCLOCK_CHANNEL when set
       install|i) cmd_install "" ; pause ;;
       update|u)  cmd_update ""  ; pause ;;
@@ -2758,6 +3075,9 @@ dispatch() {
     status|s)      cmd_status ;;
     doctor|d)      cmd_doctor ;;
     xray)          cmd_xray ;;
+    ssl)           cmd_ssl ;;
+    proxy)         cmd_proxy ;;
+    restore)       cmd_restore_server ;;
     uninstall|remove) cmd_uninstall ;;
     help|-h|--help) cmd_help ;;
     *)

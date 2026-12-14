@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.bot.admin_menu import admin_reports_hub_keyboard
 from app.bot.handlers import shop_marketing_bot as view
 from app.bot.nav_inline import admin_marketing_hub_keyboard, reseller_group_hub_keyboard
 from app.bot.reseller_hub_groups import NESTED_ACTIONS, reseller_group
@@ -80,7 +81,6 @@ class MarketingBotCase(unittest.IsolatedAsyncioTestCase):
             with (
                 patch.object(view, "resolve_feature_staff", side_effect=resolve),
                 patch.object(view, "present_nav_panel", AsyncMock()) as present,
-                patch.object(view, "panel_page_url", return_value=None),
             ):
                 extra = {"state": AsyncMock()} if "state" in inspect.signature(handler).parameters else {}
                 await handler(callback, session=session, db_user=SimpleNamespace(id=9), **extra)
@@ -145,6 +145,13 @@ class DiscountTests(MarketingBotCase):
         self.assertIn("Platform", present.await_args.kwargs["text"])
         self.assertNotIn("Mine", present.await_args.kwargs["text"])
 
+    async def test_the_discount_list_is_rich_with_titles_kept_plain(self) -> None:
+        _, present = await self.press(view.show_discounts, "dsc:l", {"catalog_discounts": shop_staff("catalog_discounts")})
+        rich = str(present.await_args.kwargs["rich_message"].model_dump(mode="json", exclude_none=True))
+        self.assertIn("<b>Mine</b>", rich)
+        self.assertIn("۱۰٪", rich)
+        self.assertNotIn("Theirs", rich)
+
     async def test_stopping_needs_a_confirmation_and_stops_once(self) -> None:
         staff = {"catalog_discounts": shop_staff("catalog_discounts")}
         _, present = await self.press(view.confirm_stop_discount, "dsc:s:1", staff)
@@ -182,6 +189,17 @@ class FunnelTests(MarketingBotCase):
         self.assertIn("<b>4</b>", text)
         self.assertNotIn("<b>9</b>", text)
 
+    async def test_the_funnel_is_a_rich_table_of_the_actors_shop(self) -> None:
+        async with self.Session() as session:
+            session.add_all([
+                FunnelEvent(user_id=20, reseller_id=SHOP, step="shop_open", idempotency_key=f"a{i}") for i in range(4)
+            ] + [FunnelEvent(user_id=20, reseller_id=OTHER, step="shop_open", idempotency_key=f"b{i}") for i in range(9)])
+            await session.commit()
+        _, present = await self.press(view.show_funnel, "fnl:v", {"orders": shop_staff("orders")})
+        rich = present.await_args.kwargs["rich_message"].model_dump(mode="json", exclude_none=True)
+        table = next(block for block in rich["blocks"] if block["type"] == "table")
+        self.assertEqual(table["cells"][1][1]["text"], {"type": "bold", "text": "۴"})
+
     async def test_the_funnel_needs_orders_or_payments(self) -> None:
         callback, present = await self.press(view.show_funnel, "fnl:v", {"gift_codes": shop_staff("gift_codes")})
         callback.answer.assert_awaited_once_with(feedback.NO_ACCESS, show_alert=True)
@@ -197,21 +215,24 @@ class FunnelTests(MarketingBotCase):
 
 
 class HubEntryTests(unittest.TestCase):
-    def test_the_admin_marketing_hub_offers_discounts_and_funnel(self) -> None:
-        found = callbacks(admin_marketing_hub_keyboard(dict(DEFAULT_SETTINGS)))
-        self.assertIn("dsc:l", found)
-        self.assertIn("fnl:v", found)
+    def test_admin_rewards_offer_discounts_and_reports_offer_the_funnel(self) -> None:
+        self.assertIn("dsc:l", callbacks(admin_marketing_hub_keyboard(dict(DEFAULT_SETTINGS))))
+        self.assertIn("fnl:v", callbacks(admin_reports_hub_keyboard(dict(DEFAULT_SETTINGS))))
 
-    def test_the_shop_group_opens_each_marketing_panel(self) -> None:
+    def test_the_shop_groups_open_each_marketing_panel(self) -> None:
         entries = [(action, action) for action in view.SHOP_LEAF_OPENERS]
+        ui = dict(DEFAULT_SETTINGS)
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries):
-            found = callbacks(reseller_group_hub_keyboard("shop", MagicMock(), dict(DEFAULT_SETTINGS)))
-        for expected in ("res:gc", "dsc:l", "fnl:v"):
+            found = callbacks(reseller_group_hub_keyboard("rewards", MagicMock(), ui))
+            reports = callbacks(reseller_group_hub_keyboard("reports", MagicMock(), ui))
+        for expected in ("res:gc", "dsc:l"):
             self.assertIn(expected, found)
+        self.assertIn("fnl:v", reports)
         # Staff without group messages open campaigns here; with group messages they open from that hub instead.
         self.assertIn("res:cmp", found)
-        self.assertTrue(set(view.SHOP_LEAF_OPENERS) <= set(reseller_group("shop").actions))
+        grouped = set(reseller_group("rewards").actions) | set(reseller_group("reports").actions)
+        self.assertTrue(set(view.SHOP_LEAF_OPENERS) <= grouped)
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[*entries, ("res_broadcast", "b")]):
-            found = callbacks(reseller_group_hub_keyboard("shop", MagicMock(), dict(DEFAULT_SETTINGS)))
+            found = callbacks(reseller_group_hub_keyboard("rewards", MagicMock(), ui))
         self.assertNotIn("res:cmp", found)
         self.assertIn("res_campaigns", NESTED_ACTIONS)

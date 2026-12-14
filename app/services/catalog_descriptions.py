@@ -45,3 +45,18 @@ def with_descriptions(body: str, items: Iterable[object]) -> str:
     """``body`` followed by the items' descriptions, when any exist."""
     block = describe_items(items)
     return f"{body}\n\n{block}" if block else body
+
+
+def category_intro(category: object) -> str:
+    """HTML heading for a category's plan list: its bold name, then its description when it has one."""
+    name = str(getattr(category, "name", "") or "").strip()
+    lines = [f"<b>{html.escape(name)}</b>"] if name else []
+    if str(getattr(category, "description", None) or "").strip():
+        lines.append(description_html(category))
+    return "\n".join(lines)
+
+
+def with_category_intro(category: object, body: str) -> str:
+    """``body`` under the category's name and description (see ``category_intro``)."""
+    intro = category_intro(category)
+    return f"{intro}\n\n{body}" if intro else body

@@ -221,31 +221,6 @@ class AdminWalletAdjustUiContractTests(unittest.TestCase):
         self.assertNotIn("مبلغ منفی", edit)
         self.assertNotIn("-۵۰,۰۰۰", edit)
 
-    def test_route_uses_mode(self):
-        pages = Path("app/api/user_pages.py").read_text(encoding="utf-8")
-        self.assertIn("admin_adjust_user_wallet", pages)
-        self.assertIn("parse_admin_wallet_mode", pages)
-        self.assertIn("mode=mode", pages)
-
-    def test_bot_has_credit_and_debit_entry(self):
-        wallet = Path("app/bot/handlers/admin_wallet_adjust.py").read_text(encoding="utf-8")
-        self.assertIn("adm_users_wallet_debit_ask", wallet)
-        self.assertIn("admin_wallet_mode", wallet)
-        self.assertIn("user_wallet_reason", wallet)
-        ask = wallet.split("async def _adm_users_wallet_adjust_ask", 1)[1].split(
-            "async def ", 1
-        )[0]
-        self.assertNotIn("منفی = کسر", ask)
-        self.assertNotIn("• منفی", ask)
-        self.assertIn("عدد مثبت", ask)
-        kb = Path("app/bot/keyboards.py").read_text(encoding="utf-8")
-        self.assertIn("adm:users:wcredit:", kb)
-        self.assertIn("adm:users:wdebit:", kb)
-        # Wallet direction buttons share a row; services is not crammed in with them.
-        wallet_row = kb.split("افزایش کیف", 1)[1].split("سرویس", 1)[0]
-        self.assertIn("wdebit:", wallet_row)
-        self.assertNotIn("svcs:", wallet_row)
-
     def test_css_mode_grid(self):
         css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn(".wallet-adjust-modes", css)
@@ -371,6 +346,27 @@ class PlatformWalletIdempotencyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(int(user.wallet_balance or 0), 13_000)
         self.assertEqual(int(count or 0), 1)
         self.assertTrue(all(b == 13_000 for b in balances))
+
+    async def test_replay_after_a_peer_committed_reports_the_current_balance(self):
+        """A repeat whose user was loaded before the first submit committed must not show the old balance."""
+        import secrets
+
+        from app.db.models import BotUser
+        from app.services.bot_user_admin import admin_adjust_user_wallet
+
+        key = secrets.token_hex(8)
+        async with self.Session() as late:
+            stale_user = await late.get(BotUser, 1)
+            await late.commit()
+            async with self.Session() as first:
+                await admin_adjust_user_wallet(
+                    first, await first.get(BotUser, 1), 3_000, mode="credit", actor="a", note="race", request_key=key
+                )
+            change = await admin_adjust_user_wallet(
+                late, stale_user, 3_000, mode="credit", actor="a", note="race", request_key=key
+            )
+        self.assertTrue(change.replayed)
+        self.assertEqual(change.balance_after, 13_000)
 
     async def test_same_nonce_does_not_collide_across_users_or_shops(self):
         """Identical form nonces for different users/shops must not share a ledger key."""

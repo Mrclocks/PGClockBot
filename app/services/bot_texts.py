@@ -52,6 +52,7 @@ INVOICE = BotTextGroup(
         BotText("checkout_label_plan", "برچسب پلن", "💎 پلن"),
         BotText("checkout_label_duration", "برچسب مدت", "⏱ مدت"),
         BotText("checkout_label_volume", "برچسب حجم", "📦 حجم"),
+        BotText("checkout_label_devices", "برچسب سقف دستگاه", "📱 دستگاه"),
         BotText("checkout_label_quantity", "برچسب تعداد", "🔢 تعداد"),
         BotText("checkout_label_price", "برچسب قیمت", "🏷 قیمت"),
         BotText("checkout_label_service_name", "برچسب نام سرویس", "✏️ نام سرویس"),
@@ -100,6 +101,9 @@ SERVICE_CARD = BotTextGroup(
         BotText("service_card_label_time_left", "برچسب زمان مانده", "زمان مانده"),
         BotText("service_card_details", "عنوان جزئیات بیشتر", "جزئیات بیشتر"),
         BotText("service_card_label_last_online", "برچسب آخرین آنلاین", "⏱ آخرین آنلاین"),
+        BotText("service_card_label_sub_updated", "برچسب آخرین آپدیت اشتراک", "🔄 آخرین آپدیت اشتراک"),
+        BotText("service_card_label_client", "برچسب برنامه متصل", "📱 برنامه"),
+        BotText("service_card_label_first_connected", "برچسب اولین اتصال", "🟢 اولین اتصال"),
     ),
 )
 

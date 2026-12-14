@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramBadRequest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import selectinload
@@ -49,6 +50,8 @@ class AsyncDatabaseTest(unittest.IsolatedAsyncioTestCase):
         self.bot.token = "500:test"
         self.bot.send_message = AsyncMock(side_effect=self._send_message)
         self.bot.send_photo = AsyncMock(side_effect=self._send_photo)
+        # These cards are the HTML ones: the chat refuses the rich card.
+        self.bot.send_rich_message = AsyncMock(side_effect=TelegramBadRequest(method=MagicMock(), message="rich messages are not supported"))
         self.bot.edit_message_text = AsyncMock()
         self.bot.edit_message_caption = AsyncMock()
         self.bot.session = SimpleNamespace(close=AsyncMock())
@@ -317,7 +320,7 @@ class MultiAdminReviewTests(AsyncDatabaseTest):
             rows = (await session.execute(select(PaymentReviewMessage))).scalars().all()
             self.assertEqual(len(rows), 1)
             await approve_payment(session, payment, 201, bot=self.bot)
-            await _payrev_finish(callback, SimpleNamespace(ok=True, alert_fa="تأیید شد", message_suffix="old suffix"))
+            await _payrev_finish(callback, session, SimpleNamespace(ok=True, alert_fa="تأیید شد", message_suffix="old suffix"))
         message.edit_text.assert_not_awaited()
         self.assertIn("تأیید شد توسط علی", self.bot.edit_message_text.await_args.kwargs["text"])
 

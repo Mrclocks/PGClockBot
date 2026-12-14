@@ -24,8 +24,10 @@ from app.db.models import (
     RandomDiscount,
 )
 from app.services.authz import authz_from_staff, can_shop
+from app.services.gift_plans import not_gift_order
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.staff_audit import StaffActor, add_staff_action
+from app.services.date_display import format_date
 
 TEHRAN = ZoneInfo("Asia/Tehran")
 PURCHASE_TYPES = {
@@ -373,6 +375,7 @@ async def check_first_purchase(
                 ),
                 Order.amount + Order.discount_amount > 0,
                 or_(Plan.is_trial.is_(False), Order.note.like("svc_addon:%")),
+                not_gift_order(),
             )
             .limit(1)
         )
@@ -551,7 +554,7 @@ def describe_code(row: ChargeCode, plan_names: Mapping[int, str] | None = None) 
     ]
     return dict(
         expiry_days=expiry_days_input(expiry),
-        expiry_label=expiry.astimezone(TEHRAN).strftime("%Y/%m/%d %H:%M")
+        expiry_label=format_date(expiry, with_time=True)
         if expiry
         else "بدون انقضا",
         state=state,

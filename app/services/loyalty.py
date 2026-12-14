@@ -33,9 +33,23 @@ from app.db.models import (
 )
 from app.services.demo_users import non_demo_customer
 from app.services.formatting import bot_user_panel_label
+from app.services.gift_plans import not_gift_order
 from app.services.referral_scope import is_referral_of_shop, referral_shop_clause
-from app.services.service_scope import customer_may_use_service, service_shop_id
-from app.services.volume_allocation import VolumeAllocationError, assert_volume_delta_allowed
+from app.services.service_scope import customer_may_use_service
+from app.services.prize_gifts import (
+    PRIZE_KINDS,
+    PRIZE_SERVICE,
+    PRIZE_SERVICE_LABEL,
+    SAVED_MESSAGE,
+    PrizeOutcome,
+    apply_prize_gift,
+    checked_prize_value,
+    is_prize_gift,
+    issue_prize_gift,
+    needs_target_service,
+)
+from app.services.reward_grant_apply import service_takes_gift
+from app.services.reward_grants import SOURCE_CLUB
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +69,7 @@ REWARD_TYPE_LABELS: dict[str, str] = {
     "time_days": "زمان (روز)",
     "wallet_credit": "اعتبار کیف پول",
     "discount_percent": "تخفیف درصدی",
+    PRIZE_SERVICE: PRIZE_SERVICE_LABEL,
 }
 
 TX_TYPE_LABELS: dict[str, str] = {
@@ -848,6 +863,7 @@ async def _is_first_delivered_purchase(session: AsyncSession, order: Order) -> b
                 Order.id != order.id,
                 Order.reseller_id == order.reseller_id if order.reseller_id else Order.reseller_id.is_(None),
                 or_(Plan.id.is_(None), Plan.is_trial.is_(False)),
+                not_gift_order(),
             )
             .limit(1)
         )
@@ -1196,25 +1212,7 @@ async def redeem_reward(
 
     rtype = reward.reward_type
     rval = int(reward.reward_value)
-    service: UserService | None = None
-    wallet_reason: str | None = None
-
-    if rtype in ("traffic_gb", "time_days"):
-        if not service_id:
-            raise ValueError("یک سرویس فعال انتخاب کنید")
-        service = await session.get(UserService, int(service_id))
-        if not await customer_may_use_service(session, service, int(user.id), user_rid):
-            raise ValueError("سرویس معتبر نیست")
-        if not service.pg_user_id:
-            raise ValueError("سرویس به پنل متصل نیست")
-    elif rtype == "wallet_credit":
-        if rval <= 0:
-            raise ValueError("مقدار اعتبار نامعتبر است")
-    elif rtype == "discount_percent":
-        if rval <= 0 or rval > 100:
-            raise ValueError("درصد تخفیف نامعتبر است")
-    else:
-        raise ValueError("نوع جایزه پشتیبانی نمی‌شود")
+    service = await _reward_target(session, user, rtype, rval, service_id=service_id, shop_id=user_rid)
 
     # Debit points first (no commit) so failed apply rolls back the charge
     pts_tx = await debit_points(
@@ -1236,23 +1234,13 @@ async def redeem_reward(
         return await _replayed_redemption(session, key)
 
     try:
-        if rtype in ("traffic_gb", "time_days"):
-            await apply_service_reward(session, user, service, rtype, rval)
-        elif rtype == "wallet_credit":
-            wallet_reason = f"loyalty_reward:{reward.id}:{key}"
-            from app.services.wallet import credit_wallet
-
-            # Shop rewards credit the shop purse; platform rewards → main purse.
-            await credit_wallet(
-                session,
-                user,
-                rval,
-                wallet_reason,
-                shop_id=int(reward.reseller_id) if reward.reseller_id is not None else None,
-                commit=False,
-            )
+        wallet_reason, gift_id = await _grant_reward_benefit(session, user, reward, key=key, shop_id=user_rid)
         reward.redemption_count = int(reward.redemption_count or 0) + 1
         meta: dict[str, Any] = {"reward_name": reward.name}
+        if gift_id is not None:
+            meta["gift_id"] = gift_id
+        if gift_id is not None and service is None:
+            meta.update({"gift_outcome": str(PrizeOutcome.SAVED), "gift_message": SAVED_MESSAGE})
         red = RewardRedemption(
             user_id=user.id,
             reward_id=reward.id,
@@ -1292,6 +1280,82 @@ async def redeem_reward(
     except Exception:
         await session.rollback()
         raise
+    if gift_id is not None and service is not None:
+        red = await _apply_redeemed_gift(
+            session, user_id=int(user.id), redemption_id=int(red.id), gift_id=gift_id,
+            service_id=int(service.id), shop_id=user_rid,
+        )
+        await session.refresh(user)
+    return red
+
+
+async def _reward_target(
+    session: AsyncSession, user: BotUser, rtype: str, rval: int, *, service_id: int | None, shop_id: int | None,
+) -> UserService | None:
+    """Check the reward can be given; the customer's chosen service for a volume or days reward.
+
+    A service reward needs no service: its plan is checked and the gift waits in «هدیه‌های من»."""
+    if rtype == "wallet_credit":
+        if rval <= 0:
+            raise ValueError("مقدار اعتبار نامعتبر است")
+        return None
+    if rtype == "discount_percent":
+        if rval <= 0 or rval > 100:
+            raise ValueError("درصد تخفیف نامعتبر است")
+        return None
+    if not is_prize_gift(rtype):
+        raise ValueError("نوع جایزه پشتیبانی نمی‌شود")
+    if not needs_target_service(rtype):
+        await checked_prize_value(session, shop_id=shop_id, prize_type=rtype, value=rval)
+        return None
+    if not service_id:
+        raise ValueError("یک سرویس فعال انتخاب کنید")
+    service = await session.get(UserService, int(service_id))
+    if not await customer_may_use_service(session, service, int(user.id), shop_id):
+        raise ValueError("سرویس معتبر نیست")
+    if not service.pg_user_id:
+        raise ValueError("سرویس به پنل متصل نیست")
+    if not service_takes_gift(service, PRIZE_KINDS[rtype]):
+        raise ValueError("این سرویس نامحدود است و این جایزه روی آن اعمال نمی‌شود")
+    return service
+
+
+async def _grant_reward_benefit(
+    session: AsyncSession, user: BotUser, reward: LoyaltyReward, *, key: str, shop_id: int | None,
+) -> tuple[str | None, int | None]:
+    """Give the benefit in the caller's transaction: (wallet reason, gift id). No panel call runs here."""
+    rtype, rval = reward.reward_type, int(reward.reward_value)
+    if is_prize_gift(rtype):
+        gift = await issue_prize_gift(
+            session, shop_id=shop_id, user_id=int(user.id), source=SOURCE_CLUB, key=key, prize_type=rtype, amount=rval,
+        )
+        return None, int(gift.id)
+    if rtype != "wallet_credit":
+        return None, None
+    from app.services.wallet import credit_wallet  # wallet's import chain reaches loyalty; avoid a cycle
+
+    wallet_reason = f"loyalty_reward:{reward.id}:{key}"
+    # Shop rewards credit the shop purse; platform rewards → main purse.
+    await credit_wallet(
+        session, user, rval, wallet_reason,
+        shop_id=int(reward.reseller_id) if reward.reseller_id is not None else None, commit=False,
+    )
+    return wallet_reason, None
+
+
+async def _apply_redeemed_gift(
+    session: AsyncSession, *, user_id: int, redemption_id: int, gift_id: int, service_id: int,
+    shop_id: int | None,
+) -> RewardRedemption:
+    """After the points and the gift committed: put the gift on the chosen service and record how it went."""
+    result = await apply_prize_gift(session, user_id=user_id, shop_id=shop_id, grant_id=gift_id, service_id=service_id)
+    # The gift engine commits or rolls back on its own, so reload the redemption instead of trusting loaded state.
+    red = await session.get(RewardRedemption, redemption_id, populate_existing=True)
+    meta = json.loads(red.meta_json or "{}")
+    meta.update({"gift_outcome": str(result.outcome), "gift_message": result.message})
+    red.meta_json = json.dumps(meta, ensure_ascii=False)
+    await session.commit()
+    await session.refresh(red)
     return red
 
 
@@ -1559,78 +1623,6 @@ async def void_loyalty_discount_on_refund(session: AsyncSession, order: Order) -
         .values(status="void")
         .execution_options(synchronize_session=False)
     )
-
-
-async def apply_service_reward(
-    session: AsyncSession,
-    user: BotUser,
-    service: UserService,
-    reward_type: str,
-    reward_value: int,
-) -> None:
-    """Apply traffic/time to Pasarguard user (additive). Shared by redeem + lucky wheel."""
-    import time
-
-    from app.services.service_cancellations import lock_service_mutation
-    await lock_service_mutation(session, service.id)
-
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
-    from app.services.users import current_shop_reseller_id
-
-    service_shop = await service_shop_id(session, service)
-    if service_shop != (current_shop_reseller_id() or None):
-        raise ValueError("سرویس متعلق به این فروشگاه نیست")
-    if service_shop:
-        # Shop path: never fall back to Owner/platform PG credentials
-        pg = await get_pg_for_reseller(session, int(service_shop))
-    else:
-        pg = get_pg()
-
-    info = await pg.get_user_by_id(int(service.pg_user_id))
-    payload: dict[str, Any] = {"status": "active"}
-    if reward_type == "traffic_gb":
-        add_bytes = int(reward_value) * (1024**3)
-        current = info.get("data_limit")
-        if current is None or int(current or 0) <= 0:
-            raise ValueError("سرویس نامحدود است؛ جایزه ترافیک قابل اعمال نیست")
-        if service_shop:
-            await _assert_reward_volume_fits(session, int(service_shop), add_bytes)
-        payload["data_limit"] = int(current) + add_bytes
-    elif reward_type == "time_days":
-        add_sec = int(reward_value) * 86400
-        expire = info.get("expire")
-        # Pasarguard may return ISO or unix
-        base = int(time.time())
-        if expire:
-            try:
-                if isinstance(expire, (int, float)):
-                    base = max(base, int(expire))
-                else:
-                    from datetime import datetime as dt
-
-                    parsed = dt.fromisoformat(str(expire).replace("Z", "+00:00"))
-                    base = max(base, int(parsed.timestamp()))
-            except Exception:
-                logger.debug("apply_service_reward: ignored failure", exc_info=True)
-        payload["expire"] = base + add_sec
-    await pg.modify_user_by_id(int(service.pg_user_id), payload)
-    if "data_limit" in payload:
-        # Counted in the shop's allocation from the caller's commit on.
-        service.quota_data_limit_bytes = int(payload["data_limit"])
-
-
-async def _assert_reward_volume_fits(session: AsyncSession, shop_id: int, add_bytes: int) -> None:
-    """Check a traffic reward against the shop's ceiling under the profile lock.
-
-    The caller keeps one transaction (the points debit rolls back with a failed grant), so no
-    separate hold is committed here: the lock serialises grants until the new limit is written.
-    """
-    try:
-        await assert_volume_delta_allowed(
-            session, shop_id=shop_id, delta_bytes=add_bytes, audience="customer", lock=True,
-        )
-    except VolumeAllocationError as e:
-        raise ValueError(e.user_message()) from e
 
 
 async def overview_metrics(

@@ -74,7 +74,8 @@ async def due_tickets(
     # Only messages of the open tickets in scope are aggregated, never the whole table.
     last_message = (
         select(TicketMessage.ticket_id, func.max(TicketMessage.created_at).label("last_at"))
-        .where(TicketMessage.ticket_id.in_(open_in_scope))
+        # A staff note is not an answer: it neither starts nor ends the customer's wait.
+        .where(TicketMessage.ticket_id.in_(open_in_scope), TicketMessage.is_internal.is_(False))
         .group_by(TicketMessage.ticket_id)
         .subquery()
     )

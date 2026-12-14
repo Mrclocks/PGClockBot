@@ -9,6 +9,7 @@ from aiogram.filters import BaseFilter
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import SERVER_HUB_CALLBACK
 from app.bot.auth import resolve_bot_owner_principal
 from app.bot.keyboards import back_button
 from app.db.models import BotUser
@@ -27,7 +28,6 @@ from app.services.safe_format import safe_format
 from app.services.users import get_all_settings
 
 
-ADMIN_HOME_CALLBACK = "nv:adm:home"
 MONITOR_HOME_CALLBACK = "cma:home:0"
 
 
@@ -96,7 +96,7 @@ def admin_page_keyboard(page: MonitorAdminPage, ui: dict[str, str] | None = None
     if page.next_id is not None:
         rows.append([button("صفحهٔ بعد", f"cma:home:{page.next_id}")])
     rows.append([button("🔄 تازه‌سازی", "cma:home:0")])
-    rows.append([back_button(ui, ADMIN_HOME_CALLBACK)])
+    rows.append([back_button(ui, SERVER_HUB_CALLBACK)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

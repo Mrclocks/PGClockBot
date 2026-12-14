@@ -102,6 +102,15 @@ class OnHoldAddonApplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("روز", format_expire_short(aware))
         self.assertNotEqual(format_expire_short(aware), "—")
 
+    def test_a_panel_time_without_offset_is_read_as_utc_and_shown(self):
+        from datetime import datetime, timezone
+
+        from app.services.formatting import parse_expire, service_card
+
+        self.assertEqual(parse_expire("2026-12-11T10:00:00"), datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc))
+        card = service_card({"username": "u", "status": "active", "online_at": "2026-12-11T10:00:00"})
+        self.assertIn("آخرین آنلاین", card)
+
     def test_sync_on_hold_does_not_mark_unlimited(self):
         from app.services.bot_user_admin import sync_service_quota_cache
 
@@ -177,8 +186,10 @@ class DeliveryPlanTypeTests(unittest.IsolatedAsyncioTestCase):
             out = await build_delivery_content(session, None, order)
 
         text = (out.get("text") or "") + "\n" + (out.get("detail_text") or "")
-        self.assertIn("نوع پلن", text)
+        self.assertIn("پلن", text)
         self.assertIn("یک‌ماهه", text)
+        # The generic «ثابت» kind is not shown next to the plan's own name.
+        self.assertNotIn("ثابت", text)
 
     def test_plan_type_labels(self):
         from app.services.delivery import _plan_type_label
