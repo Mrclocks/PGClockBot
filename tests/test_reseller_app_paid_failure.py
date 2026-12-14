@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -16,7 +17,7 @@ from app.db.models import (
     ResellerApplicationStatus,
     ResellerPlan,
 )
-from app.services.pasarguard import PasarGuardError
+from app.services.pasarguard import PasarGuardClient, PasarGuardError
 from app.services.reseller_app_notices import paid_application_admin_notice
 from app.services.resellers import (
     APP_IN_PROGRESS,
@@ -45,6 +46,26 @@ class FlakyPasarGuard:
 
     async def modify_admin(self, username: str, payload: dict) -> dict:
         return {"username": username, **payload}
+
+
+class RoutesLikePasarGuard(PasarGuardClient):
+    """Answers like a real panel: no GET route for one admin, so a direct lookup is 405."""
+
+    def __init__(self) -> None:
+        super().__init__(username="owner", password="x")
+        self.created: list[str] = []
+
+    async def request(self, method: str, path: str, **kwargs: Any) -> Any:
+        if method == "GET" and path == "/api/admin":
+            return {"id": 1, "username": "owner"}
+        if method == "GET" and path.startswith("/api/admin/"):
+            raise PasarGuardError("method not allowed", 405)
+        if method == "GET" and path == "/api/admins":
+            return {"admins": [{"id": 1, "username": "owner"}]}
+        if method == "POST" and path == "/api/admin":
+            self.created.append(kwargs["json"]["username"])
+            return {"id": 2, "username": kwargs["json"]["username"]}
+        raise AssertionError(f"unexpected {method} {path}")
 
 
 class PaidApplicationFailureTests(unittest.IsolatedAsyncioTestCase):
@@ -136,6 +157,23 @@ class PaidApplicationFailureTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
             with self.assertRaises(PanelOutcomeUnknown):
                 await approve_application(session, app, reviewer_tg=1)
+
+    async def test_paid_application_with_chosen_name_activates_under_that_name(self) -> None:
+        pg = RoutesLikePasarGuard()
+        self._use_panel(pg)
+        async with self.Session() as session:
+            app = await session.get(ResellerApplication, 1)
+            app.requested_username = "sidshop"
+            await session.commit()
+            order = await session.get(Order, 81)
+            await mark_application_paid(session, order)
+            self.assertIsNone(order.__dict__.get("_reseller_app_error"))
+            creds = order.__dict__.get("_reseller_app_creds")
+            app = await session.get(ResellerApplication, 1)
+            await session.refresh(app)
+        self.assertEqual(app.status, ResellerApplicationStatus.APPROVED.value)
+        self.assertEqual(pg.created, ["sidshop"])
+        self.assertEqual(creds["pg_username"], "sidshop")
 
     async def test_admin_notice_shows_plan_amount_and_reason_escaped(self) -> None:
         async with self.Session() as session:

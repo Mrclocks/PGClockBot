@@ -902,6 +902,19 @@ _OPEN_APPLICATION_STATUSES = frozenset(
 
 # Stuck ``provisioning`` may be reclaimed only after this lease (AGENTS.md lease+expiry).
 PROVISION_LEASE = timedelta(minutes=5)
+_TIMEOUT_STATUS = 408
+
+
+class PanelOutcomeUnknown(ValueError):
+    """The panel may have created the shop's admin, so provisioning must not be repeated blindly."""
+
+
+def is_definite_panel_refusal(exc: BaseException) -> bool:
+    """A 4xx answer from PasarGuard (other than a timeout) means the panel created nothing."""
+    status = getattr(exc, "status_code", None)
+    if not isinstance(exc, PasarGuardError) or not isinstance(status, int):
+        return False
+    return 400 <= status < 500 and status != _TIMEOUT_STATUS
 ALREADY_RESELLER = "این کاربر از قبل نماینده فعال دارد"
 
 # Order statuses that mean the linked reseller-app checkout is dead.
@@ -1124,12 +1137,12 @@ async def mark_application_paid(session: AsyncSession, order: Order) -> Reseller
     """Mark reseller application paid, then auto-approve (provision) when possible.
 
     After payment, plan + agency are activated in one step — no second admin click.
-    On provision failure the app stays ``awaiting_approval`` for manual retry.
+    When the panel refuses, the app returns to ``awaiting_approval`` for a manual
+    approve; when the outcome is unknown it stays ``provisioning`` until its lease ends.
     Plaintext credentials (when provisioned) are attached as
-    ``order._reseller_app_creds`` for the delivery / notify layer.
+    ``order._reseller_app_creds`` and a safe failure reason as
+    ``order._reseller_app_error`` for the delivery / notify layer.
     """
-    import logging
-
     note = order.note or ""
     if not note.startswith("reseller_app:"):
         return None
@@ -1158,10 +1171,10 @@ async def mark_application_paid(session: AsyncSession, order: Order) -> Reseller
             await session.refresh(app)
             if isinstance(creds, dict):
                 order.__dict__["_reseller_app_creds"] = creds
-        except Exception:
-            logging.getLogger(__name__).exception(
-                "auto-approve reseller application %s after payment failed", app.id
-            )
+        except Exception as exc:  # noqa: BLE001 - payment stands; the app is left for staff review
+            logger.exception("auto-approve reseller application %s after payment failed", app_id)
+            await rollback_quiet(session)
+            order.__dict__["_reseller_app_error"] = user_safe_error(exc)
     return app
 
 
@@ -1350,8 +1363,11 @@ async def provision_reseller(
         if role_id is None and is_missing_role_rejection(e):
             # The role list was unreadable, so no role was sent; the panel created nothing.
             raise ValueError(ROLE_LIST_UNREADABLE) from e
+        failure = f"ساخت ادمین پاسارگارد ناموفق: {user_safe_error(e)}"
+        if is_definite_panel_refusal(e):
+            raise ValueError(failure) from e
         # No second create: the first one may have succeeded on the panel.
-        raise ValueError(f"ساخت ادمین پاسارگارد ناموفق: {user_safe_error(e)}") from e
+        raise PanelOutcomeUnknown(failure) from e
 
     web_username = None
     web_password = None
@@ -1361,24 +1377,30 @@ async def provision_reseller(
         web_password = shared_password
         web_hash = hash_password(web_password)
 
-    profile = await make_reseller(
-        session,
-        user,
-        can_approve_receipts=approve,
-        pg_admin_username=pg_username,
-        pg_admin_password_enc=pg_password_enc,
-        pg_role_id=role_id,
-        web_username=web_username,
-        web_password_hash=web_hash,
-        web_permissions=perms,
-        bot_permissions=perms,
-        plan_id=plan.id if plan else None,
-        billing_mode=plan_billing,
-        issue_setup_token=True,
-    )
-    profile.share_pg_panel_url = share_pg
-    profile.allow_pg_panel_access = allow_pg_access
-    await session.commit()
+    try:
+        profile = await make_reseller(
+            session,
+            user,
+            can_approve_receipts=approve,
+            pg_admin_username=pg_username,
+            pg_admin_password_enc=pg_password_enc,
+            pg_role_id=role_id,
+            web_username=web_username,
+            web_password_hash=web_hash,
+            web_permissions=perms,
+            bot_permissions=perms,
+            plan_id=plan.id if plan else None,
+            billing_mode=plan_billing,
+            issue_setup_token=True,
+        )
+        profile.share_pg_panel_url = share_pg
+        profile.allow_pg_panel_access = allow_pg_access
+        await session.commit()
+    except Exception as e:
+        if pg_username:
+            # The panel admin exists but no shop records it; a blind retry would make a second one.
+            raise PanelOutcomeUnknown(f"ثبت نمایندگی پس از ساخت ادمین «{pg_username}» ناموفق بود") from e
+        raise
     await session.refresh(profile)
 
     if plan is not None and pg_username and is_subscription_plan(plan):
@@ -2273,6 +2295,24 @@ async def _claim_application_for_approve(
     raise ValueError(APP_NOT_APPROVABLE)
 
 
+async def _reopen_application_claim(session: AsyncSession, app_id: int) -> None:
+    """Return a claimed application to review after a provisioning attempt that created nothing."""
+    await rollback_quiet(session)
+    await session.execute(
+        update(ResellerApplication)
+        .where(
+            ResellerApplication.id == int(app_id),
+            ResellerApplication.status == ResellerApplicationStatus.PROVISIONING.value,
+        )
+        .values(
+            status=ResellerApplicationStatus.AWAITING_APPROVAL.value,
+            updated_at=datetime.now(timezone.utc),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+
+
 async def _creds_from_existing_profile(
     session: AsyncSession,
     *,
@@ -2351,10 +2391,15 @@ async def approve_application(
             session, user=user, plan=plan, panel_base_url=panel_base_url,
             requested_username=app.requested_username,
         )
+    except PanelOutcomeUnknown:
+        # The panel admin may exist: keep ``provisioning`` so only a retry after
+        # PROVISION_LEASE (and only without a shop profile) can provision again.
+        logger.exception("approve_application provision outcome unknown app_id=%s", app_id)
+        raise
     except Exception:
-        # Leave ``provisioning`` for retry when the panel outcome is unknown; reclaim
-        # only after PROVISION_LEASE when no shop profile was written.
-        logger.exception("approve_application provision failed app_id=%s", app_id)
+        # Nothing was created on the panel, so the admin may approve again right away.
+        logger.warning("approve_application provision refused app_id=%s", app_id, exc_info=True)
+        await _reopen_application_claim(session, app_id)
         raise
 
     fresh = await session.get(ResellerApplication, app_id)
