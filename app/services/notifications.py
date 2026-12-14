@@ -588,9 +588,22 @@ def _removable_markup(markup: InlineKeyboardMarkup | None, removable: bool) -> I
     return with_delete_button(markup) if removable else markup
 
 
+# Financial and operational notices stay in the admin chat until the admin deletes them manually.
+_PERSISTENT_ADMIN_NOTICE_KEYS = frozenset(
+    {
+        "notify_new_subscription",
+        "notify_wallet_topup",
+        "notify_auto_approve",
+        "notify_panel_delivery_failures",
+        "notify_service_cancellation",
+        "notify_service_panel_missing",
+    }
+)
+
+
 def _clear_on_next_interaction(bot: Bot, key: str, sent: list[Message], removable: bool) -> None:
-    """Informational notices (the notification bot's routable keys) go with the chat's next interaction."""
-    if removable and key in ROUTABLE_KEYS:
+    """Low-priority informational notices go with the chat's next interaction; financial alerts stay."""
+    if removable and key in ROUTABLE_KEYS and key not in _PERSISTENT_ADMIN_NOTICE_KEYS:
         remember_for_cleanup(bot, sent)
 
 

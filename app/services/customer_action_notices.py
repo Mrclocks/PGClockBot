@@ -78,6 +78,7 @@ ACTION_NOTICE_TITLES = {
     "pg_user_revoke_sub": "🔗 لینک اشتراک سرویس شما تغییر کرد",
     "pg_user_delete": "🗑 سرویس شما حذف شد",
 }
+PAYER_NOTICE_ACTION = "payer_notice"
 DETACH_HINT = "حساب VPN شما همچنان فعال است؛ فقط دیگر در ربات نمایش داده نمی‌شود."
 NEW_LINK_HINT = "لینک قبلی دیگر کار نمی‌کند؛ لینک جدید را از بخش «سرویس‌های من» بگیرید."
 ACTION_NOTICE_HINTS = {"pg_user_revoke_sub": NEW_LINK_HINT, "service_detach": DETACH_HINT}
@@ -152,6 +153,10 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     if template is not None:
         return template.format(name=html.escape(service_name or "—"), date=html.escape(reason or "—"))
     template = RESERVATION_NOTICE_TEXTS.get(action)
+    if action == PAYER_NOTICE_ACTION:
+        heading = html.escape(service_name.strip()) if service_name and service_name.strip() else "اعلان پرداخت"
+        detail = html.escape(reason.strip()) if reason and reason.strip() else ""
+        return f"<b>{heading}</b>\n\n{detail}" if detail else f"<b>{heading}</b>"
     if template is not None:
         return template.format(name=html.escape(service_name or "—"), detail=html.escape(reason or "—"))
     title = ACTION_NOTICE_TITLES[action]
@@ -167,6 +172,8 @@ def custom_notice_text(ui: dict, action: str, *, service_name: str, reason: str)
 
     Values are escaped by ``render_message_template``; the template itself is the shop's own HTML.
     """
+    if action == PAYER_NOTICE_ACTION:
+        return None
     if action == FIRST_CONNECT:
         # This notice keeps its own setting and placeholders from before it was queued.
         return first_connect_custom_text(ui, service_name=service_name or "—")
@@ -283,6 +290,8 @@ def _way_out_rows(notice: CustomerNotice, *, sells_volume_packs: bool) -> list[l
 
 def notice_markup_for(notice: CustomerNotice, *, sells_volume_packs: bool = False) -> InlineKeyboardMarkup:
     """The buttons under one customer notice; every notice ends with its help row."""
+    if notice.action == PAYER_NOTICE_ACTION:
+        return InlineKeyboardMarkup(inline_keyboard=[[support_button()]])
     rows = _way_out_rows(notice, sells_volume_packs=sells_volume_packs)
     if notice.action in SERVICES_ONLY_ACTIONS:
         rows.append([services_button()])

@@ -386,3 +386,283 @@ class PspDeliveryAndNoticeFixesTests(PostgresTestCase):
         self.assertEqual(action["pending"], 1)
         self.assertEqual(report["pending_receipts"], 1)
         self.assertEqual(other_shop_action["pending"], 0)
+
+    async def test_receipt_category_counts_filtering_and_psp_review_queue(self) -> None:
+        from app.services.operator_queues import (
+            count_psp_review_settlements,
+            pending_receipt_category_counts,
+            pending_receipts_page,
+            psp_review_settlements_page,
+        )
+
+        async with self.Session() as session:
+            user = BotUser(
+                telegram_id=8108, username="catu", full_name="Cat User", referral_code="cat8", role=Role.USER.value
+            )
+            demo = BotUser(
+                telegram_id=8109,
+                username="catd",
+                full_name="Cat Demo",
+                referral_code="cat9",
+                role=Role.USER.value,
+                is_demo=True,
+            )
+            session.add_all([user, demo])
+            await session.flush()
+            o_buy = Order(user_id=user.id, amount=10_000, status=OrderStatus.AWAITING_APPROVAL.value)
+            o_ren = Order(user_id=user.id, amount=10_000, status=OrderStatus.AWAITING_APPROVAL.value, note="renew:1")
+            o_add = Order(user_id=user.id, amount=10_000, status=OrderStatus.AWAITING_APPROVAL.value, note="svc_addon:1")
+            o_res = Order(user_id=user.id, amount=10_000, status=OrderStatus.AWAITING_APPROVAL.value, note="reseller_app:1")
+            session.add_all([o_buy, o_ren, o_add, o_res])
+            await session.flush()
+            payments = [
+                Payment(user_id=user.id, order_id=o_buy.id, amount=10_000, receipt_file_id="f1"),
+                Payment(user_id=user.id, order_id=o_ren.id, amount=10_000, receipt_file_id="f2"),
+                Payment(user_id=user.id, amount=10_000, is_wallet_topup=True, receipt_file_id="f3"),
+                Payment(user_id=user.id, order_id=o_add.id, amount=10_000, receipt_file_id="f4"),
+                Payment(user_id=user.id, order_id=o_res.id, amount=10_000, receipt_file_id="f5"),
+                Payment(user_id=demo.id, amount=10_000, is_wallet_topup=True, receipt_file_id="f_demo"),
+            ]
+            session.add_all(payments)
+            await session.flush()
+            session.add(
+                PaymentSettlement(
+                    payment_id=int(payments[0].id),
+                    shop_owner_id=None,
+                    tenant_key=0,
+                    channel=CHANNEL_PSP,
+                    provider="blupal",
+                    status=SettlementStatus.FAILED.value,
+                    error_message="review:gateway_missing",
+                    amount=10_000,
+                    currency="IRT",
+                    idempotency_key=idem_key_psp(int(payments[0].id)),
+                    external_ref="777",
+                )
+            )
+            await session.commit()
+
+        async with self.Session() as session:
+            counts = await pending_receipt_category_counts(session, shop_id=None)
+            wallet_page = await pending_receipts_page(session, shop_id=None, page=0, category="wallet")
+            psp_count = await count_psp_review_settlements(session, shop_id=None)
+            psp_page = await psp_review_settlements_page(session, shop_id=None, page=0)
+            other_shop_psp = await count_psp_review_settlements(session, shop_id=9301)
+
+        self.assertEqual(counts, {"purchase": 1, "renew": 1, "wallet": 1, "addon": 1, "reseller": 1})
+        self.assertEqual(wallet_page.total, 1)
+        self.assertEqual(psp_count, 1)
+        self.assertEqual(psp_page.total, 1)
+        self.assertEqual(other_shop_psp, 0)
+
+    async def test_blupal_persistent_errors_alert_once_and_review_near_window_end(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        import httpx
+
+        from app.services.payment_providers import blupal
+        from app.services.payment_settlement import PSP_POLL_ERROR_ALERT_THRESHOLD, PSP_POLL_WINDOW
+
+        async with self.Session() as session:
+            user = BotUser(
+                telegram_id=8110, username="bp1", full_name="BP One", referral_code="bp10", role=Role.USER.value
+            )
+            session.add(user)
+            await session.flush()
+            payment = Payment(
+                user_id=user.id,
+                amount=100_000,
+                method=PaymentMethod.PSP.value,
+                status=PaymentStatus.PENDING.value,
+                is_wallet_topup=True,
+                wallet_shop_id=9301,
+            )
+            session.add(payment)
+            await session.flush()
+            settlement = PaymentSettlement(
+                payment_id=int(payment.id),
+                shop_owner_id=9301,
+                tenant_key=9301,
+                channel=CHANNEL_PSP,
+                provider="blupal",
+                gateway_id="blue",
+                status=SettlementStatus.AWAITING.value,
+                amount=100_000,
+                currency="IRT",
+                idempotency_key=idem_key_psp(int(payment.id)),
+                external_ref="555001",
+                provider_payload=json.dumps({"poll_errors": PSP_POLL_ERROR_ALERT_THRESHOLD - 1}),
+            )
+            session.add(settlement)
+            await set_settings_bulk(
+                session,
+                {
+                    "psp_gateways": json.dumps(
+                        [{"id": "blue", "provider": "blupal", "merchant_id": "blu_live_key", "enabled": True}]
+                    ),
+                    "pay_psp_enabled": "1",
+                },
+                reseller_id=9301,
+            )
+            await session.commit()
+            sid = int(settlement.id)
+
+        staff_notify = AsyncMock(return_value=1)
+        payer_notify = AsyncMock(return_value=True)
+        failing_client = MagicMock()
+        failing_client.get = AsyncMock(side_effect=httpx.ReadTimeout("timeout"))
+        with (
+            patch.object(blupal, "_http", return_value=failing_client),
+            patch("app.services.notifications.notify_settlement_review", staff_notify),
+            patch("app.services.payer_notify.notify_payer", payer_notify),
+        ):
+            async with self.Session() as session:
+                await poll_psp_settlements(session)
+                row = await session.get(PaymentSettlement, sid)
+                assert row is not None
+                self.assertEqual(row.status, SettlementStatus.AWAITING.value)
+                self.assertEqual(staff_notify.await_count, 1)
+                # Polling again does not spam staff.
+                row.next_check_at = None
+                await session.commit()
+                await poll_psp_settlements(session)
+                self.assertEqual(staff_notify.await_count, 1)
+                # Near end of 48h window, persistent error moves settlement to review.
+                row.created_at = datetime.now(timezone.utc) - (PSP_POLL_WINDOW - timedelta(minutes=30))
+                row.next_check_at = None
+                await session.commit()
+                await poll_psp_settlements(session)
+                await session.refresh(row)
+                self.assertTrue(is_in_review(row))
+                self.assertEqual(row.error_message, "review:poll_error_expired")
+                payer_notify.assert_awaited_once()
+
+    async def test_poll_psp_settlements_concurrent_with_session_factory(self) -> None:
+        import httpx
+
+        from app.services.payment_providers import blupal
+
+        async with self.Session() as session:
+            user = BotUser(
+                telegram_id=8111, username="conc", full_name="Conc", referral_code="conc11", role=Role.USER.value
+            )
+            session.add(user)
+            await session.flush()
+            await set_settings_bulk(
+                session,
+                {
+                    "psp_gateways": json.dumps(
+                        [{"id": "blue", "provider": "blupal", "merchant_id": "blu_live_key", "enabled": True}]
+                    ),
+                    "pay_psp_enabled": "1",
+                },
+                reseller_id=9301,
+            )
+            for idx, ref in enumerate(("9001", "9002"), start=1):
+                p = Payment(
+                    user_id=user.id,
+                    amount=50_000,
+                    method=PaymentMethod.PSP.value,
+                    status=PaymentStatus.PENDING.value,
+                    is_wallet_topup=True,
+                    wallet_shop_id=9301,
+                )
+                session.add(p)
+                await session.flush()
+                session.add(
+                    PaymentSettlement(
+                        payment_id=int(p.id),
+                        shop_owner_id=9301,
+                        tenant_key=9301,
+                        channel=CHANNEL_PSP,
+                        provider="blupal",
+                        gateway_id="blue",
+                        status=SettlementStatus.AWAITING.value,
+                        amount=50_000,
+                        currency="IRT",
+                        idempotency_key=f"psp:conc:{idx}:{p.id}",
+                        external_ref=ref,
+                    )
+                )
+            await session.commit()
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            inv_id = int(request.url.path.rstrip("/").split("/")[-1])
+            return httpx.Response(
+                200,
+                json={
+                    "success": True,
+                    "invoice_id": inv_id,
+                    "mode": "live",
+                    "status": "PAID",
+                    "amount": 500_000,
+                    "transaction_id": inv_id + 1000,
+                },
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
+            with (
+                patch.object(blupal, "_http", return_value=client),
+                patch("app.services.payment_settlement.deliver_psp_once", AsyncMock()),
+            ):
+                async with self.Session() as session:
+                    settled = await poll_psp_settlements(session, session_factory=self.Session, concurrency=2)
+        self.assertEqual(settled, 2)
+
+    async def test_notify_payer_enqueues_durable_retry_and_delivers_via_notice_queue(self) -> None:
+        from app.db.models import CustomerNotice
+        from app.services.customer_action_notices import PAYER_NOTICE_ACTION, deliver_notice
+        from app.services.customer_notice_queue import STATUS_PENDING, STATUS_SENT, process_notice_batch
+        from app.services.payer_notify import notify_payer
+
+        async with self.Session() as session:
+            user = BotUser(
+                telegram_id=8112, username="retryu", full_name="Retry User", referral_code="rt12", role=Role.USER.value
+            )
+            session.add(user)
+            await session.commit()
+            uid = int(user.id)
+
+        with patch(
+            "app.services.reseller_bots.open_notify_bot_for_user",
+            AsyncMock(side_effect=ShopBotUnavailable("bot offline")),
+        ):
+            async with self.Session() as session:
+                ok = await notify_payer(session, uid, title="❌ پرداخت رد شد", body="رسید نامعتبر است", shop_id=None)
+        self.assertFalse(ok)
+
+        async with self.Session() as session:
+            queued = (await session.scalars(select(CustomerNotice).where(CustomerNotice.bot_user_id == uid))).all()
+            self.assertEqual(len(queued), 1)
+            self.assertEqual(queued[0].action, PAYER_NOTICE_ACTION)
+            self.assertEqual(queued[0].status, STATUS_PENDING)
+
+            fake_bot = MagicMock()
+            fake_bot.send_message = AsyncMock(
+                return_value=SimpleNamespace(message_id=99, chat=SimpleNamespace(id=8112))
+            )
+
+            async def _bot_for(_shop_id: int | None):
+                return fake_bot
+
+            handled = await process_notice_batch(
+                session,
+                lambda notice: deliver_notice(session, _bot_for, notice),
+            )
+            self.assertEqual(handled, 1)
+            await session.refresh(queued[0])
+            self.assertEqual(queued[0].status, STATUS_SENT)
+            fake_bot.send_message.assert_awaited_once()
+
+    async def test_financial_admin_notices_are_not_auto_cleared_on_next_interaction(self) -> None:
+        from app.services.notifications import _clear_on_next_interaction
+
+        bot = MagicMock()
+        sent = [SimpleNamespace(message_id=1, chat=SimpleNamespace(id=100))]
+        with patch("app.services.notifications.remember_for_cleanup") as remember:
+            _clear_on_next_interaction(bot, "notify_new_subscription", sent, True)
+            _clear_on_next_interaction(bot, "notify_wallet_topup", sent, True)
+            _clear_on_next_interaction(bot, "notify_auto_approve", sent, True)
+            remember.assert_not_called()
+            _clear_on_next_interaction(bot, "notify_new_member", sent, True)
+            remember.assert_called_once()

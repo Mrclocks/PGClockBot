@@ -719,7 +719,7 @@ async def run_psp_settlement_poll() -> None:
 
     async with SessionLocal() as session:
         try:
-            n = await poll_psp_settlements(session)
+            n = await poll_psp_settlements(session, session_factory=SessionLocal)
             if n:
                 logger.info("psp settlement poll settled=%s", n)
         except Exception:

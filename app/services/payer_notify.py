@@ -15,6 +15,42 @@ from app.services.chat_records import keeps_sent
 log = logging.getLogger(__name__)
 
 
+async def _enqueue_payer_retry(
+    session: AsyncSession,
+    user: BotUser,
+    *,
+    title: str,
+    body: str,
+    shop_id: int | None | object,
+) -> None:
+    """Persist a failed payer notice into the durable customer notice queue for background retry."""
+    import re
+
+    from app.services.customer_action_notices import PAYER_NOTICE_ACTION
+    from app.services.customer_notice_queue import add_notice
+    from app.services.db_safe import rollback_quiet
+    from app.services.rich_text import rich_plain_text
+
+    resolved_shop = getattr(user, "reseller_id", None) if shop_id is ATTRIBUTED_SHOP else shop_id
+    shop_val = int(resolved_shop) if resolved_shop else None
+    plain_body = re.sub(r"<[^>]+>", "", rich_plain_text(body)).strip()
+    plain_title = rich_plain_text(title).strip()
+    try:
+        add_notice(
+            session,
+            shop_id=shop_val,
+            bot_user_id=int(user.id),
+            telegram_id=int(user.telegram_id),
+            action=PAYER_NOTICE_ACTION,
+            service_name=plain_title or "اعلان پرداخت",
+            reason=plain_body,
+        )
+        await session.commit()
+    except Exception:
+        log.warning("notify_payer retry enqueue failed user_id=%s", user.id, exc_info=True)
+        await rollback_quiet(session)
+
+
 @keeps_sent
 async def notify_payer(
     session: AsyncSession,
@@ -40,6 +76,9 @@ async def notify_payer(
     user = await session.get(BotUser, int(user_id))
     if not user or not getattr(user, "telegram_id", None):
         return False
+    from aiogram.exceptions import TelegramNetworkError, TelegramRetryAfter, TelegramServerError
+    from app.services.reseller_bots import ShopBotUnavailable
+
     try:
         from app.services.formatting import format_message
         from app.services.reseller_bots import open_notify_bot_for_user
@@ -66,6 +105,10 @@ async def notify_payer(
             if should_close:
                 await bot.session.close()
         return True
+    except (TelegramNetworkError, TelegramServerError, TelegramRetryAfter, ShopBotUnavailable, OSError, TimeoutError):
+        log.warning("notify_payer transient failure user_id=%s; queuing retry", user_id, exc_info=True)
+        await _enqueue_payer_retry(session, user, title=title, body=body, shop_id=shop_id)
+        return False
     except Exception:
         log.warning("notify_payer failed user_id=%s", user_id, exc_info=True)
         return False

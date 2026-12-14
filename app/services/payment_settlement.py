@@ -1241,6 +1241,10 @@ def _psp_return_external_ref(
     return external_ref
 
 
+class PspVerifyTransientError(ValueError):
+    """Gateway inquiry failed due to network, HTTP, or key/config error (not unpaid status)."""
+
+
 async def _handle_unverified_return(
     session: AsyncSession, settlement: PaymentSettlement, verified: VerifyResult
 ) -> None:
@@ -1263,6 +1267,8 @@ async def _handle_unverified_return(
             # poller re-checks it by this reference (see _psp_poll_callback_params).
             settlement.provider_payload = merge_verify_details(settlement.provider_payload, verified)
         await session.commit()
+    if verified.transient_error:
+        raise PspVerifyTransientError(msg)
     raise ValueError(msg)
 
 
@@ -1604,6 +1610,74 @@ async def _schedule_next_psp_check(
     await session.commit()
 
 
+PSP_POLL_CONCURRENCY = 5
+PSP_POLL_ERROR_ALERT_THRESHOLD = 6
+PSP_POLL_ERROR_REVIEW_BEFORE_END = timedelta(hours=2)
+
+
+def _load_payload_dict(raw: str | None) -> dict[str, Any]:
+    try:
+        data = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+async def _handle_poll_transient_error(
+    session: AsyncSession,
+    settlement: PaymentSettlement,
+    *,
+    message: str,
+    now: datetime,
+) -> None:
+    """Count gateway/network inquiry errors; alert staff on repeated failures and review before window ends."""
+    created = _as_utc(settlement.created_at) or now
+    if now - created >= PSP_POLL_WINDOW - PSP_POLL_ERROR_REVIEW_BEFORE_END:
+        await send_to_review(
+            session,
+            settlement,
+            "poll_error_expired",
+            verified=VerifyResult(False, str(settlement.external_ref or ""), message=message),
+        )
+        return
+    payload = _load_payload_dict(settlement.provider_payload)
+    errors = int(payload.get("poll_errors") or 0) + 1
+    payload["poll_errors"] = errors
+    should_alert = errors >= PSP_POLL_ERROR_ALERT_THRESHOLD and not payload.get("poll_error_alerted")
+    if should_alert:
+        payload["poll_error_alerted"] = True
+    settlement.provider_payload = json.dumps(payload, ensure_ascii=False)[:4000]
+    await session.commit()
+    logger.warning(
+        "psp poll transient verify error settlement=%s provider=%s count=%s",
+        settlement.id,
+        settlement.provider,
+        errors,
+    )
+    if not should_alert:
+        return
+    from app.services.notifications import notify_settlement_review
+
+    payment = await session.get(Payment, int(settlement.payment_id))
+    if payment is None:
+        return
+    reason = (
+        f"استعلام خودکار درگاه ({settlement.provider}) برای این پرداخت "
+        f"{errors} بار پیاپی با خطا مواجه شد: {message}\n"
+        "لطفاً کلید درگاه، اتصال پروکسی یا وضعیت درگاه را بررسی کنید."
+    )
+    try:
+        await notify_settlement_review(
+            session,
+            payment,
+            shop_id=settlement.shop_owner_id,
+            reason=reason,
+            title="⚠️ خطای مداوم در استعلام درگاه آنلاین",
+        )
+    except Exception:
+        logger.warning("psp poll error alert failed settlement=%s", settlement.id, exc_info=True)
+
+
 async def _poll_one_psp_settlement(
     session: AsyncSession, settlement: PaymentSettlement, *, now: datetime
 ) -> bool:
@@ -1628,6 +1702,9 @@ async def _poll_one_psp_settlement(
             verified=VerifyResult(False, str(settlement.external_ref or "")),
         )
         return False
+    except PspVerifyTransientError as exc:
+        await _handle_poll_transient_error(session, settlement, message=str(exc), now=now)
+        return False
     except ValueError:
         logger.info("psp poll verify not ready settlement=%s", settlement.id)
         return False
@@ -1643,7 +1720,40 @@ async def _poll_one_psp_settlement(
     return True
 
 
-async def poll_psp_settlements(session: AsyncSession, *, limit: int = PSP_POLL_BATCH) -> int:
+async def _poll_batch_concurrent(
+    settlement_ids: list[int],
+    *,
+    session_factory: Any,
+    now: datetime,
+    concurrency: int,
+) -> int:
+    """Verify due settlements concurrently under a bounded semaphore with isolated sessions."""
+    sem = asyncio.Semaphore(max(1, int(concurrency)))
+
+    async def _run_one(sid: int) -> int:
+        async with sem, session_factory() as worker_session:
+            row = await worker_session.get(PaymentSettlement, sid)
+            if row is None or row.status != SettlementStatus.AWAITING.value:
+                return 0
+            return 1 if await _poll_one_psp_settlement(worker_session, row, now=now) else 0
+
+    results = await asyncio.gather(*(_run_one(sid) for sid in settlement_ids), return_exceptions=True)
+    settled = 0
+    for res in results:
+        if isinstance(res, int):
+            settled += res
+        elif isinstance(res, Exception):
+            logger.exception("psp concurrent poll worker failed", exc_info=res)
+    return settled
+
+
+async def poll_psp_settlements(
+    session: AsyncSession,
+    *,
+    limit: int = PSP_POLL_BATCH,
+    session_factory: Any = None,
+    concurrency: int = PSP_POLL_CONCURRENCY,
+) -> int:
     """Primary verify path when the browser never reaches the panel return URL.
 
     Re-verifies open sunpay/zarinpal settlements whose ``next_check_at`` is due,
@@ -1674,6 +1784,13 @@ async def poll_psp_settlements(session: AsyncSession, *, limit: int = PSP_POLL_B
             .limit(max(1, min(100, int(limit))))
         )
     ).scalars().all()
+    if session_factory is not None and len(rows) > 1:
+        return await _poll_batch_concurrent(
+            [int(r.id) for r in rows],
+            session_factory=session_factory,
+            now=now,
+            concurrency=concurrency,
+        )
     settled = 0
     for settlement in rows:
         if await _poll_one_psp_settlement(session, settlement, now=now):

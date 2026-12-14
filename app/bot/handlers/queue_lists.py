@@ -135,16 +135,125 @@ async def _markup(session: AsyncSession, rows: list, scope: QueueScope, kind: st
     return with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, scope.back(kind))
 
 
-async def show_receipts(
+def receipt_category_callback(scope: QueueScope, category: str, page: int = 0) -> str:
+    return f"oq:{scope.side}:rc:{category}:{int(page)}"
+
+
+def psp_review_callback(scope: QueueScope, page: int = 0) -> str:
+    return f"oq:{scope.side}:pr:{int(page)}"
+
+
+def _category_header(category: str | None, total: int) -> str:
+    if category and category in queues.RECEIPT_CATEGORY_LABELS:
+        label = queues.RECEIPT_CATEGORY_LABELS[category]
+        return f"<b>{label} در انتظار بررسی: {to_fa_digits(total)}</b>\n"
+    return f"🧾 <b>رسیدهای در انتظار بررسی: {to_fa_digits(total)}</b>\n"
+
+
+async def _show_receipt_categories(
+    message: Message,
+    session: AsyncSession,
+    scope: QueueScope,
+    counts: dict[str, int],
+    psp_reviews: int,
+    *,
+    edit: bool,
+) -> None:
+    total = sum(counts.values())
+    lines = [f"🧾 <b>رسیدهای در انتظار بررسی: {to_fa_digits(total)}</b>\n"]
+    rows: list[list[InlineKeyboardButton]] = []
+    for cat in queues.RECEIPT_CATEGORIES:
+        n = counts.get(cat, 0)
+        if n <= 0:
+            continue
+        label = queues.RECEIPT_CATEGORY_LABELS[cat]
+        lines.append(f"• {label}: <b>{to_fa_digits(n)}</b>")
+        rows.append([InlineKeyboardButton(
+            text=f"{label} ({to_fa_digits(n)})"[:64],
+            callback_data=receipt_category_callback(scope, cat, 0),
+        )])
+    if total:
+        rows.append([InlineKeyboardButton(
+            text=f"📋 نمایش همه ({to_fa_digits(total)})",
+            callback_data=receipt_category_callback(scope, queues.RECEIPT_CATEGORY_ALL, 0),
+        )])
+    if psp_reviews:
+        lines.append(f"\n⚠️ تسویه‌های درگاه در حال بررسی: <b>{to_fa_digits(psp_reviews)}</b>")
+        rows.append([InlineKeyboardButton(
+            text=f"⚠️ تسویه‌های درگاه در حال بررسی ({to_fa_digits(psp_reviews)})"[:64],
+            callback_data=psp_review_callback(scope, 0),
+        )])
+    lines.append("\n<i>یک دسته را انتخاب کنید تا رسیدهای آن نمایش داده شود.</i>")
+    await _show(message, "\n".join(lines), await _markup(session, rows, scope, RECEIPTS), edit=edit)
+
+
+async def show_psp_reviews(
     message: Message, session: AsyncSession, scope: QueueScope, page: int = 0, *, edit: bool = True
 ) -> None:
-    result = await queues.pending_receipts_page(session, shop_id=scope.shop_id, page=page)
+    from app.services.psp_settlement_review import REVIEW_PREFIX, REVIEW_REASONS
+
+    result = await queues.psp_review_settlements_page(session, shop_id=scope.shop_id, page=page)
     if not result.total:
-        await _show(message, feedback.NO_PENDING_RECEIPT, await _markup(session, [], scope, RECEIPTS), edit=edit)
+        rows = [[InlineKeyboardButton(text="📂 دسته‌بندی رسیدها", callback_data=list_callback(scope, RECEIPTS, 0))]]
+        await _show(
+            message,
+            "✅ تسویه‌ی درگاه در حال بررسی وجود ندارد.",
+            await _markup(session, rows, scope, RECEIPTS),
+            edit=edit,
+        )
         return
     currency = get_settings().currency
-    lines = [f"🧾 <b>رسیدهای در انتظار بررسی: {to_fa_digits(result.total)}</b>\n"]
-    rows: list[list[InlineKeyboardButton]] = []
+    lines = [f"⚠️ <b>تسویه‌های درگاه در حال بررسی: {to_fa_digits(result.total)}</b>\n"]
+    for settlement, user in result.items:
+        amount = format_toman(settlement.amount, currency)
+        raw_err = str(settlement.error_message or "")
+        reason_key = raw_err[len(REVIEW_PREFIX):] if raw_err.startswith(REVIEW_PREFIX) else raw_err
+        reason_text = REVIEW_REASONS.get(reason_key, reason_key)
+        lines.append(
+            f"• تسویه #{settlement.id} ({html.escape(str(settlement.provider))}) — {amount} — "
+            f"{html.escape(format_user_label(user))}\n  <i>{html.escape(reason_text[:120])}</i>"
+        )
+    lines.append(_page_line(result))
+    rows: list[list[InlineKeyboardButton]] = [
+        _pager(result, lambda p: psp_review_callback(scope, p)),
+        [InlineKeyboardButton(text="📂 دسته‌بندی رسیدها", callback_data=list_callback(scope, RECEIPTS, 0))],
+    ]
+    await _show(message, "\n".join(lines), await _markup(session, rows, scope, RECEIPTS), edit=edit)
+
+
+async def show_receipts(
+    message: Message,
+    session: AsyncSession,
+    scope: QueueScope,
+    page: int = 0,
+    *,
+    category: str | None = None,
+    edit: bool = True,
+) -> None:
+    if category is None and page == 0:
+        counts = await queues.pending_receipt_category_counts(session, shop_id=scope.shop_id)
+        psp_reviews = await queues.count_psp_review_settlements(session, shop_id=scope.shop_id)
+        non_empty = [cat for cat, n in counts.items() if n > 0]
+        if not non_empty and not psp_reviews:
+            await _show(message, feedback.NO_PENDING_RECEIPT, await _markup(session, [], scope, RECEIPTS), edit=edit)
+            return
+        if len(non_empty) > 1 or psp_reviews > 0:
+            await _show_receipt_categories(message, session, scope, counts, psp_reviews, edit=edit)
+            return
+        category = non_empty[0]
+
+    result = await queues.pending_receipts_page(session, shop_id=scope.shop_id, page=page, category=category)
+    if not result.total:
+        rows = (
+            [[InlineKeyboardButton(text="📂 دسته‌بندی رسیدها", callback_data=list_callback(scope, RECEIPTS, 0))]]
+            if category is not None
+            else []
+        )
+        await _show(message, feedback.NO_PENDING_RECEIPT, await _markup(session, rows, scope, RECEIPTS), edit=edit)
+        return
+    currency = get_settings().currency
+    lines = [_category_header(category, result.total)]
+    rows = []
     for payment, user in result.items:
         amount = format_toman(payment.amount, currency)
         lines.append(f"#{payment.id} — {amount} — {html.escape(format_user_label(user))}")
@@ -153,7 +262,14 @@ async def show_receipts(
         )])
     lines.append(_page_line(result))
     lines.append("\n<i>روی هر رسید بزنید تا عکسش با دکمه‌های تأیید و رد بیاید.</i>")
-    rows.append(_pager(result, lambda p: list_callback(scope, RECEIPTS, p)))
+    pager_cb = (
+        (lambda p: receipt_category_callback(scope, category, p))
+        if category is not None
+        else (lambda p: list_callback(scope, RECEIPTS, p))
+    )
+    rows.append(_pager(result, pager_cb))
+    if category is not None:
+        rows.append([InlineKeyboardButton(text="📂 دسته‌بندی رسیدها", callback_data=list_callback(scope, RECEIPTS, 0))])
     await _show(message, "\n".join(lines), await _markup(session, rows, scope, RECEIPTS), edit=edit)
 
 
@@ -237,7 +353,43 @@ async def show_cancellations(
 
 
 LIST_PATTERN = re.compile(r"^oq:([ps]):(r|c|t:[wa]):(\d{1,4})$")
+RECEIPT_CATEGORY_PATTERN = re.compile(r"^oq:([ps]):rc:(all|purchase|renew|wallet|addon|reseller):(\d{1,4})$")
+PSP_REVIEW_PATTERN = re.compile(r"^oq:([ps]):pr:(\d{1,4})$")
 RECEIPT_PATTERN = re.compile(r"^oq:([ps]):rv:(\d{1,10})$")
+
+
+@router.callback_query(F.data.regexp(RECEIPT_CATEGORY_PATTERN))
+async def open_receipt_category(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+) -> None:
+    side, category, raw_page = RECEIPT_CATEGORY_PATTERN.match(callback.data or "").groups()
+    scope = await resolve_scope(
+        session, db_user, side, RECEIPTS, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    if scope is None:
+        await callback.answer(feedback.NO_ACCESS, show_alert=True)
+        return
+    await callback.answer()
+    if callback.message:
+        await show_receipts(callback.message, session, scope, int(raw_page), category=category)
+
+
+@router.callback_query(F.data.regexp(PSP_REVIEW_PATTERN))
+async def open_psp_reviews(
+    callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
+    is_reseller_bot: bool = False, reseller_owner_id: int | None = None,
+) -> None:
+    side, raw_page = PSP_REVIEW_PATTERN.match(callback.data or "").groups()
+    scope = await resolve_scope(
+        session, db_user, side, RECEIPTS, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
+    )
+    if scope is None:
+        await callback.answer(feedback.NO_ACCESS, show_alert=True)
+        return
+    await callback.answer()
+    if callback.message:
+        await show_psp_reviews(callback.message, session, scope, int(raw_page))
 
 
 @router.callback_query(F.data.regexp(LIST_PATTERN))
