@@ -7,8 +7,7 @@ asyncpg>=0.30
 # Sync driver for Alembic (postgresql+psycopg://)
 psycopg[binary]>=3.1,<4
 alembic>=1.14,<2
-# [socks]: panel and payment routes through an admin-configured SOCKS proxy (socksio, MIT)
-httpx[socks]>=0.28,<1
+httpx>=0.28,<1
 pydantic>=2.9,<3
 pydantic-settings>=2.6
 python-multipart>=0.0.18
@@ -21,6 +20,4 @@ bcrypt>=4.0.1,<4.1
 greenlet>=3.1
 # Transitive floor for aiogram's aiohttp (request-smuggling / DoS fixes)
 aiohttp>=3.14.1
-# SOCKS support for aiogram's Telegram proxy route (Apache-2.0)
-aiohttp-socks>=0.10,<1
 cryptography>=41,<46

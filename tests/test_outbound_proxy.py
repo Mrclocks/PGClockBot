@@ -169,6 +169,20 @@ class RouteStatusTests(unittest.TestCase):
             self.assertIsNone(outbound_proxy.configured_proxy(ProxyRoute.PANEL))
 
 
+class SocksNotInstalledTests(unittest.TestCase):
+    def test_a_socks_route_connects_directly_until_its_packages_are_installed(self) -> None:
+        settings = settings_with(telegram_proxy_url="socks5://127.0.0.1:1080", panel_proxy_url="http://127.0.0.1:3128")
+        with patch.object(outbound_proxy, "get_settings", return_value=settings), \
+                patch.object(outbound_proxy, "socks_support_installed", return_value=False):
+            self.assertIsNone(outbound_proxy.configured_proxy(ProxyRoute.TELEGRAM))
+            self.assertIsNotNone(outbound_proxy.configured_proxy(ProxyRoute.PANEL))
+            status = route_status(ProxyRoute.TELEGRAM)
+            session = telegram_session()
+        self.assertEqual(status.mode, "invalid")
+        self.assertEqual(status.invalid_reason, outbound_proxy.SOCKS_NOT_INSTALLED)
+        self.assertIsNone(session.proxy)
+
+
 class RouteTrafficTests(unittest.IsolatedAsyncioTestCase):
     async def test_payment_route_uses_only_its_own_proxy(self) -> None:
         async with FakeHttpProxy() as payment_proxy:

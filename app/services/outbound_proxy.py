@@ -11,6 +11,7 @@ the outcome of its real traffic so the panel can show whether the route works wi
 
 from __future__ import annotations
 
+import importlib.util
 import ipaddress
 import logging
 import re
@@ -150,9 +151,24 @@ def _configured_raw(route: ProxyRoute) -> str:
     return str(getattr(get_settings(), ROUTE_ENV_KEYS[route].lower(), "") or "")
 
 
+SOCKS_NOT_INSTALLED = "پشتیبانی SOCKS هنوز نصب نشده؛ تا نصب و راه‌اندازی مجدد، مستقیم وصل می‌شود"
+
+
+def socks_support_installed() -> bool:
+    """SOCKS needs two optional packages, installed in the background after an update."""
+    return all(importlib.util.find_spec(name) is not None for name in ("aiohttp_socks", "socksio"))
+
+
+def _usable(raw: str) -> tuple[ProxyTarget | None, str]:
+    target, reason = _parse_configured(raw)
+    if target is not None and target.is_socks and not socks_support_installed():
+        return None, SOCKS_NOT_INSTALLED
+    return target, reason
+
+
 def configured_proxy(route: ProxyRoute) -> ProxyTarget | None:
-    """The proxy this route uses now; an invalid address in ``.env`` falls back to direct."""
-    return _parse_configured(_configured_raw(route))[0]
+    """The proxy this route uses now; an address that cannot be used yet falls back to direct."""
+    return _usable(_configured_raw(route))[0]
 
 
 @dataclass(slots=True)
@@ -196,7 +212,7 @@ class RouteStatus:
 
 def route_status(route: ProxyRoute) -> RouteStatus:
     raw = _configured_raw(route).strip()
-    target, invalid_reason = _parse_configured(raw)
+    target, invalid_reason = _usable(raw)
     mode = "proxy" if target else ("invalid" if raw else "direct")
     health = _health[route]
     return RouteStatus(

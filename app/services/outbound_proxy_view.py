@@ -51,7 +51,7 @@ def _way(status: RouteStatus) -> str:
     if status.mode == "proxy":
         return "از پروکسی"
     if status.mode == "invalid":
-        return "آدرس ذخیره‌شده نامعتبر است؛ مستقیم وصل می‌شود"
+        return status.invalid_reason or "آدرس ذخیره‌شده نامعتبر است؛ مستقیم وصل می‌شود"
     return "مستقیم"
 
 
