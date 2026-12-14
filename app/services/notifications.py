@@ -7,7 +7,6 @@ import logging
 from typing import Any
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,12 +28,18 @@ from app.services.formatting import (
     format_message,
     format_toman,
     format_uptime,
-    info_block,
     kv_line,
 )
 from app.services.replaceable_notices import replace_notices
 from app.services.rich_text import visible_text
-from app.services.staff_notice_card import NoticeCard, NoticeRow, rows_html
+from app.services.staff_notice_card import (
+    NoticeCard,
+    NoticeRow,
+    rich_unless_refused as _rich_unless_refused,
+    customer_rows,
+    rows_html,
+    send_notice_card,
+)
 from app.services.support_button import support_markup
 from app.services.ticket_answer_message import StaffAnswer, send_staff_answer
 from app.services.ticket_buttons import answer_button, close_button, two_columns
@@ -327,24 +332,9 @@ async def notify_enabled(
     return bool(prefs.get(key, False))
 
 
-async def _rich_unless_refused(
-    bot: Bot, chat_id: int, rich: InputRichMessage, markup: InlineKeyboardMarkup | None
-) -> Message | None:
-    """The sent rich message, or None when Telegram refuses it and the text should go instead.
-
-    Any other error is raised: the message may be in the chat, so it is not sent again as text.
-    """
-    try:
-        return await bot.send_rich_message(chat_id=chat_id, rich_message=rich, reply_markup=markup)
-    except TelegramBadRequest:
-        logger.warning("rich notice refused chat_id=%s; sending the text", chat_id, exc_info=True)
-        return None
-
-
 async def _send_card(bot: Bot, chat_id: int, card: NoticeCard, markup: InlineKeyboardMarkup | None) -> Message:
     """One chat gets ``card`` as a rich message, or as its HTML text where Telegram refuses rich."""
-    message = await _rich_unless_refused(bot, chat_id, card.rich(), markup)
-    return message or await bot.send_message(chat_id, card.text(), reply_markup=markup, parse_mode="HTML")
+    return await send_notice_card(bot, chat_id, card, markup=markup)
 
 
 @keeps_sent
@@ -431,6 +421,7 @@ async def _send_admins(
     markup: InlineKeyboardMarkup | None = None,
     photo: str | None = None,
     extra_chat_ids: list[int] | None = None,
+    rich: InputRichMessage | None = None,
 ) -> None:
     """Legacy helper: platform ADMIN_IDS + optional extras (same gate already applied)."""
     await _send_to_chats(
@@ -439,6 +430,7 @@ async def _send_admins(
         text,
         markup=markup,
         photo=photo,
+        rich=rich,
     )
 
 
@@ -828,29 +820,7 @@ def _amount_row(amount: int, method: str | None, *, icon: str = "💰") -> Notic
     return NoticeRow(icon, "مبلغ", _joined(shown, payment_method_fa(method) if method else ""))
 
 
-def _buyer_rows(user: BotUser | None, telegram_id: int | None = None) -> list[NoticeRow]:
-    """Who the report is about: name, @username and numeric Telegram id, each on its own row.
-
-    Built from the user row as plain text, so a customer's name can never break the staff
-    message. The @username and the id are copyable; a synthetic placeholder id is not shown.
-    """
-    from app.services.platform_identity import deliverable_telegram_id
-
-    name = (getattr(user, "full_name", None) or "").strip()
-    username = (getattr(user, "username", None) or "").strip().lstrip("@")
-    raw = telegram_id if telegram_id else getattr(user, "telegram_id", None)
-    tid = deliverable_telegram_id(raw) if raw else None
-    if name:
-        rows = [NoticeRow("👤", "کاربر", name, verbatim=True)]
-    elif username:
-        rows = [NoticeRow("👤", "کاربر", f"@{username}", code=True, ltr=True)]
-    else:
-        rows = [NoticeRow("👤", "کاربر", str(tid) if tid else "—", code=bool(tid), ltr=bool(tid))]
-    if username and name:
-        rows.append(NoticeRow("🔗", "یوزرنیم", f"@{username}", code=True, ltr=True))
-    if tid:
-        rows.append(NoticeRow("🆔", "آیدی", str(tid), code=True, ltr=True))
-    return rows
+_buyer_rows = customer_rows
 
 
 def _buyer_lines(user: BotUser | None, telegram_id: int | None = None) -> list[str]:
@@ -1650,15 +1620,24 @@ async def notify_stars_delivery_failed(
     )
 
 
-async def notify_wireguard_missing(bot: Bot, session: AsyncSession, detail: str) -> int:
+def wireguard_missing_card(detail: str, *, username: str | None = None) -> NoticeCard:
+    """What went wrong (Telegram HTML) under the panel username it happened for, which staff copy."""
+    rows = [NoticeRow("🧾", "سرویس", username, code=True, ltr=True)] if username else []
+    return NoticeCard("⚠️ فایل WireGuard تحویل نشد", rows, notes=[detail])
+
+
+async def notify_wireguard_missing(
+    bot: Bot, session: AsyncSession, detail: str, *, username: str | None = None
+) -> int:
     """Platform admins: a customer who should get WireGuard files got none."""
-    text = format_message("⚠️ فایل WireGuard تحویل نشد", detail)
+    card = wireguard_missing_card(detail, username=username)
     return await _dispatch_dual_notify(
         bot,
         session,
         "notify_panel_delivery_failures",
-        text,
+        card.text(),
         shop=False,
+        rich=card.rich(),
     )
 
 
@@ -1966,6 +1945,44 @@ def format_account_edit_subject(
     return format_message(title, "\n".join(lines))
 
 
+_ACCOUNT_EDIT_ACTIONS_FA = {
+    "block": ("📌", "وضعیت", "مسدود شد"),
+    "unblock": ("📌", "وضعیت", "رفع مسدودی"),
+    "reseller_revoke": ("📌", "عملیات", "لغو نمایندگی"),
+    "user_delete": ("📌", "عملیات", "حذف کامل حساب"),
+}
+
+
+def _account_edit_action_rows(event: str, old_role: str | None, new_role: str | None) -> list[NoticeRow]:
+    if event == "role":
+        return [NoticeRow("📤", "از", role_label_fa(old_role)), NoticeRow("📥", "به", role_label_fa(new_role))]
+    if event in _ACCOUNT_EDIT_ACTIONS_FA:
+        return [NoticeRow(*_ACCOUNT_EDIT_ACTIONS_FA[event])]
+    if event in _EVENT_ADMIN_TITLES_FA and event in _HOLD_SUBJECT_LINES_FA:
+        return [NoticeRow("📌", "عملیات", _EVENT_ADMIN_TITLES_FA[event].split(" ", 1)[-1])]
+    return []
+
+
+def account_edit_admin_card(
+    *,
+    event: str,
+    user: BotUser,
+    reason: str | None = None,
+    old_role: str | None = None,
+    new_role: str | None = None,
+    actor: str | None = None,
+) -> NoticeCard:
+    """The platform admins' copy: who, their role, what changed, why and by whom."""
+    rows = [*_buyer_rows(user), NoticeRow("🏷", "نقش فعلی", role_label_fa(user.role))]
+    rows += _account_edit_action_rows(event, old_role, new_role)
+    reason = (reason or "").strip()
+    if reason:
+        rows.append(NoticeRow("📝", "علت", reason, verbatim=True))
+    if actor:
+        rows.append(NoticeRow("🛠", "توسط", actor, verbatim=True))
+    return NoticeCard(_EVENT_ADMIN_TITLES_FA.get(event, "ℹ️ ویرایش حساب"), rows)
+
+
 def format_account_edit_admin(
     *,
     event: str,
@@ -1976,31 +1993,9 @@ def format_account_edit_admin(
     actor: str | None = None,
 ) -> str:
     """HTML mirror for platform admins."""
-    reason = (reason or "").strip()
-    title = _EVENT_ADMIN_TITLES_FA.get(event, "ℹ️ ویرایش حساب")
-    name = html.escape(user.full_name or user.username or "—")
-    lines = [
-        kv_line("👤", "کاربر", f"{name} (<code>{user.telegram_id}</code>)"),
-        kv_line("🏷", "نقش فعلی", role_label_fa(user.role)),
-    ]
-    if event == "role":
-        lines.append(kv_line("📤", "از", role_label_fa(old_role)))
-        lines.append(kv_line("📥", "به", role_label_fa(new_role)))
-    elif event == "block":
-        lines.append(kv_line("📌", "وضعیت", "مسدود شد"))
-    elif event == "unblock":
-        lines.append(kv_line("📌", "وضعیت", "رفع مسدودی"))
-    elif event == "reseller_revoke":
-        lines.append(kv_line("📌", "عملیات", "لغو نمایندگی"))
-    elif event == "user_delete":
-        lines.append(kv_line("📌", "عملیات", "حذف کامل حساب"))
-    elif event in _EVENT_ADMIN_TITLES_FA and event in _HOLD_SUBJECT_LINES_FA:
-        lines.append(kv_line("📌", "عملیات", _EVENT_ADMIN_TITLES_FA[event].split(" ", 1)[-1]))
-    if reason:
-        lines.append(kv_line("📝", "علت", html.escape(reason)))
-    if actor:
-        lines.append(kv_line("🛠", "توسط", html.escape(actor)))
-    return format_message(title, info_block(lines))
+    return account_edit_admin_card(
+        event=event, user=user, reason=reason, old_role=old_role, new_role=new_role, actor=actor
+    ).text()
 
 
 @keeps_sent
@@ -2129,7 +2124,7 @@ async def notify_account_edit(
         old_role=old_role,
         new_role=new_role,
     )
-    admin_text = format_account_edit_admin(
+    admin_card = account_edit_admin_card(
         event=event,
         user=user,
         reason=reason,
@@ -2150,8 +2145,9 @@ async def notify_account_edit(
             bot = create_bot()
             try:
                 await _send_admins(
-                    bot, admin_text,
+                    bot, admin_card.text(),
                     markup=customer_markup(user_id=user.id, service_id=None, shop_id=None),
+                    rich=admin_card.rich(),
                 )
                 result["admins"] = True
             finally:

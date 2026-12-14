@@ -6,6 +6,7 @@ import unittest
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+from aiogram.types import InputRichBlockButtons, InputRichBlockTable
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import (
@@ -18,7 +19,7 @@ from app.db.models import (
     ResellerPlan,
 )
 from app.services.pasarguard import PasarGuardClient, PasarGuardError
-from app.services.reseller_app_notices import paid_application_admin_notice
+from app.services.reseller_app_notices import ApplicationNotice, ApplicationStage, application_notice_card
 from app.services.resellers import (
     APP_IN_PROGRESS,
     PanelOutcomeUnknown,
@@ -175,19 +176,63 @@ class PaidApplicationFailureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pg.created, ["sidshop"])
         self.assertEqual(creds["pg_username"], "sidshop")
 
-    async def test_admin_notice_shows_plan_amount_and_reason_escaped(self) -> None:
+    async def _paid_card(self, **extra: Any):
         async with self.Session() as session:
             order = await session.get(Order, 81)
-            text = await paid_application_admin_notice(
-                session, order, approved=False, error="ساخت ادمین ناموفق <x>"
+            user = await session.get(BotUser, 9)
+            user.username = "sid_9"
+            app = await session.get(ResellerApplication, 1)
+            app.requested_username = "sidshop"
+            await session.commit()
+            return await application_notice_card(
+                session, ApplicationNotice(ApplicationStage.PAID, 1, user, order=order, **extra)
             )
+
+    async def test_admin_notice_text_shows_details_and_escapes_names(self) -> None:
+        text = (await self._paid_card(error="ساخت ادمین ناموفق <x>")).text()
         self.assertIn("#81", text)
         self.assertIn("طلایی &lt;i&gt;", text)
         self.assertIn("&lt;b&gt;SID&lt;/b&gt;", text)
         self.assertIn("ثابت", text)
+        self.assertIn("<code>sidshop</code>", text)
+        self.assertIn("<code>99</code>", text)
         self.assertIn("ساخت ادمین ناموفق &lt;x&gt;", text)
         self.assertNotIn("<i>", text)
 
+    async def test_admin_notice_rich_has_copy_buttons_for_ids_and_names(self) -> None:
+        rich = (await self._paid_card()).rich()
+        copied = [
+            button.copy_text.text
+            for block in rich.blocks
+            if isinstance(block, InputRichBlockButtons)
+            for button in block.buttons
+        ]
+        self.assertEqual(sorted(copied), ["99", "@sid_9", "sidshop"])
+        self.assertTrue(any(isinstance(block, InputRichBlockTable) for block in rich.blocks))
+
+    async def test_new_request_card_escapes_hostile_names_and_awaits_review(self) -> None:
+        async with self.Session() as session:
+            user = await session.get(BotUser, 9)
+            card = await application_notice_card(session, ApplicationNotice(ApplicationStage.NEW, 1, user))
+        text = card.text()
+        self.assertIn("درخواست نمایندگی جدید", text)
+        self.assertIn("طلایی &lt;i&gt;", text)
+        self.assertIn("&lt;b&gt;SID&lt;/b&gt;", text)
+        self.assertIn("منتظر تأیید شما", text)
+        self.assertNotIn("<i>", text)
+
+    async def test_activated_notice_names_the_panel_login_but_never_the_password(self) -> None:
+        async with self.Session() as session:
+            order = await session.get(Order, 81)
+            user = await session.get(BotUser, 9)
+            card = await application_notice_card(session, ApplicationNotice(
+                ApplicationStage.APPROVED, 1, user, order=order,
+                creds={"pg_username": "shop_ab12", "pg_password": "secret-pass", "web_password": "w-secret"},
+            ))
+        text = card.text()
+        self.assertIn("<code>shop_ab12</code>", text)
+        self.assertNotIn("secret-pass", text)
+        self.assertNotIn("w-secret", text)
 
 if __name__ == "__main__":
     unittest.main()

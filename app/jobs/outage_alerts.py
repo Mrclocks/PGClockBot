@@ -15,6 +15,7 @@ from app.services.notifications import _shop_recipient_chat_ids, notify_enabled
 from app.services.outage_alerts import NOTIFY_KEY, AlertOutcome, OutageAlert, alert_markup, process_outage_alerts
 from app.services.outage_reports import expire_quiet_incidents, purge_old_reports
 from app.services.reseller_bots import open_notify_bot_for_reseller
+from app.services.staff_notice_card import send_notice_card
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ async def _send_to_targets(bot: Bot, alert: OutageAlert, targets: list[int]) -> 
     for chat_id in targets:
         try:
             await asyncio.wait_for(
-                bot.send_message(chat_id, alert.text, parse_mode="HTML", reply_markup=markup),
+                send_notice_card(bot, chat_id, alert.card, markup=markup),
                 timeout=SEND_TIMEOUT_SECONDS,
             )
         except (TelegramRetryAfter, TelegramAPIError, OSError, asyncio.TimeoutError):

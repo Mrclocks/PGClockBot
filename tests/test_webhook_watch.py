@@ -117,11 +117,20 @@ class JobTests(WatchCase):
 
         watch.mark_served_webhook("/telegram/webhook")
         bot = _bot("https://old.example.com/telegram/webhook")
-        bot.send_message = AsyncMock(side_effect=[TelegramForbiddenError(method=None, message="blocked"), None])
+        bot.send_rich_message = AsyncMock(side_effect=[TelegramForbiddenError(method=None, message="blocked"), None])
         with patch("app.jobs.webhook_watch.get_settings", return_value=_settings()):
             await run_webhook_watch(bot)
             await run_webhook_watch(bot)
-        self.assertEqual([c.args[0] for c in bot.send_message.await_args_list], [7, 8])
+        self.assertEqual([c.kwargs["chat_id"] for c in bot.send_rich_message.await_args_list], [7, 8])
+
+    def test_alert_card_shows_the_address_copyable_and_the_backlog(self) -> None:
+        health = watch.WebhookHealth(
+            watch.DELIVERY_ERROR, "webhook", EXPECTED, "https://old.example.com/x", 12, datetime.now(timezone.utc)
+        )
+        card = watch.alert_card(health)
+        copied = [row.value for row in card.rows if row.code]
+        self.assertEqual(copied, [EXPECTED, "https://old.example.com/x"])
+        self.assertIn("۱۲", card.rich().model_dump_json())
 
 
 class AddressTests(unittest.TestCase):

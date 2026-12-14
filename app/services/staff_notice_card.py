@@ -16,18 +16,24 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from aiogram import Bot
 from aiogram.client.default import Default
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import (
+    InlineKeyboardMarkup,
     InputMediaPhoto,
     InputRichBlockParagraph,
     InputRichBlockPhoto,
     InputRichBlockSectionHeading,
     InputRichMessage,
+    Message,
 )
 
+from app.db.models import BotUser
 from app.services.delivery_card import right_to_left_lines
 from app.services.formatting import format_message, info_block, kv_line
 from app.services.rich_report import TITLE_SIZE, CopyItem, RichValue, Verbatim, copy_button_rows, edge_aligned_table
+from app.services.platform_identity import deliverable_telegram_id
 from app.services.rich_text import visible_text
 
 logger = logging.getLogger(__name__)
@@ -56,6 +62,29 @@ class NoticeRow:
         if self.verbatim or self.code or self.ltr:
             return label, Verbatim(self.value, code=self.code, ltr=self.ltr)
         return label, self.value
+
+
+def customer_rows(user: BotUser | None, telegram_id: int | None = None) -> list[NoticeRow]:
+    """Who the report is about: name, @username and numeric Telegram id, each on its own row.
+
+    Built from the user row as plain text, so a customer's name can never break the staff
+    message. The @username and the id are copyable; a synthetic placeholder id is not shown.
+    """
+    name = (getattr(user, "full_name", None) or "").strip()
+    username = (getattr(user, "username", None) or "").strip().lstrip("@")
+    raw = telegram_id if telegram_id else getattr(user, "telegram_id", None)
+    tid = deliverable_telegram_id(raw) if raw else None
+    if name:
+        rows = [NoticeRow("👤", "کاربر", name, verbatim=True)]
+    elif username:
+        rows = [NoticeRow("👤", "کاربر", f"@{username}", code=True, ltr=True)]
+    else:
+        rows = [NoticeRow("👤", "کاربر", str(tid) if tid else "—", code=bool(tid), ltr=bool(tid))]
+    if username and name:
+        rows.append(NoticeRow("🔗", "یوزرنیم", f"@{username}", code=True, ltr=True))
+    if tid:
+        rows.append(NoticeRow("🆔", "آیدی", str(tid), code=True, ltr=True))
+    return rows
 
 
 def rows_html(rows: Sequence[NoticeRow]) -> list[str]:
@@ -87,6 +116,28 @@ class NoticeCard:
             blocks.extend(copy_button_rows([CopyItem(row.label, row.value) for row in self.rows if row.code]))
         blocks.extend(note_paragraph(note) for note in self.notes if note and visible_text(note))
         return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)
+
+
+async def rich_unless_refused(
+    bot: Bot, chat_id: int, rich: InputRichMessage, markup: InlineKeyboardMarkup | None
+) -> Message | None:
+    """The sent rich message, or None when Telegram refuses it and the text should go instead.
+
+    Any other error is raised: the message may be in the chat, so it is not sent again as text.
+    """
+    try:
+        return await bot.send_rich_message(chat_id=chat_id, rich_message=rich, reply_markup=markup)
+    except TelegramBadRequest:
+        logger.warning("rich notice refused chat_id=%s; sending the text", chat_id, exc_info=True)
+        return None
+
+
+async def send_notice_card(
+    bot: Bot, chat_id: int, card: NoticeCard, *, markup: InlineKeyboardMarkup | None = None
+) -> Message:
+    """One chat gets ``card`` as a rich message, or as its HTML text where Telegram refuses rich."""
+    message = await rich_unless_refused(bot, chat_id, card.rich(), markup)
+    return message or await bot.send_message(chat_id, card.text(), reply_markup=markup, parse_mode="HTML")
 
 
 def note_paragraph(note_html: str) -> InputRichBlockParagraph:

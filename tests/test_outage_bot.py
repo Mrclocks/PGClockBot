@@ -40,7 +40,10 @@ def _callback(data: str) -> MagicMock:
 
 
 def _shown(callback: MagicMock) -> str:
+    """What the edit put on screen: the rich layout when one was sent, else the text."""
     call = callback.message.edit_text.await_args
+    if call.kwargs.get("rich_message") is not None:
+        return call.kwargs["rich_message"].model_dump_json()
     return call.args[0] if call.args else call.kwargs["text"]
 
 
