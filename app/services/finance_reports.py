@@ -24,6 +24,7 @@ from app.db.models import (
 from app.services.demo_users import non_demo_customer
 from app.services.formatting import format_toman
 from app.services.home_overview import _period_since_utc, shop_period_stats
+from app.services.operator_queues import count_pending_receipts
 from app.services.users_ops import DEFAULT_EXPIRE_DAYS
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
@@ -114,8 +115,6 @@ async def shop_ops_snapshot(
         or 0
     )
     out["no_service_users"] = no_svc
-
-    from app.services.operator_queues import count_pending_receipts
 
     out["pending_receipts"] = await count_pending_receipts(session, shop_id=reseller_id)
 

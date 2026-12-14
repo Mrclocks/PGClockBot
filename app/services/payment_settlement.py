@@ -1623,6 +1623,18 @@ def _load_payload_dict(raw: str | None) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+_ESSENTIAL_PAYLOAD_KEYS = ("verify", "merchant_ref", "poll_errors", "poll_error_alerted")
+
+
+def _dump_payload_dict(payload: dict[str, Any], *, max_len: int = 4000) -> str:
+    """Serialize payload as valid JSON within ``max_len``, dropping non-essential keys if needed."""
+    encoded = json.dumps(payload, ensure_ascii=False)
+    if len(encoded) <= max_len:
+        return encoded
+    slim = {k: payload[k] for k in _ESSENTIAL_PAYLOAD_KEYS if k in payload}
+    return json.dumps(slim, ensure_ascii=False)
+
+
 async def _handle_poll_transient_error(
     session: AsyncSession,
     settlement: PaymentSettlement,
@@ -1646,7 +1658,7 @@ async def _handle_poll_transient_error(
     should_alert = errors >= PSP_POLL_ERROR_ALERT_THRESHOLD and not payload.get("poll_error_alerted")
     if should_alert:
         payload["poll_error_alerted"] = True
-    settlement.provider_payload = json.dumps(payload, ensure_ascii=False)[:4000]
+    settlement.provider_payload = _dump_payload_dict(payload)
     await session.commit()
     logger.warning(
         "psp poll transient verify error settlement=%s provider=%s count=%s",

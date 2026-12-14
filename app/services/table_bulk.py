@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Iterable
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
@@ -296,7 +297,8 @@ async def _notify_bulk_approved(
     session: AsyncSession,
     approved: list[tuple[Payment | None, Order | None]],
 ) -> None:
-    """Deliver subscription/top-up notices after bulk approval commits (best-effort)."""
+    """Deliver subscription/top-up notices after bulk approval commits (best-effort, throttled)."""
+    # Local imports: delivery and payment_settlement form a cycle with bulk helpers.
     from app.services.delivery import send_delivery_to_user
     from app.services.delivery_failures import note_delivery_send_failure
     from app.services.payment_settlement import notify_after_settlement
@@ -308,6 +310,7 @@ async def _notify_bulk_approved(
                 await notify_after_settlement(session, payment, order)
             except Exception:
                 logger.warning("bulk approve notify failed payment=%s", payment.id, exc_info=True)
+            await asyncio.sleep(0.05)
             continue
         if order is None or not order.user_id:
             continue
@@ -326,13 +329,15 @@ async def _notify_bulk_approved(
         except Exception as exc:
             await note_delivery_send_failure(session, order=order, payment=None, error=str(exc))
             logger.warning("bulk order delivery notify failed order=%s", order.id, exc_info=True)
+        await asyncio.sleep(0.05)
 
 
 async def _notify_bulk_rejected(
     session: AsyncSession,
     rejected: list[tuple[int, int | None]],
 ) -> None:
-    """Tell each customer whose order or payment was rejected in bulk (best-effort)."""
+    """Tell each customer whose order or payment was rejected in bulk (best-effort, throttled)."""
+    # Local imports: payer_notify pulls in bot modules.
     from app.services.payer_notify import notify_payer
     from app.services.receipt_review import DEFAULT_REJECT_TEXT
     from app.services.rich_text import outbound_setting_text
@@ -356,6 +361,7 @@ async def _notify_bulk_rejected(
             shop_id=shop_id,
             reply_markup=support_markup(),
         )
+        await asyncio.sleep(0.05)
 
 
 async def bulk_order_action(
@@ -425,8 +431,10 @@ async def bulk_order_action(
                     OrderStatus.PENDING.value,
                     OrderStatus.AWAITING_RECEIPT.value,
                 }:
-                    order = await manual_fulfill_unpaid_order(session, order, note="web bulk approve")
-                    approved_notices.append((None, order))
+                    fulfilled_order, created_payment = await manual_fulfill_unpaid_order(
+                        session, order, note="web bulk approve"
+                    )
+                    approved_notices.append((created_payment, fulfilled_order))
                 elif order.status == OrderStatus.AWAITING_APPROVAL.value:
                     from app.services.orders import fulfill_paid_order
 

@@ -145,7 +145,7 @@ async def count_pending_receipts(
         .outerjoin(Order, Order.id == Payment.order_id)
         .where(*_receipt_filter(shop_id, category=category))
     )
-    return int(await session.scalar(q) or 0)
+    return int((await session.execute(q)).scalar() or 0)
 
 
 async def pending_receipt_category_counts(

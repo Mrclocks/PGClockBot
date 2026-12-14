@@ -34,10 +34,11 @@ logger = logging.getLogger(__name__)
 
 
 async def _notify_approved_payment(
-    session: AsyncSession, payment: Payment, order: Order | None, _user: BotUser
+    session: AsyncSession, payment: Payment, order: Order | None
 ) -> None:
     """Deliver subscription/top-up notice after web approval, recording bot/send failures."""
     try:
+        # Local import: payment_settlement imports bot/delivery modules lazily.
         from app.services.payment_settlement import notify_after_settlement
 
         await notify_after_settlement(session, payment, order)
@@ -280,7 +281,7 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
             return redirect_msg("/finance?tab=payments", err=operator_error(e))
         user = await session.get(BotUser, payment.user_id)
         if user:
-            await _notify_approved_payment(session, payment, order, user)
+            await _notify_approved_payment(session, payment, order)
         return redirect_msg("/finance?tab=payments", ok="پرداخت تأیید شد")
 
     @app.post("/payments/{payment_id}/reject")

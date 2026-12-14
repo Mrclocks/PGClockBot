@@ -2,11 +2,13 @@ from __future__ import annotations
 
 """Admin Telegram notification preferences and dispatch."""
 
+import asyncio
 import html
 import logging
 from typing import Any
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramRetryAfter
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -347,9 +349,6 @@ async def _send_single_chat_with_retry(
     rich: InputRichMessage | None,
 ) -> Message:
     """Send one admin notice, retrying once when Telegram returns a short RetryAfter."""
-    import asyncio
-
-    from aiogram.exceptions import TelegramRetryAfter
 
     async def _attempt() -> Message:
         message = await _rich_unless_refused(bot, admin_id, rich, markup) if rich is not None else None

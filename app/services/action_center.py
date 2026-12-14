@@ -16,6 +16,7 @@ from app.db.models import (
     Ticket,
     UserService,
 )
+from app.services.operator_queues import count_pending_receipts
 from app.services.pasarguard import is_pg_permission_denied
 from app.services.pg_read_resilience import PG_READ_UNAVAILABLE_MESSAGE, PgReadUnavailable
 from app.services.service_scope import shop_services_clause
@@ -112,8 +113,6 @@ async def build_action_center(
 ) -> dict[str, Any]:
     """Daily ops shortcuts: receipts, tickets, failed deliveries, expiring soon."""
     expire_days = max(1, min(30, int(expire_days or 3)))
-
-    from app.services.operator_queues import count_pending_receipts
 
     tickets_q = select(func.count()).select_from(Ticket).where(
         Ticket.status == "open", ticket_shop_clause(reseller_id)

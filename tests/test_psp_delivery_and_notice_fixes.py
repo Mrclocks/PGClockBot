@@ -666,3 +666,86 @@ class PspDeliveryAndNoticeFixesTests(PostgresTestCase):
             remember.assert_not_called()
             _clear_on_next_interaction(bot, "notify_new_member", sent, True)
             remember.assert_called_once()
+
+    async def test_bulk_order_approve_unpaid_order_unpacks_tuple_and_notifies(self) -> None:
+        from app.services.table_bulk import bulk_order_action
+
+        async with self.Session() as session:
+            user = BotUser(
+                telegram_id=8113, username="unpaid", full_name="Unpaid", referral_code="up13", role=Role.USER.value
+            )
+            session.add(user)
+            await session.flush()
+            order = Order(user_id=user.id, amount=25_000, status=OrderStatus.AWAITING_RECEIPT.value)
+            session.add(order)
+            await session.commit()
+            oid = int(order.id)
+
+        fake_payment = Payment(id=999, user_id=int(user.id), order_id=oid, amount=25_000)
+
+        async def _fake_manual_fulfill(_session, ord_row, note=""):
+            ord_row.status = OrderStatus.DELIVERED.value
+            return ord_row, fake_payment
+
+        notify_mock = AsyncMock()
+        staff = {"role": "admin", "username": "root"}
+        with (
+            patch("app.services.orders.manual_fulfill_unpaid_order", AsyncMock(side_effect=_fake_manual_fulfill)),
+            patch("app.services.payment_settlement.notify_after_settlement", notify_mock),
+        ):
+            async with self.Session() as session:
+                ok, fail = await bulk_order_action(session, staff, [oid], "approve")
+
+        self.assertEqual((ok, fail), (1, 0))
+        notify_mock.assert_awaited_once()
+        self.assertIs(notify_mock.await_args.args[1], fake_payment)
+
+    async def test_dump_payload_dict_keeps_valid_json_when_oversized(self) -> None:
+        from app.services.payment_settlement import _dump_payload_dict
+
+        huge = {
+            "raw_blob": "x" * 5000,
+            "verify": {"reference": "REF-1"},
+            "poll_errors": 3,
+            "poll_error_alerted": False,
+        }
+        dumped = _dump_payload_dict(huge)
+        parsed = json.loads(dumped)
+        self.assertLessEqual(len(dumped), 4000)
+        self.assertEqual(parsed["poll_errors"], 3)
+        self.assertEqual(parsed["verify"]["reference"], "REF-1")
+        self.assertNotIn("raw_blob", parsed)
+
+    async def test_notify_payer_retry_enqueue_does_not_commit_caller_transaction(self) -> None:
+        from app.db.models import CustomerNotice
+        from app.services.payer_notify import notify_payer
+
+        async with self.Session() as session:
+            user = BotUser(
+                telegram_id=8114, username="iso", full_name="Original Name", referral_code="iso14", role=Role.USER.value
+            )
+            session.add(user)
+            await session.commit()
+            uid = int(user.id)
+
+        with patch(
+            "app.services.reseller_bots.open_notify_bot_for_user",
+            AsyncMock(side_effect=ShopBotUnavailable("bot offline")),
+        ):
+            async with self.Session() as session:
+                u = await session.get(BotUser, uid)
+                assert u is not None
+                u.full_name = "Uncommitted Name"
+                await session.flush()
+                ok = await notify_payer(session, uid, title="❌ پرداخت رد شد", body="متن", shop_id=None)
+                self.assertFalse(ok)
+                await session.rollback()
+
+        async with self.Session() as session:
+            u = await session.get(BotUser, uid)
+            assert u is not None
+            # Caller's uncommitted change was rolled back, NOT committed by notify_payer.
+            self.assertEqual(u.full_name, "Original Name")
+            # Yet the durable retry notice was persisted in its isolated session.
+            queued = (await session.scalars(select(CustomerNotice).where(CustomerNotice.bot_user_id == uid))).all()
+            self.assertEqual(len(queued), 1)

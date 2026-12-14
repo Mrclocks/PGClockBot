@@ -240,7 +240,6 @@ async def show_receipts(
         if len(non_empty) > 1 or psp_reviews > 0:
             await _show_receipt_categories(message, session, scope, counts, psp_reviews, edit=edit)
             return
-        category = non_empty[0]
 
     result = await queues.pending_receipts_page(session, shop_id=scope.shop_id, page=page, category=category)
     if not result.total:
