@@ -28,10 +28,18 @@ def _admins(prefix: str, count: int) -> list[dict[str, Any]]:
 class _FakePanel:
     """Answers lookup paths; ``directory`` maps a page offset to its admins."""
 
-    def __init__(self, directory: Any = None, *, direct: Any = None, reject_filter: bool = False) -> None:
+    def __init__(
+        self,
+        directory: Any = None,
+        *,
+        direct: Any = None,
+        reject_filter: bool = False,
+        direct_status: int = 404,
+    ) -> None:
         self.directory = directory
         self.direct = direct
         self.reject_filter = reject_filter
+        self.direct_status = direct_status
         self.directory_calls: list[dict[str, Any]] = []
 
     async def answer(self, method: str, path: str, **kwargs: Any) -> Any:
@@ -39,7 +47,7 @@ class _FakePanel:
             return {"username": "owner", "id": 1}
         if path.startswith("/api/admin/"):
             if self.direct is None:
-                raise PasarGuardError("not found", 404)
+                raise PasarGuardError("not found", self.direct_status)
             return self.direct
         if path == "/api/admins":
             params = dict(kwargs.get("params") or {})
@@ -77,6 +85,23 @@ class AdminExactLookupTests(unittest.IsolatedAsyncioTestCase):
         gate, admin = await self._gate(panel, "ali")
         self.assertEqual((gate, admin["id"]), ("ok", 9))
         self.assertEqual(panel.directory_calls, [])
+
+    async def test_panel_without_direct_get_routes_reports_a_free_name_as_missing(self) -> None:
+        panel = _FakePanel(_admins("x", 3), direct_status=405)
+        gate, admin = await self._gate(panel, "ali")
+        self.assertEqual((gate, admin), ("missing", None))
+
+    async def test_panel_without_direct_get_routes_still_finds_the_admin_in_the_directory(self) -> None:
+        panel = _FakePanel([{"id": 9, "username": "ali"}], direct_status=405)
+        gate, admin = await self._gate(panel, "ali")
+        self.assertEqual((gate, admin["id"]), ("ok", 9))
+
+    async def test_forbidden_directory_is_unreachable_even_when_direct_routes_are_absent(self) -> None:
+        def forbidden(params: dict[str, Any]) -> Any:
+            raise PasarGuardError("forbidden", 403)
+
+        gate, admin = await self._gate(_FakePanel(forbidden, direct_status=405), "ali")
+        self.assertEqual((gate, admin), ("unreachable", None))
 
     async def test_single_similar_name_is_not_accepted_as_the_admin(self) -> None:
         panel = _FakePanel([{"id": 9, "username": "alireza", "used_traffic": 10**12}])
