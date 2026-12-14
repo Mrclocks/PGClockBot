@@ -76,6 +76,8 @@ class Turn:
 
     key: ChatKey
     shown: set[int] = field(default_factory=set)
+    skip_sweep: bool = False
+    preserve_reminders: bool = False
 
 
 _turn: ContextVar[Turn | None] = ContextVar("chat_screen_turn", default=None)
@@ -86,6 +88,27 @@ _shown_keyboard: OrderedDict[ChatKey, str] = OrderedDict()
 
 def current_turn() -> Turn | None:
     return _turn.get()
+
+
+def skip_sweep() -> None:
+    """Do not sweep other messages when this update ends (used by single-message delete buttons)."""
+    active = _turn.get()
+    if active is not None:
+        active.skip_sweep = True
+
+
+def preserve_reminders() -> None:
+    """Leave notices and reminders untouched when this update ends (e.g. opening a panel from a notice)."""
+    active = _turn.get()
+    if active is not None:
+        active.preserve_reminders = True
+
+
+def keep_in_turn(message_id: int | None) -> None:
+    """Keep ``message_id`` on screen when this update ends (e.g. a panel left above a prompt or a tapped notice)."""
+    active = _turn.get()
+    if active is not None and message_id is not None:
+        active.shown.add(int(message_id))
 
 
 @contextmanager
@@ -201,9 +224,11 @@ def _after_edit(key: ChatKey, method: EditMessageText | EditMessageCaption | Edi
 
 async def end_turn(bot: Bot, active: Turn | None) -> None:
     """The update showed something: delete the temporary messages of earlier updates."""
-    if active is None or not active.shown or not chat_cleanup.is_cleanup_on():
+    if active is None or active.skip_sweep or not active.shown or not chat_cleanup.is_cleanup_on():
         return
-    await chat_cleanup.sweep_except(bot, active.key, active.shown)
+    await chat_cleanup.sweep_except(
+        bot, active.key, active.shown, include_reminders=not active.preserve_reminders
+    )
 
 
 async def _end_turn_quietly(bot: Bot, active: Turn | None) -> None:

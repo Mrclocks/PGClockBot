@@ -47,6 +47,16 @@ def note_reminder(key: ChatKey, message_id: int) -> None:
         _reminders.popitem(last=False)
 
 
+def forget_reminder(key: ChatKey, message_id: int) -> None:
+    """Forget one reminder (already deleted or closed by hand)."""
+    held = _reminders.get(key)
+    if held is None:
+        return
+    held.pop(int(message_id), None)
+    if not held:
+        _reminders.pop(key, None)
+
+
 def take_reminders(key: ChatKey, *, keep: set[int] | frozenset[int] = frozenset()) -> list[int]:
     """The reminders of this chat that may still be deleted, now forgotten; ``keep`` stays on screen."""
     held = _reminders.pop(key, None)
