@@ -19,6 +19,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.utils.token import TokenValidationError
 
 from app.config import get_settings
+from app.services.outbound_proxy import telegram_session
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +86,7 @@ async def _bot_facts(token: str) -> _BotFacts | None:
     if facts is not None:
         return facts
     try:
-        bot = Bot(token=token)
+        bot = Bot(token=token, session=telegram_session())
     except TokenValidationError:
         logger.warning("main mini app: the saved bot token is malformed")
         return None

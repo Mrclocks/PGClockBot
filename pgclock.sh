@@ -1785,6 +1785,10 @@ PY
   # Keep channel keys in sync even when reusing an existing .env.
   persist_channel_env "$INSTALL_CHANNEL"
 
+  if [[ "$fresh" -eq 1 ]]; then
+    prompt_install_proxy
+  fi
+
   ensure_monitor_xray
 
   # Critical: loopback bind makes every public Setup URL fail (ERR_EMPTY_RESPONSE).
@@ -2609,6 +2613,7 @@ cmd_help() {
     bash pgclock.sh doctor          Read-only diagnostics (OK/WARN/FAIL)
     bash pgclock.sh xray            Install/repair connection-test Xray
     bash pgclock.sh ssl             SSL certificate: status, issue, renew, IP, off
+    bash pgclock.sh proxy           Outbound proxy for Telegram, the panel and payments
     bash pgclock.sh restore         Restore a backup .zip from data/backups/
     bash pgclock.sh uninstall       Remove service / data
     bash pgclock.sh help            This help
@@ -2743,6 +2748,80 @@ cmd_ssl() {
       5)
         if ask_yn "Turn HTTPS off? The panel moves to http://IP:port" N; then
           ssl_apply_and_restart disable || true
+        fi
+        pause
+        ;;
+      0) return 0 ;;
+      "") ;;
+      *) err "Invalid option." ; pause ;;
+    esac
+  done
+}
+
+proxy_set_route() {
+  # $1 = telegram|panel|payment. The address goes through stdin so a password never lands in argv.
+  local route="$1" address
+  address="$(ask_secret "Proxy for ${route} (socks5://host:port or http://host:port, input hidden)")"
+  if printf '%s\n' "$address" | run_cli proxy set "$route"; then
+    restart_service_if_any || true
+  fi
+}
+
+proxy_clear_route() {
+  if run_cli proxy clear "$1"; then
+    restart_service_if_any || true
+  fi
+}
+
+install_proxy_route() {
+  # Ask until the address is accepted or skipped; $1 = route, $2 = question.
+  local route="$1" question="$2" address
+  ask_yn "$question" N || return 0
+  while true; do
+    address="$(ask_secret "Proxy for ${route} (socks5://host:port or http://host:port, input hidden)")"
+    printf '%s\n' "$address" | run_cli proxy set "$route" && return 0
+    ask_yn "Try another address?" Y || return 0
+  done
+}
+
+prompt_install_proxy() {
+  # Servers in Iran cannot reach Telegram; servers abroad may be refused by Iranian gateways.
+  step "Outbound proxy (optional)"
+  install_proxy_route telegram "Does this server need a proxy to reach Telegram?"
+  install_proxy_route panel "Does it need a proxy to reach the PasarGuard panel?"
+  install_proxy_route payment "Does it need a proxy to reach payment gateways (e.g. a server outside Iran)?"
+}
+
+cmd_proxy() {
+  while true; do
+    banner_small "Outbound proxy"
+    run_cli proxy status || true
+    echo ""
+    echo -e "  ${B}1)${N} Telegram proxy       Set the address"
+    echo -e "  ${B}2)${N} Panel proxy          Set the address"
+    echo -e "  ${B}3)${N} Payment proxy        Set the address"
+    echo -e "  ${B}4)${N} Direct again         Clear one route"
+    echo -e "  ${B}5)${N} Turn all off         Every route connects directly"
+    echo -e "  ${B}0)${N} Back"
+    echo ""
+    local choice=""
+    prompt_read choice "  ${B}Select${N}: "
+    case "${choice}" in
+      1) proxy_set_route telegram ; pause ;;
+      2) proxy_set_route panel ; pause ;;
+      3) proxy_set_route payment ; pause ;;
+      4)
+        local route=""
+        prompt_read route "  ${B}Route to clear (telegram/panel/payment)${N}: "
+        case "${route}" in
+          telegram|panel|payment) proxy_clear_route "$route" ;;
+          *) err "Unknown route." ;;
+        esac
+        pause
+        ;;
+      5)
+        if ask_yn "Connect Telegram, the panel and payments directly?" N; then
+          proxy_clear_route all
         fi
         pause
         ;;
@@ -2935,6 +3014,7 @@ show_menu() {
     printf '  %s11)%s Setup Xray     Install/repair the connection-test core\n' "$O" "$N"
     printf '  %s12)%s SSL            Certificate status, issue, renew\n' "$O" "$N"
     printf '  %s13)%s Restore        Restore a backup file on this server\n' "$O" "$N"
+    printf '  %s14)%s Proxy          Telegram / panel / payment through a proxy\n' "$O" "$N"
     printf '  %s0)%s  Exit\n' "$O" "$N"
     echo ""
   } > /dev/tty
@@ -2959,6 +3039,7 @@ run_menu() {
       11|xray) cmd_xray ; pause ;;
       12|ssl) cmd_ssl ;;
       13|restore) cmd_restore_server || true ; pause ;;
+      14|proxy) cmd_proxy ;;
       # Back-compat shortcuts — honor .env / PGCLOCK_CHANNEL when set
       install|i) cmd_install "" ; pause ;;
       update|u)  cmd_update ""  ; pause ;;
@@ -2995,6 +3076,7 @@ dispatch() {
     doctor|d)      cmd_doctor ;;
     xray)          cmd_xray ;;
     ssl)           cmd_ssl ;;
+    proxy)         cmd_proxy ;;
     restore)       cmd_restore_server ;;
     uninstall|remove) cmd_uninstall ;;
     help|-h|--help) cmd_help ;;

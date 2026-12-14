@@ -44,6 +44,13 @@ class StrEnumTests(unittest.TestCase):
         self.assertEqual(f"{HwidPolicy.LIMIT}", "limit")
         self.assertIs(HwidPolicy("panel"), HwidPolicy.PANEL)
 
+    def test_outbound_proxy_route_loads_and_reads_as_its_value(self) -> None:
+        from app.services.outbound_proxy import ProxyRoute
+
+        self.assertEqual(ProxyRoute.TELEGRAM, "telegram")
+        self.assertEqual(f"{ProxyRoute.PAYMENT}", "payment")
+        self.assertIs(ProxyRoute("panel"), ProxyRoute.PANEL)
+
 
 class TimeoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_slow_block_raises_the_builtin_timeout_error(self) -> None:

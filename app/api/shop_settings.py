@@ -73,6 +73,8 @@ from app.services.users import (
     set_settings_bulk,
     should_keep_secret_value,
 )
+from app.services.outbound_proxy import telegram_session
+from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 
 
@@ -162,9 +164,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         if not token:
             return {"ok": False, "error": "توکن تنظیم نشده"}
         try:
-            import httpx
-
-            async with httpx.AsyncClient(timeout=8.0) as client:
+            async with route_http_client(ProxyRoute.TELEGRAM, timeout=8.0) as client:
                 resp = await client.get(f"https://api.telegram.org/bot{token}/getMe")
                 data = resp.json()
             if data.get("ok") and isinstance(data.get("result"), dict):
@@ -414,7 +414,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             try:
                 from aiogram import Bot
 
-                bot = Bot(token=token)
+                bot = Bot(token=token, session=telegram_session())
                 try:
                     me = await bot.get_me()
                     uname = me.username or str(me.id)

@@ -2555,6 +2555,32 @@ async def _drop_removed_admin_subscription(session: AsyncSession, run: _RevokeRu
     await delete_unheld_subscription(session, pg_username)
 
 
+# A removed shop's application still waiting for review or stuck in provisioning would answer
+# every new apply with «یک درخواست باز دارید». ``pending_payment`` stays: its order may still be
+# paid, and the order cancel / stale-order flows close it together with the order.
+_CLOSED_ON_REVOKE_STATUSES = (
+    ResellerApplicationStatus.AWAITING_APPROVAL.value,
+    ResellerApplicationStatus.PROVISIONING.value,
+)
+REVOKED_APPLICATION_NOTE = "بسته شد: نمایندگی حذف شد"
+
+
+async def _close_applications_of_revoked_shop(session: AsyncSession, user_id: int) -> None:
+    """Cancel the user's applications that only waited on staff, in the revoke transaction."""
+    await session.execute(
+        update(ResellerApplication)
+        .where(
+            ResellerApplication.user_id == int(user_id),
+            ResellerApplication.status.in_(_CLOSED_ON_REVOKE_STATUSES),
+        )
+        .values(
+            status=ResellerApplicationStatus.CANCELLED.value,
+            admin_note=func.coalesce(func.nullif(ResellerApplication.admin_note, ""), REVOKED_APPLICATION_NOTE),
+        )
+        .execution_options(synchronize_session="fetch")
+    )
+
+
 async def _revoke_reseller_tree(
     session: AsyncSession,
     user_id: int,
@@ -2629,6 +2655,8 @@ async def _revoke_reseller_tree(
     await session.execute(
         update(Ticket).where(Ticket.reseller_id == user_id).values(reseller_id=None)
     )
+
+    await _close_applications_of_revoked_shop(session, user_id)
 
     await session.delete(profile)
     await _drop_removed_admin_subscription(session, run, pg_username)

@@ -24,6 +24,7 @@ from app.services.formatting import format_bytes
 from app.services.notice_links import notice_markup
 from app.services.secret_box import reveal_bot_token
 from app.services.users import get_setting, on, set_setting
+from app.services.outbound_proxy import telegram_session
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,7 @@ async def resolve_destination(session: AsyncSession) -> Destination:
 
 
 def _open_bot(token: str) -> Bot:
-    return Bot(token=token, default=DefaultBotProperties(parse_mode=None))
+    return Bot(token=token, session=telegram_session(), default=DefaultBotProperties(parse_mode=None))
 
 
 async def _record(session: AsyncSession, status: str) -> None:

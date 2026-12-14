@@ -16,6 +16,7 @@ from app.services.users import PANEL_SETTINGS_TABS
 # ``/settings?tab=system`` is the list of the system settings area; the pages keep their own keys.
 SYSTEM_LIST_TAB = "system"
 SECURITY_TAB = SettingsTab("security", "امنیت", "/security")
+PROXY_TAB = SettingsTab("proxy", "پروکسی خروجی", "/settings/proxy")
 
 # One line per settings page: what you change there, in the words of its own fields.
 TAB_DESCRIPTIONS: dict[str, str] = {
@@ -84,6 +85,7 @@ SYSTEM_DESCRIPTIONS: dict[str, str] = {
     "bot": "توکن ربات، دریافت پیام و اتصال پاسارگارد",
     "update": "نسخهٔ نصب‌شده و به‌روزرسانی پنل",
     "security": "هویت ادمین وب و تلگرام، نام کاربری و رمز",
+    "proxy": "اتصال تلگرام، پاسارگارد و درگاه‌ها از راه پروکسی",
 }
 SYSTEM_ICONS: dict[str, str] = {
     "general": "gear",
@@ -93,6 +95,7 @@ SYSTEM_ICONS: dict[str, str] = {
     "bot": "connection",
     "update": "refresh",
     "security": "shield",
+    "proxy": "nodes",
 }
 
 
@@ -169,7 +172,7 @@ def settings_place(groups: tuple[SettingsTabGroup, ...], active: str) -> Setting
 
 def system_settings_groups(active: str = "") -> tuple[SettingsTabGroup, ...]:
     """The system settings area as one untitled group: the web panel's own pages and security."""
-    tabs = (*(SettingsTab(key, label) for key, label in PANEL_SETTINGS_TABS), SECURITY_TAB)
+    tabs = (*(SettingsTab(key, label) for key, label in PANEL_SETTINGS_TABS), PROXY_TAB, SECURITY_TAB)
     return (SettingsTabGroup(key="system", label="", tabs=tabs, is_active=any(tab.shows(active) for tab in tabs)),)
 
 

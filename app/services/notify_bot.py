@@ -33,6 +33,7 @@ from app.services.notify_bot_handoff import create_handoff, handoff_markup, has_
 from app.services.replaceable_notices import clear_notices
 from app.services.secret_box import hash_bot_token, reveal_bot_token, seal_bot_token
 from app.services.users import get_all_settings, on, set_settings_bulk
+from app.services.outbound_proxy import telegram_session
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +91,7 @@ def route_key(notify_key: str) -> str:
 
 
 def open_bot(token: str) -> Bot:
-    return Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    return Bot(token=token, session=telegram_session(), default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 
 
 async def load_state(session: AsyncSession) -> NotifyBotState:

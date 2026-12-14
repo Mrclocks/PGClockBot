@@ -28,6 +28,7 @@ from app.services.payment_providers.base import (
     VerifyResult,
     response_field_names,
 )
+from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ _client: httpx.AsyncClient | None = None
 def _http() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
-        _client = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=10), follow_redirects=False)
+        _client = route_http_client(ProxyRoute.PAYMENT, timeout=httpx.Timeout(20, connect=10), follow_redirects=False)
     return _client
 
 

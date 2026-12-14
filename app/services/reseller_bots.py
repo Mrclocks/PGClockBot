@@ -15,6 +15,7 @@ from app.db.models import ResellerProfile
 from app.services.bot_updates import BotUpdateScheduler, get_update_scheduler
 from app.services.secret_box import hash_bot_token, reveal_bot_token
 from app.db.session import SessionLocal
+from app.services.outbound_proxy import telegram_session
 
 if TYPE_CHECKING:
     from app.services.shop_bot_webhook import ShopWebhookConfig
@@ -86,7 +87,7 @@ class ResellerBotManager:
             from app.bot.chat_screen import install_screen_rules
             from app.bot.screen_replay import install_replay_guard
 
-            bot = Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+            bot = Bot(token=token, session=telegram_session(), default=DefaultBotProperties(parse_mode=ParseMode.HTML))
             bot = install_screen_rules(install_replay_guard(bot))
             registered = False
             try:

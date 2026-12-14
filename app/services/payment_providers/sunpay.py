@@ -24,6 +24,7 @@ import httpx
 
 from app.services.payment_providers.base import CheckoutRequest, CheckoutResult, VerifyResult
 from app.services.redact import redact, secret_fingerprint
+from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ def normalize_request_method(raw: str | None) -> str:
 def _http() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
-        _client = httpx.AsyncClient(timeout=_HTTP_TIMEOUT)
+        _client = route_http_client(ProxyRoute.PAYMENT, timeout=_HTTP_TIMEOUT)
     return _client
 
 

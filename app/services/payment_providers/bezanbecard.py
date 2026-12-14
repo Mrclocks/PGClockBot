@@ -22,6 +22,8 @@ from typing import Any
 
 import httpx
 
+from app.services.outbound_proxy import ProxyRoute, route_http_client
+
 logger = logging.getLogger(__name__)
 
 API_BASE = "https://api.bezanbecard.ir"
@@ -192,7 +194,7 @@ def build_order_request(
 def _http() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
-        _client = httpx.AsyncClient(base_url=API_BASE, timeout=_TIMEOUT)
+        _client = route_http_client(ProxyRoute.PAYMENT, base_url=API_BASE, timeout=_TIMEOUT)
     return _client
 
 

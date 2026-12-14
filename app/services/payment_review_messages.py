@@ -19,6 +19,7 @@ from app.services.notice_links import notice_markup
 from app.services.notifications import PENDING_REVIEW_HINT, PENDING_REVIEW_TITLE, customer_markup
 from app.services.rich_text import visible_text
 from app.services.staff_notice_card import note_paragraph, rich_from_json, rich_to_json
+from app.services.outbound_proxy import telegram_session
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +200,7 @@ async def sync_review_messages(
             token = get_settings().bot_token
             if not token:
                 return 0
-            send_bot, should_close = Bot(token=token), True
+            send_bot, should_close = Bot(token=token, session=telegram_session()), True
     if send_bot is None:
         return 0
     updated = 0
