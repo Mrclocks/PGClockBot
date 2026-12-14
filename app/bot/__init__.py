@@ -157,6 +157,7 @@ def bot_routers() -> list[Router]:
         reward_gifts,
         service_gifts,
         nav_hubs,
+        main_menu,
         notice_panels,
         marketing_tools,
         cashback_tools,
@@ -252,6 +253,7 @@ def bot_routers() -> list[Router]:
         trial_menu.router,
         # Reply-keyboard nav early so menu labels win over FSM amount parsers
         reply_nav.router,
+        main_menu.router,
         notice_panels.router,
         nav_hubs.router,
         reseller_hub.router,

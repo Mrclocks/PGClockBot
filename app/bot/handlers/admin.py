@@ -3071,17 +3071,17 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    user = await session.get(BotUser, app.user_id)
-    if user:
-        try:
-            with keep_sent():  # a notice or review item, never a temporary panel
-                await callback.bot.send_message(
-                    user.telegram_id,
-                    format_credentials_message(creds),
-                    parse_mode="HTML",
-                )
-        except Exception:
-            logger.debug("adm_resapp_ok: ignored failure", exc_info=True)
+    from app.services.payer_notify import notify_payer
+
+    await notify_payer(
+        session,
+        app.user_id,
+        title="✅ درخواست نمایندگی تأیید شد",
+        body=format_credentials_message(creds),
+        send_kw={"parse_mode": "HTML"},
+        shop_id=None,
+        bot=callback.bot,
+    )
     await callback.answer("تأیید شد ✅", show_alert=True)
     if callback.message:
         await callback.message.edit_text(
@@ -3096,6 +3096,7 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
+    from app.services.payer_notify import notify_payer
     from app.services.resellers import get_application, reject_application
 
     app = await get_application(session, int(callback.data.split(":")[-1]))
@@ -3107,17 +3108,16 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    user = await session.get(BotUser, app.user_id)
-    if user:
-        try:
-            with keep_sent():  # a notice or review item, never a temporary panel
-                await callback.bot.send_message(
-                    user.telegram_id,
-                    "❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
-                    reply_markup=support_markup(),
-                )
-        except Exception:
-            logger.debug("adm_resapp_no: ignored failure", exc_info=True)
+    await notify_payer(
+        session,
+        app.user_id,
+        title="❌ درخواست نمایندگی رد شد",
+        body="❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
+        send_kw={"parse_mode": "HTML"},
+        shop_id=None,
+        reply_markup=support_markup(),
+        bot=callback.bot,
+    )
     await callback.answer(feedback.REJECTED, show_alert=True)
     if callback.message:
         await callback.message.edit_text(

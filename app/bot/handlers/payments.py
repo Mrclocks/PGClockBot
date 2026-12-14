@@ -485,25 +485,26 @@ async def _reject_with_reason(
         await callback.answer(user_safe_error(exc), show_alert=True)
         return False
     await callback.answer(feedback.REJECTED)
-    user = await session.get(BotUser, payment.user_id)
-    ui = await get_all_settings(session)
-    if user:
-        from app.services.rich_text import outbound_setting_text
+    order = await session.get(Order, payment.order_id) if payment.order_id else None
+    from app.services.payer_notify import notify_payer
+    from app.services.rich_text import outbound_setting_text
+    from app.services.shop_scope import payment_shop_id
 
-        reject_body = ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT
-        text, send_kw = outbound_setting_text(
-            reject_body, title="❌ پرداخت رد شد"
-        )
-        text = with_reason(text, send_kw, reason)
-        try:
-            # An inline button under the notice; the buyer's main keyboard stays as it is.
-            with keep_sent():  # a notice or review item, never a temporary panel
-                await callback.bot.send_message(
-                    user.telegram_id,
-                    text,
-                    reply_markup=support_markup(),
-                    **{"parse_mode": "HTML", **send_kw},
-                )
-        except Exception:
-            logger.warning("pay_reject: failed to notify payer user_id=%s", user.id, exc_info=True)
+    shop_rid = payment_shop_id(payment, order)
+    ui = await get_all_settings(session, reseller_id=shop_rid)
+    reject_body = ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT
+    text, send_kw = outbound_setting_text(
+        reject_body, title="❌ پرداخت رد شد"
+    )
+    text = with_reason(text, send_kw, reason)
+    await notify_payer(
+        session,
+        payment.user_id,
+        title="❌ پرداخت رد شد",
+        body=text,
+        send_kw=send_kw,
+        shop_id=shop_rid,
+        reply_markup=support_markup(),
+        bot=callback.bot,
+    )
     return True

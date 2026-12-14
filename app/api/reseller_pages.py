@@ -1929,23 +1929,20 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 reviewer_tg=0,
                 panel_base_url=await get_reseller_panel_base_url(session),
             )
-            user = await session.get(BotUser, app.user_id)
-            if user:
-                from app.bot import create_bot
-
-                bot = create_bot()
-                try:
-                    await bot.send_message(
-                        user.telegram_id,
-                        format_credentials_message(creds),
-                        parse_mode="HTML",
-                    )
-                finally:
-                    await bot.session.close()
         except Exception as e:
             return RedirectResponse(
                 f"/resellers/applications?err={_q(str(e))}", status_code=303
             )
+        from app.services.payer_notify import notify_payer
+
+        await notify_payer(
+            session,
+            app.user_id,
+            title="✅ درخواست نمایندگی تأیید شد",
+            body=format_credentials_message(creds),
+            send_kw={"parse_mode": "HTML"},
+            shop_id=None,
+        )
         return RedirectResponse(
             f"/resellers/applications?ok={_q('تأیید شد — اطلاعات ورود ارسال شد')}",
             status_code=303,
@@ -1963,21 +1960,19 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             return RedirectResponse(f"/resellers/applications?err={_q('یافت نشد')}", status_code=303)
         try:
             await reject_application(session, app, reviewer_tg=0)
-            user = await session.get(BotUser, app.user_id)
-            if user:
-                from app.bot import create_bot
-
-                bot = create_bot()
-                try:
-                    await bot.send_message(
-                        user.telegram_id,
-                        "❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
-                        reply_markup=support_markup(),
-                    )
-                finally:
-                    await bot.session.close()
         except Exception as e:
             return RedirectResponse(
                 f"/resellers/applications?err={_q(str(e))}", status_code=303
             )
+        from app.services.payer_notify import notify_payer
+
+        await notify_payer(
+            session,
+            app.user_id,
+            title="❌ درخواست نمایندگی رد شد",
+            body="❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
+            send_kw={"parse_mode": "HTML"},
+            shop_id=None,
+            reply_markup=support_markup(),
+        )
         return RedirectResponse(f"/resellers/applications?ok={_q('رد شد')}", status_code=303)

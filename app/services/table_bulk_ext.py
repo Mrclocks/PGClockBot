@@ -52,12 +52,15 @@ async def bulk_reseller_app_action(
     app_ids: list[int],
     action: str,
 ) -> tuple[int, int]:
+    from app.services.payer_notify import notify_payer
     from app.services.resellers import (
         approve_application,
+        format_credentials_message,
         get_application,
         get_reseller_panel_base_url,
         reject_application,
     )
+    from app.services.support_button import support_markup
 
     ids = parse_bulk_ids(app_ids)
     ok = fail = 0
@@ -71,17 +74,34 @@ async def bulk_reseller_app_action(
                 if app.status != "awaiting_approval":
                     fail += 1
                     continue
-                await approve_application(
+                creds = await approve_application(
                     session,
                     app,
                     reviewer_tg=0,
                     panel_base_url=await get_reseller_panel_base_url(session),
+                )
+                await notify_payer(
+                    session,
+                    app.user_id,
+                    title="✅ درخواست نمایندگی تأیید شد",
+                    body=format_credentials_message(creds),
+                    send_kw={"parse_mode": "HTML"},
+                    shop_id=None,
                 )
             elif action == "reject":
                 if app.status not in {"awaiting_approval", "pending_payment"}:
                     fail += 1
                     continue
                 await reject_application(session, app, reviewer_tg=0)
+                await notify_payer(
+                    session,
+                    app.user_id,
+                    title="❌ درخواست نمایندگی رد شد",
+                    body="❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
+                    send_kw={"parse_mode": "HTML"},
+                    shop_id=None,
+                    reply_markup=support_markup(),
+                )
             else:
                 fail += 1
                 continue
