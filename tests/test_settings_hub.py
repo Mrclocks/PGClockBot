@@ -132,20 +132,25 @@ class SettingsPageTests(unittest.TestCase):
 
 
 class SystemSettingsListTests(unittest.TestCase):
-    def test_rows_follow_the_system_tabs_then_security(self) -> None:
+    def test_rows_follow_the_system_tabs_then_proxy_and_security(self) -> None:
         hrefs = [href for _label, href in rows(system_hub_sections())]
-        self.assertEqual(hrefs, [f"/settings?tab={key}" for key, _ in PANEL_SETTINGS_TABS] + ["/security"])
+        self.assertEqual(
+            hrefs, [f"/settings?tab={key}" for key, _ in PANEL_SETTINGS_TABS] + ["/settings/proxy", "/security"]
+        )
         for section in system_hub_sections():
             for row in section.rows:
                 self.assertTrue(row.description and row.icon, row.label)
 
     def test_every_system_description_belongs_to_a_system_page(self) -> None:
-        keys = {k for k, _ in PANEL_SETTINGS_TABS} | {"security"}
+        keys = {k for k, _ in PANEL_SETTINGS_TABS} | {"proxy", "security"}
         self.assertLessEqual(set(SYSTEM_DESCRIPTIONS) | set(SYSTEM_ICONS), keys)
 
     def test_security_is_placed_in_the_system_area(self) -> None:
         place = settings_place(system_settings_groups("security"), "security")
         self.assertEqual(place.tab.href, "/security")
+
+    def test_the_proxy_page_is_placed_in_the_system_area(self) -> None:
+        self.assertEqual(system_settings_nav("proxy").active_href, "/settings/proxy")
 
 class SettingsMenuTests(unittest.TestCase):
     """The desktop menu beside every settings page: the area's rows, the open page marked."""

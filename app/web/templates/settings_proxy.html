@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "_ds.html" import ds_sec, ds_switch %}
+{% from "_settings_hub.html" import settings_area_header, settings_menu %}
+{% block title %}پروکسی خروجی{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{{ settings_area_header(system_settings_groups('proxy'), 'proxy', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='settings-panel') }}
+{{ settings_menu(system_settings_nav('proxy'), tone='neutral') }}
+{%- if restarting_from %}
+<div class="ds-note" role="status" data-restart-wait="{{ restarting_from }}">تنظیمات ذخیره شد و پنل در حال راه‌اندازی مجدد است؛ این صفحه وقتی پنل دوباره روشن شد خودش تازه می‌شود.</div>
+<script src="/static/restart-wait.js?v={{ asset_v('restart-wait.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{%- endif %}
+<form method="post" action="/settings/proxy" class="form-stack ds-page-form" autocomplete="off"
+      data-confirm="تنظیمات پروکسی ذخیره می‌شود و پنل دوباره راه‌اندازی می‌شود؛ ربات‌ها و وب‌پنل چند ثانیه در دسترس نیستند."
+      data-confirm-title="ذخیره و راه‌اندازی مجدد" data-confirm-label="ذخیره و راه‌اندازی مجدد">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {%- for route in routes %}
+  {%- set badge %}<span class="badge {{ route.status.badge_class }}">{{ route.status.tone_label }}</span>{% endset %}
+  {% call ds_sec(route.label, side=badge, extra_class='ds-sec-first' if loop.first else '') %}
+    <p class="muted" data-proxy-status="{{ route.key }}">{{ route.status.summary }}</p>
+    <div class="ds-rows">{{ ds_switch(route.key ~ '_enabled', 'اتصال از راه پروکسی', route.help, route.enabled, id='proxy-' ~ route.key) }}</div>
+    <label class="form-field" data-ds-show-when="#proxy-{{ route.key }}:1"{% if not route.enabled %} hidden{% endif %}>آدرس پروکسی
+      <input name="{{ route.key }}_address" dir="ltr" maxlength="512" autocomplete="off" autocapitalize="off" spellcheck="false"
+             placeholder="{{ route.masked_address or 'socks5://127.0.0.1:10808' }}" aria-label="آدرس پروکسی {{ route.label }}">
+      <small class="muted">{% if route.masked_address %}خالی بماند یعنی همان آدرس ذخیره‌شده؛ رمز پروکسی هیچ‌وقت نمایش داده نمی‌شود{% else %}socks5 یا http با میزبان و پورت، و در صورت نیاز user:pass@{% endif %}</small>
+    </label>
+  {% endcall %}
+  {%- endfor %}
+  <div class="ds-note">نام دامنه همیشه از راه خود پروکسی پیدا می‌شود. پروکسی SOCKS روی همین سرور (مثل کلاینت Xray) پایدارتر از SOCKS روی سرور دیگر است؛ بقیهٔ اتصال‌ها مثل آپدیت و نرخ ارز تغییری نمی‌کنند.</div>
+  <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره و راه‌اندازی مجدد</button></div>
+</form>
+</div>
+{% endblock %}
