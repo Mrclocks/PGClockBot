@@ -12,7 +12,6 @@ from app.db.models import (
     DeliveryFailure,
     Order,
     Payment,
-    PaymentStatus,
     Plan,
     Ticket,
     UserService,
@@ -114,16 +113,8 @@ async def build_action_center(
     """Daily ops shortcuts: receipts, tickets, failed deliveries, expiring soon."""
     expire_days = max(1, min(30, int(expire_days or 3)))
 
-    pending_q = (
-        select(func.count())
-        .select_from(Payment)
-        .outerjoin(Order, Order.id == Payment.order_id)
-        .where(
-            Payment.status == PaymentStatus.PENDING.value,
-            Payment.receipt_file_id.is_not(None),
-            payment_shop_clause(reseller_id),
-        )
-    )
+    from app.services.operator_queues import count_pending_receipts
+
     tickets_q = select(func.count()).select_from(Ticket).where(
         Ticket.status == "open", ticket_shop_clause(reseller_id)
     )
@@ -138,7 +129,7 @@ async def build_action_center(
     else:
         fail_q = fail_q.where(DeliveryFailure.reseller_id == int(reseller_id))
 
-    pending = int((await session.execute(pending_q)).scalar() or 0)
+    pending = await count_pending_receipts(session, shop_id=reseller_id)
     tickets = int((await session.execute(tickets_q)).scalar() or 0)
     failures = int((await session.execute(fail_q)).scalar() or 0)
 

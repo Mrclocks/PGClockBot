@@ -337,6 +337,46 @@ async def _send_card(bot: Bot, chat_id: int, card: NoticeCard, markup: InlineKey
     return await send_notice_card(bot, chat_id, card, markup=markup)
 
 
+async def _send_single_chat_with_retry(
+    bot: Bot,
+    admin_id: int,
+    text: str,
+    *,
+    markup: InlineKeyboardMarkup | None,
+    photo: str | None,
+    rich: InputRichMessage | None,
+) -> Message:
+    """Send one admin notice, retrying once when Telegram returns a short RetryAfter."""
+    import asyncio
+
+    from aiogram.exceptions import TelegramRetryAfter
+
+    async def _attempt() -> Message:
+        message = await _rich_unless_refused(bot, admin_id, rich, markup) if rich is not None else None
+        if message is None and photo:
+            return await bot.send_photo(
+                admin_id,
+                photo=photo,
+                caption=text[:1024],
+                reply_markup=markup,
+                parse_mode="HTML",
+            )
+        if message is None:
+            return await bot.send_message(
+                admin_id, text, reply_markup=markup, parse_mode="HTML"
+            )
+        return message
+
+    try:
+        return await _attempt()
+    except TelegramRetryAfter as retry_exc:
+        delay = float(getattr(retry_exc, "retry_after", 0) or 0)
+        if 0 < delay <= 5.0:
+            await asyncio.sleep(delay)
+            return await _attempt()
+        raise
+
+
 @keeps_sent
 async def _send_to_chats(
     bot: Bot,
@@ -376,19 +416,9 @@ async def _send_to_chats(
     async def _one(admin_id: int) -> None:
         nonlocal ok
         try:
-            message = await _rich_unless_refused(bot, admin_id, rich, markup) if rich is not None else None
-            if message is None and photo:
-                message = await bot.send_photo(
-                    admin_id,
-                    photo=photo,
-                    caption=text[:1024],
-                    reply_markup=markup,
-                    parse_mode="HTML",
-                )
-            elif message is None:
-                message = await bot.send_message(
-                    admin_id, text, reply_markup=markup, parse_mode="HTML"
-                )
+            message = await _send_single_chat_with_retry(
+                bot, admin_id, text, markup=markup, photo=photo, rich=rich
+            )
             async with lock:
                 ok += 1
                 if sent_messages is not None:
@@ -405,7 +435,7 @@ async def _send_to_chats(
                         if sent_messages is not None:
                             sent_messages.append(message)
                 except Exception:
-                    logger.debug("_one: ignored failure", exc_info=True)
+                    logger.warning("_one: text fallback failed chat_id=%s", admin_id, exc_info=True)
 
     await asyncio.gather(
         *(_one(admin_id) for admin_id in targets),
@@ -662,13 +692,14 @@ async def _dispatch_dual_notify(
             return 0
         from app.services.reseller_bots import open_notify_bot_for_reseller
         from app.services.resellers import get_reseller_profile
+        from app.services.secret_box import reveal_bot_token
 
         shop_bot = None
         should_close = False
         # Prefer the live bot that received the user update when it is this shop
         profile = await get_reseller_profile(session, int(rid))
         live_token = (getattr(bot, "token", None) or "").strip()
-        shop_token = ((profile.bot_token if profile else None) or "").strip()
+        shop_token = ((reveal_bot_token(profile.bot_token) if profile else None) or "").strip()
         if live_token and shop_token and live_token == shop_token:
             shop_bot, should_close = bot, False
         else:

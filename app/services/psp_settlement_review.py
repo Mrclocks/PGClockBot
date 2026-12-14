@@ -43,6 +43,10 @@ REVIEW_REASONS = {
         "مشتری کمتر از مبلغ فاکتور پرداخت کرده و درگاه پرداخت را ناقص بسته است. "
         "خودکار اعمال نشد؛ مبلغ دریافتی را در پنل درگاه ببینید و دستی تصمیم بگیرید."
     ),
+    "gateway_missing": (
+        "درگاه این پرداخت در تنظیمات فروشگاه حذف یا تغییر داده شده است. "
+        "امکان استعلام خودکار وجود ندارد؛ وضعیت واریز را در پنل درگاه بررسی کنید."
+    ),
 }
 
 # Orders approve_payment can still move to PAID.
@@ -139,6 +143,26 @@ async def send_to_review(
             "psp settlement sent to review settlement=%s reason=%s", settlement.id, reason
         )
         await _notify_staff(session, settlement, reason, verified=verified)
+        await _notify_customer_review(session, settlement)
+
+
+async def _notify_customer_review(session: AsyncSession, settlement: PaymentSettlement) -> None:
+    """Tell the payer their payment needs manual review instead of leaving them in silence."""
+    # Local imports: payer_notify and support_button pull in bot modules.
+    from app.services.payer_notify import notify_payer
+    from app.services.support_button import support_markup
+
+    payment = await session.get(Payment, int(settlement.payment_id))
+    if payment is None or not payment.user_id:
+        return
+    await notify_payer(
+        session,
+        int(payment.user_id),
+        title="⏳ پرداخت در حال بررسی است",
+        body=REVIEW_IN_PROGRESS_MESSAGE,
+        shop_id=settlement.shop_owner_id,
+        reply_markup=support_markup(),
+    )
 
 
 async def _notify_staff(

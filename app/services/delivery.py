@@ -941,6 +941,7 @@ async def _deliver_subscription_order(
             getattr(order, "id", None),
             chat_id,
         )
+        raise RuntimeError("delivery message could not be sent to buyer")
     return text
 
 

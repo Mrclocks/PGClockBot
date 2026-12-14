@@ -444,6 +444,10 @@ def _checkout_gateway(ui: dict, gateway_id: str | None) -> PspGateway:
     return gateway
 
 
+class PspGatewayMissingError(ValueError):
+    """The gateway that created this checkout was removed or changed provider."""
+
+
 def _verify_gateway(ui: dict, settlement: PaymentSettlement) -> PspGateway:
     """The gateway the checkout was created on; verifying with another merchant is never safe."""
     gateway = find_psp_gateway(ui, settlement.gateway_id)
@@ -453,7 +457,7 @@ def _verify_gateway(ui: dict, settlement: PaymentSettlement) -> PspGateway:
             settlement.gateway_id,
             settlement.id,
         )
-        raise ValueError("درگاه این پرداخت در تنظیمات فروشگاه پیدا نشد")
+        raise PspGatewayMissingError("درگاه این پرداخت در تنظیمات فروشگاه پیدا نشد")
     return gateway
 
 
@@ -1616,6 +1620,14 @@ async def _poll_one_psp_settlement(
             callback_params=params,
             reseller_id=settlement.shop_owner_id,
         )
+    except PspGatewayMissingError:
+        await send_to_review(
+            session,
+            settlement,
+            "gateway_missing",
+            verified=VerifyResult(False, str(settlement.external_ref or "")),
+        )
+        return False
     except ValueError:
         logger.info("psp poll verify not ready settlement=%s", settlement.id)
         return False
@@ -1669,6 +1681,39 @@ async def poll_psp_settlements(session: AsyncSession, *, limit: int = PSP_POLL_B
     return settled
 
 
+async def _record_settlement_send_failure(
+    session: AsyncSession,
+    *,
+    payment: Payment,
+    order: Order | None,
+    exc: Exception,
+) -> None:
+    """Record a post-settle delivery send failure without raising back to financial callers."""
+    payment_id = int(payment.id)
+    if isinstance(exc, SQLAlchemyError):
+        # A failed statement aborts the transaction; recording the failure needs a
+        # fresh one, and the rollback expires the rows it is recorded on.
+        await rollback_quiet(session)
+        await session.refresh(payment)
+        if order is not None:
+            await session.refresh(order)
+    if order is not None:
+        try:
+            from app.services.delivery_failures import note_delivery_send_failure
+
+            await note_delivery_send_failure(
+                session, order=order, payment=payment, error=str(exc)
+            )
+        except SQLAlchemyError:
+            logger.warning(
+                "settlement delivery failure not recorded payment=%s", payment_id, exc_info=True
+            )
+            await rollback_quiet(session)
+        except Exception:
+            logger.warning("settlement delivery failure record failed payment=%s", payment_id, exc_info=True)
+    logger.exception("settlement notify delivery failed payment=%s", payment_id)
+
+
 async def notify_after_settlement(
     session: AsyncSession,
     payment: Payment,
@@ -1680,41 +1725,23 @@ async def notify_after_settlement(
     from app.services.notifications import notify_new_subscription, notify_wallet_topup_ok
     from app.services.reseller_bots import open_notify_bot_for_user
 
-    payment_id = int(payment.id)
     user = await session.get(BotUser, payment.user_id)
     if not user:
         return
-    bot, should_close = await open_notify_bot_for_user(
-        session, user, shop_id=payment_shop_id(payment, order)
-    )
+    try:
+        bot, should_close = await open_notify_bot_for_user(
+            session, user, shop_id=payment_shop_id(payment, order)
+        )
+    except Exception as open_exc:
+        await _record_settlement_send_failure(session, payment=payment, order=order, exc=open_exc)
+        return
     try:
         try:
             await send_delivery_to_user(bot, user.telegram_id, session, payment, order)
         except Exception as send_exc:
-            if isinstance(send_exc, SQLAlchemyError):
-                # A failed statement aborts the transaction; recording the failure needs a
-                # fresh one, and the rollback expires the rows it is recorded on.
-                await rollback_quiet(session)
-                await session.refresh(payment)
-                if order is not None:
-                    await session.refresh(order)
-            if order is not None:
-                try:
-                    from app.services.delivery_failures import note_delivery_send_failure
-
-                    await note_delivery_send_failure(
-                        session, order=order, payment=payment, error=str(send_exc)
-                    )
-                except SQLAlchemyError:
-                    logger.warning(
-                        "settlement delivery failure not recorded payment=%s", payment_id, exc_info=True
-                    )
-                    await rollback_quiet(session)
-                except Exception:
-                    logger.debug("notify_after_settlement: ignored failure", exc_info=True)
             # Do not re-raise into callers that might confuse with payment failure —
             # financial approve already committed.
-            logger.exception("settlement notify delivery failed payment=%s", payment_id)
+            await _record_settlement_send_failure(session, payment=payment, order=order, exc=send_exc)
             return
         if payment.is_wallet_topup:
             await notify_wallet_topup_ok(bot, session, payment, user.telegram_id)

@@ -67,5 +67,5 @@ async def notify_payer(
                 await bot.session.close()
         return True
     except Exception:
-        log.debug("notify_payer failed user_id=%s", user_id, exc_info=True)
+        log.warning("notify_payer failed user_id=%s", user_id, exc_info=True)
         return False
