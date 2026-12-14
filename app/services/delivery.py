@@ -27,6 +27,7 @@ from app.services.chat_records import keeps_sent
 from app.services.delivery_recovery_policy import is_delivered, is_renewal_order, pending_buyer_note
 from app.services import notice_links
 from app.services.staff_notice_buttons import reseller_card_markup
+from app.services.reseller_app_notices import paid_application_admin_notice
 
 logger = logging.getLogger(__name__)
 
@@ -590,8 +591,7 @@ async def _deliver_reseller_app_order(
     order,
     reply_kb: Any,
 ) -> str:
-    from app.db.models import BotUser, ResellerApplicationStatus
-    from app.services.formatting import format_user_label
+    from app.db.models import ResellerApplicationStatus
     from app.services.resellers import format_credentials_message, get_application
 
     try:
@@ -616,14 +616,9 @@ async def _deliver_reseller_app_order(
             shop_rid=None,
             audience="reseller",
         )
-        user = await session.get(BotUser, order.user_id)
-        notify = (
-            f"✅ نمایندگی فعال شد #{app_id}\n"
-            f"سفارش #{order.id}\n"
-            f"کاربر: {format_user_label(user)}\n"
-            f"(تأیید خودکار پس از پرداخت)"
-        )
-        for aid in get_settings().admin_ids:
+        admin_ids = get_settings().admin_ids
+        notify = await paid_application_admin_notice(session, order, approved=True) if admin_ids else ""
+        for aid in admin_ids:
             try:
                 await bot.send_message(aid, notify, parse_mode="HTML", reply_markup=reseller_card_markup(order.user_id))
             except Exception:
@@ -637,11 +632,8 @@ async def _deliver_reseller_app_order(
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
         logger.debug("reseller pending delivery failed", exc_info=True)
     if app_id:
-        user = await session.get(BotUser, order.user_id)
-        notify = (
-            f"🤝 درخواست نمایندگی پرداخت‌شده #{app_id}\n"
-            f"سفارش #{order.id}\n"
-            f"کاربر: {format_user_label(user)}"
+        notify = await paid_application_admin_notice(
+            session, order, approved=False, error=order.__dict__.get("_reseller_app_error")
         )
         for aid in get_settings().admin_ids:
             try:

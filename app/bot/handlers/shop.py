@@ -73,6 +73,7 @@ from app.services.rich_text import append_rich_setting, outbound_setting_text, r
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 from app.services.staff_notice_buttons import reseller_card_markup
+from app.services.reseller_app_notices import paid_application_admin_notice
 
 DISCOUNT_APPLIED = "✅ تخفیف اعمال شد"
 
@@ -1899,29 +1900,19 @@ async def pay_wallet_cb(
                 )
             keep_message(callback.message)
             _ = main_kb
+        notice = await paid_application_admin_notice(
+            session, order, approved=approved, error=order.__dict__.get("_reseller_app_error")
+        )
+        if approved:
+            notice_kb = reseller_card_markup(db_user.id)
+        elif app_id:
+            notice_kb = notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
+        else:
+            notice_kb = None
         for aid in get_settings().admin_ids:
             try:
-                if approved:
-                    with keep_sent():  # a notice or review item, never a temporary panel
-                        await callback.bot.send_message(
-                            aid,
-                            f"✅ نمایندگی فعال شد — سفارش #{order.id}\n"
-                            f"کاربر: {db_user.full_name or db_user.telegram_id}\n"
-                            f"(تأیید خودکار پس از پرداخت)",
-                            reply_markup=reseller_card_markup(db_user.id),
-                        )
-                else:
-                    with keep_sent():  # a notice or review item, never a temporary panel
-                        await callback.bot.send_message(
-                            aid,
-                            f"🤝 درخواست نمایندگی پرداخت‌شده — سفارش #{order.id}\n"
-                            f"کاربر: {db_user.full_name or db_user.telegram_id}",
-                            reply_markup=(
-                                notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
-                                if app_id
-                                else None
-                            ),
-                        )
+                with keep_sent():  # a notice or review item, never a temporary panel
+                    await callback.bot.send_message(aid, notice, reply_markup=notice_kb)
             except Exception:
                 logger.debug("pay_wallet_cb: ignored failure", exc_info=True)
         return
