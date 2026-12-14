@@ -17,7 +17,6 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from enum import StrEnum
 from functools import lru_cache
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
@@ -29,6 +28,7 @@ from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
 from aiogram.methods import TelegramMethod
 
 from app.config import get_settings
+from app.py_compat import StrEnum
 
 logger = logging.getLogger(__name__)
 
