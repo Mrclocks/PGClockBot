@@ -36,6 +36,7 @@ from app.services.shop_membership import shop_member_clause
 from app.services.ticket_scope import ticket_shop_clause
 from app.services.setup_wizard import current_setup_values
 from app.services.shop_scope import pending_receipt_clause
+from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 _TEHRAN = ZoneInfo("Asia/Tehran")
 
@@ -92,7 +93,7 @@ def _telegram_http() -> httpx.AsyncClient:
         _opened_client is not None and _opened_client[0] is _telegram_client and _opened_client[1] is not loop
     )
     if _telegram_client is None or _telegram_client.is_closed or opened_elsewhere:
-        _telegram_client = httpx.AsyncClient(timeout=BOT_PROBE_TIMEOUT_SEC)
+        _telegram_client = route_http_client(ProxyRoute.TELEGRAM, timeout=BOT_PROBE_TIMEOUT_SEC)
         _opened_client = (_telegram_client, loop)
     return _telegram_client
 

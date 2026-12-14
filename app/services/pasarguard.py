@@ -32,6 +32,7 @@ from app.services.pg_read_resilience import (
     validate_panel_base,
 )
 from app.services.security_policy import UnsafePgUrlError, assert_safe_pg_base_url
+from app.services.outbound_proxy import ProxyRoute, route_transport
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,8 @@ def new_panel_http_client(base_url: str, *, timeout: httpx.Timeout = PG_HTTP_TIM
         timeout=timeout,
         # Never follow redirects with Bearer tokens (SSRF / credential forwarding)
         follow_redirects=False,
-        transport=httpx.AsyncHTTPTransport(retries=PG_CONNECT_RETRIES, limits=PG_HTTP_LIMITS),
+        transport=route_transport(ProxyRoute.PANEL, retries=PG_CONNECT_RETRIES, limits=PG_HTTP_LIMITS),
+        trust_env=False,
         event_hooks={"request": [attach_trace]},
     )
 

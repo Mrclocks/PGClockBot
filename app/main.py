@@ -17,6 +17,7 @@ from app.services.bot_updates import get_update_scheduler
 from app.jobs.scheduler import run_lite_mode_apply, start_background_scheduler, start_scheduler, stop_scheduler
 from app.services.home_overview import close_bot_probe_client
 from app.services.optional_packages import start_background_install
+from app.services.outbound_proxy import startup_summary
 from app.services.restore_recovery import confirm_restore_boot, recover_interrupted_restore
 from app.services.update_boot_guard import confirm_update_boot
 from app.services.pasarguard import get_pg
@@ -131,6 +132,7 @@ def main() -> None:
         await asyncio.to_thread(confirm_update_boot)
         if await asyncio.to_thread(recover_interrupted_restore):
             raise SystemExit("Backup restore rolled back — restarting with the previous settings")
+        logger.info(startup_summary())
         # uvicorn binds ONLY after this startup finishes. A hung Postgres
         # connect previously left systemd "active" with nothing on WEB_PORT.
         try:

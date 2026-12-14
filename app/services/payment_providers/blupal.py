@@ -14,6 +14,7 @@ from app.services.payment_providers.base import (
     VerifyResult,
     response_field_names,
 )
+from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 logger = logging.getLogger(__name__)
 _API = "https://blupal.top/api/v1/invoices"
@@ -28,7 +29,7 @@ _client: httpx.AsyncClient | None = None
 def _http() -> httpx.AsyncClient:
     global _client
     if _client is None or _client.is_closed:
-        _client = httpx.AsyncClient(timeout=httpx.Timeout(15, connect=5), follow_redirects=False)
+        _client = route_http_client(ProxyRoute.PAYMENT, timeout=httpx.Timeout(15, connect=5), follow_redirects=False)
     return _client
 
 

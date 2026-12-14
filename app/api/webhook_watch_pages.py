@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 
 from app.config import get_settings
 from app.services.webhook_watch import check_webhook
+from app.services.outbound_proxy import telegram_session
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +24,7 @@ def register_webhook_watch_pages(app: object, *, require_admin: Callable[..., ob
     async def webhook_check_now(staff: dict = Depends(require_admin)) -> RedirectResponse:
         token = (get_settings().bot_token or "").strip()
         if token:
-            bot = Bot(token=token)
+            bot = Bot(token=token, session=telegram_session())
             try:
                 await check_webhook(bot)
             finally:

@@ -2794,9 +2794,9 @@ def create_api_app(lifespan=None) -> FastAPI:
         if not token:
             return {"ok": False, "error": "توکن تنظیم نشده"}
         try:
-            import httpx
+            from app.services.outbound_proxy import ProxyRoute, route_http_client
 
-            async with httpx.AsyncClient(timeout=8.0) as client:
+            async with route_http_client(ProxyRoute.TELEGRAM, timeout=8.0) as client:
                 resp = await client.get(f"https://api.telegram.org/bot{token}/getMe")
                 data = resp.json()
             if data.get("ok") and isinstance(data.get("result"), dict):

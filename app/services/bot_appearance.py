@@ -11,6 +11,7 @@ from aiogram import Bot
 from aiogram.types import BufferedInputFile, InputProfilePhotoStatic
 
 from app.services.users import set_settings_bulk
+from app.services.outbound_proxy import telegram_session
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ async def fetch_appearance(token: str, *, local_photo: str = "") -> BotAppearanc
     if not token:
         return BotAppearance(error="توکن ربات تنظیم نشده", photo_url=local_photo)
 
-    bot = Bot(token=token)
+    bot = Bot(token=token, session=telegram_session())
     try:
         me = await bot.get_me()
         name_obj = await bot.get_my_name()
@@ -127,7 +128,7 @@ async def apply_appearance(
     if err:
         return BotAppearance(error=err)
 
-    bot = Bot(token=token)
+    bot = Bot(token=token, session=telegram_session())
     try:
         me = await bot.get_me()
         await bot.set_my_name(name=name)

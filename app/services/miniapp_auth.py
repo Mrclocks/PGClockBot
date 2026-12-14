@@ -32,6 +32,7 @@ from app.services.referral_registration import ReferralRequired
 from app.services.shop_customer_block import BLOCKED_MESSAGE as SHOP_BLOCKED_MESSAGE, is_blocked_in_shop
 from app.services.platform_identity import is_bot_platform_admin
 from app.services.users import demote_stale_admin, set_shop_reseller_id
+from app.services.outbound_proxy import telegram_session
 
 
 logger = logging.getLogger(__name__)
@@ -282,7 +283,7 @@ async def mini_force_join_check(
         raise HTTPException(503, "bot token missing")
     if fresh:
         clear_force_join_member_cache(int(user.telegram_id))
-    bot = Bot(token=token)
+    bot = Bot(token=token, session=telegram_session())
     try:
         missing, unverified = await check_force_join_all(bot, int(user.telegram_id), channels, entries=entries)
     finally:
