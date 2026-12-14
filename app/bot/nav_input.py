@@ -26,6 +26,7 @@ from aiogram.types import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.chat_cleanup import keep_message, note_throwaway, sweep_above
+from app.bot.chat_screen import keep_in_turn
 from app.bot.nav_inline import NAV_PANEL_CHAT_KEY, NAV_PANEL_MSG_KEY, is_bot_panel_message, panel_is_still_live
 from app.bot.screen_replay import replay_screen
 from app.db.models import BotUser
@@ -178,6 +179,7 @@ async def _tidy_after_step(trigger: Message | None, shown: Message) -> None:
         # The panel tapped stays above its prompt (it shows the choice just made) until the next step.
         if trigger is not None and is_bot_panel_message(trigger):
             context_id = int(trigger.message_id)
+            keep_in_turn(context_id)
     await sweep_above(shown, context_id=context_id)
 
 

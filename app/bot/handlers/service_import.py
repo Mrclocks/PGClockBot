@@ -25,6 +25,8 @@ from app.bot.nav_input import (
     register_cancel_code,
     try_legacy_cancel,
 )
+from app.bot.chat_cleanup import forget_single_message
+from app.bot.chat_screen import skip_sweep
 from app.bot.import_prompt import HIDE_DONE, HOME_ADD_CALLBACK, HOME_HIDE_CALLBACK
 from app.bot.service_import_ui import ADD_CALLBACK, announce_new_request, import_enabled
 from app.db.models import BotUser
@@ -118,9 +120,11 @@ async def svc_add_existing_from_home(
 @router.callback_query(F.data == HOME_HIDE_CALLBACK)
 async def svc_hide_home_offer(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
     """«نمایش نده»: the home offer never comes back for this customer in this shop."""
+    skip_sweep()
     await dismiss_offer(session, int(db_user.id), current_shop_reseller_id())
     await callback.answer(HIDE_DONE)
     if callback.message is not None:
+        forget_single_message(callback.message, bot=getattr(callback, "bot", None))
         try:
             await callback.message.delete()
         except TelegramAPIError:
