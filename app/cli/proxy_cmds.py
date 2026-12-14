@@ -11,10 +11,9 @@ import sys
 
 from app.cli.context import CliContext
 from app.cli.output import CliError, header, info, kv, ok
-from app.services.outbound_proxy import ROUTE_ENV_KEYS, ProxyRoute, ProxyUrlError, route_status
+from app.services.outbound_proxy import ROUTE_ENV_KEYS, ProxyRoute, ProxyUrlError, route_status, terminal_mode_text
 from app.services.outbound_proxy_settings import save_route_proxies
 
-ROUTE_CHOICES = tuple(route.value for route in ProxyRoute)
 INVALID_ADDRESS_EXIT = 2
 INVALID_ADDRESS_TEXT = "Invalid proxy address: use socks5://host:port or http://host:port (optionally user:pass@)"
 RESTART_HINT = "Restart the service to apply (the server menu does this for you)."
@@ -24,8 +23,7 @@ def cmd_proxy_status(ctx: CliContext) -> int:
     header("proxy")
     for route in ProxyRoute:
         status = route_status(route)
-        shown = {"proxy": status.proxy_display, "invalid": "invalid address (connecting directly)"}
-        kv(f"{route.value} ({ROUTE_ENV_KEYS[route]})", shown.get(status.mode, "direct"))
+        kv(f"{route.value} ({ROUTE_ENV_KEYS[route]})", terminal_mode_text(status))
     return 0
 
 

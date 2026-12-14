@@ -227,6 +227,17 @@ def route_status(route: ProxyRoute) -> RouteStatus:
     )
 
 
+def terminal_mode_text(status: RouteStatus) -> str:
+    """How a route connects, in English for the server terminal, without credentials."""
+    if status.mode == "proxy":
+        return status.proxy_display
+    if status.invalid_reason == SOCKS_NOT_INSTALLED:
+        return "SOCKS support not installed yet (connecting directly)"
+    if status.mode == "invalid":
+        return "invalid address (connecting directly)"
+    return "direct"
+
+
 def all_route_statuses() -> list[RouteStatus]:
     return [route_status(route) for route in ProxyRoute]
 

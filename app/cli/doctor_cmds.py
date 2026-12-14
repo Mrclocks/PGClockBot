@@ -29,7 +29,7 @@ from app.cli.context import (
 from app.cli.install_root import MARKER_PATH
 from app.cli.output import header, ok, warn
 from app.cli.service_cmds import _probe_health
-from app.services.outbound_proxy import ProxyRoute, all_route_statuses, configured_proxy
+from app.services.outbound_proxy import ProxyRoute, all_route_statuses, configured_proxy, terminal_mode_text
 from app.services.redact import redact
 import logging
 
@@ -123,11 +123,8 @@ def _proxy_checks() -> list[tuple[str, str, str, str]]:
     """One line per outbound route: how it connects, never with the proxy password."""
     checks = []
     for status in all_route_statuses():
-        if status.mode == "invalid":
-            checks.append((f"proxy_{status.route.value}", "WARN", "invalid address, connecting directly",
-                           "pgclock proxy status"))
-        else:
-            checks.append((f"proxy_{status.route.value}", "OK", status.proxy_display or "direct", ""))
+        level, fix = ("WARN", "pgclock proxy status") if status.mode == "invalid" else ("OK", "")
+        checks.append((f"proxy_{status.route.value}", level, terminal_mode_text(status), fix))
     return checks
 
 
