@@ -32,6 +32,7 @@ from app.services.pg_read_resilience import (
     validate_panel_base,
 )
 from app.services.security_policy import UnsafePgUrlError, assert_safe_pg_base_url
+from app.services.outbound_proxy import ProxyRoute, route_transport
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +67,16 @@ _validated_targets: dict[str, tuple[str, float]] = {}
 _discovered_api_bases: dict[str, str] = {}
 
 
+def _consume_task_outcome(task: asyncio.Task[Any]) -> None:
+    if not task.cancelled():
+        task.exception()
+
+
+def _bearer_value(headers: dict[str, str]) -> str:
+    """The token a request was sent with, so a 401 discards exactly that one."""
+    return (headers.get("Authorization") or "").removeprefix("Bearer ")
+
+
 def _remember_api_base(configured: str, api_base: str) -> None:
     if len(_discovered_api_bases) >= MAX_VALIDATED_TARGETS:
         _discovered_api_bases.clear()
@@ -79,7 +90,8 @@ def new_panel_http_client(base_url: str, *, timeout: httpx.Timeout = PG_HTTP_TIM
         timeout=timeout,
         # Never follow redirects with Bearer tokens (SSRF / credential forwarding)
         follow_redirects=False,
-        transport=httpx.AsyncHTTPTransport(retries=PG_CONNECT_RETRIES, limits=PG_HTTP_LIMITS),
+        transport=route_transport(ProxyRoute.PANEL, retries=PG_CONNECT_RETRIES, limits=PG_HTTP_LIMITS),
+        trust_env=False,
         event_hooks={"request": [attach_trace]},
     )
 
@@ -202,6 +214,9 @@ def is_panel_rejection(exc: BaseException) -> bool:
     return panel is not None and panel.status_code == 422
 
 
+HTTP_METHOD_NOT_ALLOWED = 405
+
+
 def is_pg_not_found(exc: BaseException) -> bool:
     """True when PasarGuard reports the target resource is missing (HTTP 404).
 
@@ -209,6 +224,18 @@ def is_pg_not_found(exc: BaseException) -> bool:
     (resource gone) is already true — not a transport/outage failure.
     """
     return isinstance(exc, PasarGuardError) and exc.status_code == 404
+
+
+def _is_absent_lookup(exc: BaseException) -> bool:
+    """A direct admin lookup that answered «no such admin» or «no such GET route».
+
+    PasarGuard serves only PUT/DELETE on ``/api/admin/{username}`` and
+    ``/api/admin/by-username/{username}``, so a GET there is refused with 405 for every
+    name; that says nothing about the admin, and the directory scan decides instead.
+    """
+    return is_pg_not_found(exc) or (
+        isinstance(exc, PasarGuardError) and exc.status_code == HTTP_METHOD_NOT_ALLOWED
+    )
 
 
 def is_panel_outage(exc: BaseException) -> bool:
@@ -304,6 +331,12 @@ def _field_errors_detail(fields: dict[str, Any]) -> str | None:
     return "؛ ".join(parts)[:400] or None
 
 
+def _checked_hwid_limit(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("hwid_limit must be a non-negative integer")
+    return value
+
+
 def build_user_create_payload(
     *,
     username: str,
@@ -345,9 +378,8 @@ def build_user_create_payload(
                 .replace("+00:00", "Z")
             )
     if hwid_limit is not None:
-        # 0 / negative → omit (unlimited); positive → device cap
-        if int(hwid_limit) > 0:
-            payload["hwid_limit"] = int(hwid_limit)
+        # None inherits the role/global fallback; 0 turns the HWID check off.
+        payload["hwid_limit"] = _checked_hwid_limit(hwid_limit)
     if note:
         payload["note"] = note
     return payload
@@ -397,9 +429,15 @@ def build_user_modify_payload(
     data_limit: int | None = None,
     expire_ts: int | None = None,
     hwid_limit: int | None = None,
+    clear_hwid_limit: bool = False,
     status: str | None = None,
 ) -> dict[str, Any]:
-    """Body for ``PUT /api/user/{id}``; ``status`` may be the user's current status as read from the panel."""
+    """Body for ``PUT /api/user/{id}``; ``status`` may be the user's current status as read from the panel.
+
+    ``hwid_limit`` is sent when given (``0`` turns the HWID check off). ``clear_hwid_limit``
+    sends an explicit ``null``, which PasarGuard reads as "inherit the role/global fallback";
+    leaving both out keeps the user's current value.
+    """
     from datetime import datetime, timezone
 
     payload: dict[str, Any] = {}
@@ -419,8 +457,12 @@ def build_user_modify_payload(
                 .isoformat()
                 .replace("+00:00", "Z")
             )
+    if hwid_limit is not None and clear_hwid_limit:
+        raise ValueError("hwid_limit and clear_hwid_limit are mutually exclusive")
     if hwid_limit is not None:
-        payload["hwid_limit"] = int(hwid_limit) if int(hwid_limit) > 0 else None
+        payload["hwid_limit"] = _checked_hwid_limit(hwid_limit)
+    elif clear_hwid_limit:
+        payload["hwid_limit"] = None
     status = writable_user_status(status, quota_changed=data_limit is not None or expire_ts is not None)
     if status:
         payload["status"] = status
@@ -475,6 +517,7 @@ class PasarGuardClient:
             self._token = (self.settings.pg_access_token or None) or None
         if self._token == "":
             self._token = None
+        self._login_flight: asyncio.Task[str] | None = None
         self._client = new_panel_http_client(self.base_url)
         self._http_rebuild = HttpRebuildState()
 
@@ -593,6 +636,30 @@ class PasarGuardClient:
                 return self._token
             # Renew before PasarGuard starts answering 401, saving a failed round trip.
             self._token = None
+        return await self._join_login()
+
+    async def _join_login(self) -> str:
+        """Run at most one password login per client and share its outcome.
+
+        Startup work and requests that arrive together all find no token; without
+        this each of them logged in, and PasarGuard notified every login. Waiters
+        share a failure too, so a wrong password or a dead panel is tried once.
+        """
+        flight = getattr(self, "_login_flight", None)
+        if flight is None or flight.done() or flight.get_loop() is not asyncio.get_running_loop():
+            flight = asyncio.create_task(self._log_in())
+            # A login whose callers were all cancelled must not log an unretrieved error.
+            flight.add_done_callback(_consume_task_outcome)
+            self._login_flight = flight
+        # One cancelled caller must not cancel the login the others wait for.
+        return await asyncio.shield(flight)
+
+    def discard_rejected_token(self, rejected: str) -> None:
+        """Forget ``rejected`` only if it is still current; a newer token stays."""
+        if rejected and self._token == rejected:
+            self._token = None
+
+    async def _log_in(self) -> str:
         await self._ensure_api_base()
         if self._login_username:
             username = self._login_username
@@ -762,7 +829,8 @@ class PasarGuardClient:
                 # Bearer: clear JWT and re-login once. API key: same key cannot recover —
                 # skip retry (would only double the same unauthorized request).
                 if not self._api_key:
-                    self._token = None
+                    # Concurrent 401s for one expired token then share a single re-login.
+                    self.discard_rejected_token(_bearer_value(headers))
                     headers.update(await self._headers())
                     resp = await send_request(self._http(), method, path, headers=headers, **kwargs)
         except Exception as exc:
@@ -829,6 +897,14 @@ class PasarGuardClient:
 
     async def reset_user_by_id(self, user_id: int) -> dict:
         return await self.request("POST", f"/api/user/by-id/{user_id}/reset")
+
+    async def get_user_hwids(self, user_id: int) -> dict:
+        """The user's registered devices: ``{"hwids": [...], "count": n}`` (``hwids.read``)."""
+        return await self.request("GET", f"/api/user/{user_id}/hwids", use_cache=False)
+
+    async def reset_user_hwids(self, user_id: int) -> dict:
+        """Remove every registered device of the user (``hwids.delete``)."""
+        return await self.request("POST", f"/api/user/{user_id}/hwids/reset")
 
     async def revoke_sub_by_id(self, user_id: int) -> dict:
         return await self.request("POST", f"/api/user/by-id/{user_id}/revoke_sub")
@@ -1001,7 +1077,7 @@ class PasarGuardClient:
             try:
                 data = await self.request("GET", path)
             except Exception as exc:
-                saw_unreachable = saw_unreachable or not is_pg_not_found(exc)
+                saw_unreachable = saw_unreachable or not _is_absent_lookup(exc)
                 continue
             if _is_admin_named(data, username):
                 return "ok", data

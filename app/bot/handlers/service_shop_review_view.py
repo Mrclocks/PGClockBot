@@ -11,6 +11,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import BACKUP_HUB_CALLBACK
 from app.bot.auth import require_bot_owner
 from app.bot.hub_entries import SERVICE_SHOP_REVIEW_CALLBACK
 from app.bot.nav_inline import with_inline_back
@@ -31,7 +32,7 @@ router = Router(name="service_shop_review_view")
 
 PAGE_SIZE = 8
 LIST_CALLBACK = SERVICE_SHOP_REVIEW_CALLBACK
-BACK_CALLBACK = "nv:adm:system"
+BACK_CALLBACK = BACKUP_HUB_CALLBACK
 PLATFORM_CHOICE = "p"
 ID = r"(\d{1,12})"
 

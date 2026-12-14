@@ -31,6 +31,26 @@ class StrEnumTests(unittest.TestCase):
         self.assertEqual(f"{ServiceListState.EXPIRED}", "expired")
         self.assertIs(ServiceListState("on_hold"), ServiceListState.ON_HOLD)
 
+    def test_error_page_audience_loads_and_reads_as_its_value(self) -> None:
+        from app.api.error_pages import ErrorAudience
+
+        self.assertEqual(ErrorAudience.CUSTOMER, "customer")
+        self.assertEqual(f"{ErrorAudience.PANEL}", "panel")
+
+    def test_device_limit_policy_loads_and_reads_as_its_value(self) -> None:
+        from app.services.device_limit import HwidPolicy
+
+        self.assertEqual(HwidPolicy.UNLIMITED, "unlimited")
+        self.assertEqual(f"{HwidPolicy.LIMIT}", "limit")
+        self.assertIs(HwidPolicy("panel"), HwidPolicy.PANEL)
+
+    def test_outbound_proxy_route_loads_and_reads_as_its_value(self) -> None:
+        from app.services.outbound_proxy import ProxyRoute
+
+        self.assertEqual(ProxyRoute.TELEGRAM, "telegram")
+        self.assertEqual(f"{ProxyRoute.PAYMENT}", "payment")
+        self.assertIs(ProxyRoute("panel"), ProxyRoute.PANEL)
+
 
 class TimeoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_slow_block_raises_the_builtin_timeout_error(self) -> None:

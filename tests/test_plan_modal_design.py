@@ -19,12 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 RESELLER_FORM_FIELDS = {
     "billing_mode", "plan_kind", "category_id", "name", "price", "price_per_gb", "sort_order", "description",
     "duration_days", "included_gb", "included_users", "addon_gb", "addon_users", "renew_price",
-    "renew_pricing_mode", "create_pg_admin", "share_pg_panel_url", "carry_remaining_period",
+    "renew_pricing_mode", "share_pg_panel_url", "carry_remaining_period",
     "keep_extra_gb_on_renew", "keep_extra_users_on_renew", "allow_buy_extra", "extra_gb_price", "extra_user_price", "extra_gb_amount",
     "extra_gb_style", "extra_user_amount", "extra_user_style", "pg_role_id", "is_active", "button_style",
 }
 RISKY = {"payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "service_cleanup", "free_checkout",
-         "accounts_disable"}
+         "accounts_disable", "finance_export", "emergency_service", "reservations"}
 
 
 def render_reseller_form() -> str:
@@ -57,7 +57,7 @@ class FeaturePermGroupTests(unittest.TestCase):
     def test_suggested_defaults_match_the_server_default(self) -> None:
         on = {p.key for g in feature_perm_groups() for p in g.perms if p.default}
         self.assertEqual(on, set(DEFAULT_FEATURE_PERMS.split(",")))
-        self.assertEqual(len(on), 14)
+        self.assertEqual(len(on), 15)
 
     def test_money_and_purge_actions_are_one_risky_group_that_starts_off(self) -> None:
         risky = [g for g in feature_perm_groups() if g.risky]

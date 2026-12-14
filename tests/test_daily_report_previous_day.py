@@ -14,9 +14,9 @@ from app.services.daily_report import (
     ACTOR_OWNER,
     previous_day_activity,
     collect_report_values,
-    format_jalali_parts,
     previous_tehran_day_bounds,
 )
+from app.services.jalali_date import format_jalali_parts
 from tests.postgres_support import scoped_async_engine
 
 _TEHRAN = ZoneInfo("Asia/Tehran")

@@ -42,6 +42,16 @@
   /* Bot / PG solid chrome — no gradient borders */
   --bot-line: #e08a3c;
   --pg-line: #3d8fd1;
+  /* Internet operator tags on the outage page; the light theme darkens each for contrast on white. */
+  --op-mci: #2dd4bf;
+  --op-irancell: #facc15;
+  --op-rightel: #f472b6;
+  --op-tci: #60a5fa;
+  --op-shatel: #c084fc;
+  --op-mobinnet: #4ade80;
+  --op-asiatech: #818cf8;
+  --op-red: #f87171;
+  --op-other: #f4f4f5;
   /* Motion — visible but calm */
   --motion-fast: 180ms;
   --motion-med: 280ms;
@@ -350,8 +360,10 @@ p, li, .hint, .flash, .flash-copy, label, small.muted,
   min-height: 0;
   height: 100%;
   max-height: 100dvh;
-  /* Top chrome: --page-title-gap. Bottom inset lives on .site-footer only. */
-  padding: var(--page-title-gap) var(--space-4) 0;
+  /* Top chrome: --page-title-gap. Bottom inset lives on .site-footer only. --main-gutter is also what the footer
+     reaches back over, so its bar spans the whole content column edge to edge. */
+  --main-gutter: var(--space-4);
+  padding: var(--page-title-gap) var(--main-gutter) 0;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
@@ -1700,6 +1712,29 @@ input:active, select:active, textarea:active {
 /* Symmetric padding for text fields only — select keeps asymmetric room for chevron */
 input {
   padding: 0 var(--space-2);
+}
+/* Date and time fields: iOS draws them natively with a minimum width wider than a half column, so two of them side
+   by side spilled out of their card. Without the native look they take the column's width like any field and still
+   open the system picker, but iOS then puts the value at the top-right of the box. The value is centred like a
+   picker button. The centring sits on the value's own box (iOS) and edit row (Chrome): the field-level rules for
+   alignment and line height are long :not() chains that outrank any selector written for the field itself. The
+   line is as tall as the box below the 3px Latin-digit nudge (see the number fields rule). */
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"])::-webkit-date-and-time-value {
+  margin: 0;
+  line-height: calc(var(--btn-h) - 2px - 3px);
+  text-align: center;
+}
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"])::-webkit-datetime-edit {
+  flex: 1 1 auto;
+  padding: 0;
+  text-align: center;
 }
 /* Wide / multi-line editors — same corner language as cards, never full pill */
 textarea,
@@ -3934,6 +3969,9 @@ code.env-fname {
 
 .site-footer {
   margin-top: auto;
+  /* Full width: the bar steps out over .main's side gutter and keeps its content on the page's edge. */
+  margin-inline: calc(-1 * var(--main-gutter, 0px));
+  padding-inline: var(--main-gutter, 0px);
   padding-top: var(--page-title-gap);
   /* Same inset owner as .side-foot — desktop/mobile/PWA one path */
   padding-bottom: var(--bottom-inset);
@@ -4082,6 +4120,31 @@ code.env-fname {
 }
 .setting-help-summary:hover,
 .setting-help-summary:focus-visible {
+  color: var(--foreground);
+}
+/* «راهنما» that opens a guide page: the same quiet label, with a chevron pointing forward (RTL: left). */
+.setting-help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  align-self: flex-start;
+  font-size: var(--fs-2);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--muted-fg);
+  text-decoration: none;
+}
+.setting-help-link::after {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border-left: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.75;
+}
+.setting-help-link:hover,
+.setting-help-link:focus-visible {
   color: var(--foreground);
 }
 .setting-help-body {
@@ -5546,7 +5609,8 @@ form.settings-form > .actions.sticky-actions,
     min-width: 0;
     width: 100%;
     /* Bottom inset lives on .site-footer only — never here (that split separators). */
-    padding: var(--page-title-gap) var(--space-2) 0;
+    --main-gutter: var(--space-2);
+    padding: var(--page-title-gap) var(--main-gutter) 0;
     overflow-x: clip;
     overflow-y: visible;
     display: flex;
@@ -6181,6 +6245,15 @@ html[data-theme="light"] {
   --ok-text: #15803d;
   --danger-text: #b91c1c;
   --warn-text: #a16207;
+  --op-mci: #0f766e;
+  --op-irancell: #a16207;
+  --op-rightel: #be185d;
+  --op-tci: #1d4ed8;
+  --op-shatel: #7e22ce;
+  --op-mobinnet: #15803d;
+  --op-asiatech: #1e3a8a;
+  --op-red: #b91c1c;
+  --op-other: #3f3f46;
   --modal-frost-bg: color-mix(in srgb, var(--bg-card) 58%, transparent);
   --modal-frost-bg-fallback: color-mix(in srgb, var(--bg-card) 94%, transparent);
 }
@@ -10195,15 +10268,6 @@ html[data-theme="light"] .ui-select-menu button[data-tone="danger"]:hover {
 .pay-dest-fields input {
   width: 100%;
 }
-.pay-dest-fields .pay-dest-check {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--fs-3);
-}
-.pay-dest-fields .pay-dest-check input {
-  width: auto;
-}
 .pay-dest-remove-btn {
   width: 100%;
   justify-content: center;
@@ -12058,7 +12122,8 @@ html[data-theme="light"] .ov-spark-up, html[data-theme="light"] .ov-chart-legend
 .magic-link-input { height: var(--btn-h); min-height: var(--btn-h); }
 /* The panel font draws Latin digits higher than Persian letters; number fields move their text
    down a little so the digits read centred like the Persian text of other fields. */
-input[dir="ltr"], input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], input[data-money] {
+input[dir="ltr"], input[inputmode="numeric"], input[inputmode="decimal"], input[type="number"], input[data-money],
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) {
   padding-top: 3px; padding-bottom: 0;
 }
 /* A colour card's menu sits at the bottom, so menus in one row line up even when a label wraps. */
@@ -12298,7 +12363,8 @@ td.cell-wrap { white-space: normal; }
 .ds .ds-chips.plan-cat-chips { --ds-chip-cols: 3; }
 .ds .plan-cat-chips > button { gap: var(--space-1); overflow: hidden; }
 .plan-cat-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.plan-cat-chip-off { font-size: var(--fs-1); color: var(--muted-fg); }
+/* A short note after a chip's name: «خاموش» on a category, or a category custom plan's state («روشن · بالا»). */
+.plan-cat-chip-off, .plan-cat-chip-note { font-size: var(--fs-1); color: var(--muted-fg); white-space: nowrap; }
 .ds .plan-cat-chips > .plan-cat-chip-new { color: var(--brand); border-style: dashed; }
 /* Adding a category in the form: name, bot colour and a round «+», one row at field height. */
 .plan-cat-new { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
@@ -12335,3 +12401,14 @@ td.cell-wrap { white-space: normal; }
   border-color: color-mix(in srgb, var(--ok) 45%, transparent);
   background: color-mix(in srgb, var(--ok) 14%, transparent);
 }
+
+/* Setup wizard: a numbered how-to inside the step's note, and the fields of one sign-in method. */
+.ds .ds-note.setup-guide { align-items: flex-start; }
+.setup-guide-copy { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.setup-guide-copy ol { margin: 0; list-style-type: persian; padding-inline-start: var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); }
+.setup-auth-fields,
+.setup-port-warn { display: flex; flex-direction: column; gap: var(--space-2); }
+.setup-auth-fields[hidden],
+.setup-port-warn[hidden] { display: none; }
+.pg-port-warn { display: flex; flex-direction: column; gap: var(--space-2); }
+.pg-port-warn[hidden] { display: none; }

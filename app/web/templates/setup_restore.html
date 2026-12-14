@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_switch %}
+{% block title %}ریستور بکاپ{% endblock %}
+{% block auth %}
+{% set st = restore_status or {} %}
+{% set levels = {'ok': ('ok', 'آماده'), 'info': ('neutral', 'اطلاع'), 'warn': ('warn', 'توجه'), 'block': ('danger', 'مانع')} %}
+<div class="auth-wrap auth-wrap--atmo">
+  <div class="auth-atmosphere" aria-hidden="true">
+    <span class="auth-orb auth-orb-a"></span>
+    <span class="auth-orb auth-orb-b"></span>
+    <span class="auth-grid"></span>
+  </div>
+  <div class="auth-panel auth-panel--stage setup-panel ds">
+    <div class="auth-brand">
+      <span class="brand-logo" aria-hidden="true"><img src="/static/logo-64.png" alt="" /></span>
+      <h1 dir="ltr">MrClockBot</h1>
+      <p>ریستور بکاپ نصب قبلی</p>
+    </div>
+
+    {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+    {% if flash_ok and not running %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+    {% if st.state == 'error' and not running %}<div class="flash err">ریستور قبلی انجام نشد و همه‌چیز به حالت قبل برگشت: {{ st.message or st.error }}</div>{% endif %}
+
+    {# —— Progress (shown while a restore runs, and by the script after start) —— #}
+    <div class="auth-form auth-form--card" id="setup-restore-progress"
+         data-running="{{ '1' if running else '0' }}" data-percent="{{ st.percent or 0 }}"{% if not running %} hidden{% endif %}>
+      <h2 class="setup-title">در حال ریستور</h2>
+      <p class="muted setup-lead" id="setup-restore-message" role="status">{{ st.message or 'در حال ریستور…' }}</p>
+      <div class="setup-probe-bar" aria-hidden="true"><i id="setup-restore-fill"></i></div>
+      <ol class="setup-probe-steps" id="setup-restore-steps">
+        <li data-step="validate">بررسی بکاپ</li>
+        <li data-step="tools">نصب ابزار PostgreSQL</li>
+        <li data-step="safety">پشتیبان ایمنی</li>
+        <li data-step="db">بازیابی دیتابیس</li>
+        <li data-step="migrate">به‌روزرسانی ساختار دیتابیس</li>
+        <li data-step="env">بازیابی .env و گواهی</li>
+        <li data-step="uploads">بازیابی فایل‌ها</li>
+        <li data-step="restart">راه‌اندازی مجدد سرویس</li>
+      </ol>
+      <div class="flash warn">تا پایان کار این صفحه را نبندید؛ ممکن است چند دقیقه طول بکشد.</div>
+    </div>
+
+    {# —— Done: the script shows this once the restored panel answers —— #}
+    <div class="auth-form auth-form--card" id="setup-restore-done" hidden>
+      <h2 class="setup-title">ریستور کامل شد</h2>
+      <p class="muted setup-lead">همهٔ اطلاعات منتقل شد و پنل با تنظیمات بکاپ راه‌اندازی شد. با نام کاربری و رمز وب‌پنل سرور قبلی وارد شوید.</p>
+      <div class="flash warn">اگر سرور قبلی هنوز روشن است، سرویس ربات آن را خاموش کنید تا پیام‌ها و تمدیدها دوبار اجرا نشوند.</div>
+      <a class="btn btn-block" id="setup-restore-login" href="/login">{{ icon('login', 'btn-ico') }}ورود به وب‌پنل</a>
+    </div>
+    <div class="auth-form auth-form--card" id="setup-restore-continue" hidden>
+      <h2 class="setup-title">اطلاعات منتقل شد</h2>
+      <p class="muted setup-lead">این بکاپ تنظیمات ربات (.env) را نداشت؛ داده‌ها بازیابی شد. توکن ربات و اتصال پاسارگارد را در ادامهٔ راه‌اندازی وارد کنید.</p>
+      <a class="btn btn-block" id="setup-restore-next" href="/setup?step=2">{{ icon('chev', 'btn-ico') }}ادامهٔ راه‌اندازی</a>
+    </div>
+
+    {% if not running %}
+    {% if report %}
+    {# —— The check of the uploaded backup —— #}
+    <form class="auth-form auth-form--card" method="post" action="/setup/restore/start" id="setup-restore-form" data-phrase="{{ restore_confirm_phrase }}">
+      <h2 class="setup-title">نتیجهٔ بررسی بکاپ</h2>
+      <input type="hidden" name="backup_id" value="{{ check_id }}" />
+      {% if report.facts %}
+      <ul class="bc-lines">
+        <li><span class="bc-line-copy"><strong>تاریخ ساخت</strong></span><span class="bc-line-value">{{ report.facts.created_at | datetime }}</span></li>
+        <li><span class="bc-line-copy"><strong>نسخهٔ پنل</strong></span><span class="bc-line-value" dir="ltr">v{{ report.facts.app_version }}</span></li>
+        <li><span class="bc-line-copy"><strong>فایل .env</strong></span><span class="bc-line-value">{{ 'دارد' if report.facts.include_env else 'ندارد' }}</span></li>
+        {% if report.facts.public_host %}<li><span class="bc-line-copy"><strong>دامنهٔ پنل</strong></span><span class="bc-line-value" dir="ltr">{{ report.facts.public_host }}</span></li>{% endif %}
+      </ul>
+      {% endif %}
+      <ul class="bc-lines">
+        {% for check in report.checks %}
+        {% set tone = levels.get(check.level, levels['info']) %}
+        <li><span class="bc-line-copy"><strong>{{ check.title }}</strong>{% if check.detail %}<small>{{ check.detail }}</small>{% endif %}</span><span class="badge {{ tone[0] }}">{{ tone[1] }}</span></li>
+        {% endfor %}
+      </ul>
+      {% if report.can_restore %}
+      <div class="ds-rows">{{ ds_switch('restore_env', 'بازیابی .env و گواهی SSL', 'توکن ربات، اتصال پاسارگارد و آدرس پنل از بکاپ می‌آیند؛ اتصال دیتابیس و پورت این سرور دست نمی‌خورد.', checked=report.facts.include_env) }}</div>
+      <label>برای شروع، کلمهٔ «{{ restore_confirm_phrase }}» را بنویسید
+        <input name="confirm_phrase" id="setup-restore-phrase" type="text" required autocomplete="off" spellcheck="false" />
+      </label>
+      <button class="btn btn-block btn-danger" type="submit" id="setup-restore-start">{{ icon('upload', 'btn-ico') }}شروع ریستور</button>
+      {% else %}
+      {% if report.update_channel %}
+      <div class="flash err">نسخهٔ این نصب از بکاپ قدیمی‌تر است. روی سرور <code dir="ltr">pgclock.sh</code> را اجرا کنید، پنل را از کانال «{{ 'توسعه' if report.update_channel == 'dev' else 'پایدار' }}» به‌روز کنید و دوباره همین صفحه را باز کنید.</div>
+      {% endif %}
+      <a class="btn btn-ghost btn-block" href="/setup/restore">{{ icon('upload', 'btn-ico') }}آپلود بکاپ دیگر</a>
+      {% endif %}
+    </form>
+    {% else %}
+    {# —— Upload —— #}
+    <form class="auth-form auth-form--card" method="post" action="/setup/restore/upload" enctype="multipart/form-data" id="setup-restore-upload">
+      <h2 class="setup-title">آپلود بکاپ</h2>
+      {% if missing_backup %}<div class="flash err">فایل بکاپ پیدا نشد؛ دوباره آپلود کنید.</div>{% endif %}
+      <ul class="setup-hint">
+        <li>بکاپ «شامل .env» از سرور قبلی بگیرید تا توکن ربات، اتصال پاسارگارد، آدرس پنل و گواهی SSL هم منتقل شوند.</li>
+        <li>اگر پنل قبلی دامنه داشت، رکورد A دامنه را به IP این سرور تغییر دهید؛ بررسی بکاپ وضعیت دامنه را نشان می‌دهد.</li>
+        <li>قبل از ریستور، هیچ چیزی تغییر نمی‌کند؛ اول نتیجهٔ بررسی را می‌بینید.</li>
+        <li>برای فایل بزرگ‌تر از ۵۰۰ مگابایت، از گزینهٔ ریستور در منوی <code dir="ltr">pgclock.sh</code> روی سرور استفاده کنید.</li>
+      </ul>
+      <label class="upload-box">
+        <input type="file" name="file" accept=".zip,application/zip" required />
+        <span class="upload-box-plus" aria-hidden="true">+</span>
+        <span class="upload-box-title">انتخاب فایل بکاپ</span>
+        <span class="upload-box-hint muted">فایل ZIP بکاپ را انتخاب کنید</span>
+        <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+      </label>
+      <div class="setup-actions">
+        <a class="btn btn-ghost" href="/setup">{{ icon('back', 'btn-ico') }}قبلی</a>
+        <button class="btn" type="submit" id="setup-restore-upload-btn">{{ icon('upload', 'btn-ico') }}آپلود و بررسی</button>
+      </div>
+    </form>
+    {% endif %}
+    {% endif %}
+
+    <div class="auth-foot">© ۲۰۲۶ MrClockBot</div>
+  </div>
+</div>
+<script src="/static/setup-restore.js?v={{ asset_v('setup-restore.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% endblock %}

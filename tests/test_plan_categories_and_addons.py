@@ -153,7 +153,8 @@ class ServiceAddonScopeTests(unittest.TestCase):
         for pack in (vip,):
             pack.is_general = False
         self.assertTrue(pack_matches_service_category(vip, 7))
-        self.assertFalse(pack_matches_service_category(vip, None))
+        # A service without a category (a custom plan) may buy any category's pack.
+        self.assertTrue(pack_matches_service_category(vip, None))
         self.assertFalse(pack_matches_service_category(vip, 9))
         # A general pack fits every category and uncategorized services.
         self.assertTrue(pack_matches_service_category(general, None))
@@ -383,6 +384,8 @@ class ApplyServiceAddonUnpackTests(unittest.IsolatedAsyncioTestCase):
         session.execute = AsyncMock(return_value=claim_result)
         session.commit = AsyncMock()
         session.refresh = AsyncMock()
+        # No gift is being put on the service (``lock_service_mutation`` asks with ``scalar``).
+        session.scalar = AsyncMock(return_value=None)
         # Pack/service missing → ValueError after successful unpack
         session.get = AsyncMock(return_value=None)
 

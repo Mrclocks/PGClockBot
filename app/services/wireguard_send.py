@@ -46,7 +46,7 @@ _ADMIN_TEXTS = {
     REASON_UNAVAILABLE: "پنل پاسارگارد به درخواست فایل WireGuard پاسخ نداد یا خطا داد.",
 }
 _NO_FILE_ADMIN_TEXT = (
-    "سرویس <code>{username}</code> آدرس وایرگارد دارد ولی پنل فایل ‎.conf برایش نداد. "
+    "این سرویس آدرس وایرگارد دارد ولی پنل فایل ‎.conf برایش نداد. "
     "تنظیم هاست WireGuard را در پنل بررسی کنید."
 )
 # reason -> monotonic time of the last admin alert; at most one entry per reason.
@@ -133,5 +133,7 @@ async def _alert_platform_admins(bot: Bot, session: AsyncSession, reason: str, *
         return
     if not _claim_admin_alert(reason):
         return
-    text = _ADMIN_TEXTS.get(reason) or _NO_FILE_ADMIN_TEXT.format(username=html.escape(username or "—"))
-    await notify_wireguard_missing(bot, session, text)
+    if reason in _ADMIN_TEXTS:
+        await notify_wireguard_missing(bot, session, _ADMIN_TEXTS[reason])
+        return
+    await notify_wireguard_missing(bot, session, _NO_FILE_ADMIN_TEXT, username=username)

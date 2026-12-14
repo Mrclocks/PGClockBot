@@ -259,10 +259,15 @@ def results_panel(
 SETTINGS_SEARCH_CALLBACKS = frozenset({COMMAND_CENTER_SETTINGS_CALLBACK, LEGACY_SETTINGS_SEARCH_CALLBACK})
 
 
+def settings_back(home_callback: str) -> str:
+    """The owner opens settings search and the command center from settings; a shop from its home."""
+    return ADMIN_SETTINGS_CALLBACK if home_callback == ADMIN_HOME_CALLBACK else home_callback
+
+
 def _back_for(viewer: CommandViewer, opened_with: str | None) -> str:
     """Back leads where the search was opened: the owner's settings hub or the panel home."""
-    if opened_with in SETTINGS_SEARCH_CALLBACKS and viewer.home_callback == ADMIN_HOME_CALLBACK:
-        return ADMIN_SETTINGS_CALLBACK
+    if opened_with in SETTINGS_SEARCH_CALLBACKS:
+        return settings_back(viewer.home_callback)
     return viewer.home_callback
 
 

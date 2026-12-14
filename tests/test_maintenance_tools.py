@@ -4,6 +4,7 @@ active shop bot once in the background and refuses a second run while the first 
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -13,6 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import BotUser, ResellerProfile, ShopStaffAction
 from app.services import maintenance
+from app.services.updates import local_version
 from app.services import users as users_service
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
@@ -62,6 +64,14 @@ class MaintenancePageTests(MaintenanceHarness):
         self.assertIn('action="/tools/maintenance/clear-caches"', page)
         self.assertIn('data-confirm-title="پاک کردن کش‌ها"', page)
         self.assertIn('href="/tools/maintenance"', (await self.call(OWNER_SESSION, "GET", "/tools")).text)
+
+    async def test_the_repair_dialog_shows_the_current_version_large(self) -> None:
+        with patch.object(maintenance, "get_reseller_bot_manager", return_value=SimpleNamespace(running_count=lambda: 0)):
+            page = (await self.call(OWNER_SESSION, "GET", "/tools/maintenance")).text
+        dialog = page[page.index('id="modal-repair"'):]
+        version = re.search(r'<div class="upd-ver">\s*<small[^>]*>نسخهٔ فعلی</small>\s*<strong>v([^<]+)</strong>', dialog)
+        self.assertIsNotNone(version)
+        self.assertEqual(version.group(1), local_version())
 
     async def test_with_no_active_shop_there_is_nothing_to_reconnect(self) -> None:
         with patch.object(maintenance, "get_reseller_bot_manager", return_value=SimpleNamespace(running_count=lambda: 0)):

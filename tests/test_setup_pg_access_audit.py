@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from app.bot.keyboards import admin_reply_keyboard, main_reply_keyboard
+from app.bot.keyboards import main_reply_keyboard
 from app.services.identity_chrome import hierarchy_identity
 from app.services.pg_access import (
     public_pg_access_audit,
@@ -153,21 +153,10 @@ class HybridOwnerRepGateTests(unittest.TestCase):
 class WizardAndKeyboardSurfaceTests(unittest.TestCase):
 
     def test_admin_keyboard_hides_resellers_when_denied(self) -> None:
-        from app.bot.keyboards import admin_people_reply_keyboard
-
         ui = {"btn_adm_orders": "سفارش", "btn_adm_payments": "پرداخت", "btn_adm_tickets": "تیکت",
               "btn_adm_plans": "پلن", "btn_adm_users": "کاربران", "btn_adm_pg": "پاسارگارد",
               "btn_adm_settings": "تنظیمات", "btn_adm_broadcast": "پیام", "btn_adm_preview": "پیش‌نمایش",
               "btn_back": "بازگشت", "btn_menu_home": "خانه"}
-        # Hub always shows «افراد»; ACL hides نمایندگان inside the people group
-        hub_hidden = [b.text for row in admin_reply_keyboard(ui, can_manage_representatives=False).keyboard for b in row]
-        hub_shown = [b.text for row in admin_reply_keyboard(ui, can_manage_representatives=True).keyboard for b in row]
-        self.assertIn("👤 افراد", hub_hidden)
-        self.assertIn("👤 افراد", hub_shown)
-        hidden = [b.text for row in admin_people_reply_keyboard(ui, can_manage_representatives=False).keyboard for b in row]
-        shown = [b.text for row in admin_people_reply_keyboard(ui, can_manage_representatives=True).keyboard for b in row]
-        self.assertNotIn("🤝 نمایندگان", hidden)
-        self.assertIn("🤝 نمایندگان", shown)
         main_hidden = [b.text for row in main_reply_keyboard("admin", ui=ui, can_manage_representatives=False).keyboard for b in row]
         self.assertNotIn("🤝 نمایندگان", main_hidden)
         # The admin main menu only carries the entry to the admin hub.

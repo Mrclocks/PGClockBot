@@ -310,7 +310,8 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
             content=body,
             media_type="application/json; charset=utf-8",
             headers={
-                "Content-Disposition": 'attachment; filename="pgclock-shop-bundle.json"'
+                "Content-Disposition": 'attachment; filename="pgclock-shop-bundle.json"',
+                "Cache-Control": "no-store, private",
             },
         )
 

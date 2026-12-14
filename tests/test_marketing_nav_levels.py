@@ -42,7 +42,6 @@ class NavLevelCase(unittest.IsolatedAsyncioTestCase):
         self.user = BotUser(telegram_id=1)
         patches = [
             patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=True)),
-            patch.object(marketing_tools, "panel_page_url", return_value=None),
         ]
         for p in patches:
             p.start()

@@ -28,6 +28,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import APPEARANCE_CALLBACK
 from app.bot import keyboards as kb
 from app.bot.catalog_panel import BTN_DOWN, BTN_NO_MOVE, BTN_UP, catalog_lines, catalog_rows, columns_row
 from app.bot.edit_mode import (
@@ -95,12 +96,11 @@ shop_router = Router(name="screen_editor_shop")
 
 _CODE_TO_COLOR = {"w": "", "p": "primary", "s": "success", "d": "danger"}
 _RESET_CODE = "x"
-# Where «⬅️ بازگشت» leads from the switches: the owner opened them from the admin home.
-_SETTINGS_BACK = {"a": "nv:adm:home", "r": "res:st:sec:menu"}
+# Where «⬅️ بازگشت» leads from the switches: the screen each panel opens them from.
+_SETTINGS_BACK = {"a": APPEARANCE_CALLBACK, "r": "res:st:sec:menu"}
 _CANCEL_WORDS = ["انصراف", "لغو", "cancel"]
 
 BTN_ENTRY = "✏️ حالت ویرایش منوها"
-BTN_BACK = "⬅️ بازگشت"
 BTN_BACK_TO_MENU = "↩️ بازگشت به منو"
 BTN_EDIT_MAIN_MENU = "✏️ ویرایش منوی اصلی"
 BTN_EDIT_CUSTOMER_MAIN_MENU = "✏️ ویرایش منوی اصلی مشتری"
@@ -220,7 +220,7 @@ def switches_view(actor: EditorActor, *, feature_on: bool, minutes_left: int) ->
         rows.append([_button(f"✏️ حالت ویرایش من: {mine}", _cb(actor, "m0" if minutes_left else "m1"))])
         if minutes_left:
             rows.extend(_main_menu_rows(actor))
-    rows.append([_button(BTN_BACK, _SETTINGS_BACK[audience_code(actor)])])
+    rows.append([kb.back_button(None, _SETTINGS_BACK[audience_code(actor)])])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -338,7 +338,7 @@ def button_view(
         rows.extend(_color_rows(actor, spec.id, index, item, state))
     if not label_ok:
         lines.append("متن این دکمه از اینجا قابل ویرایش نیست.")
-    rows.append([_button(BTN_BACK, _cb(actor, "o", spec.id))])
+    rows.append([kb.back_button(None, _cb(actor, "o", spec.id))])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -474,7 +474,7 @@ async def _switches(callback: CallbackQuery, session: AsyncSession, actor: Edito
         toast = TEXT_EDIT_MODE_OFF if request.view == "m0" else None
     await callback.answer(toast)
     if actor.for_reseller and not feature_on:
-        rows = [[_button(BTN_BACK, _SETTINGS_BACK["r"])]]
+        rows = [[kb.back_button(None, _SETTINGS_BACK["r"])]]
         await _show(callback, (TEXT_FEATURE_OFF_FOR_SHOP, InlineKeyboardMarkup(inline_keyboard=rows)))
         return
     await _show(callback, switches_view(actor, feature_on=feature_on, minutes_left=edit_mode_store.minutes_left(actor)))
@@ -547,7 +547,7 @@ async def _ask_label(
         f"یک خط، حداکثر {LABEL_MAX_LENGTH} کاراکتر.\n"
         "برای انصراف: انصراف"
     )
-    rows = [[_button(BTN_BACK, _cb(actor, "b", screen.spec.id, index, screen.state))]]
+    rows = [[kb.back_button(None, _cb(actor, "b", screen.spec.id, index, screen.state))]]
     await _show(callback, (prompt, InlineKeyboardMarkup(inline_keyboard=rows)))
 
 
@@ -578,7 +578,7 @@ async def _ask_screen_text(
         )
         rows = [[_button(BTN_HIDE_CAPTION, _cb(actor, "dh", spec_id))]] if can_hide_caption(spec_id) else []
         rows.append([_button(BTN_RESET_CAPTION, _cb(actor, "dr", spec_id))])
-    rows.append([_button(BTN_BACK, _cb(actor, "o", spec_id))])
+    rows.append([kb.back_button(None, _cb(actor, "o", spec_id))])
     await _show(callback, (prompt, InlineKeyboardMarkup(inline_keyboard=rows)))
 
 

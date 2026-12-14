@@ -19,6 +19,7 @@ from app.db.models import (
     PanelTicketPriority,
     PanelTicketStatus,
 )
+from app.services.ticket_rules import SUBJECT_MAX, SUBJECT_TOO_LONG
 
 STATUS_LABELS = {
     PanelTicketStatus.OPEN.value: "باز",
@@ -291,6 +292,8 @@ async def create_ticket(
     msg = (body or "").strip()
     if len(sub) < 3:
         raise ValueError("موضوع حداقل ۳ کاراکتر باشد")
+    if len(sub) > SUBJECT_MAX:
+        raise ValueError(SUBJECT_TOO_LONG)
     if len(msg) < 1 and not attachment:
         raise ValueError("متن پیام یا فایل پیوست لازم است")
     if actor["role"] == "reseller" and not actor["reseller_user_id"]:
@@ -299,7 +302,7 @@ async def create_ticket(
         raise PermissionError("شناسه ادمین فرعی مشخص نیست")
 
     ticket = PanelTicket(
-        subject=sub[:255],
+        subject=sub,
         status=PanelTicketStatus.OPEN.value,
         priority=normalize_priority(priority),
         opener_role=actor["role"],

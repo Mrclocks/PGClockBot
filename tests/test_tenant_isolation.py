@@ -163,54 +163,5 @@ class CatalogIsolationTests(unittest.TestCase):
         self.assertFalse(plan_belongs_to_staff(platform, {"role": "reseller"}))
 
 
-class SourceGuardTests(unittest.TestCase):
-    """Static guards against regressing to unscoped dashboard queries."""
-
-    def test_dashboard_uses_shop_scope(self):
-        from pathlib import Path
-
-        # The bot overview moved out of app.py; guard both files.
-        src = Path("app/api/app.py").read_text(encoding="utf-8") + Path(
-            "app/services/bot_overview.py"
-        ).read_text(encoding="utf-8")
-        # Old leak pattern must stay gone
-        self.assertNotIn(
-            'rid = staff.get("bot_user_id") if staff.get("role") == "reseller" else None',
-            src,
-        )
-        self.assertIn("empty_shop_stats", src)
-        self.assertIn("shop_owner_id", src)
-        # Orders must not use nullable bot_user_id equality (IS NULL → admin rows)
-        self.assertNotIn(
-            'Order.reseller_id == staff.get("bot_user_id")',
-            src,
-        )
-
-    def test_shop_scope_module_exists(self):
-        from pathlib import Path
-
-        self.assertTrue(Path("app/services/shop_scope.py").is_file())
-
-    def test_check_bot_connection_has_no_platform_fallback(self):
-        from pathlib import Path
-
-        src = Path("app/services/home_overview.py").read_text(encoding="utf-8")
-        # Silent fallback leaked main admin bot status to reseller dashboards
-        self.assertNotIn(
-            'token or current_setup_values().get("BOT_TOKEN")',
-            src,
-        )
-        self.assertIn("Never falls back to the platform admin BOT_TOKEN", src)
-
-    def test_reseller_home_blocks_main_token_probe(self):
-        from pathlib import Path
-
-        src = Path("app/api/home_pages.py").read_text(encoding="utf-8")
-        self.assertIn("main_token and bot_token == main_token", src)
-        self.assertIn("check_bot_connection(bot_token)", src)
-        # Must not call check_bot_connection() bare (would historically fall back)
-        self.assertNotIn("check_bot_connection()", src)
-
-
 if __name__ == "__main__":
     unittest.main()

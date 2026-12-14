@@ -77,6 +77,14 @@ def validate_monitor_account(record: object, *, username: str) -> ValidatedMonit
     return ValidatedMonitorAccount(user_id, actual_username, token)
 
 
+def _has_utc_offset(text: str) -> bool:
+    # Display code reads an offset-less time as UTC; the monitor account must state it.
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).tzinfo is not None
+    except ValueError:
+        return False
+
+
 def _validate_capacity(record: dict[str, Any]) -> None:
     used, limit = record.get("used_traffic"), record.get("data_limit")
     maximum = 9223372036854775807
@@ -95,7 +103,7 @@ def _validate_capacity(record: dict[str, Any]) -> None:
         parsed = parse_expire(expire)
     except (ValueError, OverflowError, OSError):
         raise MonitorAccountError("invalid_record") from None
-    if parsed is None or parsed.tzinfo is None:
+    if parsed is None or (type(expire) is str and not _has_utc_offset(expire)):
         raise MonitorAccountError("invalid_record")
     if parsed <= datetime.now(timezone.utc):
         raise MonitorAccountError("expired")

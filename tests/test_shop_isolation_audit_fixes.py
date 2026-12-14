@@ -1,4 +1,4 @@
-"""Deleting a shop, wheel prizes, the points ledger and "has a service" follow the shop of each record."""
+"""Deleting a shop, the points ledger and "has a service" follow the shop of each record."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from app.db.models import (
 from app.services.home_overview import admin_customer_counts, bot_panel_summary
 from app.services.loyalty import month_earned_points
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
-from app.services.lucky_wheel import _resolve_service
 from app.services.tickets import list_open_tickets
 from app.services.users import delete_bot_user, reset_shop_reseller_id, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine
@@ -65,23 +64,6 @@ class AuditFixTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(states, [(CUSTOMER, None)])
         self.assertEqual(services, {PLATFORM_SVC: None, SHOP_SVC: None, OTHER_SHOP_SVC: OTHER_SHOP})
         self.assertEqual(members, {(CUSTOMER, None)})
-
-    async def resolve(self, bot_shop: int | None, service_id: int | None):
-        token = set_shop_reseller_id(bot_shop)
-        try:
-            async with self.Session() as session:
-                customer = await session.get(BotUser, CUSTOMER)
-                return await _resolve_service(session, customer, service_id)
-        finally:
-            reset_shop_reseller_id(token)
-
-    async def test_a_wheel_prize_targets_only_a_service_the_wheels_shop_sold(self):
-        self.assertEqual((await self.resolve(SHOP_ID, None)).id, SHOP_SVC)
-        self.assertEqual((await self.resolve(None, None)).id, PLATFORM_SVC)
-        self.assertEqual((await self.resolve(SHOP_ID, SHOP_SVC)).id, SHOP_SVC)
-        for bot_shop, service_id in ((SHOP_ID, OTHER_SHOP_SVC), (SHOP_ID, PLATFORM_SVC), (None, SHOP_SVC)):
-            with self.assertRaisesRegex(ValueError, "سرویس معتبر نیست"):
-                await self.resolve(bot_shop, service_id)
 
     async def test_has_services_looks_at_the_bot_in_use(self):
         async with self.Session() as session:

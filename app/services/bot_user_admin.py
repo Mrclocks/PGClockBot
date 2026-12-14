@@ -50,6 +50,7 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.pg_access import staff_user_actions
+from app.services.plan_hwid import plan_hwid_value, template_followup_payload
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
 from app.services.redact import user_safe_error
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance, list_transactions
@@ -76,6 +77,7 @@ from app.services.payg_gate import (
     shop_charges_at_creation,
 )
 from app.services.payg_pricing import ChargeEvent, ServiceChange
+from app.services.service_connection_info import ConnectionRow, connection_lines_html, connection_rows, with_first_connection
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +100,8 @@ PANEL_READ_ERRORS = (asyncio.TimeoutError, PasarGuardError, httpx.HTTPError, Val
 MAX_TELEGRAM_ID = 9_007_199_254_740_991  # signed int64 safe upper bound
 # Shop feature key for viewing and changing a customer's services (bot and web).
 CUSTOMER_SERVICES_PERMISSION = "customer_services"
+# Staff see the customer's own name for a service under this label; only the customer can change it.
+CUSTOMER_NAME_LABEL = "نام انتخابی مشتری"
 
 
 def may_manage_customer_services(staff: dict | None) -> bool:
@@ -175,6 +179,11 @@ class ServiceSnapshot:
     expire_text: str
     subscription_url: str | None
     error: str | None = None
+
+    @property
+    def connection(self) -> list[ConnectionRow]:
+        """Last connection, subscription update, app and first connection, as far as the panel answered."""
+        return connection_rows(with_first_connection(self.pg, self.service), show_unfetched=True) if self.pg else []
 
     @property
     def time_label(self) -> str:
@@ -525,6 +534,7 @@ async def admin_provision_service(
         data_limit = int(float(plan.data_limit_gb) * GB)
     if plan.duration_days:
         expire = int(time.time()) + int(plan.duration_days) * 86400
+    hwid_value = plan_hwid_value(plan)
 
     # Always run provision gate when staff is present (Owner Hybrid limited role too).
     # Reseller shop also passes username/role for quota ownership checks.
@@ -538,7 +548,9 @@ async def admin_provision_service(
                 pg_role_id=pg_role_id,
                 data_limit=data_limit,
                 expire_ts=expire,
+                hwid_limit=hwid_value,
                 from_template=bool(plan.pg_template_id),
+                template_id=plan.pg_template_id or None,
                 quantity=1,
             )
         except ProvisionError as e:
@@ -581,6 +593,7 @@ async def admin_provision_service(
                     group_ids=group_ids or [],
                     data_limit=data_limit,
                     expire_ts=expire,
+                    hwid_limit=hwid_value,
                     note=note,
                 )
             )
@@ -589,6 +602,9 @@ async def admin_provision_service(
             pg_uid = int(raw_uid)
         if plan_uses_panel_groups(plan):
             assert_panel_assigned_group(pg_user if isinstance(pg_user, dict) else None)
+        followup = template_followup_payload(plan, is_custom=False, data_limit=data_limit, expire_ts=expire)
+        if followup and pg_uid:
+            await pg.modify_user_by_id(pg_uid, followup)
 
         if shop_rid and getattr(pg, "_login_username", None) is None:
             owner_name = (pg_owner or "").strip()
@@ -773,6 +789,8 @@ async def admin_adjust_user_wallet(
             expected_sign = 1 if direction == "credit" else -1
             if int(existing.amount) * expected_sign <= 0:
                 raise ValueError("کلید یکتای عملیات نامعتبر است")
+            # The peer that wrote this key may have committed after ``user`` was loaded.
+            await session.refresh(user, attribute_names=["wallet_balance"])
             balance = await get_wallet_balance(session, int(user.id), shop_id=shop_id)
             return AdminWalletChange(
                 user=user,
@@ -864,6 +882,21 @@ async def get_owned_service(
         raise ValueError("سرویس یافت نشد")
     await assert_service_in_shop(session, svc, shop_id)
     return svc
+
+
+async def platform_service_customer(
+    session: AsyncSession, *, bot_user_id: int, service_id: int
+) -> BotUser:
+    """The customer of a service the platform sold, for the owner's service screens.
+
+    The service's shop decides, not the customer's home shop: a customer attributed to a
+    shop may still have bought from the platform bot, and that service is the platform's.
+    """
+    user = await session.get(BotUser, int(bot_user_id))
+    if user is None:
+        raise ValueError("کاربر یافت نشد")
+    await get_owned_service(session, bot_user_id=int(bot_user_id), service_id=int(service_id), shop_id=None)
+    return user
 
 
 def _cache_quota_status(service: UserService, info: dict[str, Any]) -> None:
@@ -1615,6 +1648,19 @@ def _snapshot_plan(service: Any) -> Any:
     return None
 
 
+def _customer_name_rows(service: object) -> list[str]:
+    """The customer's own name for the service, read-only for staff, when they gave one."""
+    own = (getattr(service, "display_name", None) or "").strip()
+    return [kv_line("📝", CUSTOMER_NAME_LABEL, f"<b>{html.escape(own)}</b>")] if own else []
+
+
+def snapshot_plan_name(service: Any) -> str | None:
+    """The plan name of a staff snapshot's service, when its plan is already loaded."""
+    plan = _snapshot_plan(service)
+    name = getattr(plan, "name", None) if plan is not None else None
+    return str(name) if name else None
+
+
 def snapshot_telegram_lines(snap: ServiceSnapshot, *, with_link: bool = True) -> str:
     """Pretty Telegram HTML for one live service snapshot (staff screens).
 
@@ -1622,12 +1668,12 @@ def snapshot_telegram_lines(snap: ServiceSnapshot, *, with_link: bool = True) ->
     service's own screen.
     """
     svc = snap.service
-    plan = _snapshot_plan(svc)
-    plan_name = html.escape(plan.name) if plan is not None and getattr(plan, "name", None) else "—"
+    plan_name = html.escape(snapshot_plan_name(svc) or "—")
     username_raw = getattr(svc, "pg_username", None)
     username = copyable(username_raw) if username_raw else "—"
     rows = [
         kv_line("👤", "نام‌کاربری", username),
+        *_customer_name_rows(svc),
         kv_line("📋", "پلن", plan_name),
         kv_line("📶", "وضعیت", html.escape(str(snap.status_fa))),
         kv_line(
@@ -1641,6 +1687,8 @@ def snapshot_telegram_lines(snap: ServiceSnapshot, *, with_link: bool = True) ->
             f"{html.escape(str(snap.expire_text))} · مانده {html.escape(str(snap.time_label))}",
         ),
     ]
+    if with_link:
+        rows.extend(connection_lines_html(snap.connection))
     if with_link and snap.subscription_url:
         rows.append(kv_line("🔗", "لینک", copyable(snap.subscription_url)))
     if snap.error:

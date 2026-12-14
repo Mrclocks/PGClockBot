@@ -89,7 +89,7 @@ INPUTS = list(itertools.product(
     (0, 5),                              # users already owned
     (None, 0, 5 * GB, 15 * GB, 50 * GB),  # data_limit
     (None, 5 * DAY, 30 * DAY, 90 * DAY),  # seconds until expiry
-    (None, 1, 2, 5),                      # HWID value sent (the builder never sends 0)
+    (None, 0, 1, 2, 5),                   # HWID value sent (0 = unlimited devices)
 ))
 
 

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.bot.handlers import reseller, reseller_plan_extra_packs_admin as packs_admin
 from app.db.models import Base, BotUser, ResellerPlan, ResellerPlanExtraPack, Role
 from tests.postgres_support import scoped_async_engine
+from app.services.staff_notice_card import NoticeCard
 
 HOSTILE_PLAN = "Gold <a href='https://evil.example'>x</a> & <b>"
 ESCAPED_PLAN = "Gold &lt;a href=&#x27;https://evil.example&#x27;&gt;x&lt;/a&gt; &amp; &lt;b&gt;"
@@ -56,21 +57,28 @@ class ResellerApplyMessageTests(unittest.IsolatedAsyncioTestCase):
         edit = AsyncMock()
         callback = self._callback("resapply:buy:3")
         user = BotUser(id=7, telegram_id=555, full_name=HOSTILE_APPLICANT, role=Role.USER.value)
-        create = AsyncMock(return_value=(SimpleNamespace(id=9), order))
+        create = AsyncMock(return_value=(SimpleNamespace(id=9, requested_username=None), order))
         pay = AsyncMock()
         with self._patches(self._plan(), edit, create_application=create), patch(
-            "app.bot.handlers.terms.prompt_terms_if_needed", AsyncMock(return_value=False)
-        ), patch("app.bot.menu_nav.present_order_pay", pay):
-            await reseller.resapply_buy(callback, AsyncMock(), user, AsyncMock())
+            "app.bot.menu_nav.present_order_pay", pay
+        ):
+            # After the username step, the application is opened here.
+            await reseller.submit_reseller_application(
+                callback, AsyncMock(), user, AsyncMock(), plan_id=3, requested_username=None,
+            )
         self.edit, self.pay = edit, pay
         return edit, callback.bot.send_message
 
-    async def test_free_application_escapes_plan_name_and_applicant_in_both_messages(self) -> None:
-        edit, send = await self._buy(order=None)
+    async def test_free_application_escapes_the_plan_name_and_notifies_the_admins(self) -> None:
+        card = NoticeCard("t", [])
+        build = AsyncMock(return_value=card)
+        send_admins = AsyncMock()
+        with patch.multiple(reseller, application_notice_card=build, send_to_platform_admins=send_admins):
+            edit, _send = await self._buy(order=None)
         _assert_escaped(self, edit.await_args.args[1], ESCAPED_PLAN)
-        admin_notice = send.await_args.args[1]
-        _assert_escaped(self, admin_notice, ESCAPED_PLAN)
-        _assert_escaped(self, admin_notice, ESCAPED_APPLICANT)
+        notice = build.await_args.args[1]
+        self.assertEqual((notice.app_id, notice.user.full_name), (9, HOSTILE_APPLICANT))
+        self.assertIs(send_admins.await_args.args[1], card)
 
     async def test_paid_application_summary_escapes_the_plan_name(self) -> None:
         await self._buy(order=SimpleNamespace(id=4, amount=50_000))

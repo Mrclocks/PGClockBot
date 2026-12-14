@@ -1,0 +1,92 @@
+"""Which tabs of the «مالی» strip a signed-in staff member may open.
+
+Each tab's rule here is the same rule its route checks, so the strip never offers a link that ends in a
+redirect or a 403. The emergency and reservation desks and the trial-users list are pages of their own that
+show this strip, like the PAYG report.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from app.services.authz import authz_from_staff, can_shop
+from app.services.shop_scope import ShopScopeError, is_platform_admin, resolve_shop_scope_id, shop_owner_id
+
+EMERGENCY_PERMISSION = "emergency_service"
+RESERVATIONS_PERMISSION = "reservations"
+TRIAL_USERS_PERMISSION = "trial_users"
+
+
+@dataclass(frozen=True, slots=True)
+class FinanceTabAccess:
+    orders: bool
+    payments: bool
+    payg: bool
+    emergency: bool
+    reservations: bool
+    trial_users: bool
+
+
+def _desk_scope(staff: dict, permission: str, denied: str) -> int | None:
+    """The desk the caller manages (``None`` = the platform); raises ``PermissionError``."""
+    if is_platform_admin(staff):
+        return None
+    if not can_shop(authz_from_staff(staff), permission):
+        raise PermissionError(denied)
+    shop_id = shop_owner_id(staff)
+    if not shop_id:
+        raise PermissionError("محدودهٔ فروشگاه مشخص نیست")
+    return int(shop_id)
+
+
+def emergency_scope(staff: dict) -> int | None:
+    """The emergency desk the caller manages (``None`` = the platform); raises ``PermissionError``."""
+    return _desk_scope(staff, EMERGENCY_PERMISSION, "دسترسی سرویس اضطراری ندارید")
+
+
+def reservation_scope(staff: dict) -> int | None:
+    """The reservation desk the caller manages (``None`` = the platform); raises ``PermissionError``."""
+    return _desk_scope(staff, RESERVATIONS_PERMISSION, "دسترسی رزرو بسته ندارید")
+
+
+def trial_users_shop_scope(staff: dict, permission: str = TRIAL_USERS_PERMISSION) -> int | None:
+    """The shop whose trial takers the caller may handle; raises ``PermissionError``."""
+    if not can_shop(authz_from_staff(staff), permission):
+        raise PermissionError(permission)
+    try:
+        return resolve_shop_scope_id(staff)
+    except ShopScopeError:
+        raise PermissionError(permission) from None
+
+
+def _allows(scope: Callable[[dict], int | None], staff: dict) -> bool:
+    try:
+        scope(staff)
+    except PermissionError:
+        return False
+    return True
+
+
+def can_manage_emergencies(staff: dict) -> bool:
+    return _allows(emergency_scope, staff)
+
+
+def can_manage_reservations(staff: dict) -> bool:
+    return _allows(reservation_scope, staff)
+
+
+def can_view_trial_users(staff: dict) -> bool:
+    return _allows(trial_users_shop_scope, staff)
+
+
+def finance_tab_access(staff: dict) -> FinanceTabAccess:
+    authz = authz_from_staff(staff)
+    return FinanceTabAccess(
+        orders=can_shop(authz, "orders"),
+        payments=can_shop(authz, "payments"),
+        payg=bool(staff.get("web_owner")),
+        emergency=can_manage_emergencies(staff),
+        reservations=can_manage_reservations(staff),
+        trial_users=can_view_trial_users(staff),
+    )

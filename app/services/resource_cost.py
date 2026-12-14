@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.services.first_connect import CHECK_INTERVAL_MINUTES as FIRST_CONNECT_CHECK_MINUTES
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
 from app.services.job_metrics import JobStatsView
 from app.services.numbers import to_fa_digits
@@ -27,6 +28,10 @@ HEAVY_SETTINGS: dict[str, str] = {
     "first_use_nudge_enabled": (
         f"هر {to_fa_digits(FIRST_USE_CHECK_MINUTES)} دقیقه سرویس‌های تازه از پنل خوانده می‌شوند "
         "تا مصرف نداشتنشان معلوم شود."
+    ),
+    "first_connect_notice_enabled": (
+        f"هر {to_fa_digits(FIRST_CONNECT_CHECK_MINUTES)} دقیقه سرویس‌های در انتظار اتصال از پنل خوانده می‌شوند "
+        "تا اولین اتصالشان معلوم شود."
     ),
 }
 
@@ -47,6 +52,8 @@ JOB_LABELS: dict[str, str] = {
     "billing_tick": "صورت‌حساب مصرفی نماینده‌ها",
     "credit_cycle": "دورهٔ اعتبار نماینده‌ها",
     "cashback_mature": "آزادسازی کش‌بک",
+    "referral_reward_mature": "واریز پاداش درصدی معرف",
+    "reward_grants": "آزادسازی و انقضای هدیه‌های حجم و روز",
     "coupon_win_back": "کوپن بازگشت مشتری",
     "pg_admin_subscription": "اشتراک ادمین‌های پنل",
     "order_purge": "پاکسازی سفارش‌های قدیمی",
@@ -69,13 +76,19 @@ JOB_LABELS: dict[str, str] = {
     "user_photo_prune": "پاکسازی عکس کاربران",
     "cancellation_notifications": "اعلان لغو سرویس",
     "customer_notices": "اعلان‌های مشتری",
+    "outage_alerts": "هشدار و بستن گزارش‌های قطعی",
     "panel_alert_notifications": "هشدارهای پنل",
     "ticket_reminders": "یادآوری تیکت‌های بی‌پاسخ",
+    "ticket_auto_close": "بستن خودکار تیکت‌های بی‌پاسخ مشتری",
     "targeted_campaigns": "کمپین‌ها",
     "broadcast": "ارسال همگانی",
     "channel_posts": "پست‌های زمان‌بندی‌شدهٔ کانال",
     "first_use_nudge": "پیام سرویس بدون مصرف",
+    "first_connect": "تبریک اولین اتصال",
+    "service_activity": "به‌روزرسانی اتصال و مصرف سرویس‌ها",
+    "ssl_renewal": "تمدید خودکار گواهی SSL پنل",
     "service_automation": "تمدید و افزایش خودکار",
+    "service_reservations": "فعال‌سازی و برگشت رزرو بسته",
     "service_freezes": "پایان توقف سرویس‌ها",
     "service_transfers": "تغییر لینک سرویس‌های منتقل‌شده",
     "service_link_resets": "پیگیری تغییر لینک مشتری",
@@ -86,7 +99,7 @@ JOB_LABELS: dict[str, str] = {
 }
 
 # Jobs behind the switches tagged above, plus the panel recount of capacity-gated shops.
-HEAVY_JOBS = frozenset({"connection_status", "expiry", "first_use_nudge", "volume_external_sync"})
+HEAVY_JOBS = frozenset({"connection_status", "expiry", "first_use_nudge", "first_connect", "volume_external_sync"})
 
 RESOURCE_VIEW_LIMIT = 10
 

@@ -22,10 +22,10 @@ class AuthPagesDesignTests(unittest.TestCase):
     def test_login_panel_is_in_the_design_scope(self) -> None:
         self.assertIn('class="auth-panel auth-panel--stage ds"', render("login.html"))
 
-    def test_setup_clears_the_api_key_with_a_switch(self) -> None:
+    def test_setup_confirms_a_shared_port_with_a_switch(self) -> None:
         html = render("setup.html", has_pg_api_key=True)
         self.assertIn("setup-panel ds", html)
-        field = re.search(r'<label class="ui-switch-row[^"]*">(?:(?!</label>).)*name="clear_pg_api_key"', html, re.S)
+        field = re.search(r'<label class="ui-switch-row[^"]*">(?:(?!</label>).)*name="allow_same_port"', html, re.S)
         self.assertIsNotNone(field)
         self.assertNotIn("ui-check", html)
 

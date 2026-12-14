@@ -115,6 +115,10 @@ class TabPageTests(TabHarness):
             self.assertNotIn(f'class="hub-row" href="{base}?tab=customer_services"', bot_listing.text)
             merged = await self.call(session, "GET", f"{base}?tab=customer_services")
             self.assertIn("<h1>سرویس\u200cهای مشتری</h1>", merged.text)
+            # The merged tab opens on «تنظیمات سرویس»; «افزودن سرویس قبلی» is the second section.
+            self.assertIn('name="s_service_freeze_enabled"', merged.text)
+            self.assertLess(merged.text.index(f'href="{base}?tab=service_actions"'),
+                            merged.text.index(f'href="{base}?tab=service_import"'))
 
 
 class FreezeSettingsPageTests(TabHarness):

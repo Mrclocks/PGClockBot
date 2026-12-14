@@ -10,9 +10,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from aiogram.types import ReplyKeyboardMarkup
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.bot.handlers import admin_plans, nav_hubs, purchase_contact, reseller_plans
+from app.bot.handlers import admin_plans, nav_hubs, purchase_contact, reseller_plans, stuck_orders
+from app.bot.admin_menu import admin_home_keyboard
 from app.bot.nav_inline import (
-    admin_groups_hub_keyboard,
+    admin_plans_audience_hub_keyboard,
     admin_plans_audience_keyboard,
     reseller_group_hub_keyboard,
     reseller_manage_hub_keyboard,
@@ -67,20 +68,22 @@ class DeliveryQueueTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HomeShortcutTests(unittest.TestCase):
-    def test_the_admin_home_links_failed_deliveries_and_marks_daily_operations(self) -> None:
-        markup = admin_groups_hub_keyboard({"btn_adm_hub_ops": "🗓 عملیات روزانه"}, pending_payments=1, pending_deliveries=2)
-        self.assertIn("adm:orders", _callbacks(markup))
-        self.assertIn("🗓 عملیات روزانه (۳)", _texts(markup))
+    def test_the_admin_home_links_failed_deliveries_and_sales_counts_them(self) -> None:
+        markup = admin_home_keyboard({}, queue=PendingCounts(payments=1, deliveries=2))
+        self.assertIn(stuck_orders.LIST_CALLBACK, _callbacks(markup))
+        sales = admin_plans_audience_hub_keyboard({}, pending_deliveries=2, pending_payments=1)
+        self.assertIn("🛒 سفارش‌ها (۲)", _texts(sales))
+        self.assertIn("🧾 رسیدها (۱)", _texts(sales))
 
-    def test_the_shop_home_links_its_own_orders(self) -> None:
+    def test_the_shop_home_links_its_own_delivery_queue(self) -> None:
         entries = [("res_orders", "🛒 سفارش‌ها")]
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries):
-            home = reseller_manage_hub_keyboard(MagicMock(), {"btn_res_grp_daily": "📥 کارهای روزانه"}, pending_deliveries=1)
-            daily = reseller_group_hub_keyboard("daily", MagicMock(), {}, pending_deliveries=1)
-        self.assertIn("res:orders", _callbacks(home))
+            home = reseller_manage_hub_keyboard(MagicMock(), {"btn_res_grp_sales": "📦 فروش"}, pending_deliveries=1)
+            sales = reseller_group_hub_keyboard("sales", MagicMock(), {}, pending_deliveries=1)
+        self.assertIn(stuck_orders.LIST_CALLBACK, _callbacks(home))
         self.assertNotIn("adm:orders", _callbacks(home))
-        self.assertIn("📥 کارهای روزانه (۱)", _texts(home))
-        self.assertIn("🛒 سفارش‌ها (۱)", _texts(daily))
+        self.assertIn("📦 فروش (۱)", _texts(home))
+        self.assertIn("🛒 سفارش‌ها (۱)", _texts(sales))
 
 
 class PlansOneScreenTests(unittest.IsolatedAsyncioTestCase):

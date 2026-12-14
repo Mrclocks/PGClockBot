@@ -42,7 +42,8 @@ class ResellerCreatePermGroupTests(unittest.TestCase):
             self.assertIn("checked", inputs[0], key)
 
     def test_pasarguard_switches_stay_in_the_form(self) -> None:
-        self.assertIn('name="create_pg_admin"', self.modal)
+        # Every shop gets its own PasarGuard admin, so there is no switch to skip it.
+        self.assertNotIn('name="create_pg_admin"', self.modal)
         self.assertIn('name="share_pg_panel_url"', self.modal)
 
 

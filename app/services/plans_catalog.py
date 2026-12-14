@@ -25,7 +25,8 @@ from app.db.models import (
 )
 from app.services.custom_plans import exclude_custom_order_plans
 from app.services.pasarguard import as_list, get_pg, is_pg_permission_denied
-from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
+from app.services.pg_quota import PgQuotaError, assert_plan_devices_within_limits, assert_user_plan_within_limits
+from app.services.plan_hwid import plan_device_limit
 from app.services.pg_read import (
     PgReadDenied,
     staff_pg_credentials_ready,
@@ -474,8 +475,16 @@ async def plan_limit_issue(staff: dict | None, plan: Plan | None, *, session=Non
             label="پلن",
             session=session,
         )
+        if not plan.pg_template_id:
+            # A template plan's check reads the template from the panel; the list skips it
+            # (one call per row) and leaves it to save and delivery.
+            await assert_plan_devices_within_limits(
+                staff, plan_device_limit(plan), template_id=None, label="پلن", session=session
+            )
     except PgQuotaError as exc:
         return exc.message
+    except ValueError as exc:
+        return str(exc)
     if plan.pg_template_id and not template_allowed_for_staff(staff, int(plan.pg_template_id)):
         return "تمپلیت انتخاب‌شده دیگر در دسترس این حساب نیست"
     if plan.pg_group_ids:

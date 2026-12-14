@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app.api.catalog_discounts import authorized_scope
+from app.services.campaign_optout_button import LABEL_LIMIT, optout_button
 from app.api.customer_features import feature_scope
 from app.api.loyalty_pages import _shop_scope
 from app.services.funnel_access import funnel_shop_scope
@@ -29,6 +30,7 @@ from app.services.marketing_nav import (
     FUNNEL,
     GIFT_CODES,
     RANDOM_DISCOUNTS,
+    REFERRAL_GIFTS,
     SHOP_BROADCAST,
     TRIAL_USERS,
     MarketingSection,
@@ -126,9 +128,14 @@ class MarketingSectionVisibilityTests(unittest.TestCase):
     def test_owner_sees_every_section_in_order(self):
         self.assertEqual(
             _keys(OWNER),
-            [CLUB, CLUB_TRANSACTIONS, DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK, CAMPAIGNS, TRIAL_USERS,
-             FUNNEL, BROADCAST, CHANNELS],
+            [CLUB, CLUB_TRANSACTIONS, REFERRAL_GIFTS, CASHBACK, DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS,
+             CAMPAIGNS, TRIAL_USERS, FUNNEL, BROADCAST, CHANNELS],
         )
+
+    def test_topics_list_rewards_by_priority(self):
+        groups = {g.key: [s.key for s in g.sections] for g in marketing_groups(marketing_sections(OWNER))}
+        self.assertEqual(groups["club"], [CLUB, REFERRAL_GIFTS, CASHBACK, CLUB_TRANSACTIONS])
+        self.assertEqual(groups["offers"], [DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS])
 
     def test_legacy_admin_without_owner_principal_gets_no_tenant_sections(self):
         self.assertEqual(marketing_sections(LEGACY_ADMIN), ())
@@ -307,6 +314,8 @@ class MarketingNavRenderedPageTests(unittest.TestCase):
             limit=10,
             campaigns=[],
             mode="campaigns",
+            optout=optout_button({}),
+            optout_label_limit=LABEL_LIMIT,
             group_page=group_message_page(staff),
         )
         self.assertIn('href="/marketing" aria-label="بازگشت به بازاریابی"', html)
@@ -328,6 +337,8 @@ class MarketingNavRenderedPageTests(unittest.TestCase):
             limit=10,
             campaigns=[],
             mode="campaigns",
+            optout=optout_button({}),
+            optout_label_limit=LABEL_LIMIT,
             group_page="/shop-broadcast",
         )
         self.assertIn('href="/shop-broadcast" aria-label="بازگشت به پیام گروهی"', html)

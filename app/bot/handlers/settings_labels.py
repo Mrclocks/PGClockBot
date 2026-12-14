@@ -32,13 +32,13 @@ def short_title(title: str) -> str:
     return title
 
 
-def labels_home_panel(prefix: str, subs: list[Sub]) -> Panel:
+def labels_home_panel(prefix: str, subs: list[Sub], *, back: str | None = None) -> Panel:
     rows = [
         [InlineKeyboardButton(text=name, callback_data=f"{prefix}:st:lab:{audience}")]
         for audience, name in LABEL_AUDIENCES
         if label_subs_for(audience, subs)
     ]
-    rows.append([kb.back_button(None, f"{prefix}:st:hub")])
+    rows.append([kb.back_button(None, back or f"{prefix}:st:hub")])
     return HOME_TEXT, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -75,3 +75,20 @@ def resolve_sub(sections: dict[str, dict], sec_id: str, sub_id: str) -> tuple[st
         if sub is not None:
             return section, sub
     return None
+
+
+SUPPORT_SECTION = "support"
+
+
+def support_sub_rows(prefix: str) -> list[list[InlineKeyboardButton]]:
+    """The support section's text, ticket rules, canned replies and categories, under its contacts list as on the web."""
+    return [
+        [
+            InlineKeyboardButton(text="📝 متن پشتیبانی", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:suptext"),
+            InlineKeyboardButton(text="📏 قوانین تیکت", callback_data=f"{prefix}:st:sub:{SUPPORT_SECTION}:tkrules"),
+        ],
+        [
+            InlineKeyboardButton(text="📋 پاسخ‌های آماده", callback_data="cnd:l"),
+            InlineKeyboardButton(text="🗂 دسته‌های تیکت", callback_data="tcat:l"),
+        ],
+    ]

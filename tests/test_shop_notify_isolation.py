@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
+
+from aiogram.exceptions import TelegramBadRequest
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -33,6 +35,10 @@ class FakeBot:
     async def send_message(self, chat_id, text, **_kwargs):
         self.sent.append((int(chat_id), text))
         return SimpleNamespace(chat=SimpleNamespace(id=chat_id), message_id=len(self.sent))
+
+    async def send_rich_message(self, chat_id, **_kwargs):
+        # The HTML card these tests read goes out where the chat refuses the rich card.
+        raise TelegramBadRequest(method=MagicMock(), message="rich messages are not supported")
 
 
 class ShopNotifyIsolationTests(unittest.IsolatedAsyncioTestCase):

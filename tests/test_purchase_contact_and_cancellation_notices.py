@@ -11,7 +11,8 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 import sqlalchemy as sa
-from aiogram.exceptions import TelegramRetryAfter
+from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
+from aiogram.types import InputRichBlockButtons
 from aiogram.methods import SendMessage
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
@@ -35,6 +36,8 @@ from app.services.purchase_contact import purchase_contact_needed, verify_purcha
 from app.services.service_cancellations import request_cancellation
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_setting, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
+
+RICH_REFUSED = TelegramBadRequest(method=SendMessage(chat_id=1, text="x"), message="rich messages are not supported")
 
 
 class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
@@ -71,8 +74,15 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.config = SimpleNamespace(web_secret="purchase-contact-test-secret", admin_ids=[9001], public_base_url="https://example.test")
         self.settings_patch = patch("app.services.purchase_contact.get_settings", return_value=self.config)
         self.settings_patch.start()
-        self.main_bot = SimpleNamespace(send_message=AsyncMock(), session=SimpleNamespace(close=AsyncMock()))
-        self.shop_bot = SimpleNamespace(send_message=AsyncMock(), session=SimpleNamespace(close=AsyncMock()))
+        # A client that refuses rich messages, so each notice goes out as its HTML text.
+        self.main_bot = SimpleNamespace(
+            send_message=AsyncMock(), send_rich_message=AsyncMock(side_effect=RICH_REFUSED),
+            session=SimpleNamespace(close=AsyncMock()),
+        )
+        self.shop_bot = SimpleNamespace(
+            send_message=AsyncMock(), send_rich_message=AsyncMock(side_effect=RICH_REFUSED),
+            session=SimpleNamespace(close=AsyncMock()),
+        )
         self.sleep = AsyncMock()
 
     async def asyncTearDown(self) -> None:
@@ -275,6 +285,21 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"nto:adm:users:view:{self.user.id}", callbacks)
         self.assertIn(f"nto:adm:users:svc:{self.user.id}:11", callbacks)
 
+    async def test_notice_goes_out_rich_with_copy_buttons_for_the_service_and_customer(self) -> None:
+        await self.request()
+        self.main_bot.send_rich_message = AsyncMock()
+        await self.dispatch_notices()
+        self.main_bot.send_message.assert_not_awaited()
+        rich = self.main_bot.send_rich_message.await_args.kwargs["rich_message"]
+        copied = [
+            button.copy_text.text
+            for block in rich.blocks
+            if isinstance(block, InputRichBlockButtons)
+            for button in block.buttons
+        ]
+        self.assertIn("<mine>", copied)
+        self.assertIn(str(self.user.telegram_id), copied)
+
     async def test_shop_notice_offers_only_the_shop_customer_card(self) -> None:
         request_id = await self.request(12, 2)
         await self.dispatch_notices()
@@ -407,6 +432,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(redirected.status_code, 303)
         self.assertIn("/finance?tab=cancellations", redirected.headers.get("location", ""))
 
+        from app.services.cancellation_snapshot import facts_by_request
         from app.services.service_cancellations import STATUS_LABELS, list_cancellation_requests
 
         rows, _ = await list_cancellation_requests(self.session, None, limit=50)
@@ -416,6 +442,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         )
         html = templates.get_template("_finance_cancellations.html").render(
             cancel_requests=rows,
+            cancel_facts=facts_by_request(row for row, _username in rows),
             cancel_labels=STATUS_LABELS,
             can_approve_cancel=True,
             cancel_next_before=None,

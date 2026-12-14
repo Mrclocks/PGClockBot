@@ -172,9 +172,13 @@ async def _tidy_after_step(trigger: Message | None, shown: Message) -> None:
     """
     if trigger is not None and not is_bot_panel_message(trigger):
         note_throwaway(trigger)
+    context_id: int | None = None
     if shown is not trigger:
         note_throwaway(shown)
-    await sweep_above(shown)
+        # The panel tapped stays above its prompt (it shows the choice just made) until the next step.
+        if trigger is not None and is_bot_panel_message(trigger):
+            context_id = int(trigger.message_id)
+    await sweep_above(shown, context_id=context_id)
 
 
 async def form_origin(state: FSMContext) -> str | None:

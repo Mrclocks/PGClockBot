@@ -20,6 +20,7 @@ from app.services.reseller_purchase_notify import (
     notify_package_wallet_renew,
     pack_name_for_offer_reason,
 )
+from app.services.staff_notice_card import NoticeRow
 from tests.postgres_support import scoped_async_engine
 
 
@@ -38,7 +39,7 @@ class NotifyHelperTests(unittest.IsolatedAsyncioTestCase):
                 session,
                 buyer=buyer,
                 title="➕ خرید ظرفیت نمایندگی",
-                detail_lines=["line"],
+                detail_rows=[NoticeRow("📝", "بابت", "line")],
                 amount=50_000,
             )
         self.assertEqual(n, 2)

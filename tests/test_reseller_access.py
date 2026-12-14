@@ -149,17 +149,10 @@ class ImportSmokeTests(unittest.TestCase):
         from app.bot.handlers import reseller, reseller_plans, reseller_settings, start, services
 
         self.assertTrue(hasattr(reseller, "res_home"))
-        self.assertTrue(hasattr(reseller_plans, "res_plan_webhint"))
+        self.assertTrue(hasattr(reseller_plans, "res_plans"))
         self.assertTrue(hasattr(reseller_settings, "_gate"))
         self.assertTrue(hasattr(start, "render_home"))
         self.assertTrue(hasattr(services, "svc_list"))
-
-    def test_webhint_signature_has_session(self):
-        import inspect
-        from app.bot.handlers.reseller_plans import res_plan_webhint
-
-        params = inspect.signature(res_plan_webhint).parameters
-        self.assertIn("session", params)
 
 
 if __name__ == "__main__":

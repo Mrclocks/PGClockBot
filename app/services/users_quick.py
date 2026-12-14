@@ -6,6 +6,7 @@ import asyncio
 import html
 import logging
 import re
+from dataclasses import dataclass
 from typing import Iterable
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -139,19 +140,22 @@ def pick_critical_service(services: list[UserService]) -> UserService | None:
     return scored[0][2]
 
 
-async def quick_renew_user(
-    session: AsyncSession,
-    user: BotUser,
-    *,
-    service_id: int | None = None,
-    staff: dict | None = None,
-    shop_id: int | None,
-) -> tuple[UserService, str]:
-    """Renew critical (or specified) service with its current plan. Returns (svc, label).
+@dataclass(frozen=True, slots=True)
+class QuickRenewTarget:
+    """The service quick renew would renew and the plan it renews with, for the confirm step."""
 
-    Web callers must pass ``staff`` so PasarGuard users.update/reset_usage ACL applies.
-    """
-    from app.services.bot_user_admin import admin_renew_service, get_owned_service
+    service_id: int
+    service_name: str
+    plan_name: str
+    days: int
+    data_limit_gb: float | None
+
+
+async def _quick_renew_service(
+    session: AsyncSession, user: BotUser, *, service_id: int | None, shop_id: int | None
+) -> tuple[UserService, Plan]:
+    """The customer's critical (or given) service in ``shop_id`` and its renewable plan."""
+    from app.services.bot_user_admin import get_owned_service
 
     by = await load_services_by_user_ids(session, [int(user.id)], shop_id=shop_id)
     services = by.get(int(user.id), [])
@@ -179,7 +183,37 @@ async def quick_renew_user(
         raise ValueError("پلن سرویس مشخص نیست — از ویرایش کاربر تمدید کنید")
     if plan.is_trial:
         raise ValueError("پلن تست برای تمدید سریع مجاز نیست")
+    return svc, plan
 
+
+async def quick_renew_target(session: AsyncSession, user: BotUser, *, shop_id: int | None) -> QuickRenewTarget:
+    """What quick renew would do, without touching the panel; the same rules as ``quick_renew_user``."""
+    svc, plan = await _quick_renew_service(session, user, service_id=None, shop_id=shop_id)
+    limit = plan.data_limit_gb
+    return QuickRenewTarget(
+        service_id=int(svc.id),
+        service_name=(svc.pg_username or f"#{svc.id}").strip(),
+        plan_name=(plan.name or "").strip(),
+        days=int(plan.duration_days or 0),
+        data_limit_gb=float(limit) if limit is not None else None,
+    )
+
+
+async def quick_renew_user(
+    session: AsyncSession,
+    user: BotUser,
+    *,
+    service_id: int | None = None,
+    staff: dict | None = None,
+    shop_id: int | None,
+) -> tuple[UserService, str]:
+    """Renew critical (or specified) service with its current plan. Returns (svc, label).
+
+    Web callers must pass ``staff`` so PasarGuard users.update/reset_usage ACL applies.
+    """
+    from app.services.bot_user_admin import admin_renew_service
+
+    svc, plan = await _quick_renew_service(session, user, service_id=service_id, shop_id=shop_id)
     await admin_renew_service(session, svc, plan=plan, reset_traffic=True, staff=staff)
     label = (plan.name or svc.pg_username or f"#{svc.id}").strip()
     return svc, label

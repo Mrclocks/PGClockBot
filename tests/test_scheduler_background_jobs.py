@@ -20,6 +20,10 @@ OPERATIONS = {
     "credit_cycle",
     # Credits cashback whose hold has passed; needs no running bot.
     "cashback_mature",
+    # Credits referral rewards whose wait has passed; needs no running bot.
+    "referral_reward_mature",
+    # Makes gifts usable after their hold and closes expired ones; needs no running bot.
+    "reward_grants",
     # Issues win-back coupons and opens each shop's bot for the notices itself; needs no running bot.
     "coupon_win_back",
     "pg_admin_subscription",
@@ -45,6 +49,8 @@ OPERATIONS = {
     "service_cleanup",
     # Puts timed quick switches back when their time comes; needs no running bot.
     "switch_reverts",
+    # Renews the panel certificate before it expires; needs no running bot.
+    "ssl_renewal",
     # Approves card receipts nobody reviewed in time; opens the bot it needs only when a receipt is due.
     "scheduled_receipt_approval",
     # Reads each converting shop's API rate into memory; needs no running bot.
@@ -55,12 +61,16 @@ OPERATIONS = {
     "user_photo_prune",
     # Resumes frozen services at their deadline; queues the notice, so it needs no running bot.
     "service_freezes",
+    # Watches on-hold services for their first connection; queues the notice, so it needs no running bot.
+    "first_connect",
     # Retries the subscription link rotation of transferred services; needs no running bot.
     "service_transfers",
     # Reads the panel for customer link changes whose answer was lost; needs no running bot.
     "service_link_resets",
+    # Caches each service's connection and usage for audience segments; needs no running bot.
+    "service_activity",
 }
-NOTIFICATIONS = {"service_automation", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders"}
+NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts"}
 
 
 class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):

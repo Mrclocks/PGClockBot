@@ -328,6 +328,11 @@ def _has_bot_token() -> bool:
     return bool(token) and not is_placeholder_bot_token(token)
 
 
+def has_login_and_bot() -> bool:
+    """True when a real panel login and bot token are configured (what a restored .env brings)."""
+    return _has_web_password() and _has_bot_token()
+
+
 def _has_admin_ids() -> bool:
     raw = _env_get("ADMIN_IDS")
     if not raw:
@@ -622,6 +627,24 @@ def parse_admin_ids(raw: str) -> list[int]:
             continue
         ids.append(int(part))
     return ids
+
+
+DEFAULT_URL_PORTS = {"http": 80, "https": 443}
+
+
+def pg_url_port(base_url: str) -> int | None:
+    """The port PasarGuard serves on according to its address: the explicit one, else the scheme's default."""
+    try:
+        parsed = urlparse((base_url or "").strip())
+        port = parsed.port
+    except ValueError:
+        return None
+    return port or DEFAULT_URL_PORTS.get((parsed.scheme or "").lower())
+
+
+def web_port_matches_pg_url(web_port: int, base_url: str) -> bool:
+    """Whether the panel would listen on the port PasarGuard's address uses (a clash when both run on one server)."""
+    return pg_url_port(base_url) == int(web_port)
 
 
 def detect_server_ip() -> str:

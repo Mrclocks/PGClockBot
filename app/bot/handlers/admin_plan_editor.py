@@ -27,6 +27,7 @@ from app.services.rich_text import premium_text_from_message
 from app.services.formatting import format_toman
 from app.services.pasarguard import get_pg
 from app.services.plans_catalog import plan_groups_denial, plan_template_denial, role_requires_template
+from app.services.plan_hwid import BOT_DEVICE_PROMPT, device_limit_from_bot_text, plan_device_status, set_plan_device_limit
 from app.services.plan_panel_groups import PANEL_GROUPS_LABEL, plan_has_pg_link, plan_uses_panel_groups
 from app.services.redact import user_safe_error
 from app.services.renewal_carry import carry_button_text, CARRY_CODES, carry_status_text, toggle_plan_carry
@@ -121,6 +122,7 @@ async def _plan_detail_text(p: Plan, *, category_name: str | None = None) -> str
         f"قیمت: {format_toman(p.price, get_settings().currency)}\n"
         f"مدت: {format_plan_duration_days(p.duration_days)}\n"
         f"حجم: {gb}\n"
+        f"سقف دستگاه: {plan_device_status(p)}\n"
         f"برچسب دسته: {cat}\n"
         f"مانده در تمدید: {carry_status_text(p)}\n"
         f"وضعیت: {'فعال' if p.is_active else 'خاموش'}\n"
@@ -149,56 +151,53 @@ async def _plan_detail_text_for(session: AsyncSession, plan: Plan) -> str:
 
 
 def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Plan link/toggle/edit actions — inherit fixed/trial kind color."""
+    """Plan edit actions, plain like every settings screen; only deleting the plan is red.
+
+    The fixed/trial kind color belongs to the customer's buy buttons, not to this editor.
+    """
     pid = p.id
-    kind_id = "shop_kind_trial" if getattr(p, "is_trial", False) else "shop_kind_fixed"
-    st = kb._style(ui, kind_id, fallback="primary")
     rows = [
-        [kb._ikb("✏️ نام", callback_data=f"adm:plan:edit:name:{pid}", style=st)],
-        [kb._ikb("✏️ قیمت", callback_data=f"adm:plan:edit:price:{pid}", style=st)],
-        [kb._ikb("✏️ مدت (روز)", callback_data=f"adm:plan:edit:days:{pid}", style=st)],
-        [kb._ikb("✏️ حجم (گیگ)", callback_data=f"adm:plan:edit:gb:{pid}", style=st)],
-        [kb._ikb("✏️ توضیح", callback_data=f"adm:plan:edit:desc:{pid}", style=st)],
-        [kb._ikb("✏️ ترتیب نمایش", callback_data=f"adm:plan:edit:sort:{pid}", style=st)],
-        [kb._ikb("✏️ پیشوند نام", callback_data=f"adm:plan:edit:prefix:{pid}", style=st)],
-        [kb._ikb("✏️ پسوند نام", callback_data=f"adm:plan:edit:suffix:{pid}", style=st)],
+        [kb._ikb("✏️ نام", callback_data=f"adm:plan:edit:name:{pid}")],
+        [kb._ikb("✏️ قیمت", callback_data=f"adm:plan:edit:price:{pid}")],
+        [kb._ikb("✏️ مدت (روز)", callback_data=f"adm:plan:edit:days:{pid}")],
+        [kb._ikb("✏️ حجم (گیگ)", callback_data=f"adm:plan:edit:gb:{pid}")],
+        [kb._ikb("📱 سقف دستگاه", callback_data=f"adm:plan:edit:hwid:{pid}")],
+        [kb._ikb("✏️ توضیح", callback_data=f"adm:plan:edit:desc:{pid}")],
+        [kb._ikb("✏️ ترتیب نمایش", callback_data=f"adm:plan:edit:sort:{pid}")],
+        [kb._ikb("✏️ پیشوند نام", callback_data=f"adm:plan:edit:prefix:{pid}")],
+        [kb._ikb("✏️ پسوند نام", callback_data=f"adm:plan:edit:suffix:{pid}")],
         [
             kb._ikb(
                 "🏷 برچسب دسته",
                 callback_data=f"adm:plan:catpick:{pid}",
-                style=st,
             )
         ],
         [
             kb._ikb(
                 "🎨 رنگ دکمه",
                 callback_data=f"adm:plan:colorpick:{pid}",
-                style=st,
             )
         ],
         *[
-            [kb._ikb(carry_button_text(p, kind), callback_data=f"adm:plan:flag:carry:{code}:{p.id}", style=st)]
+            [kb._ikb(carry_button_text(p, kind), callback_data=f"adm:plan:flag:carry:{code}:{p.id}")]
             for code, kind in CARRY_CODES.items()
         ],
         [
             kb._ikb(
                 "⏸ خاموش" if p.is_active else "▶️ روشن",
                 callback_data=f"adm:plan:toggle:{p.id}",
-                style=st,
             )
         ],
         [
             kb._ikb(
                 "📋 اتصال به تمپلیت",
                 callback_data=f"adm:plan:picktpl:{p.id}",
-                style=st,
             )
         ],
         [
             kb._ikb(
                 "📁 اتصال به گروه",
                 callback_data=f"adm:plan:pickgrp:{p.id}",
-                style=st,
             )
         ],
     ]
@@ -208,7 +207,6 @@ def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMark
                 kb._ikb(
                     "🧹 حذف اتصال پاسارگارد",
                     callback_data=f"adm:plan:clearlink:{p.id}",
-                    style=st,
                 )
             ]
         )
@@ -320,7 +318,7 @@ async def adm_plan_edit_ask(
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     field, pid_raw = parts[3], parts[4]
-    if field not in {"name", "price", "days", "gb", "desc", "sort", "prefix", "suffix"}:
+    if field not in {"name", "price", "days", "gb", "hwid", "desc", "sort", "prefix", "suffix"}:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     prompts = {
@@ -328,6 +326,7 @@ async def adm_plan_edit_ask(
         "price": "قیمت جدید را به تومان بفرستید:",
         "days": "مدت را به روز بفرستید. برای نامحدود <code>0</code> بفرستید:",
         "gb": "حجم را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        "hwid": BOT_DEVICE_PROMPT,
         "desc": "توضیح (خالی = حذف):",
         "sort": "ترتیب نمایش را با عدد بفرستید؛ عدد کوچک‌تر بالاتر نمایش داده می‌شود:",
         "prefix": "پیشوند نام کاربری پاسارگارد (خالی = پیش‌فرض):",
@@ -353,8 +352,49 @@ async def adm_plan_edit_ask(
     )
 
 
+def _set_plan_name(plan: Plan, message: Message, text: str) -> None:
+    if not text:
+        raise ValueError(feedback.NAME_REQUIRED)
+    plan.name = text[:128]
+
+
+def _set_plan_days(plan: Plan, message: Message, text: str) -> None:
+    # 0 or empty → unlimited duration (matches panel)
+    plan.duration_days = max(0, parse_bot_int(text)) if text else 0
+
+
+def _set_plan_gb(plan: Plan, message: Message, text: str) -> None:
+    gb = parse_bot_float(text)
+    plan.data_limit_gb = None if gb <= 0 else gb
+
+
+def _set_plan_description(plan: Plan, message: Message, text: str) -> None:
+    desc, premium = premium_text_from_message(message.text, message.entities)
+    plan.description, plan.description_rich = desc or None, premium
+
+
+def _set_plan_hwid(plan: Plan, message: Message, text: str) -> None:
+    # The platform owner edits here; delivery still checks the shop role of a shop plan.
+    set_plan_device_limit(plan, device_limit_from_bot_text(text))
+
+
+_PLAN_FIELD_SETTERS = {
+    "name": _set_plan_name,
+    "price": lambda plan, _message, text: setattr(plan, "price", max(0, parse_bot_int(text))),
+    "days": _set_plan_days,
+    "gb": _set_plan_gb,
+    "hwid": _set_plan_hwid,
+    "desc": _set_plan_description,
+    "sort": lambda plan, _message, text: setattr(plan, "sort_order", parse_bot_int(text, default=0)),
+    "prefix": lambda plan, _message, text: setattr(plan, "pg_username_prefix", text[:64] or None),
+    "suffix": lambda plan, _message, text: setattr(plan, "pg_username_suffix", text[:64] or None),
+}
+# Fields whose refusal message is the setter's own, not the generic «enter a number».
+_FIELDS_WITH_OWN_MESSAGE = frozenset({"name", "hwid"})
+
+
 @require_bot_owner_handler
-async def adm_plan_edit_save(  # noqa: C901 - moved unchanged from admin.py, where it had this finding
+async def adm_plan_edit_save(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
     if not _is_admin(db_user):
@@ -372,39 +412,15 @@ async def adm_plan_edit_save(  # noqa: C901 - moved unchanged from admin.py, whe
         return
     data = await state.get_data()
     plan = await session.get(Plan, int(data.get("user_plan_edit_id") or 0))
-    field = data.get("user_plan_edit_field")
-    if not plan or not field:
+    setter = _PLAN_FIELD_SETTERS.get(str(data.get("user_plan_edit_field") or ""))
+    if not plan or setter is None:
         await state.clear()
         return
-    text = (message.text or "").strip()
     try:
-        if field == "name":
-            if not text:
-                await message.answer(feedback.NAME_REQUIRED)
-                return
-            plan.name = text[:128]
-        elif field == "price":
-            plan.price = max(0, parse_bot_int(text))
-        elif field == "days":
-            # 0 or empty → unlimited duration (matches panel)
-            if not text:
-                plan.duration_days = 0
-            else:
-                plan.duration_days = max(0, parse_bot_int(text))
-        elif field == "gb":
-            gb = parse_bot_float(text)
-            plan.data_limit_gb = None if gb <= 0 else gb
-        elif field == "desc":
-            desc, premium = premium_text_from_message(message.text, message.entities)
-            plan.description, plan.description_rich = desc or None, premium
-        elif field == "sort":
-            plan.sort_order = parse_bot_int(text, default=0)
-        elif field == "prefix":
-            plan.pg_username_prefix = text[:64] or None
-        elif field == "suffix":
-            plan.pg_username_suffix = text[:64] or None
-    except ValueError:
-        await message.answer(feedback.ENTER_VALID_NUMBER)
+        setter(plan, message, (message.text or "").strip())
+    except ValueError as exc:
+        own = data.get("user_plan_edit_field") in _FIELDS_WITH_OWN_MESSAGE
+        await message.answer(str(exc) if own else feedback.ENTER_VALID_NUMBER)
         return
     await session.commit()
     await state.set_state(None)

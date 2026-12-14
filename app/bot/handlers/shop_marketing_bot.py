@@ -17,11 +17,12 @@ from dataclasses import dataclass
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import REPORTS_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.handlers.shop_broadcast import resolve_shop_id as group_message_shop_id
 from app.bot.marketing_panels import (
@@ -30,10 +31,8 @@ from app.bot.marketing_panels import (
     SHOP_CAMPAIGN_PANEL_CALLBACK,
     SHOP_GIFT_PANEL_CALLBACK,
     SHOP_GIFT_SET_PATTERN,
-    WEB_BUTTON_LABEL,
     campaigns_panel,
     gift_codes_panel,
-    panel_page_url,
 )
 from app.bot.nav_inline import present_nav_panel, with_inline_back
 from app.bot.reseller_hub_groups import back_callback_for
@@ -44,12 +43,13 @@ from app.services.campaigns import CAMPAIGN_LIST_LIMIT, campaign_progress_map, c
 from app.services.catalog_discounts import MODES, SCOPES, stop_discount
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message, format_number, format_toman
-from app.services.funnel_access import funnel_shop_scope
 from app.services.gift_codes import describe_code, list_gift_codes, set_gift_code_active
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 from app.services.user_errors import domain_error_text
 from app.services.users import get_all_settings
 from app.services.funnel_metrics import FUNNEL_STEPS, funnel_summary
+from app.services.report_rich_screens import DISCOUNTS_TITLE, DiscountSummary, active_discounts_rich, funnel_rich
+from app.services.date_display import format_date
 
 logger = logging.getLogger(__name__)
 router = Router(name="shop_marketing_bot")
@@ -57,6 +57,9 @@ router = Router(name="shop_marketing_bot")
 GIFT_PANEL_LIMIT = 8
 DISCOUNT_PANEL_LIMIT = 8
 FUNNEL_DAYS = 7
+FUNNEL_TITLE = "🧭 رفتار کاربران"
+DISCOUNTS_NOTE = "تخفیف‌ها و کاهش قیمت‌های فعال؛ ساخت و ویرایش از وب‌پنل انجام می‌شود."
+DISCOUNTS_EMPTY = "تخفیف فعالی نیست. ساخت تخفیف از وب‌پنل انجام می‌شود."
 DONE = "انجام شد"
 GIFT_NOT_FOUND = "کد یافت نشد"
 CAMPAIGN_NOT_FOUND = "کمپین یافت نشد یا وضعیت آن تغییر کرده است"
@@ -109,7 +112,7 @@ async def _show_gift_panel(message: Message, session: AsyncSession, state: FSMCo
     codes = await list_gift_codes(session, shop_id=shop_id, limit=GIFT_PANEL_LIMIT)
     details = {code.id: describe_code(code) for code in codes}
     text, markup = gift_codes_panel(
-        codes, details, ui=ui, web_url=panel_page_url("/gift-codes"),
+        codes, details, ui=ui,
         action_prefix="res", back_callback=back_callback_for("res_gift_codes"),
     )
     await present_nav_panel(message, text=text, inline=markup, state=state)
@@ -182,7 +185,7 @@ async def _show_campaign_panel(
     campaigns = await list_recent_campaigns(session, shop_id=shop_id, limit=CAMPAIGN_LIST_LIMIT)
     progress = await campaign_progress_map(session, [campaign.id for campaign in campaigns])
     text, markup = campaigns_panel(
-        campaigns, progress, ui=ui, web_url=panel_page_url("/campaigns"),
+        campaigns, progress, ui=ui,
         action_prefix="res", back_callback=back_callback,
     )
     await present_nav_panel(message, text=text, inline=markup, state=state)
@@ -251,10 +254,20 @@ def _reduction_text(row: CatalogDiscount) -> str:
 
 
 def _discount_line(row: CatalogDiscount) -> str:
-    ends = f" — تا <code>{row.ends_at.strftime('%Y-%m-%d %H:%M')}</code>" if row.ends_at else ""
+    ends = f" — تا <code>{format_date(row.ends_at, with_time=True)}</code>" if row.ends_at else ""
     return (
         f"• <b>{html.escape(row.title)}</b> — {html.escape(MODES.get(row.mode, row.mode))} "
         f"{_reduction_text(row)} — {html.escape(SCOPES.get(row.scope, row.scope))}{ends}"
+    )
+
+
+def _discount_summary(row: CatalogDiscount) -> DiscountSummary:
+    return DiscountSummary(
+        title=row.title,
+        mode=MODES.get(row.mode, row.mode),
+        reduction=_reduction_text(row),
+        scope=SCOPES.get(row.scope, row.scope),
+        ends=format_date(row.ends_at, with_time=True) if row.ends_at else "",
     )
 
 
@@ -272,33 +285,29 @@ async def _active_discounts(session: AsyncSession, shop_id: int | None) -> list[
     return list((await session.scalars(query)).all())
 
 
-def _web_rows(path: str) -> list[list[InlineKeyboardButton]]:
-    url = panel_page_url(path)
-    return [[InlineKeyboardButton(text=WEB_BUTTON_LABEL, url=url)]] if url else []
-
-
-async def _present(message: Message | None, session: AsyncSession, text: str, rows: list, back: str) -> None:
+async def _present(
+    message: Message | None, session: AsyncSession, text: str, rows: list, back: str,
+    *, rich_message: InputRichMessage | None = None,
+) -> None:
     if message is None:
         return
     ui = await get_all_settings(session)
     markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, back)
-    await present_nav_panel(message, text=text, inline=markup, state=None)
+    await present_nav_panel(message, text=text, inline=markup, state=None, rich_message=rich_message)
 
 
 async def _render_discounts(message: Message | None, session: AsyncSession, actor: MarketingActor) -> None:
     rows_db = await _active_discounts(session, actor.shop_id)
-    if rows_db:
-        body = "تخفیف‌ها و کاهش قیمت‌های فعال؛ ساخت و ویرایش از وب‌پنل انجام می‌شود.\n\n" + "\n".join(
-            _discount_line(row) for row in rows_db
-        )
-    else:
-        body = "تخفیف فعالی نیست. ساخت تخفیف از وب‌پنل انجام می‌شود."
+    note = DISCOUNTS_NOTE if rows_db else DISCOUNTS_EMPTY
+    body = f"{note}\n\n" + "\n".join(_discount_line(row) for row in rows_db) if rows_db else note
     rows = [
         [InlineKeyboardButton(text=f"⏹ توقف: {row.title}"[:64], callback_data=f"dsc:s:{int(row.id)}")]
         for row in rows_db
     ]
-    rows += _web_rows("/catalog-discounts")
-    await _present(message, session, format_message("🏷 تخفیف‌ها", body), rows, actor.back("res_discounts"))
+    rich = active_discounts_rich([_discount_summary(row) for row in rows_db], note=note)
+    await _present(
+        message, session, format_message(DISCOUNTS_TITLE, body), rows, actor.back("res_discounts"), rich_message=rich
+    )
 
 
 async def _discount_actor(
@@ -382,15 +391,15 @@ async def run_stop_discount(
 async def _funnel_actor(
     session: AsyncSession, db_user: BotUser, *, is_reseller_bot: bool, reseller_owner_id: int | None
 ) -> MarketingActor | None:
-    """Same rule as the web page: orders or payments, and the actor's own shop."""
+    """Same rule as the web page: orders or payments, and the actor's own shop.
+
+    ``_actor`` checks the permission against the shop's own grants; the staff record it returns for a
+    shop owner carries no permission list, so checking it again here would refuse every shop owner.
+    """
     for permission in ("orders", "payments"):
         actor = await _actor(session, db_user, permission, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
-        if actor is None:
-            continue
-        try:
-            return MarketingActor(staff=actor.staff, shop_id=funnel_shop_scope(actor.staff))
-        except PermissionError:
-            continue
+        if actor is not None:
+            return actor
     return None
 
 
@@ -402,7 +411,16 @@ def funnel_text(counts: dict[str, int]) -> str:
         value = max(int(counts.get(step, 0)), 0)
         share = f" ({format_number(round(value * 100 / first))}٪)" if first and step != FUNNEL_STEPS[0] else ""
         lines.append(f"{FUNNEL_LABELS[step]}: <b>{format_number(value)}</b>{share}")
-    return format_message("📊 رفتار کاربر", f"{format_number(FUNNEL_DAYS)} روز اخیر — از باز کردن فروشگاه تا تحویل\n\n" + "\n".join(lines))
+    return format_message(FUNNEL_TITLE, f"{_funnel_subtitle()}\n\n" + "\n".join(lines))
+
+
+def _funnel_subtitle() -> str:
+    return f"{format_number(FUNNEL_DAYS)} روز اخیر — از باز کردن فروشگاه تا تحویل"
+
+
+def funnel_rich_message(counts: dict[str, int]) -> InputRichMessage:
+    steps = [(FUNNEL_LABELS[step], int(counts.get(step, 0))) for step in FUNNEL_STEPS]
+    return funnel_rich(steps, title=FUNNEL_TITLE, subtitle=_funnel_subtitle())
 
 
 async def _render_funnel(message: Message | None, session: AsyncSession, actor: MarketingActor) -> None:
@@ -412,7 +430,9 @@ async def _render_funnel(message: Message | None, session: AsyncSession, actor: 
         await rollback_quiet(session)
         logger.warning("bot funnel summary failed shop=%s", actor.shop_id, exc_info=True)
         counts = {}
-    await _present(message, session, funnel_text(counts), _web_rows("/funnel"), actor.back("res_funnel"))
+    # Opened from «📊 گزارش‌ها» of the owner's panel or of a shop panel.
+    back = REPORTS_HUB_CALLBACK if actor.shop_id is None else actor.back("res_funnel")
+    await _present(message, session, funnel_text(counts), [], back, rich_message=funnel_rich_message(counts))
 
 
 @router.callback_query(F.data == FUNNEL_CALLBACK)

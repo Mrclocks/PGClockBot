@@ -546,8 +546,9 @@ class FloatingHeaderTests(unittest.TestCase):
 
         dashboard = self._run(names, motion="no-preference")
         detail = self._run(lambda page: (page.evaluate(ACTIONS), names(page))[1], dashboard=False, motion="no-preference")
-        self.assertEqual(dashboard, ["dock-bar", "hdr-actions", "hdr-inbox", "hdr-search", "hdr-title"])
-        self.assertEqual(detail, ["dock-bar", "hdr-actions", "hdr-back", "hdr-title"])
+        # The bottom bar is named only while pictured: named for good, iOS Safari could leave it halfway up the screen.
+        self.assertEqual(dashboard, ["hdr-actions", "hdr-inbox", "hdr-search", "hdr-title"])
+        self.assertEqual(detail, ["hdr-actions", "hdr-back", "hdr-title"])
         # Reduced motion keeps plain page changes: nothing is named.
         self.assertEqual(self._run(names), [])
 

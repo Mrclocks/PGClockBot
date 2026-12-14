@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, MarketingPreference, Order, Plan, Role, ShopWallet, UserService
 from app.services.broadcast_failures import unreachable_clause
 from app.services.formatting import format_number
+from app.services.service_activity import FRESH_FOR as ACTIVITY_FRESH_FOR
 from app.services.service_scope import shop_services_clause
 from app.services.shop_customer_block import not_blocked_in_shop_clause
 from app.services.shop_membership import shop_member_clause
@@ -30,6 +31,8 @@ DAYS_MAX = 365
 # Money is stored in an Integer column; a filter above it can never match and only hides a typo.
 WALLET_MAX = 2_000_000_000
 LOYAL_MIN_ORDERS = 3
+# «حجم رو به اتمام»: at least this share of the current period's volume is used.
+QUOTA_LOW_PERCENT = 80
 PLAN_CHOICES_LIMIT = 200
 CUSTOMER_ROLES = (Role.USER.value, Role.RESELLER.value)
 # A synced status that means the service cannot be used, whatever its dates say.
@@ -64,11 +67,13 @@ _SEGMENT_LIST: tuple[Segment, ...] = (
     Segment("expiring", "نزدیک انقضا", "سرویس فعالشان تا چند روز دیگر تمام می‌شود", "service", days=3),
     Segment("expired", "تازه منقضی‌شده", "سرویسشان در چند روز اخیر تمام شده و تمدید نکرده‌اند", "service", days=7),
     Segment("no_service", "بدون سرویس فعال", "هیچ سرویس قابل استفاده‌ای ندارند", "service"),
+    Segment("idle", "بدون اتصال اخیر", "سرویس فعال دارند ولی چند روز است به آن وصل نشده‌اند", "service", days=7),
+    Segment("quota_low", "حجم رو به اتمام", f"دست‌کم {QUOTA_LOW_PERCENT}٪ حجم سرویس فعالشان مصرف شده", "service"),
     Segment("buyers", "خریداران", "حداقل یک خرید پولی داشته‌اند", "purchase"),
     Segment("loyal", "مشتریان وفادار", f"{LOYAL_MIN_ORDERS} خرید پولی یا بیشتر", "purchase"),
     Segment("never_bought", "بدون خرید", "هنوز خرید پولی نداشته‌اند", "purchase"),
     Segment("trial", "فقط تست", "سرویس تست گرفته‌اند ولی نخریده‌اند", "purchase"),
-    Segment("inactive", "خرید نکرده اخیراً", "در چند روز اخیر خریدی نداشته‌اند", "purchase", days=30),
+    Segment("inactive", "بدون خرید و تمدید اخیر", "در چند روز اخیر نه خرید کرده‌اند نه تمدید", "purchase", days=30),
     Segment("new", "عضو جدید", "در چند روز اخیر به ربات آمده‌اند", "purchase", days=7),
     Segment("resellers", "نمایندگان", "فقط نمایندگان", STAFF_GROUP, platform_only=True, customers_only=False),
     Segment("admins", "ادمین‌ها", "فقط ادمین‌ها", STAFF_GROUP, platform_only=True, customers_only=False),
@@ -242,6 +247,34 @@ def _segment_expiring(spec: AudienceSpec, shop_id: int | None) -> list[ColumnEle
     ))]
 
 
+def _fresh_activity(as_of: datetime) -> ColumnElement[bool]:
+    """The service's cached connection and usage are recent enough to pick customers by."""
+    return UserService.activity_synced_at >= as_of - ACTIVITY_FRESH_FOR
+
+
+def _segment_idle(spec: AudienceSpec, shop_id: int | None) -> list[ColumnElement[bool]]:
+    """A usable service older than the window that was not used in it, and no usable service that was."""
+    cutoff = spec.as_of - timedelta(days=spec.days)
+    usable = _usable_service(shop_id, spec.as_of)
+    not_used = or_(UserService.activity_online_at.is_(None), UserService.activity_online_at < cutoff)
+    used = and_(UserService.activity_online_at.is_not(None), UserService.activity_online_at >= cutoff)
+    return [
+        exists(select(UserService.id).where(
+            usable, _fresh_activity(spec.as_of), UserService.created_at <= cutoff, not_used
+        )),
+        ~exists(select(UserService.id).where(usable, used)),
+    ]
+
+
+def _segment_quota_low(spec: AudienceSpec, shop_id: int | None) -> list[ColumnElement[bool]]:
+    return [exists(select(UserService.id).where(
+        _usable_service(shop_id, spec.as_of),
+        _fresh_activity(spec.as_of),
+        UserService.activity_limit_bytes > 0,
+        UserService.activity_used_bytes * 100 >= UserService.activity_limit_bytes * QUOTA_LOW_PERCENT,
+    ))]
+
+
 def _segment_expired(spec: AudienceSpec, shop_id: int | None) -> list[ColumnElement[bool]]:
     since = spec.as_of - timedelta(days=spec.days)
     ended = or_(
@@ -283,6 +316,8 @@ _SEGMENT_CLAUSES: dict[str, Callable[[AudienceSpec, int | None], list[ColumnElem
     "expiring": _segment_expiring,
     "expired": _segment_expired,
     "no_service": lambda spec, shop: [~_has_usable(shop, spec.as_of)],
+    "idle": _segment_idle,
+    "quota_low": _segment_quota_low,
     "buyers": lambda spec, shop: [exists(select(Order.id).where(_paid_orders(shop)))],
     "loyal": _segment_loyal,
     "never_bought": lambda spec, shop: [~exists(select(Order.id).where(_paid_orders(shop)))],

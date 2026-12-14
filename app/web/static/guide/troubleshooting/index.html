@@ -125,6 +125,11 @@
               <span class="guide-nav-text">مالی</span>
             </a>
             
+            <a class="guide-nav-link" href="../payment-gateways/index.html">
+              <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h13l-1.2 9.2a2 2 0 0 1-2 1.8H9.4a2 2 0 0 1-2-1.7L6 4H3"/><circle cx="10" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></svg></span>
+              <span class="guide-nav-text">درگاه‌های پرداخت</span>
+            </a>
+            
             <a class="guide-nav-link" href="../plans/index.html">
               <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
               <span class="guide-nav-text">پلن‌ها</span>
@@ -317,7 +322,7 @@ curl http://127.0.0.1:9000/health</code></pre>
 <h2 id="صف-رسید-و-تحویل-سرویس">صف رسید و تحویل سرویس</h2>
 <ol><li>فیلتر مالی روی «منتظر تأیید»</li><li>پیام خطا روی سفارش را بخوانید</li><li>پلن → تمپلیت/گروه</li><li>اتصال <code>/pg</code></li><li>سقف نماینده/ادمین</li></ol>
 <h2 id="نشان-صف-در-بات-ادمین--نماینده">نشان صف در بات (ادمین / نماینده)</h2>
-<p>در هاب «عملیات روزانه» (ادمین) و پنل نماینده، تعداد رسید/تیکت معلق روی دکمه‌ها و یک خط خلاصه دیده می‌شود. شمارش <strong>لغو</strong> فقط خلاصه است؛ لیست لغو هنوز در <a href="../finance/index.html">مدیریت مالی</a> وب است.</p>
+<p>در صفحهٔ اول پنل ادمین و پنل نماینده، کارهای منتظر (رسید، تیکت، تحویل) بالای صفحه دکمهٔ جدا دارند و یک خط خلاصه دیده می‌شود؛ همین عددها کنار «رسیدها» و «سفارش‌ها» در «فروش و پلن‌ها» و کنار «تیکت‌ها» در «کاربران» هم هست. شمارش <strong>لغو</strong> فقط خلاصه است؛ لیست لغو هنوز در <a href="../finance/index.html">مدیریت مالی</a> وب است.</p>
 <div class="guide-callout guide-callout--warn"><strong class="guide-callout-label">هشدار</strong><p>عددهای ربات فروشگاه فقط صف همان فروشگاه است. ادمین پلتفرم صف نماینده را در بات نمی‌بیند (و برعکس). اگر عدد بات با وب فرق دارد، اول فیلتر فروشگاه/دمو را در مالی چک کنید.</p></div>
 <div class="guide-callout guide-callout--error"><strong class="guide-callout-label">خطای رایج</strong><p><strong>مشکل:</strong> بعد از ورود مبلغ کیف یا تیکت، کیبورد پایین عوض شده و «منوی اصلی» گم شده.</p>
 <p><strong>علت رایج:</strong> مسیر قدیمی <code>cancel_reply</code> روی فلوهای ادمین/تخفیف؛ فلوهای مشتری (مبلغ کیف، تعداد عمده، تیکت) دیگر کیبورد اصلی را عوض نمی‌کنند.</p>

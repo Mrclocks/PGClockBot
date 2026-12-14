@@ -12,14 +12,29 @@ from __future__ import annotations
 
 import logging
 import secrets
+import uuid
 from html import escape
 from typing import Any, Callable
 
 from fastapi import Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.error_pages import PAYMENT_TRACKING, render_customer_error
+from app.api.variza_webhook_route import register_variza_webhook
 from app.db.models import SettlementStatus
+from app.services.bot_links import (
+    bot_deep_link,
+    bot_tg_resolve_link,
+    shop_bot_chat_url,
+    shop_bot_https_url,
+)
+from app.services.db_safe import rollback_quiet
+from app.services.payment_providers.abangateway import webhook_signature_valid
+from app.services.payment_providers.nowpayments import ipn_signature_valid
+from app.services.psp_gateways import find_psp_gateway
+from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
 
@@ -45,11 +60,18 @@ async def _bot_return_href(
     session: AsyncSession | None,
     shop_owner_id: int | None,
 ) -> str:
-    """``tg://resolve?domain=…`` (or https t.me fallback) for the return CTA."""
-    from app.services.bot_links import bot_deep_link, bot_tg_resolve_link, shop_bot_chat_url
+    """``tg://resolve?domain=…`` (or https t.me fallback) for the return CTA.
 
+    A payment page is shown after the money is settled, so a broken session (a
+    best-effort notice that failed earlier in the request) must not turn it into an
+    error page: fall back to the platform bot instead.
+    """
     if session is not None:
-        return (await shop_bot_chat_url(session, shop_owner_id=shop_owner_id)) or ""
+        try:
+            return (await shop_bot_chat_url(session, shop_owner_id=shop_owner_id)) or ""
+        except SQLAlchemyError:
+            logger.warning("shop bot link lookup failed shop=%s", shop_owner_id, exc_info=True)
+            await rollback_quiet(session)
     from app.config import get_settings
 
     uname = get_settings().bot_username
@@ -166,6 +188,38 @@ async def _request_callback_params(request: Request) -> dict[str, str]:
     for key, value in form.multi_items():
         params[str(key)] = str(value)
     return params
+
+
+async def _payment_tracking_page(
+    request: Request,
+    session: AsyncSession,
+    *,
+    shop_owner_id: int | None,
+    settlement_id: int,
+) -> Response:
+    """Page for a payment return that failed unexpectedly after the gateway was paid.
+
+    Settling commits its own state before anything that can fail (the claim is
+    reverted to awaiting, or the approved payment is queued for delivery), and the
+    settlement poller re-verifies open payments. So the payer is told the payment is
+    being followed up, with a reference that matches the server log.
+    """
+    ref = uuid.uuid4().hex[:8]
+    logger.exception(
+        "payment return failed ref=%s settlement=%s path=%s",
+        ref,
+        settlement_id,
+        request.url.path,
+    )
+    await rollback_quiet(session)
+    return render_customer_error(
+        request,
+        status_code=202,
+        ref=ref,
+        text=PAYMENT_TRACKING,
+        bot_href=await shop_bot_chat_url(session, shop_owner_id=shop_owner_id) or "",
+        bot_https_href=await shop_bot_https_url(session, shop_owner_id=shop_owner_id) or "",
+    )
 
 
 def _register_checkout_go(app: Any, get_db: Callable[..., Any]) -> None:
@@ -435,6 +489,46 @@ async def _psp_return_unverified_page(
     )
 
 
+async def _abangateway_signature_rejected(
+    provider: str, request: Request, session: AsyncSession, settlement: Any, body: bytes
+) -> Response | None:
+    """AbanGateway posts its webhook to the return address: once the shop saved a signing
+    key, an unsigned or wrongly signed POST is refused before anything else runs.
+
+    Without a key the POST is still harmless: it only triggers the read-only inquiry.
+    """
+    if provider != "abangateway" or request.method.upper() != "POST":
+        return None
+    ui = await get_all_settings(session, reseller_id=settlement.shop_owner_id)
+    gateway = find_psp_gateway(ui, settlement.gateway_id)
+    secret = (gateway.webhook_secret if gateway else "").strip()
+    signature = request.headers.get("x-signature") or ""
+    if not secret or webhook_signature_valid(secret=secret, body=body, signature=signature):
+        return None
+    logger.info("abangateway webhook signature rejected settlement=%s", settlement.id)
+    return JSONResponse({"received": False}, status_code=401)
+
+
+async def _nowpayments_signature_rejected(
+    provider: str, request: Request, session: AsyncSession, settlement: Any, body: bytes
+) -> Response | None:
+    """NOWPayments posts its IPN to the return address: once the shop saved an IPN secret,
+    an unsigned or wrongly signed POST is refused before anything else runs.
+
+    Without a secret the POST is still harmless: verify looks the payment up with the API key.
+    """
+    if provider != "nowpayments" or request.method.upper() != "POST":
+        return None
+    ui = await get_all_settings(session, reseller_id=settlement.shop_owner_id)
+    gateway = find_psp_gateway(ui, settlement.gateway_id)
+    secret = (gateway.webhook_secret if gateway else "").strip()
+    signature = request.headers.get("x-nowpayments-sig") or ""
+    if not secret or ipn_signature_valid(secret=secret, body=body, signature=signature):
+        return None
+    logger.info("nowpayments ipn signature rejected settlement=%s", settlement.id)
+    return JSONResponse({"ok": False}, status_code=401)
+
+
 def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
     @app.api_route(
         "/payments/settlement/psp/{provider}/return/{settlement_id}",
@@ -458,6 +552,9 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
         if provider_l == "mock" and not settlement_mock_allowed():
             return Response(status_code=404, content="Not Found")
 
+        # Read the raw body before any form parsing: Request.form() consumes
+        # the stream, so a later Request.body() would raise "Stream consumed".
+        body = await request.body()
         params = await _request_callback_params(request)
         pre = await session.get(PaymentSettlement, settlement_id)
         if not pre:
@@ -471,6 +568,40 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
                 watermark="404",
             )
         reseller_id = pre.shop_owner_id
+        rejected = await _abangateway_signature_rejected(
+            provider_l, request, session, pre, body
+        ) or await _nowpayments_signature_rejected(provider_l, request, session, pre, body)
+        if rejected is not None:
+            return rejected
+
+        # TonPays webhook: POST with a JSON body + X-TonPays-Signature.
+        # The secret belongs to the gateway that created this settlement; never
+        # fall back to a platform-wide secret (shop tenancy, AGENTS section 3).
+        if provider_l == "tonpays" and request.method.upper() == "POST":
+            from app.services.payment_providers import verify_tonpays_webhook
+            from app.services.psp_gateways import find_psp_gateway
+            from app.services.users import get_all_settings as _tp_get_all_settings
+
+            signature = (request.headers.get("x-tonpays-signature") or "").strip()
+            # body already read at line 502 before _request_callback_params consumed the stream
+            ui = await _tp_get_all_settings(session, reseller_id=reseller_id)
+            gateway = find_psp_gateway(ui, getattr(pre, "gateway_id", None))
+            tp_secret = str((gateway.webhook_secret if gateway else "") or "").strip()
+            # No secret configured -> verification is skipped (secret is optional).
+            if tp_secret:
+                wh = await verify_tonpays_webhook(
+                    api_key=str(gateway.merchant_id or "") if gateway else "",
+                    webhook_secret=tp_secret,
+                    body=body,
+                    signature=signature,
+                )
+                if wh is not None and not wh.ok:
+                    from fastapi.responses import HTMLResponse
+                    return HTMLResponse(
+                        "<!DOCTYPE html><html lang=\"fa\" dir=\"rtl\">"
+                        "<body>امضای وب‌هوک نامعتبر است.</body></html>",
+                        status_code=400,
+                    )
 
         try:
             settlement = await complete_psp_return(
@@ -480,17 +611,38 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
                 callback_params=params,
                 reseller_id=reseller_id,
             )
+            logger.info(
+                "psp return processed settlement=%s provider=%s status=%s",
+                settlement_id, provider_l, settlement.status,
+                extra={"settlement_id": settlement_id, "provider": provider_l, "status": settlement.status, "shop_id": reseller_id},
+            )
         except ValueError:
             return await _psp_return_unverified_page(request, session, settlement_id, params)
+        except Exception:
+            logger.exception(
+                "psp return failed settlement=%s provider=%s",
+                settlement_id, provider_l,
+                extra={"settlement_id": settlement_id, "provider": provider_l, "shop_id": reseller_id},
+            )
+            return await _payment_tracking_page(
+                request, session, shop_owner_id=reseller_id, settlement_id=settlement_id
+            )
         if settlement.status == SettlementStatus.SETTLED.value:
+            # Read before the notice: a failed notice may roll back and expire the row.
+            settled_id = int(settlement.id)
+            settled_shop_id = settlement.shop_owner_id
             try:
                 await deliver_psp_once(session, settlement)
             except Exception:
-                logger.exception("psp return notify failed settlement=%s", settlement.id)
+                logger.exception(
+                    "psp return notify failed settlement=%s",
+                    settled_id,
+                    extra={"settlement_id": settled_id, "event": "notify_failed"},
+                )
             return await _status(
                 request,
                 session,
-                shop_owner_id=settlement.shop_owner_id,
+                shop_owner_id=settled_shop_id,
                 kind="ok",
                 title="پرداخت تأیید شد",
                 message="می‌توانید به تلگرام برگردید.",
@@ -525,6 +677,25 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
             message="می‌توانید به ربات برگردید و دوباره تلاش کنید.",
             watermark="!",
         )
+
+
+def _register_blupal(app: Any, get_db: Callable[..., Any]) -> None:
+    @app.post("/payments/settlement/blupal/{tenant_key}/webhook/{token}")
+    async def blupal_webhook(
+        tenant_key: int, token: str, request: Request, session: AsyncSession = Depends(get_db)
+    ) -> JSONResponse:
+        from app.services.blupal_webhook import schedule_inquiry, valid_token
+
+        if not valid_token(tenant_key, token):
+            return JSONResponse({"received": False}, status_code=404)
+
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > 65536:
+                return JSONResponse({"received": False}, status_code=413)
+            body.extend(chunk)
+        accepted = await schedule_inquiry(session, tenant_key, bytes(body))
+        return JSONResponse({"received": accepted}, status_code=200 if accepted else 400)
 
 
 def _register_card_auto(app: Any, get_db: Callable[..., Any]) -> None:
@@ -641,6 +812,18 @@ def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
                     watermark="404",
                 )
             return JSONResponse({"ok": False}, status_code=404)
+        except Exception:
+            if as_html:
+                return await _payment_tracking_page(
+                    request,
+                    session,
+                    shop_owner_id=int(tenant_key) if int(tenant_key) > 0 else None,
+                    settlement_id=settlement_id,
+                )
+            # Server-to-server callback: the payer never sees it, and the BBC poller settles anyway.
+            logger.exception("bbc callback failed settlement=%s", settlement_id)
+            await rollback_quiet(session)
+            return JSONResponse({"ok": False}, status_code=500)
         if not as_html:
             return JSONResponse({"ok": True})
         kind, title, message = _bbc_return_page(settlement)
@@ -696,5 +879,7 @@ def register_settlement_pages(app, *, get_db):
     _register_checkout_go(app, get_db)
     _register_mock_psp(app, get_db)
     _register_psp_return(app, get_db)
+    _register_blupal(app, get_db)
+    register_variza_webhook(app, get_db)
     _register_card_auto(app, get_db)
     _register_bbc(app, get_db)

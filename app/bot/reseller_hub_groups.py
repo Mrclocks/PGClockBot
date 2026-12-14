@@ -1,6 +1,6 @@
 """Reseller panel groups: which hub entry lives in which group, and where «بازگشت» leads.
 
-The shop panel shows four groups instead of one long list. Every entry keeps its
+The shop panel shows six groups and two direct entries instead of one long list. Every entry keeps its
 ``nv:res:ra:<action>`` callback, so buttons on older messages still open the same screen;
 only the back button of a screen changes, to its group (one step up).
 """
@@ -29,43 +29,29 @@ class ResellerGroup:
 
 
 RESELLER_GROUPS: tuple[ResellerGroup, ...] = (
-    ResellerGroup("daily", "btn_res_grp_daily", ("res_dash", "res_orders", "res_payments", "res_tickets")),
+    ResellerGroup("customers", "btn_res_grp_customers", ("res_users", "res_tickets")),
+    ResellerGroup("reps", "btn_res_grp_reps", ("res_add_rep", "res_child_pricing")),
+    ResellerGroup("sales", "btn_res_grp_sales", ("res_plans", "res_orders", "res_payments")),
     ResellerGroup(
-        "customers",
-        "btn_res_grp_customers",
-        ("res_users", "res_add_rep", "res_child_pricing"),
+        "rewards",
+        "btn_res_grp_rewards",
+        ("res_discounts", "res_gift_codes", "res_cashback", "res_loyalty", "res_campaigns"),
     ),
-    ResellerGroup(
-        "shop",
-        "btn_res_grp_shop",
-        (
-            "res_plans",
-            "res_loyalty",
-            "res_campaigns",
-            "res_gift_codes",
-            "res_discounts",
-            "res_cashback",
-            "res_funnel",
-            "res_settings",
-        ),
-    ),
+    ResellerGroup("reports", "btn_res_grp_reports", ("res_dash", "res_reports", "res_stats", "res_funnel")),
     ResellerGroup(
         "account",
         "btn_res_grp_account",
-        (
-            "reseller_creds",
-            "res_billing",
-            "res_addon_packs",
-            "res_renew",
-            "res_buy_gb",
-            "res_buy_users",
-            "res_reports",
-            "res_stats",
-        ),
+        ("reseller_creds", "res_billing", "res_addon_packs", "res_renew", "res_buy_gb", "res_buy_users"),
     ),
 )
-# Entries shown on the panel home itself, under the groups: used often enough to skip a level.
-RESELLER_HOME_ACTIONS: tuple[str, ...] = ("res_broadcast",)
+# Entries that open straight from the panel home, without a group screen in between.
+RESELLER_HOME_ACTIONS: tuple[str, ...] = ("res_broadcast", "res_settings")
+# The order of the panel home, two doors to a row: ``grp:<id>`` is a group, anything else a home entry.
+RESELLER_HOME_LAYOUT: tuple[str, ...] = (
+    "grp:customers", "grp:reps", "grp:sales", "grp:rewards", "res_broadcast", "grp:reports", "grp:account", "res_settings",
+)
+# Groups of earlier releases; their callbacks on older messages open the panel home.
+RETIRED_GROUP_IDS: frozenset[str] = frozenset({"daily", "shop"})
 # Entries opened from another screen for staff who may open that screen, and where their «بازگشت» leads: campaigns
 # live in the group-message hub (handlers/shop_broadcast.CB_HUB; a string here so this module imports nothing from
 # the handlers). Staff without group messages find the entry in its group instead.
@@ -75,7 +61,7 @@ _NESTED_UNDER: dict[str, str] = {"res_campaigns": "res_broadcast"}
 _BY_ID = {group.id: group for group in RESELLER_GROUPS}
 _BY_ACTION = {action: group for group in RESELLER_GROUPS for action in group.actions}
 # Screens reached from a queue shortcut rather than a hub entry.
-_BY_ACTION["res_cancellations"] = _BY_ID["daily"]
+_BY_ACTION["res_cancellations"] = _BY_ID["sales"]
 
 
 def reseller_group(group_id: str) -> ResellerGroup | None:

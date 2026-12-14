@@ -50,7 +50,7 @@ class SettingsHubBackTests(unittest.IsolatedAsyncioTestCase):
         ):
             await _render_hub(callback, session)
 
-        hub_kb.assert_called_once_with(ui)
+        hub_kb.assert_called_once_with(ui, payment_warning=True)
         edit.assert_awaited()
         kwargs = edit.await_args.kwargs
         self.assertIs(kwargs.get("reply_markup"), hub_kb.return_value)

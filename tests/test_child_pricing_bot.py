@@ -29,10 +29,10 @@ class ChildPricingHubWiringTests(unittest.TestCase):
         self.assertNotIn("nv:res:ra:res_child_pricing", data)
 
     def test_panel_back_returns_to_customers_group(self):
-        markup = cp._panel_markup(dict(DEFAULT_SETTINGS), web_url="https://panel.example/x")
+        markup = cp._panel_markup(dict(DEFAULT_SETTINGS))
         self.assertIn(back_callback_for("res_child_pricing"), _callbacks(markup))
         urls = [b.url for row in markup.inline_keyboard for b in row if b.url]
-        self.assertEqual(urls, ["https://panel.example/x"])
+        self.assertEqual(urls, [])
 
     def test_hostile_plan_name_is_escaped(self):
         plan = SimpleNamespace(

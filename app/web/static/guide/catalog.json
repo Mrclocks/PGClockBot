@@ -47,6 +47,12 @@
     "slug": "finance",
     "panel": "/finance"
   },
+  "payment-gateways": {
+    "title": "درگاه‌های پرداخت",
+    "summary": "راه‌اندازی درگاه آنلاین هر فروشگاه: کلیدها، وب‌هوک، واحد مبلغ و تأیید خودکار پرداخت.",
+    "slug": "payment-gateways",
+    "panel": "/settings?tab=payment"
+  },
   "plans": {
     "title": "پلن‌ها",
     "summary": "ساخت و ویرایش پلن فروش، اتصال به تمپلیت پاسارگارد و بسته‌های حجم و زمان.",

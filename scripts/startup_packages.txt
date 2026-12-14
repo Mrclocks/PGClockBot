@@ -1,0 +1,28 @@
+# Packages from requirements.txt that the service may load while it starts (importing app.main,
+# app.bot and app.api.app). An update can leave new code on a server whose packages are still the
+# previous release's, so the new code must start with those alone.
+#
+# requirements.txt lists exactly these packages: the updater of the version being replaced skips pip
+# only while that file is unchanged. A new package goes into requirements-optional.txt, is installed
+# after the service starts, and is loaded inside the function that uses it, which shows a safe message
+# while it is missing (see AGENTS.md §5). tests/test_startup_packages.py enforces the list.
+aiogram
+aiohttp
+alembic
+apscheduler
+asyncpg
+bcrypt
+cryptography
+fastapi
+greenlet
+httpx
+itsdangerous
+jinja2
+passlib
+psycopg
+pydantic
+pydantic-settings
+python-multipart
+qrcode
+sqlalchemy
+uvicorn

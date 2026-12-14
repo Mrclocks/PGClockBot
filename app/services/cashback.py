@@ -17,7 +17,6 @@ those grants carry ``payment_id`` and mature and reverse the same way.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -26,15 +25,15 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, CashbackBudget, CashbackGrant, CashbackRule, Order, OrderStatus
+from app.db.models import BotUser, CashbackBudget, CashbackGrant, CashbackRule, Order, OrderStatus, UserService
 from app.py_compat import StrEnum
-from app.services.customer_notice_buttons import customer_notice_markup
+from app.services.cancellation_refund import period_order_ids
 from app.services.db_safe import rollback_and_reload, rollback_quiet
 from app.services.formatting import format_toman
-from app.services.platform_identity import deliverable_telegram_id
-from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
+from app.services.gift_plans import not_gift_order
 from app.services.users import get_setting
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance
+from app.services.wallet_notices import send_wallet_notices
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +42,6 @@ MATURE_BATCH = 500
 BPS = 10_000
 DEFAULT_HOLD_HOURS = 24
 MAX_HOLD_HOURS = 24 * 90
-# Below Telegram's per-bot limit (about 30 messages a second).
-SEND_INTERVAL_SECONDS = 0.05
 
 
 class GrantStatus(StrEnum):
@@ -58,6 +55,12 @@ EVENT_NEW = "new"
 EVENT_RENEW = "renew"
 EVENT_ADDON = "addon"
 EVENT_TOPUP = "topup"
+MODE_VOLUME = "volume"
+MODE_DURATION = "duration"
+# A new service of a plan; the rule's ``gift_amount`` is the plan id.
+MODE_SERVICE = "service"
+# Rules that give gift volume, days or a service (``cashback_gifts``); they never pay money.
+GIFT_MODES: tuple[str, ...] = (MODE_VOLUME, MODE_DURATION, MODE_SERVICE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +86,7 @@ def _aware(value: datetime | None) -> datetime | None:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-def _rule_applies(rule: CashbackRule, purchase: Purchase) -> bool:
+def rule_applies(rule: CashbackRule, purchase: Purchase) -> bool:
     starts, ends = _aware(rule.starts_at), _aware(rule.ends_at)
     plans, methods = _csv(rule.plan_ids), _csv(rule.payment_methods)
     return bool(
@@ -101,7 +104,7 @@ def _rule_applies(rule: CashbackRule, purchase: Purchase) -> bool:
 
 def rule_amount(rule: CashbackRule, purchase: Purchase) -> int:
     """Cashback one rule gives this purchase (0 when it does not apply); never above the price."""
-    if purchase.amount <= 0 or not _rule_applies(rule, purchase):
+    if purchase.amount <= 0 or rule.mode in GIFT_MODES or not rule_applies(rule, purchase):
         return 0
     if rule.mode == "fixed":
         amount = max(0, int(rule.fixed_amount or 0))
@@ -156,21 +159,21 @@ async def active_rules(session: AsyncSession, shop_id: int | None) -> list[Cashb
     )).all())
 
 
-def _shop_scope(column, shop_id: int | None):
+def shop_scope(column, shop_id: int | None):
     return column.is_(None) if shop_id is None else column == int(shop_id)
 
 
 async def _first_purchase(session: AsyncSession, order: Order) -> bool:
     earlier = await session.scalar(
         select(func.count()).select_from(Order).where(
-            Order.user_id == int(order.user_id), _shop_scope(Order.reseller_id, order.reseller_id),
-            Order.status == OrderStatus.DELIVERED.value, Order.id != int(order.id),
+            Order.user_id == int(order.user_id), shop_scope(Order.reseller_id, order.reseller_id),
+            Order.status == OrderStatus.DELIVERED.value, Order.id != int(order.id), not_gift_order(),
         )
     )
     return not earlier
 
 
-def _month_start(at: datetime) -> datetime:
+def month_start(at: datetime) -> datetime:
     return at.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
@@ -180,8 +183,8 @@ async def within_customer_caps(session: AsyncSession, rule: CashbackRule, *, use
         return True
     count, total = (await session.execute(
         select(func.count(), func.coalesce(func.sum(CashbackGrant.amount), 0)).where(
-            CashbackGrant.user_id == int(user_id), _shop_scope(CashbackGrant.shop_id, shop_id),
-            CashbackGrant.rule_id == int(rule.id), CashbackGrant.created_at >= _month_start(at),
+            CashbackGrant.user_id == int(user_id), shop_scope(CashbackGrant.shop_id, shop_id),
+            CashbackGrant.rule_id == int(rule.id), CashbackGrant.created_at >= month_start(at),
             CashbackGrant.status.in_([str(GrantStatus.PENDING), str(GrantStatus.AVAILABLE)]),
         )
     )).one()
@@ -190,16 +193,20 @@ async def within_customer_caps(session: AsyncSession, rule: CashbackRule, *, use
     return rule.customer_max_amount is None or int(total) + amount <= int(rule.customer_max_amount)
 
 
+async def purchase_for_order(session: AsyncSession, order: Order, *, at: datetime) -> Purchase:
+    return Purchase(
+        amount=int(order.amount), event=order_event(order), plan_id=order.plan_id,
+        payment_method=str(order.payment_method or ""), has_discount=bool(order.discount_amount or order.discount_code),
+        first_purchase=await _first_purchase(session, order), at=at,
+    )
+
+
 async def quote_cashback(session: AsyncSession, order: Order, *, at: datetime) -> tuple[int | None, int]:
     """The cashback this order earns now (rule id, amount); (None, 0) when none."""
     shop_id = order.reseller_id
     if int(order.amount or 0) <= 0 or not await cashback_enabled(session, shop_id):
         return None, 0
-    purchase = Purchase(
-        amount=int(order.amount), event=order_event(order), plan_id=order.plan_id,
-        payment_method=str(order.payment_method or ""), has_discount=bool(order.discount_amount or order.discount_code),
-        first_purchase=await _first_purchase(session, order), at=at,
-    )
+    purchase = await purchase_for_order(session, order, at=at)
     amounts: list[tuple[CashbackRule, int]] = []
     for rule in await active_rules(session, shop_id):
         amount = rule_amount(rule, purchase)
@@ -330,30 +337,7 @@ def credited_text(grant: CashbackGrant) -> str:
 
 
 async def _send_shop_batch(session: AsyncSession, shop_id: int | None, grants: list[CashbackGrant]) -> None:
-    users = {int(u.id): u for u in (await session.scalars(
-        select(BotUser).where(BotUser.id.in_({int(g.user_id) for g in grants})))).all()}
-    first = users.get(int(grants[0].user_id))
-    if first is None:
-        return
-    wallet_markup = customer_notice_markup(wallet=True)
-    try:
-        bot, should_close = await open_notify_bot_for_user(session, first, shop_id=shop_id)
-    except ShopBotUnavailable:
-        logger.info("cashback notice skipped: shop bot unavailable shop=%s", shop_id)
-        return
-    try:
-        for grant in grants:
-            chat_id = deliverable_telegram_id(getattr(users.get(int(grant.user_id)), "telegram_id", None))
-            if chat_id is None:
-                continue
-            try:
-                await bot.send_message(chat_id, credited_text(grant), parse_mode="HTML", reply_markup=wallet_markup)
-            except Exception:  # noqa: BLE001 - one undeliverable chat never stops the others; logged
-                logger.debug("cashback notice failed grant=%s", grant.id, exc_info=True)
-            await asyncio.sleep(SEND_INTERVAL_SECONDS)
-    finally:
-        if should_close:
-            await bot.session.close()
+    await send_wallet_notices(session, shop_id, [(int(grant.user_id), credited_text(grant)) for grant in grants])
 
 
 async def notify_credited(session: AsyncSession, grants: list[CashbackGrant]) -> None:
@@ -403,13 +387,16 @@ async def reverse_grant(session: AsyncSession, grant: CashbackGrant, *, reason: 
 
 
 async def reverse_service_cashback(session: AsyncSession, service_id: int, *, reason: str) -> int:
-    """Reverse the cashback of every order of a service (cancellation with refund)."""
-    order_ids = (await session.scalars(
-        select(Order.id).where(Order.service_id == int(service_id)).limit(RULE_LIMIT)
-    )).all()
+    """Reverse the cashback of the service's current period (cancellation with refund).
+
+    The refund only pays back the current period, so earlier periods keep their cashback.
+    """
+    service = await session.get(UserService, int(service_id))
+    if service is None:
+        return 0
     reversed_count = 0
-    for order_id in order_ids:
-        reversed_count += int(await reverse_order_cashback(session, int(order_id), reason=reason) is not None)
+    for order_id in await period_order_ids(session, service):
+        reversed_count += int(await reverse_order_cashback(session, order_id, reason=reason) is not None)
     return reversed_count
 
 

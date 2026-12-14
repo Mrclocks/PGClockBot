@@ -14,7 +14,13 @@ from app.bot.button_sources import is_recording, note_button_source
 from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
+from app.bot.screen_settings import screen_settings
 from app.services.button_icons import icon_kwargs
+from app.services.button_styles import (
+    has_custom_plan_style_override,
+    resolve_category_button_style,
+    resolve_custom_plan_button_style,
+)
 from app.services.catalog_pricing import sale_price
 from app.services.menu_rows import catalog_columns
 from app.services.plan_panel_groups import plan_has_pg_link
@@ -30,6 +36,7 @@ from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services import bot_feedback_texts as feedback
 from app.services.staff_cards import SERVICE_BUTTON_LIMIT
+from app.services.service_preferences import service_label
 from app.services.service_list_status import (
     EXPIRING_STYLE_ID,
     INACTIVE_STYLE_ID,
@@ -543,6 +550,7 @@ REPLY_ACTION_RES_PREVIEW = "res_preview"
 REPLY_ACTION_RES_ADD_REP = "res_add_rep"
 REPLY_ACTION_ADMIN_USERS = "adm_users"
 REPLY_ACTION_ADMIN_SETTINGS = "adm_settings"
+# The web-panel buttons were removed; their actions stay so buttons on older messages open the menu.
 REPLY_ACTION_ADM_ST_PANEL = "adm_st_panel"
 REPLY_ACTION_RES_ST_PANEL = "res_st_panel"
 REPLY_ACTION_ADMIN_BROADCAST = "adm_broadcast"
@@ -691,6 +699,13 @@ def _ikb(
     **extra,
 ) -> InlineKeyboardButton:
     """Inline button; pass ``style_id`` (not a resolved ``style``) so the color stays editable."""
+    if ui is None:
+        # A screen built without settings still shows this bot's configured labels and colors.
+        ui = screen_settings()
+    if label_key == BACK_LABEL_KEY:
+        # Every «بازگشت» looks the same: the configured label, color and icon of this bot.
+        text = _label_or(ui, BACK_LABEL_KEY, text)
+        style_id = "back"
     if style_id is not None:
         style = _style(ui, style_id, fallback=style_fallback)
     if label_key == BACK_LABEL_KEY and callback_data is not None:
@@ -764,6 +779,20 @@ def back_button(ui: dict | None, callback_data: str) -> InlineKeyboardButton:
         ui=ui,
         label_key="btn_back",
     )
+
+
+# «بازگشت» from a card / gateway / wallet choice to the payment methods (handlers/pay_picker_back).
+PICKER_BACK_PREFIX = "pay:m:"
+TOPUP_PICKER_BACK = "wtop:mb"
+
+
+def order_picker_back(order_id: int) -> str:
+    return f"{PICKER_BACK_PREFIX}{int(order_id)}"
+
+
+def with_back_row(markup: InlineKeyboardMarkup, callback_data: str, ui: dict | None) -> InlineKeyboardMarkup:
+    """``markup`` with the bot's own back button as its last row."""
+    return InlineKeyboardMarkup(inline_keyboard=[*markup.inline_keyboard, [back_button(ui, callback_data)]])
 
 
 def _plan_row_style(
@@ -900,28 +929,13 @@ from app.bot.reply_keyboards import (  # noqa: E402
     _pay_method_entries,
     _topup_method_entries,
     main_reply_keyboard,
-    admin_reply_keyboard,
-    admin_ops_reply_keyboard,
-    admin_people_reply_keyboard,
-    admin_product_reply_keyboard,
-    admin_system_reply_keyboard,
     wallet_reply_keyboard,
     support_reply_keyboard,
     loyalty_reply_keyboard,
-    admin_loyalty_reply_keyboard,
     reseller_reply_keyboard,
     pay_reply_keyboard,
     topup_pay_reply_keyboard,
     pg_reply_keyboard,
-    admin_users_reply_keyboard,
-    admin_resellers_reply_keyboard,
-    admin_settings_reply_keyboard,
-    admin_backup_reply_keyboard,
-    admin_broadcast_reply_keyboard,
-    admin_plans_audience_reply_keyboard,
-    admin_plans_kind_reply_keyboard,
-    admin_plans_add_type_reply_keyboard,
-    admin_plans_reply_keyboard,
     reseller_settings_reply_keyboard,
     reseller_plans_reply_keyboard,
     reply_action_map,
@@ -1057,7 +1071,7 @@ def terms_inline_keyboard(prompt, ui: dict | None = None) -> InlineKeyboardMarku
 
 
 def admin_main_menu(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Legacy stub — live admin home uses admin_reply_keyboard / main_reply_keyboard."""
+    """Legacy stub — the admin home is the inline admin groups hub."""
     _ = ui
     return InlineKeyboardMarkup(inline_keyboard=[])
 
@@ -1087,7 +1101,6 @@ def shop_kind_keyboard(
     Legacy shops with no linked categories still get the «ثابت» button.
     Trial / custom / wholesale remain sibling entries when enabled.
     """
-    from app.services.button_styles import resolve_category_button_style
 
     rows: list[list[InlineKeyboardButton]] = []
     # Trial first when eligible — discoverability after welcome CTAs were removed.
@@ -1105,7 +1118,8 @@ def shop_kind_keyboard(
             ]
         )
     cats = list(categories or [])
-    if fixed_on and cats:
+    # A category may sell only a custom plan, so the categories show even without fixed plans.
+    if cats:
         for cat in cats:
             rows.append(
                 [
@@ -1140,14 +1154,6 @@ def shop_kind_keyboard(
             ]
         )
     if custom_on:
-        from app.services.button_styles import has_custom_plan_style_override, resolve_custom_plan_button_style
-
-        # The custom plan's own color setting wins; only without it is the catalog color (and the editor's) used.
-        color = (
-            {"style": resolve_custom_plan_button_style(ui)}
-            if has_custom_plan_style_override(ui)
-            else {"style_id": "shop_kind_custom", "style_fallback": "primary"}
-        )
         rows.append(
             [
                 _ikb(
@@ -1155,7 +1161,7 @@ def shop_kind_keyboard(
                     callback_data="shop:kind:custom",
                     ui=ui,
                     label_key="btn_shop_kind_custom",
-                    **color,
+                    **custom_plan_color(ui),
                 )
             ]
         )
@@ -1274,6 +1280,13 @@ def admin_plan_kind_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=pack_detail_rows(rows))
 
 
+def custom_plan_color(ui: dict | None) -> dict:
+    """The custom plan's own color setting wins; only without it is the catalog color (and the editor's) used."""
+    if has_custom_plan_style_override(ui):
+        return {"style": resolve_custom_plan_button_style(ui)}
+    return {"style_id": "shop_kind_custom", "style_fallback": "primary"}
+
+
 def _plan_list_token(*_args: object, edit_list: str = "", **_kwargs: object) -> str:
     return edit_list
 
@@ -1291,11 +1304,15 @@ def plans_keyboard(
     categories: dict[int, object] | None = None,
     edit_list: str = "",
     empty_row: bool = True,
+    leading_rows: list[list[InlineKeyboardButton]] | None = None,
+    extra_rows: list[list[InlineKeyboardButton]] | None = None,
 ) -> InlineKeyboardMarkup:
     """Plan name rows — override → category inherit → plan-kind catalog color.
 
     ``edit_list`` names the list for the menu editor (``app.services.catalog_order`` tokens);
     ``empty_row=False`` leaves out «هنوز پلنی ساخته نشده», which the editor must not offer.
+    ``leading_rows`` sit above the plans and ``extra_rows`` under them, above Back (a category's
+    custom plan and wholesale buttons).
     """
     from app.services.button_styles import plan_kind_style_id
 
@@ -1327,6 +1344,7 @@ def plans_keyboard(
             ]
         )
     rows = _catalog_rows([row[0] for row in rows], ui, "c.shop.plans", auto=_pack_by_label_width)
+    rows = [*(leading_rows or []), *rows, *(extra_rows or [])]
     if not rows and empty_row:
         rows = [
             [
@@ -1441,6 +1459,8 @@ def wholesale_qty_keyboard(
 def custom_gb_keyboard(
     gb: int,
     ui: dict | None = None,
+    *,
+    back_callback: str = "shop:list",
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = [
         [
@@ -1450,7 +1470,7 @@ def custom_gb_keyboard(
         ],
         [InlineKeyboardButton(text="✏️ ورود دستی حجم", callback_data="shop:custom:gb:input")],
         [InlineKeyboardButton(text="ادامه ← روزها", callback_data="shop:custom:gb:next")],
-        [back_button(ui, "shop:list")],
+        [back_button(ui, back_callback)],
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1580,7 +1600,8 @@ def pay_methods(
 def _service_list_button(
     service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int]
 ) -> InlineKeyboardButton:
-    """Name with a state mark; ended services are red and soon-ending ones take their own color."""
+    """The customer's name for it (or the panel username) with a state mark; ended services are red and
+    soon-ending ones take their own color."""
     state = service_list_state(service, now=now, frozen_ids=frozen_ids)
     style_id = None
     if is_inactive(state):
@@ -1588,7 +1609,7 @@ def _service_list_button(
     elif state is ServiceListState.EXPIRING:
         style_id = EXPIRING_STYLE_ID
     return _ikb(
-        f"{STATE_MARKS[state]} {service.pg_username}",
+        f"{STATE_MARKS[state]} {service_label(service)}",
         callback_data=f"svc:view:{service.id}",
         ui=ui,
         style_id=style_id,
@@ -1662,10 +1683,7 @@ def support_contacts_keyboard(contacts: list[dict], ui: dict | None = None) -> I
 
 
 def admin_home(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Legacy inline admin hub — prefer admin_reply_keyboard (3.6+).
-
-    Kept for rare edit_text fallbacks; callers should migrate to reply KB.
-    """
+    """Legacy inline admin hub, kept for rare edit_text fallbacks."""
     back = back_button(ui, "menu:home")
     return InlineKeyboardMarkup(inline_keyboard=[[back]])
 
@@ -2025,16 +2043,12 @@ def admin_reseller_plans_list_keyboard(
 
 
 def backup_files_keyboard(backups: list[dict] | None = None) -> InlineKeyboardMarkup:
-    """Dynamic backup file rows only (static actions on admin_backup_reply_keyboard)."""
+    """One row per backup file; the panel text says when there is none."""
     rows: list[list[InlineKeyboardButton]] = []
     for b in (backups or [])[:8]:
         label = f"📦 {b.get('id', '')[:18]} · {b.get('size_human')}"
         rows.append(
             [InlineKeyboardButton(text=label, callback_data=f"adm:backup:item:{b['id']}")]
-        )
-    if not rows:
-        rows.append(
-            [InlineKeyboardButton(text="بکاپی نیست — از کیبورد بسازید", callback_data="adm:backup")]
         )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -2046,7 +2060,7 @@ def admin_users_list_keyboard(
     has_next: bool,
     rows: list[list[InlineKeyboardButton]],
 ) -> InlineKeyboardMarkup:
-    """Entity names only (+ page nav). Static chrome on admin_users_reply_keyboard."""
+    """Entity names only (+ page nav); static actions live on the users hub."""
     nav: list[InlineKeyboardButton] = []
     if has_prev:
         nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"adm:users:list:{page - 1}"))
@@ -2471,7 +2485,6 @@ def admin_user_services_keyboard(
 def admin_user_service_actions(user_id: int, service_id: int) -> InlineKeyboardMarkup:
     ids = f"{user_id}:{service_id}"
     actions = [
-        InlineKeyboardButton(text="🔗 لینک سرویس", callback_data=f"adm:users:svclink:{ids}"),
         InlineKeyboardButton(text="🔄 تمدید با پلن فعلی", callback_data=f"adm:users:svcrenew:{ids}"),
         InlineKeyboardButton(text="⏱ تغییر مانده", callback_data=f"adm:users:svcadj:{ids}"),
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"adm:users:svcdelask:{ids}"),

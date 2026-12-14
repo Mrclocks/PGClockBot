@@ -31,6 +31,7 @@ from app.config import DATA_DIR, get_settings
 from app.db.models import ResellerProfile
 from app.services.bot_profile_photo import pick_photo_size
 from app.services.secret_box import reveal_bot_token
+from app.services.outbound_proxy import telegram_session
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ async def fetch_profile_photo(token: str, telegram_id: int) -> bytes:
     Raises ``TelegramAPIError``, ``aiohttp.ClientError`` or ``asyncio.TimeoutError`` when Telegram
     could not answer; ``TelegramBadRequest`` (an unknown user) counts as no photo.
     """
-    bot = Bot(token=token)
+    bot = Bot(token=token, session=telegram_session())
     try:
         try:
             photos = await bot.get_user_profile_photos(

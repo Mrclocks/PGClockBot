@@ -24,7 +24,7 @@
       <li><span class="bc-line-copy"><strong>کانال</strong>{% if channel.username %}<small><bdi dir="ltr">@{{ channel.username }}</bdi></small>{% else %}<small>کانال خصوصی</small>{% endif %}</span><span class="bc-line-value">{{ status_label }}</span></li>
       <li><span class="bc-line-copy"><strong>ارسال پیام</strong><small>برای انتشار پست تازه</small></span><span class="bc-line-value">{{ 'دارد' if channel.can_post else 'ندارد' }}</span></li>
       <li><span class="bc-line-copy"><strong>ویرایش پیام‌ها</strong><small>برای دکمه روی پست موجود و دکمهٔ خودکار</small></span><span class="bc-line-value">{{ 'دارد' if channel.can_edit else 'ندارد' }}</span></li>
-      {% if channel.checked_at %}<li><span class="bc-line-copy"><strong>آخرین بررسی</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ (channel.checked_at | string)[:16] }}</bdi></span></li>{% endif %}
+      {% if channel.checked_at %}<li><span class="bc-line-copy"><strong>آخرین بررسی</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ channel.checked_at | datetime }}</bdi></span></li>{% endif %}
     </ul>
     {% if channel.status == 'pending' %}
     <div class="ds-note">{{ ico('info') }}<span>ربات را حساب دیگری ادمین این کانال کرده است. اگر کانال مال شماست تأییدش کنید؛ تا تأیید نشود، ربات در آن کاری نمی‌کند.</span></div>
@@ -83,7 +83,7 @@
       {% for row in history %}
         <tr>
           <td class="mono cell-tight"><bdi dir="ltr">{{ row.post.id }}</bdi></td>
-          <td class="mono muted cell-tight"><bdi dir="ltr">{{ (row.post.created_at | string)[:16] }}</bdi></td>
+          <td class="mono muted cell-tight"><bdi dir="ltr">{{ row.post.created_at | datetime }}</bdi></td>
           <td class="broadcast-snippet li-title"><a href="{{ page_path }}/posts/{{ row.post.id }}"><span dir="auto">{{ ((row.post.text or row.kind_label) | striptags)[:120] }}</span></a></td>
           <td class="mono cell-tight li-value"><bdi dir="ltr">{{ row.stats.visitors | fa }}</bdi> ورود<small class="muted text-block li-hide">{{ row.status_label }}</small></td>
           <td class="li-only-cell li-badge"><span class="badge">{{ row.kind_label }}</span></td>

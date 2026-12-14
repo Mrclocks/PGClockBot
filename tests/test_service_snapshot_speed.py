@@ -116,6 +116,7 @@ class TapIsAnsweredFirstTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(admin, "_is_admin", MagicMock(return_value=True)), \
                 patch.object(admin, "_platform_shop_user", AsyncMock(return_value=(MagicMock(), None))), \
                 patch.object(admin, "safe_edit_text", AsyncMock()), \
+                patch.object(admin, "service_snapshot_rich", MagicMock(return_value=None)), \
                 patch.multiple(bot_user_admin, **{panel_call: slow_panel}, snapshot_telegram_lines=MagicMock(return_value="x")):
             await handler(callback, AsyncMock(), MagicMock(role="admin"))
         return order

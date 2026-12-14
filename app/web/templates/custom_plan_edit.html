@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import page_header %}
+{% from "_custom_plan_form.html" import custom_plan_fields with context %}
+{% block title %}ویرایش پلن دلخواه{% endblock %}
+{% block content %}
+{% set where = ('دستهٔ «' ~ view.category.name ~ '»') if view.category else 'منوی اصلی' %}
+<div class="ds ds-settings">
+{{ page_header('plan-edit', 'پلن دلخواه · ' ~ where, help='plans', back='/plans', back_label='پلن‌ها') }}
+
+{% if pg_error %}<div class="flash warn">پاسارگارد: {{ pg_error }}</div>{% endif %}
+
+<form method="post" action="/plans/custom/{{ view.place }}/edit" class="form-stack ds-body ds-edit-form" data-ds-form>
+  {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
+  {{ custom_plan_fields('ecp', view, board, view.place, templates=templates, groups=groups, pg_template_only=pg_template_only, position_labels=position_labels, tones=plan_category_tones or {}, values=values, editing=true) }}
+  <div class="actions sticky-actions">
+    <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره پلن دلخواه</button>
+  </div>
+</form>
+</div>
+{% endblock %}

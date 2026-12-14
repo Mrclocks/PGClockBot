@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.services.finance_tabs import finance_tab_access
 from app.api.payment_void_pages import register_payment_void_pages
 from app.db.models import (
     Base,
@@ -324,6 +325,7 @@ class PaymentVoidTemplateTests(unittest.TestCase):
         context = dict(
             request=request, staff={"role": "admin", "username": "owner"}, finance_tab="payments",
             can_orders=True, can_payments=True, can_void_payment=True, payers={}, csrf_token="TOK",
+            finance_access=finance_tab_access({"role": "admin", "username": "owner"}),
             q="", pager=None, receipt_matches={}, flash_ok=None, flash_err=None, can_finance_settings=False,
             payments=[payment(7, "card", "approved"), payment(8, "card", "voided"), payment(9, "gateway", "approved")],
             payment_voids={8: NS(status="review", reason="<b>x</b>", refund_amount=0)},

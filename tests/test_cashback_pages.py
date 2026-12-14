@@ -62,8 +62,8 @@ class ScopeTests(unittest.TestCase):
         with patch("app.services.marketing_nav.cashback_scope", return_value=5):
             sections = marketing_sections({"role": "reseller", "permissions": []})
         self.assertIn("/cashback", [s.href for s in sections])
-        offers = [g for g in marketing_groups(sections) if g.key == "offers"]
-        self.assertEqual([s.key for s in offers[0].sections][-1], "cashback")
+        club = [g for g in marketing_groups(sections) if g.key == "club"]
+        self.assertEqual([s.key for s in club[0].sections], ["cashback"])
         with patch("app.services.marketing_nav.cashback_scope", side_effect=PermissionError):
             denied = marketing_sections({"role": "reseller", "permissions": []})
         self.assertNotIn("/cashback", [s.href for s in denied])

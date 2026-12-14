@@ -9,11 +9,11 @@ from app.bot.keyboards import (
     REPLY_ACTION_ADMIN_LOYALTY,
     REPLY_ACTION_LOYALTY,
     REPLY_ACTION_LOY_REFERRAL,
-    admin_loyalty_reply_keyboard,
     loyalty_reply_keyboard,
     main_reply_keyboard,
     reply_action_map,
 )
+from app.bot.nav_inline import admin_loyalty_manage_hub_keyboard
 
 
 class BotLoyaltyMenuTests(unittest.TestCase):
@@ -30,8 +30,6 @@ class BotLoyaltyMenuTests(unittest.TestCase):
         for kb in (
             main_reply_keyboard("user", ui=ui),
             loyalty_reply_keyboard(ui),
-            admin_loyalty_reply_keyboard(ui, include_tiers=True),
-            admin_loyalty_reply_keyboard(ui, include_tiers=False),
         ):
             self.assertFalse(kb.is_persistent)
 
@@ -62,8 +60,8 @@ class BotLoyaltyMenuTests(unittest.TestCase):
 
     def test_reseller_loyalty_submenu_hides_tiers(self):
         ui = {"btn_menu_home": "🏠 منوی اصلی", "btn_back": "⬅️ بازگشت"}
-        kb = admin_loyalty_reply_keyboard(ui, include_tiers=False)
-        flat = [b.text for row in kb.keyboard for b in row]
+        kb = admin_loyalty_manage_hub_keyboard(ui, include_tiers=False)
+        flat = [b.text for row in kb.inline_keyboard for b in row]
         self.assertNotIn("🏅 سطوح", flat)
         self.assertIn("📐 قوانین امتیاز", flat)
 

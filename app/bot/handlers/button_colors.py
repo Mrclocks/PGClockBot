@@ -20,6 +20,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot import keyboards as kb
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.user_errors import domain_error_text
@@ -57,7 +58,6 @@ TITLE_GROUPS = "🎨 <b>رنگ دکمه‌ها</b>\nیک گروه را انتخ�
 HINT_GROUP = "روی دکمه‌ای بزنید تا رنگش را عوض کنید."
 SHARED_WARNING = "⚠️ این رنگ بین {count} دکمه مشترک است و همه با هم عوض می‌شوند."
 BTN_ENTRY = "🎨 رنگ دکمه‌ها"
-BTN_BACK = "⬅️ بازگشت"
 BTN_RESET = "↺ پیش‌فرض"
 BTN_PREV = "◀️ قبل"
 BTN_NEXT = "بعد ▶️"
@@ -119,7 +119,7 @@ def groups_view(groups: list[ColorGroup], audience: str) -> tuple[str, InlineKey
         for index, group in enumerate(groups)
     ]
     rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
-    rows.append([_button(BTN_BACK, _SETTINGS_BACK[audience])])
+    rows.append([kb.back_button(None, _SETTINGS_BACK[audience])])
     return TITLE_GROUPS, InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -145,7 +145,7 @@ def group_view(
         pager.append(_button(BTN_NEXT, f"{_CALLBACK_ROOT}:{audience}:g:{group_index}:{page + 1}"))
     if pager:
         rows.append(pager)
-    rows.append([_button(BTN_BACK, f"{_CALLBACK_ROOT}:{audience}:g")])
+    rows.append([kb.back_button(None, f"{_CALLBACK_ROOT}:{audience}:g")])
     title = f"🎨 <b>{html.escape(group.name)}</b>"
     if pages > 1:
         title += f" ({page + 1}/{pages})"
@@ -166,7 +166,7 @@ def picker_view(
     ]
     rows = [color_buttons[0:2], color_buttons[2:4]]
     rows.append([_button(BTN_RESET, f"{prefix}:{_RESET_CODE}")])
-    rows.append([_button(BTN_BACK, f"{_CALLBACK_ROOT}:{audience}:g:{group_index}:{page}")])
+    rows.append([kb.back_button(None, f"{_CALLBACK_ROOT}:{audience}:g:{group_index}:{page}")])
     lines = [
         f"🎨 <b>{html.escape(item.label)}</b>",
         f"رنگ فعلی: {_swatch(item.color)}",

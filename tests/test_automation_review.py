@@ -7,6 +7,7 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.services.finance_tabs import finance_tab_access
 from app.api.automation_review_pages import register_automation_review_pages
 from app.bot.handlers import automation_review as bot
 from app.db.models import Base, BotUser, Order, Plan, ResellerProfile, ServiceAutomation, UserService, WalletTransaction
@@ -207,6 +208,7 @@ class AutomationReviewTemplateTests(ReviewCase):
         request = SimpleNamespace(url=SimpleNamespace(path="/finance"), query_params={}, state=SimpleNamespace(), cookies={}, headers={})
         return templates.env.get_template("finance.html").render(
             request=request, staff=OWNER, finance_tab="automation", can_orders=True, can_payments=False, csrf_token="TOK",
+            finance_access=finance_tab_access(OWNER),
             automation_items=items, automation_next=cursor, automation_labels=STATE_LABELS, automation_actions=LABELS,
             automation_missing_bots=list(missing), automation_flash_err=None, flash_ok=None, flash_err=None,
             can_finance_settings=False, q="", pager=None, csp_nonce="n",

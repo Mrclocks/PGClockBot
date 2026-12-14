@@ -14,12 +14,22 @@ from typing import Optional
 
 import httpx
 from sqlalchemy import ColumnElement, select, update
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.services.auto_renew_offer import queue_auto_renew_offer
 from app.services.custom_plans import discard_unsold_custom_plan
+from app.services.category_sales import (
+    CUSTOM_PLAN_UNCONFIGURED,
+    CustomLink,
+    CustomTerms,
+    category_wholesale_ui,
+    custom_link,
+    custom_scope,
+    custom_terms,
+)
 from app.services.db_safe import rollback_and_reload
 from app.services.panel_user_note import build_panel_user_note
 from app.services.funnel_events import STEP_DELIVERED, STEP_RECEIPT, record_order_funnel
@@ -41,6 +51,7 @@ from app.db.models import (
     ResellerCharge,
 )
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
+from app.services.payment_limits import assert_open_topup_room
 from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
 from app.services.pg_read_resilience import outside_web_read_budget
@@ -53,6 +64,7 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.purchase_contact import CONTACT_REQUIRED_MESSAGE, purchase_contact_needed, require_purchase_contact
+from app.services.plan_hwid import make_room_for_device_limit, plan_hwid_value, template_followup_payload
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
 from app.services.random_discounts import apply_random_discount
 from app.services.order_discounts import record_code_discount, release_order_discounts
@@ -60,6 +72,10 @@ from app.services.discount_rules import apply_automatic_discounts, release_rule_
 from app.services.trial_guard import assert_trial_account_age
 from app.services.shop_membership import ensure_member
 from app.services.cashback import grant_after_delivery
+from app.services.cashback_gifts import gift_after_delivery as cashback_gift_after_delivery
+from app.services.referral_gifts import gift_after_delivery
+from app.services.gift_plans import is_gift_order
+from app.services.referral_rewards import reward_after_delivery
 from app.services.coupon_programs import issue_after_delivery, issue_referral_reward
 from app.services.cashback_topup import grant_after_topup
 from app.services.payg_gate import (
@@ -81,7 +97,6 @@ from app.services.provision_gate import (
     settle_failed_hold,
     template_limit_if_gated,
 )
-from app.services.referral_bonus import pay_referral_bonus
 from app.services.referral_scope import is_referral_of_shop
 from app.services.volume_allocation import (
     HeldVolume,
@@ -211,20 +226,62 @@ async def _issue_referrer_coupon(session: AsyncSession, order: Order) -> None:
         await issue_referral_reward(session, referrer=referrer, buyer=buyer, shop_id=shop_id, keep=(order,))
 
 
-async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None:
-    """Credit the referrer once after the invitee's first qualifying delivered purchase.
+def _referral_bonus_idempotency_key(buyer_id: int) -> str:
+    """Ledger key that lets the referrer's bonus for one invited buyer be paid at most once."""
+    return f"referral_bonus:{int(buyer_id)}"
 
-    Uses the order's shop for both the ``referral_bonus`` amount and the purse, so shop
-    bonuses cannot mint spendable platform balance. Skips renewals, reseller fees, trials
-    and zero-amount orders. A bonus already paid at signup is not paid again.
+
+async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None:
+    """Credit referrer wallet once after invitee's first successful purchase delivery.
+
+    Reads ``referral_bonus`` from the same shop scope as the order. Credits the
+    matching purse (shop wallet or platform) so shop bonuses cannot mint
+    spendable platform balance. Skips renewals, reseller fees, trials, and
+    zero-amount orders. Idempotent via wallet reason.
     """
     buyer = await _referred_buyer(session, order)
     if buyer is None:
         return
     shop_id = int(order.reseller_id) if order.reseller_id else None
-    buyer_id, referrer_id = int(buyer.id), int(buyer.referred_by_id)  # readable after a rollback below
+    from app.services.users import get_setting
+
+    # 0 pins the platform's setting; None would read the settings of the bot in use.
+    raw = await get_setting(
+        session, "referral_bonus", "0", reseller_id=shop_id or 0
+    )
     try:
-        await pay_referral_bonus(session, referred=buyer, shop_id=shop_id)
+        bonus = int(str(raw or "0").replace(",", "").strip() or "0")
+    except ValueError:
+        bonus = 0
+    if bonus <= 0:
+        return
+    reason = f"referral:{int(buyer.id)}"
+    existing = (
+        await session.execute(
+            select(WalletTransaction.id)
+            .where(
+                WalletTransaction.user_id == int(buyer.referred_by_id),
+                WalletTransaction.reason == reason,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return
+    referrer = await session.get(BotUser, int(buyer.referred_by_id))
+    if not referrer:
+        return
+    buyer_id, referrer_id = int(buyer.id), int(referrer.id)  # readable after a rollback below
+    try:
+        # The key makes a concurrent delivery of the buyer's second order lose at the unique index
+        # instead of paying the bonus twice. credit_wallet rolls the loser back, which expires the
+        # order; reload it then for the loyalty and cashback steps that follow.
+        await credit_wallet(
+            session, referrer, bonus, reason, shop_id=shop_id,
+            idempotency_key=_referral_bonus_idempotency_key(buyer_id),
+        )
+        if sa_inspect(order).expired_attributes:
+            await session.refresh(order)
     except Exception:
         # A failed ledger write leaves the shared session unusable, and the caller goes on to the
         # loyalty and cashback steps of the same order: roll back and reload the order for them.
@@ -808,7 +865,6 @@ def calc_custom_plan_price(
 
 
 CUSTOM_ORDER_NOTE = "custom"
-CUSTOM_PLAN_UNCONFIGURED = "پلن دلخواه فعلاً در دسترس نیست؛ لطفاً یکی از پلن‌های آماده را انتخاب کنید"
 
 
 async def _assert_shop_can_deliver_custom(
@@ -839,6 +895,50 @@ async def _assert_shop_can_deliver_custom(
         raise ValueError(exc.message) from exc
 
 
+async def _assert_shop_custom_plan_open(session: AsyncSession, ui: dict) -> None:
+    """The shop-wide custom plan: switched on and next to at least one active catalog plan."""
+    from app.services.users import on
+
+    if not on(ui.get("custom_plan_enabled")):
+        raise ValueError("پلن دلخواه فعال نیست")
+    if not await list_active_plans(session, include_trial=False):
+        raise ValueError("پلن دلخواه بدون پلن فعال در فروشگاه در دسترس نیست")
+
+
+def _checked_custom_size(terms: CustomTerms, data_limit_gb: float, duration_days: int) -> tuple[float, int]:
+    gb = float(data_limit_gb)
+    days = int(duration_days)
+    if not math.isfinite(gb) or gb < terms.min_gb or gb > terms.max_gb:
+        raise ValueError(f"حجم باید بین {terms.min_gb} تا {terms.max_gb} گیگابایت باشد")
+    if days < terms.min_days or days > terms.max_days:
+        raise ValueError(f"مدت باید بین {terms.min_days} تا {terms.max_days} روز باشد")
+    return gb, days
+
+
+def _assert_custom_link(link: CustomLink, shop_rid: int | None) -> None:
+    """Delivery needs a template or groups; refuse before payment, not after it."""
+    if shop_rid and not link.is_set:
+        raise ValueError("برای پلن دلخواه، تمپلیت یا گروه پاسارگارد اختصاصی فروشگاه را در تنظیمات مشخص کنید")
+    if not link.template_id and not parse_group_ids(link.group_ids):
+        raise ValueError(CUSTOM_PLAN_UNCONFIGURED)
+
+
+async def _custom_naming(session: AsyncSession, ui: dict, shop_rid: int | None) -> tuple[str | None, ...]:
+    """(prefix, suffix, pattern) of custom usernames; a shop uses only the values it saved."""
+    keys = ("custom_plan_username_prefix", "custom_plan_username_suffix", "custom_plan_username_pattern")
+    values = ui
+    if shop_rid:
+        from app.db.models import ResellerSetting
+
+        own = await session.scalars(
+            select(ResellerSetting).where(
+                ResellerSetting.reseller_user_id == int(shop_rid), ResellerSetting.key.in_(keys)
+            )
+        )
+        values = {row.key: row.value for row in own.all()}
+    return tuple((str(values.get(key) or "").strip() or None) for key in keys)
+
+
 async def create_custom_order(
     session: AsyncSession,
     *,
@@ -847,86 +947,37 @@ async def create_custom_order(
     duration_days: int,
     reseller_id: int | None = None,
     discount_code: str | None = None,
+    category_id: int | None = None,
 ) -> Order:
-    """Create an order for a user-chosen GB/days combo via an inactive temp Plan."""
+    """Create an order for a user-chosen GB/days combo via an inactive temp Plan.
+
+    With ``category_id`` the category's custom-plan terms apply and the service belongs to that
+    category, so its renewals and add-on packs follow the category.
+    """
     await require_purchase_contact(session, user_id)
-    from app.services.users import get_all_settings, on
+    from app.services.users import get_all_settings
 
-    ui = await get_all_settings(session)
-    if not on(ui.get("custom_plan_enabled")):
-        raise ValueError("پلن دلخواه فعال نیست")
-    # Require at least one active catalog plan (non-trial)
-    catalog = await list_active_plans(session, include_trial=False)
-    if not catalog:
-        raise ValueError("پلن دلخواه بدون پلن فعال در فروشگاه در دسترس نیست")
-
-    min_gb = int(float(ui.get("custom_plan_min_gb") or 1))
-    max_gb = int(float(ui.get("custom_plan_max_gb") or 500))
-    min_days = int(float(ui.get("custom_plan_min_days") or 1))
-    max_days = int(float(ui.get("custom_plan_max_days") or 365))
-    price_per_gb = int(float(ui.get("custom_plan_price_per_gb") or 1000))
-    price_per_day = int(float(ui.get("custom_plan_price_per_day") or 500))
-
-    gb = float(data_limit_gb)
-    days = int(duration_days)
-    if gb < min_gb or gb > max_gb:
-        raise ValueError(f"حجم باید بین {min_gb} تا {max_gb} گیگابایت باشد")
-    if days < min_days or days > max_days:
-        raise ValueError(f"مدت باید بین {min_days} تا {max_days} روز باشد")
-
-    amount = calc_custom_plan_price(
-        gb=gb,
-        days=days,
-        price_per_gb=price_per_gb,
-        price_per_day=price_per_day,
-    )
-    tpl_raw = (ui.get("custom_plan_template_id") or "").strip()
-    tpl_id = int(tpl_raw) if tpl_raw.isdigit() else None
-    group_ids = (ui.get("custom_plan_group_ids") or "").strip() or None
-    name_prefix = (ui.get("custom_plan_username_prefix") or "").strip() or None
-    name_suffix = (ui.get("custom_plan_username_suffix") or "").strip() or None
-    name_pattern = (ui.get("custom_plan_username_pattern") or "").strip() or None
     shop_rid = _shop_reseller_id()
     _ = reseller_id  # sticky user attribution must not override shop context
-    if shop_rid:
-        # Do not inherit platform PG template/groups for reseller custom plans
-        from app.db.models import ResellerSetting
-
-        own = await session.execute(
-            select(ResellerSetting).where(
-                ResellerSetting.reseller_user_id == int(shop_rid),
-                ResellerSetting.key.in_(
-                    (
-                        "custom_plan_template_id",
-                        "custom_plan_group_ids",
-                        "custom_plan_username_prefix",
-                        "custom_plan_username_suffix",
-                        "custom_plan_username_pattern",
-                    )
-                ),
-            )
-        )
-        own_map = {r.key: (r.value or "").strip() for r in own.scalars().all()}
-        tpl_raw = own_map.get("custom_plan_template_id") or ""
-        group_ids = own_map.get("custom_plan_group_ids") or None
-        tpl_id = int(tpl_raw) if tpl_raw.isdigit() else None
-        name_prefix = own_map.get("custom_plan_username_prefix") or None
-        name_suffix = own_map.get("custom_plan_username_suffix") or None
-        name_pattern = own_map.get("custom_plan_username_pattern") or None
-        if not tpl_id and not group_ids:
-            raise ValueError(
-                "برای پلن دلخواه، تمپلیت یا گروه پاسارگارد اختصاصی فروشگاه را در تنظیمات مشخص کنید"
-            )
-    elif not tpl_id and not parse_group_ids(group_ids):
-        # Delivery needs a template or groups; refuse before payment, not after it.
-        raise ValueError(CUSTOM_PLAN_UNCONFIGURED)
+    ui = await get_all_settings(session)
+    scope = await custom_scope(session, ui, category_id=category_id, shop_id=shop_rid)
+    if scope.category_id is None:
+        await _assert_shop_custom_plan_open(session, ui)
+    terms = custom_terms(scope.ui)
+    gb, days = _checked_custom_size(terms, data_limit_gb, duration_days)
+    amount = calc_custom_plan_price(
+        gb=gb, days=days, price_per_gb=terms.price_per_gb, price_per_day=terms.price_per_day,
+    )
+    link = await custom_link(session, scope, shop_id=shop_rid)
+    _assert_custom_link(link, shop_rid)
+    name_prefix, name_suffix, name_pattern = await _custom_naming(session, ui, shop_rid)
     if shop_rid:
         await _assert_shop_can_deliver_custom(
             session,
             shop_rid=int(shop_rid),
             data_limit_gb=gb,
             duration_days=days,
-            from_template=bool(tpl_id),
+            from_template=bool(link.template_id),
         )
 
     plan = Plan(
@@ -935,12 +986,13 @@ async def create_custom_order(
         price=amount,
         duration_days=days,
         data_limit_gb=gb,
-        pg_template_id=tpl_id,
-        pg_group_ids=group_ids,
+        pg_template_id=link.template_id,
+        pg_group_ids=link.group_ids,
         pg_username_prefix=name_prefix,
         pg_username_suffix=name_suffix,
         pg_username_pattern=name_pattern,
         owner_reseller_id=shop_rid,
+        category_id=scope.category_id,
         is_active=False,
         is_trial=False,
         sort_order=9999,
@@ -1094,6 +1146,12 @@ async def _assert_shop_can_afford_plan(
     await _assert_affordable(session, shop_rid, change, quantity=quantity)
 
 
+async def assert_plan_deliverable(session: AsyncSession, shop_rid: int | None, plan: Plan) -> None:
+    """Refuse a new service of ``plan`` the shop cannot deliver now (volume ceiling, PAYG balance)."""
+    await _assert_plan_volume_available(session, shop_rid, plan)
+    await _assert_shop_can_afford_plan(session, shop_rid, plan)
+
+
 async def _assert_affordable(
     session: AsyncSession, shop_rid: int, change: ServiceChange, *, quantity: int = 1
 ) -> None:
@@ -1193,6 +1251,8 @@ async def create_wholesale_order(
     plan = await get_catalog_plan(session, plan_id)
     if not plan or not plan.is_active or plan.is_trial:
         raise ValueError("پلن برای فروش عمده در دسترس نیست")
+    # The plan's category may have its own quantity range and discount tiers.
+    ui = await category_wholesale_ui(session, ui, category_id=plan.category_id)
 
     mn, mx = wholesale_bounds(ui)
     qty = int(quantity)
@@ -2396,6 +2456,33 @@ async def reject_order(session: AsyncSession, order: Order, *, note: str = "") -
 
 
 @outside_web_read_budget
+async def _reward_new_sale(session: AsyncSession, order: Order) -> None:
+    """The rewards of a committed new sale. Each is best effort, and a failed one rolls the shared
+    session back so the next one (cashback last) still runs."""
+    order_id = int(order.id)
+    try:
+        await _maybe_pay_referral_bonus(session, order)
+    except Exception:
+        logger.warning("referral bonus step failed order=%s", order_id, exc_info=True)
+        await rollback_and_reload(session, order)
+    try:
+        from app.services.loyalty import consume_loyalty_discount_for_order, on_order_delivered
+
+        await consume_loyalty_discount_for_order(session, order)
+        await session.commit()
+        await on_order_delivered(session, order)
+    except Exception:
+        logger.warning("loyalty on_order_delivered failed order=%s", order_id, exc_info=True)
+        await rollback_and_reload(session, order)
+    await grant_after_delivery(session, order)
+    await cashback_gift_after_delivery(session, order)
+    await reward_after_delivery(session, order)
+    await gift_after_delivery(session, order)
+    await issue_after_delivery(session, order)
+    await _issue_referrer_coupon(session, order)
+    await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")
+
+
 async def deliver_order(
     session: AsyncSession, order: Order, *, attempt: DeliveryAttempt | None = None
 ) -> Order:
@@ -2507,6 +2594,7 @@ async def deliver_order(
             data_limit = int(plan.data_limit_gb * (1024**3))
         if plan.duration_days:
             expire = int(time.time()) + plan.duration_days * 86400
+        hwid_value = plan_hwid_value(plan)
 
         # Reseller shop orders must always quota-check + assign ownership.
         # Creating as owner without set_owner would bypass PasarGuard max_users.
@@ -2519,13 +2607,15 @@ async def deliver_order(
                     pg_role_id=pg_role_id,
                     data_limit=data_limit,
                     expire_ts=expire,
+                    hwid_limit=hwid_value,
                     from_template=bool(plan.pg_template_id),
+                    template_id=plan.pg_template_id or None,
                     quantity=qty,
                 )
             except ProvisionError as e:
                 raise ValueError(e.message) from e
 
-        from app.services.pasarguard import build_user_create_payload, build_user_modify_payload, parse_group_ids
+        from app.services.pasarguard import build_user_create_payload, parse_group_ids
 
         group_ids = None
         if not plan.pg_template_id:
@@ -2572,6 +2662,7 @@ async def deliver_order(
                             group_ids=group_ids or [],
                             data_limit=data_limit,
                             expire_ts=expire,
+                            hwid_limit=hwid_value,
                             note=note,
                         )
                     )
@@ -2606,11 +2697,11 @@ async def deliver_order(
             if plan_uses_panel_groups(plan):
                 # After recording the id, so the rollback below deletes the groupless user.
                 assert_panel_assigned_group(pg_user)
-            if plan.pg_template_id and _order_note(order) == CUSTOM_ORDER_NOTE and pg_uid:
-                # A template brings its own volume and expiry; the buyer paid for the chosen ones.
-                applied = await pg.modify_user_by_id(
-                    int(pg_uid), build_user_modify_payload(data_limit=data_limit, expire_ts=expire)
-                )
+            followup = template_followup_payload(
+                plan, is_custom=_order_note(order) == CUSTOM_ORDER_NOTE, data_limit=data_limit, expire_ts=expire
+            )
+            if followup and pg_uid:
+                applied = await pg.modify_user_by_id(int(pg_uid), followup)
                 if isinstance(applied, dict):
                     pg_user = {**pg_user, **applied}
             # When creating via the shop's own PG admin, ownership is already that admin.
@@ -2688,26 +2779,9 @@ async def deliver_order(
         await finish_charge(session, payg_charge, commit=False)
         await session.commit()
         await session.refresh(order)
-        # The order is committed as delivered. Each reward below is best effort, and a failed one rolls
-        # the shared session back so the next one (cashback last) still runs.
-        try:
-            await _maybe_pay_referral_bonus(session, order)
-        except Exception:
-            logger.warning("referral bonus step failed order=%s", order_id, exc_info=True)
-            await rollback_and_reload(session, order)
-        try:
-            from app.services.loyalty import consume_loyalty_discount_for_order, on_order_delivered
-
-            await consume_loyalty_discount_for_order(session, order)
-            await session.commit()
-            await on_order_delivered(session, order)
-        except Exception:
-            logger.warning("loyalty on_order_delivered failed order=%s", order_id, exc_info=True)
-            await rollback_and_reload(session, order)
-        await grant_after_delivery(session, order)
-        await issue_after_delivery(session, order)
-        await _issue_referrer_coupon(session, order)
-        await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")
+        # A gift service is not a sale: it earns no points, cashback, invite gift or coupon.
+        if not is_gift_order(order):
+            await _reward_new_sale(session, order)
         return order
     except Exception as exc:
         if attempt is not None:
@@ -2770,6 +2844,7 @@ async def create_wallet_topup(
     if wallet_shop_id is None:
         wallet_shop_id = current_shop_reseller_id()
     shop_id = int(wallet_shop_id) if wallet_shop_id else None
+    await assert_open_topup_room(session, user_id=int(user_id), shop_id=shop_id)
     payment = Payment(
         user_id=user_id,
         amount=amount,
@@ -2954,7 +3029,7 @@ async def _renewal_targets(pg, service: UserService, plan: Plan, snapshot: dict 
 
 async def _assert_renewal_provision_gate(
     session: AsyncSession, order: Order, plan: Plan, run: _RenewalRun,
-    *, data_limit: int | None, gate_expire: int | None, to_on_hold: bool = False,
+    *, data_limit: int | None, gate_expire: int | None, hwid_limit: int | None = None, to_on_hold: bool = False,
 ) -> None:
     if not order.reseller_id:
         return
@@ -2967,6 +3042,7 @@ async def _assert_renewal_provision_gate(
             pg_role_id=pg_role_id,
             data_limit=data_limit,
             expire_ts=gate_expire,
+            hwid_limit=hwid_limit,
             from_template=bool(plan.pg_template_id) if run.snapshot is None else False,
             to_on_hold=to_on_hold,
         )
@@ -3015,6 +3091,7 @@ async def _write_renewal_target(
     await session.commit()
     # From here a retry must reuse the saved target instead of recomputing it.
     run.write_attempted = True
+    await make_room_for_device_limit(pg, service.pg_user_id, payload.get("hwid_limit"))
     pg_user = None
     if run.had_saved_target and payload["status"] == "on_hold":
         pg_user = await _started_on_hold_renewal(pg, service, snapshot, payload)
@@ -3074,6 +3151,8 @@ async def _notify_renewal_delivered(session: AsyncSession, order: Order) -> None
     except Exception:
         logger.warning("loyalty on_order_delivered renew failed order=%s", order.id, exc_info=True)
     await grant_after_delivery(session, order)
+    await cashback_gift_after_delivery(session, order)
+    await reward_after_delivery(session, order)
     await issue_after_delivery(session, order)
     await queue_auto_renew_offer(session, order)
 
@@ -3171,6 +3250,7 @@ async def apply_renewal(
         payload, data_limit, expire, gate_expire = await _renewal_targets(pg, service, plan, snapshot)
         await _assert_renewal_provision_gate(
             session, order, plan, run, data_limit=data_limit, gate_expire=gate_expire,
+            hwid_limit=(payload or {}).get("hwid_limit"),
             to_on_hold=bool(payload and payload.get("status") == "on_hold"),
         )
         volume_hold = await _hold_renewal_volume(session, order, service, plan, pg, run, data_limit=data_limit)

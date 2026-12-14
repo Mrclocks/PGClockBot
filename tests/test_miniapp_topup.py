@@ -214,7 +214,7 @@ class TopupStartTests(MiniAppTopupTestCase):
     async def test_online_gateway_returns_only_an_http_checkout(self) -> None:
         self.settings["pay_psp_enabled"] = "1"
         settlement = SimpleNamespace(id=77)
-        with patch("app.services.wallet_topup.create_psp_checkout", AsyncMock(return_value=settlement)), \
+        with patch("app.services.wallet_topup.create_psp_checkout_with_details", AsyncMock(return_value=(settlement, None))), \
                 patch("app.services.wallet_topup.public_checkout_button_url", return_value="https://psp.example/pay/1"):
             topup = (await self.start(method="psp", dest_id=None)).json()["topup"]
         self.assertEqual((topup["checkout_url"], topup["settlement_id"]), ("https://psp.example/pay/1", 77))
@@ -223,7 +223,7 @@ class TopupStartTests(MiniAppTopupTestCase):
     async def test_failed_checkout_closes_the_payment_it_created(self) -> None:
         self.settings["pay_psp_enabled"] = "1"
         failing = AsyncMock(side_effect=ValueError("درگاه در دسترس نیست"))
-        with patch("app.services.wallet_topup.create_psp_checkout", failing):
+        with patch("app.services.wallet_topup.create_psp_checkout_with_details", failing):
             for _ in range(4):
                 self.assertEqual((await self.start(method="psp", dest_id=None)).status_code, 400)
         payments = await self.payments()

@@ -16,6 +16,8 @@ from app.config import DATA_DIR
 from app.db.models import ResellerProfile
 from app.api.safe_next import safe_internal_next
 from app.services.bbc_settlement import bbc_enable_error
+from app.services.blupal_webhook import webhook_url as blupal_webhook_url
+from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.services.resellers import (
     RESELLER_SETTINGS_TABS,
     SHOP_SETTINGS_DOMAIN_POST_TABS,
@@ -53,6 +55,7 @@ from app.services.screen_titles import SCREEN_TEXT_TAB, platform_only_screen_tex
 from app.services.alert_thresholds import normalize_threshold_form
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
 from app.services.service_actions_page import SERVICE_ACTION_TABS, normalize_service_action_values, service_actions_context
+from app.services.crypto_rate_rules import normalize_rules_form
 from app.services.users import (
     IMAGE_KEYS,
     PLAN_SCOPE_KEYS,
@@ -70,6 +73,8 @@ from app.services.users import (
     set_settings_bulk,
     should_keep_secret_value,
 )
+from app.services.outbound_proxy import telegram_session
+from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 
 
@@ -159,9 +164,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         if not token:
             return {"ok": False, "error": "توکن تنظیم نشده"}
         try:
-            import httpx
-
-            async with httpx.AsyncClient(timeout=8.0) as client:
+            async with route_http_client(ProxyRoute.TELEGRAM, timeout=8.0) as client:
                 resp = await client.get(f"https://api.telegram.org/bot{token}/getMe")
                 data = resp.json()
             if data.get("ok") and isinstance(data.get("result"), dict):
@@ -282,6 +285,8 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         profile = await _load_profile(session, rid)
         ctx: dict = {
             "staff": staff,
+            "blupal_webhook_url": blupal_webhook_url(rid) if tab == "payment" else "",
+            "variza_webhook_url": variza_webhook_url(rid) if tab == "payment" else "",
             "values": values,
             "groups": groups,
             "tab_groups": list(groups.keys()),
@@ -409,7 +414,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             try:
                 from aiogram import Bot
 
-                bot = Bot(token=token)
+                bot = Bot(token=token, session=telegram_session())
                 try:
                     me = await bot.get_me()
                     uname = me.username or str(me.id)
@@ -529,6 +534,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                 payload[key] = val
         normalize_threshold_form(payload)
         normalize_service_action_values(payload)
+        normalize_rules_form(payload)
 
         if tab == "daily_report":
             from app.services.daily_report import (

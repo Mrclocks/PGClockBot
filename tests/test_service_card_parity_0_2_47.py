@@ -14,7 +14,6 @@ from app.bot.reply_keyboards import (
     REPLY_ACTION_SVC_DELETE,
     REPLY_ACTION_SVC_GUIDE,
     REPLY_ACTION_SVC_LINK,
-    REPLY_ACTION_SVC_REFRESH,
     REPLY_ACTION_SVC_RENEW,
 )
 
@@ -27,20 +26,19 @@ _CARD_CALLBACK_BY_ACTION = {
     REPLY_ACTION_SVC_GUIDE: "guide:svc:",
     REPLY_ACTION_SVC_CANCEL: "svc:cancel:",
     REPLY_ACTION_SVC_AUTO: "svc:auto:",
-    REPLY_ACTION_SVC_REFRESH: "svc:view:",
     REPLY_ACTION_SVC_DELETE: "svc:delask:",
 }
 
 
 class ServiceCardParityTests(unittest.TestCase):
     def test_every_legacy_svc_action_has_card_button(self):
-        from app.bot.nav_inline import service_card_keyboard, service_more_keyboard
+        from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard, service_more_keyboard
 
         ui = {"btn_renew": "تمدید", "btn_guides": "آموزش"}
         # The card and its «⚙️ بیشتر» screen together.
         data = [
             b.callback_data
-            for kb in (service_card_keyboard(42, ui), service_more_keyboard(42, ui))
+            for kb in (service_card_keyboard(42, ui), service_more_keyboard(42, ui, options=ServiceCardOptions(cancel=True)))
             for row in kb.inline_keyboard
             for b in row
         ]

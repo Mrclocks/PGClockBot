@@ -1,33 +1,59 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# Rewards editor — used inside loyalty settings modal #}
 {% from "macros.html" import switch %}
+{% from "_gift_plan_field.html" import gift_plan_field %}
+{% set plan_options = gift_plans | default([]) %}
+{% set service_type = service_prize_type | default('service_plan') %}
+{# Unit of each reward type that has an amount; a service gift has a plan instead. #}
+{% set reward_units = {'traffic_gb': 'گیگابایت', 'time_days': 'روز', 'wallet_credit': 'تومان', 'discount_percent': '٪'} %}
+{% set amount_types = reward_units.keys() | list %}
 <div class="loyalty-stack">
   <div class="card settings-card">
     <h2>افزودن جایزه</h2>
     <p class="muted update-card-caption">جایزه جدید برای فروشگاه امتیاز ربات بسازید.</p>
     <form method="post" action="/loyalty/rewards/create" class="form-stack">
       <label class="form-field">نام<input name="name" required placeholder="مثلاً ۱۰ گیگ رایگان" /></label>
-      <label class="form-field">توضیح<textarea name="description" rows="2"></textarea></label>
       <div class="form-row">
-        <label class="form-field">نوع
-          <select name="reward_type">
+        <label class="form-field">نوع جایزه
+          <select name="reward_type" id="lr-new-type">
             {% for k,v in reward_type_labels.items() %}
             <option value="{{ k }}">{{ v }}</option>
             {% endfor %}
           </select>
+          <small class="muted">فیلدهای زیر با همین نوع عوض می‌شوند</small>
         </label>
-        <label class="form-field">مقدار<input name="reward_value" type="number" data-money-kind="reward_type" data-money-value="wallet_credit" min="1" required dir="ltr" /></label>
-        <label class="form-field">هزینه (امتیاز)<input name="points_cost" type="number" min="1" required dir="ltr" /></label>
-        <label class="form-field">ترتیب نمایش<input name="sort_order" type="number" value="100" dir="ltr" />
-          <small class="muted">عدد کمتر = بالاتر در لیست ربات</small>
+        <label class="form-field">هزینه
+          <span class="ds-unit"><input name="points_cost" type="number" min="1" required inputmode="numeric" dir="ltr" /><span class="ds-unit-label">امتیاز</span></span>
+          <small class="muted">امتیازی که مشتری برای این جایزه خرج می‌کند</small>
+        </label>
+        <label class="form-field" data-ds-show-when="#lr-new-type:{{ amount_types | join(',') }}">
+          مقدار
+          <span class="ds-unit"><input name="reward_value" type="number" data-money-kind="reward_type" data-money-value="wallet_credit" min="0" inputmode="numeric" dir="ltr" />
+            {% for kind, unit in reward_units.items() %}<span class="ds-unit-label" data-ds-show-when="#lr-new-type:{{ kind }}"{% if not loop.first %} hidden{% endif %}>{{ unit }}</span>{% endfor %}
+          </span>
+          <small class="muted" data-ds-show-when="#lr-new-type:traffic_gb">حجمی که به سرویس انتخابی مشتری اضافه می‌شود</small>
+          <small class="muted" data-ds-show-when="#lr-new-type:time_days" hidden>روزهایی که به سرویس انتخابی مشتری اضافه می‌شود</small>
+          <small class="muted" data-ds-show-when="#lr-new-type:wallet_credit" hidden>مبلغی که به کیف پول مشتری در همین فروشگاه اضافه می‌شود</small>
+          <small class="muted" data-ds-show-when="#lr-new-type:discount_percent" hidden>درصد تخفیف خرید بعدی، از ۱ تا ۱۰۰</small>
+        </label>
+        {{ gift_plan_field('gift_plan_id', plan_options, hint='مشتری یک سرویس تازه از این پلن می‌گیرد و هزینهٔ ساخت مثل یک فروش از فروشگاه کسر می‌شود', show_when='#lr-new-type:' ~ service_type, hidden=true) }}
+      </div>
+      <div class="form-row" data-ds-show-when="#lr-new-type:discount_percent" hidden>
+        <label class="form-field">حداقل خرید
+          <span class="ds-unit"><input name="min_purchase_toman" type="number" data-money min="0" value="0" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">۰ یعنی برای هر خریدی</small>
+        </label>
+        <label class="form-field">سقف تخفیف
+          <span class="ds-unit"><input name="max_discount_toman" type="number" data-money min="0" placeholder="اختیاری" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">خالی یعنی بدون سقف</small>
+        </label>
+        <label class="form-field">مهلت استفاده
+          <span class="ds-unit"><input name="expires_days" type="number" min="1" placeholder="اختیاری" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
+          <small class="muted">خالی یعنی بدون انقضا</small>
         </label>
       </div>
-      <p class="muted">فقط برای تخفیف درصدی:</p>
-      <div class="form-row">
-        <label class="form-field">حداقل خرید (تومان)<input name="min_purchase_toman" type="number" data-money min="0" value="0" dir="ltr" /></label>
-        <label class="form-field">سقف تخفیف (تومان)<input name="max_discount_toman" type="number" data-money min="0" placeholder="اختیاری" dir="ltr" /></label>
-        <label class="form-field">انقضا (روز)<input name="expires_days" type="number" min="1" placeholder="اختیاری" dir="ltr" /></label>
-      </div>
+      <label class="form-field">توضیح <textarea name="description" rows="2"></textarea><small class="muted">اختیاری؛ در ربات و مینی‌اپ کنار جایزه نشان داده می‌شود</small></label>
+      <label class="form-field">ترتیب نمایش <input name="sort_order" type="number" value="100" inputmode="numeric" dir="ltr" /><small class="muted">عدد کمتر بالاتر در فهرست ربات می‌آید</small></label>
       <div class="actions"><button class="btn" type="submit">{{ btn_icon('plus', 'btn-ico') }}ایجاد جایزه</button></div>
     </form>
   </div>
@@ -49,21 +75,38 @@
     </div>
     <form method="post" action="/loyalty/rewards/{{ reward.id }}/save" class="form-stack">
       <label class="form-field">نام<input name="name" value="{{ reward.name }}" required /></label>
-      <label class="form-field">توضیح<textarea name="description" rows="2">{{ reward.description or '' }}</textarea></label>
       <div class="form-row">
-        <label class="form-field">مقدار<input name="reward_value" type="number" {% if reward.reward_type == 'wallet_credit' %}data-money{% endif %} min="1" value="{{ reward.reward_value }}" dir="ltr" /></label>
-        <label class="form-field">هزینه<input name="points_cost" type="number" min="1" value="{{ reward.points_cost }}" dir="ltr" /></label>
-        <label class="form-field">ترتیب نمایش<input name="sort_order" type="number" value="{{ reward.sort_order }}" dir="ltr" /></label>
-        <label class="form-field">سقف کل<input name="max_redemptions_global" type="number" min="0" value="{{ reward.max_redemptions_global if reward.max_redemptions_global is not none else '' }}" placeholder="نامحدود" dir="ltr" /></label>
-        <label class="form-field">سقف هر کاربر<input name="max_redemptions_per_user" type="number" min="0" value="{{ reward.max_redemptions_per_user if reward.max_redemptions_per_user is not none else '' }}" placeholder="نامحدود" dir="ltr" /></label>
+        {% if reward.reward_type == service_type %}
+        {{ gift_plan_field('reward_value', plan_options, selected=reward.reward_value, hint='مشتری یک سرویس تازه از این پلن می‌گیرد') }}
+        {% else %}
+        <label class="form-field">مقدار
+          <span class="ds-unit"><input name="reward_value" type="number" {% if reward.reward_type == 'wallet_credit' %}data-money{% endif %} min="1" value="{{ reward.reward_value }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">{{ reward_units.get(reward.reward_type, '') }}</span></span>
+        </label>
+        {% endif %}
+        <label class="form-field">هزینه
+          <span class="ds-unit"><input name="points_cost" type="number" min="1" value="{{ reward.points_cost }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">امتیاز</span></span>
+        </label>
+        <label class="form-field">سقف کل <input name="max_redemptions_global" type="number" min="0" value="{{ reward.max_redemptions_global if reward.max_redemptions_global is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
+        <label class="form-field">سقف هر کاربر <input name="max_redemptions_per_user" type="number" min="0" value="{{ reward.max_redemptions_per_user if reward.max_redemptions_per_user is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
       </div>
       {% if reward.reward_type == 'discount_percent' %}
       <div class="form-row">
-        <label class="form-field">حداقل خرید<input name="min_purchase_toman" type="number" data-money min="0" value="{{ reward.min_purchase_toman or 0 }}" dir="ltr" /></label>
-        <label class="form-field">سقف تخفیف<input name="max_discount_toman" type="number" data-money min="0" value="{{ reward.max_discount_toman if reward.max_discount_toman is not none else '' }}" dir="ltr" /></label>
-        <label class="form-field">انقضا (روز)<input name="expires_days" type="number" min="1" value="{{ reward.expires_days if reward.expires_days is not none else '' }}" dir="ltr" /></label>
+        <label class="form-field">حداقل خرید
+          <span class="ds-unit"><input name="min_purchase_toman" type="number" data-money min="0" value="{{ reward.min_purchase_toman or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">۰ یعنی برای هر خریدی</small>
+        </label>
+        <label class="form-field">سقف تخفیف
+          <span class="ds-unit"><input name="max_discount_toman" type="number" data-money min="0" value="{{ reward.max_discount_toman if reward.max_discount_toman is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">خالی یعنی بدون سقف</small>
+        </label>
+        <label class="form-field">مهلت استفاده
+          <span class="ds-unit"><input name="expires_days" type="number" min="1" value="{{ reward.expires_days if reward.expires_days is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
+          <small class="muted">خالی یعنی بدون انقضا</small>
+        </label>
       </div>
       {% endif %}
+      <label class="form-field">توضیح <textarea name="description" rows="2">{{ reward.description or '' }}</textarea><small class="muted">اختیاری؛ در ربات و مینی‌اپ کنار جایزه نشان داده می‌شود</small></label>
+      <label class="form-field">ترتیب نمایش <input name="sort_order" type="number" value="{{ reward.sort_order }}" inputmode="numeric" dir="ltr" /><small class="muted">عدد کمتر بالاتر در فهرست ربات می‌آید</small></label>
       <div class="ui-switch-list">
         {{ switch('enabled', 'فعال', checked=reward.enabled) }}
       </div>

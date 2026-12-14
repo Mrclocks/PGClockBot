@@ -83,12 +83,15 @@ class IsolatedDatabaseTests(unittest.IsolatedAsyncioTestCase):
             async with second.Session() as session:
                 self.assertEqual(await session.scalar(select(func.count()).select_from(Setting)), 0)
 
-    async def test_database_is_dropped_when_the_test_body_fails(self) -> None:
+    async def test_rows_of_a_failed_test_body_do_not_reach_the_next_database(self) -> None:
         with self.assertRaises(RuntimeError):
-            async with isolated_database() as database:
-                url = database.url
+            async with isolated_database(create_tables=True) as database:
+                async with database.Session() as session:
+                    session.add(Setting(key="left_behind", value="1"))
+                    await session.commit()
                 raise RuntimeError("test body failed")
-        self.assertFalse(await _database_exists(url))
+        async with isolated_database(create_tables=True) as database:
+            self.assertEqual(await _scalar(database.url, "SELECT count(*) FROM settings"), 0)
 
     async def test_database_starts_empty_unless_tables_are_requested(self) -> None:
         async with isolated_database() as empty, isolated_database(create_tables=True) as full:
@@ -179,17 +182,112 @@ class ScopedDatabaseTests(unittest.IsolatedAsyncioTestCase):
             engine.dispose()
         self.assertEqual(tables, 0)
 
-    async def test_scope_end_drops_the_database_and_open_connections(self) -> None:
+    async def test_scope_end_closes_open_connections(self) -> None:
         scope = postgres_support.begin_scope()
         url = scoped_database_url()
-        engine = create_async_engine(url)
+        engine = create_async_engine(url, poolclass=NullPool)
         conn = await engine.connect()
         try:
             await asyncio.to_thread(postgres_support.end_scope, scope)
-            self.assertFalse(await _database_exists(url))
+            name = make_url(url).database
+            others = await _scalar(
+                postgres_test_url(), "SELECT count(*) FROM pg_stat_activity WHERE datname = :name", name=name
+            )
+            self.assertEqual(others, 0)
         finally:
-            await conn.close()
+            await conn.invalidate()
             await engine.dispose()
+
+
+class DatabaseReuseTests(unittest.IsolatedAsyncioTestCase):
+    """A finished test's database is reused only when it is as good as a fresh clone."""
+
+    async def _finish_scope(self, scope: postgres_support.DatabaseScope) -> None:
+        await asyncio.to_thread(postgres_support.end_scope, scope)
+
+    async def _run_in_scope(self, statements: list[str], *, tables: bool = True) -> str:
+        scope = postgres_support.begin_scope()
+        url = scoped_database_url(tables=tables)
+        engine = create_async_engine(url, poolclass=NullPool)
+        try:
+            async with engine.begin() as conn:
+                for statement in statements:
+                    await conn.execute(text(statement))
+        finally:
+            await engine.dispose()
+            await self._finish_scope(scope)
+        return url
+
+    async def test_a_reused_database_has_no_rows_and_fresh_ids(self) -> None:
+        used = await self._run_in_scope([
+            "INSERT INTO settings (key, value) VALUES ('first_test', '1')",
+            "INSERT INTO settings (key, value) VALUES ('second_row', '1')",
+        ])
+        scope = postgres_support.begin_scope()
+        try:
+            url = scoped_database_url()
+            self.assertEqual(url, used)
+            self.assertEqual(await _scalar(url, "SELECT count(*) FROM settings"), 0)
+            new_id = await _scalar(url, "INSERT INTO settings (key, value) VALUES ('next', '1') RETURNING id")
+            self.assertEqual(new_id, GENERATED_ID_START)
+        finally:
+            await self._finish_scope(scope)
+
+    async def test_rows_linked_by_foreign_keys_are_all_removed(self) -> None:
+        scope = postgres_support.begin_scope()
+        used = scoped_database_url()
+        engine = scoped_async_engine(poolclass=NullPool)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            async with sessions() as session:
+                # The customer references its shop in the same table; the charge code references the shop.
+                await add_rows(session, [
+                    BotUser(id=6, telegram_id=106, referral_code="customer", reseller_id=5),
+                    ChargeCode(code="SHOP5", amount=1, reseller_id=5),
+                    BotUser(id=5, telegram_id=105, referral_code="shop", role="reseller"),
+                ])
+                await session.commit()
+        finally:
+            await engine.dispose()
+            await self._finish_scope(scope)
+        scope = postgres_support.begin_scope()
+        try:
+            url = scoped_database_url()
+            self.assertEqual(url, used)
+            for table in ("bot_users", "charge_codes"):
+                self.assertEqual(await _scalar(url, f"SELECT count(*) FROM {table}"), 0)
+        finally:
+            await self._finish_scope(scope)
+
+    async def test_a_database_with_a_changed_schema_is_dropped(self) -> None:
+        for change in (
+            "ALTER TABLE settings ADD COLUMN extra integer",
+            "CREATE TABLE extra_table (id integer)",
+            "CREATE INDEX extra_index ON settings (value)",
+            "ALTER TABLE settings ALTER COLUMN value DROP NOT NULL",
+        ):
+            with self.subTest(change=change):
+                url = await self._run_in_scope([change])
+                self.assertFalse(await _database_exists(url))
+
+    async def test_an_empty_database_used_for_a_migration_is_dropped(self) -> None:
+        url = await self._run_in_scope(["CREATE TABLE alembic_version (version_num varchar(32))"], tables=False)
+        self.assertFalse(await _database_exists(url))
+
+    async def test_an_untouched_empty_database_is_reused_empty(self) -> None:
+        used = await self._run_in_scope([], tables=False)
+        scope = postgres_support.begin_scope()
+        try:
+            url = scoped_database_url(tables=False)
+            self.assertEqual(url, used)
+            self.assertEqual(await _table_count(url), 0)
+        finally:
+            await self._finish_scope(scope)
+
+    async def test_session_end_drops_the_databases_kept_for_reuse(self) -> None:
+        url = await self._run_in_scope([])
+        await asyncio.to_thread(postgres_support.end_session)
+        self.assertFalse(await _database_exists(url))
 
 
 class StaleTemplateTests(unittest.TestCase):

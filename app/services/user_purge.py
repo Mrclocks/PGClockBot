@@ -33,6 +33,8 @@ SHOP_OWNED_TABLES: frozenset[str] = frozenset(
         "loyalty_discount_entitlements",
         "loyalty_rewards",
         "lucky_wheel_prizes",
+        "outage_incidents",
+        "outage_reports",
         "plan_categories",
         "plans",
         "points_rules",

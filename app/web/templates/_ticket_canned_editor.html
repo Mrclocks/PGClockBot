@@ -1,0 +1,32 @@
+{# «پاسخ‌های آماده» in the support settings modal: one row per reply with its delete button, then the add form. #}
+{% from "_ds.html" import ds_sec %}
+<div class="form-stack ds-body">
+  {% call ds_sec('پاسخ‌های فعلی', extra_class='ds-sec-first') %}
+    {% if canned_replies %}
+    <div class="ds-list">
+      {% for r in canned_replies %}
+      <div class="ds-list-row canned-row">
+        <span class="canned-row-text"><b>{{ r.title }}</b><small class="muted">{{ r.body|truncate(90) }}</small></span>
+        <form method="post" action="/tickets/canned/{{ r.id }}/delete" data-confirm="پاسخ آمادهٔ «{{ r.title }}» حذف شود؟" data-confirm-title="حذف پاسخ آماده" data-confirm-danger="1" data-confirm-label="حذف">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="icon-btn" aria-label="حذف {{ r.title }}">{{ icon('trash', 'ico') }}</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">هنوز پاسخ آماده‌ای ندارید.</p>
+    {% endif %}
+  {% endcall %}
+  <form method="post" action="/tickets/canned/add" class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% call ds_sec('افزودن پاسخ آماده') %}
+      <label class="form-field">عنوان <input name="title" required maxlength="40" placeholder="مثلاً: لینک را دوباره وارد کنید"></label>
+      <label class="form-field">متن پاسخ
+        <textarea name="body" rows="4" required maxlength="1000"></textarea>
+        <small class="muted">متغیرها: {{ canned_variables }}</small>
+      </label>
+      <button type="submit" class="btn">{{ icon('plus', 'btn-ico') }}افزودن پاسخ</button>
+    {% endcall %}
+  </form>
+</div>

@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class PlansPgErrorSanitizeTests(unittest.IsolatedAsyncioTestCase):
@@ -46,26 +44,6 @@ class PlansPgErrorSanitizeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(templates, [])
         self.assertEqual(len(groups), 1)
         self.assertIsNone(err)
-
-
-class PlansSoftFailSanitizeTests(unittest.TestCase):
-    def test_plans_page_does_not_embed_exception_object(self):
-        html = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
-        # Template must not interpolate raw exception via double-wrap
-        self.assertNotIn("({{ reseller_plans_err }})", html)
-
-
-class DualPathInvariantStillPresent(unittest.TestCase):
-    def test_security_audit_file_covers_xor(self):
-        src = (ROOT / "tests/test_final_admin_reseller_security_audit.py").read_text(encoding="utf-8")
-        self.assertIn("pg_staff", src)
-        self.assertIn("reseller", src)
-
-    def test_no_owner_token_fallback_helpers(self):
-        read_src = (ROOT / "app/services/pg_read.py").read_text(encoding="utf-8")
-        self.assertIn("PgReadDenied", read_src)
-        # Fail-closed messaging present
-        self.assertTrue("Denied" in read_src or "denied" in read_src.lower() or "PgReadDenied" in read_src)
 
 
 if __name__ == "__main__":

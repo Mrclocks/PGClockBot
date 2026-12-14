@@ -8,7 +8,7 @@ never reveal a section the route would refuse.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,11 +18,13 @@ from app.services.discount_rule_admin import discount_rule_scope
 from app.services.funnel_access import funnel_shop_scope
 from app.services.gift_codes import gift_code_scope
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.settings_hub import HubRow, HubSection
+from app.services.referral_gift_settings import referral_gift_scope
+from app.services.settings_hub import HubRow, HubSection, SettingsNav, area_nav
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 
 CLUB = "club"
 CLUB_TRANSACTIONS = "club_transactions"
+REFERRAL_GIFTS = "referral_gifts"
 DISCOUNTS = "discounts"
 RANDOM_DISCOUNTS = "random_discounts"
 GIFT_CODES = "gift_codes"
@@ -50,6 +52,7 @@ _CLUB_SECTIONS: tuple[MarketingSection, ...] = (
     MarketingSection(CLUB, "باشگاه", "/loyalty?tab=overview"),
     MarketingSection(CLUB_TRANSACTIONS, "تراکنش‌ها", "/loyalty?tab=transactions"),
 )
+_REFERRAL_GIFTS_SECTION = MarketingSection(REFERRAL_GIFTS, "هدیهٔ دعوت", "/referral-gifts")
 _DISCOUNT_SECTION = MarketingSection(DISCOUNTS, "تخفیف‌ها", "/catalog-discounts")
 _RANDOM_DISCOUNT_SECTION = MarketingSection(RANDOM_DISCOUNTS, "تخفیف تصادفی", "/random-discounts")
 _GIFT_CODE_SECTION = MarketingSection(GIFT_CODES, "کد هدیه", "/gift-codes")
@@ -91,6 +94,15 @@ def _can_open_cashback(staff: Mapping[str, Any]) -> bool:
     """Same rule as the cashback page and its POST routes (``cashback_scope``)."""
     try:
         cashback_scope(staff)
+    except PermissionError:
+        return False
+    return True
+
+
+def _can_open_referral_gifts(staff: Mapping[str, Any]) -> bool:
+    """Same rule as the invite gift page and its POST routes (``referral_gift_scope``)."""
+    try:
+        referral_gift_scope(staff)
     except PermissionError:
         return False
     return True
@@ -162,38 +174,34 @@ def can_open_campaigns(staff: Mapping[str, Any] | None) -> bool:
     return bool(staff) and _can_open_feature(staff, "campaigns")
 
 
+def _feature_rule(permission: str) -> Callable[[Mapping[str, Any]], bool]:
+    return lambda staff: _can_open_feature(staff, permission)
+
+
+# (who may open it, the sections it adds), in display order.
+_SECTION_RULES: tuple[tuple[Callable[[Mapping[str, Any]], bool], tuple[MarketingSection, ...]], ...] = (
+    (_feature_rule("loyalty"), _CLUB_SECTIONS),
+    (_can_open_referral_gifts, (_REFERRAL_GIFTS_SECTION,)),
+    (_can_open_cashback, (_CASHBACK_SECTION,)),
+    (_feature_rule("catalog_discounts"), (_DISCOUNT_SECTION,)),
+    (_can_open_discount_rules, (_DISCOUNT_RULES_SECTION,)),
+    (_can_open_gift_codes, (_GIFT_CODE_SECTION,)),
+    (_feature_rule("random_discounts"), (_RANDOM_DISCOUNT_SECTION,)),
+    (_feature_rule("campaigns"), (_CAMPAIGN_SECTION,)),
+    (_feature_rule("trial_users"), (_TRIAL_USERS_SECTION,)),
+    (_can_open_funnel, (_FUNNEL_SECTION,)),
+    (_can_open_shop_broadcast, (_SHOP_BROADCAST_SECTION,)),
+    (_can_open_broadcast, (_BROADCAST_SECTION,)),
+    (can_open_shop_channels, (_SHOP_CHANNELS_SECTION,)),
+    (_can_open_broadcast, (_CHANNELS_SECTION,)),
+)
+
+
 def marketing_sections(staff: Mapping[str, Any] | None) -> tuple[MarketingSection, ...]:
     """Sections the staff member can open, in display order. Empty when unauthenticated."""
     if not staff:
         return ()
-    sections: list[MarketingSection] = []
-    if _can_open_feature(staff, "loyalty"):
-        sections.extend(_CLUB_SECTIONS)
-    if _can_open_feature(staff, "catalog_discounts"):
-        sections.append(_DISCOUNT_SECTION)
-    if _can_open_discount_rules(staff):
-        sections.append(_DISCOUNT_RULES_SECTION)
-    if _can_open_feature(staff, "random_discounts"):
-        sections.append(_RANDOM_DISCOUNT_SECTION)
-    if _can_open_gift_codes(staff):
-        sections.append(_GIFT_CODE_SECTION)
-    if _can_open_cashback(staff):
-        sections.append(_CASHBACK_SECTION)
-    if _can_open_feature(staff, "campaigns"):
-        sections.append(_CAMPAIGN_SECTION)
-    if _can_open_feature(staff, "trial_users"):
-        sections.append(_TRIAL_USERS_SECTION)
-    if _can_open_funnel(staff):
-        sections.append(_FUNNEL_SECTION)
-    if _can_open_shop_broadcast(staff):
-        sections.append(_SHOP_BROADCAST_SECTION)
-    if _can_open_broadcast(staff):
-        sections.append(_BROADCAST_SECTION)
-    if can_open_shop_channels(staff):
-        sections.append(_SHOP_CHANNELS_SECTION)
-    if _can_open_broadcast(staff):
-        sections.append(_CHANNELS_SECTION)
-    return tuple(sections)
+    return tuple(section for allowed, sections in _SECTION_RULES if allowed(staff) for section in sections)
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,8 +220,9 @@ class MarketingGroup:
 # (group key, label, section keys in display order). Group messages are not listed: they have their own sidebar entry
 # (panel_nav.BROADCAST_KEY), and campaigns open from the group-message page for staff who may open it.
 _GROUP_LAYOUT: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("club", "باشگاه مشتریان", (CLUB, CLUB_TRANSACTIONS)),
-    ("offers", "تخفیف و کد هدیه", (DISCOUNTS, DISCOUNT_RULES, RANDOM_DISCOUNTS, GIFT_CODES, CASHBACK)),
+    # Rewards first: the club, then the two that reward a purchase, then the points ledger; offers from the most used.
+    ("club", "باشگاه مشتریان", (CLUB, REFERRAL_GIFTS, CASHBACK, CLUB_TRANSACTIONS)),
+    ("offers", "تخفیف و کد هدیه", (DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS)),
     ("campaigns", "کمپین‌ها", (CAMPAIGNS,)),
     ("trials", "کاربران تست", (TRIAL_USERS,)),
     ("funnel", "رفتار کاربر", (FUNNEL,)),
@@ -240,11 +249,12 @@ def marketing_groups(sections: tuple[MarketingSection, ...]) -> tuple[MarketingG
 SECTION_DESCRIPTIONS: dict[str, str] = {
     CLUB: "امتیاز، سطح‌ها، جوایز و دعوت دوستان",
     CLUB_TRANSACTIONS: "تعدیل دستی و آخرین تراکنش‌های امتیاز",
+    REFERRAL_GIFTS: "حجم، روز یا سرویس هدیه برای دعوت دوستان",
     DISCOUNTS: "تخفیف درصدی یا مبلغی روی پلن‌ها",
     DISCOUNT_RULES: "اولین خرید، مشتری قبلی، برگشتی و تمدید زودهنگام",
     RANDOM_DISCOUNTS: "مبلغ نهایی متفاوت برای هر سفارش",
     GIFT_CODES: "کد شارژ کیف پول یا تخفیف برای کاربران",
-    CASHBACK: "برگشت بخشی از مبلغ خرید به کیف پول",
+    CASHBACK: "پول، حجم، روز یا سرویس هدیه بعد از خرید",
     CAMPAIGNS: "پیام هدفمند به گروهی از کاربران",
     BROADCAST: "پیام همگانی به کاربران ربات",
     SHOP_BROADCAST: "پیام همگانی به کاربران فروشگاه",
@@ -256,6 +266,7 @@ SECTION_DESCRIPTIONS: dict[str, str] = {
 SECTION_ICONS: dict[str, str] = {
     CLUB: "loyalty",
     CLUB_TRANSACTIONS: "receipt",
+    REFERRAL_GIFTS: "gift",
     DISCOUNTS: "discounts",
     DISCOUNT_RULES: "discounts",
     RANDOM_DISCOUNTS: "discounts",
@@ -288,3 +299,8 @@ def marketing_hub_sections(sections: tuple[MarketingSection, ...]) -> tuple[HubS
         )
         for group in marketing_groups(sections)
     )
+
+
+def marketing_area_nav(sections: tuple[MarketingSection, ...], active_href: str) -> SettingsNav:
+    """The marketing list as the menu beside each marketing page on a desktop (DESIGN_SYSTEM.md §6-2)."""
+    return area_nav(marketing_hub_sections(sections), active_href)
