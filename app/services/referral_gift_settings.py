@@ -1,7 +1,7 @@
 """A shop's invite gift: who may manage it, and its settings.
 
 The invite gift gives the inviter and the invited friend volume, days or a new service of a chosen
-plan after the friend's first purchase. Settings are per shop (``shop_id`` None is the platform) and every read and write takes
+plan after the friend's first purchase, or, with ``on_signup``, as soon as the friend joins. Settings are per shop (``shop_id`` None is the platform) and every read and write takes
 the shop from the signed-in staff (``referral_gift_scope``), never from a form field.
 """
 
@@ -60,6 +60,8 @@ class ReferralGiftSettings:
     hold_hours: int
     expire_days: int
     monthly_cap: int
+    # Give the gifts when the friend joins through the invite, without waiting for a purchase.
+    on_signup: bool = False
 
     @property
     def gives_anything(self) -> bool:
@@ -117,6 +119,10 @@ def gift_side(kind: object, amount: object, *, label: str, plan: object = None) 
     return GiftSide(side_kind, bounded_int(raw, label=label, upper=MAX_AMOUNT[side_kind]))
 
 
+def _is_on(raw: str) -> bool:
+    return raw.strip().lower() in {"1", "true", "on", "yes"}
+
+
 def _safe_int(raw: str, *, upper: int, default: int) -> int:
     """A stored number; a value that no longer fits falls back to the default instead of failing."""
     try:
@@ -136,7 +142,7 @@ async def load_settings(session: AsyncSession, shop_id: int | None) -> ReferralG
         return str(await get_setting(session, KEY_PREFIX + name, str(default), reseller_id=shop_id or 0) or default)
 
     return ReferralGiftSettings(
-        enabled=(await read("enabled", "0")).strip().lower() in {"1", "true", "on", "yes"},
+        enabled=_is_on(await read("enabled", "0")),
         inviter=_safe_side(await read("inviter_kind", KIND_VOLUME), await read("inviter_amount", 0)),
         invitee=_safe_side(await read("invitee_kind", KIND_VOLUME), await read("invitee_amount", 0)),
         min_order_amount=_safe_int(await read("min_order", 0), upper=MAX_MIN_ORDER, default=0),
@@ -146,6 +152,7 @@ async def load_settings(session: AsyncSession, shop_id: int | None) -> ReferralG
                                      default=DEFAULT_EXPIRE_DAYS)),
         monthly_cap=_safe_int(await read("monthly_cap", DEFAULT_MONTHLY_CAP), upper=MAX_MONTHLY_CAP,
                               default=DEFAULT_MONTHLY_CAP),
+        on_signup=_is_on(await read("on_signup", "0")),
     )
 
 
@@ -164,6 +171,7 @@ def settings_from_form(form: Mapping[str, Any]) -> ReferralGiftSettings:
                                 default=DEFAULT_EXPIRE_DAYS),
         monthly_cap=bounded_int(form.get("monthly_cap"), label="سقف ماهانهٔ هر دعوت‌کننده",
                                 upper=MAX_MONTHLY_CAP, default=DEFAULT_MONTHLY_CAP),
+        on_signup=bool(form.get("on_signup")),
     )
     if settings.expire_days < 1:
         raise ValueError("«مهلت استفاده» باید دست‌کم یک روز باشد")
@@ -185,5 +193,6 @@ async def save_settings(session: AsyncSession, shop_id: int | None, settings: Re
         "hold_hours": str(settings.hold_hours),
         "expire_days": str(settings.expire_days),
         "monthly_cap": str(settings.monthly_cap),
+        "on_signup": "1" if settings.on_signup else "0",
     }
     await set_settings_bulk(session, {KEY_PREFIX + k: v for k, v in values.items()}, reseller_id=shop_id or 0)

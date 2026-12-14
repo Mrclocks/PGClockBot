@@ -637,6 +637,10 @@ async def get_or_create_user(
         from app.services.coupon_programs import issue_referral_welcome
 
         await issue_referral_welcome(session, user)
+        # Local import: referral_gifts reads its settings through this module.
+        from app.services.referral_gifts import gift_after_signup
+
+        await gift_after_signup(session, user)
     return user
 
 
