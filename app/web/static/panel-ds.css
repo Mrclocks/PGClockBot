@@ -271,6 +271,10 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .ds-note[hidden] { display: none; }
 .ds .ds-note[data-tone="danger"] { background: color-mix(in srgb, var(--destructive) 9%, transparent); }
 .ds .ds-note[data-tone="danger"] svg { stroke: var(--destructive); }
+/* A restart in progress: the note's words over the update page's bar (restart-wait.js). */
+.ds .ds-note.restart-wait { flex-direction: column; align-items: stretch; gap: var(--g3); --tone: var(--brand); }
+/* The page's forms are inert while the panel restarts; dimmed so they read as locked. */
+.ds form[inert] { opacity: 0.5; }
 /* A colour field is a plain field, never a box inside the card. */
 .ds .btn-color-card, .ds .plan-color-card {
   padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important;

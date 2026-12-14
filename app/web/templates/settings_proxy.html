@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "_ds.html" import ds_sec, ds_switch %}
+{% from "_ds.html" import ds_sec, ds_switch, restart_progress %}
 {% from "_settings_hub.html" import settings_area_header, settings_menu %}
 {% block title %}پروکسی خروجی{% endblock %}
 {% block content %}
@@ -8,7 +8,7 @@
 {{ settings_area_header(system_settings_groups('proxy'), 'proxy', '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', help='settings-panel') }}
 {{ settings_menu(system_settings_nav('proxy'), tone='neutral') }}
 {%- if restarting_from %}
-<div class="ds-note" role="status" data-restart-wait="{{ restarting_from }}">تنظیمات ذخیره شد و پنل در حال راه‌اندازی مجدد است؛ این صفحه وقتی پنل دوباره روشن شد خودش تازه می‌شود.</div>
+{{ restart_progress(restarting_from, 'تنظیمات ذخیره شد و پنل در حال راه‌اندازی مجدد است؛ این صفحه وقتی پنل دوباره روشن شد خودش تازه می‌شود.') }}
 <script src="/static/restart-wait.js?v={{ asset_v('restart-wait.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {%- endif %}
 <form method="post" action="/settings/proxy" class="form-stack ds-page-form" autocomplete="off"

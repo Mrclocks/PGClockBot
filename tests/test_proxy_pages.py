@@ -74,6 +74,12 @@ class ProxyPageTests(RoutesHarness):
         self.assertIn("اتصال ناموفق", response.text)
         self.assertNotIn(PROXY_PASSWORD, response.text)
 
+    async def test_after_saving_the_page_shows_the_restart_progress(self) -> None:
+        response = await self.call(OWNER_SESSION, "GET", PAGE + "?restarting=oldboot")
+        self.assertIn('data-restart-wait="oldboot"', response.text)
+        self.assertIn('role="progressbar"', response.text)
+        self.assertIn("/static/restart-wait.js", response.text)
+
     async def test_no_other_role_can_open_or_save_the_page(self) -> None:
         for session in (SHOP_SESSION, PRINCIPAL_SESSION, PG_STAFF_SESSION):
             page = await self.call(session, "GET", PAGE)
