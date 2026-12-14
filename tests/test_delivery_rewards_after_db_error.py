@@ -14,7 +14,7 @@ from unittest.mock import patch
 from sqlalchemy import func, select, text
 
 from app.db.models import BotUser, Order, OrderStatus, WalletTransaction
-from app.services import orders
+from app.services import orders, referral_bonus
 from app.services.users import set_setting
 from tests.test_cross_shop_loyalty_isolation import CUSTOMER, PLATFORM_REFERRER, CrossShopCase
 
@@ -36,7 +36,7 @@ class ReferralRaceTests(CrossShopCase):
 
         async with self.Session() as session:
             order = await self._order(session)
-            with patch.object(orders, "credit_wallet", failed_ledger_write):
+            with patch.object(referral_bonus, "credit_wallet", failed_ledger_write):
                 await orders._maybe_pay_referral_bonus(session, order)
             self.assertEqual(await session.scalar(text("SELECT 1")), 1, "the next step can still query")
 
@@ -46,7 +46,7 @@ class ReferralRaceTests(CrossShopCase):
 
         async with self.Session() as session:
             order = await self._order(session)
-            with patch.object(orders, "credit_wallet", broken), self.assertLogs(orders.logger, "WARNING"):
+            with patch.object(referral_bonus, "credit_wallet", broken), self.assertLogs(orders.logger, "WARNING"):
                 await orders._maybe_pay_referral_bonus(session, order)
             self.assertEqual(await session.scalar(text("SELECT 1")), 1)
 

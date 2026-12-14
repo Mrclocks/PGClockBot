@@ -81,6 +81,7 @@ from app.services.provision_gate import (
     settle_failed_hold,
     template_limit_if_gated,
 )
+from app.services.referral_bonus import pay_referral_bonus
 from app.services.referral_scope import is_referral_of_shop
 from app.services.volume_allocation import (
     HeldVolume,
@@ -211,50 +212,19 @@ async def _issue_referrer_coupon(session: AsyncSession, order: Order) -> None:
 
 
 async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None:
-    """Credit referrer wallet once after invitee's first successful purchase delivery.
+    """Credit the referrer once after the invitee's first qualifying delivered purchase.
 
-    Reads ``referral_bonus`` from the same shop scope as the order. Credits the
-    matching purse (shop wallet or platform) so shop bonuses cannot mint
-    spendable platform balance. Skips renewals, reseller fees, trials, and
-    zero-amount orders. Idempotent via wallet reason.
+    Uses the order's shop for both the ``referral_bonus`` amount and the purse, so shop
+    bonuses cannot mint spendable platform balance. Skips renewals, reseller fees, trials
+    and zero-amount orders. A bonus already paid at signup is not paid again.
     """
     buyer = await _referred_buyer(session, order)
     if buyer is None:
         return
     shop_id = int(order.reseller_id) if order.reseller_id else None
-    from app.services.users import get_setting
-
-    # 0 pins the platform's setting; None would read the settings of the bot in use.
-    raw = await get_setting(
-        session, "referral_bonus", "0", reseller_id=shop_id or 0
-    )
+    buyer_id, referrer_id = int(buyer.id), int(buyer.referred_by_id)  # readable after a rollback below
     try:
-        bonus = int(str(raw or "0").replace(",", "").strip() or "0")
-    except ValueError:
-        bonus = 0
-    if bonus <= 0:
-        return
-    reason = f"referral:{int(buyer.id)}"
-    existing = (
-        await session.execute(
-            select(WalletTransaction.id)
-            .where(
-                WalletTransaction.user_id == int(buyer.referred_by_id),
-                WalletTransaction.reason == reason,
-            )
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        return
-    referrer = await session.get(BotUser, int(buyer.referred_by_id))
-    if not referrer:
-        return
-    buyer_id, referrer_id = int(buyer.id), int(referrer.id)  # readable after a rollback below
-    try:
-        await credit_wallet(
-            session, referrer, bonus, reason, shop_id=shop_id
-        )
+        await pay_referral_bonus(session, referred=buyer, shop_id=shop_id)
     except Exception:
         # A failed ledger write leaves the shared session unusable, and the caller goes on to the
         # loyalty and cashback steps of the same order: roll back and reload the order for them.

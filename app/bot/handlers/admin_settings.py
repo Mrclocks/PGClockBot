@@ -274,6 +274,7 @@ SECTIONS: dict[str, dict] = {
             ("invite", "دعوت دوستان", [
                 ("referral_text", "متن دعوت", "textarea"),
                 ("referral_bonus", "پاداش دعوت", "number"),
+                ("referral_bonus_on_signup", "پاداش دعوت بدون خرید", "toggle"),
             ]),
             ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,

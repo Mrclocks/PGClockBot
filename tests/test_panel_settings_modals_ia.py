@@ -236,7 +236,7 @@ class DomainSettingGroupsTests(unittest.TestCase):
         self.assertNotIn("referral_text", msg_keys)
         self.assertEqual(keys_for_tab("supports"), {"support_text", "ticket_reminder_hours"})
         # The referral wallet bonus sits with the referral text, not among payment methods
-        self.assertEqual(keys_for_tab("loyalty"), {"referral_text", "referral_bonus"})
+        self.assertEqual(keys_for_tab("loyalty"), {"referral_text", "referral_bonus", "referral_bonus_on_signup"})
         self.assertNotIn("referral_bonus", keys_for_tab("payment"))
         # Required-referral moved from payment modal → limits tab
         self.assertEqual(
@@ -255,7 +255,10 @@ class DomainSettingGroupsTests(unittest.TestCase):
             {f[0] for f in SETTING_GROUPS["معرف اجباری"]},
             {"referral_required", "referral_required_text"},
         )
-        self.assertEqual({f[0] for f in SETTING_GROUPS["متن دعوت دوستان"]}, {"referral_bonus", "referral_text"})
+        self.assertEqual(
+            {f[0] for f in SETTING_GROUPS["متن دعوت دوستان"]},
+            {"referral_bonus", "referral_bonus_on_signup", "referral_text"},
+        )
 
 
 class SafeNextTests(unittest.TestCase):

@@ -607,6 +607,10 @@ async def get_or_create_user(
         from app.services.coupon_programs import issue_referral_welcome
 
         await issue_referral_welcome(session, user)
+        # Local import: referral_bonus reads this module's settings helpers.
+        from app.services.referral_bonus import pay_signup_referral_bonus
+
+        await pay_signup_referral_bonus(session, user)
     return user
 
 
@@ -846,6 +850,7 @@ DEFAULT_SETTINGS = {
     "btn_guides": "📘 آموزش اتصال",
     "btn_guide_open_link": "🔗 باز کردن لینک اشتراک",
     "referral_bonus": "0",
+    "referral_bonus_on_signup": "0",
     "referral_required": "0",
     "referral_required_text": (
         "برای استفاده از این فروشگاه، داشتن کد معرف الزامی است.\n\n"
@@ -1554,6 +1559,13 @@ SETTING_GROUPS = {
     ],
     "متن دعوت دوستان": [
         ("referral_bonus", "پاداش دعوت (تومان)", "number", "هدیه به معرف بعد از خرید موفق دعوت‌شده"),
+        (
+            "referral_bonus_on_signup",
+            "پاداش دعوت بدون خرید",
+            "toggle",
+            "اگر روشن باشد، پاداش دعوت همان لحظهٔ عضویت دوست به کیف پول معرف واریز می‌شود و منتظر خرید نمی‌ماند. "
+            "هر دوست فقط یک بار پاداش دارد. ساخت حساب‌های جعلی برای گرفتن پاداش آسان‌تر می‌شود؛ مبلغ را کم بگذارید.",
+        ),
         ("referral_text", "متن دعوت دوستان", "textarea", "متغیرها: {code} {link} — فهرست: /message-variables"),
     ],
     BUTTON_LABELS_GROUP: [
