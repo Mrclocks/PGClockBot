@@ -776,7 +776,7 @@ async def svc_qr_delete(callback: CallbackQuery) -> None:
     if callback.message is None:
         await callback.answer()
         return
-    forget_single_message(callback.message, bot=callback.bot)
+    forget_single_message(callback.message, bot=getattr(callback, "bot", None))
     try:
         await callback.message.delete()
     except TelegramAPIError:

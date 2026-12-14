@@ -124,7 +124,7 @@ async def svc_hide_home_offer(callback: CallbackQuery, session: AsyncSession, db
     await dismiss_offer(session, int(db_user.id), current_shop_reseller_id())
     await callback.answer(HIDE_DONE)
     if callback.message is not None:
-        forget_single_message(callback.message, bot=callback.bot)
+        forget_single_message(callback.message, bot=getattr(callback, "bot", None))
         try:
             await callback.message.delete()
         except TelegramAPIError:

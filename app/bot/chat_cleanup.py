@@ -103,8 +103,6 @@ def _monotonic_at(sent_at: datetime, now_mono: float, now_utc: datetime) -> floa
 def _restore(key: ChatKey, rows: list[StoredMessage]) -> None:
     now_mono, now_utc = time.monotonic(), datetime.now(timezone.utc)
     for row in reversed(rows):  # oldest first, so the per-chat bound keeps the newest
-        if is_kept(key, row.message_id):
-            continue
         target = _homes if row.kind == KIND_HOME else _log
         target.add(key, row.message_id, _monotonic_at(row.sent_at, now_mono, now_utc))
 
@@ -195,8 +193,8 @@ def panel_from_edit(message: Message | None) -> None:
 
 
 def note_id(key: ChatKey, message_id: int) -> None:
-    """Mark a message temporary; nothing is noted while this bot's cleanup is off or it was kept."""
-    if not is_cleanup_on() or is_kept(key, int(message_id)):
+    """Mark a message temporary; nothing is noted while this bot's cleanup is off."""
+    if not is_cleanup_on():
         return
     _log.add(key, message_id, time.monotonic())
     writer.add(key, message_id, KIND_THROWAWAY)
@@ -206,8 +204,10 @@ def keep_message(message: Message | None) -> None:
     """A panel now shows something the person should keep; never delete it."""
     key = chat_key(message) if message is not None else None
     if key is not None and getattr(message, "message_id", None) is not None:
-        forget_id(key, int(message.message_id))
-        mark_kept(key, int(message.message_id))
+        mid = int(message.message_id)
+        forget_id(key, mid)
+        forget_reminder(key, mid)
+        mark_kept(key, mid)
 
 
 def mark_kept(key: ChatKey, message_id: int) -> None:
@@ -248,13 +248,13 @@ def forget_single_message(message: Message | None, *, bot: Bot | None = None) ->
     forget_reminder(key, mid)
 
 
-def _deletable_ids(key: ChatKey, message_ids: list[int]) -> list[int]:
-    """Unique positive message ids that were not explicitly kept."""
+def _deletable_ids(message_ids: list[int]) -> list[int]:
+    """Unique positive message ids, preserving order."""
     seen: set[int] = set()
     out: list[int] = []
     for raw in message_ids:
         mid = int(raw)
-        if mid <= 0 or mid in seen or is_kept(key, mid):
+        if mid <= 0 or mid in seen:
             continue
         seen.add(mid)
         out.append(mid)
@@ -281,7 +281,7 @@ async def sweep_above(
     stale = _take(_log, key, keep, time.monotonic())
     if not _preserve_reminders.get():
         stale += take_reminders(key, keep=keep)
-    await delete_messages(message.bot, key[1], _deletable_ids(key, stale))
+    await delete_messages(message.bot, key[1], _deletable_ids(stale))
 
 
 async def replace_carrier(sent: Message, *, track: bool = True) -> None:
@@ -318,7 +318,7 @@ async def replace_home(home: Message | None, *, sweep: bool = False) -> None:
         return
     await _ensure_loaded(key)
     stale = _take(_log, key, int(home.message_id), time.monotonic())
-    await delete_messages(home.bot, key[1], _deletable_ids(key, stale))
+    await delete_messages(home.bot, key[1], _deletable_ids(stale))
 
 
 async def sweep_except(
@@ -332,7 +332,7 @@ async def sweep_except(
     if include_reminders and not _preserve_reminders.get():
         # Reminders the jobs sent since the last interaction go with the other temporaries.
         stale += take_reminders(key, keep=set(keep))
-    await delete_messages(bot, key[1], _deletable_ids(key, stale))
+    await delete_messages(bot, key[1], _deletable_ids(stale))
 
 
 async def delete_messages(bot: Bot, chat_id: int, message_ids: list[int]) -> None:

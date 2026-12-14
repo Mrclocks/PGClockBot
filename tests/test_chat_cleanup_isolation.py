@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -14,7 +13,6 @@ from app.bot import chat_cleanup, chat_screen, nav_input
 from app.bot.chat_cleanup import ThrowawayLog
 from app.bot.handlers import notice_panels, service_import, services
 from app.services import reminder_messages
-from app.services.chat_message_ledger import KIND_THROWAWAY, StoredMessage
 from app.services.notice_cleanup import remember_for_cleanup
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK
 
@@ -217,25 +215,17 @@ class NoticeOpenIsolationTests(_CleanupIsolationBase):
 
 
 class KeptAndContextCleanupTests(_CleanupIsolationBase):
-    async def test_note_id_and_restore_never_re_add_kept_messages(self) -> None:
+    async def test_keep_message_forgets_reminders_and_sweep_deduplicates_ids(self) -> None:
         bot = _mock_bot()
-        chat_cleanup.mark_kept(KEY, 50)
+        kept_msg = SimpleNamespace(message_id=50, chat=Chat(id=CHAT_ID, type="private"), bot=bot)
         chat_cleanup.note_id(KEY, 50)
-        self.assertFalse(chat_cleanup._log.has(KEY, 50))
-
-        now = datetime.now(timezone.utc)
-        chat_cleanup._restore(
-            KEY,
-            [
-                StoredMessage(message_id=50, kind=KIND_THROWAWAY, sent_at=now),
-                StoredMessage(message_id=51, kind=KIND_THROWAWAY, sent_at=now),
-            ],
-        )
-        self.assertFalse(chat_cleanup._log.has(KEY, 50))
-        self.assertTrue(chat_cleanup._log.has(KEY, 51))
-
-        # Duplicate ids across _log and _reminders are deduplicated, and kept ids are excluded.
         reminder_messages.note_reminder(KEY, 50)
+        chat_cleanup.keep_message(kept_msg)
+        self.assertFalse(chat_cleanup._log.has(KEY, 50))
+        self.assertTrue(chat_cleanup.is_kept(KEY, 50))
+
+        # Duplicate ids across _log and _reminders are deduplicated, and the kept message is not deleted.
+        chat_cleanup.note_id(KEY, 51)
         reminder_messages.note_reminder(KEY, 51)
         reminder_messages.note_reminder(KEY, 52)
         await chat_cleanup.sweep_except(bot, KEY, {99})
