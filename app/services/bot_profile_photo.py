@@ -33,6 +33,7 @@ from app.services.miniapp_shop import PERMISSION, PLATFORM_SWITCH, SHOP_SWITCH
 from app.services.resellers import has_perm
 from app.services.secret_box import reveal_bot_token
 from app.services.users import get_all_settings, get_setting, on, set_settings_bulk
+from app.services.outbound_proxy import telegram_session
 
 PHOTO_SETTING = "bot_tg_photo"
 TELEGRAM_SOURCE_PREFIX = "telegram:"
@@ -69,7 +70,7 @@ def pick_photo_size(sizes: Sequence, *, min_side: int = LOGO_MIN_SIDE) -> object
 
 async def fetch_bot_profile_photo(token: str) -> ProfilePhoto | None:
     """The bot's current profile photo, or None when it has none. Raises on Telegram errors."""
-    bot = Bot(token=token)
+    bot = Bot(token=token, session=telegram_session())
     try:
         me = await bot.get_me(request_timeout=TELEGRAM_TIMEOUT_SECONDS)
         photos = await bot.get_user_profile_photos(me.id, limit=1, request_timeout=TELEGRAM_TIMEOUT_SECONDS)

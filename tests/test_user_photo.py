@@ -182,7 +182,7 @@ class FakeBot:
     payload = JPEG
     profile_error: Exception | None = None
 
-    def __init__(self, token: str) -> None:
+    def __init__(self, token: str, session: object = None) -> None:
         self.session = SimpleNamespace(close=AsyncMock())
         self.downloaded: list[str] = []
 

@@ -96,3 +96,15 @@
   </div>
 </div>
 {%- endmacro %}
+
+{# Waiting for a panel restart (restart-wait.js): the stage in words and a bar that follows /health/detail.
+   ``boot_id`` is the process the restart was asked from; the page reloads when a newer one answers. #}
+{% macro restart_progress(boot_id, text) -%}
+<div class="ds-note restart-wait" role="status" data-restart-wait="{{ boot_id }}">
+  <span class="restart-wait-text">{{ text }}</span>
+  <div class="upd-prog" role="progressbar" aria-label="پیشرفت راه‌اندازی مجدد" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5">
+    <div class="upd-bar"><div class="upd-fill" data-restart-fill></div></div>
+    <div class="upd-progline" aria-live="polite"><b data-restart-stage>در حال توقف پنل…</b><span data-restart-percent>۵٪</span></div>
+  </div>
+</div>
+{%- endmacro %}

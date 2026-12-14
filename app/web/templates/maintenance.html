@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, act_label %}
 {% from "_settings_hub.html" import settings_menu, status_hub %}
-{% from "_ds.html" import ds_modal_head, ico %}
+{% from "_ds.html" import ds_modal_head, ico, restart_progress %}
 {% block title %}نگهداری سرور{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
@@ -13,7 +13,7 @@
 {% endcall %}
 {% if tools_area_nav is defined %}{{ settings_menu(tools_area_nav(tool_sections|default(()), '/tools/maintenance')) }}{% endif %}
 {%- if restarting_from %}
-<div class="ds-note" role="status" data-restart-wait="{{ restarting_from }}">پنل در حال راه‌اندازی مجدد است؛ این صفحه وقتی پنل دوباره روشن شد خودش تازه می‌شود.</div>
+{{ restart_progress(restarting_from, 'پنل در حال راه‌اندازی مجدد است؛ این صفحه وقتی پنل دوباره روشن شد خودش تازه می‌شود.') }}
 <script src="/static/restart-wait.js?v={{ asset_v('restart-wait.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {%- endif %}
 {{ status_hub(groups) }}

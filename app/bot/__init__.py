@@ -27,6 +27,7 @@ from app.bot.middlewares import (
 )
 from app.config import get_settings
 from app.services import bot_feedback_texts as feedback
+from app.services.outbound_proxy import telegram_session
 import logging
 
 logger = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ def create_bot(token: str | None = None, *, session: BaseSession | None = None) 
     settings = get_settings()
     bot = Bot(
         token=(token or settings.bot_token).strip(),
-        session=session,
+        session=session or telegram_session(),
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
     return install_screen_rules(install_replay_guard(bot))

@@ -919,3 +919,6 @@ tests/test_service_gifts.py
 tests/test_service_gifts_bot.py
 tests/test_device_limit.py
 tests/test_plan_device_limit.py
+tests/test_outbound_proxy.py
+tests/test_outbound_proxy_settings.py
+tests/test_proxy_pages.py
