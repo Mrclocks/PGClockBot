@@ -8,6 +8,9 @@ import sys
 from app.cli.context import CliContext
 from app.cli.output import CliError, err
 
+# Kept in step with ProxyRoute; listed here so building the parser does not import aiogram.
+PROXY_ROUTES = ("telegram", "panel", "payment")
+
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -71,6 +74,14 @@ def build_parser() -> argparse.ArgumentParser:
     ssl_ip.add_argument("--ip", default="", help="IPv4 address (default: detected)")
     ssl_sub.add_parser("disable", help="Turn HTTPS off")
 
+    proxy = sub.add_parser("proxy", help="Outbound proxy for Telegram, the panel and payments")
+    proxy_sub = proxy.add_subparsers(dest="proxy_action", required=True)
+    proxy_sub.add_parser("status", help="How each route connects")
+    proxy_set = proxy_sub.add_parser("set", help="Set a route's proxy; the address is read from stdin")
+    proxy_set.add_argument("route", choices=PROXY_ROUTES)
+    proxy_clear = proxy_sub.add_parser("clear", help="Connect a route directly again")
+    proxy_clear.add_argument("route", choices=(*PROXY_ROUTES, "all"))
+
     sub.add_parser("migrate", help="Apply Alembic migrations")
 
     rev = sub.add_parser("shop-review", help="List or assign services whose selling shop is unknown")
@@ -86,6 +97,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Machine-readable JSON report",
     )
     return p
+
+
+def _run_proxy(ctx: CliContext, args: argparse.Namespace) -> int:
+    from app.cli import proxy_cmds  # deferred like every command: keeps `pgclock status` fast
+
+    if args.proxy_action == "set":
+        return proxy_cmds.cmd_proxy_set(ctx, route=args.route)
+    if args.proxy_action == "clear":
+        return proxy_cmds.cmd_proxy_clear(ctx, route=args.route)
+    return proxy_cmds.cmd_proxy_status(ctx)
 
 
 def _run_ssl(ctx: CliContext, args: argparse.Namespace) -> int:
@@ -171,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_restore_check(ctx, name=args.backup_id)
         if cmd == "ssl":
             return _run_ssl(ctx, args)
+        if cmd == "proxy":
+            return _run_proxy(ctx, args)
         if cmd == "migrate":
             from app.cli.migrate_cmds import cmd_migrate
 
