@@ -109,7 +109,7 @@ class BluPalAdapter:
         try:
             data = await self._request(external_ref)
         except ValueError as exc:
-            return VerifyResult(False, external_ref, message=str(exc))
+            return VerifyResult(False, external_ref, message=str(exc), transient_error=True)
         if data.get("success") is not True or data.get("mode") != "live" or data.get("status") != "PAID":
             return VerifyResult(False, external_ref, message="پرداخت بلوپال تأیید نشده است.")
         if invoice_ref(data.get("invoice_id")) != external_ref:

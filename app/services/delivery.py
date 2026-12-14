@@ -56,6 +56,11 @@ from app.services.reseller_app_notices import (
 
 logger = logging.getLogger(__name__)
 
+
+class DeliverySendError(RuntimeError):
+    """Subscription delivery message could not be sent to the buyer on Telegram."""
+
+
 GENERIC_PLAN_KIND = "ثابت"
 
 
@@ -941,6 +946,7 @@ async def _deliver_subscription_order(
             getattr(order, "id", None),
             chat_id,
         )
+        raise DeliverySendError("delivery message could not be sent to buyer")
     return text
 
 

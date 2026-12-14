@@ -327,7 +327,10 @@ async def _payrev_load(
 
 
 async def _payrev_finish(callback: CallbackQuery, session: AsyncSession, result) -> None:
-    await callback.answer(result.alert_fa, show_alert=True)
+    try:
+        await callback.answer(result.alert_fa, show_alert=True)
+    except TelegramAPIError:
+        logger.warning("_payrev_finish: callback.answer failed", exc_info=True)
     # Approval cards are edited together from their stored references. Recovery
     # cards still finish locally after resume/resend, preserving their old flow.
     if (
@@ -502,5 +505,5 @@ async def _reject_with_reason(
                     **{"parse_mode": "HTML", **send_kw},
                 )
         except Exception:
-            logger.debug("pay_reject: ignored failure", exc_info=True)
+            logger.warning("pay_reject: failed to notify payer user_id=%s", user.id, exc_info=True)
     return True
