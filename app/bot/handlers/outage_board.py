@@ -26,7 +26,7 @@ from app.services.outage_board_view import BoardEntry, board_entries, board_rich
 from app.services.outage_reports import (
     STATUS_RESOLVED,
     OutageError,
-    incident_alert_text,
+    incident_alert_card,
     incident_board,
     incident_for_scope,
     incident_stats_many,
@@ -115,8 +115,10 @@ async def outage_board_incident(
     window = (await scope_policy(session, scope)).window_minutes
     await callback.answer(note or None)
     if callback.message:
+        card = incident_alert_card(incident, stats, window_minutes=window)
         await safe_edit_text(
             callback.message,
-            incident_alert_text(incident, stats, window_minutes=window),
+            card.text(),
             reply_markup=_incident_markup(incident.id, resolved=incident.status == STATUS_RESOLVED),
+            rich_message=card.rich(),
         )

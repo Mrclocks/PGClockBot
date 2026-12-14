@@ -17,7 +17,6 @@ from app.db.models import (
     Role,
     TicketStatus,
 )
-from app.services.chat_records import keep_sent
 from app.services.automation_review import count_review_queue
 from app.services.color_tags import tag_mark
 from app.bot.message_button_picker import ask_for_buttons, register_flow
@@ -58,6 +57,12 @@ from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
+from app.services.reseller_app_notices import (
+    ApplicationNotice,
+    ApplicationStage,
+    application_notice_card,
+    send_to_platform_admins,
+)
 import logging
 from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
@@ -1427,23 +1432,12 @@ async def submit_reseller_application(
                 ),
                 reply_markup=kb.back_home(ui),
             )
-        notify = (
-            f"🤝 درخواست نمایندگی جدید #{app.id}\n"
-            f"کاربر: {html.escape(db_user.full_name or str(db_user.telegram_id))}\n"
-            f"نوع: {mode_label}\n"
-            f"پلن: {html.escape(plan.name)}"
-            + (f"\nنام کاربری درخواستی: <code>{html.escape(app.requested_username)}</code>" if app.requested_username else "")
+        card = await application_notice_card(
+            session, ApplicationNotice(ApplicationStage.NEW, int(app.id), db_user)
         )
-        for aid in get_settings().admin_ids:
-            try:
-                with keep_sent():  # a notice or review item, never a temporary panel
-                    await callback.bot.send_message(
-                        aid,
-                        notify,
-                        reply_markup=notice_markup(kb.reseller_app_review(app.id, user_id=db_user.id)),
-                    )
-            except Exception:
-                logger.debug("resapply_buy: ignored failure", exc_info=True)
+        await send_to_platform_admins(
+            callback.bot, card, markup=notice_markup(kb.reseller_app_review(app.id, user_id=db_user.id))
+        )
         return True
 
     if not kb.any_checkout_method_enabled(ui):

@@ -20,7 +20,7 @@ from app.services.outage_alerts import alert_markup
 from app.services.outage_reports import (
     STATUS_RESOLVED,
     OutageError,
-    incident_alert_text,
+    incident_alert_card,
     incident_for_scope,
     incident_stats_many,
     resolve_incident,
@@ -54,10 +54,12 @@ async def _redraw(callback: CallbackQuery, session: AsyncSession, incident_id: i
         return False
     stats = (await incident_stats_many(session, [incident.id]))[incident.id]
     window = (await scope_policy(session, scope)).window_minutes
+    card = incident_alert_card(incident, stats, window_minutes=window)
     await safe_edit_text(
         callback.message,
-        incident_alert_text(incident, stats, window_minutes=window),
+        card.text(),
         reply_markup=alert_markup(incident.id, resolved=incident.status == STATUS_RESOLVED),
+        rich_message=card.rich(),
     )
     return True
 

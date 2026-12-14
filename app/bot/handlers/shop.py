@@ -14,7 +14,6 @@ from app.services.pasarguard import failure_text
 from app.services.trial_offer import has_claimed_trial, may_offer_trial, trial_shown_to_claimed
 from app.services.catalog_descriptions import description_html, with_category_intro, with_descriptions
 from app.services.plan_hwid import plan_device_label
-from app.services.chat_records import keep_sent
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id
 from app.services.category_sales import (
@@ -89,6 +88,12 @@ from app.services.rich_text import append_rich_setting, outbound_setting_text, r
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 from app.services.staff_notice_buttons import reseller_card_markup
+from app.services.reseller_app_notices import (
+    ApplicationNotice,
+    ApplicationStage,
+    application_notice_card,
+    send_to_platform_admins,
+)
 
 DISCOUNT_APPLIED = "✅ تخفیف اعمال شد"
 
@@ -2135,31 +2140,18 @@ async def pay_wallet_cb(
                 )
             keep_message(callback.message)
             _ = main_kb
-        for aid in get_settings().admin_ids:
-            try:
-                if approved:
-                    with keep_sent():  # a notice or review item, never a temporary panel
-                        await callback.bot.send_message(
-                            aid,
-                            f"✅ نمایندگی فعال شد — سفارش #{order.id}\n"
-                            f"کاربر: {db_user.full_name or db_user.telegram_id}\n"
-                            f"(تأیید خودکار پس از پرداخت)",
-                            reply_markup=reseller_card_markup(db_user.id),
-                        )
-                else:
-                    with keep_sent():  # a notice or review item, never a temporary panel
-                        await callback.bot.send_message(
-                            aid,
-                            f"🤝 درخواست نمایندگی پرداخت‌شده — سفارش #{order.id}\n"
-                            f"کاربر: {db_user.full_name or db_user.telegram_id}",
-                            reply_markup=(
-                                notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
-                                if app_id
-                                else None
-                            ),
-                        )
-            except Exception:
-                logger.debug("pay_wallet_cb: ignored failure", exc_info=True)
+        if app_id:
+            stage = ApplicationStage.APPROVED if approved else ApplicationStage.PAID
+            card = await application_notice_card(session, ApplicationNotice(
+                stage, app_id, db_user, order=order,
+                error=order.__dict__.get("_reseller_app_error"), creds=creds if isinstance(creds, dict) else None,
+            ))
+            notice_kb = (
+                reseller_card_markup(db_user.id)
+                if approved
+                else notice_markup(kb.reseller_app_review(app_id, user_id=db_user.id))
+            )
+            await send_to_platform_admins(callback.bot, card, markup=notice_kb)
         return
 
     # Clear pay buttons on the checkout bubble; delivery carries the full success card.

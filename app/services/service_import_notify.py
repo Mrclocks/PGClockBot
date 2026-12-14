@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import html
 import logging
 
 from aiogram import Bot
@@ -12,14 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import BotUser
-from app.services.formatting import format_message, format_user_label, info_block, kv_line
-from app.services.notifications import _dispatch_dual_notify
+from app.services.notifications import _buyer_rows, _dispatch_dual_notify
+from app.services.staff_notice_card import NoticeCard, NoticeRow
 
 logger = logging.getLogger(__name__)
 
 NOTIFY_KEY = "notify_service_import_request"
 REVIEW_PATH = "/settings?tab=service_import"
 REVIEW_BUTTON = "بررسی درخواست‌ها"
+REVIEW_HINT = "تأیید یا رد در تب «افزودن سرویس قبلی» تنظیمات انجام می‌شود."
 
 
 def _review_markup(*, shop: bool) -> InlineKeyboardMarkup | None:
@@ -30,6 +30,19 @@ def _review_markup(*, shop: bool) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=REVIEW_BUTTON, url=base + path)]])
 
 
+def service_import_card(*, user: BotUser, panel_username: str, request_id: int) -> NoticeCard:
+    """The request number, the customer and the panel username they asked to add (copyable)."""
+    return NoticeCard(
+        "➕ درخواست افزودن سرویس قبلی",
+        [
+            NoticeRow("🔢", "درخواست", f"#{int(request_id)}"),
+            *_buyer_rows(user),
+            NoticeRow("🧾", "کاربر پنل", panel_username or "—", code=bool(panel_username), ltr=True),
+        ],
+        notes=[REVIEW_HINT],
+    )
+
+
 async def notify_service_import_request(
     bot: Bot, session: AsyncSession, *, user: BotUser, panel_username: str, request_id: int, shop_id: int | None
 ) -> int:
@@ -38,17 +51,10 @@ async def notify_service_import_request(
     Best effort: the request is already stored and shows in the settings tab, so a Telegram
     failure never fails the customer's flow.
     """
-    text = format_message(
-        "➕ درخواست افزودن سرویس قبلی",
-        info_block([
-            kv_line("🔢", "درخواست", f"#{int(request_id)}"),
-            kv_line("👤", "مشتری", format_user_label(user)),
-            kv_line("🧾", "کاربر پنل", f"<code>{html.escape(panel_username or '—')}</code>"),
-        ]) + "\n\nتأیید یا رد در تب «افزودن سرویس قبلی» تنظیمات انجام می‌شود.",
-    )
+    card = service_import_card(user=user, panel_username=panel_username, request_id=request_id)
     try:
         return await _dispatch_dual_notify(
-            bot, session, NOTIFY_KEY, text,
+            bot, session, NOTIFY_KEY, card.text(), rich=card.rich(),
             markup=_review_markup(shop=bool(shop_id)),
             ticket_user_id=int(user.id), ticket_reseller_id=int(shop_id) if shop_id else None,
         )

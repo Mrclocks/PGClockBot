@@ -15,6 +15,7 @@ from app.services.cancellation_notifications import CancellationNotice, NOTIFY_K
 from app.services.notice_links import notice_markup
 from app.services.notifications import _merge_markups, _shop_recipient_chat_ids, customer_markup, notify_enabled
 from app.services.reseller_bots import open_notify_bot_for_reseller
+from app.services.staff_notice_card import send_notice_card
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ async def _send_target(
 ) -> bool:
     for attempt in range(2):
         try:
-            await asyncio.wait_for(bot.send_message(chat_id, notice.text, parse_mode="HTML", reply_markup=markup), timeout=20)
+            await asyncio.wait_for(send_notice_card(bot, chat_id, notice.card, markup=markup), timeout=20)
             return True
         except TelegramRetryAfter as exc:
             if attempt == 0 and exc.retry_after <= 60:

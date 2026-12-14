@@ -47,6 +47,12 @@ from app.services.chat_records import keeps_sent
 from app.services.delivery_recovery_policy import is_delivered, is_renewal_order, pending_buyer_note
 from app.services import notice_links
 from app.services.staff_notice_buttons import reseller_card_markup
+from app.services.reseller_app_notices import (
+    ApplicationNotice,
+    ApplicationStage,
+    application_notice_card,
+    send_to_platform_admins,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -616,7 +622,6 @@ async def _deliver_reseller_app_order(
     reply_kb: Any,
 ) -> str:
     from app.db.models import BotUser, ResellerApplicationStatus
-    from app.services.formatting import format_user_label
     from app.services.resellers import format_credentials_message, get_application
 
     try:
@@ -641,18 +646,12 @@ async def _deliver_reseller_app_order(
             shop_rid=None,
             audience="reseller",
         )
-        user = await session.get(BotUser, order.user_id)
-        notify = (
-            f"✅ نمایندگی فعال شد #{app_id}\n"
-            f"سفارش #{order.id}\n"
-            f"کاربر: {format_user_label(user)}\n"
-            f"(تأیید خودکار پس از پرداخت)"
-        )
-        for aid in get_settings().admin_ids:
-            try:
-                await bot.send_message(aid, notify, parse_mode="HTML", reply_markup=reseller_card_markup(order.user_id))
-            except Exception:
-                logger.debug("reseller approve admin notify failed", exc_info=True)
+        if app_id and get_settings().admin_ids:
+            card = await application_notice_card(session, ApplicationNotice(
+                ApplicationStage.APPROVED, app_id, await session.get(BotUser, order.user_id),
+                order=order, creds=creds,
+            ))
+            await send_to_platform_admins(bot, card, markup=reseller_card_markup(order.user_id))
         return text
 
     text = (
@@ -662,22 +661,12 @@ async def _deliver_reseller_app_order(
     if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
         logger.debug("reseller pending delivery failed", exc_info=True)
     if app_id:
-        user = await session.get(BotUser, order.user_id)
-        notify = (
-            f"🤝 درخواست نمایندگی پرداخت‌شده #{app_id}\n"
-            f"سفارش #{order.id}\n"
-            f"کاربر: {format_user_label(user)}"
-        )
-        for aid in get_settings().admin_ids:
-            try:
-                await bot.send_message(
-                    aid,
-                    notify,
-                    reply_markup=notice_links.notice_markup(kb.reseller_app_review(app_id, user_id=order.user_id)),
-                    parse_mode="HTML",
-                )
-            except Exception:
-                logger.debug("reseller pending admin notify failed", exc_info=True)
+        card = await application_notice_card(session, ApplicationNotice(
+            ApplicationStage.PAID, app_id, await session.get(BotUser, order.user_id),
+            order=order, error=order.__dict__.get("_reseller_app_error"),
+        ))
+        markup = notice_links.notice_markup(kb.reseller_app_review(app_id, user_id=order.user_id))
+        await send_to_platform_admins(bot, card, markup=markup)
     return text
 
 

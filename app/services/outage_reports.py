@@ -13,7 +13,6 @@ Incident rows are always touched in config order, so two submissions cannot dead
 
 from __future__ import annotations
 
-import html
 import logging
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -29,6 +28,7 @@ from app.services.customer_notice_queue import add_notice
 from app.services.numbers import to_fa_digits
 from app.services.outage_catalog import OPERATORS, PROVINCES, tag_label
 from app.services.outage_settings import RESOLVED_ACTION, OutagePolicy, outage_policy
+from app.services.staff_notice_card import NoticeCard, NoticeRow
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -452,28 +452,33 @@ async def incident_board(session: AsyncSession, scope: int | None) -> IncidentBo
 
 
 def _breakdown(items: list[TagCount]) -> str:
-    shown = " · ".join(f"{html.escape(item.label)} {to_fa_digits(item.count)}" for item in items[:BREAKDOWN_TOP])
+    """The top labels with their counts, as plain text."""
+    shown = " · ".join(f"{item.label} {to_fa_digits(item.count)}" for item in items[:BREAKDOWN_TOP])
     rest = len(items) - BREAKDOWN_TOP
     return shown + (f" · و {to_fa_digits(rest)} مورد دیگر" if rest > 0 else "")
 
 
-def incident_alert_text(incident: OutageIncident, stats: IncidentStats, *, window_minutes: int) -> str:
-    """The staff alert: config, customers, top operators and provinces; values escaped for Telegram."""
+def incident_alert_card(incident: OutageIncident, stats: IncidentStats, *, window_minutes: int) -> NoticeCard:
+    """The staff alert: config (copyable), customers, status, top operators and provinces."""
     status = {STATUS_RESOLVED: "✅ رفع شد", STATUS_EXPIRED: "⏸ گزارش تازه‌ای نیامد"}.get(incident.status, "🔴 باز")
-    lines = [
-        "🚨 <b>گزارش قطعی</b>",
-        f"🔌 کانفیگ: <code>{html.escape(incident.host_name or str(incident.pg_host_id))}</code>",
-        f"👥 {to_fa_digits(stats.customers)} مشتری گزارش داده‌اند",
-        f"📌 وضعیت: {status}",
+    rows = [
+        NoticeRow("🔌", "کانفیگ", incident.host_name or str(incident.pg_host_id), code=True),
+        NoticeRow("👥", "گزارش‌دهنده‌ها", f"{to_fa_digits(stats.customers)} مشتری"),
+        NoticeRow("📌", "وضعیت", status),
     ]
     if stats.operators:
-        lines.append(f"📶 اپراتور: {_breakdown(stats.operators)}")
+        rows.append(NoticeRow("📶", "اپراتور", _breakdown(stats.operators), verbatim=True))
     if stats.provinces:
-        lines.append(f"📍 استان: {_breakdown(stats.provinces)}")
+        rows.append(NoticeRow("📍", "استان", _breakdown(stats.provinces), verbatim=True))
     if stats.bulk_customers:
-        lines.append(f"🧺 {to_fa_digits(stats.bulk_customers)} نفر «همهٔ کانفیگ‌ها» را زده‌اند")
-    lines.append(f"\n⏱ گزارش‌ها تا {to_fa_digits(window_minutes)} دقیقه بعد از آخرین گزارش شمرده می‌شوند.")
-    return "\n".join(lines)
+        rows.append(NoticeRow("🧺", "«همهٔ کانفیگ‌ها»", f"{to_fa_digits(stats.bulk_customers)} نفر"))
+    note = f"⏱ گزارش‌ها تا {to_fa_digits(window_minutes)} دقیقه بعد از آخرین گزارش شمرده می‌شوند."
+    return NoticeCard("🚨 گزارش قطعی", rows, notes=[note])
+
+
+def incident_alert_text(incident: OutageIncident, stats: IncidentStats, *, window_minutes: int) -> str:
+    """The alert as Telegram HTML, for a client that refuses rich messages; values are escaped."""
+    return incident_alert_card(incident, stats, window_minutes=window_minutes).text()
 
 
 async def expire_quiet_incidents(session: AsyncSession) -> int:

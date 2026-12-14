@@ -19,7 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import OutageIncident
-from app.services.outage_reports import ALERT_PENDING, incident_alert_text, incident_stats_many, scope_policy
+from app.services.outage_reports import ALERT_PENDING, incident_alert_card, incident_stats_many, scope_policy
+from app.services.staff_notice_card import NoticeCard
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,11 @@ _SETTLED: dict[str, str] = {"sent": ALERT_SENT, "skipped": ALERT_SKIPPED, "pendi
 class OutageAlert:
     incident_id: int
     shop_id: int | None
-    text: str
+    card: NoticeCard
+
+    @property
+    def text(self) -> str:
+        return self.card.text()
 
 
 def alert_markup(incident_id: int, *, resolved: bool = False) -> InlineKeyboardMarkup:
@@ -57,7 +62,7 @@ def alert_markup(incident_id: int, *, resolved: bool = False) -> InlineKeyboardM
 async def _alert(session: AsyncSession, incident: OutageIncident) -> OutageAlert:
     stats = (await incident_stats_many(session, [incident.id]))[incident.id]
     window = (await scope_policy(session, incident.reseller_id)).window_minutes
-    return OutageAlert(incident.id, incident.reseller_id, incident_alert_text(incident, stats, window_minutes=window))
+    return OutageAlert(incident.id, incident.reseller_id, incident_alert_card(incident, stats, window_minutes=window))
 
 
 async def process_outage_alerts(

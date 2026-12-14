@@ -12,6 +12,7 @@ The address rules (Telegram's ports, following a domain change) live in ``webhoo
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 import time
@@ -26,8 +27,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.db.models import ResellerProfile
 from app.services.home_overview import check_bot_connection
+from app.services.date_display import format_date
 from app.services.numbers import to_fa_digits
 from app.services.secret_box import hash_bot_token
+from app.services.staff_notice_card import NoticeCard, NoticeRow
 from app.services.setup_wizard import telegram_webhook_endpoint
 from app.services.webhook_secret import ensure_webhook_secret
 
@@ -191,8 +194,19 @@ def should_alert(health: WebhookHealth, *, now: float | None = None) -> bool:
     return True
 
 
-def alert_text(health: WebhookHealth) -> str:
-    return f"⚠️ <b>دریافت پیام ربات</b>\n{health.text}"
+MODE_LABELS = {MODE_WEBHOOK: "وب‌هوک", MODE_POLLING: "دریافت مستقیم (polling)"}
+
+
+def alert_card(health: WebhookHealth) -> NoticeCard:
+    """What happened, then how this server listens, the address it expects (copyable) and the backlog."""
+    rows = [NoticeRow("📡", "روش دریافت", MODE_LABELS.get(health.mode, health.mode or "—"))]
+    if health.expected_url:
+        rows.append(NoticeRow("🔗", "آدرس وب‌هوک", health.expected_url, code=True, ltr=True))
+    if health.telegram_url and health.telegram_url != health.expected_url:
+        rows.append(NoticeRow("📮", "آدرس ثبت‌شده در تلگرام", health.telegram_url, code=True, ltr=True))
+    rows.append(NoticeRow("📥", "پیام‌های در صف", str(health.pending_updates)))
+    rows.append(NoticeRow("🕒", "زمان بررسی", format_date(health.checked_at, with_time=True)))
+    return NoticeCard("⚠️ دریافت پیام ربات", rows, notes=[html.escape(health.text)])
 
 
 async def verify_main_bot_token(session: AsyncSession, token: str) -> str:

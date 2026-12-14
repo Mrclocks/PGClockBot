@@ -214,6 +214,9 @@ def is_panel_rejection(exc: BaseException) -> bool:
     return panel is not None and panel.status_code == 422
 
 
+HTTP_METHOD_NOT_ALLOWED = 405
+
+
 def is_pg_not_found(exc: BaseException) -> bool:
     """True when PasarGuard reports the target resource is missing (HTTP 404).
 
@@ -221,6 +224,18 @@ def is_pg_not_found(exc: BaseException) -> bool:
     (resource gone) is already true — not a transport/outage failure.
     """
     return isinstance(exc, PasarGuardError) and exc.status_code == 404
+
+
+def _is_absent_lookup(exc: BaseException) -> bool:
+    """A direct admin lookup that answered «no such admin» or «no such GET route».
+
+    PasarGuard serves only PUT/DELETE on ``/api/admin/{username}`` and
+    ``/api/admin/by-username/{username}``, so a GET there is refused with 405 for every
+    name; that says nothing about the admin, and the directory scan decides instead.
+    """
+    return is_pg_not_found(exc) or (
+        isinstance(exc, PasarGuardError) and exc.status_code == HTTP_METHOD_NOT_ALLOWED
+    )
 
 
 def is_panel_outage(exc: BaseException) -> bool:
@@ -1062,7 +1077,7 @@ class PasarGuardClient:
             try:
                 data = await self.request("GET", path)
             except Exception as exc:
-                saw_unreachable = saw_unreachable or not is_pg_not_found(exc)
+                saw_unreachable = saw_unreachable or not _is_absent_lookup(exc)
                 continue
             if _is_admin_named(data, username):
                 return "ok", data

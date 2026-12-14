@@ -11,6 +11,7 @@ from app.bot.nav_inline import ServiceCardOptions, service_more_keyboard
 from app.services import wireguard_send
 from app.services import wireguard_delivery
 from app.services.pasarguard import PasarGuardError, WireGuardResponse
+from app.services.notifications import wireguard_missing_card
 from app.services.wireguard_delivery import (
     MAX_WIREGUARD_FILES,
     REASON_DISABLED,
@@ -186,9 +187,9 @@ class DeliverWireGuardTests(unittest.IsolatedAsyncioTestCase):
             await wireguard_send.deliver_wireguard(
                 self.bot, 100, MagicMock(), sub_url=SUB_URL, username="<b>x</b>", expected=True, ui={}
             )
-        detail = self.alert.await_args.args[2]
-        self.assertIn("&lt;b&gt;x&lt;/b&gt;", detail)
-        self.assertNotIn("<b>x</b>", detail)
+        card = wireguard_missing_card(self.alert.await_args.args[2], **self.alert.await_args.kwargs)
+        self.assertIn("<code>&lt;b&gt;x&lt;/b&gt;</code>", card.text())
+        self.assertNotIn("<b>x</b>", card.text())
 
 
 class ServicePageTests(unittest.IsolatedAsyncioTestCase):

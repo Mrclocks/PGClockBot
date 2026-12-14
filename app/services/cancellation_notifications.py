@@ -12,8 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db.models import BotUser, Plan, ServiceCancellation, UserService
-from app.services.cancellation_context import cancellation_detail_lines, reason_block
-from app.services.formatting import format_message
+from app.services.cancellation_context import cancellation_detail_rows, reason_block
+from app.services.staff_notice_card import NoticeCard
 
 logger = logging.getLogger(__name__)
 NOTIFY_KEY = "notify_service_cancellation"
@@ -25,22 +25,26 @@ NoticeOutcome = Literal["sent", "skipped", "pending", "review"]
 class CancellationNotice:
     request_id: int
     shop_id: int | None
-    text: str
+    card: NoticeCard
     user_id: int
     service_id: int
+
+    @property
+    def text(self) -> str:
+        return self.card.text()
 
 
 def _notice(
     row: ServiceCancellation, user: BotUser, service: UserService, plan_name: str | None,
 ) -> CancellationNotice:
-    details = cancellation_detail_lines(row, user, service, plan_name, currency=get_settings().currency)
+    rows = cancellation_detail_rows(row, user, service, plan_name, currency=get_settings().currency)
     if row.status == "approved":
         # Approved by the shop's automatic setting before staff were told: nothing is left to decide.
         title, tail = "✅ لغو خودکار سرویس", "سرویس طبق تنظیمات «لغو سرویس» خودکار لغو شد."
     else:
         title, tail = "📝 درخواست لغو سرویس", "برای دیدن جزئیات و تصمیم‌گیری، دکمهٔ «بررسی درخواست» را بزنید."
-    text = format_message(title, f"{details}\n\n{reason_block(row.reason)}\n\n{tail}")
-    return CancellationNotice(row.id, row.reseller_id, text, int(row.user_id), int(row.service_id))
+    card = NoticeCard(title, rows, notes=[reason_block(row.reason), tail])
+    return CancellationNotice(row.id, row.reseller_id, card, int(row.user_id), int(row.service_id))
 
 
 async def process_cancellation_notifications(
