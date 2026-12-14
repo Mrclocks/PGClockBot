@@ -123,17 +123,20 @@ async def _deliver(bot: Bot, chat_id: int, message: TestMessage) -> str | None:
 
 
 async def _send_one(bot: Bot, chat_id: int, message: TestMessage) -> None:
+    from app.services.main_menu_button import suppress_main_menu
+
     options = {"reply_markup": message.markup, "request_timeout": TEST_TIMEOUT_SECONDS}
     media = message.media
-    if media is None:
-        await bot.send_message(chat_id, message.body, parse_mode="HTML", **options)
-        return
-    caption = {"caption": message.body, "parse_mode": "HTML"} if message.body else {}
-    file = BufferedInputFile(media.data, filename=f"preview.{media.extension}")
-    if media.kind == KIND_PHOTO:
-        await bot.send_photo(chat_id, file, **caption, **options)
-    else:
-        await bot.send_video(chat_id, file, supports_streaming=True, **caption, **options)
+    with suppress_main_menu():
+        if media is None:
+            await bot.send_message(chat_id, message.body, parse_mode="HTML", **options)
+            return
+        caption = {"caption": message.body, "parse_mode": "HTML"} if message.body else {}
+        file = BufferedInputFile(media.data, filename=f"preview.{media.extension}")
+        if media.kind == KIND_PHOTO:
+            await bot.send_photo(chat_id, file, **caption, **options)
+        else:
+            await bot.send_video(chat_id, file, supports_streaming=True, **caption, **options)
 
 
 async def send_test_broadcast(

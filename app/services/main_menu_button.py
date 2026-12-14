@@ -9,6 +9,10 @@ so the red delete button stays at the very bottom.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.services.notice_cleanup import DELETE_NOTICE_LABEL
@@ -17,17 +21,22 @@ from app.services.notice_links import NOTICE_CLOSE_CALLBACK
 MAIN_MENU_CALLBACK = "menu:main"
 MAIN_MENU_LABEL = "🏠 منوی اصلی"
 
-# Callbacks that already act as a back/home/cancel exit.
+_suppress_main_menu: ContextVar[bool] = ContextVar("suppress_main_menu", default=False)
+
+# Callbacks that already act as a back/home/cancel exit or an entry gate.
 _EXIT_CALLBACKS: frozenset[str] = frozenset({
     "menu:home",
     MAIN_MENU_CALLBACK,
     "nv:adm:home",
     "nv:adm:close",
     "nv:res:home",
+    "forcejoin:check",
 })
 _EXIT_PREFIXES: tuple[str, ...] = (
     "inp:cancel:",
     "payrev:nx:",
+    "terms:ok:",
+    "eapx:",
 )
 _EXIT_LABEL_PARTS: tuple[str, ...] = (
     "بازگشت",
@@ -43,6 +52,21 @@ _TRANSIENT_TEXTS: frozenset[str] = frozenset({
     "📱",
     "⬇️",
 })
+
+
+def is_main_menu_suppressed() -> bool:
+    """True inside blocks that must send exact admin-authored markup (broadcasts, campaigns)."""
+    return _suppress_main_menu.get()
+
+
+@contextmanager
+def suppress_main_menu() -> Iterator[None]:
+    """Send messages inside this block without attaching «🏠 منوی اصلی»."""
+    token = _suppress_main_menu.set(True)
+    try:
+        yield
+    finally:
+        _suppress_main_menu.reset(token)
 
 
 def is_transient_text(text: str | None) -> bool:

@@ -60,7 +60,7 @@ from app.bot import chat_cleanup
 from app.bot.keyboard_guard import asks_for_chat, asks_for_contact, is_main_keyboard, keyboard_fingerprint
 from app.services.chat_cleanup_config import is_chat_cleanup_on
 from app.services.chat_records import is_keeping
-from app.services.main_menu_button import is_transient_text, with_main_menu_button
+from app.services.main_menu_button import is_main_menu_suppressed, is_transient_text, with_main_menu_button
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -180,13 +180,13 @@ def _ensure_main_menu_button(
     method: TelegramMethod[Any], *, original_markup: Any
 ) -> TelegramMethod[Any]:
     """Attach «🏠 منوی اصلی» to private-chat messages and notices that lack a back/home/cancel exit."""
-    if isinstance(original_markup, (ReplyKeyboardMarkup, ReplyKeyboardRemove, ForceReply)):
+    if is_main_menu_suppressed() or isinstance(original_markup, (ReplyKeyboardMarkup, ReplyKeyboardRemove, ForceReply)):
         return method
     markup = getattr(method, "reply_markup", None)
     if isinstance(markup, InlineKeyboardMarkup):
         updated = with_main_menu_button(markup)
         return method if updated is markup else method.model_copy(update={"reply_markup": updated})
-    if markup is not None or not isinstance(method, SEND_METHODS) or isinstance(method, SendRichMessage):
+    if markup is not None or not isinstance(method, (SendMessage, SendPhoto)):
         return method
     text = getattr(method, "text", None)
     caption = getattr(method, "caption", None)

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.exceptions import TelegramNetworkError
-from aiogram.methods import EditMessageText, SendMessage, SendRichMessage
+from aiogram.methods import EditMessageText, SendDocument, SendMessage, SendRichMessage
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -53,6 +53,9 @@ class MainMenuButtonHelperTests(unittest.TestCase):
             InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="منوی اصلی", callback_data=mmb.MAIN_MENU_CALLBACK)]]),
             InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ انصراف", callback_data="inp:cancel:1")]]),
             InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="بستن", callback_data="x:close")]]),
+            InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✅ عضو شدم", callback_data="forcejoin:check")]]),
+            InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✅ می‌پذیرم", callback_data="terms:ok:entry")]]),
+            InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔁 درخواست دوباره", callback_data="eapx:retry")]]),
         ]
         for markup in cases:
             with self.subTest(callbacks=_callbacks(markup)):
@@ -93,7 +96,7 @@ class ScreenRequestsMainMenuTests(unittest.IsolatedAsyncioTestCase):
         edited = await self._run(EditMessageText(chat_id=100, message_id=5, text="اعلان", reply_markup=inline))
         self.assertEqual(_callbacks(edited.reply_markup), ["nto:nv:s:home", mmb.MAIN_MENU_CALLBACK])
 
-    async def test_reply_kb_loading_group_rich_and_plain_edit_are_untouched(self) -> None:
+    async def test_reply_kb_loading_group_rich_document_broadcast_and_plain_edit_are_untouched(self) -> None:
         menu = kb.main_reply_keyboard("user", ui={})
         first = await self._run(SendMessage(chat_id=100, text="خوش آمدید", reply_markup=menu))
         self.assertIsInstance(first.reply_markup, ReplyKeyboardMarkup)
@@ -108,6 +111,13 @@ class ScreenRequestsMainMenuTests(unittest.IsolatedAsyncioTestCase):
 
         settled = await self._run(EditMessageText(chat_id=100, message_id=5, text="بسته شد.", reply_markup=None))
         self.assertIsNone(settled.reply_markup)
+
+        doc = await self._run(SendDocument(chat_id=100, document="file_id_backup"))
+        self.assertIsNone(doc.reply_markup)
+
+        with mmb.suppress_main_menu():
+            broadcast = await self._run(SendMessage(chat_id=100, text="پیام همگانی"))
+        self.assertIsNone(broadcast.reply_markup)
 
         rich = InputRichMessage(blocks=[InputRichBlockParagraph(text="سلام")], is_rtl=True)
         rich_plain = await self._run(SendRichMessage(chat_id=100, rich_message=rich))

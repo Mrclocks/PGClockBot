@@ -146,7 +146,10 @@ async def send_broadcast(
             total += 1
             last_id = int(u.id)
             try:
-                await bot.send_message(u.telegram_id, body, parse_mode="HTML")
+                from app.services.main_menu_button import suppress_main_menu
+
+                with suppress_main_menu():
+                    await bot.send_message(u.telegram_id, body, parse_mode="HTML")
                 ok += 1
             except Exception as e:
                 fail += 1

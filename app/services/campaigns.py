@@ -265,7 +265,10 @@ async def process_campaign(session, campaign_id, bot, *, batch_size=20, delay=0.
                 break
             await session.refresh(recipient, attribute_names=["status", "attempted_at"])
             try:
-                message = await bot.send_message(user.telegram_id, text, parse_mode=None, reply_markup=markup)
+                from app.services.main_menu_button import suppress_main_menu
+
+                with suppress_main_menu():
+                    message = await bot.send_message(user.telegram_id, text, parse_mode=None, reply_markup=markup)
                 recipient.status, recipient.message_id = "sent", message.message_id
             except TelegramRetryAfter as exc:
                 recipient.status = "pending"
