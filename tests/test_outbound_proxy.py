@@ -234,6 +234,20 @@ class RouteTrafficTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(PROXY_PASSWORD, status.last_error_kind)
 
 
+class DoctorTelegramCheckTests(unittest.IsolatedAsyncioTestCase):
+    async def test_doctor_reaches_telegram_through_the_telegram_proxy(self) -> None:
+        from app.cli.doctor_cmds import _telegram_check
+
+        token = "123456:" + "C" * 35
+        async with FakeSocksProxy() as socks:
+            settings = settings_with(telegram_proxy_url=f"socks5://127.0.0.1:{socks.port}")
+            with patch.object(outbound_proxy, "get_settings", return_value=settings):
+                name, status, detail, _fix = await asyncio.to_thread(_telegram_check, token)
+        self.assertEqual(socks.destinations, [("domain", "api.telegram.org", 443)])
+        self.assertEqual((name, status), ("bot_getMe", "FAIL"))
+        self.assertNotIn("C" * 35, detail)
+
+
 class BotFactoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_shop_and_notification_bots_get_the_telegram_proxy(self) -> None:
         from app.services.notify_bot import open_bot

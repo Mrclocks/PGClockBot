@@ -15,6 +15,8 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
+import httpx
+
 from app.cli.context import (
     CliContext,
     SERVICE_NAME,
@@ -27,6 +29,8 @@ from app.cli.context import (
 from app.cli.install_root import MARKER_PATH
 from app.cli.output import header, ok, warn
 from app.cli.service_cmds import _probe_health
+from app.services.outbound_proxy import ProxyRoute, all_route_statuses, configured_proxy
+from app.services.redact import redact
 import logging
 
 logger = logging.getLogger(__name__)
@@ -113,6 +117,31 @@ def _owner_identity_status() -> tuple[str, str, str]:
     if has_admin_ids:
         return "WARN", "ADMIN_IDS is set but the Web Owner password is empty", "finish the setup wizard to set the panel login"
     return "WARN", "neither the Web Owner password nor ADMIN_IDS is configured yet", "run the setup wizard"
+
+
+def _proxy_checks() -> list[tuple[str, str, str, str]]:
+    """One line per outbound route: how it connects, never with the proxy password."""
+    checks = []
+    for status in all_route_statuses():
+        if status.mode == "invalid":
+            checks.append((f"proxy_{status.route.value}", "WARN", "invalid address, connecting directly",
+                           "pgclock proxy status"))
+        else:
+            checks.append((f"proxy_{status.route.value}", "OK", status.proxy_display or "direct", ""))
+    return checks
+
+
+def _telegram_check(bot_token: str) -> tuple[str, str, str, str]:
+    """Telegram getMe through the Telegram proxy when one is set, as the bot itself connects."""
+    telegram_proxy = configured_proxy(ProxyRoute.TELEGRAM)
+    try:
+        with httpx.Client(proxy=telegram_proxy.httpx_url if telegram_proxy else None, timeout=5, trust_env=False) as client:
+            body = client.get(f"https://api.telegram.org/bot{bot_token}/getMe").json()
+    except (httpx.HTTPError, ValueError) as exc:
+        return ("bot_getMe", "FAIL", redact(exc, limit=160), "check BOT_TOKEN / network / pgclock proxy")
+    if not body.get("ok"):
+        return ("bot_getMe", "FAIL", "telegram rejected token", "rotate BOT_TOKEN")
+    return ("bot_getMe", "OK", f"@{(body.get('result') or {}).get('username') or '?'}", "")
 
 
 def cmd_doctor(ctx: CliContext) -> int:
@@ -264,21 +293,13 @@ def cmd_doctor(ctx: CliContext) -> int:
     except Exception as e:
         add("database", "FAIL", str(e)[:200], fix="check DATABASE_URL / Postgres")
 
+    for name, status, detail, fix in _proxy_checks():
+        add(name, status, detail, fix=fix)
+
     # Bot getMe — never print token
     if bot_token:
-        try:
-            req = urllib.request.Request(
-                f"https://api.telegram.org/bot{bot_token}/getMe", method="GET"
-            )
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                body = json.loads(resp.read().decode("utf-8", errors="replace"))
-            if body.get("ok"):
-                uname = ((body.get("result") or {}).get("username")) or "?"
-                add("bot_getMe", "OK", f"@{uname}")
-            else:
-                add("bot_getMe", "FAIL", "telegram rejected token", fix="rotate BOT_TOKEN")
-        except Exception as e:
-            add("bot_getMe", "FAIL", str(e)[:160], fix="check BOT_TOKEN / network")
+        name, status, detail, fix = _telegram_check(bot_token)
+        add(name, status, detail, fix=fix)
     else:
         add("bot_getMe", "WARN", "skipped — no BOT_TOKEN")
 
