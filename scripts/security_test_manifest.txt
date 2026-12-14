@@ -912,6 +912,7 @@ tests/test_queue_lists.py
 tests/test_reward_grants.py
 tests/test_reward_gifts_bot.py
 tests/test_referral_gift_pages.py
+tests/test_referral_signup_gifts.py
 tests/test_miniapp_gifts.py
 tests/test_cashback_gifts.py
 tests/test_prize_gifts.py
