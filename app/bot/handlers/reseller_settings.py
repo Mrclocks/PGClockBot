@@ -14,6 +14,7 @@ from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
+from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
 from app.services.user_errors import domain_error_text
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
@@ -111,6 +112,7 @@ from app.services.screen_titles import screen_caption, screen_heading, with_capt
 from app.bot.handlers.button_colors import COLORS_SECTION
 from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.guide_editor import GUIDES_SECTION
+from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.plan_scope_picker import (
     FIELD_KIND as PLAN_SCOPE_KIND,
@@ -176,6 +178,7 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("layout", "چیدمان کیبورد", "menu_layout"),
             ("order", "ترتیب دکمه‌ها", "menu_order"),
+            ("chat", CHAT_CLEANUP_GROUP, list(CHAT_CLEANUP_BOT_FIELDS)),
         ],
     },
     LABELS_SECTION: {
@@ -771,6 +774,7 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
                 )
     rows.extend(destination_list_rows(sec_id, sub_id, for_reseller=True))
     rows.extend(label_color_rows(sec_id, sub_id, for_reseller=True))
+    rows.extend(image_rows(sec_id, sub_id, for_reseller=True))
     rows.append([kb.back_button(None, sub_back("res", sec_id, sub_id))])
     if sub_id == "bbc":
         from app.services.payment_providers.bezanbecard import SETUP_HELP_HTML

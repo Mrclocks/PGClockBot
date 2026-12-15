@@ -595,6 +595,9 @@ _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
     ("gift_codes", "res_gift_codes", "btn_res_gift_codes"),
     ("campaigns", "res_campaigns", "btn_res_campaigns"),
     ("catalog_discounts", "res_discounts", "btn_res_discounts"),
+    ("random_discounts", "res_random_discounts", "btn_res_random_discounts"),
+    ("discount_rules", "res_discount_rules", "btn_res_discount_rules"),
+    ("referral_gifts", "res_referral_gifts", "btn_res_referral_gifts"),
     ("shop_settings", "res_settings", "btn_res_settings"),
 )
 

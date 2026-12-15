@@ -63,7 +63,7 @@ NAV_WEB_ONLY: dict[str, str] = {
 
 # Marketing section -> where the bot offers it, partly, or why not.
 MARKETING_IN_BOT: dict[str, str] = {
-    marketing_nav.CLUB: "باشگاه: نمای کلی، قوانین، جوایز، سطوح، تنظیمات",
+    marketing_nav.CLUB: "باشگاه: نمای کلی، ویرایش قوانین، جوایز، سطوح و جوایز چرخ، تنظیمات",
     marketing_nav.CASHBACK: "کش‌بک: روشن/خاموش ویژگی و قانون",
     marketing_nav.TRIAL_USERS: "کاربران تست: فهرست و پیام",
     marketing_nav.BROADCAST: "پیام همگانی و تاریخچه",
@@ -73,17 +73,16 @@ MARKETING_IN_BOT: dict[str, str] = {
 }
 MARKETING_PARTLY_IN_BOT: dict[str, str] = {
     marketing_nav.CLUB_TRANSACTIONS: "تغییر دستی امتیاز در کارت مشتری؛ فهرست تراکنش‌ها فقط در وب",
-    marketing_nav.GIFT_CODES: "روشن/خاموش در ربات مالک و فروشگاه؛ ساخت و محدودیت پلن فقط در وب",
-    marketing_nav.CAMPAIGNS: "شروع/توقف در ربات مالک و فروشگاه؛ ساخت فقط در وب",
-    marketing_nav.DISCOUNTS: "فهرست و توقف در ربات؛ ساخت فقط در وب",
+    marketing_nav.GIFT_CODES: "ساخت و روشن/خاموش در ربات مالک و فروشگاه؛ ویرایش و محدودیت پلن و نوع خرید فقط در وب",
+    marketing_nav.CAMPAIGNS: "شروع/توقف در ربات مالک و فروشگاه؛ پیام هدفمند تازه از «🎯 مخاطبان هدفمند» در پیام گروهی",
+    marketing_nav.DISCOUNTS: "فهرست، ساخت و توقف در ربات؛ ویرایش فقط در وب",
     marketing_nav.FUNNEL: "خلاصهٔ ۷ روزه در ربات؛ نمودار فقط در وب",
+    marketing_nav.RANDOM_DISCOUNTS: "ساخت، فهرست و توقف در ربات مالک و فروشگاه؛ محافظت مبلغ و ویرایش فقط در وب",
+    marketing_nav.DISCOUNT_RULES: "ساخت، روشن/خاموش و حذف در ربات؛ محدودیت پلن، سقف استفاده و اولویت فقط در وب",
+    marketing_nav.REFERRAL_GIFTS: "تنظیمات، هدیهٔ دعوت‌کننده و دعوت‌شده و بررسی هدیه‌ها در ربات؛ گزارش کامل در وب",
 }
 
-MARKETING_WEB_ONLY: dict[str, str] = {
-    marketing_nav.RANDOM_DISCOUNTS: "مدیریت بازه و محافظت مبلغ در وب؛ اعمال خودکار و استفاده از کد در ربات و مینی‌اپ",
-    marketing_nav.DISCOUNT_RULES: "قانون‌ها و کوپن‌های خودکار فقط در وب؛ اعمال خودکار و انتخاب کوپن در ربات و مینی‌اپ",
-    marketing_nav.REFERRAL_GIFTS: "تنظیمات و بررسی هدیه‌ها فقط در وب؛ دیدن و اعمال هدیه در ربات مشتری",
-}
+MARKETING_WEB_ONLY: dict[str, str] = {}
 
 # Owner-bot settings that are not fields of the web settings tabs, and where the web edits them.
 WHEEL_KEYS = tuple(key for key, _label, _kind in WHEEL_BOT_FIELDS)
@@ -97,8 +96,8 @@ BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
         "custom_plan_price_per_day", "custom_plan_price_per_gb",
     )},
     # The web keeps several API gateways in psp_gateways; these legacy keys only feed the first one
-    # while that list is empty, so bot edits stop counting once the web saves a gateway.
-    **{key: "وب: درگاه‌های API (psp_gateways)؛ ربات فقط درگاه قدیمی" for key in (
+    # while that list is empty. Both bots edit the list itself too (pge:*).
+    **{key: "وب: درگاه‌های API (psp_gateways)؛ فیلدهای درگاه قدیمی" for key in (
         "psp_merchant_id", "psp_pay_url", "psp_provider", "psp_sandbox", "psp_sunpay_request_method",
     )},
     # The web edits each alert threshold as one number with a unit select beside it.
@@ -106,6 +105,9 @@ BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
         "user_alert_low_traffic_unit", "user_alert_low_time_unit",
     )},
     **{key: "وب: باشگاه › چرخ شانس › تنظیمات" for key in WHEEL_KEYS},
+    **{key: "وب: تنظیمات ربات › چیدمان منو › کارت پاک‌سازی چت (فرم اختصاصی)" for key in (
+        "chat_cleanup_enabled", "menu_keyboard_persistent", "show_restart_button",
+    )},
     "custom_service_name_enabled": "وب: تنظیمات ربات › قالب نام‌گذاری",
     "miniapp_shops_enabled": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
     "miniapp_notice": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
@@ -122,15 +124,15 @@ BOT_OTHER_EDITORS: dict[str, str] = {
     )},
     "connection_guides": "تنظیمات › آموزش اتصال (ویرایشگر آموزش‌ها، gde:*)",
     "crypto_asset_rates": "پرداخت › رمزارز › نرخ تبدیل هر ارز (ویرایشگر cre:*)",
+    "psp_gateways": "پرداخت › درگاه API › درگاه‌های API (ویرایشگر pge:*، کلیدها پنهان و پیام حاوی کلید پاک می‌شود)",
+    "qr_background": "تنظیمات › تحویل سرویس › QR اشتراک › عکس پس‌زمینه (فرستادن عکس، img:*)",
 }
 
 # Web settings that stay on the web for both bots, and why.
 WEB_ONLY_SETTINGS: dict[str, str] = {
-    "qr_background": "آپلود تصویر با پیش‌نمایش",
     "admin_daily_report_template": "انتخاب‌گر متغیر و پیش‌نمایش گزارش",
     "service_import_paths": "مسیرهای پنل واحد؛ فقط مالک در وب",
     "service_import_admins": "ادمین‌های پنل واحد؛ فقط مالک در وب",
-    "psp_gateways": "امنیت: کلید مرچنت هر درگاه API فقط در فرم وب",
     # From a chat, these would let one stolen Telegram account send every backup and secret away.
     **{key: "امنیت: گیرنده، توکن و .env بکاپ فقط در وب" for key in (
         "backup_include_env_scheduled", "backup_telegram_allow_env", "backup_telegram_custom_bot",

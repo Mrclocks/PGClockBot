@@ -334,6 +334,7 @@ tests/test_shop_notify_isolation.py
 tests/test_new_order_report.py
 tests/test_user_search.py
 tests/test_psp_gateways.py
+tests/test_bot_psp_gateways.py
 tests/test_user_card.py
 tests/test_user_card_links.py
 tests/test_user_photo.py
@@ -934,3 +935,13 @@ tests/test_shop_plan_fields.py
 tests/test_plan_extra_offer.py
 # A shop bot never lists admin-panel button groups; exits never delete a kept record.
 tests/test_navigation_buttons_everywhere.py
+
+# Invite gifts, random and automatic discounts in the bots: shop isolation, repeated taps, escaping.
+tests/test_bot_rewards_tools.py
+tests/test_bot_marketing_create.py
+# Loyalty club edits from the bots: scope, ranges, platform-only tiers.
+tests/test_bot_loyalty_edits.py
+# Order purge, trial reset and server tools in the bots: shop scope, owner-only tools.
+tests/test_bot_upkeep_tools.py
+# QR background and bot profile photo from the bots: image checks, shop scope, owner gate.
+tests/test_bot_images.py

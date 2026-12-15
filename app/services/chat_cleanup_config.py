@@ -9,6 +9,13 @@ KEY_ENABLED = "chat_cleanup_enabled"
 KEY_PERSISTENT_MENU = "menu_keyboard_persistent"
 KEY_RESTART_BUTTON = "show_restart_button"
 _OFF = {"0", "false", "no", "off", ""}
+# The same three switches as the web «پاک‌سازی چت» card, as (key, label, kind) rows of the bot settings.
+BOT_FIELDS: tuple[tuple[str, str, str], ...] = (
+    (KEY_ENABLED, "پاک‌سازی خودکار صفحهٔ ربات", "toggle"),
+    (KEY_PERSISTENT_MENU, "کیبورد همیشه باز", "toggle"),
+    (KEY_RESTART_BUTTON, "نمایش دکمهٔ شروع مجدد", "toggle"),
+)
+GROUP_TITLE = "صفحهٔ چت"
 
 
 def is_chat_cleanup_on(ui: Mapping[str, Any] | None) -> bool:

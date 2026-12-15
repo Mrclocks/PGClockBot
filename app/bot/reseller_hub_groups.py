@@ -35,7 +35,10 @@ RESELLER_GROUPS: tuple[ResellerGroup, ...] = (
     ResellerGroup(
         "rewards",
         "btn_res_grp_rewards",
-        ("res_discounts", "res_gift_codes", "res_cashback", "res_loyalty", "res_campaigns"),
+        (
+            "res_discounts", "res_random_discounts", "res_discount_rules", "res_gift_codes", "res_cashback",
+            "res_referral_gifts", "res_loyalty", "res_campaigns",
+        ),
     ),
     ResellerGroup("reports", "btn_res_grp_reports", ("res_dash", "res_reports", "res_stats", "res_funnel")),
     ResellerGroup(
@@ -62,6 +65,8 @@ _BY_ID = {group.id: group for group in RESELLER_GROUPS}
 _BY_ACTION = {action: group for group in RESELLER_GROUPS for action in group.actions}
 # Screens reached from a queue shortcut rather than a hub entry.
 _BY_ACTION["res_cancellations"] = _BY_ID["sales"]
+# Extra group buttons gated by their own permission (``nav_inline._reseller_group_extras``).
+_BY_ACTION["res_order_purge"] = _BY_ID["sales"]
 
 
 def reseller_group(group_id: str) -> ResellerGroup | None:
