@@ -1,4 +1,4 @@
-"""Verify Telegram contacts and enforce each shop's subscription purchase gate."""
+"""Verify Telegram contacts and enforce each shop's purchase and wallet top-up gates."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -13,6 +13,12 @@ from app.services.trial_contact import hash_trial_phone, normalize_phone_digits
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 
 CONTACT_REQUIRED_MESSAGE = "برای خرید اشتراک، ابتدا در ربات با دستور /verify_phone شماره تماس خودتان را تأیید کنید."
+
+WALLET_TOPUP_CONTACT_REQUIRED_MESSAGE = "برای شارژ کیف پول، ابتدا در ربات با دستور /verify_phone شماره تماس خودتان را تأیید کنید."
+
+
+class WalletTopupContactRequired(ValueError):
+    """A top-up requires the customer’s verified Telegram contact."""
 
 
 def purchase_shop_key() -> int:
@@ -51,6 +57,22 @@ async def verified_contact_phone_hash(
         PurchaseContact.telegram_id == BotUser.telegram_id,
         BotUser.is_blocked.is_(False),
     ))
+
+
+async def wallet_topup_contact_needed(
+    session: AsyncSession, user_id: int, *, settings: Mapping[str, str] | None = None,
+    shop_key: int | None = None,
+) -> bool:
+    shop_key = purchase_shop_key() if shop_key is None else shop_key
+    settings = settings if settings is not None else await get_all_settings(session, reseller_id=shop_key)
+    if not on(settings.get("wallet_topup_require_contact")):
+        return False
+    return await verified_contact_phone_hash(session, user_id, shop_key=shop_key) is None
+
+
+async def require_wallet_topup_contact(session: AsyncSession, user_id: int, *, shop_key: int) -> None:
+    if await wallet_topup_contact_needed(session, user_id, shop_key=shop_key):
+        raise WalletTopupContactRequired(WALLET_TOPUP_CONTACT_REQUIRED_MESSAGE)
 
 
 async def require_purchase_contact(session: AsyncSession, user_id: int) -> None:

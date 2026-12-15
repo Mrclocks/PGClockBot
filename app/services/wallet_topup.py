@@ -50,6 +50,7 @@ from app.services.payment_destinations import (
     random_card_enabled,
 )
 from app.services.payment_limits import PaymentLimitError, assert_review_room
+from app.services.purchase_contact import WalletTopupContactRequired
 from app.services.payment_settlement import (
     PspCheckOutcome,
     create_card_auto_awaiting,
@@ -331,7 +332,7 @@ async def start_topup(
     quote = _crypto_quote(ui, shop_id, destination, value) if method == "crypto" else None
     try:
         payment = await create_wallet_topup(session, int(user_id), value, method=payment_method, wallet_shop_id=shop_id)
-    except PaymentLimitError as exc:
+    except (PaymentLimitError, WalletTopupContactRequired) as exc:
         raise TopupError(str(exc)) from exc
     payment_id = int(payment.id)
     try:

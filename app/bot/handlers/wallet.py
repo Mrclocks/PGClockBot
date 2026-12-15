@@ -26,6 +26,7 @@ from app.services.payment_receipts import EXTRA_RECEIPT_WINDOW
 from app.services.redact import user_safe_error
 from app.services.formatting import format_message, format_toman, kv_line
 from app.services.orders import MIN_TOPUP_AMOUNT, create_wallet_topup
+from app.services.purchase_contact import WalletTopupContactRequired
 from app.services.payment_limits import PaymentLimitError
 from app.services.psp_gateways import gateway_choices
 from app.bot.nav_input import retire_prompt_buttons
@@ -252,7 +253,9 @@ async def wallet_tx(callback: CallbackQuery, session: AsyncSession, db_user: Bot
         )
 
 @router.callback_query(F.data == "wallet:topup")
-async def wallet_topup(callback: CallbackQuery, state: FSMContext, session: AsyncSession):
+async def wallet_topup(callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser):
+    from app.bot.handlers.purchase_contact import prompt_wallet_topup_contact_if_needed
+
     ui = await get_all_settings(session)
     can_topup = any(
         on(ui.get(k))
@@ -272,6 +275,8 @@ async def wallet_topup(callback: CallbackQuery, state: FSMContext, session: Asyn
         return
     from app.bot.nav_inline import present_inline_only, wallet_topup_presets_keyboard
 
+    if await prompt_wallet_topup_contact_if_needed(callback.message, session, db_user, state, ui):
+        return
     await state.set_state(WalletStates.topup_amount)
     await present_inline_only(
         callback.message,
@@ -572,6 +577,21 @@ async def _show_bbc_topup(
     keep_message(callback.message)
 
 
+async def _verified_topup_amount(
+    callback: CallbackQuery, session: AsyncSession, state: FSMContext, db_user: BotUser, ui: dict,
+) -> int | None:
+    from app.bot.handlers.purchase_contact import prompt_wallet_method_contact_if_needed
+
+    data = await state.get_data()
+    amount = int(data.get("topup_amount") or 0)
+    if amount < MIN_TOPUP_AMOUNT:
+        await callback.answer("ابتدا مبلغ شارژ را وارد کنید", show_alert=True)
+        return None
+    if await prompt_wallet_method_contact_if_needed(callback, session, db_user, state, ui):
+        return None
+    return amount
+
+
 @router.callback_query(
     # Picker buttons are wtop:card:0:<dest_id> (order_id placeholder 0), matching shop pay:* shape.
     F.data.regexp(r"^wtop:(card|gateway|psp|crypto)(?::\d+(?::\w+)?)?$"),
@@ -601,10 +621,8 @@ async def wtop_choose_method(
     if not on(ui.get(flag)):
         await callback.answer("غیرفعال است", show_alert=True)
         return
-    data = await state.get_data()
-    amount = int(data.get("topup_amount") or 0)
-    if amount < 1000:
-        await callback.answer("ابتدا مبلغ شارژ را وارد کنید", show_alert=True)
+    amount = await _verified_topup_amount(callback, session, state, db_user, ui)
+    if amount is None:
         return
 
     if key == "psp":
@@ -691,7 +709,7 @@ async def wtop_choose_method(
             return
     try:
         payment = await create_wallet_topup(session, db_user.id, amount, method=method)
-    except PaymentLimitError as e:
+    except (PaymentLimitError, WalletTopupContactRequired) as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
     if key == "crypto":
@@ -771,7 +789,7 @@ async def wallet_choose_method_cancel(
         # reply_nav imports this module; a top-level import would be circular.
         from app.bot.handlers.reply_nav import open_wallet_topup
 
-        await open_wallet_topup(message, session, state)
+        await open_wallet_topup(message, session, state, db_user=db_user)
         return
     await _show_methods_for_typed_amount(message, state, ui, amount, push=False, note=note)
 
@@ -931,7 +949,7 @@ def _register_wallet_cancel_codes() -> None:
     async def _reopen_topup(message, session, db_user, state, **_kw):
         from app.bot.handlers.reply_nav import open_wallet_topup
 
-        await open_wallet_topup(message, session, state)
+        await open_wallet_topup(message, session, state, db_user=db_user)
 
     async def _reopen_wallet_home(message, session, db_user, state, **_kw):
         from app.bot.handlers.reply_nav import open_wallet_home

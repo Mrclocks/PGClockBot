@@ -875,6 +875,7 @@ DEFAULT_SETTINGS = {
     "trial_show_claimed": "1",
     "trial_require_contact": "0",
     "purchase_require_contact": "0",
+    "wallet_topup_require_contact": "0",
     "trial_require_iran_phone": "0",
     "trial_min_account_minutes": "0",
     "receipt_dup_policy": "warn",
@@ -1582,6 +1583,12 @@ SETTING_GROUPS = {
             "شماره تماس اجباری برای خرید اشتراک",
             "toggle",
             "قبل از خرید عادی، دلخواه یا عمده، کاربر شمارهٔ خودش را تأیید می‌کند. تأیید فقط برای همین فروشگاه است و شمارهٔ کامل ذخیره نمی‌شود. تست رایگان تنظیم جدا دارد.",
+        ),
+        (
+            "wallet_topup_require_contact",
+            "شماره تماس اجباری برای شارژ کیف پول",
+            "toggle",
+            "قبل از شروع پرداخت شارژ، کاربر شمارهٔ همین حساب تلگرام را تأیید می‌کند. تأیید قبلی همان فروشگاه کافی است و شمارهٔ کامل ذخیره نمی‌شود.",
         ),
     ],
     "ضدتقلب رسید": [

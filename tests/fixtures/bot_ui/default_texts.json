@@ -874,6 +874,7 @@
   "wallet_success_text": "مبلغ {amount} به کیف پول شما اضافه شد.",
   "wallet_success_title": "💰 شارژ کیف پول",
   "wallet_topup_presets": "50000,100000,200000,500000",
+  "wallet_topup_require_contact": "0",
   "welcome_text": "سلام {name} 👋\n\nبه فروشگاه کلاک خوش آمدید.\nاز منوی زیر می‌توانید سرویس بخرید، وضعیت را ببینید و پشتیبانی بگیرید.",
   "wholesale_enabled": "0",
   "wholesale_max_qty": "20",

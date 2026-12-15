@@ -184,7 +184,7 @@ class OpenWalletTopupPresetTests(unittest.IsolatedAsyncioTestCase):
             "app.bot.handlers.reply_nav.get_all_settings",
             AsyncMock(return_value=ui),
         ):
-            await open_wallet_topup(message, session, state)
+            await open_wallet_topup(message, session, state, db_user=MagicMock())
 
         message.answer.assert_awaited()
         self.assertEqual(message.answer.await_count, 1)
@@ -212,7 +212,7 @@ class OpenWalletTopupPresetTests(unittest.IsolatedAsyncioTestCase):
             "app.bot.handlers.reply_nav.get_all_settings",
             AsyncMock(return_value=ui),
         ):
-            await open_wallet_topup(message, session, state)
+            await open_wallet_topup(message, session, state, db_user=MagicMock())
 
         markup = message.answer.await_args.kwargs.get("reply_markup")
         self.assertTrue(hasattr(markup, "inline_keyboard"))

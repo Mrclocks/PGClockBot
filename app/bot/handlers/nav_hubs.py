@@ -39,7 +39,7 @@ async def nv_wallet_topup(
     await callback.answer()
     if not callback.message:
         return
-    await open_wallet_topup(callback.message, session, state)
+    await open_wallet_topup(callback.message, session, state, db_user=db_user)
 
 @router.callback_query(F.data.startswith("nv:w:amt:"))
 async def nv_wallet_amount(
