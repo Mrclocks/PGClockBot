@@ -37,6 +37,7 @@ from app.services.button_color_editor import (
     set_button_color,
     shared_button_count,
 )
+from app.services.button_styles import grouped_catalog
 from app.services.resellers import has_bot_perm
 from app.services.users import get_all_settings
 
@@ -79,6 +80,15 @@ def entry_button(*, for_reseller: bool) -> InlineKeyboardButton:
     """Button placed in the «ظاهر و دکمه‌ها» / «منو» settings section."""
     audience = "r" if for_reseller else "a"
     return InlineKeyboardButton(text=BTN_ENTRY, callback_data=f"{_CALLBACK_ROOT}:{audience}:g")
+
+
+def group_entry_button(style_id: str, *, for_reseller: bool, text: str) -> InlineKeyboardButton | None:
+    """A button straight to the color group holding ``style_id``; None when the actor may not color it."""
+    audience = "r" if for_reseller else "a"
+    for index, (_name, rows) in enumerate(grouped_catalog(for_reseller=for_reseller)):
+        if any(row["id"] == style_id for row in rows):
+            return InlineKeyboardButton(text=text, callback_data=f"{_CALLBACK_ROOT}:{audience}:g:{index}:0")
+    return None
 
 
 def parse_request(data: str | None) -> ColorRequest | None:

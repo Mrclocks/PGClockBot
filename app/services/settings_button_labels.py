@@ -95,6 +95,12 @@ BTN_NAV: list[Field] = [
     ("btn_faq", "سوالات", "text"),
 ]
 
+# The navigation group's entries under the admin and reseller audiences (see shop_button_subs).
+ADMIN_NAV_SUB = "btn_adm_nav"
+RESELLER_NAV_SUB = "btn_res_nav"
+# Groups a shop never sees: a shop bot has no admin panel.
+PLATFORM_ONLY_SUBS = frozenset({ADMIN_NAV_SUB})
+
 BTN_ROLES: list[Field] = [
     ("btn_admin", "پنل ادمین", "text"),
     ("btn_reseller", "پنل نماینده", "text"),
@@ -440,6 +446,10 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_loyalty_sub", "دکمه‌های باشگاه", BTN_LOYALTY_SUB),
         ("btn_service", "دکمه‌های سرویس", BTN_SERVICE_ACTIONS),
         ("btn_nav", "دکمه‌های ناوبری", BTN_NAV),
+        # The same «منوی اصلی» / «بازگشت» labels, listed again under the admin and reseller panels:
+        # they show under every menu, so each audience offers them.
+        (ADMIN_NAV_SUB, "دکمه‌های ناوبری", BTN_NAV),
+        (RESELLER_NAV_SUB, "دکمه‌های ناوبری", BTN_NAV),
         ("btn_roles", "دکمه‌های نقش‌ها", BTN_ROLES),
         ("btn_adm_ops", "دکمه‌های ادمین — عملیات", BTN_ADMIN_OPS),
         ("btn_adm_sys", "دکمه‌های ادمین — سیستم", BTN_ADMIN_SYS),
@@ -472,6 +482,8 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
     ]
     out: list[tuple] = []
     for sub_id, title, fields in pairs:
+        if sub_id in PLATFORM_ONLY_SUBS and not include_platform:
+            continue
         filtered = filter_btn_fields(fields, include_platform=include_platform)
         if filtered:
             out.append((sub_id, title, filtered))

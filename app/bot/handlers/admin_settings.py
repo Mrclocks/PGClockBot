@@ -137,6 +137,7 @@ from app.bot.plan_scope_picker import (
 from app.services.plan_scope import plan_choices, toggle_plan_scope
 from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
+    label_color_rows,
     labels_audience_panel,
     labels_home_panel,
     support_sub_rows,
@@ -829,7 +830,10 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
             title=title,
             fields=payload,
             back_cb=back,
-            extra_rows=destination_list_rows(sec_id, sub_id, for_reseller=False),
+            extra_rows=[
+                *destination_list_rows(sec_id, sub_id, for_reseller=False),
+                *label_color_rows(sec_id, sub_id, for_reseller=False),
+            ],
             intro=intro,
         )
         return
@@ -1103,7 +1107,10 @@ async def _settings_location_panel(
             title=title,
             fields=payload,
             back_cb=back,
-            extra_rows=destination_list_rows(sec_id, sub_id, for_reseller=False),
+            extra_rows=[
+                *destination_list_rows(sec_id, sub_id, for_reseller=False),
+                *label_color_rows(sec_id, sub_id, for_reseller=False),
+            ],
             intro=intro,
         )
     # menu_layout / menu_order — one Back into that sub (callback still works with nav kept)
