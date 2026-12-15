@@ -36,7 +36,16 @@ from app.bot.marketing_panels import (
 )
 from app.bot.nav_inline import present_nav_panel, with_inline_back
 from app.bot.reseller_hub_groups import back_callback_for
-from app.bot.shop_marketing_entries import DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
+from app.bot.handlers.discount_rule_bot import open_discount_rule_panel
+from app.bot.handlers.random_discount_bot import open_random_discount_panel
+from app.bot.handlers.referral_gift_bot import open_referral_gift_panel
+from app.bot.shop_marketing_entries import (
+    DISCOUNTS_CALLBACK,
+    FUNNEL_CALLBACK,
+    SHOP_DISCOUNT_RULES_ACTION,
+    SHOP_RANDOM_DISCOUNTS_ACTION,
+    SHOP_REFERRAL_GIFTS_ACTION,
+)
 from app.db.models import BotUser, CatalogDiscount
 from app.services import bot_feedback_texts as feedback
 from app.services.campaigns import CAMPAIGN_LIST_LIMIT, campaign_progress_map, change_campaign_state, list_recent_campaigns
@@ -468,4 +477,7 @@ SHOP_LEAF_OPENERS = {
     "res_campaigns": open_shop_campaign_panel,
     "res_discounts": open_discount_panel,
     "res_funnel": open_funnel_panel,
+    SHOP_REFERRAL_GIFTS_ACTION: open_referral_gift_panel,
+    SHOP_RANDOM_DISCOUNTS_ACTION: open_random_discount_panel,
+    SHOP_DISCOUNT_RULES_ACTION: open_discount_rule_panel,
 }

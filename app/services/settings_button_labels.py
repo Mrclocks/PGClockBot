@@ -244,6 +244,12 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
     ("btn_adm_funnel", "رفتار کاربران", "text"),
 ]
 
+BTN_ADMIN_REWARDS_MORE: list[Field] = [
+    ("btn_adm_referral_gifts", "هدیهٔ دعوت", "text"),
+    ("btn_adm_random_discounts", "تخفیف تصادفی", "text"),
+    ("btn_adm_discount_rules", "تخفیف خودکار", "text"),
+]
+
 BTN_SERVICE_MORE: list[Field] = [
     ("btn_svc_more", "بیشتر", "text"),
     ("btn_svc_wireguard", "فایل WireGuard", "text"),
@@ -333,6 +339,9 @@ BTN_RESELLER_MARKETING: list[Field] = [
     ("btn_res_campaigns", "کمپین‌ها", "text"),
     ("btn_res_discounts", "تخفیف‌ها", "text"),
     ("btn_res_funnel", "رفتار کاربران", "text"),
+    ("btn_res_referral_gifts", "هدیهٔ دعوت", "text"),
+    ("btn_res_random_discounts", "تخفیف تصادفی", "text"),
+    ("btn_res_discount_rules", "تخفیف خودکار", "text"),
 ]
 
 # «📣 کانال‌ها»: adding a channel, and Telegram's channel picker that keyboard opens (owner and shops alike).
@@ -387,6 +396,7 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
         BTN_ADMIN_PLAN_KINDS,
         BTN_ADMIN_LOYALTY_SUB,
         BTN_ADMIN_MARKETING_SUB,
+        BTN_ADMIN_REWARDS_MORE,
     )
     for key, _label, _kind in group
 ) | frozenset(
@@ -456,6 +466,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_plan_kinds", "دکمه‌های ادمین — نوع پلن نمایندگی", BTN_ADMIN_PLAN_KINDS),
         ("btn_adm_loy_sub", "دکمه‌های ادمین — باشگاه", BTN_ADMIN_LOYALTY_SUB),
         ("btn_adm_mkt_sub", "دکمه‌های ادمین — بازاریابی", BTN_ADMIN_MARKETING_SUB),
+        ("btn_adm_rwd_more", "دکمه‌های ادمین — هدیهٔ دعوت و تخفیف‌ها", BTN_ADMIN_REWARDS_MORE),
         ("btn_service_more", "دکمه‌های مدیریت سرویس", BTN_SERVICE_MORE),
         ("btn_service_pause", "دکمه‌های توقف، انتقال و تغییر لینک سرویس", BTN_SERVICE_PAUSE_TRANSFER),
         ("btn_res_groups", "دکمه‌های پنل نماینده — گروه‌ها", BTN_RESELLER_GROUPS),

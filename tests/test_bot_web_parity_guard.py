@@ -77,13 +77,12 @@ MARKETING_PARTLY_IN_BOT: dict[str, str] = {
     marketing_nav.CAMPAIGNS: "شروع/توقف در ربات مالک و فروشگاه؛ ساخت فقط در وب",
     marketing_nav.DISCOUNTS: "فهرست و توقف در ربات؛ ساخت فقط در وب",
     marketing_nav.FUNNEL: "خلاصهٔ ۷ روزه در ربات؛ نمودار فقط در وب",
+    marketing_nav.RANDOM_DISCOUNTS: "ساخت، فهرست و توقف در ربات مالک و فروشگاه؛ محافظت مبلغ و ویرایش فقط در وب",
+    marketing_nav.DISCOUNT_RULES: "ساخت، روشن/خاموش و حذف در ربات؛ محدودیت پلن، سقف استفاده و اولویت فقط در وب",
+    marketing_nav.REFERRAL_GIFTS: "تنظیمات، هدیهٔ دعوت‌کننده و دعوت‌شده و بررسی هدیه‌ها در ربات؛ گزارش کامل در وب",
 }
 
-MARKETING_WEB_ONLY: dict[str, str] = {
-    marketing_nav.RANDOM_DISCOUNTS: "مدیریت بازه و محافظت مبلغ در وب؛ اعمال خودکار و استفاده از کد در ربات و مینی‌اپ",
-    marketing_nav.DISCOUNT_RULES: "قانون‌ها و کوپن‌های خودکار فقط در وب؛ اعمال خودکار و انتخاب کوپن در ربات و مینی‌اپ",
-    marketing_nav.REFERRAL_GIFTS: "تنظیمات و بررسی هدیه‌ها فقط در وب؛ دیدن و اعمال هدیه در ربات مشتری",
-}
+MARKETING_WEB_ONLY: dict[str, str] = {}
 
 # Owner-bot settings that are not fields of the web settings tabs, and where the web edits them.
 WHEEL_KEYS = tuple(key for key, _label, _kind in WHEEL_BOT_FIELDS)

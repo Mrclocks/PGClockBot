@@ -35,7 +35,10 @@ RESELLER_GROUPS: tuple[ResellerGroup, ...] = (
     ResellerGroup(
         "rewards",
         "btn_res_grp_rewards",
-        ("res_discounts", "res_gift_codes", "res_cashback", "res_loyalty", "res_campaigns"),
+        (
+            "res_discounts", "res_random_discounts", "res_discount_rules", "res_gift_codes", "res_cashback",
+            "res_referral_gifts", "res_loyalty", "res_campaigns",
+        ),
     ),
     ResellerGroup("reports", "btn_res_grp_reports", ("res_dash", "res_reports", "res_stats", "res_funnel")),
     ResellerGroup(

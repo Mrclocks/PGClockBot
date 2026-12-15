@@ -334,6 +334,16 @@
           "text": "🏷 تخفیف‌ها"
         },
         {
+          "callback_data": "rnd:h",
+          "text": "🎲 تخفیف تصادفی"
+        }
+      ],
+      [
+        {
+          "callback_data": "drl:h",
+          "text": "⚙️ تخفیف خودکار"
+        },
+        {
           "callback_data": "nv:adm:gc",
           "text": "🎁 کدهای هدیه"
         }
@@ -343,6 +353,12 @@
           "callback_data": "nv:adm:cb",
           "text": "💸 کش‌بک"
         },
+        {
+          "callback_data": "rfg:h",
+          "text": "🎁 هدیهٔ دعوت"
+        }
+      ],
+      [
         {
           "callback_data": "nv:adm:loy",
           "text": "⭐ باشگاه مشتریان"

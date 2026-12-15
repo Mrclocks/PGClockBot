@@ -110,6 +110,7 @@ def create_bot(token: str | None = None, *, session: BaseSession | None = None) 
 def bot_routers() -> list[Router]:
     """Every bot router in the order the dispatcher tries them; the first matching handler wins."""
     # Imported here, as before, so importing ``app.bot`` does not load every handler module.
+    from app.bot.form_wizard import router as form_wizard_router
     from app.bot.handlers import (
         admin,
         admin_backup,
@@ -156,6 +157,9 @@ def bot_routers() -> list[Router]:
         payment_destinations_editor,
         crypto_rate_editor,
         psp_gateway_editor,
+        referral_gift_bot,
+        random_discount_bot,
+        discount_rule_bot,
         loyalty,
         reward_gifts,
         service_gifts,
@@ -360,6 +364,10 @@ def bot_routers() -> list[Router]:
         crypto_rate_editor.shop_router,
         psp_gateway_editor.owner_router,
         psp_gateway_editor.shop_router,
+        referral_gift_bot.router,
+        random_discount_bot.router,
+        discount_rule_bot.router,
+        form_wizard_router,
         admin_backup.router,
         admin_pg_users.router,
         admin_pg_nodes.router,
