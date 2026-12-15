@@ -97,8 +97,8 @@ BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
         "custom_plan_price_per_day", "custom_plan_price_per_gb",
     )},
     # The web keeps several API gateways in psp_gateways; these legacy keys only feed the first one
-    # while that list is empty, so bot edits stop counting once the web saves a gateway.
-    **{key: "وب: درگاه‌های API (psp_gateways)؛ ربات فقط درگاه قدیمی" for key in (
+    # while that list is empty. Both bots edit the list itself too (pge:*).
+    **{key: "وب: درگاه‌های API (psp_gateways)؛ فیلدهای درگاه قدیمی" for key in (
         "psp_merchant_id", "psp_pay_url", "psp_provider", "psp_sandbox", "psp_sunpay_request_method",
     )},
     # The web edits each alert threshold as one number with a unit select beside it.
@@ -125,6 +125,7 @@ BOT_OTHER_EDITORS: dict[str, str] = {
     )},
     "connection_guides": "تنظیمات › آموزش اتصال (ویرایشگر آموزش‌ها، gde:*)",
     "crypto_asset_rates": "پرداخت › رمزارز › نرخ تبدیل هر ارز (ویرایشگر cre:*)",
+    "psp_gateways": "پرداخت › درگاه API › درگاه‌های API (ویرایشگر pge:*، کلیدها پنهان و پیام حاوی کلید پاک می‌شود)",
 }
 
 # Web settings that stay on the web for both bots, and why.
@@ -133,7 +134,6 @@ WEB_ONLY_SETTINGS: dict[str, str] = {
     "admin_daily_report_template": "انتخاب‌گر متغیر و پیش‌نمایش گزارش",
     "service_import_paths": "مسیرهای پنل واحد؛ فقط مالک در وب",
     "service_import_admins": "ادمین‌های پنل واحد؛ فقط مالک در وب",
-    "psp_gateways": "امنیت: کلید مرچنت هر درگاه API فقط در فرم وب",
     # From a chat, these would let one stolen Telegram account send every backup and secret away.
     **{key: "امنیت: گیرنده، توکن و .env بکاپ فقط در وب" for key in (
         "backup_include_env_scheduled", "backup_telegram_allow_env", "backup_telegram_custom_bot",

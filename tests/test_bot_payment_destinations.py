@@ -192,5 +192,6 @@ class WiringTests(unittest.TestCase):
             for for_reseller in (False, True):
                 rows = editor.destination_list_rows("pay", sub, for_reseller=for_reseller)
                 self.assertEqual(rows[0][0].callback_data, f"pde:{'r' if for_reseller else 'a'}:{kind}:l")
-        self.assertEqual(editor.destination_list_rows("pay", "psp", for_reseller=False), [])
+        # The API-gateway subsection links its own list editor (pge:*), not a destination list.
+        self.assertEqual(editor.destination_list_rows("pay", "psp", for_reseller=False)[0][0].callback_data, "pge:a:l")
         self.assertEqual(editor.destination_list_rows("access", "card", for_reseller=False), [])
