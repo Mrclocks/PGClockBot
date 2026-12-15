@@ -73,9 +73,9 @@ MARKETING_IN_BOT: dict[str, str] = {
 }
 MARKETING_PARTLY_IN_BOT: dict[str, str] = {
     marketing_nav.CLUB_TRANSACTIONS: "تغییر دستی امتیاز در کارت مشتری؛ فهرست تراکنش‌ها فقط در وب",
-    marketing_nav.GIFT_CODES: "روشن/خاموش در ربات مالک و فروشگاه؛ ساخت و محدودیت پلن فقط در وب",
-    marketing_nav.CAMPAIGNS: "شروع/توقف در ربات مالک و فروشگاه؛ ساخت فقط در وب",
-    marketing_nav.DISCOUNTS: "فهرست و توقف در ربات؛ ساخت فقط در وب",
+    marketing_nav.GIFT_CODES: "ساخت و روشن/خاموش در ربات مالک و فروشگاه؛ ویرایش و محدودیت پلن و نوع خرید فقط در وب",
+    marketing_nav.CAMPAIGNS: "شروع/توقف در ربات مالک و فروشگاه؛ پیام هدفمند تازه از «🎯 مخاطبان هدفمند» در پیام گروهی",
+    marketing_nav.DISCOUNTS: "فهرست، ساخت و توقف در ربات؛ ویرایش فقط در وب",
     marketing_nav.FUNNEL: "خلاصهٔ ۷ روزه در ربات؛ نمودار فقط در وب",
     marketing_nav.RANDOM_DISCOUNTS: "ساخت، فهرست و توقف در ربات مالک و فروشگاه؛ محافظت مبلغ و ویرایش فقط در وب",
     marketing_nav.DISCOUNT_RULES: "ساخت، روشن/خاموش و حذف در ربات؛ محدودیت پلن، سقف استفاده و اولویت فقط در وب",

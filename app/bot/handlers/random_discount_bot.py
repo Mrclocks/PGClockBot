@@ -17,7 +17,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.feature_actor import FeatureActor, feature_actor
-from app.bot.form_wizard import REQUEST_KEY, BotContext, Choice, Step, Wizard, register_wizard, whole_number
+from app.bot.form_wizard import (
+    REQUEST_KEY,
+    BotContext,
+    Choice,
+    Step,
+    Wizard,
+    register_wizard,
+    start_callback,
+    whole_number,
+)
 from app.bot.nav_inline import present_nav_panel
 from app.bot.shop_marketing_entries import RANDOM_DISCOUNTS_CALLBACK, SHOP_RANDOM_DISCOUNTS_ACTION
 from app.bot.tg_utils import safe_edit_text
@@ -71,7 +80,7 @@ def list_view(discounts: list[RandomDiscount], back: str) -> tuple[str, InlineKe
         [_button(f"{'🟢' if d.is_active else '⚪️'} {d.title} · {_range_text(d)}", f"{ROOT}:i:{d.id}")]
         for d in discounts
     ]
-    rows.append([_button("➕ تخفیف تازه", f"wz:{CREATE_WIZARD.key}:go")])
+    rows.append([_button("➕ تخفیف تازه", start_callback(CREATE_WIZARD))])
     rows.append([kb.back_button(None, back)])
     body = html.escape(INTRO) if discounts else f"{html.escape(INTRO)}\n\nهنوز تخفیفی نساخته‌اید."
     return f"<b>{TITLE}</b>\n{body}", InlineKeyboardMarkup(inline_keyboard=rows)
@@ -220,8 +229,4 @@ CREATE_WIZARD = register_wizard(Wizard(
     authorize=_authorize,
     submit=_create,
     back=lambda _actor: RANDOM_DISCOUNTS_CALLBACK,
-    labels={
-        "mode": lambda value: dict((c.value, c.label) for c in MODE_CHOICES).get(value, str(value)),
-        "kind": lambda value: dict((c.value, c.label) for c in KIND_CHOICES).get(value, str(value)),
-    },
 ))

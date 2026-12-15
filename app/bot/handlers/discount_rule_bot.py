@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.feature_actor import FeatureActor, feature_actor
-from app.bot.form_wizard import BotContext, Choice, Step, Wizard, register_wizard, whole_number
+from app.bot.form_wizard import BotContext, Choice, Step, Wizard, register_wizard, start_callback, whole_number
 from app.bot.nav_inline import present_nav_panel
 from app.bot.shop_marketing_entries import DISCOUNT_RULES_CALLBACK, SHOP_DISCOUNT_RULES_ACTION
 from app.bot.tg_utils import safe_edit_text
@@ -91,7 +91,7 @@ def list_view(rules: list[DiscountRule], back: str, *, now: datetime) -> tuple[s
         [_button(f"{'🟢' if rule.enabled else '⚪️'} {rule.name} · {_reduction(rule, now)}", f"{ROOT}:i:{rule.id}")]
         for rule in rules
     ]
-    rows.append([_button("➕ قانون تازه", f"wz:{CREATE_WIZARD.key}:go")])
+    rows.append([_button("➕ قانون تازه", start_callback(CREATE_WIZARD))])
     rows.append([kb.back_button(None, back)])
     body = html.escape(INTRO) if rules else f"{html.escape(INTRO)}\n\nهنوز قانونی نساخته‌اید."
     return f"<b>{TITLE}</b>\n{body}", InlineKeyboardMarkup(inline_keyboard=rows)
@@ -261,9 +261,4 @@ CREATE_WIZARD = register_wizard(Wizard(
     authorize=_authorize,
     submit=_create,
     back=lambda _actor: DISCOUNT_RULES_CALLBACK,
-    labels={
-        "audience": lambda value: _AUDIENCE_LABELS.get(value, str(value)),
-        "events": lambda value: dict((c.value, c.label) for c in EVENT_CHOICES).get(value, str(value)),
-        "mode": lambda value: dict((c.value, c.label) for c in MODE_CHOICES).get(value, str(value)),
-    },
 ))

@@ -1,7 +1,7 @@
 """Owner-only gift-code and campaign panels in the admin marketing hub.
 
-Light operations only: list, enable/disable a code, start/pause a campaign. Creating
-and editing stays in the web panel. Every action is an explicit target state on a
+List, a new gift code (``marketing_create_bot``), enable/disable a code, start/pause a
+campaign. Editing a code stays in the web panel. Every action is an explicit target state on a
 shop-scoped service call, so a repeated tap changes nothing the second time.
 """
 
@@ -24,6 +24,8 @@ from app.bot.marketing_panels import (
     campaigns_panel,
     gift_codes_panel,
 )
+from app.bot.form_wizard import start_callback
+from app.bot.handlers.marketing_create_bot import GIFT_CODE_WIZARD
 from app.bot.nav_inline import present_nav_panel
 from app.db.models import BotUser
 from app.services.campaigns import (
@@ -55,7 +57,7 @@ async def show_gift_panel(
     ui = await get_all_settings(session)
     codes = await list_gift_codes(session, shop_id=PLATFORM_SHOP, limit=GIFT_PANEL_LIMIT)
     details = {code.id: describe_code(code) for code in codes}
-    text, markup = gift_codes_panel(codes, details, ui=ui)
+    text, markup = gift_codes_panel(codes, details, ui=ui, create_callback=start_callback(GIFT_CODE_WIZARD))
     await nav.set_nav_level(state, nav.NAV_ADMIN_GIFTS, push=push)
     await present_nav_panel(message, text=text, inline=markup, state=state)
 

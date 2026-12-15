@@ -92,7 +92,7 @@ class FormWizardFlowTests(unittest.IsolatedAsyncioTestCase):
             title="Test",
             steps=(
                 wz.Step("title", "Title", "Send a title", parse=str.strip),
-                wz.Step("kind", "Kind", "Pick", choices=(wz.Choice("p", "Percent"), wz.Choice("a", "Amount"))),
+                wz.Step("kind", "Kind", "Pick", choices=(wz.Choice("p", "Percent"), wz.Choice("a", "Fixed sum"))),
                 wz.Step("amount", "Amount", "How much", parse=wz.whole_number("Amount", 1, 1000),
                         when=lambda v: v.get("kind") == "a"),
             ),
@@ -138,6 +138,7 @@ class FormWizardFlowTests(unittest.IsolatedAsyncioTestCase):
         shown = summary.answer.await_args.args[0]
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", shown)
         self.assertNotIn(HOSTILE, shown)
+        self.assertIn("Kind: <b>Fixed sum</b>", shown)
 
         await self.tap("wz:tst:ok")
         again = await self.tap("wz:tst:ok")

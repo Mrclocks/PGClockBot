@@ -36,6 +36,8 @@ from app.bot.marketing_panels import (
 )
 from app.bot.nav_inline import present_nav_panel, with_inline_back
 from app.bot.reseller_hub_groups import back_callback_for
+from app.bot.form_wizard import start_callback
+from app.bot.handlers.marketing_create_bot import DISCOUNT_WIZARD, GIFT_CODE_WIZARD
 from app.bot.handlers.discount_rule_bot import open_discount_rule_panel
 from app.bot.handlers.random_discount_bot import open_random_discount_panel
 from app.bot.handlers.referral_gift_bot import open_referral_gift_panel
@@ -67,8 +69,9 @@ GIFT_PANEL_LIMIT = 8
 DISCOUNT_PANEL_LIMIT = 8
 FUNNEL_DAYS = 7
 FUNNEL_TITLE = "🧭 رفتار کاربران"
-DISCOUNTS_NOTE = "تخفیف‌ها و کاهش قیمت‌های فعال؛ ساخت و ویرایش از وب‌پنل انجام می‌شود."
-DISCOUNTS_EMPTY = "تخفیف فعالی نیست. ساخت تخفیف از وب‌پنل انجام می‌شود."
+DISCOUNTS_NOTE = "تخفیف‌ها و کاهش قیمت‌های فعال؛ با «➕ تخفیف تازه» یکی بسازید."
+DISCOUNTS_EMPTY = "تخفیف فعالی نیست. با «➕ تخفیف تازه» یکی بسازید."
+NEW_DISCOUNT_LABEL = "➕ تخفیف تازه"
 DONE = "انجام شد"
 GIFT_NOT_FOUND = "کد یافت نشد"
 CAMPAIGN_NOT_FOUND = "کمپین یافت نشد یا وضعیت آن تغییر کرده است"
@@ -123,6 +126,7 @@ async def _show_gift_panel(message: Message, session: AsyncSession, state: FSMCo
     text, markup = gift_codes_panel(
         codes, details, ui=ui,
         action_prefix="res", back_callback=back_callback_for("res_gift_codes"),
+        create_callback=start_callback(GIFT_CODE_WIZARD),
     )
     await present_nav_panel(message, text=text, inline=markup, state=state)
 
@@ -313,6 +317,7 @@ async def _render_discounts(message: Message | None, session: AsyncSession, acto
         [InlineKeyboardButton(text=f"⏹ توقف: {row.title}"[:64], callback_data=f"dsc:s:{int(row.id)}")]
         for row in rows_db
     ]
+    rows.append([InlineKeyboardButton(text=NEW_DISCOUNT_LABEL, callback_data=start_callback(DISCOUNT_WIZARD))])
     rich = active_discounts_rich([_discount_summary(row) for row in rows_db], note=note)
     await _present(
         message, session, format_message(DISCOUNTS_TITLE, body), rows, actor.back("res_discounts"), rich_message=rich

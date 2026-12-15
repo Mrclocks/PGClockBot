@@ -935,3 +935,4 @@ tests/test_shop_plan_fields.py
 tests/test_plan_extra_offer.py
 # Invite gifts, random and automatic discounts in the bots: shop isolation, repeated taps, escaping.
 tests/test_bot_rewards_tools.py
+tests/test_bot_marketing_create.py

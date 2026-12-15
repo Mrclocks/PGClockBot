@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.feature_actor import FeatureActor, feature_actor
-from app.bot.form_wizard import BotContext, Choice, Step, Wizard, register_wizard
+from app.bot.form_wizard import BotContext, Choice, Step, Wizard, register_wizard, start_callback
 from app.bot.nav_inline import present_nav_panel
 from app.bot.shop_marketing_entries import REFERRAL_GIFTS_CALLBACK, SHOP_REFERRAL_GIFTS_ACTION
 from app.bot.tg_utils import safe_edit_text
@@ -113,12 +113,12 @@ def home_view(settings: ReferralGiftSettings, plan_names: dict[int, str], review
     rows = [
         # Switches carry the state they set, so a repeated tap changes nothing the second time.
         [_button("⏸ خاموش کن" if settings.enabled else "▶️ روشن کن", f"{ROOT}:en:{0 if settings.enabled else 1}")],
-        [_button("✏️ هدیهٔ دعوت‌کننده", f"wz:{INVITER_WIZARD.key}:go"), _button("✏️ هدیهٔ دوست", f"wz:{INVITEE_WIZARD.key}:go")],
+        [_button("✏️ هدیهٔ دعوت‌کننده", start_callback(INVITER_WIZARD)), _button("✏️ هدیهٔ دوست", start_callback(INVITEE_WIZARD))],
         [_button(f"{'✅' if settings.on_signup else '⬜️'} هدیه هنگام عضویت", f"{ROOT}:sg:{0 if settings.on_signup else 1}")],
-        [_button("🔢 حداقل خرید", f"wz:{NUMBER_WIZARDS['min_order'].key}:go"),
-         _button("⏳ دورهٔ انتظار", f"wz:{NUMBER_WIZARDS['hold_hours'].key}:go")],
-        [_button("📅 مهلت استفاده", f"wz:{NUMBER_WIZARDS['expire_days'].key}:go"),
-         _button("🔁 سقف ماهانه", f"wz:{NUMBER_WIZARDS['monthly_cap'].key}:go")],
+        [_button("🔢 حداقل خرید", start_callback(NUMBER_WIZARDS['min_order'])),
+         _button("⏳ دورهٔ انتظار", start_callback(NUMBER_WIZARDS['hold_hours']))],
+        [_button("📅 مهلت استفاده", start_callback(NUMBER_WIZARDS['expire_days'])),
+         _button("🔁 سقف ماهانه", start_callback(NUMBER_WIZARDS['monthly_cap']))],
         [_button(f"🧾 نیاز به بررسی ({format_number(review)})", f"{ROOT}:r")],
         [kb.back_button(None, back)],
     ]
@@ -282,7 +282,6 @@ def _side_wizard(side: str, key: str) -> Wizard:
         authorize=_authorize,
         submit=submit,
         back=lambda _actor: REFERRAL_GIFTS_CALLBACK,
-        labels={"kind": lambda value: dict((c.value, c.label) for c in KIND_CHOICES).get(value, str(value))},
     ))
 
 

@@ -39,6 +39,7 @@ CANCEL_CODE = "wz"
 STATE_KEY = "wz_form"
 REQUEST_KEY = "_request_key"
 PICK_ONE = "یکی از گزینه‌ها را بزنید."
+NOTHING_TO_PICK = "گزینه‌ای برای انتخاب نیست؛ «انصراف» را بزنید."
 CONFIRM_LABEL = "✅ ثبت"
 
 
@@ -117,8 +118,9 @@ def register_wizard(wizard: Wizard) -> Wizard:
     return wizard
 
 
-def start_button(wizard: Wizard, text: str) -> InlineKeyboardButton:
-    return InlineKeyboardButton(text=text, callback_data=f"{ROOT}:{wizard.key}:go")
+def start_callback(wizard: Wizard) -> str:
+    return f"{ROOT}:{wizard.key}:go"
+
 
 
 def _next_step(wizard: Wizard, values: dict[str, Any], start: int) -> int | None:
@@ -135,8 +137,16 @@ async def _choices(session: AsyncSession, actor: Any, step: Step, values: dict[s
     return step.choices
 
 
-def _value_label(wizard: Wizard, step: Step, value: Any) -> str:
+def _picked_label_key(field_name: str) -> str:
+    return f"_{field_name}_label"
+
+
+def _value_label(wizard: Wizard, step: Step, values: dict[str, Any]) -> str:
+    picked = values.get(_picked_label_key(step.field))
+    if picked is not None:
+        return str(picked)
     formatter = wizard.labels.get(step.field)
+    value = values[step.field]
     return formatter(value) if formatter else str(value)
 
 
@@ -144,7 +154,7 @@ def summary_text(wizard: Wizard, values: dict[str, Any]) -> str:
     lines = [f"📝 <b>{html.escape(wizard.title)}</b>", ""]
     for step in wizard.steps:
         if step.field in values:
-            shown = html.escape(_value_label(wizard, step, values[step.field]))
+            shown = html.escape(_value_label(wizard, step, values))
             lines.append(f"{html.escape(step.label)}: <b>{shown}</b>")
     lines += ["", "اگر درست است «ثبت» را بزنید."]
     return "\n".join(lines)
@@ -176,9 +186,11 @@ async def _ask(
             InlineKeyboardButton(text=option.label[:64], callback_data=f"{ROOT}:{wizard.key}:c:{position}")
             for position, option in enumerate(options)
         ]
-        extra = InlineKeyboardMarkup(inline_keyboard=kb.pack_long_list(buttons))
+        extra = InlineKeyboardMarkup(inline_keyboard=kb.pack_long_list(buttons)) if buttons else None
     intro = f"{html.escape(wizard.intro)}\n\n" if wizard.intro and index == _next_step(wizard, {}, 0) else ""
     prompt = f"📝 <b>{html.escape(wizard.title)}</b>\n{intro}{html.escape(step.prompt)}"
+    if step.is_choice and extra is None:
+        prompt += f"\n\n{NOTHING_TO_PICK}"
     origin = await form_origin(state) or wizard.back(actor)
     await ask_text(
         target,
@@ -255,6 +267,7 @@ async def _pick(
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     values[step.field] = options[position].value
+    values[_picked_label_key(step.field)] = options[position].label
     await callback.answer()
     await _advance(callback, state, session, wizard=wizard, actor=actor, values=values, after=index + 1)
 
