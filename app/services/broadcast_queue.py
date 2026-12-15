@@ -53,6 +53,7 @@ from app.services.broadcast_failures import (
 )
 from app.services.broadcast_schedule import checked_send_after
 from app.services.campaigns import RECIPIENT_LIMIT
+from app.services.main_menu_button import suppress_main_menu
 from app.services.message_buttons import stored_keyboard
 from app.services.share_links import stored_share_keyboard
 from app.services.telegram_html import normalize_telegram_html
@@ -382,8 +383,6 @@ async def _record(
 
 async def _send(bot: Bot, telegram_id: int, message: OutgoingMessage) -> tuple[SendResult, str | None]:
     """How the send ended and, after the first upload of a stored file, the file id Telegram gave it."""
-    from app.services.main_menu_button import suppress_main_menu
-
     extra = {"reply_markup": message.markup} if message.markup is not None else {}
     try:
         with suppress_main_menu():

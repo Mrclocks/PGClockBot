@@ -925,3 +925,5 @@ tests/test_staff_notice_rich_cards.py
 tests/test_outbound_proxy.py
 tests/test_outbound_proxy_settings.py
 tests/test_proxy_pages.py
+# Reseller login details stay out of the plain-text notice retry queue; shop notices use the shop bot.
+tests/test_main_menu_button.py

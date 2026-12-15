@@ -65,6 +65,7 @@ async def notify_payer(
     shop_id: int | None | object = ATTRIBUTED_SHOP,
     reply_markup: InlineKeyboardMarkup | None = None,
     bot: Bot | None = None,
+    retry_body: str | None = None,
 ) -> bool:
     """Send a status message to the payer. Returns True on success.
 
@@ -74,7 +75,8 @@ async def notify_payer(
     message (for example the support button). Callers
     may also pass prebuilt ``send_kw`` (entities / parse_mode) with a final
     plain ``body`` string, and an already-open ``bot`` matching ``shop_id`` to avoid opening a
-    fresh Telegram HTTP session.
+    fresh Telegram HTTP session. The retry queue stores its text in plain form, so a ``body`` that
+    holds a secret (login details) must come with a secret-free ``retry_body`` to queue instead.
     """
     if not user_id:
         return False
@@ -113,7 +115,8 @@ async def notify_payer(
         return True
     except (TelegramNetworkError, TelegramServerError, TelegramRetryAfter, ShopBotUnavailable, OSError, TimeoutError):
         log.warning("notify_payer transient failure user_id=%s; queuing retry", user_id, exc_info=True)
-        await _enqueue_payer_retry(session, user, title=title, body=body, shop_id=shop_id)
+        queued_body = body if retry_body is None else retry_body
+        await _enqueue_payer_retry(session, user, title=title, body=queued_body, shop_id=shop_id)
         return False
     except Exception:
         log.warning("notify_payer failed user_id=%s", user_id, exc_info=True)

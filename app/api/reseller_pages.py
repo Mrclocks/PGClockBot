@@ -46,7 +46,11 @@ from app.services.pasarguard import get_pg
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.shop_identity import list_shop_identity_issues, relink_pg_admin
-from app.services.support_button import support_markup
+from app.services.reseller_application_notify import (
+    credentials_delivery_note,
+    tell_applicant_approved,
+    tell_applicant_rejected,
+)
 from app.services.telegram_target import find_target_user
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
@@ -1933,18 +1937,9 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             return RedirectResponse(
                 f"/resellers/applications?err={_q(str(e))}", status_code=303
             )
-        from app.services.payer_notify import notify_payer
-
-        await notify_payer(
-            session,
-            app.user_id,
-            title="✅ درخواست نمایندگی تأیید شد",
-            body=format_credentials_message(creds),
-            send_kw={"parse_mode": "HTML"},
-            shop_id=None,
-        )
+        delivered = await tell_applicant_approved(session, app.user_id, creds)
         return RedirectResponse(
-            f"/resellers/applications?ok={_q('تأیید شد — اطلاعات ورود ارسال شد')}",
+            f"/resellers/applications?ok={_q('تأیید شد — ' + credentials_delivery_note(delivered))}",
             status_code=303,
         )
 
@@ -1964,15 +1959,5 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             return RedirectResponse(
                 f"/resellers/applications?err={_q(str(e))}", status_code=303
             )
-        from app.services.payer_notify import notify_payer
-
-        await notify_payer(
-            session,
-            app.user_id,
-            title="❌ درخواست نمایندگی رد شد",
-            body="❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
-            send_kw={"parse_mode": "HTML"},
-            shop_id=None,
-            reply_markup=support_markup(),
-        )
+        await tell_applicant_rejected(session, app.user_id)
         return RedirectResponse(f"/resellers/applications?ok={_q('رد شد')}", status_code=303)

@@ -26,6 +26,7 @@ from app.db.models import BotUser
 from app.services.broadcast_failures import KIND_BAD_MESSAGE, failure_kind
 from app.services.broadcast_media import KIND_PHOTO, check_media_upload
 from app.services.broadcast_queue import broadcast_keyboard, clean_platform_text
+from app.services.main_menu_button import suppress_main_menu
 from app.services.message_buttons import stored_keyboard
 from app.services.shop_broadcast import SHOP_NO_BOT_MESSAGE, clean_shop_broadcast_text
 
@@ -123,8 +124,6 @@ async def _deliver(bot: Bot, chat_id: int, message: TestMessage) -> str | None:
 
 
 async def _send_one(bot: Bot, chat_id: int, message: TestMessage) -> None:
-    from app.services.main_menu_button import suppress_main_menu
-
     options = {"reply_markup": message.markup, "request_timeout": TEST_TIMEOUT_SECONDS}
     media = message.media
     with suppress_main_menu():

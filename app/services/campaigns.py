@@ -23,6 +23,7 @@ from app.db.models import (
 from app.services.campaign_optout_button import optout_markup
 from app.services.daily_cap import claim_daily_cap
 from app.services.users import get_all_settings
+from app.services.main_menu_button import suppress_main_menu
 from app.services.numbers import to_fa_digits
 from app.services.service_scope import shop_services_clause
 from app.services.shop_customer_block import not_blocked_in_shop_clause
@@ -265,8 +266,6 @@ async def process_campaign(session, campaign_id, bot, *, batch_size=20, delay=0.
                 break
             await session.refresh(recipient, attribute_names=["status", "attempted_at"])
             try:
-                from app.services.main_menu_button import suppress_main_menu
-
                 with suppress_main_menu():
                     message = await bot.send_message(user.telegram_id, text, parse_mode=None, reply_markup=markup)
                 recipient.status, recipient.message_id = "sent", message.message_id

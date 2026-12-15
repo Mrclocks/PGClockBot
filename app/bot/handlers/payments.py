@@ -20,9 +20,12 @@ from app.services.orders import (
     reject_payment,
     stars_amount_for_toman,
 )
+from app.services.payer_notify import notify_payer
 from app.services.payment_review_messages import append_to_rich_review_card
 from app.services.resellers import reseller_can_review_payment
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
+from app.services.rich_text import outbound_setting_text
+from app.services.shop_scope import payment_shop_id
 from app.services.reject_reasons import (
     NO_REASON_NOTE,
     PAYMENT_REASONS_KEY,
@@ -38,6 +41,8 @@ from app.services import bot_feedback_texts as feedback
 logger = logging.getLogger(__name__)
 
 router = Router(name="payments")
+
+PAYMENT_REJECTED_TITLE = "❌ پرداخت رد شد"
 
 
 
@@ -486,25 +491,21 @@ async def _reject_with_reason(
         return False
     await callback.answer(feedback.REJECTED)
     order = await session.get(Order, payment.order_id) if payment.order_id else None
-    from app.services.payer_notify import notify_payer
-    from app.services.rich_text import outbound_setting_text
-    from app.services.shop_scope import payment_shop_id
-
     shop_rid = payment_shop_id(payment, order)
     ui = await get_all_settings(session, reseller_id=shop_rid)
     reject_body = ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT
-    text, send_kw = outbound_setting_text(
-        reject_body, title="❌ پرداخت رد شد"
-    )
+    text, send_kw = outbound_setting_text(reject_body, title=PAYMENT_REJECTED_TITLE)
     text = with_reason(text, send_kw, reason)
+    # A shop's notice must go through that shop's bot, which notify_payer finds already running; the bot the
+    # reviewer tapped in is reused only for a platform payment, where it is the platform bot.
     await notify_payer(
         session,
         payment.user_id,
-        title="❌ پرداخت رد شد",
+        title=PAYMENT_REJECTED_TITLE,
         body=text,
         send_kw=send_kw,
         shop_id=shop_rid,
         reply_markup=support_markup(),
-        bot=callback.bot,
+        bot=callback.bot if shop_rid is None else None,
     )
     return True

@@ -77,6 +77,11 @@ from app.services.bot_user_admin import (
     service_snapshot,
     snapshot_telegram_lines,
 )
+from app.services.reseller_application_notify import (
+    credentials_delivery_note,
+    tell_applicant_approved,
+    tell_applicant_rejected,
+)
 from app.services.support_button import support_markup
 from app.services.volume_allocation import set_shop_oversell
 from app.bot.handlers.action_reason import ask_reason, take_reason
@@ -3052,7 +3057,6 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
         return
     from app.services.resellers import (
         approve_application,
-        format_credentials_message,
         get_application,
         get_reseller_panel_base_url,
     )
@@ -3071,21 +3075,11 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    from app.services.payer_notify import notify_payer
-
-    await notify_payer(
-        session,
-        app.user_id,
-        title="✅ درخواست نمایندگی تأیید شد",
-        body=format_credentials_message(creds),
-        send_kw={"parse_mode": "HTML"},
-        shop_id=None,
-        bot=callback.bot,
-    )
+    delivered = await tell_applicant_approved(session, app.user_id, creds, bot=callback.bot)
     await callback.answer("تأیید شد ✅", show_alert=True)
     if callback.message:
         await callback.message.edit_text(
-            f"✅ درخواست #{app.id} تأیید شد — اطلاعات ورود ارسال شد.",
+            f"✅ درخواست #{app.id} تأیید شد — {credentials_delivery_note(delivered)}",
             reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST),
         )
 
@@ -3096,7 +3090,6 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    from app.services.payer_notify import notify_payer
     from app.services.resellers import get_application, reject_application
 
     app = await get_application(session, int(callback.data.split(":")[-1]))
@@ -3108,16 +3101,7 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    await notify_payer(
-        session,
-        app.user_id,
-        title="❌ درخواست نمایندگی رد شد",
-        body="❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
-        send_kw={"parse_mode": "HTML"},
-        shop_id=None,
-        reply_markup=support_markup(),
-        bot=callback.bot,
-    )
+    await tell_applicant_rejected(session, app.user_id, bot=callback.bot)
     await callback.answer(feedback.REJECTED, show_alert=True)
     if callback.message:
         await callback.message.edit_text(

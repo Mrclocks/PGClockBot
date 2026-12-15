@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.exceptions import TelegramNetworkError
-from aiogram.methods import EditMessageText, SendDocument, SendMessage, SendRichMessage
+from aiogram.methods import EditMessageText, SendDocument, SendMessage, SendPhoto, SendRichMessage
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -20,8 +20,11 @@ from aiogram.types import (
 from app.bot import chat_cleanup, chat_screen, keyboards as kb
 from app.bot.chat_cleanup import ThrowawayLog
 from app.bot.handlers import main_menu, payments
+from app.bot.panel_back import BACK_LABEL_KEY
+from app.bot.screen_settings import using_screen_settings
 from app.services import main_menu_button as mmb
 from app.services import payer_notify, table_bulk_ext
+from app.services import reseller_application_notify as applicant_notify
 from app.services.notice_cleanup import DELETE_NOTICE_LABEL, with_delete_button
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK
 
@@ -60,6 +63,30 @@ class MainMenuButtonHelperTests(unittest.TestCase):
         for markup in cases:
             with self.subTest(callbacks=_callbacks(markup)):
                 self.assertIs(mmb.with_main_menu_button(markup), markup)
+
+    def test_review_card_decisions_count_as_a_way_out(self) -> None:
+        for ok, no in (("payrev:ok:105", "payrev:no:105"), ("ordrev:ok:7", "ordrev:no:7"), ("adm:resapp:ok:3", "adm:resapp:no:3")):
+            card = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="✅ تأیید", callback_data=ok),
+                InlineKeyboardButton(text="❌ رد", callback_data=no),
+            ]])
+            with self.subTest(callback=ok):
+                self.assertIs(mmb.with_main_menu_button(card), card)
+
+    def test_action_labels_that_only_mention_an_exit_word_still_get_main_menu(self) -> None:
+        for label in ("🗑 بستن بدون بازگشت وجه", "↩️ لغو و بازگشت وجه", "ابطال و بازگشت وجه به کیف", "↩️ بازگشت وجه"):
+            markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data="void:x:1")]])
+            with self.subTest(label=label):
+                self.assertEqual(_callbacks(mmb.with_main_menu_button(markup)), ["void:x:1", mmb.MAIN_MENU_CALLBACK])
+
+    def test_renamed_back_label_is_recognised(self) -> None:
+        markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 قبلی", callback_data="svc:list")]])
+        self.assertEqual(_callbacks(mmb.with_main_menu_button(markup)), ["svc:list", mmb.MAIN_MENU_CALLBACK])
+        self.assertIs(mmb.with_main_menu_button(markup, back_labels=["🔙 قبلی"]), markup)
+
+    def test_empty_inline_keyboard_stays_empty(self) -> None:
+        cleared = InlineKeyboardMarkup(inline_keyboard=[])
+        self.assertIs(mmb.with_main_menu_button(cleared), cleared)
 
     def test_transient_texts_detected(self) -> None:
         for text in ("", "  ", "⏳ در حال باز کردن…", "بسته شد.", "⌨️", "·"):
@@ -129,6 +156,32 @@ class ScreenRequestsMainMenuTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(_callbacks(rich_inline.reply_markup), [mmb.MAIN_MENU_CALLBACK, NOTICE_CLOSE_CALLBACK])
 
 
+class ScreenRequestsExitRulesTests(ScreenRequestsMainMenuTests):
+    async def test_reply_under_a_review_card_is_untouched(self) -> None:
+        photo = await self._run(SendPhoto(chat_id=100, photo="file_id", caption="📎 تصویر دیگر رسید", reply_to_message_id=7))
+        self.assertIsNone(photo.reply_markup)
+
+    async def test_review_card_keeps_only_its_decision_buttons(self) -> None:
+        card = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="✅ تأیید", callback_data="payrev:ok:105"),
+            InlineKeyboardButton(text="❌ رد", callback_data="payrev:no:105"),
+        ]])
+        sent = await self._run(SendMessage(chat_id=100, text="رسید #105", reply_markup=card))
+        self.assertEqual(_callbacks(sent.reply_markup), ["payrev:ok:105", "payrev:no:105"])
+
+    async def test_clearing_a_cards_buttons_adds_nothing(self) -> None:
+        edited = await self._run(
+            EditMessageText(chat_id=100, message_id=5, text="✅ تأیید شد", reply_markup=InlineKeyboardMarkup(inline_keyboard=[]))
+        )
+        self.assertEqual(_callbacks(edited.reply_markup), [])
+
+    async def test_the_bots_renamed_back_button_counts_as_a_way_out(self) -> None:
+        panel = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 قبلی", callback_data="svc:list")]])
+        with using_screen_settings({BACK_LABEL_KEY: "🔙 قبلی"}):
+            sent = await self._run(SendMessage(chat_id=100, text="سرویس‌ها", reply_markup=panel))
+        self.assertEqual(_callbacks(sent.reply_markup), ["svc:list"])
+
+
 class MainMenuHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_customer_restarts_home_with_fresh_keyboard(self) -> None:
         callback = SimpleNamespace(message=MagicMock(), answer=AsyncMock())
@@ -194,45 +247,80 @@ class DecisionNotificationReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(ok2)
         enqueue.assert_awaited_once()
 
-    async def test_bot_payment_reject_uses_notify_payer_with_live_bot(self) -> None:
-        bot = MagicMock()
-        callback = SimpleNamespace(bot=bot, answer=AsyncMock())
-        payment = SimpleNamespace(id=5, user_id=10, order_id=None, reseller_id=None)
-        db_user = SimpleNamespace(telegram_id=1)
-        session = SimpleNamespace(get=AsyncMock(return_value=None))
+    async def test_login_details_never_reach_the_plain_text_retry_queue(self) -> None:
+        user = SimpleNamespace(id=10, telegram_id=777, reseller_id=None)
+        session = SimpleNamespace(get=AsyncMock(return_value=user))
+        live_bot = MagicMock()
+        live_bot.send_message = AsyncMock(side_effect=TelegramNetworkError(method=MagicMock(), message="timeout"))
+        creds = {"unified_credentials": True, "panel_username": "rep_user", "panel_password": "S3cret-pass", "panel_url": "https://p.test"}
 
+        with patch.object(payer_notify, "_enqueue_payer_retry", AsyncMock()) as enqueue:
+            delivered = await applicant_notify.tell_applicant_approved(session, 10, creds, bot=live_bot)
+
+        self.assertFalse(delivered)
+        self.assertIn("S3cret-pass", live_bot.send_message.await_args.args[1])
+        queued = enqueue.await_args.kwargs["body"]
+        self.assertNotIn("S3cret-pass", queued)
+        self.assertEqual(queued, applicant_notify.CREDENTIALS_RETRY_TEXT)
+
+    def test_admin_is_told_when_login_details_were_not_delivered(self) -> None:
+        self.assertEqual(applicant_notify.credentials_delivery_note(True), applicant_notify.CREDENTIALS_SENT_NOTE)
+        self.assertEqual(applicant_notify.credentials_delivery_note(False), applicant_notify.CREDENTIALS_NOT_SENT_NOTE)
+
+    async def _reject(self, payment: SimpleNamespace, bot: MagicMock, order: SimpleNamespace | None = None) -> AsyncMock:
+        callback = SimpleNamespace(bot=bot, answer=AsyncMock())
+        session = SimpleNamespace(get=AsyncMock(return_value=order))
         with (
             patch.object(payments, "reject_payment", AsyncMock()),
             patch.object(payments, "get_all_settings", AsyncMock(return_value={})),
-            patch("app.services.payer_notify.notify_payer", AsyncMock(return_value=True)) as notify,
+            patch.object(payments, "notify_payer", AsyncMock(return_value=True)) as notify,
         ):
-            ok = await payments._reject_with_reason(callback, session, db_user, payment, "رسید ناخوانا")
+            ok = await payments._reject_with_reason(callback, session, SimpleNamespace(telegram_id=1), payment, "رسید ناخوانا")
         self.assertTrue(ok)
         notify.assert_awaited_once()
-        self.assertIs(notify.await_args.kwargs["bot"], bot)
         self.assertIsNotNone(notify.await_args.kwargs["reply_markup"])
+        return notify
 
-    async def test_bulk_reseller_apps_notifies_applicants_on_approve_and_reject(self) -> None:
+    async def test_platform_payment_reject_reuses_the_reviewers_bot(self) -> None:
+        bot = MagicMock()
+        notify = await self._reject(SimpleNamespace(id=5, user_id=10, order_id=None, reseller_id=None), bot)
+        self.assertIs(notify.await_args.kwargs["bot"], bot)
+        self.assertIsNone(notify.await_args.kwargs["shop_id"])
+
+    async def test_shop_payment_reject_goes_through_the_shops_own_bot(self) -> None:
+        notify = await self._reject(
+            SimpleNamespace(id=6, user_id=10, order_id=9, is_wallet_topup=False), MagicMock(), SimpleNamespace(reseller_id=42)
+        )
+        self.assertIsNone(notify.await_args.kwargs["bot"])
+        self.assertEqual(notify.await_args.kwargs["shop_id"], 42)
+
+    async def test_bulk_reseller_apps_notifies_each_applicant_through_one_bot(self) -> None:
         app_ok = SimpleNamespace(id=1, user_id=11, status="awaiting_approval")
         app_no = SimpleNamespace(id=2, user_id=12, status="awaiting_approval")
+        app_done = SimpleNamespace(id=3, user_id=13, status="approved")
         session = MagicMock()
+        bot = MagicMock()
+        bot.session = MagicMock(close=AsyncMock())
 
         with (
-            patch("app.services.resellers.get_application", AsyncMock(side_effect=[app_ok, app_no])),
+            patch("app.services.resellers.get_application", AsyncMock(side_effect=[app_ok, app_done, app_no])),
             patch("app.services.resellers.get_reseller_panel_base_url", AsyncMock(return_value="https://p.test")),
-            patch("app.services.resellers.approve_application", AsyncMock(return_value=MagicMock())),
-            patch("app.services.resellers.format_credentials_message", return_value="<b>creds</b>"),
+            patch("app.services.resellers.approve_application", AsyncMock(return_value={"plan_name": "x"})),
             patch("app.services.resellers.reject_application", AsyncMock()),
-            patch("app.services.payer_notify.notify_payer", AsyncMock(return_value=True)) as notify,
+            patch.object(table_bulk_ext, "open_platform_notify_bot", MagicMock(return_value=bot)) as opener,
+            patch.object(table_bulk_ext, "tell_applicant_approved", AsyncMock(return_value=True)) as approved,
+            patch.object(table_bulk_ext, "tell_applicant_rejected", AsyncMock(return_value=True)) as rejected,
         ):
-            ok1, fail1 = await table_bulk_ext.bulk_reseller_app_action(session, {}, [1], "approve")
+            ok1, fail1 = await table_bulk_ext.bulk_reseller_app_action(session, {}, [1, 3], "approve")
             ok2, fail2 = await table_bulk_ext.bulk_reseller_app_action(session, {}, [2], "reject")
 
-        self.assertEqual((ok1, fail1), (1, 0))
+        self.assertEqual((ok1, fail1), (1, 1))
         self.assertEqual((ok2, fail2), (1, 0))
-        self.assertEqual(notify.await_count, 2)
-        self.assertEqual(notify.await_args_list[0].args[1], 11)
-        self.assertEqual(notify.await_args_list[1].args[1], 12)
+        self.assertEqual(approved.await_args.args[1], 11)
+        self.assertIs(approved.await_args.kwargs["bot"], bot)
+        self.assertEqual(rejected.await_args.args[1], 12)
+        self.assertEqual(opener.call_count, 2)
+        self.assertEqual(bot.session.close.await_count, 2)
 
 
 if __name__ == "__main__":
