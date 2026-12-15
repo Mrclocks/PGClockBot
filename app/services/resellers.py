@@ -601,6 +601,8 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
     from app.services.billing import BILLING_MODE_PAYG
     from app.services.formatting import format_toman
     from app.services.pg_admin_subscription import EXTRA_GB, EXTRA_USERS, is_addon_plan, plan_keeps_extra, plan_kind_of
+    # Local like the import above: pg_admin_subscription -> billing -> reseller_access -> this module.
+    from app.services.reseller_plan_capacity import capacity_summary, has_capacity_fields
 
     desc = html.escape((plan.description or "").strip() or "بدون توضیح")
     name = html.escape((plan.name or "").strip() or "—")
@@ -634,6 +636,8 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
         f"نوع: <b>{reseller_billing_mode_label(mode)}</b>",
         f"قیمت ورود: <b>{format_toman(plan.price, currency) if plan.price else 'رایگان'}</b>",
     ]
+    if has_capacity_fields(plan):
+        lines.extend(capacity_summary(plan, currency=currency))
     if mode == BILLING_MODE_PAYG:
         rate = int(getattr(plan, "price_per_gb", 0) or 0)
         lines.append(

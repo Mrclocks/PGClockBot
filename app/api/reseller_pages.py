@@ -44,6 +44,7 @@ from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.volume_allocation import apply_create_form_oversell, apply_oversell_switch, list_oversold_shop_ids
 from app.services.pasarguard import get_pg
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
+from app.services.reseller_plan_capacity import validate_reseller_plan_capacity
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.shop_identity import list_shop_identity_issues, relink_pg_admin
 from app.services.support_button import support_markup
@@ -90,35 +91,6 @@ def _require_rep_mgmt(staff: dict) -> None:
         assert_staff_can_manage_representatives(staff)
     except RepresentativeUnifyError:
         raise HTTPException(status_code=403, detail="forbidden") from None
-
-
-async def _validate_reseller_capacity_inputs(
-    staff: dict,
-    *,
-    included_gb: int = 0,
-    included_users: int = 0,
-    addon_gb: int = 0,
-    addon_users: int = 0,
-    session: AsyncSession | None = None,
-) -> None:
-    """Single-package guard for limited independent installs before save."""
-    snapshot = await load_staff_limit_snapshot(staff, session=session)
-    if not snapshot.get("restricted"):
-        return
-    from app.services.formatting import format_bytes
-
-    total_gb = max(0, int(included_gb or 0)) + max(0, int(addon_gb or 0))
-    total_users = max(0, int(included_users or 0)) + max(0, int(addon_users or 0))
-    cap_gb = snapshot.get("account_data_limit")
-    cap_users = snapshot.get("max_users")
-    if cap_gb is not None and cap_gb > 0 and total_gb * (1024**3) > int(cap_gb):
-        raise ValueError(
-            f"ظرفیت این پلن از سقف حجم ادمین اصلی بیشتر است (حداکثر {format_bytes(cap_gb)})"
-        )
-    if cap_users is not None and cap_users > 0 and total_users > int(cap_users):
-        raise ValueError(
-            f"ظرفیت این پلن از سقف کاربر ادمین اصلی بیشتر است (حداکثر {int(cap_users)})"
-        )
 
 
 def _redirect_reseller_edit(user_id: int, *, ok: str | None = None, err: str | None = None):
@@ -1321,7 +1293,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         if _is_addon_plan_kind(plan_kind):
             try:
                 addon_gb, addon_users = _addon_fields_from_form(form, plan_kind)
-                await _validate_reseller_capacity_inputs(
+                await validate_reseller_plan_capacity(
                     staff, addon_gb=addon_gb, addon_users=addon_users, session=session
                 )
             except ValueError as e:
@@ -1414,7 +1386,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 status_code=303,
             )
         try:
-            await _validate_reseller_capacity_inputs(
+            await validate_reseller_plan_capacity(
                 staff,
                 included_gb=_parse_nonneg_int(form, "included_gb"),
                 included_users=_parse_nonneg_int(form, "included_users"),
@@ -1675,7 +1647,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         if _is_addon_plan_kind(plan_kind):
             try:
                 addon_gb, addon_users = _addon_fields_from_form(form, plan_kind)
-                await _validate_reseller_capacity_inputs(
+                await validate_reseller_plan_capacity(
                     staff, addon_gb=addon_gb, addon_users=addon_users, session=session
                 )
             except ValueError as e:
@@ -1748,7 +1720,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 status_code=303,
             )
         try:
-            await _validate_reseller_capacity_inputs(
+            await validate_reseller_plan_capacity(
                 staff,
                 included_gb=_parse_nonneg_int(form, "included_gb"),
                 included_users=_parse_nonneg_int(form, "included_users"),
