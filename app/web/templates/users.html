@@ -69,8 +69,8 @@
     <input type="hidden" name="color" value="{{ color_filter }}" />
     {% endif %}
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام، تلگرام، نقش یا لینک اشتراک…" autocomplete="off"
-             aria-label="جستجوی کاربر با نام، تلگرام، نقش یا لینک اشتراک" />
+      <input name="q" value="{{ q or '' }}" placeholder="نام، تلگرام، شماره، نقش یا لینک اشتراک…" autocomplete="off"
+             aria-label="جستجوی کاربر با نام، تلگرام، شماره تأییدشده، نقش یا لینک اشتراک" />
     </label>
     {{ search_submit() }}
     {% if color_tags is defined and color_tags %}
