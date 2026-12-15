@@ -48,6 +48,7 @@ from aiogram.methods import (
 )
 from aiogram.types import (
     CallbackQuery,
+    InlineKeyboardButton,
     ForceReply,
     InlineKeyboardMarkup,
     Message,
@@ -62,11 +63,20 @@ from app.bot.panel_back import BACK_LABEL_KEY
 from app.bot.screen_settings import screen_settings
 from app.services.chat_cleanup_config import is_chat_cleanup_on
 from app.services.chat_records import is_keeping
-from app.services.main_menu_button import is_main_menu_suppressed, is_transient_text, with_main_menu_button
+from app.services.button_styles import home_style
+from app.services.main_menu_button import (
+    MAIN_MENU_LABEL,
+    is_main_menu_suppressed,
+    is_transient_text,
+    main_menu_button,
+    with_main_menu_button,
+)
 from app.services.rich_text import button_display_text
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
+
+HOME_LABEL_KEY = "btn_menu_home"
 
 SEND_METHODS = (SendMessage, SendRichMessage, SendPhoto, SendDocument, SendVideo, SendAnimation, SendAudio, SendVoice)
 EDIT_METHODS = (EditMessageText, EditMessageCaption, EditMessageMedia)
@@ -186,6 +196,14 @@ def _configured_back_labels() -> tuple[str, ...]:
     return (button_display_text(raw),) if raw else ()
 
 
+def configured_main_menu_button() -> InlineKeyboardButton:
+    """«🏠 منوی اصلی» with this bot's home label and color; a record's button leaves the record in place."""
+    ui = screen_settings()
+    raw = (ui or {}).get(HOME_LABEL_KEY)
+    label = button_display_text(raw).strip() if raw else ""
+    return main_menu_button(label=label or MAIN_MENU_LABEL, style=home_style(ui), keep=is_keeping())
+
+
 def _answers_another_message(method: TelegramMethod[Any]) -> bool:
     """A reply (such as a later receipt photo under its review card) belongs to the message it answers."""
     return getattr(method, "reply_to_message_id", None) is not None or getattr(method, "reply_parameters", None) is not None
@@ -201,7 +219,9 @@ def _ensure_main_menu_button(
         return method
     markup = getattr(method, "reply_markup", None)
     if isinstance(markup, InlineKeyboardMarkup):
-        updated = with_main_menu_button(markup, back_labels=_configured_back_labels())
+        updated = with_main_menu_button(
+            markup, back_labels=_configured_back_labels(), button=configured_main_menu_button()
+        )
         return method if updated is markup else method.model_copy(update={"reply_markup": updated})
     if markup is not None or not isinstance(method, (SendMessage, SendPhoto)):
         return method
@@ -211,7 +231,7 @@ def _ensure_main_menu_button(
         return method
     if text is None and caption is not None and is_transient_text(caption):
         return method
-    return method.model_copy(update={"reply_markup": with_main_menu_button(None)})
+    return method.model_copy(update={"reply_markup": with_main_menu_button(None, button=configured_main_menu_button())})
 
 
 async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot, method: TelegramMethod[Any]) -> Any:

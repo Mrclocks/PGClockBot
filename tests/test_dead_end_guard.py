@@ -111,8 +111,10 @@ class WrongInputFlowTests(unittest.IsolatedAsyncioTestCase):
         await self.sim.type("abc")
         error = [shown for shown in self.sim.telegram.visible() if shown.from_bot][-1]
         self.assertIn("عدد صحیح", error.text)
-        self.assertEqual(len(error.buttons()), 1, self.sim.screen())
+        # «بازگشت» to the step, above the main menu the screen rules give every message.
+        self.assertEqual(len(error.buttons()), 2, self.sim.screen())
         self.assertTrue(error.inline[0][0][1].startswith("nv:cancel:"))
+        self.assertEqual(error.inline[1][0][1], "menu:main")
 
         await self.sim.tap(error.buttons()[0])
         card = [shown for shown in self.sim.telegram.visible() if shown.from_bot][-1]
