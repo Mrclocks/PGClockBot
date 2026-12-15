@@ -54,7 +54,12 @@ class LedgerCase(unittest.IsolatedAsyncioTestCase):
 
     def restart(self) -> None:
         """A new process: the in-memory list is empty again."""
-        for name, value in (("_log", ThrowawayLog()), ("_homes", ThrowawayLog(per_chat=5)), ("_loaded", OrderedDict())):
+        for name, value in (
+            ("_log", ThrowawayLog()),
+            ("_homes", ThrowawayLog(per_chat=5)),
+            ("_kept", ThrowawayLog(per_chat=chat_cleanup.KEPT_PER_CHAT)),
+            ("_loaded", OrderedDict()),
+        ):
             patcher = patch.object(chat_cleanup, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)

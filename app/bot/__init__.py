@@ -10,6 +10,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import TelegramObject
 
 from app.bot.chat_screen import ChatScreenMiddleware, install_screen_rules
+from app.bot.dead_end_guard import DeadEndGuardMiddleware, install_dead_end_guard
 from app.bot.edit_mode import EditModeMiddleware
 from app.bot.entry_gate import EntryApprovalMiddleware
 from app.bot.panel_history import PanelHistoryMiddleware
@@ -103,7 +104,7 @@ def create_bot(token: str | None = None, *, session: BaseSession | None = None) 
         session=session or telegram_session(),
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    return install_screen_rules(install_replay_guard(bot))
+    return install_dead_end_guard(install_screen_rules(install_replay_guard(bot)))
 
 
 def bot_routers() -> list[Router]:
@@ -114,6 +115,7 @@ def bot_routers() -> list[Router]:
         admin_backup,
         admin_broadcast_confirm,
         admin_plans,
+        reseller_plan_capacity_admin,
         admin_resplan_payg,
         admin_pg_hosts,
         admin_pg_inbounds,
@@ -182,6 +184,8 @@ def bot_routers() -> list[Router]:
         reseller_hub,
         reseller_package,
         reseller_plans,
+        shop_plan_fields,
+        plan_extra_offer_bot,
         reseller_reps,
         reseller_customer_tools,
         account_hold_bot,
@@ -336,6 +340,8 @@ def bot_routers() -> list[Router]:
         reseller_customer_tools.router,
         account_hold_bot.router,
         reseller_customer_services.router,
+        shop_plan_fields.router,
+        plan_extra_offer_bot.router,
         reseller_plans.router,
         plan_catalog_manage.router,
         reseller_settings.router,
@@ -356,6 +362,7 @@ def bot_routers() -> list[Router]:
         admin_pg_nodes.router,
         admin_pg_hosts.router,
         admin_pg_inbounds.router,
+        reseller_plan_capacity_admin.router,
         admin_plans.router,
         admin_resplan_payg.router,
         reseller_plan_extra_packs_admin.router,
@@ -380,6 +387,8 @@ def create_dispatcher() -> Dispatcher:
     dp.update.middleware(ScreenSettingsMiddleware())
     # Before the join and terms gates, so their prompts are tidied like any other screen.
     dp.update.middleware(ChatScreenMiddleware())
+    # Inside the chat tidy-up: a buttonless answer gets «بازگشت» before older messages are swept.
+    dp.update.middleware(DeadEndGuardMiddleware())
     dp.update.middleware(ForceJoinMiddleware())
     dp.update.middleware(TermsEntryMiddleware())
     # After the join and terms gates: a customer first joins and agrees, then waits for approval.
@@ -394,6 +403,7 @@ def create_dispatcher() -> Dispatcher:
         admin,
         admin_backup,
         admin_plans,
+        reseller_plan_capacity_admin,
         admin_resplan_payg,
         admin_pg_hosts,
         admin_pg_inbounds,
@@ -439,6 +449,7 @@ def create_dispatcher() -> Dispatcher:
         menu_rows_editor.owner_router,
         bot_text_editor.owner_router,
         admin_plans.router,
+        reseller_plan_capacity_admin.router,
         admin_resplan_payg.router,
         reseller_plan_extra_packs_admin.router,
         connection_status_admin.router,

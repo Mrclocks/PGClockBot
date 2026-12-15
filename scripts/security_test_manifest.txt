@@ -927,3 +927,8 @@ tests/test_outbound_proxy_settings.py
 tests/test_proxy_pages.py
 # Reseller login details stay out of the plain-text notice retry queue; shop notices use the shop bot.
 tests/test_main_menu_button.py
+
+
+# A shop edits only its own plans in its bot: fields and the extra-purchase offer.
+tests/test_shop_plan_fields.py
+tests/test_plan_extra_offer.py
