@@ -44,7 +44,6 @@ from aiogram.types import (
 from app.bot import keyboards as kb
 from app.bot.admin_menu_entries import MAIN_MENU_CALLBACK
 from app.bot.chat_cleanup import is_kept
-from app.bot.nav_input import CANCEL_CODE_KEY, CANCEL_REGISTRY, cancel_callback
 from app.bot.panel_history import panel_history, panel_key
 from app.services.chat_records import is_keeping
 
@@ -165,6 +164,10 @@ def _panel_before_tap(bot: Bot, event: Update) -> str | None:
 
 async def back_target(state: FSMContext | None, before_tap: str | None) -> str:
     """Where the added «بازگشت» leads (see the module docstring)."""
+    # Local import: nav_input reaches app.services.delivery, which imports app.bot while this
+    # package is still loading.
+    from app.bot.nav_input import CANCEL_CODE_KEY, CANCEL_REGISTRY, cancel_callback
+
     if state is not None and await state.get_state() is not None:
         code = (await state.get_data()).get(CANCEL_CODE_KEY)
         if code and str(code) in CANCEL_REGISTRY:
