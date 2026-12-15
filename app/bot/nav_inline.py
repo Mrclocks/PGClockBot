@@ -57,6 +57,7 @@ from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
+from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
 from app.bot.shop_marketing_entries import (
     ADMIN_DISCOUNT_RULES,
     ADMIN_DISCOUNTS,
@@ -970,6 +971,8 @@ def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[Inli
             extras.append(_hub_entry_button(ui, SHOP_TRIAL_USERS))
         if has_bot_perm(profile, "service_cleanup"):
             extras.append(_hub_entry_button(ui, SHOP_SERVICE_CLEANUP))
+    elif group_id == "sales" and has_bot_perm(profile, "orders_purge"):
+        extras.append(_hub_entry_button(ui, SHOP_ORDER_PURGE))
     elif group_id == "reports":
         extras.append(_hub_entry_button(ui, SHOP_STAFF_AUDIT))
     elif group_id == "account":
@@ -1280,6 +1283,8 @@ def admin_backup_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
             _hub_entry_button(ui, BACKUP_SETTINGS),
             _hub_entry_button(ui, SERVICE_SHOP_REVIEW),
             _hub_entry_button(ui, ADMIN_SERVICE_CLEANUP),
+            _hub_entry_button(ui, ADMIN_ORDER_PURGE),
+            _hub_entry_button(ui, ADMIN_SERVER_TOOLS),
         ]
     )
     lead = _take_lead(buttons, cb_map["backup_create"])

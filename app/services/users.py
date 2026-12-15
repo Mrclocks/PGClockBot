@@ -1057,6 +1057,9 @@ DEFAULT_SETTINGS = {
     "btn_adm_outage_reports": "🚨 گزارش قطعی",
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
+    "btn_adm_server_tools": "🛠 سلامت و نگهداری سرور",
+    "btn_adm_order_purge": "🧾 حذف سفارش‌های رهاشده",
+    "btn_res_order_purge": "🧾 حذف سفارش‌های رهاشده",
     "btn_res_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     # Submenu and hub button labels (editable from the bot editor and settings).
     "btn_pg_stats": "🏠 نمای کلی",

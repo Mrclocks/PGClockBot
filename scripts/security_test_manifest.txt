@@ -938,3 +938,5 @@ tests/test_bot_rewards_tools.py
 tests/test_bot_marketing_create.py
 # Loyalty club edits from the bots: scope, ranges, platform-only tiers.
 tests/test_bot_loyalty_edits.py
+# Order purge, trial reset and server tools in the bots: shop scope, owner-only tools.
+tests/test_bot_upkeep_tools.py

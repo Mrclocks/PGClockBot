@@ -74,6 +74,16 @@
       ],
       [
         {
+          "callback_data": "opg:h",
+          "text": "🧾 حذف سفارش‌های رهاشده"
+        },
+        {
+          "callback_data": "srv:h",
+          "text": "🛠 سلامت و نگهداری سرور"
+        }
+      ],
+      [
+        {
           "callback_data": "nv:adm:settings",
           "text": "⬅️ بازگشت"
         }
