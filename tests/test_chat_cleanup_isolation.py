@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -14,6 +15,7 @@ from app.bot.chat_cleanup import ThrowawayLog
 from app.bot.handlers import notice_panels, service_import, services
 from app.services import reminder_messages
 from app.services.notice_cleanup import remember_for_cleanup
+from app.services.chat_message_ledger import KIND_THROWAWAY, StoredMessage
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK
 
 BOT_ID = 7
@@ -230,6 +232,25 @@ class KeptAndContextCleanupTests(_CleanupIsolationBase):
         reminder_messages.note_reminder(KEY, 52)
         await chat_cleanup.sweep_except(bot, KEY, {99})
         bot.delete_messages.assert_awaited_once_with(chat_id=CHAT_ID, message_ids=[51, 52])
+
+    async def test_kept_card_read_back_from_the_ledger_after_a_restart_is_never_deleted(self) -> None:
+        # The first update after a restart reads the chat's stored list back. When that update
+        # keeps a panel stored before the restart (a checkout card paid from), its stored row is
+        # still there until the queued removal is written.
+        bot = _mock_bot()
+        card = SimpleNamespace(message_id=60, chat=Chat(id=CHAT_ID, type="private"), bot=bot)
+        chat_cleanup.keep_message(card)
+        sent_at = datetime.now(timezone.utc)
+        chat_cleanup._restore(
+            KEY,
+            [StoredMessage(61, KIND_THROWAWAY, sent_at), StoredMessage(60, KIND_THROWAWAY, sent_at)],
+        )
+
+        await chat_cleanup.sweep_except(bot, KEY, {60})
+        await chat_cleanup.sweep_except(bot, KEY, {99})
+
+        deleted = [mid for call in bot.delete_messages.await_args_list for mid in call.kwargs["message_ids"]]
+        self.assertEqual(deleted, [61])
 
     async def test_nav_input_context_panel_survives_end_turn(self) -> None:
         bot = _mock_bot()
