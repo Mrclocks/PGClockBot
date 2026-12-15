@@ -20,6 +20,9 @@ from app.services.notice_cleanup import DELETE_NOTICE_LABEL
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK
 
 MAIN_MENU_CALLBACK = "menu:main"
+# The same exit on a record (a delivery, a payment result): it opens the menu and leaves the record.
+MAIN_MENU_KEEP_CALLBACK = "menu:main:k"
+MAIN_MENU_CALLBACKS = frozenset({MAIN_MENU_CALLBACK, MAIN_MENU_KEEP_CALLBACK})
 MAIN_MENU_LABEL = "🏠 منوی اصلی"
 
 _suppress_main_menu: ContextVar[bool] = ContextVar("suppress_main_menu", default=False)
@@ -28,6 +31,7 @@ _suppress_main_menu: ContextVar[bool] = ContextVar("suppress_main_menu", default
 _EXIT_CALLBACKS: frozenset[str] = frozenset({
     "menu:home",
     MAIN_MENU_CALLBACK,
+    MAIN_MENU_KEEP_CALLBACK,
     "nv:adm:home",
     "nv:adm:close",
     "nv:res:home",
@@ -135,12 +139,21 @@ def has_back_or_home_button(
     return any(_is_exit_button(button, labels) for row in markup.inline_keyboard for button in row)
 
 
-def main_menu_row() -> list[InlineKeyboardButton]:
-    return [InlineKeyboardButton(text=MAIN_MENU_LABEL, callback_data=MAIN_MENU_CALLBACK)]
+def main_menu_button(*, label: str = MAIN_MENU_LABEL, style: str | None = None, keep: bool = False) -> InlineKeyboardButton:
+    """The «🏠 منوی اصلی» exit; ``label`` and ``style`` are this bot's configured home label and color."""
+    data = MAIN_MENU_KEEP_CALLBACK if keep else MAIN_MENU_CALLBACK
+    return InlineKeyboardButton(text=label, callback_data=data, style=style or None)
+
+
+def is_main_menu_button(button: InlineKeyboardButton) -> bool:
+    return button.callback_data in MAIN_MENU_CALLBACKS
 
 
 def with_main_menu_button(
-    markup: InlineKeyboardMarkup | None, *, back_labels: Iterable[str] = ()
+    markup: InlineKeyboardMarkup | None,
+    *,
+    back_labels: Iterable[str] = (),
+    button: InlineKeyboardButton | None = None,
 ) -> InlineKeyboardMarkup:
     """Return ``markup`` with a «🏠 منوی اصلی» row unless it already has a way out.
 
@@ -151,8 +164,9 @@ def with_main_menu_button(
     if has_back_or_home_button(markup, back_labels=back_labels):
         return markup
     rows = [list(row) for row in markup.inline_keyboard] if markup is not None else []
+    row = [button or main_menu_button()]
     if rows and _is_delete_row(rows[-1]):
-        rows.insert(-1, main_menu_row())
+        rows.insert(-1, row)
     else:
-        rows.append(main_menu_row())
+        rows.append(row)
     return InlineKeyboardMarkup(inline_keyboard=rows)

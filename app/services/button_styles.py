@@ -546,6 +546,11 @@ def style_or_none(
     return s or None
 
 
+def home_style(ui: dict | None) -> str | None:
+    """The «منوی اصلی» color; until it is set on its own, home buttons keep the «بازگشت» color they always had."""
+    return style_or_none(ui, "home", fallback=get_button_style(ui, "back"))
+
+
 def style_kwargs(
     ui: dict | None,
     button_id: str,

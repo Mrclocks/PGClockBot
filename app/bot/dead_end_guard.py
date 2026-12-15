@@ -14,23 +14,35 @@ Where it leads, most specific first:
   read-only screens are recorded, so replaying one never repeats an action);
 - otherwise the main menu, which also clears any half-finished input.
 
-Records (deliveries, configs, payment results) are left exactly as they were sent.
+The «🏠 منوی اصلی» row the screen rules put under a message that had no button does not count as a
+button here: «بازگشت» goes above it. Tapping the added «بازگشت» also removes the message it sits
+on once the screen is back. Records (deliveries, configs, payment results) are left exactly as they
+were sent.
 """
 
 from __future__ import annotations
 
 import logging
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from aiogram import BaseMiddleware, Bot
 from aiogram.client.session.middlewares.base import NextRequestMiddlewareType
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
-from aiogram.methods import EditMessageReplyMarkup, EditMessageText, SendMessage, SendRichMessage, TelegramMethod
+from aiogram.methods import (
+    EditMessageCaption,
+    EditMessageMedia,
+    EditMessageReplyMarkup,
+    EditMessageText,
+    SendMessage,
+    SendRichMessage,
+    TelegramMethod,
+)
 from aiogram.types import (
     CallbackQuery,
     ForceReply,
@@ -44,16 +56,23 @@ from aiogram.types import (
 from app.bot import keyboards as kb
 from app.bot.admin_menu_entries import MAIN_MENU_CALLBACK
 from app.bot.chat_cleanup import is_kept
+from app.bot.chat_screen import configured_main_menu_button
 from app.bot.panel_history import panel_history, panel_key
 from app.services.chat_records import is_keeping
+from app.services.main_menu_button import MAIN_MENU_CALLBACKS, is_main_menu_button
 
 logger = logging.getLogger(__name__)
 
 TEXT_SENDS = (SendMessage, SendRichMessage)
+EDITS = (EditMessageText, EditMessageCaption, EditMessageMedia, EditMessageReplyMarkup)
 # Callback data is at most 64 bytes; a recorded screen longer than that is not reused.
 CALLBACK_DATA_LIMIT = 64
 
+# Answers that got «بازگشت» here and go when it is tapped; older ones are simply left to the cleanup.
+DECORATED_LIMIT = 5_000
+
 ChatKey = tuple[int, int]
+MessageKey = tuple[int, int, int]
 Handler = Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]]
 
 
@@ -66,6 +85,19 @@ class Answers:
     has_buttons: bool = False
     # The last text message sent or edited without any button, still a candidate for «بازگشت».
     bare_id: int | None = None
+    # That message already carries the automatic «🏠 منوی اصلی» row.
+    bare_has_menu: bool = False
+    # Messages edited in this update, a replayed screen included: a screen was drawn into them.
+    edited: set[int] = field(default_factory=set)
+
+
+_decorated: OrderedDict[MessageKey, None] = OrderedDict()
+
+
+def _remember_decorated(key: MessageKey) -> None:
+    _decorated[key] = None
+    while len(_decorated) > DECORATED_LIMIT:
+        _decorated.popitem(last=False)
 
 
 _answers: ContextVar[Answers | None] = ContextVar("dead_end_answers", default=None)
@@ -85,10 +117,24 @@ def watching_answers(bot_id: int, chat_id: int) -> Iterator[Answers]:
         _answers.reset(token)
 
 
+def was_edited(message_id: int) -> bool:
+    """True when this update (a replayed screen included) edited ``message_id``."""
+    answers = _answers.get()
+    return answers is not None and int(message_id) in answers.edited
+
+
+def is_menu_only(markup: Any) -> bool:
+    """Only the automatic «🏠 منوی اصلی» row: a way out, but not a way back to the step."""
+    if not isinstance(markup, InlineKeyboardMarkup):
+        return False
+    buttons = [button for row in markup.inline_keyboard for button in row]
+    return bool(buttons) and all(is_main_menu_button(button) for button in buttons)
+
+
 def has_buttons(markup: Any) -> bool:
-    """True for any markup the person can tap or answer."""
+    """True for any markup the person can tap or answer, beyond the automatic main-menu row."""
     if isinstance(markup, InlineKeyboardMarkup):
-        return any(row for row in markup.inline_keyboard)
+        return any(row for row in markup.inline_keyboard) and not is_menu_only(markup)
     return isinstance(markup, (ReplyKeyboardMarkup, ForceReply))
 
 
@@ -103,6 +149,8 @@ def note_request(answers: Answers, bot_id: int, method: TelegramMethod[Any], res
     """Record one finished request of this update."""
     if bot_id != answers.bot_id or _chat_id(method) != answers.chat_id:
         return
+    if isinstance(method, EDITS) and getattr(method, "message_id", None) is not None:
+        answers.edited.add(int(method.message_id))
     if isinstance(method, EditMessageReplyMarkup):
         if has_buttons(method.reply_markup):
             answers.has_buttons = True
@@ -119,6 +167,7 @@ def note_request(answers: Answers, bot_id: int, method: TelegramMethod[Any], res
     if message_id is None or is_keeping() or is_kept((answers.bot_id, answers.chat_id), int(message_id)):
         return
     answers.bare_id = int(message_id)
+    answers.bare_has_menu = is_menu_only(method.reply_markup)
 
 
 async def watch_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot, method: TelegramMethod[Any]) -> Any:
@@ -176,12 +225,43 @@ async def back_target(state: FSMContext | None, before_tap: str | None) -> str:
 
 
 async def add_back_button(bot: Bot, answers: Answers, target: str) -> None:
-    markup = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, target)]])
+    """«بازگشت» above «🏠 منوی اصلی»; with nowhere more specific to go, the main menu alone."""
+    if target == MAIN_MENU_CALLBACK and answers.bare_has_menu:
+        return
+    rows = [[configured_main_menu_button()]]
+    if target != MAIN_MENU_CALLBACK:
+        rows.insert(0, [kb.back_button(None, target)])
     try:
-        await bot.edit_message_reply_markup(chat_id=answers.chat_id, message_id=answers.bare_id, reply_markup=markup)
+        await bot.edit_message_reply_markup(
+            chat_id=answers.chat_id, message_id=answers.bare_id, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)
+        )
     except TelegramAPIError:
         # The message was already deleted or replaced by the handler; nothing is left to fix.
         logger.debug("could not add a back button to a buttonless answer", exc_info=True)
+        return
+    _remember_decorated((answers.bot_id, answers.chat_id, int(answers.bare_id or 0)))
+
+
+def _tapped_decorated(bot: Bot, event: TelegramObject) -> Message | None:
+    """The answer whose added «بازگشت» this update tapped, if it is one."""
+    callback = event.callback_query if isinstance(event, Update) else None
+    tapped = callback.message if callback is not None else None
+    if not isinstance(tapped, Message) or panel_key(bot, tapped) not in _decorated:
+        return None
+    del _decorated[panel_key(bot, tapped)]
+    # «🏠 منوی اصلی» removes the message itself.
+    return None if callback.data in MAIN_MENU_CALLBACKS else tapped
+
+
+async def _run_tapped_back(handler: Handler, event: TelegramObject, data: dict[str, Any], *, bot: Bot, tapped: Message) -> Any:
+    """The added «بازگشت» was tapped: run it, then remove the answer it sat on and the closed step's prompt."""
+    # Local import: tapped_exit reads this module's record of the update's edits.
+    from app.bot.tapped_exit import dismiss_tapped_message, step_prompt_id
+
+    prompt_id = await step_prompt_id(data.get("state"), int(tapped.chat.id))
+    result = await handler(event, data)
+    await dismiss_tapped_message(bot, tapped, prompt_id=prompt_id)
+    return result
 
 
 class DeadEndGuardMiddleware(BaseMiddleware):
@@ -193,8 +273,12 @@ class DeadEndGuardMiddleware(BaseMiddleware):
         if bot is None or chat_id is None or _answers.get() is not None:
             return await handler(event, data)
         before_tap = _panel_before_tap(bot, event)
+        tapped = _tapped_decorated(bot, event)
         with watching_answers(int(bot.id), chat_id) as answers:
-            result = await handler(event, data)
+            if tapped is None:
+                result = await handler(event, data)
+            else:
+                result = await _run_tapped_back(handler, event, data, bot=bot, tapped=tapped)
         # A handler may keep the message only after editing it (a closed checkout is a payment record).
         if (
             answers.bare_id is not None

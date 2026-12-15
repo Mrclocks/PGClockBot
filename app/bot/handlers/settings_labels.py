@@ -3,7 +3,8 @@
 The section first asks whose menu (customer, admin panel, reseller panel); each audience then lists
 its button groups, and a group opens the usual field list. Callback data:
 ``<prefix>:st:sec:labels`` audiences, ``<prefix>:st:lab:<audience>`` groups,
-``<prefix>:st:sub:labels:<group>`` fields.
+``<prefix>:st:sub:labels:<group>`` fields. The colors sit one tap away: «🎨 رنگ دکمه‌ها» on the
+first screen, and the navigation group links straight to the color of «منوی اصلی» and «بازگشت».
 """
 
 from __future__ import annotations
@@ -13,9 +14,21 @@ from typing import Any
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot import keyboards as kb
-from app.services.settings_button_labels import LABEL_AUDIENCES, label_audience, label_subs_for
+from app.bot.handlers.button_colors import entry_button as colors_entry_button
+from app.bot.handlers.button_colors import group_entry_button
+from app.services.settings_button_labels import (
+    ADMIN_NAV_SUB,
+    LABEL_AUDIENCES,
+    RESELLER_NAV_SUB,
+    label_audience,
+    label_subs_for,
+)
 
 LABELS_SECTION = "labels"
+NAV_SUBS = frozenset({"btn_nav", ADMIN_NAV_SUB, RESELLER_NAV_SUB})
+NAV_COLORS_TEXT = "🎨 رنگ دکمه‌های ناوبری"
+# «منوی اصلی» and «بازگشت» share one color group.
+NAV_COLOR_STYLE = "back"
 _TITLE_PREFIXES = ("دکمه‌های ادمین — ", "دکمه‌های ")
 HOME_TEXT = "🔤 <b>متن دکمه‌ها</b>\nدکمه‌های کدام منو را می‌خواهید عوض کنید؟"
 AUDIENCE_TEXT = "🔤 <b>{audience}</b>\nیک گروه را انتخاب کنید."
@@ -38,8 +51,17 @@ def labels_home_panel(prefix: str, subs: list[Sub], *, back: str | None = None) 
         for audience, name in LABEL_AUDIENCES
         if label_subs_for(audience, subs)
     ]
+    rows.append([colors_entry_button(for_reseller=prefix == "res")])
     rows.append([kb.back_button(None, back or f"{prefix}:st:hub")])
     return HOME_TEXT, InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def label_color_rows(sec_id: str, sub_id: str, *, for_reseller: bool) -> list[list[InlineKeyboardButton]]:
+    """Under the navigation group's labels: a link to the color of the same buttons."""
+    if sec_id != LABELS_SECTION or sub_id not in NAV_SUBS:
+        return []
+    button = group_entry_button(NAV_COLOR_STYLE, for_reseller=for_reseller, text=NAV_COLORS_TEXT)
+    return [[button]] if button is not None else []
 
 
 def labels_audience_panel(prefix: str, audience: str, subs: list[Sub]) -> Panel | None:
