@@ -84,7 +84,7 @@ async def admin_decide(
         return
     await callback.answer(DECIDED_ALERTS[action], show_alert=True)
     await settle_admin_cards(session, callback.bot, decision, actor=actor)
-    await tell_customer(session, decision)
+    await tell_customer(session, decision, bot=callback.bot)
 
 
 @router.message(F.contact)

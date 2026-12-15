@@ -48,6 +48,8 @@ from aiogram.methods import (
 )
 from aiogram.types import (
     CallbackQuery,
+    ForceReply,
+    InlineKeyboardMarkup,
     Message,
     ReplyKeyboardMarkup,
     ReplyKeyboardRemove,
@@ -56,8 +58,12 @@ from aiogram.types import (
 
 from app.bot import chat_cleanup
 from app.bot.keyboard_guard import asks_for_chat, asks_for_contact, is_main_keyboard, keyboard_fingerprint
+from app.bot.panel_back import BACK_LABEL_KEY
+from app.bot.screen_settings import screen_settings
 from app.services.chat_cleanup_config import is_chat_cleanup_on
 from app.services.chat_records import is_keeping
+from app.services.main_menu_button import is_main_menu_suppressed, is_transient_text, with_main_menu_button
+from app.services.rich_text import button_display_text
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -173,11 +179,47 @@ def keyboard_plan(key: ChatKey | None, markup: Any) -> tuple[bool, str | None]:
     return True, fingerprint
 
 
+def _configured_back_labels() -> tuple[str, ...]:
+    """This bot's «بازگشت» label, which an admin may have renamed, while an update is being handled."""
+    ui = screen_settings()
+    raw = (ui or {}).get(BACK_LABEL_KEY)
+    return (button_display_text(raw),) if raw else ()
+
+
+def _answers_another_message(method: TelegramMethod[Any]) -> bool:
+    """A reply (such as a later receipt photo under its review card) belongs to the message it answers."""
+    return getattr(method, "reply_to_message_id", None) is not None or getattr(method, "reply_parameters", None) is not None
+
+
+def _ensure_main_menu_button(
+    method: TelegramMethod[Any], *, original_markup: Any
+) -> TelegramMethod[Any]:
+    """Attach «🏠 منوی اصلی» to private-chat messages and notices that lack a back/home/cancel exit."""
+    if is_main_menu_suppressed() or isinstance(original_markup, (ReplyKeyboardMarkup, ReplyKeyboardRemove, ForceReply)):
+        return method
+    if _answers_another_message(method):
+        return method
+    markup = getattr(method, "reply_markup", None)
+    if isinstance(markup, InlineKeyboardMarkup):
+        updated = with_main_menu_button(markup, back_labels=_configured_back_labels())
+        return method if updated is markup else method.model_copy(update={"reply_markup": updated})
+    if markup is not None or not isinstance(method, (SendMessage, SendPhoto)):
+        return method
+    text = getattr(method, "text", None)
+    caption = getattr(method, "caption", None)
+    if text is not None and is_transient_text(text):
+        return method
+    if text is None and caption is not None and is_transient_text(caption):
+        return method
+    return method.model_copy(update={"reply_markup": with_main_menu_button(None)})
+
+
 async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot, method: TelegramMethod[Any]) -> Any:
     """Bot session middleware applying the rules above to every request."""
     if not isinstance(method, SEND_METHODS + EDIT_METHODS):
         return await make_request(bot, method)
     key = private_chat_key(bot, getattr(method, "chat_id", None))
+    original_markup = getattr(method, "reply_markup", None)
     new_keyboard: str | None = None
     if isinstance(method, SEND_METHODS):
         keep_keyboard, new_keyboard = keyboard_plan(key, method.reply_markup)
@@ -185,6 +227,8 @@ async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot
             method = method.model_copy(update={"reply_markup": None})
         elif key is not None and isinstance(method.reply_markup, ReplyKeyboardRemove):
             _remember_keyboard(key, None)
+    if key is not None:
+        method = _ensure_main_menu_button(method, original_markup=original_markup)
     result = await make_request(bot, method)
     if key is None:
         return result

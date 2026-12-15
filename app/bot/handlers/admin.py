@@ -77,6 +77,11 @@ from app.services.bot_user_admin import (
     service_snapshot,
     snapshot_telegram_lines,
 )
+from app.services.reseller_application_notify import (
+    credentials_delivery_note,
+    tell_applicant_approved,
+    tell_applicant_rejected,
+)
 from app.services.support_button import support_markup
 from app.services.volume_allocation import set_shop_oversell
 from app.bot.handlers.action_reason import ask_reason, take_reason
@@ -3052,7 +3057,6 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
         return
     from app.services.resellers import (
         approve_application,
-        format_credentials_message,
         get_application,
         get_reseller_panel_base_url,
     )
@@ -3071,21 +3075,11 @@ async def adm_resapp_ok(callback: CallbackQuery, session: AsyncSession, db_user:
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    user = await session.get(BotUser, app.user_id)
-    if user:
-        try:
-            with keep_sent():  # a notice or review item, never a temporary panel
-                await callback.bot.send_message(
-                    user.telegram_id,
-                    format_credentials_message(creds),
-                    parse_mode="HTML",
-                )
-        except Exception:
-            logger.debug("adm_resapp_ok: ignored failure", exc_info=True)
+    delivered = await tell_applicant_approved(session, app.user_id, creds, bot=callback.bot)
     await callback.answer("تأیید شد ✅", show_alert=True)
     if callback.message:
         await callback.message.edit_text(
-            f"✅ درخواست #{app.id} تأیید شد — اطلاعات ورود ارسال شد.",
+            f"✅ درخواست #{app.id} تأیید شد — {credentials_delivery_note(delivered)}",
             reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST),
         )
 
@@ -3107,17 +3101,7 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    user = await session.get(BotUser, app.user_id)
-    if user:
-        try:
-            with keep_sent():  # a notice or review item, never a temporary panel
-                await callback.bot.send_message(
-                    user.telegram_id,
-                    "❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
-                    reply_markup=support_markup(),
-                )
-        except Exception:
-            logger.debug("adm_resapp_no: ignored failure", exc_info=True)
+    await tell_applicant_rejected(session, app.user_id, bot=callback.bot)
     await callback.answer(feedback.REJECTED, show_alert=True)
     if callback.message:
         await callback.message.edit_text(

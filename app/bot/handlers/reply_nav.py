@@ -832,6 +832,7 @@ async def open_reseller_home(
     is_reseller_bot: bool,
     reseller_owner_id: int | None,
     push: bool = True,
+    prefer_edit: bool = True,
 ) -> None:
     from app.bot.handlers.reseller_hub import load_reseller_hub
     from app.bot.nav_inline import present_nav_panel, reseller_manage_hub_keyboard
@@ -871,6 +872,7 @@ async def open_reseller_home(
             pending_deliveries=queue.deliveries,
         ),
         state=state,
+        prefer_edit=prefer_edit,
     )
 
 
@@ -1476,6 +1478,7 @@ async def open_admin_home(
     *,
     push: bool = True,
     is_reseller_bot: bool = False,
+    prefer_edit: bool = True,
 ) -> None:
     from app.bot.admin_menu import admin_home_keyboard
     from app.bot.nav_inline import present_nav_panel
@@ -1503,6 +1506,7 @@ async def open_admin_home(
         text=body,
         inline=admin_home_keyboard(ui, queue=queue),
         state=state,
+        prefer_edit=prefer_edit,
     )
 
 

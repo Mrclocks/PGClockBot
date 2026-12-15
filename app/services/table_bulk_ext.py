@@ -4,16 +4,26 @@ from __future__ import annotations
 
 import logging
 
+from aiogram import Bot
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ChargeCode, ResellerPlan
 from app.services.account_hold_guard import held_pg_user_ids
+from app.services.db_safe import rollback_quiet
 from app.services.gift_codes import gift_code_scope
+from app.services.reseller_application_notify import tell_applicant_approved, tell_applicant_rejected
+from app.services.reseller_bots import open_platform_notify_bot
 from app.services.staff_audit import actor_from_staff, add_staff_action
 from app.services.subscription_link_store import PanelLink, commit_links, link_after_revoke, staff_link_scope
 from app.services.table_bulk import parse_bulk_ids
 
 logger = logging.getLogger(__name__)
+
+# Application statuses each bulk action may move out of.
+_RESELLER_APP_OPEN_STATUSES: dict[str, frozenset[str]] = {
+    "approve": frozenset({"awaiting_approval"}),
+    "reject": frozenset({"awaiting_approval", "pending_payment"}),
+}
 
 
 async def _staff_pg_client(session: AsyncSession, staff: dict):
@@ -46,12 +56,8 @@ async def _staff_pg_client(session: AsyncSession, staff: dict):
     raise PasarGuardError("تغییر در پاسارگارد بدون اعتبارنامه اختصاصی ممکن نیست.")
 
 
-async def bulk_reseller_app_action(
-    session: AsyncSession,
-    staff: dict,
-    app_ids: list[int],
-    action: str,
-) -> tuple[int, int]:
+async def _decide_reseller_app(session: AsyncSession, app_id: int, action: str, bot_box: list[Bot]) -> bool:
+    """Approve or reject one application and tell the applicant; False when it cannot take ``action``."""
     from app.services.resellers import (
         approve_application,
         get_application,
@@ -59,36 +65,52 @@ async def bulk_reseller_app_action(
         reject_application,
     )
 
+    app = await get_application(session, app_id)
+    if app is None or action not in _RESELLER_APP_OPEN_STATUSES:
+        return False
+    if app.status not in _RESELLER_APP_OPEN_STATUSES[action]:
+        return False
+    if action == "approve":
+        creds = await approve_application(
+            session, app, reviewer_tg=0, panel_base_url=await get_reseller_panel_base_url(session)
+        )
+    else:
+        await reject_application(session, app, reviewer_tg=0)
+    # Both service calls commit, so the applicant only hears about a decision that is saved.
+    if not bot_box:
+        bot_box.append(open_platform_notify_bot())
+    if action == "approve":
+        await tell_applicant_approved(session, app.user_id, creds, bot=bot_box[0])
+    else:
+        await tell_applicant_rejected(session, app.user_id, bot=bot_box[0])
+    return True
+
+
+async def bulk_reseller_app_action(
+    session: AsyncSession,
+    staff: dict,
+    app_ids: list[int],
+    action: str,
+) -> tuple[int, int]:
     ids = parse_bulk_ids(app_ids)
     ok = fail = 0
-    for aid in ids:
-        app = await get_application(session, aid)
-        if not app:
-            fail += 1
-            continue
-        try:
-            if action == "approve":
-                if app.status != "awaiting_approval":
-                    fail += 1
-                    continue
-                await approve_application(
-                    session,
-                    app,
-                    reviewer_tg=0,
-                    panel_base_url=await get_reseller_panel_base_url(session),
-                )
-            elif action == "reject":
-                if app.status not in {"awaiting_approval", "pending_payment"}:
-                    fail += 1
-                    continue
-                await reject_application(session, app, reviewer_tg=0)
+    # One platform bot for every applicant instead of a fresh Telegram session per row.
+    bot_box: list[Bot] = []
+    try:
+        for aid in ids:
+            try:
+                decided = await _decide_reseller_app(session, aid, action, bot_box)
+            except Exception:
+                logger.warning("bulk reseller app %s failed id=%s", action, aid, exc_info=True)
+                await rollback_quiet(session)
+                decided = False
+            if decided:
+                ok += 1
             else:
                 fail += 1
-                continue
-            ok += 1
-        except Exception:
-            logger.debug("bulk reseller app %s failed id=%s", action, aid, exc_info=True)
-            fail += 1
+    finally:
+        if bot_box:
+            await bot_box[0].session.close()
     return ok, fail
 
 
