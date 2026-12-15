@@ -1797,8 +1797,12 @@ async def poll_psp_settlements(
         )
     ).scalars().all()
     if session_factory is not None and len(rows) > 1:
+        settlement_ids = [int(r.id) for r in rows]
+        # Each check opens its own session and calls the gateway; this read must not
+        # stay open in a transaction for as long as the whole batch takes.
+        await session.commit()
         return await _poll_batch_concurrent(
-            [int(r.id) for r in rows],
+            settlement_ids,
             session_factory=session_factory,
             now=now,
             concurrency=concurrency,
