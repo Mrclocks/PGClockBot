@@ -158,6 +158,16 @@ class ListBehaviourTests(TrialUsersTestCase):
         self.assertEqual([r.name for r in by_name.rows], ["Ali"])
         self.assertEqual([r.telegram_id for r in by_telegram.rows], [201])
 
+    async def test_search_folds_persian_digits_and_arabic_letters(self) -> None:
+        async with self.Session() as session:
+            await self._take_trial(session, await self._user(session, 7123456789, name="علی"))
+            await self._take_trial(session, await self._user(session, 202, name="Sara"))
+            await session.commit()
+            by_persian_id = await self._list(session, OWNER, None, search="۷۱۲۳۴۵")
+            by_arabic_letter = await self._list(session, OWNER, None, search="علي")
+        self.assertEqual([r.telegram_id for r in by_persian_id.rows], [7123456789])
+        self.assertEqual([r.name for r in by_arabic_letter.rows], ["علی"])
+
     async def test_blocked_and_opted_out_customers_are_marked(self) -> None:
         async with self.Session() as session:
             user = await self._user(session, 300)

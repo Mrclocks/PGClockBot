@@ -13,15 +13,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
 from app.services.users_ops import shop_services_clause
-from app.services.list_query import SEARCH_LETTER_FOLDS, fold_search_text, ilike_pattern, normalize_search_q
+from app.services.list_query import (
+    SEARCH_DIGIT_FOLDS,
+    SEARCH_LETTER_FOLDS,
+    fold_search_text,
+    ilike_pattern,
+    normalize_search_q,
+)
 
 SEARCH_LIMIT = 500
 RESULT_LIMIT = 10
 MIN_QUERY_LENGTH = 2
 PARTIAL_ID_MIN_DIGITS = 4
 SERVICE_NAME_MIN_LENGTH = 3
-_LINK_PREFIX = re.compile(r"^(?:https?://)?(?:t\.me|telegram\.me)/", re.IGNORECASE)
-_ID_MAX = 2**63 - 1
+_LINK_PREFIX = re.compile(r"^(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me)/", re.IGNORECASE)
+# bot_users.id is a 32-bit column and telegram_id a 64-bit one: PostgreSQL rejects the whole
+# query when a bound number does not fit, and most Telegram ids are above the 32-bit range.
+_ROW_ID_MAX = 2**31 - 1
+_TELEGRAM_ID_MAX = 2**63 - 1
+_DIGIT_SOURCE = "".join(SEARCH_DIGIT_FOLDS)
+_DIGIT_TARGET = "".join(SEARCH_DIGIT_FOLDS.values())
 
 
 def clean_handle(raw: str | None) -> str:
@@ -31,15 +42,28 @@ def clean_handle(raw: str | None) -> str:
 
 
 def _numeric(text: str) -> int | None:
-    if not text.isdigit():
+    """The number in ``text`` (Persian or Arabic digits allowed); None for anything else.
+
+    ``str.isdigit`` alone also accepts superscripts such as «²», which ``int`` refuses.
+    """
+    digits = fold_search_text(text)
+    if not digits.isascii() or not digits.isdigit():
         return None
-    value = int(text)
-    return value if value <= _ID_MAX else None
+    value = int(digits)
+    return value if value <= _TELEGRAM_ID_MAX else None
+
+
+def _id_clauses(number: int) -> list[ColumnElement[bool]]:
+    """Row id and Telegram id equal to ``number``, each only where the number fits its column."""
+    clauses = [BotUser.telegram_id == number]
+    if number <= _ROW_ID_MAX:
+        clauses.append(BotUser.id == number)
+    return clauses
 
 
 def folded_column(column: ColumnElement[str | None]) -> ColumnElement[str]:
-    """``column`` lower-cased with the same letter and space folds as ``fold_search_text``."""
-    folded = func.lower(func.coalesce(column, ""))
+    """``column`` lower-cased with the same letter, digit and space folds as ``fold_search_text``."""
+    folded = func.translate(func.lower(func.coalesce(column, "")), _DIGIT_SOURCE, _DIGIT_TARGET)
     for arabic, persian in SEARCH_LETTER_FOLDS.items():
         folded = func.replace(folded, arabic, persian)
     for _ in range(2):  # a half-space beside a space leaves a double space; two passes cover runs of up to four
@@ -59,7 +83,7 @@ def bot_user_search_clause(raw: str | None) -> ColumnElement[bool] | None:
     ]
     number = _numeric(text)
     if number is not None:
-        clauses += [BotUser.id == number, BotUser.telegram_id == number]
+        clauses += _id_clauses(number)
         if len(text) >= PARTIAL_ID_MIN_DIGITS:
             clauses.append(cast(BotUser.telegram_id, String).like(pattern, escape="\\"))
     return or_(*clauses)

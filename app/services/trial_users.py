@@ -18,7 +18,9 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import BotUser, MarketingPreference, Order, Plan, UserService
 from app.services.formatting import status_label_plain
+from app.services.list_query import fold_search_text, ilike_pattern
 from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
+from app.services.user_search import clean_handle, folded_column
 
 PAGE_SIZE = 50
 MAX_SEARCH_LENGTH = 64
@@ -94,10 +96,6 @@ def _purchase_clause(order: type[Order], shop_id: int | None) -> ColumnElement[b
         or_(order.note.is_(None), ~order.note.like(f"{RESELLER_APP_NOTE_PREFIX}%")),
         ~trial_plan,
     )
-
-
-def _escape_like(text: str) -> str:
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def trial_orders_subquery(shop_id: int | None):
@@ -216,13 +214,13 @@ async def list_trial_users(
         query = query.where(is_buyer_clause(shop_id, BotUser.id))
     elif trial_filter == "non_buyers":
         query = query.where(~is_buyer_clause(shop_id, BotUser.id))
-    term = search.strip()[:MAX_SEARCH_LENGTH]
+    term = fold_search_text(clean_handle(search[:MAX_SEARCH_LENGTH]))
     if term:
-        pattern = f"%{_escape_like(term.lower().lstrip('@'))}%"
+        pattern = ilike_pattern(term)
         query = query.where(
             or_(
-                func.lower(func.coalesce(BotUser.full_name, "")).like(pattern, escape="\\"),
-                func.lower(func.coalesce(BotUser.username, "")).like(pattern, escape="\\"),
+                folded_column(BotUser.full_name).like(pattern, escape="\\"),
+                folded_column(BotUser.username).like(pattern, escape="\\"),
                 cast(BotUser.telegram_id, String).like(pattern, escape="\\"),
             )
         )
