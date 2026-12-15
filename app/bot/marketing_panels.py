@@ -44,6 +44,7 @@ CAMPAIGN_STATUS_LABELS = {
 }
 PRICE_ANNOUNCEMENT_AUDIENCE = "catalog_discount"
 PRICE_ANNOUNCEMENT_LABEL = "اطلاع‌رسانی تغییر قیمت"
+NEW_GIFT_CODE_LABEL = "➕ کد تازه"
 
 
 def _footer_rows(
@@ -67,6 +68,7 @@ def gift_codes_panel(
     ui: Mapping | None = None,
     action_prefix: str = "adm",
     back_callback: str = MARKETING_HUB_CALLBACK,
+    create_callback: str | None = None,
 ) -> tuple[str, InlineKeyboardMarkup]:
     """Code list with an on/off button each; ``action_prefix`` is ``adm`` (platform) or ``res`` (shop bot)."""
     lines = ["🎁 <b>کدهای هدیه</b>", "با دکمه‌ی هر کد، آن را روشن یا خاموش کنید.", ""]
@@ -90,7 +92,9 @@ def gift_codes_panel(
             ]
         )
     if not codes:
-        lines.append("هنوز کدی ساخته نشده. ساخت کد از وب‌پنل انجام می‌شود.")
+        lines.append("هنوز کدی ساخته نشده." if create_callback else "هنوز کدی ساخته نشده. ساخت کد از وب‌پنل انجام می‌شود.")
+    if create_callback:
+        rows.append([_ikb(NEW_GIFT_CODE_LABEL, callback_data=create_callback, ui=ui, style=_style(dict(ui or {}), "confirm"))])
     rows.extend(_footer_rows(ui, back_callback=back_callback))
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 

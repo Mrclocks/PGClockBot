@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.handlers.button_colors import shop_settings_shop_id
 from app.bot.handlers.crypto_rate_editor import entry_button as crypto_rate_entry_button
+from app.bot.handlers.psp_gateway_editor import entry_button as psp_gateways_entry_button
 from app.bot.nav_input import ask_text, delete_user_message, finish_text_step
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
@@ -37,6 +38,8 @@ SETTINGS_SUB = {"c": "card", "g": "gateway", "w": "crypto"}
 _SETTINGS_PREFIX = {"a": "adm:st:sub:pay", "r": "res:st:sub:pay"}
 # Subsections that also open the per-asset rate editor: the wallets and the shop-wide conversion values.
 CRYPTO_RATE_SUBS = frozenset({"crypto", "crypto_rate"})
+# The API-gateway subsection opens the gateways list; its single-gateway fields only feed an empty list.
+PSP_SUB = "psp"
 _CANCEL_CODES = {"a": "adm_set", "r": "rs_set"}
 _STATE_KEY = "pde_new"
 DELETE_CONFIRM = "⚠️ «{label}» از فهرست حذف شود؟ مشتری‌ها دیگر آن را نمی‌بینند."
@@ -79,6 +82,8 @@ def destination_list_rows(sec_id: str, sub_id: str, *, for_reseller: bool) -> li
     rows = [[entry_button(kind, for_reseller=for_reseller)]] if kind else []
     if sub_id in CRYPTO_RATE_SUBS:
         rows.append([crypto_rate_entry_button(for_reseller=for_reseller)])
+    if sub_id == PSP_SUB:
+        rows.append([psp_gateways_entry_button(for_reseller=for_reseller)])
     return rows
 
 

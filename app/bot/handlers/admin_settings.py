@@ -57,6 +57,7 @@ from app.services.service_import_config import (
     KEY_OFFER_HIDE_BUTTON as IMPORT_KEY_OFFER_HIDE_BUTTON,
     KEY_PLACEMENT as IMPORT_KEY_PLACEMENT,
 )
+from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
 from app.services.user_errors import domain_error_text
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
@@ -127,6 +128,7 @@ from app.services.screen_titles import screen_caption, screen_heading, with_capt
 from app.bot.handlers.button_colors import COLORS_SECTION
 from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.guide_editor import GUIDES_SECTION
+from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.plan_scope_picker import (
     FIELD_KIND as PLAN_SCOPE_KIND,
@@ -306,6 +308,7 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("layout", "چیدمان کیبورد", "menu_layout"),
             ("order", "ترتیب دکمه‌ها", "menu_order"),
+            ("chat", CHAT_CLEANUP_GROUP, list(CHAT_CLEANUP_BOT_FIELDS)),
             ("editor", "حالت ویرایش منوها", [
                 ("screen_editor_enabled", "ویرایش منوها از داخل ربات", "toggle"),
             ]),
@@ -833,6 +836,7 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
             extra_rows=[
                 *destination_list_rows(sec_id, sub_id, for_reseller=False),
                 *label_color_rows(sec_id, sub_id, for_reseller=False),
+                *image_rows(sec_id, sub_id, for_reseller=False),
             ],
             intro=intro,
         )
@@ -1110,6 +1114,7 @@ async def _settings_location_panel(
             extra_rows=[
                 *destination_list_rows(sec_id, sub_id, for_reseller=False),
                 *label_color_rows(sec_id, sub_id, for_reseller=False),
+                *image_rows(sec_id, sub_id, for_reseller=False),
             ],
             intro=intro,
         )

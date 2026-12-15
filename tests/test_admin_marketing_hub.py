@@ -32,10 +32,10 @@ class MarketingHubKeyboardTests(unittest.TestCase):
         rows = [[b.callback_data for b in row] for row in admin_home_keyboard({}).inline_keyboard]
         self.assertIn(["nv:adm:plans", "nv:adm:marketing"], rows)
 
-    def test_hub_lists_codes_cashback_and_club_then_returns_home(self):
+    def test_hub_lists_discounts_codes_rewards_and_club_then_returns_home(self):
         self.assertEqual(
             _callbacks(admin_marketing_hub_keyboard({})),
-            ["dsc:l", "nv:adm:gc", "nv:adm:cb", "nv:adm:loy", "nv:adm:home"],
+            ["dsc:l", "rnd:h", "drl:h", "nv:adm:gc", "nv:adm:cb", "rfg:h", "nv:adm:loy", "nv:adm:home"],
         )
 
     def test_user_behavior_and_trial_users_left_for_reports_and_users(self):

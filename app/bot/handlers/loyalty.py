@@ -777,6 +777,7 @@ def _staff_rules_markup(rules: list[PointsRule]) -> InlineKeyboardMarkup:
                 )
             ]
         )
+    rows.append([InlineKeyboardButton(text="✏️ ویرایش قوانین", callback_data="lye:r")])
     rows.append(
         [InlineKeyboardButton(text="🔄 تازه‌سازی", callback_data="loyadm:rules")]
     )
@@ -799,6 +800,7 @@ def _staff_rewards_markup(rewards: list[LoyaltyReward]) -> InlineKeyboardMarkup:
                 )
             ]
         )
+    rows.append([InlineKeyboardButton(text="✏️ ویرایش و افزودن جایزه", callback_data="lye:w")])
     rows.append(
         [InlineKeyboardButton(text="🔄 تازه‌سازی", callback_data="loyadm:rewards")]
     )
@@ -891,7 +893,7 @@ async def open_admin_loyalty_rewards(
         db_user,
         format_message(
             "🎁 جوایز باشگاه",
-            body + "\n\nافزودن/ویرایش کامل از وب‌پنل؛ اینجا روشن/خاموش.",
+            body + "\n\nبا دکمه‌ها روشن/خاموش کنید؛ ویرایش و افزودن با «✏️ ویرایش و افزودن جایزه».",
         ),
         can_tiers=can_tiers,
         is_reseller_bot=is_reseller_bot,
@@ -954,11 +956,15 @@ async def open_admin_loyalty_tiers(
         db_user,
         format_message(
             "🏅 سطوح باشگاه",
-            body + "\n\nویرایش سطوح فقط از وب‌پنل (ادمین پلتفرم).",
+            body + "\n\nسطوح سراسری‌اند و فقط ادمین پلتفرم آن‌ها را ویرایش می‌کند.",
         ),
         can_tiers=True,
         is_reseller_bot=is_reseller_bot,
         reseller_owner_id=reseller_owner_id,
+        content_inline=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="✏️ ویرایش سطوح", callback_data="lye:t")]]
+        ),
+        content_caption="سطوح:",
     )
 
 def wheel_settings_callback(scope: int | None) -> str:
@@ -983,6 +989,7 @@ def _staff_settings_markup(*, enabled: bool, scope: int | None) -> InlineKeyboar
                 )
             ],
             [InlineKeyboardButton(text="🎡 تنظیمات چرخ شانس", callback_data=wheel_settings_callback(scope))],
+            [InlineKeyboardButton(text="🎁 جوایز چرخ شانس", callback_data="lye:p")],
             [InlineKeyboardButton(text="🔄 تازه‌سازی", callback_data="loyadm:settings")],
             [kb.back_button(None, "nv:adm:loy")],
         ]
