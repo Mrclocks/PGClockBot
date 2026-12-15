@@ -192,6 +192,11 @@ class DeadEndGuardMiddleware(BaseMiddleware):
         before_tap = _panel_before_tap(bot, event)
         with watching_answers(int(bot.id), chat_id) as answers:
             result = await handler(event, data)
-        if answers.bare_id is not None and not answers.has_buttons:
+        # A handler may keep the message only after editing it (a closed checkout is a payment record).
+        if (
+            answers.bare_id is not None
+            and not answers.has_buttons
+            and not is_kept((answers.bot_id, answers.chat_id), answers.bare_id)
+        ):
             await add_back_button(bot, answers, await back_target(data.get("state"), before_tap))
         return result
