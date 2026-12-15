@@ -6,10 +6,19 @@ from typing import Any, Awaitable, Callable, Dict
 
 from aiogram import BaseMiddleware, Bot
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import CallbackQuery, Message, ReplyKeyboardRemove, TelegramObject, Update
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    ReplyKeyboardRemove,
+    TelegramObject,
+    Update,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot.admin_menu_entries import MAIN_MENU_CALLBACK
 from app.bot.screen_replay import is_replayed
 from app.config import get_settings
 from app.db.models import BotUser
@@ -854,6 +863,17 @@ class TermsEntryMiddleware(BaseMiddleware):
         return None
 
 
+UNHANDLED_ERROR_TEXT = "خطایی رخ داد. لطفاً دوباره /start را بزنید."
+UNHANDLED_ERROR_HOME_LABEL = "🏠 بازگشت به منو"
+
+
+def _unhandled_error_keyboard() -> InlineKeyboardMarkup:
+    """The crash notice still leads somewhere: the main menu, which also clears a half-done input."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text=UNHANDLED_ERROR_HOME_LABEL, callback_data=MAIN_MENU_CALLBACK)]]
+    )
+
+
 class ErrorLogMiddleware(BaseMiddleware):
     async def __call__(
         self,
@@ -876,7 +896,7 @@ class ErrorLogMiddleware(BaseMiddleware):
             msg = _reply_message(event)
             if msg:
                 try:
-                    await msg.answer("خطایی رخ داد. لطفاً دوباره /start را بزنید.")
+                    await msg.answer(UNHANDLED_ERROR_TEXT, reply_markup=_unhandled_error_keyboard())
                 except Exception:
                     logger.debug("__call__: ignored failure", exc_info=True)
             # do not re-raise so polling keeps running

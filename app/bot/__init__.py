@@ -10,6 +10,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import TelegramObject
 
 from app.bot.chat_screen import ChatScreenMiddleware, install_screen_rules
+from app.bot.dead_end_guard import DeadEndGuardMiddleware, install_dead_end_guard
 from app.bot.edit_mode import EditModeMiddleware
 from app.bot.entry_gate import EntryApprovalMiddleware
 from app.bot.panel_history import PanelHistoryMiddleware
@@ -103,7 +104,7 @@ def create_bot(token: str | None = None, *, session: BaseSession | None = None) 
         session=session or telegram_session(),
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    return install_screen_rules(install_replay_guard(bot))
+    return install_dead_end_guard(install_screen_rules(install_replay_guard(bot)))
 
 
 def bot_routers() -> list[Router]:
@@ -378,6 +379,8 @@ def create_dispatcher() -> Dispatcher:
     dp.update.middleware(ScreenSettingsMiddleware())
     # Before the join and terms gates, so their prompts are tidied like any other screen.
     dp.update.middleware(ChatScreenMiddleware())
+    # Inside the chat tidy-up: a buttonless answer gets «بازگشت» before older messages are swept.
+    dp.update.middleware(DeadEndGuardMiddleware())
     dp.update.middleware(ForceJoinMiddleware())
     dp.update.middleware(TermsEntryMiddleware())
     # After the join and terms gates: a customer first joins and agrees, then waits for approval.

@@ -85,10 +85,11 @@ class ResellerBotManager:
             await self._stop_locked(reseller_profile_id)
             # app.bot imports this module; import here, like chat_menu below, to avoid a cycle.
             from app.bot.chat_screen import install_screen_rules
+            from app.bot.dead_end_guard import install_dead_end_guard
             from app.bot.screen_replay import install_replay_guard
 
             bot = Bot(token=token, session=telegram_session(), default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-            bot = install_screen_rules(install_replay_guard(bot))
+            bot = install_dead_end_guard(install_screen_rules(install_replay_guard(bot)))
             registered = False
             try:
                 me = await asyncio.wait_for(bot.get_me(request_timeout=12), timeout=15)
