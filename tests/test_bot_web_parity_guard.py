@@ -125,11 +125,11 @@ BOT_OTHER_EDITORS: dict[str, str] = {
     "connection_guides": "تنظیمات › آموزش اتصال (ویرایشگر آموزش‌ها، gde:*)",
     "crypto_asset_rates": "پرداخت › رمزارز › نرخ تبدیل هر ارز (ویرایشگر cre:*)",
     "psp_gateways": "پرداخت › درگاه API › درگاه‌های API (ویرایشگر pge:*، کلیدها پنهان و پیام حاوی کلید پاک می‌شود)",
+    "qr_background": "تنظیمات › تحویل سرویس › QR اشتراک › عکس پس‌زمینه (فرستادن عکس، img:*)",
 }
 
 # Web settings that stay on the web for both bots, and why.
 WEB_ONLY_SETTINGS: dict[str, str] = {
-    "qr_background": "آپلود تصویر با پیش‌نمایش",
     "admin_daily_report_template": "انتخاب‌گر متغیر و پیش‌نمایش گزارش",
     "service_import_paths": "مسیرهای پنل واحد؛ فقط مالک در وب",
     "service_import_admins": "ادمین‌های پنل واحد؛ فقط مالک در وب",

@@ -112,6 +112,7 @@ from app.services.screen_titles import screen_caption, screen_heading, with_capt
 from app.bot.handlers.button_colors import COLORS_SECTION
 from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.guide_editor import GUIDES_SECTION
+from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.plan_scope_picker import (
     FIELD_KIND as PLAN_SCOPE_KIND,
@@ -771,6 +772,7 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
                     [InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"res:st:edit:{key}")]
                 )
     rows.extend(destination_list_rows(sec_id, sub_id, for_reseller=True))
+    rows.extend(image_rows(sec_id, sub_id, for_reseller=True))
     rows.append([kb.back_button(None, sub_back("res", sec_id, sub_id))])
     if sub_id == "bbc":
         from app.services.payment_providers.bezanbecard import SETUP_HELP_HTML

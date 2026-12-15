@@ -940,3 +940,5 @@ tests/test_bot_marketing_create.py
 tests/test_bot_loyalty_edits.py
 # Order purge, trial reset and server tools in the bots: shop scope, owner-only tools.
 tests/test_bot_upkeep_tools.py
+# QR background and bot profile photo from the bots: image checks, shop scope, owner gate.
+tests/test_bot_images.py
