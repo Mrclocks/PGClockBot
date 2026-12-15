@@ -103,6 +103,9 @@ def _monotonic_at(sent_at: datetime, now_mono: float, now_utc: datetime) -> floa
 def _restore(key: ChatKey, rows: list[StoredMessage]) -> None:
     now_mono, now_utc = time.monotonic(), datetime.now(timezone.utc)
     for row in reversed(rows):  # oldest first, so the per-chat bound keeps the newest
+        if is_kept(key, row.message_id):
+            # Kept during this update; its queued removal may not be written yet.
+            continue
         target = _homes if row.kind == KIND_HOME else _log
         target.add(key, row.message_id, _monotonic_at(row.sent_at, now_mono, now_utc))
 

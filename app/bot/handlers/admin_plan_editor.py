@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin, require_bot_owner_handler
 from app.bot.handlers.admin_states import AdminStates
+from app.bot.handlers.plan_extra_offer_bot import open_offer_row
 from app.bot.nav_input import finish_text_step, form_origin
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.config import get_settings
@@ -182,6 +183,7 @@ def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMark
             [kb._ikb(carry_button_text(p, kind), callback_data=f"adm:plan:flag:carry:{code}:{p.id}")]
             for code, kind in CARRY_CODES.items()
         ],
+        open_offer_row(p),
         [
             kb._ikb(
                 "⏸ خاموش" if p.is_active else "▶️ روشن",

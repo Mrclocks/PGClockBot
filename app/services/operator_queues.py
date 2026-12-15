@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import and_, case, func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import (
@@ -207,6 +208,10 @@ async def pending_receipt_in_queue(
     return (row[0], row[1]) if row else None
 
 
+# An alias, so the page query can still join Payment for the customer.
+_review_payment = aliased(Payment)
+
+
 def _psp_review_filter(shop_id: int | None) -> tuple[ColumnElement[bool], ...]:
     scope = (
         PaymentSettlement.shop_owner_id.is_(None)
@@ -218,6 +223,14 @@ def _psp_review_filter(shop_id: int | None) -> tuple[ColumnElement[bool], ...]:
         PaymentSettlement.status == SettlementStatus.FAILED.value,
         PaymentSettlement.error_message.is_not(None),
         PaymentSettlement.error_message.like(f"{REVIEW_PREFIX}%"),
+        # The review mark stays on the settlement after staff approve or reject the
+        # payment, so only a payment still waiting for that decision is in the queue.
+        select(_review_payment.id)
+        .where(
+            _review_payment.id == PaymentSettlement.payment_id,
+            _review_payment.status == PaymentStatus.PENDING.value,
+        )
+        .exists(),
         scope,
     )
 

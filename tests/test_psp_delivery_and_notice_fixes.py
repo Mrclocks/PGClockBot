@@ -455,6 +455,47 @@ class PspDeliveryAndNoticeFixesTests(PostgresTestCase):
         self.assertEqual(psp_page.total, 1)
         self.assertEqual(other_shop_psp, 0)
 
+    async def test_psp_review_queue_drops_settlement_once_staff_decided_its_payment(self) -> None:
+        from app.services.operator_queues import count_psp_review_settlements, psp_review_settlements_page
+
+        async with self.Session() as session:
+            user = BotUser(
+                telegram_id=8131, username="rvq", full_name="Review Queue", referral_code="rvq1", role=Role.USER.value
+            )
+            session.add(user)
+            await session.flush()
+            statuses = (PaymentStatus.PENDING, PaymentStatus.APPROVED, PaymentStatus.REJECTED)
+            payments = [
+                Payment(user_id=user.id, amount=10_000, is_wallet_topup=True, status=status.value)
+                for status in statuses
+            ]
+            session.add_all(payments)
+            await session.flush()
+            session.add_all(
+                PaymentSettlement(
+                    payment_id=int(payment.id),
+                    shop_owner_id=None,
+                    tenant_key=0,
+                    channel=CHANNEL_PSP,
+                    provider="blupal",
+                    status=SettlementStatus.FAILED.value,
+                    error_message="review:gateway_missing",
+                    amount=10_000,
+                    currency="IRT",
+                    idempotency_key=idem_key_psp(int(payment.id)),
+                )
+                for payment in payments
+            )
+            await session.commit()
+            pending_id = int(payments[0].id)
+
+        async with self.Session() as session:
+            count = await count_psp_review_settlements(session, shop_id=None)
+            page = await psp_review_settlements_page(session, shop_id=None, page=0)
+
+        self.assertEqual(count, 1)
+        self.assertEqual([row[0].payment_id for row in page.items], [pending_id])
+
     async def test_blupal_persistent_errors_alert_once_and_review_near_window_end(self) -> None:
         from datetime import datetime, timedelta, timezone
 
@@ -586,7 +627,10 @@ class PspDeliveryAndNoticeFixesTests(PostgresTestCase):
                 )
             await session.commit()
 
+        outer_in_transaction: list[bool] = []
+
         def _handler(request: httpx.Request) -> httpx.Response:
+            outer_in_transaction.append(outer.in_transaction())
             inv_id = int(request.url.path.rstrip("/").split("/")[-1])
             return httpx.Response(
                 200,
@@ -605,9 +649,11 @@ class PspDeliveryAndNoticeFixesTests(PostgresTestCase):
                 patch.object(blupal, "_http", return_value=client),
                 patch("app.services.payment_settlement.deliver_psp_once", AsyncMock()),
             ):
-                async with self.Session() as session:
-                    settled = await poll_psp_settlements(session, session_factory=self.Session, concurrency=2)
+                async with self.Session() as outer:
+                    settled = await poll_psp_settlements(outer, session_factory=self.Session, concurrency=2)
         self.assertEqual(settled, 2)
+        # The batch read is closed before the gateway calls, not held open across them.
+        self.assertEqual(outer_in_transaction, [False, False])
 
     async def test_notify_payer_enqueues_durable_retry_and_delivers_via_notice_queue(self) -> None:
         from app.db.models import CustomerNotice

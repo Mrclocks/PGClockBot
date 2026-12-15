@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.list_pages import page_number
+from app.bot.handlers.plan_extra_offer_bot import open_offer_row
+from app.bot.handlers.shop_plan_fields import basic_field_rows, shop_quota_staff
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan, ResellerProfile
 from app.services.catalog_descriptions import description_html
@@ -131,6 +133,8 @@ def _plan_item_kb(plan: Plan) -> InlineKeyboardMarkup:
                 ),
                 InlineKeyboardButton(text="🗑 حذف", callback_data=f"res:plan:del:{plan.id}"),
             ],
+            *basic_field_rows(plan),
+            open_offer_row(plan),
             *[
                 [InlineKeyboardButton(text=carry_button_text(plan, kind), callback_data=f"res:plan:carry:{code}:{plan.id}")]
                 for code, kind in CARRY_CODES.items()
@@ -352,16 +356,6 @@ async def res_plan_description_save(
     )
 
 
-def _shop_quota_staff(profile: ResellerProfile) -> dict:
-    """The shop's PasarGuard admin, as delivery checks role limits for it."""
-    return {
-        "role": "reseller",
-        "bot_user_id": int(profile.user_id),
-        "pg_admin_username": profile.pg_admin_username,
-        "pg_role_id": profile.pg_role_id,
-    }
-
-
 @router.callback_query(F.data.regexp(r"^res:plan:hwid:\d+$"))
 async def res_plan_hwid_ask(
     callback: CallbackQuery,
@@ -427,7 +421,7 @@ async def res_plan_hwid_save(
         return
     try:
         limit = device_limit_from_bot_text(message.text)
-        await change_plan_device_limit(_shop_quota_staff(profile), plan, limit, session=session)
+        await change_plan_device_limit(shop_quota_staff(profile), plan, limit, session=session)
     except ValueError as exc:
         await message.answer(html.escape(str(exc)))
         return

@@ -18,6 +18,7 @@ from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner_handler
 from app.bot.handlers.admin_settings import CUSTOM_PRICE
+from app.bot.handlers.reseller_plan_capacity_admin import capacity_rows
 from app.config import get_settings
 from app.db.models import BotUser, Plan, ResellerPlan
 from app.services.billing import PaygRateError, require_positive_payg_rate
@@ -1535,6 +1536,7 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
         rows.append(
             [InlineKeyboardButton(text="✏️ نرخ / گیگ", callback_data=f"adm:resplan:edit:rate:{pid}")]
         )
+    rows.extend(capacity_rows(plan))
     rows.append(
         [InlineKeyboardButton(text="📁 گروه PG", callback_data=f"adm:resplan:edit:grp:{pid}")]
     )
