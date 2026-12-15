@@ -1,7 +1,8 @@
 """Settings of «تأیید ورود کاربران جدید»: keys, defaults, the settings form and their parsing.
 
-Each shop (and the platform) has its own copy of these keys. ``entry_approval_since`` is not
-shown in any form: it records when the gate was last switched on, so customers who joined
+Each shop (and the platform) has its own copy of these keys. The gate has two independent
+switches: admin approval and the phone step; either one turns the gate on. ``entry_approval_since``
+is not shown in any form: it records when the gate was last switched on, so customers who joined
 before that moment keep using the bot.
 """
 
@@ -41,8 +42,8 @@ ENTRY_APPROVAL_DEFAULTS: dict[str, str] = {
     KEY_EXPIRE_DAYS: "0",
     KEY_SUPPORT: "1",
     KEY_PHONE_TEXT: (
-        "📱 برای ثبت درخواست ورود، شماره تماس خودتان را با دکمهٔ زیر ارسال کنید.\n"
-        "شماره فقط برای بررسی درخواست به ادمین نشان داده می‌شود و ذخیره نمی‌شود."
+        "📱 برای ورود به ربات، شماره تماس همین حساب تلگرام را با دکمهٔ زیر ارسال کنید.\n"
+        "شمارهٔ کامل ذخیره نمی‌شود."
     ),
     KEY_PENDING_TEXT: (
         "⏳ درخواست ورود شما ثبت شد و در انتظار تأیید ادمین است.\n"
@@ -78,10 +79,10 @@ def entry_approval_setting_fields() -> list[tuple[str, str, str, str]]:
         ),
         (
             KEY_REQUIRE_PHONE,
-            "دریافت شماره تماس قبل از درخواست",
+            "شماره تماس اجباری هنگام ورود",
             "toggle",
-            "کاربر اول شمارهٔ همین حساب تلگرام را می‌فرستد و بعد درخواست برای ادمین می‌رود. "
-            "شماره فقط در پیام ادمین دیده می‌شود و خام ذخیره نمی‌شود؛ برای خرید هم تأییدشده حساب می‌شود.",
+            "کاربر جدید پیش از دیدن منو شمارهٔ همین حساب تلگرام را می‌فرستد. بدون تأیید ادمین بلافاصله وارد می‌شود، "
+            "وگرنه درخواستش برای ادمین می‌رود. کاربران قبلی معاف‌اند و شمارهٔ کامل ذخیره نمی‌شود.",
         ),
         (
             KEY_SUPPORT,
@@ -110,8 +111,14 @@ def entry_approval_setting_fields() -> list[tuple[str, str, str, str]]:
 
 
 def entry_approval_visibility() -> dict[str, tuple[str, tuple[str, ...]]]:
-    """Every other field of the card shows only while the gate is on."""
-    return {key: (KEY_ENABLED, ("1",)) for key, *_ in entry_approval_setting_fields() if key != KEY_ENABLED}
+    """The phone switch always shows; its text follows it, every other field follows admin approval."""
+    visibility = {
+        key: (KEY_ENABLED, ("1",))
+        for key, *_ in entry_approval_setting_fields()
+        if key not in {KEY_ENABLED, KEY_REQUIRE_PHONE}
+    }
+    visibility[KEY_PHONE_TEXT] = (KEY_REQUIRE_PHONE, ("1",))
+    return visibility
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +130,11 @@ class EntryApprovalConfig:
     retry_hours: int
     expire_days: int
     show_support: bool
+
+    @property
+    def is_active(self) -> bool:
+        """The gate applies while admin approval or the phone step is on."""
+        return self.enabled or self.require_phone
 
 
 def _is_on(value: str | None) -> bool:
@@ -158,26 +170,30 @@ def read_config(ui: Mapping[str, str]) -> EntryApprovalConfig:
     )
 
 
+def _gate_on(values: Mapping[str, str]) -> bool:
+    return _is_on(values.get(KEY_ENABLED)) or _is_on(values.get(KEY_REQUIRE_PHONE))
+
+
 def touches_entry_approval(values: Mapping[str, str]) -> bool:
-    return KEY_ENABLED in values or KEY_SINCE in values or any(k in values for k in ENTRY_APPROVAL_NUMBER_BOUNDS)
+    switches = (KEY_ENABLED, KEY_REQUIRE_PHONE, KEY_SINCE)
+    return any(k in values for k in switches) or any(k in values for k in ENTRY_APPROVAL_NUMBER_BOUNDS)
 
 
 def prepare_saved_values(values: dict[str, str], current: Mapping[str, str]) -> dict[str, str]:
     """``values`` ready to store: numbers clamped, and the moment the gate was switched on.
 
-    Saving the form again while the gate stays on keeps the first moment, so the customers
-    exempted then stay exempted; switching it off clears it. ``entry_approval_since`` itself
-    is never taken from a form.
+    The gate is on while admin approval or the phone step is on. Saving the form again while
+    it stays on keeps the first moment, so the customers exempted then stay exempted; switching
+    both off clears it. ``entry_approval_since`` itself is never taken from a form.
     """
     out = {k: v for k, v in values.items() if k != KEY_SINCE}
     for key in ENTRY_APPROVAL_NUMBER_BOUNDS:
         if key in out:
             out[key] = str(_bounded(out[key], key, int(ENTRY_APPROVAL_DEFAULTS[key])))
-    if KEY_ENABLED not in out:
+    if KEY_ENABLED not in out and KEY_REQUIRE_PHONE not in out:
         return out
-    turning_on = _is_on(out[KEY_ENABLED])
-    if not turning_on:
+    if not _gate_on({**current, **out}):
         out[KEY_SINCE] = ""
-    elif not _is_on(current.get(KEY_ENABLED)) or not parse_since(current.get(KEY_SINCE)):
+    elif not _gate_on(current) or not parse_since(current.get(KEY_SINCE)):
         out[KEY_SINCE] = datetime.now(timezone.utc).isoformat()
     return out

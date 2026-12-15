@@ -557,7 +557,7 @@
   "entry_approval_enabled": "0",
   "entry_approval_expire_days": "0",
   "entry_approval_pending_text": "⏳ درخواست ورود شما ثبت شد و در انتظار تأیید ادمین است.\nبه محض تأیید، همین‌جا به شما خبر می‌دهیم.",
-  "entry_approval_phone_text": "📱 برای ثبت درخواست ورود، شماره تماس خودتان را با دکمهٔ زیر ارسال کنید.\nشماره فقط برای بررسی درخواست به ادمین نشان داده می‌شود و ذخیره نمی‌شود.",
+  "entry_approval_phone_text": "📱 برای ورود به ربات، شماره تماس همین حساب تلگرام را با دکمهٔ زیر ارسال کنید.\nشمارهٔ کامل ذخیره نمی‌شود.",
   "entry_approval_rejected_text": "درخواست ورود شما به ربات تأیید نشد.",
   "entry_approval_require_phone": "0",
   "entry_approval_retry_hours": "24",
