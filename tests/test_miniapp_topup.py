@@ -260,16 +260,16 @@ class TopupReceiptTests(MiniAppTopupTestCase):
         self.assertEqual(sorted([first.status_code, second.status_code]), [200, 400])
         self.notify_pending.assert_awaited_once()
 
-    async def test_auto_approved_receipt_credits_the_wallet_once(self) -> None:
+    async def test_a_top_up_receipt_waits_for_staff_even_with_auto_approval_on(self) -> None:
         self.auto_approve = "1"
         payment_id = await self.started()
         response = await self.upload(payment_id)
-        self.assertEqual(response.json()["status"], "approved", response.text)
-        self.assertEqual(await self.wallet(), 100000)
-        self.assertEqual((await self.upload(payment_id)).status_code, 400)
-        self.assertEqual(await self.wallet(), 100000)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertNotEqual(response.json()["status"], "approved", response.text)
+        self.assertEqual(await self.wallet(), 0)
+        self.notify_pending.assert_awaited_once()
         credits = await self.session.scalar(select(func.count()).select_from(WalletTransaction).where(WalletTransaction.user_id == 1))
-        self.assertEqual(credits, 1)
+        self.assertEqual(credits, 0)
 
     async def test_another_customers_payment_is_not_found(self) -> None:
         payment_id = await self.started()
