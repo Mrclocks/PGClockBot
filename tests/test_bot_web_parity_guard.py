@@ -106,6 +106,9 @@ BOT_SETTINGS_OUTSIDE_WEB_TABS: dict[str, str] = {
         "user_alert_low_traffic_unit", "user_alert_low_time_unit",
     )},
     **{key: "وب: باشگاه › چرخ شانس › تنظیمات" for key in WHEEL_KEYS},
+    **{key: "وب: تنظیمات ربات › چیدمان منو › کارت پاک‌سازی چت (فرم اختصاصی)" for key in (
+        "chat_cleanup_enabled", "menu_keyboard_persistent", "show_restart_button",
+    )},
     "custom_service_name_enabled": "وب: تنظیمات ربات › قالب نام‌گذاری",
     "miniapp_shops_enabled": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",
     "miniapp_notice": "وب: تنظیمات ربات › مینی‌اپ (فرم اختصاصی)",

@@ -57,6 +57,7 @@ from app.services.service_import_config import (
     KEY_OFFER_HIDE_BUTTON as IMPORT_KEY_OFFER_HIDE_BUTTON,
     KEY_PLACEMENT as IMPORT_KEY_PLACEMENT,
 )
+from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
 from app.services.user_errors import domain_error_text
 from app.services.settings_button_labels import (
     BTN_PAY_CARD,
@@ -305,6 +306,7 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("layout", "چیدمان کیبورد", "menu_layout"),
             ("order", "ترتیب دکمه‌ها", "menu_order"),
+            ("chat", CHAT_CLEANUP_GROUP, list(CHAT_CLEANUP_BOT_FIELDS)),
             ("editor", "حالت ویرایش منوها", [
                 ("screen_editor_enabled", "ویرایش منوها از داخل ربات", "toggle"),
             ]),
