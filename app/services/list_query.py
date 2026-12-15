@@ -93,7 +93,9 @@ def build_list_pager(
 
 # Letters typed on an Arabic keyboard, and the zero-width joiner, mean the same as their Persian forms.
 SEARCH_LETTER_FOLDS = {"ي": "ی", "ك": "ک", "\u200c": " "}
-_DIGIT_FOLDS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+# Persian and Arabic-Indic digits mean the same as ASCII digits.
+SEARCH_DIGIT_FOLDS = dict(zip("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789", strict=True))
+_DIGIT_FOLDS = str.maketrans(SEARCH_DIGIT_FOLDS)
 
 
 def fold_search_text(raw: str | None) -> str:
