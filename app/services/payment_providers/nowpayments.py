@@ -262,31 +262,11 @@ class NowPaymentsAdapter:
             logger.warning("NOWPayments payment %s belongs to another invoice", payment_id)
             return VerifyResult(False, invoice_id, message=_NOT_PAID)
         order_id = str(expected_invoice_id or "")
-        expected_usd_raw = callback_params.get("_expected_price_usd")
-        expected_usd: Decimal | None = None
-        if expected_usd_raw not in (None, ""):
-            try:
-                expected_usd = Decimal(str(expected_usd_raw))
-            except Exception:
-                expected_usd = None
-        return _payment_result(
-            data,
-            invoice_id=invoice_id,
-            payment_id=payment_id,
-            amount=amount,
-            order_id=order_id,
-            expected_price_usd=expected_usd,
-        )
+        return _payment_result(data, invoice_id=invoice_id, payment_id=payment_id, amount=amount, order_id=order_id)
 
 
 def _payment_result(
-    data: dict[str, Any],
-    *,
-    invoice_id: str,
-    payment_id: str,
-    amount: int,
-    order_id: str,
-    expected_price_usd: Decimal | None = None,
+    data: dict[str, Any], *, invoice_id: str, payment_id: str, amount: int, order_id: str
 ) -> VerifyResult:
     """The outcome of a payment already known to belong to the settlement's invoice."""
     status = str(data.get("payment_status") or "").strip().lower()
@@ -297,22 +277,6 @@ def _payment_result(
         return VerifyResult(
             False, invoice_id, message=_NOT_PAID, reference=payment_id, review_reason="invoice_mismatch"
         )
-    if expected_price_usd is not None:
-        raw_price = data.get("price_amount")
-        try:
-            actual_usd = Decimal(str(raw_price))
-        except Exception:
-            actual_usd = Decimal("-1")
-        if actual_usd < expected_price_usd - Decimal("0.01"):
-            logger.warning(
-                "NOWPayments payment %s price_amount=%s below expected=%s",
-                payment_id,
-                raw_price,
-                expected_price_usd,
-            )
-            return VerifyResult(
-                False, invoice_id, message=_NOT_PAID, reference=payment_id, review_reason="amount_mismatch"
-            )
     if status == _FINISHED:
         return VerifyResult(True, invoice_id, amount=int(amount), reference=payment_id, paid_at=paid_at)
     if status == _PARTIALLY_PAID:

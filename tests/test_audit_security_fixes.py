@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from decimal import Decimal
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -13,7 +12,6 @@ from app.services import setup_wizard, ssl_certs
 from app.services.action_center import check_pg_connection
 from app.services.payment_providers.base import CheckoutRequest
 from app.services.payment_providers.card_auto import parse_card_auto_event
-from app.services.payment_providers.nowpayments import _payment_result
 from app.services.payment_providers.zarinpal import ZarinpalAdapter
 
 
@@ -38,36 +36,6 @@ def test_update_env_keys_blocks_newline_injection_and_preserves_backslashes(
 def test_parse_card_auto_event_rejects_boolean_amount() -> None:
     with pytest.raises(ValueError, match="amount invalid"):
         parse_card_auto_event({"amount": True, "external_ref": "ref-1", "payment_id": 1})
-
-
-def test_nowpayments_payment_result_rejects_underpaid_price_amount() -> None:
-    data = {
-        "order_id": "ord-1",
-        "price_currency": "usd",
-        "price_amount": "1.00",
-        "payment_status": "finished",
-        "updated_at": "2026-12-16T00:00:00Z",
-    }
-    res = _payment_result(
-        data,
-        invoice_id="inv-1",
-        payment_id="pay-1",
-        amount=500_000,
-        order_id="ord-1",
-        expected_price_usd=Decimal("10.00"),
-    )
-    assert res.ok is False
-    assert res.review_reason == "amount_mismatch"
-
-    ok_res = _payment_result(
-        {**data, "price_amount": "10.00"},
-        invoice_id="inv-1",
-        payment_id="pay-1",
-        amount=500_000,
-        order_id="ord-1",
-        expected_price_usd=Decimal("10.00"),
-    )
-    assert ok_res.ok is True
 
 
 def test_zarinpal_rejects_invalid_currency_and_amount() -> None:

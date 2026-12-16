@@ -1154,20 +1154,11 @@ async def complete_psp_return(
         external_ref = _psp_return_external_ref(settlement, callback_params)
         expected_id = int(settlement.id)
 
-    verify_params = dict(callback_params)
-    if provider == "nowpayments" and settlement.provider_payload:
-        try:
-            saved_payload = json.loads(settlement.provider_payload)
-        except ValueError:
-            saved_payload = None
-        if isinstance(saved_payload, dict) and saved_payload.get(PRICE_USD_KEY) not in (None, ""):
-            verify_params["_expected_price_usd"] = saved_payload[PRICE_USD_KEY]
-
     # Real PSP: callback alone is never enough — adapter.verify talks to provider.
     verified = await adapter.verify(
         external_ref=external_ref,
         amount=int(settlement.amount),
-        callback_params=verify_params,
+        callback_params=callback_params,
         expected_invoice_id=expected_id,
     )
     return await _finish_verified_psp(session, settlement, payment, verified, external_ref=external_ref)
