@@ -17,12 +17,13 @@ import json
 import logging
 import secrets
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import case, or_, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -486,6 +487,84 @@ async def create_psp_checkout(
     return row
 
 
+# How long a new PSP attempt without its link belongs to the request that created it. Longer
+# than any provider call (their clients time out at 20 s), so a live attempt is never taken
+# over, while one left behind by a crash is reused once this has passed.
+PSP_CHECKOUT_LEASE = timedelta(seconds=60)
+RACED_CHECKOUT_MESSAGE = "ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید"
+
+
+@dataclass(frozen=True, slots=True)
+class _PspCheckoutFields:
+    shop_owner_id: int | None
+    provider: str
+    gateway_id: str
+    amount: int
+
+
+async def _take_over_psp_settlement(
+    session: AsyncSession, existing: PaymentSettlement, fields: _PspCheckoutFields
+) -> PaymentSettlement | None:
+    """Claim a failed or abandoned PSP attempt for a new link; None while another request owns it.
+
+    The claim matches the row as it was read, so of two requests that read the same attempt
+    only one wins, and a fresh attempt still waiting for its link is left to its creator.
+    """
+    seen_updated_at = existing.updated_at
+    still_creating = (PaymentSettlement.status == SettlementStatus.CREATED.value) & (
+        PaymentSettlement.updated_at > func.now() - PSP_CHECKOUT_LEASE
+    )
+    claimed = await session.execute(
+        update(PaymentSettlement)
+        .where(
+            PaymentSettlement.id == int(existing.id),
+            PaymentSettlement.status == existing.status,
+            PaymentSettlement.updated_at.is_(None)
+            if seen_updated_at is None
+            else PaymentSettlement.updated_at == seen_updated_at,
+            ~still_creating,
+        )
+        .values(
+            shop_owner_id=fields.shop_owner_id,
+            tenant_key=tenant_key_for(fields.shop_owner_id),
+            provider=fields.provider,
+            gateway_id=fields.gateway_id,
+            amount=fields.amount,
+            status=SettlementStatus.CREATED.value,
+            error_message=None,
+            external_ref=None,
+            checkout_url=None,
+            provider_payload=None,
+            settled_at=None,
+            checkout_token=secrets.token_urlsafe(24),
+            updated_at=func.now(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        return None
+    await session.refresh(existing)
+    return existing
+
+
+async def _await_raced_psp_checkout(
+    session: AsyncSession, *, idem: str, payment_id: int
+) -> tuple[PaymentSettlement, Card | None]:
+    """The attempt another request is creating, once it has its link (or has ended)."""
+    raced = await _await_open_settlement(
+        session, idem=idem, payment_id=payment_id, channel=CHANNEL_PSP, require_checkout_url=True
+    )
+    if raced is None:
+        raise ValueError(RACED_CHECKOUT_MESSAGE)
+    if raced.status in {
+        SettlementStatus.FAILED.value, SettlementStatus.SETTLING.value, SettlementStatus.SETTLED.value,
+    }:
+        return raced, None
+    if (raced.checkout_url or "").strip():
+        return raced, None
+    raise ValueError(RACED_CHECKOUT_MESSAGE)
+
+
 async def create_psp_checkout_with_details(
     session: AsyncSession,
     payment: Payment,
@@ -549,20 +628,13 @@ async def create_psp_checkout_with_details(
     if existing:
         if _checkout_to_keep(existing):
             return existing, None
-        # FAILED / CREATED without URL / stale → reuse same row (deterministic key).
-        settlement = existing
-        settlement.shop_owner_id = shop_owner_id
-        settlement.tenant_key = tenant_key_for(shop_owner_id)
-        settlement.provider = provider
-        settlement.gateway_id = gateway.id
-        settlement.amount = int(payment.amount)
-        settlement.status = SettlementStatus.CREATED.value
-        settlement.error_message = None
-        settlement.external_ref = None
-        settlement.checkout_url = None
-        settlement.provider_payload = None
-        settlement.settled_at = None
-        settlement.checkout_token = secrets.token_urlsafe(24)
+        fields = _PspCheckoutFields(
+            shop_owner_id=shop_owner_id, provider=provider, gateway_id=gateway.id, amount=int(payment.amount)
+        )
+        settlement = await _take_over_psp_settlement(session, existing, fields)
+        if settlement is None:
+            # Another request holds this attempt and is asking the provider for its link now.
+            return await _await_raced_psp_checkout(session, idem=idem, payment_id=int(payment.id))
     else:
         candidate = PaymentSettlement(
             payment_id=int(payment.id),
@@ -580,38 +652,7 @@ async def create_psp_checkout_with_details(
         inserted = await _insert_settlement_race_safe(session, candidate)
         if inserted is not candidate:
             # Lost insert race — never roll back caller; wait for winner checkout.
-            try:
-                await session.refresh(inserted)
-            except Exception:
-                inserted = await _get_by_idem(session, idem) or inserted
-            if inserted is not None and inserted.status == SettlementStatus.AWAITING.value and (
-                inserted.checkout_url or ""
-            ).strip():
-                return inserted, None
-            if inserted is not None and inserted.status in {
-                SettlementStatus.SETTLING.value,
-                SettlementStatus.SETTLED.value,
-            }:
-                return inserted, None
-            raced = await _await_open_settlement(
-                session,
-                idem=idem,
-                payment_id=int(payment.id),
-                channel=CHANNEL_PSP,
-                require_checkout_url=True,
-            )
-            if raced is None:
-                raise ValueError("ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید")
-            if raced.status == SettlementStatus.FAILED.value:
-                return raced, None
-            if raced.status in {
-                SettlementStatus.SETTLING.value,
-                SettlementStatus.SETTLED.value,
-            }:
-                return raced, None
-            if (raced.checkout_url or "").strip():
-                return raced, None
-            raise ValueError("ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید")
+            return await _await_raced_psp_checkout(session, idem=idem, payment_id=int(payment.id))
         settlement = inserted
 
     adapter = get_psp_adapter(provider, ui=gateway.adapter_settings(), public_base_url=base)
