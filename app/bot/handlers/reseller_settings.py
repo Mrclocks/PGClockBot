@@ -35,7 +35,6 @@ from app.services.rich_text import pack_setting_from_message
 from app.services.users import (
     get_all_settings,
     get_setting,
-    normalize_force_join_channel_value,
     on,
     reset_shop_reseller_id,
     set_setting,
@@ -117,6 +116,7 @@ from app.bot.handlers.button_colors import COLORS_SECTION
 from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.guide_editor import GUIDES_SECTION
 from app.bot.handlers.bot_images_bot import image_rows
+from app.bot.handlers.force_join_editor import channel_list_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.payment_list_entries import sub_entry_callback
 from app.bot.plan_scope_picker import (
@@ -282,7 +282,6 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("force", "کانال اجباری", [
                 ("force_join_enabled", "فعال", "toggle"),
-                ("force_join_channel", "کانال‌ها (هر خط یکی)", "text"),
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
                 ("btn_force_join", "متن دکمه لینک کانال", "text"),
                 ("btn_force_join_check", "متن دکمه بررسی", "text"),
@@ -752,6 +751,7 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
                     [InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"res:st:edit:{key}")]
                 )
     rows.extend(destination_list_rows(sec_id, sub_id, for_reseller=True))
+    rows.extend(channel_list_rows(sec_id, sub_id, for_reseller=True))
     rows.extend(label_color_rows(sec_id, sub_id, for_reseller=True))
     rows.extend(image_rows(sec_id, sub_id, for_reseller=True))
     rows.append([kb.back_button(None, sub_back("res", sec_id, sub_id))])
@@ -1155,10 +1155,6 @@ async def settings_edit_ask(
         return
     with _Scoped(profile.user_id):
         cur = await get_setting(session, key, reseller_id=profile.user_id)
-    if key == "force_join_channel":
-        from app.services.users import format_force_join_for_edit
-
-        cur = format_force_join_for_edit(cur)
     if cur and cur == NUMBER_UNLIMITED_VALUES.get(key):
         cur = UNLIMITED_LABEL
     await callback.answer()
@@ -1166,8 +1162,6 @@ async def settings_edit_ask(
     hint = feedback.ENTER_NEW_TEXT
     if meta[2] == "number":
         hint = number_range_hint(key)
-    elif key == "force_join_channel":
-        hint = "هر خط یک کانال (@channel یا آیدی).\nعضویت همه الزامی ذخیره می‌شود.\nبرای انصراف: انصراف"
     else:
         from app.services.rich_text import is_button_label_key, keeps_premium_emoji
 
@@ -1220,8 +1214,6 @@ def _shop_typed_value(key: str, kind: str, text: str, message: Message) -> str:
 
 def _shop_setting_value(key: str, message: Message) -> str:
     """The stored form of a typed shop text: the same normalisation the owner bot and the web apply."""
-    if key == "force_join_channel":
-        return normalize_force_join_channel_value(message.text or "")
     if key == "receipt_dup_policy":
         return normalize_dup_policy(message.text or "")
     if wants_default_text(key, message.text):

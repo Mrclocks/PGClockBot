@@ -133,6 +133,7 @@ from app.bot.handlers.button_colors import COLORS_SECTION
 from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.guide_editor import GUIDES_SECTION
 from app.bot.handlers.bot_images_bot import image_rows
+from app.bot.handlers.force_join_editor import channel_list_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.payment_list_entries import sub_entry_callback
 from app.bot.plan_scope_picker import (
@@ -431,7 +432,6 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("force", "کانال اجباری", [
                 ("force_join_enabled", "فعال", "toggle"),
-                ("force_join_channel", "کانال‌ها (هر خط یکی)", "text"),
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
                 ("btn_force_join", "متن دکمه لینک کانال", "text"),
                 ("btn_force_join_check", "متن دکمه بررسی", "text"),
@@ -814,6 +814,7 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
             back_cb=back,
             extra_rows=[
                 *destination_list_rows(sec_id, sub_id, for_reseller=False),
+                *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *label_color_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
             ],
@@ -1092,6 +1093,7 @@ async def _settings_location_panel(
             back_cb=back,
             extra_rows=[
                 *destination_list_rows(sec_id, sub_id, for_reseller=False),
+                *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *label_color_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
             ],
@@ -1344,10 +1346,6 @@ async def settings_edit_ask(
         await callback.answer("این مورد را از روی دکمه عوض کنید", show_alert=True)
         return
     cur = await get_setting(session, key)
-    if key == "force_join_channel":
-        from app.services.users import format_force_join_for_edit
-
-        cur = format_force_join_for_edit(cur)
     cur = UNLIMITED_LABEL if cur and cur == NUMBER_UNLIMITED_VALUES.get(key) else cur
     loc = _owner_screen_for_key(key)
     await callback.answer()
@@ -1358,18 +1356,15 @@ async def settings_edit_ask(
         hint = "عدد بفرستید."
     else:
         hint = feedback.ENTER_NEW_TEXT
-    if key == "force_join_channel":
-        hint = "هر خط یک کانال (@channel یا آیدی).\nعضویت همه الزامی ذخیره می‌شود.\nبرای انصراف: انصراف"
-    else:
-        from app.services.rich_text import is_button_label_key, keeps_premium_emoji
+    from app.services.rich_text import is_button_label_key, keeps_premium_emoji
 
-        if is_button_label_key(key):
-            hint += (
-                "\n<i>ایموجی پریمیوم به‌عنوان آیکن دکمه "
-                "(icon_custom_emoji_id) ذخیره می‌شود.</i>"
-            )
-        elif keeps_premium_emoji(key):
-            hint += "\n<i>ایموجی پریمیوم در متن پیام حفظ می‌شود.</i>"
+    if is_button_label_key(key):
+        hint += (
+            "\n<i>ایموجی پریمیوم به‌عنوان آیکن دکمه "
+            "(icon_custom_emoji_id) ذخیره می‌شود.</i>"
+        )
+    elif keeps_premium_emoji(key):
+        hint += "\n<i>ایموجی پریمیوم در متن پیام حفظ می‌شود.</i>"
     template_hint = text_template_hint(key)
     if template_hint:
         hint += "\n" + template_hint
