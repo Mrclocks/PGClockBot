@@ -21,7 +21,7 @@ from app.bot.auth import (
 )
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.handlers.action_reason import ask_reason, take_reason
-from app.bot.nav_input import form_origin
+from app.bot.nav_input import UNLIMITED_ANSWER, form_origin, zero_answer
 from app.bot.tg_utils import answer_rich_or_text, safe_edit_text
 from app.services.account_hold_guard import STAFF_HELD_REFUSAL, held_pg_user_ids
 from app.services.service_freeze_guard import close_freezes_of_pg_user
@@ -1943,11 +1943,12 @@ async def pg_edit_gb_ask(
     await ask_text(
         callback,
         state,
-        prompt="حجم جدید را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        prompt="حجم جدید را به گیگابایت بفرستید، یا «♾ نامحدود» را بزنید:",
         cancel_code="adm_pg_u",
         return_to=f"adm:pg:u:{uid}:edit",
         fsm_state=PgUserStates.edit_gb,
         edit=True,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 @router.message(PgUserStates.edit_gb)
@@ -2068,11 +2069,12 @@ async def pg_edit_days_ask(
     await ask_text(
         callback,
         state,
-        prompt="مدت باقی‌مانده از الان به روز (۰ = بدون انقضا):",
+        prompt="مدت باقی‌مانده از الان را به روز بفرستید، یا «بدون انقضا» را بزنید:",
         cancel_code="adm_pg_u",
         return_to=f"adm:pg:u:{uid}:edit",
         fsm_state=PgUserStates.edit_days,
         edit=True,
+        quick=(zero_answer("بدون انقضا"),),
     )
 
 @router.message(PgUserStates.edit_days)

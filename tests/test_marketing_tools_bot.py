@@ -266,13 +266,13 @@ class OwnerGateHandlerTests(MarketingDbCase):
 
 
 class HubEntryTests(unittest.TestCase):
-    def test_hub_offers_the_two_new_panels(self):
+    def test_hub_offers_the_marketing_panels(self):
         from app.bot.nav_inline import admin_marketing_hub_keyboard
 
         data = _callbacks(admin_marketing_hub_keyboard({}))
         self.assertEqual(
             data,
-            ["dsc:l", "nv:adm:gc", "nv:adm:cb", "nv:adm:loy", "nv:adm:home"],
+            ["dsc:l", "rnd:h", "drl:h", "nv:adm:gc", "nv:adm:cb", "rfg:h", "nv:adm:loy", "nv:adm:home"],
         )
 
 

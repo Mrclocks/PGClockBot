@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Iterable
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
@@ -292,6 +293,77 @@ async def bulk_close_bot_tickets(
     return ok, fail
 
 
+async def _notify_bulk_approved(
+    session: AsyncSession,
+    approved: list[tuple[Payment | None, Order | None]],
+) -> None:
+    """Deliver subscription/top-up notices after bulk approval commits (best-effort, throttled)."""
+    # Local imports: delivery and payment_settlement form a cycle with bulk helpers.
+    from app.services.delivery import send_delivery_to_user
+    from app.services.delivery_failures import note_delivery_send_failure
+    from app.services.payment_settlement import notify_after_settlement
+    from app.services.reseller_bots import open_notify_bot_for_user
+
+    for payment, order in approved:
+        if payment is not None:
+            try:
+                await notify_after_settlement(session, payment, order)
+            except Exception:
+                logger.warning("bulk approve notify failed payment=%s", payment.id, exc_info=True)
+            await asyncio.sleep(0.05)
+            continue
+        if order is None or not order.user_id:
+            continue
+        user = await session.get(BotUser, int(order.user_id))
+        if not user or not user.telegram_id:
+            continue
+        try:
+            bot, should_close = await open_notify_bot_for_user(
+                session, user, shop_id=order.reseller_id
+            )
+            try:
+                await send_delivery_to_user(bot, user.telegram_id, session, None, order)
+            finally:
+                if should_close:
+                    await bot.session.close()
+        except Exception as exc:
+            await note_delivery_send_failure(session, order=order, payment=None, error=str(exc))
+            logger.warning("bulk order delivery notify failed order=%s", order.id, exc_info=True)
+        await asyncio.sleep(0.05)
+
+
+async def _notify_bulk_rejected(
+    session: AsyncSession,
+    rejected: list[tuple[int, int | None]],
+) -> None:
+    """Tell each customer whose order or payment was rejected in bulk (best-effort, throttled)."""
+    # Local imports: payer_notify pulls in bot modules.
+    from app.services.payer_notify import notify_payer
+    from app.services.receipt_review import DEFAULT_REJECT_TEXT
+    from app.services.rich_text import outbound_setting_text
+    from app.services.support_button import support_markup
+    from app.services.users import get_all_settings
+
+    settings_cache: dict[int | None, dict[str, str]] = {}
+    for user_id, shop_id in rejected:
+        if shop_id not in settings_cache:
+            settings_cache[shop_id] = await get_all_settings(session, reseller_id=shop_id)
+        ui = settings_cache[shop_id]
+        text, send_kw = outbound_setting_text(
+            ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT, title="❌ پرداخت رد شد"
+        )
+        await notify_payer(
+            session,
+            user_id,
+            title="❌ پرداخت رد شد",
+            body=text,
+            send_kw=send_kw,
+            shop_id=shop_id,
+            reply_markup=support_markup(),
+        )
+        await asyncio.sleep(0.05)
+
+
 async def bulk_order_action(
     session: AsyncSession,
     staff: dict,
@@ -308,6 +380,8 @@ async def bulk_order_action(
 
     ids = parse_bulk_ids(order_ids)
     ok = fail = 0
+    approved_notices: list[tuple[Payment | None, Order | None]] = []
+    rejected_notices: list[tuple[int, int | None]] = []
     for oid in ids:
         order = await session.get(Order, oid)
         if not order:
@@ -342,18 +416,25 @@ async def bulk_order_action(
                         if "payments" not in perms:
                             fail += 1
                             continue
-                    await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
+                    approved_order = await approve_payment(
+                        session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None)
+                    )
+                    approved_notices.append((payment, approved_order or order))
                 elif order.status == OrderStatus.PAID.value:
                     # Must route renew/addon/reseller_app — deliver_order alone
                     # would seal mutation orders (service_id set) without applying.
                     from app.services.orders import fulfill_paid_order
 
-                    await fulfill_paid_order(session, order)
+                    order = await fulfill_paid_order(session, order)
+                    approved_notices.append((payment, order))
                 elif order.status in {
                     OrderStatus.PENDING.value,
                     OrderStatus.AWAITING_RECEIPT.value,
                 }:
-                    await manual_fulfill_unpaid_order(session, order, note="web bulk approve")
+                    fulfilled_order, created_payment = await manual_fulfill_unpaid_order(
+                        session, order, note="web bulk approve"
+                    )
+                    approved_notices.append((created_payment, fulfilled_order))
                 elif order.status == OrderStatus.AWAITING_APPROVAL.value:
                     from app.services.orders import fulfill_paid_order
 
@@ -361,12 +442,15 @@ async def bulk_order_action(
                     if order.status != OrderStatus.PAID.value:
                         order.status = OrderStatus.PAID.value
                         await session.flush()
-                    await fulfill_paid_order(session, order)
+                    order = await fulfill_paid_order(session, order)
+                    approved_notices.append((payment, order))
                 else:
                     fail += 1
                     continue
             elif action == "reject":
                 await reject_order(session, order, note="web bulk reject")
+                if order.user_id:
+                    rejected_notices.append((int(order.user_id), order.reseller_id))
             elif action == "cancel":
                 await cancel_order(session, order)
             else:
@@ -374,10 +458,14 @@ async def bulk_order_action(
                 continue
             ok += 1
         except Exception:
-            logger.debug("bulk order action failed oid=%s", oid, exc_info=True)
+            logger.warning("bulk order action failed oid=%s action=%s", oid, action, exc_info=True)
             fail += 1
     if ok:
         await session.commit()
+    if approved_notices:
+        await _notify_bulk_approved(session, approved_notices)
+    if rejected_notices:
+        await _notify_bulk_rejected(session, rejected_notices)
     return ok, fail
 
 
@@ -388,9 +476,12 @@ async def bulk_payment_action(
     action: str,
 ) -> tuple[int, int]:
     from app.services.orders import approve_payment, reject_payment
+    from app.services.shop_scope import payment_shop_id
 
     ids = parse_bulk_ids(payment_ids)
     ok = fail = 0
+    approved_notices: list[tuple[Payment | None, Order | None]] = []
+    rejected_notices: list[tuple[int, int | None]] = []
     for pid in ids:
         payment = await session.get(Payment, pid)
         if not payment or payment.status != PaymentStatus.PENDING.value:
@@ -402,18 +493,27 @@ async def bulk_payment_action(
             continue
         try:
             if action == "approve":
-                await approve_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
+                approved_order = await approve_payment(
+                    session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None)
+                )
+                approved_notices.append((payment, approved_order or order))
             elif action == "reject":
                 await reject_payment(session, payment, reviewer_tg=0, actor=actor_from_staff(staff, shop_id=None))
+                if payment.user_id:
+                    rejected_notices.append((int(payment.user_id), payment_shop_id(payment, order)))
             else:
                 fail += 1
                 continue
             ok += 1
         except Exception:
-            logger.debug("bulk payment action failed pid=%s", pid, exc_info=True)
+            logger.warning("bulk payment action failed pid=%s action=%s", pid, action, exc_info=True)
             fail += 1
     if ok:
         await session.commit()
+    if approved_notices:
+        await _notify_bulk_approved(session, approved_notices)
+    if rejected_notices:
+        await _notify_bulk_rejected(session, rejected_notices)
     return ok, fail
 
 

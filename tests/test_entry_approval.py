@@ -394,6 +394,110 @@ class MiniAppTests(GateCase):
         self.assertEqual([r.bot_user_id for r in await self.rows()], [1])
 
 
+PHONE_ONLY = {"entry_approval_enabled": "0", "entry_approval_require_phone": "1"}
+
+
+class PhoneOnlyGateTests(GateCase):
+    """The phone step without admin approval: a verified contact lets a new customer in at once."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.settings(PHONE_ONLY)
+
+    async def verify(self, user_id: int, telegram_id: int, shop_key: int = 0) -> None:
+        async with self.Session() as session:
+            session.add(PurchaseContact(user_id=user_id, shop_key=shop_key, telegram_id=telegram_id, phone_hash=f"h{user_id}"))
+            await session.commit()
+
+    async def test_a_new_customer_enters_right_after_the_phone_without_a_request(self):
+        self.assertEqual((await self.gate(2)).step, ea.GateStep.NEEDS_PHONE)
+        self.assertEqual(await self.rows(), [])
+        await self.verify(2, 102)
+        self.assertTrue((await self.gate(2)).is_open)
+        (row,) = await self.rows()
+        self.assertEqual((row.status, row.decided_by, row.admin_notified_at), (ea.STATUS_APPROVED, ea.ADMITTED_BY_PHONE, None))
+        self.assertTrue((await self.gate(2)).is_open)
+        self.assertEqual(len(await self.rows()), 1)
+
+    async def test_customers_from_before_the_switch_need_no_phone(self):
+        self.assertTrue((await self.gate(1)).is_open)
+
+    async def test_an_invitation_is_no_pass_for_the_phone_step(self):
+        await self.settings({"entry_approval_skip_referred": "1"})
+        async with self.Session() as session:
+            session.add(BotUser(id=4, telegram_id=104, referral_code="r4", role="user", referred_by_id=1))
+            await session.commit()
+        self.assertEqual((await self.gate(4)).step, ea.GateStep.NEEDS_PHONE)
+
+    async def test_a_contact_verified_in_another_shop_does_not_count(self):
+        await self.verify(2, 102, shop_key=5)
+        self.assertEqual((await self.gate(2)).step, ea.GateStep.NEEDS_PHONE)
+        await self.settings(PHONE_ONLY, shop=5)
+        async with self.Session() as session:
+            session.add(BotUser(id=9, telegram_id=109, referral_code="r9", role="user"))
+            await session.commit()
+        self.assertEqual((await self.gate(9, shop_key=5)).step, ea.GateStep.NEEDS_PHONE)
+
+    async def test_a_request_left_pending_is_let_in_by_the_phone_but_a_rejection_stands(self):
+        await self.settings({"entry_approval_enabled": "1", "entry_approval_require_phone": "0"})
+        pending = await self.gate(2)
+        async with self.Session() as session:
+            session.add(BotUser(id=4, telegram_id=104, referral_code="r4", role="user"))
+            await session.commit()
+        rejected = await self.gate(4)
+        await self.decide(rejected.approval_id, ea.Action.REJECT)
+        await self.settings(PHONE_ONLY)
+        self.assertEqual((await self.gate(2)).step, ea.GateStep.NEEDS_PHONE)
+        await self.verify(2, 102)
+        await self.verify(4, 104)
+        self.assertTrue((await self.gate(2)).is_open)
+        self.assertEqual((await self.gate(4)).step, ea.GateStep.REJECTED)
+        statuses = {row.id: row.status for row in await self.rows()}
+        self.assertEqual(statuses[pending.approval_id], ea.STATUS_APPROVED)
+
+    async def test_the_mini_app_asks_for_the_phone_in_the_bot_and_opens_after_it(self):
+        scope = MiniScope(shop_id=None, bot_token=None)
+        async with self.Session() as session:
+            with self.assertRaises(HTTPException) as caught:
+                await assert_mini_entry_approval(session, await session.get(BotUser, 2), scope=scope)
+        self.assertEqual(caught.exception.status_code, 403)
+        await self.verify(2, 102)
+        async with self.Session() as session:
+            await assert_mini_entry_approval(session, await session.get(BotUser, 2), scope=scope)
+
+    async def test_the_moment_is_kept_while_either_switch_is_on_and_cleared_when_both_are_off(self):
+        async with self.Session() as session:
+            since = (await get_all_settings(session))[KEY_SINCE]
+        self.assertEqual(since, SWITCHED_ON.isoformat())
+        await self.settings({"entry_approval_enabled": "1"})
+        await self.settings({"entry_approval_enabled": "0"})
+        async with self.Session() as session:
+            self.assertEqual((await get_all_settings(session))[KEY_SINCE], since)
+        await self.settings({"entry_approval_require_phone": "0"})
+        async with self.Session() as session:
+            self.assertEqual((await get_all_settings(session))[KEY_SINCE], "")
+            self.assertIsNone(await ea.gate_config(session, 0))
+        await self.settings({"entry_approval_require_phone": "1"})
+        async with self.Session() as session:
+            self.assertTrue((await get_all_settings(session))[KEY_SINCE])
+
+    async def test_the_shared_contact_opens_the_menu_at_once(self):
+        from app.bot.handlers import entry_approval as handlers
+
+        message = SimpleNamespace(
+            contact=SimpleNamespace(user_id=102, phone_number="+989121234567"), answer=AsyncMock(), bot=None,
+        )
+        async with self.Session() as session:
+            user = await session.get(BotUser, 2)
+            with patch.object(handlers, "render_home", AsyncMock()) as home:
+                await handlers.receive_entry_phone(message, session, user)
+        home.assert_awaited_once()
+        self.assertTrue((await self.gate(2)).is_open)
+
+    async def test_a_tap_before_the_phone_is_told_to_send_it(self):
+        self.assertEqual(entry_gate._refusal_toast(ea.GateState(ea.GateStep.NEEDS_PHONE)), entry_gate.PHONE_TOAST)
+
+
 class EndpointTests(RoutesHarness):
     async def asyncSetUp(self):
         await super().asyncSetUp()

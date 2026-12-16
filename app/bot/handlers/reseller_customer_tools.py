@@ -20,6 +20,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.nav_input import CLEAR_ANSWER, quick_answer_rows, remember_quick_answers
 from app.db.models import BotUser, ResellerProfile
 from app.services import bot_feedback_texts as feedback
 from app.services.account_hold_actions import customer_hold_scope
@@ -186,9 +187,14 @@ async def rct_note_start(callback: CallbackQuery, state: FSMContext, session: As
     await state.set_state(CustomerToolStates.note)
     await state.update_data(rct_user_id=int(user.id))
     if callback.message:
+        rows = [*quick_answer_rows((CLEAR_ANSWER,)), *_cancel_markup(int(user.id)).inline_keyboard]
         await callback.message.edit_text(
-            "📝 یادداشت داخلی این مشتری را بفرستید (فقط کارکنان همین فروشگاه می‌بینند).\nبرای پاک کردن یک «-» بفرستید.",
-            reply_markup=_cancel_markup(int(user.id)),
+            "📝 یادداشت داخلی این مشتری را بفرستید (فقط کارکنان همین فروشگاه می‌بینند).\n"
+            "برای پاک کردن، «🗑 پاک کردن» را بزنید.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        )
+        await remember_quick_answers(
+            state, fsm_state=CustomerToolStates.note, prompt_id=callback.message.message_id, answers=(CLEAR_ANSWER,)
         )
 
 

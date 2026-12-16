@@ -20,9 +20,12 @@ from app.services.orders import (
     reject_payment,
     stars_amount_for_toman,
 )
+from app.services.payer_notify import notify_payer
 from app.services.payment_review_messages import append_to_rich_review_card
 from app.services.resellers import reseller_can_review_payment
 from app.services.receipt_review import DEFAULT_REJECT_TEXT
+from app.services.rich_text import outbound_setting_text
+from app.services.shop_scope import payment_shop_id
 from app.services.reject_reasons import (
     NO_REASON_NOTE,
     PAYMENT_REASONS_KEY,
@@ -38,6 +41,8 @@ from app.services import bot_feedback_texts as feedback
 logger = logging.getLogger(__name__)
 
 router = Router(name="payments")
+
+PAYMENT_REJECTED_TITLE = "❌ پرداخت رد شد"
 
 
 
@@ -327,7 +332,10 @@ async def _payrev_load(
 
 
 async def _payrev_finish(callback: CallbackQuery, session: AsyncSession, result) -> None:
-    await callback.answer(result.alert_fa, show_alert=True)
+    try:
+        await callback.answer(result.alert_fa, show_alert=True)
+    except TelegramAPIError:
+        logger.warning("_payrev_finish: callback.answer failed", exc_info=True)
     # Approval cards are edited together from their stored references. Recovery
     # cards still finish locally after resume/resend, preserving their old flow.
     if (
@@ -482,25 +490,22 @@ async def _reject_with_reason(
         await callback.answer(user_safe_error(exc), show_alert=True)
         return False
     await callback.answer(feedback.REJECTED)
-    user = await session.get(BotUser, payment.user_id)
-    ui = await get_all_settings(session)
-    if user:
-        from app.services.rich_text import outbound_setting_text
-
-        reject_body = ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT
-        text, send_kw = outbound_setting_text(
-            reject_body, title="❌ پرداخت رد شد"
-        )
-        text = with_reason(text, send_kw, reason)
-        try:
-            # An inline button under the notice; the buyer's main keyboard stays as it is.
-            with keep_sent():  # a notice or review item, never a temporary panel
-                await callback.bot.send_message(
-                    user.telegram_id,
-                    text,
-                    reply_markup=support_markup(),
-                    **{"parse_mode": "HTML", **send_kw},
-                )
-        except Exception:
-            logger.debug("pay_reject: ignored failure", exc_info=True)
+    order = await session.get(Order, payment.order_id) if payment.order_id else None
+    shop_rid = payment_shop_id(payment, order)
+    ui = await get_all_settings(session, reseller_id=shop_rid)
+    reject_body = ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT
+    text, send_kw = outbound_setting_text(reject_body, title=PAYMENT_REJECTED_TITLE)
+    text = with_reason(text, send_kw, reason)
+    # A shop's notice must go through that shop's bot, which notify_payer finds already running; the bot the
+    # reviewer tapped in is reused only for a platform payment, where it is the platform bot.
+    await notify_payer(
+        session,
+        payment.user_id,
+        title=PAYMENT_REJECTED_TITLE,
+        body=text,
+        send_kw=send_kw,
+        shop_id=shop_rid,
+        reply_markup=support_markup(),
+        bot=callback.bot if shop_rid is None else None,
+    )
     return True

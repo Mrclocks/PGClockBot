@@ -377,7 +377,7 @@ async def _deliver_and_notify(
                 needs_approval=False,
             )
     except Exception:
-        logger.debug(
+        logger.warning(
             "post-approve notify failed payment=%s reviewer=%s",
             payment.id,
             reviewer_tg,

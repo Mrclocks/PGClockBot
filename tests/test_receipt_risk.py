@@ -114,7 +114,8 @@ class AssessTests(unittest.IsolatedAsyncioTestCase):
             auto, pending = AsyncMock(return_value=None), AsyncMock()
             with patch("app.services.receipts.auto_approve_receipt", auto), \
                     patch("app.services.receipts.notify_pending_approval", pending), \
-                    patch("app.services.receipts._waits_for_schedule", AsyncMock(return_value=False)):
+                    patch("app.services.receipts._waits_for_schedule", AsyncMock(return_value=False)), \
+                    patch("app.services.receipts.meets_approval_limits", AsyncMock(return_value=True)):
                 async with self.Session() as session:
                     await process_receipt(session, await session.get(Payment, current.id), bot=AsyncMock(),
                                           user_tg_id=9, risk=risky)

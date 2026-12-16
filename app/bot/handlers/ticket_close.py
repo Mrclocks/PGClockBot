@@ -20,15 +20,18 @@ from app.bot.handlers.ticket_screen import (
     button,
     callback_ids,
     leave_screen,
+    TicketScreenStates,
     remember_screen,
     screen_callback,
     show_screen_in_place,
     staff_ticket,
 )
+from app.bot.nav_input import QuickAnswer, quick_answer_rows, remember_quick_answers
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Ticket, TicketStatus
 from app.services import bot_feedback_texts as feedback
 from app.services.ticket_buttons import close_button
+from app.services.ticket_closing import DEFAULT_MARK
 from app.services.tickets import close_ticket
 
 router = Router(name="ticket_close")
@@ -43,8 +46,10 @@ CLOSE_TEXT = (
 MODE_PROMPTS = {
     MODE_CLOSE: "✍️ پیام پایانی تیکت #{tid} را بفرستید؛ برای مشتری می‌رود و بعد تیکت بسته می‌شود.",
     MODE_DUPLICATE: "🔁 شمارهٔ تیکتی از همین مشتری را بفرستید که #{tid} تکراریِ آن است (مثلاً <code>12</code>).",
-    MODE_REJECT: "🚫 دلیل رد تیکت #{tid} را بنویسید؛ برای مشتری می‌رود. برای دلیل پیش‌فرض یک نقطه «.» بفرستید.",
+    MODE_REJECT: "🚫 دلیل رد تیکت #{tid} را بنویسید؛ برای مشتری می‌رود. یا «دلیل پیش‌فرض» را بزنید.",
 }
+# The default reason is what ``ticket_closing`` reads from its mark.
+MODE_QUICK = {MODE_REJECT: (QuickAnswer("📄 دلیل پیش‌فرض", DEFAULT_MARK),)}
 MODE_CODES = {"cm": MODE_CLOSE, "dp": MODE_DUPLICATE, "rj": MODE_REJECT}
 
 
@@ -113,7 +118,10 @@ async def close_with_text(
     await callback.answer()
     mode = MODE_CODES[(callback.data or "").split(":")[1]]
     tid = int(ticket.id)
-    markup = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, screen_callback(tid))]])
-    await safe_edit_text(callback.message, MODE_PROMPTS[mode].format(tid=tid), reply_markup=markup)
+    quick = MODE_QUICK.get(mode, ())
+    rows = [*quick_answer_rows(quick), [kb.back_button(None, screen_callback(tid))]]
+    await safe_edit_text(callback.message, MODE_PROMPTS[mode].format(tid=tid), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     screen_id = callback.message.message_id if callback.message else None
     await remember_screen(state, ticket, screen_id, 0, mode=mode)
+    if screen_id is not None and quick:
+        await remember_quick_answers(state, fsm_state=TicketScreenStates.focus, prompt_id=screen_id, answers=quick)

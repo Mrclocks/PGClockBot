@@ -95,6 +95,12 @@ BTN_NAV: list[Field] = [
     ("btn_faq", "سوالات", "text"),
 ]
 
+# The navigation group's entries under the admin and reseller audiences (see shop_button_subs).
+ADMIN_NAV_SUB = "btn_adm_nav"
+RESELLER_NAV_SUB = "btn_res_nav"
+# Groups a shop never sees: a shop bot has no admin panel.
+PLATFORM_ONLY_SUBS = frozenset({ADMIN_NAV_SUB})
+
 BTN_ROLES: list[Field] = [
     ("btn_admin", "پنل ادمین", "text"),
     ("btn_reseller", "پنل نماینده", "text"),
@@ -156,6 +162,8 @@ BTN_ADMIN_HUB_ITEMS: list[Field] = [
 
 BTN_ADMIN_SERVICE_CARE: list[Field] = [
     ("btn_adm_service_cleanup", "پاکسازی سرویس‌ها", "text"),
+    ("btn_adm_server_tools", "سلامت و نگهداری سرور", "text"),
+    ("btn_adm_order_purge", "حذف سفارش‌های رهاشده", "text"),
 ]
 
 
@@ -244,6 +252,12 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
     ("btn_adm_funnel", "رفتار کاربران", "text"),
 ]
 
+BTN_ADMIN_REWARDS_MORE: list[Field] = [
+    ("btn_adm_referral_gifts", "هدیهٔ دعوت", "text"),
+    ("btn_adm_random_discounts", "تخفیف تصادفی", "text"),
+    ("btn_adm_discount_rules", "تخفیف خودکار", "text"),
+]
+
 BTN_SERVICE_MORE: list[Field] = [
     ("btn_svc_more", "بیشتر", "text"),
     ("btn_svc_wireguard", "فایل WireGuard", "text"),
@@ -326,6 +340,7 @@ BTN_RESELLER_HUB_EXTRA: list[Field] = [
     ("btn_res_trial_users", "کاربران تست", "text"),
     ("btn_res_staff_audit", "گزارش کارکنان", "text"),
     ("btn_res_service_cleanup", "پاکسازی سرویس‌ها", "text"),
+    ("btn_res_order_purge", "حذف سفارش‌های رهاشده", "text"),
 ]
 
 BTN_RESELLER_MARKETING: list[Field] = [
@@ -333,6 +348,9 @@ BTN_RESELLER_MARKETING: list[Field] = [
     ("btn_res_campaigns", "کمپین‌ها", "text"),
     ("btn_res_discounts", "تخفیف‌ها", "text"),
     ("btn_res_funnel", "رفتار کاربران", "text"),
+    ("btn_res_referral_gifts", "هدیهٔ دعوت", "text"),
+    ("btn_res_random_discounts", "تخفیف تصادفی", "text"),
+    ("btn_res_discount_rules", "تخفیف خودکار", "text"),
 ]
 
 # «📣 کانال‌ها»: adding a channel, and Telegram's channel picker that keyboard opens (owner and shops alike).
@@ -387,6 +405,7 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
         BTN_ADMIN_PLAN_KINDS,
         BTN_ADMIN_LOYALTY_SUB,
         BTN_ADMIN_MARKETING_SUB,
+        BTN_ADMIN_REWARDS_MORE,
     )
     for key, _label, _kind in group
 ) | frozenset(
@@ -440,6 +459,10 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_loyalty_sub", "دکمه‌های باشگاه", BTN_LOYALTY_SUB),
         ("btn_service", "دکمه‌های سرویس", BTN_SERVICE_ACTIONS),
         ("btn_nav", "دکمه‌های ناوبری", BTN_NAV),
+        # The same «منوی اصلی» / «بازگشت» labels, listed again under the admin and reseller panels:
+        # they show under every menu, so each audience offers them.
+        (ADMIN_NAV_SUB, "دکمه‌های ناوبری", BTN_NAV),
+        (RESELLER_NAV_SUB, "دکمه‌های ناوبری", BTN_NAV),
         ("btn_roles", "دکمه‌های نقش‌ها", BTN_ROLES),
         ("btn_adm_ops", "دکمه‌های ادمین — عملیات", BTN_ADMIN_OPS),
         ("btn_adm_sys", "دکمه‌های ادمین — سیستم", BTN_ADMIN_SYS),
@@ -456,6 +479,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_plan_kinds", "دکمه‌های ادمین — نوع پلن نمایندگی", BTN_ADMIN_PLAN_KINDS),
         ("btn_adm_loy_sub", "دکمه‌های ادمین — باشگاه", BTN_ADMIN_LOYALTY_SUB),
         ("btn_adm_mkt_sub", "دکمه‌های ادمین — بازاریابی", BTN_ADMIN_MARKETING_SUB),
+        ("btn_adm_rwd_more", "دکمه‌های ادمین — هدیهٔ دعوت و تخفیف‌ها", BTN_ADMIN_REWARDS_MORE),
         ("btn_service_more", "دکمه‌های مدیریت سرویس", BTN_SERVICE_MORE),
         ("btn_service_pause", "دکمه‌های توقف، انتقال و تغییر لینک سرویس", BTN_SERVICE_PAUSE_TRANSFER),
         ("btn_res_groups", "دکمه‌های پنل نماینده — گروه‌ها", BTN_RESELLER_GROUPS),
@@ -472,6 +496,8 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
     ]
     out: list[tuple] = []
     for sub_id, title, fields in pairs:
+        if sub_id in PLATFORM_ONLY_SUBS and not include_platform:
+            continue
         filtered = filter_btn_fields(fields, include_platform=include_platform)
         if filtered:
             out.append((sub_id, title, filtered))

@@ -48,6 +48,9 @@ from aiogram.methods import (
 )
 from aiogram.types import (
     CallbackQuery,
+    InlineKeyboardButton,
+    ForceReply,
+    InlineKeyboardMarkup,
     Message,
     ReplyKeyboardMarkup,
     ReplyKeyboardRemove,
@@ -56,11 +59,24 @@ from aiogram.types import (
 
 from app.bot import chat_cleanup
 from app.bot.keyboard_guard import asks_for_chat, asks_for_contact, is_main_keyboard, keyboard_fingerprint
+from app.bot.panel_back import BACK_LABEL_KEY
+from app.bot.screen_settings import screen_settings
 from app.services.chat_cleanup_config import is_chat_cleanup_on
 from app.services.chat_records import is_keeping
+from app.services.button_styles import home_style
+from app.services.main_menu_button import (
+    MAIN_MENU_LABEL,
+    is_main_menu_suppressed,
+    is_transient_text,
+    main_menu_button,
+    with_main_menu_button,
+)
+from app.services.rich_text import button_display_text
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
+
+HOME_LABEL_KEY = "btn_menu_home"
 
 SEND_METHODS = (SendMessage, SendRichMessage, SendPhoto, SendDocument, SendVideo, SendAnimation, SendAudio, SendVoice)
 EDIT_METHODS = (EditMessageText, EditMessageCaption, EditMessageMedia)
@@ -76,6 +92,8 @@ class Turn:
 
     key: ChatKey
     shown: set[int] = field(default_factory=set)
+    skip_sweep: bool = False
+    preserve_reminders: bool = False
 
 
 _turn: ContextVar[Turn | None] = ContextVar("chat_screen_turn", default=None)
@@ -86,6 +104,27 @@ _shown_keyboard: OrderedDict[ChatKey, str] = OrderedDict()
 
 def current_turn() -> Turn | None:
     return _turn.get()
+
+
+def skip_sweep() -> None:
+    """Do not sweep other messages when this update ends (used by single-message delete buttons)."""
+    active = _turn.get()
+    if active is not None:
+        active.skip_sweep = True
+
+
+def preserve_reminders() -> None:
+    """Leave notices and reminders untouched when this update ends (e.g. opening a panel from a notice)."""
+    active = _turn.get()
+    if active is not None:
+        active.preserve_reminders = True
+
+
+def keep_in_turn(message_id: int | None) -> None:
+    """Keep ``message_id`` on screen when this update ends (e.g. a panel left above a prompt or a tapped notice)."""
+    active = _turn.get()
+    if active is not None and message_id is not None:
+        active.shown.add(int(message_id))
 
 
 @contextmanager
@@ -150,11 +189,57 @@ def keyboard_plan(key: ChatKey | None, markup: Any) -> tuple[bool, str | None]:
     return True, fingerprint
 
 
+def _configured_back_labels() -> tuple[str, ...]:
+    """This bot's «بازگشت» label, which an admin may have renamed, while an update is being handled."""
+    ui = screen_settings()
+    raw = (ui or {}).get(BACK_LABEL_KEY)
+    return (button_display_text(raw),) if raw else ()
+
+
+def configured_main_menu_button() -> InlineKeyboardButton:
+    """«🏠 منوی اصلی» with this bot's home label and color; a record's button leaves the record in place."""
+    ui = screen_settings()
+    raw = (ui or {}).get(HOME_LABEL_KEY)
+    label = button_display_text(raw).strip() if raw else ""
+    return main_menu_button(label=label or MAIN_MENU_LABEL, style=home_style(ui), keep=is_keeping())
+
+
+def _answers_another_message(method: TelegramMethod[Any]) -> bool:
+    """A reply (such as a later receipt photo under its review card) belongs to the message it answers."""
+    return getattr(method, "reply_to_message_id", None) is not None or getattr(method, "reply_parameters", None) is not None
+
+
+def _ensure_main_menu_button(
+    method: TelegramMethod[Any], *, original_markup: Any
+) -> TelegramMethod[Any]:
+    """Attach «🏠 منوی اصلی» to private-chat messages and notices that lack a back/home/cancel exit."""
+    if is_main_menu_suppressed() or isinstance(original_markup, (ReplyKeyboardMarkup, ReplyKeyboardRemove, ForceReply)):
+        return method
+    if _answers_another_message(method):
+        return method
+    markup = getattr(method, "reply_markup", None)
+    if isinstance(markup, InlineKeyboardMarkup):
+        updated = with_main_menu_button(
+            markup, back_labels=_configured_back_labels(), button=configured_main_menu_button()
+        )
+        return method if updated is markup else method.model_copy(update={"reply_markup": updated})
+    if markup is not None or not isinstance(method, (SendMessage, SendPhoto)):
+        return method
+    text = getattr(method, "text", None)
+    caption = getattr(method, "caption", None)
+    if text is not None and is_transient_text(text):
+        return method
+    if text is None and caption is not None and is_transient_text(caption):
+        return method
+    return method.model_copy(update={"reply_markup": with_main_menu_button(None, button=configured_main_menu_button())})
+
+
 async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot, method: TelegramMethod[Any]) -> Any:
     """Bot session middleware applying the rules above to every request."""
     if not isinstance(method, SEND_METHODS + EDIT_METHODS):
         return await make_request(bot, method)
     key = private_chat_key(bot, getattr(method, "chat_id", None))
+    original_markup = getattr(method, "reply_markup", None)
     new_keyboard: str | None = None
     if isinstance(method, SEND_METHODS):
         keep_keyboard, new_keyboard = keyboard_plan(key, method.reply_markup)
@@ -162,6 +247,8 @@ async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot
             method = method.model_copy(update={"reply_markup": None})
         elif key is not None and isinstance(method.reply_markup, ReplyKeyboardRemove):
             _remember_keyboard(key, None)
+    if key is not None:
+        method = _ensure_main_menu_button(method, original_markup=original_markup)
     result = await make_request(bot, method)
     if key is None:
         return result
@@ -201,9 +288,11 @@ def _after_edit(key: ChatKey, method: EditMessageText | EditMessageCaption | Edi
 
 async def end_turn(bot: Bot, active: Turn | None) -> None:
     """The update showed something: delete the temporary messages of earlier updates."""
-    if active is None or not active.shown or not chat_cleanup.is_cleanup_on():
+    if active is None or active.skip_sweep or not active.shown or not chat_cleanup.is_cleanup_on():
         return
-    await chat_cleanup.sweep_except(bot, active.key, active.shown)
+    await chat_cleanup.sweep_except(
+        bot, active.key, active.shown, include_reminders=not active.preserve_reminders
+    )
 
 
 async def _end_turn_quietly(bot: Bot, active: Turn | None) -> None:

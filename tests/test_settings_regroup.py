@@ -28,12 +28,12 @@ def _shown(callback: SimpleNamespace) -> tuple[str, list[str]]:
 class LabelAudienceTests(unittest.TestCase):
     def test_the_owner_picks_customer_admin_or_reseller_menus(self) -> None:
         _text, markup = labels_home_panel("adm", admin_settings.SECTIONS["labels"]["subs"])
-        self.assertEqual(_callbacks(markup), ["adm:st:lab:user", "adm:st:lab:admin", "adm:st:lab:reseller", "adm:st:hub"])
+        self.assertEqual(_callbacks(markup), ["adm:st:lab:user", "adm:st:lab:admin", "adm:st:lab:reseller", "bcl:a:g", "adm:st:hub"])
 
     def test_a_shop_never_sees_admin_panel_labels(self) -> None:
         subs = reseller_settings.SECTIONS["labels"]["subs"]
         _text, markup = labels_home_panel("res", subs)
-        self.assertEqual(_callbacks(markup), ["res:st:lab:user", "res:st:lab:reseller", "res:st:hub"])
+        self.assertEqual(_callbacks(markup), ["res:st:lab:user", "res:st:lab:reseller", "bcl:r:g", "res:st:hub"])
         self.assertIsNone(labels_audience_panel("res", "admin", subs))
 
     def test_every_screen_backs_up_one_step(self) -> None:

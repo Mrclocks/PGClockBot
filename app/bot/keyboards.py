@@ -17,6 +17,7 @@ from app.bot.panel_back import BACK_LABEL_KEY, back_callback
 from app.bot.screen_settings import screen_settings
 from app.services.button_icons import icon_kwargs
 from app.services.button_styles import (
+    get_button_style,
     has_custom_plan_style_override,
     resolve_category_button_style,
     resolve_custom_plan_button_style,
@@ -2741,7 +2742,16 @@ def back_home(ui: dict | None = None) -> InlineKeyboardMarkup:
 
 
 def home_button(ui: dict | None = None) -> InlineKeyboardButton:
-    return _ikb(_home_label(ui), callback_data="menu:home", ui=ui, label_key="btn_menu_home", style_id="back")
+    # Its own color (``home``); until that is set it keeps the «بازگشت» color, as before.
+    back_color = get_button_style(ui if ui is not None else screen_settings(), "back")
+    return _ikb(
+        _home_label(ui),
+        callback_data="menu:home",
+        ui=ui,
+        label_key="btn_menu_home",
+        style_id="home",
+        style_fallback=back_color,
+    )
 
 
 BTN_CANCEL = "انصراف"

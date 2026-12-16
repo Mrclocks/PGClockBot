@@ -16,7 +16,8 @@ from app.services.user_errors import domain_error_text
 from app.services.service_period import period_view
 from app.services.catalog_pricing import displayed_quote, price_html, quote_product, sale_price
 from app.bot import cancellation_screen, keyboards as kb
-from app.bot.chat_cleanup import keep_message
+from app.bot.chat_cleanup import forget_single_message, keep_message
+from app.bot.chat_screen import skip_sweep
 from app.bot.list_pages import page_line, page_number
 from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard, service_more_keyboard
 from app.bot.renewal_keyboards import (
@@ -795,9 +796,11 @@ async def _drop_message(message: Message | None) -> None:
 @router.callback_query(F.data == QR_DELETE_CALLBACK)
 async def svc_qr_delete(callback: CallbackQuery) -> None:
     """Remove the QR photo the button sits on; past Telegram's delete window the customer is told why not."""
+    skip_sweep()
     if callback.message is None:
         await callback.answer()
         return
+    forget_single_message(callback.message, bot=getattr(callback, "bot", None))
     try:
         await callback.message.delete()
     except TelegramAPIError:

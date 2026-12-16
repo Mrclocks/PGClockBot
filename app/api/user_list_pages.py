@@ -22,6 +22,7 @@ from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
 from app.services.list_query import filter_by_search, normalize_search_q, parse_record_id
 from app.services.resellers import DEFAULT_FEATURE_PERMS
+from app.services.contact_search import phone_match_ids, phone_owner_clause
 from app.services.user_search import clean_handle, with_search_matches as _with_search_matches
 
 logger = logging.getLogger(__name__)
@@ -88,8 +89,11 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
             .limit(fetch_limit)
         )
         users = list(result.scalars().all())
+        phone_ids = await phone_match_ids(session, search_q, shop_id=scope) if search_q else set()
         if search_q:
-            users = await _with_search_matches(session, users, where, search_q)
+            users = await _with_search_matches(
+                session, users, where, search_q, also=phone_owner_clause(search_q, shop_id=scope)
+            )
         from app.services.wallet import wallet_balances_for_scope
 
         # Scoped purse only — never surface another shop's ShopWallet / platform
@@ -98,7 +102,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
             session, [int(u.id) for u in users], shop_id=scope
         )
         if search_q:
-            users = filter_by_search(
+            text_hits = {int(u.id) for u in filter_by_search(
                 users,
                 clean_handle(search_q),
                 lambda u: (
@@ -110,7 +114,8 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                     wallet_by_uid.get(int(u.id), 0),
                     "مسدود" if u.is_blocked else "فعال",
                 ),
-            )
+            )}
+            users = [u for u in users if int(u.id) in text_hits or int(u.id) in phone_ids]
         rows, counts, filter_key = await build_users_ops_page(
             session,
             users,

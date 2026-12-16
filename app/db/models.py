@@ -2386,6 +2386,7 @@ class PurchaseContact(Base):
     """A customer's verified Telegram contact, isolated to the current shop."""
 
     __tablename__ = "purchase_contacts"
+    __table_args__ = (Index("ix_purchase_contacts_shop_phone", "shop_key", "phone_hash"),)
 
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), primary_key=True)
     shop_key: Mapped[int] = mapped_column(Integer, primary_key=True)

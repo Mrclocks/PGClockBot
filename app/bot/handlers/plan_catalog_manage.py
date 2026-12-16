@@ -15,7 +15,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.nav_input import finish_text_step
+from app.bot.nav_input import CLEAR_ANSWER, finish_text_step
 from app.bot import keyboards as kb
 from app.bot.auth import resolve_bot_principal_bridge
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
@@ -783,11 +783,12 @@ async def pcm_cat_desc_ask(
         prompt=(
             f"توضیح «{html.escape(cat.name)}» که زیر لیست دسته‌ها به مشتری نمایش داده می‌شود.\n"
             f"فعلی: {current}\n"
-            f"توضیح جدید را بفرستید (حداکثر {CATEGORY_DESCRIPTION_LIMIT} کاراکتر؛ برای حذف «-» بفرستید):"
+            f"توضیح جدید را بفرستید (حداکثر {CATEGORY_DESCRIPTION_LIMIT} کاراکتر)، یا «🗑 پاک کردن» را بزنید:"
         ),
         cancel_code="pcm_hub",
         fsm_state=PlanCatalogStates.cat_edit_desc,
         edit=True,
+        quick=(CLEAR_ANSWER,),
     )
 
 

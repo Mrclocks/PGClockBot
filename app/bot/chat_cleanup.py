@@ -28,7 +28,7 @@ from aiogram.types import Message, ReplyKeyboardMarkup
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.services.chat_message_ledger import KIND_HOME, KIND_THROWAWAY, StoredMessage, load_chat, writer
-from app.services.reminder_messages import take_reminders
+from app.services.reminder_messages import forget_reminder, take_reminders
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,7 @@ KEPT_PER_CHAT = 50
 TRANSIENT_DELETE_ERRORS = (TelegramRetryAfter, TelegramNetworkError, TelegramServerError)
 
 _cleanup_on: ContextVar[bool] = ContextVar("chat_cleanup_on", default=False)
+_preserve_reminders: ContextVar[bool] = ContextVar("chat_cleanup_preserve_reminders", default=False)
 
 ChatKey = tuple[int, int]
 
@@ -102,6 +103,9 @@ def _monotonic_at(sent_at: datetime, now_mono: float, now_utc: datetime) -> floa
 def _restore(key: ChatKey, rows: list[StoredMessage]) -> None:
     now_mono, now_utc = time.monotonic(), datetime.now(timezone.utc)
     for row in reversed(rows):  # oldest first, so the per-chat bound keeps the newest
+        if is_kept(key, row.message_id):
+            # Kept during this update; its queued removal may not be written yet.
+            continue
         target = _homes if row.kind == KIND_HOME else _log
         target.add(key, row.message_id, _monotonic_at(row.sent_at, now_mono, now_utc))
 
@@ -116,7 +120,7 @@ async def _ensure_loaded(key: ChatKey) -> None:
     try:
         async with writer.sessions() as session:
             rows = await load_chat(session, key)
-    except SQLAlchemyError:
+    except (SQLAlchemyError, OSError, TimeoutError):
         logger.warning("chat cleanup could not read the stored list chat=%s", key[1], exc_info=True)
         return
     _restore(key, rows)
@@ -148,6 +152,16 @@ def cleanup_switch(on: bool) -> Iterator[None]:
         yield
     finally:
         _cleanup_on.reset(token)
+
+
+@contextmanager
+def preserving_reminders() -> Iterator[None]:
+    """Keep reminders and notices untouched during sweeps inside this block."""
+    token = _preserve_reminders.set(True)
+    try:
+        yield
+    finally:
+        _preserve_reminders.reset(token)
 
 
 def chat_key(message: Message, bot: Bot | None = None) -> ChatKey | None:
@@ -183,7 +197,8 @@ def panel_from_edit(message: Message | None) -> None:
 
 def note_id(key: ChatKey, message_id: int) -> None:
     """Mark a message temporary; nothing is noted while this bot's cleanup is off."""
-    if not is_cleanup_on():
+    # A tapped quick answer is fed with id 0 (``screen_replay.TAPPED_MESSAGE_ID``); there is no such message.
+    if not is_cleanup_on() or message_id <= 0:
         return
     _log.add(key, message_id, time.monotonic())
     writer.add(key, message_id, KIND_THROWAWAY)
@@ -193,8 +208,10 @@ def keep_message(message: Message | None) -> None:
     """A panel now shows something the person should keep; never delete it."""
     key = chat_key(message) if message is not None else None
     if key is not None and getattr(message, "message_id", None) is not None:
-        forget_id(key, int(message.message_id))
-        mark_kept(key, int(message.message_id))
+        mid = int(message.message_id)
+        forget_id(key, mid)
+        forget_reminder(key, mid)
+        mark_kept(key, mid)
 
 
 def mark_kept(key: ChatKey, message_id: int) -> None:
@@ -223,6 +240,31 @@ def forget_id(key: ChatKey, message_id: int) -> None:
     writer.remove(key, [message_id])
 
 
+def forget_single_message(message: Message | None, *, bot: Bot | None = None) -> None:
+    """Drop one manually deleted/closed message from both the throwaway log and reminder list."""
+    if message is None or getattr(message, "message_id", None) is None:
+        return
+    key = chat_key(message, bot)
+    if key is None:
+        return
+    mid = int(message.message_id)
+    forget_id(key, mid)
+    forget_reminder(key, mid)
+
+
+def _deletable_ids(message_ids: list[int]) -> list[int]:
+    """Unique positive message ids, preserving order."""
+    seen: set[int] = set()
+    out: list[int] = []
+    for raw in message_ids:
+        mid = int(raw)
+        if mid <= 0 or mid in seen:
+            continue
+        seen.add(mid)
+        out.append(mid)
+    return out
+
+
 async def sweep_above(
     message: Message | None, *, panel_id: int | None = None, context_id: int | None = None
 ) -> None:
@@ -240,8 +282,10 @@ async def sweep_above(
     panel = panel_id if panel_id is not None else getattr(message, "message_id", None)
     keep = {int(i) for i in (panel, context_id) if i is not None}
     await _ensure_loaded(key)
-    stale = _take(_log, key, keep, time.monotonic()) + take_reminders(key, keep=keep)
-    await delete_messages(message.bot, key[1], stale)
+    stale = _take(_log, key, keep, time.monotonic())
+    if not _preserve_reminders.get():
+        stale += take_reminders(key, keep=keep)
+    await delete_messages(message.bot, key[1], _deletable_ids(stale))
 
 
 async def replace_carrier(sent: Message, *, track: bool = True) -> None:
@@ -278,17 +322,21 @@ async def replace_home(home: Message | None, *, sweep: bool = False) -> None:
         return
     await _ensure_loaded(key)
     stale = _take(_log, key, int(home.message_id), time.monotonic())
-    await delete_messages(home.bot, key[1], stale)
+    await delete_messages(home.bot, key[1], _deletable_ids(stale))
 
 
-async def sweep_except(bot: Bot, key: ChatKey, keep: Collection[int]) -> None:
+async def sweep_except(
+    bot: Bot, key: ChatKey, keep: Collection[int], *, include_reminders: bool = True
+) -> None:
     """Delete the chat's temporary messages except ``keep`` (what the current update showed)."""
     if not is_cleanup_on():
         return
     await _ensure_loaded(key)
-    # Reminders the jobs sent since the last interaction go with the other temporaries.
-    stale = _take(_log, key, keep, time.monotonic()) + take_reminders(key, keep=set(keep))
-    await delete_messages(bot, key[1], stale)
+    stale = _take(_log, key, keep, time.monotonic())
+    if include_reminders and not _preserve_reminders.get():
+        # Reminders the jobs sent since the last interaction go with the other temporaries.
+        stale += take_reminders(key, keep=set(keep))
+    await delete_messages(bot, key[1], _deletable_ids(stale))
 
 
 async def delete_messages(bot: Bot, chat_id: int, message_ids: list[int]) -> None:

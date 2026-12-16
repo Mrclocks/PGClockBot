@@ -14,6 +14,7 @@ from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
+from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
 from app.services.user_errors import domain_error_text
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
@@ -34,7 +35,6 @@ from app.services.rich_text import pack_setting_from_message
 from app.services.users import (
     get_all_settings,
     get_setting,
-    normalize_force_join_channel_value,
     on,
     reset_shop_reseller_id,
     set_setting,
@@ -56,6 +56,9 @@ from app.services.bot_setting_values import (
     SELECT_OPTIONS,
     UNLIMITED_LABEL,
     VALUE_NORMALIZERS,
+    ONLY_ONE_CHOICE,
+    has_single_choice,
+    number_quick_answers,
     next_select_value,
     number_range_hint,
     parse_number_setting,
@@ -98,7 +101,11 @@ from app.services.service_reservation_settings import (
 from app.services.settings_operation_fields import (
     AUTO_APPROVE_AFTER_FIELDS,
     AUTO_RENEW_FIELDS,
+    CARD_FIELDS,
     CRYPTO_RATE_FIELDS,
+    CRYPTO_WALLET_FIELDS,
+    LINK_GATEWAY_FIELDS,
+    PSP_FIELDS,
     RECEIPT_MATCH_FIELDS,
     SALES_STATE_FIELDS,
     STARS_FIELDS,
@@ -111,7 +118,10 @@ from app.services.screen_titles import screen_caption, screen_heading, with_capt
 from app.bot.handlers.button_colors import COLORS_SECTION
 from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.guide_editor import GUIDES_SECTION
+from app.bot.handlers.bot_images_bot import image_rows
+from app.bot.handlers.force_join_editor import channel_list_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
+from app.bot.payment_list_entries import sub_entry_callback
 from app.bot.plan_scope_picker import (
     FIELD_KIND as PLAN_SCOPE_KIND,
     picker_markup as plan_picker_markup,
@@ -121,6 +131,7 @@ from app.bot.plan_scope_picker import (
 from app.services.plan_scope import plan_choices, toggle_plan_scope
 from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
+    label_color_rows,
     labels_audience_panel,
     labels_home_panel,
     support_sub_rows,
@@ -175,6 +186,7 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("layout", "چیدمان کیبورد", "menu_layout"),
             ("order", "ترتیب دکمه‌ها", "menu_order"),
+            ("chat", CHAT_CLEANUP_GROUP, list(CHAT_CLEANUP_BOT_FIELDS)),
         ],
     },
     LABELS_SECTION: {
@@ -201,46 +213,20 @@ SECTIONS: dict[str, dict] = {
                 *BTN_PAY_WALLET_DISCOUNT,
                 *BTN_PAY_STARS,
             ]),
-            ("card", "کارت به کارت", [
-                ("card_number", "شماره کارت", "text"),
-                ("card_holder", "صاحب کارت", "text"),
-                ("payment_cards_random", "نمایش کارت تصادفی", "toggle"),
-                ("card_pay_text", "راهنمای پرداخت", "textarea"),
-                *BTN_PAY_CARD,
-            ]),
+            ("card", "کارت به کارت", [*CARD_FIELDS, *BTN_PAY_CARD]),
             ("card_auto", "تأیید خودکار کارت به کارت", [
                 ("card_auto_provider", "ارائه‌دهنده", "text"),
                 ("card_auto_webhook_secret", "رمز وب‌هوک", SECRET),
                 ("card_auto_hint_text", "راهنما", "textarea"),
             ]),
-            ("gateway", "درگاه لینک", [
-                ("gateway_name", "نام درگاه", "text"),
-                ("gateway_link", "لینک", "text"),
-                ("gateway_pay_text", "راهنما", "textarea"),
-                *BTN_PAY_GATEWAY,
-            ]),
-            ("psp", "درگاه API", [
-                ("psp_provider", "ارائه‌دهنده (zarinpal/sunpay/tonpays/tetraminator/blupal/aqayepardakht/abangateway/nowpayments/cubepay/variza/atlaspay/mock)", "text"),
-                ("psp_merchant_id", "مرچنت / کلید API", SECRET),
-                ("psp_pay_url", "آدرس پایه سان‌پی (PAY_URL)", "text"),
-                ("psp_sunpay_request_method", "روش /api/request سان‌پی (GET/POST)", "text"),
-                ("psp_checkout_link_mode", "لینک دکمهٔ درگاه (direct/panel)", "text"),
-                ("psp_sandbox", "سندباکس", "toggle"),
-                ("psp_pay_text", "راهنما", "textarea"),
-                *BTN_PAY_PSP,
-            ]),
+            ("gateway", "درگاه لینک", [*LINK_GATEWAY_FIELDS, *BTN_PAY_GATEWAY]),
+            ("psp", "درگاه API", [*PSP_FIELDS, *BTN_PAY_PSP]),
             ("bbc", "بزن به کارت", [
                 ("bbc_api_key", "کلید API (bezanbecard.ir)", SECRET),
                 ("bbc_pay_text", "راهنمای مشتری", "textarea"),
                 *BTN_PAY_BBC,
             ]),
-            ("crypto", "رمزارز", [
-                ("crypto_asset", "رمزارز", "text"),
-                ("crypto_network", "شبکه", "text"),
-                ("crypto_address", "آدرس ولت", "text"),
-                ("crypto_pay_text", "راهنما", "textarea"),
-                *BTN_PAY_CRYPTO,
-            ]),
+            ("crypto", "رمزارز", [*CRYPTO_WALLET_FIELDS, *BTN_PAY_CRYPTO]),
             ("stars", "استارز", STARS_FIELDS),
             ("auto_after", "تأیید خودکار با مهلت", AUTO_APPROVE_AFTER_FIELDS),
             ("crypto_rate", "نرخ تبدیل رمزارز", CRYPTO_RATE_FIELDS),
@@ -299,7 +285,6 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("force", "کانال اجباری", [
                 ("force_join_enabled", "فعال", "toggle"),
-                ("force_join_channel", "کانال‌ها (هر خط یکی)", "text"),
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
                 ("btn_force_join", "متن دکمه لینک کانال", "text"),
                 ("btn_force_join_check", "متن دکمه بررسی", "text"),
@@ -330,7 +315,7 @@ SECTIONS: dict[str, dict] = {
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
             ]),
             ("receipt_dup", "ضدتقلب رسید", [
-                ("receipt_dup_policy", "رسید تکراری (warn/block)", "text"),
+                ("receipt_dup_policy", "رسید تکراری", "select"),
                 *RECEIPT_RISK_BOT_FIELDS,
             ]),
             ("receipt_match", "تطبیق رسید", RECEIPT_MATCH_FIELDS),
@@ -652,7 +637,7 @@ async def _section_panel(session: AsyncSession, sec_id: str, reseller_id: int) -
         hidden = await _subs_without_permission(session, reseller_id) if gated else set()
         rows = kb.pack_long_list(
             [
-                InlineKeyboardButton(text=label, callback_data=f"res:st:sub:{sec_id}:{sub_id}")
+                InlineKeyboardButton(text=label, callback_data=sub_entry_callback("res", sec_id, sub_id))
                 for sub_id, label, _fields in subs
                 if sub_id not in hidden
             ]
@@ -769,6 +754,9 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
                     [InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"res:st:edit:{key}")]
                 )
     rows.extend(destination_list_rows(sec_id, sub_id, for_reseller=True))
+    rows.extend(channel_list_rows(sec_id, sub_id, for_reseller=True))
+    rows.extend(label_color_rows(sec_id, sub_id, for_reseller=True))
+    rows.extend(image_rows(sec_id, sub_id, for_reseller=True))
     rows.append([kb.back_button(None, sub_back("res", sec_id, sub_id))])
     if sub_id == "bbc":
         from app.services.payment_providers.bezanbecard import SETUP_HELP_HTML
@@ -1008,6 +996,9 @@ async def settings_select_cycle(callback: CallbackQuery, session: AsyncSession, 
     if meta is None or meta[2] != "select" or key not in SELECT_OPTIONS:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
+    if has_single_choice(key):
+        await callback.answer(ONLY_ONE_CHOICE, show_alert=True)
+        return
     with _Scoped(profile.user_id):
         cur = await get_setting(session, key, reseller_id=profile.user_id)
         await set_setting(session, key, next_select_value(key, cur), reseller_id=profile.user_id)
@@ -1170,10 +1161,6 @@ async def settings_edit_ask(
         return
     with _Scoped(profile.user_id):
         cur = await get_setting(session, key, reseller_id=profile.user_id)
-    if key == "force_join_channel":
-        from app.services.users import format_force_join_for_edit
-
-        cur = format_force_join_for_edit(cur)
     if cur and cur == NUMBER_UNLIMITED_VALUES.get(key):
         cur = UNLIMITED_LABEL
     await callback.answer()
@@ -1181,8 +1168,6 @@ async def settings_edit_ask(
     hint = feedback.ENTER_NEW_TEXT
     if meta[2] == "number":
         hint = number_range_hint(key)
-    elif key == "force_join_channel":
-        hint = "هر خط یک کانال (@channel یا آیدی).\nعضویت همه الزامی ذخیره می‌شود.\nبرای انصراف: انصراف"
     else:
         from app.services.rich_text import is_button_label_key, keeps_premium_emoji
 
@@ -1196,7 +1181,7 @@ async def settings_edit_ask(
     template_hint = text_template_hint(key, actor="shop")
     if template_hint:
         hint += "\n" + template_hint
-    from app.bot.nav_input import ask_text
+    from app.bot.nav_input import QuickAnswer, ask_text
 
     await ask_text(
         callback,
@@ -1209,6 +1194,7 @@ async def settings_edit_ask(
         cancel_code="rs_set",
         fsm_state=ResellerSettingsStates.edit_value,
         edit=True,
+        quick=tuple(QuickAnswer(*answer) for answer in number_quick_answers(key)) if meta[2] == "number" else (),
     )
 
 
@@ -1235,8 +1221,6 @@ def _shop_typed_value(key: str, kind: str, text: str, message: Message) -> str:
 
 def _shop_setting_value(key: str, message: Message) -> str:
     """The stored form of a typed shop text: the same normalisation the owner bot and the web apply."""
-    if key == "force_join_channel":
-        return normalize_force_join_channel_value(message.text or "")
     if key == "receipt_dup_policy":
         return normalize_dup_policy(message.text or "")
     if wants_default_text(key, message.text):

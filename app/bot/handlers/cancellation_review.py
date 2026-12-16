@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.auth import require_bot_owner
 from app.bot.nav_inline import with_inline_back
-from app.bot.nav_input import CancelEntry, ask_text, finish_text_step, register_cancel_code, try_legacy_cancel
+from app.bot.nav_input import CancelEntry, ask_text, finish_text_step, register_cancel_code, try_legacy_cancel, zero_answer
 from app.bot.tg_utils import parse_bot_int, safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, ServiceCancellation
@@ -164,7 +164,7 @@ async def approve_start(
             await safe_edit_text(callback.message, text, reply_markup=markup)
         return
     await state.update_data(cnrv_id=request_id, cnrv_shop=shop_id)
-    prompt = f"💰 مبلغ اعتبار برگشتی درخواست #{request_id} را به تومان بفرستید (۰ = بدون اعتبار):"
+    prompt = f"💰 مبلغ اعتبار برگشتی درخواست #{request_id} را به تومان بفرستید، یا «بدون اعتبار» را بزنید:"
     suggestion = None
     if row.suggested_refund is not None:
         currency = get_settings().currency
@@ -176,6 +176,7 @@ async def approve_start(
     await ask_text(
         callback, state, prompt=prompt, extra_inline=suggestion,
         cancel_code=CANCEL_CODE, fsm_state=CancelReviewStates.amount, return_to=_view(request_id), edit=True,
+        quick=(zero_answer("بدون اعتبار"),),
     )
 
 

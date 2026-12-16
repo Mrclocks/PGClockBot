@@ -100,14 +100,22 @@ def settings_entries(
     base_path: str,
     hidden_subs: frozenset[str] = frozenset(),
 ) -> Iterator[CommandEntry]:
-    """One entry per settings subsection and per field in it; a field opens its subsection."""
+    """One entry per settings subsection and per field in it; a field opens its subsection.
+
+    A group listed again under another audience (the navigation labels) is found once, at its first place.
+    """
     for sec_id, section in sections.items():
         section_path = base_path + PATH_SEPARATOR + str(section["title"])
         field_kind = CommandKind.LABEL if section.get("kind") == LABELS_SECTION_KIND else CommandKind.SETTING
+        listed_keys: set[str] = set()
         for sub_id, sub_title, payload, *_ in section.get("subs") or []:
             target = f"{callback_prefix}:st:sub:{sec_id}:{sub_id}"
             if sub_id in hidden_subs or len(target.encode()) > CALLBACK_MAX_BYTES:
                 continue
+            if isinstance(payload, list) and payload and {field[0] for field in payload} <= listed_keys:
+                continue
+            if isinstance(payload, list):
+                listed_keys.update(field[0] for field in payload)
             yield CommandEntry(sub_title, section_path, target, field_kind)
             if isinstance(payload, list):
                 field_path = section_path + PATH_SEPARATOR + sub_title

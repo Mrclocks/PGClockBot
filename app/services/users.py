@@ -637,6 +637,10 @@ async def get_or_create_user(
         from app.services.coupon_programs import issue_referral_welcome
 
         await issue_referral_welcome(session, user)
+        # Local import: referral_gifts reads its settings through this module.
+        from app.services.referral_gifts import gift_after_signup
+
+        await gift_after_signup(session, user)
     return user
 
 
@@ -1053,6 +1057,9 @@ DEFAULT_SETTINGS = {
     "btn_adm_outage_reports": "🚨 گزارش قطعی",
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
+    "btn_adm_server_tools": "🛠 سلامت و نگهداری سرور",
+    "btn_adm_order_purge": "🧾 حذف سفارش‌های رهاشده",
+    "btn_res_order_purge": "🧾 حذف سفارش‌های رهاشده",
     "btn_res_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     # Submenu and hub button labels (editable from the bot editor and settings).
     "btn_pg_stats": "🏠 نمای کلی",
@@ -1162,6 +1169,12 @@ DEFAULT_SETTINGS = {
     "btn_res_campaigns": "📣 کمپین‌ها",
     "btn_res_discounts": "🏷 تخفیف‌ها",
     "btn_res_funnel": "🧭 رفتار کاربران",
+    "btn_adm_referral_gifts": "🎁 هدیهٔ دعوت",
+    "btn_adm_random_discounts": "🎲 تخفیف تصادفی",
+    "btn_adm_discount_rules": "⚙️ تخفیف خودکار",
+    "btn_res_referral_gifts": "🎁 هدیهٔ دعوت",
+    "btn_res_random_discounts": "🎲 تخفیف تصادفی",
+    "btn_res_discount_rules": "⚙️ تخفیف خودکار",
     "btn_adm_loy_overview": "📊 نمای کلی",
     "btn_adm_loy_rules": "📐 قوانین امتیاز",
     "btn_adm_loy_rewards": "🎁 جوایز",
@@ -1961,24 +1974,24 @@ SETTING_GROUPS = {
         ("btn_pay_wallet", "متن دکمه کیف پول", "text", ""),
     ],
     "رسیدها": [
-        ("auto_approve_payments", "تأیید خودکار رسید", "toggle", "اگر روشن باشد، سرویس بلافاصله بعد از ارسال رسید خرید تحویل می‌شود؛ یا بعد از مدتی که پایین‌تر تعیین می‌کنید. شارژ کیف پول هرگز خودکار تأیید نمی‌شود."),
+        ("auto_approve_payments", "تأیید خودکار رسید", "toggle", "رسید خرید، تمدید یا افزونه بدون بررسی ادمین تأیید می‌شود (خرید جدید پس از مدت تعیین‌شده) و از سقف مبلغ و شرط مشتری قدیمی پیروی می‌کند. رسید تکراری و شارژ کیف پول هرگز خودکار تأیید نمی‌شوند."),
         (
             "auto_approve_after_minutes",
             "تأیید خودکار رسید بعد از مدت (دقیقه)",
             "number",
-            "رسید کارت‌به‌کارتِ خرید سرویس که این‌قدر دقیقه بی‌پاسخ بماند خودکار تأیید می‌شود. ۰ = فوری. شارژ کیف پول، تمدید، افزونه و رسید تکراری شامل نمی‌شوند. ادمین دکمهٔ «رد درخواست» را دارد.",
+            "رسید کارت‌به‌کارتِ خرید سرویس جدید که این‌قدر دقیقه بی‌پاسخ بماند خودکار تأیید می‌شود. ۰ = فوری. تمدید و افزونه منتظر نمی‌مانند و با همان شرط‌ها فوری تأیید می‌شوند. ادمین دکمهٔ «رد درخواست» را دارد.",
         ),
         (
             "auto_approve_after_max_amount",
-            "سقف مبلغ تأیید خودکار زمان‌بندی‌شده (تومان)",
+            "سقف مبلغ تأیید خودکار (تومان)",
             "number",
-            "رسید بالاتر از این مبلغ دستی می‌ماند. ۰ = بدون سقف.",
+            "رسید بالاتر از این مبلغ، چه فوری چه زمان‌بندی‌شده، دستی می‌ماند. ۰ = بدون سقف.",
         ),
         (
             "auto_approve_after_returning_only",
             "فقط مشتریان با خرید قبلی",
             "toggle",
-            "روشن (پیشنهادی): فقط مشتریانی که قبلاً از همین فروشگاه خرید پولی تحویل‌شده دارند خودکار تأیید می‌شوند؛ مشتری جدید دستی می‌ماند.",
+            "روشن (پیشنهادی): فقط مشتریانی که قبلاً از همین فروشگاه خرید پولی تحویل‌شده دارند خودکار تأیید می‌شوند، چه فوری چه زمان‌بندی‌شده؛ مشتری جدید دستی می‌ماند.",
         ),
         (
             "receipt_auto_match_enabled",
