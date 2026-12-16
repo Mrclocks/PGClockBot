@@ -46,6 +46,9 @@ _STATE_KEY = "pge_input"
 PAY_SECTION = "st:sec:pay"
 GENERAL_SUB = "st:sub:pay:psp"
 SKIP = "-"
+# l list, n add, N provider picked, z setup answer, i gateway, x/X delete, t edit a field,
+# e state, s test mode, q request method, o order.
+VIEWS = frozenset({"l", "n", "N", "z", "i", "x", "X", "t", "e", "s", "q", "o"})
 # Typed fields by callback code: (field, button label).
 TEXT_FIELDS: dict[str, tuple[str, str]] = {
     "n": ("name", "✏️ نام"),
@@ -99,16 +102,6 @@ class Actor:
     @property
     def input_state(self) -> State:
         return ShopGatewayInput.value if self.audience == "r" else OwnerGatewayInput.value
-
-
-def list_callback(*, for_reseller: bool) -> str:
-    """The callback that opens the gateway list."""
-    return f"{ROOT}:{'r' if for_reseller else 'a'}:l"
-
-
-def entry_button(*, for_reseller: bool) -> InlineKeyboardButton:
-    """The list button of the «درگاه API» settings subsection."""
-    return InlineKeyboardButton(text="📋 درگاه‌های API", callback_data=list_callback(for_reseller=for_reseller))
 
 
 def _button(text: str, data: str) -> InlineKeyboardButton:
@@ -376,6 +369,8 @@ async def _screen(
     view = parts[2]
     gid = parts[3] if len(parts) > 3 else ""
     arg = parts[4] if len(parts) > 4 else ""
+    if view not in VIEWS:
+        raise ValueError(feedback.INVALID)
     if view == "N":
         return await _start_add(callback, session, state, actor, gid)
     if view == "z":
@@ -412,8 +407,8 @@ async def handle_callback(callback: CallbackQuery, session: AsyncSession, state:
         await callback.answer(domain_error_text(exc), show_alert=True)
         return
     await callback.answer()
-    if screen is not None:
-        await _show(callback, state, screen)
+    if screen is not None and callback.message:
+        await safe_edit_text(callback.message, screen[0], reply_markup=screen[1])
 
 
 async def _save_typed(

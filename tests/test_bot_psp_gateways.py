@@ -17,36 +17,19 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.bot.handlers import payment_destinations_editor, psp_gateway_editor as editor
+from app.bot.handlers import psp_gateway_editor as editor
+from app.bot.handlers.settings_labels import sub_back
+from app.bot.payment_list_entries import sub_entry_callback
 from app.db.models import Base, BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services import psp_gateway_edits as edits
 from app.services.psp_gateways import LEGACY_GATEWAY_ID, MAX_PSP_GATEWAYS, PspGateway, find_psp_gateway
 from app.services.users import clear_settings_cache, get_all_settings, get_setting, set_setting
 from tests.dispatcher_support import create_isolated_dispatcher
+from tests.fsm_support import FakeState
 from tests.postgres_support import scoped_async_engine
 
 SHOP_A, SHOP_B = 61, 62
-
-
-class FakeState:
-    """The FSM calls the editor makes, kept in memory."""
-
-    def __init__(self, data: dict[str, Any] | None = None) -> None:
-        self.data: dict[str, Any] = dict(data or {})
-        self.state: Any = None
-
-    async def get_data(self) -> dict[str, Any]:
-        return dict(self.data)
-
-    async def update_data(self, data: dict[str, Any] | None = None, **kwargs: Any) -> None:
-        self.data.update(data or {}, **kwargs)
-
-    async def set_state(self, state: Any) -> None:
-        self.state = state
-
-    async def clear(self) -> None:
-        self.data, self.state = {}, None
 
 
 class CleanValueTests(unittest.TestCase):
@@ -362,10 +345,10 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         picker = _callbacks(editor.provider_view(editor.Actor("a", None))[1])
         self.assertEqual(len(picker), len(edits.PROVIDERS) + 1)
 
-    def test_the_api_gateway_settings_screen_links_the_list(self) -> None:
-        for for_reseller, audience in ((False, "a"), (True, "r")):
-            rows = payment_destinations_editor.destination_list_rows("pay", "psp", for_reseller=for_reseller)
-            self.assertIn(f"pge:{audience}:l", [button.callback_data for row in rows for button in row])
+    def test_the_api_gateway_button_opens_the_list_and_its_settings_return_to_it(self) -> None:
+        for prefix, audience in (("adm", "a"), ("res", "r")):
+            self.assertEqual(sub_entry_callback(prefix, "pay", "psp"), f"pge:{audience}:l")
+            self.assertEqual(sub_back(prefix, "pay", "psp"), f"pge:{audience}:l")
 
 
 class WiringTests(unittest.TestCase):

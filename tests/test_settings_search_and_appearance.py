@@ -48,8 +48,8 @@ class SearchTests(unittest.TestCase):
         )
 
     def test_search_finds_field_by_label_and_by_section(self):
-        by_label = search_commands(_owner_entries(), "شماره کارت")
-        self.assertIn("card_number", [e.terms for e in by_label])
+        by_label = search_commands(_owner_entries(), "راهنمای پرداخت")
+        self.assertIn("card_pay_text", [e.terms for e in by_label])
         by_section = search_commands(_owner_entries(), "قوانین")
         self.assertTrue(by_section)
 
@@ -139,7 +139,7 @@ class FuzzySearchTests(unittest.TestCase):
         return [e.terms for e in search_commands(_owner_entries(), query)]
 
     def test_one_typo_still_finds_the_field(self):
-        self.assertIn("card_number", self._keys("شماره کارط"))
+        self.assertIn("card_pay_text", self._keys("راهنمای پرداغت"))
 
     def test_exact_matches_rank_before_typo_matches(self):
         entries = [

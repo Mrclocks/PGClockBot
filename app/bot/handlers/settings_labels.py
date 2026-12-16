@@ -16,6 +16,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from app.bot import keyboards as kb
 from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.button_colors import group_entry_button
+from app.bot.payment_list_entries import list_callback
 from app.services.settings_button_labels import (
     ADMIN_NAV_SUB,
     LABEL_AUDIENCES,
@@ -79,10 +80,11 @@ def labels_audience_panel(prefix: str, audience: str, subs: list[Sub]) -> Panel 
 
 
 def sub_back(prefix: str, sec_id: str, sub_id: str) -> str:
-    """Back from a field list: a label group returns to its audience, others to their section."""
+    """Back from a field list: a label group returns to its audience, a payment list's settings to
+    that list, others to their section."""
     if sec_id == LABELS_SECTION:
         return f"{prefix}:st:lab:{label_audience(sub_id)}"
-    return f"{prefix}:st:sec:{sec_id}"
+    return list_callback(prefix, sec_id, sub_id) or f"{prefix}:st:sec:{sec_id}"
 
 
 def resolve_sub(sections: dict[str, dict], sec_id: str, sub_id: str) -> tuple[str, Sub] | None:

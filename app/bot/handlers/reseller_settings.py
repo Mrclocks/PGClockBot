@@ -99,7 +99,11 @@ from app.services.service_reservation_settings import (
 from app.services.settings_operation_fields import (
     AUTO_APPROVE_AFTER_FIELDS,
     AUTO_RENEW_FIELDS,
+    CARD_FIELDS,
     CRYPTO_RATE_FIELDS,
+    CRYPTO_WALLET_FIELDS,
+    LINK_GATEWAY_FIELDS,
+    PSP_FIELDS,
     RECEIPT_MATCH_FIELDS,
     SALES_STATE_FIELDS,
     STARS_FIELDS,
@@ -114,6 +118,7 @@ from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.guide_editor import GUIDES_SECTION
 from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
+from app.bot.payment_list_entries import sub_entry_callback
 from app.bot.plan_scope_picker import (
     FIELD_KIND as PLAN_SCOPE_KIND,
     picker_markup as plan_picker_markup,
@@ -205,46 +210,20 @@ SECTIONS: dict[str, dict] = {
                 *BTN_PAY_WALLET_DISCOUNT,
                 *BTN_PAY_STARS,
             ]),
-            ("card", "کارت به کارت", [
-                ("card_number", "شماره کارت", "text"),
-                ("card_holder", "صاحب کارت", "text"),
-                ("payment_cards_random", "نمایش کارت تصادفی", "toggle"),
-                ("card_pay_text", "راهنمای پرداخت", "textarea"),
-                *BTN_PAY_CARD,
-            ]),
+            ("card", "کارت به کارت", [*CARD_FIELDS, *BTN_PAY_CARD]),
             ("card_auto", "تأیید خودکار کارت به کارت", [
                 ("card_auto_provider", "ارائه‌دهنده", "text"),
                 ("card_auto_webhook_secret", "رمز وب‌هوک", SECRET),
                 ("card_auto_hint_text", "راهنما", "textarea"),
             ]),
-            ("gateway", "درگاه لینک", [
-                ("gateway_name", "نام درگاه", "text"),
-                ("gateway_link", "لینک", "text"),
-                ("gateway_pay_text", "راهنما", "textarea"),
-                *BTN_PAY_GATEWAY,
-            ]),
-            ("psp", "درگاه API", [
-                ("psp_provider", "ارائه‌دهنده (zarinpal/sunpay/tonpays/tetraminator/blupal/aqayepardakht/abangateway/nowpayments/cubepay/variza/atlaspay/mock)", "text"),
-                ("psp_merchant_id", "مرچنت / کلید API", SECRET),
-                ("psp_pay_url", "آدرس پایه سان‌پی (PAY_URL)", "text"),
-                ("psp_sunpay_request_method", "روش /api/request سان‌پی (GET/POST)", "text"),
-                ("psp_checkout_link_mode", "لینک دکمهٔ درگاه (direct/panel)", "text"),
-                ("psp_sandbox", "سندباکس", "toggle"),
-                ("psp_pay_text", "راهنما", "textarea"),
-                *BTN_PAY_PSP,
-            ]),
+            ("gateway", "درگاه لینک", [*LINK_GATEWAY_FIELDS, *BTN_PAY_GATEWAY]),
+            ("psp", "درگاه API", [*PSP_FIELDS, *BTN_PAY_PSP]),
             ("bbc", "بزن به کارت", [
                 ("bbc_api_key", "کلید API (bezanbecard.ir)", SECRET),
                 ("bbc_pay_text", "راهنمای مشتری", "textarea"),
                 *BTN_PAY_BBC,
             ]),
-            ("crypto", "رمزارز", [
-                ("crypto_asset", "رمزارز", "text"),
-                ("crypto_network", "شبکه", "text"),
-                ("crypto_address", "آدرس ولت", "text"),
-                ("crypto_pay_text", "راهنما", "textarea"),
-                *BTN_PAY_CRYPTO,
-            ]),
+            ("crypto", "رمزارز", [*CRYPTO_WALLET_FIELDS, *BTN_PAY_CRYPTO]),
             ("stars", "استارز", STARS_FIELDS),
             ("auto_after", "تأیید خودکار با مهلت", AUTO_APPROVE_AFTER_FIELDS),
             ("crypto_rate", "نرخ تبدیل رمزارز", CRYPTO_RATE_FIELDS),
@@ -656,7 +635,7 @@ async def _section_panel(session: AsyncSession, sec_id: str, reseller_id: int) -
         hidden = await _subs_without_permission(session, reseller_id) if gated else set()
         rows = kb.pack_long_list(
             [
-                InlineKeyboardButton(text=label, callback_data=f"res:st:sub:{sec_id}:{sub_id}")
+                InlineKeyboardButton(text=label, callback_data=sub_entry_callback("res", sec_id, sub_id))
                 for sub_id, label, _fields in subs
                 if sub_id not in hidden
             ]

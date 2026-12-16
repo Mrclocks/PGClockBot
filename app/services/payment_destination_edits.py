@@ -29,6 +29,19 @@ _ASSET = re.compile(r"^[A-Za-z0-9]{2,16}$")
 _NETWORK = re.compile(r"^[A-Za-z0-9_-]{2,32}$")
 _ADDRESS = re.compile(r"^[A-Za-z0-9:_-]{8,256}$")
 
+# Bot button colour of one destination: code -> (stored value, label); None inherits the method's colour.
+STYLE_CHOICES: dict[str, tuple[str | None, str]] = {
+    "i": (None, "پیش‌فرض"),
+    "w": ("", "سفید"),
+    "p": ("primary", "آبی"),
+    "s": ("success", "سبز"),
+    "d": ("danger", "قرمز"),
+}
+FIELD_LABELS = {
+    "number": "شمارهٔ کارت", "holder": "صاحب کارت", "name": "نام", "link": "لینک",
+    "asset": "ارز", "network": "شبکه", "address": "آدرس",
+}
+
 FULL_LIST = f"حداکثر {pd.MAX_ITEMS} مورد در این فهرست جا می‌شود."
 NOT_FOUND = "این مورد دیگر در فهرست نیست."
 DUPLICATE = "این مورد قبلاً در فهرست هست."
@@ -167,12 +180,58 @@ async def _change(
         return await spec.save(session, updated, reseller_id=shop_id)
 
 
-async def toggle_item(session: AsyncSession, kind: str, shop_id: int | None, item_id: str) -> list[Item]:
+async def set_item_enabled(
+    session: AsyncSession, kind: str, shop_id: int | None, item_id: str, *, on: bool
+) -> list[Item]:
+    """Switch one destination to an explicit state, so a repeated tap changes nothing."""
+
     def change(items: list[Item], index: int) -> list[Item]:
-        items[index]["enabled"] = not items[index].get("enabled", True)
+        items[index]["enabled"] = on
         return items
 
     return await _change(session, kind, shop_id, item_id, change)
+
+
+async def set_item_field(
+    session: AsyncSession, kind: str, shop_id: int | None, item_id: str, field: str, raw: str | None
+) -> list[Item]:
+    """Replace one typed field of a destination; refuses a value that duplicates another entry."""
+    spec = KINDS[kind]
+    if field not in {name for name, _prompt in spec.steps}:
+        raise ValueError(NOT_FOUND)
+    value = clean_field(kind, field, raw)
+
+    def change(items: list[Item], index: int) -> list[Item]:
+        items[index][field] = value
+        others = {spec.identity(item) for position, item in enumerate(items) if position != index}
+        if spec.identity(items[index]) in others:
+            raise ValueError(DUPLICATE)
+        return items
+
+    return await _change(session, kind, shop_id, item_id, change)
+
+
+async def set_item_style(session: AsyncSession, kind: str, shop_id: int | None, item_id: str, code: str) -> list[Item]:
+    """Set the bot button colour of one destination from ``STYLE_CHOICES``."""
+    if code not in STYLE_CHOICES:
+        raise ValueError(NOT_FOUND)
+    style = STYLE_CHOICES[code][0]
+
+    def change(items: list[Item], index: int) -> list[Item]:
+        items[index].pop("button_style", None)
+        if style is not None:
+            items[index]["button_style"] = style
+        return items
+
+    return await _change(session, kind, shop_id, item_id, change)
+
+
+def style_code(item: Item) -> str:
+    """The ``STYLE_CHOICES`` code of a destination's stored colour."""
+    if "button_style" not in item:
+        return "i"
+    stored = item.get("button_style")
+    return next((code for code, (style, _label) in STYLE_CHOICES.items() if style == stored), "i")
 
 
 async def move_item(session: AsyncSession, kind: str, shop_id: int | None, item_id: str, *, up: bool) -> list[Item]:

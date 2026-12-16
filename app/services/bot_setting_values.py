@@ -15,6 +15,7 @@ from app.services.backup_settings import KEEP_CHOICES as BACKUP_KEEP_CHOICES, KE
 from app.services import crypto_rates
 from app.services.catalog_pricing import MAX_PRICE
 from app.services.qrcode_gen import QR_SIZE_CHOICES, QR_SIZE_KEY
+from app.services.settings_operation_fields import PSP_LINK_MODE_CHOICES, PSP_LINK_MODE_KEY
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE, normalize_notice
 from app.services.wallet_topup import normalize_topup_presets
 from app.services.bot_texts import BOT_TEXT_KEYS
@@ -99,6 +100,7 @@ SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     **CANCEL_CHOICES,
     **ALERT_UNIT_OPTIONS,
     QR_SIZE_KEY: QR_SIZE_CHOICES,
+    PSP_LINK_MODE_KEY: PSP_LINK_MODE_CHOICES,
     # Same choices as the web; the new count applies when the next backup prunes the old ones.
     BACKUP_KEEP_KEY: tuple((str(count), f"{to_fa_digits(count)} بکاپ") for count in BACKUP_KEEP_CHOICES),
 }

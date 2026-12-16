@@ -428,9 +428,8 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("⚠️", markup.inline_keyboard[1][0].text)
 
     def test_the_rate_editor_is_reachable_from_the_crypto_settings_and_the_wallet_list(self) -> None:
-        for sub in ("crypto", "crypto_rate"):
-            rows = destinations.destination_list_rows("pay", sub, for_reseller=True)
-            self.assertIn("cre:r:l", [row[0].callback_data for row in rows])
+        rows = destinations.destination_list_rows("pay", "crypto_rate", for_reseller=True)
+        self.assertIn("cre:r:l", [row[0].callback_data for row in rows])
         _text, markup = destinations.list_view(destinations.Actor("a", None), "w", [{"id": "w1", "asset": "USDT", "network": "TRC20", "address": "TXabc12345"}])
         self.assertIn("cre:a:l", [row[0].callback_data for row in markup.inline_keyboard])
 
