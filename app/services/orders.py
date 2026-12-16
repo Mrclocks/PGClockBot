@@ -15,7 +15,7 @@ from typing import Optional
 import httpx
 from sqlalchemy import ColumnElement, select, update
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -30,7 +30,7 @@ from app.services.category_sales import (
     custom_scope,
     custom_terms,
 )
-from app.services.db_safe import rollback_and_reload
+from app.services.db_safe import rollback_and_reload, rollback_quiet
 from app.services.panel_user_note import build_panel_user_note
 from app.services.funnel_events import STEP_DELIVERED, STEP_RECEIPT, record_order_funnel
 from app.services.catalog_pricing import PriceTarget, active_discounts, annotate_prices, assert_expected_price, displayed_quote, quote_price, quote_product, sale_price
@@ -1543,12 +1543,20 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         await session.refresh(payment)
         return await _resume_paid_wallet_order(session, order, user, attempt=attempt)
     except Exception as exc:
-        from app.services.db_safe import rollback_quiet
         from app.services.service_renewals import RenewalPendingReview
 
-        await rollback_quiet(session)
-        await session.refresh(order)
-        await session.refresh(user)
+        payment_id = getattr(payment, "id", None) if payment is not None else None
+        payment_note = getattr(payment, "review_note", None) if payment_id is not None else None
+        if isinstance(exc, SQLAlchemyError):
+            # Only a database error leaves the session unusable. The rollback expires every
+            # loaded row, so reload the two this path reads (the values above were read first).
+            await rollback_quiet(session)
+            await session.refresh(order)
+            if user in session:
+                await session.refresh(user)
+        elif getattr(order, "renewal_snapshot", None):
+            await session.refresh(order)
+            await session.refresh(user)
         if isinstance(exc, RenewalPendingReview):
             # A lost panel response is not evidence that the paid renewal failed: keep the
             # money, list the order for the retry job (it re-sends the saved target) and staff.
@@ -1557,24 +1565,14 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         if attempt.panel_may_hold_account:
             # The panel may have created the account: refunding now would sell it for free.
             raise await hold_unknown_delivery_for_review(session, order, error=str(exc)) from exc
-        # Refund and revert order/payment in a single atomic transaction; guard payment status
-        # so a concurrent refund cannot credit twice.
-        should_credit = debited and order.amount > 0
-        if payment is not None and payment.id is not None:
-            res = await session.execute(
-                update(Payment)
-                .where(
-                    Payment.id == int(payment.id),
-                    Payment.status == PaymentStatus.APPROVED.value,
-                )
-                .values(
-                    status=PaymentStatus.REJECTED.value,
-                    review_note=payment.review_note or "delivery_failed_refunded",
-                )
-                .execution_options(synchronize_session=False)
-            )
-            if res.rowcount != 1:
-                should_credit = False
+        # Refund and revert order/payment in one transaction. Rejecting the payment is a
+        # status claim, so a concurrent refund of the same payment cannot credit twice.
+        note = payment_note or WALLET_REFUND_NOTE
+        claimed = payment_id is None or await _claim_payment_rejection(session, int(payment_id), note=note)
+        should_credit = claimed and debited and order.amount > 0
+        if claimed and payment is not None:
+            payment.status = PaymentStatus.REJECTED.value
+            payment.review_note = note
         if should_credit:
             shop_id = int(order.reseller_id) if order.reseller_id else None
             await credit_wallet(
@@ -1629,6 +1627,18 @@ class DeliveryAttempt:
 
 
 UNKNOWN_DELIVERY_NOTE = "delivery_outcome_unknown"
+WALLET_REFUND_NOTE = "delivery_failed_refunded"
+
+
+async def _claim_payment_rejection(session: AsyncSession, payment_id: int, *, note: str) -> bool:
+    """Move an approved payment to rejected; False when another refund already took it."""
+    result = await session.execute(
+        update(Payment)
+        .where(Payment.id == payment_id, Payment.status == PaymentStatus.APPROVED.value)
+        .values(status=PaymentStatus.REJECTED.value, review_note=note)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
 
 
 class DeliveryOutcomeUnknown(ValueError):
