@@ -14,13 +14,18 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot
-from sqlalchemy import and_, exists, or_, select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentMethod, PaymentReceiptFingerprint, PaymentStatus
-from app.services.approval_rule import MUTATION_NOTE_PREFIXES, ApprovalRule, rule_from_settings
+from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentMethod, PaymentStatus
+from app.services.approval_rule import (
+    MUTATION_NOTE_PREFIXES,
+    ApprovalRule,
+    returning_customer_clause,
+    rule_from_settings,
+    unique_receipt_clause,
+)
 from app.services.db_safe import rollback_quiet
 from app.services.receipts import auto_approve_receipt
 
@@ -59,43 +64,6 @@ async def shops_with_waiting_receipts(session: AsyncSession) -> list[int | None]
     return [None if rid is None else int(rid) for (rid,) in rows.all()]
 
 
-def _returning_customer(order: type[Order], shop_id: int | None) -> ColumnElement[bool]:
-    earlier = aliased(Order)
-    return exists(
-        select(earlier.id).where(
-            earlier.user_id == order.user_id,
-            earlier.id != order.id,
-            earlier.status == OrderStatus.DELIVERED.value,
-            earlier.amount > 0,
-            earlier.reseller_id.is_(None) if shop_id is None else earlier.reseller_id == int(shop_id),
-        )
-    )
-
-
-def _is_unique_receipt(payment: type[Payment]) -> ColumnElement[bool]:
-    """The payment has a fingerprint and no other payment shares its file or image."""
-    mine = aliased(PaymentReceiptFingerprint)
-    other = aliased(PaymentReceiptFingerprint)
-    has_one = exists(
-        select(mine.id).where(
-            mine.payment_id == payment.id,
-            or_(mine.file_unique_id.is_not(None), mine.sha256.is_not(None)),
-        )
-    )
-    shares = exists(
-        select(other.id)
-        .join(mine, mine.payment_id == payment.id)
-        .where(
-            other.payment_id != payment.id,
-            or_(
-                and_(mine.file_unique_id.is_not(None), other.file_unique_id == mine.file_unique_id),
-                and_(mine.sha256.is_not(None), other.sha256 == mine.sha256),
-            ),
-        )
-    )
-    return and_(has_one, ~shares)
-
-
 async def due_payments(
     session: AsyncSession,
     *,
@@ -111,12 +79,12 @@ async def due_payments(
         _shop_clause(shop_id),
         Payment.receipt_at <= cutoff,
         BotUser.is_blocked.is_(False),
-        _is_unique_receipt(Payment),
+        unique_receipt_clause(Payment),
     ]
     if rule.max_amount:
         conditions.append(Payment.amount <= rule.max_amount)
     if rule.returning_only:
-        conditions.append(_returning_customer(Order, shop_id))
+        conditions.append(returning_customer_clause(Order, shop_id))
     rows = await session.scalars(
         select(Payment)
         .join(Order, Order.id == Payment.order_id)
