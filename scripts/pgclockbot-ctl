@@ -93,9 +93,10 @@ case "$cmd" in
       echo "webroot missing" >&2
       exit 1
     fi
+    # Match the resolved path, so a symlink cannot point the challenge files elsewhere.
     webroot="$(realpath -e -- "$webroot" 2>/dev/null || true)"
     case "$webroot" in
-      /var/lib/pgclockbot/*|/opt/pgclockbot/*|/home/*/data/acme-www|/root/*/data/acme-www|/srv/*/data/acme-www) ;;
+      */data/acme-www|/var/lib/pgclockbot/*|/opt/pgclockbot/*) ;;
       *)
         echo "webroot not allowed" >&2
         exit 2
