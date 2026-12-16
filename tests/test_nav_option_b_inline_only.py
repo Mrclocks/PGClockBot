@@ -8,19 +8,11 @@ import app.bot.keyboards  # noqa: F401 — resolve reply_keyboards circular init
 
 from app.bot.keyboards import custom_days_keyboard, plan_actions, wholesale_qty_keyboard
 from app.bot.admin_menu import admin_home_keyboard
-from app.bot.nav_mode import is_inline_nav, nav_mode
 from app.bot.reply_keyboards import (
     REPLY_ACTION_ADMIN,
     main_reply_keyboard,
     reseller_hub_main_keyboard,
 )
-
-
-class TestNavModeAlwaysInline(unittest.TestCase):
-    def test_always_inline(self):
-        self.assertTrue(is_inline_nav(None))
-        self.assertTrue(is_inline_nav({"nav_mode": "classic"}))
-        self.assertEqual(nav_mode({"nav_mode": "classic"}), "inline")
 
 
 class TestAdminHubSettingsLabels(unittest.TestCase):

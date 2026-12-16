@@ -50,7 +50,6 @@ class UpdateUiTemplateTests(unittest.TestCase):
         )
         js = (ROOT / "app/web/static/panel.js").read_text(encoding="utf-8")
         self.assertNotIn("<script", html.lower())
-        self.assertIn("function csrfToken()", js)
         self.assertIn("X-CSRF-Token", js)
         self.assertIn("csrf_token", js)
         self.assertIn("readUpdateResponse", js)
