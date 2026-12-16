@@ -123,6 +123,7 @@ PGClockBot serves many shops and customers from one process and one PasarGuard p
 - Every interactive control needs a text label or `aria-label`, keyboard focus, and a visible state. Destructive actions ask for confirmation and say what will happen.
 - Show empty, loading and error states. A failed panel call must not blank the whole page.
 - Admin-editable bot texts go through settings and `message_variables`/`safe_format`, which validate placeholders.
+- **MUST** make a simple choice in the bots one tap, never typed. A setting with two or three values is a button that switches in place (a `select` field); a few more values are a picker screen. A typed prompt where a special answer means something (unlimited, no cap, off, clear, skip, automatic, the default) offers that answer as a button: `ask_text(..., quick=...)` or `Step(..., quick=...)` with a `QuickAnswer`, whose tap is handled exactly like the typed text. Never ask people to type `-`, `0`, `.` or an empty message (Telegram cannot send one). `tests/test_bot_one_tap_answers.py` checks the settings and forms.
 - Browser code is plain JavaScript in `app/web/static`. Keep functions small, escape all inserted data, avoid global state, and add a Node test (`tests/*.test.cjs`) for non-trivial logic.
 
 ## 10. Testing
