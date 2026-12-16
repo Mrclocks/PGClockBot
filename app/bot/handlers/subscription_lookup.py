@@ -31,6 +31,7 @@ from app.services.resellers import has_bot_perm
 from app.services.staff_cards import format_subscription_owner_card
 from app.services.subscription_lookup import SubscriptionMatch, find_service_by_link, link_token
 from app.services.user_search import MIN_QUERY_LENGTH, clean_handle, customer_extra_clause, search_bot_users
+from app.services.shop_membership import shop_member_clause
 from app.services.users_ops import scoped_users_where
 from app.services.users import get_all_settings
 from app.services.wallet import get_wallet_balance
@@ -192,7 +193,7 @@ async def staff_user_search(
     session: AsyncSession, raw: str | None, *, shop_id: int | None
 ) -> tuple[str, InlineKeyboardMarkup]:
     """Customers of the shop whose name, @username, id, service or verified phone match; each opens the existing card."""
-    scope = BotUser.reseller_id.is_(None) if shop_id is None else scoped_users_where(shop_id)
+    scope = shop_member_clause(None) if shop_id is None else scoped_users_where(shop_id)
     again, back = (PLATFORM_ASK, PLATFORM_BACK) if shop_id is None else (ASK_CALLBACK, SHOP_BACK)
     card = "adm:users:view:{}" if shop_id is None else "res:user:{}"
     return await _search_results(

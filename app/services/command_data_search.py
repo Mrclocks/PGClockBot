@@ -65,7 +65,8 @@ def _person_label(user: BotUser) -> str:
 
 
 def _customer_scope(shop_id: int | None):
-    return BotUser.reseller_id.is_(None) if shop_id is None else scoped_users_where(shop_id)
+    """Customers of the shop (None = platform): attributed to it or a recorded member, as in the user lists."""
+    return scoped_users_where(shop_id)
 
 
 async def _link_owner(session: AsyncSession, query: str, scope: DataScope) -> list[DataHit]:

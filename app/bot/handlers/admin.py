@@ -117,6 +117,7 @@ from app.bot.service_adjust import (
 from app.bot.nav_input import finish_text_step
 from app.bot.tg_utils import answer_rich_or_text, parse_bot_float, parse_bot_int, safe_edit_text
 from app.services import bot_feedback_texts as feedback
+from app.services.shop_membership import is_shop_customer, shop_member_clause
 
 logger = logging.getLogger(__name__)
 
@@ -723,19 +724,42 @@ MSG_CARD_USER = "users"
 ADMIN_DM_FLOW = "admin_dm"
 MSG_CARD_RESELLER = "resellers"
 
+SHOP_CUSTOMER_TEXT = "این کاربر متعلق به فروشگاه نماینده است"
+SHOP_ACCOUNT_TEXT = (
+    "این کاربر را فروشگاه نماینده جذب کرده است؛ مسدودسازی، حذف و تغییر نقش حساب او فقط از همان فروشگاه ممکن است"
+)
+
+
 def _deny_if_outside_platform_shop(user: BotUser | None) -> str | None:
-    """Owner admin tools are platform-shop only (reseller_id IS NULL)."""
+    """Account-wide actions (block, delete, role) stay with the shop that attributed the person."""
     if user is None:
         return feedback.NOT_FOUND
     if user.reseller_id is not None:
-        return "این کاربر متعلق به فروشگاه نماینده است"
+        return SHOP_ACCOUNT_TEXT
     return None
 
+
+async def _deny_if_not_platform_customer(session: AsyncSession, user: BotUser | None) -> str | None:
+    """Customer work covers every platform customer: attributed to the platform or a recorded member.
+
+    Same rule as the web panel's ``assert_customer_in_staff_scope``: a person who bought from the
+    platform (or whose shop was revoked) stays reachable from platform notices and search.
+    """
+    if user is None:
+        return feedback.NOT_FOUND
+    if await is_shop_customer(session, user, None):
+        return None
+    return SHOP_CUSTOMER_TEXT
+
+
 async def _platform_shop_user(
-    session: AsyncSession, user_id: int
+    session: AsyncSession, user_id: int, *, account: bool = False
 ) -> tuple[BotUser | None, str | None]:
+    """The user and a denial; ``account`` asks for the stricter account-wide check."""
     user = await session.get(BotUser, int(user_id))
-    return user, _deny_if_outside_platform_shop(user)
+    if account:
+        return user, _deny_if_outside_platform_shop(user)
+    return user, await _deny_if_not_platform_customer(session, user)
 
 
 async def _platform_service_customer(
@@ -871,7 +895,7 @@ async def adm_users_search(
     if not query or len(query) > MAX_SEARCH_LENGTH:
         await message.answer("نام، آیدی عددی، یوزرنیم تلگرام یا لینک اشتراک را بفرستید؛ مثلاً <code>123456789</code> یا <code>@username</code>.")
         return
-    user = await find_bot_user(session, query, scope=BotUser.reseller_id.is_(None))
+    user = await find_bot_user(session, query, scope=shop_member_clause(None))
     if user is None:
         # No exact id or @username: search names and usernames by part.
         text, markup = await staff_user_search(session, query, shop_id=None)
@@ -1013,6 +1037,7 @@ async def _user_card_markup(
         ui=ui,
         has_services=facts.service_count > 0,
         color_tag=effective_color_tag(user),
+        account_actions=_deny_if_outside_platform_shop(user) is None,
     )
 
 async def _ask_staff_message(
@@ -1166,7 +1191,7 @@ async def adm_users_view(callback: CallbackQuery, session: AsyncSession, db_user
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     user = await session.get(BotUser, int(callback.data.split(":")[-1]))
-    deny = _deny_if_outside_platform_shop(user)
+    deny = await _deny_if_not_platform_customer(session, user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1189,7 +1214,7 @@ async def adm_users_tag_picker(
         await callback.answer(feedback.INVALID, show_alert=True)
         return
     user = await session.get(BotUser, uid)
-    deny = _deny_if_outside_platform_shop(user)
+    deny = await _deny_if_not_platform_customer(session, user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1227,7 +1252,7 @@ async def adm_users_tag_set(
         return
     key = parts[4]
     user = await session.get(BotUser, uid)
-    deny = _deny_if_outside_platform_shop(user)
+    deny = await _deny_if_not_platform_customer(session, user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1257,7 +1282,7 @@ async def adm_users_quick_renew(
         return
     uid = int((callback.data or "").rsplit(":", 1)[-1])
     user = await session.get(BotUser, uid)
-    deny = _deny_if_outside_platform_shop(user)
+    deny = await _deny_if_not_platform_customer(session, user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1293,7 +1318,7 @@ async def adm_users_quick_renew_confirm(
         return
     uid, service_id = ids
     user = await session.get(BotUser, uid)
-    deny = _deny_if_outside_platform_shop(user)
+    deny = await _deny_if_not_platform_customer(session, user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1898,7 +1923,7 @@ async def adm_users_block(
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     user_id = int(callback.data.split(":")[-1])
-    user, deny = await _platform_shop_user(session, user_id)
+    user, deny = await _platform_shop_user(session, user_id, account=True)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -1975,7 +2000,7 @@ async def adm_users_block_reason(
     if len(reason) < 3:
         await message.answer("علت خیلی کوتاه است؛ دست‌کم ۳ حرف بنویسید.")
         return
-    user, deny = await _platform_shop_user(session, user_id) if user_id else (None, feedback.NOT_FOUND)
+    user, deny = await _platform_shop_user(session, user_id, account=True) if user_id else (None, feedback.NOT_FOUND)
     if deny:
         await _outcome_back_to_users(message, state, session, deny)
         return
@@ -2003,7 +2028,7 @@ async def adm_users_delask(callback: CallbackQuery, session: AsyncSession, db_us
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    user, deny = await _platform_shop_user(session, int(callback.data.split(":")[-1]))
+    user, deny = await _platform_shop_user(session, int(callback.data.split(":")[-1]), account=True)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -2028,7 +2053,7 @@ async def adm_users_delete_ask_reason(
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     user_id = int(callback.data.split(":")[-1])
-    user, deny = await _platform_shop_user(session, user_id)
+    user, deny = await _platform_shop_user(session, user_id, account=True)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -2091,7 +2116,7 @@ async def adm_users_delete_reason(
     from app.services.notifications import notify_account_edit
     from app.services.users import delete_bot_user, is_protected_admin
 
-    user, deny = await _platform_shop_user(session, user_id)
+    user, deny = await _platform_shop_user(session, user_id, account=True)
     if deny:
         await _outcome_back_to_users(message, state, session, deny)
         return
@@ -2135,7 +2160,7 @@ async def adm_users_unreseller_ask(
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     user_id = int(callback.data.split(":")[-1])
-    user, deny = await _platform_shop_user(session, user_id)
+    user, deny = await _platform_shop_user(session, user_id, account=True)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
@@ -2194,7 +2219,7 @@ async def adm_users_unreseller_reason(
     if not user_id:
         await _outcome_back_to_users(message, state, session, STEP_EXPIRED_TEXT)
         return
-    target, deny = await _platform_shop_user(session, user_id)
+    target, deny = await _platform_shop_user(session, user_id, account=True)
     if deny:
         await _outcome_back_to_users(message, state, session, deny)
         return

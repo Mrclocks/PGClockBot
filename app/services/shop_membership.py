@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import Integer, literal, select, union
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -56,6 +57,25 @@ async def ensure_member(session: AsyncSession, bot_user_id: int, shop_id: int | 
         logger.debug("membership already recorded user=%s shop=%s", bot_user_id, shop_id)
         return False
     return True
+
+
+async def move_members_to_platform(session: AsyncSession, shop_id: int) -> None:
+    """Record a removed shop's customers, and its owner, as platform customers; the caller commits.
+
+    Revoking a shop hands its orders and services to the platform, so the people behind them
+    must stay reachable from the platform's search, lists and notices. Idempotent: a person who
+    already is a platform member keeps the one row.
+    """
+    shop = int(shop_id)
+    people = union(
+        select(BotUserShop.bot_user_id.label("bot_user_id")).where(BotUserShop.shop_id == shop),
+        select(literal(shop, Integer).label("bot_user_id")),
+    ).subquery()
+    await session.execute(
+        pg_insert(BotUserShop)
+        .from_select(["bot_user_id", "shop_id"], select(people.c.bot_user_id, literal(None, Integer)))
+        .on_conflict_do_nothing(index_elements=["bot_user_id"], index_where=BotUserShop.shop_id.is_(None))
+    )
 
 
 async def assert_customer_in_staff_scope(session: AsyncSession, staff: dict, user: BotUser) -> None:

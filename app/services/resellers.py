@@ -49,6 +49,7 @@ from app.services.pg_admin_roles import (
     is_missing_role_rejection,
     resolve_new_admin_role_id,
 )
+from app.services.shop_membership import move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
     close_access_warning,
@@ -2649,6 +2650,7 @@ async def _revoke_reseller_tree(
     await session.execute(
         update(BotUser).where(BotUser.reseller_id == user_id).values(reseller_id=None)
     )
+    await move_members_to_platform(session, user_id)
     await session.execute(
         update(Order).where(Order.reseller_id == user_id).values(reseller_id=None)
     )
