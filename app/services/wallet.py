@@ -79,7 +79,7 @@ def normalize_shop_id(shop_id: int | None) -> int | None:
 
 def _payment_activity_reason(payment: Payment) -> str:
     order = payment.order
-    method = payment_method_fa(payment.method)
+    method = payment_method_fa(payment.method, fallback="پرداخت")
     qty = 1
     note = ""
     oid = payment.order_id
