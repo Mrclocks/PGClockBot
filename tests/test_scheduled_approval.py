@@ -337,8 +337,10 @@ class InstantPathStaysTests(ApprovalTestCase):
             payment = await self._receipt(session, shop=None)
             await session.commit()
             shared = AsyncMock(return_value=None)
+            settings = {"auto_approve_payments": "1", "auto_approve_after_returning_only": "0"}
             with (
                 patch.object(receipts, "get_setting", AsyncMock(return_value="1")),
+                patch.object(receipts, "get_all_settings", AsyncMock(return_value=settings)),
                 patch.object(receipts, "auto_approve_receipt", shared),
             ):
                 result = await receipts.process_receipt(session, payment, bot=AsyncMock(), user_tg_id=11)
@@ -355,7 +357,9 @@ class InstantPathStaysTests(ApprovalTestCase):
                 order.note = note
             await session.commit()
             shared, notice = AsyncMock(return_value=None), AsyncMock()
-            settings = {"auto_approve_payments": "1", "auto_approve_after_minutes": wait}
+            settings = {
+                "auto_approve_payments": "1", "auto_approve_after_minutes": wait, "auto_approve_after_returning_only": "0",
+            }
             with (
                 patch.object(receipts, "get_setting", AsyncMock(return_value="1")),
                 patch.object(receipts, "get_all_settings", AsyncMock(return_value=settings)),
