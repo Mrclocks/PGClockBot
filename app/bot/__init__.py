@@ -236,6 +236,7 @@ def bot_routers() -> list[Router]:
         wallet,
     )
     from app.bot import nav_input as nav_input_mod
+    from app.bot.handlers import quick_answers
     from app.bot import staff_cancel as _staff_cancel  # noqa: F401 — cancel registry
     from app.bot.handlers import guides
     from app.bot import broadcast_segments, message_button_picker
@@ -256,6 +257,8 @@ def bot_routers() -> list[Router]:
         bot_text_editor.shop_router,
         # Channel membership and channel posts: no customer and no reply, so their place does not matter.
         channel_events.router,
+        # A quick-answer tap only replays text into the open prompt; its place does not matter.
+        quick_answers.router,
         # Before start: a /start link that reopens a notification-bot notice.
         notify_bot_open.router,
         start.router,

@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot.chat_cleanup import keep_message, note_throwaway, sweep_above
 from app.bot.chat_screen import keep_in_turn
 from app.bot.nav_inline import NAV_PANEL_CHAT_KEY, NAV_PANEL_MSG_KEY, is_bot_panel_message, panel_is_still_live
-from app.bot.screen_replay import replay_screen
+from app.bot.screen_replay import is_tapped_text, replay_screen
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 
@@ -43,6 +43,9 @@ CANCEL_CODE_KEY = "_nav_input_cancel_code"
 RETURN_TO_KEY = "_nav_input_return_to"
 # The prompt text, so a later step (the button picker) can ask exactly this step again with «بازگشت».
 PROMPT_TEXT_KEY = "_nav_input_prompt_text"
+# The quick answers of the prompt on screen: {"state", "prompt", "values"}; see ``QuickAnswer``.
+QUICK_ANSWERS_KEY = "_nav_input_quick_answers"
+QUICK_ROOT = "qa"
 
 CancelReopen = Callable[..., Awaitable[Any]]
 
@@ -54,6 +57,27 @@ class CancelEntry:
     reopen: CancelReopen
     # Optional extra kwargs passed to reopen (besides message/session/db_user/state).
     reopen_kw: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class QuickAnswer:
+    """A button under a prompt that answers it with ``value``, exactly as if it had been typed.
+
+    For special answers (unlimited, no cap, clear, skip) so nobody has to type ``0`` or ``-``.
+    """
+
+    label: str
+    value: str
+
+
+def _quick_rows(answers: tuple[QuickAnswer, ...]) -> list[list[InlineKeyboardButton]]:
+    buttons = [
+        InlineKeyboardButton(text=answer.label[:64], callback_data=f"{QUICK_ROOT}:{position}")
+        for position, answer in enumerate(answers)
+    ]
+    # Short answers (hours) sit four to a row; words two to a row so they stay readable.
+    width = 4 if all(len(answer.label) <= 5 for answer in answers) else 2
+    return [buttons[index : index + width] for index in range(0, len(buttons), width)]
 
 
 # Populated by register_cancel_codes() at import of dependent handlers.
@@ -83,8 +107,9 @@ def _merge_inline(
     cancel_code: str,
     extra: InlineKeyboardMarkup | None,
     cancel_button: InlineKeyboardButton | None = None,
+    quick: tuple[QuickAnswer, ...] = (),
 ) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
+    rows: list[list[InlineKeyboardButton]] = _quick_rows(quick)
     if extra is not None:
         rows.extend(list(extra.inline_keyboard))
     if cancel_button is not None:
@@ -110,12 +135,14 @@ async def ask_text(
     edit: bool = False,
     return_to: str | None = None,
     cancel_button: InlineKeyboardButton | None = None,
+    quick: tuple[QuickAnswer, ...] = (),
     **send_kw: Any,
 ) -> Message | None:
     """Prompt for free text with an inline cancel button; main ReplyKeyboard untouched.
 
     ``return_to`` is the callback data of the screen the prompt was opened from: cancel, typed
     or tapped, reopens exactly that screen. Without it the cancel code's reopen runs.
+    ``quick`` adds one-tap answers above the other buttons; a tap is handled as typed text.
     """
     if cancel_code not in CANCEL_REGISTRY:
         # Staff codes live in staff_cancel; import lazily for direct handler tests.
@@ -128,7 +155,7 @@ async def ask_text(
     await state.set_state(fsm_state)
     # ``cancel_button`` (callback ``cancel_callback(cancel_code)``) replaces the «انصراف» row, for a
     # prompt that is a screen of its own, whose way out reads «بازگشت».
-    markup = _merge_inline(cancel_code, extra_inline, cancel_button)
+    markup = _merge_inline(cancel_code, extra_inline, cancel_button, quick)
     msg: Message | None = None
     if isinstance(target, CallbackQuery):
         if not target.message:
@@ -159,6 +186,13 @@ async def ask_text(
                 CANCEL_CODE_KEY: cancel_code,
                 RETURN_TO_KEY: return_to,
                 PROMPT_TEXT_KEY: prompt,
+                QUICK_ANSWERS_KEY: {
+                    "state": fsm_state.state,
+                    "prompt": int(msg.message_id),
+                    "values": [answer.value for answer in quick],
+                }
+                if quick
+                else None,
             }
         )
         await _tidy_after_step(target.message if isinstance(target, CallbackQuery) else target, msg)
@@ -210,7 +244,13 @@ async def finish_text_step(
     prompt_id = data.get(PROMPT_MSG_ID)
     chat_id = data.get(PROMPT_CHAT_ID)
     await state.update_data(
-        **{PROMPT_MSG_ID: None, PROMPT_CHAT_ID: None, CANCEL_CODE_KEY: None, RETURN_TO_KEY: None}
+        **{
+            PROMPT_MSG_ID: None,
+            PROMPT_CHAT_ID: None,
+            CANCEL_CODE_KEY: None,
+            RETURN_TO_KEY: None,
+            QUICK_ANSWERS_KEY: None,
+        }
     )
     if keep_input:
         # Typed text is temporary by default (chat_screen); this text is worth keeping.
@@ -275,6 +315,8 @@ async def remember_prompt(
 
 async def delete_user_message(message: Message) -> None:
     """Remove the operator's typed reply so the edited panel stays the only bubble."""
+    if is_tapped_text(message):
+        return
     try:
         await message.delete()
     except TelegramAPIError:

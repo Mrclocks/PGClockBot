@@ -9,6 +9,11 @@ Telegram does not know these taps, so their ``answerCallbackQuery`` calls are dr
 ``install_replay_guard`` and the flood limiter does not count them. Inside ``watching_replay()``
 the dropped answers and the messages the screen edited are noted, so the caller can tell whether
 the screen opened and show the person an alert it raised (no access, not found) on the real tap.
+
+``replay_text`` does the same for a typed answer: a quick-answer button under a prompt feeds its
+value as the person's message, so the prompt's own handler parses and saves it exactly as if it
+had been typed. That message carries ``TAPPED_MESSAGE_ID``, an id Telegram never assigns, so
+nothing tries to delete it and the flood limiter does not count it twice.
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ from aiogram.types import CallbackQuery, Chat, Message, Update, User
 logger = logging.getLogger(__name__)
 
 REPLAY_PREFIX = "replay:"
+TAPPED_MESSAGE_ID = 0
 # Callback data is at most 64 bytes; anything longer did not come from one of our buttons.
 _MAX_DATA = 64
 _dispatcher: Dispatcher | None = None
@@ -116,9 +122,19 @@ def install_replay_guard(bot: Bot) -> Bot:
     return bot
 
 
+def is_tapped_text(message: Any) -> bool:
+    """A message fed by ``replay_text`` rather than typed."""
+    return isinstance(message, Message) and message.message_id == TAPPED_MESSAGE_ID
+
+
 def is_replayed(event: Any) -> bool:
-    callback = event.callback_query if isinstance(event, Update) else event
-    return isinstance(callback, CallbackQuery) and callback.id.startswith(REPLAY_PREFIX)
+    if isinstance(event, Update):
+        if event.message is not None:
+            return is_tapped_text(event.message)
+        event = event.callback_query
+    if is_tapped_text(event):
+        return True
+    return isinstance(event, CallbackQuery) and event.id.startswith(REPLAY_PREFIX)
 
 
 async def replay_screen(
@@ -156,5 +172,24 @@ async def replay_screen(
         result = await _dispatcher.feed_update(bot, Update(update_id=0, callback_query=callback))
     except Exception:  # the screen's own error handling already ran; fall back to the caller's
         logger.warning("screen replay failed data=%s", data, exc_info=True)
+        return False
+    return result is not UNHANDLED
+
+
+async def replay_text(bot: Bot, *, user: User, chat: Chat, text: str) -> bool:
+    """Feed ``text`` as a message from ``user`` in ``chat``; False when nothing handled it."""
+    if _dispatcher is None or not text:
+        return False
+    message = Message(
+        message_id=TAPPED_MESSAGE_ID,
+        date=datetime.now(timezone.utc),
+        chat=chat,
+        from_user=user,
+        text=text,
+    )
+    try:
+        result = await _dispatcher.feed_update(bot, Update(update_id=0, message=message))
+    except Exception:  # the prompt's own error handling already ran
+        logger.warning("quick answer replay failed", exc_info=True)
         return False
     return result is not UNHANDLED

@@ -82,6 +82,9 @@ from app.services.bot_setting_values import (
     SELECT_OPTIONS,
     UNLIMITED_LABEL,
     VALUE_NORMALIZERS,
+    ONLY_ONE_CHOICE,
+    has_single_choice,
+    number_quick_answers,
     next_select_value,
     number_range_hint,
     parse_bounded_int,
@@ -463,7 +466,7 @@ SECTIONS: dict[str, dict] = {
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
             ]),
             ("receipt_dup", "ضدتقلب رسید", [
-                ("receipt_dup_policy", "رسید تکراری (warn/block)", "text"),
+                ("receipt_dup_policy", "رسید تکراری", "select"),
                 *RECEIPT_RISK_BOT_FIELDS,
             ]),
             ("receipt_match", "تطبیق رسید", RECEIPT_MATCH_FIELDS),
@@ -1321,6 +1324,9 @@ async def settings_select_cycle(
     if not options or meta is None or meta[2] != "select":
         await callback.answer("کلید نامعتبر", show_alert=True)
         return
+    if has_single_choice(key):
+        await callback.answer(ONLY_ONE_CHOICE, show_alert=True)
+        return
     nxt = next_select_value(key, await get_setting(session, key))
     await set_setting(session, key, nxt)
     await callback.answer(feedback.SAVED)
@@ -1368,7 +1374,7 @@ async def settings_edit_ask(
     template_hint = text_template_hint(key)
     if template_hint:
         hint += "\n" + template_hint
-    from app.bot.nav_input import ask_text
+    from app.bot.nav_input import QuickAnswer, ask_text
 
     prompt = (
         secret_prompt(label, cur)
@@ -1382,6 +1388,7 @@ async def settings_edit_ask(
         cancel_code="adm_set",
         fsm_state=SettingsStates.edit_value,
         edit=True,
+        quick=tuple(QuickAnswer(*answer) for answer in number_quick_answers(key)) if kind == "number" else (),
     )
 
 
