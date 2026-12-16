@@ -135,6 +135,10 @@ async def _markup(session: AsyncSession, rows: list, scope: QueueScope, kind: st
     return with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, scope.back(kind))
 
 
+# Deleting the photo message leaves the receipt pending; only a decision takes it out of the queue.
+RECEIPT_EXIT_HINT = "پاک‌کردن پیام، رسید را از صف خارج نمی‌کند؛ فقط «تأیید» یا «رد» آن را می‌بندد."
+
+
 def receipt_category_callback(scope: QueueScope, category: str, page: int = 0) -> str:
     return f"oq:{scope.side}:rc:{category}:{int(page)}"
 
@@ -260,7 +264,7 @@ async def show_receipts(
             text=f"🧾 #{payment.id} · {amount}"[:64], callback_data=receipt_callback(scope, int(payment.id)),
         )])
     lines.append(_page_line(result))
-    lines.append("\n<i>روی هر رسید بزنید تا عکسش با دکمه‌های تأیید و رد بیاید.</i>")
+    lines.append(f"\n<i>روی هر رسید بزنید تا عکسش با دکمه‌های تأیید و رد بیاید.</i>\n<i>{RECEIPT_EXIT_HINT}</i>")
     pager_cb = (
         (lambda p: receipt_category_callback(scope, category, p))
         if category is not None

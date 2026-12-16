@@ -42,6 +42,7 @@ from app.jobs.switch_reverts import run_switch_reverts
 from app.jobs.user_photo_cache import run_user_photo_prune
 from app.jobs.volume_external_sync import run_volume_external_sync
 from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
+from app.jobs.stale_receipts import SWEEP_MINUTES as STALE_RECEIPT_MINUTES, run_stale_receipt_sweep
 from app.services.referral_rewards import mature_rewards as mature_referral_rewards
 from app.services.reward_grants import expire_grants as expire_reward_grants
 from app.services.reward_grants import mature_grants as mature_reward_grants
@@ -942,6 +943,11 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_start_watch, "interval", minutes=START_WATCH_CHECK_MINUTES, args=[bot], id="start_watch",
         max_instances=1, coalesce=True, misfire_grace_time=300, replace_existing=True,
+    )
+    # One indexed query when nothing is stale; closes receipts no staff decision can still change.
+    _add_job(
+        run_stale_receipt_sweep, "interval", minutes=STALE_RECEIPT_MINUTES, args=[bot], id="stale_receipts",
+        max_instances=1, coalesce=True, misfire_grace_time=600, replace_existing=True,
     )
     logger.info("Telegram scheduler jobs attached")
 
