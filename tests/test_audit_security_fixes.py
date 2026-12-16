@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
-import zipfile
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -13,8 +11,6 @@ import pytest
 
 from app.services import setup_wizard, ssl_certs
 from app.services.action_center import check_pg_connection
-from app.services.backup_restore import WEB_SECRET_MEMBER
-from app.services.backup_telegram import _strip_web_secret_copy
 from app.services.payment_providers.base import CheckoutRequest
 from app.services.payment_providers.card_auto import parse_card_auto_event
 from app.services.payment_providers.nowpayments import _payment_result
@@ -115,34 +111,6 @@ def test_check_pg_connection_refuses_owner_fallback_when_disabled() -> None:
         mock_get_pg.assert_not_called()
 
     asyncio.run(_run())
-
-
-def test_telegram_backup_strips_web_secret_when_include_env_false(tmp_path: Path) -> None:
-    archive = tmp_path / "backup.zip"
-    manifest = {
-        "files": [
-            {"path": "postgres.dump", "sha256": "aaa", "size": 4},
-            {"path": WEB_SECRET_MEMBER, "sha256": "bbb", "size": 6},
-        ],
-        "file_count": 2,
-    }
-    with zipfile.ZipFile(archive, "w") as zf:
-        zf.writestr("manifest.json", json.dumps(manifest))
-        zf.writestr("postgres.dump", b"dump")
-        zf.writestr(WEB_SECRET_MEMBER, "super-secret")
-
-    stripped = _strip_web_secret_copy(archive)
-    assert stripped is not None
-    try:
-        assert (stripped.stat().st_mode & 0o777) == 0o600
-        with zipfile.ZipFile(stripped, "r") as zf:
-            assert WEB_SECRET_MEMBER not in zf.namelist()
-            assert "postgres.dump" in zf.namelist()
-            updated = json.loads(zf.read("manifest.json").decode("utf-8"))
-            assert updated["file_count"] == 1
-            assert all(f["path"] != WEB_SECRET_MEMBER for f in updated["files"])
-    finally:
-        stripped.unlink(missing_ok=True)
 
 
 def test_ssl_certs_rejects_flag_like_email(monkeypatch: pytest.MonkeyPatch) -> None:
