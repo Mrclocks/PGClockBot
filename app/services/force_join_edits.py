@@ -36,7 +36,7 @@ FULL_LIST = f"حداکثر {MAX_CHANNELS} کانال در این فهرست جا
 NOT_FOUND = "این کانال دیگر در فهرست نیست."
 DUPLICATE = "این کانال قبلاً در فهرست هست."
 BAD_CHANNEL = "شناسه را به شکل @username، -100… یا لینک t.me بفرستید."
-BAD_LINK = "لینک را به شکل https://t.me/… یا @username بفرستید؛ برای پاک کردن «-» بفرستید."
+BAD_LINK = "لینک را به شکل https://t.me/… یا @username بفرستید، یا «🗑 پاک کردن» را بزنید."
 INVITE_ONLY = "این کانال فقط با لینک دعوتش ثبت شده؛ برای لینک تازه آن را حذف و دوباره اضافه کنید."
 
 _locks: dict[int | None, asyncio.Lock] = {}

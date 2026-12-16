@@ -197,7 +197,8 @@ def panel_from_edit(message: Message | None) -> None:
 
 def note_id(key: ChatKey, message_id: int) -> None:
     """Mark a message temporary; nothing is noted while this bot's cleanup is off."""
-    if not is_cleanup_on():
+    # A tapped quick answer is fed with id 0 (``screen_replay.TAPPED_MESSAGE_ID``); there is no such message.
+    if not is_cleanup_on() or message_id <= 0:
         return
     _log.add(key, message_id, time.monotonic())
     writer.add(key, message_id, KIND_THROWAWAY)

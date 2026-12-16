@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.feature_actor import FeatureActor, feature_actor
 from app.bot.form_wizard import BotContext, Choice, Step, Wizard, register_wizard, start_callback, whole_number
+from app.bot.nav_input import zero_answer
 from app.bot.nav_inline import present_nav_panel
 from app.bot.shop_marketing_entries import DISCOUNT_RULES_CALLBACK, SHOP_DISCOUNT_RULES_ACTION
 from app.bot.tg_utils import safe_edit_text
@@ -253,10 +254,12 @@ CREATE_WIZARD = register_wizard(Wizard(
         Step("fixed", "مبلغ", "مبلغ تخفیف را به تومان بفرستید.",
              parse=whole_number("مبلغ ثابت", 1, MAX_MONEY), when=lambda v: v.get("mode") == "fixed"),
         Step("max_per_order", "سقف هر سفارش", "سقف تخفیف هر سفارش به تومان (۰ = بدون سقف).",
-             parse=whole_number("سقف هر سفارش", 0, MAX_MONEY), when=lambda v: v.get("mode") != "fixed"),
+             parse=whole_number("سقف هر سفارش", 0, MAX_MONEY), when=lambda v: v.get("mode") != "fixed",
+             quick=(zero_answer("بدون سقف"),)),
         Step("min_order", "حداقل خرید", "حداقل مبلغ خرید به تومان (۰ = بدون حداقل).",
-             parse=whole_number("حداقل خرید", 0, MAX_MONEY)),
-        Step("ends_days", "مدت", "چند روز فعال بماند؟ (۰ = بدون پایان)", parse=whole_number("مدت", 0, MAX_DAYS)),
+             parse=whole_number("حداقل خرید", 0, MAX_MONEY), quick=(zero_answer("بدون حداقل"),)),
+        Step("ends_days", "مدت", "چند روز فعال بماند؟ (۰ = بدون پایان)", parse=whole_number("مدت", 0, MAX_DAYS),
+             quick=(zero_answer("بدون پایان"),)),
     ),
     authorize=_authorize,
     submit=_create,

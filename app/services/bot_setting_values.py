@@ -93,8 +93,13 @@ NUMBER_UNLIMITED_VALUES: dict[str, str] = {IMPORT_KEY_MAX_PER_USER: IMPORT_UNLIM
 UNLIMITED_LABEL = "نامحدود"
 
 # Choice fields cycle through these (value, Persian label); the same values the web offers.
+RECEIPT_DUP_POLICY_KEY = "receipt_dup_policy"
+
 SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    # The web offers one value only; the bot shows it and explains instead of cycling.
     "billing_on_empty": (("block_provision", "مسدود کردن ساخت و تمدید سرویس"),),
+    # Same values ``normalize_dup_policy`` keeps; anything else reads as warn.
+    RECEIPT_DUP_POLICY_KEY: (("warn", "فقط هشدار"), ("block", "مسدود")),
     IMPORT_KEY_MODE: (("instant", "فوری"), ("approval", "با تأیید ادمین")),
     IMPORT_KEY_PLACEMENT: IMPORT_PLACEMENT_CHOICES,
     **CANCEL_CHOICES,
@@ -104,6 +109,49 @@ SELECT_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     # Same choices as the web; the new count applies when the next backup prunes the old ones.
     BACKUP_KEEP_KEY: tuple((str(count), f"{to_fa_digits(count)} بکاپ") for count in BACKUP_KEEP_CHOICES),
 }
+
+
+# What ``0`` means for a number setting, as its web help says; the bot offers it as a button.
+ZERO_MEANINGS: dict[str, str] = {
+    "auto_approve_after_max_amount": "بدون سقف",
+    "auto_approve_after_minutes": "فوری",
+    "auto_renew_ahead_hours": "هنگام انقضا",
+    "auto_renew_reminder_first_hours": "خاموش",
+    "auto_renew_reminder_last_hours": "خاموش",
+    "entry_approval_expire_days": "خاموش",
+    "entry_approval_retry_hours": "هرگز",
+    "lucky_wheel_daily_limit": "نامحدود",
+    "lucky_wheel_interval_days": "خاموش",
+    "lucky_wheel_spin_cost_points": "رایگان",
+    "referral_percent": "خاموش",
+    "referral_percent_days": "بدون محدودیت",
+    "service_cancel_auto_max": "بدون سقف",
+    "service_cancel_fee_percent": "بدون کارمزد",
+    "service_cancel_window_days": "بدون مهلت",
+    "service_emergency_price": "رایگان",
+    "service_freeze_min_days_left": "بدون حداقل",
+    "service_reservation_ahead_hours": "هنگام اتمام",
+    "service_reservation_reminder_hours": "خاموش",
+    "ticket_auto_close_days": "خاموش",
+    "ticket_reminder_hours": "خاموش",
+    "ticket_reopen_days": "خاموش",
+    "trial_min_account_minutes": "خاموش",
+}
+# Hour-of-day settings: picked from a grid of hours instead of typed.
+HOUR_KEYS = frozenset({"admin_daily_report_hour", "backup_schedule_hour"})
+
+
+def number_quick_answers(key: str) -> tuple[tuple[str, str], ...]:
+    """(button label, the text it stands for) of a number setting's one-tap answers."""
+    if key in HOUR_KEYS:
+        low, high = NUMBER_BOUNDS[key]
+        return tuple((f"{to_fa_digits(f'{hour:02d}')}:۰۰", str(hour)) for hour in range(low, high + 1))
+    answers: list[tuple[str, str]] = []
+    if key in NUMBER_UNLIMITED_VALUES:
+        answers.append((f"♾ {UNLIMITED_LABEL}", UNLIMITED_LABEL))
+    if key in ZERO_MEANINGS:
+        answers.append((f"{ZERO_MEANINGS[key]} (۰)", "0"))
+    return tuple(answers)
 
 
 def number_range_hint(key: str) -> str:
@@ -154,6 +202,14 @@ def select_label(key: str, raw: str | None) -> str:
     if options:
         return options[0][1]
     return str(raw or "—")
+
+
+ONLY_ONE_CHOICE = "این تنظیم فعلاً همین یک حالت را دارد؛ چیزی برای عوض کردن نیست."
+
+
+def has_single_choice(key: str) -> bool:
+    """A select with one value: tapping it explains instead of saving the same value again."""
+    return len(SELECT_OPTIONS.get(key) or ()) == 1
 
 
 def next_select_value(key: str, current: str | None) -> str:

@@ -37,7 +37,7 @@ from app.services.resellers import (
 from app.bot import menu_nav as nav
 from app.bot.list_pages import page_line, page_number, page_of, pager_row
 from app.bot.nav_inline import present_inline_only
-from app.bot.nav_input import PROMPT_MSG_ID, form_origin
+from app.bot.nav_input import CLEAR_ANSWER, PROMPT_MSG_ID, UNLIMITED_ANSWER, form_origin
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.services.users import get_all_settings, get_setting, on, set_setting
 from app.services.trial_offer import (
@@ -1083,11 +1083,12 @@ async def trial_ask_gb(callback: CallbackQuery, state: FSMContext, db_user: BotU
     await ask_text(
         callback,
         state,
-        prompt="حجم را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        prompt="حجم را به گیگابایت بفرستید، یا «♾ نامحدود» را بزنید:",
         cancel_code="adm_pln",
         return_to="adm:plans:kind:users:trial",
         fsm_state=AdminPlansStates.trial_gb,
         edit=True,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 @router.message(AdminPlansStates.trial_gb)
@@ -1853,7 +1854,7 @@ async def resplan_edit_ask(
         "name": "نام جدید:",
         "price": "قیمت بسته (تومان):" if is_addon_plan(plan) else "قیمت ورود (تومان):",
         "rate": "نرخ هر گیگ (تومان):",
-        "desc": "توضیح (خالی = حذف):",
+        "desc": "توضیح را بفرستید، یا «🗑 پاک کردن» را بزنید:",
         "addon_gb": "حجم بسته (گیگابایت):",
         "addon_users": "تعداد کاربر بسته:",
         "extra_gb": "قیمت هر گیگ اضافه (تومان):",
@@ -1873,6 +1874,7 @@ async def resplan_edit_ask(
         return_to=f"adm:resplan:view:{pid_raw}",
         fsm_state=AdminPlansStates.res_plan_edit_field,
         edit=True,
+        quick=(CLEAR_ANSWER,) if field == "desc" else (),
     )
 
 async def _show_resplan_groups(callback: CallbackQuery, state: FSMContext, plan_id: int) -> None:
@@ -2096,7 +2098,8 @@ async def resplan_edit_save(
                 require_positive_payg_rate(new_rate)
             plan.price_per_gb = new_rate
         elif field == "desc":
-            plan.description = text or None
+            # Telegram cannot send an empty message; the clear button sends «-».
+            plan.description = None if text == CLEAR_ANSWER.value else (text or None)
         elif field == "addon_gb":
             if not is_addon or str(getattr(plan, "plan_kind", "")) != "addon_volume":
                 await message.answer("این فیلد فقط برای بسته حجم است.")

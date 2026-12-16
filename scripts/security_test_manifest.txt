@@ -948,3 +948,4 @@ tests/test_bot_upkeep_tools.py
 tests/test_bot_images.py
 tests/test_contact_search.py
 tests/test_bot_force_join_editor.py
+tests/test_bot_one_tap_answers.py

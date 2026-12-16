@@ -23,7 +23,14 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.nav_input import CancelEntry, ask_text, delete_user_message, form_origin, register_cancel_code
+from app.bot.nav_input import (
+    CancelEntry,
+    QuickAnswer,
+    ask_text,
+    delete_user_message,
+    form_origin,
+    register_cancel_code,
+)
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -68,6 +75,8 @@ class Step:
     load_choices: ChoiceLoader | None = None
     # Asked only when this returns True for the values so far.
     when: Callable[[dict[str, Any]], bool] | None = None
+    # One-tap answers of a typed step (unlimited, no cap, automatic); each goes through ``parse``.
+    quick: tuple[QuickAnswer, ...] = ()
 
     @property
     def is_choice(self) -> bool:
@@ -201,6 +210,7 @@ async def _ask(
         extra_inline=extra,
         edit=isinstance(target, CallbackQuery),
         return_to=origin,
+        quick=() if step.is_choice else step.quick,
     )
 
 

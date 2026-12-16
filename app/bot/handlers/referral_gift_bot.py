@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.feature_actor import FeatureActor, feature_actor
 from app.bot.form_wizard import BotContext, Choice, Step, Wizard, register_wizard, start_callback
+from app.bot.nav_input import zero_answer
 from app.bot.nav_inline import present_nav_panel
 from app.bot.shop_marketing_entries import REFERRAL_GIFTS_CALLBACK, SHOP_REFERRAL_GIFTS_ACTION
 from app.bot.tg_utils import safe_edit_text
@@ -273,9 +274,11 @@ def _side_wizard(side: str, key: str) -> Wizard:
         steps=(
             Step("kind", "نوع هدیه", "نوع هدیه را انتخاب کنید:", choices=KIND_CHOICES),
             Step(f"amount_{KIND_VOLUME}", "حجم (گیگابایت)", f"چند گیگابایت؟ (۰ = بدون هدیه، حداکثر {to_fa_digits(MAX_AMOUNT[KIND_VOLUME])})",
-                 parse=lambda raw: parse_amount(raw, kind=KIND_VOLUME), when=lambda v: v.get("kind") == KIND_VOLUME),
+                 parse=lambda raw: parse_amount(raw, kind=KIND_VOLUME), when=lambda v: v.get("kind") == KIND_VOLUME,
+                 quick=(zero_answer("بدون هدیه"),)),
             Step(f"amount_{KIND_DURATION}", "زمان (روز)", f"چند روز؟ (۰ = بدون هدیه، حداکثر {to_fa_digits(MAX_AMOUNT[KIND_DURATION])})",
-                 parse=lambda raw: parse_amount(raw, kind=KIND_DURATION), when=lambda v: v.get("kind") == KIND_DURATION),
+                 parse=lambda raw: parse_amount(raw, kind=KIND_DURATION), when=lambda v: v.get("kind") == KIND_DURATION,
+                 quick=(zero_answer("بدون هدیه"),)),
             Step("plan", "پلن", "پلن سرویس هدیه را انتخاب کنید:", load_choices=_plan_choices,
                  when=lambda v: v.get("kind") == KIND_SERVICE),
         ),
@@ -296,6 +299,8 @@ _NUMBER_FIELDS: dict[str, tuple[str, str, int, str]] = {
     "monthly_cap": ("monthly_cap", "سقف ماهانهٔ هر دعوت‌کننده", MAX_MONTHLY_CAP, "هدیه در ماه"),
 }
 
+_NUMBER_QUICK = {"min_order": (zero_answer("بدون حداقل"),)}
+
 
 def _number_wizard(name: str) -> Wizard:
     field, label, upper, unit = _NUMBER_FIELDS[name]
@@ -314,7 +319,8 @@ def _number_wizard(name: str) -> Wizard:
     return register_wizard(Wizard(
         key=f"rfg_{name[:4]}",
         title=label,
-        steps=(Step("value", label, f"{label} را بفرستید ({unit}، حداکثر {to_fa_digits(upper)}).", parse=parse),),
+        steps=(Step("value", label, f"{label} را بفرستید ({unit}، حداکثر {to_fa_digits(upper)}).", parse=parse,
+                    quick=_NUMBER_QUICK.get(name, ())),),
         authorize=_authorize,
         submit=submit,
         back=lambda _actor: REFERRAL_GIFTS_CALLBACK,

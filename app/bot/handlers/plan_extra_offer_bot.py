@@ -17,7 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin, resolve_bot_principal_bridge
-from app.bot.nav_input import PROMPT_MSG_ID, ask_text, delete_user_message, try_legacy_cancel, with_cancel_row
+from app.bot.nav_input import (
+    PROMPT_MSG_ID,
+    QuickAnswer,
+    ask_text,
+    delete_user_message,
+    try_legacy_cancel,
+    with_cancel_row,
+)
 from app.bot.screen_replay import replay_screen
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
@@ -46,9 +53,12 @@ OPEN_LABEL = "🛒 خرید حجم/زمان اضافه"
 PROMPTS: dict[str, tuple[str, str]] = {
     "gbp": ("💰 قیمت هر گیگ", "قیمت هر گیگ حجم اضافه را به تومان بفرستید:"),
     "mop": ("💰 قیمت هر ماه", "قیمت هر ماه زمان اضافه را به تومان بفرستید:"),
-    "vol": ("📦 بسته‌های حجم", "حجم بسته‌ها را به گیگ و جدا با ویرگول بفرستید؛ مثلاً <code>10، 20، 50</code>.\nبرای حذف همه بسته‌های حجم <code>0</code> بفرستید:"),
-    "dur": ("⏳ بسته‌های زمان", "تعداد ماه بسته‌ها را جدا با ویرگول بفرستید؛ مثلاً <code>1، 3</code>.\nبرای حذف همه بسته‌های زمان <code>0</code> بفرستید:"),
+    "vol": ("📦 بسته‌های حجم", "حجم بسته‌ها را به گیگ و جدا با ویرگول بفرستید؛ مثلاً <code>10، 20، 50</code>.\nبرای حذف همه، «🗑 حذف همه» را بزنید:"),
+    "dur": ("⏳ بسته‌های زمان", "تعداد ماه بسته‌ها را جدا با ویرگول بفرستید؛ مثلاً <code>1، 3</code>.\nبرای حذف همه، «🗑 حذف همه» را بزنید:"),
 }
+# «0» is what the pack parser reads as «no packs».
+REMOVE_ALL = QuickAnswer("🗑 حذف همه", "0")
+QUICK: dict[str, tuple[QuickAnswer, ...]] = {"vol": (REMOVE_ALL,), "dur": (REMOVE_ALL,)}
 
 
 class ExtraOfferStates(StatesGroup):
@@ -182,6 +192,7 @@ async def offer_ask(
         return_to=f"{VIEW}{int(plan.id)}",
         fsm_state=ExtraOfferStates.value,
         edit=True,
+        quick=QUICK.get(code, ()),
     )
 
 

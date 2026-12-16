@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.handlers.button_colors import shop_settings_shop_id
-from app.bot.nav_input import ask_text, delete_user_message, finish_text_step
+from app.bot.nav_input import CLEAR_ANSWER, QuickAnswer, ask_text, delete_user_message, finish_text_step
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -52,9 +52,11 @@ ADDED = "✅ کانال اضافه شد. ربات را ادمین کانال ک�
 DELETE_CONFIRM = "⚠️ «{label}» از کانال‌های اجباری حذف شود؟"
 # Field code in callback data -> (label, prompt).
 FIELDS = {
-    "n": ("عنوان دکمه", "عنوانی که روی دکمهٔ این کانال می‌آید را بفرستید؛ برای عنوان پیش‌فرض «-» بفرستید."),
-    "k": ("لینک دعوت", "لینک عضویت (https://t.me/…) را بفرستید؛ برای پاک کردن «-» بفرستید."),
+    "n": ("عنوان دکمه", "عنوانی که روی دکمهٔ این کانال می‌آید را بفرستید، یا «↩️ عنوان پیش‌فرض» را بزنید."),
+    "k": ("لینک دعوت", "لینک عضویت (https://t.me/…) را بفرستید، یا «🗑 پاک کردن» را بزنید."),
 }
+# «-» is what the service reads as «clear»; one tap instead of typing it.
+FIELD_QUICK = {"n": (QuickAnswer("↩️ عنوان پیش‌فرض", edits.CLEAR_VALUE),), "k": (CLEAR_ANSWER,)}
 
 
 class OwnerForceJoinInput(StatesGroup):
@@ -153,7 +155,16 @@ def view_for(actor: Actor, channels: list[dict], key: str, *, notice: str = "") 
     return item_view(actor, channel, count=len(channels), notice=notice) if channel else list_view(actor, channels)
 
 
-async def _ask(callback: CallbackQuery, state: FSMContext, actor: Actor, *, pending: dict, prompt: str, back: str) -> None:
+async def _ask(
+    callback: CallbackQuery,
+    state: FSMContext,
+    actor: Actor,
+    *,
+    pending: dict,
+    prompt: str,
+    back: str,
+    quick: tuple[QuickAnswer, ...] = (),
+) -> None:
     await state.update_data({_STATE_KEY: pending})
     await ask_text(
         callback,
@@ -163,6 +174,7 @@ async def _ask(callback: CallbackQuery, state: FSMContext, actor: Actor, *, pend
         fsm_state=actor.input_state,
         edit=True,
         return_to=back,
+        quick=quick,
     )
 
 
@@ -201,7 +213,10 @@ async def _screen(
     if view == "x":
         return confirm_view(actor, channel)
     if view == "t" and arg in FIELDS:
-        await _ask(callback, state, actor, pending={"key": key, "field": arg}, prompt=FIELDS[arg][1], back=actor.data("i", key))
+        await _ask(
+            callback, state, actor, pending={"key": key, "field": arg}, prompt=FIELDS[arg][1],
+            back=actor.data("i", key), quick=FIELD_QUICK[arg],
+        )
         return None
     channels = await _change(session, actor, view, key, arg)
     return list_view(actor, channels) if view == "X" else view_for(actor, channels, key)

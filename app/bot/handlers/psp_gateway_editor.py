@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.handlers.button_colors import shop_settings_shop_id
-from app.bot.nav_input import ask_text, delete_user_message, finish_text_step
+from app.bot.nav_input import CLEAR_ANSWER, QuickAnswer, ask_text, delete_user_message, finish_text_step
 from app.bot.secret_fields import secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
@@ -227,7 +227,7 @@ def _prompt(field: str, provider: str, *, new: bool) -> str:
     else:
         text = PROMPTS[field]
         if field == "webhook_secret" and not edits.webhook_is_required(provider):
-            text += " اختیاری است؛ «رد کردن» را بزنید." if new else " برای پاک کردن «-» بفرستید."
+            text += " اختیاری است؛ «رد کردن» را بزنید." if new else " برای پاک کردن «🗑 پاک کردن» را بزنید."
     if field in SECRET_FIELDS:
         text += f"\n{SECRET_HINT}"
     return html.escape(text)
@@ -242,6 +242,7 @@ async def _ask(
     prompt: str,
     back: str,
     skip: str | None = None,
+    quick: tuple[QuickAnswer, ...] = (),
 ) -> None:
     await state.update_data({_STATE_KEY: pending})
     extra = _markup([[_button("⏭ رد کردن", skip)]]) if skip else None
@@ -254,6 +255,7 @@ async def _ask(
         extra_inline=extra,
         edit=isinstance(target, CallbackQuery),
         return_to=back,
+        quick=quick,
     )
 
 
@@ -356,9 +358,11 @@ async def _ask_field(
     callback: CallbackQuery, state: FSMContext, actor: Actor, gateway: PspGateway, code: str
 ) -> None:
     field = TEXT_FIELDS[code][0]
+    clearable = field == "webhook_secret" and not edits.webhook_is_required(gateway.provider)
     await _ask(
         callback, state, actor, pending={"gid": gateway.id, "field": field},
         prompt=_prompt(field, gateway.provider, new=False), back=actor.data("i", gateway.id),
+        quick=(CLEAR_ANSWER,) if clearable else (),
     )
 
 

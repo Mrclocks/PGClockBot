@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.feature_actor import FeatureActor, feature_actor
 from app.bot.form_wizard import REQUEST_KEY, BotContext, Choice, Step, Wizard, register_wizard, whole_number
+from app.bot.nav_input import QuickAnswer, zero_answer
 from app.bot.marketing_panels import GIFT_PANEL_CALLBACK, SHOP_GIFT_PANEL_CALLBACK
 from app.bot.shop_marketing_entries import DISCOUNTS_CALLBACK
 from app.db.models import Plan, PlanCategory
@@ -74,7 +75,7 @@ def _code(raw: str) -> str:
     if text == AUTO_CODE:
         return ""
     if not 3 <= len(text) <= 64:
-        raise ValueError("کد باید بین ۳ تا ۶۴ نویسه باشد؛ برای کد خودکار «-» بفرستید")
+        raise ValueError("کد باید بین ۳ تا ۶۴ نویسه باشد؛ یا «🎲 کد خودکار» را بزنید")
     return text
 
 
@@ -129,15 +130,17 @@ GIFT_CODE_WIZARD = register_wizard(Wizard(
         Step("percent", "درصد تخفیف", "چند درصد تخفیف؟ (۱ تا ۱۰۰)",
              parse=whole_number("درصد تخفیف", 1, 100), when=_is_discount),
         Step("max_discount", "سقف تخفیف", "سقف تخفیف هر خرید به تومان (۰ = بدون سقف):",
-             parse=whole_number("سقف تخفیف", 0, MAX_AMOUNT), when=_is_discount),
+             parse=whole_number("سقف تخفیف", 0, MAX_AMOUNT), when=_is_discount,
+             quick=(zero_answer("بدون سقف"),)),
         Step("first_only", "فقط خرید اول", "فقط برای اولین خرید مشتری؟", choices=YES_NO, when=_is_discount),
         Step("max_uses", "سقف کل استفاده", f"کد روی هم چند بار استفاده شود؟ (۱ تا {to_fa_digits(MAX_USES)})",
              parse=whole_number("سقف کل استفاده", 1, MAX_USES)),
         Step("per_user", "سقف هر مشتری", "هر مشتری چند بار؟ (۰ = بدون محدودیت)",
-             parse=whole_number("سقف هر مشتری", 0, MAX_USES)),
+             parse=whole_number("سقف هر مشتری", 0, MAX_USES), quick=(zero_answer("بدون محدودیت"),)),
         Step("expire_days", "اعتبار (روز)", "چند روز معتبر باشد؟ (۰ = بدون تاریخ انقضا)",
-             parse=whole_number("اعتبار", 0, MAX_EXPIRY_DAYS)),
-        Step("code", "کد", "متن کد را بفرستید (حروف انگلیسی و عدد)، یا «-» برای ساخت خودکار.", parse=_code),
+             parse=whole_number("اعتبار", 0, MAX_EXPIRY_DAYS), quick=(zero_answer("بدون انقضا"),)),
+        Step("code", "کد", "متن کد را بفرستید (حروف انگلیسی و عدد)، یا «🎲 کد خودکار» را بزنید.", parse=_code,
+             quick=(QuickAnswer("🎲 کد خودکار", "-"),)),
     ),
     authorize=_gift_actor,
     submit=_create_gift_code,

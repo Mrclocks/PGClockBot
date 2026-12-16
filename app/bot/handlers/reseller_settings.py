@@ -56,6 +56,9 @@ from app.services.bot_setting_values import (
     SELECT_OPTIONS,
     UNLIMITED_LABEL,
     VALUE_NORMALIZERS,
+    ONLY_ONE_CHOICE,
+    has_single_choice,
+    number_quick_answers,
     next_select_value,
     number_range_hint,
     parse_number_setting,
@@ -312,7 +315,7 @@ SECTIONS: dict[str, dict] = {
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
             ]),
             ("receipt_dup", "ضدتقلب رسید", [
-                ("receipt_dup_policy", "رسید تکراری (warn/block)", "text"),
+                ("receipt_dup_policy", "رسید تکراری", "select"),
                 *RECEIPT_RISK_BOT_FIELDS,
             ]),
             ("receipt_match", "تطبیق رسید", RECEIPT_MATCH_FIELDS),
@@ -993,6 +996,9 @@ async def settings_select_cycle(callback: CallbackQuery, session: AsyncSession, 
     if meta is None or meta[2] != "select" or key not in SELECT_OPTIONS:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
+    if has_single_choice(key):
+        await callback.answer(ONLY_ONE_CHOICE, show_alert=True)
+        return
     with _Scoped(profile.user_id):
         cur = await get_setting(session, key, reseller_id=profile.user_id)
         await set_setting(session, key, next_select_value(key, cur), reseller_id=profile.user_id)
@@ -1175,7 +1181,7 @@ async def settings_edit_ask(
     template_hint = text_template_hint(key, actor="shop")
     if template_hint:
         hint += "\n" + template_hint
-    from app.bot.nav_input import ask_text
+    from app.bot.nav_input import QuickAnswer, ask_text
 
     await ask_text(
         callback,
@@ -1188,6 +1194,7 @@ async def settings_edit_ask(
         cancel_code="rs_set",
         fsm_state=ResellerSettingsStates.edit_value,
         edit=True,
+        quick=tuple(QuickAnswer(*answer) for answer in number_quick_answers(key)) if meta[2] == "number" else (),
     )
 
 
