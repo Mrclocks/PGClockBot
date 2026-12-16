@@ -4443,7 +4443,7 @@ const root = document.getElementById('upd-root');
     baselinePid = null;
     expectedVersion = '';
     try {
-      const tok = csrfToken();
+      const tok = readCsrfToken();
       const res = await fetch('/update/start', {
         method: 'POST',
         credentials: 'same-origin',
@@ -4496,7 +4496,7 @@ const root = document.getElementById('upd-root');
       if (stateEl) stateEl.textContent = 'در حال بررسی آپدیت کانال ' + nextLabel + '…';
       setTone('warn');
       try {
-        const tok = csrfToken();
+        const tok = readCsrfToken();
         const res = await fetch('/update/channel', {
           method: 'POST',
           credentials: 'same-origin',
