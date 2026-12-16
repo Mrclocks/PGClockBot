@@ -5,6 +5,9 @@ add-ons, automatic purchases, the end of a freeze, a PAYG top-up and a subscript
 each re-enable a user meanwhile, so they ask here first. When such a path wanted a user or a shop
 back on, the hold takes that over and release turns it on. This module only reads and marks the
 hold tables, so those services can import it without importing the hold service.
+
+A staff hold on one service (``service_hold_guard``) keeps its panel user off the same way, so
+the checks here cover both kinds.
 """
 
 from __future__ import annotations
@@ -15,21 +18,29 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AccountHold, AccountHoldItem, UserService
+from app.services.service_hold_guard import (
+    SERVICE_HELD_REFUSAL,
+    admin_held_pg_user_ids,
+    is_service_admin_held,
+    restore_after_hold,
+)
 
 OPEN_STATUSES = ("applying", "held", "releasing")
 # Item states in which the hold still owns, or may still own, the panel user.
 COVERING_STATES = ("pending", "sending", "disabled", "skipped", "enabling")
 HELD_REFUSAL = "حساب این سرویس غیرفعال شده است؛ اول حساب را فعال کنید"
+# Staff turning a panel user on: an account, shop or service hold covers it.
+STAFF_HELD_REFUSAL = "این کاربر با «غیرفعال‌سازی حساب» یا «غیرفعال‌سازی سرویس» خاموش شده است؛ از همان بخش فعالش کنید"
 
 
 def _open_hold_ids() -> object:
     return select(AccountHold.id).where(AccountHold.status.in_(OPEN_STATUSES)).scalar_subquery()
 
 
-async def held_pg_user_ids(
+async def account_held_pg_user_ids(
     session: AsyncSession, pg_user_ids: Iterable[int], *, except_hold_id: int | None = None
 ) -> set[int]:
-    """Panel users among ``pg_user_ids`` that an open hold covers (read only)."""
+    """Panel users among ``pg_user_ids`` that an open account or shop hold covers (read only)."""
     ids = {int(i) for i in pg_user_ids}
     if not ids:
         return set()
@@ -43,15 +54,33 @@ async def held_pg_user_ids(
     return {int(i) for i in await session.scalars(query)}
 
 
+async def held_pg_user_ids(
+    session: AsyncSession, pg_user_ids: Iterable[int], *, except_hold_id: int | None = None
+) -> set[int]:
+    """Panel users among ``pg_user_ids`` that an open account, shop or service hold covers (read only)."""
+    ids = {int(i) for i in pg_user_ids}
+    held = await account_held_pg_user_ids(session, ids, except_hold_id=except_hold_id)
+    return held | await admin_held_pg_user_ids(session, ids - held)
+
+
 async def defer_reenable_to_holds(
     session: AsyncSession, pg_user_ids: Iterable[int], *, except_hold_id: int | None = None
 ) -> set[int]:
     """Users a bulk re-enable must skip; the covering holds turn them back on at release.
 
     A user the hold found already off (``skipped``) becomes the hold's own (``disabled``), because
-    the path asking wanted it on again. The caller commits.
+    the path asking wanted it on again; a service hold likewise restores it. The caller commits.
     """
-    held = await held_pg_user_ids(session, pg_user_ids, except_hold_id=except_hold_id)
+    ids = {int(i) for i in pg_user_ids}
+    held = await defer_reenable_to_account_holds(session, ids, except_hold_id=except_hold_id)
+    return held | await restore_after_hold(session, ids)
+
+
+async def defer_reenable_to_account_holds(
+    session: AsyncSession, pg_user_ids: Iterable[int], *, except_hold_id: int | None = None
+) -> set[int]:
+    """``defer_reenable_to_holds`` for account and shop holds only (a service hold's own release)."""
+    held = await account_held_pg_user_ids(session, pg_user_ids, except_hold_id=except_hold_id)
     if not held:
         return held
     query = (
@@ -80,6 +109,8 @@ async def is_service_held(session: AsyncSession, service_id: int | None) -> bool
 
 
 async def assert_service_not_held(session: AsyncSession, service_id: int | None) -> None:
+    if await is_service_admin_held(session, service_id):
+        raise ValueError(SERVICE_HELD_REFUSAL)
     if await is_service_held(session, service_id):
         raise ValueError(HELD_REFUSAL)
 

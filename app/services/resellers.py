@@ -90,6 +90,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
     ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
+    ("services_disable", "غیرفعال‌سازی تک‌سرویس مشتری با حفظ زمان"),
     ("customers_approve", "تأیید ورود مشتریان جدید"),
     ("outage_reports", "گزارش قطعی مشتریان"),
     ("loyalty", "باشگاه مشتریان"),
@@ -136,7 +137,7 @@ FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
     ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "finance_export", "emergency_service", "reservations", "service_cleanup", "free_checkout",
-                            "accounts_disable")),
+                            "accounts_disable", "services_disable")),
 )
 
 

@@ -28,6 +28,7 @@ from app.jobs.connection_status import run_connection_status
 from app.jobs.customer_notices import run_customer_notices
 from app.jobs.outage_alerts import run_outage_alerts
 from app.jobs.service_freezes import run_service_freezes
+from app.jobs.service_holds import run_service_holds
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
 from app.jobs.service_activity import SWEEP_MINUTES as ACTIVITY_SWEEP_MINUTES, run_service_activity
@@ -774,6 +775,8 @@ def start_background_scheduler() -> None:
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),
         # Resumes frozen services at their deadline and retries unfinished panel steps; needs no bot.
         ("service_freezes", run_service_freezes, {"minutes": 1}, 120),
+        # Staff service holds still turning a panel user off or back on; one indexed query when none is due.
+        ("service_holds", run_service_holds, {"minutes": 1}, 120),
         # Rotates the old owner's subscription link when it failed at acceptance; needs no bot.
         ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
         # Reads the panel for customer link changes whose answer was lost; never revokes again.

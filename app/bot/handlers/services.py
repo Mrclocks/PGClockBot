@@ -43,6 +43,7 @@ from app.services.subscription_link_card import send_link_card
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
 from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_freeze import freeze_button
+from app.services.service_hold_guard import hold_marks, held_card_text
 from app.services.service_transfer import transfer_button
 from app.services.service_link_reset import link_reset_button
 from app.services.service_reservations import shows_reservation_button
@@ -582,6 +583,23 @@ async def _show_missing_service(callback: CallbackQuery, svc: UserService, ui: d
     await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
+async def _show_held_service(callback: CallbackQuery, svc: UserService, reason: str, ui: dict) -> None:
+    """A service staff turned off: why, and that its time is kept; nothing else can be done here."""
+    from app.bot.nav_inline import SERVICES_LIST_CALLBACK  # imported late: nav_inline imports this package
+
+    if not callback.message:
+        return
+    body = held_card_text(svc.pg_username or "—", reason)
+    rows = [
+        [InlineKeyboardButton(text="🆘 پشتیبانی", callback_data=SUPPORT_HOME_CALLBACK)],
+        [kb.back_button(ui, SERVICES_LIST_CALLBACK)],
+    ]
+    await safe_edit_text(
+        callback.message, format_message(text_html(ui, "service_card_title"), body),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
+
+
 @router.callback_query(F.data.startswith("svc:view:"))
 async def svc_view(
     callback: CallbackQuery,
@@ -619,6 +637,12 @@ async def _open_service_card(
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
+    mark = (await hold_marks(session, [svc_id])).get(svc_id)
+    if mark is not None:
+        if replace and callback.message:
+            await _drop_message(callback.message)
+        await _show_held_service(callback, svc, mark.reason, ui)
+        return
     info = await fetch_live_service_info(svc, client_factory=get_pg)
     if info.get("error_code") == "subscription_not_found" and await _panel_user_is_gone(session, svc):
         await _show_missing_service(callback, svc, ui)

@@ -42,6 +42,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.panel_nav import MINIAPP_OWNER_SHORTCUTS, MINIAPP_RESELLER_SHORTCUTS, miniapp_shortcuts
 from app.services.funnel_events import STEP_PAY_START, record_order_funnel
 from app.services.service_scope import customer_may_use_service
+from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, HoldMark, hold_marks, is_service_admin_held
 from app.services.purchase_notices import notify_purchase_outside_bot
 from app.services.trial_notify import notify_trial_claimed_outside_bot
 from app.services.formatting import (
@@ -174,13 +175,35 @@ async def _scope_wallet(session: AsyncSession, user: BotUser, request: Request) 
     return await get_wallet_balance(session, user, shop_id=mini_scope(request).shop_id)
 
 
+HELD_HIDDEN_FLAGS = (
+    "addons_allowed", "link_reset_allowed", "reservation_allowed", "auto_renew_allowed", "emergency_allowed",
+)
+
+
 async def _owned_service_or_404(
-    session: AsyncSession, svc: UserService | None, user: BotUser, *, shop_id: int | None = None
+    session: AsyncSession, svc: UserService | None, user: BotUser, *, shop_id: int | None = None,
+    allow_held: bool = False,
 ) -> UserService:
-    """Fail closed: the service must be the Mini App user's and sold by this Mini App's shop."""
+    """Fail closed: the service must be the Mini App user's and sold by this Mini App's shop.
+
+    A service staff turned off refuses every action; only its own screen (``allow_held``) opens.
+    """
     if not await customer_may_use_service(session, svc, int(user.id), shop_id):
         raise HTTPException(404)
+    if not allow_held and await is_service_admin_held(session, int(svc.id)):
+        raise HTTPException(409, SERVICE_HELD_REFUSAL)
     return svc
+
+
+def _with_admin_hold(row: dict, mark: HoldMark | None) -> dict:
+    """A held service shows why and offers nothing: no link, no action, no control."""
+    row["admin_hold"] = None if mark is None else {"reason": mark.reason}
+    if mark is not None:
+        row["subscription_url"] = ""
+        for key in HELD_HIDDEN_FLAGS:
+            row[key] = False
+        row["controls"] = {}
+    return row
 
 
 def _addons_allowed(user: BotUser, svc: UserService) -> bool:
@@ -402,6 +425,8 @@ async def _enrich_services(services: list[UserService], *, session=None) -> list
             out.append(_unavailable_service_row(svc))
     if session is not None:
         await session.commit()
+        marks = await hold_marks(session, [int(svc.id) for svc in services])
+        out = [_with_admin_hold(row, marks.get(int(row.get("id") or 0))) for row in out]
     return out
 
 
@@ -718,7 +743,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         user = await load_mini_user(session, request)
         _require_commerce(user)
         shop_id = mini_scope(request).shop_id
-        svc = await _owned_service_or_404(session, await session.get(UserService, service_id), user, shop_id=shop_id)
+        svc = await _owned_service_or_404(
+            session, await session.get(UserService, service_id), user, shop_id=shop_id, allow_held=True
+        )
         info = await _fetch_pg_info(_service_sub_token(svc), subscription_url=svc.subscription_url, service_id=svc.id, expected_pg_user_id=svc.pg_user_id)
         if info.get("status") and "expire" in info:
             from app.services.bot_user_admin import sync_service_quota_cache
@@ -733,7 +760,8 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         row["auto_renew_allowed"] = bool(offered_actions(ui))
         row["emergency_allowed"] = await emergency_shows_button(session, svc, await desk_policy(session, ui, shop_id))
         row["controls"] = (await service_controls(session, svc, ui)).as_dict()
-        return _no_store({"service": row})
+        mark = (await hold_marks(session, [int(svc.id)])).get(int(svc.id))
+        return _no_store({"service": _with_admin_hold(row, mark)})
 
     @app.get("/api/mini/service/{service_id}/qr")
     async def mini_service_qr(
