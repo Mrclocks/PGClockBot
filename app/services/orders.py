@@ -1547,16 +1547,7 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
 
         payment_id = getattr(payment, "id", None) if payment is not None else None
         payment_note = getattr(payment, "review_note", None) if payment_id is not None else None
-        if isinstance(exc, SQLAlchemyError):
-            # Only a database error leaves the session unusable. The rollback expires every
-            # loaded row, so reload the two this path reads (the values above were read first).
-            await rollback_quiet(session)
-            await session.refresh(order)
-            if user in session:
-                await session.refresh(user)
-        elif getattr(order, "renewal_snapshot", None):
-            await session.refresh(order)
-            await session.refresh(user)
+        await _reload_after_failed_checkout(session, exc, order, user)
         if isinstance(exc, RenewalPendingReview):
             # A lost panel response is not evidence that the paid renewal failed: keep the
             # money, list the order for the retry job (it re-sends the saved target) and staff.
@@ -1565,27 +1556,54 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         if attempt.panel_may_hold_account:
             # The panel may have created the account: refunding now would sell it for free.
             raise await hold_unknown_delivery_for_review(session, order, error=str(exc)) from exc
-        # Refund and revert order/payment in one transaction. Rejecting the payment is a
-        # status claim, so a concurrent refund of the same payment cannot credit twice.
-        note = payment_note or WALLET_REFUND_NOTE
-        claimed = payment_id is None or await _claim_payment_rejection(session, int(payment_id), note=note)
-        should_credit = claimed and debited and order.amount > 0
-        if claimed and payment is not None:
-            payment.status = PaymentStatus.REJECTED.value
-            payment.review_note = note
-        if should_credit:
-            shop_id = int(order.reseller_id) if order.reseller_id else None
-            await credit_wallet(
-                session,
-                user,
-                order.amount,
-                f"برگشت خرید ناموفق #{order.id}",
-                shop_id=shop_id,
-                commit=False,
-            )
-        order.status = OrderStatus.PENDING.value
-        await session.commit()
+        await _refund_failed_wallet_checkout(
+            session, order, user, payment=payment, payment_id=payment_id, payment_note=payment_note,
+            debited=debited,
+        )
         raise
+
+
+async def _reload_after_failed_checkout(session: AsyncSession, exc: Exception, order: Order, user) -> None:
+    """Make ``order`` and ``user`` readable again after the wallet checkout failed."""
+    if isinstance(exc, SQLAlchemyError):
+        # Only a database error leaves the session unusable. The rollback expires every loaded
+        # row, so reload the two the failure path reads (the caller read the payment first).
+        await rollback_quiet(session)
+        await session.refresh(order)
+        if user in session:
+            await session.refresh(user)
+    elif getattr(order, "renewal_snapshot", None):
+        await session.refresh(order)
+        await session.refresh(user)
+
+
+async def _refund_failed_wallet_checkout(
+    session: AsyncSession,
+    order: Order,
+    user,
+    *,
+    payment: Payment | None,
+    payment_id: int | None,
+    payment_note: str | None,
+    debited: bool,
+) -> None:
+    """Reject the payment, credit the debit back and reopen the order, in one transaction.
+
+    Rejecting the payment is a status claim, so a refund that already took it (staff, a
+    concurrent call) is not credited a second time.
+    """
+    note = payment_note or WALLET_REFUND_NOTE
+    claimed = payment_id is None or await _claim_payment_rejection(session, int(payment_id), note=note)
+    if claimed and payment is not None:
+        payment.status = PaymentStatus.REJECTED.value
+        payment.review_note = note
+    if claimed and debited and order.amount > 0:
+        shop_id = int(order.reseller_id) if order.reseller_id else None
+        await credit_wallet(
+            session, user, order.amount, f"برگشت خرید ناموفق #{order.id}", shop_id=shop_id, commit=False,
+        )
+    order.status = OrderStatus.PENDING.value
+    await session.commit()
 
 
 async def mark_order_free_paid(session: AsyncSession, order: Order, user_id: int) -> Order:
