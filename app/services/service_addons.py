@@ -1254,6 +1254,9 @@ async def apply_service_addon(
     session: AsyncSession, order: Order
 ) -> Order:
     """Apply paid addon to the linked UserService (additive volume/time)."""
+    # Local import: service_renewals imports orders, which imports this module.
+    from app.services.service_renewals import RenewalPendingReview
+
     parsed = parse_addon_note(order.note)
     if not parsed:
         raise ValueError("سفارش افزونه نامعتبر است")
@@ -1324,8 +1327,6 @@ async def apply_service_addon(
 
         # PG mutate first. After it succeeds (or its outcome is unknown) we must not
         # release the claim — releasing would refund the wallet or let a retry double-apply.
-        from app.services.service_renewals import RenewalPendingReview
-
         try:
             await _apply_pack_to_service(
                 session,
@@ -1365,11 +1366,9 @@ async def apply_service_addon(
         await grant_after_delivery(session, order)
         await reward_after_delivery(session, order)
         return order
-    except Exception as exc:
-        from app.services.service_renewals import RenewalPendingReview
-
-        if isinstance(exc, RenewalPendingReview):
-            raise
+    except RenewalPendingReview:
+        raise
+    except Exception:
         if not pg_applied:
             try:
                 await _release()

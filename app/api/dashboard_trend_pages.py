@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.dashboard_trend import ALLOWED_DAYS, sales_trend
 from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.authz import authz_from_staff, can_shop
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +27,6 @@ def register_dashboard_trend_pages(app, *, require_staff, get_db) -> None:
         if is_platform_admin(staff):
             shop_id = None
         else:
-            from app.services.authz import authz_from_staff, can_shop
-
             authz = authz_from_staff(staff)
             shop_id = shop_owner_id(staff)
             has_explicit_perms = "permissions" in staff or "web_permissions" in staff

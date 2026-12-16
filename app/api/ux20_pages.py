@@ -25,6 +25,7 @@ from app.services.users import set_setting
 from app.services.charge_codes import create_charge_code
 from app.services.delivery_failures import retry_delivery
 from app.services.shop_bundle import export_shop_bundle, import_shop_bundle, shop_bundle_to_json
+from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
 # A settings + plans export is a few hundred kilobytes at most.
@@ -76,8 +77,6 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
                 status_code=303,
             )
         except Exception as exc:
-            from app.services.redact import user_safe_error
-
             return RedirectResponse(
                 f"/plans?err={quote(user_safe_error(exc, fallback='خطا در کپی پلن'))}",
                 status_code=303,
@@ -129,8 +128,6 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
                 status_code=303,
             )
         except Exception as exc:
-            from app.services.redact import user_safe_error
-
             return RedirectResponse(
                 f"/finance?tab=delivery&err={quote(user_safe_error(exc, fallback='تلاش مجدد ناموفق'))}",
                 status_code=303,
@@ -213,8 +210,6 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
                 status_code=303,
             )
         except Exception as exc:
-            from app.services.redact import user_safe_error
-
             await session.rollback()
             return RedirectResponse(
                 f"/gift-codes?err={quote(user_safe_error(exc, fallback='خطا'))}",
@@ -255,8 +250,6 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
             await session.commit()
             return RedirectResponse(f"/gift-codes?ok={quote('تنظیمات کد ذخیره شد')}", status_code=303)
         except Exception as exc:
-            from app.services.redact import user_safe_error
-
             await session.rollback()
             return RedirectResponse(
                 f"/gift-codes?err={quote(user_safe_error(exc, fallback='خطا'))}",

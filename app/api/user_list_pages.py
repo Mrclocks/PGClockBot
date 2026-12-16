@@ -23,6 +23,7 @@ from app.services.list_query import filter_by_search, normalize_search_q, parse_
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.contact_search import phone_match_ids, phone_owner_clause
 from app.services.user_search import clean_handle, with_search_matches as _with_search_matches
+from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
 
@@ -222,8 +223,6 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                     panel_base_url=await get_reseller_panel_base_url(session),
                 )
             except Exception as e:
-                from app.services.redact import user_safe_error
-
                 return redirect_msg("/users", err=user_safe_error(e, fallback="تغییر نقش ناموفق بود"))
             try:
                 from app.bot import create_bot

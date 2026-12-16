@@ -2424,8 +2424,6 @@ async def reject_application(
     reviewer_tg: int | None,
     admin_note: str | None = None,
 ) -> None:
-    from sqlalchemy import update
-
     claim_values: dict[str, object] = {
         "status": ResellerApplicationStatus.REJECTED.value,
         "reviewed_by": reviewer_tg,

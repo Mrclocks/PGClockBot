@@ -952,8 +952,6 @@ def register_pg_pages(
                 }
             )
         except Exception as e:
-            from app.services.redact import user_safe_error
-
             return JSONResponse(
                 {"ok": False, "error": user_safe_error(e, fallback="دریافت لینک اشتراک ناموفق بود")},
                 status_code=502,
