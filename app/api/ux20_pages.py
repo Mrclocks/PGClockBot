@@ -7,16 +7,18 @@ import logging
 from datetime import datetime
 from urllib.parse import quote
 
-from fastapi import Depends, File, Form, Request, UploadFile
+from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ChargeCode, Order
+from app.services.action_center import check_pg_connection
 from app.services.authz import authz_from_staff, can_shop
 from app.services.customer_marks import has_customer_notes_permission, save_marks
 from app.services.db_safe import rollback_quiet
 from app.services.gift_codes import delete_gift_code, gift_code_scope, parse_expiry_days
+from app.services.pg_panel_access import is_pg_panel_blocked
 from app.services.staff_audit import actor_from_staff, add_staff_action
 from app.services.shop_scope import is_platform_admin, shop_owner_id, ShopScopeError, assert_order_retry_in_scope
 from app.services.users import set_setting
@@ -374,11 +376,6 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ):
-        from fastapi import HTTPException
-
-        from app.services.action_center import check_pg_connection
-        from app.services.authz import is_pg_panel_blocked
-
         if is_platform_admin(staff):
             data = await check_pg_connection()
         else:
