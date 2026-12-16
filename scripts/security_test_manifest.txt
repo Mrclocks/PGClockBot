@@ -946,3 +946,4 @@ tests/test_bot_loyalty_edits.py
 tests/test_bot_upkeep_tools.py
 # QR background and bot profile photo from the bots: image checks, shop scope, owner gate.
 tests/test_bot_images.py
+tests/test_contact_search.py

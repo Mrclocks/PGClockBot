@@ -1,4 +1,4 @@
-"""Finding bot users by what staff actually type: a numeric id or a Telegram @username.
+"""Finding bot users by what staff actually type: a numeric id, a Telegram @username or a verified phone.
 
 Staff paste usernames as ``@name``, ``name`` or a ``t.me/name`` link; Telegram usernames
 are case-insensitive. Every query here is combined by the caller with its own shop scope.
@@ -12,6 +12,7 @@ from sqlalchemy import ColumnElement, String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
+from app.services.contact_search import phone_owner_clause
 from app.services.users_ops import shop_services_clause
 from app.services.list_query import (
     SEARCH_DIGIT_FOLDS,
@@ -106,13 +107,20 @@ async def find_bot_user(
 
 
 async def with_search_matches(
-    session: AsyncSession, recent: list[BotUser], scope: ColumnElement[bool], raw: str | None
+    session: AsyncSession,
+    recent: list[BotUser],
+    scope: ColumnElement[bool],
+    raw: str | None,
+    *,
+    also: ColumnElement[bool] | None = None,
 ) -> list[BotUser]:
-    """``recent`` plus every user in ``scope`` matching ``raw``, so a search is not limited
-    to the latest rows; newest first, each user once."""
+    """``recent`` plus every user in ``scope`` matching ``raw`` (or ``also``), so a search is not
+    limited to the latest rows; newest first, each user once."""
     clause = bot_user_search_clause(raw)
     if clause is None:
         return recent
+    if also is not None:
+        clause = or_(clause, also)
     matches = await session.scalars(
         select(BotUser).where(scope, clause).order_by(BotUser.id.desc()).limit(SEARCH_LIMIT)
     )
@@ -162,3 +170,13 @@ def service_owner_clause(raw: str | None, *, shop_id: int | None) -> ColumnEleme
         ),
     )
     return BotUser.id.in_(owners)
+
+
+def customer_extra_clause(raw: str | None, *, shop_id: int | None) -> ColumnElement[bool] | None:
+    """What a customer search matches besides name and id: a service name or a verified phone."""
+    clauses = [
+        clause
+        for clause in (service_owner_clause(raw, shop_id=shop_id), phone_owner_clause(raw, shop_id=shop_id))
+        if clause is not None
+    ]
+    return or_(*clauses) if clauses else None
