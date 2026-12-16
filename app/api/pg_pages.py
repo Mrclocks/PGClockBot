@@ -952,7 +952,12 @@ def register_pg_pages(
                 }
             )
         except Exception as e:
-            return JSONResponse({"ok": False, "error": str(e)[:300]}, status_code=502)
+            from app.services.redact import user_safe_error
+
+            return JSONResponse(
+                {"ok": False, "error": user_safe_error(e, fallback="دریافت لینک اشتراک ناموفق بود")},
+                status_code=502,
+            )
 
     @app.post("/pg/users/{user_id}/edit")
     async def pg_users_edit(

@@ -23,13 +23,15 @@ function setButtonText(button, text) {
   if (icon) button.prepend(icon);
 }
 
+function readCsrfToken() {
+  var meta = document.querySelector('meta[name="csrf-token"]');
+  if (meta && meta.content) return meta.content;
+  var m = document.cookie.match(/(?:^|; )csrf=([^;]*)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
   (function(){
-    function csrfToken() {
-      var meta = document.querySelector('meta[name="csrf-token"]');
-      if (meta && meta.content) return meta.content;
-      var m = document.cookie.match(/(?:^|; )csrf=([^;]*)/);
-      return m ? decodeURIComponent(m[1]) : '';
-    }
+    var csrfToken = readCsrfToken;
     function ensureCsrfField(form) {
       if (!form || form.tagName !== 'FORM') return;
       if (form.method && form.method.toUpperCase() === 'GET') return;
@@ -4062,16 +4064,9 @@ const root = document.getElementById('upd-root');
   let blockLeave = false;
   let channelBusy = false;
 
-  function csrfToken(){
-    const meta = document.querySelector('meta[name="csrf-token"]');
-    if (meta && meta.content) return meta.content;
-    const m = document.cookie.match(/(?:^|; )csrf=([^;]*)/);
-    return m ? decodeURIComponent(m[1]) : '';
-  }
-
   function updateFetchHeaders(){
     const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
-    const tok = csrfToken();
+    const tok = readCsrfToken();
     if (tok) headers['X-CSRF-Token'] = tok;
     return headers;
   }

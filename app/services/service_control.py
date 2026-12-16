@@ -242,12 +242,8 @@ def _detached_restart(cmd: list[str], *, delay_sec: float) -> bool:
 
     try:
         # Keep the delayed job outside this service cgroup when possible.
-        shell_cmd = (
-            f"sleep {delay_str}; "
-            + " ".join(shlex.quote(c) for c in cmd)
-            + f" || sleep 1; "
-            + " ".join(shlex.quote(c) for c in cmd)
-        )
+        quoted = " ".join(shlex.quote(c) for c in cmd)
+        shell_cmd = f"sleep {delay_str}; {quoted} || (sleep 1; {quoted})"
         subprocess.Popen(
             ["bash", "-lc", shell_cmd],
             stdout=subprocess.DEVNULL,
@@ -326,31 +322,31 @@ def restart_panel_service(*, reason: str = "manual", delay_sec: float = 0.0) -> 
         }
     )
 
-    # Prefer a real systemctl restart when passwordless sudo is available.
-    if _sudo_restart_works() or can_passwordless_sudo():
+    # Prefer a real systemctl restart when running as root or passwordless sudo is available.
+    is_root = False
+    try:
+        is_root = hasattr(os, "geteuid") and os.geteuid() == 0
+    except Exception:
+        logger.debug("restart_panel_service: ignored euid check failure", exc_info=True)
+    has_sudo = _sudo_restart_works() or can_passwordless_sudo()
+    if is_root or has_sudo:
         candidates: list[list[str]] = []
-        if HELPER_INSTALL_PATH.is_file():
-            candidates.append(["sudo", "-n", str(HELPER_INSTALL_PATH), "restart"])
-        candidates.extend(
-            [
-                ["sudo", "-n", "systemctl", "restart", SERVICE_NAME],
-                ["sudo", "-n", "/bin/systemctl", "restart", SERVICE_NAME],
-                ["sudo", "-n", "/usr/bin/systemctl", "restart", SERVICE_NAME],
-            ]
-        )
-        if HELPER_SOURCE.is_file():
-            candidates.append(["sudo", "-n", str(HELPER_SOURCE), "restart"])
-        try:
-            if hasattr(os, "geteuid") and os.geteuid() == 0:
-                candidates.append(["systemctl", "restart", SERVICE_NAME])
-        except Exception:
-            logger.debug("restart_panel_service: ignored failure", exc_info=True)
+        if is_root:
+            candidates.append(["systemctl", "restart", SERVICE_NAME])
+        if has_sudo:
+            if HELPER_INSTALL_PATH.is_file():
+                candidates.append(["sudo", "-n", str(HELPER_INSTALL_PATH), "restart"])
+            candidates.extend(
+                [
+                    ["sudo", "-n", "systemctl", "restart", SERVICE_NAME],
+                    ["sudo", "-n", "/bin/systemctl", "restart", SERVICE_NAME],
+                    ["sudo", "-n", "/usr/bin/systemctl", "restart", SERVICE_NAME],
+                ]
+            )
+            if HELPER_SOURCE.is_file():
+                candidates.append(["sudo", "-n", str(HELPER_SOURCE), "restart"])
 
         for cmd in candidates:
-            if cmd[:2] == ["sudo", "-n"] and not (
-                _sudo_restart_works() or can_passwordless_sudo()
-            ):
-                continue
             if _detached_restart(cmd, delay_sec=delay):
                 logger.info("panel restart scheduled via %s (%s)", " ".join(cmd), reason)
                 _write_status(

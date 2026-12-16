@@ -115,25 +115,78 @@ async def send_backup(session: AsyncSession, path: Path, *, include_env: bool, c
         await _send_text(destination, TOO_LARGE_MESSAGE.format(size=format_bytes(size, precision=1)))
         await _record(session, "skipped: حجم بکاپ از ۵۰ مگابایت بیشتر است و تلگرام آن را نمی‌پذیرد")
         return "skipped"
+    upload_path = path
+    temp_copy: Path | None = None
+    if not include_env:
+        temp_copy = await asyncio.to_thread(_strip_web_secret_copy, path)
+        if temp_copy is not None:
+            upload_path = temp_copy
     bot = _open_bot(destination.token)
     delivered = 0
     try:
         for chat_id in destination.chat_ids:
             try:
                 await bot.send_document(
-                    chat_id, FSInputFile(path), caption=caption[:900], request_timeout=UPLOAD_TIMEOUT_SECONDS
+                    chat_id,
+                    FSInputFile(upload_path, filename=path.name),
+                    caption=caption[:900],
+                    request_timeout=UPLOAD_TIMEOUT_SECONDS,
                 )
                 delivered += 1
             except TelegramAPIError:
                 logger.warning("backup delivery failed chat=%s", chat_id, exc_info=True)
     finally:
         await bot.session.close()
+        if temp_copy is not None:
+            try:
+                temp_copy.unlink(missing_ok=True)
+            except OSError:
+                logger.debug("temp telegram backup cleanup failed", exc_info=True)
     if delivered:
         env_note = " (شامل .env)" if include_env else ""
         await _record(session, f"ok: برای {delivered} گیرنده ارسال شد{env_note}")
         return "ok"
     await _record(session, "error: ارسال به هیچ گیرنده‌ای ممکن نشد؛ ربات را در چت گیرنده شروع کنید و شناسه را بررسی کنید")
     return "error"
+
+
+def _strip_web_secret_copy(path: Path) -> Path | None:
+    """Return a 0o600 temp copy without ``secrets/web_secret`` if present, else ``None``."""
+    import json
+    import os
+    import tempfile
+    import zipfile
+
+    from app.services.backup_restore import WEB_SECRET_MEMBER
+
+    try:
+        with zipfile.ZipFile(path, "r") as src:
+            names = src.namelist()
+            if WEB_SECRET_MEMBER not in names:
+                return None
+            fd, tmp_name = tempfile.mkstemp(prefix="pgclock-tg-", suffix=".zip")
+            os.chmod(tmp_name, 0o600)
+            with os.fdopen(fd, "wb") as fp, zipfile.ZipFile(fp, "w", compression=zipfile.ZIP_DEFLATED) as dst:
+                for info in src.infolist():
+                    if info.filename == WEB_SECRET_MEMBER:
+                        continue
+                    data = src.read(info.filename)
+                    if info.filename == "manifest.json":
+                        try:
+                            manifest = json.loads(data.decode("utf-8"))
+                            if isinstance(manifest, dict) and isinstance(manifest.get("files"), list):
+                                manifest["files"] = [
+                                    item for item in manifest["files"]
+                                    if not (isinstance(item, dict) and item.get("path") == WEB_SECRET_MEMBER)
+                                ]
+                                manifest["file_count"] = len(manifest["files"])
+                                data = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+                        except (ValueError, UnicodeDecodeError):
+                            pass
+                    dst.writestr(info, data)
+            return Path(tmp_name)
+    except (OSError, zipfile.BadZipFile):
+        return None
 
 
 async def _send_text(destination: Destination, text: str, *, markup: InlineKeyboardMarkup | None = None) -> int:

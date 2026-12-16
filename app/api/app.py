@@ -3364,9 +3364,16 @@ def create_api_app(lifespan=None) -> FastAPI:
                 content = await upload.read(max_image_bytes + 1)
                 if len(content) > max_image_bytes:
                     continue
-                if content:
+                valid_magic = (
+                    (ext == ".png" and content.startswith(b"\x89PNG\r\n\x1a\n"))
+                    or (ext in {".jpg", ".jpeg"} and content.startswith(b"\xff\xd8\xff"))
+                    or (ext == ".gif" and content.startswith((b"GIF87a", b"GIF89a")))
+                    or (ext == ".webp" and len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP")
+                )
+                if content and valid_magic:
                     dest.write_bytes(content)
                     payload[key] = f"uploads/{dest_name}"
+        safe_tab = quote(tab, safe="")
         backup_error = normalize_backup_payload(payload) if tab == "backup" else None
         if backup_error:
             return RedirectResponse("/settings?tab=backup&err=" + quote(backup_error), status_code=303)
@@ -3378,7 +3385,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             try:
                 validate_screen_text_settings(payload)
             except ValueError as exc:
-                return RedirectResponse(f"/settings?tab={tab}&err=" + quote(str(exc)), status_code=303)
+                return RedirectResponse(f"/settings?tab={safe_tab}&err=" + quote(str(exc)), status_code=303)
         if payload:
             from app.services.rich_text import merge_rich_settings_on_save
 
@@ -3399,7 +3406,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             # Empty payload with expected keys usually means the request body was
             # lost (e.g. CSRF middleware consumed the stream). Do not flash success.
             return RedirectResponse(
-                f"/settings?tab={tab}&err="
+                f"/settings?tab={safe_tab}&err="
                 + quote("ذخیره انجام نشد — صفحه را تازه کنید و دوباره تلاش کنید."),
                 status_code=303,
             )
@@ -3407,7 +3414,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         if next_url:
             sep = "&" if "?" in next_url else "?"
             return RedirectResponse(f"{next_url}{sep}saved=1", status_code=303)
-        return RedirectResponse(f"/settings?tab={tab}&saved=1", status_code=303)
+        return RedirectResponse(f"/settings?tab={safe_tab}&saved=1", status_code=303)
 
     # Outermost: compress AFTER CSP nonce injection. If GZip runs first, HTML is
     # binary gzip and bare <script> tags never receive nonces → browsers block them

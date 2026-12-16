@@ -572,7 +572,13 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                 content = await upload.read(max_image_bytes + 1)
                 if len(content) > max_image_bytes:
                     continue
-                if content:
+                valid_magic = (
+                    (ext == ".png" and content.startswith(b"\x89PNG\r\n\x1a\n"))
+                    or (ext in {".jpg", ".jpeg"} and content.startswith(b"\xff\xd8\xff"))
+                    or (ext == ".gif" and content.startswith((b"GIF87a", b"GIF89a")))
+                    or (ext == ".webp" and len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP")
+                )
+                if content and valid_magic:
                     dest.write_bytes(content)
                     payload[key] = f"uploads/{dest_name}"
 

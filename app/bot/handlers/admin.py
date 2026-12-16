@@ -3030,10 +3030,11 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
         ResellerApplicationStatus.REJECTED.value: "رد شده",
         ResellerApplicationStatus.CANCELLED.value: "لغو شده",
     }
+    applicant_label = html.escape(str(u.full_name or u.username or u.telegram_id)) if u else "—"
     text = (
         f"🤝 درخواست #{app.id}\n"
         f"وضعیت: <b>{status_fa.get(app.status, app.status)}</b>\n"
-        f"کاربر: {u.full_name or u.username or u.telegram_id if u else '—'}\n"
+        f"کاربر: {applicant_label}\n"
         f"تلگرام: <code>{u.telegram_id if u else '—'}</code>\n"
         f"نوع: <b>{mode_label}</b>\n"
         + (f"نام کاربری درخواستی: <code>{html.escape(app.requested_username)}</code>\n" if app.requested_username else "")
@@ -3041,7 +3042,8 @@ async def adm_resapp_view(callback: CallbackQuery, session: AsyncSession, db_use
     )
     if callback.message:
         pending_pay = app.status == ResellerApplicationStatus.PENDING_PAYMENT.value
-        await callback.message.edit_text(
+        await safe_edit_text(
+            callback.message,
             text,
             reply_markup=with_inline_back(
                 kb.reseller_app_review(app.id, allow_approve=not pending_pay), None, RESELLER_APPS_LIST

@@ -222,7 +222,9 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                     panel_base_url=await get_reseller_panel_base_url(session),
                 )
             except Exception as e:
-                return redirect_msg("/users", err=str(e))
+                from app.services.redact import user_safe_error
+
+                return redirect_msg("/users", err=user_safe_error(e, fallback="تغییر نقش ناموفق بود"))
             try:
                 from app.bot import create_bot
 

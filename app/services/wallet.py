@@ -18,16 +18,9 @@ from app.db.models import (
     WalletTransaction,
 )
 from app.services.db_safe import rollback_quiet
+from app.services.payment_method_labels import payment_method_fa
 
 logger = logging.getLogger(__name__)
-
-_METHOD_FA = {
-    PaymentMethod.CARD.value: "کارت",
-    PaymentMethod.GATEWAY.value: "درگاه",
-    PaymentMethod.CRYPTO.value: "رمزارز",
-    PaymentMethod.STARS.value: "استارز",
-    PaymentMethod.WALLET.value: "کیف پول",
-}
 
 
 @dataclass(frozen=True)
@@ -86,7 +79,7 @@ def normalize_shop_id(shop_id: int | None) -> int | None:
 
 def _payment_activity_reason(payment: Payment) -> str:
     order = payment.order
-    method = _METHOD_FA.get(payment.method, payment.method or "پرداخت")
+    method = payment_method_fa(payment.method)
     qty = 1
     note = ""
     oid = payment.order_id

@@ -707,6 +707,7 @@ def _register_card_auto(app: Any, get_db: Callable[..., Any]) -> None:
     ):
         from app.db.models import Order, Payment
         from app.services.payment_settlement import (
+            claim_psp_delivery_notice,
             handle_card_auto_webhook,
             notify_after_settlement,
         )
@@ -728,7 +729,11 @@ def _register_card_auto(app: Any, get_db: Callable[..., Any]) -> None:
         order = None
         if payment and payment.order_id:
             order = await session.get(Order, payment.order_id)
-        if payment and settlement.status == SettlementStatus.SETTLED.value:
+        if (
+            payment
+            and settlement.status == SettlementStatus.SETTLED.value
+            and await claim_psp_delivery_notice(session, settlement)
+        ):
             try:
                 await notify_after_settlement(session, payment, order)
             except Exception:

@@ -205,6 +205,9 @@ async def _refund_claimed(
             await session.rollback()
             raise ValueError(ORDER_NOT_FOUND)
         await credit_wallet(session, user, amount, f"بازگشت وجه سفارش #{int(order_id)} (تحویل انجام نشد)", shop_id=shop_id, commit=False)
+    from app.services.loyalty import void_loyalty_discount_on_refund
+
+    await void_loyalty_discount_on_refund(session, order)
     _note(payments[-1] if payments else None, f"refunded {amount} to wallet by {actor}")
     await _close_failures(session, order_id, now)
     await session.commit()

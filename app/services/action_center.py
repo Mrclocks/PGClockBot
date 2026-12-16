@@ -38,6 +38,7 @@ async def check_pg_connection(
     reseller_user_id: int | None = None,
     session: AsyncSession | None = None,
     stats_max_age: float | None = None,
+    allow_owner_fallback: bool = True,
 ) -> dict[str, Any]:
     """Lightweight PasarGuard reachability probe.
 
@@ -49,10 +50,17 @@ async def check_pg_connection(
             from app.services.pasarguard import get_pg_for_reseller
 
             pg = await get_pg_for_reseller(session, int(reseller_user_id))
-        else:
+        elif allow_owner_fallback:
             from app.services.pasarguard import get_pg
 
             pg = get_pg()
+        else:
+            return {
+                "ok": False,
+                "error": "دسترسی به اتصال پنل مجاز نیست",
+                "version": None,
+                "base_url": None,
+            }
         await pg.ensure_token()
         stats = None
         try:

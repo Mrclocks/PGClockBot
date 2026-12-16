@@ -1518,7 +1518,8 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         # Single DB transaction for claim + debit + payment row (commit=False debit).
         # Prevents: wallet drained / order PAID / no payment row after a mid-flow crash.
         shop_id = int(order.reseller_id) if order.reseller_id else None
-        if order.amount > 0:
+        will_debit = order.amount > 0
+        if will_debit:
             await debit_wallet(
                 session,
                 user,
@@ -1527,7 +1528,6 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
                 shop_id=shop_id,
                 commit=False,
             )
-            debited = True
         payment = Payment(
             order_id=order.id,
             user_id=user.id,
@@ -1538,12 +1538,17 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         )
         session.add(payment)
         await session.commit()
+        debited = will_debit
         await session.refresh(order)
         await session.refresh(payment)
         return await _resume_paid_wallet_order(session, order, user, attempt=attempt)
     except Exception as exc:
+        from app.services.db_safe import rollback_quiet
         from app.services.service_renewals import RenewalPendingReview
 
+        await rollback_quiet(session)
+        await session.refresh(order)
+        await session.refresh(user)
         if isinstance(exc, RenewalPendingReview):
             # A lost panel response is not evidence that the paid renewal failed: keep the
             # money, list the order for the retry job (it re-sends the saved target) and staff.
@@ -1552,11 +1557,25 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
         if attempt.panel_may_hold_account:
             # The panel may have created the account: refunding now would sell it for free.
             raise await hold_unknown_delivery_for_review(session, order, error=str(exc)) from exc
-        if getattr(order, "renewal_snapshot", None):
-            await session.refresh(order)
-            await session.refresh(user)
-        # Only refund when we actually debited — never mint balance on debit failure.
-        if debited and order.amount > 0:
+        # Refund and revert order/payment in a single atomic transaction; guard payment status
+        # so a concurrent refund cannot credit twice.
+        should_credit = debited and order.amount > 0
+        if payment is not None and payment.id is not None:
+            res = await session.execute(
+                update(Payment)
+                .where(
+                    Payment.id == int(payment.id),
+                    Payment.status == PaymentStatus.APPROVED.value,
+                )
+                .values(
+                    status=PaymentStatus.REJECTED.value,
+                    review_note=payment.review_note or "delivery_failed_refunded",
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if res.rowcount != 1:
+                should_credit = False
+        if should_credit:
             shop_id = int(order.reseller_id) if order.reseller_id else None
             await credit_wallet(
                 session,
@@ -1564,11 +1583,9 @@ async def pay_with_wallet(session: AsyncSession, order: Order, user) -> Order:
                 order.amount,
                 f"برگشت خرید ناموفق #{order.id}",
                 shop_id=shop_id,
+                commit=False,
             )
         order.status = OrderStatus.PENDING.value
-        if payment is not None:
-            payment.status = PaymentStatus.REJECTED.value
-            payment.review_note = payment.review_note or "delivery_failed_refunded"
         await session.commit()
         raise
 

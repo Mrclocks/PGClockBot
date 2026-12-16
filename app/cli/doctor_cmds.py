@@ -288,7 +288,7 @@ def cmd_doctor(ctx: CliContext) -> int:
         else:
             add("alembic", "OK", f"revision {rev}")
     except Exception as e:
-        add("database", "FAIL", str(e)[:200], fix="check DATABASE_URL / Postgres")
+        add("database", "FAIL", redact(e, limit=200), fix="check DATABASE_URL / Postgres")
 
     for name, status, detail, fix in _proxy_checks():
         add(name, status, detail, fix=fix)

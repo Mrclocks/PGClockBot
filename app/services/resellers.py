@@ -2424,7 +2424,25 @@ async def reject_application(
     reviewer_tg: int | None,
     admin_note: str | None = None,
 ) -> None:
-    if app.status not in _OPEN_APPLICATION_STATUSES:
+    from sqlalchemy import update
+
+    claim_values: dict[str, object] = {
+        "status": ResellerApplicationStatus.REJECTED.value,
+        "reviewed_by": reviewer_tg,
+    }
+    if admin_note:
+        claim_values["admin_note"] = admin_note
+    with session.no_autoflush:
+        claim = await session.execute(
+            update(ResellerApplication)
+            .where(
+                ResellerApplication.id == int(app.id),
+                ResellerApplication.status.in_(tuple(_OPEN_APPLICATION_STATUSES)),
+            )
+            .values(**claim_values)
+            .execution_options(synchronize_session=False)
+        )
+    if claim.rowcount != 1:
         raise ValueError("وضعیت درخواست قابل تغییر نیست")
     # Close unpaid checkout so it cannot be paid after reject.
     if (
@@ -2433,8 +2451,6 @@ async def reject_application(
     ):
         order = await session.get(Order, int(app.order_id))
         if order and (order.status or "") not in _DEAD_ORDER_STATUSES:
-            from sqlalchemy import update
-
             await session.execute(
                 update(Order)
                 .where(

@@ -74,8 +74,10 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
                 status_code=303,
             )
         except Exception as exc:
+            from app.services.redact import user_safe_error
+
             return RedirectResponse(
-                f"/plans?err={quote(str(exc) or 'خطا در کپی پلن')}",
+                f"/plans?err={quote(user_safe_error(exc, fallback='خطا در کپی پلن'))}",
                 status_code=303,
             )
 
@@ -125,8 +127,10 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
                 status_code=303,
             )
         except Exception as exc:
+            from app.services.redact import user_safe_error
+
             return RedirectResponse(
-                f"/finance?tab=delivery&err={quote(str(exc) or 'تلاش مجدد ناموفق')}",
+                f"/finance?tab=delivery&err={quote(user_safe_error(exc, fallback='تلاش مجدد ناموفق'))}",
                 status_code=303,
             )
 
@@ -207,9 +211,11 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
                 status_code=303,
             )
         except Exception as exc:
+            from app.services.redact import user_safe_error
+
             await session.rollback()
             return RedirectResponse(
-                f"/gift-codes?err={quote(str(exc) or 'خطا')}",
+                f"/gift-codes?err={quote(user_safe_error(exc, fallback='خطا'))}",
                 status_code=303,
             )
 
@@ -247,8 +253,13 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
             await session.commit()
             return RedirectResponse(f"/gift-codes?ok={quote('تنظیمات کد ذخیره شد')}", status_code=303)
         except Exception as exc:
+            from app.services.redact import user_safe_error
+
             await session.rollback()
-            return RedirectResponse(f"/gift-codes?err={quote(str(exc) or 'خطا')}", status_code=303)
+            return RedirectResponse(
+                f"/gift-codes?err={quote(user_safe_error(exc, fallback='خطا'))}",
+                status_code=303,
+            )
 
     @app.post("/plans/gift-codes/{code_id}/toggle")
     async def gift_codes_toggle(
@@ -363,13 +374,22 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.action_center import check_pg_connection
+        from fastapi import HTTPException
 
-        rid = None if is_platform_admin(staff) else shop_owner_id(staff)
+        from app.services.action_center import check_pg_connection
+        from app.services.authz import is_pg_panel_blocked
+
         if is_platform_admin(staff):
             data = await check_pg_connection()
         else:
-            data = await check_pg_connection(reseller_user_id=rid, session=session)
+            rid = shop_owner_id(staff)
+            if not rid or is_pg_panel_blocked(staff):
+                raise HTTPException(status_code=403, detail="دسترسی ندارید")
+            data = await check_pg_connection(
+                reseller_user_id=rid,
+                session=session,
+                allow_owner_fallback=False,
+            )
         return JSONResponse(data)
 
     @app.post("/backup/verify-last")

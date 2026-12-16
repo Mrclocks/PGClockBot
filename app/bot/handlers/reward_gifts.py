@@ -149,8 +149,12 @@ async def gift_confirm(callback: CallbackQuery, session: AsyncSession, db_user: 
     except ValueError as exc:
         await callback.answer(user_safe_error(exc), show_alert=True)
         return
+    from app.services.service_scope import customer_may_use_service
+
     service = await session.get(UserService, service_id)
-    if service is None or int(service.bot_user_id) != int(db_user.id):
+    if service is None or not await customer_may_use_service(
+        session, service, int(db_user.id), current_shop_reseller_id()
+    ):
         await callback.answer("سرویس پیدا نشد", show_alert=True)
         return
     await callback.answer()

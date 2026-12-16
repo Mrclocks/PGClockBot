@@ -878,8 +878,6 @@ async def generic_receipt(
     A payment still waiting for its receipt comes first; otherwise a photo sent soon after the receipt
     of a pending payment joins that payment (a second page, an album) instead of being ignored.
     """
-    from app.bot.menu_nav import restore_main_reply
-
     extra_since = datetime.now(timezone.utc) - EXTRA_RECEIPT_WINDOW
     result = await session.execute(
         select(Payment)

@@ -26,8 +26,14 @@ def register_dashboard_trend_pages(app, *, require_staff, get_db) -> None:
         if is_platform_admin(staff):
             shop_id = None
         else:
+            from app.services.authz import authz_from_staff, can_shop
+
+            authz = authz_from_staff(staff)
             shop_id = shop_owner_id(staff)
-            if not shop_id:
+            has_explicit_perms = "permissions" in staff or "web_permissions" in staff
+            if not shop_id or (
+                has_explicit_perms and not (can_shop(authz, "orders") or can_shop(authz, "finance"))
+            ):
                 raise HTTPException(status_code=403, detail="دسترسی ندارید")
         try:
             trend = await sales_trend(session, reseller_id=shop_id, days=days)

@@ -85,17 +85,22 @@ case "$cmd" in
       echo "invalid email" >&2
       exit 2
     fi
+    if [[ -z "$webroot" || "$webroot" == *".."* ]]; then
+      echo "webroot not allowed" >&2
+      exit 2
+    fi
+    if [[ ! -d "$webroot" ]]; then
+      echo "webroot missing" >&2
+      exit 1
+    fi
+    webroot="$(realpath -e -- "$webroot" 2>/dev/null || true)"
     case "$webroot" in
-      */data/acme-www|*/data/acme-www/|/var/lib/pgclockbot/*|/opt/pgclockbot/*) ;;
+      /var/lib/pgclockbot/*|/opt/pgclockbot/*|/home/*/data/acme-www|/root/*/data/acme-www|/srv/*/data/acme-www) ;;
       *)
         echo "webroot not allowed" >&2
         exit 2
         ;;
     esac
-    if [[ ! -d "$webroot" ]]; then
-      echo "webroot missing" >&2
-      exit 1
-    fi
     certbot_bin=""
     if [[ -x /usr/bin/certbot ]]; then
       certbot_bin=/usr/bin/certbot

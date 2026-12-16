@@ -630,6 +630,9 @@ async def create_psp_checkout_with_details(
         return_url=callback_url,
         metadata=await _checkout_metadata(session, payment, provider, provider_metadata),
     )
+    # Commit the pending settlement claim before the external HTTP call so no DB
+    # transaction or unique-index lock is held across PSP network I/O.
+    await session.commit()
     try:
         result = await adapter.create_checkout(req)
     except Exception as exc:
@@ -1110,11 +1113,20 @@ async def complete_psp_return(
         external_ref = _psp_return_external_ref(settlement, callback_params)
         expected_id = int(settlement.id)
 
+    verify_params = dict(callback_params)
+    if provider == "nowpayments" and settlement.provider_payload:
+        try:
+            saved_payload = json.loads(settlement.provider_payload)
+        except ValueError:
+            saved_payload = None
+        if isinstance(saved_payload, dict) and saved_payload.get(PRICE_USD_KEY) not in (None, ""):
+            verify_params["_expected_price_usd"] = saved_payload[PRICE_USD_KEY]
+
     # Real PSP: callback alone is never enough — adapter.verify talks to provider.
     verified = await adapter.verify(
         external_ref=external_ref,
         amount=int(settlement.amount),
-        callback_params=callback_params,
+        callback_params=verify_params,
         expected_invoice_id=expected_id,
     )
     return await _finish_verified_psp(session, settlement, payment, verified, external_ref=external_ref)
@@ -1347,13 +1359,15 @@ async def handle_card_auto_webhook(
         if existing.status == SettlementStatus.SETTLED.value:
             return existing
         # Concurrent settling — wait path: finish approve if ours.
-        return await settle_and_approve(
+        await settle_and_approve(
             session,
             existing,
             expected_amount=int(existing.amount),
             external_ref=event.external_ref,
             reviewer_tg=0,
         )
+        await session.refresh(existing)
+        return existing
 
     payment = await session.get(Payment, int(event.payment_id))
     if not payment:
