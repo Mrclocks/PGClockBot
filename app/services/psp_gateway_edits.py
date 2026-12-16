@@ -64,7 +64,7 @@ EMPTY_NAME = "نام درگاه را خالی نگذارید."
 BAD_KEY = "کلید را بدون فاصله بفرستید."
 BAD_BLUPAL_KEY = "کلید بلوپال باید با ⁦blu_live_⁩ شروع شود."
 BAD_PAY_URL = "آدرس پایه باید با https:// شروع شود و فاصله نداشته باشد."
-BAD_SECRET = "رمز وب‌هوک را بدون فاصله بفرستید؛ برای پاک کردن «-» بفرستید."
+BAD_SECRET = "رمز وب‌هوک را بدون فاصله بفرستید، یا «🗑 پاک کردن» را بزنید."
 WEBHOOK_REQUIRED = "رمز وب‌هوک برای این درگاه لازم است؛ بدون آن لینک پرداخت ساخته نمی‌شود."
 BAD_METHOD = "روش درخواست GET یا POST است."
 # Typed instead of a value to clear the optional webhook secret.

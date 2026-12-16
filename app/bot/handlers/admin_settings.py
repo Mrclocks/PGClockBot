@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.auth import bot_admin_settings_in_flow, is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner
-from app.bot.nav_input import delete_user_message, finish_text_step
+from app.bot.nav_input import UNLIMITED_ANSWER, delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
@@ -1966,10 +1966,11 @@ async def trial_ask_gb(callback: CallbackQuery, state: FSMContext, db_user: BotU
     await ask_text(
         callback,
         state,
-        prompt="حجم را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        prompt="حجم را به گیگابایت بفرستید، یا «♾ نامحدود» را بزنید:",
         cancel_code="adm_set",
         fsm_state=SettingsStates.trial_gb,
         edit=True,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 

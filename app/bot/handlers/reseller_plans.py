@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.list_pages import page_number
+from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER
 from app.bot.handlers.plan_extra_offer_bot import open_offer_row
 from app.bot.handlers.shop_plan_fields import basic_field_rows, shop_quota_staff
 from app.bot.tg_utils import safe_edit_text
@@ -304,10 +305,11 @@ async def res_plan_description_ask(
     await ask_text(
         callback,
         state,
-        prompt="توضیح پلن را بفرستید؛ به مشتری در لیست پلن‌ها نمایش داده می‌شود (برای حذف «-» بفرستید):",
+        prompt="توضیح پلن را بفرستید؛ به مشتری در لیست پلن‌ها نمایش داده می‌شود. برای حذف «🗑 پاک کردن» را بزنید:",
         cancel_code="rs_pln",
         fsm_state=ResellerPlanStates.edit_description,
         edit=True,
+        quick=(CLEAR_ANSWER,),
     )
 
 
@@ -690,6 +692,7 @@ async def res_plan_days(
         cancel_code="rs_pln",
         fsm_state=ResellerPlanStates.gb,
         edit=False,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 

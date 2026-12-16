@@ -31,6 +31,7 @@ from app.bot.form_wizard import (
     start_wizard,
     whole_number,
 )
+from app.bot.nav_input import QuickAnswer, zero_answer
 from app.bot.handlers.loyalty import resolve_loyalty_manage_scope
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, LoyaltyReward, LoyaltyTier, LuckyWheelPrize, PointsRule
@@ -108,8 +109,10 @@ FieldSaver = Callable[[AsyncSession, LoyaltyActor, int, Any], Awaitable[None]]
 def _number_form(key: str, table: dict[str, tuple[str, int, int]], field: str, back: str, save: FieldSaver,
                  *, tiers: bool = False) -> Wizard:
     label, low, high = table[field]
+    meaning = edits.ZERO_MEANINGS.get(field)
     return _field_form(key, label, f"{label} را بفرستید ({to_fa_digits(low)} تا {to_fa_digits(high)}).",
-                       whole_number(label, low, high), back, save, tiers=tiers)
+                       whole_number(label, low, high), back, save, tiers=tiers,
+                       quick=(zero_answer(meaning),) if meaning else ())
 
 
 def _name_form(key: str, label: str, back: str, save: FieldSaver, *, tiers: bool = False) -> Wizard:
@@ -117,7 +120,7 @@ def _name_form(key: str, label: str, back: str, save: FieldSaver, *, tiers: bool
 
 
 def _field_form(key: str, label: str, prompt: str, parse: Callable[[str], Any], back: str, save: FieldSaver,
-                *, tiers: bool) -> Wizard:
+                *, tiers: bool, quick: tuple[QuickAnswer, ...] = ()) -> Wizard:
     async def submit(session: AsyncSession, actor: LoyaltyActor, values: dict[str, Any]) -> str:
         try:
             await save(session, actor, int(values.get("id") or 0), values["value"])
@@ -127,7 +130,7 @@ def _field_form(key: str, label: str, prompt: str, parse: Callable[[str], Any], 
         return f"«{html.escape(label)}» ذخیره شد."
 
     return register_wizard(Wizard(
-        key=key, title=label, steps=(Step("value", label, prompt, parse=parse),),
+        key=key, title=label, steps=(Step("value", label, prompt, parse=parse, quick=quick),),
         authorize=_authorize_tiers if tiers else _authorize, submit=submit, back=lambda _actor: back,
     ))
 

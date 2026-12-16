@@ -35,6 +35,8 @@ RULE_NUMBERS: dict[str, tuple[str, int, int]] = {
     "cooldown_hours": ("فاصله تا امتیاز بعدی (ساعت)", 0, MAX_HOURS),
     "max_reward": ("سقف امتیاز هر بار (۰ = بدون سقف)", 0, MAX_POINTS),
 }
+# What 0 means in the optional number fields, offered as a button in the bot.
+ZERO_MEANINGS = {"max_reward": "بدون سقف", "max_points": "بی‌سقف"}
 RULE_FLAGS = frozenset({"enabled", "first_time_only"})
 RULE_MODES = frozenset({"fixed", "per_gb"})
 REWARD_NUMBERS: dict[str, tuple[str, int, int]] = {

@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot.chat_cleanup import keep_message, note_throwaway, sweep_above
 from app.bot.chat_screen import keep_in_turn
 from app.bot.nav_inline import NAV_PANEL_CHAT_KEY, NAV_PANEL_MSG_KEY, is_bot_panel_message, panel_is_still_live
-from app.bot.screen_replay import is_tapped_text, replay_screen
+from app.bot.screen_replay import replay_screen
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 
@@ -70,7 +70,19 @@ class QuickAnswer:
     value: str
 
 
-def _quick_rows(answers: tuple[QuickAnswer, ...]) -> list[list[InlineKeyboardButton]]:
+def zero_answer(meaning: str) -> QuickAnswer:
+    """The button for a number prompt where 0 means ``meaning`` (unlimited, no cap, off)."""
+    return QuickAnswer(f"{meaning} (۰)", "0")
+
+
+# Prompts where «-» clears, skips or picks the automatic value.
+CLEAR_ANSWER = QuickAnswer("🗑 پاک کردن", "-")
+SKIP_ANSWER = QuickAnswer("⏭ رد کردن", "-")
+UNLIMITED_ANSWER = QuickAnswer("♾ نامحدود (۰)", "0")
+
+
+def quick_answer_rows(answers: tuple[QuickAnswer, ...]) -> list[list[InlineKeyboardButton]]:
+    """The button rows of ``answers``; for a prompt drawn without ``ask_text``, with ``remember_quick_answers``."""
     buttons = [
         InlineKeyboardButton(text=answer.label[:64], callback_data=f"{QUICK_ROOT}:{position}")
         for position, answer in enumerate(answers)
@@ -78,6 +90,19 @@ def _quick_rows(answers: tuple[QuickAnswer, ...]) -> list[list[InlineKeyboardBut
     # Short answers (hours) sit four to a row; words two to a row so they stay readable.
     width = 4 if all(len(answer.label) <= 5 for answer in answers) else 2
     return [buttons[index : index + width] for index in range(0, len(buttons), width)]
+
+
+def _quick_spec(fsm_state: State, prompt_id: int, answers: tuple[QuickAnswer, ...]) -> dict[str, Any] | None:
+    if not answers:
+        return None
+    return {"state": fsm_state.state, "prompt": prompt_id, "values": [answer.value for answer in answers]}
+
+
+async def remember_quick_answers(
+    state: FSMContext, *, fsm_state: State, prompt_id: int, answers: tuple[QuickAnswer, ...]
+) -> None:
+    """Arm the quick answers of a prompt drawn without ``ask_text`` (message ``prompt_id``)."""
+    await state.update_data({QUICK_ANSWERS_KEY: _quick_spec(fsm_state, prompt_id, answers)})
 
 
 # Populated by register_cancel_codes() at import of dependent handlers.
@@ -109,7 +134,7 @@ def _merge_inline(
     cancel_button: InlineKeyboardButton | None = None,
     quick: tuple[QuickAnswer, ...] = (),
 ) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = _quick_rows(quick)
+    rows: list[list[InlineKeyboardButton]] = quick_answer_rows(quick)
     if extra is not None:
         rows.extend(list(extra.inline_keyboard))
     if cancel_button is not None:
@@ -186,13 +211,7 @@ async def ask_text(
                 CANCEL_CODE_KEY: cancel_code,
                 RETURN_TO_KEY: return_to,
                 PROMPT_TEXT_KEY: prompt,
-                QUICK_ANSWERS_KEY: {
-                    "state": fsm_state.state,
-                    "prompt": int(msg.message_id),
-                    "values": [answer.value for answer in quick],
-                }
-                if quick
-                else None,
+                QUICK_ANSWERS_KEY: _quick_spec(fsm_state, int(msg.message_id), quick),
             }
         )
         await _tidy_after_step(target.message if isinstance(target, CallbackQuery) else target, msg)
@@ -315,8 +334,6 @@ async def remember_prompt(
 
 async def delete_user_message(message: Message) -> None:
     """Remove the operator's typed reply so the edited panel stays the only bubble."""
-    if is_tapped_text(message):
-        return
     try:
         await message.delete()
     except TelegramAPIError:

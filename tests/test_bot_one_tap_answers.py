@@ -18,7 +18,10 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.methods import DeleteMessage
 from aiogram.types import Chat, Message, Update, User
 
-from app.bot import nav_input
+import re
+
+from app.bot import bot_routers, form_wizard, nav_input
+from app.bot.form_wizard import WIZARDS, Step, Wizard
 from app.bot.handlers import admin_settings, quick_answers, reseller_settings
 from app.bot.screen_replay import TAPPED_MESSAGE_ID, is_replayed
 from app.services import bot_feedback_texts as feedback
@@ -31,10 +34,13 @@ from app.services.bot_setting_values import (
     number_quick_answers,
     parse_number_setting,
 )
-from app.services.users import clear_settings_cache, get_setting, set_setting
+from app.db.models import Plan
+from app.services.users import SETTING_GROUPS, clear_settings_cache, get_setting, set_setting
 from tests.chat_sim import ChatSim
 
 OWNER_TG = 6931
+# A label or help text that gives 0 a meaning («۰ = خاموش», «۰ یعنی …»).
+ZERO_SAYS = re.compile(r"[۰0]\s*(=|یعنی)")
 
 
 def _callbacks(shown) -> list[str]:
@@ -60,7 +66,7 @@ class ChoiceFieldTests(unittest.TestCase):
 
     def test_quick_buttons_fit_callback_limits_and_rows(self) -> None:
         answers = tuple(nav_input.QuickAnswer(*answer) for answer in number_quick_answers("admin_daily_report_hour"))
-        rows = nav_input._quick_rows(answers)
+        rows = nav_input.quick_answer_rows(answers)
         self.assertEqual(len(rows), 6)
         for row in rows:
             for button in row:
@@ -164,6 +170,78 @@ class OwnerBotFlowTests(unittest.IsolatedAsyncioTestCase):
             await self.sim._tap(self.last_bot(), "adm:st:sel:billing_on_empty")
         saved.assert_not_awaited()
         self.assertIn(ONLY_ONE_CHOICE, self.sim.telegram.alerts)
+
+
+class OneTapGuardTests(unittest.TestCase):
+    """Keeps new settings and forms from asking people to type a special value again."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        bot_routers()  # imports every handler module, so every form is registered
+
+    def test_every_web_choice_is_a_button_in_the_bots(self) -> None:
+        web_kinds = {field[0]: field[2] for fields in SETTING_GROUPS.values() for field in fields}
+        for fields in (admin_settings.FIELDS, reseller_settings.FIELDS):
+            for key, meta in fields.items():
+                if web_kinds.get(key) == "select":
+                    with self.subTest(key=key):
+                        self.assertEqual(meta[2], "select")
+
+    def test_every_number_setting_where_zero_means_something_has_its_button(self) -> None:
+        helps = {field[0]: str(field[3]) for fields in SETTING_GROUPS.values() for field in fields if len(field) > 3}
+        for fields in (admin_settings.FIELDS, reseller_settings.FIELDS):
+            for key, meta in fields.items():
+                said = f"{meta[1]} {helps.get(key, '')}"
+                if meta[2] == "number" and ZERO_SAYS.search(said):
+                    with self.subTest(key=key):
+                        self.assertIn(key, ZERO_MEANINGS)
+
+    def test_every_form_step_where_zero_or_dash_means_something_has_its_button(self) -> None:
+        for wizard in WIZARDS.values():
+            for step in wizard.steps:
+                if step.is_choice or not (ZERO_SAYS.search(step.prompt) or "«-»" in step.prompt):
+                    continue
+                with self.subTest(wizard=wizard.key, step=step.field):
+                    self.assertTrue(step.quick)
+                    for answer in step.quick:
+                        step.parse(answer.value)
+
+
+class FormQuickAnswerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_typed_form_step_shows_its_quick_answers(self) -> None:
+        step = Step("value", "سقف", "سقف (۰ = بدون سقف)", parse=int, quick=(nav_input.zero_answer("بدون سقف"),))
+        wizard = Wizard(key="tq", title="t", steps=(step,), authorize=AsyncMock(), submit=AsyncMock(),
+                        back=lambda _actor: "x:y")
+        state = FSMContext(MemoryStorage(), StorageKey(bot_id=1, chat_id=5, user_id=5))
+        with patch.object(form_wizard, "ask_text", AsyncMock()) as asked:
+            await form_wizard._ask(MagicMock(), state, MagicMock(), wizard=wizard, actor=None, values={}, index=0)
+        self.assertEqual(asked.await_args.kwargs["quick"], step.quick)
+
+
+class PlanDescriptionClearTests(unittest.IsolatedAsyncioTestCase):
+    """Telegram cannot send an empty message: the clear button is the only way to remove a description."""
+
+    async def asyncSetUp(self) -> None:
+        patcher = patch("app.bot.middlewares._rate_limited", MagicMock(return_value=False))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.sim = ChatSim(OWNER_TG)
+        await self.sim.start(owner=True)
+        self.addAsyncCleanup(self.sim.stop)
+        async with self.sim.Session() as session:
+            plan = Plan(name="پلن", price=1000, duration_days=30, description="قدیمی", is_active=True)
+            session.add(plan)
+            await session.commit()
+            self.plan_id = int(plan.id)
+        await self.sim.type("/start")
+
+    async def test_the_clear_button_removes_the_description(self) -> None:
+        panel = [shown for shown in self.sim.telegram.visible() if shown.from_bot][-1]
+        await self.sim._tap(panel, f"adm:plan:edit:desc:{self.plan_id}")
+        await self.sim.tap("🗑 پاک کردن")
+        async with self.sim.Session() as session:
+            plan = await session.get(Plan, self.plan_id)
+        self.assertIsNone(plan.description)
 
 
 if __name__ == "__main__":

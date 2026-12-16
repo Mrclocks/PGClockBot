@@ -12,8 +12,8 @@ the screen opened and show the person an alert it raised (no access, not found) 
 
 ``replay_text`` does the same for a typed answer: a quick-answer button under a prompt feeds its
 value as the person's message, so the prompt's own handler parses and saves it exactly as if it
-had been typed. That message carries ``TAPPED_MESSAGE_ID``, an id Telegram never assigns, so
-nothing tries to delete it and the flood limiter does not count it twice.
+had been typed. That message carries ``TAPPED_MESSAGE_ID``, an id Telegram never assigns: the
+replay guard drops a request to delete it, and the flood limiter does not count it twice.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from aiogram.client.session.middlewares.base import NextRequestMiddlewareType
 from aiogram.dispatcher.event.bases import UNHANDLED
 from aiogram.methods import (
     AnswerCallbackQuery,
+    DeleteMessage,
     EditMessageCaption,
     EditMessageMedia,
     EditMessageReplyMarkup,
@@ -101,6 +102,9 @@ async def _drop_replay_answers(
     if isinstance(method, AnswerCallbackQuery) and method.callback_query_id.startswith(REPLAY_PREFIX):
         for log in logs:
             log.answers.append(ReplayAnswer(text=method.text, show_alert=bool(method.show_alert)))
+        return True
+    if isinstance(method, DeleteMessage) and method.message_id == TAPPED_MESSAGE_ID:
+        # A handler tidying away what the person «typed»: a tapped quick answer left no message.
         return True
     result = await make_request(bot, method)
     if logs and isinstance(method, _EDIT_METHODS) and method.message_id is not None and _is_int(method.chat_id):
