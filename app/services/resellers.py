@@ -49,6 +49,7 @@ from app.services.pg_admin_roles import (
     is_missing_role_rejection,
     resolve_new_admin_role_id,
 )
+from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
     close_access_warning,
@@ -2585,6 +2586,15 @@ async def _close_applications_of_revoked_shop(session: AsyncSession, user_id: in
     )
 
 
+async def _demote_to_platform_customer(session: AsyncSession, user: BotUser) -> None:
+    """The former reseller becomes a plain user whose account the platform holds; the caller commits."""
+    if user.role == Role.RESELLER.value:
+        user.role = Role.USER.value
+    first_shop = await hand_account_to_platform(session, user)
+    if first_shop is not None:
+        logger.info("revoke_reseller: account %s handed to the platform (was attributed to shop %s)", user.id, first_shop)
+
+
 async def _revoke_reseller_tree(
     session: AsyncSession,
     user_id: int,
@@ -2649,6 +2659,7 @@ async def _revoke_reseller_tree(
     await session.execute(
         update(BotUser).where(BotUser.reseller_id == user_id).values(reseller_id=None)
     )
+    await move_members_to_platform(session, user_id)
     await session.execute(
         update(Order).where(Order.reseller_id == user_id).values(reseller_id=None)
     )
@@ -2664,8 +2675,7 @@ async def _revoke_reseller_tree(
 
     await session.delete(profile)
     await _drop_removed_admin_subscription(session, run, pg_username)
-    if user.role == Role.RESELLER.value:
-        user.role = Role.USER.value
+    await _demote_to_platform_customer(session, user)
 
     if commit:
         await session.commit()

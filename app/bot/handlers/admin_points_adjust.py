@@ -74,11 +74,11 @@ async def _points_adjust_ask(
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     # Local import: admin is huge and this module must stay loadable without a cycle.
-    from app.bot.handlers.admin import _deny_if_outside_platform_shop
+    from app.bot.handlers.admin import _deny_if_not_platform_customer
 
     user_id = int(callback.data.split(":")[-1])
     user = await session.get(BotUser, user_id)
-    deny = _deny_if_outside_platform_shop(user)
+    deny = await _deny_if_not_platform_customer(session, user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return

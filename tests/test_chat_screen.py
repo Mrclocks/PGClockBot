@@ -348,10 +348,13 @@ class OwnerOwnPurchaseTests(_Flow):
         self.assertTrue(all(status != "pending" for status in statuses), statuses)
 
     async def test_approving_one_listed_receipt_keeps_the_others(self) -> None:
-        from app.db.models import Payment
+        from app.db.models import Order, OrderStatus, Payment
 
         async with self.sim.Session() as session:
-            session.add_all([Payment(id=71, user_id=50, amount=100000, receipt_file_id="r71"),
+            # An order payment always has its order; only one that can still be paid waits for review.
+            session.add(Order(id=71, user_id=50, amount=100000, status=OrderStatus.AWAITING_APPROVAL.value))
+            await session.flush()
+            session.add_all([Payment(id=71, user_id=50, order_id=71, amount=100000, receipt_file_id="r71"),
                              Payment(id=72, user_id=50, amount=200000, receipt_file_id="r72", is_wallet_topup=True)])
             await session.commit()
         await self.sim.type(ADMIN_PANEL)

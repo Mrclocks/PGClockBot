@@ -32,6 +32,7 @@ from app.services.category_sales import (
 )
 from app.services.db_safe import rollback_and_reload
 from app.services.panel_user_note import build_panel_user_note
+from app.services.stale_receipts import ORDER_CLOSED_TEXT, STALE_RECEIPT_NOTE
 from app.services.funnel_events import STEP_DELIVERED, STEP_RECEIPT, record_order_funnel
 from app.services.catalog_pricing import PriceTarget, active_discounts, annotate_prices, assert_expected_price, displayed_quote, quote_price, quote_product, sale_price
 from app.db.models import (
@@ -2265,8 +2266,13 @@ async def approve_payment(
             await session.commit()
             await _sync_payment_review_messages(session, payment_id, bot=bot)
             raise ValueError("این سفارش قبلاً پرداخت شده")
+        # Rejected or cancelled: the claim above already marked this payment approved, and
+        # committing that would leave revenue with no delivery. Close the receipt instead.
+        payment.status = PaymentStatus.REJECTED.value
+        payment.review_note = payment.review_note or STALE_RECEIPT_NOTE
         await session.commit()
-        raise ValueError("این سفارش قابل تأیید نیست")
+        await _sync_payment_review_messages(session, payment_id, bot=bot)
+        raise ValueError(ORDER_CLOSED_TEXT)
     await record_payment_decision(session, payment, order, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor)
     await session.commit()
     await session.refresh(order)

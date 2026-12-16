@@ -96,6 +96,7 @@ JOB_LABELS: dict[str, str] = {
     "admin_daily_report": "گزارش روزانه",
     "webhook_watch": "بررسی دریافت پیام تلگرام",
     "start_watch": "خبر استارت کاربر منتظر",
+    "stale_receipts": "بستن رسیدهای سفارش‌های بسته‌شده",
 }
 
 # Jobs behind the switches tagged above, plus the panel recount of capacity-gated shops.

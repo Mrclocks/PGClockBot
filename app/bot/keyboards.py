@@ -2336,7 +2336,9 @@ def admin_user_actions(
     ui: dict | None = None,
     has_services: bool = False,
     color_tag: str | None = None,
+    account_actions: bool = True,
 ) -> InlineKeyboardMarkup:
+    """The owner's customer card; ``account_actions`` False hides block and delete (a shop's account)."""
     from app.services.color_tags import bot_tag_button_label
 
     block_label = "🔓 رفع مسدودی" if is_blocked else "🚫 مسدود کردن"
@@ -2371,7 +2373,11 @@ def admin_user_actions(
             InlineKeyboardButton(
                 text="✉️ پیام", callback_data=f"adm:users:msg:{user_id}"
             ),
-            InlineKeyboardButton(text=block_label, callback_data=f"adm:users:block:{user_id}"),
+            *(
+                [InlineKeyboardButton(text=block_label, callback_data=f"adm:users:block:{user_id}")]
+                if account_actions
+                else []
+            ),
         ],
     ]
     if role != "admin":
@@ -2396,7 +2402,7 @@ def admin_user_actions(
                 )
             ]
         )
-    if confirm_delete:
+    if account_actions and confirm_delete:
         rows.append(
             [
                 _ikb(
@@ -2415,7 +2421,7 @@ def admin_user_actions(
                 )
             ]
         )
-    else:
+    elif account_actions:
         rows.append(
             [
                 InlineKeyboardButton(
