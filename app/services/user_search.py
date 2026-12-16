@@ -16,7 +16,9 @@ from app.services.contact_search import phone_owner_clause
 from app.services.users_ops import shop_services_clause
 from app.services.list_query import (
     SEARCH_DIGIT_FOLDS,
+    SEARCH_INVISIBLE_CHARS,
     SEARCH_LETTER_FOLDS,
+    drop_invisible_marks,
     fold_search_text,
     ilike_pattern,
     normalize_search_q,
@@ -32,13 +34,17 @@ _LINK_PREFIX = re.compile(r"^(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me)/", r
 # query when a bound number does not fit, and most Telegram ids are above the 32-bit range.
 _ROW_ID_MAX = 2**31 - 1
 _TELEGRAM_ID_MAX = 2**63 - 1
-_DIGIT_SOURCE = "".join(SEARCH_DIGIT_FOLDS)
+# translate() deletes source characters past the end of the target: the invisible marks go.
+_DIGIT_SOURCE = "".join(SEARCH_DIGIT_FOLDS) + SEARCH_INVISIBLE_CHARS
 _DIGIT_TARGET = "".join(SEARCH_DIGIT_FOLDS.values())
 
 
 def clean_handle(raw: str | None) -> str:
-    """``@Name``, ``t.me/Name`` or ``Name`` → ``Name``; other text is only trimmed."""
-    text = _LINK_PREFIX.sub("", normalize_search_q(raw))
+    """``@Name``, ``t.me/Name`` or ``Name`` → ``Name``; other text is only trimmed.
+
+    Invisible direction marks go first: a Persian Telegram client adds them to a copied id or handle.
+    """
+    text = _LINK_PREFIX.sub("", normalize_search_q(drop_invisible_marks(raw)))
     return text[1:].strip() if text.startswith("@") else text
 
 
@@ -63,7 +69,7 @@ def _id_clauses(number: int) -> list[ColumnElement[bool]]:
 
 
 def folded_column(column: ColumnElement[str | None]) -> ColumnElement[str]:
-    """``column`` lower-cased with the same letter, digit and space folds as ``fold_search_text``."""
+    """``column`` lower-cased with the same letter, digit, invisible-mark and space folds as ``fold_search_text``."""
     folded = func.translate(func.lower(func.coalesce(column, "")), _DIGIT_SOURCE, _DIGIT_TARGET)
     for arabic, persian in SEARCH_LETTER_FOLDS.items():
         folded = func.replace(folded, arabic, persian)
