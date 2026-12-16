@@ -26,7 +26,7 @@ from app.services.miniapp_shop import (
     mini_scope,
     request_scope,
 )
-from app.services.entry_approval import gate_config, resolve_gate, shop_key_of
+from app.services.entry_approval import GateStep, gate_config, resolve_gate, shop_key_of
 from app.services.miniapp_registration import ensure_mini_user, referral_code_from_start_param, telegram_profile
 from app.services.referral_registration import ReferralRequired
 from app.services.shop_customer_block import BLOCKED_MESSAGE as SHOP_BLOCKED_MESSAGE, is_blocked_in_shop
@@ -57,6 +57,7 @@ FORCE_JOIN = "force_join"
 TERMS = "terms"
 BLOCKED = "blocked"
 ENTRY_NOT_APPROVED = "درخواست ورود شما هنوز تأیید نشده است؛ نتیجه را در ربات می‌بینید."
+ENTRY_NEEDS_PHONE = "برای ورود، ابتدا در ربات شماره تماس همین حساب تلگرام را ارسال کنید."
 # The page tells «waiting for an admin» apart from other refusals by this code, not by the text.
 ENTRY_PENDING = "entry_pending"
 
@@ -324,7 +325,7 @@ async def assert_mini_terms_entry(session: AsyncSession, user: BotUser, *, scope
 
 
 async def assert_mini_entry_approval(session: AsyncSession, user: BotUser, *, scope: MiniScope = PLATFORM_SCOPE) -> None:
-    """Mirror the bot's admin-approval gate: a customer not approved yet cannot use the Mini App.
+    """Mirror the bot's entry gate: a customer not let in yet (approval or phone) cannot use the Mini App.
 
     Nothing is created here; a new customer opens the request by starting the bot.
     """
@@ -336,7 +337,8 @@ async def assert_mini_entry_approval(session: AsyncSession, user: BotUser, *, sc
         return
     state = await resolve_gate(session, user, shop_key=shop_key, config=config, create=False)
     if not state.is_open:
-        raise mini_reject(403, ENTRY_PENDING, text=ENTRY_NOT_APPROVED)
+        text = ENTRY_NEEDS_PHONE if state.step is GateStep.NEEDS_PHONE else ENTRY_NOT_APPROVED
+        raise mini_reject(403, ENTRY_PENDING, text=text)
 
 
 async def load_reseller_profile(
