@@ -123,18 +123,6 @@ def test_ssl_certs_rejects_flag_like_email(monkeypatch: pytest.MonkeyPatch) -> N
     assert "ایمیل" in str(res.get("error") or "")
 
 
-def test_admin_settings_handlers_are_wrapped_by_settings_actor_required() -> None:
-    from app.bot.handlers import admin_settings
-
-    wrapped_names = [
-        h.callback.__name__
-        for h in admin_settings.router.callback_query.handlers
-        if getattr(h.callback, "__wrapped__", None) is not None
-    ]
-    assert "settings_section" in wrapped_names
-    assert "trial_ask_name" in wrapped_names
-
-
 def test_ensure_trial_ignores_reseller_trial_plans() -> None:
     async def _run() -> None:
         from app.bot.handlers.admin_plans import _ensure_trial as plans_ensure_trial

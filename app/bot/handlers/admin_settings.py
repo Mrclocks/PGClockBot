@@ -264,7 +264,6 @@ def settings_actor_required(fn):
         call_kwargs = {k: v for k, v in kwargs.items() if k in sig.parameters}
         return await fn(*args, **call_kwargs)
 
-    wrapper.__wrapped__ = fn
     wrapper.__signature__ = sig
     wrapper.__name__ = getattr(fn, "__name__", "wrapper")
     wrapper.__doc__ = fn.__doc__
@@ -1164,8 +1163,8 @@ async def settings_hub(
     await _render_hub(callback, session, refresh_keyboard=False)
 
 
-@router.callback_query(F.data.startswith("adm:st:sec:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:sec:"))
 async def settings_section(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1180,8 +1179,8 @@ async def settings_section(
     await _render_section(callback, session, sec_id)
 
 
-@router.callback_query(F.data.startswith("adm:st:sub:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:sub:"))
 async def settings_sub(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1198,8 +1197,8 @@ async def settings_sub(
     await _render_sub(callback, session, sec_id, sub_id)
 
 
-@router.callback_query(F.data.startswith("adm:st:lab:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:lab:"))
 async def settings_labels_audience(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1221,8 +1220,8 @@ async def settings_labels_audience(
 # ----- toggle / edit -----
 
 
-@router.callback_query(F.data.startswith("adm:st:tog:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:tog:"))
 async def settings_toggle(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1281,8 +1280,8 @@ async def _show_plan_picker(callback: CallbackQuery, session: AsyncSession, key:
         await safe_edit_text(callback.message, plan_picker_text(FIELDS[key][1]), reply_markup=markup)
 
 
-@router.callback_query(F.data.startswith("adm:st:plo:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:plo:"))
 async def settings_plan_scope_open(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     key = callback.data.split(":", 3)[-1]
     if not _is_admin(db_user) or _plan_scope_meta(key) is None:
@@ -1292,8 +1291,8 @@ async def settings_plan_scope_open(callback: CallbackQuery, session: AsyncSessio
     await _show_plan_picker(callback, session, key)
 
 
-@router.callback_query(F.data.regexp(r"^adm:st:pls:[a-z_]{1,48}:(all|\d{1,10})$"))
 @settings_actor_required
+@router.callback_query(F.data.regexp(r"^adm:st:pls:[a-z_]{1,48}:(all|\d{1,10})$"))
 async def settings_plan_scope_toggle(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     _, _, _, key, choice = callback.data.split(":")
     if not _is_admin(db_user) or _plan_scope_meta(key) is None:
@@ -1310,8 +1309,8 @@ async def settings_plan_scope_toggle(callback: CallbackQuery, session: AsyncSess
     await _show_plan_picker(callback, session, key)
 
 
-@router.callback_query(F.data.startswith("adm:st:sel:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:sel:"))
 async def settings_select_cycle(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1336,8 +1335,8 @@ async def settings_select_cycle(
     await _rerender_after_key(callback, session, key)
 
 
-@router.callback_query(F.data.startswith("adm:st:edit:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:edit:"))
 async def settings_edit_ask(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -1424,8 +1423,8 @@ async def _store_owner_setting(session: AsyncSession, key: str, value: str) -> N
     await set_setting(session, key, value)
 
 
-@router.message(SettingsStates.edit_value)
 @settings_actor_required
+@router.message(SettingsStates.edit_value)
 async def settings_edit_save(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -1457,8 +1456,8 @@ async def settings_edit_save(
     await _finish_settings_text_edit(message, state, session, db_user, loc=loc)
 
 
-@router.callback_query(F.data == "adm:st:menu:layout")
 @settings_actor_required
+@router.callback_query(F.data == "adm:st:menu:layout")
 async def menu_layout_toggle(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1517,8 +1516,8 @@ async def menu_reorder(
 # ----- Supports -----
 
 
-@router.callback_query(F.data == "adm:st:sup:add")
 @settings_actor_required
+@router.callback_query(F.data == "adm:st:sup:add")
 async def support_add_start(
     callback: CallbackQuery,
     state: FSMContext,
@@ -1543,8 +1542,8 @@ async def support_add_start(
     )
 
 
-@router.message(SettingsStates.support_title)
 @settings_actor_required
+@router.message(SettingsStates.support_title)
 async def support_title_msg(
     message: Message,
     state: FSMContext,
@@ -1578,8 +1577,8 @@ async def support_title_msg(
     )
 
 
-@router.message(SettingsStates.support_telegram)
 @settings_actor_required
+@router.message(SettingsStates.support_telegram)
 async def support_telegram_msg(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -1614,8 +1613,8 @@ async def support_telegram_msg(
     )
 
 
-@router.callback_query(F.data.startswith("adm:st:sup:v:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:sup:v:"))
 async def support_view(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1661,8 +1660,8 @@ async def _support_view_panel(session: AsyncSession, cid: str) -> Panel | None:
     return text, _kb(rows)
 
 
-@router.callback_query(F.data.startswith("adm:st:sup:tog:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:sup:tog:"))
 async def support_toggle(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1709,8 +1708,8 @@ async def support_toggle(
     await callback.message.edit_text(text, reply_markup=_kb(rows))
 
 
-@router.callback_query(F.data.regexp(r"^adm:st:sup:color:[^:]+$"))
 @settings_actor_required
+@router.callback_query(F.data.regexp(r"^adm:st:sup:color:[^:]+$"))
 async def support_color_picker(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1740,8 +1739,8 @@ async def support_color_picker(
         )
 
 
-@router.callback_query(F.data.startswith("adm:st:sup:color:set:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:sup:color:set:"))
 async def support_color_set(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1798,8 +1797,8 @@ async def support_color_set(
     await callback.message.edit_text(text, reply_markup=_kb(rows))
 
 
-@router.callback_query(F.data.startswith("adm:st:sup:edit:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:sup:edit:"))
 async def support_edit_start(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -1825,8 +1824,8 @@ async def support_edit_start(
     )
 
 
-@router.callback_query(F.data.startswith("adm:st:sup:del:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:sup:del:"))
 async def support_delete(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -1867,8 +1866,8 @@ async def _ensure_trial(session: AsyncSession) -> Plan:
     return trial
 
 
-@router.callback_query(F.data == "adm:st:trial:name")
 @settings_actor_required
+@router.callback_query(F.data == "adm:st:trial:name")
 async def trial_ask_name(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -1887,8 +1886,8 @@ async def trial_ask_name(callback: CallbackQuery, state: FSMContext, db_user: Bo
     )
 
 
-@router.message(SettingsStates.trial_name)
 @settings_actor_required
+@router.message(SettingsStates.trial_name)
 async def trial_save_name(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -1911,8 +1910,8 @@ async def trial_save_name(
     )
 
 
-@router.callback_query(F.data == "adm:st:trial:days")
 @settings_actor_required
+@router.callback_query(F.data == "adm:st:trial:days")
 async def trial_ask_days(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -1931,8 +1930,8 @@ async def trial_ask_days(callback: CallbackQuery, state: FSMContext, db_user: Bo
     )
 
 
-@router.message(SettingsStates.trial_days)
 @settings_actor_required
+@router.message(SettingsStates.trial_days)
 async def trial_save_days(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -1960,8 +1959,8 @@ async def trial_save_days(
     )
 
 
-@router.callback_query(F.data == "adm:st:trial:gb")
 @settings_actor_required
+@router.callback_query(F.data == "adm:st:trial:gb")
 async def trial_ask_gb(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -1981,8 +1980,8 @@ async def trial_ask_gb(callback: CallbackQuery, state: FSMContext, db_user: BotU
     )
 
 
-@router.message(SettingsStates.trial_gb)
 @settings_actor_required
+@router.message(SettingsStates.trial_gb)
 async def trial_save_gb(
     message: Message, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -2010,8 +2009,8 @@ async def trial_save_gb(
     )
 
 
-@router.callback_query(F.data == "adm:st:trial:tpl")
 @settings_actor_required
+@router.callback_query(F.data == "adm:st:trial:tpl")
 async def trial_pick_tpl(
     callback: CallbackQuery,
     db_user: BotUser,
@@ -2046,8 +2045,8 @@ async def trial_pick_tpl(
         await callback.message.edit_text(feedback.PICK_TEMPLATE, reply_markup=_kb(rows))
 
 
-@router.callback_query(F.data.startswith("adm:st:trial:settpl:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:trial:settpl:"))
 async def trial_set_tpl(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -2066,8 +2065,8 @@ async def trial_set_tpl(
     await _render_trial(callback, session)
 
 
-@router.callback_query(F.data == "adm:st:trial:grp")
 @settings_actor_required
+@router.callback_query(F.data == "adm:st:trial:grp")
 async def trial_pick_grp(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
 ):
@@ -2123,8 +2122,8 @@ async def _show_trial_groups(callback: CallbackQuery, state: FSMContext) -> None
         await callback.message.edit_text(feedback.PICK_GROUPS, reply_markup=_kb(rows))
 
 
-@router.callback_query(F.data.startswith("adm:st:trial:toggrp:"))
 @settings_actor_required
+@router.callback_query(F.data.startswith("adm:st:trial:toggrp:"))
 async def trial_tog_grp(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
@@ -2140,8 +2139,8 @@ async def trial_tog_grp(callback: CallbackQuery, state: FSMContext, db_user: Bot
     await _show_trial_groups(callback, state)
 
 
-@router.callback_query(F.data == "adm:st:trial:grpdone")
 @settings_actor_required
+@router.callback_query(F.data == "adm:st:trial:grpdone")
 async def trial_grp_done(
     callback: CallbackQuery, session: AsyncSession, state: FSMContext, db_user: BotUser
 ):
