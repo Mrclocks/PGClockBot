@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -73,16 +74,62 @@ from app.services.usage_alerts import (
     ALERT_CHECK_INTERVAL_HOURS,
     ALERT_TIME,
     ALERT_TRAFFIC,
+    AlertExtras,
     SentAlert,
     alert_extras,
+    claim_usage_alerts,
     period_seconds,
     plan_durations,
+    release_usage_alerts,
     replace_previous_alerts,
     usage_alert_key,
 )
 
 logger = logging.getLogger(__name__)
 scheduler = AsyncIOScheduler()
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingAlert:
+    """A low-time or low-volume alert one batch decided to send."""
+
+    kind: str
+    service: UserService
+    user: BotUser
+    bot: Bot
+    ui: dict
+    facts: UsageFacts
+    extras: AlertExtras
+
+
+async def _send_claimed_alerts(session, pending: list[_PendingAlert], *, now: datetime) -> list[SentAlert]:
+    """Claim the batch's alerts, commit the claim, then send the ones this run won.
+
+    An alert that fails to send is released, so the next run tries it again.
+    """
+    won: dict[str, set[int]] = {}
+    for kind in (ALERT_TIME, ALERT_TRAFFIC):
+        ids = [int(item.service.id) for item in pending if item.kind == kind]
+        won[kind] = await claim_usage_alerts(session, kind, ids)
+    await session.commit()
+    sent: list[SentAlert] = []
+    failed: dict[str, list[int]] = {ALERT_TIME: [], ALERT_TRAFFIC: []}
+    for item in pending:
+        service_id = int(item.service.id)
+        if service_id not in won[item.kind]:
+            continue
+        try:
+            alert = await send_usage_alert(
+                item.bot, item.user.telegram_id, item.ui, item.kind, item.facts, now=now, extras=item.extras
+            )
+        except Exception:
+            logger.debug("%s alert send failed tg=%s", item.kind, item.user.telegram_id, exc_info=True)
+            failed[item.kind].append(service_id)
+            continue
+        sent.append((item.bot, usage_alert_key(item.kind, service_id), alert))
+    for kind, ids in failed.items():
+        await release_usage_alerts(session, kind, ids)
+    return sent
 
 
 def record_job_event(event: JobEvent) -> None:
@@ -240,7 +287,7 @@ async def check_expiring_services(bot: Bot) -> None:
                 for shop in {item[5] for item in eligible}
             }
             plan_days = await plan_durations(session, [item[0] for item in eligible])
-            sent_alerts: list[SentAlert] = []
+            pending: list[_PendingAlert] = []
 
             # End the read transaction: no connection waits idle in a transaction on the panel or
             # Telegram. Loaded rows stay usable (expire_on_commit=False); the flags set below are
@@ -277,46 +324,13 @@ async def check_expiring_services(bot: Bot) -> None:
                         expire=expire,
                     )
                     if time_is_low((expire - now).total_seconds(), period, time_limit):
-                        from sqlalchemy import update as sql_update
-
-                        claim = await session.execute(
-                            sql_update(UserService)
-                            .where(UserService.id == int(svc.id), UserService.notified_expire.is_(False))
-                            .values(notified_expire=True)
-                            .execution_options(synchronize_session=False)
-                        )
-                        await session.commit()
-                        if claim.rowcount == 1:
-                            svc.notified_expire = True
-                            try:
-                                alert = await send_usage_alert(
-                                    send_bot, user.telegram_id, _ui, ALERT_TIME, facts, now=now, extras=extras
-                                )
-                                sent_alerts.append((send_bot, usage_alert_key(ALERT_TIME, svc.id), alert))
-                            except Exception:
-                                logger.debug("expire alert send failed tg=%s", user.telegram_id, exc_info=True)
+                        pending.append(_PendingAlert(ALERT_TIME, svc, user, send_bot, _ui, facts, extras))
 
                 # --- remaining TRAFFIC ---
                 if not svc.notified_traffic and traffic and traffic_is_low(*traffic, traffic_limit):
-                    from sqlalchemy import update as sql_update
+                    pending.append(_PendingAlert(ALERT_TRAFFIC, svc, user, send_bot, _ui, facts, extras))
 
-                    claim = await session.execute(
-                        sql_update(UserService)
-                        .where(UserService.id == int(svc.id), UserService.notified_traffic.is_(False))
-                        .values(notified_traffic=True)
-                        .execution_options(synchronize_session=False)
-                    )
-                    await session.commit()
-                    if claim.rowcount == 1:
-                        svc.notified_traffic = True
-                        try:
-                            alert = await send_usage_alert(
-                                send_bot, user.telegram_id, _ui, ALERT_TRAFFIC, facts, now=now, extras=extras
-                            )
-                            sent_alerts.append((send_bot, usage_alert_key(ALERT_TRAFFIC, svc.id), alert))
-                        except Exception:
-                            logger.debug("traffic alert send failed tg=%s", user.telegram_id, exc_info=True)
-
+            sent_alerts = await _send_claimed_alerts(session, pending, now=now)
             await session.commit()
             await replace_previous_alerts(session, sent_alerts)
             if len(services) < batch_size:
@@ -364,8 +378,6 @@ async def run_reseller_billing_tick() -> None:
             if stats.get("checked"):
                 logger.info("billing tick %s", stats)
         except Exception:
-            from app.services.db_safe import rollback_quiet
-
             await rollback_quiet(session)
             logger.exception("billing tick failed")
         await _run_payg_reconcile(session)

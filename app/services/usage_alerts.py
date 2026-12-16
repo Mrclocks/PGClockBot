@@ -15,7 +15,7 @@ from datetime import datetime
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, ServiceAddonPack, ServiceAutomation, UserService
@@ -39,6 +39,42 @@ SentAlert = tuple[Bot, str, Message]
 def usage_alert_key(kind: str, service_id: int) -> str:
     """One low-time and one low-volume alert per service: the next one of a kind replaces the last."""
     return f"usage:{kind}:{int(service_id)}"
+
+
+def _alert_flag(kind: str):
+    return UserService.notified_expire if kind == ALERT_TIME else UserService.notified_traffic
+
+
+async def claim_usage_alerts(session: AsyncSession, kind: str, service_ids: list[int]) -> set[int]:
+    """Mark the alert of ``kind`` as sent for these services; the ids this caller won.
+
+    Two runs of the alert job (the schedule and a manual run) can read the same services;
+    only the run whose update flips the flag sends that alert.
+    """
+    if not service_ids:
+        return set()
+    flag = _alert_flag(kind)
+    won = await session.execute(
+        update(UserService)
+        .where(UserService.id.in_(service_ids), flag.is_(False))
+        .values({flag.key: True})
+        .returning(UserService.id)
+        .execution_options(synchronize_session=False)
+    )
+    return {int(service_id) for service_id in won.scalars()}
+
+
+async def release_usage_alerts(session: AsyncSession, kind: str, service_ids: list[int]) -> None:
+    """Undo a claim whose alert was not sent, so the next run tries again."""
+    if not service_ids:
+        return
+    flag = _alert_flag(kind)
+    await session.execute(
+        update(UserService)
+        .where(UserService.id.in_(service_ids), flag.is_(True))
+        .values({flag.key: False})
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def replace_previous_alerts(session: AsyncSession, sent: list[SentAlert]) -> None:
