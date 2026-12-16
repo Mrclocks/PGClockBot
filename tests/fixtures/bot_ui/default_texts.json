@@ -595,6 +595,8 @@
   "notice_text_service_delete": "",
   "notice_text_service_detach": "",
   "notice_text_service_extend": "",
+  "notice_text_service_hold": "",
+  "notice_text_service_hold_release": "",
   "notice_text_service_import_assign": "",
   "notice_text_service_renew": "",
   "notify_account_edits": "1",

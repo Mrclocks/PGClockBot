@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, empty_state %}
+{% block title %}سرویس‌های غیرفعال‌شده{% endblock %}
+{% block content %}
+{{ page_header('users', 'سرویس‌های غیرفعال‌شده', back='/users', back_label='کاربران') }}
+<p class="muted">سرویس‌هایی که مدیریت با ذکر علت خاموش کرده است. زمان باقی‌ماندهٔ هر سرویس حفظ شده و با فعال‌سازی دوباره از همان‌جا ادامه پیدا می‌کند. برای فعال‌سازی، سرویس را در صفحهٔ مشتری باز کنید.</p>
+<div class="card card-flush">
+  <table class="table">
+    <thead><tr><th>سرویس</th><th>وضعیت</th><th class="col-hide-sm">علت</th><th class="col-hide-sm">توسط</th><th class="col-actions"><span class="visually-hidden">عملیات</span></th></tr></thead>
+    <tbody>
+    {% for line in lines %}
+      <tr>
+        <td><bdi dir="ltr">{{ line.service_name or '—' }}</bdi><small class="muted text-block"><bdi dir="ltr">#{{ line.service_id|num }}</bdi></small></td>
+        <td><span class="badge rejected">{{ line.hold.label }}</span></td>
+        <td class="col-hide-sm"><bdi dir="auto">{{ line.hold.reason }}</bdi></td>
+        <td class="col-hide-sm">{{ line.hold.actor or '—' }}</td>
+        <td class="col-actions"><a class="btn btn-sm btn-ghost" href="/users/{{ line.customer_id }}/edit#user-services">{{ icon('external', 'btn-ico') }}صفحهٔ مشتری</a></td>
+      </tr>
+    {% else %}
+      {{ empty_state('سرویس غیرفعال‌شده‌ای نیست', 'inbox', colspan=5) }}
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if next_before %}<a class="btn btn-ghost" href="/services/held?before={{ next_before }}">قدیمی‌ترها</a>{% endif %}
+{% endblock %}

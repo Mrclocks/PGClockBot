@@ -109,10 +109,12 @@ async def is_service_held(session: AsyncSession, service_id: int | None) -> bool
 
 
 async def assert_service_not_held(session: AsyncSession, service_id: int | None) -> None:
+    # held_pg_user_ids already covers both kinds of hold; the second query only picks the message.
+    if not await is_service_held(session, service_id):
+        return
     if await is_service_admin_held(session, service_id):
         raise ValueError(SERVICE_HELD_REFUSAL)
-    if await is_service_held(session, service_id):
-        raise ValueError(HELD_REFUSAL)
+    raise ValueError(HELD_REFUSAL)
 
 
 async def open_shop_hold_id(session: AsyncSession, pg_admin_username: str | None) -> int | None:

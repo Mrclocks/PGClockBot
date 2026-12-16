@@ -122,6 +122,7 @@ class LinkScreenTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(services, "get_all_settings", AsyncMock(return_value=UI)),
             patch.object(services, "customer_may_use_service", AsyncMock(return_value=allowed)),
+            patch.object(services, "hold_marks", AsyncMock(return_value={})),
             patch.object(services, "fetch_live_service_info", AsyncMock(return_value={"status": "active"})) as live,
             patch.object(services, "send_link_card", AsyncMock(return_value=outcome)) as send_card,
             patch.object(services, "send_subscription_qr_photo", AsyncMock(return_value=photo_sent)) as photo,
@@ -179,6 +180,7 @@ class LinkCardBackTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(services, "get_all_settings", AsyncMock(return_value=UI)),
             patch.object(services, "customer_may_use_service", AsyncMock(return_value=allowed)),
+            patch.object(services, "hold_marks", AsyncMock(return_value={})),
             patch.object(services, "fetch_live_service_info", AsyncMock(return_value={"status": "active"})),
             patch.object(services, "with_stored_quota", side_effect=lambda info, _svc: info),
             patch.object(services, "period_view", side_effect=lambda info, _svc: info),

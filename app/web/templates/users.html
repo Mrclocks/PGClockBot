@@ -43,10 +43,15 @@
 {% call(slot) page_header('users', 'کاربران ربات', help='users') %}
   {%- if slot == 'primary' and provision %}
   <button type="button" class="btn" data-modal-open="modal-user-create">{{ act_label('کاربر جدید', 'کاربر') }}</button>
-  {%- elif slot == 'more' and ops and flt != 'all' and bulk_count > 0 %}
+  {%- elif slot == 'more' %}
+  {%- if ops and flt != 'all' and bulk_count > 0 %}
   <button type="button" class="btn btn-ghost"
           data-modal-open="modal-users-bulk"
           data-bulk-count="{{ bulk_count }}">{{ icon('megaphone', 'more-ico') }}پیام گروهی ({{ bulk_count | num }})</button>
+  {%- endif %}
+  {%- if can_hold_services|default(false) %}
+  <a class="btn btn-ghost" href="/services/held">{{ icon('power', 'more-ico') }}سرویس‌های غیرفعال‌شده</a>
+  {%- endif %}
   {%- endif %}
 {% endcall %}
 {# flash_ok / flash_err rendered once in base.html (above title) #}

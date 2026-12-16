@@ -2108,6 +2108,16 @@ def customer_hold_button(user_id: int) -> InlineKeyboardButton:
                                 callback_data=f"{ACCOUNT_HOLD_PREFIX}:c:{int(user_id)}")
 
 
+# Callback prefix of the single-service hold screen (``app/bot/handlers/service_hold_bot.py``).
+SERVICE_HOLD_PREFIX = "shb"
+
+
+def service_hold_button(service_id: int) -> InlineKeyboardButton:
+    """Opens one service's disable / enable screen; the handler re-checks who may act."""
+    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی / فعال‌سازی سرویس",
+                                callback_data=f"{SERVICE_HOLD_PREFIX}:{int(service_id)}")
+
+
 def shop_hold_button(shop_id: int) -> InlineKeyboardButton:
     """Opens the shop's full disable / enable screen; the handler re-checks who may act."""
     return InlineKeyboardButton(text="⛔ غیرفعال‌سازی کامل / فعال‌سازی",
@@ -2490,6 +2500,7 @@ def admin_user_service_actions(user_id: int, service_id: int) -> InlineKeyboardM
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"adm:users:svcdelask:{ids}"),
     ]
     rows = chunk_buttons(actions, cols=2)
+    rows.append([service_hold_button(service_id)])
     rows.append(
         [back_button(None, f"adm:users:svcs:{user_id}")]
     )

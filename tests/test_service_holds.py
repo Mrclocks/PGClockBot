@@ -7,15 +7,21 @@ import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import httpx
+from aiogram.dispatcher.event.bases import SkipHandler
+from fastapi import HTTPException
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.api.miniapp_pages import _owned_service_or_404, _with_admin_hold
+from app.bot.handlers import service_hold_bot
+from app.bot.handlers.service_hold_gate import held_target_service_id, refuse_held_service
 from app.db.models import (
     AccountHold,
     AccountHoldItem,
@@ -35,7 +41,9 @@ from app.services.customer_action_notices import notice_text
 from app.services.org_principals import DEPTH_ONE, DEPTH_OWNER, DEPTH_TWO, STATUS_ACTIVE
 from app.services.pasarguard import PasarGuardError
 from app.services.service_cancellations import lock_service_mutation
-from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, assert_service_not_admin_held
+from app.services import bot_feedback_texts as feedback
+from app.services.service_cleanup import eligible_clauses
+from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, HoldMark, assert_service_not_admin_held
 from app.services.service_hold_runner import process_unfinished_holds
 from app.services.service_holds import list_held_services, release_service, staff_hold_rows, hold_service
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
@@ -418,6 +426,115 @@ class GuardTests(ServiceHoldHarness):
         text_out = notice_text("service_hold", service_name="<a1>", reason="<b>x</b>")
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", text_out)
         self.assertNotIn("<b>x</b>", text_out)
+
+
+class FakeCallback:
+    """The parts of an aiogram callback the hold handlers use."""
+
+    def __init__(self, data: str) -> None:
+        self.data = data
+        self.alerts: list[str] = []
+        self.message = SimpleNamespace(edit_text=AsyncMock(), answer=AsyncMock())
+
+    async def answer(self, text: str | None = None, show_alert: bool = False) -> None:
+        if text:
+            self.alerts.append(text)
+
+
+class CustomerSurfaceTests(ServiceHoldHarness):
+    def test_gate_picks_the_service_of_actions_and_leaves_the_card_open(self) -> None:
+        self.assertEqual(held_target_service_id("svc:sub:7"), 7)
+        self.assertEqual(held_target_service_id("svc:renew:7:2"), 7)
+        self.assertEqual(held_target_service_id("guide:svc:9"), 9)
+        self.assertEqual(held_target_service_id("loy:redeemsvc:3:9"), 9)
+        self.assertIsNone(held_target_service_id("svc:view:7"))
+        self.assertIsNone(held_target_service_id("svc:list:0"))
+        self.assertIsNone(held_target_service_id("res:svc:1:7"))
+
+    async def test_gate_refuses_only_the_customers_own_held_service(self) -> None:
+        await self.hold(OWNER)
+        async with self.Session() as session:
+            own = FakeCallback("svc:sub:1")
+            await refuse_held_service(own, session, SimpleNamespace(id=CUSTOMER))
+            self.assertEqual(own.alerts, [SERVICE_HELD_REFUSAL])
+            with self.assertRaises(SkipHandler):  # someone else's service: the real handler refuses it
+                await refuse_held_service(FakeCallback("svc:sub:1"), session, SimpleNamespace(id=OTHER))
+            with self.assertRaises(SkipHandler):  # not held
+                await refuse_held_service(FakeCallback("svc:sub:2"), session, SimpleNamespace(id=CUSTOMER))
+
+    async def test_mini_app_refuses_actions_on_a_held_service_but_opens_its_card(self) -> None:
+        await self.hold(OWNER, service_id=6)
+        user = SimpleNamespace(id=CUSTOMER)
+        async with self.Session() as session:
+            svc = await session.get(UserService, 6)
+            with self.assertRaises(HTTPException) as caught:
+                await _owned_service_or_404(session, svc, user)
+            self.assertEqual(caught.exception.status_code, 409)
+            self.assertIs(await _owned_service_or_404(session, svc, user, allow_held=True), svc)
+            free = await session.get(UserService, 2)
+            with self.assertRaises(HTTPException) as other_shop:
+                await _owned_service_or_404(session, free, user)  # sold by shop A, not this Mini App
+            self.assertEqual(other_shop.exception.status_code, 404)
+
+    def test_mini_app_row_of_a_held_service_hides_the_link_and_every_action(self) -> None:
+        row = _with_admin_hold({"subscription_url": "https://x/sub", "addons_allowed": True, "controls": {"a": 1}},
+                               HoldMark("held", REASON))
+        self.assertEqual((row["subscription_url"], row["addons_allowed"], row["controls"]), ("", False, {}))
+        self.assertEqual(row["admin_hold"], {"reason": REASON})
+        self.assertIsNone(_with_admin_hold({"subscription_url": "u"}, None)["admin_hold"])
+
+    async def test_cleanup_never_picks_a_held_service(self) -> None:
+        await self.hold(OWNER)
+        async with self.Session() as session:
+            ids = set(await session.scalars(select(UserService.id).where(*eligible_clauses())))
+        self.assertNotIn(1, ids)
+        self.assertIn(2, ids)
+
+
+class BotScreenTests(ServiceHoldHarness):
+    async def open_screen(self, staff: dict | None, data: str) -> FakeCallback:
+        callback = FakeCallback(data)
+        with patch.object(service_hold_bot, "hold_actor", new=AsyncMock(return_value=staff)):
+            async with self.Session() as session:
+                await service_hold_bot.shb_show(callback, session, SimpleNamespace(id=1))
+        return callback
+
+    async def test_other_shop_cannot_open_the_screen(self) -> None:
+        callback = await self.open_screen(shop_staff(SHOP_B), "shb:1")
+        self.assertEqual(callback.alerts, [feedback.NO_ACCESS])
+        callback.message.edit_text.assert_not_awaited()
+
+    async def test_screen_shows_the_escaped_reason_and_the_enable_button(self) -> None:
+        await self.hold(shop_staff(SHOP_A), reason="<b>abuse</b>")
+        callback = await self.open_screen(shop_staff(SHOP_A), "shb:1")
+        text_out = callback.message.edit_text.await_args.args[0]
+        self.assertIn("&lt;b&gt;abuse&lt;/b&gt;", text_out)
+        markup = callback.message.edit_text.await_args.kwargs["reply_markup"]
+        datas = [b.callback_data for row in markup.inline_keyboard for b in row]
+        self.assertIn("shb:e:1", datas)
+        self.assertIn("res:svc:101:1", datas)
+
+    async def test_shop_sees_no_enable_button_on_an_owner_hold(self) -> None:
+        await self.hold(OWNER)
+        callback = await self.open_screen(shop_staff(SHOP_A), "shb:1")
+        markup = callback.message.edit_text.await_args.kwargs["reply_markup"]
+        self.assertNotIn("shb:e:1", [b.callback_data for row in markup.inline_keyboard for b in row])
+
+    async def test_reason_typed_after_access_was_lost_is_refused(self) -> None:
+        state = SimpleNamespace(get_data=AsyncMock(return_value={"shb_service": 3}), clear=AsyncMock())
+        message = SimpleNamespace(text=REASON, answer=AsyncMock())
+        with patch.object(service_hold_bot, "hold_actor", new=AsyncMock(return_value=shop_staff(SHOP_A))):
+            async with self.Session() as session:
+                await service_hold_bot.shb_disable(message, state, session, SimpleNamespace(id=1))
+        message.answer.assert_awaited_once_with(feedback.NO_ACCESS)
+        self.assertIsNone(await self.row(3))
+        self.assertEqual(self.panel.users[503]["status"], "active")
+
+    def test_callback_parser_rejects_foreign_shapes(self) -> None:
+        self.assertEqual(service_hold_bot._service_id("shb:d:5", verb="d"), 5)
+        self.assertIsNone(service_hold_bot._service_id("shb:d:5", verb=""))
+        self.assertIsNone(service_hold_bot._service_id("shb:x:5", verb="d"))
+        self.assertIsNone(service_hold_bot._service_id("shb:" + "9" * 13, verb=""))
 
 
 class ServiceHoldMigrationTests(unittest.TestCase):

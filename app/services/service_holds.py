@@ -44,7 +44,7 @@ from app.services.service_hold_guard import (
     hold_marks,
     open_hold,
 )
-from app.services.service_hold_runner import advance_quietly, notify_released
+from app.services.service_hold_runner import RELEASED_ACTION, advance_quietly, notify_released
 from app.services.shop_scope import shop_owner_id
 from app.services.staff_audit import actor_from_staff, add_staff_action
 
@@ -151,7 +151,7 @@ async def hold_service(session: AsyncSession, staff: dict[str, Any], service_id:
     assert_holdable(target.service)
     reason = clean_reason(reason_raw)
     try:
-        actor = _audit(session, staff, target, action="service_disable", reason=reason)
+        actor = _audit(session, staff, target, action=HOLD_ACTION, reason=reason)
         row = await _claim_hold(session, target, reason=reason, actor=actor)
         await session.commit()
     except Exception:
@@ -169,7 +169,7 @@ async def release_service(session: AsyncSession, staff: dict[str, Any], service_
     if row is None:
         raise ValueError(NOT_HELD)
     await assert_may_release(session, staff, row, target)
-    actor = _audit(session, staff, target, action="service_enable", reason=None)
+    actor = _audit(session, staff, target, action=RELEASED_ACTION, reason=None)
     if row.status == STATUS_APPLYING:
         # The panel was never touched: nothing to turn back on.
         moved_to = STATUS_RELEASED
@@ -243,6 +243,7 @@ async def _reachable_shop_ids(session: AsyncSession, staff: dict[str, Any]) -> l
 
 @dataclass(frozen=True, slots=True)
 class HeldServiceLine:
+    hold_id: int
     service_id: int
     customer_id: int
     service_name: str
@@ -268,7 +269,7 @@ async def list_held_services(
     for hold, name in found[:limit]:
         row = StaffHoldRow(hold.status, _label(hold.status), hold.reason or "", hold.actor or "", hold.created_at,
                            await _may_release_quietly(session, staff, hold))
-        lines.append(HeldServiceLine(int(hold.service_id), int(hold.user_id), str(name or ""), row))
+        lines.append(HeldServiceLine(int(hold.id), int(hold.service_id), int(hold.user_id), str(name or ""), row))
     return lines, len(found) > limit
 
 

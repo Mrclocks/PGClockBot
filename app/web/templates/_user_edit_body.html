@@ -320,6 +320,7 @@
 </section>
 {% endif %}
 {% if can_view_services|default(false) %}
+{% from "_service_hold_actions.html" import service_hold_state, service_hold_button %}
 <section class="edit-section" id="user-services">
   <header class="edit-section-head">
     <h3>سرویس‌ها</h3>
@@ -330,6 +331,7 @@
   {% else %}
   <ul class="svc-list">
     {% for s in services %}
+    {% set hold = (service_holds or {}).get(s.service.id) %}
     <li class="svc-item">
       <div class="svc-item-main">
         <div class="svc-item-title">
@@ -340,6 +342,7 @@
           #{{ s.service.id }}{% if s.service.pg_username %} · {{ s.service.pg_username }}{% endif %}
         </p>
         {% if s.error %}<p class="muted svc-item-err">{{ s.error }}</p>{% endif %}
+        {{ service_hold_state(hold) }}
         <div class="svc-stat-row">
           <div class="user-edit-wallet-pill svc-stat-pill">
             <span class="muted">حجم / مانده</span>
@@ -370,7 +373,8 @@
         {% endif %}
       </div>
       <div class="svc-item-ops">
-{% if can_pg_update %}
+        {{ service_hold_button('/users/' ~ user.id ~ '/services/' ~ s.service.id ~ '/hold', s.service, hold, can_hold_services|default(false)) }}
+{% if can_pg_update and not hold %}
         <form method="post" action="/users/{{ user.id }}/services/{{ s.service.id }}/renew" class="form-stack"
               data-confirm="سرویس با پلن انتخابی تمدید شود؟ تمدید دستی ادمین همیشه از الان شروع می‌شود و مصرف ریست می‌شود (سوییچ انتقال مانده فقط برای تمدید مشتری است)."
               data-confirm-title="تمدید با پلن"
@@ -393,7 +397,7 @@
           </div>
         </form>
 {% endif %}
-{% if can_pg_update %}
+{% if can_pg_update and not hold %}
         <form method="post" action="/users/{{ user.id }}/services/{{ s.service.id }}/extend" class="form-stack"
               data-confirm="روز و حجم سرویس مطابق مقدار و نوع انتخاب‌شده تغییر کند؟"
               data-confirm-title="تغییر مانده سرویس"
