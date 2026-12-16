@@ -705,12 +705,7 @@ def _register_card_auto(app: Any, get_db: Callable[..., Any]) -> None:
         *,
         shop_owner_id: int | None,
     ):
-        from app.db.models import Order, Payment
-        from app.services.payment_settlement import (
-            claim_psp_delivery_notice,
-            handle_card_auto_webhook,
-            notify_after_settlement,
-        )
+        from app.services.payment_settlement import deliver_psp_once, handle_card_auto_webhook
 
         body = await request.body()
         if len(body) > 64 * 1024:
@@ -725,21 +720,9 @@ def _register_card_auto(app: Any, get_db: Callable[..., Any]) -> None:
         except ValueError as exc:
             logger.info("card-auto webhook rejected shop=%s: %s", shop_owner_id, exc)
             return JSONResponse({"ok": False}, status_code=400)
-        payment = await session.get(Payment, int(settlement.payment_id))
-        order = None
-        if payment and payment.order_id:
-            order = await session.get(Order, payment.order_id)
-        if (
-            payment
-            and settlement.status == SettlementStatus.SETTLED.value
-            and await claim_psp_delivery_notice(session, settlement)
-        ):
-            try:
-                await notify_after_settlement(session, payment, order)
-            except Exception:
-                logger.exception(
-                    "card-auto notify failed payment=%s", getattr(payment, "id", None)
-                )
+        if settlement.status == SettlementStatus.SETTLED.value:
+            # Claims the notice first, so a repeated webhook does not notify again.
+            await deliver_psp_once(session, settlement)
         return JSONResponse(
             {
                 "ok": True,
