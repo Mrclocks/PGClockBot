@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import Integer, literal, select, union
+from sqlalchemy import Integer, func, literal, select, union
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,6 +76,32 @@ async def move_members_to_platform(session: AsyncSession, shop_id: int) -> None:
         .from_select(["bot_user_id", "shop_id"], select(people.c.bot_user_id, literal(None, Integer)))
         .on_conflict_do_nothing(index_elements=["bot_user_id"], index_where=BotUserShop.shop_id.is_(None))
     )
+
+
+async def hand_account_to_platform(session: AsyncSession, user: BotUser) -> int | None:
+    """Give a revoked reseller's account to the platform; the shop that attributed them keeps them.
+
+    The platform sold the shop and takes its orders, services and customers back on revoke, so the
+    former reseller's account-wide actions (block, delete, role) belong to it too. The shop that saw
+    the person first stays a shop of theirs through a membership dated from the person's arrival, so
+    its lists, services, shop-level block and entry-approval exemption do not change. The person's
+    ``owner_principal_id`` mirrored that attribution and is cleared with it. The caller commits.
+    Returns the shop the person was attributed to, or None when nothing changed.
+    """
+    first_shop = int(user.reseller_id) if user.reseller_id else None
+    if first_shop is None:
+        return None
+    if first_shop != int(user.id):
+        await session.execute(
+            pg_insert(BotUserShop)
+            .values(bot_user_id=int(user.id), shop_id=first_shop, created_at=user.created_at or func.now())
+            .on_conflict_do_nothing(
+                index_elements=["bot_user_id", "shop_id"], index_where=BotUserShop.shop_id.is_not(None)
+            )
+        )
+    user.reseller_id = None
+    user.owner_principal_id = None
+    return first_shop
 
 
 async def assert_customer_in_staff_scope(session: AsyncSession, staff: dict, user: BotUser) -> None:

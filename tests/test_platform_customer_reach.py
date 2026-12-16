@@ -20,10 +20,22 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.bot import keyboards as kb
 from app.bot.handlers import admin
 from app.db import Base
-from app.db.models import BotUser, BotUserShop, Order, ResellerProfile, Role, UserService
+from app.db.models import (
+    BotUser,
+    BotUserShop,
+    Order,
+    OrgPrincipal,
+    ResellerApplication,
+    ResellerApplicationStatus,
+    ResellerPlan,
+    ResellerProfile,
+    ResellerSetting,
+    Role,
+    UserService,
+)
 from app.services.command_data_search import DataKind, DataScope, search_data
 from app.services.resellers import revoke_reseller
-from app.services.shop_membership import is_shop_customer, move_members_to_platform
+from app.services.shop_membership import hand_account_to_platform, is_shop_customer, move_members_to_platform
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,8 +75,11 @@ class PlatformReachDb(unittest.IsolatedAsyncioTestCase):
                         full_name="Nima Former", reseller_id=OTHER_SHOP),
                 BotUser(id=FORMER_SHOP_MEMBER, telegram_id=411007, referral_code="r7",
                         full_name="Nima Follower", reseller_id=OTHER_SHOP),
+                OrgPrincipal(id=90, depth=1),
             ])
             await session.flush()
+            former = await session.get(BotUser, FORMER_RESELLER)
+            former.owner_principal_id = 90  # mirrors the attribution to OTHER_SHOP
             session.add_all([
                 ResellerProfile(user_id=SHOP, is_active=True),
                 ResellerProfile(user_id=OTHER_SHOP, is_active=True),
@@ -122,12 +137,49 @@ class RevokeMembershipTests(PlatformReachDb):
         self.assertTrue({FORMER_RESELLER, FORMER_SHOP_MEMBER} <= reach)
         self.assertNotIn(SHOP_ONLY_CUSTOMER, reach)
         async with self.Session() as session:
-            former = await session.get(BotUser, FORMER_RESELLER)
             order = await session.get(Order, 1087)
-        self.assertEqual(former.role, Role.USER.value)
-        # Attribution stays with the shop that saw the person first; only the platform reach is added.
-        self.assertEqual(former.reseller_id, OTHER_SHOP)
         self.assertIsNone(order.reseller_id)
+
+    async def test_revoke_hands_the_account_to_the_platform_and_the_first_shop_keeps_the_customer(self) -> None:
+        async with self.Session() as session:
+            created_at = (await session.get(BotUser, FORMER_RESELLER)).created_at
+        self.assertEqual(await self._guard(FORMER_RESELLER, account=True), admin.SHOP_ACCOUNT_TEXT)
+        await self._revoke_former_reseller()
+        async with self.Session() as session:
+            former = await session.get(BotUser, FORMER_RESELLER)
+            kept = await session.scalar(select(BotUserShop).where(
+                BotUserShop.bot_user_id == FORMER_RESELLER, BotUserShop.shop_id == OTHER_SHOP
+            ))
+            still_other_shops = await is_shop_customer(session, former, OTHER_SHOP)
+        self.assertEqual(former.role, Role.USER.value)
+        self.assertIsNone(former.reseller_id)
+        self.assertIsNone(former.owner_principal_id)
+        # The first shop keeps them, dated from their arrival (its entry-approval exemption holds).
+        self.assertTrue(still_other_shops)
+        self.assertEqual(kept.created_at, created_at)
+        # Account-wide actions now belong to the platform.
+        self.assertIsNone(await self._guard(FORMER_RESELLER, account=True))
+
+    async def test_a_reseller_attributed_to_nobody_changes_nothing_else(self) -> None:
+        async with self.Session() as session:
+            user = await session.get(BotUser, PLATFORM_CUSTOMER)
+            self.assertIsNone(await hand_account_to_platform(session, user))
+            await session.commit()
+            rows = await session.scalar(select(BotUserShop.id).where(BotUserShop.bot_user_id == PLATFORM_CUSTOMER))
+        self.assertIsNone(rows)
+
+    async def test_handing_over_twice_keeps_one_membership_in_the_first_shop(self) -> None:
+        for _ in range(2):
+            async with self.Session() as session:
+                user = await session.get(BotUser, PLATFORM_MEMBER)
+                user.reseller_id = SHOP  # a second hand-over of the same person
+                await hand_account_to_platform(session, user)
+                await session.commit()
+        async with self.Session() as session:
+            rows = (await session.scalars(select(BotUserShop.shop_id).where(
+                BotUserShop.bot_user_id == PLATFORM_MEMBER
+            ))).all()
+        self.assertEqual(sorted(rows, key=lambda v: (v is not None, v)), [None, SHOP])
 
     async def test_moving_members_twice_keeps_one_platform_row_per_person(self) -> None:
         async with self.Session() as session:
@@ -156,6 +208,30 @@ class OwnerCardGuardTests(PlatformReachDb):
         await self._revoke_former_reseller()
         self.assertIsNone(await self._guard(FORMER_RESELLER))
         self.assertIsNone(await self._guard(FORMER_SHOP_MEMBER))
+
+
+class LinkLookupCardTests(PlatformReachDb):
+    async def _buttons(self, owner_id: int) -> set[str]:
+        from app.bot.handlers.subscription_lookup import build_result
+        from app.services.subscription_lookup import SubscriptionMatch
+
+        async with self.Session() as session:
+            owner = await session.get(BotUser, owner_id)
+            service = UserService(id=500 + owner_id, bot_user_id=owner_id, pg_username=f"svc{owner_id}")
+            _text, markup = await build_result(
+                session, SubscriptionMatch(service=service, owner=owner, plan_name=None), shop_id=None
+            )
+        return _callbacks(markup)
+
+    async def test_a_platform_service_of_a_shop_attributed_member_opens_both_cards(self) -> None:
+        buttons = await self._buttons(PLATFORM_MEMBER)
+        self.assertIn(f"adm:users:view:{PLATFORM_MEMBER}", buttons)
+        self.assertIn(f"adm:users:svc:{PLATFORM_MEMBER}:{500 + PLATFORM_MEMBER}", buttons)
+
+    async def test_the_profile_is_not_offered_when_it_would_be_refused(self) -> None:
+        buttons = await self._buttons(SHOP_ONLY_CUSTOMER)
+        self.assertNotIn(f"adm:users:view:{SHOP_ONLY_CUSTOMER}", buttons)
+        self.assertIn(f"adm:users:svc:{SHOP_ONLY_CUSTOMER}:{500 + SHOP_ONLY_CUSTOMER}", buttons)
 
 
 class CardKeyboardTests(unittest.TestCase):
@@ -223,6 +299,70 @@ class RepairMigrationTests(unittest.TestCase):
                 self.assertEqual(conn.execute(text(
                     "SELECT count(*) FROM bot_user_shops WHERE shop_id IS NULL"
                 )).scalar(), 3)
+        engine.dispose()
+
+    def test_former_resellers_are_handed_to_the_platform_and_kept_by_their_first_shop(self) -> None:
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+
+        import app.db.models  # noqa: F401  (registers every table)
+
+        migration = _load_migration()
+        engine = scoped_sync_engine(key="former_resellers_migration")
+        Base.metadata.create_all(engine)
+        users = (
+            (2, Role.RESELLER.value, None),   # a shop that still exists
+            (3, Role.USER.value, None),       # a shop that is gone
+            (10, Role.USER.value, 2),         # former reseller: approved application
+            (11, Role.USER.value, 2),         # former reseller: shop settings of their own
+            (12, Role.USER.value, 3),         # former reseller: customers recorded in their shop
+            (13, Role.USER.value, 12),        # customer of 12, never a reseller
+            (14, Role.USER.value, 2),         # applied but was rejected: not a former reseller
+            (15, Role.RESELLER.value, 2),     # still a reseller
+        )
+        with Session(engine) as session:
+            session.add_all([
+                BotUser(id=uid, telegram_id=uid, referral_code=f"f{uid}", role=role, reseller_id=shop)
+                for uid, role, shop in users
+            ] + [OrgPrincipal(id=90, depth=1), ResellerPlan(id=1, name="p", price=0)])
+            session.flush()
+            session.get(BotUser, 10).owner_principal_id = 90
+            session.add_all([
+                ResellerProfile(user_id=2, is_active=True),
+                ResellerProfile(user_id=15, is_active=True),
+                ResellerApplication(user_id=10, plan_id=1, status=ResellerApplicationStatus.APPROVED.value),
+                ResellerApplication(user_id=14, plan_id=1, status=ResellerApplicationStatus.REJECTED.value),
+                ResellerApplication(user_id=15, plan_id=1, status=ResellerApplicationStatus.APPROVED.value),
+                ResellerSetting(reseller_user_id=11, key="welcome", value="hi"),
+                BotUserShop(bot_user_id=13, shop_id=12),
+            ])
+            session.commit()
+            arrived = {uid: session.get(BotUser, uid).created_at for uid in (10, 11)}
+
+        def attribution(conn) -> dict[int, int | None]:
+            return dict(conn.execute(text("SELECT id, reseller_id FROM bot_users")).all())
+
+        def memberships(conn) -> set[tuple[int, int | None]]:
+            return set(conn.execute(text("SELECT bot_user_id, shop_id FROM bot_user_shops")).all())
+
+        with engine.begin() as conn:
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.upgrade()
+                first = (attribution(conn), memberships(conn))
+                migration.upgrade()
+                self.assertEqual((attribution(conn), memberships(conn)), first)
+                owners, rows = first
+                self.assertEqual({uid: owners[uid] for uid in (10, 11, 12)}, {10: None, 11: None, 12: None})
+                self.assertEqual({uid: owners[uid] for uid in (13, 14, 15)}, {13: 12, 14: 2, 15: 2})
+                self.assertTrue({(10, 2), (11, 2), (10, None), (11, None), (12, None)} <= rows)
+                self.assertNotIn((12, 3), rows)  # shop 3 is gone: no membership there
+                self.assertIsNone(conn.execute(text("SELECT owner_principal_id FROM bot_users WHERE id = 10")).scalar())
+                kept_since = dict(conn.execute(text(
+                    "SELECT bot_user_id, created_at FROM bot_user_shops WHERE shop_id = 2 AND bot_user_id IN (10, 11)"
+                )).all())
+                self.assertEqual(kept_since, arrived)
+                migration.downgrade()
+                self.assertEqual((attribution(conn), memberships(conn)), first)
         engine.dispose()
 
 
