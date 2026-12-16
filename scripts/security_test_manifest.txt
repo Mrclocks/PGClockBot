@@ -952,3 +952,4 @@ tests/test_bot_one_tap_answers.py
 tests/test_audit_security_fixes.py
 tests/test_home_pg_health_route.py
 tests/test_psp_checkout_takeover.py
+tests/test_image_signatures.py

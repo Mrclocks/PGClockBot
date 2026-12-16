@@ -30,6 +30,7 @@ from app.api.fastapi_telemetry import telemetry_options
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view, register_guide_media_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
+from app.services.image_signatures import matches_image_extension
 from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
 from app.services.panel_nav import build_dock, sidebar_for_template
 from app.services.marketing_nav import marketing_area_nav
@@ -3364,13 +3365,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 content = await upload.read(max_image_bytes + 1)
                 if len(content) > max_image_bytes:
                     continue
-                valid_magic = (
-                    (ext == ".png" and content.startswith(b"\x89PNG\r\n\x1a\n"))
-                    or (ext in {".jpg", ".jpeg"} and content.startswith(b"\xff\xd8\xff"))
-                    or (ext == ".gif" and content.startswith((b"GIF87a", b"GIF89a")))
-                    or (ext == ".webp" and len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP")
-                )
-                if content and valid_magic:
+                if content and matches_image_extension(ext, content):
                     dest.write_bytes(content)
                     payload[key] = f"uploads/{dest_name}"
         safe_tab = quote(tab, safe="")
