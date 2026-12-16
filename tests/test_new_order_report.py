@@ -72,6 +72,7 @@ class ReceiptTests(ReportFixture):
         with patch.object(receipts, "notify_new_order", report), \
                 patch.object(receipts, "notify_pending_approval", AsyncMock()) as review, \
                 patch.object(receipts, "get_setting", AsyncMock(return_value="1" if auto else "0")), \
+                patch.object(receipts, "meets_approval_limits", AsyncMock(return_value=True)), \
                 patch.object(receipts, "auto_approve_receipt", AsyncMock(return_value=None)):
             await receipts.process_receipt(self.session, payment, bot=SimpleNamespace(), user_tg_id=101)
         return report, review

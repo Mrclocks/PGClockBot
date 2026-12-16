@@ -34,6 +34,8 @@ from app.services.payment_receipts import (
 from app.services.receipt_risk import (
     ENABLED_KEY as RISK_ENABLED_KEY,
     HOLD_KEY as RISK_HOLD_KEY,
+    LEVEL_REVIEW,
+    REASON_UNASSESSED,
     ReceiptRisk,
     assess_receipt,
     risk_note,
@@ -45,7 +47,12 @@ from app.services.receipt_fingerprints import (
     get_receipt_dup_policy,
     store_receipt_fingerprint,
 )
-from app.services.approval_rule import is_delayed_purchase, rule_from_settings
+from app.services.approval_rule import (
+    is_delayed_purchase,
+    limits_from_settings,
+    meets_approval_limits,
+    rule_from_settings,
+)
 from app.services.users import get_all_settings, get_setting, on
 import logging
 
@@ -195,7 +202,11 @@ async def _forward_extras(session: AsyncSession, payment_id: int, *, bot: Bot) -
 async def _assess_risk(
     session: AsyncSession, payment: Payment, *, shop_id: int | None, duplicates: int
 ) -> ReceiptRisk | None:
-    """The receipt's risk label when the shop shows it; a failed check only drops the label."""
+    """The receipt's risk label when the shop shows it.
+
+    A failed check is labelled «بررسی دقیق», so a shop that holds risky receipts holds this one
+    too instead of approving a receipt nobody could assess.
+    """
     if not on(await get_setting(session, RISK_ENABLED_KEY, "1", reseller_id=shop_id)):
         return None
     try:
@@ -204,7 +215,7 @@ async def _assess_risk(
         logger.warning("receipt risk not assessed payment=%s", payment.id, exc_info=True)
         await rollback_quiet(session)
         await session.refresh(payment)
-        return None
+        return ReceiptRisk(level=LEVEL_REVIEW, reasons=(REASON_UNASSESSED,))
 
 
 async def auto_approve_receipt(
@@ -337,6 +348,30 @@ async def _risk_holds(session: AsyncSession, risk: ReceiptRisk | None, shop_id: 
     return on(await get_setting(session, RISK_HOLD_KEY, "0", reseller_id=shop_id))
 
 
+async def _order_shop(session: AsyncSession, payment: Payment) -> int | None:
+    """The shop whose settings decide an order receipt (None = the platform)."""
+    order = await session.get(Order, payment.order_id) if payment.order_id else None
+    return int(order.reseller_id) if order is not None and order.reseller_id else None
+
+
+async def _approves_at_once(
+    session: AsyncSession, payment: Payment, *, risk: ReceiptRisk | None
+) -> bool:
+    """Whether this receipt is approved now without a person (the rule is in approval_rule)."""
+    if payment.is_wallet_topup:
+        # The panel promises a top-up is never approved from a receipt image alone.
+        return False
+    shop_rid = await _order_shop(session, payment)
+    if not on(await get_setting(session, "auto_approve_payments", "0", reseller_id=shop_rid)):
+        return False
+    if await _waits_for_schedule(session, payment, shop_rid):
+        return False
+    if await _risk_holds(session, risk, shop_rid):
+        return False
+    limits = limits_from_settings(await get_all_settings(session, reseller_id=shop_rid))
+    return await meets_approval_limits(session, payment, shop_id=shop_rid, limits=limits)
+
+
 async def process_receipt(
     session: AsyncSession,
     payment: Payment,
@@ -346,45 +381,11 @@ async def process_receipt(
     reviewer_note: str | None = None,
     risk: ReceiptRisk | None = None,
 ) -> str | None:
-    """
-    After receipt is attached:
-    - if auto_approve_payments=1 → approve, deliver (+QR), return None (already sent)
-    - else → notify admins; return status text for the user
-    """
-    # Auto-approve flag is shop-scoped for the payment's tenant.
-    shop_rid = None
-    if payment.is_wallet_topup:
-        wid = getattr(payment, "wallet_shop_id", None)
-        shop_rid = int(wid) if wid else None
-    elif payment.order_id:
-        from app.db.models import Order
+    """Approve the receipt and deliver when the shop's rule allows it, otherwise send it to staff.
 
-        ord_row = await session.get(Order, payment.order_id)
-        if ord_row and ord_row.reseller_id:
-            shop_rid = int(ord_row.reseller_id)
-    auto = on(
-        await get_setting(
-            session,
-            "auto_approve_payments",
-            "0",
-            reseller_id=shop_rid,
-        )
-    )
-    # Top-ups may auto-approve only inside their own purse scope (shop→shop
-    # wallet, platform→platform). Cross-scope would re-open minting.
-    if auto and payment.is_wallet_topup:
-        topup_shop = (
-            int(payment.wallet_shop_id)
-            if getattr(payment, "wallet_shop_id", None)
-            else None
-        )
-        if topup_shop != shop_rid:
-            auto = False
-    if auto and await _waits_for_schedule(session, payment, shop_rid):
-        auto = False
-    if auto and await _risk_holds(session, risk, shop_rid):
-        auto = False
-    if auto:
+    Returns None when the customer was already answered; otherwise the status text to show.
+    """
+    if await _approves_at_once(session, payment, risk=risk):
         return await auto_approve_receipt(
             session, payment, bot=bot, user_tg_id=user_tg_id, reviewer_note=reviewer_note
         )
