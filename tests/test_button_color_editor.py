@@ -9,11 +9,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.bot.color_cycle import color_code
 from app.bot.handlers import button_colors as ui_module
 from app.db.models import ResellerSetting, Setting
 from app.services.button_color_editor import (
+    COLOR_CYCLE,
+    ColorChangedError,
     color_groups,
+    cycle_button_color,
     find_color_item,
+    next_color,
     reset_button_color,
     set_button_color,
     shared_button_count,
@@ -131,6 +136,32 @@ class ButtonColorServiceTests(_DatabaseCase):
         self.assertEqual(await self._shop_value(SHOP_A, "btn_style_wallet_topup"), restored)
 
 
+    async def test_one_tap_steps_white_blue_green_red_and_round_again(self) -> None:
+        self.assertEqual(COLOR_CYCLE, ("", "primary", "success", "danger"))
+        self.assertEqual([next_color(color) for color in COLOR_CYCLE], ["primary", "success", "danger", ""])
+        self.assertEqual(next_color("unknown"), "")
+
+    async def test_repeated_tap_with_the_old_color_moves_one_step_only(self) -> None:
+        async with self.Session() as session:
+            item = find_color_item(dict(DEFAULT_SETTINGS), SHOP_COLOR_ID, for_reseller=False)
+            shown = item.color
+            first = await cycle_button_color(session, item=item, shown_color=shown, for_reseller=False, shop_id=None)
+            clear_settings_cache()
+            moved = find_color_item(await get_all_settings(session, reseller_id=0), SHOP_COLOR_ID, for_reseller=False)
+            with self.assertRaises(ColorChangedError):
+                await cycle_button_color(session, item=moved, shown_color=shown, for_reseller=False, shop_id=None)
+        self.assertEqual(first, next_color(shown))
+        self.assertEqual(await self._platform_value("btn_style_wallet_topup"), next_color(shown))
+
+    async def test_shop_tap_is_stored_in_that_shop_only(self) -> None:
+        item = find_color_item(dict(DEFAULT_SETTINGS), SHOP_COLOR_ID, for_reseller=True)
+        async with self.Session() as session:
+            await cycle_button_color(session, item=item, shown_color=item.color, for_reseller=True, shop_id=SHOP_A)
+        self.assertEqual(await self._shop_value(SHOP_A, "btn_style_wallet_topup"), next_color(item.color))
+        self.assertIsNone(await self._shop_value(SHOP_B, "btn_style_wallet_topup"))
+        self.assertIsNone(await self._platform_value("btn_style_wallet_topup"))
+
+
 class ButtonColorCatalogTests(unittest.TestCase):
     def test_shop_groups_list_only_colors_a_shop_may_save(self) -> None:
         allowed = allowed_style_setting_keys(for_reseller=True)
@@ -173,8 +204,21 @@ class ButtonColorViewTests(unittest.TestCase):
 
     def test_group_pages_hold_at_most_eight_buttons(self) -> None:
         for _text, markup in self._all_views(for_reseller=False):
-            items = [b for row in markup.inline_keyboard for b in row if ":i:" in b.callback_data]
+            items = [b for row in markup.inline_keyboard for b in row if ":y:" in b.callback_data]
             self.assertLessEqual(len(items), ui_module.ITEMS_PER_PAGE)
+
+    def test_group_buttons_are_drawn_in_their_own_color_and_carry_it(self) -> None:
+        ui = {**DEFAULT_SETTINGS, "btn_style_wallet_topup": "danger"}
+        groups = color_groups(ui, for_reseller=False)
+        for index, group in enumerate(groups):
+            if any(item.style_id == SHOP_COLOR_ID for item in group.items):
+                break
+        position = next(i for i, item in enumerate(group.items) if item.style_id == SHOP_COLOR_ID)
+        _text, markup = ui_module.group_view(group, "a", index, position // ui_module.ITEMS_PER_PAGE)
+        button = next(b for row in markup.inline_keyboard for b in row if f":{SHOP_COLOR_ID}:" in b.callback_data)
+        self.assertEqual(button.style, "danger")
+        self.assertEqual(button.callback_data, f"bcl:a:y:{index}:{SHOP_COLOR_ID}:d")
+        self.assertFalse(button.text.startswith("🔴"))
 
     def test_picker_shows_each_color_in_its_own_style_and_marks_current(self) -> None:
         item = find_color_item(dict(DEFAULT_SETTINGS), SHOP_COLOR_ID, for_reseller=False)
@@ -189,7 +233,10 @@ class ButtonColorViewTests(unittest.TestCase):
         self.assertIn(f"بین {shared_button_count('confirm')} دکمه", text)
 
     def test_malformed_callbacks_are_rejected(self) -> None:
-        for data in ("bcl:x:g", "bcl:a:g:one:0", "bcl:a:i:0", "bcl:a:s:0:wallet", "other:a:g", "", None):
+        for data in (
+            "bcl:x:g", "bcl:a:g:one:0", "bcl:a:i:0", "bcl:a:s:0:wallet", "bcl:a:y:0:wallet", "bcl:a:y:0:wallet:x",
+            "other:a:g", "", None,
+        ):
             with self.subTest(data=data):
                 self.assertIsNone(ui_module.parse_request(data))
 
@@ -246,6 +293,34 @@ class ButtonColorHandlerTests(_DatabaseCase):
             await ui_module.owner_colors(callback, session, MagicMock())
         self.assertEqual(await self._platform_value("btn_style_adm_dash"), "")
         self.assertIn("✓ ⚪", str(callback.message.edit_text.await_args))
+
+    async def test_owner_tap_steps_the_color_and_redraws_the_same_group(self) -> None:
+        group = self._group_index(SHOP_COLOR_ID, for_reseller=False)
+        shown = find_color_item(dict(DEFAULT_SETTINGS), SHOP_COLOR_ID, for_reseller=False).color
+        data = f"bcl:a:y:{group}:{SHOP_COLOR_ID}:{color_code(shown)}"
+        callback = _callback(data)
+        async with self.Session() as session:
+            await ui_module.owner_colors(callback, session, MagicMock())
+        self.assertEqual(await self._platform_value("btn_style_wallet_topup"), next_color(shown))
+        self.assertFalse(callback.answer.await_args.kwargs.get("show_alert"))
+        markup = callback.message.edit_text.await_args.kwargs["reply_markup"]
+        button = next(b for row in markup.inline_keyboard for b in row if f":{SHOP_COLOR_ID}:" in b.callback_data)
+        self.assertEqual(button.style or "", next_color(shown))
+
+    async def test_double_tap_from_the_same_screen_moves_one_step_only(self) -> None:
+        group = self._group_index(SHOP_COLOR_ID, for_reseller=False)
+        shown = find_color_item(dict(DEFAULT_SETTINGS), SHOP_COLOR_ID, for_reseller=False).color
+        data = f"bcl:a:y:{group}:{SHOP_COLOR_ID}:{color_code(shown)}"
+        for _tap in range(2):
+            async with self.Session() as session:
+                await ui_module.owner_colors(_callback(data), session, MagicMock())
+            clear_settings_cache()
+        self.assertEqual(await self._platform_value("btn_style_wallet_topup"), next_color(shown))
+
+    async def test_forged_admin_only_tap_is_refused_for_a_shop(self) -> None:
+        callback = await self._shop_tap(f"bcl:r:y:0:{ADMIN_ONLY_ID}:w", SimpleNamespace(user_id=SHOP_A))
+        self.assertIsNone(await self._shop_value(SHOP_A, "btn_style_adm_dash"))
+        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
 
     async def test_button_from_another_group_is_refused(self) -> None:
         wrong_group = self._group_index(SHOP_COLOR_ID, for_reseller=False) + 1
