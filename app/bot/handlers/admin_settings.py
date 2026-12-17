@@ -920,7 +920,9 @@ async def _render_trial(callback: CallbackQuery, session: AsyncSession) -> None:
 
 
 async def _trial_panel(session: AsyncSession) -> Panel:
-    result = await session.execute(select(Plan).where(Plan.is_trial.is_(True)))
+    result = await session.execute(
+        select(Plan).where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
+    )
     trial = result.scalar_one_or_none()
     ui = await get_all_settings(session)
     if trial:
@@ -1258,7 +1260,7 @@ async def _flip_setting(session: AsyncSession, key: str) -> str | None:
         return None
     await set_setting(session, key, "1" if new_on else "0")
     if key == "trial_enabled":
-        trial = (await session.execute(select(Plan).where(Plan.is_trial.is_(True)))).scalar_one_or_none()
+        trial = (await session.execute(select(Plan).where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None)))).scalar_one_or_none()
         if trial:
             trial.is_active = new_on
             await session.commit()
@@ -1842,7 +1844,11 @@ async def support_delete(
 
 
 async def _ensure_trial(session: AsyncSession) -> Plan:
-    trial = (await session.execute(select(Plan).where(Plan.is_trial.is_(True)))).scalar_one_or_none()
+    trial = (
+        await session.execute(
+            select(Plan).where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
+        )
+    ).scalar_one_or_none()
     if trial:
         return trial
     trial = Plan(

@@ -43,6 +43,8 @@ def parse_card_auto_event(payload: dict[str, Any]) -> CardAutoEvent:
     if not isinstance(payload, dict):
         raise ValueError("payload must be an object")
     amount_raw = payload.get("amount")
+    if isinstance(amount_raw, bool):
+        raise ValueError("amount invalid")
     try:
         amount = int(amount_raw)
     except (TypeError, ValueError) as exc:

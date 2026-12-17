@@ -955,3 +955,10 @@ tests/test_platform_customer_reach.py
 #
 # Receipts that can no longer be decided: counts, customer review limit, sweep and approve.
 tests/test_stale_receipts.py
+
+tests/test_audit_security_fixes.py
+tests/test_home_pg_health_route.py
+tests/test_psp_checkout_takeover.py
+tests/test_image_signatures.py
+tests/test_home_sales_trend_route.py
+tests/test_card_auto_webhook_notice.py
