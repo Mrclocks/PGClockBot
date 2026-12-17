@@ -442,12 +442,12 @@ def _admin_plans_audience_entries(ui: dict | None = None) -> list[tuple[str, str
 
 
 def _admin_plans_list_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    """Reply keyboard on audience list screen — add plan + catalog extras (web parity)."""
-    return [
-        (REPLY_ACTION_ADM_PLANS_ADD, _t(ui, "btn_adm_plans_add")),
-        (REPLY_ACTION_ADM_PLANS_CATEGORIES, _t(ui, "btn_adm_plans_categories")),
-        (REPLY_ACTION_ADM_PLANS_ADDONS, _t(ui, "btn_adm_plans_addons")),
-    ]
+    """One audience's plan list: «افزودن پلن» only.
+
+    Category labels and volume/time packs serve both audiences, so they open from «📦 فروش و پلن‌ها»
+    alone instead of being repeated on each audience's list.
+    """
+    return [(REPLY_ACTION_ADM_PLANS_ADD, _t(ui, "btn_adm_plans_add"))]
 
 
 def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list[tuple[str, str]]:

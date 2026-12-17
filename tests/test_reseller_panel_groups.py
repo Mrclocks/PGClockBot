@@ -40,8 +40,8 @@ class PanelLayoutTests(unittest.TestCase):
         self.assertEqual(
             _callbacks(markup),
             [
-                "cmd:s", "nv:res:grp:customers", "nv:res:grp:sales",
-                "nv:res:grp:reports", "nv:res:grp:account", "cmd:h", "menu:home",
+                "cmd:s", "cmd:h", "nv:res:grp:customers", "nv:res:grp:sales",
+                "nv:res:grp:reports", "nv:res:grp:account", "menu:home",
             ],
         )
 
@@ -55,16 +55,16 @@ class PanelLayoutTests(unittest.TestCase):
         self.assertEqual(
             [[b.callback_data for b in row] for row in rows],
             [
-                ["cmd:s"],
-                ["nv:res:grp:customers", "nv:res:grp:reps"],
-                ["nv:res:grp:sales", "nv:res:grp:rewards"],
-                [CB_HUB, "nv:res:grp:reports"],
-                ["nv:res:grp:account", "nv:res:ra:res_settings"],
-                ["cmd:h"],
+                ["cmd:s", "cmd:h"],
+                ["nv:res:grp:customers", "nv:res:ra:res_tickets"],
+                ["nv:res:grp:reps", "nv:res:grp:sales"],
+                ["nv:res:grp:rewards", CB_HUB],
+                ["nv:res:grp:reports", "nv:res:grp:account"],
+                ["nv:res:ra:res_settings"],
                 ["menu:home"],
             ],
         )
-        self.assertEqual(len(RESELLER_HOME_LAYOUT), 8)
+        self.assertEqual(len(RESELLER_HOME_LAYOUT), 9)
 
     def test_group_messages_and_shop_settings_open_from_the_home_and_return_there(self) -> None:
         from app.bot.handlers.shop_broadcast import CB_HUB
@@ -81,14 +81,17 @@ class PanelLayoutTests(unittest.TestCase):
         self.assertEqual(back_callback_for("res_broadcast"), "nv:res:home")
         self.assertEqual(back_callback_for("res_settings"), "nv:res:home")
 
-    def test_the_queue_counts_sit_on_the_group_that_holds_the_work(self) -> None:
+    def test_the_queue_counts_sit_on_the_door_that_holds_the_work(self) -> None:
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[*ENTRIES, ("res_tickets", "🎫")]):
             home = reseller_manage_hub_keyboard(
                 MagicMock(), {}, pending_payments=2, pending_tickets=3, pending_deliveries=1
             )
         doors = {b.callback_data: b.text for row in home.inline_keyboard for b in row}
-        self.assertTrue(doors["nv:res:grp:customers"].endswith("(۳)"))
+        # Customer tickets are their own door on the home, beside the customers group.
+        self.assertTrue(doors["nv:res:ra:res_tickets"].endswith("(۳)"))
+        self.assertNotIn("(", doors["nv:res:grp:customers"])
         self.assertTrue(doors["nv:res:grp:sales"].endswith("(۳)"))
+        self.assertEqual(back_callback_for("res_tickets"), "nv:res:home")
         self.assertNotIn("(", doors["nv:res:grp:reports"])
 
     def test_campaigns_open_from_the_group_message_hub_and_return_there(self) -> None:

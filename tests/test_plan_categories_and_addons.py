@@ -303,8 +303,9 @@ class WiringTests(unittest.TestCase):
         res = dict(kb._reseller_plans_submenu_entries())
         self.assertEqual(aud.get(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES), "🏷 برچسب دسته")
         self.assertEqual(aud.get(kb.REPLY_ACTION_ADM_PLANS_ADDONS), "⏱ بسته حجم و زمان")
-        self.assertIn(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, listing)
-        self.assertIn(kb.REPLY_ACTION_ADM_PLANS_ADDONS, listing)
+        # Both audiences share them, so they open from the plans hub only, not from each list.
+        self.assertNotIn(kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, listing)
+        self.assertNotIn(kb.REPLY_ACTION_ADM_PLANS_ADDONS, listing)
         self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_CATEGORIES), "🏷 برچسب دسته")
         self.assertEqual(res.get(kb.REPLY_ACTION_RES_PLAN_ADDONS), "⏱ بسته حجم/زمان")
 

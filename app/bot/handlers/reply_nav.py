@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
-from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, ServerExtras
+from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, SETTINGS_HUB_CALLBACK
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
@@ -37,8 +37,6 @@ from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
-from app.services.outage_settings import outage_policy
-from app.bot.outage_board_entries import OPEN_OUTAGES_LINE, platform_open_outages
 from app.services.service_list_status import load_service_list
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.users import current_shop_reseller_id, get_all_settings
@@ -961,8 +959,8 @@ async def open_pg_home(
         await _refuse_admin(message)
         return
     is_reseller_actor = is_reseller_bot or db_user.role == Role.RESELLER.value
-    # The owner's «🖥 سرور و اتصال» opens even without PasarGuard access: connection status
-    # and the outage board live there and matter most while the panel is unreachable.
+    # The owner's «🖥 سرور و اتصال» opens even without PasarGuard access: the connection status
+    # lives there and matters most while the panel is unreachable.
     is_owner = not is_reseller_actor and await is_bot_owner_principal(session, db_user, is_reseller_bot=False)
     if not is_owner and not await bot_may_open_pg_hub(
         session,
@@ -1000,21 +998,15 @@ async def open_pg_home(
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PG, push=push)
     back_callback = "nv:res:home" if is_reseller_actor else ADMIN_HOME_CALLBACK
-    server = None
     if is_owner:
-        # The owner's «🖥 سرور و اتصال»: connection status and, while it matters, the outage board.
-        open_outages = await platform_open_outages(session)
-        server = ServerExtras(show_outages=outage_policy(ui).enabled, open_outages=open_outages)
+        # The owner opens «🖥 سرور و اتصال» from the settings hub, so «بازگشت» leads there.
+        back_callback = SETTINGS_HUB_CALLBACK
         unavailable = f"{heading}\n{PG_UNAVAILABLE_TEXT.removeprefix('🖥 ')}"
-        if open_outages:
-            outage_line = OPEN_OUTAGES_LINE.format(count=to_fa_digits(open_outages))
-            body = f"{body}\n\n{outage_line}"
-            unavailable = f"{unavailable}\n\n{outage_line}"
     if not feats:
         await present_nav_panel(
             message,
             text=unavailable,
-            inline=pg_hub_keyboard(ui, features=feats, back_callback=back_callback, server=server),
+            inline=pg_hub_keyboard(ui, features=feats, back_callback=back_callback, owner=is_owner),
             state=state,
         )
         return
@@ -1027,7 +1019,7 @@ async def open_pg_home(
             can_create_user=can_create,
             can_list_users=can_list,
             back_callback=back_callback,
-            server=server,
+            owner=is_owner,
         ),
         state=state,
     )
@@ -1190,7 +1182,6 @@ async def open_admin_users_hub(
         return
     ui = await get_all_settings(session)
     counts = await admin_customer_counts(session)
-    queue = await platform_pending_counts(session)
     total, blocked, orders = counts["users"], counts["blocked"], counts["orders"]
     body = (
         f"{screen_heading(ui, 'a.users')}\n\n"
@@ -1202,7 +1193,7 @@ async def open_admin_users_hub(
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_USERS, push=push)
     await present_nav_panel(
-        message, text=body, inline=admin_users_hub_keyboard(ui, pending_tickets=queue.tickets), state=state
+        message, text=body, inline=admin_users_hub_keyboard(ui), state=state
     )
     return
 

@@ -3,12 +3,6 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "ed:a:h",
-          "text": "✏️ حالت ویرایش منوها"
-        }
-      ],
-      [
-        {
           "callback_data": "bcl:a:g",
           "text": "🎨 رنگ دکمه‌ها"
         },
@@ -158,6 +152,10 @@
           "callback_data": "cmd:s",
           "style": "primary",
           "text": "🔎 جستجو"
+        },
+        {
+          "callback_data": "cmd:h",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [
@@ -192,8 +190,8 @@
       ],
       [
         {
-          "callback_data": "nv:adm:pg",
-          "text": "🖥 سرور و اتصال"
+          "callback_data": "nv:adm:support",
+          "text": "🎧 پشتیبانی"
         },
         {
           "callback_data": "nv:adm:settings",
@@ -233,6 +231,10 @@
           "callback_data": "cmd:s",
           "style": "primary",
           "text": "🔎 جستجو"
+        },
+        {
+          "callback_data": "cmd:h",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [
@@ -267,8 +269,8 @@
       ],
       [
         {
-          "callback_data": "nv:adm:pg",
-          "text": "🖥 سرور و اتصال"
+          "callback_data": "nv:adm:support",
+          "text": "🎧 پشتیبانی (۱)"
         },
         {
           "callback_data": "nv:adm:settings",
@@ -639,16 +641,6 @@
       ],
       [
         {
-          "callback_data": "nv:adm:ra:adm_plans_categories",
-          "text": "🏷 برچسب دسته"
-        },
-        {
-          "callback_data": "nv:adm:ra:adm_plans_addons",
-          "text": "⏱ بسته حجم و زمان"
-        }
-      ],
-      [
-        {
           "callback_data": "nv:adm:plans",
           "text": "⬅️ بازگشت"
         }
@@ -663,16 +655,6 @@
           "callback_data": "nv:adm:ra:adm_plans_add",
           "style": "primary",
           "text": "➕ افزودن پلن"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:adm:ra:adm_plans_categories",
-          "text": "🏷 برچسب دسته"
-        },
-        {
-          "callback_data": "nv:adm:ra:adm_plans_addons",
-          "text": "⏱ بسته حجم و زمان"
         }
       ],
       [
@@ -799,49 +781,45 @@
       ],
       [
         {
-          "callback_data": "ogb:l",
-          "text": "🚨 گزارش قطعی (۲)"
-        },
-        {
           "callback_data": "adm:pg:stats",
           "text": "🏠 نمای کلی"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:pg:users",
           "text": "👥 کاربران"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:pg:create",
           "text": "➕ ساخت کاربر"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:pg:search",
           "text": "🔎 جستجوی یوزر"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:pg:nodes",
           "text": "🕸 نودها"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:pg:group",
           "text": "📁 ساخت گروه"
-        },
-        {
-          "callback_data": "adm:pg:template",
-          "text": "📋 ساخت تمپلیت"
         }
       ],
       [
         {
+          "callback_data": "adm:pg:template",
+          "text": "📋 ساخت تمپلیت"
+        },
+        {
           "callback_data": "adm:pg:hosts",
           "text": "🌐 هاست‌ها"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "adm:pg:inbounds",
           "text": "📡 اینباندها"
@@ -933,6 +911,10 @@
       ],
       [
         {
+          "callback_data": "nv:adm:pg",
+          "text": "🖥 سرور و اتصال"
+        },
+        {
           "callback_data": "nv:adm:backup",
           "text": "💾 بکاپ و نگهداری"
         }
@@ -941,10 +923,6 @@
         {
           "callback_data": "qlk:v",
           "text": "🔗 لینک‌های سریع"
-        },
-        {
-          "callback_data": "cmd:h",
-          "text": "⚡ مرکز فرمان"
         }
       ],
       [
@@ -1033,6 +1011,10 @@
       ],
       [
         {
+          "callback_data": "nv:adm:pg",
+          "text": "🖥 سرور و اتصال"
+        },
+        {
           "callback_data": "nv:adm:backup",
           "text": "💾 بکاپ و نگهداری"
         }
@@ -1041,10 +1023,27 @@
         {
           "callback_data": "qlk:v",
           "text": "🔗 لینک‌های سریع"
+        }
+      ],
+      [
+        {
+          "callback_data": "nv:adm:home",
+          "text": "⬅️ بازگشت"
+        }
+      ]
+    ],
+    "kind": "inline"
+  },
+  "hub.admin.support": {
+    "inline_keyboard": [
+      [
+        {
+          "callback_data": "adm:tickets",
+          "text": "🎫 تیکت‌ها (۱)"
         },
         {
-          "callback_data": "cmd:h",
-          "text": "⚡ مرکز فرمان"
+          "callback_data": "ogb:l",
+          "text": "🚨 گزارش قطعی (۲)"
         }
       ],
       [
@@ -1073,12 +1072,6 @@
         {
           "callback_data": "tru:l:all:0",
           "text": "🧪 کاربران تست"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:tickets",
-          "text": "🎫 تیکت‌ها (۱)"
         }
       ],
       [
@@ -1173,52 +1166,56 @@
           "callback_data": "cmd:s",
           "style": "primary",
           "text": "🔎 جستجو"
+        },
+        {
+          "callback_data": "cmd:h",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [
         {
           "callback_data": "nv:res:grp:customers",
-          "text": "👥 مشتریان (۱)"
+          "text": "👥 مشتریان"
         },
+        {
+          "callback_data": "nv:res:ra:res_tickets",
+          "text": "🎫 تیکت‌های مشتریان (۱)"
+        }
+      ],
+      [
         {
           "callback_data": "nv:res:grp:reps",
           "text": "🤝 نمایندگان"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "nv:res:grp:sales",
           "text": "📦 فروش و پلن‌ها (۲)"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "nv:res:grp:rewards",
           "text": "🎁 تخفیف و جوایز"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "shp:bc:hub",
           "text": "📢 پیام گروهی"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "nv:res:grp:reports",
           "text": "📊 گزارش‌ها"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "nv:res:grp:account",
           "text": "💼 حساب من"
-        },
-        {
-          "callback_data": "nv:res:ra:res_settings",
-          "text": "⚙️ تنظیمات فروشگاه"
         }
       ],
       [
         {
-          "callback_data": "cmd:h",
-          "text": "⚡ مرکز فرمان"
+          "callback_data": "nv:res:ra:res_settings",
+          "text": "⚙️ تنظیمات فروشگاه"
         }
       ],
       [
@@ -1237,6 +1234,10 @@
           "callback_data": "cmd:s",
           "style": "primary",
           "text": "🔎 جستجو"
+        },
+        {
+          "callback_data": "cmd:h",
+          "text": "⚡ مرکز فرمان"
         }
       ],
       [
@@ -1245,38 +1246,38 @@
           "text": "👥 مشتریان"
         },
         {
-          "callback_data": "nv:res:grp:sales",
-          "text": "📦 فروش و پلن‌ها"
+          "callback_data": "nv:res:ra:res_tickets",
+          "text": "🎫 تیکت‌های مشتریان"
         }
       ],
       [
+        {
+          "callback_data": "nv:res:grp:sales",
+          "text": "📦 فروش و پلن‌ها"
+        },
         {
           "callback_data": "nv:res:grp:rewards",
           "text": "🎁 تخفیف و جوایز"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "shp:bc:hub",
           "text": "📢 پیام گروهی"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "nv:res:grp:reports",
           "text": "📊 گزارش‌ها"
-        },
-        {
-          "callback_data": "nv:res:grp:account",
-          "text": "💼 حساب من"
         }
       ],
       [
         {
-          "callback_data": "nv:res:ra:res_settings",
-          "text": "⚙️ تنظیمات فروشگاه"
+          "callback_data": "nv:res:grp:account",
+          "text": "💼 حساب من"
         },
         {
-          "callback_data": "cmd:h",
-          "text": "⚡ مرکز فرمان"
+          "callback_data": "nv:res:ra:res_settings",
+          "text": "⚙️ تنظیمات فروشگاه"
         }
       ],
       [

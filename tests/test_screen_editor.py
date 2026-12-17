@@ -636,13 +636,17 @@ class EditorInputRoutingTests(unittest.IsolatedAsyncioTestCase):
 
 
 class EntryPointTests(unittest.IsolatedAsyncioTestCase):
-    async def test_owner_opens_edit_mode_from_the_appearance_screen(self) -> None:
+    async def test_owner_opens_edit_mode_from_the_settings_hub_and_returns_there(self) -> None:
         from app.bot.admin_menu import admin_appearance_keyboard
+        from app.bot.nav_inline import admin_settings_hub_keyboard
 
-        data = [b.callback_data for row in admin_appearance_keyboard(default_ui()).inline_keyboard for b in row]
+        data = [b.callback_data for row in admin_settings_hub_keyboard(default_ui()).inline_keyboard for b in row]
         self.assertIn("ed:a:h", data)
+        # Inside settings the editor has one door; «🎨 ظاهر و دکمه‌ها» does not repeat it.
+        look = [b.callback_data for row in admin_appearance_keyboard(default_ui()).inline_keyboard for b in row]
+        self.assertNotIn("ed:a:h", look)
         _text, markup = ui_module.switches_view(OWNER, feature_on=True, minutes_left=0)
-        self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "adm:st:look")
+        self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "nv:adm:settings")
 
     async def _shop_menu_section_data(self, *, feature_on: bool) -> list[str]:
         from app.bot.handlers import reseller_settings
@@ -667,14 +671,14 @@ class EntryPointTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ed:r:h", await self._shop_menu_section_data(feature_on=True))
         self.assertNotIn("ed:r:h", await self._shop_menu_section_data(feature_on=False))
 
-    async def test_owner_appearance_settings_open_on_the_editor_and_keep_its_switch(self) -> None:
+    async def test_owner_appearance_settings_open_on_the_colors_and_keep_the_editor_switch(self) -> None:
         from app.bot.handlers import admin_settings
 
         callback = _callback("adm:st:sec:menu")
         with patch.object(admin_settings, "get_all_settings", AsyncMock(return_value={})):
             await admin_settings._render_section(callback, MagicMock(), "menu")
         rows = callback.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
-        self.assertEqual(rows[0][0].callback_data, "ed:a:h")
+        self.assertEqual(rows[0][0].callback_data, "bcl:a:g")
         self.assertIn("adm:st:sub:menu:editor", [b.callback_data for row in rows for b in row])
         self.assertEqual(admin_settings._owner_screen_for_key("screen_editor_enabled"), ("menu", "editor"))
 

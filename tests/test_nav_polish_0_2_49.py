@@ -71,9 +71,9 @@ class QueueShortcutTests(unittest.TestCase):
         from app.bot.admin_menu import admin_home_keyboard
 
         kb = admin_home_keyboard({})
-        # With no open work the panel starts with search, not a shortcut row
+        # With no open work the panel starts with search and the command center, not a shortcut row
         cbs = [b.callback_data for b in kb.inline_keyboard[0]]
-        self.assertEqual(cbs, ["cmd:s"])
+        self.assertEqual(cbs, ["cmd:s", "cmd:h"])
 
 
 class TicketActionsMarkupTests(unittest.TestCase):
