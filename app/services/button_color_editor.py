@@ -27,9 +27,15 @@ from app.services.users import set_setting
 COLOR_CHOICES: tuple[str, ...] = tuple(value for value, _label, _tone in STYLE_OPTIONS)
 COLOR_NAMES: dict[str, str] = {value: label for value, label, _tone in STYLE_OPTIONS}
 COLOR_SWATCHES: dict[str, str] = {"": "⚪", "primary": "🔵", "success": "🟢", "danger": "🔴"}
+# The order one tap steps a button through: white, blue, green, red, then white again.
+COLOR_CYCLE: tuple[str, ...] = ("", "primary", "success", "danger")
 # set_setting treats None as "the current shop context"; 0 always means platform
 # settings, so a shop context left on the task can never redirect an owner write.
 PLATFORM_SCOPE = 0
+
+
+class ColorChangedError(ValueError):
+    """The button no longer has the color the tapped screen showed (a double tap or another editor)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +109,37 @@ async def set_button_color(
         reseller_id=shop_id if for_reseller else PLATFORM_SCOPE,
     )
     return color
+
+
+def next_color(color: str) -> str:
+    """The color one tap moves to; a color outside the cycle starts it over at white."""
+    if color not in COLOR_CYCLE:
+        return COLOR_CYCLE[0]
+    return COLOR_CYCLE[(COLOR_CYCLE.index(color) + 1) % len(COLOR_CYCLE)]
+
+
+async def cycle_button_color(
+    session: AsyncSession,
+    *,
+    item: ColorItem,
+    shown_color: str,
+    for_reseller: bool,
+    shop_id: int | None,
+) -> str:
+    """Move *item* one step along the cycle and return the new color.
+
+    The tapped screen carries the color it showed; when the stored color differs, the tap was
+    already applied (or someone else changed it), so nothing is saved and ColorChangedError says so.
+    """
+    if item.color != shown_color:
+        raise ColorChangedError("رنگ این دکمه همین حالا عوض شده بود؛ رنگ فعلی را می‌بینید.")
+    return await set_button_color(
+        session,
+        style_id=item.style_id,
+        color=next_color(item.color),
+        for_reseller=for_reseller,
+        shop_id=shop_id,
+    )
 
 
 async def reset_button_color(
