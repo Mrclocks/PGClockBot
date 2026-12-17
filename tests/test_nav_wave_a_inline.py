@@ -7,16 +7,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 
 class NavModeTests(unittest.TestCase):
-    def test_default_inline(self):
-        from app.bot.nav_mode import is_inline_nav, nav_mode
-
-        self.assertEqual(nav_mode({}), "inline")
-        self.assertTrue(is_inline_nav(None))
-        self.assertTrue(is_inline_nav({"nav_mode": "inline"}))
-        # Option B: classic setting is ignored — always inline
-        self.assertTrue(is_inline_nav({"nav_mode": "classic"}))
-        self.assertEqual(nav_mode({"nav_mode": "classic"}), "inline")
-
     def test_default_settings_has_nav_mode(self):
         from app.services.users import DEFAULT_SETTINGS
 

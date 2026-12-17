@@ -102,5 +102,21 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.edit.assert_not_awaited()
 
 
+    async def test_confirmation_refuses_the_customers_service_from_another_shop(self) -> None:
+        cb = callback("rg:c:7:40")
+        with patch(f"{HANDLER}.customer_grant", AsyncMock(return_value=grant())), \
+                patch("app.services.service_scope.service_shop_id", AsyncMock(return_value=6)):
+            await reward_gifts.gift_confirm(cb, self.session, self.user)
+        self.assertTrue(cb.answer.await_args.kwargs.get("show_alert"))
+        self.edit.assert_not_awaited()
+
+    async def test_confirmation_shows_the_customers_service_from_this_shop(self) -> None:
+        cb = callback("rg:c:7:40")
+        with patch(f"{HANDLER}.customer_grant", AsyncMock(return_value=grant())), \
+                patch("app.services.service_scope.service_shop_id", AsyncMock(return_value=5)):
+            await reward_gifts.gift_confirm(cb, self.session, self.user)
+        self.edit.assert_awaited_once()
+        self.assertIn("rg:y:7:40", buttons(self.edit.await_args.kwargs["reply_markup"]))
+
 if __name__ == "__main__":
     unittest.main()

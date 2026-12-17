@@ -185,7 +185,9 @@ async def _persist(session: AsyncSession) -> None:
 
 async def _ensure_trial(session: AsyncSession) -> Plan:
     trial = (
-        await session.execute(select(Plan).where(Plan.is_trial.is_(True)))
+        await session.execute(
+            select(Plan).where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
+        )
     ).scalar_one_or_none()
     if trial:
         return trial
@@ -2736,6 +2738,7 @@ async def _save_reseller_plan(
         extra_user_price=0,
         web_permissions=DEFAULT_FEATURE_PERMS,
         bot_permissions=DEFAULT_FEATURE_PERMS,
+        can_approve_receipts="payments" in {p.strip() for p in DEFAULT_FEATURE_PERMS.split(",") if p.strip()},
         create_pg_admin=True,
         create_web_access=True,
         button_style=button_style,
