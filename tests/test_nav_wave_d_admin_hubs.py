@@ -19,6 +19,8 @@ class AdminHubKeyboardTests(unittest.TestCase):
             home,
             [
                 "cmd:s",
+                "qlk:v",
+                "cmd:h",
                 "nv:adm:users",
                 "nv:adm:resellers",
                 "nv:adm:plans",
