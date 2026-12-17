@@ -184,14 +184,14 @@
           "text": "📢 پیام گروهی"
         },
         {
-          "callback_data": "nv:adm:reports",
-          "text": "📊 گزارش‌ها"
+          "callback_data": "nv:adm:support",
+          "text": "🎧 پشتیبانی"
         }
       ],
       [
         {
-          "callback_data": "nv:adm:support",
-          "text": "🎧 پشتیبانی"
+          "callback_data": "nv:adm:reports",
+          "text": "📊 گزارش‌ها"
         },
         {
           "callback_data": "nv:adm:settings",
@@ -263,14 +263,14 @@
           "text": "📢 پیام گروهی"
         },
         {
-          "callback_data": "nv:adm:reports",
-          "text": "📊 گزارش‌ها"
+          "callback_data": "nv:adm:support",
+          "text": "🎧 پشتیبانی (۱)"
         }
       ],
       [
         {
-          "callback_data": "nv:adm:support",
-          "text": "🎧 پشتیبانی (۱)"
+          "callback_data": "nv:adm:reports",
+          "text": "📊 گزارش‌ها"
         },
         {
           "callback_data": "nv:adm:settings",
@@ -603,16 +603,6 @@
       ],
       [
         {
-          "callback_data": "nv:adm:ra:adm_plans_categories",
-          "text": "🏷 برچسب دسته"
-        },
-        {
-          "callback_data": "nv:adm:ra:adm_plans_addons",
-          "text": "⏱ بسته حجم و زمان"
-        }
-      ],
-      [
-        {
           "callback_data": "adm:orders",
           "text": "🛒 سفارش‌ها (۱)"
         },
@@ -641,6 +631,12 @@
       ],
       [
         {
+          "callback_data": "pcm:cat:in:resellers",
+          "text": "🏷 برچسب دسته"
+        }
+      ],
+      [
+        {
           "callback_data": "nv:adm:plans",
           "text": "⬅️ بازگشت"
         }
@@ -655,6 +651,16 @@
           "callback_data": "nv:adm:ra:adm_plans_add",
           "style": "primary",
           "text": "➕ افزودن پلن"
+        }
+      ],
+      [
+        {
+          "callback_data": "pcm:cat:in:users",
+          "text": "🏷 برچسب دسته"
+        },
+        {
+          "callback_data": "pcm:addon:in:users",
+          "text": "⏱ بسته حجم و زمان"
         }
       ],
       [

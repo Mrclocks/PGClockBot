@@ -254,14 +254,16 @@ async def reopen_plan_catalog(
     reseller_owner_id: int | None = None,
     **_kw,
 ) -> None:
-    """Cancel from pcm ask_text — lasting main KB + reopen categories inline."""
-    from app.bot.handlers.plan_catalog_manage import open_categories_manage
+    """Cancel from pcm ask_text — lasting main KB + reopen the list the prompt came from."""
+    from app.bot.handlers.plan_catalog_manage import LIST_KEY, open_addons_manage, open_categories_manage
     from app.bot.nav_chrome import answer_staff_nav
 
     await state.set_state(None)
+    # The categories or the add-on packs; each keeps the plan list it was opened from.
+    reopen = open_addons_manage if (await state.get_data()).get(LIST_KEY) == "addon" else open_categories_manage
 
     async def _panel(msg, sess, user, st, **_pkw):
-        await open_categories_manage(
+        await reopen(
             msg,
             sess,
             user,

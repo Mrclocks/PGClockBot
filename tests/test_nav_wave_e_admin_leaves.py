@@ -68,7 +68,8 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for b in row
         ]
         self.assertIn("nv:adm:plans:aud:users", pa)
-        self.assertIn("nv:adm:ra:adm_plans_categories", pa)
+        # Categories belong to one audience, so they open from that audience's plan list.
+        self.assertNotIn("nv:adm:ra:adm_plans_categories", pa)
 
         pt = [
             b.callback_data

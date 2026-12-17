@@ -38,8 +38,8 @@ DOORS = [
     "nv:adm:plans",
     "nv:adm:marketing",
     "nv:adm:broadcast",
-    "nv:adm:reports",
     "nv:adm:support",
+    "nv:adm:reports",
     "nv:adm:settings",
 ]
 HOME_TOOLS = ["cmd:s", "cmd:h"]

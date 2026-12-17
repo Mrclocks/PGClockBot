@@ -54,8 +54,8 @@ HOME_DOORS: tuple[HubEntry, ...] = (
     SALES_DOOR,
     REWARDS_DOOR,
     BROADCAST_DOOR,
-    REPORTS_DOOR,
     SUPPORT_DOOR,
+    REPORTS_DOOR,
     SETTINGS_DOOR,
 )
 
