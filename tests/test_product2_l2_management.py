@@ -513,7 +513,6 @@ class L2ManagementHttpTests(unittest.IsolatedAsyncioTestCase):
 class Product2SourceContracts(unittest.TestCase):
     def test_no_new_authz_or_bind_ui(self) -> None:
         pages = (ROOT / "app/api/principal_pages.py").read_text(encoding="utf-8")
-        self.assertIn("list_level2_principals", pages)
         self.assertIn("disable_level2_principal", pages)
         self.assertIn("Depends(require_admin)", pages)
         self.assertNotIn("can_shop", pages)

@@ -246,7 +246,6 @@ class PrincipalPageSourceContracts(unittest.TestCase):
     def test_routes_use_existing_owner_dependency(self) -> None:
         pages = (ROOT / "app/api/principal_pages.py").read_text(encoding="utf-8")
         self.assertIn("Depends(require_admin)", pages)
-        self.assertIn("list_level1_principals", pages)
         self.assertIn("get_level1_principal_detail", pages)
         self.assertIn("disable_level1_principal", pages)
         self.assertIn("enable_level1_principal", pages)

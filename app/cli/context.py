@@ -109,9 +109,13 @@ def systemctl(*args: str, timeout: float = 30) -> subprocess.CompletedProcess[st
 
 
 def sudo_systemctl(*args: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
-    # Prefer constrained helper when present for single-verb ops
+    # Prefer constrained helper when present for service-scoped verb ops
     helper_verbs = {"start", "stop", "restart", "is-active", "enable", "disable", "status"}
-    if len(args) == 1 and args[0] in helper_verbs and HELPER_PATH.is_file():
+    is_service_op = (
+        (len(args) == 1 and args[0] in helper_verbs)
+        or (len(args) == 2 and args[0] in helper_verbs and args[1] == SERVICE_NAME)
+    )
+    if is_service_op and HELPER_PATH.is_file():
         proc = run_cmd(["sudo", "-n", str(HELPER_PATH), args[0]], timeout=timeout)
         if proc.returncode == 0 or args[0] == "is-active":
             return proc
@@ -119,17 +123,6 @@ def sudo_systemctl(*args: str, timeout: float = 30) -> subprocess.CompletedProce
     if proc.returncode == 0:
         return proc
     return systemctl(*args, timeout=timeout)
-
-
-def require_confirm(prompt: str, *, yes: bool) -> None:
-    if yes:
-        return
-    try:
-        ans = input(f"{prompt} [y/N] ").strip().lower()
-    except EOFError:
-        ans = ""
-    if ans not in {"y", "yes"}:
-        raise CliError("Aborted.", code=2)
 
 
 def web_port(root: Path) -> int:

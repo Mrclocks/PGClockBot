@@ -18,6 +18,7 @@ from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner_handler
 from app.bot.handlers.admin_settings import CUSTOM_PRICE
+from app.bot.handlers.reseller_plan_capacity_admin import capacity_rows
 from app.config import get_settings
 from app.db.models import BotUser, Plan, ResellerPlan
 from app.services.billing import PaygRateError, require_positive_payg_rate
@@ -36,7 +37,7 @@ from app.services.resellers import (
 from app.bot import menu_nav as nav
 from app.bot.list_pages import page_line, page_number, page_of, pager_row
 from app.bot.nav_inline import present_inline_only
-from app.bot.nav_input import PROMPT_MSG_ID, form_origin
+from app.bot.nav_input import CLEAR_ANSWER, PROMPT_MSG_ID, UNLIMITED_ANSWER, form_origin
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.services.users import get_all_settings, get_setting, on, set_setting
 from app.services.trial_offer import (
@@ -184,7 +185,9 @@ async def _persist(session: AsyncSession) -> None:
 
 async def _ensure_trial(session: AsyncSession) -> Plan:
     trial = (
-        await session.execute(select(Plan).where(Plan.is_trial.is_(True)))
+        await session.execute(
+            select(Plan).where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
+        )
     ).scalar_one_or_none()
     if trial:
         return trial
@@ -1082,11 +1085,12 @@ async def trial_ask_gb(callback: CallbackQuery, state: FSMContext, db_user: BotU
     await ask_text(
         callback,
         state,
-        prompt="حجم را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        prompt="حجم را به گیگابایت بفرستید، یا «♾ نامحدود» را بزنید:",
         cancel_code="adm_pln",
         return_to="adm:plans:kind:users:trial",
         fsm_state=AdminPlansStates.trial_gb,
         edit=True,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 @router.message(AdminPlansStates.trial_gb)
@@ -1535,6 +1539,7 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
         rows.append(
             [InlineKeyboardButton(text="✏️ نرخ / گیگ", callback_data=f"adm:resplan:edit:rate:{pid}")]
         )
+    rows.extend(capacity_rows(plan))
     rows.append(
         [InlineKeyboardButton(text="📁 گروه PG", callback_data=f"adm:resplan:edit:grp:{pid}")]
     )
@@ -1851,7 +1856,7 @@ async def resplan_edit_ask(
         "name": "نام جدید:",
         "price": "قیمت بسته (تومان):" if is_addon_plan(plan) else "قیمت ورود (تومان):",
         "rate": "نرخ هر گیگ (تومان):",
-        "desc": "توضیح (خالی = حذف):",
+        "desc": "توضیح را بفرستید، یا «🗑 پاک کردن» را بزنید:",
         "addon_gb": "حجم بسته (گیگابایت):",
         "addon_users": "تعداد کاربر بسته:",
         "extra_gb": "قیمت هر گیگ اضافه (تومان):",
@@ -1871,6 +1876,7 @@ async def resplan_edit_ask(
         return_to=f"adm:resplan:view:{pid_raw}",
         fsm_state=AdminPlansStates.res_plan_edit_field,
         edit=True,
+        quick=(CLEAR_ANSWER,) if field == "desc" else (),
     )
 
 async def _show_resplan_groups(callback: CallbackQuery, state: FSMContext, plan_id: int) -> None:
@@ -2094,7 +2100,8 @@ async def resplan_edit_save(
                 require_positive_payg_rate(new_rate)
             plan.price_per_gb = new_rate
         elif field == "desc":
-            plan.description = text or None
+            # Telegram cannot send an empty message; the clear button sends «-».
+            plan.description = None if text == CLEAR_ANSWER.value else (text or None)
         elif field == "addon_gb":
             if not is_addon or str(getattr(plan, "plan_kind", "")) != "addon_volume":
                 await message.answer("این فیلد فقط برای بسته حجم است.")
@@ -2731,6 +2738,7 @@ async def _save_reseller_plan(
         extra_user_price=0,
         web_permissions=DEFAULT_FEATURE_PERMS,
         bot_permissions=DEFAULT_FEATURE_PERMS,
+        can_approve_receipts="payments" in {p.strip() for p in DEFAULT_FEATURE_PERMS.split(",") if p.strip()},
         create_pg_admin=True,
         create_web_access=True,
         button_style=button_style,

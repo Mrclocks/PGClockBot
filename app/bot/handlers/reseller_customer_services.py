@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import httpx
@@ -33,6 +34,7 @@ from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.db.models import BotUser, Plan, ResellerProfile, UserService
 from app.services import bot_feedback_texts as feedback
 from app.services.bot_principal_identity import shop_bot_panel_staff
+from app.services.service_hold_guard import held_service_ids
 from app.services.bot_user_admin import (
     CUSTOMER_SERVICES_PERMISSION,
     MAX_EXTEND_DAYS,
@@ -127,9 +129,11 @@ def may_manage_customer_services(profile: ResellerProfile | None) -> bool:
     return has_bot_perm(profile, PERMISSION)
 
 
-def _services_keyboard(user_id: int, service_ids: list[int], *, can_import: bool = False) -> InlineKeyboardMarkup:
+def _services_keyboard(
+    user_id: int, service_ids: list[int], *, can_import: bool = False, held_ids: Collection[int] = ()
+) -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton(text=f"سرویس #{sid}", callback_data=f"{PREFIX}:svc:{user_id}:{sid}")]
+        [kb.staff_service_button(sid, f"{PREFIX}:svc:{user_id}:{sid}", held=sid in held_ids)]
         for sid in service_ids[:SERVICE_BUTTON_LIMIT]
     ]
     if can_import:
@@ -149,6 +153,7 @@ def _service_actions(user_id: int, service_id: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"{PREFIX}:svcdelask:{ids}"),
     ]
     rows = kb.chunk_buttons(actions, cols=2)
+    rows.append([kb.service_hold_button(service_id)])
     rows.append([kb.back_button(None, f"{PREFIX}:svcs:{user_id}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -307,6 +312,7 @@ async def res_user_services(
             )
         return
     shown = snaps[:SERVICE_BUTTON_LIMIT]
+    ids = [int(s.service.id) for s in shown]
     without_button = max(0, len(snaps) - SERVICE_BUTTON_LIMIT)
     text = format_services_list(
         format_services_list_header(target.user_id),
@@ -317,7 +323,9 @@ async def res_user_services(
         await safe_edit_text(
             callback.message,
             text,
-            reply_markup=_services_keyboard(target.user_id, [s.service.id for s in snaps], can_import=can_import),
+            reply_markup=_services_keyboard(
+                target.user_id, ids, can_import=can_import, held_ids=await held_service_ids(session, ids)
+            ),
             rich_message=user_services_rich(target.user_id, shown, subject="مشتری", without_button=without_button),
         )
 

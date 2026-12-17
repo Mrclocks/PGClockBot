@@ -14,6 +14,7 @@ from app.services.formatting import (
 )
 from app.services.host_gauges import tone_class
 from app.services.host_metrics import format_memory_ratio
+from app.services.node_status import node_status_kind
 from app.services.pasarguard import as_list
 
 
@@ -93,17 +94,6 @@ def _index_realtime(raw: Any) -> dict[int, dict]:
             continue
         out[nid_i] = row
     return out
-
-
-def _status_kind(status: Any) -> str:
-    st = str(status or "").strip().lower()
-    if st in {"connected", "online", "healthy"}:
-        return "ok"
-    if "connect" in st:
-        return "warn"
-    if st in {"error", "offline", "unhealthy", "disabled", "disconnected"}:
-        return "err"
-    return "neutral"
 
 
 def _fmt_pct(pct: float | None) -> str:
@@ -260,7 +250,7 @@ def enrich_nodes_with_traffic(nodes: list | None, realtime: Any = None) -> list[
         n["_mem_tone"] = tone_class(mem_pct)
         status = n.get("status") or n.get("connection_status") or ""
         n["_status"] = status
-        n["_status_kind"] = _status_kind(status)
+        n["_status_kind"] = node_status_kind(status)
         enriched.append(n)
     return enriched
 
@@ -317,7 +307,7 @@ def node_overview_card(node: dict) -> dict[str, Any]:
         "id": nid,
         "name": name,
         "status": node_status_fa(node.get("_status") or node.get("status") or node.get("connection_status")),
-        "status_kind": node.get("_status_kind") or _status_kind(node.get("status")),
+        "status_kind": node.get("_status_kind") or node_status_kind(node.get("status")),
         "cpu_percent": node.get("_cpu_percent"),
         "cpu_text": node.get("_cpu_text") or "—",
         "cpu_tone": node.get("_cpu_tone") or "neutral",

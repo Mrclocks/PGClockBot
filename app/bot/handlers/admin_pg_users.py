@@ -21,9 +21,9 @@ from app.bot.auth import (
 )
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.handlers.action_reason import ask_reason, take_reason
-from app.bot.nav_input import form_origin
+from app.bot.nav_input import UNLIMITED_ANSWER, form_origin, zero_answer
 from app.bot.tg_utils import answer_rich_or_text, safe_edit_text
-from app.services.account_hold_guard import HELD_REFUSAL, held_pg_user_ids
+from app.services.account_hold_guard import STAFF_HELD_REFUSAL, held_pg_user_ids
 from app.services.service_freeze_guard import close_freezes_of_pg_user
 from app.services.credential_policy import validate_pg_username
 from app.db.models import BotUser
@@ -40,7 +40,7 @@ from app.services.pasarguard import (
     user_group_ids,
     user_subscription_url,
 )
-from app.services.pg_quota import PgQuotaError, assert_can_create_user
+from app.services.pg_quota import PgQuotaError, assert_can_create_user, assert_can_modify_user
 from app.services.payg_gate import (
     charge_staff_create,
     charge_staff_edit,
@@ -50,7 +50,15 @@ from app.services.payg_gate import (
     settle_failed_charge,
     settle_failed_charges,
 )
-from app.services.provision_gate import finish_staff_edit, hold_staff_create, hold_staff_edit, settle_failed_hold
+from app.services.provision_gate import (
+    ProvisionError,
+    assert_provision_create,
+    assert_provision_modify,
+    finish_staff_edit,
+    hold_staff_create,
+    hold_staff_edit,
+    settle_failed_hold,
+)
 from app.services.redact import user_safe_error
 from app.services.subscription_link_store import LinkScope, store_revoked_link
 from app.services import bot_feedback_texts as feedback
@@ -71,6 +79,68 @@ _GROUPS_FETCH_FAILED_MSG = "خواندن گروه‌ها ناموفق بود؛ �
 def _err_msg(exc: Exception) -> str:
     """Persian-friendly PasarGuard / local error for bot replies."""
     return user_safe_error(exc, fallback="خطا در ارتباط با پاسارگارد")
+
+
+async def _check_create_gate(
+    session: AsyncSession | None,
+    staff: dict[str, Any] | None,
+    *,
+    client: Any,
+    data_limit: int | None = None,
+    expire_ts: int | None = None,
+    from_template: bool = False,
+    template_id: int | None = None,
+) -> None:
+    """Run the same billing + quota gate as the web panel before creating a PG user."""
+    if session is not None:
+        await assert_provision_create(
+            session,
+            staff=staff or {},
+            data_limit=data_limit,
+            expire_ts=expire_ts,
+            from_template=from_template,
+            template_id=template_id,
+        )
+        return
+    await assert_can_create_user(
+        staff or {},
+        data_limit=data_limit,
+        expire_ts=expire_ts,
+        from_template=from_template,
+        template_id=template_id,
+        session=None,
+        client=client,
+    )
+
+
+async def _check_modify_gate(
+    session: AsyncSession | None,
+    staff: dict[str, Any] | None,
+    *,
+    data_limit: int | None = None,
+    expire_ts: int | None = None,
+    data_limit_changed: bool = False,
+    expire_changed: bool = False,
+) -> None:
+    """Run the same billing + quota gate as the web panel before modifying a PG user."""
+    if session is not None:
+        await assert_provision_modify(
+            session,
+            staff or {},
+            data_limit=data_limit,
+            expire_ts=expire_ts,
+            data_limit_changed=data_limit_changed,
+            expire_changed=expire_changed,
+        )
+        return
+    await assert_can_modify_user(
+        staff or {},
+        data_limit=data_limit,
+        expire_ts=expire_ts,
+        data_limit_changed=data_limit_changed,
+        expire_changed=expire_changed,
+        session=None,
+    )
 
 async def _require_users(db_user: BotUser, callback=None, message=None, *, action: str | None = None) -> bool:
     """Legacy platform-admin page gate (kept for source contracts).
@@ -969,7 +1039,7 @@ async def pg_en(
         return
     uid = int(gate.pg_user["id"]) if gate.pg_user and gate.pg_user.get("id") is not None else 0
     if session is not None and await held_pg_user_ids(session, [uid]):
-        await callback.answer(HELD_REFUSAL, show_alert=True)
+        await callback.answer(STAFF_HELD_REFUSAL, show_alert=True)
         return
     reason = await take_reason(state, callback)
     if reason is None:
@@ -1530,10 +1600,14 @@ async def pg_create_username(
         )
         return
     try:
-        await assert_can_create_user(
-            gate.staff or {}, from_template=True, session=session, client=gate.pg_client
+        await _check_create_gate(
+            session,
+            gate.staff,
+            client=gate.pg_client,
+            from_template=True,
+            template_id=int(tid),
         )
-    except PgQuotaError as qe:
+    except (PgQuotaError, ProvisionError) as qe:
         await message.answer(f"❌ {qe.message}")
         return
     hold = None
@@ -1720,15 +1794,15 @@ async def pg_create_days(
     if days <= 0:
         payload["expire"] = 0
     try:
-        await assert_can_create_user(
-            gate.staff or {},
+        await _check_create_gate(
+            session,
+            gate.staff,
+            client=gate.pg_client,
             data_limit=data_limit if gb > 0 else None,
             expire_ts=expire_ts if days > 0 else None,
             from_template=False,
-            session=session,
-            client=gate.pg_client,
         )
-    except PgQuotaError as qe:
+    except (PgQuotaError, ProvisionError) as qe:
         await message.answer(f"❌ {qe.message}")
         return
     hold = None
@@ -1943,11 +2017,12 @@ async def pg_edit_gb_ask(
     await ask_text(
         callback,
         state,
-        prompt="حجم جدید را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        prompt="حجم جدید را به گیگابایت بفرستید، یا «♾ نامحدود» را بزنید:",
         cancel_code="adm_pg_u",
         return_to=f"adm:pg:u:{uid}:edit",
         fsm_state=PgUserStates.edit_gb,
         edit=True,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 @router.message(PgUserStates.edit_gb)
@@ -2006,6 +2081,16 @@ async def pg_edit_gb_save(
     hold = None
     charges: list = []
     new_limit = int(gb * (1024**3)) if gb > 0 else 0
+    try:
+        await _check_modify_gate(
+            session,
+            gate.staff,
+            data_limit=new_limit,
+            data_limit_changed=True,
+        )
+    except (PgQuotaError, ProvisionError) as qe:
+        await message.answer(f"❌ {qe.message}")
+        return
     try:
         current = gate.pg_user or {}
         groups = user_group_ids(current if isinstance(current, dict) else {})
@@ -2068,11 +2153,12 @@ async def pg_edit_days_ask(
     await ask_text(
         callback,
         state,
-        prompt="مدت باقی‌مانده از الان به روز (۰ = بدون انقضا):",
+        prompt="مدت باقی‌مانده از الان را به روز بفرستید، یا «بدون انقضا» را بزنید:",
         cancel_code="adm_pg_u",
         return_to=f"adm:pg:u:{uid}:edit",
         fsm_state=PgUserStates.edit_days,
         edit=True,
+        quick=(zero_answer("بدون انقضا"),),
     )
 
 @router.message(PgUserStates.edit_days)
@@ -2129,6 +2215,16 @@ async def pg_edit_days_save(
         await state.clear()
         return
     expire_ts = int(time.time()) + days * 86400 if days > 0 else 0
+    try:
+        await _check_modify_gate(
+            session,
+            gate.staff,
+            expire_ts=expire_ts,
+            expire_changed=True,
+        )
+    except (PgQuotaError, ProvisionError) as qe:
+        await message.answer(f"❌ {qe.message}")
+        return
     charges: list = []
     try:
         current = gate.pg_user or {}

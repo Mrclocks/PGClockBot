@@ -9,7 +9,7 @@ for (const link of [
 ]) {
   assert.equal(looksLikeSubscriptionLink(link), true, link);
 }
-for (const text of ["", "علی رضایی", "@username", "123456789", "t.me/name", "https://example.com", "https:// /x", null]) {
+for (const text of ["", "علی رضایی", "@username", "123456789", "t.me/name", "https://t.me/name", "HTTPS://telegram.me/name", "https://example.com", "https:// /x", null]) {
   assert.equal(looksLikeSubscriptionLink(text), false, String(text));
 }
 

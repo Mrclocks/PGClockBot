@@ -39,9 +39,8 @@ from app.bot.admin_menu_entries import (
     BACKUP,
     BACKUP_SETTINGS,
     BROADCAST_HUB_CALLBACK,
-    BUY_GROUP_CALLBACK,
     CONNECTION_STATUS,
-    HELP_GROUP_CALLBACK,
+    EDIT_MODE,
     NEW_BROADCAST,
     ORDERS,
     RECEIPTS,
@@ -57,7 +56,21 @@ from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
-from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
+from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
+from app.bot.shop_marketing_entries import (
+    ADMIN_DISCOUNT_RULES,
+    ADMIN_DISCOUNTS,
+    ADMIN_RANDOM_DISCOUNTS,
+    ADMIN_REFERRAL_GIFTS,
+    DISCOUNT_RULES_CALLBACK,
+    DISCOUNTS_CALLBACK,
+    FUNNEL_CALLBACK,
+    RANDOM_DISCOUNTS_CALLBACK,
+    REFERRAL_GIFTS_CALLBACK,
+    SHOP_DISCOUNT_RULES_ACTION,
+    SHOP_RANDOM_DISCOUNTS_ACTION,
+    SHOP_REFERRAL_GIFTS_ACTION,
+)
 from app.services.resellers import has_bot_perm
 from app.services.auto_renew_settings import offered_actions
 from app.services.outage_settings import outage_policy
@@ -779,6 +792,8 @@ def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
     ]
     buttons = [
         _hub_entry_button(ui, ADMIN_DISCOUNTS),
+        _hub_entry_button(ui, ADMIN_RANDOM_DISCOUNTS),
+        _hub_entry_button(ui, ADMIN_DISCOUNT_RULES),
         _ikb(
                 _t(ui, "btn_adm_gift_codes"),
                 callback_data=GIFT_PANEL_CALLBACK,
@@ -793,6 +808,7 @@ def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
                 label_key="btn_adm_cashback",
                 style_id="adm_cashback",
             ),
+        _hub_entry_button(ui, ADMIN_REFERRAL_GIFTS),
         *club,
     ]
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
@@ -920,6 +936,9 @@ def _reseller_entry_buttons(
         "res_campaigns": SHOP_CAMPAIGN_PANEL_CALLBACK,
         "res_discounts": DISCOUNTS_CALLBACK,
         "res_funnel": FUNNEL_CALLBACK,
+        SHOP_REFERRAL_GIFTS_ACTION: REFERRAL_GIFTS_CALLBACK,
+        SHOP_RANDOM_DISCOUNTS_ACTION: RANDOM_DISCOUNTS_CALLBACK,
+        SHOP_DISCOUNT_RULES_ACTION: DISCOUNT_RULES_CALLBACK,
     }
     buttons: list[InlineKeyboardButton] = []
     for key, text in entries:
@@ -951,6 +970,8 @@ def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[Inli
             extras.append(_hub_entry_button(ui, SHOP_TRIAL_USERS))
         if has_bot_perm(profile, "service_cleanup"):
             extras.append(_hub_entry_button(ui, SHOP_SERVICE_CLEANUP))
+    elif group_id == "sales" and has_bot_perm(profile, "orders_purge"):
+        extras.append(_hub_entry_button(ui, SHOP_ORDER_PURGE))
     elif group_id == "reports":
         extras.append(_hub_entry_button(ui, SHOP_STAFF_AUDIT))
     elif group_id == "account":
@@ -1216,20 +1237,25 @@ def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool
         style_id="adm_st_find",
     )
     sections = [
-        section("btn_adm_st_shop", "adm:st:sec:shop"),
         section("btn_adm_st_menu", APPEARANCE_CALLBACK),
+        section("btn_adm_st_shop", "adm:st:sec:shop"),
+        section("btn_adm_st_texts", "adm:st:sec:texts"),
         section("btn_adm_st_pay", "adm:st:sec:pay", warn=payment_warning),
-        section("btn_adm_st_buy", BUY_GROUP_CALLBACK),
+        section("btn_adm_st_buy", "adm:st:sec:buy"),
+        section("btn_adm_st_trial", "adm:st:sec:trial"),
+        section("btn_adm_st_access", "adm:st:sec:access"),
+        section("btn_adm_st_loyalty", "adm:st:sec:loyalty"),
         section("btn_adm_st_limits", "adm:st:sec:limits"),
-        section("btn_adm_st_support", HELP_GROUP_CALLBACK),
+        section("btn_adm_st_support", "adm:st:sec:support"),
         section("btn_adm_st_notify", "adm:st:sec:notify"),
+        section("btn_adm_st_resellers", "adm:st:sec:resellers"),
         _hub_entry_button(ui, BACKUP),
     ]
+    # Search and the menu editor stay first, alone, whatever row layout the owner saved for the sections.
     tools = [
         [_hub_entry_button(ui, ADMIN_QUICK_LINKS), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)],
     ]
-    # Search stays first, alone, whatever row layout the owner saved for the sections.
-    rows = [[search], *arrange_buttons([*_pairs(sections), *tools], ui)]
+    rows = [[search], [_hub_entry_button(ui, EDIT_MODE)], *arrange_buttons([*_pairs(sections), *tools], ui)]
     rows.append(_hub_back_row(ui, callback_data=ADMIN_HOME_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1261,6 +1287,8 @@ def admin_backup_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
             _hub_entry_button(ui, BACKUP_SETTINGS),
             _hub_entry_button(ui, SERVICE_SHOP_REVIEW),
             _hub_entry_button(ui, ADMIN_SERVICE_CLEANUP),
+            _hub_entry_button(ui, ADMIN_ORDER_PURGE),
+            _hub_entry_button(ui, ADMIN_SERVER_TOOLS),
         ]
     )
     lead = _take_lead(buttons, cb_map["backup_create"])
@@ -1553,6 +1581,7 @@ def services_list_keyboard(
     allow_import: bool = False,
     page_index: int = 0,
     frozen_ids: Collection[int] = (),
+    held_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
     """One page of the customer's services (in ``load_service_list`` order); long lists get a pager and a search."""
     from app.bot.keyboards import services_keyboard
@@ -1560,7 +1589,7 @@ def services_list_keyboard(
 
     page = services_page(services, page_index)
     base = services_keyboard(
-        page.items, ui, reseller_capacity_label=reseller_capacity_label, frozen_ids=frozen_ids
+        page.items, ui, reseller_capacity_label=reseller_capacity_label, frozen_ids=frozen_ids, held_ids=held_ids
     )
     rows = list(base.inline_keyboard)
     if page.is_split:

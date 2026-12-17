@@ -966,6 +966,53 @@ class ServiceFreeze(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ServiceHold(Base):
+    """Staff turned one service off: ``applying`` -> ``disabling`` -> ``held`` -> ``releasing`` -> ``enabling`` -> ``released``.
+
+    ``closed`` ends a hold whose service was removed meanwhile (nothing is turned back on).
+
+    Like a freeze, the time left is saved before the panel disables the user and the target
+    expiry is saved before release writes it, so a retry reuses the same numbers.
+    ``restore_status`` is what release puts back (``active``, ``on_hold``, or NULL to leave it
+    off); ``remaining_seconds`` NULL means release does not touch the expiry. At most one open
+    hold per service (partial unique index).
+    """
+
+    __tablename__ = "service_holds"
+    __table_args__ = (
+        Index("ix_service_holds_status_id", "status", "id"),
+        Index("ix_service_holds_pg_user", "pg_user_id"),
+        Index("ix_service_holds_shop_status", "shop_id", "status"),
+        Index(
+            "uq_service_holds_open",
+            "service_id",
+            unique=True,
+            postgresql_where=text("status IN ('applying', 'disabling', 'held', 'releasing', 'enabling')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(ForeignKey("user_services.id", ondelete="CASCADE"))
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"))
+    pg_user_id: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(16), default="applying", server_default="applying")
+    reason: Mapped[str] = mapped_column(String(255))
+    actor: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    # Who may release it: 0 for the platform owner, else the shop whose staff placed it.
+    placed_by_shop_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    remaining_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # The panel expiry when the time was saved: a change staff make on the panel meanwhile is kept.
+    frozen_expire: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    # When the time was read; a disable that lands later does not give back the time used meanwhile.
+    captured_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    restore_status: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    target_expire: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    released_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    released_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ServiceEmergency(Base):
     """A customer's request for a little free traffic and time on a service that ran out.
 
@@ -2339,6 +2386,7 @@ class PurchaseContact(Base):
     """A customer's verified Telegram contact, isolated to the current shop."""
 
     __tablename__ = "purchase_contacts"
+    __table_args__ = (Index("ix_purchase_contacts_shop_phone", "shop_key", "phone_hash"),)
 
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), primary_key=True)
     shop_key: Mapped[int] = mapped_column(Integer, primary_key=True)

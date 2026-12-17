@@ -25,16 +25,12 @@ REPORTS_HUB_CALLBACK = "nv:adm:reports"
 SERVER_HUB_CALLBACK = "nv:adm:pg"
 SETTINGS_HUB_CALLBACK = "nv:adm:settings"
 BACKUP_HUB_CALLBACK = BACKUP_PANEL_CALLBACK
-# Settings screens that only list other settings screens.
+# «🎨 ظاهر و دکمه‌ها»: the menu editor, button colors and texts, and the «menu» section's settings.
 APPEARANCE_CALLBACK = "adm:st:look"
-BUY_GROUP_CALLBACK = "adm:st:grp:buy"
-HELP_GROUP_CALLBACK = "adm:st:grp:help"
+# Screens that only listed other settings screens; buttons on older messages open the section now.
+LEGACY_GROUP_SECTIONS: dict[str, str] = {"adm:st:grp:buy": "buy", "adm:st:grp:help": "support"}
 # Settings-hub buttons that open a group screen instead of the section their label key is named after.
-SETTINGS_GROUP_BY_SECTION: dict[str, str] = {
-    "menu": APPEARANCE_CALLBACK,
-    "buy": BUY_GROUP_CALLBACK,
-    "support": HELP_GROUP_CALLBACK,
-}
+SETTINGS_GROUP_BY_SECTION: dict[str, str] = {"menu": APPEARANCE_CALLBACK}
 MAIN_MENU_CALLBACK = "menu:home"
 
 USERS_DOOR = HubEntry("btn_adm_users", USERS_HUB_CALLBACK, "👥 کاربران")

@@ -45,6 +45,8 @@ PLATFORM_ONLY_BTN_KEYS: frozenset[str] = frozenset(
         "btn_adm_loyalty",
         "btn_adm_backup",
         "btn_adm_exit_preview",
+        # Only the owner turns a whole shop off.
+        "btn_shop_hold_open",
     }
 )
 
@@ -94,6 +96,15 @@ BTN_NAV: list[Field] = [
     ("btn_guide", "راهنما", "text"),
     ("btn_faq", "سوالات", "text"),
 ]
+
+# The navigation group's entries under the admin and reseller audiences (see shop_button_subs).
+ADMIN_NAV_SUB = "btn_adm_nav"
+RESELLER_NAV_SUB = "btn_res_nav"
+# The hold group's entries under the admin and reseller audiences.
+ADMIN_HOLD_SUB = "btn_adm_hold"
+RESELLER_HOLD_SUB = "btn_res_hold"
+# Groups a shop never sees: a shop bot has no admin panel.
+PLATFORM_ONLY_SUBS = frozenset({ADMIN_NAV_SUB, ADMIN_HOLD_SUB})
 
 BTN_ROLES: list[Field] = [
     ("btn_admin", "پنل ادمین", "text"),
@@ -156,6 +167,8 @@ BTN_ADMIN_HUB_ITEMS: list[Field] = [
 
 BTN_ADMIN_SERVICE_CARE: list[Field] = [
     ("btn_adm_service_cleanup", "پاکسازی سرویس‌ها", "text"),
+    ("btn_adm_server_tools", "سلامت و نگهداری سرور", "text"),
+    ("btn_adm_order_purge", "حذف سفارش‌های رهاشده", "text"),
 ]
 
 
@@ -186,27 +199,27 @@ BTN_ADMIN_PEOPLE_SUB: list[Field] = [
 ]
 
 BTN_ADMIN_SETTINGS_SUB: list[Field] = [
-    ("btn_adm_st_shop", "تنظیمات: فروشگاه و متن‌ها", "text"),
-    ("btn_adm_st_menu", "تنظیمات: ظاهر منوها", "text"),
-    ("btn_adm_st_labels", "تنظیمات: متن دکمه‌ها", "text"),
+    ("btn_adm_st_menu", "تنظیمات: ظاهر و دکمه‌ها", "text"),
+    ("btn_adm_st_shop", "تنظیمات: فروشگاه و ربات", "text"),
+    ("btn_adm_st_texts", "تنظیمات: متن پیام‌ها", "text"),
     ("btn_adm_st_pay", "تنظیمات: پرداخت", "text"),
-    ("btn_adm_st_access", "تنظیمات: تحویل سرویس", "text"),
+    ("btn_adm_st_buy", "تنظیمات: خرید", "text"),
+    ("btn_adm_st_trial", "تنظیمات: اکانت تست", "text"),
 ]
 
 BTN_ADMIN_SETTINGS_MORE: list[Field] = [
+    ("btn_adm_st_access", "تنظیمات: امکانات سرویس مشتری", "text"),
+    ("btn_adm_st_loyalty", "تنظیمات: باشگاه و دعوت", "text"),
     ("btn_adm_st_limits", "تنظیمات: ورود و عضویت", "text"),
-    ("btn_adm_st_buy", "تنظیمات: خرید و تحویل", "text"),
     ("btn_adm_st_support", "تنظیمات: پشتیبانی و آموزش", "text"),
-    ("btn_adm_st_guides", "تنظیمات: آموزش اتصال", "text"),
     ("btn_adm_st_notify", "تنظیمات: اعلان‌ها", "text"),
+    ("btn_adm_st_resellers", "تنظیمات: نمایندگان", "text"),
     ("btn_adm_st_backup", "تنظیمات: بکاپ و نگهداری", "text"),
 ]
 
 BTN_ADMIN_SETTINGS_GROUPS: list[Field] = [
-    ("btn_adm_st_layout", "ظاهر منوها: چیدمان، رنگ و تاریخ", "text"),
-    ("btn_adm_st_rules", "خرید و تحویل: قوانین خرید", "text"),
-    ("btn_adm_st_trial", "خرید و تحویل: تست و نام‌گذاری", "text"),
-    ("btn_adm_st_supporters", "پشتیبانی و آموزش: پشتیبان‌ها", "text"),
+    ("btn_adm_st_labels", "ظاهر و دکمه‌ها: متن دکمه‌ها", "text"),
+    ("btn_adm_st_colors", "ظاهر و دکمه‌ها: رنگ دکمه‌ها", "text"),
 ]
 
 BTN_ADMIN_BACKUP: list[Field] = [
@@ -244,6 +257,12 @@ BTN_ADMIN_MARKETING_SUB: list[Field] = [
     ("btn_adm_funnel", "رفتار کاربران", "text"),
 ]
 
+BTN_ADMIN_REWARDS_MORE: list[Field] = [
+    ("btn_adm_referral_gifts", "هدیهٔ دعوت", "text"),
+    ("btn_adm_random_discounts", "تخفیف تصادفی", "text"),
+    ("btn_adm_discount_rules", "تخفیف خودکار", "text"),
+]
+
 BTN_SERVICE_MORE: list[Field] = [
     ("btn_svc_more", "بیشتر", "text"),
     ("btn_svc_wireguard", "فایل WireGuard", "text"),
@@ -265,6 +284,14 @@ BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_name", "نام‌گذاری سرویس", "text"),
 ]
 
+# Turning a service, a customer or a shop off: listed under both the admin and the reseller panel.
+BTN_HOLD: list[Field] = [
+    ("btn_svc_hold_open", "غیرفعال‌سازی / فعال‌سازی سرویس", "text"),
+    ("btn_customer_hold_open", "غیرفعال‌سازی / فعال‌سازی حساب مشتری", "text"),
+    ("btn_shop_hold_open", "غیرفعال‌سازی کامل نماینده", "text"),
+    ("btn_hold_apply", "غیرفعال کن", "text"),
+    ("btn_hold_release", "فعال‌سازی دوباره", "text"),
+]
 BTN_ADMIN_PLAN_KINDS: list[Field] = [
     ("btn_adm_plans_kind_res_fixed", "اشتراک ثابت", "text"),
     ("btn_adm_plans_kind_res_payg", "اشتراک PAYG", "text"),
@@ -326,6 +353,7 @@ BTN_RESELLER_HUB_EXTRA: list[Field] = [
     ("btn_res_trial_users", "کاربران تست", "text"),
     ("btn_res_staff_audit", "گزارش کارکنان", "text"),
     ("btn_res_service_cleanup", "پاکسازی سرویس‌ها", "text"),
+    ("btn_res_order_purge", "حذف سفارش‌های رهاشده", "text"),
 ]
 
 BTN_RESELLER_MARKETING: list[Field] = [
@@ -333,6 +361,9 @@ BTN_RESELLER_MARKETING: list[Field] = [
     ("btn_res_campaigns", "کمپین‌ها", "text"),
     ("btn_res_discounts", "تخفیف‌ها", "text"),
     ("btn_res_funnel", "رفتار کاربران", "text"),
+    ("btn_res_referral_gifts", "هدیهٔ دعوت", "text"),
+    ("btn_res_random_discounts", "تخفیف تصادفی", "text"),
+    ("btn_res_discount_rules", "تخفیف خودکار", "text"),
 ]
 
 # «📣 کانال‌ها»: adding a channel, and Telegram's channel picker that keyboard opens (owner and shops alike).
@@ -349,12 +380,12 @@ BTN_RESELLER_PLANS_SUB: list[Field] = [
 ]
 
 BTN_RESELLER_SETTINGS_SUB: list[Field] = [
-    ("btn_res_st_shop", "نام و متن‌ها", "text"),
-    ("btn_res_st_menu", "ظاهر منو", "text"),
-    ("btn_res_st_labels", "متن دکمه‌ها", "text"),
+    ("btn_res_st_menu", "ظاهر و دکمه‌ها", "text"),
+    ("btn_res_st_shop", "فروشگاه و ربات", "text"),
+    ("btn_res_st_texts", "متن پیام‌ها", "text"),
     ("btn_res_st_pay", "پرداخت", "text"),
-    ("btn_res_st_support", "پشتیبان‌ها", "text"),
-    ("btn_res_st_access", "تحویل سرویس", "text"),
+    ("btn_res_st_buy", "خرید", "text"),
+    ("btn_res_st_trial", "اکانت تست", "text"),
 ]
 
 BTN_CONNECTION_STATUS: list[Field] = [
@@ -363,9 +394,10 @@ BTN_CONNECTION_STATUS: list[Field] = [
 ]
 
 BTN_RESELLER_SETTINGS_MORE: list[Field] = [
+    ("btn_res_st_access", "امکانات سرویس مشتری", "text"),
+    ("btn_res_st_loyalty", "باشگاه و دعوت", "text"),
     ("btn_res_st_limits", "ورود و عضویت", "text"),
-    ("btn_res_st_buy", "قوانین خرید", "text"),
-    ("btn_res_st_guides", "آموزش اتصال", "text"),
+    ("btn_res_st_support", "پشتیبانی و آموزش", "text"),
     ("btn_res_st_notify", "اعلان‌ها", "text"),
     ("btn_res_st_bot", "ربات", "text"),
 ]
@@ -387,6 +419,7 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
         BTN_ADMIN_PLAN_KINDS,
         BTN_ADMIN_LOYALTY_SUB,
         BTN_ADMIN_MARKETING_SUB,
+        BTN_ADMIN_REWARDS_MORE,
     )
     for key, _label, _kind in group
 ) | frozenset(
@@ -429,6 +462,42 @@ def filter_btn_fields(
     return [f for f in fields if f[0] not in PLATFORM_ONLY_BTN_KEYS]
 
 
+# Button texts that used to sit beside their feature's settings. Every button text has one place
+# in the bot settings, «متن دکمه‌ها»; the menu editor also changes them on the menus themselves.
+BTN_PAY_METHODS: list[Field] = [
+    *BTN_PAY_WALLET_DISCOUNT,
+    *BTN_PAY_CARD,
+    *BTN_PAY_GATEWAY,
+    *BTN_PAY_PSP,
+    *BTN_PAY_BBC,
+    *BTN_PAY_CRYPTO,
+    *BTN_PAY_STARS,
+]
+BTN_ENTRY_AND_TERMS: list[Field] = [
+    ("btn_force_join", "کانال اجباری: لینک کانال", "text"),
+    ("btn_force_join_check", "کانال اجباری: بررسی عضویت", "text"),
+    ("terms_entry_btn", "موافقت با قوانین ورود", "text"),
+    ("terms_buy_user_btn", "موافقت با قوانین خرید کاربر", "text"),
+    ("terms_buy_reseller_btn", "موافقت با قوانین خرید نماینده", "text"),
+]
+BTN_GUIDE_LINKS: list[Field] = [("btn_guide_open_link", "آموزش اتصال: لینک اشتراک", "text")]
+# The reseller purchase terms are the platform's; a shop does not change them.
+_PLATFORM_ONLY_FEATURE_KEYS = frozenset({"terms_buy_reseller_btn"})
+
+
+def feature_button_subs(*, include_platform: bool) -> list[tuple[str, str, list[Field]]]:
+    """Customer button groups of payment, entry and terms, and connection guides."""
+    subs = [
+        ("btn_pay_methods", "دکمه‌های پرداخت", filter_btn_fields(BTN_PAY_METHODS, include_platform=include_platform)),
+        ("btn_entry_terms", "دکمه‌های عضویت و قوانین", [
+            field for field in BTN_ENTRY_AND_TERMS
+            if include_platform or field[0] not in _PLATFORM_ONLY_FEATURE_KEYS
+        ]),
+        ("btn_guide_links", "دکمه‌های آموزش اتصال", BTN_GUIDE_LINKS),
+    ]
+    return [sub for sub in subs if sub[2]]
+
+
 def shop_button_subs(*, include_platform: bool) -> list[tuple]:
     """Telegram shop-section subsections for button label editing."""
     pairs: list[tuple[str, str, list[Field]]] = [
@@ -440,6 +509,10 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_loyalty_sub", "دکمه‌های باشگاه", BTN_LOYALTY_SUB),
         ("btn_service", "دکمه‌های سرویس", BTN_SERVICE_ACTIONS),
         ("btn_nav", "دکمه‌های ناوبری", BTN_NAV),
+        # The same «منوی اصلی» / «بازگشت» labels, listed again under the admin and reseller panels:
+        # they show under every menu, so each audience offers them.
+        (ADMIN_NAV_SUB, "دکمه‌های ناوبری", BTN_NAV),
+        (RESELLER_NAV_SUB, "دکمه‌های ناوبری", BTN_NAV),
         ("btn_roles", "دکمه‌های نقش‌ها", BTN_ROLES),
         ("btn_adm_ops", "دکمه‌های ادمین — عملیات", BTN_ADMIN_OPS),
         ("btn_adm_sys", "دکمه‌های ادمین — سیستم", BTN_ADMIN_SYS),
@@ -447,21 +520,24 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_service_care", "دکمه‌های ادمین — نگهداری سرویس‌ها", BTN_ADMIN_SERVICE_CARE),
         ("btn_adm_pg_more", "دکمه‌های ادمین — هاست، اینباند و ادمین پاسارگارد", BTN_ADMIN_PG_MORE),
         ("btn_adm_people_sub", "دکمه‌های ادمین — کاربران و نمایندگان", BTN_ADMIN_PEOPLE_SUB),
+        (ADMIN_HOLD_SUB, "دکمه‌های غیرفعال‌سازی سرویس و حساب", BTN_HOLD),
         ("btn_adm_settings_sub", "دکمه‌های ادمین — بخش‌های تنظیمات", BTN_ADMIN_SETTINGS_SUB),
         ("btn_adm_settings_more", "دکمه‌های ادمین — بخش‌های بیشتر تنظیمات", BTN_ADMIN_SETTINGS_MORE),
-        ("btn_adm_settings_groups", "دکمه‌های ادمین — زیربخش‌های گروه‌های تنظیمات", BTN_ADMIN_SETTINGS_GROUPS),
+        ("btn_adm_settings_groups", "دکمه‌های ادمین — ظاهر و دکمه‌ها", BTN_ADMIN_SETTINGS_GROUPS),
         ("btn_adm_backup_sub", "دکمه‌های ادمین — بکاپ", BTN_ADMIN_BACKUP),
         ("btn_adm_broadcast_sub", "دکمه‌های ادمین — پیام همگانی", BTN_ADMIN_BROADCAST),
         ("btn_adm_plans_sub", "دکمه‌های ادمین — پلن‌ها", BTN_ADMIN_PLANS_SUB),
         ("btn_adm_plan_kinds", "دکمه‌های ادمین — نوع پلن نمایندگی", BTN_ADMIN_PLAN_KINDS),
         ("btn_adm_loy_sub", "دکمه‌های ادمین — باشگاه", BTN_ADMIN_LOYALTY_SUB),
         ("btn_adm_mkt_sub", "دکمه‌های ادمین — بازاریابی", BTN_ADMIN_MARKETING_SUB),
+        ("btn_adm_rwd_more", "دکمه‌های ادمین — هدیهٔ دعوت و تخفیف‌ها", BTN_ADMIN_REWARDS_MORE),
         ("btn_service_more", "دکمه‌های مدیریت سرویس", BTN_SERVICE_MORE),
         ("btn_service_pause", "دکمه‌های توقف، انتقال و تغییر لینک سرویس", BTN_SERVICE_PAUSE_TRANSFER),
         ("btn_res_groups", "دکمه‌های پنل نماینده — گروه‌ها", BTN_RESELLER_GROUPS),
         ("btn_res_tools", "دکمه‌های پنل نماینده — جستجو، مرکز فرمان و لینک‌ها", BTN_RESELLER_TOOLS),
         ("btn_res_hub", "دکمه‌های پنل نماینده", BTN_RESELLER_HUB),
         ("btn_res_hub_more", "دکمه‌های پنل نماینده — مشتریان و حساب", BTN_RESELLER_HUB_MORE),
+        (RESELLER_HOLD_SUB, "دکمه‌های غیرفعال‌سازی سرویس و حساب", BTN_HOLD),
         ("btn_res_hub_extra", "دکمه‌های پنل نماینده — قیمت، کش‌بک و گزارش‌ها", BTN_RESELLER_HUB_EXTRA),
         ("btn_res_marketing", "دکمه‌های پنل نماینده — بازاریابی", BTN_RESELLER_MARKETING),
         ("btn_res_channels_kb", "دکمه‌های کانال‌ها (ادمین و نماینده)", BTN_CHANNELS),
@@ -472,6 +548,8 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
     ]
     out: list[tuple] = []
     for sub_id, title, fields in pairs:
+        if sub_id in PLATFORM_ONLY_SUBS and not include_platform:
+            continue
         filtered = filter_btn_fields(fields, include_platform=include_platform)
         if filtered:
             out.append((sub_id, title, filtered))

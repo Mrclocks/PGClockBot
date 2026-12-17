@@ -9,7 +9,7 @@
 <!-- New migrations (revision id), permission keys added to FEATURE_PERMS, new settings. "None" if none. -->
 
 ## Tests
-<!-- Focused tests, the security manifest and the full suite, with counts. Name any failure that also fails on a clean dev. -->
+<!-- Focused tests, the security manifest and the full suite, with counts. A failure that also fails on a clean dev means dev is broken: link the pull request that fixes it (AGENTS.md §12); this one does not merge until dev is green. -->
 
 ## User interface
 <!-- Only for changes to templates, stylesheets or browser code. Checklist from docs/DESIGN_SYSTEM.md §11. -->

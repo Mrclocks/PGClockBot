@@ -78,6 +78,23 @@ FREE_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "SupportStates:reply",
         "CustomerTicketStates:focus",
         "TicketScreenStates:focus",
+        # Reasons and notes staff or customers type: «تست» is a reason, not the trial-plans submenu.
+        "AccountHoldStates:reason",
+        "ServiceHoldStates:reason",
+        "ActionReasonStates:reason",
+        "CancellationStates:reason",
+        "PointsAdjustStates:reason",
+        "TicketActionStates:note",
+        "CustomerToolStates:note",
+        "CustomerToolStates:reason",
+        "CustomerToolStates:block_reason",
+        # Message and post texts.
+        "ShopBroadcastStates:waiting_text",
+        "ComposeStates:text",
+        "TrialMessageStates:text",
+        "CannedStates:title",
+        "CannedStates:body",
+        "ResellerPlanStates:edit_description",
     }
 )
 
@@ -506,6 +523,7 @@ async def open_services_list(
             reseller_capacity_label=reseller_label,
             allow_import=allow_import,
             frozen_ids=service_list.frozen_ids,
+            held_ids=service_list.held_ids,
         ),
     )
     return
@@ -832,6 +850,7 @@ async def open_reseller_home(
     is_reseller_bot: bool,
     reseller_owner_id: int | None,
     push: bool = True,
+    prefer_edit: bool = True,
 ) -> None:
     from app.bot.handlers.reseller_hub import load_reseller_hub
     from app.bot.nav_inline import present_nav_panel, reseller_manage_hub_keyboard
@@ -871,6 +890,7 @@ async def open_reseller_home(
             pending_deliveries=queue.deliveries,
         ),
         state=state,
+        prefer_edit=prefer_edit,
     )
 
 
@@ -1476,6 +1496,7 @@ async def open_admin_home(
     *,
     push: bool = True,
     is_reseller_bot: bool = False,
+    prefer_edit: bool = True,
 ) -> None:
     from app.bot.admin_menu import admin_home_keyboard
     from app.bot.nav_inline import present_nav_panel
@@ -1503,6 +1524,7 @@ async def open_admin_home(
         text=body,
         inline=admin_home_keyboard(ui, queue=queue),
         state=state,
+        prefer_edit=prefer_edit,
     )
 
 
@@ -2539,6 +2561,9 @@ async def reply_main_nav(
         "res_st_guides",
         "res_st_bot",
         "res_st_notify",
+        "res_st_texts",
+        "res_st_trial",
+        "res_st_loyalty",
         kb.REPLY_ACTION_RES_ST_PANEL,
         kb.REPLY_ACTION_ADM_ST_PANEL,
         # Keep System → Settings stack when opening a settings section
@@ -2552,6 +2577,10 @@ async def reply_main_nav(
         "adm_st_buy",
         "adm_st_guides",
         "adm_st_notify",
+        "adm_st_texts",
+        "adm_st_trial",
+        "adm_st_loyalty",
+        "adm_st_resellers",
         kb.REPLY_ACTION_REV_OK,
         kb.REPLY_ACTION_REV_NO,
         kb.REPLY_ACTION_SVC_LINK,

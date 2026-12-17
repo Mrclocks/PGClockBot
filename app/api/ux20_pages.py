@@ -7,22 +7,25 @@ import logging
 from datetime import datetime
 from urllib.parse import quote
 
-from fastapi import Depends, File, Form, Request, UploadFile
+from fastapi import Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ChargeCode, Order
+from app.services.action_center import check_pg_connection
 from app.services.authz import authz_from_staff, can_shop
 from app.services.customer_marks import has_customer_notes_permission, save_marks
 from app.services.db_safe import rollback_quiet
 from app.services.gift_codes import delete_gift_code, gift_code_scope, parse_expiry_days
+from app.services.pg_panel_access import is_pg_panel_blocked
 from app.services.staff_audit import actor_from_staff, add_staff_action
 from app.services.shop_scope import is_platform_admin, shop_owner_id, ShopScopeError, assert_order_retry_in_scope
 from app.services.users import set_setting
 from app.services.charge_codes import create_charge_code
 from app.services.delivery_failures import retry_delivery
 from app.services.shop_bundle import export_shop_bundle, import_shop_bundle, shop_bundle_to_json
+from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
 # A settings + plans export is a few hundred kilobytes at most.
@@ -75,7 +78,7 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
             )
         except Exception as exc:
             return RedirectResponse(
-                f"/plans?err={quote(str(exc) or 'خطا در کپی پلن')}",
+                f"/plans?err={quote(user_safe_error(exc, fallback='خطا در کپی پلن'))}",
                 status_code=303,
             )
 
@@ -126,7 +129,7 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
             )
         except Exception as exc:
             return RedirectResponse(
-                f"/finance?tab=delivery&err={quote(str(exc) or 'تلاش مجدد ناموفق')}",
+                f"/finance?tab=delivery&err={quote(user_safe_error(exc, fallback='تلاش مجدد ناموفق'))}",
                 status_code=303,
             )
 
@@ -209,7 +212,7 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         except Exception as exc:
             await session.rollback()
             return RedirectResponse(
-                f"/gift-codes?err={quote(str(exc) or 'خطا')}",
+                f"/gift-codes?err={quote(user_safe_error(exc, fallback='خطا'))}",
                 status_code=303,
             )
 
@@ -248,7 +251,10 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
             return RedirectResponse(f"/gift-codes?ok={quote('تنظیمات کد ذخیره شد')}", status_code=303)
         except Exception as exc:
             await session.rollback()
-            return RedirectResponse(f"/gift-codes?err={quote(str(exc) or 'خطا')}", status_code=303)
+            return RedirectResponse(
+                f"/gift-codes?err={quote(user_safe_error(exc, fallback='خطا'))}",
+                status_code=303,
+            )
 
     @app.post("/plans/gift-codes/{code_id}/toggle")
     async def gift_codes_toggle(
@@ -363,13 +369,17 @@ def register_ux20_pages(app, *, render, require_staff, require_admin, get_db):
         staff: dict = Depends(require_staff),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.action_center import check_pg_connection
-
-        rid = None if is_platform_admin(staff) else shop_owner_id(staff)
         if is_platform_admin(staff):
             data = await check_pg_connection()
         else:
-            data = await check_pg_connection(reseller_user_id=rid, session=session)
+            rid = shop_owner_id(staff)
+            if not rid or is_pg_panel_blocked(staff):
+                raise HTTPException(status_code=403, detail="دسترسی ندارید")
+            data = await check_pg_connection(
+                reseller_user_id=rid,
+                session=session,
+                allow_owner_fallback=False,
+            )
         return JSONResponse(data)
 
     @app.post("/backup/verify-last")

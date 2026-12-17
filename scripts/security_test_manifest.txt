@@ -47,6 +47,8 @@ tests/test_button_color_editor.py
 tests/test_button_color_defaults.py
 # In-menu screen editor: owner/shop permissions, per-shop writes, edit-mode switch.
 tests/test_screen_editor.py
+tests/test_menu_editor_tools.py
+tests/test_settings_tree.py
 # Menu row layout editor: owner/shop scope, per-shop writes, stale drafts refused.
 tests/test_menu_rows.py
 # Shop lists in the menu editor: catalog order per shop, stale moves refused, columns per shop.
@@ -334,6 +336,7 @@ tests/test_shop_notify_isolation.py
 tests/test_new_order_report.py
 tests/test_user_search.py
 tests/test_psp_gateways.py
+tests/test_bot_psp_gateways.py
 tests/test_user_card.py
 tests/test_user_card_links.py
 tests/test_user_photo.py
@@ -631,6 +634,7 @@ tests/test_update_database_guard.py
 tests/test_command_center_navigation.py
 tests/test_cli_english_output.py
 tests/test_receipt_risk.py
+tests/test_receipt_auto_approval_policy.py
 tests/test_auto_renew_offer.py
 tests/test_cashback_topup.py
 tests/test_service_freeze.py
@@ -673,6 +677,10 @@ tests/test_button_premium_icons.py
 
 # Account holds: who may turn a customer or shop off, shop isolation, and exact restore.
 tests/test_account_holds.py
+
+# Single-service holds: shop scope, who may lift a hold, and the customer gate.
+tests/test_service_holds.py
+
 # A customer cancels only their own unpaid order; abandoned discounted orders are released atomically.
 tests/test_checkout_abandon.py
 # Unpaid-order expiry: opt-in per shop, never cancels an order with money moving.
@@ -912,6 +920,7 @@ tests/test_queue_lists.py
 tests/test_reward_grants.py
 tests/test_reward_gifts_bot.py
 tests/test_referral_gift_pages.py
+tests/test_referral_signup_gifts.py
 tests/test_miniapp_gifts.py
 tests/test_cashback_gifts.py
 tests/test_prize_gifts.py
@@ -924,3 +933,42 @@ tests/test_staff_notice_rich_cards.py
 tests/test_outbound_proxy.py
 tests/test_outbound_proxy_settings.py
 tests/test_proxy_pages.py
+# Reseller login details stay out of the plain-text notice retry queue; shop notices use the shop bot.
+tests/test_main_menu_button.py
+
+
+# A shop edits only its own plans in its bot: fields and the extra-purchase offer.
+tests/test_shop_plan_fields.py
+tests/test_plan_extra_offer.py
+# A shop bot never lists admin-panel button groups; exits never delete a kept record.
+tests/test_navigation_buttons_everywhere.py
+
+# Invite gifts, random and automatic discounts in the bots: shop isolation, repeated taps, escaping.
+tests/test_bot_rewards_tools.py
+tests/test_bot_marketing_create.py
+# Loyalty club edits from the bots: scope, ranges, platform-only tiers.
+tests/test_bot_loyalty_edits.py
+# Order purge, trial reset and server tools in the bots: shop scope, owner-only tools.
+tests/test_bot_upkeep_tools.py
+# QR background and bot profile photo from the bots: image checks, shop scope, owner gate.
+tests/test_bot_images.py
+tests/test_contact_search.py
+tests/test_bot_force_join_editor.py
+tests/test_bot_one_tap_answers.py
+#
+# Platform reach of shop-attributed customers and revoked shops; account-wide actions stay with the shop.
+tests/test_platform_customer_reach.py
+#
+# Receipts that can no longer be decided: counts, customer review limit, sweep and approve.
+tests/test_stale_receipts.py
+
+tests/test_audit_security_fixes.py
+tests/test_home_pg_health_route.py
+tests/test_psp_checkout_takeover.py
+tests/test_image_signatures.py
+tests/test_home_sales_trend_route.py
+tests/test_card_auto_webhook_notice.py
+
+# Support buttons take the sending bot's own look; one shop's labels never reach another bot.
+tests/test_support_button_look.py
+tests/test_service_hold_looks.py

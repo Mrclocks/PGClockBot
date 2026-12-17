@@ -97,11 +97,13 @@ class ResultCardTests(LookupCase):
         _, no_manage = await self.card(URL.format(SHOP_TOKEN), 2, may_manage_services=False)
         self.assertEqual(self.buttons(no_manage), ["res:user:4", bot.ASK_CALLBACK, bot.SHOP_BACK])
 
-    async def test_platform_card_offers_service_management_only_for_platform_customers(self):
+    async def test_platform_card_offers_only_the_buttons_that_open(self):
         _, markup = await self.card(URL.format(PLATFORM_TOKEN), None)
         self.assertEqual(self.buttons(markup), ["adm:users:view:1", "adm:users:svc:1:10", bot.PLATFORM_ASK, bot.PLATFORM_BACK])
+        # A shop's customer who bought on the platform: the platform service screen opens (the service's
+        # shop decides); the platform profile would be refused, since they are not a platform customer.
         _, markup = await self.card("CustomerOfShopBoughtOnPlatformToken0123456", None)
-        self.assertEqual(self.buttons(markup), ["adm:users:view:4", bot.PLATFORM_ASK, bot.PLATFORM_BACK])
+        self.assertEqual(self.buttons(markup), ["adm:users:svc:4:14", bot.PLATFORM_ASK, bot.PLATFORM_BACK])
 
     async def test_another_shops_link_answers_exactly_like_an_unknown_one(self):
         other = await self.card(URL.format(OTHER_TOKEN), 2)

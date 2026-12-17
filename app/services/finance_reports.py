@@ -10,15 +10,13 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     BotUser,
     DeliveryFailure,
     Order,
-    Payment,
-    PaymentStatus,
     Plan,
     Ticket,
     UserService,
@@ -26,6 +24,7 @@ from app.db.models import (
 from app.services.demo_users import non_demo_customer
 from app.services.formatting import format_toman
 from app.services.home_overview import _period_since_utc, shop_period_stats
+from app.services.operator_queues import count_pending_receipts
 from app.services.users_ops import DEFAULT_EXPIRE_DAYS
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
@@ -80,18 +79,10 @@ async def shop_ops_snapshot(
     if reseller_id is None:
         user_scope = shop_member_clause(None)
         fail_scope = DeliveryFailure.reseller_id.is_(None)
-        pay_scope = or_(
-            and_(Payment.is_wallet_topup.is_(True), Payment.wallet_shop_id.is_(None)),
-            and_(Payment.is_wallet_topup.is_(False), Order.reseller_id.is_(None)),
-        )
     else:
         rid = int(reseller_id)
         user_scope = shop_member_clause(rid)
         fail_scope = DeliveryFailure.reseller_id == rid
-        pay_scope = or_(
-            and_(Payment.is_wallet_topup.is_(True), Payment.wallet_shop_id == rid),
-            and_(Payment.is_wallet_topup.is_(False), Order.reseller_id == rid),
-        )
 
     users_row = (
         await session.execute(
@@ -125,19 +116,7 @@ async def shop_ops_snapshot(
     )
     out["no_service_users"] = no_svc
 
-    pending_q = (
-        select(func.count())
-        .select_from(Payment)
-        .outerjoin(Order, Order.id == Payment.order_id)
-        .outerjoin(BotUser, BotUser.id == Payment.user_id)
-        .where(
-            Payment.status == PaymentStatus.PENDING.value,
-            Payment.receipt_file_id.is_not(None),
-            pay_scope,
-            BotUser.is_demo.is_(False),
-        )
-    )
-    out["pending_receipts"] = int((await session.execute(pending_q)).scalar() or 0)
+    out["pending_receipts"] = await count_pending_receipts(session, shop_id=reseller_id)
 
     tickets_q = (
         select(func.count())

@@ -30,6 +30,7 @@ from app.services.pg_read_cache import (
     NODE_LIST_MAX_AGE_SEC,
     SYSTEM_SUMMARY_MAX_AGE_SEC,
 )
+from app.services.node_status import node_status_kind, summarize_node_kinds
 from app.services.pasarguard import get_pg
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
@@ -39,22 +40,6 @@ from app.services.shop_scope import pending_receipt_clause
 from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 _TEHRAN = ZoneInfo("Asia/Tehran")
-
-_ERR_NODE = frozenset({"error", "offline", "unhealthy", "disabled", "disconnected"})
-_OK_NODE = frozenset({"connected", "online", "healthy", "active"})
-_WARN_NODE = frozenset({"pending", "waiting", "connecting"})
-
-
-def _node_tone(status: str) -> str:
-    st = (status or "").strip().lower()
-    if st in _OK_NODE:
-        return "ok"
-    if st in _ERR_NODE or "disconnect" in st or "offline" in st:
-        return "err"
-    if st in _WARN_NODE or "connect" in st:
-        return "warn"
-    return "neutral"
-
 
 def _tone_class(pct: float | None) -> str:
     if pct is None:
@@ -158,42 +143,30 @@ async def check_bot_connection(token: str | None = None) -> dict[str, Any]:
 
 def _summarize_nodes(nodes: list | None) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
-    connected = warn = err = 0
     for n in nodes or []:
         if not isinstance(n, dict):
             continue
         st = str(n.get("status") or n.get("connection_status") or "")
-        tone = _node_tone(st)
-        if tone == "ok":
-            connected += 1
-        elif tone == "warn":
-            warn += 1
-        elif tone == "err":
-            err += 1
         rows.append(
             {
                 "id": n.get("id"),
                 "name": n.get("name") or n.get("address") or "—",
                 "status": st or "—",
-                "tone": tone,
+                "tone": node_status_kind(st),
             }
         )
-    overall = "ok"
-    if err:
-        overall = "err"
-    elif warn or not rows:
-        overall = "warn" if rows else "neutral"
-    if rows and connected == len(rows):
-        overall = "ok"
+    health = summarize_node_kinds(row["tone"] for row in rows)
     return {
         "ok": True,
         "error": None,
         "nodes": rows,
-        "total": len(rows),
-        "connected": connected,
-        "warn": warn,
-        "error_count": err,
-        "overall": overall,
+        "total": health.total,
+        "active": health.active,
+        "connected": health.connected,
+        "warn": health.warn,
+        "error_count": health.err,
+        "disabled": health.disabled,
+        "overall": health.overall,
     }
 
 
@@ -265,9 +238,11 @@ async def pg_home_bundle(*, include_nodes: bool = True) -> tuple[dict[str, Any],
         "error": None,
         "nodes": [],
         "total": 0,
+        "active": 0,
         "connected": 0,
         "warn": 0,
         "error_count": 0,
+        "disabled": 0,
         "overall": "neutral",
     }
     summary: dict[str, Any] = {
@@ -508,9 +483,11 @@ def _empty_nodes() -> dict[str, Any]:
         "error": None,
         "nodes": [],
         "total": 0,
+        "active": 0,
         "connected": 0,
         "warn": 0,
         "error_count": 0,
+        "disabled": 0,
         "overall": "neutral",
     }
 

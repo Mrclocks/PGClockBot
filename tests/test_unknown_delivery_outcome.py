@@ -6,7 +6,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.handlers import payments as stars_handlers
@@ -107,6 +108,42 @@ class WalletUnknownOutcomeTests(_Fixture):
             select(WalletTransaction).where(WalletTransaction.amount == PRICE, WalletTransaction.reason.like("برگشت%"))
         )
         self.assertEqual(len(list(refunds)), 1)
+
+
+class WalletRefundClaimTests(_Fixture):
+    async def test_a_purchase_whose_commit_fails_refunds_nothing(self) -> None:
+        """The debit rolls back with the failed commit, so crediting it back would mint money."""
+
+        def broken_payment(**fields):
+            return Payment(**{**fields, "user_id": 987_654_321})  # no such user: the commit fails
+
+        with patch.object(orders, "Payment", side_effect=broken_payment):
+            with self.assertRaises(IntegrityError):
+                await orders.pay_with_wallet(self.session, self.order, self.user)
+        self.assertEqual(await self._balance(), START_BALANCE)
+        await self.session.refresh(self.order)
+        self.assertEqual(self.order.status, OrderStatus.PENDING.value)
+        credits = await self.session.scalars(select(WalletTransaction).where(WalletTransaction.amount > 0))
+        self.assertEqual(list(credits), [])
+
+    async def test_a_payment_refunded_elsewhere_is_not_credited_a_second_time(self) -> None:
+        async def refunded_by_staff_then_fails(session, order, *, attempt=None):
+            async with self.sessions() as other:
+                await other.execute(
+                    update(Payment)
+                    .where(Payment.order_id == order.id)
+                    .values(status=PaymentStatus.REJECTED.value, review_note="staff refund")
+                )
+                await other.commit()
+            raise RuntimeError("panel rejected the user")
+
+        with patch.object(orders, "fulfill_paid_order", refunded_by_staff_then_fails):
+            with self.assertRaises(RuntimeError):
+                await orders.pay_with_wallet(self.session, self.order, self.user)
+        self.assertEqual(await self._balance(), START_BALANCE - PRICE)
+        payment = await self.session.scalar(select(Payment).where(Payment.order_id == self.order.id))
+        await self.session.refresh(payment)
+        self.assertEqual((payment.status, payment.review_note), (PaymentStatus.REJECTED.value, "staff refund"))
 
 
 class StarsUnknownOutcomeTests(_Fixture):

@@ -23,6 +23,8 @@ from app.services.bot_user_admin import (
 )
 from app.services.customer_marks import marks_for_staff, may_edit_private_marks
 from app.services.account_hold_actions import customer_hold_form_context
+from app.services.service_hold_access import may_hold_services
+from app.services.service_holds import staff_hold_rows
 from app.services.shop_customer_block import shop_block_form_context
 from app.services.shop_points_adjust import shop_points_form_context
 from app.services.shop_wallet_adjust import shop_wallet_form_context
@@ -330,6 +332,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             else []
         )
         # Same shop scope as display_wallet — never mix other purses' ledger rows.
+        service_holds = await staff_hold_rows(session, staff, [int(snap.service.id) for snap in snaps])
         wallet_txs = await list_wallet_txs(
             session, int(user_id), limit=20, shop_id=shop_scope
         )
@@ -353,6 +356,8 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             "services": snaps,
             "renew_links": await service_renew_links(session, [snap.service for snap in snaps]),
             "can_view_services": can_view_services,
+            "service_holds": service_holds,
+            "can_hold_services": may_hold_services(staff),
             "wallet_txs": wallet_txs,
             "wallet_nonce": secrets.token_hex(8),
             "points_nonce": secrets.token_hex(8),

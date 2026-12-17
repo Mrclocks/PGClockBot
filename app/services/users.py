@@ -637,6 +637,10 @@ async def get_or_create_user(
         from app.services.coupon_programs import issue_referral_welcome
 
         await issue_referral_welcome(session, user)
+        # Local import: referral_gifts reads its settings through this module.
+        from app.services.referral_gifts import gift_after_signup
+
+        await gift_after_signup(session, user)
     return user
 
 
@@ -1053,6 +1057,9 @@ DEFAULT_SETTINGS = {
     "btn_adm_outage_reports": "🚨 گزارش قطعی",
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
+    "btn_adm_server_tools": "🛠 سلامت و نگهداری سرور",
+    "btn_adm_order_purge": "🧾 حذف سفارش‌های رهاشده",
+    "btn_res_order_purge": "🧾 حذف سفارش‌های رهاشده",
     "btn_res_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     # Submenu and hub button labels (editable from the bot editor and settings).
     "btn_pg_stats": "🏠 نمای کلی",
@@ -1068,19 +1075,19 @@ DEFAULT_SETTINGS = {
     "btn_adm_res_search": "🔎 جستجوی نماینده",
     "btn_adm_res_apps": "📋 درخواست‌های در انتظار",
     "btn_adm_res_add": "➕ افزودن نماینده",
-    "btn_adm_st_shop": "🏪 فروشگاه و متن‌ها",
-    "btn_adm_st_menu": "🎨 ظاهر منوها",
+    "btn_adm_st_shop": "🏪 فروشگاه و ربات",
+    "btn_adm_st_texts": "💬 متن پیام‌ها",
+    "btn_adm_st_menu": "🎨 ظاهر و دکمه‌ها",
     "btn_adm_st_labels": "🔤 متن دکمه‌ها",
-    "btn_adm_st_layout": "🧩 چیدمان، رنگ و تاریخ",
-    "btn_adm_st_rules": "🧾 قوانین خرید",
-    "btn_adm_st_trial": "🧪 تست و نام‌گذاری",
-    "btn_adm_st_supporters": "🎧 پشتیبان‌ها",
+    "btn_adm_st_colors": "🎨 رنگ دکمه‌ها",
+    "btn_adm_st_trial": "🧪 اکانت تست",
     "btn_adm_st_pay": "💳 پرداخت",
     "btn_adm_st_support": "🎧 پشتیبانی و آموزش",
-    "btn_adm_st_access": "📦 تحویل سرویس",
+    "btn_adm_st_access": "🔧 امکانات سرویس مشتری",
+    "btn_adm_st_loyalty": "🎁 باشگاه و دعوت",
+    "btn_adm_st_resellers": "🤝 تنظیمات نمایندگان",
     "btn_adm_st_limits": "🔐 ورود و عضویت",
-    "btn_adm_st_buy": "🛒 خرید و تحویل",
-    "btn_adm_st_guides": "📚 آموزش اتصال",
+    "btn_adm_st_buy": "🛒 خرید",
     "btn_adm_st_notify": "🔔 اعلان‌ها",
     "btn_adm_st_backup": "💾 بکاپ و نگهداری",
     "btn_backup_create": "🆕 ساخت بکاپ",
@@ -1104,15 +1111,16 @@ DEFAULT_SETTINGS = {
     "btn_res_plan_add": "➕ پلن جدید",
     "btn_res_plan_categories": "🏷 برچسب دسته",
     "btn_res_plan_addons": "⏱ بسته حجم/زمان",
-    "btn_res_st_shop": "🏪 نام و متن‌ها",
-    "btn_res_st_menu": "🎨 ظاهر منو",
-    "btn_res_st_labels": "🔤 متن دکمه‌ها",
+    "btn_res_st_menu": "🎨 ظاهر و دکمه‌ها",
+    "btn_res_st_shop": "🏪 فروشگاه و ربات",
+    "btn_res_st_texts": "💬 متن پیام‌ها",
     "btn_res_st_pay": "💳 پرداخت",
-    "btn_res_st_support": "🎧 پشتیبان‌ها",
-    "btn_res_st_access": "📦 تحویل سرویس",
+    "btn_res_st_buy": "🛒 خرید",
+    "btn_res_st_trial": "🧪 اکانت تست",
+    "btn_res_st_access": "🔧 امکانات سرویس مشتری",
+    "btn_res_st_loyalty": "🎁 باشگاه و دعوت",
     "btn_res_st_limits": "🔐 ورود و عضویت",
-    "btn_res_st_buy": "🧾 قوانین خرید",
-    "btn_res_st_guides": "📚 آموزش اتصال",
+    "btn_res_st_support": "🎧 پشتیبانی و آموزش",
     "btn_res_st_notify": "🔔 اعلان‌ها",
     "btn_res_st_bot": "🤖 ربات",
     "btn_svc_wireguard": "🔐 فایل WireGuard",
@@ -1127,6 +1135,12 @@ DEFAULT_SETTINGS = {
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
     "btn_svc_more": "⚙️ بیشتر",
     "btn_svc_reserve": "📌 رزرو بسته",
+    # Staff: turn one service, a customer or a whole shop off and back on.
+    "btn_svc_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی سرویس",
+    "btn_customer_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی حساب",
+    "btn_shop_hold_open": "⛔ غیرفعال‌سازی کامل / فعال‌سازی",
+    "btn_hold_apply": "⛔ غیرفعال کن",
+    "btn_hold_release": "✅ فعال‌سازی دوباره",
     "btn_svc_name": "✏️ نام‌گذاری سرویس",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",
@@ -1162,6 +1176,12 @@ DEFAULT_SETTINGS = {
     "btn_res_campaigns": "📣 کمپین‌ها",
     "btn_res_discounts": "🏷 تخفیف‌ها",
     "btn_res_funnel": "🧭 رفتار کاربران",
+    "btn_adm_referral_gifts": "🎁 هدیهٔ دعوت",
+    "btn_adm_random_discounts": "🎲 تخفیف تصادفی",
+    "btn_adm_discount_rules": "⚙️ تخفیف خودکار",
+    "btn_res_referral_gifts": "🎁 هدیهٔ دعوت",
+    "btn_res_random_discounts": "🎲 تخفیف تصادفی",
+    "btn_res_discount_rules": "⚙️ تخفیف خودکار",
     "btn_adm_loy_overview": "📊 نمای کلی",
     "btn_adm_loy_rules": "📐 قوانین امتیاز",
     "btn_adm_loy_rewards": "🎁 جوایز",
@@ -1592,22 +1612,10 @@ SETTING_GROUPS = {
     ],
     "آموزش اتصال": [
         (
-            "btn_guides",
-            "متن دکمه فهرست آموزش",
-            "text",
-            "روی کارت سرویس کاربر و پیام تحویل سرویس",
-        ),
-        (
             "btn_guide_open_link",
             "متن دکمه لینک اشتراک",
             "text",
             "وقتی آموزش deep-link فعال باشد",
-        ),
-        (
-            "btn_style_guides",
-            "رنگ دکمه فهرست آموزش",
-            "btn_color",
-            "همان رنگ‌بندی تلگرام",
         ),
         (
             "connection_guides",
@@ -1961,24 +1969,24 @@ SETTING_GROUPS = {
         ("btn_pay_wallet", "متن دکمه کیف پول", "text", ""),
     ],
     "رسیدها": [
-        ("auto_approve_payments", "تأیید خودکار رسید", "toggle", "اگر روشن باشد، سرویس بلافاصله بعد از ارسال رسید خرید تحویل می‌شود؛ یا بعد از مدتی که پایین‌تر تعیین می‌کنید. شارژ کیف پول هرگز خودکار تأیید نمی‌شود."),
+        ("auto_approve_payments", "تأیید خودکار رسید", "toggle", "رسید خرید، تمدید یا افزونه بدون بررسی ادمین تأیید می‌شود (خرید جدید پس از مدت تعیین‌شده) و از سقف مبلغ و شرط مشتری قدیمی پیروی می‌کند. رسید تکراری و شارژ کیف پول هرگز خودکار تأیید نمی‌شوند."),
         (
             "auto_approve_after_minutes",
             "تأیید خودکار رسید بعد از مدت (دقیقه)",
             "number",
-            "رسید کارت‌به‌کارتِ خرید سرویس که این‌قدر دقیقه بی‌پاسخ بماند خودکار تأیید می‌شود. ۰ = فوری. شارژ کیف پول، تمدید، افزونه و رسید تکراری شامل نمی‌شوند. ادمین دکمهٔ «رد درخواست» را دارد.",
+            "رسید کارت‌به‌کارتِ خرید سرویس جدید که این‌قدر دقیقه بی‌پاسخ بماند خودکار تأیید می‌شود. ۰ = فوری. تمدید و افزونه منتظر نمی‌مانند و با همان شرط‌ها فوری تأیید می‌شوند. ادمین دکمهٔ «رد درخواست» را دارد.",
         ),
         (
             "auto_approve_after_max_amount",
-            "سقف مبلغ تأیید خودکار زمان‌بندی‌شده (تومان)",
+            "سقف مبلغ تأیید خودکار (تومان)",
             "number",
-            "رسید بالاتر از این مبلغ دستی می‌ماند. ۰ = بدون سقف.",
+            "رسید بالاتر از این مبلغ، چه فوری چه زمان‌بندی‌شده، دستی می‌ماند. ۰ = بدون سقف.",
         ),
         (
             "auto_approve_after_returning_only",
             "فقط مشتریان با خرید قبلی",
             "toggle",
-            "روشن (پیشنهادی): فقط مشتریانی که قبلاً از همین فروشگاه خرید پولی تحویل‌شده دارند خودکار تأیید می‌شوند؛ مشتری جدید دستی می‌ماند.",
+            "روشن (پیشنهادی): فقط مشتریانی که قبلاً از همین فروشگاه خرید پولی تحویل‌شده دارند خودکار تأیید می‌شوند، چه فوری چه زمان‌بندی‌شده؛ مشتری جدید دستی می‌ماند.",
         ),
         (
             "receipt_auto_match_enabled",
@@ -2271,12 +2279,6 @@ SETTING_GROUPS = {
         ),
         ("terms_entry_btn", "متن دکمه موافقت", "text", "برچسب دکمه اینلاین (ایموجی عادی؛ پریمیوم از ربات)"),
         (
-            "btn_style_terms_entry",
-            "رنگ دکمه موافقت",
-            "btn_color",
-            "همان رنگ‌بندی تلگرام؛ از تب رنگبندی هم قابل تغییر است",
-        ),
-        (
             "terms_entry_reaccept",
             "پذیرش مجدد با تغییر متن",
             "toggle",
@@ -2293,12 +2295,6 @@ SETTING_GROUPS = {
         ),
         ("terms_buy_user_btn", "متن دکمه موافقت", "text", ""),
         (
-            "btn_style_terms_buy_user",
-            "رنگ دکمه موافقت",
-            "btn_color",
-            "همان رنگ‌بندی تلگرام؛ از تب رنگبندی هم قابل تغییر است",
-        ),
-        (
             "terms_buy_user_reaccept",
             "پذیرش مجدد با تغییر متن",
             "toggle",
@@ -2314,12 +2310,6 @@ SETTING_GROUPS = {
             "برای ایموجی پریمیوم از ویرایش داخل ربات استفاده کنید",
         ),
         ("terms_buy_reseller_btn", "متن دکمه موافقت", "text", ""),
-        (
-            "btn_style_terms_buy_reseller",
-            "رنگ دکمه موافقت",
-            "btn_color",
-            "همان رنگ‌بندی تلگرام؛ از تب رنگبندی هم قابل تغییر است",
-        ),
         (
             "terms_buy_reseller_reaccept",
             "پذیرش مجدد با تغییر متن",

@@ -1,4 +1,5 @@
-"""The bot side of «تأیید ورود کاربران جدید»: keep a customer outside until an admin lets them in.
+"""The bot side of «تأیید ورود کاربران جدید»: keep a customer outside until an admin, or their
+verified phone contact when only the phone step is on, lets them in.
 
 ``EntryApprovalMiddleware`` stops every update of a customer who is not approved in this bot.
 ``/start``, the join and terms buttons pass through (they run their own gates first) and end in
@@ -58,13 +59,14 @@ logger = logging.getLogger(__name__)
 PHONE_BUTTON = "📱 ارسال شماره تماس"
 WAIT_TOAST = "درخواست ورود شما هنوز تأیید نشده است"
 CLOSED_TOAST = "دسترسی شما به این ربات باز نیست"
+PHONE_TOAST = "ابتدا شماره تماس خود را با دکمهٔ «ارسال شماره تماس» بفرستید"
 # The «تأیید ورود کاربران» subsection of «ورود و عضویت», shared by the owner and shop settings menus.
 ENTRY_APPROVAL_SUB = "approval"
 ENTRY_APPROVAL_SUB_TITLE = "تأیید ورود کاربران"
 ENTRY_APPROVAL_BOT_FIELDS: tuple[tuple[str, str, str], ...] = (
     ("entry_approval_enabled", "ورود فقط با تأیید ادمین", "toggle"),
     ("entry_approval_skip_referred", "معافیت ورود با لینک دعوت", "toggle"),
-    ("entry_approval_require_phone", "دریافت شماره قبل از درخواست", "toggle"),
+    ("entry_approval_require_phone", "شماره تماس اجباری هنگام ورود", "toggle"),
     ("entry_approval_support", "دکمهٔ پشتیبانی در انتظار", "toggle"),
     ("entry_approval_retry_hours", "درخواست دوباره بعد از رد (ساعت، ۰ = هرگز)", "number"),
     ("entry_approval_expire_days", "رد خودکار بی‌پاسخ (روز، ۰ = خاموش)", "number"),
@@ -172,6 +174,12 @@ def _passes_through(message: Message | None, callback: CallbackQuery | None) -> 
     return text.startswith("/start") or message.contact is not None
 
 
+def _refusal_toast(state: GateState) -> str:
+    if state.step is GateStep.PENDING:
+        return WAIT_TOAST
+    return PHONE_TOAST if state.step is GateStep.NEEDS_PHONE else CLOSED_TOAST
+
+
 class EntryApprovalMiddleware(BaseMiddleware):
     """Stop a customer who is not approved in this bot (after the join and terms gates)."""
 
@@ -216,7 +224,7 @@ class EntryApprovalMiddleware(BaseMiddleware):
     ) -> None:
         try:
             if callback is not None:
-                await callback.answer(WAIT_TOAST if state.step is GateStep.PENDING else CLOSED_TOAST, show_alert=True)
+                await callback.answer(_refusal_toast(state), show_alert=True)
             elif message is not None:
                 await show_gate(message, state, ui, config)
         except TelegramAPIError:

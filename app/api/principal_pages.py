@@ -28,11 +28,9 @@ from app.services.org_principals import (
     is_owner_principal,
 )
 from app.services.principal_l2_lifecycle import (
-    actor_is_owner,
     disable_level2_principal,
     enable_level2_principal,
     get_level2_principal_detail,
-    list_level2_principals,
     load_management_actor,
 )
 from app.services.principal_lifecycle import (
@@ -40,19 +38,15 @@ from app.services.principal_lifecycle import (
     disable_level1_principal,
     enable_level1_principal,
     get_level1_principal_detail,
-    list_level1_principals,
-    public_views_contain_secret,
 )
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
-    has_pg_admin_create_capability,
     provision_level2_child,
 )
 from app.services.principal_provisioning import (
     Level1ProvisionRequest,
     PrincipalProvisionError,
-    owner_has_pg_admin_create_capability,
     provision_level1_principal,
 )
 from app.services.principal_web_identity import (

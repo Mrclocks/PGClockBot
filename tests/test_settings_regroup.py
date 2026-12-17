@@ -28,12 +28,12 @@ def _shown(callback: SimpleNamespace) -> tuple[str, list[str]]:
 class LabelAudienceTests(unittest.TestCase):
     def test_the_owner_picks_customer_admin_or_reseller_menus(self) -> None:
         _text, markup = labels_home_panel("adm", admin_settings.SECTIONS["labels"]["subs"])
-        self.assertEqual(_callbacks(markup), ["adm:st:lab:user", "adm:st:lab:admin", "adm:st:lab:reseller", "adm:st:hub"])
+        self.assertEqual(_callbacks(markup), ["adm:st:lab:user", "adm:st:lab:admin", "adm:st:lab:reseller", "bcl:a:g", "adm:st:hub"])
 
     def test_a_shop_never_sees_admin_panel_labels(self) -> None:
         subs = reseller_settings.SECTIONS["labels"]["subs"]
         _text, markup = labels_home_panel("res", subs)
-        self.assertEqual(_callbacks(markup), ["res:st:lab:user", "res:st:lab:reseller", "res:st:hub"])
+        self.assertEqual(_callbacks(markup), ["res:st:lab:user", "res:st:lab:reseller", "bcl:r:g", "res:st:hub"])
         self.assertIsNone(labels_audience_panel("res", "admin", subs))
 
     def test_every_screen_backs_up_one_step(self) -> None:
@@ -62,10 +62,10 @@ class SectionLayoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_moved_fields_open_in_their_new_sections(self) -> None:
         cases = {
-            "referral_bonus": ("shop", "invite"),
+            "referral_bonus": ("loyalty", "invite"),
             "terms_entry_text": ("limits", "terms"),
             "terms_buy_user_text": ("buy", "terms_buy"),
-            "trial_require_contact": ("buy", "trial_gate"),
+            "trial_require_contact": ("trial", "trial_gate"),
             "btn_main_menu_does_not_exist": None,
             "btn_shop": ("labels", "btn_main"),
         }
@@ -82,9 +82,10 @@ class SectionLayoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_shop_settings_list_the_same_subjects(self) -> None:
         self.assertEqual(
             reseller_settings.HUB_ORDER,
-            ["shop", "menu", "labels", "pay", "access", "limits", "buy", "support", "guides", "notify", "bot"],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "bot"],
         )
-        self.assertEqual(reseller_settings.SECTIONS["buy"]["title"], admin_settings.SECTIONS["buy"]["title"])
+        for sec_id in ("menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support"):
+            self.assertEqual(reseller_settings.SECTIONS[sec_id]["title"], admin_settings.SECTIONS[sec_id]["title"])
 
 
 class StoredLabelTests(unittest.TestCase):

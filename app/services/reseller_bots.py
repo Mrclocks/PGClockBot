@@ -85,10 +85,11 @@ class ResellerBotManager:
             await self._stop_locked(reseller_profile_id)
             # app.bot imports this module; import here, like chat_menu below, to avoid a cycle.
             from app.bot.chat_screen import install_screen_rules
+            from app.bot.dead_end_guard import install_dead_end_guard
             from app.bot.screen_replay import install_replay_guard
 
             bot = Bot(token=token, session=telegram_session(), default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-            bot = install_screen_rules(install_replay_guard(bot))
+            bot = install_dead_end_guard(install_screen_rules(install_replay_guard(bot)))
             registered = False
             try:
                 me = await asyncio.wait_for(bot.get_me(request_timeout=12), timeout=15)
@@ -351,15 +352,20 @@ async def open_notify_bot_for_user(session, user, *, shop_id=ATTRIBUTED_SHOP) ->
 
     Always returns a bot with HTML parse_mode so format_message / <b> tags render.
     """
-    from app.bot import create_bot
-
     reseller_id = getattr(user, "reseller_id", None) if shop_id is ATTRIBUTED_SHOP else shop_id
     if reseller_id:
         bot, should_close = await open_notify_bot_for_reseller(session, int(reseller_id))
         if bot is None:
             raise ShopBotUnavailable("ربات این فروشگاه برای ارسال پیام در دسترس نیست")
         return bot, should_close
-    return create_bot(), True
+    return open_platform_notify_bot(), True
+
+
+def open_platform_notify_bot() -> Bot:
+    """A short-lived main-bot instance for platform messages; the caller closes its session."""
+    from app.bot import create_bot  # app.bot imports the services; a top-level import would be circular
+
+    return create_bot()
 
 
 async def open_notify_bot_for_reseller(session, reseller_user_id: int) -> tuple[Bot | None, bool]:

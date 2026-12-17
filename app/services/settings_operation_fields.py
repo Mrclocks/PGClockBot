@@ -85,6 +85,21 @@ CRYPTO_RATE_FIELDS: list[Field] = [
     ("crypto_quote_minutes", "اعتبار نرخ (دقیقه)", "number"),
 ]
 
+# The general settings of the payment methods that are lists (cards, payment links, API gateways,
+# crypto wallets); the entries themselves are edited in their list, as in the web form.
+PSP_LINK_MODE_KEY = "psp_checkout_link_mode"
+PSP_LINK_MODE_CHOICES: tuple[tuple[str, str], ...] = (("direct", "آدرس خود درگاه"), ("panel", "آدرس پنل فروشگاه"))
+CARD_FIELDS: list[Field] = [
+    ("payment_cards_random", "نمایش کارت تصادفی", "toggle"),
+    ("card_pay_text", "راهنمای پرداخت", "textarea"),
+]
+LINK_GATEWAY_FIELDS: list[Field] = [("gateway_pay_text", "راهنما", "textarea")]
+PSP_FIELDS: list[Field] = [
+    (PSP_LINK_MODE_KEY, "لینک دکمهٔ درگاه", "select"),
+    ("psp_pay_text", "راهنما", "textarea"),
+]
+CRYPTO_WALLET_FIELDS: list[Field] = [("crypto_pay_text", "راهنما", "textarea")]
+
 WALLET_TOPUP_FIELDS: list[Field] = [
     ("wallet_topup_presets", "مبالغ آمادهٔ شارژ (تومان، با کاما)", "text"),
 ]

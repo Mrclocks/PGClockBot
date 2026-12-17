@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
+from app.bot.color_cycle import color_code
+from app.services.button_color_editor import next_color
 from app.bot.edit_mode import EDIT_ROW_TEXT, EditModeMiddleware, editing_as
 from app.bot.handlers import screen_editor as ui_module
 from app.bot.screen_registry import SCREENS, ScreenContext, screen_buttons
@@ -349,6 +351,69 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("💳 شارژ", [b.text.split(" ", 1)[1] for row in markup.inline_keyboard for b in row if " " in b.text])
         self.assertEqual(markup.inline_keyboard[-1][0].callback_data, "nv:w:home")
 
+    def _wallet_color_tap(self, color: str, state: str) -> str:
+        return f"ed:a:y:c.wallet:{self._index('c.wallet', 'btn_wallet_topup')}:{color_code(color)}:{state}"
+
+    async def _wallet_page(self) -> tuple[str, str]:
+        """The color the wallet top-up button shows on the color page, and the page's menu tag."""
+        page = await self._owner("ed:a:oc:c.wallet")
+        markup = page.message.edit_text.await_args.kwargs["reply_markup"]
+        index = self._index("c.wallet", "btn_wallet_topup")
+        prefix = f"ed:a:y:c.wallet:{index}:"
+        button = next(b for row in markup.inline_keyboard for b in row if b.callback_data.startswith(prefix))
+        *_head, code, state = button.callback_data.split(":")
+        self.assertEqual(code, color_code(button.style or ""))
+        return button.style or "", state
+
+    async def test_panel_opens_a_color_page_with_each_button_in_its_own_color(self) -> None:
+        await self._start_editing()
+        panel = await self._owner("ed:a:o:c.wallet")
+        markup = panel.message.edit_text.await_args.kwargs["reply_markup"]
+        firsts = [row[0].callback_data for row in markup.inline_keyboard]
+        self.assertLess(firsts.index("ed:a:n:c.wallet"), firsts.index("ed:a:oc:c.wallet"))
+        page = await self._owner("ed:a:oc:c.wallet")
+        self.assertIn("سفید ← آبی ← سبز ← قرمز", page.message.edit_text.await_args.args[0])
+        rows = page.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
+        self.assertEqual(rows[-1][0].callback_data, SCREENS["c.wallet"].reopen_callback)
+        self.assertEqual(rows[-2][0].callback_data, "ed:a:o:c.wallet")
+
+    async def test_owner_tap_on_the_color_page_steps_the_button_to_the_next_color(self) -> None:
+        await self._start_editing()
+        shown, state = await self._wallet_page()
+        callback = await self._owner(self._wallet_color_tap(shown, state))
+        self.assertFalse(self._alerted(callback))
+        stored = await self._platform("btn_style_wallet_topup")
+        self.assertEqual(stored, next_color(shown))
+        clear_settings_cache()
+        self.assertEqual((await self._wallet_page())[0], stored)
+
+    async def test_double_tap_on_the_color_page_moves_one_step_only(self) -> None:
+        await self._start_editing()
+        shown, state = await self._wallet_page()
+        for _tap in range(2):
+            await self._owner(self._wallet_color_tap(shown, state))
+            clear_settings_cache()
+        self.assertEqual(await self._platform("btn_style_wallet_topup"), next_color(shown))
+
+    async def test_shop_owner_color_tap_stays_in_their_shop(self) -> None:
+        await self._start_editing()
+        index = self._index("c.wallet", "btn_wallet_topup")
+        page = await self._shop("ed:r:oc:c.wallet")
+        markup = page.message.edit_text.await_args.kwargs["reply_markup"]
+        prefix = f"ed:r:y:c.wallet:{index}:"
+        data = next(b.callback_data for row in markup.inline_keyboard for b in row if b.callback_data.startswith(prefix))
+        await self._shop(data)
+        self.assertIsNotNone(await self._shop_value(SHOP_A, "btn_style_wallet_topup"))
+        self.assertIsNone(await self._platform("btn_style_wallet_topup"))
+
+    async def test_color_tap_after_edit_mode_expired_changes_nothing(self) -> None:
+        await self._start_editing()
+        shown, state = await self._wallet_page()
+        edit_mode_store.deactivate(OWNER)
+        callback = await self._owner(self._wallet_color_tap(shown, state))
+        self.assertTrue(self._alerted(callback))
+        self.assertIsNone(await self._platform("btn_style_wallet_topup"))
+
     async def test_owner_renames_the_admin_panel_button_from_the_admin_main_menu(self) -> None:
         await self._start_editing()
         texts = [b.text for b in screen_buttons("a.main", ScreenContext(ui=dict(DEFAULT_SETTINGS)))]
@@ -450,7 +515,10 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self._platform("btn_style_wallet_topup"))
 
     async def test_malformed_callbacks_are_rejected(self) -> None:
-        for data in ("ed:x:h", "ed:a:o:no.such", "ed:a:b:c.wallet:one", "ed:a:c:c.wallet:0", "other", None):
+        for data in (
+            "ed:x:h", "ed:a:o:no.such", "ed:a:b:c.wallet:one", "ed:a:c:c.wallet:0", "ed:a:y:c.wallet:0:z:abcdef",
+            "ed:a:y:c.wallet:0", "ed:a:oc:no.such", "other", None,
+        ):
             with self.subTest(data=data):
                 self.assertIsNone(ui_module.parse_request(data))
 
@@ -599,13 +667,16 @@ class EntryPointTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ed:r:h", await self._shop_menu_section_data(feature_on=True))
         self.assertNotIn("ed:r:h", await self._shop_menu_section_data(feature_on=False))
 
-    async def test_owner_settings_no_longer_carry_the_entry(self) -> None:
+    async def test_owner_appearance_settings_open_on_the_editor_and_keep_its_switch(self) -> None:
         from app.bot.handlers import admin_settings
 
         callback = _callback("adm:st:sec:menu")
-        await admin_settings._render_section(callback, MagicMock(), "menu")
-        markup = callback.message.edit_text.await_args.kwargs["reply_markup"]
-        self.assertNotIn("ed:a:h", [b.callback_data for row in markup.inline_keyboard for b in row])
+        with patch.object(admin_settings, "get_all_settings", AsyncMock(return_value={})):
+            await admin_settings._render_section(callback, MagicMock(), "menu")
+        rows = callback.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
+        self.assertEqual(rows[0][0].callback_data, "ed:a:h")
+        self.assertIn("adm:st:sub:menu:editor", [b.callback_data for row in rows for b in row])
+        self.assertEqual(admin_settings._owner_screen_for_key("screen_editor_enabled"), ("menu", "editor"))
 
     async def test_admin_home_with_the_entry_is_shown_to_the_owner_only(self) -> None:
         from app.bot.handlers import reply_nav

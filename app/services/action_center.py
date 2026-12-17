@@ -12,11 +12,11 @@ from app.db.models import (
     DeliveryFailure,
     Order,
     Payment,
-    PaymentStatus,
     Plan,
     Ticket,
     UserService,
 )
+from app.services.operator_queues import count_pending_receipts
 from app.services.pasarguard import is_pg_permission_denied
 from app.services.pg_read_resilience import PG_READ_UNAVAILABLE_MESSAGE, PgReadUnavailable
 from app.services.service_scope import shop_services_clause
@@ -38,6 +38,7 @@ async def check_pg_connection(
     reseller_user_id: int | None = None,
     session: AsyncSession | None = None,
     stats_max_age: float | None = None,
+    allow_owner_fallback: bool = True,
 ) -> dict[str, Any]:
     """Lightweight PasarGuard reachability probe.
 
@@ -49,10 +50,17 @@ async def check_pg_connection(
             from app.services.pasarguard import get_pg_for_reseller
 
             pg = await get_pg_for_reseller(session, int(reseller_user_id))
-        else:
+        elif allow_owner_fallback:
             from app.services.pasarguard import get_pg
 
             pg = get_pg()
+        else:
+            return {
+                "ok": False,
+                "error": "دسترسی به اتصال پنل مجاز نیست",
+                "version": None,
+                "base_url": None,
+            }
         await pg.ensure_token()
         stats = None
         try:
@@ -114,16 +122,6 @@ async def build_action_center(
     """Daily ops shortcuts: receipts, tickets, failed deliveries, expiring soon."""
     expire_days = max(1, min(30, int(expire_days or 3)))
 
-    pending_q = (
-        select(func.count())
-        .select_from(Payment)
-        .outerjoin(Order, Order.id == Payment.order_id)
-        .where(
-            Payment.status == PaymentStatus.PENDING.value,
-            Payment.receipt_file_id.is_not(None),
-            payment_shop_clause(reseller_id),
-        )
-    )
     tickets_q = select(func.count()).select_from(Ticket).where(
         Ticket.status == "open", ticket_shop_clause(reseller_id)
     )
@@ -138,7 +136,7 @@ async def build_action_center(
     else:
         fail_q = fail_q.where(DeliveryFailure.reseller_id == int(reseller_id))
 
-    pending = int((await session.execute(pending_q)).scalar() or 0)
+    pending = await count_pending_receipts(session, shop_id=reseller_id)
     tickets = int((await session.execute(tickets_q)).scalar() or 0)
     failures = int((await session.execute(fail_q)).scalar() or 0)
 

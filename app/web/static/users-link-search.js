@@ -4,10 +4,13 @@
 
   // A URL with a path (scheme://host/path): the shape of a subscription link, unlike a name or an id.
   const LINK_SHAPE = /^[a-z][a-z0-9+.-]*:\/\/[^\s/]+\/\S+$/i;
+  // A Telegram profile link is a username search, which the GET search already understands.
+  const TELEGRAM_PROFILE = /^[a-z][a-z0-9+.-]*:\/\/(?:www\.)?(?:t\.me|telegram\.me)\//i;
 
   /** True when the search text should be looked up as a subscription link. */
   function looksLikeSubscriptionLink(value) {
-    return LINK_SHAPE.test(String(value || "").trim());
+    const text = String(value || "").trim();
+    return LINK_SHAPE.test(text) && !TELEGRAM_PROFILE.test(text);
   }
 
   /** Send a pasted link through ``linkForm`` (POST) instead of the GET search. */

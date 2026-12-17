@@ -30,7 +30,8 @@ from app.services.reseller_access import load_reseller_actor
 from app.services.resellers import has_bot_perm
 from app.services.staff_cards import format_subscription_owner_card
 from app.services.subscription_lookup import SubscriptionMatch, find_service_by_link, link_token
-from app.services.user_search import MIN_QUERY_LENGTH, clean_handle, search_bot_users, service_owner_clause
+from app.services.user_search import MIN_QUERY_LENGTH, clean_handle, customer_extra_clause, search_bot_users
+from app.services.shop_membership import is_shop_customer, shop_member_clause
 from app.services.users_ops import scoped_users_where
 from app.services.users import get_all_settings
 from app.services.wallet import get_wallet_balance
@@ -54,10 +55,11 @@ SEARCH_PROMPT = (
     "• آیدی عددی تلگرام، مثلاً <code>123456789</code>\n"
     "  (یا حداقل ۴ رقم آخر آیدی)\n"
     "• نام‌کاربری سرویس (حداقل ۳ حرف)\n"
+    "• شماره تماسی که مشتری در همین فروشگاه تأیید کرده، مثلاً <code>09121234567</code>\n"
     "• لینک اشتراک یا توکن آن\n"
     "  <i>(پیام شما پس از جستجو پاک می‌شود)</i>"
 )
-USER_NOT_FOUND_TEXT = "مشتری‌ای با این نام، یوزرنیم یا آیدی پیدا نشد."
+USER_NOT_FOUND_TEXT = "مشتری‌ای با این نام، یوزرنیم، آیدی یا شماره پیدا نشد."
 RESELLER_NOT_FOUND_TEXT = "نماینده‌ای با این نام، یوزرنیم یا آیدی پیدا نشد."
 RESELLER_ASK = "adm:resellers:search"
 RESELLER_BACK = "nv:adm:resellers"
@@ -133,10 +135,12 @@ async def build_result(
         quota_lines=quota,
     )
     if shop_id is None:
-        # The platform cards refuse a customer attributed to a shop, so offer them only when they work.
-        rows = [[InlineKeyboardButton(text="👤 پروفایل مشتری", callback_data=f"adm:users:view:{owner.id}")]]
-        if owner.reseller_id is None:
-            rows.append([InlineKeyboardButton(text="⚙️ مدیریت سرویس", callback_data=f"adm:users:svc:{owner.id}:{service.id}")])
+        # The link found a platform service, whose screen follows the service's shop, so it always opens;
+        # the profile opens for platform customers only (attributed or member), so offer it only then.
+        rows = []
+        if await is_shop_customer(session, owner, None):
+            rows.append([InlineKeyboardButton(text="👤 پروفایل مشتری", callback_data=f"adm:users:view:{owner.id}")])
+        rows.append([InlineKeyboardButton(text="⚙️ مدیریت سرویس", callback_data=f"adm:users:svc:{owner.id}:{service.id}")])
         again, back = PLATFORM_ASK, PLATFORM_BACK
     else:
         rows = [[InlineKeyboardButton(text="👤 پروفایل مشتری", callback_data=f"res:user:{owner.id}")]]
@@ -190,13 +194,13 @@ async def _search_results(
 async def staff_user_search(
     session: AsyncSession, raw: str | None, *, shop_id: int | None
 ) -> tuple[str, InlineKeyboardMarkup]:
-    """Customers of the shop whose name, @username or id match; each result opens the existing card."""
-    scope = BotUser.reseller_id.is_(None) if shop_id is None else scoped_users_where(shop_id)
+    """Customers of the shop whose name, @username, id, service or verified phone match; each opens the existing card."""
+    scope = shop_member_clause(None) if shop_id is None else scoped_users_where(shop_id)
     again, back = (PLATFORM_ASK, PLATFORM_BACK) if shop_id is None else (ASK_CALLBACK, SHOP_BACK)
     card = "adm:users:view:{}" if shop_id is None else "res:user:{}"
     return await _search_results(
         session, raw, scope=scope, card=card, again=again, back=back, not_found=USER_NOT_FOUND_TEXT,
-        also=service_owner_clause(raw, shop_id=shop_id),
+        also=customer_extra_clause(raw, shop_id=shop_id),
     )
 
 

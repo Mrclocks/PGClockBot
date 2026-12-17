@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, PgAdminSubscription, ResellerPlan, ResellerProfile
 from app.services.billing import GB, is_payg
 from app.services.db_safe import rollback_quiet
-from app.services.formatting import format_toman
 from app.services.reseller_plan_extra_packs import (
     DEFAULT_EXTRA_GB_AMOUNTS,
     DEFAULT_EXTRA_USER_AMOUNTS,
@@ -74,50 +73,6 @@ async def load_reseller_plan(
     if not plan_id:
         return None
     return await session.get(ResellerPlan, int(plan_id))
-
-
-async def _charge_wallet(session: AsyncSession, user: BotUser, amount: int) -> None:
-    """Atomically debit shop wallet (optimistic lock on balance)."""
-    if amount <= 0:
-        return
-    uid = int(user.id)
-    need = int(amount)
-    bal = int(user.wallet_balance or 0)
-    if bal < need:
-        raise ValueError(
-            f"موجودی کیف پول کافی نیست.\n"
-            f"لازم: {format_toman(need)}\n"
-            f"موجودی: {format_toman(bal)}"
-        )
-    with session.no_autoflush:
-        result = await session.execute(
-            update(BotUser)
-            .where(BotUser.id == uid, BotUser.wallet_balance >= need)
-            .values(wallet_balance=BotUser.wallet_balance - need)
-            .execution_options(synchronize_session=False)
-        )
-    if result.rowcount != 1:
-        await session.refresh(user)
-        raise ValueError(
-            f"موجودی کیف پول کافی نیست.\n"
-            f"لازم: {format_toman(need)}\n"
-            f"موجودی: {format_toman(int(user.wallet_balance or 0))}"
-        )
-    await session.refresh(user)
-
-
-async def _refund_wallet(session: AsyncSession, user: BotUser, amount: int) -> None:
-    if amount <= 0:
-        return
-    uid = int(user.id)
-    with session.no_autoflush:
-        await session.execute(
-            update(BotUser)
-            .where(BotUser.id == uid)
-            .values(wallet_balance=BotUser.wallet_balance + int(amount))
-            .execution_options(synchronize_session=False)
-        )
-    await session.refresh(user)
 
 
 def _admin_max_users(admin: dict) -> int:

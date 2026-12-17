@@ -4,7 +4,9 @@
 ``shop_router`` (shop owner, own shop only, shop bot only) share the views.
 Callback data ``ed:<a|r>:<view>[:<screen>[:<button>[:<color>]]]``:
 ``h`` switches, ``f1``/``f0`` feature on/off (owner), ``m1``/``m0`` my edit
-mode, ``o`` a menu's buttons, ``b`` one button, ``t`` new text, ``c`` color,
+mode, ``o`` a menu's buttons, ``oc`` the same buttons drawn in their colors, where
+``y`` (``…:y:<screen>:<button>:<shown color>:<tag>``) steps one to the next color with a tap,
+``b`` one button, ``t`` new text, ``c`` color,
 ``n``/``nr`` new/default title, ``d``/``dh``/``dr`` new/hidden/default caption;
 every view but the switches needs my edit mode to be on.
 A menu whose rows can be regrouped also links to «▦ چیدمان منو» and shows ⬆️/⬇️ beside its
@@ -30,12 +32,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.admin_menu_entries import APPEARANCE_CALLBACK
 from app.bot import keyboards as kb
+from app.bot.color_cycle import (
+    CODE_TO_COLOR,
+    RESET_CODE,
+    color_code,
+    color_toast,
+    cycle_hint,
+    cycle_label,
+    is_shared,
+    styled_button,
+    swatch,
+)
 from app.bot.catalog_panel import BTN_DOWN, BTN_NO_MOVE, BTN_UP, catalog_lines, catalog_rows, columns_row
 from app.bot.edit_mode import (
     CATALOG_ROW_ROOT,
     CATALOG_ROW_SCREENS,
     EDIT_CALLBACK_ROOT,
     MENU_ROWS_ROOT,
+    MENU_TOOLS_ROOT,
     TEXT_EDIT_ROOT,
     audience_code,
 )
@@ -49,15 +63,17 @@ from app.services.user_errors import domain_error_text
 from app.services import bot_feedback_texts as feedback
 from app.services.bot_texts import SCREEN_TEXT_GROUPS
 from app.services.button_color_editor import (
-    COLOR_NAMES,
     COLOR_SWATCHES,
+    ColorChangedError,
     ColorItem,
+    cycle_button_color,
     find_color_item,
     reset_button_color,
     set_button_color,
     shared_button_count,
 )
 from app.services.catalog_order import CATALOG_SCREENS, CatalogList, catalog_list, default_token, is_list_token
+from app.services.main_menu_items import MAIN_MENU_SCREENS
 from app.services.menu_rows import EXTERNAL_ORDER_SETTINGS, MenuOrder, catalog_columns, fingerprint, parse_layout
 from app.services.menu_rows import setting_key as rows_setting_key
 from app.services.resellers import get_reseller_profile
@@ -94,8 +110,6 @@ logger = logging.getLogger(__name__)
 owner_router = Router(name="screen_editor_owner")
 shop_router = Router(name="screen_editor_shop")
 
-_CODE_TO_COLOR = {"w": "", "p": "primary", "s": "success", "d": "danger"}
-_RESET_CODE = "x"
 # Where «⬅️ بازگشت» leads from the switches: the screen each panel opens them from.
 _SETTINGS_BACK = {"a": APPEARANCE_CALLBACK, "r": "res:st:sec:menu"}
 _CANCEL_WORDS = ["انصراف", "لغو", "cancel"]
@@ -111,6 +125,10 @@ BTN_SCREEN_TEXTS = "🔤 سایر متن‌های این صفحه"
 BTN_CATALOG_ROWS = "🗂 نام و رنگ دسته‌ها و پلن‌ها"
 BTN_MENU_ROWS = "▦ چیدمان منو"
 BTN_ORDER_RESET = "↺ ترتیب پیش‌فرض"
+BTN_COLOR_MODE = "🎨 رنگ با یک لمس"
+BTN_EDIT_MODE_PANEL = "✏️ متن و ترتیب"
+BTN_VISIBILITY = "👁 نمایش و پنهان دکمه‌ها"
+BTN_RESET_MENU = "↺ پیش‌فرض این منو"
 TEXT_HINT_ORDER = "روی هر دکمه بزنید تا متن یا رنگش عوض شود؛ با ⬆️ و ⬇️ جایش عوض می‌شود."
 TEXT_SHARED_ORDER = {
     "menu_order": "ترتیب منوی اصلی بین ادمین و مشتری یکی است و همان ترتیب «ظاهر ربات › چیدمان منو» در وب‌پنل است.",
@@ -171,14 +189,16 @@ def parse_request(data: str | None) -> EditRequest | None:
     try:
         if view in {"h", "f1", "f0", "m1", "m0"} and not rest:
             return EditRequest(audience, view)
-        if view in {"o", "n", "nr", "d", "dh", "dr"} and len(rest) == 1 and rest[0] in SCREENS:
+        if view in {"o", "oc", "n", "nr", "d", "dh", "dr"} and len(rest) == 1 and rest[0] in SCREENS:
             return EditRequest(audience, view, screen_id=rest[0])
         if view == "o" and len(rest) == 2 and rest[0] in CATALOG_SCREENS and is_list_token(rest[1]):
             return EditRequest(audience, view, screen_id=rest[0], context=rest[1])
         state = rest.pop() if len(rest) in {3, 4} and _STATE.fullmatch(rest[-1]) else ""
         if view in {"b", "t"} and len(rest) == 2 and rest[0] in SCREENS:
             return EditRequest(audience, view, screen_id=rest[0], index=int(rest[1]), state=state)
-        if view == "c" and len(rest) == 3 and rest[0] in SCREENS:
+        if view in {"c", "y"} and len(rest) == 3 and rest[0] in SCREENS:
+            if view == "y" and rest[2] not in CODE_TO_COLOR:
+                return None
             return EditRequest(audience, view, screen_id=rest[0], index=int(rest[1]), code=rest[2], state=state)
     except ValueError:
         return None
@@ -193,10 +213,6 @@ def _button(text: str, data: str, *, style: str | None = None) -> InlineKeyboard
     if style:
         return InlineKeyboardButton(text=text, callback_data=data, style=style)
     return InlineKeyboardButton(text=text, callback_data=data)
-
-
-def _swatch(color: str) -> str:
-    return f"{COLOR_SWATCHES.get(color, '⚪')} {COLOR_NAMES.get(color, color)}"
 
 
 # ── Views ────────────────────────────────────────────────────────────────────
@@ -251,7 +267,11 @@ def panel_view(actor: EditorActor, screen: EditorScreen, *, minutes_left: int) -
     group_id = SCREEN_TEXT_GROUPS.get(spec.id)
     if group_id:
         text_rows.append([_button(BTN_SCREEN_TEXTS, f"{TEXT_EDIT_ROOT}:{audience_code(actor)}:p:{group_id}")])
-    rows = text_rows + _catalog_rows(actor, screen) + rows
+    color_entry = []
+    if colorable_buttons(actor, screen):
+        color_entry = [[_button(BTN_COLOR_MODE, _cb(actor, "oc", spec.id), style="primary")]]
+    # The menu title and caption stay first; the one-tap colour page follows them.
+    rows = text_rows + color_entry + _catalog_rows(actor, screen) + rows
     if spec.id in CATALOG_ROW_SCREENS:
         rows.append([_button(BTN_CATALOG_ROWS, f"{CATALOG_ROW_ROOT}:{audience_code(actor)}:l")])
     arrangement = _arrangement_row(actor, screen, can_reorder=len(movable) > 1)
@@ -259,6 +279,9 @@ def panel_view(actor: EditorActor, screen: EditorScreen, *, minutes_left: int) -
         rows.append(arrangement)
     if screen.catalog is not None:
         rows.append(columns_row(audience_code(actor), spec.id, catalog_columns(ui, spec.id)))
+    has_edits = bool(rows)
+    if has_edits:
+        rows.append(_tools_row(actor, spec.id))
     rows.append([_button(BTN_BACK_TO_MENU, spec.reopen_callback)])
     lines = [f"✏️ <b>ویرایش: {html.escape(spec.title)}</b>"]
     if screen.catalog is not None and screen.catalog.items:
@@ -268,7 +291,7 @@ def panel_view(actor: EditorActor, screen: EditorScreen, *, minutes_left: int) -
         shared = TEXT_SHARED_ORDER.get(EXTERNAL_ORDER_SETTINGS.get(spec.id, ""))
         if shared:
             lines.append(shared)
-    elif len(rows) > 1:
+    elif has_edits:
         lines.append("روی تیتر، توضیح یا یک دکمه بزنید تا آن را عوض کنید.")
     else:
         lines.append("در این منو چیزی برای ویرایش شما نیست.")
@@ -282,6 +305,16 @@ def _catalog_rows(actor: EditorActor, screen: EditorScreen) -> list[list[InlineK
     return catalog_rows(audience_code(actor), screen.spec.id, screen.catalog)
 
 
+def _tools_row(actor: EditorActor, screen_id: str) -> list[InlineKeyboardButton]:
+    """«👁 نمایش و پنهان» (main menus only) and «↺ پیش‌فرض این منو», handled in ``menu_editor_tools``."""
+    prefix = f"{MENU_TOOLS_ROOT}:{audience_code(actor)}"
+    row = []
+    if screen_id in MAIN_MENU_SCREENS:
+        row.append(_button(BTN_VISIBILITY, f"{prefix}:v:{screen_id}"))
+    row.append(_button(BTN_RESET_MENU, f"{prefix}:z:{screen_id}"))
+    return row
+
+
 def _rows_cb(actor: EditorActor, *parts: object) -> str:
     return ":".join([MENU_ROWS_ROOT, audience_code(actor), *map(str, parts)])
 
@@ -290,8 +323,10 @@ def _panel_button_row(
     actor: EditorActor, screen: EditorScreen, index: int, button: ScreenButton, movable: tuple[str, ...]
 ) -> list[InlineKeyboardButton]:
     """The button itself, between ⬆️ and ⬇️ when it is one of the menu's movable buttons (➖ at either end)."""
-    label = _button(
-        f"{_button_marker(actor, button, screen.ui)} {button.text}", _cb(actor, "b", screen.spec.id, index, screen.state)
+    label = styled_button(
+        f"{_button_marker(actor, button, screen.ui)} {button.text}",
+        _cb(actor, "b", screen.spec.id, index, screen.state),
+        _button_color(actor, button, screen.ui) or "",
     )
     if button.order_key not in movable:
         return [label]
@@ -331,7 +366,7 @@ def button_view(
         rows.append([_button(BTN_EDIT_TEXT, _cb(actor, "t", spec.id, index, state))])
     if color_ok:
         item = find_color_item(ui, button.style_id, for_reseller=actor.for_reseller)
-        lines.append(f"رنگ فعلی: {_swatch(item.color)} · پیش‌فرض: {_swatch(item.default)}")
+        lines.append(f"رنگ فعلی: {swatch(item.color)} · پیش‌فرض: {swatch(item.default)}")
         shared = shared_button_count(item.style_id)
         if shared > 1:
             lines.append(f"⚠️ این رنگ بین {shared} دکمه مشترک است و همه با هم عوض می‌شوند.")
@@ -347,13 +382,13 @@ def _color_rows(
 ) -> list[list[InlineKeyboardButton]]:
     buttons = [
         _button(
-            f"{'✓ ' if color == item.color else ''}{_swatch(color)}",
+            f"{'✓ ' if color == item.color else ''}{swatch(color)}",
             _cb(actor, "c", screen_id, index, code, state),
             style=color or None,
         )
-        for code, color in _CODE_TO_COLOR.items()
+        for code, color in CODE_TO_COLOR.items()
     ]
-    return [buttons[0:2], buttons[2:4], [_button(BTN_RESET, _cb(actor, "c", screen_id, index, _RESET_CODE, state))]]
+    return [buttons[0:2], buttons[2:4], [_button(BTN_RESET, _cb(actor, "c", screen_id, index, RESET_CODE, state))]]
 
 
 def _editable_parts(actor: EditorActor, button: ScreenButton, ui: dict[str, str]) -> tuple[bool, bool]:
@@ -368,11 +403,50 @@ def _editable_parts(actor: EditorActor, button: ScreenButton, ui: dict[str, str]
     return label_ok, color_ok
 
 
+def _button_color(actor: EditorActor, button: ScreenButton, ui: dict[str, str]) -> str | None:
+    """The button's current color, or None when this actor may not change it."""
+    if not _editable_parts(actor, button, ui)[1]:
+        return None
+    return find_color_item(ui, button.style_id, for_reseller=actor.for_reseller).color
+
+
 def _button_marker(actor: EditorActor, button: ScreenButton, ui: dict[str, str]) -> str:
-    _label_ok, color_ok = _editable_parts(actor, button, ui)
-    if not color_ok:
-        return "✏️"
-    return COLOR_SWATCHES.get(find_color_item(ui, button.style_id, for_reseller=actor.for_reseller).color, "⚪")
+    color = _button_color(actor, button, ui)
+    return "✏️" if color is None else COLOR_SWATCHES.get(color, "⚪")
+
+
+def colorable_buttons(actor: EditorActor, screen: EditorScreen) -> list[tuple[int, ScreenButton, str]]:
+    """Position, button and current color of every button on the menu this actor may recolor."""
+    found = []
+    for index, button in enumerate(screen.buttons):
+        color = _button_color(actor, button, screen.ui)
+        if color is not None:
+            found.append((index, button, color))
+    return found
+
+
+def color_panel_view(actor: EditorActor, screen: EditorScreen) -> tuple[str, InlineKeyboardMarkup]:
+    """The menu's buttons drawn in their own colors; a tap steps one to the next color."""
+    spec = screen.spec
+    colorable = colorable_buttons(actor, screen)
+    rows = [
+        [
+            styled_button(
+                cycle_label(button.text, button.style_id),
+                _cb(actor, "y", spec.id, index, color_code(color), screen.state),
+                color,
+            )
+        ]
+        for index, button, color in colorable
+    ]
+    rows.append([_button(BTN_EDIT_MODE_PANEL, _cb(actor, "o", spec.id))])
+    rows.append([_button(BTN_BACK_TO_MENU, spec.reopen_callback)])
+    lines = [f"🎨 <b>رنگ دکمه‌های {html.escape(spec.title)}</b>"]
+    if colorable:
+        lines.append(cycle_hint(any_shared=any(is_shared(button.style_id) for _i, button, _c in colorable)))
+    else:
+        lines.append("در این منو دکمه‌ای نیست که رنگش را بتوانید عوض کنید.")
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 # ── Shared handling ──────────────────────────────────────────────────────────
@@ -495,6 +569,10 @@ async def _screen_views(
         await callback.answer()
         await _show(callback, panel_for(actor, screen))
         return
+    if request.view == "oc":
+        await callback.answer()
+        await _show(callback, color_panel_view(actor, screen))
+        return
     if request.view in {"n", "d"}:
         await _ask_screen_text(callback, actor, screen, state, part="title" if request.view == "n" else "caption")
         return
@@ -505,6 +583,9 @@ async def _screen_views(
         # The message predates a move: its button number may now name another button.
         raise ValueError(TEXT_MENU_CHANGED)
     button = _button_at(screen, request.index)
+    if request.view == "y":
+        await _cycle_color(callback, session, actor, screen, button, request.code)
+        return
     if request.view == "t":
         await _ask_label(callback, actor, screen, request.index, button, state)
         return
@@ -522,16 +603,42 @@ async def _save_color(
 ) -> EditorScreen:
     if not _editable_parts(actor, button, screen.ui)[1]:
         raise ValueError("رنگ این دکمه قابل ویرایش نیست.")
-    if code == _RESET_CODE:
+    if code == RESET_CODE:
         await reset_button_color(session, style_id=button.style_id, for_reseller=actor.for_reseller, shop_id=actor.shop_id)
-    elif code in _CODE_TO_COLOR:
+    elif code in CODE_TO_COLOR:
         await set_button_color(
-            session, style_id=button.style_id, color=_CODE_TO_COLOR[code], for_reseller=actor.for_reseller, shop_id=actor.shop_id
+            session, style_id=button.style_id, color=CODE_TO_COLOR[code], for_reseller=actor.for_reseller, shop_id=actor.shop_id
         )
     else:
         raise ValueError(feedback.INVALID)
     edit_mode_store.extend(actor)
     return await load_screen(session, actor, screen.spec.id)
+
+
+async def _cycle_color(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    actor: EditorActor,
+    screen: EditorScreen,
+    button: ScreenButton,
+    code: str,
+) -> None:
+    """One tap in «🎨 رنگ با یک لمس»: the button takes the next color and the color page is drawn again."""
+    color = _button_color(actor, button, screen.ui)
+    if color is None:
+        raise ValueError("رنگ این دکمه قابل ویرایش نیست.")
+    item = find_color_item(screen.ui, button.style_id, for_reseller=actor.for_reseller)
+    try:
+        color = await cycle_button_color(
+            session, item=item, shown_color=CODE_TO_COLOR[code], for_reseller=actor.for_reseller, shop_id=actor.shop_id
+        )
+        edit_mode_store.extend(actor)
+        toast = color_toast(color)
+    except ColorChangedError as exc:
+        toast = domain_error_text(exc)
+    screen = await load_screen(session, actor, screen.spec.id)
+    await callback.answer(toast)
+    await _show(callback, color_panel_view(actor, screen))
 
 
 async def _ask_label(

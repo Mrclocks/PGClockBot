@@ -186,6 +186,7 @@
   }
 
   function serviceStatusBadge(s) {
+    if (s.admin_hold) return badge("غیرفعال توسط مدیریت", "danger");
     if (s.is_cancelled) return badge("لغوشده", "danger");
     if (s.cancellation_pending) return badge("در انتظار لغو", "warn");
     return badge(s.status_fa || s.status || "—", statusTone(s.status));
@@ -361,7 +362,18 @@
     </form>`;
   }
 
+  /** Staff turned the service off: say why; the time left is kept and nothing can be changed meanwhile. */
+  function adminHoldNoticeHtml(s) {
+    if (!s.admin_hold) return "";
+    const reason = String(s.admin_hold.reason || "").trim();
+    return `<div class="notice is-danger" role="status"><span class="notice-icon">${icon("pause", 20)}</span>
+      <div class="notice-body"><strong>این سرویس توسط مدیریت غیرفعال شده است</strong>
+        ${reason ? `<span>علت: <bdi dir="auto">${esc(reason)}</bdi></span>` : ""}
+        <span>زمان باقی‌مانده حفظ می‌شود. تا فعال شدن دوباره، هیچ تغییری روی این سرویس ممکن نیست.</span></div></div>`;
+  }
+
   function serviceActionsHtml(s, features) {
+    if (s.admin_hold) return "";
     const id = Number(s.id) || 0;
     const open = !s.is_cancelled && !s.cancellation_pending;
     const rows = [];
@@ -466,6 +478,7 @@
           : `<span class="muted sm">جزئیات سرویس</span><h1 dir="ltr">${esc(s.username || "—")}</h1>`}</div>
         <button type="button" class="icon-btn" data-action="refresh-service" data-id="${id}" aria-label="به‌روزرسانی اطلاعات از پنل">${icon("refresh")}</button>
       </header>
+      ${adminHoldNoticeHtml(s)}
       ${freezeNoticeHtml(s)}
       ${serviceUsageHtml(s)}
       ${serviceLinkHtml(s, features)}

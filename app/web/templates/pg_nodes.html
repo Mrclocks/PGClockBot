@@ -54,7 +54,7 @@
         <td class="mono li-sub" data-sort-value="{{ n.get('address') or n.get('host') or '' }}"><bdi dir="ltr">{{ n.get('address') or n.get('host') or '—' }}{% if n.get('port') %}:{{ n.get('port') }}{% endif %}</bdi></td>
         <td class="li-badge" data-sort-value="{{ (n.get('status') or n.get('connection_status') or '')|string|lower }}">
           {% set st = (n.get('status') or n.get('connection_status') or '')|string|lower %}
-          <span class="badge {% if st in ['connected','online','healthy'] %}connected{% elif 'connect' in st %}connecting{% elif st in ['error','offline','unhealthy','disabled','disconnected'] %}danger{% else %}neutral{% endif %}">
+          <span class="badge {% if st in ['connected','online','healthy'] %}connected{% elif 'connect' in st %}connecting{% elif st in ['error','offline','unhealthy','disconnected'] %}danger{% else %}neutral{% endif %}">
             <bdi dir="auto">{{ (n.get('status') or n.get('connection_status')) | node_status }}</bdi>
           </span>
         </td>

@@ -49,6 +49,7 @@ from app.services.stuck_order_resolution import (
     tell_customer_refunded,
 )
 from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
+from app.services.delivery import DeliverySendError
 from app.services.delivery_failures import record_delivery_failure
 
 logger = logging.getLogger(__name__)
@@ -66,8 +67,8 @@ RETRY_BACKOFF = (
     timedelta(minutes=30),
 )
 RETRY_WINDOW = timedelta(hours=AUTO_RETRY_WINDOW_HOURS)
-# ShopBotUnavailable is a ValueError: a shop without its own bot cannot be messaged.
-NOTICE_ERRORS = (TelegramAPIError, SQLAlchemyError, ValueError)
+# ShopBotUnavailable is a ValueError; DeliverySendError is raised when buyer send fails.
+NOTICE_ERRORS = (TelegramAPIError, SQLAlchemyError, ValueError, DeliverySendError)
 
 REASON_EXHAUSTED = "چند تلاش خودکار انجام شد ولی پاسارگارد سفارش را اعمال نکرد"
 REASON_WINDOW = "در مهلت تلاش خودکار، پاسارگارد در دسترس نبود یا سفارش را اعمال نکرد"

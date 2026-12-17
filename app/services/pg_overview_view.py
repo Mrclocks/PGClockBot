@@ -11,6 +11,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.services.node_status import NodeHealth, summarize_node_kinds
+
 # PasarGuard has named these counters differently across versions.
 _TOTAL_KEYS = ("total_user", "total_users", "users_total")
 _ONLINE_KEYS = ("online_users", "users_online")
@@ -98,10 +100,9 @@ def panel_version(system_stats: Mapping[str, Any] | None) -> str | None:
     return None
 
 
-def node_counts(nodes: list[Mapping[str, Any]] | None) -> tuple[int, int]:
-    """(connected, total) from overview node cards."""
-    cards = [n for n in nodes or [] if isinstance(n, Mapping)]
-    return sum(1 for n in cards if n.get("status_kind") == "ok"), len(cards)
+def node_health(nodes: list[Mapping[str, Any]] | None) -> NodeHealth:
+    """Node counts from overview node cards; nodes an admin disabled are kept apart from the active ones."""
+    return summarize_node_kinds(n.get("status_kind") or "neutral" for n in nodes or [] if isinstance(n, Mapping))
 
 
 def nodes_state(connected: int, total: int) -> str:
@@ -121,12 +122,13 @@ def overview_view(
 ) -> dict[str, Any]:
     """Everything the cards need. A non-owner never gets panel-wide counts, version or nodes."""
     counts = owner_user_counts(system_stats) if owner else owned_user_counts(user_stats)
-    connected, total = node_counts(nodes) if owner else (0, 0)
+    health = node_health(nodes if owner else None)
     return {
         "counts": counts,
         "segments": segments(counts),
         "version": panel_version(system_stats) if owner else None,
-        "nodes_connected": connected,
-        "nodes_total": total,
-        "nodes_state": nodes_state(connected, total),
+        "nodes_connected": health.connected,
+        "nodes_total": health.active,
+        "nodes_disabled": health.disabled,
+        "nodes_state": nodes_state(health.connected, health.active),
     }

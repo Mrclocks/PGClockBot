@@ -49,6 +49,7 @@ from app.services.pg_admin_roles import (
     is_missing_role_rejection,
     resolve_new_admin_role_id,
 )
+from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
     close_access_warning,
@@ -90,6 +91,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
     ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
+    ("services_disable", "غیرفعال‌سازی تک‌سرویس مشتری با حفظ زمان"),
     ("customers_approve", "تأیید ورود مشتریان جدید"),
     ("outage_reports", "گزارش قطعی مشتریان"),
     ("loyalty", "باشگاه مشتریان"),
@@ -136,7 +138,7 @@ FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
     ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "finance_export", "emergency_service", "reservations", "service_cleanup", "free_checkout",
-                            "accounts_disable")),
+                            "accounts_disable", "services_disable")),
 )
 
 
@@ -601,6 +603,8 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
     from app.services.billing import BILLING_MODE_PAYG
     from app.services.formatting import format_toman
     from app.services.pg_admin_subscription import EXTRA_GB, EXTRA_USERS, is_addon_plan, plan_keeps_extra, plan_kind_of
+    # Local like the import above: pg_admin_subscription -> billing -> reseller_access -> this module.
+    from app.services.reseller_plan_capacity import capacity_summary, has_capacity_fields
 
     desc = html.escape((plan.description or "").strip() or "بدون توضیح")
     name = html.escape((plan.name or "").strip() or "—")
@@ -634,6 +638,8 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
         f"نوع: <b>{reseller_billing_mode_label(mode)}</b>",
         f"قیمت ورود: <b>{format_toman(plan.price, currency) if plan.price else 'رایگان'}</b>",
     ]
+    if has_capacity_fields(plan):
+        lines.extend(capacity_summary(plan, currency=currency))
     if mode == BILLING_MODE_PAYG:
         rate = int(getattr(plan, "price_per_gb", 0) or 0)
         lines.append(
@@ -2420,7 +2426,23 @@ async def reject_application(
     reviewer_tg: int | None,
     admin_note: str | None = None,
 ) -> None:
-    if app.status not in _OPEN_APPLICATION_STATUSES:
+    claim_values: dict[str, object] = {
+        "status": ResellerApplicationStatus.REJECTED.value,
+        "reviewed_by": reviewer_tg,
+    }
+    if admin_note:
+        claim_values["admin_note"] = admin_note
+    with session.no_autoflush:
+        claim = await session.execute(
+            update(ResellerApplication)
+            .where(
+                ResellerApplication.id == int(app.id),
+                ResellerApplication.status.in_(tuple(_OPEN_APPLICATION_STATUSES)),
+            )
+            .values(**claim_values)
+            .execution_options(synchronize_session=False)
+        )
+    if claim.rowcount != 1:
         raise ValueError("وضعیت درخواست قابل تغییر نیست")
     # Close unpaid checkout so it cannot be paid after reject.
     if (
@@ -2429,8 +2451,6 @@ async def reject_application(
     ):
         order = await session.get(Order, int(app.order_id))
         if order and (order.status or "") not in _DEAD_ORDER_STATUSES:
-            from sqlalchemy import update
-
             await session.execute(
                 update(Order)
                 .where(
@@ -2581,6 +2601,15 @@ async def _close_applications_of_revoked_shop(session: AsyncSession, user_id: in
     )
 
 
+async def _demote_to_platform_customer(session: AsyncSession, user: BotUser) -> None:
+    """The former reseller becomes a plain user whose account the platform holds; the caller commits."""
+    if user.role == Role.RESELLER.value:
+        user.role = Role.USER.value
+    first_shop = await hand_account_to_platform(session, user)
+    if first_shop is not None:
+        logger.info("revoke_reseller: account %s handed to the platform (was attributed to shop %s)", user.id, first_shop)
+
+
 async def _revoke_reseller_tree(
     session: AsyncSession,
     user_id: int,
@@ -2645,6 +2674,7 @@ async def _revoke_reseller_tree(
     await session.execute(
         update(BotUser).where(BotUser.reseller_id == user_id).values(reseller_id=None)
     )
+    await move_members_to_platform(session, user_id)
     await session.execute(
         update(Order).where(Order.reseller_id == user_id).values(reseller_id=None)
     )
@@ -2660,8 +2690,7 @@ async def _revoke_reseller_tree(
 
     await session.delete(profile)
     await _drop_removed_admin_subscription(session, run, pg_username)
-    if user.role == Role.RESELLER.value:
-        user.role = Role.USER.value
+    await _demote_to_platform_customer(session, user)
 
     if commit:
         await session.commit()

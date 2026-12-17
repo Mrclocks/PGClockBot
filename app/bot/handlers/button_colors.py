@@ -6,8 +6,10 @@ shop. Rules live in ``app.services.button_color_editor``; these handlers only
 parse callbacks, check the actor, call it and render.
 
 Callback data: ``bcl:<a|r>:g`` groups, ``bcl:<a|r>:g:<group>:<page>`` one
-group, ``bcl:<a|r>:i:<group>:<style_id>`` picker,
-``bcl:<a|r>:s:<group>:<style_id>:<w|p|s|d|x>`` save (``x`` = default).
+group, ``bcl:<a|r>:y:<group>:<style_id>:<w|p|s|d>`` one tap on a button of the group: step it to
+the next color (the code is the color it showed, so a double tap moves it one step only).
+``bcl:<a|r>:i:<group>:<style_id>`` picker and ``bcl:<a|r>:s:<group>:<style_id>:<w|p|s|d|x>``
+save (``x`` = default) still serve the buttons of older messages.
 """
 
 from __future__ import annotations
@@ -21,22 +23,35 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.color_cycle import (
+    CODE_TO_COLOR,
+    COLOR_TO_CODE,
+    RESET_CODE,
+    color_code,
+    color_toast,
+    cycle_hint,
+    cycle_label,
+    is_shared,
+    styled_button,
+    swatch,
+)
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.user_errors import domain_error_text
 from app.services import bot_feedback_texts as feedback
 from app.services.button_color_editor import (
-    COLOR_NAMES,
-    COLOR_SWATCHES,
     PLATFORM_SCOPE,
+    ColorChangedError,
     ColorGroup,
     ColorItem,
     color_groups,
+    cycle_button_color,
     find_color_item,
     reset_button_color,
     set_button_color,
     shared_button_count,
 )
+from app.services.button_styles import grouped_catalog
 from app.services.resellers import has_bot_perm
 from app.services.users import get_all_settings
 
@@ -46,16 +61,10 @@ owner_router = Router(name="button_colors_owner")
 shop_router = Router(name="button_colors_shop")
 
 ITEMS_PER_PAGE = 8
-# Settings section (same id in the owner and shop settings) that links here.
-COLORS_SECTION = "menu"
 _CALLBACK_ROOT = "bcl"
-_CODE_TO_COLOR = {"w": "", "p": "primary", "s": "success", "d": "danger"}
-_COLOR_TO_CODE = {color: code for code, color in _CODE_TO_COLOR.items()}
-_RESET_CODE = "x"
 _SETTINGS_BACK = {"a": "adm:st:sec:menu", "r": "res:st:sec:menu"}
 
 TITLE_GROUPS = "🎨 <b>رنگ دکمه‌ها</b>\nیک گروه را انتخاب کنید."
-HINT_GROUP = "روی دکمه‌ای بزنید تا رنگش را عوض کنید."
 SHARED_WARNING = "⚠️ این رنگ بین {count} دکمه مشترک است و همه با هم عوض می‌شوند."
 BTN_ENTRY = "🎨 رنگ دکمه‌ها"
 BTN_RESET = "↺ پیش‌فرض"
@@ -81,6 +90,15 @@ def entry_button(*, for_reseller: bool) -> InlineKeyboardButton:
     return InlineKeyboardButton(text=BTN_ENTRY, callback_data=f"{_CALLBACK_ROOT}:{audience}:g")
 
 
+def group_entry_button(style_id: str, *, for_reseller: bool, text: str) -> InlineKeyboardButton | None:
+    """A button straight to the color group holding ``style_id``; None when the actor may not color it."""
+    audience = "r" if for_reseller else "a"
+    for index, (_name, rows) in enumerate(grouped_catalog(for_reseller=for_reseller)):
+        if any(row["id"] == style_id for row in rows):
+            return InlineKeyboardButton(text=text, callback_data=f"{_CALLBACK_ROOT}:{audience}:g:{index}:0")
+    return None
+
+
 def parse_request(data: str | None) -> ColorRequest | None:
     """Parse callback data; None for anything malformed."""
     parts = (data or "").split(":")
@@ -98,6 +116,10 @@ def parse_request(data: str | None) -> ColorRequest | None:
             return ColorRequest(
                 audience, "save", group_index=int(parts[3]), style_id=parts[4], code=parts[5]
             )
+        if view == "y" and len(parts) == 6 and parts[5] in CODE_TO_COLOR:
+            return ColorRequest(
+                audience, "cycle", group_index=int(parts[3]), style_id=parts[4], code=parts[5]
+            )
     except ValueError:
         return None
     return None
@@ -107,10 +129,6 @@ def _button(text: str, data: str, *, style: str | None = None) -> InlineKeyboard
     if style:
         return InlineKeyboardButton(text=text, callback_data=data, style=style)
     return InlineKeyboardButton(text=text, callback_data=data)
-
-
-def _swatch(color: str) -> str:
-    return f"{COLOR_SWATCHES.get(color, '⚪')} {COLOR_NAMES.get(color, color)}"
 
 
 def groups_view(groups: list[ColorGroup], audience: str) -> tuple[str, InlineKeyboardMarkup]:
@@ -131,9 +149,10 @@ def group_view(
     shown = group.items[page * ITEMS_PER_PAGE : (page + 1) * ITEMS_PER_PAGE]
     rows = [
         [
-            _button(
-                f"{COLOR_SWATCHES.get(item.color, '⚪')} {item.label}",
-                f"{_CALLBACK_ROOT}:{audience}:i:{group_index}:{item.style_id}",
+            styled_button(
+                cycle_label(item.label, item.style_id),
+                f"{_CALLBACK_ROOT}:{audience}:y:{group_index}:{item.style_id}:{color_code(item.color)}",
+                item.color,
             )
         ]
         for item in shown
@@ -149,7 +168,8 @@ def group_view(
     title = f"🎨 <b>{html.escape(group.name)}</b>"
     if pages > 1:
         title += f" ({page + 1}/{pages})"
-    return f"{title}\n{HINT_GROUP}", InlineKeyboardMarkup(inline_keyboard=rows)
+    hint = cycle_hint(any_shared=any(is_shared(item.style_id) for item in shown))
+    return f"{title}\n{hint}", InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def picker_view(
@@ -158,19 +178,19 @@ def picker_view(
     prefix = f"{_CALLBACK_ROOT}:{audience}:s:{group_index}:{item.style_id}"
     color_buttons = [
         _button(
-            f"{'✓ ' if color == item.color else ''}{_swatch(color)}",
+            f"{'✓ ' if color == item.color else ''}{swatch(color)}",
             f"{prefix}:{code}",
             style=color or None,
         )
-        for color, code in _COLOR_TO_CODE.items()
+        for color, code in COLOR_TO_CODE.items()
     ]
     rows = [color_buttons[0:2], color_buttons[2:4]]
-    rows.append([_button(BTN_RESET, f"{prefix}:{_RESET_CODE}")])
+    rows.append([_button(BTN_RESET, f"{prefix}:{RESET_CODE}")])
     rows.append([kb.back_button(None, f"{_CALLBACK_ROOT}:{audience}:g:{group_index}:{page}")])
     lines = [
         f"🎨 <b>{html.escape(item.label)}</b>",
-        f"رنگ فعلی: {_swatch(item.color)}",
-        f"پیش‌فرض: {_swatch(item.default)}",
+        f"رنگ فعلی: {swatch(item.color)}",
+        f"پیش‌فرض: {swatch(item.default)}",
     ]
     shared = shared_button_count(item.style_id)
     if shared > 1:
@@ -227,8 +247,12 @@ async def _handle(callback: CallbackQuery, session: AsyncSession, actor: _Actor,
     if position is None:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
+    page = position // ITEMS_PER_PAGE
     try:
         item = find_color_item(ui, request.style_id, for_reseller=actor.for_reseller)
+        if request.view == "cycle":
+            await _cycle(callback, session, actor, request, item, page)
+            return
         if request.view == "save":
             item = await _save(session, actor, item, request.code)
             await callback.answer(feedback.COLOR_SAVED)
@@ -237,20 +261,40 @@ async def _handle(callback: CallbackQuery, session: AsyncSession, actor: _Actor,
     except ValueError as exc:
         await callback.answer(domain_error_text(exc), show_alert=True)
         return
-    page = position // ITEMS_PER_PAGE
     await _show(callback, picker_view(item, request.audience, request.group_index, page))
 
 
+async def _cycle(
+    callback: CallbackQuery, session: AsyncSession, actor: _Actor, request: ColorRequest, item: ColorItem, page: int
+) -> None:
+    """One tap: the button takes the next color and the same page is drawn again with it."""
+    try:
+        color = await cycle_button_color(
+            session,
+            item=item,
+            shown_color=CODE_TO_COLOR[request.code],
+            for_reseller=actor.for_reseller,
+            shop_id=actor.shop_id,
+        )
+        await callback.answer(color_toast(color))
+    except ColorChangedError as exc:
+        await callback.answer(domain_error_text(exc))
+    scope = actor.shop_id if actor.for_reseller else PLATFORM_SCOPE
+    ui = await get_all_settings(session, reseller_id=scope)
+    group = color_groups(ui, for_reseller=actor.for_reseller)[request.group_index]
+    await _show(callback, group_view(group, request.audience, request.group_index, page))
+
+
 async def _save(session: AsyncSession, actor: _Actor, item: ColorItem, code: str) -> ColorItem:
-    if code == _RESET_CODE:
+    if code == RESET_CODE:
         color = await reset_button_color(
             session, style_id=item.style_id, for_reseller=actor.for_reseller, shop_id=actor.shop_id
         )
-    elif code in _CODE_TO_COLOR:
+    elif code in CODE_TO_COLOR:
         color = await set_button_color(
             session,
             style_id=item.style_id,
-            color=_CODE_TO_COLOR[code],
+            color=CODE_TO_COLOR[code],
             for_reseller=actor.for_reseller,
             shop_id=actor.shop_id,
         )

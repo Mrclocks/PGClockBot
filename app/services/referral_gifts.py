@@ -1,4 +1,5 @@
-"""Invite gift: volume, days or a new service for the inviter and the invited friend after the friend's first purchase.
+"""Invite gift: volume, days or a new service for the inviter and the invited friend after the friend's first purchase,
+or when the friend joins if the shop gives it without a purchase.
 
 Runs right after a delivery commits and only writes ``reward_grants`` rows, so it never slows the
 delivery with a panel call and is safe to run twice (one grant per side and friend, by key). The
@@ -9,6 +10,7 @@ voided or cancelled in that time takes the gift with it.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -85,6 +87,47 @@ async def _inviter_under_cap(
     return int(used or 0) < settings.monthly_cap
 
 
+@dataclass(frozen=True, slots=True)
+class _GiftEvent:
+    """Who an invite gift is for, when it becomes usable, and the purchase that earned it, if any."""
+
+    shop_id: int | None
+    buyer_id: int
+    referrer_id: int
+    available_at: datetime
+    expires_at: datetime
+    source_order_id: int | None = None
+
+
+async def _issue_sides(
+    session: AsyncSession, event: _GiftEvent, settings: ReferralGiftSettings, now: datetime
+) -> list[RewardGrant]:
+    """Add each side's grant once; the keys do not name the event, so signup and purchase never both give."""
+    shop_key = int(event.shop_id or 0)
+
+    async def issue(side: str, user_id: int, other_id: int, gift: GiftSide) -> RewardGrant | None:
+        terms = await gift_terms(session, event.shop_id, gift.kind, gift.amount)
+        if terms is None:
+            return None
+        return await issue_grant(session, GrantRequest(
+            shop_id=event.shop_id, user_id=user_id, source=side,
+            issue_key=f"ref-gift:{side}:{shop_key}:{event.buyer_id}", kind=terms.kind, amount=terms.amount,
+            available_at=event.available_at, expires_at=event.expires_at, source_order_id=event.source_order_id,
+            source_user_id=other_id, plan_id=terms.plan_id, plan_name=terms.plan_name,
+        ))
+
+    issued: list[RewardGrant] = []
+    if settings.invitee.amount > 0:
+        grant = await issue(SOURCE_INVITEE, event.buyer_id, event.referrer_id, settings.invitee)
+        issued += [grant] if grant else []
+    if settings.inviter.amount > 0 and await _inviter_under_cap(
+        session, event.referrer_id, event.shop_id, settings, now
+    ):
+        grant = await issue(SOURCE_INVITER, event.referrer_id, event.buyer_id, settings.inviter)
+        issued += [grant] if grant else []
+    return issued
+
+
 async def gift_for_order(session: AsyncSession, order: Order, *, now: datetime | None = None) -> list[RewardGrant]:
     """Issue this order's invite gifts once and commit; empty when it earns none."""
     now = now or datetime.now(timezone.utc)
@@ -96,29 +139,46 @@ async def gift_for_order(session: AsyncSession, order: Order, *, now: datetime |
     if buyer is None:
         return []
     available_at = now + timedelta(hours=await hold_with_cancel_window(session, shop_id, settings.hold_hours))
-    expires_at = available_at + timedelta(days=settings.expire_days)
-    buyer_id, referrer_id = int(buyer.id), int(buyer.referred_by_id)
-    shop_key = int(shop_id or 0)
-
-    async def issue(side: str, user_id: int, other_id: int, gift: GiftSide) -> RewardGrant | None:
-        terms = await gift_terms(session, shop_id, gift.kind, gift.amount)
-        if terms is None:
-            return None
-        return await issue_grant(session, GrantRequest(
-            shop_id=shop_id, user_id=user_id, source=side, issue_key=f"ref-gift:{side}:{shop_key}:{buyer_id}",
-            kind=terms.kind, amount=terms.amount, available_at=available_at, expires_at=expires_at,
-            source_order_id=int(order.id), source_user_id=other_id, plan_id=terms.plan_id, plan_name=terms.plan_name,
-        ))
-
-    issued: list[RewardGrant] = []
-    if settings.invitee.amount > 0:
-        grant = await issue(SOURCE_INVITEE, buyer_id, referrer_id, settings.invitee)
-        issued += [grant] if grant else []
-    if settings.inviter.amount > 0 and await _inviter_under_cap(session, referrer_id, shop_id, settings, now):
-        grant = await issue(SOURCE_INVITER, referrer_id, buyer_id, settings.inviter)
-        issued += [grant] if grant else []
+    event = _GiftEvent(
+        shop_id=shop_id, buyer_id=int(buyer.id), referrer_id=int(buyer.referred_by_id),
+        available_at=available_at, expires_at=available_at + timedelta(days=settings.expire_days),
+        source_order_id=int(order.id),
+    )
+    issued = await _issue_sides(session, event, settings, now)
     await session.commit()
     return issued
+
+
+async def gift_for_signup(session: AsyncSession, friend: BotUser, *, now: datetime | None = None) -> list[RewardGrant]:
+    """Issue the invite gifts when ``friend`` joins, if their shop gives them without a purchase; commits.
+
+    There is no purchase to cancel, so the gifts wait only for the shop's hold.
+    """
+    shop_id = int(friend.referral_shop_id) if friend.referral_shop_id else None
+    if not is_referral_of_shop(friend, shop_id) or int(friend.referred_by_id) == int(friend.id):
+        return []
+    settings = await load_settings(session, shop_id)
+    if not (settings.gives_anything and settings.on_signup):
+        return []
+    now = now or datetime.now(timezone.utc)
+    available_at = now + timedelta(hours=settings.hold_hours)
+    event = _GiftEvent(
+        shop_id=shop_id, buyer_id=int(friend.id), referrer_id=int(friend.referred_by_id),
+        available_at=available_at, expires_at=available_at + timedelta(days=settings.expire_days),
+    )
+    issued = await _issue_sides(session, event, settings, now)
+    await session.commit()
+    return issued
+
+
+async def gift_after_signup(session: AsyncSession, friend: BotUser) -> None:
+    """Best effort after a committed registration: a gift failure never blocks joining."""
+    friend_id = int(friend.id)
+    try:
+        await gift_for_signup(session, friend)
+    except Exception:  # noqa: BLE001 - optional reward after a committed registration; logged and rolled back
+        logger.warning("referral signup gift failed user=%s", friend_id, exc_info=True)
+        await rollback_and_reload(session, friend)  # the caller still reads the registered user
 
 
 async def gift_after_delivery(session: AsyncSession, order: Order) -> None:

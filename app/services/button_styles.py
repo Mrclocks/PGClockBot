@@ -104,6 +104,10 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "svc_add_existing", "label": "افزودن سرویس قبلی", "group": "زیرمنوها", "default": ""},
     {"id": "svc_list_inactive", "label": "سرویس تمام‌شده یا غیرفعال در لیست", "group": "زیرمنوها", "default": "danger"},
     {"id": "svc_list_expiring", "label": "سرویس نزدیک به انقضا در لیست", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_list_held", "label": "سرویس غیرفعال‌شده توسط مدیریت در لیست", "group": "زیرمنوها", "default": "danger"},
+    {"id": "hold_open", "label": "غیرفعال‌سازی / فعال‌سازی سرویس یا حساب", "group": "زیرمنوها", "default": ""},
+    {"id": "hold_apply", "label": "غیرفعال کن (سرویس یا حساب)", "group": "زیرمنوها", "default": "danger"},
+    {"id": "hold_release", "label": "فعال‌سازی دوباره (سرویس یا حساب)", "group": "زیرمنوها", "default": "success"},
     {"id": "svc_renew_inactive", "label": "تمدید سرویس تمام‌شده", "group": "زیرمنوها", "default": "success"},
     {"id": "wallet_tx", "label": "تراکنش‌های کیف پول", "group": "زیرمنوها", "default": ""},
     {"id": "support_list", "label": "تیکت‌های من", "group": "زیرمنوها", "default": ""},
@@ -218,8 +222,13 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_service_shop_review", "label": "تعیین فروشگاه سرویس", "group": "منوی ادمین", "default": ""},
     {"id": "adm_discounts", "label": "تخفیف‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_funnel", "label": "رفتار کاربر (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_referral_gifts", "label": "هدیهٔ دعوت (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_random_discounts", "label": "تخفیف تصادفی (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_discount_rules", "label": "تخفیف خودکار (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_backup", "label": "بکاپ / ریستور (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_service_cleanup", "label": "پاکسازی سرویس‌ها (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_server_tools", "label": "سلامت و نگهداری سرور (ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_order_purge", "label": "حذف سفارش‌های رهاشده (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_preview", "label": "پیش‌نمایش منوی کاربر (ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_users_list", "label": "لیست کاربران", "group": "منوی ادمین", "default": ""},
     {"id": "adm_users_search", "label": "جستجوی کاربر", "group": "منوی ادمین", "default": "primary"},
@@ -253,21 +262,21 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "pg_inbounds", "label": "اینباندهای پاسارگارد", "group": "پاسارگارد", "default": ""},
     {"id": "pg_admins", "label": "ادمین‌های پاسارگارد", "group": "پاسارگارد", "default": ""},
     # Admin settings sub (reply hub — ids must match adm_st_* actions)
-    {"id": "adm_st_shop", "label": "تنظیمات: نام و متن‌ها", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_menu", "label": "تنظیمات: ظاهر منو", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_labels", "label": "تنظیمات: متن دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_menu", "label": "تنظیمات: ظاهر و دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_shop", "label": "تنظیمات: فروشگاه و ربات", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_texts", "label": "تنظیمات: متن پیام‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_pay", "label": "تنظیمات: پرداخت", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_support", "label": "تنظیمات: پشتیبان‌ها", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_access", "label": "تنظیمات: تحویل سرویس", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_buy", "label": "تنظیمات: خرید", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_trial", "label": "تنظیمات: اکانت تست", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_access", "label": "تنظیمات: امکانات سرویس مشتری", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_loyalty", "label": "تنظیمات: باشگاه و دعوت", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_limits", "label": "تنظیمات: ورود و عضویت", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_buy", "label": "تنظیمات: قوانین خرید", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_guides", "label": "تنظیمات: آموزش اتصال", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_support", "label": "تنظیمات: پشتیبانی و آموزش", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_notify", "label": "تنظیمات: اعلان‌ها", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_resellers", "label": "تنظیمات: نمایندگان", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_backup", "label": "تنظیمات: بکاپ و نگهداری", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_layout", "label": "ظاهر منوها: چیدمان، رنگ و تاریخ", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_rules", "label": "خرید و تحویل: قوانین خرید", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_trial", "label": "خرید و تحویل: تست و نام‌گذاری", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_supporters", "label": "پشتیبانی و آموزش: پشتیبان‌ها", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_labels", "label": "ظاهر و دکمه‌ها: متن دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
+    {"id": "adm_st_colors", "label": "ظاهر و دکمه‌ها: رنگ دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_find", "label": "تنظیمات: جستجو", "group": "تنظیمات ادمین", "default": "primary"},
     # Backup sub
     {"id": "backup_create", "label": "ساخت بکاپ (بدون .env)", "group": "بکاپ", "default": "primary"},
@@ -308,6 +317,9 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_tickets", "label": "تیکت‌های مشتریان", "group": "منوی نماینده", "default": ""},
     {"id": "res_loyalty", "label": "باشگاه مشتریان (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_cashback", "label": "کش‌بک (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_referral_gifts", "label": "هدیهٔ دعوت (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_random_discounts", "label": "تخفیف تصادفی (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_discount_rules", "label": "تخفیف خودکار (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_child_pricing", "label": "قیمت زیرمجموعه", "group": "منوی نماینده", "default": ""},
     {"id": "res_trial_users", "label": "کاربران تست (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_staff_audit", "label": "گزارش کارکنان (نماینده)", "group": "منوی نماینده", "default": ""},
@@ -323,17 +335,19 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_funnel", "label": "رفتار کاربران (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_settings", "label": "تنظیمات فروشگاه", "group": "منوی نماینده", "default": ""},
     {"id": "res_service_cleanup", "label": "پاکسازی سرویس‌ها (نماینده)", "group": "منوی نماینده", "default": ""},
+    {"id": "res_order_purge", "label": "حذف سفارش‌های رهاشده (نماینده)", "group": "منوی نماینده", "default": ""},
     {"id": "res_preview", "label": "پیش‌نمایش منوی کاربر", "group": "منوی نماینده", "default": ""},
     # Reseller settings sub (reply hub — ids must match res_st_*)
-    {"id": "res_st_shop", "label": "تنظیمات نماینده: نام و متن‌ها", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_menu", "label": "تنظیمات نماینده: ظاهر منو", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_labels", "label": "تنظیمات نماینده: متن دکمه‌ها", "group": "تنظیمات نماینده", "default": ""},
+    {"id": "res_st_menu", "label": "تنظیمات نماینده: ظاهر و دکمه‌ها", "group": "تنظیمات نماینده", "default": ""},
+    {"id": "res_st_shop", "label": "تنظیمات نماینده: فروشگاه و ربات", "group": "تنظیمات نماینده", "default": ""},
+    {"id": "res_st_texts", "label": "تنظیمات نماینده: متن پیام‌ها", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_pay", "label": "تنظیمات نماینده: پرداخت", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_support", "label": "تنظیمات نماینده: پشتیبان‌ها", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_access", "label": "تنظیمات نماینده: تحویل سرویس", "group": "تنظیمات نماینده", "default": ""},
+    {"id": "res_st_buy", "label": "تنظیمات نماینده: خرید", "group": "تنظیمات نماینده", "default": ""},
+    {"id": "res_st_trial", "label": "تنظیمات نماینده: اکانت تست", "group": "تنظیمات نماینده", "default": ""},
+    {"id": "res_st_access", "label": "تنظیمات نماینده: امکانات سرویس مشتری", "group": "تنظیمات نماینده", "default": ""},
+    {"id": "res_st_loyalty", "label": "تنظیمات نماینده: باشگاه و دعوت", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_limits", "label": "تنظیمات نماینده: ورود و عضویت", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_buy", "label": "تنظیمات نماینده: قوانین خرید", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_guides", "label": "تنظیمات نماینده: آموزش اتصال", "group": "تنظیمات نماینده", "default": ""},
+    {"id": "res_st_support", "label": "تنظیمات نماینده: پشتیبانی و آموزش", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_notify", "label": "تنظیمات نماینده: اعلان‌ها", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_bot", "label": "تنظیمات نماینده: ربات", "group": "تنظیمات نماینده", "default": ""},
     # Channels (owner and shops): one block, so the colours page keeps it as one group.
@@ -544,6 +558,11 @@ def style_or_none(
     """Like get_button_style but None when white/default (omit Telegram ``style``)."""
     s = get_button_style(ui, button_id, fallback=fallback)
     return s or None
+
+
+def home_style(ui: dict | None) -> str | None:
+    """The «منوی اصلی» color; until it is set on its own, home buttons keep the «بازگشت» color they always had."""
+    return style_or_none(ui, "home", fallback=get_button_style(ui, "back"))
 
 
 def style_kwargs(

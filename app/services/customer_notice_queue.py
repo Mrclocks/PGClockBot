@@ -124,7 +124,8 @@ async def _settle(session: AsyncSession, notice: CustomerNotice, outcome: Notice
     if outcome.kind == OUTCOME_RETRY:
         exhausted = notice.attempts >= MAX_ATTEMPTS
         status = STATUS_FAILED if exhausted else STATUS_PENDING
-        next_at = None if exhausted else now + (outcome.retry_after or RETRY_BACKOFF)
+        delay = outcome.retry_after or (RETRY_BACKOFF * (2 ** min(max(int(notice.attempts or 1) - 1, 0), 2)))
+        next_at = None if exhausted else now + delay
     await session.execute(
         update(CustomerNotice)
         .where(CustomerNotice.id == notice.id, CustomerNotice.status == STATUS_SENDING)
