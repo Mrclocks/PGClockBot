@@ -1,7 +1,7 @@
 """Service holds: staff turn one service of a customer off, with a reason, and keep its time.
 
-Revision ID: 0174_service_holds
-Revises: 0173_purchase_contact_phone_index
+Revision ID: 0175_service_holds
+Revises: 0174_platform_members_after_revoke
 
 Adds ``service_holds``: one row per hold, with the time left and the panel expiry saved before
 the panel call, and the target expiry saved before release writes it. A partial unique index
@@ -16,8 +16,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0174_service_holds"
-down_revision: Union[str, None] = "0173_purchase_contact_phone_index"
+revision: str = "0175_service_holds"
+down_revision: Union[str, None] = "0174_platform_members_after_revoke"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

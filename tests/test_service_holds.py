@@ -539,7 +539,7 @@ class BotScreenTests(ServiceHoldHarness):
 
 class ServiceHoldMigrationTests(unittest.TestCase):
     def test_upgrade_twice_and_downgrade(self) -> None:
-        spec = importlib.util.spec_from_file_location("hold_migration", ROOT / "alembic/versions/0174_service_holds.py")
+        spec = importlib.util.spec_from_file_location("hold_migration", ROOT / "alembic/versions/0175_service_holds.py")
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         engine = scoped_sync_engine()
