@@ -52,6 +52,7 @@ from app.bot.pg_entries import PG_ADMINS, PG_HOSTS, PG_INBOUNDS
 from app.bot.row_layout import arrange_buttons
 from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
+from app.bot.plan_catalog_entries import OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
 from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
 from app.bot.shop_marketing_entries import (
@@ -1338,18 +1339,14 @@ def admin_plans_audience_hub_keyboard(
 ) -> InlineKeyboardMarkup:
     """«📦 فروش و پلن‌ها»: the plan catalogue, then orders and payment receipts."""
     from app.bot.reply_keyboards import (
-        REPLY_ACTION_ADM_PLANS_ADDONS,
         REPLY_ACTION_ADM_PLANS_AUD_RESELLERS,
         REPLY_ACTION_ADM_PLANS_AUD_USERS,
-        REPLY_ACTION_ADM_PLANS_CATEGORIES,
         _admin_plans_audience_entries,
     )
 
     cb_map = {
         REPLY_ACTION_ADM_PLANS_AUD_USERS: "nv:adm:plans:aud:users",
         REPLY_ACTION_ADM_PLANS_AUD_RESELLERS: "nv:adm:plans:aud:resellers",
-        REPLY_ACTION_ADM_PLANS_CATEGORIES: "nv:adm:ra:adm_plans_categories",
-        REPLY_ACTION_ADM_PLANS_ADDONS: "nv:adm:ra:adm_plans_addons",
     }
     buttons = [
         _ikb(
@@ -1379,14 +1376,25 @@ def admin_plans_audience_keyboard(
     plan_rows: list[list[InlineKeyboardButton]] | None = None,
     pager: list[InlineKeyboardButton] | None = None,
 ) -> InlineKeyboardMarkup:
-    """One audience's plans: «افزودن پلن», a page of plan rows, «بازگشت» to the plans hub."""
-    from app.bot.reply_keyboards import REPLY_ACTION_ADM_PLANS_ADD, _admin_plans_list_entries
+    """One audience's plans: «افزودن پلن», that audience's catalog, a page of plan rows, «بازگشت» to the hub.
 
-    _ = audience  # names the screen for the menu editor
-    cb_map = {REPLY_ACTION_ADM_PLANS_ADD: "nv:adm:ra:adm_plans_add"}
+    The catalog buttons carry the audience, so its categories are listed and «بازگشت» returns here.
+    """
+    from app.bot.reply_keyboards import (
+        REPLY_ACTION_ADM_PLANS_ADD,
+        REPLY_ACTION_ADM_PLANS_ADDONS,
+        REPLY_ACTION_ADM_PLANS_CATEGORIES,
+        _admin_plans_list_entries,
+    )
+
+    cb_map = {
+        REPLY_ACTION_ADM_PLANS_ADD: "nv:adm:ra:adm_plans_add",
+        REPLY_ACTION_ADM_PLANS_CATEGORIES: f"{OPEN_CATEGORIES_PREFIX}{audience}",
+        REPLY_ACTION_ADM_PLANS_ADDONS: OPEN_ADDONS_CALLBACK,
+    }
     actions = [
         _ikb(text, callback_data=cb_map[key], ui=ui, action=key, style_id=key, style_fallback="primary")
-        for key, text in _admin_plans_list_entries(ui)
+        for key, text in _admin_plans_list_entries(ui, audience)
         if key in cb_map
     ]
     lead = _take_lead(actions, "nv:adm:ra:adm_plans_add")

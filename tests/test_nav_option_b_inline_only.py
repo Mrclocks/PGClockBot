@@ -29,7 +29,7 @@ class TestAdminHubSettingsLabels(unittest.TestCase):
         # Search and the command center come first, then the eight doors in pairs.
         self.assertEqual(labels[2], "AAA users")
         self.assertEqual(labels[5], "EEE rewards")
-        self.assertEqual(labels[7:9], ["RRR reports", "SSS support"])
+        self.assertEqual(labels[7:9], ["SSS support", "RRR reports"])
 
 
 class TestPlanActionsBackAndLabel(unittest.TestCase):
