@@ -115,6 +115,22 @@ RETIRED_ADMIN_WEB_LABELS = (
     ("🌐 وب‌پنل", REPLY_ACTION_ADM_ST_PANEL),
 )
 RETIRED_SHOP_WEB_LABEL = "🌐 وب‌پنل"
+# The shop settings hub lost the same two sections; their old labels open them as before.
+RETIRED_SHOP_SETTINGS_LABELS: dict[str, str] = {
+    "🔤 متن دکمه‌ها": "res_st_labels",
+    "متن دکمه‌ها": "res_st_labels",
+    "📚 آموزش اتصال": "res_st_guides",
+    "آموزش اتصال": "res_st_guides",
+}
+# Settings sections that left the settings hub: «متن دکمه‌ها» moved under «ظاهر و دکمه‌ها» and
+# «آموزش اتصال» under «پشتیبانی و آموزش». Reply keyboards sent before still carry their labels
+# (with and without the icon); they keep opening the same sections.
+RETIRED_ADMIN_SETTINGS_LABELS: dict[str, str] = {
+    "🔤 متن دکمه‌ها": "adm_st_labels",
+    "متن دکمه‌ها": "adm_st_labels",
+    "📚 آموزش اتصال": "adm_st_guides",
+    "آموزش اتصال": "adm_st_guides",
+}
 REPLY_ACTION_SERVICES = _k.REPLY_ACTION_SERVICES
 REPLY_ACTION_SHOP = _k.REPLY_ACTION_SHOP
 REPLY_ACTION_SUPPORT = _k.REPLY_ACTION_SUPPORT
@@ -1092,6 +1108,8 @@ def reply_action_map(
                 mapping[(text or "").strip()] = key
             for key, text in _admin_settings_submenu_entries(ui):
                 mapping[(text or "").strip()] = key
+            # Assigned, not defaulted: on this level they win over the customer guide button's same text.
+            mapping.update(RETIRED_ADMIN_SETTINGS_LABELS)
             for text, key in RETIRED_ADMIN_WEB_LABELS:
                 mapping.setdefault(text, key)
             for key, text in _admin_backup_submenu_entries(ui):
@@ -1145,6 +1163,8 @@ def reply_action_map(
                 if shop_feature_allowed(key="shop_settings", profile=profile):
                     for key, text in _reseller_settings_submenu_entries(ui):
                         mapping[(text or "").strip()] = key
+                    # Assigned, not defaulted: they win over the customer guide button's same text.
+                    mapping.update(RETIRED_SHOP_SETTINGS_LABELS)
                     mapping.setdefault(RETIRED_SHOP_WEB_LABEL, REPLY_ACTION_RES_ST_PANEL)
                 if shop_feature_allowed(key="plans", profile=profile):
                     for key, text in _reseller_plans_submenu_entries(ui):
