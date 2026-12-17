@@ -270,7 +270,8 @@ def panel_view(actor: EditorActor, screen: EditorScreen, *, minutes_left: int) -
     color_entry = []
     if colorable_buttons(actor, screen):
         color_entry = [[_button(BTN_COLOR_MODE, _cb(actor, "oc", spec.id), style="primary")]]
-    rows = color_entry + text_rows + _catalog_rows(actor, screen) + rows
+    # The menu title and caption stay first; the one-tap colour page follows them.
+    rows = text_rows + color_entry + _catalog_rows(actor, screen) + rows
     if spec.id in CATALOG_ROW_SCREENS:
         rows.append([_button(BTN_CATALOG_ROWS, f"{CATALOG_ROW_ROOT}:{audience_code(actor)}:l")])
     arrangement = _arrangement_row(actor, screen, can_reorder=len(movable) > 1)

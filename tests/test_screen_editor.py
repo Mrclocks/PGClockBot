@@ -369,7 +369,8 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
         await self._start_editing()
         panel = await self._owner("ed:a:o:c.wallet")
         markup = panel.message.edit_text.await_args.kwargs["reply_markup"]
-        self.assertEqual(markup.inline_keyboard[0][0].callback_data, "ed:a:oc:c.wallet")
+        firsts = [row[0].callback_data for row in markup.inline_keyboard]
+        self.assertLess(firsts.index("ed:a:n:c.wallet"), firsts.index("ed:a:oc:c.wallet"))
         page = await self._owner("ed:a:oc:c.wallet")
         self.assertIn("سفید ← آبی ← سبز ← قرمز", page.message.edit_text.await_args.args[0])
         rows = page.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
