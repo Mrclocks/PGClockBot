@@ -111,7 +111,7 @@
 {% if view %}
 {{ status_tiles([
   {'name': 'پاسارگارد', 'detail': ('نسخهٔ ' ~ view.version) if view.version else ('متصل' if not flash_err else 'قطع'), 'state': 'err' if flash_err else 'ok', 'icon': 'pg'},
-  {'name': 'نودها', 'detail': (view.nodes_connected | num) ~ ' از ' ~ (view.nodes_total | num) ~ ' متصل', 'state': view.nodes_state, 'icon': 'nodes', 'href': '/pg/nodes' if 'pg_nodes' in (pg_perms or []) else none},
+  {'name': 'نودها', 'detail': ((view.nodes_connected | num) ~ ' از ' ~ (view.nodes_total | num) ~ ' متصل' if (view.nodes_total or not view.nodes_disabled) else 'همهٔ نودها غیرفعال') ~ ((' — ' ~ (view.nodes_disabled | num) ~ ' غیرفعال') if view.nodes_disabled else ''), 'state': view.nodes_state, 'icon': 'nodes', 'href': '/pg/nodes' if 'pg_nodes' in (pg_perms or []) else none},
   {'name': 'کاربران آنلاین', 'detail': (uc.online | num) ~ ' نفر', 'state': 'ok' if uc.online else 'neutral', 'icon': 'users'},
 ], label='وضعیت پاسارگارد') }}
 {{ user_kpis(uc, false, can_users) }}
