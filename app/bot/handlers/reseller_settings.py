@@ -121,7 +121,6 @@ from app.bot.plan_scope_picker import (
 from app.services.plan_scope import plan_choices, toggle_plan_scope
 from app.bot.handlers.settings_labels import (
     LABELS_SECTION,
-    label_color_rows,
     labels_audience_panel,
     labels_home_panel,
     support_sub_rows,
@@ -761,7 +760,6 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
                 )
     rows.extend(destination_list_rows(sec_id, sub_id, for_reseller=True))
     rows.extend(channel_list_rows(sec_id, sub_id, for_reseller=True))
-    rows.extend(label_color_rows(sec_id, sub_id, for_reseller=True))
     rows.extend(image_rows(sec_id, sub_id, for_reseller=True))
     rows.append([kb.back_button(None, sub_back("res", sec_id, sub_id))])
     if sub_id == "bbc":
