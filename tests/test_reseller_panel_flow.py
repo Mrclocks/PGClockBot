@@ -8,8 +8,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from tests.chat_sim import ChatSim, Shown
 
 SHOP_PANEL = "🤝 پنل نماینده"
-# The staff may answer tickets but not manage customers, so tickets show as a door of their own.
+# Customer tickets are a door of their own, beside the customers group.
 DOORS = [
+    "nv:res:grp:customers",
     "nv:res:ra:res_tickets",
     "nv:res:grp:sales",
     "nv:res:grp:rewards",
