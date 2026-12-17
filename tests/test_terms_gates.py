@@ -50,7 +50,8 @@ class TermsSettingsTests(unittest.TestCase):
             "btn_style_terms_buy_user",
             "btn_style_terms_buy_reseller",
         }
-        self.assertTrue(style_keys <= keys_for_tab("terms"))
+        # The agree buttons are coloured on the colours page only, not again beside the rules.
+        self.assertFalse(style_keys & keys_for_tab("limits"))
         self.assertTrue(style_keys <= keys_for_tab("colors"))
         from app.services.button_styles import colors_page_grouped_sections
 
