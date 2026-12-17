@@ -1,8 +1,8 @@
 """Screens of the owner's admin panel added with the eight-door home.
 
-«📊 گزارش‌ها» under the home, the audience step of «✍️ پیام جدید», and three settings screens that group related sections:
-«🎨 ظاهر منوها», «🛒 خرید و تحویل» and «🎧 پشتیبانی و آموزش». They only list buttons whose
-own handlers keep their guards; nothing here changes a setting.
+«📊 گزارش‌ها» under the home, the audience step of «✍️ پیام جدید», and «🎨 ظاهر و دکمه‌ها», the
+settings screen about how the bot looks. They only list buttons whose own handlers keep their
+guards; nothing here changes a setting.
 """
 
 from __future__ import annotations
@@ -17,14 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import menu_nav as nav
 from app.bot.admin_menu import (
     admin_appearance_keyboard,
-    admin_buy_settings_keyboard,
-    admin_help_settings_keyboard,
     admin_reports_hub_keyboard,
 )
 from app.bot.admin_menu_entries import (
     APPEARANCE_CALLBACK,
-    BUY_GROUP_CALLBACK,
-    HELP_GROUP_CALLBACK,
     NEW_BROADCAST_CALLBACK,
     REPORTS_HUB_CALLBACK,
 )
@@ -38,8 +34,6 @@ router = Router(name="admin_menu_nav")
 # Settings screen → its keyboard; each callback opens the screen of the same id.
 SETTINGS_GROUPS: dict[str, tuple[str, Callable[[dict], InlineKeyboardMarkup]]] = {
     APPEARANCE_CALLBACK: ("a.look", admin_appearance_keyboard),
-    BUY_GROUP_CALLBACK: ("a.buy", admin_buy_settings_keyboard),
-    HELP_GROUP_CALLBACK: ("a.help", admin_help_settings_keyboard),
 }
 
 

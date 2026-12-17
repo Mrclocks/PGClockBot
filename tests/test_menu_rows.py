@@ -219,9 +219,9 @@ class RealMenuTests(unittest.TestCase):
         ui = _with_layout("a.settings", [["adm:st:sec:shop", "adm:st:look", "adm:st:sec:pay"]])
         rows = _keys(hubs.admin_settings_hub_keyboard(ui))
         default = _keys(hubs.admin_settings_hub_keyboard(default_ui()))
-        self.assertEqual(rows[0], default[0])  # the search row stays first
+        self.assertEqual(rows[:2], default[:2])  # the search and menu-editor rows stay first
         self.assertEqual(rows[-1], default[-1])  # «بازگشت» stays last
-        self.assertEqual(rows[1], ["adm:st:sec:shop", "adm:st:look", "adm:st:sec:pay"])
+        self.assertEqual(rows[2], ["adm:st:sec:shop", "adm:st:look", "adm:st:sec:pay"])
         self.assertEqual(sorted(k for row in rows for k in row), sorted(k for row in default for k in row))
 
     def test_a_layout_belongs_to_one_menu(self) -> None:

@@ -40,6 +40,10 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_res_reports": ("📈 گزارشات", "📈 گزارش‌ها"),
     "screen_caption_r_plans": ("ساخت و کاتالوگ از دکمه‌های زیر.\nبرچسب دسته و بسته حجم/زمان از کیبورد — مثل وب‌پنل.",),
     "screen_title_a_users": ("👥 کاربران بات",),
+    "screen_title_a_look": ("🎨 ظاهر منوها",),
+    "screen_caption_a_look": (
+        "«✏️ حالت ویرایش منوها» را بزنید و هر منو را روی خودش عوض کنید: متن، رنگ، ترتیب و چیدمان.",
+    ),
     "screen_caption_a_home": ("یک گروه را از دکمه‌های زیر انتخاب کنید.",),
     "screen_caption_a_backup": (
         (
@@ -55,9 +59,11 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "screen_caption_a_plans_users": ("فهرست پلن‌ها را با «مشاهده پلن‌ها» ببینید؛ افزودن/کاتالوگ از دکمه‌های زیر.",),
     "screen_caption_a_plans_resellers": ("فهرست پلن‌ها را با «مشاهده پلن‌ها» ببینید؛ افزودن/کاتالوگ از دکمه‌های زیر.",),
     # Settings sections renamed when each section got one subject.
-    "btn_adm_st_shop": ("فروشگاه", "نام و متن‌ها"),
-    "btn_adm_st_menu": ("ظاهر و دکمه‌ها", "ظاهر منو"),
-    "btn_adm_st_access": ("دسترسی", "تحویل سرویس"),
+    # …and again when every setting got one place: the intermediate screens went and two sections joined.
+    "btn_adm_st_shop": ("فروشگاه", "نام و متن‌ها", "🏪 فروشگاه و متن‌ها"),
+    "btn_adm_st_menu": ("ظاهر و دکمه‌ها", "ظاهر منو", "🎨 ظاهر منوها"),
+    "btn_adm_st_access": ("دسترسی", "تحویل سرویس", "📦 تحویل سرویس"),
+    "btn_adm_st_trial": ("🧪 تست و نام‌گذاری",),
     "btn_adm_st_guides": ("آموزش اتصال",),
     "btn_adm_st_labels": ("متن دکمه‌ها",),
     "btn_adm_st_limits": ("محدودیت", "ورود و عضویت"),
@@ -67,7 +73,7 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_adm_funnel": ("📊 رفتار کاربر",),
     "btn_adm_st_pay": ("پرداخت",),
     "btn_adm_st_support": ("پشتیبان‌ها",),
-    "btn_adm_st_buy": ("قوانین خرید",),
+    "btn_adm_st_buy": ("قوانین خرید", "🛒 خرید و تحویل"),
     "btn_adm_st_notify": ("اعلان‌ها",),
     "screen_title_a_marketing": ("🎯 بازاریابی",),
     "screen_title_a_pg": ("🖥 عملیات پاسارگارد",),

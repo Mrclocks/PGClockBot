@@ -21,8 +21,6 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
 from app.services.admin_home_summary import payments_blocked
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
-from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
-from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services.notifications import NOTIFY_PREFS, PLATFORM_NOTIFY_PREFS
 from app.services.pasarguard import get_pg
 from app.services.support_contacts import (
@@ -47,7 +45,8 @@ from app.services.users import (
 from app.services.miniapp_branding import NOTICE_SETTING as MINIAPP_NOTICE
 from app.services.miniapp_shop import PLATFORM_SWITCH as MINIAPP_SHOPS_SWITCH, set_platform_shop_miniapps
 from app.services.reseller_bots import schedule_shop_menu_sync
-from app.bot.admin_menu_entries import APPEARANCE_CALLBACK, BUY_GROUP_CALLBACK, HELP_GROUP_CALLBACK
+from app.bot.admin_menu import admin_appearance_keyboard
+from app.bot.admin_menu_entries import APPEARANCE_CALLBACK, LEGACY_GROUP_SECTIONS
 from app.bot.backup_entry import BACKUP_PANEL_CALLBACK
 from app.services.bbc_settlement import ENABLED_KEY as BBC_ENABLED_KEY, bbc_enable_error
 from app.services.service_import_config import (
@@ -59,16 +58,9 @@ from app.services.service_import_config import (
 )
 from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
 from app.services.user_errors import domain_error_text
-from app.services.settings_button_labels import (
-    BTN_PAY_CARD,
-    BTN_PAY_CRYPTO,
-    BTN_PAY_GATEWAY,
-    BTN_PAY_BBC,
-    BTN_PAY_PSP,
-    BTN_PAY_STARS,
-    BTN_PAY_WALLET_DISCOUNT,
-    button_label_subs,
-)
+from app.services.main_menu_items import ALWAYS_SHOWN, ITEM_LABELS, menu_items, set_menu_item_shown
+from app.services.screen_editor import EditorActor
+from app.services.settings_button_labels import button_label_subs, feature_button_subs
 from app.services.customer_notice_texts import CLEANUP_BOT_FIELDS, STAFF_ACTION_BOT_FIELDS
 from app.services.settings_message_texts import (
     CONNECTION_STATUS_CUSTOMER_TEXTS,
@@ -132,8 +124,6 @@ from app.services.settings_operation_fields import (
 )
 from app.services import bot_feedback_texts as feedback
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
-from app.bot.handlers.button_colors import COLORS_SECTION
-from app.bot.handlers.button_colors import entry_button as colors_entry_button
 from app.bot.handlers.guide_editor import GUIDES_SECTION
 from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.force_join_editor import channel_list_rows
@@ -280,27 +270,37 @@ def settings_actor_required(fn):
 Field = tuple[str, str, str]
 
 
+APPEARANCE_SECTION = "menu"
+MESSAGES_SECTION = "texts"
+TRIAL_SECTION = "trial"
+RESELLERS_SECTION = "resellers"
+# Sections that were folded into others; buttons on older messages open the new place.
+LEGACY_SECTIONS: dict[str, str] = {"service": TRIAL_SECTION}
+
 SECTIONS: dict[str, dict] = {
-    # One subject per section; section ids stay stable so buttons on older messages keep working.
+    # One subject per section and every setting in one place only. Section and sub ids stay stable
+    # (or resolve through ``resolve_sub``) so buttons on older messages keep working. Button texts
+    # live only under «متن دکمه‌ها» (LABELS_SECTION); the menu editor changes them on the menus too.
     "shop": {
-        "title": "فروشگاه و متن‌ها",
+        "title": "فروشگاه و ربات",
         "subs": [
             ("identity", "نام و خوش‌آمد", [
                 ("shop_title", "نام فروشگاه", "text"),
                 ("welcome_text", "پیام /start", "textarea"),
             ]),
+            ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
+            # The brand colour stays on the web (it has a preview).
+            ("miniapp", "مینی‌اپ", [(MINIAPP_NOTICE, "اطلاعیهٔ صفحهٔ خانه", "text")]),
+        ],
+    },
+    MESSAGES_SECTION: {
+        "title": "متن پیام‌ها",
+        "subs": [
             ("texts", "متن‌های ضروری", [
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
                 ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
-            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
-            ("invite", "دعوت دوستان", [
-                ("referral_text", "متن دعوت", "textarea"),
-                ("referral_bonus", "پاداش دعوت", "number"),
-                *REFERRAL_REWARD_BOT_FIELDS,
-            ]),
-            ("profile", "پروفایل تلگرام ربات", PROFILE_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,
             ("status_texts", "متن‌های وضعیت اتصال", [
                 *CONNECTION_STATUS_CUSTOMER_TEXTS,
@@ -309,26 +309,28 @@ SECTIONS: dict[str, dict] = {
                 ("connection_status_name_prompt", "دریافت نام عمومی هاست", "text"),
                 ("connection_status_order_prompt", "دریافت ترتیب هاست", "text"),
             ]),
+            ("staff_notices", "متن اعلان کار روی سرویس", STAFF_ACTION_BOT_FIELDS),
+            ("cleanup_notices", "متن اعلان پاکسازی سرویس", CLEANUP_BOT_FIELDS),
         ],
     },
+    # «🎨 ظاهر و دکمه‌ها» (APPEARANCE_CALLBACK) lists these subs beside the menu editor and the
+    # button colours and texts; the section itself opens that screen.
     "menu": {
-        "title": "چیدمان، رنگ و تاریخ",
+        "title": "ظاهر و دکمه‌ها",
         "back": APPEARANCE_CALLBACK,
         "subs": [
+            ("order", "منوی اصلی: نمایش و ترتیب", "menu_order"),
             ("layout", "چیدمان کیبورد", "menu_layout"),
-            ("order", "ترتیب دکمه‌ها", "menu_order"),
-            ("chat", CHAT_CLEANUP_GROUP, list(CHAT_CLEANUP_BOT_FIELDS)),
-            ("editor", "حالت ویرایش منوها", [
-                ("screen_editor_enabled", "ویرایش منوها از داخل ربات", "toggle"),
-            ]),
             ("dates", DATE_DISPLAY_GROUP, DATE_DISPLAY_BOT_FIELDS),
+            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
+            ("chat", CHAT_CLEANUP_GROUP, list(CHAT_CLEANUP_BOT_FIELDS)),
         ],
     },
     LABELS_SECTION: {
         "title": "متن دکمه‌ها",
         "back": APPEARANCE_CALLBACK,
         "kind": "labels",
-        "subs": button_label_subs(include_platform=True),
+        "subs": [*button_label_subs(include_platform=True), *feature_button_subs(include_platform=True)],
     },
     "pay": {
         "title": "پرداخت",
@@ -342,63 +344,72 @@ SECTIONS: dict[str, dict] = {
                 ("pay_bbc_enabled", "بزن به کارت (bezanbecard.ir)", "toggle"),
                 ("pay_crypto_enabled", "رمزارز", "toggle"),
                 ("pay_stars_enabled", "استارز", "toggle"),
-                ("pay_discount_enabled", "کد تخفیف", "toggle"),
-                ("custom_service_name_enabled", "نام دلخواه سرویس", "toggle"),
-                ("auto_approve_payments", "تأیید خودکار رسید", "toggle"),
             ]),
-            ("pay_btns", "متن دکمه‌های پرداخت مشترک", BTN_PAY_WALLET_DISCOUNT),
-            ("card", "کارت به کارت", [*CARD_FIELDS, *BTN_PAY_CARD]),
+            ("card", "کارت به کارت", list(CARD_FIELDS)),
+            ("gateway", "درگاه لینک", list(LINK_GATEWAY_FIELDS)),
+            ("psp", "درگاه API", list(PSP_FIELDS)),
+            ("bbc", "بزن به کارت", [
+                ("bbc_api_key", "کلید API (bezanbecard.ir)", SECRET),
+                ("bbc_pay_text", "راهنمای مشتری", "textarea"),
+            ]),
+            ("crypto", "رمزارز", [*CRYPTO_WALLET_FIELDS, *CRYPTO_RATE_FIELDS]),
+            ("stars", "استارز", list(STARS_FIELDS)),
+            ("auto_after", "تأیید خودکار", [
+                ("auto_approve_payments", "تأیید خودکار رسید", "toggle"),
+                *AUTO_APPROVE_AFTER_FIELDS,
+            ]),
             ("card_auto", "تأیید خودکار کارت به کارت", [
                 ("card_auto_provider", "ارائه‌دهنده", "text"),
                 ("card_auto_webhook_secret", "رمز وب‌هوک", SECRET),
                 ("card_auto_hint_text", "راهنما", "textarea"),
             ]),
-            ("gateway", "درگاه لینک", [*LINK_GATEWAY_FIELDS, *BTN_PAY_GATEWAY]),
-            ("psp", "درگاه API", [*PSP_FIELDS, *BTN_PAY_PSP]),
-            ("bbc", "بزن به کارت", [
-                ("bbc_api_key", "کلید API (bezanbecard.ir)", SECRET),
-                ("bbc_pay_text", "راهنمای مشتری", "textarea"),
-                *BTN_PAY_BBC,
-            ]),
-            ("crypto", "رمزارز", [*CRYPTO_WALLET_FIELDS, *BTN_PAY_CRYPTO]),
-            ("stars", "استارز", [*STARS_FIELDS, *BTN_PAY_STARS]),
-            ("auto_after", "تأیید خودکار با مهلت", AUTO_APPROVE_AFTER_FIELDS),
-            ("crypto_rate", "نرخ تبدیل رمزارز", CRYPTO_RATE_FIELDS),
             ("wallet_topup", "شارژ کیف پول", WALLET_TOPUP_FIELDS),
-            # Same keys as web finance modal tab «مدیریت PAYG» (SETTING_GROUPS).
-            ("payg", "مدیریت PAYG", [
-                ("billing_enabled", "فعال‌سازی PAYG", "toggle"),
-                ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
-                ("billing_on_empty", "رفتار اتمام موجودی", "select"),
-                ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
-            ]),
-            ("payg_credit", "مهلت اعتبار PAYG", [
-                ("credit_due_days", "مهلت پرداخت صورت‌حساب (روز)", "number"),
-                ("credit_block_create_days", "بستن ساخت کاربر (روز بعد از سررسید)", "number"),
-                ("credit_block_changes_days", "بستن تمدید و تغییر (روز بعد از سررسید)", "number"),
-                ("credit_block_days", "مسدودسازی کامل (روز بعد از سررسید)", "number"),
-            ]),
         ],
     },
-    "support": {
-        "title": "پشتیبان‌ها",
-        "back": HELP_GROUP_CALLBACK,
-        "kind": "supports",
-        # Same three parts as the web support modal: contacts (the panel itself), text, ticket rules.
+    "buy": {
+        "title": "خرید",
         "subs": [
-            ("suptext", "متن پشتیبانی", [
-                ("support_text", "متن پشتیبانی", "textarea"),
-                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
+            ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
+            ("terms_buy", "قوانین خرید", [
+                ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
+                ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
+                ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
+                ("terms_buy_reseller_enabled", "فعال خرید نماینده", "toggle"),
+                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
+                ("terms_buy_reseller_reaccept", "پذیرش مجدد خرید نماینده", "toggle"),
             ]),
-            ("tkrules", TICKET_RULES_GROUP, TICKET_RULES_BOT_FIELDS),
+            ("purchase_contact", "شماره تماس خرید", [
+                ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
+            ]),
+            ("receipt_dup", "بررسی رسید", [
+                ("receipt_dup_policy", "رسید تکراری", "select"),
+                *RECEIPT_RISK_BOT_FIELDS,
+                *RECEIPT_MATCH_FIELDS,
+            ]),
+            ("naming", "نام‌گذاری سرویس", [
+                ("custom_service_name_enabled", "نام دلخواه سرویس", "toggle"),
+                ("pg_username_prefix", "پیشوند نام در پاسارگارد", "text"),
+                ("pg_username_suffix", "پسوند نام در پاسارگارد", "text"),
+                ("pg_username_pattern", "الگوی نام در پاسارگارد", "text"),
+            ]),
+            ("custom", "پلن دلخواه", "custom"),
         ],
     },
-    # Day-to-day access controls (hub-facing).
+    TRIAL_SECTION: {
+        "title": "اکانت تست",
+        "subs": [
+            ("trial", "پلن تست", "trial"),
+            ("trial_gate", "شرایط دریافت تست", [
+                ("trial_require_contact", "تأیید شماره تماس", "toggle"),
+                ("trial_require_iran_phone", "فقط شماره ایران", "toggle"),
+                TRIAL_MIN_AGE_FIELD,
+            ]),
+        ],
+    },
     "access": {
-        "title": "تحویل سرویس",
-        "back": BUY_GROUP_CALLBACK,
+        "title": "امکانات سرویس مشتری",
         "subs": [
-            ("qr", "QR اشتراک", [
+            ("qr", "QR و لینک اشتراک", [
                 ("qr_enabled", "ارسال خودکار QR", "toggle"),
                 ("show_sub_link_in_text", "لینک در کپشن", "toggle"),
                 ("qr_caption", "کپشن QR", "textarea"),
@@ -412,23 +423,27 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_PLACEMENT, "محل دکمهٔ اتصال اشتراک", "select"),
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
+            ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
             ("reserve", SERVICE_RESERVATION_GROUP, SERVICE_RESERVATION_BOT_FIELDS),
             ("linkreset", SERVICE_LINK_RESET_GROUP, SERVICE_LINK_RESET_BOT_FIELDS),
             ("svccancel", SERVICE_CANCEL_GROUP, SERVICE_CANCEL_BOT_FIELDS),
-            # Same keys as the web «مینی‌اپ» tab; the brand colour stays on the web (it has a preview).
-            ("miniapp", "مینی‌اپ", [
-                (MINIAPP_SHOPS_SWITCH, "مینی‌اپ فروشگاه نمایندگان", "toggle"),
-                (MINIAPP_NOTICE, "اطلاعیهٔ صفحهٔ خانه", "text"),
-            ]),
         ],
     },
-    # Same keys as the web club page's wheel settings; prizes and the club menu order stay on the web.
+    # The wheel uses the same keys as the web club page; prizes and the club menu order stay on the web.
     "loyalty": {
-        "title": "باشگاه مشتریان",
-        "subs": [("wheel", WHEEL_GROUP, WHEEL_BOT_FIELDS)],
+        "title": "باشگاه و دعوت",
+        "subs": [
+            ("wheel", WHEEL_GROUP, WHEEL_BOT_FIELDS),
+            ("invite", "دعوت دوستان", [
+                ("referral_text", "متن دعوت", "textarea"),
+                ("referral_bonus", "پاداش دعوت", "number"),
+                *REFERRAL_REWARD_BOT_FIELDS,
+            ]),
+            ("discount", "کد تخفیف", [("pay_discount_enabled", "کد تخفیف هنگام پرداخت", "toggle")]),
+        ],
     },
     "limits": {
         "title": "ورود و عضویت",
@@ -436,13 +451,10 @@ SECTIONS: dict[str, dict] = {
             ("force", "کانال اجباری", [
                 ("force_join_enabled", "فعال", "toggle"),
                 ("force_join_msg", "متن پیام عضویت", "textarea"),
-                ("btn_force_join", "متن دکمه لینک کانال", "text"),
-                ("btn_force_join_check", "متن دکمه بررسی", "text"),
             ]),
             ("terms", "قوانین ورود", [
                 ("terms_entry_enabled", "فعال ورود", "toggle"),
                 ("terms_entry_text", "متن قوانین ورود", "textarea"),
-                ("terms_entry_btn", "دکمه موافقت ورود", "text"),
                 ("terms_entry_reaccept", "پذیرش مجدد ورود", "toggle"),
             ]),
             ("referral", "معرف اجباری", [
@@ -452,63 +464,64 @@ SECTIONS: dict[str, dict] = {
             (ENTRY_APPROVAL_SUB, ENTRY_APPROVAL_SUB_TITLE, list(ENTRY_APPROVAL_BOT_FIELDS)),
         ],
     },
-    "buy": {
-        "title": "قوانین خرید",
-        "back": BUY_GROUP_CALLBACK,
+    "support": {
+        "title": "پشتیبانی و آموزش",
+        "kind": "supports",
+        # Same parts as the web support modal: contacts (the panel itself), text, ticket rules;
+        # the connection guides open from the same screen.
         "subs": [
-            ("trial_gate", "اکانت تست", [
-                ("trial_require_contact", "تأیید شماره تماس", "toggle"),
-                ("trial_require_iran_phone", "فقط شماره ایران", "toggle"),
-                TRIAL_MIN_AGE_FIELD,
+            ("suptext", "متن پشتیبانی", [
+                ("support_text", "متن پشتیبانی", "textarea"),
+                ("ticket_reminder_hours", "یادآوری تیکت بی‌پاسخ (ساعت)", "number"),
             ]),
-            ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
-            ("purchase_contact", "شماره تماس خرید", [
-                ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
-            ]),
-            ("receipt_dup", "ضدتقلب رسید", [
-                ("receipt_dup_policy", "رسید تکراری", "select"),
-                *RECEIPT_RISK_BOT_FIELDS,
-            ]),
-            ("receipt_match", "تطبیق رسید", RECEIPT_MATCH_FIELDS),
-            ("terms_buy", "قوانین خرید", [
-                ("terms_buy_user_enabled", "فعال خرید کاربر", "toggle"),
-                ("terms_buy_user_text", "متن قوانین خرید کاربر", "textarea"),
-                ("terms_buy_user_btn", "دکمه موافقت خرید کاربر", "text"),
-                ("terms_buy_user_reaccept", "پذیرش مجدد خرید کاربر", "toggle"),
-                ("terms_buy_reseller_enabled", "فعال خرید نماینده", "toggle"),
-                ("terms_buy_reseller_text", "متن قوانین خرید نماینده", "textarea"),
-                ("terms_buy_reseller_btn", "دکمه موافقت خرید نماینده", "text"),
-                ("terms_buy_reseller_reaccept", "پذیرش مجدد خرید نماینده", "toggle"),
-            ]),
+            ("tkrules", TICKET_RULES_GROUP, TICKET_RULES_BOT_FIELDS),
         ],
     },
+    # Only the guide editor's entry is left here; its button texts moved to «متن دکمه‌ها».
     "guides": {
         "title": "آموزش اتصال",
-        "back": HELP_GROUP_CALLBACK,
+        "back": "adm:st:sec:support",
+        "subs": [],
+    },
+    "notify": {
+        "title": "اعلان‌ها",
+        "kind": "notify",
+        # Opened from the notify screen; the report text and metrics stay on the web (placeholder picker).
         "subs": [
-            ("labels", "متن دکمه‌ها", [
-                ("btn_guides", "دکمه فهرست آموزش", "text"),
-                ("btn_guide_open_link", "دکمه لینک اشتراک", "text"),
+            ("daily", "گزارش روزانه", [
+                ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
+                ("subordinate_report_enabled", "گزارش نمایندگان زیرمجموعه", "toggle"),
+                ("finance_monthly_report_enabled", "گزارش ماهانهٔ مالی (اکسل)", "toggle"),
+                ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، به وقت تهران)", "number"),
             ]),
+            ("usage_alerts", "هشدار سرویس کاربر", USAGE_ALERT_FIELDS),
+            ("operations", "گزارش و عملیات", OPERATIONS_FIELDS),
+            ("pg_link", "سلامت ارتباط پاسارگارد", PG_LINK_HEALTH_FIELDS),
         ],
     },
-    # Deep plan/naming tools — kept for callback compatibility (plans hub),
-    # not listed on the settings reply keyboard (HUB_ORDER).
-    "service": {
-        "title": "پلن تست و نام‌گذاری",
-        "back": BUY_GROUP_CALLBACK,
+    RESELLERS_SECTION: {
+        "title": "تنظیمات نمایندگان",
         "subs": [
-            ("naming", "نام در پاسارگارد", [
-                ("pg_username_prefix", "پیشوند", "text"),
-                ("pg_username_suffix", "پسوند", "text"),
-                ("pg_username_pattern", "الگو", "text"),
+            # Same keys as web finance modal tab «مدیریت PAYG» (SETTING_GROUPS).
+            ("payg", "مدیریت PAYG", [
+                ("billing_enabled", "فعال‌سازی PAYG", "toggle"),
+                ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
+                ("billing_on_empty", "رفتار اتمام موجودی", "select"),
+                ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
+            ]),
+            ("payg_credit", "مهلت اعتبار PAYG", [
+                ("credit_due_days", "مهلت پرداخت صورت‌حساب (روز)", "number"),
+                ("credit_block_create_days", "بستن ساخت کاربر (روز بعد از سررسید)", "number"),
+                ("credit_block_changes_days", "بستن تمدید و تغییر (روز بعد از سررسید)", "number"),
+                ("credit_block_days", "مسدودسازی کامل (روز بعد از سررسید)", "number"),
             ]),
             ("shopname", "نام نماینده", [
                 ("shop_username_prefix", "پیشوند نام نماینده", "text"),
                 ("shop_username_suffix", "پسوند نام نماینده", "text"),
             ]),
-            ("trial", "پلن تست", "trial"),
-            ("custom", "پلن دلخواه", "custom"),
+            ("miniapp_shops", "مینی‌اپ فروشگاه نمایندگان", [
+                (MINIAPP_SHOPS_SWITCH, "مینی‌اپ فروشگاه نمایندگان", "toggle"),
+            ]),
         ],
     },
     # Opened from the backup panel, not the settings hub. Recipients, the backup bot token and the
@@ -527,29 +540,13 @@ SECTIONS: dict[str, dict] = {
             ]),
         ],
     },
-    "notify": {
-        "title": "اعلان‌ها",
-        "kind": "notify",
-        # Opened from the notify screen; the report text and metrics stay on the web (placeholder picker).
-        "subs": [
-            ("daily", "گزارش روزانه", [
-                ("admin_daily_report_enabled", "ارسال گزارش روزانه", "toggle"),
-                ("subordinate_report_enabled", "گزارش نمایندگان زیرمجموعه", "toggle"),
-                ("finance_monthly_report_enabled", "گزارش ماهانهٔ مالی (اکسل)", "toggle"),
-                ("admin_daily_report_hour", "ساعت ارسال (۰ تا ۲۳، به وقت تهران)", "number"),
-            ]),
-            ("usage_alerts", "هشدار سرویس کاربر", USAGE_ALERT_FIELDS),
-            ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),
-            ("operations", "گزارش و عملیات", OPERATIONS_FIELDS),
-            ("pg_link", "سلامت ارتباط پاسارگارد", PG_LINK_HEALTH_FIELDS),
-            ("staff_notices", "متن اعلان کار روی سرویس", STAFF_ACTION_BOT_FIELDS),
-            ("cleanup_notices", "متن اعلان پاکسازی سرویس", CLEANUP_BOT_FIELDS),
-        ],
-    },
 }
 
-# Reply-keyboard hub only — deep «service» stays reachable via plans callbacks.
-HUB_ORDER = ["shop", "menu", LABELS_SECTION, "pay", "access", "limits", "buy", "support", "guides", "notify"]
+# Settings hub order (and of the reply keyboard's settings buttons).
+HUB_ORDER = [
+    "menu", "shop", MESSAGES_SECTION, "pay", "buy", TRIAL_SECTION, "access", "loyalty", "limits", "support",
+    "notify", RESELLERS_SECTION,
+]
 
 
 CUSTOM_PRICE: list[Field] = [
@@ -561,17 +558,6 @@ CUSTOM_PRICE: list[Field] = [
     ("custom_plan_max_days", "حداکثر روز", "number"),
 ]
 
-MENU_ORDER_LABELS = {
-    "shop": "خرید",
-    TRIAL_MENU_KEY: "دریافت تست",
-    "services": "سرویس‌ها",
-    CONNECTION_STATUS_MENU_KEY: "وضعیت اتصال",
-    "wallet": "کیف پول",
-    "support": "پشتیبانی",
-    "loyalty": "باشگاه",
-    "referral": "دعوت",
-    "reseller_apply": "نمایندگی",
-}
 
 
 class SettingsStates(StatesGroup):
@@ -676,7 +662,22 @@ async def _render_hub(
     )
 
 
+async def _render_appearance(callback: CallbackQuery, session: AsyncSession) -> None:
+    # Local import: admin_menu_nav reaches this module through reply_nav.
+    from app.bot.handlers.admin_menu_nav import settings_group_text
+
+    ui = await get_all_settings(session)
+    if callback.message:
+        await safe_edit_text(
+            callback.message, settings_group_text(ui, "a.look"), reply_markup=admin_appearance_keyboard(ui)
+        )
+
+
 async def _render_section(callback: CallbackQuery, session: AsyncSession, sec_id: str) -> None:
+    sec_id = LEGACY_SECTIONS.get(sec_id, sec_id)
+    if sec_id == APPEARANCE_SECTION:
+        await _render_appearance(callback, session)
+        return
     sec = SECTIONS.get(sec_id)
     if not sec:
         await _render_hub(callback, session)
@@ -700,8 +701,6 @@ async def _render_section(callback: CallbackQuery, session: AsyncSession, sec_id
             for sub in sec.get("subs") or []
         ]
     )
-    if sec_id == COLORS_SECTION:
-        rows.append([colors_entry_button(for_reseller=False)])
     if sec_id == GUIDES_SECTION:
         rows.append([guides_entry_button(for_reseller=False)])
     rows.append(_back_row(sec.get("back") or "adm:st:hub"))
@@ -828,30 +827,42 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
 
 
 async def _render_menu_order(callback: CallbackQuery, session: AsyncSession, back: str) -> None:
-    from app.bot.keyboards import DEFAULT_MENU_ORDER, REMOVED_MENU_KEYS
+    """The main menu's buttons: shown ones in their order with ⬆️/⬇️, then the hidden ones.
+
+    A tap on a button shows or hides it (the same rule as «👁 نمایش و پنهان» in the menu editor).
+    """
+    from app.bot.keyboards import DEFAULT_MENU_ORDER, _menu_order
 
     ui = await get_all_settings(session)
-    order = [
-        p.strip()
-        for p in (ui.get("menu_order") or "").split(",")
-        if p.strip() and p.strip() in DEFAULT_MENU_ORDER and p.strip() not in REMOVED_MENU_KEYS
-    ]
-    if "shop" not in order:
-        order.insert(0, "shop")
+    order = _menu_order(ui)
+    items = menu_items(order, DEFAULT_MENU_ORDER, for_shop=False)
+    shown = {item.key for item in items if item.shown}
     rows: list[list[InlineKeyboardButton]] = []
-    for i, key in enumerate(order[:10]):
-        label = MENU_ORDER_LABELS.get(key, key)
-        row = [InlineKeyboardButton(text=f"{i + 1}. {label}", callback_data="adm:st:noop")]
-        if i > 0:
-            row.append(InlineKeyboardButton(text="⬆️", callback_data=f"adm:st:menu:up:{i}"))
-        if i < len(order) - 1:
-            row.append(InlineKeyboardButton(text="⬇️", callback_data=f"adm:st:menu:dn:{i}"))
+    for index, key in enumerate(order):
+        if key == ALWAYS_SHOWN:
+            label = InlineKeyboardButton(text=f"🔒 {ITEM_LABELS[key]}", callback_data="adm:st:noop")
+        elif key in shown:
+            label = InlineKeyboardButton(text=f"✅ {ITEM_LABELS.get(key, key)}", callback_data=f"adm:st:menu:vis:{key}:0")
+        else:
+            continue
+        row = [label]
+        if index > 0:
+            row.append(InlineKeyboardButton(text="⬆️", callback_data=f"adm:st:menu:up:{index}"))
+        if index < len(order) - 1:
+            row.append(InlineKeyboardButton(text="⬇️", callback_data=f"adm:st:menu:dn:{index}"))
         rows.append(row)
+    rows.extend(
+        [InlineKeyboardButton(text=f"⬜️ {item.label}", callback_data=f"adm:st:menu:vis:{item.key}:1")]
+        for item in items
+        if not item.shown
+    )
     rows.append(_back_row(back))
     if callback.message:
         await callback.message.edit_text(
-            "<b>منوی فعال</b>\nبا فلش ترتیب را عوض کنید.\n"
-            "برای افزودن/حذف آیتم‌ها از وب‌پنل → تنظیمات → منوی بات استفاده کنید.",
+            "<b>🏠 منوی اصلی: نمایش و ترتیب</b>\n"
+            "روی هر دکمه بزنید تا نمایش داده شود (✅) یا پنهان شود (⬜️)؛ با فلش‌ها ترتیبش عوض می‌شود. "
+            "«خرید» همیشه نمایش داده می‌شود (🔒).\n"
+            "منوی اصلی ادمین و مشتری یکی است.",
             reply_markup=_kb(rows),
         )
 
@@ -880,8 +891,8 @@ async def _supports_panel(session: AsyncSession) -> Panel:
     if not contacts:
         rows.append([InlineKeyboardButton(text="لیست خالی است", callback_data="adm:st:noop")])
     rows.extend(support_sub_rows("adm"))
-    rows.append([faq_entry_button(for_reseller=False)])
-    rows.append(_back_row(SECTIONS["support"]["back"]))
+    rows.append([faq_entry_button(for_reseller=False), guides_entry_button(for_reseller=False)])
+    rows.append(_back_row("adm:st:hub"))
     return (
         "🎧 <b>پشتیبان‌ها</b>\n"
         "۱ نفر → دکمه پشتیبانی مستقیم به چت می‌رود\n"
@@ -964,9 +975,9 @@ def _owner_screen_for_key(key: str) -> tuple[str, str] | None:
     if key == "menu_layout":
         return ("menu", "layout")
     if key == "trial_enabled":
-        return ("service", "trial")
+        return (TRIAL_SECTION, "trial")
     if key.startswith("custom_plan_"):
-        return ("service", "custom")
+        return ("buy", "custom")
     # Prefer exact field ownership (e.g. show_sub_link_in_text under access/qr)
     for sec_id, sec in SECTIONS.items():
         for sub in sec.get("subs") or []:
@@ -1028,6 +1039,7 @@ async def _settings_location_panel(
     if not loc:
         return None
     sec_id, sub_id = loc
+    sec_id = LEGACY_SECTIONS.get(sec_id, sec_id)
     if sec_id == "support":
         # The supports list, or one support's card (sub_id is its id).
         return await (_support_view_panel(session, sub_id) if sub_id else _supports_panel(session))
@@ -1177,6 +1189,22 @@ async def settings_section(
     sec_id = callback.data.split(":")[-1]
     await callback.answer()
     await _render_section(callback, session, sec_id)
+
+
+@settings_actor_required
+@router.callback_query(F.data.in_(LEGACY_GROUP_SECTIONS.keys()))
+async def settings_legacy_group(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext | None = None,
+):
+    """«🛒 خرید و تحویل» and «🎧 پشتیبانی و آموزش» on older messages: open the section they became."""
+    if not _is_admin(db_user):
+        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
+        return
+    await callback.answer()
+    await _render_section(callback, session, LEGACY_GROUP_SECTIONS[callback.data])
 
 
 @settings_actor_required
@@ -1471,6 +1499,37 @@ async def menu_layout_toggle(
     await set_setting(session, "menu_layout", "compact" if cur == "classic" else "classic")
     await callback.answer(feedback.SAVED)
     await _render_sub(callback, session, "menu", "layout")
+
+
+@settings_actor_required
+@router.callback_query(F.data.regexp(r"^adm:st:menu:vis:[a-z_]{1,24}:[01]$"))
+async def menu_item_visibility(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext | None = None,
+):
+    if not _is_admin(db_user):
+        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
+        return
+    from app.bot.keyboards import DEFAULT_MENU_ORDER, _menu_order, sync_show_flags_for_order
+
+    *_prefix, key, shown = callback.data.split(":")
+    try:
+        await set_menu_item_shown(
+            session,
+            EditorActor(user_id=int(db_user.id), shop_id=None),
+            key=key,
+            shown=shown == "1",
+            current_order=_menu_order(await get_all_settings(session)),
+            catalog=DEFAULT_MENU_ORDER,
+            show_flags=sync_show_flags_for_order,
+        )
+    except ValueError as exc:
+        await callback.answer(domain_error_text(exc), show_alert=True)
+        return
+    await callback.answer(feedback.SAVED)
+    await _render_menu_order(callback, session, "adm:st:sec:menu")
 
 
 @settings_actor_required
@@ -1873,7 +1932,7 @@ async def trial_ask_name(callback: CallbackQuery, state: FSMContext, db_user: Bo
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     await callback.answer()
-    await state.update_data(edit_loc=("service", "trial"))
+    await state.update_data(edit_loc=(TRIAL_SECTION, "trial"))
     from app.bot.nav_input import ask_text
 
     await ask_text(
@@ -1906,7 +1965,7 @@ async def trial_save_name(
     trial = await _ensure_trial(session)
     trial.name = text[:128]
     await session.commit()
-    await _finish_settings_text_edit(message, state, session, db_user, loc=("service", "trial"),
+    await _finish_settings_text_edit(message, state, session, db_user, loc=(TRIAL_SECTION, "trial"),
     )
 
 
@@ -1917,7 +1976,7 @@ async def trial_ask_days(callback: CallbackQuery, state: FSMContext, db_user: Bo
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     await callback.answer()
-    await state.update_data(edit_loc=("service", "trial"))
+    await state.update_data(edit_loc=(TRIAL_SECTION, "trial"))
     from app.bot.nav_input import ask_text
 
     await ask_text(
@@ -1955,7 +2014,7 @@ async def trial_save_days(
     trial = await _ensure_trial(session)
     trial.duration_days = days
     await session.commit()
-    await _finish_settings_text_edit(message, state, session, db_user, loc=("service", "trial"),
+    await _finish_settings_text_edit(message, state, session, db_user, loc=(TRIAL_SECTION, "trial"),
     )
 
 
@@ -1966,7 +2025,7 @@ async def trial_ask_gb(callback: CallbackQuery, state: FSMContext, db_user: BotU
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     await callback.answer()
-    await state.update_data(edit_loc=("service", "trial"))
+    await state.update_data(edit_loc=(TRIAL_SECTION, "trial"))
     from app.bot.nav_input import ask_text
 
     await ask_text(
@@ -2005,7 +2064,7 @@ async def trial_save_gb(
     trial = await _ensure_trial(session)
     trial.data_limit_gb = None if gb <= 0 else gb
     await session.commit()
-    await _finish_settings_text_edit(message, state, session, db_user, loc=("service", "trial"),
+    await _finish_settings_text_edit(message, state, session, db_user, loc=(TRIAL_SECTION, "trial"),
     )
 
 

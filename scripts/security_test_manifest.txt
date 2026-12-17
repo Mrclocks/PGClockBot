@@ -48,6 +48,7 @@ tests/test_button_color_defaults.py
 # In-menu screen editor: owner/shop permissions, per-shop writes, edit-mode switch.
 tests/test_screen_editor.py
 tests/test_menu_editor_tools.py
+tests/test_settings_tree.py
 # Menu row layout editor: owner/shop scope, per-shop writes, stale drafts refused.
 tests/test_menu_rows.py
 # Shop lists in the menu editor: catalog order per shop, stale moves refused, columns per shop.

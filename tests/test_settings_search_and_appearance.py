@@ -16,7 +16,7 @@ from app.services.settings_button_labels import (
     RESELLER_HOLD_SUB,
     RESELLER_NAV_SUB,
 )
-from app.bot.admin_menu import admin_appearance_keyboard, admin_buy_settings_keyboard, admin_help_settings_keyboard
+from app.bot.admin_menu import admin_appearance_keyboard
 from app.bot.command_catalog import admin_command_entries
 from app.bot.handlers import admin_settings, command_center
 from app.bot.nav_inline import admin_settings_hub_keyboard
@@ -103,18 +103,19 @@ class AppearanceSectionTests(unittest.TestCase):
                         self.assertNotIn(key, seen, f"{key} in {sec_id} and {seen.get(key)}")
                         seen[key] = sec_id
 
-    def test_legacy_section_ids_still_exist(self):
-        for sec_id in ("shop", "menu", "pay", "support", "access", "limits", "guides", "notify", "service"):
+    def test_legacy_section_ids_still_open_a_section(self):
+        for sec_id in ("shop", "menu", "pay", "support", "access", "limits", "guides", "notify"):
             self.assertIn(sec_id, admin_settings.SECTIONS)
+        self.assertIn(admin_settings.LEGACY_SECTIONS["service"], admin_settings.SECTIONS)
 
     def test_hub_has_search_row_and_reaches_every_section_in_one_more_tap_at_most(self):
         rows = admin_settings_hub_keyboard({}).inline_keyboard
         self.assertEqual(rows[0][0].callback_data, "cmd:hs")
         callbacks = {b.callback_data for row in rows for b in row}
-        for group in (admin_appearance_keyboard, admin_buy_settings_keyboard, admin_help_settings_keyboard):
-            callbacks |= {b.callback_data for row in group({}).inline_keyboard for b in row}
+        callbacks |= {b.callback_data for row in admin_appearance_keyboard({}).inline_keyboard for b in row}
         for sec in admin_settings.HUB_ORDER:
             self.assertIn(f"adm:st:sec:{sec}", callbacks)
+        self.assertIn("adm:st:sec:labels", callbacks)
 
 
 class SearchFlowTests(unittest.IsolatedAsyncioTestCase):

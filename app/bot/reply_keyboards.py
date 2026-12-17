@@ -375,16 +375,18 @@ def _admin_resellers_submenu_entries(ui: dict | None = None) -> list[tuple[str, 
 def _admin_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
     # One button per admin_settings.HUB_ORDER section, in that order, then the web panel.
     return [
-        ("adm_st_shop", _t(ui, "btn_adm_st_shop")),
         ("adm_st_menu", _t(ui, "btn_adm_st_menu")),
-        ("adm_st_labels", _t(ui, "btn_adm_st_labels")),
+        ("adm_st_shop", _t(ui, "btn_adm_st_shop")),
+        ("adm_st_texts", _t(ui, "btn_adm_st_texts")),
         ("adm_st_pay", _t(ui, "btn_adm_st_pay")),
-        ("adm_st_access", _t(ui, "btn_adm_st_access")),
-        ("adm_st_limits", _t(ui, "btn_adm_st_limits")),
         ("adm_st_buy", _t(ui, "btn_adm_st_buy")),
+        ("adm_st_trial", _t(ui, "btn_adm_st_trial")),
+        ("adm_st_access", _t(ui, "btn_adm_st_access")),
+        ("adm_st_loyalty", _t(ui, "btn_adm_st_loyalty")),
+        ("adm_st_limits", _t(ui, "btn_adm_st_limits")),
         ("adm_st_support", _t(ui, "btn_adm_st_support")),
-        ("adm_st_guides", _t(ui, "btn_adm_st_guides")),
         ("adm_st_notify", _t(ui, "btn_adm_st_notify")),
+        ("adm_st_resellers", _t(ui, "btn_adm_st_resellers")),
     ]
 
 

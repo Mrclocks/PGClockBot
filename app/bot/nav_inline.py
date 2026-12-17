@@ -21,8 +21,6 @@ from app.bot.chat_cleanup import chat_key, note_throwaway, panel_from_edit, reti
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import (
     ADMIN_CHANNELS,
-    ADMIN_COMMAND_CENTER,
-    ADMIN_QUICK_LINKS,
     ADMIN_TRIAL_USERS,
     COMMAND_CENTER_SETTINGS_CALLBACK,
     SERVICE_SHOP_REVIEW,
@@ -39,9 +37,8 @@ from app.bot.admin_menu_entries import (
     BACKUP,
     BACKUP_SETTINGS,
     BROADCAST_HUB_CALLBACK,
-    BUY_GROUP_CALLBACK,
     CONNECTION_STATUS,
-    HELP_GROUP_CALLBACK,
+    EDIT_MODE,
     NEW_BROADCAST,
     ORDERS,
     RECEIPTS,
@@ -1238,20 +1235,22 @@ def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool
         style_id="adm_st_find",
     )
     sections = [
-        section("btn_adm_st_shop", "adm:st:sec:shop"),
         section("btn_adm_st_menu", APPEARANCE_CALLBACK),
+        section("btn_adm_st_shop", "adm:st:sec:shop"),
+        section("btn_adm_st_texts", "adm:st:sec:texts"),
         section("btn_adm_st_pay", "adm:st:sec:pay", warn=payment_warning),
-        section("btn_adm_st_buy", BUY_GROUP_CALLBACK),
+        section("btn_adm_st_buy", "adm:st:sec:buy"),
+        section("btn_adm_st_trial", "adm:st:sec:trial"),
+        section("btn_adm_st_access", "adm:st:sec:access"),
+        section("btn_adm_st_loyalty", "adm:st:sec:loyalty"),
         section("btn_adm_st_limits", "adm:st:sec:limits"),
-        section("btn_adm_st_support", HELP_GROUP_CALLBACK),
+        section("btn_adm_st_support", "adm:st:sec:support"),
         section("btn_adm_st_notify", "adm:st:sec:notify"),
+        section("btn_adm_st_resellers", "adm:st:sec:resellers"),
         _hub_entry_button(ui, BACKUP),
     ]
-    tools = [
-        [_hub_entry_button(ui, ADMIN_QUICK_LINKS), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)],
-    ]
-    # Search stays first, alone, whatever row layout the owner saved for the sections.
-    rows = [[search], *arrange_buttons([*_pairs(sections), *tools], ui)]
+    # Search and the menu editor stay first, alone, whatever row layout the owner saved for the sections.
+    rows = [[search], [_hub_entry_button(ui, EDIT_MODE)], *arrange_buttons(_pairs(sections), ui)]
     rows.append(_hub_back_row(ui, callback_data=ADMIN_HOME_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

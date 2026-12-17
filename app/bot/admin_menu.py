@@ -1,8 +1,9 @@
 """Keyboards of the owner's admin panel that are new with the eight-door home.
 
-The home is open work first, then search, then eight doors in pairs. «📊 گزارش‌ها» collects the
-reports, and three settings screens group sections that belong together: «🎨 ظاهر منوها»,
-«🛒 خرید و تحویل» and «🎧 پشتیبانی و آموزش». Every screen ends with one back row.
+The home is open work first, then search and the owner's tools, then eight doors in pairs.
+«📊 گزارش‌ها» collects the reports, and «🎨 ظاهر و دکمه‌ها» gathers everything about how the
+bot looks: the menu editor, button colors and texts, and the main menu. Every screen ends with
+one back row.
 """
 
 from __future__ import annotations
@@ -27,19 +28,22 @@ from app.bot.admin_menu_entries import (
     USERS_DOOR,
 )
 from app.bot.edit_mode import editable_screen
-from app.bot.hub_entries import ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
+from app.bot.hub_entries import ADMIN_COMMAND_CENTER, ADMIN_QUICK_LINKS, ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
 from app.bot.nav_inline import _hub_back_row, _hub_entry_button, _pack_hub_keyboard, _pairs, queue_shortcut_row
 from app.bot.row_layout import arrange_buttons
 from app.bot.shop_marketing_entries import ADMIN_FUNNEL
 from app.services.admin_counters import PendingCounts
 
-MENU_LAYOUT = HubEntry("btn_adm_st_layout", "adm:st:sec:menu", "🧩 چیدمان، رنگ و تاریخ")
 BUTTON_TEXTS = HubEntry("btn_adm_st_labels", "adm:st:sec:labels", "🔤 متن دکمه‌ها")
-BUY_RULES = HubEntry("btn_adm_st_rules", "adm:st:sec:buy", "🧾 قوانین خرید")
-DELIVERY = HubEntry("btn_adm_st_access", "adm:st:sec:access", "📦 تحویل سرویس")
-TRIAL_AND_NAMING = HubEntry("btn_adm_st_trial", "adm:st:sec:service", "🧪 تست و نام‌گذاری")
-SUPPORTERS = HubEntry("btn_adm_st_supporters", "adm:st:sec:support", "🎧 پشتیبان‌ها")
-GUIDES = HubEntry("btn_adm_st_guides", "adm:st:sec:guides", "📚 آموزش اتصال")
+BUTTON_COLORS = HubEntry("btn_adm_st_colors", "bcl:a:g", "🎨 رنگ دکمه‌ها")
+# The other settings of «🎨 ظاهر و دکمه‌ها»: (sub id of the «menu» settings section, button text).
+APPEARANCE_SUBS: tuple[tuple[str, str], ...] = (
+    ("order", "🏠 منوی اصلی: نمایش و ترتیب"),
+    ("layout", "▦ چیدمان کیبورد"),
+    ("dates", "📅 نمایش تاریخ"),
+    ("rich", "📊 نمایش جدولی پیام‌ها"),
+    ("chat", "💬 صفحهٔ چت"),
+)
 
 HOME_DOORS: tuple[HubEntry, ...] = (
     USERS_DOOR,
@@ -68,7 +72,8 @@ def admin_home_keyboard(ui: dict | None = None, *, queue: PendingCounts | None =
     if shortcuts:
         rows.append(shortcuts)
     doors = [_hub_entry_button(ui, door) for door in HOME_DOORS]
-    rows.extend(arrange_buttons([[_hub_entry_button(ui, ADMIN_SEARCH)], *_pairs(doors)], ui))
+    tools = [_hub_entry_button(ui, ADMIN_QUICK_LINKS), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)]
+    rows.extend(arrange_buttons([[_hub_entry_button(ui, ADMIN_SEARCH)], tools, *_pairs(doors)], ui))
     rows.append(_hub_back_row(ui, callback_data=MAIN_MENU_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -82,28 +87,18 @@ def admin_reports_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
 
 @editable_screen("a.look")
 def admin_appearance_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Edit mode changes any menu on the menu itself; the rest are the classic settings forms."""
+    """The menu editor first (it changes any menu on the menu itself), then the same changes as lists."""
+    subs = [
+        InlineKeyboardButton(text=text, callback_data=f"adm:st:sub:menu:{sub_id}") for sub_id, text in APPEARANCE_SUBS
+    ]
     rows = arrange_buttons(
         [
             [_hub_entry_button(ui, EDIT_MODE)],
+            [_hub_entry_button(ui, BUTTON_COLORS), _hub_entry_button(ui, BUTTON_TEXTS)],
+            *_pairs(subs),
             [_hub_entry_button(ui, USER_PREVIEW)],
-            [_hub_entry_button(ui, MENU_LAYOUT), _hub_entry_button(ui, BUTTON_TEXTS)],
         ],
         ui,
     )
     rows.append(_hub_back_row(ui, callback_data=SETTINGS_HUB_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-@editable_screen("a.buy")
-def admin_buy_settings_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Purchase rules, how a bought service is delivered, and the trial and service names."""
-    buttons = [_hub_entry_button(ui, entry) for entry in (BUY_RULES, DELIVERY, TRIAL_AND_NAMING)]
-    return _pack_hub_keyboard(buttons, ui, back_callback=SETTINGS_HUB_CALLBACK)
-
-
-@editable_screen("a.help")
-def admin_help_settings_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
-    """Support contacts and tickets, and the connection guides customers read."""
-    buttons = [_hub_entry_button(ui, entry) for entry in (SUPPORTERS, GUIDES)]
-    return _pack_hub_keyboard(buttons, ui, back_callback=SETTINGS_HUB_CALLBACK)

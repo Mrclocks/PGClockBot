@@ -199,27 +199,27 @@ BTN_ADMIN_PEOPLE_SUB: list[Field] = [
 ]
 
 BTN_ADMIN_SETTINGS_SUB: list[Field] = [
-    ("btn_adm_st_shop", "تنظیمات: فروشگاه و متن‌ها", "text"),
-    ("btn_adm_st_menu", "تنظیمات: ظاهر منوها", "text"),
-    ("btn_adm_st_labels", "تنظیمات: متن دکمه‌ها", "text"),
+    ("btn_adm_st_menu", "تنظیمات: ظاهر و دکمه‌ها", "text"),
+    ("btn_adm_st_shop", "تنظیمات: فروشگاه و ربات", "text"),
+    ("btn_adm_st_texts", "تنظیمات: متن پیام‌ها", "text"),
     ("btn_adm_st_pay", "تنظیمات: پرداخت", "text"),
-    ("btn_adm_st_access", "تنظیمات: تحویل سرویس", "text"),
+    ("btn_adm_st_buy", "تنظیمات: خرید", "text"),
+    ("btn_adm_st_trial", "تنظیمات: اکانت تست", "text"),
 ]
 
 BTN_ADMIN_SETTINGS_MORE: list[Field] = [
+    ("btn_adm_st_access", "تنظیمات: امکانات سرویس مشتری", "text"),
+    ("btn_adm_st_loyalty", "تنظیمات: باشگاه و دعوت", "text"),
     ("btn_adm_st_limits", "تنظیمات: ورود و عضویت", "text"),
-    ("btn_adm_st_buy", "تنظیمات: خرید و تحویل", "text"),
     ("btn_adm_st_support", "تنظیمات: پشتیبانی و آموزش", "text"),
-    ("btn_adm_st_guides", "تنظیمات: آموزش اتصال", "text"),
     ("btn_adm_st_notify", "تنظیمات: اعلان‌ها", "text"),
+    ("btn_adm_st_resellers", "تنظیمات: نمایندگان", "text"),
     ("btn_adm_st_backup", "تنظیمات: بکاپ و نگهداری", "text"),
 ]
 
 BTN_ADMIN_SETTINGS_GROUPS: list[Field] = [
-    ("btn_adm_st_layout", "ظاهر منوها: چیدمان، رنگ و تاریخ", "text"),
-    ("btn_adm_st_rules", "خرید و تحویل: قوانین خرید", "text"),
-    ("btn_adm_st_trial", "خرید و تحویل: تست و نام‌گذاری", "text"),
-    ("btn_adm_st_supporters", "پشتیبانی و آموزش: پشتیبان‌ها", "text"),
+    ("btn_adm_st_labels", "ظاهر و دکمه‌ها: متن دکمه‌ها", "text"),
+    ("btn_adm_st_colors", "ظاهر و دکمه‌ها: رنگ دکمه‌ها", "text"),
 ]
 
 BTN_ADMIN_BACKUP: list[Field] = [
@@ -461,6 +461,42 @@ def filter_btn_fields(
     return [f for f in fields if f[0] not in PLATFORM_ONLY_BTN_KEYS]
 
 
+# Button texts that used to sit beside their feature's settings. Every button text has one place
+# in the bot settings, «متن دکمه‌ها»; the menu editor also changes them on the menus themselves.
+BTN_PAY_METHODS: list[Field] = [
+    *BTN_PAY_WALLET_DISCOUNT,
+    *BTN_PAY_CARD,
+    *BTN_PAY_GATEWAY,
+    *BTN_PAY_PSP,
+    *BTN_PAY_BBC,
+    *BTN_PAY_CRYPTO,
+    *BTN_PAY_STARS,
+]
+BTN_ENTRY_AND_TERMS: list[Field] = [
+    ("btn_force_join", "کانال اجباری: لینک کانال", "text"),
+    ("btn_force_join_check", "کانال اجباری: بررسی عضویت", "text"),
+    ("terms_entry_btn", "موافقت با قوانین ورود", "text"),
+    ("terms_buy_user_btn", "موافقت با قوانین خرید کاربر", "text"),
+    ("terms_buy_reseller_btn", "موافقت با قوانین خرید نماینده", "text"),
+]
+BTN_GUIDE_LINKS: list[Field] = [("btn_guide_open_link", "آموزش اتصال: لینک اشتراک", "text")]
+# The reseller purchase terms are the platform's; a shop does not change them.
+_PLATFORM_ONLY_FEATURE_KEYS = frozenset({"terms_buy_reseller_btn"})
+
+
+def feature_button_subs(*, include_platform: bool) -> list[tuple[str, str, list[Field]]]:
+    """Customer button groups of payment, entry and terms, and connection guides."""
+    subs = [
+        ("btn_pay_methods", "دکمه‌های پرداخت", filter_btn_fields(BTN_PAY_METHODS, include_platform=include_platform)),
+        ("btn_entry_terms", "دکمه‌های عضویت و قوانین", [
+            field for field in BTN_ENTRY_AND_TERMS
+            if include_platform or field[0] not in _PLATFORM_ONLY_FEATURE_KEYS
+        ]),
+        ("btn_guide_links", "دکمه‌های آموزش اتصال", BTN_GUIDE_LINKS),
+    ]
+    return [sub for sub in subs if sub[2]]
+
+
 def shop_button_subs(*, include_platform: bool) -> list[tuple]:
     """Telegram shop-section subsections for button label editing."""
     pairs: list[tuple[str, str, list[Field]]] = [
@@ -486,7 +522,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         (ADMIN_HOLD_SUB, "دکمه‌های غیرفعال‌سازی سرویس و حساب", BTN_HOLD),
         ("btn_adm_settings_sub", "دکمه‌های ادمین — بخش‌های تنظیمات", BTN_ADMIN_SETTINGS_SUB),
         ("btn_adm_settings_more", "دکمه‌های ادمین — بخش‌های بیشتر تنظیمات", BTN_ADMIN_SETTINGS_MORE),
-        ("btn_adm_settings_groups", "دکمه‌های ادمین — زیربخش‌های گروه‌های تنظیمات", BTN_ADMIN_SETTINGS_GROUPS),
+        ("btn_adm_settings_groups", "دکمه‌های ادمین — ظاهر و دکمه‌ها", BTN_ADMIN_SETTINGS_GROUPS),
         ("btn_adm_backup_sub", "دکمه‌های ادمین — بکاپ", BTN_ADMIN_BACKUP),
         ("btn_adm_broadcast_sub", "دکمه‌های ادمین — پیام همگانی", BTN_ADMIN_BROADCAST),
         ("btn_adm_plans_sub", "دکمه‌های ادمین — پلن‌ها", BTN_ADMIN_PLANS_SUB),

@@ -171,11 +171,7 @@ def _admin_screens() -> list[ScreenSpec]:
         admin("a.users", "کاربران", lambda ctx: hubs.admin_users_hub_keyboard(ctx.ui), "nv:adm:users"),
         admin("a.resellers", "نمایندگان", lambda ctx: hubs.admin_resellers_hub_keyboard(ctx.ui), "nv:adm:resellers"),
         admin("a.settings", "تنظیمات", lambda ctx: hubs.admin_settings_hub_keyboard(ctx.ui), "nv:adm:settings"),
-        admin("a.look", "ظاهر منوها", lambda ctx: admin_menu.admin_appearance_keyboard(ctx.ui), "adm:st:look"),
-        admin("a.buy", "خرید و تحویل", lambda ctx: admin_menu.admin_buy_settings_keyboard(ctx.ui), "adm:st:grp:buy"),
-        admin(
-            "a.help", "پشتیبانی و آموزش", lambda ctx: admin_menu.admin_help_settings_keyboard(ctx.ui), "adm:st:grp:help"
-        ),
+        admin("a.look", "ظاهر و دکمه‌ها", lambda ctx: admin_menu.admin_appearance_keyboard(ctx.ui), "adm:st:look"),
         admin("a.backup", "بکاپ", lambda ctx: hubs.admin_backup_hub_keyboard(ctx.ui), "nv:adm:backup"),
         admin(
             "a.broadcast", "پیام همگانی", lambda ctx: hubs.admin_broadcast_hub_keyboard(ctx.ui), "nv:adm:broadcast"

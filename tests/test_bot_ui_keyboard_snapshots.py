@@ -229,8 +229,6 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         "hub.admin.marketing": lambda: hubs.admin_marketing_hub_keyboard(ui),
         "hub.admin.server": lambda: hubs.pg_hub_keyboard(ui, server=ServerExtras(open_outages=2)),
         "hub.admin.appearance": lambda: admin_menu.admin_appearance_keyboard(ui),
-        "hub.admin.settings_buy": lambda: admin_menu.admin_buy_settings_keyboard(ui),
-        "hub.admin.settings_help": lambda: admin_menu.admin_help_settings_keyboard(ui),
         "hub.admin.pg": lambda: hubs.pg_hub_keyboard(ui),
         "hub.admin.pg_read_only": lambda: hubs.pg_hub_keyboard(ui, can_create_user=False),
         "hub.admin.loyalty": lambda: hubs.admin_loyalty_manage_hub_keyboard(ui),
