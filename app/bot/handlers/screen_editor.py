@@ -49,6 +49,7 @@ from app.bot.edit_mode import (
     CATALOG_ROW_SCREENS,
     EDIT_CALLBACK_ROOT,
     MENU_ROWS_ROOT,
+    MENU_TOOLS_ROOT,
     TEXT_EDIT_ROOT,
     audience_code,
 )
@@ -72,6 +73,7 @@ from app.services.button_color_editor import (
     shared_button_count,
 )
 from app.services.catalog_order import CATALOG_SCREENS, CatalogList, catalog_list, default_token, is_list_token
+from app.services.main_menu_items import MAIN_MENU_SCREENS
 from app.services.menu_rows import EXTERNAL_ORDER_SETTINGS, MenuOrder, catalog_columns, fingerprint, parse_layout
 from app.services.menu_rows import setting_key as rows_setting_key
 from app.services.resellers import get_reseller_profile
@@ -125,6 +127,8 @@ BTN_MENU_ROWS = "▦ چیدمان منو"
 BTN_ORDER_RESET = "↺ ترتیب پیش‌فرض"
 BTN_COLOR_MODE = "🎨 رنگ با یک لمس"
 BTN_EDIT_MODE_PANEL = "✏️ متن و ترتیب"
+BTN_VISIBILITY = "👁 نمایش و پنهان دکمه‌ها"
+BTN_RESET_MENU = "↺ پیش‌فرض این منو"
 TEXT_HINT_ORDER = "روی هر دکمه بزنید تا متن یا رنگش عوض شود؛ با ⬆️ و ⬇️ جایش عوض می‌شود."
 TEXT_SHARED_ORDER = {
     "menu_order": "ترتیب منوی اصلی بین ادمین و مشتری یکی است و همان ترتیب «ظاهر ربات › چیدمان منو» در وب‌پنل است.",
@@ -264,7 +268,7 @@ def panel_view(actor: EditorActor, screen: EditorScreen, *, minutes_left: int) -
     if group_id:
         text_rows.append([_button(BTN_SCREEN_TEXTS, f"{TEXT_EDIT_ROOT}:{audience_code(actor)}:p:{group_id}")])
     color_entry = []
-    if _colorable(actor, screen):
+    if colorable_buttons(actor, screen):
         color_entry = [[_button(BTN_COLOR_MODE, _cb(actor, "oc", spec.id), style="primary")]]
     rows = color_entry + text_rows + _catalog_rows(actor, screen) + rows
     if spec.id in CATALOG_ROW_SCREENS:
@@ -274,6 +278,9 @@ def panel_view(actor: EditorActor, screen: EditorScreen, *, minutes_left: int) -
         rows.append(arrangement)
     if screen.catalog is not None:
         rows.append(columns_row(audience_code(actor), spec.id, catalog_columns(ui, spec.id)))
+    has_edits = bool(rows)
+    if has_edits:
+        rows.append(_tools_row(actor, spec.id))
     rows.append([_button(BTN_BACK_TO_MENU, spec.reopen_callback)])
     lines = [f"✏️ <b>ویرایش: {html.escape(spec.title)}</b>"]
     if screen.catalog is not None and screen.catalog.items:
@@ -283,7 +290,7 @@ def panel_view(actor: EditorActor, screen: EditorScreen, *, minutes_left: int) -
         shared = TEXT_SHARED_ORDER.get(EXTERNAL_ORDER_SETTINGS.get(spec.id, ""))
         if shared:
             lines.append(shared)
-    elif len(rows) > 1:
+    elif has_edits:
         lines.append("روی تیتر، توضیح یا یک دکمه بزنید تا آن را عوض کنید.")
     else:
         lines.append("در این منو چیزی برای ویرایش شما نیست.")
@@ -295,6 +302,16 @@ def _catalog_rows(actor: EditorActor, screen: EditorScreen) -> list[list[InlineK
     if screen.catalog is None:
         return []
     return catalog_rows(audience_code(actor), screen.spec.id, screen.catalog)
+
+
+def _tools_row(actor: EditorActor, screen_id: str) -> list[InlineKeyboardButton]:
+    """«👁 نمایش و پنهان» (main menus only) and «↺ پیش‌فرض این منو», handled in ``menu_editor_tools``."""
+    prefix = f"{MENU_TOOLS_ROOT}:{audience_code(actor)}"
+    row = []
+    if screen_id in MAIN_MENU_SCREENS:
+        row.append(_button(BTN_VISIBILITY, f"{prefix}:v:{screen_id}"))
+    row.append(_button(BTN_RESET_MENU, f"{prefix}:z:{screen_id}"))
+    return row
 
 
 def _rows_cb(actor: EditorActor, *parts: object) -> str:
@@ -397,7 +414,7 @@ def _button_marker(actor: EditorActor, button: ScreenButton, ui: dict[str, str])
     return "✏️" if color is None else COLOR_SWATCHES.get(color, "⚪")
 
 
-def _colorable(actor: EditorActor, screen: EditorScreen) -> list[tuple[int, ScreenButton, str]]:
+def colorable_buttons(actor: EditorActor, screen: EditorScreen) -> list[tuple[int, ScreenButton, str]]:
     """Position, button and current color of every button on the menu this actor may recolor."""
     found = []
     for index, button in enumerate(screen.buttons):
@@ -410,7 +427,7 @@ def _colorable(actor: EditorActor, screen: EditorScreen) -> list[tuple[int, Scre
 def color_panel_view(actor: EditorActor, screen: EditorScreen) -> tuple[str, InlineKeyboardMarkup]:
     """The menu's buttons drawn in their own colors; a tap steps one to the next color."""
     spec = screen.spec
-    colorable = _colorable(actor, screen)
+    colorable = colorable_buttons(actor, screen)
     rows = [
         [
             styled_button(
