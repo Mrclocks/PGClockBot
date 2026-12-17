@@ -2238,6 +2238,12 @@
       ],
       [
         {
+          "callback_data": "shb:7",
+          "text": "⛔ غیرفعال‌سازی / فعال‌سازی سرویس"
+        }
+      ],
+      [
+        {
           "callback_data": "adm:users:svcs:5",
           "text": "⬅️ بازگشت"
         }

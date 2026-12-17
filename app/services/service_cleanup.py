@@ -24,6 +24,7 @@ from app.db.models import BotUser, UserService
 from app.services.authz import authz_from_staff, can_shop
 from app.services.formatting import identity_text
 from app.services.shop_scope import is_platform_admin, shop_owner_id
+from app.services.service_hold_guard import open_hold_clause
 from app.services.users import get_all_settings, on, set_settings_bulk
 from app.services.date_display import format_date
 
@@ -200,6 +201,8 @@ def eligible_clauses() -> list[ColumnElement[bool]]:
         UserService.cancellation_pending.is_(False),
         UserService.shop_needs_review.is_(False),
         UserService.cleanup_exempt.is_(False),
+        # A held service keeps its time in the hold; its stale panel expiry must not delete it.
+        ~open_hold_clause(),
     ]
 
 

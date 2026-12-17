@@ -149,6 +149,7 @@ def _service_actions(user_id: int, service_id: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"{PREFIX}:svcdelask:{ids}"),
     ]
     rows = kb.chunk_buttons(actions, cols=2)
+    rows.append([kb.service_hold_button(service_id)])
     rows.append([kb.back_button(None, f"{PREFIX}:svcs:{user_id}")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

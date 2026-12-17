@@ -45,6 +45,8 @@ OPERATIONS = {
     "admin_subscription_cleanup",
     # Turns held customers and shops off on the panel, and back on at release; needs no running bot.
     "account_holds",
+    # Turns single held services off on the panel, and back on at release; needs no running bot.
+    "service_holds",
     # Queues the warnings before an expired service is deleted; needs no running bot.
     "service_cleanup",
     # Puts timed quick switches back when their time comes; needs no running bot.

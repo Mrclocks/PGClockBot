@@ -28,6 +28,7 @@ from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_emergency_settings import SHOPS_KEY, EmergencyPolicy, emergency_policy
 from app.services.service_freeze import can_be_frozen, has_open_order, is_on_paid_plan, open_freeze
 from app.services.service_scope import service_shop_id
+from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, is_service_admin_held
 from app.services.users import get_setting
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance
 
@@ -131,6 +132,8 @@ async def _check_eligible(
         raise EmergencyError("سرویس اضطراری برای این سرویس فعال نیست")
     if await open_freeze(session, int(service.id)) is not None:
         raise EmergencyError("این سرویس متوقف است")
+    if await is_service_admin_held(session, int(service.id)):
+        raise EmergencyError(SERVICE_HELD_REFUSAL)
     if await has_open_order(session, int(service.id)):
         raise EmergencyError("یک سفارش روی این سرویس در حال انجام است؛ همان را تمام کنید")
     if await _used_turn_recently(session, int(service.id), policy.cooldown_days, now):

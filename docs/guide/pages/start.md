@@ -8,7 +8,7 @@ id: start
 
 ## نصب سریع
 
-روی اوبونتو ۲۲٫۰۴ یا جدیدتر (کانال **پایدار / main**، نسخهٔ `0.8`):
+روی اوبونتو ۲۲٫۰۴ یا جدیدتر (کانال **پایدار / main**، نسخهٔ `0.9`):
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Mrclocks/PGClockBot/main/get.sh)

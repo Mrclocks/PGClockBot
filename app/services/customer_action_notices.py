@@ -77,11 +77,18 @@ ACTION_NOTICE_TITLES = {
     "pg_user_reset_usage": "♻️ مصرف سرویس شما صفر شد",
     "pg_user_revoke_sub": "🔗 لینک اشتراک سرویس شما تغییر کرد",
     "pg_user_delete": "🗑 سرویس شما حذف شد",
+    "service_hold": "⛔ سرویس شما توسط مدیریت غیرفعال شد",
+    "service_hold_release": "✅ سرویس شما دوباره فعال شد",
 }
 PAYER_NOTICE_ACTION = "payer_notice"
 DETACH_HINT = "حساب VPN شما همچنان فعال است؛ فقط دیگر در ربات نمایش داده نمی‌شود."
 NEW_LINK_HINT = "لینک قبلی دیگر کار نمی‌کند؛ لینک جدید را از بخش «سرویس‌های من» بگیرید."
-ACTION_NOTICE_HINTS = {"pg_user_revoke_sub": NEW_LINK_HINT, "service_detach": DETACH_HINT}
+HOLD_HINT = "زمان باقی‌ماندهٔ سرویس حفظ می‌شود و پس از فعال‌سازی دوباره از همان‌جا ادامه پیدا می‌کند."
+RELEASE_HINT = "زمان باقی‌ماندهٔ سرویس از همین حالا ادامه پیدا می‌کند."
+ACTION_NOTICE_HINTS = {
+    "pg_user_revoke_sub": NEW_LINK_HINT, "service_detach": DETACH_HINT,
+    "service_hold": HOLD_HINT, "service_hold_release": RELEASE_HINT,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +167,9 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     if template is not None:
         return template.format(name=html.escape(service_name or "—"), detail=html.escape(reason or "—"))
     title = ACTION_NOTICE_TITLES[action]
-    lines = [f"<b>{title}</b>", f"سرویس: <code>{html.escape(service_name or '—')}</code>", f"علت: {html.escape(reason)}"]
+    lines = [f"<b>{title}</b>", f"سرویس: <code>{html.escape(service_name or '—')}</code>"]
+    if reason:
+        lines.append(f"علت: {html.escape(reason)}")
     hint = ACTION_NOTICE_HINTS.get(action)
     if hint:
         lines.append(hint)
