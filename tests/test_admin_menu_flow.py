@@ -43,8 +43,11 @@ class BackButtonTests(_AdminFlow):
             with self.subTest(leaf=leaf):
                 await self.assert_back_to(("nv:adm:reports", leaf), "گزارش‌ها")
 
-    async def test_the_command_center_returns_to_settings(self) -> None:
-        await self.assert_back_to(("nv:adm:settings", "cmd:h"), "تنظیمات")
+    async def test_the_command_center_returns_to_the_admin_home(self) -> None:
+        await self.assert_back_to(("cmd:h",), "پنل ادمین")
+
+    async def test_the_server_screen_returns_to_settings(self) -> None:
+        await self.assert_back_to(("nv:adm:settings", "nv:adm:pg"), "تنظیمات")
 
     async def test_button_texts_return_to_the_appearance_screen(self) -> None:
         await self.assert_back_to(("nv:adm:settings", "adm:st:look", "adm:st:sec:labels"), "ظاهر و دکمه‌ها")
@@ -80,7 +83,7 @@ class ScreenTextTests(_AdminFlow):
         self.assertNotIn("adm:backup", self.callbacks())
 
     async def test_the_server_door_opens_without_pasarguard_access(self) -> None:
-        await self.open("nv:adm:pg")
+        await self.open("nv:adm:settings", "nv:adm:pg")
         self.assert_one_screen()
         self.assertIn("سرور و اتصال", self.title())
         self.assertIn("پاسارگارد در دسترس نیست", self.panel().text)

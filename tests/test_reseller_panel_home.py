@@ -156,12 +156,11 @@ class ShopColorTests(unittest.TestCase):
         refreshed = refresh_retired_defaults(dict(stored), DEFAULT_SETTINGS)
         self.assertEqual(refreshed, stored)
 
-    def test_the_shop_home_opens_with_search_alone(self) -> None:
+    def test_the_shop_home_opens_with_search_beside_the_command_center(self) -> None:
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=EVERY_ENTRY):
             rows = reseller_manage_hub_keyboard(MagicMock(), dict(DEFAULT_SETTINGS)).inline_keyboard
-        self.assertEqual([b.callback_data for b in rows[0]], ["cmd:s"])
+        self.assertEqual([b.callback_data for b in rows[0]], ["cmd:s", "cmd:h"])
         self.assertTrue(all(len(row) <= 2 for row in rows))
-        self.assertEqual(rows[-2][-1].callback_data, "cmd:h")
 
     def test_new_plan_is_alone_and_blue_on_the_shop_plans_screen(self) -> None:
         rows = reseller_plans_hub_keyboard(dict(DEFAULT_SETTINGS)).inline_keyboard

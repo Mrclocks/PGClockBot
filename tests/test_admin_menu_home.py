@@ -1,4 +1,4 @@
-"""The owner's admin panel: eight doors on the home, open work first, and every screen one tap from its parent."""
+"""The owner's admin panel: search and the command center, eight doors, open work first, and every screen one tap from its parent."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from sqlalchemy.exc import OperationalError
 
 from app.bot import admin_menu
-from app.bot.admin_menu_entries import ServerExtras
+from app.bot.admin_menu_entries import SupportExtras
 from app.bot.command_catalog import admin_command_entries
 from app.bot.handlers import admin_menu_nav, admin_settings, nav_hubs, reply_nav
 from app.bot.nav_inline import (
@@ -39,9 +39,10 @@ DOORS = [
     "nv:adm:marketing",
     "nv:adm:broadcast",
     "nv:adm:reports",
-    "nv:adm:pg",
+    "nv:adm:support",
     "nv:adm:settings",
 ]
+HOME_TOOLS = ["cmd:s", "cmd:h"]
 
 
 def _rows(markup) -> list[list[str]]:
@@ -67,9 +68,9 @@ def _payments_on() -> dict[str, str]:
 
 
 class HomeKeyboardTests(unittest.TestCase):
-    def test_search_then_eight_doors_in_pairs_then_the_main_menu(self) -> None:
+    def test_search_and_command_center_then_eight_doors_in_pairs_then_the_main_menu(self) -> None:
         rows = _rows(admin_menu.admin_home_keyboard(_ui()))
-        self.assertEqual(rows[0], ["cmd:s"])
+        self.assertEqual(rows[0], HOME_TOOLS)
         self.assertEqual(rows[1:5], [DOORS[i : i + 2] for i in range(0, 8, 2)])
         self.assertEqual(rows[-1], ["menu:home"])
         self.assertEqual(len(rows), 6)
@@ -77,7 +78,7 @@ class HomeKeyboardTests(unittest.TestCase):
     def test_open_work_comes_first_and_only_while_there_is_some(self) -> None:
         quiet = _rows(admin_menu.admin_home_keyboard(_ui(), queue=PendingCounts()))
         busy = _rows(admin_menu.admin_home_keyboard(_ui(), queue=PendingCounts(payments=3, deliveries=1)))
-        self.assertEqual(quiet[0], ["cmd:s"])
+        self.assertEqual(quiet[0], HOME_TOOLS)
         self.assertEqual(busy[0], ["adm:payments", "stk:l:0"])
         self.assertEqual(busy[1:], quiet)
 
@@ -111,7 +112,7 @@ class ScreenParentTests(unittest.TestCase):
             "rewards": admin_marketing_hub_keyboard(ui),
             "broadcast": admin_broadcast_hub_keyboard(ui),
             "reports": admin_menu.admin_reports_hub_keyboard(ui),
-            "server": pg_hub_keyboard(ui, server=ServerExtras()),
+            "support": admin_menu.admin_support_hub_keyboard(ui),
             "settings": admin_settings_hub_keyboard(ui),
         }.items():
             with self.subTest(door=name):
@@ -139,15 +140,19 @@ class ScreenParentTests(unittest.TestCase):
             target = "adm:st:look" if sec_id == "menu" else f"adm:st:sec:{sec_id}"
             self.assertIn(target, hub)
         self.assertIn("ed:a:h", hub)
+        self.assertIn("nv:adm:pg", hub)
+        self.assertNotIn("cmd:h", hub)
 
     def test_moved_leaves_sit_in_their_new_screens(self) -> None:
         ui = _ui()
-        self.assertIn("adm:tickets", _callbacks(admin_users_hub_keyboard(ui)))
+        self.assertIn("adm:tickets", _callbacks(admin_menu.admin_support_hub_keyboard(ui)))
+        self.assertNotIn("adm:tickets", _callbacks(admin_users_hub_keyboard(ui)))
         self.assertIn("adm:orders", _callbacks(admin_plans_audience_hub_keyboard(ui)))
         self.assertIn("adm:payments", _callbacks(admin_plans_audience_hub_keyboard(ui)))
         self.assertIn("adm:dash", _callbacks(admin_menu.admin_reports_hub_keyboard(ui)))
-        self.assertIn("cma:home:0", _callbacks(pg_hub_keyboard(ui, server=ServerExtras())))
-        self.assertIn("ed:a:h", _callbacks(admin_menu.admin_appearance_keyboard(ui)))
+        self.assertIn("cma:home:0", _callbacks(pg_hub_keyboard(ui, owner=True)))
+        # The menu editor opens from the settings hub itself, so «🎨 ظاهر و دکمه‌ها» does not repeat it.
+        self.assertNotIn("ed:a:h", _callbacks(admin_menu.admin_appearance_keyboard(ui)))
         self.assertIn("adm:st:sec:backup", _callbacks(admin_backup_hub_keyboard(ui)))
 
     def test_shop_panels_never_get_the_owner_server_buttons(self) -> None:
@@ -164,7 +169,7 @@ class ScreenParentTests(unittest.TestCase):
 class BadgeTests(unittest.TestCase):
     def test_sub_screens_carry_their_own_queue(self) -> None:
         ui = _ui()
-        self.assertIn("🎫 تیکت‌ها (۲)", _texts(admin_users_hub_keyboard(ui, pending_tickets=2)))
+        self.assertIn("🎫 تیکت‌ها (۲)", _texts(admin_menu.admin_support_hub_keyboard(ui, pending_tickets=2)))
         sales = _texts(admin_plans_audience_hub_keyboard(ui, pending_deliveries=1, pending_payments=4))
         self.assertIn("🛒 سفارش‌ها (۱)", sales)
         self.assertIn("🧾 رسیدها (۴)", sales)
@@ -174,9 +179,11 @@ class BadgeTests(unittest.TestCase):
         self.assertIn(PAYG_REVIEW_CALLBACK, _callbacks(admin_resellers_hub_keyboard(_ui(), pending_payg_review=2)))
 
     def test_outage_board_shows_while_reports_are_on_or_an_incident_is_open(self) -> None:
-        self.assertNotIn("ogb:l", _callbacks(pg_hub_keyboard(_ui(), server=ServerExtras())))
-        self.assertIn("ogb:l", _callbacks(pg_hub_keyboard(_ui(), server=ServerExtras(show_outages=True))))
-        self.assertIn("ogb:l", _callbacks(pg_hub_keyboard(_ui(), server=ServerExtras(open_outages=1))))
+        support = admin_menu.admin_support_hub_keyboard
+        self.assertNotIn("ogb:l", _callbacks(support(_ui(), extras=SupportExtras())))
+        self.assertIn("ogb:l", _callbacks(support(_ui(), extras=SupportExtras(show_outages=True))))
+        self.assertIn("ogb:l", _callbacks(support(_ui(), extras=SupportExtras(open_outages=1))))
+        self.assertNotIn("ogb:l", _callbacks(pg_hub_keyboard(_ui(), owner=True)))
 
     def test_payment_button_is_marked_only_while_nobody_can_pay(self) -> None:
         self.assertIn("💳 پرداخت ⚠️", _texts(admin_settings_hub_keyboard(_ui(), payment_warning=True)))
@@ -296,9 +303,15 @@ class NewScreenHandlerTests(unittest.IsolatedAsyncioTestCase):
         callback = MagicMock(data=data, answer=AsyncMock(), message=MagicMock(answer=AsyncMock()))
         state = FSMContext(MemoryStorage(), StorageKey(bot_id=1, chat_id=1, user_id=1))
         owner_patch, present_patch, reply_settings, menu_settings = _owner_patches(owner=owner, ui=ui)
-        with owner_patch, present_patch as present, reply_settings, menu_settings:
+        counts = (
+            patch.object(admin_menu_nav, "platform_pending_counts", AsyncMock(return_value=PendingCounts(tickets=2))),
+            patch.object(admin_menu_nav, "platform_open_outages", AsyncMock(return_value=1)),
+        )
+        with owner_patch, present_patch as present, reply_settings, menu_settings, counts[0], counts[1]:
             if data == "nv:adm:reports":
                 await admin_menu_nav.nv_adm_reports(callback, MagicMock(), MagicMock(id=1), state)
+            elif data == "nv:adm:support":
+                await admin_menu_nav.nv_adm_support(callback, MagicMock(), MagicMock(id=1), state)
             else:
                 await admin_menu_nav.adm_settings_group(callback, MagicMock(), MagicMock(id=1), state)
         return callback, present
@@ -306,7 +319,8 @@ class NewScreenHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_owner_opens_reports_and_each_settings_group(self) -> None:
         expected = {
             "nv:adm:reports": "adm:dash",
-            "adm:st:look": "ed:a:h",
+            "nv:adm:support": "adm:tickets",
+            "adm:st:look": "bcl:a:g",
         }
         for data, leaf in expected.items():
             with self.subTest(data=data):
@@ -314,11 +328,19 @@ class NewScreenHandlerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(leaf, _callbacks(present.await_args.kwargs["inline"]))
 
     async def test_non_owner_cannot_open_the_new_screens(self) -> None:
-        for data in ("nv:adm:reports", "adm:st:look"):
+        for data in ("nv:adm:reports", "nv:adm:support", "adm:st:look"):
             with self.subTest(data=data):
                 callback, present = await self._press(data, owner=False)
                 present.assert_not_awaited()
                 callback.message.answer.assert_awaited()
+
+    async def test_support_shows_open_tickets_and_outages_and_backs_to_the_home(self) -> None:
+        _callback, present = await self._press("nv:adm:support", owner=True)
+        markup = present.await_args.kwargs["inline"]
+        self.assertIn("🎫 تیکت‌ها (۲)", _texts(markup))
+        self.assertIn("ogb:l", _callbacks(markup))
+        self.assertEqual(_rows(markup)[-1], ["nv:adm:home"])
+        self.assertIn("۱", present.await_args.kwargs["text"])
 
     async def test_buttons_of_the_removed_group_hubs_open_the_home(self) -> None:
         for data in ("nv:adm:ops", "nv:adm:people", "nv:adm:product", "nv:adm:system"):

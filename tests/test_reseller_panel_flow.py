@@ -8,8 +8,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from tests.chat_sim import ChatSim, Shown
 
 SHOP_PANEL = "🤝 پنل نماینده"
+# The staff may answer tickets but not manage customers, so tickets show as a door of their own.
 DOORS = [
-    "nv:res:grp:customers",
+    "nv:res:ra:res_tickets",
     "nv:res:grp:sales",
     "nv:res:grp:rewards",
     "nv:res:grp:reports",
@@ -67,7 +68,7 @@ class ShopHomeTests(_ShopFlow):
         self.assertIn("پنل نماینده", lines[0])
         self.assertIn("یک بخش را انتخاب کنید.", lines[2])
         self.assertIn("امروز", "\n".join(lines[3:]))
-        self.assertEqual(self.callbacks(), ["cmd:s", *DOORS, "cmd:h", "menu:home"])
+        self.assertEqual(self.callbacks(), ["cmd:s", "cmd:h", *DOORS, "menu:home"])
 
     async def test_every_door_returns_to_the_shop_home(self) -> None:
         for door in DOORS:
@@ -86,7 +87,7 @@ class ShopHomeTests(_ShopFlow):
 
 class ShopGroupTests(_ShopFlow):
     async def test_every_screen_of_a_group_returns_to_that_group(self) -> None:
-        for door in DOORS[:-1]:
+        for door in [door for door in DOORS if door.startswith("nv:res:grp:")]:
             await self.open(door)
             group_title = self.title()
             leaves = [data for row in self.panel().inline for text, data in row if "بازگشت" not in text]

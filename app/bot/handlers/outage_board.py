@@ -13,7 +13,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.admin_menu_entries import SERVER_HUB_CALLBACK
+from app.bot.admin_menu_entries import SUPPORT_HUB_CALLBACK
 from app.bot import keyboards as kb
 from app.bot.handlers.outage_review import review_scope
 from app.bot.outage_board_entries import OUTAGE_BOARD_CALLBACK
@@ -36,7 +36,7 @@ from app.services.outage_reports import (
 
 router = Router(name="outage_board")
 
-ADMIN_OPS_CALLBACK = SERVER_HUB_CALLBACK
+ADMIN_OPS_CALLBACK = SUPPORT_HUB_CALLBACK
 INCIDENT_PATTERN = r"^ogb:[vx]:\d{1,9}$"
 
 

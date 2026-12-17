@@ -22,7 +22,7 @@ from app.bot import admin_menu
 from app.bot import keyboards as kb
 from app.bot import nav_inline as hubs
 from app.bot import reply_keyboards as rk
-from app.bot.admin_menu_entries import ServerExtras
+from app.bot.admin_menu_entries import SupportExtras
 from app.bot.button_sources import recording_button_sources
 from app.bot.edit_mode import without_editor
 from app.bot.reseller_hub_groups import RESELLER_GROUPS
@@ -162,8 +162,15 @@ def _admin_screens() -> list[ScreenSpec]:
         admin(
             "a.pg",
             "سرور و اتصال",
-            lambda ctx: hubs.pg_hub_keyboard(ctx.ui, server=ServerExtras(show_outages=True)),
+            lambda ctx: hubs.pg_hub_keyboard(ctx.ui, owner=True),
             "nv:adm:pg",
+        ),
+        # The outage board on, so the editor can rename and place it.
+        admin(
+            "a.support",
+            "پشتیبانی",
+            lambda ctx: admin_menu.admin_support_hub_keyboard(ctx.ui, extras=SupportExtras(show_outages=True)),
+            "nv:adm:support",
         ),
         admin(
             "a.loyalty", "مدیریت باشگاه", lambda ctx: hubs.admin_loyalty_manage_hub_keyboard(ctx.ui), "nv:adm:loy"

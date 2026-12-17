@@ -43,6 +43,7 @@ OLD_HEADINGS = {
     "a.marketing": "🎁 <b>تخفیف و جوایز</b>",
     "a.reports": "📊 <b>گزارش‌ها</b>",
     "a.pg": "🖥 <b>سرور و اتصال</b>",
+    "a.support": "🎧 <b>پشتیبانی</b>",
     "a.loyalty": "⭐ <b>باشگاه مشتریان</b>",
     "a.users": "👥 <b>کاربران ربات</b>",
     "a.resellers": "🤝 <b>نمایندگان</b>",

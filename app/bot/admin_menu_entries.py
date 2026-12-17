@@ -1,4 +1,4 @@
-"""Buttons of the owner's admin panel: the eight home doors and the leaves that moved between screens.
+"""Buttons of the owner's admin panel: the home doors and the leaves that moved between screens.
 
 Each entry keeps the label key it had before the panel was regrouped, so a label or colour the
 owner already changed stays on the button that does the same job. Screens import these entries;
@@ -23,6 +23,8 @@ BROADCAST_HUB_CALLBACK = "nv:adm:broadcast"
 NEW_BROADCAST_CALLBACK = "nv:adm:bc:new"
 REPORTS_HUB_CALLBACK = "nv:adm:reports"
 SERVER_HUB_CALLBACK = "nv:adm:pg"
+# «🎧 پشتیبانی»: customer tickets and, while it matters, the outage board.
+SUPPORT_HUB_CALLBACK = "nv:adm:support"
 SETTINGS_HUB_CALLBACK = "nv:adm:settings"
 BACKUP_HUB_CALLBACK = BACKUP_PANEL_CALLBACK
 # «🎨 ظاهر و دکمه‌ها»: the menu editor, button colors and texts, and the «menu» section's settings.
@@ -41,6 +43,7 @@ BROADCAST_DOOR = HubEntry("btn_adm_broadcast", BROADCAST_HUB_CALLBACK, "📢 پ�
 NEW_BROADCAST = HubEntry("btn_adm_bc_new", NEW_BROADCAST_CALLBACK, "✍️ پیام جدید")
 REPORTS_DOOR = HubEntry("btn_adm_hub_reports", REPORTS_HUB_CALLBACK, "📊 گزارش‌ها")
 SERVER_DOOR = HubEntry("btn_adm_hub_server", SERVER_HUB_CALLBACK, "🖥 سرور و اتصال")
+SUPPORT_DOOR = HubEntry("btn_adm_hub_support", SUPPORT_HUB_CALLBACK, "🎧 پشتیبانی")
 SETTINGS_DOOR = HubEntry("btn_adm_settings", SETTINGS_HUB_CALLBACK, "⚙️ تنظیمات")
 
 # Leaves of the former daily-operations hub, now on the screen of their subject.
@@ -59,8 +62,8 @@ USER_PREVIEW = HubEntry("btn_adm_preview", "nv:adm:preview", "👁 پیش‌نم
 
 
 @dataclass(frozen=True, slots=True)
-class ServerExtras:
-    """What the owner's «🖥 سرور و اتصال» shows beside the PasarGuard buttons."""
+class SupportExtras:
+    """What the owner's «🎧 پشتیبانی» shows beside the tickets: the outage board while it matters."""
 
     show_outages: bool = False
     open_outages: int = 0

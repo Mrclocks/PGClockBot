@@ -194,7 +194,8 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     # ── Admin hub (platform bot only) ──────────────────────────────────────────
     {"id": "adm_hub_marketing", "label": "تخفیف و جوایز", "group": "منوی ادمین", "default": ""},
     {"id": "adm_hub_reports", "label": "گزارش‌ها (صفحهٔ اول ادمین)", "group": "منوی ادمین", "default": ""},
-    {"id": "adm_hub_server", "label": "سرور و اتصال (صفحهٔ اول ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_hub_server", "label": "سرور و اتصال (تنظیمات ادمین)", "group": "منوی ادمین", "default": ""},
+    {"id": "adm_hub_support", "label": "پشتیبانی (صفحهٔ اول ادمین)", "group": "منوی ادمین", "default": ""},
     {"id": "adm_edit_mode", "label": "حالت ویرایش منوها", "group": "منوی ادمین", "default": ""},
     {"id": "adm_dash", "label": "داشبورد ادمین", "group": "منوی ادمین", "default": ""},
     {"id": "adm_reports", "label": "گزارش مالی (ادمین)", "group": "منوی ادمین", "default": ""},
