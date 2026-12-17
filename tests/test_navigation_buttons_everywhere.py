@@ -12,8 +12,7 @@ from app.bot import chat_screen
 from app.bot.command_catalog import settings_entries
 from app.bot.handlers import admin_settings
 from app.bot import keyboards as kb
-from app.bot.handlers.button_colors import parse_request
-from app.bot.handlers.settings_labels import label_color_rows, labels_home_panel
+from app.bot.handlers.settings_labels import labels_home_panel
 from app.bot.screen_settings import using_screen_settings
 from app.db.models import BotUser
 from app.services.button_styles import grouped_catalog
@@ -21,7 +20,6 @@ from app.services.chat_records import keep_sent
 from app.services.main_menu_button import MAIN_MENU_CALLBACK, MAIN_MENU_KEEP_CALLBACK
 from app.services.settings_button_labels import (
     ADMIN_NAV_SUB,
-    RESELLER_NAV_SUB,
     button_label_subs,
     label_subs_for,
 )
@@ -58,25 +56,19 @@ class NavigationLabelsTests(unittest.TestCase):
         self.assertEqual(label_subs_for("admin", button_label_subs(include_platform=False)), [])
 
 
-class NavigationColorLinksTests(unittest.TestCase):
-    def test_the_labels_screen_links_to_the_colors(self) -> None:
-        for prefix, audience in (("adm", "a"), ("res", "r")):
+class NavigationColorPlaceTests(unittest.TestCase):
+    def test_the_labels_screen_has_no_color_button(self) -> None:
+        # Colors have their own screen beside «متن دکمه‌ها» in «ظاهر و دکمه‌ها»; it is not repeated here.
+        for prefix in ("adm", "res"):
             with self.subTest(prefix=prefix):
                 _text, markup = labels_home_panel(prefix, button_label_subs(include_platform=prefix == "adm"))
-                self.assertIn(f"bcl:{audience}:g", _callbacks(markup))
+                self.assertFalse([data for data in _callbacks(markup) if data.startswith("bcl:")])
 
-    def test_the_navigation_group_opens_the_color_of_home_and_back(self) -> None:
-        for sub_id, for_reseller in (("btn_nav", False), (ADMIN_NAV_SUB, False), (RESELLER_NAV_SUB, True)):
-            with self.subTest(sub_id=sub_id):
-                rows = label_color_rows("labels", sub_id, for_reseller=for_reseller)
-                request = parse_request(rows[0][0].callback_data)
-                assert request is not None
-                _name, items = grouped_catalog(for_reseller=for_reseller)[request.group_index]
-                self.assertTrue({"home", "back"} <= {item["id"] for item in items})
-
-    def test_other_groups_get_no_color_link(self) -> None:
-        self.assertEqual(label_color_rows("labels", "btn_main", for_reseller=False), [])
-        self.assertEqual(label_color_rows("pay", "btn_nav", for_reseller=False), [])
+    def test_home_and_back_stay_colorable_on_the_colors_screen(self) -> None:
+        for for_reseller in (False, True):
+            with self.subTest(for_reseller=for_reseller):
+                ids = {item["id"] for _name, items in grouped_catalog(for_reseller=for_reseller) for item in items}
+                self.assertTrue({"home", "back"} <= ids)
 
 
 class HomeButtonLookTests(unittest.TestCase):
@@ -145,16 +137,12 @@ class ExitRemovesItsMessageTests(unittest.IsolatedAsyncioTestCase):
         await self.sim._tap(record, MAIN_MENU_CALLBACK)
         self.assertNotIn(record.message_id, self._visible_ids())
 
-    async def test_the_admin_panel_labels_reach_the_navigation_colors(self) -> None:
+    async def test_the_admin_panel_labels_edit_texts_only(self) -> None:
         panel = self._last_bot()
         await self.sim._tap(panel, f"adm:st:sub:labels:{ADMIN_NAV_SUB}")
-        fields = self._last_bot()
-        await self.sim.tap("🎨 رنگ دکمه‌های ناوبری")
-        colors = self._last_bot()
-        self.assertEqual(colors.message_id, fields.message_id)
-        labels = " ".join(colors.buttons())
-        self.assertIn("بازگشت", labels)
-        self.assertIn("منوی اصلی", labels)
+        fields = " ".join(self._last_bot().buttons())
+        self.assertIn("بازگشت", fields)
+        self.assertNotIn("رنگ", fields)
 
 
 if __name__ == "__main__":
