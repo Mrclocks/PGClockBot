@@ -83,9 +83,9 @@ def _screen_text(service: UserService, hold: StaffHoldRow | None) -> str:
 def _screen_markup(staff: dict[str, Any], service: UserService, hold: StaffHoldRow | None) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     if hold is None:
-        rows.append([InlineKeyboardButton(text="⛔ غیرفعال کن", callback_data=f"{PREFIX}:d:{int(service.id)}")])
+        rows.append([kb.hold_apply_button(f"{PREFIX}:d:{int(service.id)}")])
     elif hold.releasable and hold.status in ("applying", "held"):
-        rows.append([InlineKeyboardButton(text="✅ فعال‌سازی دوباره", callback_data=f"{PREFIX}:e:{int(service.id)}")])
+        rows.append([kb.hold_release_button(f"{PREFIX}:e:{int(service.id)}")])
     rows.append([_back(staff, service)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

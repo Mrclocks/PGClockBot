@@ -2,7 +2,7 @@
 
 A config is a PasarGuard host, because its name (the host remark) is what the customer sees in
 their app. The configs of a service are the hosts of the inbounds of its panel user's groups.
-Only services that are in use count: an ended, frozen or cancelled service, or a trial, gives no
+Only services that are in use count: an ended, frozen, staff-held or cancelled service, or a trial, gives no
 right to report. The panel is read three times per form (users in one batch, groups and hosts from
 the short read cache), never once per service.
 """
@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Plan, PlanCategory, UserService
 from app.services.pasarguard import PasarGuardError, as_list, get_pg, user_group_ids
 from app.services.service_freeze import frozen_service_ids
+from app.services.service_hold_guard import held_service_ids
 from app.services.service_list_status import ServiceListState, is_inactive, service_list_state
 from app.services.service_scope import list_customer_services
 
@@ -89,10 +90,11 @@ def config_display_name(remark: Any, host_id: int) -> str:
 async def _usable_services(session: AsyncSession, user_id: int, shop_id: int | None) -> list[UserService]:
     services = await list_customer_services(session, user_id, shop_id, listed_only=True, limit=MAX_SERVICES * 2)
     frozen = await frozen_service_ids(session, [int(s.id) for s in services])
+    held = await held_service_ids(session, [int(s.id) for s in services])
     now = datetime.now(timezone.utc)
     usable = []
     for service in services:
-        state = service_list_state(service, now=now, frozen_ids=frozen)
+        state = service_list_state(service, now=now, frozen_ids=frozen, held_ids=held)
         if service.pg_user_id and not is_inactive(state) and state is not ServiceListState.FROZEN:
             usable.append(service)
     return usable[:MAX_SERVICES]

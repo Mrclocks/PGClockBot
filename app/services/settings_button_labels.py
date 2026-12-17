@@ -45,6 +45,8 @@ PLATFORM_ONLY_BTN_KEYS: frozenset[str] = frozenset(
         "btn_adm_loyalty",
         "btn_adm_backup",
         "btn_adm_exit_preview",
+        # Only the owner turns a whole shop off.
+        "btn_shop_hold_open",
     }
 )
 
@@ -98,8 +100,11 @@ BTN_NAV: list[Field] = [
 # The navigation group's entries under the admin and reseller audiences (see shop_button_subs).
 ADMIN_NAV_SUB = "btn_adm_nav"
 RESELLER_NAV_SUB = "btn_res_nav"
+# The hold group's entries under the admin and reseller audiences.
+ADMIN_HOLD_SUB = "btn_adm_hold"
+RESELLER_HOLD_SUB = "btn_res_hold"
 # Groups a shop never sees: a shop bot has no admin panel.
-PLATFORM_ONLY_SUBS = frozenset({ADMIN_NAV_SUB})
+PLATFORM_ONLY_SUBS = frozenset({ADMIN_NAV_SUB, ADMIN_HOLD_SUB})
 
 BTN_ROLES: list[Field] = [
     ("btn_admin", "پنل ادمین", "text"),
@@ -279,6 +284,14 @@ BTN_SERVICE_PAUSE_TRANSFER: list[Field] = [
     ("btn_svc_name", "نام‌گذاری سرویس", "text"),
 ]
 
+# Turning a service, a customer or a shop off: listed under both the admin and the reseller panel.
+BTN_HOLD: list[Field] = [
+    ("btn_svc_hold_open", "غیرفعال‌سازی / فعال‌سازی سرویس", "text"),
+    ("btn_customer_hold_open", "غیرفعال‌سازی / فعال‌سازی حساب مشتری", "text"),
+    ("btn_shop_hold_open", "غیرفعال‌سازی کامل نماینده", "text"),
+    ("btn_hold_apply", "غیرفعال کن", "text"),
+    ("btn_hold_release", "فعال‌سازی دوباره", "text"),
+]
 BTN_ADMIN_PLAN_KINDS: list[Field] = [
     ("btn_adm_plans_kind_res_fixed", "اشتراک ثابت", "text"),
     ("btn_adm_plans_kind_res_payg", "اشتراک PAYG", "text"),
@@ -470,6 +483,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_service_care", "دکمه‌های ادمین — نگهداری سرویس‌ها", BTN_ADMIN_SERVICE_CARE),
         ("btn_adm_pg_more", "دکمه‌های ادمین — هاست، اینباند و ادمین پاسارگارد", BTN_ADMIN_PG_MORE),
         ("btn_adm_people_sub", "دکمه‌های ادمین — کاربران و نمایندگان", BTN_ADMIN_PEOPLE_SUB),
+        (ADMIN_HOLD_SUB, "دکمه‌های غیرفعال‌سازی سرویس و حساب", BTN_HOLD),
         ("btn_adm_settings_sub", "دکمه‌های ادمین — بخش‌های تنظیمات", BTN_ADMIN_SETTINGS_SUB),
         ("btn_adm_settings_more", "دکمه‌های ادمین — بخش‌های بیشتر تنظیمات", BTN_ADMIN_SETTINGS_MORE),
         ("btn_adm_settings_groups", "دکمه‌های ادمین — زیربخش‌های گروه‌های تنظیمات", BTN_ADMIN_SETTINGS_GROUPS),
@@ -486,6 +500,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_res_tools", "دکمه‌های پنل نماینده — جستجو، مرکز فرمان و لینک‌ها", BTN_RESELLER_TOOLS),
         ("btn_res_hub", "دکمه‌های پنل نماینده", BTN_RESELLER_HUB),
         ("btn_res_hub_more", "دکمه‌های پنل نماینده — مشتریان و حساب", BTN_RESELLER_HUB_MORE),
+        (RESELLER_HOLD_SUB, "دکمه‌های غیرفعال‌سازی سرویس و حساب", BTN_HOLD),
         ("btn_res_hub_extra", "دکمه‌های پنل نماینده — قیمت، کش‌بک و گزارش‌ها", BTN_RESELLER_HUB_EXTRA),
         ("btn_res_marketing", "دکمه‌های پنل نماینده — بازاریابی", BTN_RESELLER_MARKETING),
         ("btn_res_channels_kb", "دکمه‌های کانال‌ها (ادمین و نماینده)", BTN_CHANNELS),

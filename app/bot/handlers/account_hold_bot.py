@@ -121,9 +121,9 @@ def _panel_markup(kind: str, target: int, panel: HoldPanel, staff: dict[str, Any
     rows: list[list[InlineKeyboardButton]] = []
     hold = panel.hold
     if hold is None:
-        rows.append([InlineKeyboardButton(text="⛔ غیرفعال کن", callback_data=f"{PREFIX}:{kind}d:{target}")])
+        rows.append([kb.hold_apply_button(f"{PREFIX}:{kind}d:{target}")])
     elif hold.releasable and hold.status in ("applying", "held"):
-        rows.append([InlineKeyboardButton(text="✅ فعال‌سازی دوباره", callback_data=f"{PREFIX}:{kind}e:{target}")])
+        rows.append([kb.hold_release_button(f"{PREFIX}:{kind}e:{target}")])
     rows.append([_back(kind, target, staff)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

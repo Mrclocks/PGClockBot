@@ -523,6 +523,7 @@ async def open_services_list(
             reseller_capacity_label=reseller_label,
             allow_import=allow_import,
             frozen_ids=service_list.frozen_ids,
+            held_ids=service_list.held_ids,
         ),
     )
     return

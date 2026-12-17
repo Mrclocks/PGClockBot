@@ -1577,6 +1577,7 @@ def services_list_keyboard(
     allow_import: bool = False,
     page_index: int = 0,
     frozen_ids: Collection[int] = (),
+    held_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
     """One page of the customer's services (in ``load_service_list`` order); long lists get a pager and a search."""
     from app.bot.keyboards import services_keyboard
@@ -1584,7 +1585,7 @@ def services_list_keyboard(
 
     page = services_page(services, page_index)
     base = services_keyboard(
-        page.items, ui, reseller_capacity_label=reseller_capacity_label, frozen_ids=frozen_ids
+        page.items, ui, reseller_capacity_label=reseller_capacity_label, frozen_ids=frozen_ids, held_ids=held_ids
     )
     rows = list(base.inline_keyboard)
     if page.is_split:

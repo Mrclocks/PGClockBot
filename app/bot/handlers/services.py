@@ -503,6 +503,7 @@ async def svc_list(
             allow_import=allow_import,
             page_index=page_index,
             frozen_ids=service_list.frozen_ids,
+            held_ids=service_list.held_ids,
         )
         await safe_edit_text(
             callback.message,

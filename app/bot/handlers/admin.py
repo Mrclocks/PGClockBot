@@ -83,6 +83,7 @@ from app.services.reseller_application_notify import (
     tell_applicant_rejected,
 )
 from app.services.support_button import support_markup
+from app.services.service_hold_guard import held_service_ids
 from app.services.volume_allocation import set_shop_oversell
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.services.action_reasons import bot_actor
@@ -1370,6 +1371,7 @@ async def adm_users_services(
             )
         return
     shown = snaps[:SERVICE_BUTTON_LIMIT]
+    held_scope = [int(s.service.id) for s in shown]
     without_button = max(0, len(snaps) - SERVICE_BUTTON_LIMIT)
     text = format_services_list(
         format_services_list_header(user_id, subject="کاربر"),
@@ -1381,7 +1383,7 @@ async def adm_users_services(
             callback.message,
             text,
             reply_markup=kb.admin_user_services_keyboard(
-                user_id, [s.service.id for s in snaps]
+                user_id, [s.service.id for s in snaps], held_ids=await held_service_ids(session, held_scope)
             ),
             rich_message=user_services_rich(user_id, shown, subject="کاربر", without_button=without_button),
         )
