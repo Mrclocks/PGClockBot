@@ -184,7 +184,7 @@ class ShopColorTests(unittest.TestCase):
     def test_untouched_old_shop_settings_labels_gain_their_icons(self) -> None:
         stored = {"btn_res_st_shop": "نام و متن‌ها", "btn_res_st_pay": "پرداخت", "btn_res_st_bot": "ربات من"}
         refreshed = refresh_retired_defaults(dict(stored), DEFAULT_SETTINGS)
-        self.assertEqual(refreshed["btn_res_st_shop"], "🏪 نام و متن‌ها")
+        self.assertEqual(refreshed["btn_res_st_shop"], "🏪 فروشگاه و ربات")
         self.assertEqual(refreshed["btn_res_st_pay"], "💳 پرداخت")
         self.assertEqual(refreshed["btn_res_st_bot"], "ربات من")
 

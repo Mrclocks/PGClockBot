@@ -85,7 +85,7 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertEqual(mapping["🤖 ربات"], "res_st_bot")
         self.assertEqual(mapping["➕ پلن جدید"], "res_plan_add")
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("🏪 نام و متن‌ها", flat)
+        self.assertIn("🏪 فروشگاه و ربات", flat)
         self.assertIn("⬅️ بازگشت", flat)
 
     def test_reseller_map_fail_closed_without_profile(self):

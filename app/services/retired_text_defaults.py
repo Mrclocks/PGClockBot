@@ -18,13 +18,11 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     # The shop settings buttons gained the icons the admin settings buttons have.
     "btn_res_st_shop": ("فروشگاه", "نام و متن‌ها", "🏪 نام و متن‌ها"),
     "btn_res_st_menu": ("منو", "ظاهر منو", "🎨 ظاهر منو"),
-    "btn_res_st_labels": ("متن دکمه‌ها",),
     "btn_res_st_pay": ("پرداخت",),
     "btn_res_st_support": ("پشتیبان‌ها", "🎧 پشتیبان‌ها"),
     "btn_res_st_access": ("دسترسی", "تحویل سرویس", "📦 تحویل سرویس"),
     "btn_res_st_limits": ("محدودیت", "ورود و عضویت"),
     "btn_res_st_buy": ("قوانین خرید", "🧾 قوانین خرید"),
-    "btn_res_st_guides": ("آموزش اتصال",),
     "btn_res_st_notify": ("اعلان‌ها",),
     "btn_res_st_bot": ("ربات",),
     "faq_text": ("❓ حجم تمام شد چه کنم؟\nاز بخش سرویس‌ها → تمدید.\n\n❓ لینک کار نمی‌کند؟\nQR یا لینک را دوباره از سرویس‌های من بگیرید.",),

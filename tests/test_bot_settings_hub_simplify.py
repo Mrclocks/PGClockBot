@@ -135,7 +135,7 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertEqual(mapping["🔔 اعلان‌ها"], "res_st_notify")
         self.assertNotIn("فروشگاه و متون", mapping)
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("🏪 نام و متن‌ها", flat)
+        self.assertIn("🏪 فروشگاه و ربات", flat)
         self.assertNotIn("🌐 وب‌پنل", flat)
 
     def test_user_cannot_see_settings_hub_labels(self):

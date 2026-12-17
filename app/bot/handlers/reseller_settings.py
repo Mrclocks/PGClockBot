@@ -160,7 +160,6 @@ SECTIONS: dict[str, dict] = {
         "subs": [
             ("order", "🏠 منوی اصلی: نمایش و ترتیب", "menu_order"),
             ("layout", "▦ چیدمان کیبورد", "menu_layout"),
-            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
             ("chat", CHAT_CLEANUP_GROUP, list(CHAT_CLEANUP_BOT_FIELDS)),
         ],
     },
@@ -190,6 +189,8 @@ SECTIONS: dict[str, dict] = {
                 ("payment_reject_text", "رد پرداخت", "textarea"),
                 ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
+            # The same place as on the web: the table look sits with the message texts.
+            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,
             ("status_texts", "متن‌های وضعیت اتصال", CONNECTION_STATUS_CUSTOMER_TEXTS),
             ("staff_notices", "متن اعلان کار روی سرویس", STAFF_ACTION_BOT_FIELDS),

@@ -1123,8 +1123,6 @@ DEFAULT_SETTINGS = {
     "btn_res_st_support": "🎧 پشتیبانی و آموزش",
     "btn_res_st_notify": "🔔 اعلان‌ها",
     "btn_res_st_bot": "🤖 ربات",
-    "btn_res_st_labels": "🔤 متن دکمه‌ها",
-    "btn_res_st_guides": "📚 آموزش اتصال",
     "btn_svc_wireguard": "🔐 فایل WireGuard",
     "btn_svc_auto": "🔂 تمدید خودکار",
     "btn_svc_cancel": "📝 درخواست لغو سرویس",
