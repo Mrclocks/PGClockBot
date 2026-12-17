@@ -13,6 +13,7 @@ from app.bot.nav_input import delete_user_message, finish_text_step
 from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
+from app.services.setting_value_preview import value_preview
 from app.services.referral_reward_settings import REFERRAL_REWARD_BOT_FIELDS
 from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIELDS, GROUP_TITLE as CHAT_CLEANUP_GROUP
 from app.services.user_errors import domain_error_text
@@ -749,7 +750,7 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
                     [InlineKeyboardButton(text=f"{label}: {select_label(key, cur)}", callback_data=f"res:st:sel:{key}")]
                 )
             else:
-                shown = secret_state(cur) if is_secret(kind) else _preview(cur, limit=28)
+                shown = secret_state(cur) if is_secret(kind) else value_preview(cur, is_number=kind == "number")
                 rows.append(
                     [InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"res:st:edit:{key}")]
                 )
