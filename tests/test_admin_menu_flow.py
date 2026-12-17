@@ -47,16 +47,10 @@ class BackButtonTests(_AdminFlow):
         await self.assert_back_to(("nv:adm:settings", "cmd:h"), "تنظیمات")
 
     async def test_button_texts_return_to_the_appearance_screen(self) -> None:
-        await self.assert_back_to(("nv:adm:settings", "adm:st:look", "adm:st:sec:labels"), "ظاهر منوها")
+        await self.assert_back_to(("nv:adm:settings", "adm:st:look", "adm:st:sec:labels"), "ظاهر و دکمه‌ها")
 
     async def test_grouped_sections_return_to_their_group(self) -> None:
-        for group, section, title in (
-            ("adm:st:look", "adm:st:sec:menu", "ظاهر منوها"),
-            ("adm:st:grp:buy", "adm:st:sec:service", "خرید و تحویل"),
-            ("adm:st:grp:help", "adm:st:sec:guides", "پشتیبانی و آموزش"),
-        ):
-            with self.subTest(section=section):
-                await self.assert_back_to(("nv:adm:settings", group, section), title)
+        await self.assert_back_to(("nv:adm:settings", "adm:st:look", "adm:st:sub:menu:layout"), "ظاهر و دکمه‌ها")
 
     async def test_every_door_returns_to_the_admin_home(self) -> None:
         await self.sim.type(ADMIN_PANEL)

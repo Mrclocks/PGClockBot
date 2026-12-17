@@ -13,14 +13,13 @@ class BotSettingsHubIATests(unittest.TestCase):
 
         self.assertEqual(
             HUB_ORDER,
-            ["shop", "menu", "labels", "pay", "access", "limits", "buy", "support", "guides", "notify"],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "resellers"],
         )
-        self.assertNotIn("service", HUB_ORDER)
-        self.assertIn("service", SECTIONS)  # deep plans callbacks still resolve
+        self.assertNotIn("service", SECTIONS)
         self.assertIn("access", SECTIONS)
-        self.assertEqual(SECTIONS["shop"]["title"], "فروشگاه و متن‌ها")
-        self.assertEqual(SECTIONS["menu"]["title"], "چیدمان، رنگ و تاریخ")
-        self.assertEqual(SECTIONS["access"]["title"], "تحویل سرویس")
+        self.assertEqual(SECTIONS["shop"]["title"], "فروشگاه و ربات")
+        self.assertEqual(SECTIONS["menu"]["title"], "ظاهر و دکمه‌ها")
+        self.assertEqual(SECTIONS["access"]["title"], "امکانات سرویس مشتری")
 
         labels = [lab for _, lab in _admin_settings_submenu_entries()]
         self.assertEqual(len(labels), len(HUB_ORDER))
@@ -79,9 +78,9 @@ class BotSettingsHubIATests(unittest.TestCase):
         }
         self.assertIn("qr_enabled", access_keys)
         self.assertNotIn("force_join_enabled", access_keys)
-        service_subs = {s[0] for s in SECTIONS["service"]["subs"]}
-        self.assertNotIn("qr", service_subs)
-        self.assertNotIn("force", service_subs)
+        trial_subs = {s[0] for s in SECTIONS["trial"]["subs"]}
+        self.assertNotIn("qr", trial_subs)
+        self.assertNotIn("force", trial_subs)
         # Forced channel membership lives with the other entry gates in «limits».
         self.assertEqual(_owner_screen_for_key("force_join_enabled"), ("limits", "force"))
         self.assertEqual(_owner_screen_for_key("show_sub_link_in_text"), ("access", "qr"))

@@ -336,7 +336,8 @@ class SettingsEntryTests(unittest.IsolatedAsyncioTestCase):
         from app.bot.handlers import admin_settings
 
         callback = _callback("adm:st:sec:menu")
-        await admin_settings._render_section(callback, MagicMock(), "menu")
+        with patch.object(admin_settings, "get_all_settings", AsyncMock(return_value={})):
+            await admin_settings._render_section(callback, MagicMock(), "menu")
         markup = callback.message.edit_text.await_args.kwargs["reply_markup"]
         self.assertIn("bcl:a:g", [b.callback_data for row in markup.inline_keyboard for b in row])
 

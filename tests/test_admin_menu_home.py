@@ -96,8 +96,6 @@ class HomeKeyboardTests(unittest.TestCase):
             admin_menu.admin_home_keyboard,
             admin_menu.admin_reports_hub_keyboard,
             admin_menu.admin_appearance_keyboard,
-            admin_menu.admin_buy_settings_keyboard,
-            admin_menu.admin_help_settings_keyboard,
         ):
             for data in _callbacks(build(_ui())):
                 self.assertLessEqual(len(data.encode()), 64, data)
@@ -123,37 +121,24 @@ class ScreenParentTests(unittest.TestCase):
         ui = _ui()
         for markup in (
             admin_menu.admin_appearance_keyboard(ui),
-            admin_menu.admin_buy_settings_keyboard(ui),
-            admin_menu.admin_help_settings_keyboard(ui),
             admin_backup_hub_keyboard(ui),
         ):
             self.assertEqual(_rows(markup)[-1], ["nv:adm:settings"])
 
     def test_a_grouped_section_backs_to_its_group(self) -> None:
-        expected = {
-            "menu": "adm:st:look",
-            "buy": "adm:st:grp:buy",
-            "access": "adm:st:grp:buy",
-            "service": "adm:st:grp:buy",
-            "support": "adm:st:grp:help",
-            "guides": "adm:st:grp:help",
-        }
+        expected = {"menu": "adm:st:look", "labels": "adm:st:look", "guides": "adm:st:sec:support"}
         for sec_id, back in expected.items():
             self.assertEqual(admin_settings.SECTIONS[sec_id]["back"], back)
-        for sec_id in ("shop", "pay", "limits", "notify"):
+        for sec_id in ("shop", "texts", "pay", "buy", "trial", "access", "support", "limits", "notify"):
             self.assertNotIn("back", admin_settings.SECTIONS[sec_id])
 
-    def test_every_settings_section_is_one_tap_from_settings_or_its_group(self) -> None:
+    def test_every_settings_section_is_one_tap_from_settings(self) -> None:
         ui = _ui()
-        reachable = set(_callbacks(admin_settings_hub_keyboard(ui)))
-        for group in (
-            admin_menu.admin_appearance_keyboard,
-            admin_menu.admin_buy_settings_keyboard,
-            admin_menu.admin_help_settings_keyboard,
-        ):
-            reachable |= set(_callbacks(group(ui)))
-        for sec_id in (*admin_settings.HUB_ORDER, "service"):
-            self.assertIn(f"adm:st:sec:{sec_id}", reachable)
+        hub = set(_callbacks(admin_settings_hub_keyboard(ui)))
+        for sec_id in admin_settings.HUB_ORDER:
+            target = "adm:st:look" if sec_id == "menu" else f"adm:st:sec:{sec_id}"
+            self.assertIn(target, hub)
+        self.assertIn("ed:a:h", hub)
 
     def test_moved_leaves_sit_in_their_new_screens(self) -> None:
         ui = _ui()
@@ -173,7 +158,7 @@ class ScreenParentTests(unittest.TestCase):
     def test_the_owner_search_finds_every_door_and_grouped_section(self) -> None:
         targets = {entry.target for entry in admin_command_entries(_ui(), admin_settings.SECTIONS)}
         self.assertLessEqual(set(DOORS), targets)
-        self.assertLessEqual({"adm:st:look", "adm:st:grp:buy", "adm:st:grp:help", "adm:dash", "ed:a:h"}, targets)
+        self.assertLessEqual({"adm:st:look", "adm:dash", "ed:a:h"}, targets)
 
 
 class BadgeTests(unittest.TestCase):
@@ -245,7 +230,7 @@ class AppearanceNoteTests(unittest.TestCase):
     def test_appearance_screen_says_how_much_was_changed(self) -> None:
         text = admin_menu_nav.settings_group_text(_ui(btn_adm_users="مشتری‌ها"), "a.look")
         self.assertIn("● ۱ مورد", text)
-        self.assertNotIn("●", admin_menu_nav.settings_group_text(_ui(btn_adm_users="مشتری‌ها"), "a.buy"))
+        self.assertNotIn("●", admin_menu_nav.settings_group_text(_ui(), "a.look"))
 
 
 class MigrationTests(unittest.TestCase):
@@ -322,8 +307,6 @@ class NewScreenHandlerTests(unittest.IsolatedAsyncioTestCase):
         expected = {
             "nv:adm:reports": "adm:dash",
             "adm:st:look": "ed:a:h",
-            "adm:st:grp:buy": "adm:st:sec:buy",
-            "adm:st:grp:help": "adm:st:sec:support",
         }
         for data, leaf in expected.items():
             with self.subTest(data=data):
@@ -331,7 +314,7 @@ class NewScreenHandlerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(leaf, _callbacks(present.await_args.kwargs["inline"]))
 
     async def test_non_owner_cannot_open_the_new_screens(self) -> None:
-        for data in ("nv:adm:reports", "adm:st:look", "adm:st:grp:buy", "adm:st:grp:help"):
+        for data in ("nv:adm:reports", "adm:st:look"):
             with self.subTest(data=data):
                 callback, present = await self._press(data, owner=False)
                 present.assert_not_awaited()
@@ -358,7 +341,7 @@ class ReplyKeyboardSettingsTests(unittest.IsolatedAsyncioTestCase):
         return group, soft
 
     async def test_grouped_subjects_open_their_group_like_the_inline_hub(self) -> None:
-        expected = {"menu": "adm:st:look", "buy": "adm:st:grp:buy", "support": "adm:st:grp:help"}
+        expected = {"menu": "adm:st:look"}
         for section, group_callback in expected.items():
             with self.subTest(section=section):
                 group, soft = await self._tap(section)
@@ -366,7 +349,12 @@ class ReplyKeyboardSettingsTests(unittest.IsolatedAsyncioTestCase):
                 soft.assert_not_awaited()
 
     async def test_other_subjects_open_their_section(self) -> None:
-        for section, data in (("pay", "adm:st:sec:pay"), ("service", "adm:st:sec:access")):
+        for section, data in (
+            ("pay", "adm:st:sec:pay"),
+            ("buy", "adm:st:sec:buy"),
+            ("support", "adm:st:sec:support"),
+            ("service", "adm:st:sec:access"),
+        ):
             with self.subTest(section=section):
                 group, soft = await self._tap(section)
                 group.assert_not_awaited()

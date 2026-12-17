@@ -62,10 +62,10 @@ class SectionLayoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_moved_fields_open_in_their_new_sections(self) -> None:
         cases = {
-            "referral_bonus": ("shop", "invite"),
+            "referral_bonus": ("loyalty", "invite"),
             "terms_entry_text": ("limits", "terms"),
             "terms_buy_user_text": ("buy", "terms_buy"),
-            "trial_require_contact": ("buy", "trial_gate"),
+            "trial_require_contact": ("trial", "trial_gate"),
             "btn_main_menu_does_not_exist": None,
             "btn_shop": ("labels", "btn_main"),
         }
@@ -84,7 +84,8 @@ class SectionLayoutTests(unittest.IsolatedAsyncioTestCase):
             reseller_settings.HUB_ORDER,
             ["shop", "menu", "labels", "pay", "access", "limits", "buy", "support", "guides", "notify", "bot"],
         )
-        self.assertEqual(reseller_settings.SECTIONS["buy"]["title"], admin_settings.SECTIONS["buy"]["title"])
+        # The owner's «خرید» section is renamed here; the shop tree follows in its own change.
+        self.assertEqual(admin_settings.SECTIONS["buy"]["title"], "خرید")
 
 
 class StoredLabelTests(unittest.TestCase):
