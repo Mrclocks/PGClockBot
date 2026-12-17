@@ -1320,18 +1320,18 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "nv:res:ra:res_st_shop",
-          "text": "🏪 نام و متن‌ها"
+          "callback_data": "nv:res:ra:res_st_menu",
+          "text": "🎨 ظاهر و دکمه‌ها"
         },
         {
-          "callback_data": "nv:res:ra:res_st_menu",
-          "text": "🎨 ظاهر منو"
+          "callback_data": "nv:res:ra:res_st_shop",
+          "text": "🏪 فروشگاه و ربات"
         }
       ],
       [
         {
-          "callback_data": "nv:res:ra:res_st_labels",
-          "text": "🔤 متن دکمه‌ها"
+          "callback_data": "nv:res:ra:res_st_texts",
+          "text": "💬 متن پیام‌ها"
         },
         {
           "callback_data": "nv:res:ra:res_st_pay",
@@ -1340,35 +1340,39 @@
       ],
       [
         {
-          "callback_data": "nv:res:ra:res_st_access",
-          "text": "📦 تحویل سرویس"
+          "callback_data": "nv:res:ra:res_st_buy",
+          "text": "🛒 خرید"
         },
+        {
+          "callback_data": "nv:res:ra:res_st_trial",
+          "text": "🧪 اکانت تست"
+        }
+      ],
+      [
+        {
+          "callback_data": "nv:res:ra:res_st_access",
+          "text": "🔧 امکانات سرویس مشتری"
+        },
+        {
+          "callback_data": "nv:res:ra:res_st_loyalty",
+          "text": "🎁 باشگاه و دعوت"
+        }
+      ],
+      [
         {
           "callback_data": "nv:res:ra:res_st_limits",
           "text": "🔐 ورود و عضویت"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:res:ra:res_st_buy",
-          "text": "🧾 قوانین خرید"
         },
         {
           "callback_data": "nv:res:ra:res_st_support",
-          "text": "🎧 پشتیبان‌ها"
+          "text": "🎧 پشتیبانی و آموزش"
         }
       ],
       [
-        {
-          "callback_data": "nv:res:ra:res_st_guides",
-          "text": "📚 آموزش اتصال"
-        },
         {
           "callback_data": "nv:res:ra:res_st_notify",
           "text": "🔔 اعلان‌ها"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "nv:res:ra:res_st_bot",
           "text": "🤖 ربات"
@@ -3979,15 +3983,15 @@
     "keyboard": [
       [
         {
-          "text": "🏪 نام و متن‌ها"
+          "text": "🎨 ظاهر و دکمه‌ها"
         },
         {
-          "text": "🎨 ظاهر منو"
+          "text": "🏪 فروشگاه و ربات"
         }
       ],
       [
         {
-          "text": "🔤 متن دکمه‌ها"
+          "text": "💬 متن پیام‌ها"
         },
         {
           "text": "💳 پرداخت"
@@ -3995,29 +3999,32 @@
       ],
       [
         {
-          "text": "📦 تحویل سرویس"
+          "text": "🛒 خرید"
         },
+        {
+          "text": "🧪 اکانت تست"
+        }
+      ],
+      [
+        {
+          "text": "🔧 امکانات سرویس مشتری"
+        },
+        {
+          "text": "🎁 باشگاه و دعوت"
+        }
+      ],
+      [
         {
           "text": "🔐 ورود و عضویت"
+        },
+        {
+          "text": "🎧 پشتیبانی و آموزش"
         }
       ],
       [
-        {
-          "text": "🧾 قوانین خرید"
-        },
-        {
-          "text": "🎧 پشتیبان‌ها"
-        }
-      ],
-      [
-        {
-          "text": "📚 آموزش اتصال"
-        },
         {
           "text": "🔔 اعلان‌ها"
-        }
-      ],
-      [
+        },
         {
           "text": "🤖 ربات"
         }

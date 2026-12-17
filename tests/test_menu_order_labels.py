@@ -28,7 +28,7 @@ class MenuOrderLabelTests(unittest.IsolatedAsyncioTestCase):
             if key in SHOP_HIDDEN_KEYS:
                 continue
             with self.subTest(key=key):
-                label = reseller_settings.MENU_ORDER_LABELS.get(key, "")
+                label = ITEM_LABELS.get(key, "")
                 self.assertTrue(label)
                 self.assertIsNone(re.search(r"[A-Za-z]", label), label)
 
@@ -55,6 +55,24 @@ class MenuOrderLabelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(buttons["⬜️ کیف پول"], "adm:st:menu:vis:wallet:1")
         self.assertEqual(buttons["✅ سرویس‌ها"], "adm:st:menu:vis:services:0")
         self.assertEqual(buttons["🔒 خرید"], "adm:st:noop")
+
+
+    async def test_shop_editor_shows_and_hides_with_one_tap_and_never_offers_the_reseller_button(self) -> None:
+        callback = SimpleNamespace(message=object())
+        with (
+            patch.object(reseller_settings, "get_setting", AsyncMock(return_value="services,shop")),
+            patch.object(reseller_settings, "safe_edit_text", AsyncMock()) as edit,
+        ):
+            await reseller_settings._render_menu_order(callback, object(), 5, back="res:st:sec:menu")
+        buttons = {
+            button.text: button.callback_data
+            for row in edit.call_args.kwargs["reply_markup"].inline_keyboard
+            for button in row
+        }
+        self.assertEqual(buttons["✅ سرویس‌ها"], "res:st:menu:rm:services")
+        self.assertEqual(buttons["⬜️ کیف پول"], "res:st:menu:add:wallet")
+        self.assertEqual(buttons["🔒 خرید"], "res:st:noop")
+        self.assertNotIn("res:st:menu:add:reseller_apply", buttons.values())
 
 
 if __name__ == "__main__":

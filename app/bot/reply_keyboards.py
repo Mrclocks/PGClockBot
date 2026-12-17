@@ -487,15 +487,16 @@ def _reseller_plans_submenu_entries(ui: dict | None = None) -> list[tuple[str, s
 def _reseller_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
     # Labels MUST match reseller_settings.SECTIONS[*]["title"] / HUB_ORDER
     return [
-        ("res_st_shop", _t(ui, "btn_res_st_shop")),
         ("res_st_menu", _t(ui, "btn_res_st_menu")),
-        ("res_st_labels", _t(ui, "btn_res_st_labels")),
+        ("res_st_shop", _t(ui, "btn_res_st_shop")),
+        ("res_st_texts", _t(ui, "btn_res_st_texts")),
         ("res_st_pay", _t(ui, "btn_res_st_pay")),
-        ("res_st_access", _t(ui, "btn_res_st_access")),
-        ("res_st_limits", _t(ui, "btn_res_st_limits")),
         ("res_st_buy", _t(ui, "btn_res_st_buy")),
+        ("res_st_trial", _t(ui, "btn_res_st_trial")),
+        ("res_st_access", _t(ui, "btn_res_st_access")),
+        ("res_st_loyalty", _t(ui, "btn_res_st_loyalty")),
+        ("res_st_limits", _t(ui, "btn_res_st_limits")),
         ("res_st_support", _t(ui, "btn_res_st_support")),
-        ("res_st_guides", _t(ui, "btn_res_st_guides")),
         ("res_st_notify", _t(ui, "btn_res_st_notify")),
         ("res_st_bot", _t(ui, "btn_res_st_bot")),
     ]

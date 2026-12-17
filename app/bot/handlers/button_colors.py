@@ -61,8 +61,6 @@ owner_router = Router(name="button_colors_owner")
 shop_router = Router(name="button_colors_shop")
 
 ITEMS_PER_PAGE = 8
-# Settings section (same id in the owner and shop settings) that links here.
-COLORS_SECTION = "menu"
 _CALLBACK_ROOT = "bcl"
 _SETTINGS_BACK = {"a": "adm:st:sec:menu", "r": "res:st:sec:menu"}
 
