@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import unittest
 
-from app.services.bot_texts import bot_setting_subs
 
 
 class BotButtonLabelCoverageTests(unittest.TestCase):
@@ -68,15 +67,14 @@ class BotButtonLabelCoverageTests(unittest.TestCase):
         from app.bot.handlers.admin_settings import SECTIONS as admin_s
         from app.bot.handlers.reseller_settings import SECTIONS as res_s
 
+        # The owner's button labels live in their own section, never beside other settings.
+        for sec_id, sec in admin_s.items():
+            if sec.get("kind") == "labels":
+                continue
+            for sub in sec.get("subs") or []:
+                if isinstance(sub[2], list):
+                    self.assertFalse([f[0] for f in sub[2] if f[0].startswith("btn_")], f"{sec_id}/{sub[0]}")
         for sections, platform in ((admin_s, True), (res_s, False)):
-            # «نام و متن‌ها» holds message texts only; button labels live in their own section.
-            self.assertEqual(
-                {s[0] for s in sections["shop"]["subs"]} - {"invite"},
-                {
-                    "identity", "texts", "rich", "profile", "guide_texts", "result_texts", "status_texts",
-                    *(sub_id for sub_id, _title, _fields in bot_setting_subs()),
-                },
-            )
             sub_ids = {s[0] for s in sections["labels"]["subs"]}
             self.assertIn("btn_main", sub_ids)
             self.assertIn("btn_loyalty_sub", sub_ids)
@@ -133,14 +131,14 @@ class BotSettingsHubIATestsRegression(unittest.TestCase):
 
         self.assertEqual(
             HUB_ORDER,
-            ["shop", "menu", "labels", "pay", "access", "limits", "buy", "support", "guides", "notify"],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "resellers"],
         )
         self.assertNotIn("service", HUB_ORDER)
 
-    def test_limits_owns_force_join_buttons(self):
+    def test_force_join_button_texts_live_with_the_other_button_texts(self):
         from app.bot.handlers.admin_settings import FIELDS, _owner_screen_for_key
 
-        self.assertEqual(_owner_screen_for_key("btn_force_join"), ("limits", "force"))
+        self.assertEqual(_owner_screen_for_key("btn_force_join"), ("labels", "btn_entry_terms"))
         self.assertIn("btn_force_join_check", FIELDS)
 
 

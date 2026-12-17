@@ -84,7 +84,8 @@ class SectionLayoutTests(unittest.IsolatedAsyncioTestCase):
             reseller_settings.HUB_ORDER,
             ["shop", "menu", "labels", "pay", "access", "limits", "buy", "support", "guides", "notify", "bot"],
         )
-        self.assertEqual(reseller_settings.SECTIONS["buy"]["title"], admin_settings.SECTIONS["buy"]["title"])
+        # The owner's «خرید» section is renamed here; the shop tree follows in its own change.
+        self.assertEqual(admin_settings.SECTIONS["buy"]["title"], "خرید")
 
 
 class StoredLabelTests(unittest.TestCase):

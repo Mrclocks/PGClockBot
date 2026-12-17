@@ -114,7 +114,8 @@ class AppearanceSectionTests(unittest.TestCase):
         callbacks = {b.callback_data for row in rows for b in row}
         callbacks |= {b.callback_data for row in admin_appearance_keyboard({}).inline_keyboard for b in row}
         for sec in admin_settings.HUB_ORDER:
-            self.assertIn(f"adm:st:sec:{sec}", callbacks)
+            target = "adm:st:look" if sec == admin_settings.APPEARANCE_SECTION else f"adm:st:sec:{sec}"
+            self.assertIn(target, callbacks)
         self.assertIn("adm:st:sec:labels", callbacks)
 
 

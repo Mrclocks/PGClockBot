@@ -21,6 +21,8 @@ from app.bot.chat_cleanup import chat_key, note_throwaway, panel_from_edit, reti
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import (
     ADMIN_CHANNELS,
+    ADMIN_COMMAND_CENTER,
+    ADMIN_QUICK_LINKS,
     ADMIN_TRIAL_USERS,
     COMMAND_CENTER_SETTINGS_CALLBACK,
     SERVICE_SHOP_REVIEW,
@@ -1250,7 +1252,10 @@ def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool
         _hub_entry_button(ui, BACKUP),
     ]
     # Search and the menu editor stay first, alone, whatever row layout the owner saved for the sections.
-    rows = [[search], [_hub_entry_button(ui, EDIT_MODE)], *arrange_buttons(_pairs(sections), ui)]
+    tools = [
+        [_hub_entry_button(ui, ADMIN_QUICK_LINKS), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)],
+    ]
+    rows = [[search], [_hub_entry_button(ui, EDIT_MODE)], *arrange_buttons([*_pairs(sections), *tools], ui)]
     rows.append(_hub_back_row(ui, callback_data=ADMIN_HOME_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
