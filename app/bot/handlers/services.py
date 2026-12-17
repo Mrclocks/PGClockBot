@@ -57,7 +57,7 @@ from app.services.service_panel_presence import (
     record_presence,
     refresh_service_presence,
 )
-from app.services.support_button import SUPPORT_HOME_CALLBACK
+from app.services.support_button import SUPPORT_HOME_CALLBACK, support_button
 from app.services.service_list_status import is_service_ended, load_service_list
 from app.services.service_preferences import service_label
 from app.services.service_scope import customer_may_use_service
@@ -503,6 +503,7 @@ async def svc_list(
             allow_import=allow_import,
             page_index=page_index,
             frozen_ids=service_list.frozen_ids,
+            held_ids=service_list.held_ids,
         )
         await safe_edit_text(
             callback.message,
@@ -576,7 +577,7 @@ async def _show_missing_service(callback: CallbackQuery, svc: UserService, ui: d
         text_html(ui, "service_card_title"),
         f"👤 <code>{html.escape(svc.pg_username or '—')}</code>\n\n📶 وضعیت: <b>{STATUS_LABEL}</b>\n\n{CUSTOMER_TEXT}",
     )
-    rows = [[InlineKeyboardButton(text="🆘 پشتیبانی", callback_data=SUPPORT_HOME_CALLBACK)]]
+    rows = [[support_button(ui, callback_data=SUPPORT_HOME_CALLBACK)]]
     if shows_cancel_button(svc, ui):
         rows.append([InlineKeyboardButton(text="📝 درخواست لغو", callback_data=cancellation_screen.view_callback(svc.id))])
     rows.append([kb.back_button(ui, SERVICES_LIST_CALLBACK)])
@@ -592,7 +593,7 @@ async def _show_held_service(callback: CallbackQuery, svc: UserService, reason: 
         return
     body = held_card_text(svc.pg_username or "—", reason)
     rows = [
-        [InlineKeyboardButton(text="🆘 پشتیبانی", callback_data=SUPPORT_HOME_CALLBACK)],
+        [support_button(ui, callback_data=SUPPORT_HOME_CALLBACK)],
         [kb.back_button(ui, SERVICES_LIST_CALLBACK)],
     ]
     await safe_edit_text(

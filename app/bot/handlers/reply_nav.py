@@ -78,6 +78,23 @@ FREE_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "SupportStates:reply",
         "CustomerTicketStates:focus",
         "TicketScreenStates:focus",
+        # Reasons and notes staff or customers type: «تست» is a reason, not the trial-plans submenu.
+        "AccountHoldStates:reason",
+        "ServiceHoldStates:reason",
+        "ActionReasonStates:reason",
+        "CancellationStates:reason",
+        "PointsAdjustStates:reason",
+        "TicketActionStates:note",
+        "CustomerToolStates:note",
+        "CustomerToolStates:reason",
+        "CustomerToolStates:block_reason",
+        # Message and post texts.
+        "ShopBroadcastStates:waiting_text",
+        "ComposeStates:text",
+        "TrialMessageStates:text",
+        "CannedStates:title",
+        "CannedStates:body",
+        "ResellerPlanStates:edit_description",
     }
 )
 
@@ -506,6 +523,7 @@ async def open_services_list(
             reseller_capacity_label=reseller_label,
             allow_import=allow_import,
             frozen_ids=service_list.frozen_ids,
+            held_ids=service_list.held_ids,
         ),
     )
     return

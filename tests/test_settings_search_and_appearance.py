@@ -10,7 +10,12 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 
-from app.services.settings_button_labels import ADMIN_NAV_SUB, RESELLER_NAV_SUB
+from app.services.settings_button_labels import (
+    ADMIN_HOLD_SUB,
+    ADMIN_NAV_SUB,
+    RESELLER_HOLD_SUB,
+    RESELLER_NAV_SUB,
+)
 from app.bot.admin_menu import admin_appearance_keyboard, admin_buy_settings_keyboard, admin_help_settings_keyboard
 from app.bot.command_catalog import admin_command_entries
 from app.bot.handlers import admin_settings, command_center
@@ -88,8 +93,8 @@ class AppearanceSectionTests(unittest.TestCase):
         seen: dict[str, str] = {}
         for sec_id, sec in admin_settings.SECTIONS.items():
             for sub in sec.get("subs") or []:
-                # The navigation labels are listed again under the admin and reseller panels on purpose.
-                if sub[0] in (ADMIN_NAV_SUB, RESELLER_NAV_SUB):
+                # The navigation and hold labels are listed again under the admin and reseller panels on purpose.
+                if sub[0] in (ADMIN_NAV_SUB, RESELLER_NAV_SUB, ADMIN_HOLD_SUB, RESELLER_HOLD_SUB):
                     continue
                 if isinstance(sub[2], list):
                     for key, *_ in sub[2]:

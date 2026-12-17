@@ -18,6 +18,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot import hold_buttons
 from app.bot import keyboards as kb
 from app.bot.handlers.account_hold_bot import hold_actor
 from app.db.models import BotUser, UserService
@@ -30,7 +31,7 @@ from app.services.service_holds import StaffHoldRow, hold_service, release_servi
 logger = logging.getLogger(__name__)
 router = Router(name="service_hold_bot")
 
-PREFIX = kb.SERVICE_HOLD_PREFIX
+PREFIX = hold_buttons.SERVICE_HOLD_PREFIX
 FAILED = "انجام نشد؛ کمی بعد دوباره تلاش کنید"
 ASK_REASON = "⛔ علت غیرفعال‌سازی این سرویس را بفرستید (حداقل ۳ حرف).\nاین علت برای مشتری هم فرستاده می‌شود."
 DISABLED_DONE = "⛔ سرویس غیرفعال شد؛ زمان باقی‌مانده‌اش حفظ می‌شود."
@@ -83,9 +84,9 @@ def _screen_text(service: UserService, hold: StaffHoldRow | None) -> str:
 def _screen_markup(staff: dict[str, Any], service: UserService, hold: StaffHoldRow | None) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     if hold is None:
-        rows.append([InlineKeyboardButton(text="⛔ غیرفعال کن", callback_data=f"{PREFIX}:d:{int(service.id)}")])
+        rows.append([hold_buttons.hold_apply_button(f"{PREFIX}:d:{int(service.id)}")])
     elif hold.releasable and hold.status in ("applying", "held"):
-        rows.append([InlineKeyboardButton(text="✅ فعال‌سازی دوباره", callback_data=f"{PREFIX}:e:{int(service.id)}")])
+        rows.append([hold_buttons.hold_release_button(f"{PREFIX}:e:{int(service.id)}")])
     rows.append([_back(staff, service)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

@@ -10,7 +10,8 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.services.button_styles import style_kwargs
 from app.services.notice_links import notice_open_data
-from app.services.support_button import SUPPORT_BUTTON_LABEL, SUPPORT_NOTICE_CALLBACK, support_row
+from app.services.support_button import support_button as configured_support_button
+from app.services.support_button import support_row
 
 WALLET = ("👛 کیف پول", "nv:w:home")
 CLUB = ("⭐ باشگاه مشتریان", "nv:loy:home")
@@ -61,7 +62,7 @@ def buy_new_button() -> InlineKeyboardButton:
 
 
 def support_button() -> InlineKeyboardButton:
-    return InlineKeyboardButton(text=SUPPORT_BUTTON_LABEL, callback_data=SUPPORT_NOTICE_CALLBACK)
+    return configured_support_button()
 
 
 def help_row(*, services: bool = True) -> list[InlineKeyboardButton]:

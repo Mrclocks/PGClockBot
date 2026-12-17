@@ -1134,6 +1134,12 @@ DEFAULT_SETTINGS = {
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
     "btn_svc_more": "⚙️ بیشتر",
     "btn_svc_reserve": "📌 رزرو بسته",
+    # Staff: turn one service, a customer or a whole shop off and back on.
+    "btn_svc_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی سرویس",
+    "btn_customer_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی حساب",
+    "btn_shop_hold_open": "⛔ غیرفعال‌سازی کامل / فعال‌سازی",
+    "btn_hold_apply": "⛔ غیرفعال کن",
+    "btn_hold_release": "✅ فعال‌سازی دوباره",
     "btn_svc_name": "✏️ نام‌گذاری سرویس",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",

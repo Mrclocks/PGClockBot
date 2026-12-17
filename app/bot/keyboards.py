@@ -40,6 +40,7 @@ from app.services.staff_cards import SERVICE_BUTTON_LIMIT
 from app.services.service_preferences import service_label
 from app.services.service_list_status import (
     EXPIRING_STYLE_ID,
+    HELD_STYLE_ID,
     INACTIVE_STYLE_ID,
     STATE_MARKS,
     ServiceListState,
@@ -408,6 +409,7 @@ def main_menu(
                             url=url,
                             ui=ui,
                             label_key="btn_support",
+                            style_id="support",
                         )
                     )
                 else:
@@ -417,6 +419,7 @@ def main_menu(
                             callback_data="support:home",
                             ui=ui,
                             label_key="btn_support",
+                            style_id="support",
                         )
                     )
             else:
@@ -426,6 +429,7 @@ def main_menu(
                         callback_data="support:home",
                         ui=ui,
                         label_key="btn_support",
+                        style_id="support",
                     )
                 )
         elif key == "guide":
@@ -889,6 +893,14 @@ def item_button_style_picker_keyboard(
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
+
+# Hold buttons live in app.bot.hold_buttons; the staff screens here use them.
+from app.bot.hold_buttons import (  # noqa: E402  (needs _ikb defined above)
+    customer_hold_button,
+    service_hold_button,
+    shop_hold_button,
+    staff_service_button,
+)
 
 # Reply keyboards live in app.bot.reply_keyboards (re-exported for compatibility).
 from app.bot.reply_keyboards import (  # noqa: E402
@@ -1599,13 +1611,15 @@ def pay_methods(
 
 
 def _service_list_button(
-    service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int]
+    service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int], held_ids: Collection[int] = ()
 ) -> InlineKeyboardButton:
     """The customer's name for it (or the panel username) with a state mark; ended services are red and
-    soon-ending ones take their own color."""
-    state = service_list_state(service, now=now, frozen_ids=frozen_ids)
+    soon-ending ones take their own color. A service staff turned off has a colour of its own (red)."""
+    state = service_list_state(service, now=now, frozen_ids=frozen_ids, held_ids=held_ids)
     style_id = None
-    if is_inactive(state):
+    if state is ServiceListState.HELD:
+        style_id = HELD_STYLE_ID
+    elif is_inactive(state):
         style_id = INACTIVE_STYLE_ID
     elif state is ServiceListState.EXPIRING:
         style_id = EXPIRING_STYLE_ID
@@ -1623,11 +1637,12 @@ def services_keyboard(
     *,
     reseller_capacity_label: str | None = None,
     frozen_ids: Collection[int] = (),
+    held_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
     """Entity names only — actions/back live on reply keyboard."""
     now = datetime.now(timezone.utc)
     buttons = [
-        _service_list_button(s, ui, now=now, frozen_ids=frozen_ids)
+        _service_list_button(s, ui, now=now, frozen_ids=frozen_ids, held_ids=held_ids)
         for s in services[:LIST_BUTTON_CAP]
     ]
     rows = chunk_buttons(buttons, cols=2)
@@ -2099,32 +2114,6 @@ def admin_resellers_list_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=kb_rows)
 
 
-# Callback prefix of the account hold screens (``app/bot/handlers/account_hold_bot.py``).
-ACCOUNT_HOLD_PREFIX = "ahb"
-
-
-def customer_hold_button(user_id: int) -> InlineKeyboardButton:
-    """Opens the customer's disable / enable screen; the handler re-checks who may act."""
-    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی / فعال‌سازی حساب",
-                                callback_data=f"{ACCOUNT_HOLD_PREFIX}:c:{int(user_id)}")
-
-
-# Callback prefix of the single-service hold screen (``app/bot/handlers/service_hold_bot.py``).
-SERVICE_HOLD_PREFIX = "shb"
-
-
-def service_hold_button(service_id: int) -> InlineKeyboardButton:
-    """Opens one service's disable / enable screen; the handler re-checks who may act."""
-    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی / فعال‌سازی سرویس",
-                                callback_data=f"{SERVICE_HOLD_PREFIX}:{int(service_id)}")
-
-
-def shop_hold_button(shop_id: int) -> InlineKeyboardButton:
-    """Opens the shop's full disable / enable screen; the handler re-checks who may act."""
-    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی کامل / فعال‌سازی",
-                                callback_data=f"{ACCOUNT_HOLD_PREFIX}:s:{int(shop_id)}")
-
-
 def admin_reseller_actions(
     user_id: int,
     *,
@@ -2480,18 +2469,12 @@ def service_import_button(user_id: int) -> InlineKeyboardButton:
 
 
 def admin_user_services_keyboard(
-    user_id: int, service_ids: list[int]
+    user_id: int, service_ids: list[int], *, held_ids: Collection[int] = ()
 ) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    for sid in service_ids[:SERVICE_BUTTON_LIMIT]:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"سرویس #{sid}",
-                    callback_data=f"adm:users:svc:{user_id}:{sid}",
-                )
-            ]
-        )
+    rows: list[list[InlineKeyboardButton]] = [
+        [staff_service_button(sid, f"adm:users:svc:{user_id}:{sid}", held=sid in held_ids)]
+        for sid in service_ids[:SERVICE_BUTTON_LIMIT]
+    ]
     rows.append([service_import_button(user_id)])
     rows.append(
         [back_button(None, f"adm:users:view:{user_id}")]
