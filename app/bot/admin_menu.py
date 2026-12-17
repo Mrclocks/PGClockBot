@@ -1,6 +1,6 @@
 """Keyboards of the owner's admin panel that are new with the eight-door home.
 
-The home is open work first, then search and the owner's tools, then eight doors in pairs.
+The home is open work first, then search, then eight doors in pairs.
 «📊 گزارش‌ها» collects the reports, and «🎨 ظاهر و دکمه‌ها» gathers everything about how the
 bot looks: the menu editor, button colors and texts, and the main menu. Every screen ends with
 one back row.
@@ -28,7 +28,7 @@ from app.bot.admin_menu_entries import (
     USERS_DOOR,
 )
 from app.bot.edit_mode import editable_screen
-from app.bot.hub_entries import ADMIN_COMMAND_CENTER, ADMIN_QUICK_LINKS, ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
+from app.bot.hub_entries import ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
 from app.bot.nav_inline import _hub_back_row, _hub_entry_button, _pack_hub_keyboard, _pairs, queue_shortcut_row
 from app.bot.row_layout import arrange_buttons
 from app.bot.shop_marketing_entries import ADMIN_FUNNEL
@@ -41,8 +41,8 @@ APPEARANCE_SUBS: tuple[tuple[str, str], ...] = (
     ("order", "🏠 منوی اصلی: نمایش و ترتیب"),
     ("layout", "▦ چیدمان کیبورد"),
     ("dates", "📅 نمایش تاریخ"),
-    ("rich", "📊 نمایش جدولی پیام‌ها"),
     ("chat", "💬 صفحهٔ چت"),
+    ("editor", "⚙️ روشن و خاموش کردن ویرایش منوها"),
 )
 
 HOME_DOORS: tuple[HubEntry, ...] = (
@@ -72,8 +72,7 @@ def admin_home_keyboard(ui: dict | None = None, *, queue: PendingCounts | None =
     if shortcuts:
         rows.append(shortcuts)
     doors = [_hub_entry_button(ui, door) for door in HOME_DOORS]
-    tools = [_hub_entry_button(ui, ADMIN_QUICK_LINKS), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)]
-    rows.extend(arrange_buttons([[_hub_entry_button(ui, ADMIN_SEARCH)], tools, *_pairs(doors)], ui))
+    rows.extend(arrange_buttons([[_hub_entry_button(ui, ADMIN_SEARCH)], *_pairs(doors)], ui))
     rows.append(_hub_back_row(ui, callback_data=MAIN_MENU_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

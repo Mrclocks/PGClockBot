@@ -6,17 +6,17 @@ import unittest
 
 
 class AdminPaygSettingsBotTests(unittest.TestCase):
-    def test_pay_section_lists_payg_and_credit_ladder_subs(self) -> None:
+    def test_reseller_section_lists_payg_and_credit_ladder_subs(self) -> None:
         from app.bot.handlers.admin_settings import FIELDS, SECTIONS, SELECT_CYCLE_OPTIONS
 
-        pay_subs = {sub[0]: sub for sub in SECTIONS["pay"]["subs"]}
-        self.assertIn("payg", pay_subs)
-        self.assertIn("payg_credit", pay_subs)
-        self.assertEqual(pay_subs["payg"][1], "مدیریت PAYG")
-        self.assertEqual(pay_subs["payg_credit"][1], "مهلت اعتبار PAYG")
+        payg_subs = {sub[0]: sub for sub in SECTIONS["resellers"]["subs"]}
+        self.assertIn("payg", payg_subs)
+        self.assertIn("payg_credit", payg_subs)
+        self.assertEqual(payg_subs["payg"][1], "مدیریت PAYG")
+        self.assertEqual(payg_subs["payg_credit"][1], "مهلت اعتبار PAYG")
 
-        payg_keys = [f[0] for f in pay_subs["payg"][2]]
-        credit_keys = [f[0] for f in pay_subs["payg_credit"][2]]
+        payg_keys = [f[0] for f in payg_subs["payg"][2]]
+        credit_keys = [f[0] for f in payg_subs["payg_credit"][2]]
         self.assertEqual(
             payg_keys,
             [
@@ -55,7 +55,7 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
 
         web_keys = [item[0] for item in SETTING_GROUPS["مدیریت PAYG"]]
         bot_keys: list[str] = []
-        for sub in SECTIONS["pay"]["subs"]:
+        for sub in SECTIONS["resellers"]["subs"]:
             if sub[0] in ("payg", "payg_credit") and isinstance(sub[2], list):
                 bot_keys.extend(f[0] for f in sub[2])
         self.assertEqual(bot_keys, web_keys)
@@ -79,12 +79,12 @@ class AdminPaygSettingsBotTests(unittest.TestCase):
             for sub in sec.get("subs") or []:
                 self.assertNotIn(sub[0], ("payg", "payg_credit"))
 
-    def test_owner_screen_routes_payg_keys_back_to_pay_subs(self) -> None:
+    def test_owner_screen_routes_payg_keys_back_to_the_reseller_subs(self) -> None:
         from app.bot.handlers.admin_settings import _owner_screen_for_key
 
-        self.assertEqual(_owner_screen_for_key("billing_enabled"), ("pay", "payg"))
-        self.assertEqual(_owner_screen_for_key("credit_due_days"), ("pay", "payg_credit"))
-        self.assertEqual(_owner_screen_for_key("billing_on_empty"), ("pay", "payg"))
+        self.assertEqual(_owner_screen_for_key("billing_enabled"), ("resellers", "payg"))
+        self.assertEqual(_owner_screen_for_key("credit_due_days"), ("resellers", "payg_credit"))
+        self.assertEqual(_owner_screen_for_key("billing_on_empty"), ("resellers", "payg"))
 
     def test_payg_number_keys_require_int_in_consumer_range(self) -> None:
         from app.bot.handlers.admin_settings import NUMBER_INT_RANGES, _parse_bounded_int

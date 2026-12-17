@@ -277,7 +277,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_st_backup", "label": "تنظیمات: بکاپ و نگهداری", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_labels", "label": "ظاهر و دکمه‌ها: متن دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_colors", "label": "ظاهر و دکمه‌ها: رنگ دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_guides", "label": "پشتیبانی و آموزش: آموزش اتصال", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_find", "label": "تنظیمات: جستجو", "group": "تنظیمات ادمین", "default": "primary"},
     # Backup sub
     {"id": "backup_create", "label": "ساخت بکاپ (بدون .env)", "group": "بکاپ", "default": "primary"},
