@@ -18,6 +18,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot import hold_buttons
 from app.bot import keyboards as kb
 from app.bot.auth import is_bot_owner_principal
 from app.bot.handlers.reseller_customer_tools import shop_bot_staff
@@ -39,7 +40,7 @@ from app.services.reseller_access import load_reseller_actor
 logger = logging.getLogger(__name__)
 router = Router(name="account_hold_bot")
 
-PREFIX = kb.ACCOUNT_HOLD_PREFIX
+PREFIX = hold_buttons.ACCOUNT_HOLD_PREFIX
 KIND_CUSTOMER = "c"
 KIND_SHOP = "s"
 STATUS_TEXT = {
@@ -121,9 +122,9 @@ def _panel_markup(kind: str, target: int, panel: HoldPanel, staff: dict[str, Any
     rows: list[list[InlineKeyboardButton]] = []
     hold = panel.hold
     if hold is None:
-        rows.append([kb.hold_apply_button(f"{PREFIX}:{kind}d:{target}")])
+        rows.append([hold_buttons.hold_apply_button(f"{PREFIX}:{kind}d:{target}")])
     elif hold.releasable and hold.status in ("applying", "held"):
-        rows.append([kb.hold_release_button(f"{PREFIX}:{kind}e:{target}")])
+        rows.append([hold_buttons.hold_release_button(f"{PREFIX}:{kind}e:{target}")])
     rows.append([_back(kind, target, staff)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

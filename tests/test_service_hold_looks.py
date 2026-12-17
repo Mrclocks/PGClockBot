@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.bot import hold_buttons
 from app.bot import keyboards as kb
 from app.bot.handlers import account_hold_bot, service_hold_bot
 from app.bot.handlers.reseller_customer_services import _services_keyboard
@@ -101,18 +102,18 @@ class HoldButtonSettingsTests(unittest.TestCase):
     }
 
     def test_the_service_card_button_takes_the_edited_text_and_colour(self) -> None:
-        button = kb.service_hold_button(9, self.UI)
+        button = hold_buttons.service_hold_button(9, self.UI)
         self.assertEqual((button.text, button.style, button.callback_data), ("🔒 قفل سرویس", "primary", "shb:9"))
 
     def test_without_edits_the_buttons_keep_their_defaults(self) -> None:
-        self.assertEqual(kb.service_hold_button(9, {}).text, "⛔ غیرفعال‌سازی / فعال‌سازی سرویس")
-        self.assertEqual(kb.hold_apply_button("x", {}).style, "danger")
-        self.assertEqual(kb.hold_release_button("x", {}).style, "success")
+        self.assertEqual(hold_buttons.service_hold_button(9, {}).text, "⛔ غیرفعال‌سازی / فعال‌سازی سرویس")
+        self.assertEqual(hold_buttons.hold_apply_button("x", {}).style, "danger")
+        self.assertEqual(hold_buttons.hold_release_button("x", {}).style, "success")
 
     def test_the_service_hold_screen_uses_the_edited_buttons(self) -> None:
         staff = {"org_depth": 1}
         svc = SimpleNamespace(id=9, bot_user_id=5)
-        with patch.object(kb, "screen_settings", return_value=self.UI):
+        with patch.object(hold_buttons, "screen_settings", return_value=self.UI):
             free = buttons(service_hold_bot._screen_markup(staff, svc, None))
             held = SimpleNamespace(status="held", releasable=True)
             on = buttons(service_hold_bot._screen_markup(staff, svc, held))
@@ -121,7 +122,7 @@ class HoldButtonSettingsTests(unittest.TestCase):
 
     def test_the_account_hold_screen_uses_the_same_buttons(self) -> None:
         panel = SimpleNamespace(hold=None)
-        with patch.object(kb, "screen_settings", return_value=self.UI):
+        with patch.object(hold_buttons, "screen_settings", return_value=self.UI):
             first = buttons(account_hold_bot._panel_markup("c", 5, panel, {"org_depth": 1}))[0]
         self.assertEqual((first.text, first.style), ("قفل کن", "success"))
 

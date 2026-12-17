@@ -894,6 +894,14 @@ def item_button_style_picker_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+# Hold buttons live in app.bot.hold_buttons; the staff screens here use them.
+from app.bot.hold_buttons import (  # noqa: E402  (needs _ikb defined above)
+    customer_hold_button,
+    service_hold_button,
+    shop_hold_button,
+    staff_service_button,
+)
+
 # Reply keyboards live in app.bot.reply_keyboards (re-exported for compatibility).
 from app.bot.reply_keyboards import (  # noqa: E402
     _reply_user_entries,
@@ -2106,44 +2114,6 @@ def admin_resellers_list_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=kb_rows)
 
 
-# Callback prefix of the account hold screens (``app/bot/handlers/account_hold_bot.py``).
-ACCOUNT_HOLD_PREFIX = "ahb"
-# Callback prefix of the single-service hold screen (``app/bot/handlers/service_hold_bot.py``).
-SERVICE_HOLD_PREFIX = "shb"
-
-
-def _hold_button(label_key: str, style_id: str, callback_data: str, ui: dict | None) -> InlineKeyboardButton:
-    """A hold button with this bot's label, colour and icon (the update's settings when ``ui`` is None)."""
-    ui = ui if ui is not None else screen_settings()
-    return _ikb(_label_or(ui, label_key, DEFAULT_SETTINGS[label_key]), callback_data=callback_data,
-                ui=ui, label_key=label_key, style_id=style_id)
-
-
-def customer_hold_button(user_id: int, ui: dict | None = None) -> InlineKeyboardButton:
-    """Opens the customer's disable / enable screen; the handler re-checks who may act."""
-    return _hold_button("btn_customer_hold_open", "hold_open", f"{ACCOUNT_HOLD_PREFIX}:c:{int(user_id)}", ui)
-
-
-def service_hold_button(service_id: int, ui: dict | None = None) -> InlineKeyboardButton:
-    """Opens one service's disable / enable screen; the handler re-checks who may act."""
-    return _hold_button("btn_svc_hold_open", "hold_open", f"{SERVICE_HOLD_PREFIX}:{int(service_id)}", ui)
-
-
-def shop_hold_button(shop_id: int, ui: dict | None = None) -> InlineKeyboardButton:
-    """Opens the shop's full disable / enable screen; the handler re-checks who may act."""
-    return _hold_button("btn_shop_hold_open", "hold_open", f"{ACCOUNT_HOLD_PREFIX}:s:{int(shop_id)}", ui)
-
-
-def hold_apply_button(callback_data: str, ui: dict | None = None) -> InlineKeyboardButton:
-    """«غیرفعال کن» on the service and account hold screens."""
-    return _hold_button("btn_hold_apply", "hold_apply", callback_data, ui)
-
-
-def hold_release_button(callback_data: str, ui: dict | None = None) -> InlineKeyboardButton:
-    """«فعال‌سازی دوباره» on the service and account hold screens."""
-    return _hold_button("btn_hold_release", "hold_release", callback_data, ui)
-
-
 def admin_reseller_actions(
     user_id: int,
     *,
@@ -2496,13 +2466,6 @@ def admin_user_risk_tag_keyboard(user_id: int, *, current: str | None = None) ->
 def service_import_button(user_id: int) -> InlineKeyboardButton:
     """«افزودن سرویس قبلی» on a customer's services screen (service_import_assign_bot)."""
     return InlineKeyboardButton(text="➕ افزودن سرویس قبلی", callback_data=f"sia:o:{int(user_id)}")
-
-
-def staff_service_button(sid: int, callback_data: str, *, held: bool) -> InlineKeyboardButton:
-    """One service in a staff list; a service staff turned off is marked and takes the held colour (red)."""
-    if not held:
-        return InlineKeyboardButton(text=f"سرویس #{sid}", callback_data=callback_data)
-    return _ikb(f"⛔ سرویس #{sid}", callback_data=callback_data, style_id=HELD_STYLE_ID)
 
 
 def admin_user_services_keyboard(
