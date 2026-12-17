@@ -1,4 +1,4 @@
-"""Ask subscription buyers to share their own Telegram contact when required."""
+"""Ask customers to share their own Telegram contact when commerce requires it."""
 from __future__ import annotations
 
 from aiogram import F, Router
@@ -13,9 +13,12 @@ from app.bot.menu_nav import build_main_reply_keyboard, restore_main_reply
 from app.db.models import BotUser
 from app.services.user_errors import domain_error_text
 from app.services import bot_feedback_texts as feedback
-from app.services.purchase_contact import purchase_contact_needed, purchase_shop_key, verify_purchase_contact
+from app.services.purchase_contact import (
+    purchase_contact_needed, purchase_shop_key, verify_purchase_contact, wallet_topup_contact_needed,
+)
 
 router = Router(name="purchase_contact")
+WALLET_TOPUP_RESUME = "nv:w:topup"
 
 
 class PurchaseContactStates(StatesGroup):
@@ -25,8 +28,9 @@ class PurchaseContactStates(StatesGroup):
 async def _ask_contact(message: Message, state: FSMContext, *, resume: str) -> None:
     await state.set_state(PurchaseContactStates.contact)
     await state.update_data(purchase_contact_resume=resume, purchase_contact_shop=purchase_shop_key())
+    purpose = "شارژ کیف پول" if resume == WALLET_TOPUP_RESUME else "خرید اشتراک"
     await message.answer(
-        "📱 برای خرید اشتراک، شماره تماس خودتان را با دکمه زیر ارسال کنید.\n"
+        f"📱 برای {purpose}، شماره تماس خودتان را با دکمه زیر ارسال کنید.\n"
         "تأیید شماره فقط برای همین فروشگاه است؛ شماره خام ذخیره نمی‌شود.",
         reply_markup=ReplyKeyboardMarkup(keyboard=[
             [KeyboardButton(text="📱 ارسال شماره تماس", request_contact=True)],
@@ -46,12 +50,34 @@ async def prompt_purchase_contact_if_needed(
     return True
 
 
+async def prompt_wallet_topup_contact_if_needed(
+    message: Message, session: AsyncSession, user: BotUser, state: FSMContext, ui: dict[str, str],
+) -> bool:
+    if not await wallet_topup_contact_needed(session, user.id, settings=ui):
+        return False
+    await _ask_contact(message, state, resume=WALLET_TOPUP_RESUME)
+    return True
+
+
+async def prompt_wallet_method_contact_if_needed(
+    callback: CallbackQuery, session: AsyncSession, user: BotUser, state: FSMContext, ui: dict[str, str],
+) -> bool:
+    if not await wallet_topup_contact_needed(session, user.id, settings=ui):
+        return False
+    await callback.answer()
+    if callback.message:
+        await _ask_contact(callback.message, state, resume=WALLET_TOPUP_RESUME)
+    return True
+
+
 @router.message(Command("verify_phone"))
 async def verify_phone_command(message: Message, session: AsyncSession, db_user: BotUser, state: FSMContext) -> None:
-    if not await purchase_contact_needed(session, db_user.id):
+    if await purchase_contact_needed(session, db_user.id):
+        await _ask_contact(message, state, resume="shop:list")
+    elif await wallet_topup_contact_needed(session, db_user.id):
+        await _ask_contact(message, state, resume=WALLET_TOPUP_RESUME)
+    else:
         await message.answer("برای خرید در این فروشگاه نیازی به تأیید مجدد شماره تماس نیست.")
-        return
-    await _ask_contact(message, state, resume="shop:list")
 
 
 @router.message(PurchaseContactStates.contact, F.contact)
@@ -82,8 +108,10 @@ async def receive_purchase_contact(
         session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
     await message.answer("✅ شماره تماس شما برای این فروشگاه تأیید شد.", reply_markup=main_kb)
-    await message.answer("خرید را ادامه دهید:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🛒 ادامه خرید", callback_data=data.get("purchase_contact_resume") or "shop:list"),
+    resume = data.get("purchase_contact_resume") or "shop:list"
+    topup = resume == WALLET_TOPUP_RESUME
+    await message.answer("شارژ کیف پول را ادامه دهید:" if topup else "خرید را ادامه دهید:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="ادامه شارژ کیف پول" if topup else "🛒 ادامه خرید", callback_data=resume),
     ]]))
 
 

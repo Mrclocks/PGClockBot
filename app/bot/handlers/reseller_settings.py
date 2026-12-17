@@ -313,6 +313,7 @@ SECTIONS: dict[str, dict] = {
             ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
             ("purchase_contact", "شماره تماس خرید", [
                 ("purchase_require_contact", "شماره تماس اجباری", "toggle"),
+                ("wallet_topup_require_contact", "شماره تماس اجباری برای شارژ کیف پول", "toggle"),
             ]),
             ("receipt_dup", "ضدتقلب رسید", [
                 ("receipt_dup_policy", "رسید تکراری", "select"),

@@ -546,8 +546,9 @@ async def open_wallet_home(
     return
 
 async def open_wallet_topup(
-    message: Message, session: AsyncSession, state: FSMContext
+    message: Message, session: AsyncSession, state: FSMContext, *, db_user: BotUser,
 ) -> None:
+    from app.bot.handlers.purchase_contact import prompt_wallet_topup_contact_if_needed
     from app.services.users import on
 
     ui = await get_all_settings(session)
@@ -569,6 +570,8 @@ async def open_wallet_topup(
             text="روش شارژ فعالی تنظیم نشده.",
             inline=wallet_hub_keyboard(ui),
         )
+        return
+    if await prompt_wallet_topup_contact_if_needed(message, session, db_user, state, ui):
         return
     from app.bot.handlers.wallet import WalletStates
 
@@ -2700,7 +2703,7 @@ async def reply_main_nav(
     elif action == kb.REPLY_ACTION_WALLET:
         await open_wallet_home(message, session, db_user, state)
     elif action == kb.REPLY_ACTION_WALLET_TOPUP:
-        await open_wallet_topup(message, session, state)
+        await open_wallet_topup(message, session, state, db_user=db_user)
     elif action == kb.REPLY_ACTION_WALLET_TX:
         await open_wallet_tx(message, session, db_user)
     elif action == kb.REPLY_ACTION_SUPPORT:

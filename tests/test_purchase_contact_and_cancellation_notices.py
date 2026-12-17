@@ -26,13 +26,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.miniapp_pages import register_miniapp_pages
 from app.api.customer_features import register_customer_features
-from app.bot.handlers.purchase_contact import PurchaseContactStates, prompt_purchase_contact_if_needed, receive_purchase_contact
+from app.bot.handlers.purchase_contact import (
+    PurchaseContactStates, prompt_purchase_contact_if_needed, prompt_wallet_topup_contact_if_needed,
+    receive_purchase_contact, verify_phone_command,
+)
 from app.bot.handlers.shop import shop_buy
 from app.db.models import Base, BotUser, Order, Payment, Plan, PurchaseContact, ResellerProfile, ServiceCancellation, UserService
 from app.jobs.cancellation_notifications import _send_notice
 from app.services.cancellation_notifications import CancellationNotice, NoticeOutcome, process_cancellation_notifications
-from app.services.orders import create_custom_order, create_order, create_wholesale_order, mark_order_free_paid, pay_with_wallet, start_card_payment
-from app.services.purchase_contact import purchase_contact_needed, verify_purchase_contact
+from app.services.orders import (
+    create_custom_order, create_order, create_wallet_topup, create_wholesale_order,
+    mark_order_free_paid, pay_with_wallet, start_card_payment,
+)
+from app.services.purchase_contact import purchase_contact_needed, verify_purchase_contact, wallet_topup_contact_needed
 from app.services.service_cancellations import request_cancellation
 from app.services.users import _SETTINGS_CACHE, reset_shop_reseller_id, set_setting, set_shop_reseller_id
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
@@ -100,6 +106,43 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
         order = await create_order(self.session, user_id=1, plan_id=1)
         self.assertEqual(order.amount, 100)
         self.assertFalse(await purchase_contact_needed(self.session, 1))
+
+    async def test_wallet_topup_contact_gate_is_independent_and_shop_scoped(self) -> None:
+        await set_setting(self.session, "wallet_topup_require_contact", "1", reseller_id=0)
+        self.assertFalse(await purchase_contact_needed(self.session, 1))
+        with self.assertRaisesRegex(ValueError, "verify_phone"):
+            await create_wallet_topup(self.session, 1, 1000)
+        self.assertEqual(await self.session.scalar(sa.select(sa.func.count()).select_from(Payment)), 0)
+        await self.verify()
+        self.assertFalse(await wallet_topup_contact_needed(self.session, 1))
+        self.assertTrue((await create_wallet_topup(self.session, 1, 1000)).is_wallet_topup)
+        with self.assertRaisesRegex(ValueError, "verify_phone"):
+            await create_wallet_topup(self.session, 4, 1000)
+        await set_setting(self.session, "wallet_topup_require_contact", "1", reseller_id=2)
+        with self.assertRaisesRegex(ValueError, "verify_phone"):
+            await create_wallet_topup(self.session, 1, 1000, wallet_shop_id=2)
+
+    async def test_wallet_topup_contact_gate_off_preserves_existing_behavior(self) -> None:
+        await set_setting(self.session, "purchase_require_contact", "1", reseller_id=0)
+        self.assertFalse(await wallet_topup_contact_needed(self.session, 1))
+        self.assertTrue((await create_wallet_topup(self.session, 1, 1000)).is_wallet_topup)
+
+    async def test_wallet_topup_contact_flow_and_verify_command(self) -> None:
+        await set_setting(self.session, "wallet_topup_require_contact", "1", reseller_id=0)
+        storage = MemoryStorage()
+        state = FSMContext(storage, StorageKey(bot_id=123, chat_id=1001, user_id=1001))
+        message = SimpleNamespace(answer=AsyncMock(), contact=SimpleNamespace(user_id=1001, phone_number="+989121234567"))
+        ui = {"wallet_topup_require_contact": "1"}
+        try:
+            await verify_phone_command(message, self.session, self.user, state)
+            self.assertEqual(await state.get_state(), PurchaseContactStates.contact.state)
+            self.assertTrue(await prompt_wallet_topup_contact_if_needed(message, self.session, self.user, state, ui))
+            await receive_purchase_contact(message, self.session, self.user, state)
+            markup = message.answer.call_args.kwargs["reply_markup"]
+            self.assertEqual(markup.inline_keyboard[0][0].callback_data, "nv:w:topup")
+            self.assertFalse(await prompt_wallet_topup_contact_if_needed(message, self.session, self.user, state, ui))
+        finally:
+            await storage.close()
 
     async def test_contact_gate_prevents_all_new_subscription_orders(self) -> None:
         await set_setting(self.session, "purchase_require_contact", "1", reseller_id=0)

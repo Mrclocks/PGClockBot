@@ -29,6 +29,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, Payment, PaymentMethod, PaymentSettlement, PaymentStatus, SettlementStatus
+from app.services.purchase_contact import require_wallet_topup_contact
 from app.services.payment_providers import bezanbecard as bbc
 from app.services.payment_settlement import (
     BBC_PROVIDER,
@@ -215,6 +216,8 @@ async def start_bbc_checkout(
     shop_owner_id = await resolve_payment_shop_owner_id(session, payment)
     if reseller_id is not None and not _shop_ids_equal(shop_owner_id, int(reseller_id)):
         raise ValueError("پرداخت خارج از محدوده فروشگاه است")
+    if payment.is_wallet_topup:
+        await require_wallet_topup_contact(session, int(payment.user_id), shop_key=int(shop_owner_id or 0))
     api_key = await _shop_api_key(session, shop_owner_id)
     if not https_base_ready():
         raise BbcNotReady(HTTPS_REQUIRED)
