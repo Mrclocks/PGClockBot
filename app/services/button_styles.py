@@ -277,7 +277,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "adm_st_backup", "label": "تنظیمات: بکاپ و نگهداری", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_labels", "label": "ظاهر و دکمه‌ها: متن دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_colors", "label": "ظاهر و دکمه‌ها: رنگ دکمه‌ها", "group": "تنظیمات ادمین", "default": ""},
-    {"id": "adm_st_guides", "label": "پشتیبانی و آموزش: آموزش اتصال", "group": "تنظیمات ادمین", "default": ""},
     {"id": "adm_st_find", "label": "تنظیمات: جستجو", "group": "تنظیمات ادمین", "default": "primary"},
     # Backup sub
     {"id": "backup_create", "label": "ساخت بکاپ (بدون .env)", "group": "بکاپ", "default": "primary"},
@@ -351,8 +350,6 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "res_st_support", "label": "تنظیمات نماینده: پشتیبانی و آموزش", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_notify", "label": "تنظیمات نماینده: اعلان‌ها", "group": "تنظیمات نماینده", "default": ""},
     {"id": "res_st_bot", "label": "تنظیمات نماینده: ربات", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_labels", "label": "تنظیمات نماینده: متن دکمه‌ها", "group": "تنظیمات نماینده", "default": ""},
-    {"id": "res_st_guides", "label": "تنظیمات نماینده: آموزش اتصال", "group": "تنظیمات نماینده", "default": ""},
     # Channels (owner and shops): one block, so the colours page keeps it as one group.
     {"id": "adm_channels", "label": "کانال‌ها (ادمین)", "group": "کانال‌ها", "default": ""},
     {"id": "res_channels", "label": "کانال‌ها (نماینده)", "group": "کانال‌ها", "default": ""},
