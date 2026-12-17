@@ -63,6 +63,11 @@ class SupportButtonLookTests(unittest.TestCase):
         self.assertEqual(only_button(dressed).callback_data, SUPPORT_NOTICE_CALLBACK)
         self.assertIs(dressed.inline_keyboard[1][0], back)
 
+    def test_a_support_button_staff_put_under_a_message_keeps_their_label_and_colour(self) -> None:
+        composed = InlineKeyboardButton(text="تماس با ما", callback_data=SUPPORT_NOTICE_CALLBACK, style="danger")
+        markup = InlineKeyboardMarkup(inline_keyboard=[[composed]])
+        self.assertIs(with_configured_support(markup, PLAIN_UI), markup)
+
     def test_a_markup_without_support_is_returned_as_is(self) -> None:
         markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="x", callback_data="x:1")]])
         self.assertIs(with_configured_support(markup, PLAIN_UI), markup)

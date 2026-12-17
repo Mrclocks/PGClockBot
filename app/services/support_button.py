@@ -39,8 +39,14 @@ def support_button(ui: Mapping[str, str] | None = None, *, callback_data: str = 
 
 
 def is_support_button(button: InlineKeyboardButton) -> bool:
-    """A button that only ever means «پشتیبانی» (see ``SUPPORT_CALLBACKS``)."""
-    return button.callback_data in SUPPORT_CALLBACKS
+    """A support button built without settings, still in the default look.
+
+    A support button staff put under a group message carries the same callback, but its label and
+    colour are their choice, so only the untouched default button is dressed.
+    """
+    if button.callback_data not in SUPPORT_CALLBACKS:
+        return False
+    return button == support_button(callback_data=str(button.callback_data))
 
 
 def with_configured_support(markup: InlineKeyboardMarkup, ui: Mapping[str, str] | None) -> InlineKeyboardMarkup:
