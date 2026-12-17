@@ -305,6 +305,8 @@ SECTIONS: dict[str, dict] = {
                 ("payment_reject_text", "رد پرداخت", "textarea"),
                 ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
+            # The same place as on the web: the table look sits with the message texts.
+            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
             *MESSAGE_TEXT_SUBS,
             ("status_texts", "متن‌های وضعیت اتصال", [
                 *CONNECTION_STATUS_CUSTOMER_TEXTS,
@@ -321,13 +323,17 @@ SECTIONS: dict[str, dict] = {
     # button colours and texts; the section itself opens that screen.
     "menu": {
         "title": "ظاهر و دکمه‌ها",
+        # Opens the appearance hub (admin_appearance_keyboard), not a plain list of subsections.
+        "kind": "appearance",
         "back": APPEARANCE_CALLBACK,
         "subs": [
             ("order", "منوی اصلی: نمایش و ترتیب", "menu_order"),
             ("layout", "چیدمان کیبورد", "menu_layout"),
             ("dates", DATE_DISPLAY_GROUP, DATE_DISPLAY_BOT_FIELDS),
-            ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
             ("chat", CHAT_CLEANUP_GROUP, list(CHAT_CLEANUP_BOT_FIELDS)),
+            ("editor", "حالت ویرایش منوها", [
+                ("screen_editor_enabled", "ویرایش منوها از داخل ربات", "toggle"),
+            ]),
         ],
     },
     LABELS_SECTION: {

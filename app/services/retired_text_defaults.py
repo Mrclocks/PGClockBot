@@ -64,7 +64,6 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_adm_st_menu": ("ظاهر و دکمه‌ها", "ظاهر منو", "🎨 ظاهر منوها"),
     "btn_adm_st_access": ("دسترسی", "تحویل سرویس", "📦 تحویل سرویس"),
     "btn_adm_st_trial": ("🧪 تست و نام‌گذاری",),
-    "btn_adm_st_guides": ("آموزش اتصال",),
     "btn_adm_st_labels": ("متن دکمه‌ها",),
     "btn_adm_st_limits": ("محدودیت", "ورود و عضویت"),
     # The admin panel home became eight task buttons; the settings hub got one button per subject.

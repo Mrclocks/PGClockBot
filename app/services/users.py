@@ -1088,7 +1088,6 @@ DEFAULT_SETTINGS = {
     "btn_adm_st_resellers": "🤝 تنظیمات نمایندگان",
     "btn_adm_st_limits": "🔐 ورود و عضویت",
     "btn_adm_st_buy": "🛒 خرید",
-    "btn_adm_st_guides": "📚 آموزش اتصال",
     "btn_adm_st_notify": "🔔 اعلان‌ها",
     "btn_adm_st_backup": "💾 بکاپ و نگهداری",
     "btn_backup_create": "🆕 ساخت بکاپ",

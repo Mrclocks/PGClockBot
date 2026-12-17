@@ -667,13 +667,16 @@ class EntryPointTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ed:r:h", await self._shop_menu_section_data(feature_on=True))
         self.assertNotIn("ed:r:h", await self._shop_menu_section_data(feature_on=False))
 
-    async def test_owner_settings_no_longer_carry_the_entry(self) -> None:
+    async def test_owner_appearance_settings_open_on_the_editor_and_keep_its_switch(self) -> None:
         from app.bot.handlers import admin_settings
 
         callback = _callback("adm:st:sec:menu")
-        await admin_settings._render_section(callback, MagicMock(), "menu")
-        markup = callback.message.edit_text.await_args.kwargs["reply_markup"]
-        self.assertNotIn("ed:a:h", [b.callback_data for row in markup.inline_keyboard for b in row])
+        with patch.object(admin_settings, "get_all_settings", AsyncMock(return_value={})):
+            await admin_settings._render_section(callback, MagicMock(), "menu")
+        rows = callback.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
+        self.assertEqual(rows[0][0].callback_data, "ed:a:h")
+        self.assertIn("adm:st:sub:menu:editor", [b.callback_data for row in rows for b in row])
+        self.assertEqual(admin_settings._owner_screen_for_key("screen_editor_enabled"), ("menu", "editor"))
 
     async def test_admin_home_with_the_entry_is_shown_to_the_owner_only(self) -> None:
         from app.bot.handlers import reply_nav
