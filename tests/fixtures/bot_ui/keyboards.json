@@ -2509,6 +2509,7 @@
         },
         {
           "callback_data": "support:home",
+          "style": "primary",
           "text": "🟣🎧 پشتیبانی"
         }
       ],

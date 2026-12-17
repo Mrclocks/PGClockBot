@@ -35,6 +35,7 @@ from aiogram.client.session.middlewares.base import NextRequestMiddlewareType
 from aiogram.methods import (
     EditMessageCaption,
     EditMessageMedia,
+    EditMessageReplyMarkup,
     EditMessageText,
     SendAnimation,
     SendAudio,
@@ -72,6 +73,8 @@ from app.services.main_menu_button import (
     with_main_menu_button,
 )
 from app.services.rich_text import button_display_text
+from app.services.sender_settings import sending_bot_settings
+from app.services.support_button import is_support_button, with_configured_support
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -234,9 +237,25 @@ def _ensure_main_menu_button(
     return method.model_copy(update={"reply_markup": with_main_menu_button(None, button=configured_main_menu_button())})
 
 
+async def _dress_support(bot: Bot, method: TelegramMethod[Any]) -> TelegramMethod[Any]:
+    """Every «پشتیبانی» looks like the main-menu one of the bot sending it, notices from jobs included."""
+    markup = getattr(method, "reply_markup", None)
+    if not isinstance(markup, InlineKeyboardMarkup):
+        return method
+    if not any(is_support_button(b) for row in markup.inline_keyboard for b in row):
+        return method
+    ui = screen_settings()
+    if ui is None:
+        ui = await sending_bot_settings(int(bot.id))
+    return method.model_copy(update={"reply_markup": with_configured_support(markup, ui)})
+
+
 async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot, method: TelegramMethod[Any]) -> Any:
     """Bot session middleware applying the rules above to every request."""
-    if not isinstance(method, SEND_METHODS + EDIT_METHODS):
+    if not isinstance(method, SEND_METHODS + EDIT_METHODS + (EditMessageReplyMarkup,)):
+        return await make_request(bot, method)
+    method = await _dress_support(bot, method)
+    if isinstance(method, EditMessageReplyMarkup):
         return await make_request(bot, method)
     key = private_chat_key(bot, getattr(method, "chat_id", None))
     original_markup = getattr(method, "reply_markup", None)

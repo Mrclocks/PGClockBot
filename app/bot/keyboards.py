@@ -408,6 +408,7 @@ def main_menu(
                             url=url,
                             ui=ui,
                             label_key="btn_support",
+                            style_id="support",
                         )
                     )
                 else:
@@ -417,6 +418,7 @@ def main_menu(
                             callback_data="support:home",
                             ui=ui,
                             label_key="btn_support",
+                            style_id="support",
                         )
                     )
             else:
@@ -426,6 +428,7 @@ def main_menu(
                         callback_data="support:home",
                         ui=ui,
                         label_key="btn_support",
+                        style_id="support",
                     )
                 )
         elif key == "guide":
