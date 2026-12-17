@@ -432,22 +432,29 @@ def _admin_plans_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]
 
 
 def _admin_plans_audience_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    """Labels MUST NOT collide with btn_adm_users («👥 کاربران») or admin resellers hub."""
+    """Labels MUST NOT collide with btn_adm_users («👥 کاربران») or admin resellers hub.
+
+    Categories and add-on packs belong to one audience, so they open from that audience's list.
+    """
     return [
         (REPLY_ACTION_ADM_PLANS_AUD_USERS, _t(ui, "btn_adm_plans_aud_users")),
         (REPLY_ACTION_ADM_PLANS_AUD_RESELLERS, _t(ui, "btn_adm_plans_aud_resellers")),
-        (REPLY_ACTION_ADM_PLANS_CATEGORIES, _t(ui, "btn_adm_plans_categories")),
-        (REPLY_ACTION_ADM_PLANS_ADDONS, _t(ui, "btn_adm_plans_addons")),
     ]
 
 
-def _admin_plans_list_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    """One audience's plan list: «افزودن پلن» only.
+def _admin_plans_list_entries(ui: dict | None = None, audience: str = "users") -> list[tuple[str, str]]:
+    """One audience's plan list: «افزودن پلن», then that audience's category labels.
 
-    Category labels and volume/time packs serve both audiences, so they open from «📦 فروش و پلن‌ها»
-    alone instead of being repeated on each audience's list.
+    Volume/time add-on packs extend a customer's service, so only the user list offers them;
+    a reseller's packs are reseller plans and sit in the reseller list itself.
     """
-    return [(REPLY_ACTION_ADM_PLANS_ADD, _t(ui, "btn_adm_plans_add"))]
+    entries = [
+        (REPLY_ACTION_ADM_PLANS_ADD, _t(ui, "btn_adm_plans_add")),
+        (REPLY_ACTION_ADM_PLANS_CATEGORIES, _t(ui, "btn_adm_plans_categories")),
+    ]
+    if audience != "resellers":
+        entries.append((REPLY_ACTION_ADM_PLANS_ADDONS, _t(ui, "btn_adm_plans_addons")))
+    return entries
 
 
 def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list[tuple[str, str]]:
@@ -471,8 +478,8 @@ def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list
 
 
 def _admin_plans_kind_entries(audience: str, ui: dict | None = None) -> list[tuple[str, str]]:
-    """Alias kept for nav restore — list screen uses add-only reply keyboard."""
-    return _admin_plans_list_entries(ui)
+    """Alias kept for nav restore — the list screen's reply keyboard."""
+    return _admin_plans_list_entries(ui, audience)
 
 
 REPLY_ACTION_ADM_PLANS_AUD_USERS = "adm_plans_aud_users"
@@ -1133,7 +1140,7 @@ def reply_action_map(
             for key, text in _admin_plans_audience_entries(ui):
                 mapping.setdefault((text or "").strip(), key)
             for aud in ("users", "resellers"):
-                for key, text in _admin_plans_list_entries(ui):
+                for key, text in _admin_plans_list_entries(ui, aud):
                     mapping.setdefault((text or "").strip(), key)
                 for key, text in _admin_plans_add_type_entries(aud, ui):
                     mapping.setdefault((text or "").strip(), key)

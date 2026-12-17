@@ -1073,31 +1073,19 @@ async def dispatch_admin_inline_reply_action(
         )
         return
 
-    if action in {
-        kb.REPLY_ACTION_ADM_PLANS_CATEGORIES,
-        "adm_plans_categories",
-    }:
-        from app.bot.handlers.plan_catalog_manage import open_categories_manage
+    if action in {kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, kb.REPLY_ACTION_ADM_PLANS_ADDONS}:
+        from app.bot.handlers.plan_catalog_manage import open_addons_manage, open_categories_manage
 
-        await open_categories_manage(
+        opener = open_categories_manage if action == kb.REPLY_ACTION_ADM_PLANS_CATEGORIES else open_addons_manage
+        # The plan list open now (None on the plans hub), so «بازگشت» returns to it.
+        await opener(
             message,
             session,
             db_user,
             state,
             is_reseller_bot=False,
             reseller_owner_id=None,
-        )
-        return
-    if action in {kb.REPLY_ACTION_ADM_PLANS_ADDONS, "adm_plans_addons"}:
-        from app.bot.handlers.plan_catalog_manage import open_addons_manage
-
-        await open_addons_manage(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=False,
-            reseller_owner_id=None,
+            audience=(await state.get_data()).get("_adm_plans_aud"),
         )
         return
     kind_actions = {
