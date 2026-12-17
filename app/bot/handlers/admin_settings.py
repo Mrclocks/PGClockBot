@@ -16,7 +16,7 @@ from app.bot import keyboards as kb
 from app.bot.auth import bot_admin_settings_in_flow, is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner
 from app.bot.nav_input import UNLIMITED_ANSWER, delete_user_message, finish_text_step
-from app.bot.secret_fields import SECRET, is_secret, secret_prompt
+from app.bot.secret_fields import SECRET, is_secret, secret_prompt, secret_state
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
 from app.services.admin_home_summary import payments_blocked
@@ -60,6 +60,7 @@ from app.services.chat_cleanup_config import BOT_FIELDS as CHAT_CLEANUP_BOT_FIEL
 from app.services.user_errors import domain_error_text
 from app.services.main_menu_items import ALWAYS_SHOWN, ITEM_LABELS, menu_items, set_menu_item_shown
 from app.services.screen_editor import EditorActor
+from app.services.setting_value_preview import value_preview
 from app.services.settings_button_labels import button_label_subs, feature_button_subs
 from app.services.customer_notice_texts import CLEANUP_BOT_FIELDS, STAFF_ACTION_BOT_FIELDS
 from app.services.settings_message_texts import (
@@ -276,6 +277,7 @@ TRIAL_SECTION = "trial"
 RESELLERS_SECTION = "resellers"
 # Sections that were folded into others; buttons on older messages open the new place.
 LEGACY_SECTIONS: dict[str, str] = {"service": TRIAL_SECTION}
+SECTION_HINT_FALLBACK = "زیر‌بخش را انتخاب کنید:"
 
 SECTIONS: dict[str, dict] = {
     # One subject per section and every setting in one place only. Section and sub ids stay stable
@@ -283,6 +285,7 @@ SECTIONS: dict[str, dict] = {
     # live only under «متن دکمه‌ها» (LABELS_SECTION); the menu editor changes them on the menus too.
     "shop": {
         "title": "فروشگاه و ربات",
+        "hint": "نام فروشگاه، پیام خوش‌آمد، پروفایل ربات و مینی‌اپ.",
         "subs": [
             ("identity", "نام و خوش‌آمد", [
                 ("shop_title", "نام فروشگاه", "text"),
@@ -295,6 +298,7 @@ SECTIONS: dict[str, dict] = {
     },
     MESSAGES_SECTION: {
         "title": "متن پیام‌ها",
+        "hint": "متن پیام‌هایی که ربات برای مشتری می‌فرستد.",
         "subs": [
             ("texts", "متن‌های ضروری", [
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
@@ -340,6 +344,7 @@ SECTIONS: dict[str, dict] = {
     },
     "pay": {
         "title": "پرداخت",
+        "hint": "روش‌های پرداخت، کارت و درگاه‌ها، تأیید خودکار و شارژ کیف پول.",
         "subs": [
             ("methods", "روش‌های فعال", [
                 ("pay_wallet_enabled", "کیف پول", "toggle"),
@@ -374,6 +379,7 @@ SECTIONS: dict[str, dict] = {
     },
     "buy": {
         "title": "خرید",
+        "hint": "فروش، قوانین خرید، بررسی رسید، نام سرویس و پلن دلخواه.",
         "subs": [
             ("sales", "وضعیت فروش", SALES_STATE_FIELDS),
             ("terms_buy", "قوانین خرید", [
@@ -403,6 +409,7 @@ SECTIONS: dict[str, dict] = {
     },
     TRIAL_SECTION: {
         "title": "اکانت تست",
+        "hint": "اکانت تست رایگان و شرط دریافت آن.",
         "subs": [
             ("trial", "پلن تست", "trial"),
             ("trial_gate", "شرایط دریافت تست", [
@@ -414,6 +421,7 @@ SECTIONS: dict[str, dict] = {
     },
     "access": {
         "title": "امکانات سرویس مشتری",
+        "hint": "کارهایی که مشتری خودش روی سرویسش انجام می‌دهد.",
         "subs": [
             ("qr", "QR و لینک اشتراک", [
                 ("qr_enabled", "ارسال خودکار QR", "toggle"),
@@ -441,6 +449,7 @@ SECTIONS: dict[str, dict] = {
     # The wheel uses the same keys as the web club page; prizes and the club menu order stay on the web.
     "loyalty": {
         "title": "باشگاه و دعوت",
+        "hint": "چرخ شانس، دعوت دوستان و کد تخفیف.",
         "subs": [
             ("wheel", WHEEL_GROUP, WHEEL_BOT_FIELDS),
             ("invite", "دعوت دوستان", [
@@ -453,6 +462,7 @@ SECTIONS: dict[str, dict] = {
     },
     "limits": {
         "title": "ورود و عضویت",
+        "hint": "شرط ورود به ربات: کانال، قوانین، معرف و تأیید کاربر.",
         "subs": [
             ("force", "کانال اجباری", [
                 ("force_join_enabled", "فعال", "toggle"),
@@ -486,6 +496,7 @@ SECTIONS: dict[str, dict] = {
     # Only the guide editor's entry is left here; its button texts moved to «متن دکمه‌ها».
     "guides": {
         "title": "آموزش اتصال",
+        "hint": "آموزش‌های اتصال که مشتری در ربات می‌بیند.",
         "back": "adm:st:sec:support",
         "subs": [],
     },
@@ -507,6 +518,7 @@ SECTIONS: dict[str, dict] = {
     },
     RESELLERS_SECTION: {
         "title": "تنظیمات نمایندگان",
+        "hint": "پرداخت اعتباری (PAYG)، نام نماینده و مینی‌اپ فروشگاه‌ها.",
         "subs": [
             # Same keys as web finance modal tab «مدیریت PAYG» (SETTING_GROUPS).
             ("payg", "مدیریت PAYG", [
@@ -534,6 +546,7 @@ SECTIONS: dict[str, dict] = {
     # .env switches stay on the web: from a chat they would let one stolen account send every secret away.
     "backup": {
         "title": "تنظیمات بکاپ",
+        "hint": "بکاپ زمان‌بندی‌شده و ارسال آن به تلگرام.",
         "back": BACKUP_PANEL_CALLBACK,
         "subs": [
             ("schedule", "بکاپ زمان‌بندی", [
@@ -712,9 +725,14 @@ async def _render_section(callback: CallbackQuery, session: AsyncSession, sec_id
     rows.append(_back_row(sec.get("back") or "adm:st:hub"))
     if callback.message:
         await callback.message.edit_text(
-            f"⚙️ <b>{sec['title']}</b>\nزیر‌بخش را انتخاب کنید:",
+            _section_heading(sec),
             reply_markup=_kb(rows),
         )
+
+
+def _section_heading(sec: dict) -> str:
+    """The section title and the one line saying what it holds."""
+    return f"⚙️ <b>{sec['title']}</b>\n{sec.get('hint') or SECTION_HINT_FALLBACK}"
 
 
 _select_label = select_label
@@ -732,7 +750,9 @@ def _field_button(ui: dict, key: str, label: str, kind: str) -> InlineKeyboardBu
             text=f"{label}: {current}",
             callback_data=f"adm:st:sel:{key}",
         )
-    return InlineKeyboardButton(text=label, callback_data=f"adm:st:edit:{key}")
+    raw = ui.get(key)
+    shown = secret_state(raw) if is_secret(kind) else value_preview(raw, is_number=kind == "number")
+    return InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"adm:st:edit:{key}")
 
 
 def _bbc_fields_intro(title: str) -> str:
@@ -1080,7 +1100,7 @@ async def _settings_location_panel(
                 ]
             )
         rows.append(_back_row(sec.get("back") or "adm:st:hub"))
-        return f"⚙️ <b>{sec['title']}</b>\nزیر‌بخش را انتخاب کنید:", _kb(rows)
+        return _section_heading(sec), _kb(rows)
 
     found = resolve_sub(SECTIONS, sec_id, sub_id)
     if found is None:
