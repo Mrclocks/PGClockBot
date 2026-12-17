@@ -191,3 +191,30 @@ test('failure messages tell the viewer which side failed', () => {
   assert.match(api.failureMessage(new Error('widget-timeout'), true), /طول کشید/);
   assert.match(api.failureMessage(new Error('widget-response'), true), /دریافت آمار کامل نشد/);
 });
+
+function fakeNotice(list) {
+  const notice = { remove() { list.splice(list.indexOf(notice), 1); } };
+  list.push(notice);
+  return notice;
+}
+
+test('the fresh fragment notice replaces the shell copy so only one PasarGuard notice shows', () => {
+  const { api } = harness(async () => ({}));
+  const notices = [];
+  const shellNotice = fakeNotice(notices);
+  const freshNotice = fakeNotice(notices);
+  const doc = { querySelectorAll: () => notices.slice() };
+  const freshRoot = { querySelector: () => freshNotice };
+  assert.equal(api.keepFreshConnectionNotice(doc, freshRoot), 1);
+  assert.deepEqual(notices, [freshNotice]);
+  assert.equal(notices.includes(shellNotice), false);
+});
+
+test('a fragment without its own notice leaves the shell notice in place', () => {
+  const { api } = harness(async () => ({}));
+  const notices = [];
+  const shellNotice = fakeNotice(notices);
+  const doc = { querySelectorAll: () => notices.slice() };
+  assert.equal(api.keepFreshConnectionNotice(doc, { querySelector: () => null }), 0);
+  assert.deepEqual(notices, [shellNotice]);
+});
