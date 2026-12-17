@@ -1,0 +1,38 @@
+{% from "_icons.html" import icon as btn_icon %}
+{#- One service's staff hold: its state line, and «غیرفعال‌سازی سرویس» / «فعال‌سازی دوباره».
+    ``hold`` is the service's open hold (status, label, reason, releasable) or none; ``can_hold``
+    says this staff may place holds. The route re-checks the permission and the shop on every post. -#}
+{% macro service_hold_state(hold) -%}
+{% if hold %}
+<p class="muted svc-item-err"><span class="badge rejected">{{ hold.label }}</span> علت: <bdi dir="auto">{{ hold.reason }}</bdi>{% if hold.actor %} · {{ hold.actor }}{% endif %}</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro service_hold_button(action_url, service, hold, can_hold) -%}
+{% if hold %}
+  {% if hold.releasable and hold.status in ('applying', 'held') %}
+<form method="post" action="{{ action_url }}"
+      data-confirm="سرویس دوباره فعال شود؟ زمانی که هنگام غیرفعال‌سازی مانده بود از همین حالا ادامه پیدا می‌کند و به مشتری خبر داده می‌شود."
+      data-confirm-title="فعال‌سازی دوبارهٔ سرویس"
+      data-confirm-label="فعال کن">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="action" value="enable" />
+  <button class="btn btn-sm" type="submit">{{ btn_icon('refresh', 'btn-ico') }}فعال‌سازی دوبارهٔ سرویس</button>
+</form>
+  {% endif %}
+{% elif can_hold and service.pg_user_id and not service.is_cancelled and not service.cancellation_pending and service.remark not in ['linked', 'imported'] %}
+<form method="post" action="{{ action_url }}"
+      data-confirm="فقط همین سرویس خاموش شود؟ زمان باقی‌مانده‌اش حفظ می‌شود، مشتری علت را در پیام می‌بیند و تا فعال‌سازی دوباره هیچ تمدید، تغییر یا استفاده‌ای روی آن ممکن نیست."
+      data-confirm-title="غیرفعال‌سازی سرویس"
+      data-confirm-danger="1"
+      data-confirm-reason="1"
+      data-confirm-reason-label="علت غیرفعال‌سازی (برای مشتری فرستاده می‌شود)"
+      data-confirm-reason-name="reason"
+      data-confirm-label="غیرفعال کن">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="action" value="disable" />
+  <input type="hidden" name="reason" value="" />
+  <button class="btn btn-sm btn-danger" type="submit">{{ btn_icon('power', 'btn-ico') }}غیرفعال‌سازی سرویس</button>
+</form>
+{% endif %}
+{%- endmacro %}

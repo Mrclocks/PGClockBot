@@ -126,6 +126,7 @@ def bot_routers() -> list[Router]:
         admin_settings,
         admin_wallet_adjust,
         make_reseller_plan,
+        service_hold_gate,
         reseller_plan_extra_packs_admin,
         automation_review,
         button_colors,
@@ -200,6 +201,7 @@ def bot_routers() -> list[Router]:
         reseller_reps,
         reseller_customer_tools,
         account_hold_bot,
+        service_hold_bot,
         reseller_customer_services,
         reseller_settings,
         screen_editor,
@@ -243,6 +245,8 @@ def bot_routers() -> list[Router]:
     from app.bot.handlers import channel_compose, channel_events, channel_hub
 
     return [
+        # First: a service staff turned off refuses every customer action on it, whichever router owns it.
+        service_hold_gate.router,
         # The menu editor's text input comes first: a typed button name such as «👍 کاربران» or
         # «🏡 منوی اصلی» must be saved, not read as that menu's label by the navigation below.
         # A tap on a visible menu button is passed on (see screen_editor._is_menu_tap).
@@ -353,6 +357,7 @@ def bot_routers() -> list[Router]:
         reseller_reps.router,
         reseller_customer_tools.router,
         account_hold_bot.router,
+        service_hold_bot.router,
         reseller_customer_services.router,
         shop_plan_fields.router,
         plan_extra_offer_bot.router,

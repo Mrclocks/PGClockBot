@@ -23,6 +23,7 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models import BotUser, BotUserShop, Plan, ResellerCharge, Role, UserService, WalletTransaction
 from app.services.account_hold_guard import defer_reenable_to_holds
+from app.services.service_hold_guard import assert_service_not_admin_held
 from app.services.authz import authz_from_staff, can_shop
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import (
@@ -1160,6 +1161,8 @@ async def admin_set_service_quota(
     if not service.pg_user_id:
         raise ValueError("سرویس به پاسارگارد وصل نیست")
     assert_staff_pg_user_action(staff, "update")
+    # The hold saved the time left; a quota written now would be overwritten at release.
+    await assert_service_not_admin_held(session, int(service.id))
     pg = await _pg_client_for_bot_service(session, service)
     hold = await _hold_quota_change(session, service, data_limit_bytes)
     # Reset is a separate PG ACL (users.reset_usage). Without it, still allow

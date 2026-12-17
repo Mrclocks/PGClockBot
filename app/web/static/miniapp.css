@@ -465,6 +465,7 @@ svg { flex-shrink: 0; }
   border: 1px solid var(--border); background: var(--card);
 }
 .notice.is-warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.notice.is-danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 .notice-icon {
   width: var(--cmp-h); height: var(--cmp-h); flex-shrink: 0; border-radius: var(--r-sm);
   background: var(--warn-soft); color: var(--warn);

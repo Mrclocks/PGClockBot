@@ -157,7 +157,7 @@ class AdminExtendCachesQuotaTests(unittest.IsolatedAsyncioTestCase):
         with patch(
             "app.services.bot_user_admin._pg_client_for_bot_service",
             AsyncMock(return_value=pg),
-        ):
+        ), patch("app.services.bot_user_admin.assert_service_not_admin_held", AsyncMock()):
             snap = await admin_extend_service(
                 session, svc, extra_days=3, extra_gb=2.0
             )
@@ -206,7 +206,7 @@ class AdminExtendCachesQuotaTests(unittest.IsolatedAsyncioTestCase):
         with patch(
             "app.services.bot_user_admin._pg_client_for_bot_service",
             AsyncMock(return_value=pg),
-        ):
+        ), patch("app.services.bot_user_admin.assert_service_not_admin_held", AsyncMock()):
             await admin_set_service_quota(
                 session, svc, expire_ts=exp, data_limit_bytes=lim
             )

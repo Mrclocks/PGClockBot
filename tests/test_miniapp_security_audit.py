@@ -96,7 +96,10 @@ class MiniAppOwnedServiceUnitTests(unittest.IsolatedAsyncioTestCase):
         user = SimpleNamespace(id=1)
         foreign = SimpleNamespace(bot_user_id=2, id=9)
         # The platform-shop rule has its own tests; here only the owner check matters.
-        with patch("app.services.service_scope.service_shop_id", new=AsyncMock(return_value=None)):
+        with (
+            patch("app.services.service_scope.service_shop_id", new=AsyncMock(return_value=None)),
+            patch("app.api.miniapp_pages.is_service_admin_held", new=AsyncMock(return_value=False)),
+        ):
             with self.assertRaises(HTTPException) as ctx:
                 await _owned_service_or_404(None, foreign, user)
             self.assertEqual(ctx.exception.status_code, 404)

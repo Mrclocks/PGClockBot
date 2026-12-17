@@ -66,6 +66,7 @@ class SvcViewInlineTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.bot.handlers.services.customer_may_use_service", AsyncMock(return_value=True)),
+            patch("app.bot.handlers.services.hold_marks", AsyncMock(return_value={})),
             patch(
                 "app.bot.handlers.services.get_all_settings",
                 AsyncMock(return_value={"nav_mode": "inline"}),
@@ -114,6 +115,7 @@ class SvcViewInlineTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("app.bot.handlers.services.customer_may_use_service", AsyncMock(return_value=True)),
+            patch("app.bot.handlers.services.hold_marks", AsyncMock(return_value={})),
             patch(
                 "app.bot.handlers.services.get_all_settings",
                 AsyncMock(return_value={"nav_mode": "classic"}),
