@@ -51,6 +51,7 @@
     var next = tmp.firstElementChild;
     if (next && next.id === root.id && !next.nextElementSibling && root.parentNode) {
       root.parentNode.replaceChild(next, root);
+      if (PGClockPanelWidgetRequest.keepFreshConnectionNotice) PGClockPanelWidgetRequest.keepFreshConnectionNotice(document, next);
       var status = document.getElementById('panel-widget-status');
       if (status) status.remove();
       markPending(false);
