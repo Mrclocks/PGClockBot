@@ -213,7 +213,7 @@ class RichScreenSwitchTests(unittest.TestCase):
         from app.services.users import keys_for_tab
 
         self.assertTrue({"rich_service_card", "rich_wallet_history", "rich_order_card"} <= keys_for_tab("messages"))
-        for sections, home in ((admin_settings.SECTIONS, "texts"), (reseller_settings.SECTIONS, "shop")):
+        for sections, home in ((admin_settings.SECTIONS, "texts"), (reseller_settings.SECTIONS, "texts")):
             section, sub = resolve_sub(sections, "shop", "rich")
             self.assertEqual((section, [f[0] for f in sub[2]]), (home, [f[0] for f in BOT_FIELDS]))
 

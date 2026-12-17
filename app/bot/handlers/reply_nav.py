@@ -2561,6 +2561,9 @@ async def reply_main_nav(
         "res_st_guides",
         "res_st_bot",
         "res_st_notify",
+        "res_st_texts",
+        "res_st_trial",
+        "res_st_loyalty",
         kb.REPLY_ACTION_RES_ST_PANEL,
         kb.REPLY_ACTION_ADM_ST_PANEL,
         # Keep System → Settings stack when opening a settings section

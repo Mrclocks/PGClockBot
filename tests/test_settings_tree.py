@@ -104,3 +104,42 @@ class MenuVisibilityTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShopSettingsTreeTests(unittest.IsolatedAsyncioTestCase):
+    def test_no_shop_setting_sits_in_two_sections_and_button_texts_stay_in_labels(self) -> None:
+        from app.bot.handlers import reseller_settings
+
+        seen: dict[str, str] = {}
+        for key, sec_id in _field_keys(reseller_settings.SECTIONS):
+            self.assertNotIn(key, seen, f"{key} in {sec_id} and {seen.get(key)}")
+            self.assertFalse(key.startswith("btn_"), key)
+            seen[key] = sec_id
+
+    async def test_the_shop_appearance_screen_offers_the_editor_colours_and_texts_first(self) -> None:
+        from app.bot.handlers import reseller_settings
+
+        for enabled in (True, False):
+            with (
+                self.subTest(editor=enabled),
+                patch.object(reseller_settings, "is_editor_enabled", AsyncMock(return_value=enabled)),
+            ):
+                _text, markup = await reseller_settings._section_panel(MagicMock(), "menu", 5)
+            data = [b.callback_data for row in markup.inline_keyboard for b in row]
+            self.assertEqual("ed:r:h" in data, enabled)
+            self.assertIn("bcl:r:g", data)
+            self.assertIn("res:st:sec:labels", data)
+            self.assertIn("res:st:sub:menu:order", data)
+
+    async def test_a_shop_cannot_show_the_platform_only_reseller_button(self) -> None:
+        from app.bot.handlers import reseller_settings
+
+        callback = MagicMock(data="res:st:menu:add:reseller_apply", answer=AsyncMock())
+        with (
+            patch.object(reseller_settings, "_gate", AsyncMock(return_value=(SimpleNamespace(user_id=5), None))),
+            patch.object(reseller_settings, "get_setting", AsyncMock(return_value="shop,services")),
+            patch("app.services.users.set_settings_bulk", AsyncMock()) as save,
+        ):
+            await reseller_settings.menu_order_edit(callback, MagicMock(), OWNER)
+        save.assert_not_awaited()
+        self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))

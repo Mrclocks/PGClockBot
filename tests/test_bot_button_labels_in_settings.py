@@ -67,13 +67,14 @@ class BotButtonLabelCoverageTests(unittest.TestCase):
         from app.bot.handlers.admin_settings import SECTIONS as admin_s
         from app.bot.handlers.reseller_settings import SECTIONS as res_s
 
-        # The owner's button labels live in their own section, never beside other settings.
-        for sec_id, sec in admin_s.items():
-            if sec.get("kind") == "labels":
-                continue
-            for sub in sec.get("subs") or []:
-                if isinstance(sub[2], list):
-                    self.assertFalse([f[0] for f in sub[2] if f[0].startswith("btn_")], f"{sec_id}/{sub[0]}")
+        # Button labels live in their own section, never beside other settings.
+        for sections in (admin_s, res_s):
+            for sec_id, sec in sections.items():
+                if sec.get("kind") == "labels":
+                    continue
+                for sub in sec.get("subs") or []:
+                    if isinstance(sub[2], list):
+                        self.assertFalse([f[0] for f in sub[2] if f[0].startswith("btn_")], f"{sec_id}/{sub[0]}")
         for sections, platform in ((admin_s, True), (res_s, False)):
             sub_ids = {s[0] for s in sections["labels"]["subs"]}
             self.assertIn("btn_main", sub_ids)

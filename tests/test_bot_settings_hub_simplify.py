@@ -33,19 +33,7 @@ class BotSettingsHubIATests(unittest.TestCase):
 
         self.assertEqual(
             HUB_ORDER,
-            [
-                "shop",
-                "menu",
-                "labels",
-                "pay",
-                "access",
-                "limits",
-                "buy",
-                "support",
-                "guides",
-                "notify",
-                "bot",
-            ],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "bot"],
         )
         self.assertEqual(SECTIONS["notify"]["title"], "اعلان‌ها")
         self.assertEqual(SECTIONS["bot"]["title"], "ربات")
@@ -53,15 +41,16 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertEqual(
             labels,
             [
-                "🏪 نام و متن‌ها",
-                "🎨 ظاهر منو",
-                "🔤 متن دکمه‌ها",
+                "🎨 ظاهر و دکمه‌ها",
+                "🏪 فروشگاه و ربات",
+                "💬 متن پیام‌ها",
                 "💳 پرداخت",
-                "📦 تحویل سرویس",
+                "🛒 خرید",
+                "🧪 اکانت تست",
+                "🔧 امکانات سرویس مشتری",
+                "🎁 باشگاه و دعوت",
                 "🔐 ورود و عضویت",
-                "🧾 قوانین خرید",
-                "🎧 پشتیبان‌ها",
-                "📚 آموزش اتصال",
+                "🎧 پشتیبانی و آموزش",
                 "🔔 اعلان‌ها",
                 "🤖 ربات",
             ],
@@ -146,7 +135,7 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertEqual(mapping["🔔 اعلان‌ها"], "res_st_notify")
         self.assertNotIn("فروشگاه و متون", mapping)
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("🏪 نام و متن‌ها", flat)
+        self.assertIn("🏪 فروشگاه و ربات", flat)
         self.assertNotIn("🌐 وب‌پنل", flat)
 
     def test_user_cannot_see_settings_hub_labels(self):

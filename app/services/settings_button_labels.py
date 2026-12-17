@@ -380,12 +380,12 @@ BTN_RESELLER_PLANS_SUB: list[Field] = [
 ]
 
 BTN_RESELLER_SETTINGS_SUB: list[Field] = [
-    ("btn_res_st_shop", "نام و متن‌ها", "text"),
-    ("btn_res_st_menu", "ظاهر منو", "text"),
-    ("btn_res_st_labels", "متن دکمه‌ها", "text"),
+    ("btn_res_st_menu", "ظاهر و دکمه‌ها", "text"),
+    ("btn_res_st_shop", "فروشگاه و ربات", "text"),
+    ("btn_res_st_texts", "متن پیام‌ها", "text"),
     ("btn_res_st_pay", "پرداخت", "text"),
-    ("btn_res_st_support", "پشتیبان‌ها", "text"),
-    ("btn_res_st_access", "تحویل سرویس", "text"),
+    ("btn_res_st_buy", "خرید", "text"),
+    ("btn_res_st_trial", "اکانت تست", "text"),
 ]
 
 BTN_CONNECTION_STATUS: list[Field] = [
@@ -394,9 +394,10 @@ BTN_CONNECTION_STATUS: list[Field] = [
 ]
 
 BTN_RESELLER_SETTINGS_MORE: list[Field] = [
+    ("btn_res_st_access", "امکانات سرویس مشتری", "text"),
+    ("btn_res_st_loyalty", "باشگاه و دعوت", "text"),
     ("btn_res_st_limits", "ورود و عضویت", "text"),
-    ("btn_res_st_buy", "قوانین خرید", "text"),
-    ("btn_res_st_guides", "آموزش اتصال", "text"),
+    ("btn_res_st_support", "پشتیبانی و آموزش", "text"),
     ("btn_res_st_notify", "اعلان‌ها", "text"),
     ("btn_res_st_bot", "ربات", "text"),
 ]
