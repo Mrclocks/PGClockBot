@@ -898,6 +898,7 @@ DEFAULT_SETTINGS = {
     "lucky_wheel_cooldown_seconds": "0",
     "lucky_wheel_interval_days": "0",
     "lucky_wheel_free_spins_daily": "0",
+    "lucky_wheel_min_wallet": "0",
     "loyalty_submenu_order": "loy_referral,loy_points,loy_rewards,loy_wheel,loy_history",
     "auto_approve_payments": "0",
     "crypto_rate_mode": "off",

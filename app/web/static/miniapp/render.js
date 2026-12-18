@@ -1498,18 +1498,78 @@
     return parts.join("، ");
   }
 
-  /** The wheel in the club: what can be won, what a spin costs, and the spin button or why not. */
+  const WHEEL_TONES = ["amber", "sky", "green", "purple", "pink", "teal"];
+  const WHEEL_LABEL_MAX = 14;
+  const WHEEL_R = 96;
+
+  function wheelLabel(text) {
+    const chars = Array.from(String(text || ""));
+    return chars.length > WHEEL_LABEL_MAX ? chars.slice(0, WHEEL_LABEL_MAX - 1).join("") + "…" : chars.join("");
+  }
+
+  /** Point on the rim at ``deg`` clockwise from the top. */
+  function wheelPoint(deg, r) {
+    const rad = (deg - 90) * Math.PI / 180;
+    return `${(r * Math.cos(rad)).toFixed(2)} ${(r * Math.sin(rad)).toFixed(2)}`;
+  }
+
+  /** The segments clockwise from the pointer at the top; the server's prize order, so a spin can stop on its prize. */
+  function wheelDiscSvg(segments) {
+    const step = 360 / segments.length;
+    const slices = segments.map((seg, i) => {
+      const start = i * step;
+      const tone = seg.empty ? "muted" : WHEEL_TONES[i % WHEEL_TONES.length];
+      const large = step > 180 ? 1 : 0;
+      const wedge = segments.length === 1
+        ? `<circle r="${WHEEL_R}" class="wheel-seg tone-${tone}"/>`
+        : `<path class="wheel-seg tone-${tone}" d="M0 0 L${wheelPoint(start, WHEEL_R)} A${WHEEL_R} ${WHEEL_R} 0 ${large} 1 ${wheelPoint(start + step, WHEEL_R)} Z"/>`;
+      const mid = start + step / 2;
+      // Along the radius; on the left half turned half a turn so no label is upside down.
+      const flipped = mid > 180;
+      const turn = (flipped ? mid + 90 : mid - 90).toFixed(2);
+      const shift = (flipped ? -1 : 1) * WHEEL_R * 0.56;
+      return `${wedge}<text class="wheel-label tone-${tone}" transform="rotate(${turn}) translate(${shift.toFixed(2)} 0)"
+        text-anchor="middle" dominant-baseline="middle">${esc(wheelLabel(seg.label))}</text>`;
+    }).join("");
+    return `<div class="wheel-stage">
+      <svg class="wheel-disc" data-wheel-disc viewBox="-100 -100 200 200" role="img" aria-label="گردونهٔ جایزه‌ها">
+        <circle r="99" class="wheel-rim"/>${slices}<circle r="14" class="wheel-hub"/>
+      </svg>
+      <svg class="wheel-pointer" viewBox="0 0 24 20" aria-hidden="true"><path d="M12 20 L2 2 Q12 -1 22 2 Z"/></svg>
+    </div>`;
+  }
+
+  /** The wallet balance a spin needs, and what the customer has, when the shop asks for one. */
+  function wheelWalletText(w) {
+    if (!(Number(w.min_wallet) > 0)) return "";
+    return `حداقل موجودی ${money(w.min_wallet)} · موجودی شما ${money(w.wallet)}`;
+  }
+
+  /** The wheel in the club: the drawn wheel (or the prize list when it is too big to draw), the cost and the spin button or why not. */
   function wheelCardHtml(data) {
     const w = data && data.wheel;
     if (!w || !w.enabled) return "";
+    const segments = ((data && data.segments) || []).filter((seg) => seg && seg.id != null);
     const prizes = ((data && data.prizes) || []).filter(Boolean);
+    const wallet = wheelWalletText(w);
+    const prizeList = prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => badge(p, "")).join("")}</div>` : "";
     return `<section class="card" aria-label="چرخ شانس"><h2 class="card-title">چرخ شانس</h2>
+      ${segments.length ? wheelDiscSvg(segments) : prizeList}
       <p class="muted sm">${esc(wheelCostText(w))}</p>
-      ${prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => badge(p, "")).join("")}</div>` : ""}
+      ${wallet ? `<p class="muted sm">${esc(wallet)}</p>` : ""}
       ${w.can_spin
         ? '<button type="button" class="btn ghost block" data-action="wheel-spin">بچرخان</button>'
         : `<p class="muted sm">${esc(w.block_reason || "الان امکان چرخش نیست.")}</p>`}
     </section>`;
+  }
+
+  /** The turn (degrees) that brings segment ``index`` of ``count`` under the pointer, after whole turns past ``current``. */
+  function wheelTurnFor(index, count, current, offset) {
+    const step = 360 / count;
+    const centre = index * step + step / 2 + (Number(offset) || 0) * step * 0.35;
+    const target = ((360 - centre) % 360 + 360) % 360;
+    const base = Math.ceil((Number(current) || 0) / 360) * 360;
+    return base + 5 * 360 + target;
   }
 
   function wheelResultHtml(r) {
@@ -1754,7 +1814,7 @@
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
+    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);

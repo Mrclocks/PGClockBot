@@ -14,6 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.miniapp_pages import _no_store, _require_commerce, _require_commerce_ready
+from app.db.models import LuckyWheelPrize
 from app.services.cashback_customer import CashbackOffer, customer_cashback
 from app.services.connection_status import PublicConnectionStatus, public_connection_page
 from app.services.connection_status_texts import PLAIN_STATUS_LABELS
@@ -36,6 +37,8 @@ logger = logging.getLogger(__name__)
 
 _ID_MAX = 2**31 - 1
 PRIZE_LIST_LIMIT = 12
+# Segments a drawn wheel can show legibly on a phone; a larger pool falls back to the prize list.
+WHEEL_SEGMENT_LIMIT = 16
 SPIN_FAILED = "چرخش انجام نشد؛ دوباره تلاش کنید"
 STATUS_UNAVAILABLE = "وضعیت سرورها الان در دسترس نیست؛ کمی بعد دوباره امتحان کنید"
 
@@ -50,12 +53,22 @@ def _wheel_row(status: WheelStatus) -> dict:
         "points": status.points_balance,
         "spins_today": status.spins_today,
         "daily_limit": status.daily_limit,
+        "min_wallet": status.min_wallet,
+        "wallet": status.wallet_balance,
     }
+
+
+def _segments(pool: list[LuckyWheelPrize]) -> list[dict]:
+    """The wheel's segments in prize order; empty when the pool is too large to draw."""
+    if len(pool) > WHEEL_SEGMENT_LIMIT:
+        return []
+    return [{"id": int(p.id), "label": p.label, "empty": p.prize_type == "none"} for p in pool]
 
 
 def _spin_row(result: SpinResult) -> dict:
     won = result.prize_type != "none"
     return {
+        "prize_id": result.prize_id,
         "prize_label": result.prize_label,
         "prize_type": result.prize_type,
         "type_label": PRIZE_TYPE_LABELS.get(result.prize_type, ""),
@@ -99,13 +112,15 @@ def register_miniapp_club_extras(app: FastAPI, *, get_db) -> None:
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
         status = await get_user_wheel_status(session, user)
-        prizes = []
-        if status.enabled:
-            pool = await list_active_pool(session, reseller_id=shop_prize_scope(user))
-            prizes = [p.label for p in pool[:PRIZE_LIST_LIMIT]]
+        pool = await list_active_pool(session, reseller_id=shop_prize_scope(user)) if status.enabled else []
+        body = {
+            "wheel": _wheel_row(status),
+            "prizes": [p.label for p in pool[:PRIZE_LIST_LIMIT]],
+            "segments": _segments(pool),
+        }
         # Reading the status may create the customer's counters; a spin creates them for real.
         await session.rollback()
-        return _no_store({"wheel": _wheel_row(status), "prizes": prizes})
+        return _no_store(body)
 
     @app.post("/api/mini/club/wheel/spin")
     async def mini_wheel_spin(request: Request, session: AsyncSession = Depends(get_db)):

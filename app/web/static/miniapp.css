@@ -99,6 +99,9 @@
   --motion-med: 280ms;
   --motion-slow: 380ms;
   --sheet-in: 420ms;
+  /* The lucky wheel's spin: long and slowing to a stop, so the prize lands visibly. */
+  --motion-spin: 4200ms;
+  --ease-spin: cubic-bezier(0.12, 0.7, 0.1, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -607,6 +610,36 @@ div.list-row { cursor: default; }
 .canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* Lucky wheel: the prizes as a wrapping row of badges, and the result with its icon square. */
 .prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+/* The drawn wheel: segments in the tone pairs, the pointer fixed at the top, only the disc turns. */
+.wheel-stage { position: relative; width: min(100%, 280px); aspect-ratio: 1; margin-inline: auto; }
+.wheel-disc {
+  width: 100%; height: 100%; display: block;
+  transform: rotate(var(--wheel-turn, 0deg));
+  transition: transform var(--motion-spin) var(--ease-spin);
+}
+.wheel-rim { fill: var(--border); }
+.wheel-seg { stroke: var(--card); stroke-width: 1; }
+.wheel-seg.tone-amber { fill: var(--amber-bg); }
+.wheel-seg.tone-sky { fill: var(--sky-bg); }
+.wheel-seg.tone-green { fill: var(--green-bg); }
+.wheel-seg.tone-purple { fill: var(--purple-bg); }
+.wheel-seg.tone-pink { fill: var(--pink-bg); }
+.wheel-seg.tone-teal { fill: var(--teal-bg); }
+.wheel-seg.tone-muted { fill: var(--surface-2); }
+/* Labels run along the radius; the disc is drawn in a 200-unit box, so the type scale reads a little larger than in text. */
+.wheel-label { font-size: var(--fs-1); font-weight: 600; fill: var(--foreground); }
+.wheel-label.tone-amber { fill: var(--amber-fg); }
+.wheel-label.tone-sky { fill: var(--sky-fg); }
+.wheel-label.tone-green { fill: var(--green-fg); }
+.wheel-label.tone-purple { fill: var(--purple-fg); }
+.wheel-label.tone-pink { fill: var(--pink-fg); }
+.wheel-label.tone-teal { fill: var(--teal-fg); }
+.wheel-label.tone-muted { fill: var(--muted-fg); }
+.wheel-hub { fill: var(--card); stroke: var(--border); stroke-width: 2; }
+.wheel-pointer {
+  position: absolute; top: calc(-1 * var(--space-1)); left: 50%; width: 24px; height: 20px;
+  transform: translateX(-50%); fill: var(--accent);
+}
 .result-head { display: flex; align-items: center; gap: var(--space-1_5); }
 .result-head > div { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-3); }
 .count {

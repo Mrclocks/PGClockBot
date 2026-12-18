@@ -31,12 +31,14 @@ from app.services.lucky_wheel import (
     MAX_DAILY_LIMIT,
     MAX_FREE_SPINS_DAILY,
     MAX_INTERVAL_DAYS,
+    MAX_MIN_WALLET,
     MAX_SPIN_COST,
     PRIZE_TYPE_LABELS as WHEEL_PRIZE_TYPE_LABELS,
     SETTING_COOLDOWN,
     SETTING_DAILY_LIMIT,
     SETTING_FREE_SPINS_DAILY,
     SETTING_INTERVAL_DAYS,
+    SETTING_MIN_WALLET,
     SETTING_SPIN_COST,
     SETTING_SUBMENU_ORDER,
     SETTING_WHEEL_ENABLED,
@@ -115,6 +117,7 @@ def _empty_wheel_context() -> dict:
         "lucky_wheel_cooldown_seconds": 0,
         "lucky_wheel_interval_days": 0,
         "lucky_wheel_free_spins_daily": 0,
+        "lucky_wheel_min_wallet": 0,
         "wheel_prizes": [],
         "wheel_spins": [],
         "wheel_prize_type_labels": WHEEL_PRIZE_TYPE_LABELS,
@@ -166,6 +169,7 @@ async def _wheel_panel_context(
             "lucky_wheel_cooldown_seconds": int(cfg["cooldown_seconds"]),
             "lucky_wheel_interval_days": int(cfg["interval_days"]),
             "lucky_wheel_free_spins_daily": int(cfg["free_spins_daily"]),
+            "lucky_wheel_min_wallet": int(cfg["min_wallet"]),
             "wheel_prizes": prizes,
             "wheel_spins": spins,
             "wheel_prize_type_labels": WHEEL_PRIZE_TYPE_LABELS,
@@ -653,6 +657,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         lucky_wheel_cooldown_seconds: str = Form("0"),
         lucky_wheel_interval_days: str = Form("0"),
         lucky_wheel_free_spins_daily: str = Form("0"),
+        lucky_wheel_min_wallet: str = Form("0"),
         loyalty_submenu_order: str = Form(",".join(DEFAULT_SUBMENU_ORDER)),
     ):
         try:
@@ -665,6 +670,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         cool = clamp_int(lucky_wheel_cooldown_seconds, lo=0, hi=MAX_COOLDOWN, default=0)
         interval = clamp_int(lucky_wheel_interval_days, lo=0, hi=MAX_INTERVAL_DAYS, default=0)
         free_d = clamp_int(lucky_wheel_free_spins_daily, lo=0, hi=MAX_FREE_SPINS_DAILY, default=0)
+        min_wallet = clamp_int(lucky_wheel_min_wallet, lo=0, hi=MAX_MIN_WALLET, default=0)
         # Respect intentional omissions from the DnD list (no forced re-inject).
         order = ",".join(parse_submenu_order(loyalty_submenu_order, fill_missing=False))
         await set_setting(session, SETTING_WHEEL_ENABLED, enabled, reseller_id=scope)
@@ -673,6 +679,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         await set_setting(session, SETTING_COOLDOWN, str(cool), reseller_id=scope)
         await set_setting(session, SETTING_INTERVAL_DAYS, str(interval), reseller_id=scope)
         await set_setting(session, SETTING_FREE_SPINS_DAILY, str(free_d), reseller_id=scope)
+        await set_setting(session, SETTING_MIN_WALLET, str(min_wallet), reseller_id=scope)
         await set_setting(session, SETTING_SUBMENU_ORDER, order, reseller_id=scope)
         return _wheel_redirect(saved=True)
 

@@ -106,6 +106,49 @@ test("a refused spin shows the server's message and reads the wheel again", asyn
   assert.ok(s.calls.filter(([, u]) => u === "/api/mini/club/wheel").length > before);
 });
 
+test("the wheel is drawn from its segments, labels escaped, and the prize list gives way to it", async () => {
+  const segments = [{ id: 7, label: HOSTILE, empty: false }, { id: 8, label: "پوچ", empty: true }, { id: 9, label: "۵ گیگ", empty: false }];
+  const { env } = await boot({ wheel: { ...wheel(), segments } });
+  const html = await open(env, "club");
+  assert.ok(html.includes("data-wheel-disc") && html.includes("wheel-pointer"));
+  assert.equal(html.split('class="wheel-seg').length - 1, 3);
+  assert.ok(html.includes("wheel-seg tone-muted"), "an empty prize is drawn muted");
+  assert.ok(!html.includes("<img src=x") && html.includes("&lt;img"));
+  assert.ok(!html.includes('class="prize-list"'));
+});
+
+test("without segments the card keeps the prize list and draws no wheel", async () => {
+  const { env } = await boot();
+  const html = await open(env, "club");
+  assert.ok(html.includes('class="prize-list"') && !html.includes("data-wheel-disc"));
+});
+
+test("a wallet floor shows what is needed and what the customer has", async () => {
+  const { env } = await boot({ wheel: wheel({ can_spin: false, block_reason: "موجودی کافی نیست", min_wallet: 40000, wallet: 1500 }) });
+  const html = await open(env, "club");
+  const R = env.context.PGMini.core;
+  assert.ok(html.includes(`حداقل موجودی ${R.money(40000)}`) && html.includes(`موجودی شما ${R.money(1500)}`));
+  assert.ok(!html.includes('data-action="wheel-spin"'));
+});
+
+test("the turn always lands the chosen segment under the pointer, past several whole turns", async () => {
+  const { env } = await boot();
+  const R = env.context.PGMini.render;
+  for (const count of [1, 2, 3, 8, 10, 16]) {
+    for (let index = 0; index < count; index += 1) {
+      for (const offset of [-1, 0, 1]) {
+        const current = 137;
+        const turn = R.wheelTurnFor(index, count, current, offset);
+        assert.ok(turn - current >= 5 * 360 - 360, "it spins several turns");
+        const step = 360 / count;
+        // The pointer sits at 0°: the segment's angle after the turn must contain it.
+        const under = ((360 - (turn % 360)) % 360 + 360) % 360;
+        assert.ok(under >= index * step && under < (index + 1) * step, `count=${count} index=${index} offset=${offset}`);
+      }
+    }
+  }
+});
+
 test("cashback is hidden when empty and lists escaped offers and the pending total", async () => {
   let { env } = await boot();
   assert.ok(!(await open(env, "account")).includes("کش‌بک"));

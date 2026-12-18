@@ -122,6 +122,7 @@ ZERO_MEANINGS: dict[str, str] = {
     "entry_approval_retry_hours": "هرگز",
     "lucky_wheel_daily_limit": "نامحدود",
     "lucky_wheel_interval_days": "خاموش",
+    "lucky_wheel_min_wallet": "خاموش",
     "lucky_wheel_spin_cost_points": "رایگان",
     "referral_percent": "خاموش",
     "referral_percent_days": "بدون محدودیت",

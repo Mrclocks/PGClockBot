@@ -52,6 +52,10 @@
         <label class="form-field">چرخش رایگان روزانه
           <input name="lucky_wheel_free_spins_daily" type="number" min="0" max="50" value="{{ lucky_wheel_free_spins_daily }}" dir="ltr" />
         </label>
+        <label class="form-field">حداقل موجودی کیف پول برای چرخش
+          <input name="lucky_wheel_min_wallet" type="number" min="0" max="1000000000" value="{{ lucky_wheel_min_wallet }}" dir="ltr" />
+          <small class="muted">۰ یعنی خاموش. مشتری با موجودی کمتر نمی‌تواند بچرخاند؛ از کیف پول چیزی کم نمی‌شود.</small>
+        </label>
       </div>
 
       <h3 class="loyalty-editor-title">ترتیب زیرمنوی باشگاه</h3>

@@ -12,12 +12,15 @@ SETTING_COOLDOWN = "lucky_wheel_cooldown_seconds"
 # "Once every N days": the shortest gap between two spins of one customer, in days (0 = off).
 SETTING_INTERVAL_DAYS = "lucky_wheel_interval_days"
 SETTING_FREE_SPINS_DAILY = "lucky_wheel_free_spins_daily"
+# The wallet balance (this shop's purse, in the currency unit) a customer must hold to spin; nothing is debited.
+SETTING_MIN_WALLET = "lucky_wheel_min_wallet"
 
 MAX_SPIN_COST = 1_000_000
 MAX_DAILY_LIMIT = 100
 MAX_COOLDOWN = 86_400
 MAX_INTERVAL_DAYS = 365
 MAX_FREE_SPINS_DAILY = 50
+MAX_MIN_WALLET = 1_000_000_000
 
 WHEEL_NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     SETTING_SPIN_COST: (0, MAX_SPIN_COST),
@@ -25,6 +28,7 @@ WHEEL_NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     SETTING_COOLDOWN: (0, MAX_COOLDOWN),
     SETTING_INTERVAL_DAYS: (0, MAX_INTERVAL_DAYS),
     SETTING_FREE_SPINS_DAILY: (0, MAX_FREE_SPINS_DAILY),
+    SETTING_MIN_WALLET: (0, MAX_MIN_WALLET),
 }
 
 GROUP_TITLE = "چرخ شانس"
@@ -36,4 +40,5 @@ BOT_FIELDS: list[tuple[str, str, str]] = [
     (SETTING_COOLDOWN, "کولدون (ثانیه)", "number"),
     (SETTING_INTERVAL_DAYS, "هر چند روز یک‌بار (۰ = خاموش)", "number"),
     (SETTING_FREE_SPINS_DAILY, "چرخش رایگان روزانه", "number"),
+    (SETTING_MIN_WALLET, "حداقل موجودی کیف پول برای چرخش (۰ = خاموش)", "number"),
 ]
