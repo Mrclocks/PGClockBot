@@ -87,7 +87,12 @@ def _switch_by_key(shop_id: int | None, key: str | None) -> QuickSwitch | None:
 
 async def _sync_trial_plan(session: AsyncSession, *, enabled: bool) -> None:
     """The platform trial plan is sold only while the trial switch is on."""
-    trial = await session.scalar(select(Plan).where(Plan.is_trial.is_(True)).limit(1))
+    trial = await session.scalar(
+        select(Plan)
+        .where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
+        .order_by(Plan.id)
+        .limit(1)
+    )
     if trial is not None and trial.is_active != enabled:
         trial.is_active = enabled
         await session.commit()

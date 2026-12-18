@@ -245,24 +245,16 @@ async def _custom_scope_if_available(
     ui: dict,
     *,
     category_id: int | None = None,
-    plans: list | None = None,
 ) -> CustomScope | None:
     """The custom plan the customer may buy: the shop's, or the one inside ``category_id``.
 
     The Mini App sells it under the same rules (``available_custom_scope``).
     """
-    return await available_custom_scope(
-        session, ui, shop_id=current_shop_reseller_id(), category_id=category_id, plans=plans
-    )
+    return await available_custom_scope(session, ui, shop_id=current_shop_reseller_id(), category_id=category_id)
 
-async def _custom_available_for_users(
-    session: AsyncSession,
-    ui: dict,
-    *,
-    plans: list | None = None,
-) -> bool:
-    """Whether the shop-wide custom plan is on sale."""
-    return await _custom_scope_if_available(session, ui, plans=plans) is not None
+async def _custom_available_for_users(session: AsyncSession, ui: dict) -> bool:
+    """Whether the shop-wide custom plan is on sale; it needs no fixed plan beside it."""
+    return await _custom_scope_if_available(session, ui) is not None
 
 async def _state_custom_category(state: FSMContext | None) -> int | None:
     if state is None:
@@ -274,8 +266,6 @@ async def _custom_gate(
     session: AsyncSession,
     ui: dict,
     state: FSMContext | None = None,
-    *,
-    plans: list | None = None,
 ) -> CustomScope | None:
     """The custom plan of this conversation, re-checked on every step.
 
@@ -287,7 +277,7 @@ async def _custom_gate(
         data = await state.get_data()
         if data.get("custom_gate_ok") and on(ui.get("custom_plan_enabled")):
             return CustomScope(ui=dict(ui))
-    scope = await _custom_scope_if_available(session, ui, category_id=category_id, plans=plans)
+    scope = await _custom_scope_if_available(session, ui, category_id=category_id)
     if scope is not None and category_id is None and state is not None:
         await state.update_data(custom_gate_ok=True)
     return scope
@@ -312,7 +302,7 @@ async def _shop_kind_flags(
         plans = [p for p in plans if not p.is_trial]
     fixed_plans = [p for p in plans if not p.is_trial]
     trial_plans = [p for p in plans if p.is_trial]
-    custom_on = await _custom_available_for_users(session, ui, plans=plans)
+    custom_on = await _custom_available_for_users(session, ui)
     wholesale_on = on(ui.get("wholesale_enabled")) and bool(fixed_plans)
     fixed_on = bool(fixed_plans)
     trial_on = bool(trial_plans) and trial_setting
