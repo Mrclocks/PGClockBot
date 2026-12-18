@@ -102,6 +102,18 @@
   /* The lucky wheel's spin: long and slowing to a stop, so the prize lands visibly. */
   --motion-spin: 4200ms;
   --ease-spin: cubic-bezier(0.12, 0.7, 0.1, 1);
+  /* The wheel's call to spin: a slow ring that breathes out of the hub. */
+  --motion-pulse: 1600ms;
+  /* The lucky wheel: deep, saturated colours that carry white labels in both themes; «پوچ» is slate. */
+  --wheel-c1: #ea580c; --wheel-c2: #7c3aed; --wheel-c3: #0891b2; --wheel-c4: #db2777;
+  --wheel-c5: #16a34a; --wheel-c6: #2563eb; --wheel-c7: #d97706;
+  --wheel-empty: #3f3f46;
+  --wheel-rim: #18181b;
+  --wheel-gold: #fbbf24;
+  --wheel-label: #ffffff;
+  --wheel-ink: rgba(0, 0, 0, 0.35);
+  --wheel-line: rgba(255, 255, 255, 0.55);
+  --wheel-shine: rgba(255, 255, 255, 0.34);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -610,36 +622,72 @@ div.list-row { cursor: default; }
 .canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* Lucky wheel: the prizes as a wrapping row of badges, and the result with its icon square. */
 .prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-/* The drawn wheel: segments in the tone pairs, the pointer fixed at the top, only the disc turns. */
-.wheel-stage { position: relative; width: min(100%, 280px); aspect-ratio: 1; margin-inline: auto; }
+/* The drawn wheel: a dark rim of lights, saturated segments with white labels, a gloss over them, the pointer fixed
+   at the top and the spin button in the hub. Only the disc turns; the lights blink while it does. */
+.wheel-card { gap: var(--space-2); }
+.wheel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.wheel-stage {
+  position: relative; width: min(100%, 300px); aspect-ratio: 1; margin: var(--space-1) auto 0;
+}
 .wheel-disc {
   width: 100%; height: 100%; display: block;
+  filter: drop-shadow(0 10px 22px var(--accent-soft)) drop-shadow(0 3px 6px var(--wheel-ink));
   transform: rotate(var(--wheel-turn, 0deg));
   transition: transform var(--motion-spin) var(--ease-spin);
 }
-.wheel-rim { fill: var(--border); }
-.wheel-seg { stroke: var(--card); stroke-width: 1; }
-.wheel-seg.tone-amber { fill: var(--amber-bg); }
-.wheel-seg.tone-sky { fill: var(--sky-bg); }
-.wheel-seg.tone-green { fill: var(--green-bg); }
-.wheel-seg.tone-purple { fill: var(--purple-bg); }
-.wheel-seg.tone-pink { fill: var(--pink-bg); }
-.wheel-seg.tone-teal { fill: var(--teal-bg); }
-.wheel-seg.tone-muted { fill: var(--surface-2); }
-/* Labels run along the radius; the disc is drawn in a 200-unit box, so the type scale reads a little larger than in text. */
-.wheel-label { font-size: var(--fs-1); font-weight: 600; fill: var(--foreground); }
-.wheel-label.tone-amber { fill: var(--amber-fg); }
-.wheel-label.tone-sky { fill: var(--sky-fg); }
-.wheel-label.tone-green { fill: var(--green-fg); }
-.wheel-label.tone-purple { fill: var(--purple-fg); }
-.wheel-label.tone-pink { fill: var(--pink-fg); }
-.wheel-label.tone-teal { fill: var(--teal-fg); }
-.wheel-label.tone-muted { fill: var(--muted-fg); }
-.wheel-hub { fill: var(--card); stroke: var(--border); stroke-width: 2; }
-.wheel-pointer {
-  position: absolute; top: calc(-1 * var(--space-1)); left: 50%; width: 24px; height: 20px;
-  transform: translateX(-50%); fill: var(--accent);
+.wheel-rim { fill: var(--wheel-rim); stroke: var(--wheel-gold); stroke-width: 1.5; }
+.wheel-edge { fill: var(--wheel-gold); }
+.wheel-bulb { fill: var(--wheel-gold); }
+.wheel-bulb.is-b { opacity: 0.45; }
+.wheel-stage.is-spinning .wheel-bulb { animation: wheel-blink var(--motion-slow) steps(1, end) infinite; }
+.wheel-stage.is-spinning .wheel-bulb.is-b { animation-direction: reverse; }
+@keyframes wheel-blink { 0% { opacity: 1; } 50% { opacity: 0.3; } }
+.wheel-seg { stroke: var(--wheel-line); stroke-width: 0.8; }
+.wheel-seg.tone-c1 { fill: var(--wheel-c1); }
+.wheel-seg.tone-c2 { fill: var(--wheel-c2); }
+.wheel-seg.tone-c3 { fill: var(--wheel-c3); }
+.wheel-seg.tone-c4 { fill: var(--wheel-c4); }
+.wheel-seg.tone-c5 { fill: var(--wheel-c5); }
+.wheel-seg.tone-c6 { fill: var(--wheel-c6); }
+.wheel-seg.tone-c7 { fill: var(--wheel-c7); }
+.wheel-seg.tone-muted { fill: var(--wheel-empty); }
+.wheel-shine { pointer-events: none; }
+.wheel-shine-in { stop-color: var(--wheel-shine); }
+.wheel-shine-out { stop-color: var(--wheel-shine); stop-opacity: 0; }
+/* Labels run along the radius between the hub and the rim. */
+/* Their size is set per label in disc units (render.js wheelLabelSize), so a long prize name still fits its slice. */
+.wheel-label {
+  font-weight: 800; fill: var(--wheel-label);
+  stroke: var(--wheel-ink); stroke-width: 1.6; paint-order: stroke; stroke-linejoin: round;
 }
+/* The prize the last spin landed on glows a few times once the wheel stops. */
+.wheel-win { fill: var(--wheel-label); opacity: 0.22; pointer-events: none; animation: wheel-glow var(--motion-slow) ease-in-out 6 alternate; }
+@keyframes wheel-glow { from { opacity: 0.08; } to { opacity: 0.36; } }
+.wheel-pointer {
+  position: absolute; top: calc(-1 * var(--space-1)); left: 50%; width: 28px; height: 34px;
+  transform: translateX(-50%); filter: drop-shadow(0 2px 3px var(--wheel-ink));
+}
+.wheel-pointer path { fill: var(--accent); stroke: var(--wheel-rim); stroke-width: 1.5; }
+.wheel-pointer circle { fill: var(--wheel-rim); }
+.wheel-hub {
+  position: absolute; top: 50%; left: 50%; width: 27%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0);
+  border: 3px solid var(--wheel-gold); border-radius: 50%; background: var(--wheel-rim); color: var(--wheel-gold);
+  font: inherit; font-size: var(--fs-2); font-weight: 800; line-height: 1; cursor: pointer;
+  box-shadow: 0 4px 14px var(--wheel-ink);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.wheel-hub svg { width: 22px; height: 22px; }
+.wheel-hub.is-ready::before {
+  content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid var(--wheel-gold);
+  animation: wheel-pulse var(--motion-pulse) var(--ease-out) infinite; pointer-events: none;
+}
+@keyframes wheel-pulse { from { transform: scale(1); opacity: 0.7; } to { transform: scale(1.45); opacity: 0; } }
+.wheel-hub:active { transform: translate(-50%, -50%) scale(0.94); }
+.wheel-hub:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wheel-hub:disabled { cursor: not-allowed; color: var(--muted-fg); border-color: var(--border); }
+.wheel-stage.is-spinning .wheel-hub.is-ready::before { animation: none; opacity: 0; }
+.wheel-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); }
 .result-head { display: flex; align-items: center; gap: var(--space-1_5); }
 .result-head > div { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-3); }
 .count {

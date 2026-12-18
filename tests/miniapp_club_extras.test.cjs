@@ -117,6 +117,70 @@ test("the wheel is drawn from its segments, labels escaped, and the prize list g
   assert.ok(!html.includes('class="prize-list"'));
 });
 
+function seg(id, label, empty) {
+  return { id, label, empty: !!empty };
+}
+
+test("the hub is the only spin control of a drawn wheel, and a blocked wheel's hub is disabled", async () => {
+  const segments = [seg(1, "۵ گیگ"), seg(2, "پوچ", true)];
+  const { env } = await boot();
+  const R = env.context.PGMini.render;
+  const ready = R.wheelCardHtml({ ...wheel(), segments });
+  assert.equal(ready.split('data-action="wheel-spin"').length - 1, 1);
+  assert.ok(/<button[^>]*class="wheel-hub is-ready"[^>]*data-action="wheel-spin"[^>]*aria-label=/.test(ready));
+  assert.ok(!ready.includes('class="btn ghost block" data-action="wheel-spin"'), "no second spin button under a drawn wheel");
+  const blocked = R.wheelCardHtml({ ...wheel({ can_spin: false, block_reason: HOSTILE }), segments });
+  assert.ok(/<button[^>]*class="wheel-hub"[^>]*disabled/.test(blocked) && !blocked.includes('data-action="wheel-spin"'));
+  assert.ok(blocked.includes('class="notice is-warn"') && blocked.includes("&lt;img") && !blocked.includes("<img src=x"));
+});
+
+test("neighbouring prizes never share a colour, round the wheel included", async () => {
+  const { env } = await boot();
+  const R = env.context.PGMini.render;
+  for (let count = 2; count <= 16; count += 1) {
+    const segments = Array.from({ length: count }, (_, i) => seg(i + 1, `جایزه ${i}`));
+    const tones = [...R.wheelCardHtml({ ...wheel(), segments }).matchAll(/class="wheel-seg tone-([a-z0-9]+)"/g)].map((m) => m[1]);
+    assert.equal(tones.length, count);
+    tones.forEach((tone, i) => assert.notEqual(tone, tones[(i + 1) % count], `count=${count} at ${i}`));
+  }
+});
+
+test("a long prize name gets smaller type, never larger than a short one's, and is cut with an ellipsis", async () => {
+  const { env } = await boot();
+  const R = env.context.PGMini.render;
+  const sizes = (label) => [...R.wheelCardHtml({ ...wheel(), segments: [seg(1, label), seg(2, "پوچ", true)] })
+    .matchAll(/font-size="([0-9.]+)"/g)].map((m) => Number(m[1]));
+  const [short] = sizes("۵ گیگ");
+  const [long] = sizes("۲۰ هزار تومان اعتبار");
+  assert.ok(long < short && long >= 6 && short <= 9.5, `${long} < ${short}`);
+  assert.ok(R.wheelCardHtml({ ...wheel(), segments: [seg(1, "۲۰ هزار تومان اعتبار کیف پول")] }).includes("…"));
+});
+
+test("the prize a spin landed on stays lit on the redrawn wheel", async () => {
+  const { env } = await boot();
+  const R = env.context.PGMini.render;
+  const segments = [seg(1, "۵ گیگ"), seg(2, "پوچ", true), seg(3, "۱۰٪")];
+  assert.ok(!R.wheelCardHtml({ ...wheel(), segments }).includes("wheel-win"));
+  const lit = R.wheelCardHtml({ ...wheel(), segments, last_prize_id: 3 });
+  assert.equal(lit.split('class="wheel-win"').length - 1, 1);
+  assert.ok(/tone-[a-z0-9]+" d="[^"]+"\/><path class="wheel-win"[^>]*\/><text[^>]*>۱۰٪</.test(lit), "the light sits on the prize that won");
+});
+
+test("a spin turns the wheel, blinks its lights only while turning, then lights the prize it landed on", async () => {
+  const segments = [seg(1, "۵ گیگ"), seg(2, "پوچ", true), seg(3, "۱۰٪")];
+  const result = { prize_id: 3, prize_label: "۱۰٪", won: true, used_free_spin: false, cost_points: 10 };
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const { env } = await boot({ wheel: { ...wheel(), segments }, overrides: [[/POST \/api\/mini\/club\/wheel\/spin/, async () => {
+    await gate; return { status: 200, body: { result, wheel: wheel().wheel } }; }]] });
+  await open(env, "club");
+  env.mini.app.ACTIONS["wheel-spin"](trigger({}));
+  release();
+  await settle();
+  assert.ok(env.element("root").innerHTML.includes('class="wheel-win"'), "the landed prize is lit after the spin");
+  assert.ok(!env.element("root").innerHTML.includes("is-spinning"), "the lights stop once the wheel has stopped");
+});
+
 test("without segments the card keeps the prize list and draws no wheel", async () => {
   const { env } = await boot();
   const html = await open(env, "club");

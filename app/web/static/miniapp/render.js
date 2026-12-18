@@ -1488,78 +1488,134 @@
     </section>`;
   }
 
-  /** What a spin costs now: a free spin first, then points; and how many are left today. */
-  function wheelCostText(w) {
-    const parts = [];
-    if (Number(w.free_spins_left) > 0) parts.push(`${num(w.free_spins_left)} چرخش رایگان دارید`);
-    else if (Number(w.spin_cost) > 0) parts.push(`هر چرخش ${num(w.spin_cost)} امتیاز؛ امتیاز شما ${num(w.points)}`);
-    else parts.push("چرخش رایگان است");
-    if (Number(w.daily_limit) > 0) parts.push(`امروز ${num(w.spins_today)} از ${num(w.daily_limit)} چرخش`);
-    return parts.join("، ");
+  /** What a spin costs now and how far today's allowance went, as short facts under the wheel. */
+  function wheelFacts(w) {
+    const facts = [];
+    if (Number(w.free_spins_left) > 0) facts.push(`${num(w.free_spins_left)} چرخش رایگان دارید`);
+    else if (Number(w.spin_cost) > 0) facts.push(`هر چرخش ${num(w.spin_cost)} امتیاز · امتیاز شما ${num(w.points)}`);
+    else facts.push("چرخش رایگان است");
+    if (Number(w.daily_limit) > 0) facts.push(`امروز ${num(w.spins_today)} از ${num(w.daily_limit)} چرخش`);
+    if (Number(w.min_wallet) > 0) facts.push(`حداقل موجودی ${money(w.min_wallet)} · موجودی شما ${money(w.wallet)}`);
+    return facts;
   }
 
-  const WHEEL_TONES = ["amber", "sky", "green", "purple", "pink", "teal"];
+  const WHEEL_TONES = ["c1", "c2", "c3", "c4", "c5", "c6", "c7"];
   const WHEEL_LABEL_MAX = 14;
-  const WHEEL_R = 96;
+  const WHEEL_R = 86;
+  const WHEEL_BULB_R = 93;
+  const WHEEL_BULBS_MIN = 16;
 
   function wheelLabel(text) {
     const chars = Array.from(String(text || ""));
     return chars.length > WHEEL_LABEL_MAX ? chars.slice(0, WHEEL_LABEL_MAX - 1).join("") + "…" : chars.join("");
   }
 
-  /** Point on the rim at ``deg`` clockwise from the top. */
+  /** Point on a circle of radius ``r`` at ``deg`` clockwise from the top. */
   function wheelPoint(deg, r) {
     const rad = (deg - 90) * Math.PI / 180;
     return `${(r * Math.cos(rad)).toFixed(2)} ${(r * Math.sin(rad)).toFixed(2)}`;
   }
 
-  /** The segments clockwise from the pointer at the top; the server's prize order, so a spin can stop on its prize. */
-  function wheelDiscSvg(segments) {
-    const step = 360 / segments.length;
-    const slices = segments.map((seg, i) => {
-      const start = i * step;
-      const tone = seg.empty ? "muted" : WHEEL_TONES[i % WHEEL_TONES.length];
-      const large = step > 180 ? 1 : 0;
-      const wedge = segments.length === 1
-        ? `<circle r="${WHEEL_R}" class="wheel-seg tone-${tone}"/>`
-        : `<path class="wheel-seg tone-${tone}" d="M0 0 L${wheelPoint(start, WHEEL_R)} A${WHEEL_R} ${WHEEL_R} 0 ${large} 1 ${wheelPoint(start + step, WHEEL_R)} Z"/>`;
-      const mid = start + step / 2;
-      // Along the radius; on the left half turned half a turn so no label is upside down.
-      const flipped = mid > 180;
-      const turn = (flipped ? mid + 90 : mid - 90).toFixed(2);
-      const shift = (flipped ? -1 : 1) * WHEEL_R * 0.56;
-      return `${wedge}<text class="wheel-label tone-${tone}" transform="rotate(${turn}) translate(${shift.toFixed(2)} 0)"
-        text-anchor="middle" dominant-baseline="middle">${esc(wheelLabel(seg.label))}</text>`;
+  /** Colours run round the wheel without two prizes of one colour side by side, the last next to the first included. */
+  function wheelTones(segments) {
+    let next = 0;
+    const tones = segments.map((seg) => (seg.empty ? "muted" : WHEEL_TONES[next++ % WHEEL_TONES.length]));
+    const last = tones.length - 1;
+    if (last > 0 && tones[last] !== "muted" && tones[last] === tones[0]) {
+      tones[last] = WHEEL_TONES[(WHEEL_TONES.indexOf(tones[0]) + 1) % WHEEL_TONES.length];
+    }
+    return tones;
+  }
+
+  function wheelWedge(i, step, count) {
+    if (count === 1) return `M0 ${-WHEEL_R} A${WHEEL_R} ${WHEEL_R} 0 1 1 0 ${WHEEL_R} A${WHEEL_R} ${WHEEL_R} 0 1 1 0 ${-WHEEL_R} Z`;
+    const start = i * step;
+    return `M0 0 L${wheelPoint(start, WHEEL_R)} A${WHEEL_R} ${WHEEL_R} 0 ${step > 180 ? 1 : 0} 1 ${wheelPoint(start + step, WHEEL_R)} Z`;
+  }
+
+  // Labels sit between the hub and the rim; a long one gets smaller type instead of running under the hub.
+  const WHEEL_LABEL_FROM = 31;
+  const WHEEL_LABEL_TO = WHEEL_R - 4;
+  const WHEEL_LABEL_SIZE = 9.5;
+  const WHEEL_LABEL_MIN = 6;
+
+  /** Type size (disc units) that fits ``label`` along the radius and inside a slice of ``step`` degrees. */
+  function wheelLabelSize(label, step) {
+    const length = WHEEL_LABEL_TO - WHEEL_LABEL_FROM;
+    const byLength = length / (Math.max(1, Array.from(label).length) * 0.56);
+    const byWidth = 2 * WHEEL_LABEL_FROM * Math.tan(Math.min(step, 90) * Math.PI / 360) * 1.1;
+    return Math.max(WHEEL_LABEL_MIN, Math.min(WHEEL_LABEL_SIZE, byLength, byWidth));
+  }
+
+  function wheelLabelSvg(text, mid, step) {
+    const label = wheelLabel(text);
+    // Along the radius; on the left half turned half a turn so no label is upside down.
+    const flipped = mid > 180;
+    const turn = (flipped ? mid + 90 : mid - 90).toFixed(2);
+    const shift = ((flipped ? -1 : 1) * (WHEEL_LABEL_FROM + WHEEL_LABEL_TO) / 2).toFixed(2);
+    return `<text class="wheel-label" transform="rotate(${turn}) translate(${shift} 0)" text-anchor="middle"
+      dominant-baseline="central" font-size="${wheelLabelSize(label, step).toFixed(1)}">${esc(label)}</text>`;
+  }
+
+  function wheelBulbsSvg(count) {
+    const bulbs = Math.max(WHEEL_BULBS_MIN, count * 2);
+    const step = 360 / bulbs;
+    return Array.from({ length: bulbs }, (_, i) => {
+      const [x, y] = wheelPoint(i * step, WHEEL_BULB_R).split(" ");
+      return `<circle class="wheel-bulb ${i % 2 ? "is-b" : "is-a"}" cx="${x}" cy="${y}" r="2.4"/>`;
     }).join("");
-    return `<div class="wheel-stage">
-      <svg class="wheel-disc" data-wheel-disc viewBox="-100 -100 200 200" role="img" aria-label="گردونهٔ جایزه‌ها">
-        <circle r="99" class="wheel-rim"/>${slices}<circle r="14" class="wheel-hub"/>
-      </svg>
-      <svg class="wheel-pointer" viewBox="0 0 24 20" aria-hidden="true"><path d="M12 20 L2 2 Q12 -1 22 2 Z"/></svg>
+  }
+
+  /** The segments clockwise from the pointer at the top, in the server's prize order so a spin stops on its prize. */
+  function wheelDiscSvg(segments, winId) {
+    const step = 360 / segments.length;
+    const tones = wheelTones(segments);
+    const slices = segments.map((seg, i) => {
+      const d = wheelWedge(i, step, segments.length);
+      const win = winId != null && Number(seg.id) === Number(winId) ? `<path class="wheel-win" d="${d}"/>` : "";
+      return `<g><path class="wheel-seg tone-${tones[i]}" d="${d}"/>${win}${wheelLabelSvg(seg.label, i * step + step / 2, step)}</g>`;
+    }).join("");
+    return `<svg class="wheel-disc" data-wheel-disc viewBox="-100 -100 200 200" role="img" aria-label="گردونهٔ جایزه‌ها">
+        <defs><radialGradient id="wheel-shine" cx="50%" cy="30%" r="70%">
+          <stop offset="0" class="wheel-shine-in"/><stop offset="1" class="wheel-shine-out"/></radialGradient></defs>
+        <circle r="99" class="wheel-rim"/><g class="wheel-bulbs">${wheelBulbsSvg(segments.length)}</g>
+        <circle r="${WHEEL_R + 1.5}" class="wheel-edge"/>${slices}
+        <circle r="${WHEEL_R}" class="wheel-shine" fill="url(#wheel-shine)"/>
+      </svg>`;
+  }
+
+  /** The centre of the wheel is its spin button: a circle, and the only control of the card. */
+  function wheelHubHtml(canSpin) {
+    return canSpin
+      ? `<button type="button" class="wheel-hub is-ready" data-action="wheel-spin" aria-label="چرخاندن گردونه">${icon("gift", 22)}<span>بچرخان</span></button>`
+      : `<button type="button" class="wheel-hub" disabled aria-label="چرخش الان ممکن نیست">${icon("clock", 22)}</button>`;
+  }
+
+  function wheelStageHtml(segments, w, winId) {
+    return `<div class="wheel-stage${w.can_spin ? " can-spin" : ""}">
+      ${wheelDiscSvg(segments, winId)}
+      <svg class="wheel-pointer" viewBox="0 0 28 34" aria-hidden="true"><path d="M14 33 L3.5 13 A11 11 0 1 1 24.5 13 Z"/><circle cx="14" cy="11" r="4"/></svg>
+      ${wheelHubHtml(w.can_spin)}
     </div>`;
   }
 
-  /** The wallet balance a spin needs, and what the customer has, when the shop asks for one. */
-  function wheelWalletText(w) {
-    if (!(Number(w.min_wallet) > 0)) return "";
-    return `حداقل موجودی ${money(w.min_wallet)} · موجودی شما ${money(w.wallet)}`;
-  }
-
-  /** The wheel in the club: the drawn wheel (or the prize list when it is too big to draw), the cost and the spin button or why not. */
+  /** The wheel in the club: the drawn wheel (or the prize list when it is too big to draw), its facts, and why it cannot spin. */
   function wheelCardHtml(data) {
     const w = data && data.wheel;
     if (!w || !w.enabled) return "";
     const segments = ((data && data.segments) || []).filter((seg) => seg && seg.id != null);
     const prizes = ((data && data.prizes) || []).filter(Boolean);
-    const wallet = wheelWalletText(w);
+    const free = Number(w.free_spins_left) > 0 ? badge(`${num(w.free_spins_left)} چرخش رایگان`, "ok") : "";
+    const drawn = segments.length > 0;
     const prizeList = prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => badge(p, "")).join("")}</div>` : "";
-    return `<section class="card" aria-label="چرخ شانس"><h2 class="card-title">چرخ شانس</h2>
-      ${segments.length ? wheelDiscSvg(segments) : prizeList}
-      <p class="muted sm">${esc(wheelCostText(w))}</p>
-      ${wallet ? `<p class="muted sm">${esc(wallet)}</p>` : ""}
-      ${w.can_spin
-        ? '<button type="button" class="btn ghost block" data-action="wheel-spin">بچرخان</button>'
-        : `<p class="muted sm">${esc(w.block_reason || "الان امکان چرخش نیست.")}</p>`}
+    const spinButton = !drawn && w.can_spin ? '<button type="button" class="btn ghost block" data-action="wheel-spin">بچرخان</button>' : "";
+    const blocked = w.can_spin ? "" : `<div class="notice is-warn" role="status"><span class="notice-icon">${icon("clock", 20)}</span>
+        <div class="notice-body"><strong>${esc(w.block_reason || "الان امکان چرخش نیست.")}</strong></div></div>`;
+    return `<section class="card wheel-card" aria-label="چرخ شانس">
+      <div class="wheel-head"><h2 class="card-title">چرخ شانس</h2>${free}</div>
+      ${drawn ? wheelStageHtml(segments, w, data.last_prize_id) : prizeList}
+      <div class="wheel-facts">${wheelFacts(w).map((fact) => badge(fact, "")).join("")}</div>
+      ${blocked}${spinButton}
     </section>`;
   }
 

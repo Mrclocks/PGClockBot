@@ -2129,7 +2129,15 @@
     // Only where in the segment it stops is random; which segment is the server's draw.
     state.wheelTurn = R.wheelTurnFor(index, segments.length, state.wheelTurn, Math.random() * 2 - 1);
     disc.style.setProperty("--wheel-turn", `${state.wheelTurn}deg`);
-    if (!prefersReducedMotion()) await sleep(WHEEL_SPIN_MS);
+    if (prefersReducedMotion()) return;
+    // The rim's lights blink while the disc turns.
+    const stage = disc.parentNode;
+    if (stage && stage.classList) stage.classList.add("is-spinning");
+    try {
+      await sleep(WHEEL_SPIN_MS);
+    } finally {
+      if (stage && stage.classList) stage.classList.remove("is-spinning");
+    }
   }
 
   /** The server picks the spin's key and the prize, so a double tap, or the bot at the same time, spins once. */
@@ -2137,8 +2145,10 @@
     await guarded("wheel-spin", trigger, async () => {
       try {
         const res = await core.api("/api/mini/club/wheel/spin", { method: "POST", body: {} });
-        await turnWheelTo(res.result && res.result.prize_id);
-        state.resources.wheel = { status: "ready", data: { ...(resource("wheel").data || {}), wheel: res.wheel } };
+        const prizeId = res.result && res.result.prize_id;
+        await turnWheelTo(prizeId);
+        // The redrawn wheel lights up the prize it landed on.
+        state.resources.wheel = { status: "ready", data: { ...(resource("wheel").data || {}), wheel: res.wheel, last_prize_id: prizeId } };
         invalidate("club");
         invalidate("gifts");
         state.clubHistory = null;
