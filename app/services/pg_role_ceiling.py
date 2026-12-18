@@ -63,6 +63,7 @@ class CreatorCeiling:
     """What the creating account may hand on: its role as PasarGuard applies it to itself."""
 
     is_owner: bool
+    username: str | None = None
     permissions: Mapping[str, Any] = field(default_factory=dict)
     limits: Mapping[str, Any] = field(default_factory=dict)
     access: Mapping[str, Any] = field(default_factory=dict)
@@ -112,15 +113,17 @@ def ceiling_from_admin(
     if not isinstance(admin, Mapping):
         return None
     role = _as_mapping(role) or _as_mapping(admin.get("role"))
+    username = str(admin.get("username") or "").strip() or None
     if role.get("is_owner") is True:
-        return CreatorCeiling(is_owner=True)
+        return CreatorCeiling(is_owner=True, username=username)
     if not role and admin.get("is_sudo") is True:
         # PasarGuard before roles: its sudo flag was the owner.
-        return CreatorCeiling(is_owner=True)
+        return CreatorCeiling(is_owner=True, username=username)
     if "permissions" not in role:
         return None
     return CreatorCeiling(
         is_owner=False,
+        username=username,
         permissions=_as_mapping(role.get("permissions")),
         limits=effective_limits(role.get("limits"), admin.get("permission_overrides")),
         access=_as_mapping(role.get("access")),
