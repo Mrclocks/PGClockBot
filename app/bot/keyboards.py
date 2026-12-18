@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timezone
 
 from aiogram.types import (
@@ -36,7 +36,6 @@ from app.services.users import DEFAULT_SETTINGS, on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services import bot_feedback_texts as feedback
-from app.services.staff_cards import SERVICE_BUTTON_LIMIT
 from app.services.service_preferences import service_label
 from app.services.service_list_status import (
     EXPIRING_STYLE_ID,
@@ -2469,12 +2468,19 @@ def service_import_button(user_id: int) -> InlineKeyboardButton:
 
 
 def admin_user_services_keyboard(
-    user_id: int, service_ids: list[int], *, held_ids: Collection[int] = ()
+    user_id: int,
+    service_ids: list[int],
+    *,
+    held_ids: Collection[int] = (),
+    pager: Sequence[InlineKeyboardButton] = (),
 ) -> InlineKeyboardMarkup:
+    """One page of the customer's services; ``pager`` is the «قبلی / بعدی» row, empty on a single page."""
     rows: list[list[InlineKeyboardButton]] = [
         [staff_service_button(sid, f"adm:users:svc:{user_id}:{sid}", held=sid in held_ids)]
-        for sid in service_ids[:SERVICE_BUTTON_LIMIT]
+        for sid in service_ids
     ]
+    if pager:
+        rows.append(list(pager))
     rows.append([service_import_button(user_id)])
     rows.append(
         [back_button(None, f"adm:users:view:{user_id}")]

@@ -128,7 +128,21 @@ class TapIsAnsweredFirstTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(order, ["answer", "panel"])
 
     async def test_the_services_list_tap_is_answered_before_the_panel_reads(self) -> None:
-        order = await self._tap(admin.adm_users_services, "adm:users:svcs:10", "list_service_snapshots", [])
+        order: list[str] = []
+        callback = MagicMock(data="adm:users:svcs:10")
+        callback.answer = AsyncMock(side_effect=lambda *a, **k: order.append("answer"))
+        callback.message = MagicMock()
+
+        async def slow_page(*_a, **_k):
+            order.append("panel")
+            return bot_user_admin.SnapshotPage([], 0, 1, 0)
+
+        with patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=True)), \
+                patch.object(admin, "_is_admin", MagicMock(return_value=True)), \
+                patch.object(admin, "_platform_shop_user", AsyncMock(return_value=(MagicMock(), None))), \
+                patch.object(admin, "safe_edit_text", AsyncMock()), \
+                patch.object(admin, "page_service_snapshots", slow_page):
+            await admin.adm_users_services(callback, AsyncMock(), MagicMock(role="admin"))
         self.assertEqual(order, ["answer", "panel"])
 
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 import httpx
@@ -27,9 +27,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.handlers.action_reason import ask_reason, take_reason
+from app.bot.list_pages import page_base, page_number
 from app.services.action_reasons import bot_actor
 from app.services.customer_action_notices import NoticeTarget, log_and_notify
 from app.bot.nav_input import ask_text, finish_text_step, try_legacy_cancel
+from app.bot.staff_service_list import service_list_view
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.db.models import BotUser, Plan, ResellerProfile, UserService
 from app.services import bot_feedback_texts as feedback
@@ -43,7 +45,7 @@ from app.services.bot_user_admin import (
     admin_extend_service,
     admin_renew_service,
     get_owned_service,
-    list_service_snapshots,
+    page_service_snapshots,
     service_snapshot,
     snapshot_telegram_lines,
 )
@@ -55,12 +57,10 @@ from app.services.resellers import has_bot_perm
 from app.services.service_import import admin_delete_pg_flag, is_external_service
 from app.services.service_import_assign import ASSIGN_PERMISSION
 from app.services.shop_membership import is_shop_customer
-from app.services.user_services_rich import service_snapshot_rich, user_services_rich
+from app.services.user_services_rich import service_snapshot_rich
 from app.services.staff_cards import (
+    STAFF_SERVICES_PAGE_SIZE,
     format_adjust_prompt,
-    SERVICE_BUTTON_LIMIT,
-    format_services_list,
-    format_services_list_header,
 )
 
 logger = logging.getLogger(__name__)
@@ -130,12 +130,19 @@ def may_manage_customer_services(profile: ResellerProfile | None) -> bool:
 
 
 def _services_keyboard(
-    user_id: int, service_ids: list[int], *, can_import: bool = False, held_ids: Collection[int] = ()
+    user_id: int,
+    service_ids: list[int],
+    *,
+    can_import: bool = False,
+    held_ids: Collection[int] = (),
+    pager: Sequence[InlineKeyboardButton] = (),
 ) -> InlineKeyboardMarkup:
     rows = [
         [kb.staff_service_button(sid, f"{PREFIX}:svc:{user_id}:{sid}", held=sid in held_ids)]
-        for sid in service_ids[:SERVICE_BUTTON_LIMIT]
+        for sid in service_ids
     ]
+    if pager:
+        rows.append(list(pager))
     if can_import:
         rows.append([kb.service_import_button(user_id)])
     rows.append([kb.back_button(None, f"{PREFIX}:user:{user_id}")])
@@ -241,7 +248,7 @@ async def _resolve_target(
             user_id = int(parts[2])
             service_id = int(parts[3])
         else:
-            user_id = int(parts[-1])
+            user_id = int(page_base(callback.data).split(":")[-1])
             service_id = None
     except ValueError:
         await callback.answer(feedback.INVALID, show_alert=True)
@@ -302,8 +309,14 @@ async def res_user_services(
         return
     await callback.answer()
     can_import = has_bot_perm(target.profile, ASSIGN_PERMISSION)
-    snaps = await list_service_snapshots(session, target.user_id, shop_id=target.owner_id)
-    if not snaps:
+    page = await page_service_snapshots(
+        session,
+        target.user_id,
+        shop_id=target.owner_id,
+        index=page_number(callback.data),
+        size=STAFF_SERVICES_PAGE_SIZE,
+    )
+    if not page.snapshots:
         if callback.message:
             await safe_edit_text(
                 callback.message,
@@ -311,22 +324,21 @@ async def res_user_services(
                 reply_markup=_services_keyboard(target.user_id, [], can_import=can_import),
             )
         return
-    shown = snaps[:SERVICE_BUTTON_LIMIT]
-    ids = [int(s.service.id) for s in shown]
-    without_button = max(0, len(snaps) - SERVICE_BUTTON_LIMIT)
-    text = format_services_list(
-        format_services_list_header(target.user_id),
-        [snapshot_telegram_lines(snap, with_link=False) for snap in shown],
-        without_button=without_button,
+    view = service_list_view(
+        page, user_id=target.user_id, subject="مشتری", list_callback=f"{PREFIX}:svcs:{target.user_id}"
     )
     if callback.message:
         await safe_edit_text(
             callback.message,
-            text,
+            view.text,
             reply_markup=_services_keyboard(
-                target.user_id, ids, can_import=can_import, held_ids=await held_service_ids(session, ids)
+                target.user_id,
+                view.service_ids,
+                can_import=can_import,
+                held_ids=await held_service_ids(session, view.service_ids),
+                pager=view.pager,
             ),
-            rich_message=user_services_rich(target.user_id, shown, subject="مشتری", without_button=without_button),
+            rich_message=view.rich,
         )
 
 
