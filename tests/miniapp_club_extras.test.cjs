@@ -112,7 +112,7 @@ test("the wheel is drawn from its segments, labels escaped, and the prize list g
   const html = await open(env, "club");
   assert.ok(html.includes("data-wheel-disc") && html.includes("wheel-pointer"));
   assert.equal(html.split('class="wheel-seg').length - 1, 3);
-  assert.ok(html.includes("wheel-seg tone-muted"), "an empty prize is drawn muted");
+  assert.equal(html.split('class="wheel-label is-empty"').length - 1, 1, "only the empty prize's label is muted");
   assert.ok(!html.includes("<img src=x") && html.includes("&lt;img"));
   assert.ok(!html.includes('class="prize-list"'));
 });

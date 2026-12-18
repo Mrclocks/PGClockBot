@@ -2130,7 +2130,7 @@
     state.wheelTurn = R.wheelTurnFor(index, segments.length, state.wheelTurn, Math.random() * 2 - 1);
     disc.style.setProperty("--wheel-turn", `${state.wheelTurn}deg`);
     if (prefersReducedMotion()) return;
-    // The rim's lights blink while the disc turns.
+    // The hub stops calling for a spin while the disc turns.
     const stage = disc.parentNode;
     if (stage && stage.classList) stage.classList.add("is-spinning");
     try {

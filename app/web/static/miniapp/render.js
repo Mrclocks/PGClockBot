@@ -1499,11 +1499,10 @@
     return facts;
   }
 
-  const WHEEL_TONES = ["c1", "c2", "c3", "c4", "c5", "c6", "c7"];
+  // Neutral slices alternate with the panel's soft brand tint; an odd count ends on the grey third tone.
+  const WHEEL_TONES = ["a", "b"];
   const WHEEL_LABEL_MAX = 14;
-  const WHEEL_R = 86;
-  const WHEEL_BULB_R = 93;
-  const WHEEL_BULBS_MIN = 16;
+  const WHEEL_R = 84;
 
   function wheelLabel(text) {
     const chars = Array.from(String(text || ""));
@@ -1516,14 +1515,10 @@
     return `${(r * Math.cos(rad)).toFixed(2)} ${(r * Math.sin(rad)).toFixed(2)}`;
   }
 
-  /** Colours run round the wheel without two prizes of one colour side by side, the last next to the first included. */
-  function wheelTones(segments) {
-    let next = 0;
-    const tones = segments.map((seg) => (seg.empty ? "muted" : WHEEL_TONES[next++ % WHEEL_TONES.length]));
-    const last = tones.length - 1;
-    if (last > 0 && tones[last] !== "muted" && tones[last] === tones[0]) {
-      tones[last] = WHEEL_TONES[(WHEEL_TONES.indexOf(tones[0]) + 1) % WHEEL_TONES.length];
-    }
+  /** Tones round the wheel with no two neighbours alike, the last next to the first included. */
+  function wheelTones(count) {
+    const tones = Array.from({ length: count }, (_, i) => WHEEL_TONES[i % 2]);
+    if (count > 1 && count % 2) tones[count - 1] = "c";
     return tones;
   }
 
@@ -1534,10 +1529,12 @@
   }
 
   // Labels sit between the hub and the rim; a long one gets smaller type instead of running under the hub.
-  const WHEEL_LABEL_FROM = 31;
-  const WHEEL_LABEL_TO = WHEEL_R - 4;
-  const WHEEL_LABEL_SIZE = 9.5;
+  const WHEEL_LABEL_FROM = 30;
+  const WHEEL_LABEL_TO = WHEEL_R - 5;
+  const WHEEL_LABEL_SIZE = 9;
   const WHEEL_LABEL_MIN = 6;
+  // One type size for the whole wheel reads calmer; only a label that cannot fit at it gets smaller.
+  const WHEEL_LABEL_SHARED_MIN = 7;
 
   /** Type size (disc units) that fits ``label`` along the radius and inside a slice of ``step`` degrees. */
   function wheelLabelSize(label, step) {
@@ -1547,54 +1544,69 @@
     return Math.max(WHEEL_LABEL_MIN, Math.min(WHEEL_LABEL_SIZE, byLength, byWidth));
   }
 
-  function wheelLabelSvg(text, mid, step) {
-    const label = wheelLabel(text);
+  function wheelLabelSvg(seg, mid, step, shared) {
+    const label = wheelLabel(seg.label);
+    const size = Math.min(shared, wheelLabelSize(label, step));
     // Along the radius; on the left half turned half a turn so no label is upside down.
     const flipped = mid > 180;
     const turn = (flipped ? mid + 90 : mid - 90).toFixed(2);
     const shift = ((flipped ? -1 : 1) * (WHEEL_LABEL_FROM + WHEEL_LABEL_TO) / 2).toFixed(2);
-    return `<text class="wheel-label" transform="rotate(${turn}) translate(${shift} 0)" text-anchor="middle"
-      dominant-baseline="central" font-size="${wheelLabelSize(label, step).toFixed(1)}">${esc(label)}</text>`;
+    return `<text class="wheel-label${seg.empty ? " is-empty" : ""}" transform="rotate(${turn}) translate(${shift} 0)"
+      text-anchor="middle" dominant-baseline="central" font-size="${size.toFixed(1)}">${esc(label)}</text>`;
   }
 
-  function wheelBulbsSvg(count) {
-    const bulbs = Math.max(WHEEL_BULBS_MIN, count * 2);
-    const step = 360 / bulbs;
-    return Array.from({ length: bulbs }, (_, i) => {
-      const [x, y] = wheelPoint(i * step, WHEEL_BULB_R).split(" ");
-      return `<circle class="wheel-bulb ${i % 2 ? "is-b" : "is-a"}" cx="${x}" cy="${y}" r="2.4"/>`;
-    }).join("");
-  }
-
-  /** The segments clockwise from the pointer at the top, in the server's prize order so a spin stops on its prize. */
+  /** The turning part: the slices clockwise from the pointer at the top, in the server's prize order. */
   function wheelDiscSvg(segments, winId) {
     const step = 360 / segments.length;
-    const tones = wheelTones(segments);
+    const tones = wheelTones(segments.length);
+    const fitted = segments.map((seg) => wheelLabelSize(wheelLabel(seg.label), step));
+    const shared = Math.max(WHEEL_LABEL_SHARED_MIN, Math.min(...fitted));
     const slices = segments.map((seg, i) => {
       const d = wheelWedge(i, step, segments.length);
       const win = winId != null && Number(seg.id) === Number(winId) ? `<path class="wheel-win" d="${d}"/>` : "";
-      return `<g><path class="wheel-seg tone-${tones[i]}" d="${d}"/>${win}${wheelLabelSvg(seg.label, i * step + step / 2, step)}</g>`;
+      return `<g><path class="wheel-seg tone-${tones[i]}" d="${d}"/>${win}${wheelLabelSvg(seg, i * step + step / 2, step, shared)}</g>`;
     }).join("");
     return `<svg class="wheel-disc" data-wheel-disc viewBox="-100 -100 200 200" role="img" aria-label="گردونهٔ جایزه‌ها">
-        <defs><radialGradient id="wheel-shine" cx="50%" cy="30%" r="70%">
-          <stop offset="0" class="wheel-shine-in"/><stop offset="1" class="wheel-shine-out"/></radialGradient></defs>
-        <circle r="99" class="wheel-rim"/><g class="wheel-bulbs">${wheelBulbsSvg(segments.length)}</g>
-        <circle r="${WHEEL_R + 1.5}" class="wheel-edge"/>${slices}
-        <circle r="${WHEEL_R}" class="wheel-shine" fill="url(#wheel-shine)"/>
+        <circle r="${WHEEL_R}" class="wheel-face"/>${slices}
+      </svg>`;
+  }
+
+  /** What stays still around the turning disc: the shadow and bezel under it, and the light over it. */
+  function wheelBaseSvg() {
+    return `<svg class="wheel-base" viewBox="-100 -100 200 200" aria-hidden="true">
+        <defs>
+          <linearGradient id="wheel-bezel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" class="wheel-bezel-top"/><stop offset="1" class="wheel-bezel-bottom"/></linearGradient>
+          <filter id="wheel-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter>
+        </defs>
+        <ellipse class="wheel-shadow" cx="0" cy="12" rx="88" ry="84" filter="url(#wheel-blur)"/>
+        <circle r="96" class="wheel-bezel" fill="url(#wheel-bezel)"/>
+        <circle r="${WHEEL_R + 2}" class="wheel-groove"/>
+      </svg>`;
+  }
+
+  function wheelLightSvg() {
+    return `<svg class="wheel-light" viewBox="-100 -100 200 200" aria-hidden="true">
+        <defs>
+          <radialGradient id="wheel-dome" cx="50%" cy="22%" r="78%">
+            <stop offset="0" class="wheel-dome-in"/><stop offset="0.55" class="wheel-dome-mid"/><stop offset="1" class="wheel-dome-out"/></radialGradient>
+        </defs>
+        <circle r="${WHEEL_R}" fill="url(#wheel-dome)"/>
+        <circle r="95.5" class="wheel-rim-light"/>
       </svg>`;
   }
 
   /** The centre of the wheel is its spin button: a circle, and the only control of the card. */
   function wheelHubHtml(canSpin) {
     return canSpin
-      ? `<button type="button" class="wheel-hub is-ready" data-action="wheel-spin" aria-label="چرخاندن گردونه">${icon("gift", 22)}<span>بچرخان</span></button>`
-      : `<button type="button" class="wheel-hub" disabled aria-label="چرخش الان ممکن نیست">${icon("clock", 22)}</button>`;
+      ? `<button type="button" class="wheel-hub is-ready" data-action="wheel-spin" aria-label="چرخاندن گردونه">${icon("gift", 20)}<span>بچرخان</span></button>`
+      : `<button type="button" class="wheel-hub" disabled aria-label="چرخش الان ممکن نیست">${icon("clock", 20)}</button>`;
   }
 
   function wheelStageHtml(segments, w, winId) {
     return `<div class="wheel-stage${w.can_spin ? " can-spin" : ""}">
-      ${wheelDiscSvg(segments, winId)}
-      <svg class="wheel-pointer" viewBox="0 0 28 34" aria-hidden="true"><path d="M14 33 L3.5 13 A11 11 0 1 1 24.5 13 Z"/><circle cx="14" cy="11" r="4"/></svg>
+      ${wheelBaseSvg()}${wheelDiscSvg(segments, winId)}${wheelLightSvg()}
+      <svg class="wheel-pointer" viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21 L3 5 Q2 2 5 2 H19 Q22 2 21 5 Z"/></svg>
       ${wheelHubHtml(w.can_spin)}
     </div>`;
   }
