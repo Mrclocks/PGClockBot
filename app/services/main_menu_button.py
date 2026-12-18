@@ -99,6 +99,11 @@ def _is_delete_row(row: list[InlineKeyboardButton]) -> bool:
     )
 
 
+def has_decision_button(markup: InlineKeyboardMarkup) -> bool:
+    """True for a review card (approve / reject): its own buttons answer it, so it gets no extra exit."""
+    return any(_DECISION_CALLBACK.search(button.callback_data or "") for row in markup.inline_keyboard for button in row)
+
+
 def normalized_label(text: str | None) -> str:
     """``text`` without the emoji, punctuation and spaces around its words."""
     chars = (text or "").strip()

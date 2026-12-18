@@ -12,7 +12,8 @@ The person sees one bottom keyboard, one live panel and the messages worth keepi
   something, the temporary messages from earlier updates are deleted.
 - **Records stay.** Deliveries, configs, credentials, payment results and backups are sent
   inside ``chat_records.keep_sent()``; ``chat_cleanup.keep_message`` keeps a panel that turned
-  into one (a payment confirmation). Staff notices and review items (a receipt waiting for
+  into one (a payment confirmation). Since nothing clears a record, it carries a red «🗑 حذف پیام»
+  (the «دکمهٔ حذف زیر پیام‌های ماندگار» switch). Staff notices and review items (a receipt waiting for
   approval) are records too, because they land in the update's own chat when the Owner buys
   for themself.
 
@@ -62,16 +63,18 @@ from app.bot import chat_cleanup
 from app.bot.keyboard_guard import asks_for_chat, asks_for_contact, is_main_keyboard, keyboard_fingerprint
 from app.bot.panel_back import BACK_LABEL_KEY
 from app.bot.screen_settings import screen_settings
-from app.services.chat_cleanup_config import is_chat_cleanup_on
+from app.services.chat_cleanup_config import is_chat_cleanup_on, is_record_delete_button_on
 from app.services.chat_records import is_keeping
 from app.services.button_styles import home_style
 from app.services.main_menu_button import (
     MAIN_MENU_LABEL,
+    has_decision_button,
     is_main_menu_suppressed,
     is_transient_text,
     main_menu_button,
     with_main_menu_button,
 )
+from app.services.notice_cleanup import is_delete_button_withheld, with_delete_button
 from app.services.rich_text import button_display_text
 from app.services.sender_settings import sending_bot_settings
 from app.services.support_button import is_support_button, with_configured_support
@@ -237,6 +240,36 @@ def _ensure_main_menu_button(
     return method.model_copy(update={"reply_markup": with_main_menu_button(None, button=configured_main_menu_button())})
 
 
+async def _sending_bot_ui(bot: Bot) -> dict[str, str] | None:
+    """Settings of ``bot``: the update's own when it is the bot handling the update, else looked up."""
+    active = _turn.get()
+    ui = screen_settings()
+    if ui is not None and active is not None and active.key[0] == int(bot.id):
+        return ui
+    return await sending_bot_settings(int(bot.id))
+
+
+async def _with_record_delete_button(bot: Bot, method: TelegramMethod[Any]) -> TelegramMethod[Any]:
+    """A record stays through /start and the main menu, so it carries its own «🗑 حذف پیام».
+
+    The sending bot's own switch decides; a bot without settings (the notification bot) answers no
+    taps and gets no button. A review card and a reply under another message are left as they are.
+    """
+    markup = getattr(method, "reply_markup", None)
+    if (
+        not isinstance(markup, InlineKeyboardMarkup)
+        or not markup.inline_keyboard
+        or is_delete_button_withheld()
+        or is_main_menu_suppressed()
+        or has_decision_button(markup)
+        or _answers_another_message(method)
+    ):
+        return method
+    if not is_record_delete_button_on(await _sending_bot_ui(bot)):
+        return method
+    return method.model_copy(update={"reply_markup": with_delete_button(markup)})
+
+
 async def _dress_support(bot: Bot, method: TelegramMethod[Any]) -> TelegramMethod[Any]:
     """Every «پشتیبانی» looks like the main-menu one of the bot sending it, notices from jobs included."""
     markup = getattr(method, "reply_markup", None)
@@ -268,6 +301,8 @@ async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot
             _remember_keyboard(key, None)
     if key is not None:
         method = _ensure_main_menu_button(method, original_markup=original_markup)
+        if is_keeping():
+            method = await _with_record_delete_button(bot, method)
     result = await make_request(bot, method)
     if key is None:
         return result

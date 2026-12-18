@@ -1025,6 +1025,10 @@ DEFAULT_SETTINGS = {
     "btn_support": "🟣🎧 پشتیبانی",
     "btn_restart": "🔄 شروع مجدد",
     "show_restart_button": "1",
+    # «🗑 حذف پیام» under deliveries, payment results and other messages /start and the main menu keep.
+    "record_delete_button": "1",
+    # Delete every staff copy of a receipt card once it is approved or rejected; off keeps them with a delete button.
+    "reviewed_receipt_cleanup": "0",
     # In-menu «✏️ ویرایش این منو» for owners; off until the platform owner enables it.
     "screen_editor_enabled": "0",
     "btn_support_new": "🟣✉️ تیکت جدید",

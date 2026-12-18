@@ -1,4 +1,4 @@
-{# «پاک‌سازی خودکار صفحهٔ ربات», «کیبورد همیشه باز» and «نمایش دکمه شروع مجدد»; post with the menu form they sit beside. #}
+{# The «صفحهٔ چت» switches (chat_cleanup_config.BOT_FIELDS); post with the menu form they sit beside. #}
 <div class="setting-item full">
   <label class="toggle-row ui-switch-row">
     <span class="ui-switch-copy">
@@ -31,6 +31,30 @@
     </span>
     <span class="ui-switch">
       <input type="checkbox" name="show_restart_button" value="1" form="menu-form" {% if values.get('show_restart_button', '1') in ['1','true','yes','on'] %}checked{% endif %} />
+      <span class="ui-switch-track" aria-hidden="true"></span>
+    </span>
+  </label>
+</div>
+<div class="setting-item full">
+  <label class="toggle-row ui-switch-row">
+    <span class="ui-switch-copy">
+      <strong>دکمهٔ حذف زیر پیام‌های ماندگار</strong>
+      <small class="muted">پیام‌هایی که با /start و «منوی اصلی» پاک نمی‌شوند (تحویل سرویس، لینک و کانفیگ، نتیجهٔ پرداخت) یک دکمهٔ قرمز «🗑 حذف پیام» می‌گیرند تا کاربر هر وقت خواست خودش پاکشان کند. کارت‌های بررسی رسید که هنوز تصمیم ندارند این دکمه را نمی‌گیرند.</small>
+    </span>
+    <span class="ui-switch">
+      <input type="checkbox" name="record_delete_button" value="1" form="menu-form" {% if values.get('record_delete_button', '1') in ['1','true','yes','on'] %}checked{% endif %} />
+      <span class="ui-switch-track" aria-hidden="true"></span>
+    </span>
+  </label>
+</div>
+<div class="setting-item full">
+  <label class="toggle-row ui-switch-row">
+    <span class="ui-switch-copy">
+      <strong>حذف خودکار رسیدهای بررسی‌شده</strong>
+      <small class="muted">روشن = وقتی رسیدی تأیید یا رد شد، کارت آن از چت همهٔ مدیرانی که دریافتش کرده‌اند پاک می‌شود. خاموش = کارت با نتیجهٔ بررسی و یک دکمهٔ «🗑 حذف پیام» می‌ماند. رسید همیشه در بخش پرداخت‌های وب‌پنل باقی است. تلگرام فقط پیام‌های کمتر از ۴۸ ساعت را پاک می‌کند.</small>
+    </span>
+    <span class="ui-switch">
+      <input type="checkbox" name="reviewed_receipt_cleanup" value="1" form="menu-form" {% if values.get('reviewed_receipt_cleanup', '0') in ['1','true','yes','on'] %}checked{% endif %} />
       <span class="ui-switch-track" aria-hidden="true"></span>
     </span>
   </label>

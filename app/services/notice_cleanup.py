@@ -7,12 +7,32 @@ that stays also gets a red «حذف پیام» button under it, so staff can rem
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK
 
 DELETE_NOTICE_LABEL = "🗑 حذف پیام"
+
+_delete_button_withheld: ContextVar[bool] = ContextVar("delete_button_withheld", default=False)
+
+
+@contextmanager
+def withholding_delete_button() -> Iterator[None]:
+    """Messages sent inside this block get no automatic delete button (a payment card under review)."""
+    token = _delete_button_withheld.set(True)
+    try:
+        yield
+    finally:
+        _delete_button_withheld.reset(token)
+
+
+def is_delete_button_withheld() -> bool:
+    return _delete_button_withheld.get()
 
 
 def with_delete_button(markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup:
