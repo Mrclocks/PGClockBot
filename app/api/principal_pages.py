@@ -42,6 +42,7 @@ from app.services.principal_lifecycle import (
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
+    level2_role_choices,
     provision_level2_child,
 )
 from app.services.principal_provisioning import (
@@ -356,19 +357,8 @@ def register_principal_pages(app, *, render, require_admin, get_db, require_staf
         return _filter_picker_roles(roles)
 
     async def _l2_pg_roles_for_picker(session: AsyncSession, staff: dict) -> list[dict]:
-        """Live PG roles from the authenticated L1's own PG client — not Owner env."""
-        try:
-            from app.services.pasarguard import get_pg_for_principal
-
-            pid = int(staff.get("org_principal_id") or 0)
-            if pid <= 0:
-                return []
-            pg = await get_pg_for_principal(session, principal_id=pid)
-            roles = await pg.get_admin_roles()
-        except Exception:
-            log.debug("l2 create: parent admin roles unavailable", exc_info=True)
-            return []
-        return _filter_picker_roles(roles)
+        """Live PG roles from the authenticated L1's own PG client, capped at its own role."""
+        return await level2_role_choices(session, staff)
 
     def _role_name_map(roles: list[dict]) -> dict[int, str]:
         return {int(r["id"]): str(r["name"]) for r in roles if r.get("id") is not None}

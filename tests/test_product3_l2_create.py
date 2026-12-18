@@ -33,6 +33,7 @@ from app.services.principal_child_provisioning import (
 from app.services.principal_web_identity import ROLE_PRINCIPAL
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_parent_account
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,6 +124,7 @@ class ParentPg:
         self.create_admin = AsyncMock(return_value={"username": "child"})
         self.delete_admin = AsyncMock(return_value=True)
         self.get_admin_roles = AsyncMock(return_value=list(_PARENT_PG_ROLES))
+        as_parent_account(self)
 
 
 class PlatformPg:

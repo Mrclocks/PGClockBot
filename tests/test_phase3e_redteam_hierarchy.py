@@ -74,6 +74,7 @@ from app.services.resource_principal import (
 from app.services.secret_box import encrypt_secret
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import full_plain_role, parent_admin
 
 
 _WEB = "WebRed12!@Ab"
@@ -361,6 +362,8 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.pasarguard.get_pg_for_principal",
                 new=AsyncMock(
                     return_value=SimpleNamespace(
+                        get_current_admin=AsyncMock(side_effect=parent_admin),
+                        get_admin_role=AsyncMock(side_effect=full_plain_role),
                         create_admin=AsyncMock(return_value={}),
                         get_admin_roles=AsyncMock(
                             return_value=[{"id": 10, "name": "X", "is_owner": False}]
@@ -790,6 +793,8 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             _o, a, _a1, _a2, b, _b1 = await self._tree(session)
             pg = SimpleNamespace(
+                get_current_admin=AsyncMock(side_effect=parent_admin),
+                get_admin_role=AsyncMock(side_effect=full_plain_role),
                 create_admin=AsyncMock(return_value={}),
                 delete_admin=AsyncMock(),
                 get_admin_roles=AsyncMock(
@@ -856,6 +861,8 @@ class Phase3ERedTeamTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             owner, a, _a1, _a2, _b, _b1 = await self._tree(session)
             pg = SimpleNamespace(
+                get_current_admin=AsyncMock(side_effect=parent_admin),
+                get_admin_role=AsyncMock(side_effect=full_plain_role),
                 create_admin=AsyncMock(return_value={}),
                 delete_admin=AsyncMock(),
                 get_admin_roles=AsyncMock(

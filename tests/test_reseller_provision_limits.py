@@ -16,6 +16,7 @@ from app.services.billing_suspend import _set_admin_enabled
 from app.services.pg_admin_subscription import _apply_pg_capacity
 from app.services.resellers import provision_reseller
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_owner_account
 
 GB = 1024**3
 ADMIN_FIELDS = {
@@ -35,6 +36,7 @@ class FakePasarGuard:
         self.admins: dict[str, dict] = {"owner": {"id": 1, "username": "owner", "data_limit": owner_gb * GB or None}}
         self.fail_update = fail_update
         self.create_admin = AsyncMock(side_effect=self._create)
+        as_owner_account(self)
 
     @staticmethod
     def _overrides(value: dict | None) -> dict:

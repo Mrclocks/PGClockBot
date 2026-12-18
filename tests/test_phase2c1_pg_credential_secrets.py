@@ -29,6 +29,7 @@ from app.services.principal_web_identity import (
 )
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import full_plain_role, parent_admin
 
 
 # Distinct test secrets — never logged by tests; used only for inequality checks.
@@ -169,6 +170,8 @@ class Phase2C1SecretStorageTests(unittest.IsolatedAsyncioTestCase):
             with patch(
                 "app.services.pasarguard.get_pg",
                 return_value=SimpleNamespace(
+                    get_current_admin=AsyncMock(side_effect=parent_admin),
+                    get_admin_role=AsyncMock(side_effect=full_plain_role),
                     create_admin=AsyncMock(
                         side_effect=RuntimeError(f"boom {_PLAIN_A}")
                     ),
@@ -391,6 +394,8 @@ class Phase2C1SecretStorageTests(unittest.IsolatedAsyncioTestCase):
                     )
 
                 pg = SimpleNamespace(
+                    get_current_admin=AsyncMock(side_effect=parent_admin),
+                    get_admin_role=AsyncMock(side_effect=full_plain_role),
                     create_admin=AsyncMock(side_effect=boom),
                     get_admin_roles=AsyncMock(
                         return_value=[{"id": 10, "name": "X", "is_owner": False}]

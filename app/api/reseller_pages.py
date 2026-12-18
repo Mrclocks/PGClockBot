@@ -46,6 +46,7 @@ from app.services.pasarguard import get_pg
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
 from app.services.reseller_plan_capacity import validate_reseller_plan_capacity
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
+from app.services.principal_child_provisioning import level2_role_choices
 from app.services.shop_identity import list_shop_identity_issues, relink_pg_admin
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
@@ -231,24 +232,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             raise HTTPException(status_code=403, detail="forbidden") from None
 
         owner_view = is_explicit_owner_staff(staff)
-        l2_pg_roles: list[dict] = []
-        if not owner_view:
-            try:
-                from app.services.pasarguard import get_pg_for_principal
-
-                pid = int(staff.get("org_principal_id") or 0)
-                if pid > 0:
-                    pg = await get_pg_for_principal(session, principal_id=pid)
-                    raw_roles = await pg.get_admin_roles()
-                    l2_pg_roles = [
-                        r
-                        for r in (raw_roles or [])
-                        if isinstance(r, dict)
-                        and r.get("id") is not None
-                        and not bool(r.get("is_owner"))
-                    ]
-            except Exception:
-                l2_pg_roles = []
+        l2_pg_roles = [] if owner_view else await level2_role_choices(session, staff)
 
         result = await session.execute(
             select(BotUser, ResellerProfile)

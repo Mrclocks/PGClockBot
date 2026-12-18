@@ -30,7 +30,8 @@ from app.services.pasarguard import (
     user_group_ids,
     user_subscription_url,
 )
-from app.services.pg_admin_roles import AdminRoleError, apply_admin_role, resolve_new_admin_role_id
+from app.services.pg_admin_create import NewAdminForm, apply_checked_admin_fields
+from app.services.pg_role_ceiling import roles_within_creator
 from app.services.pg_overview_view import overview_view, owner_user_counts
 from app.services.pg_access import (
     admins_page_hint,
@@ -2098,7 +2099,8 @@ def register_pg_pages(
             _pg_ctx(
                 staff,
                 admins=admins,
-                pg_roles=roles,
+                # The create form offers only roles the bot's own panel account may hand on.
+                pg_roles=await roles_within_creator(get_pg(), roles or []),
                 web_status=web_status,
                 admin_usage=admin_usage,
                 reseller_plans=reseller_plans,
@@ -2172,54 +2174,20 @@ def register_pg_pages(
             "password": password,
             "note": note or "created from PGClockBot",
         }
-        if role_raw.isdigit():
-            rid = int(role_raw)
-            # Never assign an owner-equivalent PG role via panel create.
-            # Capability matrix is role-driven; is_owner bypasses all action checks.
-            try:
-                roles = await get_pg().get_admin_roles()
-            except Exception:
-                roles = []
-            chosen = next(
-                (r for r in (roles or []) if isinstance(r, dict) and int(r.get("id") or 0) == rid),
-                None,
+        try:
+            await apply_checked_admin_fields(
+                get_pg(),
+                payload,
+                NewAdminForm(
+                    role_raw=role_raw,
+                    sudo_requested=bool(form.get("is_sudo")),
+                    data_limit_gb=data_limit_gb,
+                    max_users=max_users,
+                    max_hwid_per_user=max_hwid,
+                ),
             )
-            if chosen and chosen.get("is_owner"):
-                return RedirectResponse(
-                    f"/pg/admins?err={_q('نمی‌توان نقش ادمین اصلی را به ادمین جدید داد')}",
-                    status_code=303,
-                )
-            payload["role_id"] = rid
-        else:
-            # Legacy sudo flag must not mint owner-equivalent admins from the panel.
-            if bool(form.get("is_sudo")):
-                return RedirectResponse(
-                    f"/pg/admins?err={_q('ساخت ادمین با دسترسی sudo از پنل مجاز نیست — یک نقش غیرمالک انتخاب کنید')}",
-                    status_code=303,
-                )
-            try:
-                apply_admin_role(payload, await resolve_new_admin_role_id(get_pg(), None))
-            except AdminRoleError as exc:
-                return RedirectResponse(f"/pg/admins?err={_q(str(exc))}", status_code=303)
-        if data_limit_gb:
-            try:
-                gb = parse_float(data_limit_gb)
-                if gb > 0:
-                    payload["data_limit"] = int(gb * (1024**3))
-            except ValueError:
-                return RedirectResponse(
-                    f"/pg/admins?err={_q('سقف حجم ادمین نامعتبر است')}",
-                    status_code=303,
-                )
-        overrides: dict = {}
-        max_users_n = parse_optional_int(max_users)
-        max_hwid_n = parse_optional_int(max_hwid)
-        if max_users_n is not None:
-            overrides["max_users"] = max_users_n
-        if max_hwid_n is not None:
-            overrides["max_hwid_per_user"] = max_hwid_n
-        if overrides:
-            payload["permission_overrides"] = overrides
+        except ValueError as exc:
+            return RedirectResponse(f"/pg/admins?err={_q(str(exc))}", status_code=303)
         try:
             await get_pg().create_admin(payload)
         except Exception as e:

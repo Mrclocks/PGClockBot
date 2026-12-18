@@ -28,6 +28,7 @@ from app.services.bot_principal_identity import resolve_bot_principal_bridge
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
+    level2_role_choices,
     provision_level2_child,
 )
 from app.services.representative_unification import (
@@ -157,7 +158,7 @@ async def rrep_password(
         await state.clear()
         await message.answer("اطلاعات این مرحله از بین رفته است. ساخت نماینده را از اول شروع کنید.")
         return
-    roles = await _parent_roles(session, staff)
+    roles = await level2_role_choices(session, staff)
     if not roles:
         await state.clear()
         await message.answer("نقشی در پاسارگارد برای نمایندهٔ جدید پیدا نشد. از ادمین بخواهید یک نقش بسازد.")
@@ -176,34 +177,6 @@ async def rrep_password(
         "نقش پاسارگارد را انتخاب کنید. نام نقش، سطح سازمان نیست.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
-
-
-async def _parent_roles(session: AsyncSession, staff: dict) -> list[dict]:
-    from app.services.pasarguard import get_pg_for_principal
-
-    try:
-        pid = int(staff.get("org_principal_id") or 0)
-    except (TypeError, ValueError):
-        pid = 0
-    if pid <= 0:
-        return []
-    try:
-        pg = await get_pg_for_principal(session, principal_id=pid)
-        raw = await pg.get_admin_roles()
-    except Exception:
-        return []
-    out: list[dict] = []
-    for role in raw or []:
-        if not isinstance(role, dict) or role.get("is_owner"):
-            continue
-        try:
-            rid = int(role.get("id"))
-        except (TypeError, ValueError):
-            continue
-        if rid <= 0:
-            continue
-        out.append({"id": rid, "name": str(role.get("name") or rid)})
-    return out
 
 
 @router.callback_query(F.data == "rrep:cancel")

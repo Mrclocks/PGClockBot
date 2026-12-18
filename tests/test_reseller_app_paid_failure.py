@@ -27,6 +27,7 @@ from app.services.resellers import (
     mark_application_paid,
 )
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_owner_account
 
 
 class FlakyPasarGuard:
@@ -35,6 +36,7 @@ class FlakyPasarGuard:
     def __init__(self, *errors: BaseException) -> None:
         self.errors = list(errors)
         self.create_calls = 0
+        as_owner_account(self)
 
     async def create_admin(self, payload: dict) -> dict:
         self.create_calls += 1
@@ -58,7 +60,7 @@ class RoutesLikePasarGuard(PasarGuardClient):
 
     async def request(self, method: str, path: str, **kwargs: Any) -> Any:
         if method == "GET" and path == "/api/admin":
-            return {"id": 1, "username": "owner"}
+            return {"id": 1, "username": "owner", "role": {"id": 1, "name": "Owner", "is_owner": True}}
         if method == "GET" and path.startswith("/api/admin/"):
             raise PasarGuardError("method not allowed", 405)
         if method == "GET" and path == "/api/admins":
