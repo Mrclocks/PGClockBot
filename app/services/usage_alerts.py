@@ -15,7 +15,7 @@ from datetime import datetime
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import ColumnElement, select, update
+from sqlalchemy import ColumnElement, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, ServiceAddonPack, ServiceAutomation, UserService
@@ -23,6 +23,7 @@ from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import annotate_prices, sale_price
 from app.services.customer_notice_buttons import buy_new_button, help_row, renew_button, volume_pack_button
 from app.services.formatting import format_toman
+from app.services.renewal_category_settings import allows_other_category
 from app.services.replaceable_notices import replace_notices
 from app.services.users import on
 from app.services.wallet import wallet_balances_for_scope
@@ -217,9 +218,27 @@ def _shop_owner(shop_id: int | None) -> ColumnElement[bool]:
     return Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
 
 
-async def _not_renewable(session: AsyncSession, plan_of: dict[int, int], shop_id: int | None) -> set[int]:
-    """Services (id -> plan id) whose plan has a category without any active plan of the shop left."""
-    if not plan_of:
+async def _has_cross_category_plan(session: AsyncSession, shop_id: int | None) -> bool:
+    """Whether the shop sells a plan another category's service may renew onto (it names its groups)."""
+    plan_id = await session.scalar(
+        select(Plan.id).where(
+            _shop_owner(shop_id),
+            Plan.is_active.is_(True),
+            Plan.is_trial.is_(False),
+            or_(Plan.pg_panel_groups.is_(False), Plan.pg_template_id.is_not(None)),
+        ).limit(1)
+    )
+    return plan_id is not None
+
+
+async def _not_renewable(
+    session: AsyncSession, plan_of: dict[int, int], shop_id: int | None, *, other_category: bool = False
+) -> set[int]:
+    """Services (id -> plan id) whose plan has a category without any active plan of the shop left.
+
+    With renewals across categories allowed, any plan that names its groups still renews them.
+    """
+    if not plan_of or (other_category and await _has_cross_category_plan(session, shop_id)):
         return set()
     rows = await session.execute(
         select(Plan.id, Plan.category_id).where(Plan.id.in_(set(plan_of.values())), Plan.category_id.is_not(None))
@@ -256,7 +275,7 @@ async def alert_extras(
     # A renewal the shop has paused will not run, so there is no shortfall to warn about.
     auto_plans = await _auto_renew_plans(session, list(by_id)) if "renew" in offered_actions(ui) else {}
     current = {sid: plan_id for sid, svc in by_id.items() if (plan_id := _renewable_plan(svc)) is not None}
-    not_renewable = await _not_renewable(session, current, shop_id)
+    not_renewable = await _not_renewable(session, current, shop_id, other_category=allows_other_category(ui))
     if not on(ui.get(PRICE_PREVIEW_KEY, "1")):
         current = {}
     prices = await _sale_prices(session, set(auto_plans.values()) | set(current.values()), shop_id)

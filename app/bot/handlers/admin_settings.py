@@ -102,6 +102,10 @@ from app.services.service_link_reset_settings import (
     BOT_FIELDS as SERVICE_LINK_RESET_BOT_FIELDS,
     GROUP_TITLE as SERVICE_LINK_RESET_GROUP,
 )
+from app.services.renewal_category_settings import (
+    BOT_FIELDS as RENEWAL_CATEGORY_BOT_FIELDS,
+    GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
+)
 from app.services.service_reservation_settings import (
     BOT_FIELDS as SERVICE_RESERVATION_BOT_FIELDS,
     GROUP_TITLE as SERVICE_RESERVATION_GROUP,
@@ -437,6 +441,7 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),
+            ("renewcat", RENEWAL_CATEGORY_GROUP, RENEWAL_CATEGORY_BOT_FIELDS),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),

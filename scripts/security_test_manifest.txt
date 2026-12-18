@@ -976,3 +976,4 @@ tests/test_card_auto_webhook_notice.py
 # Support buttons take the sending bot's own look; one shop's labels never reach another bot.
 tests/test_support_button_look.py
 tests/test_service_hold_looks.py
+tests/test_renewal_other_category.py
