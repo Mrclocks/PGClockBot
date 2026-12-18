@@ -4,6 +4,10 @@
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% set plan_options = gift_plans | default([]) %}
 {% set service_type = service_prize_type | default('service_plan') %}
+{% set chances = wheel_chances | default({}) %}
+{% set gap_value = lucky_wheel_gap.value if lucky_wheel_gap is defined else 0 %}
+{% set gap_unit = lucky_wheel_gap.unit if lucky_wheel_gap is defined else 'hours' %}
+{% set gap_units = wheel_gap_units | default({'minutes': 'دقیقه', 'hours': 'ساعت', 'days': 'روز'}) %}
 {# Unit of each prize type that has an amount; «بدون جایزه» has none and a service gift has a plan instead. #}
 {% set prize_units = {'points': 'امتیاز', 'traffic_gb': 'گیگابایت', 'time_days': 'روز', 'wallet_credit': 'تومان', 'discount_percent': '٪', 'free_spin': 'چرخش'} %}
 {% set prize_hints = {
@@ -34,29 +38,38 @@
         {{ switch('lucky_wheel_enabled', 'فعال بودن چرخ شانس', checked=(lucky_wheel_enabled in ['1','true','yes','on'])) }}
       </div>
       <div class="form-row">
-        <label class="form-field">هزینه هر چرخش (امتیاز)
-          <input name="lucky_wheel_spin_cost_points" type="number" min="0" max="1000000" value="{{ lucky_wheel_spin_cost_points }}" dir="ltr" />
-          <small class="muted">۰ یعنی رایگان و بدون امتیاز</small>
+        <label class="form-field">هزینهٔ هر چرخش
+          <span class="ds-unit"><input name="lucky_wheel_spin_cost_points" type="number" min="0" max="1000000" step="1" required value="{{ lucky_wheel_spin_cost_points }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">امتیاز</span></span>
+          <small class="muted">۰ یعنی بدون امتیاز. اول چرخش‌های رایگان مشتری مصرف می‌شود.</small>
         </label>
-        <label class="form-field">سقف روزانه
-          <input name="lucky_wheel_daily_limit" type="number" min="0" max="100" value="{{ lucky_wheel_daily_limit }}" dir="ltr" />
-          <small class="muted">۰ یعنی نامحدود</small>
+        <label class="form-field">چرخش رایگان هر روز
+          <span class="ds-unit"><input name="lucky_wheel_free_spins_daily" type="number" min="0" max="50" step="1" required value="{{ lucky_wheel_free_spins_daily }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">چرخش</span></span>
+          <small class="muted">هر روز چرخش رایگان مشتری تا این تعداد پر می‌شود و روی هم جمع نمی‌شود؛ ۰ یعنی خاموش.</small>
         </label>
-        <label class="form-field">کولدون (ثانیه)
-          <input name="lucky_wheel_cooldown_seconds" type="number" min="0" max="86400" value="{{ lucky_wheel_cooldown_seconds }}" dir="ltr" />
-        </label>
-        <label class="form-field">هر چند روز یک‌بار
-          <input name="lucky_wheel_interval_days" type="number" min="0" max="365" value="{{ lucky_wheel_interval_days }}" dir="ltr" />
-          <small class="muted">۰ یعنی بدون محدودیت روزانه؛ ۷ یعنی هر مشتری هفته‌ای یک‌بار</small>
-        </label>
-        <label class="form-field">چرخش رایگان روزانه
-          <input name="lucky_wheel_free_spins_daily" type="number" min="0" max="50" value="{{ lucky_wheel_free_spins_daily }}" dir="ltr" />
-        </label>
-        <label class="form-field">حداقل موجودی کیف پول برای چرخش
-          <input name="lucky_wheel_min_wallet" type="number" min="0" max="1000000000" value="{{ lucky_wheel_min_wallet }}" dir="ltr" />
-          <small class="muted">۰ یعنی خاموش. مشتری با موجودی کمتر نمی‌تواند بچرخاند؛ از کیف پول چیزی کم نمی‌شود.</small>
+        <label class="form-field">سقف چرخش در روز
+          <span class="ds-unit"><input name="lucky_wheel_daily_limit" type="number" min="0" max="100" step="1" required value="{{ lucky_wheel_daily_limit }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">چرخش</span></span>
+          <small class="muted">همهٔ چرخش‌ها، رایگان یا با امتیاز؛ ۰ یعنی بی‌سقف. نباید از چرخش رایگان کمتر باشد.</small>
         </label>
       </div>
+      <div class="form-row">
+        <label class="form-field">فاصلهٔ بین دو چرخش هر مشتری
+          <input name="lucky_wheel_gap_value" type="number" min="0" max="1440" step="1" required value="{{ gap_value }}" inputmode="numeric" dir="ltr" />
+          <small class="muted">۰ یعنی بدون فاصله. مثلاً ۷ روز یعنی هر مشتری هفته‌ای یک بار.</small>
+        </label>
+        <label class="form-field">واحد فاصله
+          <select name="lucky_wheel_gap_unit">
+            {% for unit, unit_label in gap_units.items() %}
+            <option value="{{ unit }}"{% if unit == gap_unit %} selected{% endif %}>{{ unit_label }}</option>
+            {% endfor %}
+          </select>
+          <small class="muted">تا ۲۴ ساعت، یا ۱ تا ۳۶۵ روز.</small>
+        </label>
+        <label class="form-field">حداقل موجودی کیف پول
+          <span class="ds-unit"><input name="lucky_wheel_min_wallet" type="number" data-money min="0" max="{{ lucky_wheel_max_min_wallet | default(1000000000) }}" step="1" required value="{{ lucky_wheel_min_wallet }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">مشتری با موجودی کمتر نمی‌تواند بچرخاند؛ چیزی از کیف پول کم نمی‌شود. ۰ یعنی خاموش.</small>
+        </label>
+      </div>
+      <p class="muted">روز چرخ شانس ساعت ۳:۳۰ بامداد به وقت ایران از نو شروع می‌شود: چرخش رایگان پر و شمارش سقف روزانه صفر می‌شود.</p>
 
       <h3 class="loyalty-editor-title">ترتیب زیرمنوی باشگاه</h3>
       <p class="muted">ترتیب و نمایش دکمه‌های باشگاه در ربات. دکمه‌ای که از لیست حذف شود در ربات پنهان می‌شود. اگر کلید بالا خاموش باشد، گردونه هم نمایش داده نمی‌شود.</p>
@@ -116,7 +129,7 @@
           </select>
           <small class="muted">فیلدهای زیر با همین نوع عوض می‌شوند</small>
         </label>
-        <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="10" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر</small></label>
+        <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="10" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر؛ شانس واقعی پس از ساخت کنار بخش نوشته می‌شود</small></label>
         <label class="form-field" data-ds-show-when="#lw-new-type:{{ prize_units.keys() | join(',') }}">
           مقدار
           <span class="ds-unit"><input name="prize_value" type="number" data-money-kind="prize_type" data-money-value="wallet_credit" min="0" value="0" inputmode="numeric" dir="ltr" />
@@ -145,6 +158,17 @@
     </form>
   </div>
 
+  {% set pool_size = chances | length %}
+  <div class="card settings-card">
+    <h2>بخش‌های روی چرخ</h2>
+    <p class="muted update-card-caption">{{ pool_size | num }} بخش فعال روی چرخ است. شانس هر بخش، وزن آن به نسبت مجموع وزن بخش‌های فعال است و با هر تغییر دوباره حساب می‌شود.</p>
+    {% if pool_size == 0 %}
+    <div class="flash err">هیچ بخش فعالی روی چرخ نیست؛ مشتری نمی‌تواند بچرخاند.</div>
+    {% elif pool_size > 16 %}
+    <div class="flash err">مینی‌اپ گردونه را تا ۱۶ بخش می‌کشد؛ با {{ pool_size | num }} بخش، جایزه‌ها به شکل فهرست نشان داده می‌شوند.</div>
+    {% endif %}
+  </div>
+
   {% set ns = namespace(has_prize=false) %}
   {% for prize in wheel_prizes if not prize.archived %}
   {% set ns.has_prize = true %}
@@ -152,9 +176,11 @@
     <div class="loyalty-editor-head">
       <div class="loyalty-editor-title">
         <strong>{{ prize.label }}</strong>
-        <span class="muted">{{ wheel_prize_type_labels.get(prize.prize_type, prize.prize_type) }} · برد: {{ prize.win_count | num }} · وزن: {{ prize.weight }}</span>
-        {% if prize.enabled %}
-        <span class="badge ok">فعال</span>
+        <span class="muted">{{ wheel_prize_type_labels.get(prize.prize_type, prize.prize_type) }} · برد: {{ prize.win_count | num }} · وزن: {{ prize.weight | num }}</span>
+        {% if prize.id in chances %}
+        <span class="badge ok">شانس {{ chances[prize.id] }}</span>
+        {% elif prize.enabled %}
+        <span class="badge neutral">سقف برد پر شده</span>
         {% else %}
         <span class="badge neutral">غیرفعال</span>
         {% endif %}
@@ -172,8 +198,8 @@
         </label>
         {% endif %}
         <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="{{ prize.weight }}" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر</small></label>
-        <label class="form-field">سقف کل <input name="max_wins_global" type="number" min="0" value="{{ prize.max_wins_global if prize.max_wins_global is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
-        <label class="form-field">سقف هر کاربر <input name="max_wins_per_user" type="number" min="0" value="{{ prize.max_wins_per_user if prize.max_wins_per_user is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
+        <label class="form-field">سقف کل برد <input name="max_wins_global" type="number" min="1" step="1" value="{{ prize.max_wins_global if prize.max_wins_global is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">چند بار در کل برده شود؛ خالی یعنی نامحدود. پس از پر شدن از چرخ کنار می‌رود.</small></label>
+        <label class="form-field">سقف برد هر مشتری <input name="max_wins_per_user" type="number" min="1" step="1" value="{{ prize.max_wins_per_user if prize.max_wins_per_user is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
       </div>
       {% if prize.prize_type == 'discount_percent' %}
       <div class="form-row">

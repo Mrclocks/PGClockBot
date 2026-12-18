@@ -35,10 +35,10 @@ GROUP_TITLE = "چرخ شانس"
 # The same fields as the web «چرخ شانس» settings; prizes and the menu order stay on the web.
 BOT_FIELDS: list[tuple[str, str, str]] = [
     (SETTING_WHEEL_ENABLED, "فعال بودن چرخ شانس", "toggle"),
-    (SETTING_SPIN_COST, "هزینه هر چرخش (امتیاز، ۰ = رایگان)", "number"),
-    (SETTING_DAILY_LIMIT, "سقف روزانه (۰ = نامحدود)", "number"),
-    (SETTING_COOLDOWN, "کولدون (ثانیه)", "number"),
-    (SETTING_INTERVAL_DAYS, "هر چند روز یک‌بار (۰ = خاموش)", "number"),
-    (SETTING_FREE_SPINS_DAILY, "چرخش رایگان روزانه", "number"),
-    (SETTING_MIN_WALLET, "حداقل موجودی کیف پول برای چرخش (۰ = خاموش)", "number"),
+    (SETTING_SPIN_COST, "هزینهٔ هر چرخش (امتیاز)", "number"),
+    (SETTING_FREE_SPINS_DAILY, "چرخش رایگان هر روز", "number"),
+    (SETTING_DAILY_LIMIT, "سقف چرخش در روز (رایگان و با امتیاز)", "number"),
+    (SETTING_COOLDOWN, "فاصلهٔ بین دو چرخش، کمتر از یک روز (ثانیه)", "number"),
+    (SETTING_INTERVAL_DAYS, "فاصلهٔ بین دو چرخش، به روز (مثلاً ۷ = هفته‌ای یک بار)", "number"),
+    (SETTING_MIN_WALLET, "حداقل موجودی کیف پول برای چرخش (تومان)", "number"),
 ]
