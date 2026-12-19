@@ -1643,15 +1643,41 @@
     return base + 5 * 360 + target;
   }
 
-  function wheelResultHtml(r) {
+  // Sparks thrown out of a won prize's mark; miniapp.css gives each its own angle.
+  const RESULT_SPARKS = 8;
+
+  function resultMarkHtml(won) {
+    const sparks = won
+      ? '<span class="result-spark"></span>'.repeat(RESULT_SPARKS)
+      : "";
+    return `<span class="result-mark" aria-hidden="true"><span class="result-ring"></span><span class="result-ring is-late"></span>${sparks}
+      <span class="result-icon">${icon(won ? "gift" : "close", 30)}</span></span>`;
+  }
+
+  /** The cost line of a spin result. */
+  function spinCostText(res) {
+    return res.used_free_spin ? "چرخش رایگان" : Number(res.cost_points) > 0 ? `${num(res.cost_points)} امتیاز` : "رایگان";
+  }
+
+  /**
+   * The result popup's body: a green mark for a prize, red for none, the prize and its cost, and the
+   * one next step that fits (copy the code, find the gift, spin the won spin). ``wheel`` is the wheel
+   * the server returned with the result; «دوباره بچرخان» shows only while it can spin.
+   */
+  function wheelResultHtml(r, wheel) {
     const res = r || {};
     const won = !!res.won;
-    const cost = res.used_free_spin ? "چرخش رایگان" : Number(res.cost_points) > 0 ? `${num(res.cost_points)} امتیاز` : "رایگان";
-    return `<div class="result-head"><span class="row-icon tone-${won ? "amber" : "sky"}">${icon("gift")}</span>
-        <div><strong>${esc(res.prize_label || (won ? "جایزه" : "این بار جایزه‌ای نبود"))}</strong>
-        <span class="muted sm">${won && res.type_label ? esc(res.type_label) + "، " : ""}هزینه: ${esc(cost)}</span></div></div>
+    const title = won ? (res.prize_label || "جایزه") : "این بار جایزه‌ای نبود";
+    const meta = (won && res.type_label ? res.type_label + "، " : "") + "هزینه: " + spinCostText(res);
+    const again = res.prize_type === "free_spin" && wheel && wheel.can_spin
+      ? '<button type="button" class="btn block" data-action="wheel-spin-again">دوباره بچرخان</button>' : "";
+    const close = `<button type="button" class="btn ${again ? "ghost " : ""}block" data-action="close-sheet">${won ? "عالی" : "باشه"}</button>`;
+    return `<div class="result-pop" role="status">${resultMarkHtml(won)}
+        <strong class="result-title">${esc(title)}</strong>
+        <span class="muted sm">${esc(meta)}</span></div>
       ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}
-      ${res.gift ? '<p class="muted sm">جایزه به «هدیه‌های من» در صفحهٔ باشگاه اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید.</p>' : ""}`;
+      ${res.gift ? '<p class="muted sm">جایزه به «هدیه‌های من» در صفحهٔ باشگاه اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید.</p>' : ""}
+      ${again}${close}`;
   }
 
   function cashbackOfferText(o) {

@@ -674,8 +674,6 @@ div.list-row { cursor: default; }
 .wheel-hub:disabled { cursor: not-allowed; color: var(--muted-fg); box-shadow: var(--glass-shadow); }
 .wheel-stage.is-spinning .wheel-hub.is-ready::before { animation: none; opacity: 0; }
 .wheel-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); }
-.result-head { display: flex; align-items: center; gap: var(--space-1_5); }
-.result-head > div { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-3); }
 .count {
   min-width: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1);
   display: inline-flex; align-items: center; justify-content: center; border-radius: var(--control-radius);
@@ -961,6 +959,57 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 }
 .sheet-head h2 { min-width: 0; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-body { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* ---------- result popup: the sheet centred, green for a prize and red for none ---------- */
+.sheet.is-pop { align-items: center; justify-content: center; padding: var(--space-3); }
+.sheet.is-pop[data-pop="won"] { --pop-tone: var(--ok); --pop-soft: var(--ok-soft); }
+.sheet.is-pop[data-pop="lost"] { --pop-tone: var(--danger); --pop-soft: var(--danger-soft); }
+.sheet.is-pop .sheet-panel {
+  max-width: 380px; padding-bottom: var(--space-2); border-radius: var(--radius); border-bottom: 1px solid;
+  border-color: color-mix(in srgb, var(--pop-tone) 45%, var(--border));
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--pop-tone) 22%, transparent);
+  animation: pop-in var(--motion-med) var(--ease-out);
+}
+.sheet.is-pop .sheet-head { border-bottom: 0; }
+@keyframes pop-in { from { transform: scale(0.88); opacity: 0; } to { transform: none; opacity: 1; } }
+.result-pop { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); text-align: center; }
+.result-title { font-size: var(--fs-4); font-weight: 700; color: var(--pop-tone); overflow-wrap: anywhere; }
+.result-mark { position: relative; display: grid; place-items: center; width: 88px; height: 88px; margin-block-end: var(--space-1); }
+.result-icon {
+  position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%;
+  background: var(--pop-soft); color: var(--pop-tone);
+  animation: pop-in var(--motion-slow) var(--ease-out) both;
+}
+.sheet[data-pop="lost"] .result-icon { animation: pop-in var(--motion-slow) var(--ease-out) both, result-shake var(--motion-slow) var(--ease-standard) var(--motion-slow); }
+@keyframes result-shake {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+}
+.result-ring {
+  position: absolute; inset: 8px; border-radius: 50%; border: 2px solid var(--pop-tone); opacity: 0;
+  animation: result-ring var(--motion-pulse) var(--ease-out) 1;
+}
+.result-ring.is-late { animation-delay: var(--motion-med); }
+.sheet[data-pop="lost"] .result-ring.is-late { display: none; }
+@keyframes result-ring { from { transform: scale(0.8); opacity: 0.7; } to { transform: scale(1.6); opacity: 0; } }
+.result-spark {
+  position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%;
+  background: var(--pop-tone); opacity: 0; --spark: 0deg;
+  animation: result-spark var(--motion-pulse) var(--ease-out) var(--motion-fast) 1;
+}
+.result-spark:nth-child(4) { --spark: 45deg; background: var(--accent); }
+.result-spark:nth-child(5) { --spark: 90deg; }
+.result-spark:nth-child(6) { --spark: 135deg; background: var(--warn); }
+.result-spark:nth-child(7) { --spark: 180deg; }
+.result-spark:nth-child(8) { --spark: 225deg; background: var(--accent); }
+.result-spark:nth-child(9) { --spark: 270deg; }
+.result-spark:nth-child(10) { --spark: 315deg; background: var(--warn); }
+@keyframes result-spark {
+  from { transform: rotate(var(--spark)) translateY(0) scale(1); opacity: 1; }
+  to { transform: rotate(var(--spark)) translateY(-56px) scale(0.3); opacity: 0; }
+}
 
 /* ---------- toast ---------- */
 .toast {

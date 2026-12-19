@@ -414,6 +414,7 @@
     state.sheet = { ...(ctx || {}), kind };
     els.sheetTitle.textContent = title;
     els.sheetBody.innerHTML = bodyHtml;
+    setPopTone(ctx && ctx.pop);
     els.sheet.hidden = false;
     doc.body.classList.add("has-sheet");
     // Focus goes to the close button, never a field: a field would raise the keyboard while the
@@ -421,6 +422,16 @@
     els.sheetClose.focus({ preventScroll: true });
     syncTelegramBackButton();
     return state.sheetSeq;
+  }
+
+  // A result popup is the sheet centred, with a tone: green for a prize, red for none.
+  const POP_TONES = new Set(["won", "lost"]);
+
+  function setPopTone(tone) {
+    const pop = POP_TONES.has(tone) ? tone : "";
+    els.sheet.classList.toggle("is-pop", !!pop);
+    if (pop) els.sheet.dataset.pop = pop;
+    else delete els.sheet.dataset.pop;
   }
 
   /** Replace the sheet body only if the same sheet is still open. */
@@ -441,6 +452,7 @@
     dropReviewImage();
     els.sheet.hidden = true;
     els.sheetBody.innerHTML = "";
+    setPopTone("");
     doc.body.classList.remove("has-sheet");
     syncTelegramBackButton();
   }
@@ -2186,8 +2198,10 @@
         invalidate("club");
         invalidate("gifts");
         state.clubHistory = null;
-        core.haptic(res.result && res.result.won ? "ok" : "select");
-        openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(res.result));
+        const won = !!(res.result && res.result.won);
+        core.haptic(won ? "ok" : "err");
+        openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(res.result, res.wheel),
+          { pop: won ? "won" : "lost" });
         renderView();
         forgetWheelWin(prizeId);
         reloadMe().catch(() => {});
@@ -2565,6 +2579,11 @@
     "desk-canned": (el) => fillCannedReply(el, Number(el.getAttribute("data-index"))),
     "desk-close": (el) => closeDeskTicket(intAttr(el, "data-id"), el),
     "wheel-spin": (el) => spinWheel(el),
+    // «دوباره بچرخان» in the result popup: close it, then spin the wheel behind it.
+    "wheel-spin-again": (el) => {
+      closeSheet();
+      spinWheel(el);
+    },
     "service-name": (el) => showServiceName(intAttr(el, "data-id")),
     "service-name-clear": (el) => {
       const form = el.closest && el.closest("form");
