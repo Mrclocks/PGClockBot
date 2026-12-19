@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, or_
 
 from app.db.models import Order, Payment, PaymentStatus
-from app.services.stale_receipts import decidable_receipt_clause
+from app.services.stale_receipts import decidable_receipt_clause, photo_receipt_clause
 
 
 class ShopScopeError(Exception):
@@ -152,13 +152,15 @@ def pending_receipt_clause(shop_id: int | None) -> ColumnElement[bool]:
 
     The caller outer-joins ``Order`` on ``Payment.order_id``; a top-up belongs to its
     wallet's shop and an order payment to its order's shop, as in ``payment_shop_id``.
-    A receipt whose order can no longer be paid is not waiting for anyone.
+    A receipt whose order can no longer be paid is not waiting for anyone, and a gateway record
+    (``photo_receipt_clause``) is not a receipt at all.
     """
     topup_shop = Payment.wallet_shop_id.is_(None) if shop_id is None else Payment.wallet_shop_id == int(shop_id)
     order_shop = Order.reseller_id.is_(None) if shop_id is None else Order.reseller_id == int(shop_id)
     return and_(
         Payment.status == PaymentStatus.PENDING.value,
         Payment.receipt_file_id.is_not(None),
+        photo_receipt_clause(),
         decidable_receipt_clause(),
         or_(
             and_(Payment.is_wallet_topup.is_(True), topup_shop),
