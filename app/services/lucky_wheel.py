@@ -551,6 +551,42 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
     )
 
 
+def wheel_on_in(ui: dict[str, Any]) -> bool:
+    """Whether the wheel is open, from settings already loaded (the club and the wheel both on)."""
+    from app.services.users import on
+
+    return on(ui.get("loyalty_enabled")) and on(ui.get(SETTING_WHEEL_ENABLED))
+
+
+async def waiting_free_spins(
+    session: AsyncSession, user_id: int, *, shop_id: int | None, free_spins_daily: int
+) -> int:
+    """Free and won spins the customer can use now, read without touching their row.
+
+    For a badge on a hot path: one indexed read, and a new day's refill is counted the way
+    ``_refresh_day_counters`` will apply it on the next spin.
+    """
+    scope_clause = (
+        LuckyWheelUserState.reseller_id == int(shop_id) if shop_id else LuckyWheelUserState.reseller_id.is_(None)
+    )
+    row = (
+        await session.execute(
+            select(
+                LuckyWheelUserState.free_spins_balance,
+                LuckyWheelUserState.bonus_spins_balance,
+                LuckyWheelUserState.spins_day,
+            ).where(LuckyWheelUserState.user_id == int(user_id), scope_clause)
+        )
+    ).first()
+    daily = max(0, int(free_spins_daily))
+    if row is None:
+        return daily
+    free, bonus, day = int(row[0] or 0), int(row[1] or 0), row[2]
+    if day != _utc_day() and daily > 0:
+        free = max(free, daily)
+    return free + bonus
+
+
 def wallet_floor_message(min_wallet: int) -> str:
     return f"برای چرخش حداقل {format_toman(min_wallet, get_settings().currency)} موجودی کیف پول لازم است"
 

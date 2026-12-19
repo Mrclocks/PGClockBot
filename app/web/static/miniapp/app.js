@@ -146,13 +146,14 @@
     ["subscription", { parent: "services", tab: "services", label: "سرویس‌ها" }],
     ["support", { parent: "account", tab: "account", label: "حساب" }],
     ["club", { parent: "account", tab: "account", label: "حساب" }],
+    ["wheel", { parent: "club", tab: "account", label: "باشگاه" }],
     ["ticket", { parent: "support", tab: "account", label: "پشتیبانی" }],
     ["orders", { parent: "account", tab: "account", label: "حساب" }],
     ["servers", { parent: "support", tab: "account", label: "پشتیبانی" }],
   ]);
 
   // Sub-screens that belong to a section a shop's Mini App may not have opened yet.
-  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["orders", "activity"], ["servers", "support"]]);
+  const VIEW_SECTIONS = new Map([["support", "support"], ["ticket", "support"], ["club", "club"], ["wheel", "club"], ["orders", "activity"], ["servers", "support"]]);
 
   /** Receipt review sits under the admin dashboard or the reseller's shop tab. */
   function reviewSubView() {
@@ -504,6 +505,18 @@
     return (home.attention || [])[0] || (home.recent || [])[0] || null;
   }
 
+  /** The wheel is open in this Mini App (its club and wheel switches are both on). */
+  function wheelOpen() {
+    const w = customer().wheel;
+    return !!(w && w.enabled);
+  }
+
+  /** Free and won spins waiting, shown on the wheel shortcut. */
+  function wheelBadge() {
+    const n = Number((customer().wheel || {}).free_spins);
+    return Number.isInteger(n) && n > 0 ? n : 0;
+  }
+
   /** Home shortcuts, only for the sections this Mini App has opened. */
   function customerShortcuts(home) {
     const f = features();
@@ -518,6 +531,7 @@
       can("guides") && { action: "guides", attrs: { id: targetId }, icon: "book", tone: "teal", label: "آموزش اتصال" },
       can("support") && { action: "goto", attrs: { view: "support" }, icon: "headset", tone: "pink", label: "پشتیبانی", badge: badges.support },
       can("club") && { action: "goto", attrs: { view: "club" }, icon: "gift", tone: "purple", label: "دعوت و جوایز", badge: badges.club },
+      can("club") && wheelOpen() && { action: "goto", attrs: { view: "wheel" }, icon: "wheel", tone: "amber", label: "گردونه شانس", badge: wheelBadge() },
       f.gift && { action: "gift-code", icon: "tag", tone: "sky", label: "کد هدیه" },
     ];
   }
@@ -1129,6 +1143,14 @@
         gifts.status === "ready" ? R.giftsCardHtml(gifts.data) : "");
   }
 
+  function wheelViewHtml() {
+    const r = resource("wheel");
+    const body = settled(r, 4, "retry");
+    if (body) return viewHead("گردونه شانس") + body;
+    const card = R.wheelCardHtml(r.data, { titled: false });
+    return viewHead("گردونه شانس") + (card || R.emptyHtml("گردونه شانس الان فعال نیست."));
+  }
+
   function reviewViewHtml() {
     const r = resource("review");
     return viewHead("رسیدهای در انتظار تأیید") + (settled(r, 3, "retry") || R.reviewQueueHtml(r.data));
@@ -1244,6 +1266,7 @@
     subscription: subscriptionViewHtml,
     orders: ordersViewHtml,
     servers: serversViewHtml,
+    wheel: wheelViewHtml,
     desk: deskViewHtml,
     "desk-ticket": deskTicketViewHtml,
   };

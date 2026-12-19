@@ -21,6 +21,7 @@
     cancel: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
     chevron: '<path d="m15 6-6 6 6 6"/>',
     shortcut: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 9v6M9 12h6"/>',
+    wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7M5.6 5.6l5 5M13.4 13.4l5 5M18.4 5.6l-5 5M10.6 13.4l-5 5"/>',
     // RTL: "back" points right.
     back: '<path d="m9 6 6 6-6 6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -1612,7 +1613,9 @@
   }
 
   /** The wheel in the club: the drawn wheel (or the prize list when it is too big to draw), its facts, and why it cannot spin. */
-  function wheelCardHtml(data) {
+  /** ``opts.titled: false`` drops the card title where the screen already shows it (the wheel screen). */
+  function wheelCardHtml(data, opts) {
+    const titled = !opts || opts.titled !== false;
     const w = data && data.wheel;
     if (!w || !w.enabled) return "";
     const segments = ((data && data.segments) || []).filter((seg) => seg && seg.id != null);
@@ -1624,7 +1627,7 @@
     const blocked = w.can_spin ? "" : `<div class="notice is-warn" role="status"><span class="notice-icon">${icon("clock", 20)}</span>
         <div class="notice-body"><strong>${esc(w.block_reason || "الان امکان چرخش نیست.")}</strong></div></div>`;
     return `<section class="card wheel-card" aria-label="چرخ شانس">
-      <div class="wheel-head"><h2 class="card-title">چرخ شانس</h2>${free}</div>
+      ${titled || free ? `<div class="wheel-head">${titled ? '<h2 class="card-title">چرخ شانس</h2>' : ""}${free}</div>` : ""}
       ${drawn ? wheelStageHtml(segments, w, data.last_prize_id) : prizeList}
       <div class="wheel-facts">${wheelFacts(w).map((fact) => badge(fact, "")).join("")}</div>
       ${blocked}${spinButton}

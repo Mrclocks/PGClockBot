@@ -989,3 +989,5 @@ tests/test_users_page.py
 tests/test_owner_telegram_link.py
 # Lucky wheel: a won spin is spent once, costs nothing, cannot chain, and stays in its own counter.
 tests/test_wheel_bonus_spins.py
+# Mini App wheel shortcut: counts only this shop's waiting spins and never writes the row.
+tests/test_miniapp_wheel_badge.py
