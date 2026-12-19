@@ -2068,29 +2068,6 @@ def backup_files_keyboard(backups: list[dict] | None = None) -> InlineKeyboardMa
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def admin_users_list_keyboard(
-    *,
-    page: int,
-    has_prev: bool,
-    has_next: bool,
-    rows: list[list[InlineKeyboardButton]],
-) -> InlineKeyboardMarkup:
-    """Entity names only (+ page nav); static actions live on the users hub."""
-    nav: list[InlineKeyboardButton] = []
-    if has_prev:
-        nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"adm:users:list:{page - 1}"))
-    if has_next:
-        nav.append(InlineKeyboardButton(text="بعد ▶️", callback_data=f"adm:users:list:{page + 1}"))
-    # Flatten single-button rows then pack into 2 columns
-    flat = [btn for row in rows for btn in row]
-    kb_rows = chunk_buttons(flat, cols=2)
-    if nav:
-        kb_rows.append(nav)
-    if not kb_rows:
-        kb_rows = [[InlineKeyboardButton(text="کاربری نیست", callback_data="adm:users:list:0")]]
-    return InlineKeyboardMarkup(inline_keyboard=kb_rows)
-
-
 def admin_resellers_list_keyboard(
     *,
     page: int,
