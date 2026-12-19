@@ -991,3 +991,5 @@ tests/test_owner_telegram_link.py
 tests/test_wheel_bonus_spins.py
 # Mini App wheel shortcut: counts only this shop's waiting spins and never writes the row.
 tests/test_miniapp_wheel_badge.py
+# Bot wheel menu: the Mini App button opens only this bot's own Mini App (shop or platform).
+tests/test_bot_wheel_miniapp_button.py

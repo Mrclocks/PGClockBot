@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message, WebAppInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,6 +64,7 @@ from app.services.prize_gifts import (
     typed_prize_value,
 )
 from app.services.service_scope import list_customer_services
+from app.services.message_buttons import sender_miniapp_url
 from app.services.users import current_shop_reseller_id, get_all_settings, get_setting, on, set_setting
 from app.services.redact import user_safe_error
 from app.services.rich_screens import CLUB, shows_rich
@@ -495,17 +496,38 @@ async def open_loyalty_rewards_message(
     await present_inline_only(message, text=body, inline=redeem_kb, rich_message=rich)
     return
 
-def _wheel_spin_keyboard(*, can_spin: bool, ui: dict | None = None) -> InlineKeyboardMarkup:
+# The Mini App's wheel screen (#wheel); opened from the bot's wheel menu.
+WHEEL_MINIAPP_VIEW = "wheel"
+WHEEL_MINIAPP_LABEL = "🎡 گردونه در مینی‌اپ"
+
+
+def _wheel_spin_keyboard(*, can_spin: bool, ui: dict | None = None, miniapp_url: str = "") -> InlineKeyboardMarkup:
+    """Spin, the Mini App's wheel screen (only while this bot's Mini App is open), refresh and back."""
     rows: list[list[InlineKeyboardButton]] = []
     if can_spin:
         rows.append(
             [InlineKeyboardButton(text="🎡 بچرخ", callback_data="loy:wheel:spin")]
         )
+    if miniapp_url:
+        # No custom emoji on a web_app button: some clients then open it without initData.
+        rows.append([InlineKeyboardButton(text=WHEEL_MINIAPP_LABEL, web_app=WebAppInfo(url=miniapp_url))])
     rows.append(
         [InlineKeyboardButton(text="🔄 به‌روزرسانی", callback_data="loy:wheel:hub")]
     )
     rows.append([kb.back_button(ui, CLUB_HOME)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def wheel_miniapp_url(session: AsyncSession) -> str:
+    """This bot's Mini App wheel screen while its Mini App is open to customers, else ""."""
+    base = await sender_miniapp_url(session, current_shop_reseller_id())
+    return f"{base}#{WHEEL_MINIAPP_VIEW}" if base else ""
+
+
+async def _wheel_keyboard(session: AsyncSession, *, can_spin: bool) -> InlineKeyboardMarkup:
+    return _wheel_spin_keyboard(
+        can_spin=can_spin, ui=await get_all_settings(session), miniapp_url=await wheel_miniapp_url(session)
+    )
 
 async def _build_wheel_hub_text(session: AsyncSession, db_user: BotUser) -> tuple[str, bool]:
     status = await get_user_wheel_status(session, db_user)
@@ -566,7 +588,7 @@ async def open_loyalty_wheel_message(
     await present_inline_only(
         message,
         text=format_message("🎡 چرخ شانس", body),
-        inline=_wheel_spin_keyboard(can_spin=can_spin, ui=ui),
+        inline=_wheel_spin_keyboard(can_spin=can_spin, ui=ui, miniapp_url=await wheel_miniapp_url(session)),
     )
     return
 
@@ -1314,7 +1336,7 @@ async def loyalty_wheel_hub(callback: CallbackQuery, session: AsyncSession, db_u
         await safe_edit_text(
             callback.message,
             format_message("🎡 چرخ شانس", body),
-            reply_markup=_wheel_spin_keyboard(can_spin=can_spin, ui=await get_all_settings(session)),
+            reply_markup=await _wheel_keyboard(session, can_spin=can_spin),
         )
 
 @router.callback_query(F.data == "loy:wheel:spin")
@@ -1353,7 +1375,7 @@ async def loyalty_wheel_spin(callback: CallbackQuery, session: AsyncSession, db_
             await safe_edit_text(
                 callback.message,
                 format_message("🎡 چرخ شانس", body),
-                reply_markup=_wheel_spin_keyboard(can_spin=can_spin, ui=await get_all_settings(session)),
+                reply_markup=await _wheel_keyboard(session, can_spin=can_spin),
             )
         return
     except Exception:
@@ -1366,7 +1388,7 @@ async def loyalty_wheel_spin(callback: CallbackQuery, session: AsyncSession, db_
             await safe_edit_text(
                 callback.message,
                 format_message("🎡 چرخ شانس", body),
-                reply_markup=_wheel_spin_keyboard(can_spin=can_spin, ui=await get_all_settings(session)),
+                reply_markup=await _wheel_keyboard(session, can_spin=can_spin),
             )
         return
 
@@ -1399,7 +1421,7 @@ async def loyalty_wheel_spin(callback: CallbackQuery, session: AsyncSession, db_
     if result.gift_id:
         lines.extend(["", WHEEL_GIFT_TEXT])
     body, can_spin = await _build_wheel_hub_text(session, db_user)
-    markup = _wheel_spin_keyboard(can_spin=can_spin, ui=await get_all_settings(session))
+    markup = await _wheel_keyboard(session, can_spin=can_spin)
     if result.gift_id:
         markup = InlineKeyboardMarkup(inline_keyboard=[[GIFTS_BUTTON], *markup.inline_keyboard])
     if callback.message:
