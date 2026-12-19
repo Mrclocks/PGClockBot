@@ -61,11 +61,14 @@ from app.services.prize_gifts import (
 )
 from app.services.reward_grants import SOURCE_WHEEL
 from app.services.users import current_shop_reseller_id
-from app.services.wallet import get_wallet_balance
+from app.services.wallet import credit_wallet, get_wallet_balance
 
 logger = logging.getLogger(__name__)
 
 SETTING_SUBMENU_ORDER = "loyalty_submenu_order"
+PRIZE_FREE_SPIN = "free_spin"
+# Won bonus spins a customer can hold at once; more wins add nothing until some are spent.
+MAX_BONUS_SPINS = 50
 
 PRIZE_TYPE_LABELS: dict[str, str] = {
     "none": "بدون جایزه",
@@ -74,7 +77,7 @@ PRIZE_TYPE_LABELS: dict[str, str] = {
     "time_days": "زمان (روز)",
     "wallet_credit": "اعتبار کیف پول",
     "discount_percent": "تخفیف درصدی",
-    "free_spin": "چرخش رایگان",
+    PRIZE_FREE_SPIN: "چرخش رایگان",
     PRIZE_SERVICE: PRIZE_SERVICE_LABEL,
 }
 
@@ -124,6 +127,8 @@ class WheelStatus:
     block_reason: str | None
     min_wallet: int = 0
     wallet_balance: int = 0
+    # Won on the wheel; included in ``free_spins_left`` and usable past the wait and the daily cap.
+    bonus_spins_left: int = 0
 
 
 def _utc_now() -> datetime:
@@ -320,7 +325,7 @@ def validate_prize_fields(
     elif prize_type == "discount_percent":
         if val <= 0 or val > 100:
             raise ValueError("درصد تخفیف باید بین ۱ تا ۱۰۰ باشد")
-    elif prize_type == "free_spin":
+    elif prize_type == PRIZE_FREE_SPIN:
         if val <= 0:
             val = 1
         val = min(val, MAX_FREE_SPINS_DAILY)
@@ -480,23 +485,6 @@ def _refresh_day_counters(state: LuckyWheelUserState, *, free_spins_daily: int) 
             state.free_spins_balance = max(int(state.free_spins_balance or 0), free_spins_daily)
 
 
-async def _user_prize_wins(session: AsyncSession, user_id: int, prize_id: int) -> int:
-    return int(
-        (
-            await session.execute(
-                select(func.count())
-                .select_from(LuckyWheelSpin)
-                .where(
-                    LuckyWheelSpin.user_id == int(user_id),
-                    LuckyWheelSpin.prize_id == int(prize_id),
-                    LuckyWheelSpin.status == "completed",
-                )
-            )
-        ).scalar_one()
-        or 0
-    )
-
-
 async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelStatus:
     scope = shop_prize_scope(user)
     if not await wheel_feature_enabled(session, reseller_id=scope):
@@ -521,7 +509,8 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
 
     cooldown_remaining = spin_wait_remaining(cfg, state.last_spin_at, now=_utc_now())
 
-    free_left = int(state.free_spins_balance or 0)
+    bonus_left = int(state.bonus_spins_balance or 0)
+    free_left = int(state.free_spins_balance or 0) + bonus_left
     spins_today = int(state.spins_today or 0)
     daily_limit = int(cfg["daily_limit"])
     cost = int(cfg["spin_cost"])
@@ -530,13 +519,17 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
     pool = await list_active_pool(session, reseller_id=scope)
     min_wallet = int(cfg["min_wallet"])
     wallet = await get_wallet_balance(session, user, shop_id=scope) if min_wallet > 0 else 0
-    reason = _block_reason(
-        has_pool=bool(pool),
-        daily_full=daily_limit > 0 and spins_today >= daily_limit,
-        cooldown_remaining=cooldown_remaining,
-        short_of_points=free_left <= 0 and cost > 0 and pts < cost,
-        wallet_short=wallet_floor_message(min_wallet) if min_wallet > 0 and wallet < min_wallet else None,
-    )
+    if bonus_left > 0:
+        # A won bonus spin passes the wait, the daily cap and the wallet floor (see ``spin``).
+        reason = None if any(p.prize_type != PRIZE_FREE_SPIN for p in pool) else "استخر جوایز خالی است"
+    else:
+        reason = _block_reason(
+            has_pool=bool(pool),
+            daily_full=daily_limit > 0 and spins_today >= daily_limit,
+            cooldown_remaining=cooldown_remaining,
+            short_of_points=free_left <= 0 and cost > 0 and pts < cost,
+            wallet_short=wallet_floor_message(min_wallet) if min_wallet > 0 and wallet < min_wallet else None,
+        )
     can = reason is None
 
     return WheelStatus(
@@ -554,6 +547,7 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
         block_reason=reason,
         min_wallet=min_wallet,
         wallet_balance=wallet,
+        bonus_spins_left=bonus_left,
     )
 
 
@@ -630,6 +624,163 @@ async def _stored_spin(session: AsyncSession, user: BotUser, key: str, scope: in
     return _replayed(existing)
 
 
+@dataclass(slots=True)
+class _SpinPayment:
+    """How one spin was paid for: a bonus spin won on the wheel, a daily free spin, or points."""
+
+    bonus: bool = False
+    used_free: bool = False
+    cost: int = 0
+    points_tx_id: int | None = None
+
+
+async def _assert_regular_spin_allowed(
+    session: AsyncSession, user: BotUser, cfg: dict[str, Any], state: LuckyWheelUserState, scope: int | None
+) -> None:
+    """The wait, daily cap and wallet floor that every spin except a won bonus spin must pass."""
+    remaining = spin_wait_remaining(cfg, state.last_spin_at, now=_utc_now())
+    if remaining > 0:
+        raise ValueError(spin_wait_message(remaining))
+    daily_limit = int(cfg["daily_limit"])
+    if daily_limit > 0 and int(state.spins_today or 0) >= daily_limit:
+        raise ValueError("سقف چرخش روزانه پر شده")
+    await _assert_wallet_floor(session, user, cfg, scope)
+
+
+async def _user_wins_by_prize(session: AsyncSession, user_id: int, prize_ids: list[int]) -> dict[int, int]:
+    """The customer's completed wins of each prize, in one query."""
+    if not prize_ids:
+        return {}
+    rows = await session.execute(
+        select(LuckyWheelSpin.prize_id, func.count())
+        .where(
+            LuckyWheelSpin.user_id == int(user_id),
+            LuckyWheelSpin.prize_id.in_(prize_ids),
+            LuckyWheelSpin.status == "completed",
+        )
+        .group_by(LuckyWheelSpin.prize_id)
+    )
+    return {int(prize_id): int(count) for prize_id, count in rows.all()}
+
+
+async def _eligible_prizes(
+    session: AsyncSession, user: BotUser, scope: int | None, *, bonus_spin: bool
+) -> list[LuckyWheelPrize]:
+    """The pool this customer can land on now; a bonus spin cannot win another bonus spin."""
+    pool = await list_active_pool(session, reseller_id=scope)
+    if bonus_spin:
+        pool = [p for p in pool if p.prize_type != PRIZE_FREE_SPIN]
+    capped = [int(p.id) for p in pool if p.max_wins_per_user is not None]
+    wins = await _user_wins_by_prize(session, int(user.id), capped)
+    eligible = [
+        p for p in pool if p.max_wins_per_user is None or wins.get(int(p.id), 0) < int(p.max_wins_per_user)
+    ]
+    if not eligible:
+        raise ValueError("استخر جوایز خالی است")
+    return eligible
+
+
+async def _pay_for_spin(
+    session: AsyncSession, user: BotUser, state: LuckyWheelUserState, cfg: dict[str, Any], *, key: str,
+    scope: int | None,
+) -> _SpinPayment:
+    """Spend a won bonus spin first, then a daily free spin, else debit the spin cost in points."""
+    if int(state.bonus_spins_balance or 0) > 0:
+        state.bonus_spins_balance = int(state.bonus_spins_balance) - 1
+        return _SpinPayment(bonus=True, used_free=True)
+    if int(state.free_spins_balance or 0) > 0:
+        state.free_spins_balance = int(state.free_spins_balance) - 1
+        return _SpinPayment(used_free=True)
+    cost = int(cfg["spin_cost"])
+    if cost <= 0:
+        return _SpinPayment()
+    pts_tx = await debit_points(
+        session,
+        user,
+        cost,
+        tx_type="spend",
+        source="lucky_wheel",
+        reference=key[:64],
+        description="چرخش چرخ شانس",
+        idempotency_key=f"wheel_pts:{key}",
+        meta={"idempotency_key": key},
+        commit=False,
+        shop_id=scope,
+    )
+    return _SpinPayment(cost=cost, points_tx_id=pts_tx.id if pts_tx else None)
+
+
+@dataclass(slots=True)
+class _Award:
+    discount_code: str | None = None
+    gift_id: int | None = None
+
+
+async def _award_prize(
+    session: AsyncSession, user: BotUser, state: LuckyWheelUserState, prize: LuckyWheelPrize,
+    spin_row: LuckyWheelSpin, *, key: str, scope: int | None, meta: dict[str, Any],
+) -> _Award:
+    """Give the drawn prize inside the spin's transaction; the caller commits or rolls back."""
+    ptype = prize.prize_type
+    pval = int(prize.prize_value or 0)
+    award = _Award()
+    if ptype == "points" and pval > 0:
+        await credit_points(
+            session,
+            user,
+            pval,
+            tx_type="earn",
+            source="lucky_wheel",
+            reference=str(spin_row.id),
+            description=f"جایزه چرخ شانس: {prize.label}",
+            idempotency_key=f"wheel_win_pts:{key}",
+            meta={"spin_id": spin_row.id},
+            commit=False,
+            shop_id=scope,
+        )
+    elif ptype == "wallet_credit" and pval > 0:
+        await credit_wallet(
+            session,
+            user,
+            pval,
+            f"lucky_wheel:{spin_row.id}:{key}",
+            shop_id=int(scope) if scope is not None else None,
+            commit=False,
+        )
+    elif is_prize_gift(ptype) and pval > 0:
+        # A gift the customer puts on a service of their choice; no panel call inside this transaction.
+        gift = await issue_prize_gift(
+            session, shop_id=scope, user_id=int(user.id), source=SOURCE_WHEEL, key=key, prize_type=ptype,
+            amount=pval,
+        )
+        award.gift_id = int(gift.id)
+        meta["gift_id"] = award.gift_id
+    elif ptype == "discount_percent" and pval > 0:
+        ent = await issue_discount_entitlement(
+            session,
+            user,
+            percent=pval,
+            min_purchase_toman=int(prize.min_purchase_toman or 0),
+            max_discount_toman=int(prize.max_discount_toman) if prize.max_discount_toman is not None else None,
+            expires_days=int(prize.expires_days) if prize.expires_days is not None else None,
+            wheel_spin_id=int(spin_row.id),
+            reseller_id=int(scope) if scope is not None else None,
+        )
+        award.discount_code = ent.code
+        spin_row.discount_code = ent.code
+        meta["discount_code"] = ent.code
+    elif ptype == PRIZE_FREE_SPIN:
+        meta["free_spins_granted"] = grant_bonus_spins(state, pval)
+    return award
+
+
+def grant_bonus_spins(state: LuckyWheelUserState, won: int) -> int:
+    """Add won spins to the customer's bonus spins, up to the cap; returns how many were added."""
+    before = int(state.bonus_spins_balance or 0)
+    state.bonus_spins_balance = min(MAX_BONUS_SPINS, before + max(1, int(won or 0)))
+    return int(state.bonus_spins_balance) - before
+
+
 async def spin(
     session: AsyncSession,
     user: BotUser,
@@ -637,7 +788,12 @@ async def spin(
     idempotency_key: str,
     random_fn: RandomFn | None = None,
 ) -> SpinResult:
-    """Execute one spin. Idempotent on idempotency_key. Fail closed."""
+    """Execute one spin. Idempotent on idempotency_key. Fail closed.
+
+    A bonus spin won on the wheel is spent first and skips the wait, the daily cap and the wallet
+    floor: the customer already earned it with a spin that passed them. It neither counts toward
+    the daily cap nor restarts the wait, and it cannot land on another bonus spin.
+    """
     key = (idempotency_key or "").strip()[:128]
     if not key:
         raise ValueError("کلید یکتایی نامعتبر است")
@@ -654,53 +810,11 @@ async def spin(
     state = await _get_or_create_state(session, user, for_update=True)
     _refresh_day_counters(state, free_spins_daily=int(cfg["free_spins_daily"]))
 
-    remaining = spin_wait_remaining(cfg, state.last_spin_at, now=_utc_now())
-    if remaining > 0:
-        raise ValueError(spin_wait_message(remaining))
-
-    daily_limit = int(cfg["daily_limit"])
-    if daily_limit > 0 and int(state.spins_today or 0) >= daily_limit:
-        raise ValueError("سقف چرخش روزانه پر شده")
-
-    await _assert_wallet_floor(session, user, cfg, scope)
-
-    pool = await list_active_pool(session, reseller_id=scope)
-    if not pool:
-        raise ValueError("استخر جوایز خالی است")
-
-    eligible: list[LuckyWheelPrize] = []
-    for p in pool:
-        if p.max_wins_per_user is not None:
-            wins = await _user_prize_wins(session, user.id, p.id)
-            if wins >= int(p.max_wins_per_user):
-                continue
-        eligible.append(p)
-    if not eligible:
-        raise ValueError("استخر جوایز خالی است")
-
-    used_free = False
-    cost = 0
-    pts_tx_id: int | None = None
-    if int(state.free_spins_balance or 0) > 0:
-        used_free = True
-        state.free_spins_balance = int(state.free_spins_balance) - 1
-    else:
-        cost = int(cfg["spin_cost"])
-        if cost > 0:
-            pts_tx = await debit_points(
-                session,
-                user,
-                cost,
-                tx_type="spend",
-                source="lucky_wheel",
-                reference=key[:64],
-                description="چرخش چرخ شانس",
-                idempotency_key=f"wheel_pts:{key}",
-                meta={"idempotency_key": key},
-                commit=False,
-                shop_id=scope,
-            )
-            pts_tx_id = pts_tx.id if pts_tx else None
+    bonus = int(state.bonus_spins_balance or 0) > 0
+    if not bonus:
+        await _assert_regular_spin_allowed(session, user, cfg, state, scope)
+    eligible = await _eligible_prizes(session, user, scope, bonus_spin=bonus)
+    payment = await _pay_for_spin(session, user, state, cfg, key=key, scope=scope)
 
     prize = weighted_draw(eligible, random_fn=random_fn)
 
@@ -716,10 +830,10 @@ async def spin(
         prize_type=prize.prize_type,
         prize_value=int(prize.prize_value or 0),
         prize_label_snapshot=(prize.label or "")[:MAX_LABEL_LEN],
-        cost_points=cost,
-        used_free_spin=used_free,
+        cost_points=payment.cost,
+        used_free_spin=payment.used_free,
         status="completed",
-        points_tx_id=pts_tx_id,
+        points_tx_id=payment.points_tx_id,
         idempotency_key=key,
     )
     session.add(spin_row)
@@ -731,72 +845,16 @@ async def spin(
         await session.refresh(user)
         return await spin(session, user, idempotency_key=key, random_fn=random_fn)
 
-    discount_code: str | None = None
-    gift_id: int | None = None
     meta: dict[str, Any] = {"prize_id": prize.id}
+    if payment.bonus:
+        meta["bonus_spin"] = True
 
     try:
-        ptype = prize.prize_type
-        pval = int(prize.prize_value or 0)
-        if ptype == "points" and pval > 0:
-            await credit_points(
-                session,
-                user,
-                pval,
-                tx_type="earn",
-                source="lucky_wheel",
-                reference=str(spin_row.id),
-                description=f"جایزه چرخ شانس: {prize.label}",
-                idempotency_key=f"wheel_win_pts:{key}",
-                meta={"spin_id": spin_row.id},
-                commit=False,
-                shop_id=scope,
-            )
-        elif ptype == "wallet_credit" and pval > 0:
-            from app.services.wallet import credit_wallet
-
-            await credit_wallet(
-                session,
-                user,
-                pval,
-                f"lucky_wheel:{spin_row.id}:{key}",
-                shop_id=int(scope) if scope is not None else None,
-                commit=False,
-            )
-        elif is_prize_gift(ptype) and pval > 0:
-            # A gift the customer puts on a service of their choice; no panel call inside this transaction.
-            gift = await issue_prize_gift(
-                session, shop_id=scope, user_id=int(user.id), source=SOURCE_WHEEL, key=key, prize_type=ptype,
-                amount=pval,
-            )
-            gift_id = int(gift.id)
-            meta["gift_id"] = gift_id
-        elif ptype == "discount_percent" and pval > 0:
-            ent = await issue_discount_entitlement(
-                session,
-                user,
-                percent=pval,
-                min_purchase_toman=int(prize.min_purchase_toman or 0),
-                max_discount_toman=int(prize.max_discount_toman)
-                if prize.max_discount_toman is not None
-                else None,
-                expires_days=int(prize.expires_days)
-                if prize.expires_days is not None
-                else None,
-                wheel_spin_id=int(spin_row.id),
-                reseller_id=int(scope) if scope is not None else None,
-            )
-            discount_code = ent.code
-            spin_row.discount_code = ent.code
-            meta["discount_code"] = ent.code
-        elif ptype == "free_spin":
-            grant = max(1, pval)
-            state.free_spins_balance = int(state.free_spins_balance or 0) + grant
-            meta["free_spins_granted"] = grant
-
+        award = await _award_prize(session, user, state, prize, spin_row, key=key, scope=scope, meta=meta)
         prize.win_count = int(prize.win_count or 0) + 1
-        state.spins_today = int(state.spins_today or 0) + 1
-        state.last_spin_at = _utc_now()
+        if not payment.bonus:
+            state.spins_today = int(state.spins_today or 0) + 1
+            state.last_spin_at = _utc_now()
         spin_row.meta_json = json.dumps(meta, ensure_ascii=False)
 
         await session.commit()
@@ -821,8 +879,8 @@ async def spin(
         cost_points=int(spin_row.cost_points or 0),
         used_free_spin=bool(spin_row.used_free_spin),
         replayed=False,
-        discount_code=discount_code,
-        gift_id=gift_id,
+        discount_code=award.discount_code,
+        gift_id=award.gift_id,
     )
 
 
