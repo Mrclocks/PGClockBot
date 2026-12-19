@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import urlencode
 
 from app.services.customer_list import SortOption
 from app.services.pasarguard import PasarGuardError, is_panel_rejection
@@ -40,6 +41,28 @@ def parse_pg_user_sort(raw: Any) -> str:
     """A known sort code, else the default: an old or tampered value never fails the list."""
     code = str(raw or "").strip()
     return code if code in _PANEL_PARAMS else DEFAULT_SORT
+
+
+PG_USERS_PATH = "/pg/users"
+
+
+def pg_users_href(page: int = 1, *, q: str = "", sort: str = DEFAULT_SORT) -> str:
+    """A link into the web panel's PasarGuard user list; the default order and page are left out."""
+    query: dict[str, str | int] = {}
+    if q:
+        query["q"] = q
+    if parse_pg_user_sort(sort) != DEFAULT_SORT:
+        query["sort"] = parse_pg_user_sort(sort)
+    if page > 1:
+        query["page"] = int(page)
+    return f"{PG_USERS_PATH}?{urlencode(query)}" if query else PG_USERS_PATH
+
+
+def column_sort_href(code: str, *, current: str, q: str = "") -> str:
+    """A column header's link: its order from the first page, or the default order when it is already chosen,
+    so a second click on a sorted column returns to the newest first."""
+    target = DEFAULT_SORT if parse_pg_user_sort(current) == code else code
+    return pg_users_href(q=q, sort=target)
 
 
 def panel_sort_params(sort: str) -> dict[str, str]:
