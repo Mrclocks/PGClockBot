@@ -79,6 +79,7 @@ def _spin_row(result: SpinResult) -> dict:
         "discount_code": result.discount_code or "",
         "replayed": result.replayed,
         "gift": result.gift_id is not None,
+        "gift_id": result.gift_id,
     }
 
 

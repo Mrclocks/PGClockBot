@@ -65,6 +65,8 @@ from app.services.miniapp_auth import (
     resolve_mini_persona,
 )
 from app.services.miniapp_branding import platform_brand, shop_brand
+from app.services.lucky_wheel import clamp_int, waiting_free_spins, wheel_on_in
+from app.services.lucky_wheel_settings import MAX_FREE_SPINS_DAILY, SETTING_FREE_SPINS_DAILY
 from app.services.miniapp_badges import home_badges
 from app.services.miniapp_home import customer_home_summary
 from app.services.miniapp_main_app import clean_bot_username, platform_bot_username
@@ -464,6 +466,12 @@ async def _customer_summary(session: AsyncSession, user: BotUser, *, scope: Mini
     if on(ui.get("loyalty_enabled")):
         out["loyalty_enabled"] = True
         out["points"] = await points_balance(session, user, shop_id)
+    if wheel_on_in(ui):
+        daily = clamp_int(ui.get(SETTING_FREE_SPINS_DAILY), lo=0, hi=MAX_FREE_SPINS_DAILY, default=0)
+        out["wheel"] = {
+            "enabled": True,
+            "free_spins": await waiting_free_spins(session, user_id, shop_id=shop_id, free_spins_daily=daily),
+        }
     return out
 
 
