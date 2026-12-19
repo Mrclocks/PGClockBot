@@ -980,3 +980,4 @@ tests/test_renewal_other_category.py
 tests/test_lucky_wheel_config.py
 tests/test_principal_provisioning_phase_2a.py
 tests/test_customer_list.py
+tests/test_pg_user_sort.py
