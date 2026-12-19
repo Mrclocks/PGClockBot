@@ -2068,28 +2068,6 @@ def backup_files_keyboard(backups: list[dict] | None = None) -> InlineKeyboardMa
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def admin_resellers_list_keyboard(
-    *,
-    page: int,
-    has_prev: bool,
-    has_next: bool,
-    rows: list[list[InlineKeyboardButton]],
-) -> InlineKeyboardMarkup:
-    """Entity names (+ optional page nav). Static chrome lives on reply KB."""
-    nav: list[InlineKeyboardButton] = []
-    if has_prev:
-        nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"adm:resellers:list:{page - 1}"))
-    if has_next:
-        nav.append(InlineKeyboardButton(text="بعد ▶️", callback_data=f"adm:resellers:list:{page + 1}"))
-    flat = [btn for row in rows for btn in row]
-    kb_rows = chunk_buttons(flat, cols=2)
-    if nav:
-        kb_rows.append(nav)
-    if not kb_rows:
-        kb_rows = [[InlineKeyboardButton(text="نماینده‌ای نیست", callback_data="adm:resellers:list:0")]]
-    return InlineKeyboardMarkup(inline_keyboard=kb_rows)
-
-
 def admin_reseller_actions(
     user_id: int,
     *,
