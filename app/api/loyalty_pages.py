@@ -31,6 +31,7 @@ from app.services.lucky_wheel import (
     SETTING_SUBMENU_ORDER,
     archive_prize,
     get_wheel_settings,
+    list_active_pool,
     list_prizes,
     list_recent_spins,
     overview_wheel_metrics,
@@ -171,7 +172,7 @@ async def _wheel_panel_context(
             "lucky_wheel_max_min_wallet": MAX_MIN_WALLET,
             "wheel_prizes": prizes,
             # What each weight means: the prize's share of the pool the wheel draws from now.
-            "wheel_chances": prize_chance_labels(prizes),
+            "wheel_chances": prize_chance_labels(await list_active_pool(session, reseller_id=reseller_id)),
             "wheel_spins": spins,
             "wheel_prize_type_labels": WHEEL_PRIZE_TYPE_LABELS,
         }
