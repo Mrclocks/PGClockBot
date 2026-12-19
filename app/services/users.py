@@ -1297,6 +1297,7 @@ DEFAULT_SETTINGS = {
     "pay_stars_enabled": "0",
     "pay_psp_enabled": "0",
     "pay_bbc_enabled": "0",
+    "pay_cardpay_enabled": "0",
     "pay_card_auto_enabled": "0",
     "pay_discount_enabled": "1",
     "custom_service_name_enabled": "0",
@@ -1323,6 +1324,16 @@ DEFAULT_SETTINGS = {
         "از دکمهٔ زیر وارد صفحهٔ پرداخت شوید و همین مبلغ را کارت‌به‌کارت کنید."
     ),
     "btn_pay_bbc": "💳 بزن به کارت",
+    "cardpay_base_url": "",
+    "cardpay_api_key": "",
+    "cardpay_api_secret": "",
+    "cardpay_bank_card_id": "",
+    "cardpay_pay_text": (
+        "مبلغ: <b>{amount}</b>\n"
+        "مبلغ دقیق واریز: <b>{unique_amount}</b>\n"
+        "از دکمهٔ زیر وارد صفحهٔ پرداخت شوید و همین مبلغ را به کارت نمایش‌داده‌شده کارت‌به‌کارت کنید."
+    ),
+    "btn_pay_cardpay": "💳 کارت‌به‌کارت خودکار",
     "card_auto_provider": "generic",
     "card_auto_webhook_secret": "",
     "card_auto_hint_text": (
@@ -2159,6 +2170,48 @@ SETTING_GROUPS = {
         ),
         ("btn_pay_bbc", "متن دکمه بزن به کارت", "text", ""),
     ],
+    "CardPay (سلف‌هاست)": [
+        (
+            "pay_cardpay_enabled",
+            "CardPay",
+            "toggle",
+            "کارت‌به‌کارت خودکار با CardPay که روی هاست خود فروشگاه نصب است: مشتری مبلغ یکتا را "
+            "واریز می‌کند و ربات بعد از تأیید CardPay، خودکار تحویل می‌دهد. نیاز به آدرس https دارد.",
+        ),
+        (
+            "cardpay_base_url",
+            "آدرس CardPay",
+            "text",
+            "آدرس https نصب CardPay روی پورت پیش‌فرض، مثل https://pay.example.com (بدون /api).",
+        ),
+        (
+            "cardpay_api_key",
+            "Public key",
+            "password",
+            "Public key همان Application در پنل CardPay. خالی بگذارید تا مقدار فعلی بماند.",
+        ),
+        (
+            "cardpay_api_secret",
+            "Secret",
+            "password",
+            "Secret همان Application؛ با آن درخواست‌ها و وب‌هوک‌ها امضا می‌شوند و جایی نمایش داده نمی‌شود. "
+            "خالی بگذارید تا مقدار فعلی بماند.",
+        ),
+        (
+            "cardpay_bank_card_id",
+            "شناسهٔ کارت مقصد",
+            "number",
+            "اختیاری. شناسهٔ کارت در پنل CardPay؛ خالی یعنی کارت پیش‌فرض همان Application.",
+        ),
+        (
+            "cardpay_pay_text",
+            "راهنمای پرداخت",
+            "textarea",
+            "متن بالای دکمهٔ پرداخت. {unique_amount} مبلغ دقیق واریز به ریال است. "
+            "متغیرها: {amount} {unique_amount} {order_id} {payment_id} {shop_title}",
+        ),
+        ("btn_pay_cardpay", "متن دکمه CardPay", "text", ""),
+    ],
     "تأیید خودکار کارت به کارت": [
         ("pay_card_auto_enabled", "تأیید خودکار کارت به کارت", "toggle", "وب‌هوک امضادار از سرویس تأیید کارت — کنار رسید دستی"),
         (
@@ -2387,6 +2440,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "درگاه آنلاین API",
         "لینک پرداخت با رسید",
         "بزن به کارت",
+        "CardPay (سلف‌هاست)",
         "رمزارز",
         "استارز تلگرام",
         "کد تخفیف",

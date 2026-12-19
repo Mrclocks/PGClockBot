@@ -191,7 +191,7 @@ from app.api.bot_overview_pages import register_bot_overview_pages
 from app.api.dashboard_trend_pages import register_dashboard_trend_pages
 from app.api.restore_gate_middleware import register_restore_gate
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
-from app.services.bbc_settlement import bbc_enable_error
+from app.services.gateway_enable_checks import payment_tab_error
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
 from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.api.home_pages import register_home_pages
@@ -3376,7 +3376,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         backup_error = normalize_backup_payload(payload) if tab == "backup" else None
         if backup_error:
             return RedirectResponse("/settings?tab=backup&err=" + quote(backup_error), status_code=303)
-        gateway_error = await bbc_enable_error(session, payload, reseller_id=None) if tab == "payment" else None
+        gateway_error = await payment_tab_error(session, payload, reseller_id=None) if tab == "payment" else None
         if gateway_error:
             back = safe_internal_next(request.query_params.get("next"), "") or "/settings?tab=payment"
             return RedirectResponse(f"{back}{'&' if '?' in back else '?'}err=" + quote(gateway_error), status_code=303)

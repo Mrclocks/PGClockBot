@@ -37,6 +37,7 @@ PAYMENT_METHOD_KEYS: tuple[str, ...] = (
     "pay_gateway_enabled",
     "pay_psp_enabled",
     "pay_bbc_enabled",
+    "pay_cardpay_enabled",
     "pay_crypto_enabled",
     "pay_stars_enabled",
 )
