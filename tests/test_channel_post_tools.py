@@ -502,8 +502,8 @@ class DraftAndOptionsFlowTests(_BotFlow):
 
 class ChannelPostToolsMigrationTests(unittest.TestCase):
     def test_upgrade_twice_and_downgrade_keep_rows(self) -> None:
-        path = Path(__file__).resolve().parents[1] / "alembic/versions/0179_channel_post_tools.py"
-        spec = importlib.util.spec_from_file_location("m0179", path)
+        path = Path(__file__).resolve().parents[1] / "alembic/versions/0180_channel_post_tools.py"
+        spec = importlib.util.spec_from_file_location("m0180", path)
         migration = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
         spec.loader.exec_module(migration)

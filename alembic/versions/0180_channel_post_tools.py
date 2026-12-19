@@ -1,7 +1,7 @@
 """Channel post tools: publishing options, removal and pinning, the forwarded post's buttons text, drafts.
 
-Revision ID: 0179_channel_post_tools
-Revises: 0178_owner_telegram_links
+Revision ID: 0180_channel_post_tools
+Revises: 0179_wheel_bonus_spins
 
 Adds to ``channel_posts``: ``silent``, ``protect_content`` and ``link_preview`` (the publishing options a
 scheduled post keeps), ``delete_after`` (when the bot removes its own post, with a partial index for the due
@@ -17,8 +17,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0179_channel_post_tools"
-down_revision: Union[str, None] = "0178_owner_telegram_links"
+revision: str = "0180_channel_post_tools"
+down_revision: Union[str, None] = "0179_wheel_bonus_spins"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
