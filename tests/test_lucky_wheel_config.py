@@ -184,7 +184,7 @@ class SettingsRouteTests(unittest.IsolatedAsyncioTestCase):
             other = LuckyWheelPrize(reseller_id=OTHER_SHOP, label="دیگری", prize_type="points", prize_value=5, weight=10)
             session.add_all([own, other])
             await session.commit()
-            fields = dict(label="۵ گیگ", prize_value=5, weight=10, sort_order=0, enabled="1", max_wins_per_user="",
+            fields = dict(label="۵ گیگ", prize_value=5, weight=10, position="", enabled="1", max_wins_per_user="",
                           min_purchase_toman=0, max_discount_toman="", expires_days="")
             response = await self.save_prize(prize_id=own.id, staff=self.staff, session=session, max_wins_global="0", **fields)
             self.assertIn("err=", response.headers["location"])
