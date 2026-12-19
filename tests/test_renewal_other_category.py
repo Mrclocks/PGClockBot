@@ -11,11 +11,12 @@ import httpx
 from sqlalchemy import func, select
 
 from app.db.models import BotUser, Order, Plan, PlanCategory, ResellerSetting, Setting
-from app.services.orders import pay_with_wallet
+from app.services.orders import pay_with_wallet, renew_service_with_plan
 from app.services.renewal_category import OTHER_CATEGORY_NOTICE, OTHER_CATEGORY_UNSUPPORTED, OWN_CATEGORY_ONLY
 from app.services.renewal_category_settings import OTHER_CATEGORY_KEY, allows_other_category
 from app.services.service_renewals import (
     PANEL_DOWN,
+    PREVIEW_STALE,
     load_renewal_choices,
     other_category_terms,
     preview_renewal,
@@ -104,6 +105,7 @@ class CategoryPanel:
         self.base = base
         self.template_error = template_error
         self.template_reads = 0
+        self.template_groups: list = [9, True, "x", 0]
 
     def __getattr__(self, name):
         return getattr(self.base, name)
@@ -112,7 +114,7 @@ class CategoryPanel:
         self.template_reads += 1
         if self.template_error:
             raise self.template_error
-        return {"id": template_id, "group_ids": [9, True, "x", 0]}
+        return {"id": template_id, "group_ids": self.template_groups}
 
 
 class OtherCategoryRenewalTests(RenewalFixture):
@@ -226,6 +228,39 @@ class OtherCategoryRenewalTests(RenewalFixture):
         self.assertTrue(preview_terms_match(preview["terms"], target))
         own = await preview_renewal(self.session, user_id=1, service=self.service, plan=self.plan)
         self.assertNotIn(OTHER_CATEGORY_NOTICE, own["warnings"])
+
+    async def pay_preview(self, target: Plan, preview: dict) -> Order:
+        return await renew_service_with_plan(
+            self.session, user_id=1, service=self.service, plan=target, request_key=preview["request_key"],
+            expected_price=preview["price"], expected_terms=preview["terms"],
+        )
+
+    async def test_the_previewed_terms_are_the_ones_frozen_on_the_order(self) -> None:
+        await self.switch_on()
+        target = await self.session.get(Plan, GROUP_PLAN)
+        preview = await preview_renewal(self.session, user_id=1, service=self.service, plan=target)
+        order = await self.pay_preview(target, preview)
+        self.assertEqual(json.loads(order.renewal_snapshot), preview["terms"])
+
+    async def test_a_category_move_after_the_preview_refuses_the_order(self) -> None:
+        await self.switch_on()
+        target = await self.session.get(Plan, OWN_SECOND)
+        preview = await preview_renewal(self.session, user_id=1, service=self.service, plan=target)
+        self.assertTrue(preview["terms"]["carry_volume"])
+        target.category_id = OTHER
+        await self.session.commit()
+        with self.assertRaisesRegex(ValueError, PREVIEW_STALE):
+            await self.pay_preview(target, preview)
+        self.assertEqual(await self.orders(), 0)
+
+    async def test_a_template_group_change_after_the_preview_refuses_the_order(self) -> None:
+        await self.switch_on()
+        target = await self.session.get(Plan, TEMPLATE_PLAN)
+        preview = await preview_renewal(self.session, user_id=1, service=self.service, plan=target)
+        self.panel.template_groups = [4]
+        with self.assertRaisesRegex(ValueError, PREVIEW_STALE):
+            await self.pay_preview(target, preview)
+        self.assertEqual(await self.orders(), 0)
 
     async def test_another_customers_service_is_refused(self) -> None:
         await self.switch_on()

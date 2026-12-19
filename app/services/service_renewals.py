@@ -47,6 +47,7 @@ GB = 1024**3
 PANEL_DOWN = "پنل الان پاسخ نداد؛ چند دقیقهٔ دیگر دوباره تلاش کنید."
 # What a panel read raises when the panel refuses, times out or cannot be reached.
 PANEL_ERRORS = (pasarguard.PasarGuardError, httpx.HTTPError, TimeoutError, OSError)
+PREVIEW_STALE = "پلن تغییر کرده یا پیش‌نمایش معتبر نیست؛ دوباره پلن تمدید را انتخاب کنید"
 PREVIEW_NOTICE = "پیش‌نمایش بر اساس مانده فعلی است؛ مصرف و گذشت زمان تا اجرای تمدید از مانده کم می‌شود."
 
 

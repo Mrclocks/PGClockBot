@@ -2917,9 +2917,14 @@ async def renew_service_with_plan(
     commit: bool = True,
     request_key: str | None = None,
     expected_price: int | None = None,
+    expected_terms: dict | None = None,
 ) -> Order:
-    """Create a pending renewal order. Caller shows pay_methods (or uses pay_with_wallet)."""
-    from app.services.service_renewals import validate_renewal_selection
+    """Create a pending renewal order. Caller shows pay_methods (or uses pay_with_wallet).
+
+    ``expected_terms`` are the terms the buyer's preview showed: an order is frozen only on those,
+    so a plan, category or template change since the preview asks for a new one.
+    """
+    from app.services.service_renewals import PREVIEW_STALE, validate_renewal_selection
 
     shop_rid = _shop_reseller_id()
     if request_key is not None:
@@ -2933,6 +2938,8 @@ async def renew_service_with_plan(
     terms = await validate_renewal_selection(
         session, user_id=user_id, service=service, plan=plan, shop_id=shop_rid,
     )
+    if expected_terms is not None and terms != expected_terms:
+        raise ValueError(PREVIEW_STALE)
     if shop_rid is not None:
         await _assert_affordable(session, int(shop_rid), ServiceChange(
             ChargeEvent.RENEW,

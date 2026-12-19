@@ -985,6 +985,7 @@ async def svc_renew_pay(
             plan=plan,
             request_key=quote["request_key"],
             expected_price=quote["price"],
+            expected_terms=quote["terms"],
         )
         await state.update_data(renewal_preview=None)
     except Exception as e:
