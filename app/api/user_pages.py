@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
-from sqlalchemy import select, true
+from sqlalchemy import true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Plan
@@ -715,11 +715,8 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
         from app.services.notifications import actor_label_from_staff
         from app.services.platform_identity import is_explicit_owner_staff
         from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
-        from app.services.users_ops import (
-            build_users_ops_page,
-            normalize_users_filter,
-            scoped_users_where,
-        )
+        from app.services.users_ops import normalize_users_filter
+        from app.services.users_page import bulk_message_targets
         from app.services.users_quick import MAX_BULK_RECIPIENTS, bulk_staff_dm
 
         # Bulk is Owner-only (cross-customer blast) or reseller shop-scoped.
@@ -740,16 +737,10 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             )
         body = str(form.get("body") or form.get("text") or "")
 
-        result = await session.execute(
-            select(BotUser).where(scoped_users_where(scope)).order_by(BotUser.id.desc()).limit(200)
+        # Every customer of this shop in the filter, judged by this shop's own services.
+        targets = await bulk_message_targets(
+            session, shop_id=scope, filter_key=fk, limit=MAX_BULK_RECIPIENTS
         )
-        users = list(result.scalars().all())
-        rows, _counts, _fk = await build_users_ops_page(
-            session, users, filter_key=fk
-        )
-        targets = [r.user for r in rows if r.user and not r.user.is_blocked][
-            :MAX_BULK_RECIPIENTS
-        ]
         if not targets:
             return _redirect_list_form(form, err="گیرنده‌ای در این فیلتر نیست")
         try:
