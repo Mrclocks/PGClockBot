@@ -983,3 +983,7 @@ tests/test_customer_list.py
 tests/test_pg_user_sort.py
 tests/test_reseller_list.py
 tests/test_users_page.py
+#
+# Binding a shop owner's real Telegram account: one-time hashed link, owner-only issue, main bot only,
+# accounts with history or another role are never retired, one shop per link.
+tests/test_owner_telegram_link.py

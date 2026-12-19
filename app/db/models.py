@@ -706,6 +706,40 @@ class NotifyBotHandoff(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class OwnerTelegramLink(Base):
+    """A one-time link that binds a shop owner's real Telegram account to the shop.
+
+    A shop granted to an existing PasarGuard admin starts on an internal (negative) Telegram id.
+    The platform owner issues a link; opening it in the main bot moves the shop owner's account to
+    the opener's Telegram id. Only ``token_hash`` (SHA-256) is stored; at most one live link per shop.
+    """
+
+    __tablename__ = "owner_telegram_links"
+    __table_args__ = (Index("ix_owner_telegram_links_expires_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), unique=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PgAdminOwnerAccount(Base):
+    """The real Telegram account bound to an existing PasarGuard admin's shop (``owner_telegram_link``).
+
+    A revoked shop loses its profile but keeps its owner row; a later grant to the same PasarGuard admin
+    finds that row here (the row no longer has the internal Telegram id it was first found by).
+    """
+
+    __tablename__ = "pg_admin_owner_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Lower-cased PasarGuard admin username.
+    pg_username: Mapped[str] = mapped_column(String(128), unique=True)
+    bot_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), unique=True)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CustomerNotice(Base):
     """A message telling a customer what staff did to their service, sent by a throttled worker.
 
