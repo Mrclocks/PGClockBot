@@ -11,9 +11,9 @@ const options = sortOptions([
   {listLabel: "جدیدترین", listDir: "descending", listOrder: "1", sortType: "num"},
 ]);
 assert.deepEqual(options, [
-  {value: "5:descending", label: "جدیدترین"},
-  {value: "3:ascending", label: "زودترین انقضا"},
-  {value: "1:ascending", label: "نام"},
+  {value: "5:descending", label: "جدیدترین", active: false},
+  {value: "3:ascending", label: "زودترین انقضا", active: false},
+  {value: "1:ascending", label: "نام", active: false},
 ], "only marked, sortable columns, one direction each, in the marked order");
 
 assert.deepEqual(
@@ -29,6 +29,15 @@ assert.deepEqual(
   sortOptions([{listLabel: "جدیدترین", listDir: "descending", sortType: "num"}, {label: "نام", sortType: "text"}]),
   [],
   "a single choice is no menu",
+);
+
+assert.deepEqual(
+  sortOptions([
+    {listLabel: "فوری‌ترین", listDir: "descending", listOrder: "0", sortType: "server"},
+    {listLabel: "بیشترین موجودی", listDir: "descending", listOrder: "3", sortType: "server", active: true},
+  ]).map((o) => [o.label, o.active]),
+  [["فوری‌ترین", false], ["بیشترین موجودی", true]],
+  "the order the server applied is the chosen option",
 );
 
 assert.deepEqual(parseSortValue("3:descending"), {index: 3, direction: "descending"});

@@ -2969,16 +2969,25 @@ function readCsrfToken() {
         });
         dataRows.concat(emptyRows).forEach((tr) => tbody.appendChild(tr));
       }
+      /* A header with data-sort-href is sorted by the server across every row, not just this page. */
+      function activate(table, th) {
+        const href = th.getAttribute('data-sort-href');
+        if (href) {
+          if (href.charAt(0) === '/' && href.charAt(1) !== '/') window.location.assign(href);
+          return;
+        }
+        sortTable(table, th);
+      }
       function bind(table) {
         if (!(table instanceof HTMLTableElement)) return;
         table.querySelectorAll('thead th[data-sort-type]').forEach((th) => {
           th.setAttribute('role', 'columnheader');
           th.tabIndex = 0;
-          th.addEventListener('click', () => sortTable(table, th));
+          th.addEventListener('click', () => activate(table, th));
           th.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              sortTable(table, th);
+              activate(table, th);
             }
           });
         });
