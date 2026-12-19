@@ -574,9 +574,15 @@ async def _show_bbc_topup(
     keep_message(callback.message)
 
 
+# Every key of TOPUP_METHODS; picker buttons add an order-id placeholder and a destination id.
+TOPUP_METHOD_CALLBACK = (
+    r"^wtop:(" + "|".join(sorted(TOPUP_METHODS, key=len, reverse=True)) + r")(?::\d+(?::\w+)?)?$"
+)
+
+
 @router.callback_query(
     # Picker buttons are wtop:card:0:<dest_id> (order_id placeholder 0), matching shop pay:* shape.
-    F.data.regexp(r"^wtop:(card|gateway|psp|crypto)(?::\d+(?::\w+)?)?$"),
+    F.data.regexp(TOPUP_METHOD_CALLBACK),
     WalletStates.choose_method,
 )
 async def wtop_choose_method(
@@ -731,14 +737,6 @@ async def wtop_choose_method(
         await remember_prompt(state, callback.message, cancel_code="w_rcpt")
         # The card number or address must stay while the person pays elsewhere.
         keep_message(callback.message)
-
-
-@router.callback_query(F.data == "wtop:cardpay", WalletStates.choose_method)
-async def wtop_choose_cardpay(
-    callback: CallbackQuery, session: AsyncSession, state: FSMContext, db_user: BotUser
-) -> None:
-    """The inline top-up button of CardPay; the shared method picker does the checks."""
-    await wtop_choose_method(callback, session, state, db_user)
 
 
 @router.message(WalletStates.choose_method)
