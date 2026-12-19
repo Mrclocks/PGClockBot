@@ -22,6 +22,7 @@ from app.bot.nav_inline import with_inline_back
 from app.bot.nav_input import CancelEntry, ask_text, finish_text_step, register_cancel_code, try_legacy_cancel
 from app.bot.tg_utils import safe_edit_text
 from app.bot.upkeep_entries import TRIAL_RESET_CALLBACK
+from app.bot.view_switch import ViewOption, html_screen_rich, with_keyboard_switch
 from app.config import get_settings
 from app.db.models import BotUser
 from app.services.user_errors import domain_error_text
@@ -48,6 +49,14 @@ SHOP_BACK = "nv:res:home"
 
 class TrialMessageStates(StatesGroup):
     text = State()
+
+
+def filter_options(current: str) -> list[ViewOption]:
+    """The filter tabs; a new filter starts again from the newest trial."""
+    return [
+        ViewOption(label=label, callback_data=f"tru:l:{key}:0", active=key == current)
+        for key, label in FILTER_LABELS.items()
+    ]
 
 
 def _customer_callback(staff: dict, user_id: int) -> str:
@@ -94,11 +103,6 @@ async def show_trial_users(
         )])
     if not page.rows:
         body.append("موردی پیدا نشد.")
-    filters = [
-        InlineKeyboardButton(text=("✓ " if key == trial_filter else "") + label, callback_data=f"tru:l:{key}:0")
-        for key, label in FILTER_LABELS.items()
-    ]
-    rows.insert(0, filters)
     if page.next_before:
         rows.append([InlineKeyboardButton(text="بعدی ▶️", callback_data=f"tru:l:{trial_filter}:{page.next_before}")])
     if page.rows and await _can_manage(session, db_user, is_reseller_bot, reseller_owner_id):
@@ -107,7 +111,12 @@ async def show_trial_users(
     ui = await get_all_settings(session)
     markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, PLATFORM_BACK if is_platform_admin(staff) else SHOP_BACK)
     if callback.message:
-        await safe_edit_text(callback.message, format_message("🧪 کاربران تست", "\n".join(body)), reply_markup=markup)
+        text = format_message("🧪 کاربران تست", "\n".join(body))
+        tabs = filter_options(trial_filter)
+        await safe_edit_text(
+            callback.message, text, reply_markup=markup,
+            rich_message=html_screen_rich(text, tabs), text_markup=with_keyboard_switch(markup, tabs),
+        )
 
 
 async def _reset_rows(

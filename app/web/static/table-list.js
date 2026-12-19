@@ -2,7 +2,8 @@
    - «N سرویس» buttons open the row's nested list (aria-expanded / aria-controls).
    - The header sort menu offers only the columns a template marks with
      data-list-sort-label (one direction each, data-list-sort-dir) and drives the table's
-     own header sort (panel.js), so the desktop and the list stay in the same order.
+     own header sort (panel.js), so the desktop and the list stay in the same order. A
+     column the server sorts (data-sort-href) shows as chosen when its aria-sort is set.
    - A modal body marked [data-load-fragment] is filled from the opener's data-modal-load. */
 (function () {
   'use strict';
@@ -10,9 +11,9 @@
   /* A menu with fewer choices than this is no choice at all: it is not shown. */
   var MIN_SORT_OPTIONS = 2;
 
-  /* [{listLabel, listDir, listOrder, sortType}] in header order (null for a column that
-     is not offered) → menu options {value: "index:direction", label}, by listOrder and
-     then header order, so every list reads «جدیدترین» first and «نام» last. */
+  /* [{listLabel, listDir, listOrder, sortType, active}] in header order (null for a column
+     that is not offered) → menu options {value: "index:direction", label, active}, by
+     listOrder and then header order, so every list reads «جدیدترین» first and «نام» last. */
   function sortOptions(headers) {
     var picked = [];
     headers.forEach(function (h, index) {
@@ -23,11 +24,12 @@
         index: index,
         value: index + ':' + (h.listDir === 'descending' ? 'descending' : 'ascending'),
         label: h.listLabel,
+        active: h.active === true,
       });
     });
     if (picked.length < MIN_SORT_OPTIONS) return [];
     picked.sort(function (a, b) { return a.order - b.order || a.index - b.index; });
-    return picked.map(function (p) { return { value: p.value, label: p.label }; });
+    return picked.map(function (p) { return { value: p.value, label: p.label, active: p.active }; });
   }
 
   function parseSortValue(value) {
@@ -58,6 +60,7 @@
         listDir: th.getAttribute('data-list-sort-dir'),
         listOrder: th.getAttribute('data-list-sort-order'),
         sortType: th.getAttribute('data-sort-type'),
+        active: th.hasAttribute('data-sort-href') && th.hasAttribute('aria-sort'),
       };
     }));
     if (!options.length) {
@@ -78,6 +81,10 @@
       var opt = document.createElement('option');
       opt.value = o.value;
       opt.textContent = o.label;
+      if (o.active) {
+        placeholder.selected = false;
+        opt.selected = true;
+      }
       select.appendChild(opt);
     });
     select.hidden = false;
