@@ -22,6 +22,12 @@ PAYMENT_KEYS_BEFORE = {
     "receipt_auto_match_enabled", "receipt_match_window_minutes", "payment_reject_reasons",
 }
 
+# Keys the CardPay section added after the regroup.
+CARDPAY_KEYS = {
+    "pay_cardpay_enabled", "cardpay_base_url", "cardpay_api_key", "cardpay_api_secret",
+    "cardpay_bank_card_id", "cardpay_pay_text", "btn_pay_cardpay",
+}
+
 # The conversion fields became one per-asset editor; their saved values are still read into each
 # asset's rule (see crypto_rates.stored_rules), and the next save stores them there.
 PER_ASSET_RATE_KEYS_REPLACED = {
@@ -36,6 +42,7 @@ METHOD_SWITCH = {
     "درگاه آنلاین API": "pay_psp_enabled",
     "لینک پرداخت با رسید": "pay_gateway_enabled",
     "بزن به کارت": "pay_bbc_enabled",
+    "CardPay (سلف‌هاست)": "pay_cardpay_enabled",
     "رمزارز": "pay_crypto_enabled",
     "استارز تلگرام": "pay_stars_enabled",
     "کد تخفیف": "pay_discount_enabled",
@@ -44,7 +51,11 @@ METHOD_SWITCH = {
 
 class PaymentSettingsLayoutTests(unittest.TestCase):
     def test_no_payment_setting_is_lost_or_duplicated(self) -> None:
-        expected = (PAYMENT_KEYS_BEFORE - {"referral_bonus"} - PER_ASSET_RATE_KEYS_REPLACED) | {"crypto_asset_rates"}
+        expected = (
+            (PAYMENT_KEYS_BEFORE - {"referral_bonus"} - PER_ASSET_RATE_KEYS_REPLACED)
+            | {"crypto_asset_rates"}
+            | CARDPAY_KEYS
+        )
         self.assertEqual(keys_for_tab("payment"), expected)
         keys = [row[0] for name in TAB_SETTING_GROUPS["payment"] for row in SETTING_GROUPS[name]]
         self.assertEqual(len(keys), len(set(keys)))

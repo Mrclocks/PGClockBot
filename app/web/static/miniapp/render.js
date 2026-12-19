@@ -1643,15 +1643,95 @@
     return base + 5 * 360 + target;
   }
 
-  function wheelResultHtml(r) {
+  // Sparks thrown out of a won prize's mark; miniapp.css gives each its own angle.
+  const RESULT_SPARKS = 8;
+
+  function resultMarkHtml(won) {
+    const sparks = won
+      ? '<span class="result-spark"></span>'.repeat(RESULT_SPARKS)
+      : "";
+    return `<span class="result-mark" aria-hidden="true"><span class="result-ring"></span><span class="result-ring is-late"></span>${sparks}
+      <span class="result-icon">${icon(won ? "gift" : "close", 30)}</span></span>`;
+  }
+
+  /** The cost line of a spin result. */
+  function spinCostText(res) {
+    return res.used_free_spin ? "چرخش رایگان" : Number(res.cost_points) > 0 ? `${num(res.cost_points)} امتیاز` : "رایگان";
+  }
+
+  /**
+   * The result popup's body: a green mark for a prize, red for none, the prize and its cost, and the
+   * one next step that fits (copy the code, find the gift, spin the won spin). ``wheel`` is the wheel
+   * the server returned with the result; «دوباره بچرخان» shows only while it can spin.
+   */
+  // A gift settled from the popup reports in its tone; ``unknown`` means the answer was lost on the way.
+  const WHEEL_GIFT_DONE = { applied: "is-ok", review: "is-warn", unknown: "is-warn" };
+  const WHEEL_GIFT_KEPT = "هدیه در «هدیه‌های من» در صفحهٔ باشگاه می‌ماند.";
+
+  function isServicePrize(r) {
+    return !!r && r.prize_type === "service_plan";
+  }
+
+  /** True while the popup itself still offers a step for the won gift: claiming it, or putting it on a service. */
+  function wheelGiftPending(r, g) {
+    if (!r || !r.gift_id || !g || WHEEL_GIFT_DONE[g.status]) return false;
+    return isServicePrize(r) || (g.status === "ready" && !!(g.services && g.services.length));
+  }
+
+  function wheelGiftNoticeHtml(tone, text) {
+    return `<p class="notice ${tone} result-gift-note" role="status">${esc(faDigits(text))}</p>`;
+  }
+
+  function wheelGiftPickerHtml(g) {
+    const picked = Number(g.picked) || 0;
+    const options = g.services.map((s) => {
+      const id = Number(s.id) || 0;
+      const on = id === picked;
+      return `<button type="button" class="plan-option${on ? " is-selected" : ""}" role="radio" aria-checked="${on}" data-action="wheel-gift-pick" data-service="${id}">
+        <span class="plan-meta"><strong dir="ltr">${esc(s.name)}</strong></span></button>`;
+    }).join("");
+    return `<p class="muted sm">به کدام سرویس اضافه شود؟ بعد از اعمال، هدیه جابه‌جا نمی‌شود.</p>
+      ${g.error ? wheelGiftNoticeHtml("is-danger", g.error) : ""}
+      <div class="plan-list result-gift-list" role="radiogroup" aria-label="سرویس‌ها">${options}</div>
+      <button type="button" class="btn block" data-action="wheel-gift-apply"${picked ? "" : " disabled"}>اعمال روی سرویس</button>`;
+  }
+
+  /** The won gift's own step inside the popup: a service picker for volume and days, a claim for a plan. */
+  function wheelGiftHtml(r, g) {
+    if (!r || !r.gift) return "";
+    if (!r.gift_id || !g || g.status === "error") return `<p class="muted sm">${WHEEL_GIFT_KEPT}</p>`;
+    if (WHEEL_GIFT_DONE[g.status]) return wheelGiftNoticeHtml(WHEEL_GIFT_DONE[g.status], g.message);
+    if (isServicePrize(r)) {
+      return `${g.error ? wheelGiftNoticeHtml("is-danger", g.error) : ""}
+        <p class="muted sm">یک سرویس تازه از این پلن برایتان ساخته می‌شود.</p>
+        <button type="button" class="btn block" data-action="wheel-gift-claim">دریافت سرویس</button>`;
+    }
+    if (g.status === "loading") return loadingHtml(1);
+    if (!g.services || !g.services.length) {
+      return `<p class="muted sm">سرویسی ندارید که این هدیه را بپذیرد (سرویس فعال با حجم و زمان محدود). ${WHEEL_GIFT_KEPT}</p>`;
+    }
+    return wheelGiftPickerHtml(g);
+  }
+
+  /** ``gift`` is the popup's own state of a won volume, days or plan gift; leave it out for any other prize. */
+  function wheelResultHtml(r, wheel, gift) {
     const res = r || {};
     const won = !!res.won;
-    const cost = res.used_free_spin ? "چرخش رایگان" : Number(res.cost_points) > 0 ? `${num(res.cost_points)} امتیاز` : "رایگان";
-    return `<div class="result-head"><span class="row-icon tone-${won ? "amber" : "sky"}">${icon("gift")}</span>
-        <div><strong>${esc(res.prize_label || (won ? "جایزه" : "این بار جایزه‌ای نبود"))}</strong>
-        <span class="muted sm">${won && res.type_label ? esc(res.type_label) + "، " : ""}هزینه: ${esc(cost)}</span></div></div>
+    const eyebrow = won ? "تبریک، برنده شدید" : "بدون جایزه";
+    const title = won ? (res.prize_label || "جایزه") : "این بار جایزه‌ای نبود";
+    const chips = (won && res.type_label ? badge(res.type_label) : "") + badge("هزینه: " + spinCostText(res));
+    const pending = wheelGiftPending(res, gift);
+    const again = !pending && res.prize_type === "free_spin" && wheel && wheel.can_spin
+      ? '<button type="button" class="btn block" data-action="wheel-spin-again">دوباره بچرخان</button>' : "";
+    const label = pending ? "بعداً" : (won ? "عالی" : "باشه");
+    const close = `<button type="button" class="btn ${again || pending || !won ? "ghost " : ""}block" data-action="close-sheet">${label}</button>`;
+    return `<div class="result-pop" role="status">${resultMarkHtml(won)}
+        <span class="result-eyebrow">${eyebrow}</span>
+        <strong class="result-title">${esc(faDigits(title))}</strong>
+        <span class="result-chips">${chips}</span></div>
       ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}
-      ${res.gift ? '<p class="muted sm">جایزه به «هدیه‌های من» در صفحهٔ باشگاه اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید.</p>' : ""}`;
+      ${wheelGiftHtml(res, gift)}
+      ${again}${close}`;
   }
 
   function cashbackOfferText(o) {

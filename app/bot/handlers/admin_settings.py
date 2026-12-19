@@ -48,7 +48,7 @@ from app.services.reseller_bots import schedule_shop_menu_sync
 from app.bot.admin_menu import admin_appearance_keyboard
 from app.bot.admin_menu_entries import APPEARANCE_CALLBACK, LEGACY_GROUP_SECTIONS
 from app.bot.backup_entry import BACKUP_PANEL_CALLBACK
-from app.services.bbc_settlement import ENABLED_KEY as BBC_ENABLED_KEY, bbc_enable_error
+from app.services.gateway_enable_checks import GATEWAY_ENABLE_CHECKS, GATEWAY_SETUP_HELP
 from app.services.service_import_config import (
     KEY_ENABLED as IMPORT_KEY_ENABLED,
     KEY_MAX_PER_USER as IMPORT_KEY_MAX_PER_USER,
@@ -356,6 +356,7 @@ SECTIONS: dict[str, dict] = {
                 ("pay_gateway_enabled", "درگاه لینک", "toggle"),
                 ("pay_psp_enabled", "درگاه API", "toggle"),
                 ("pay_bbc_enabled", "بزن به کارت (bezanbecard.ir)", "toggle"),
+                ("pay_cardpay_enabled", "CardPay (سلف‌هاست)", "toggle"),
                 ("pay_crypto_enabled", "رمزارز", "toggle"),
                 ("pay_stars_enabled", "استارز", "toggle"),
             ]),
@@ -365,6 +366,13 @@ SECTIONS: dict[str, dict] = {
             ("bbc", "بزن به کارت", [
                 ("bbc_api_key", "کلید API (bezanbecard.ir)", SECRET),
                 ("bbc_pay_text", "راهنمای مشتری", "textarea"),
+            ]),
+            ("cardpay", "CardPay", [
+                ("cardpay_base_url", "آدرس CardPay", "text"),
+                ("cardpay_api_key", "Public key", SECRET),
+                ("cardpay_api_secret", "Secret", SECRET),
+                ("cardpay_bank_card_id", "شناسهٔ کارت مقصد (اختیاری)", "text"),
+                ("cardpay_pay_text", "راهنمای مشتری", "textarea"),
             ]),
             ("crypto", "رمزارز", [*CRYPTO_WALLET_FIELDS, *CRYPTO_RATE_FIELDS]),
             ("stars", "استارز", list(STARS_FIELDS)),
@@ -759,10 +767,12 @@ def _field_button(ui: dict, key: str, label: str, kind: str) -> InlineKeyboardBu
     return InlineKeyboardButton(text=f"✏️ {label}: {shown}", callback_data=f"adm:st:edit:{key}")
 
 
-def _bbc_fields_intro(title: str) -> str:
-    from app.services.payment_providers.bezanbecard import SETUP_HELP_HTML
-
-    return f"<b>{title}</b>\n\n{SETUP_HELP_HTML}\n\nبرای تغییر، روی مورد بزنید."
+def _gateway_fields_intro(sub_id: str, title: str) -> str | None:
+    """The setup guide above a card-to-card gateway's fields, or None for other sections."""
+    help_html = GATEWAY_SETUP_HELP.get(sub_id)
+    if help_html is None:
+        return None
+    return f"<b>{title}</b>\n\n{help_html}\n\nبرای تغییر، روی مورد بزنید."
 
 
 async def _render_fields(
@@ -837,7 +847,7 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
             extra_rows=extra,
         )
     if isinstance(payload, list):
-        intro = _bbc_fields_intro(title) if sub_id == "bbc" else None
+        intro = _gateway_fields_intro(sub_id, title)
         await _render_fields(
             callback,
             session,
@@ -1131,7 +1141,7 @@ async def _settings_location_panel(
             extra_rows=extra,
         )
     if isinstance(payload, list):
-        intro = _bbc_fields_intro(title) if sub_id == "bbc" else None
+        intro = _gateway_fields_intro(sub_id, title)
         return await _fields_panel(
             session,
             title=title,
@@ -1305,8 +1315,8 @@ async def _flip_setting(session: AsyncSession, key: str) -> str | None:
     Returns the reason when the switch may not be turned on (nothing is saved then).
     """
     new_on = not on(await get_setting(session, key))
-    if new_on and key == BBC_ENABLED_KEY:
-        refusal = await bbc_enable_error(session, {key: "1"}, reseller_id=None)
+    if new_on and key in GATEWAY_ENABLE_CHECKS:
+        refusal = await GATEWAY_ENABLE_CHECKS[key](session, {key: "1"}, reseller_id=None)
         if refusal:
             return refusal
     if key == MINIAPP_SHOPS_SWITCH:

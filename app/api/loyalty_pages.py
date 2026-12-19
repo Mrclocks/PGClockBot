@@ -17,6 +17,7 @@ from app.db.models import (
     PointsRule,
     PointsTransaction,
 )
+from app.services.db_safe import rollback_quiet
 from app.services.formatting import bot_user_panel_label
 from app.services.loyalty import (
     EVENT_LABELS,
@@ -47,6 +48,14 @@ from app.services.lucky_wheel_config import (
     prize_chance_labels,
     spin_gap,
     wheel_settings_values,
+)
+from app.services.lucky_wheel_positions import (
+    end_sort_order,
+    live_prizes_for_update,
+    parse_position,
+    place_prize,
+    position_options,
+    wheel_positions,
 )
 from app.services.lucky_wheel_settings import MAX_MIN_WALLET
 from app.services.platform_identity import is_explicit_owner_staff
@@ -117,6 +126,9 @@ def _empty_wheel_context() -> dict:
         "lucky_wheel_min_wallet": 0,
         "lucky_wheel_max_min_wallet": MAX_MIN_WALLET,
         "wheel_prizes": [],
+        "wheel_positions": {},
+        "wheel_position_options": [],
+        "wheel_new_position_options": [],
         "wheel_chances": {},
         "wheel_spins": [],
         "wheel_prize_type_labels": WHEEL_PRIZE_TYPE_LABELS,
@@ -171,6 +183,9 @@ async def _wheel_panel_context(
             "lucky_wheel_min_wallet": int(cfg["min_wallet"]),
             "lucky_wheel_max_min_wallet": MAX_MIN_WALLET,
             "wheel_prizes": prizes,
+            "wheel_positions": wheel_positions(prizes),
+            "wheel_position_options": position_options(prizes, for_new=False),
+            "wheel_new_position_options": position_options(prizes, for_new=True),
             # What each weight means: the prize's share of the pool the wheel draws from now.
             "wheel_chances": prize_chance_labels(await list_active_pool(session, reseller_id=reseller_id)),
             "wheel_spins": spins,
@@ -688,7 +703,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         prize_type: str = Form(...),
         prize_value: int = Form(0),
         weight: int = Form(10),
-        sort_order: int = Form(100),
+        position: str = Form(""),
         min_purchase_toman: int = Form(0),
         max_discount_toman: str = Form(""),
         expires_days: str = Form(""),
@@ -704,20 +719,26 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             value = await staff_prize_value(
                 session, shop_id=scope, prize_type=prize_type, value=int(prize_value), plan_field=gift_plan_id,
             )
-            await upsert_prize(
+            live = await live_prizes_for_update(session, reseller_id=scope)
+            slot = parse_position(position, count=len(live) + 1)
+            prize = await upsert_prize(
                 session,
                 reseller_id=scope,
                 label=label,
                 prize_type=prize_type,
                 prize_value=value,
                 weight=int(weight),
-                sort_order=int(sort_order),
+                sort_order=end_sort_order(live),
                 enabled=True,
                 min_purchase_toman=max(0, int(min_purchase_toman or 0)),
                 max_discount_toman=int(mx) if mx.isdigit() else None,
                 expires_days=int(ex) if ex.isdigit() else None,
+                commit=False,
             )
+            await place_prize(session, reseller_id=scope, prize_id=int(prize.id), position=slot)
+            await session.commit()
         except ValueError as e:
+            await rollback_quiet(session)
             return _wheel_redirect(str(e)[:200])
         return _wheel_redirect(saved=True)
 
@@ -729,7 +750,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         label: str = Form(...),
         prize_value: int = Form(0),
         weight: int = Form(1),
-        sort_order: int = Form(0),
+        position: str = Form(""),
         enabled: str = Form("0"),
         max_wins_global: str = Form(""),
         max_wins_per_user: str = Form(""),
@@ -749,6 +770,8 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         try:
             global_cap = optional_cap(max_wins_global, label="سقف کل برد")
             user_cap = optional_cap(max_wins_per_user, label="سقف برد هر مشتری")
+            live = await live_prizes_for_update(session, reseller_id=scope)
+            slot = parse_position(position, count=len(live))
             await upsert_prize(
                 session,
                 reseller_id=scope,
@@ -757,15 +780,19 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
                 prize_type=prize.prize_type,
                 prize_value=int(prize_value),
                 weight=int(weight),
-                sort_order=int(sort_order),
+                sort_order=int(prize.sort_order or 0),
                 enabled=str(enabled) in {"1", "on", "true", "yes"},
                 max_wins_global=global_cap,
                 max_wins_per_user=user_cap,
                 min_purchase_toman=max(0, int(min_purchase_toman or 0)),
                 max_discount_toman=int(mx) if mx.isdigit() else None,
                 expires_days=int(ex) if ex.isdigit() else None,
+                commit=False,
             )
+            await place_prize(session, reseller_id=scope, prize_id=int(prize_id), position=slot)
+            await session.commit()
         except ValueError as e:
+            await rollback_quiet(session)
             return _wheel_redirect(str(e)[:200])
         return _wheel_redirect(saved=True)
 

@@ -69,9 +69,10 @@ TOPUP_METHODS: dict[str, tuple[str, str]] = {
     "gateway": ("pay_gateway_enabled", PaymentMethod.GATEWAY.value),
     "psp": ("pay_psp_enabled", PaymentMethod.PSP.value),
     "bbc": ("pay_bbc_enabled", PaymentMethod.BBC.value),
+    "cardpay": ("pay_cardpay_enabled", PaymentMethod.CARDPAY.value),
     "crypto": ("pay_crypto_enabled", PaymentMethod.CRYPTO.value),
 }
-# BezanBeCard needs its matching checkout screen, which only the bot has.
+# BezanBeCard and CardPay need their matching checkout screen, which only the bot has.
 OUTSIDE_BOT_METHODS = ("card", "gateway", "psp", "crypto")
 RECEIPT_METHODS = frozenset({"card", "gateway", "crypto"})
 METHOD_LABELS = {
@@ -227,7 +228,7 @@ def topup_options(ui: dict) -> dict[str, Any]:
         "presets": parse_topup_presets(ui)[:PRESET_LIMIT],
         "min_amount": MIN_TOPUP_AMOUNT,
         "max_amount": MAX_TOPUP_AMOUNT,
-        "bot_only": on(ui.get(TOPUP_METHODS["bbc"][0])),
+        "bot_only": any(on(ui.get(TOPUP_METHODS[key][0])) for key in ("bbc", "cardpay")),
     }
 
 

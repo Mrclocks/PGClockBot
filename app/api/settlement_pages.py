@@ -5,6 +5,7 @@ Public surface:
   - Real PSP return (GET/POST) — verifies via provider API
   - Card-auto webhooks — per-tenant path + HMAC secret from that tenant only
   - BezanBeCard callback/return — tenant path + checkout token; always re-fetches API
+  - CardPay webhook/return — tenant path + checkout token (+ signature); always re-fetches API
   - Mock checkout/pay — ONLY when ALLOW_SETTLEMENT_MOCK=1 + one-time token
 """
 
@@ -16,7 +17,7 @@ import uuid
 from html import escape
 from typing import Any, Callable
 
-from fastapi import Depends, Form, Request
+from fastapi import BackgroundTasks, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -275,7 +276,7 @@ def _register_checkout_go(app: Any, get_db: Callable[..., Any]) -> None:
         return RedirectResponse(url=target, status_code=302)
 
 
-def _bbc_return_page(settlement: Any) -> tuple[str, str, str]:
+def _card_match_return_page(settlement: Any) -> tuple[str, str, str]:
     """What the payer sees after the payment page; never internal ids or reasons."""
     status = settlement.status
     error = str(settlement.error_message or "")
@@ -814,7 +815,7 @@ def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
             return JSONResponse({"ok": False}, status_code=500)
         if not as_html:
             return JSONResponse({"ok": True})
-        kind, title, message = _bbc_return_page(settlement)
+        kind, title, message = _card_match_return_page(settlement)
         return await _status(
             request,
             session,
@@ -863,6 +864,86 @@ def _register_bbc(app: Any, get_db: Callable[..., Any]) -> None:
         )
 
 
+async def _bounded_body(request: Request, limit: int) -> bytes | None:
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > limit:
+            return None
+        body.extend(chunk)
+    return bytes(body)
+
+
+def _register_cardpay(app: Any, get_db: Callable[..., Any]) -> None:
+    @app.post("/payments/settlement/cardpay/tenant/{tenant_key}/callback/{settlement_id}")
+    async def cardpay_webhook(
+        tenant_key: int,
+        settlement_id: int,
+        request: Request,
+        background: BackgroundTasks,
+        session: AsyncSession = Depends(get_db),
+    ):
+        from app.services.cardpay_settlement import MAX_WEBHOOK_BODY, accept_cardpay_webhook, check_after_webhook
+        from app.services.payment_providers.cardpay import SIGNATURE_HEADER
+
+        body = await _bounded_body(request, MAX_WEBHOOK_BODY)
+        if body is None:
+            return JSONResponse({"received": False}, status_code=413)
+        try:
+            due = await accept_cardpay_webhook(
+                session,
+                settlement_id=settlement_id,
+                tenant_key=tenant_key,
+                token=(request.query_params.get("t") or "").strip(),
+                body=body,
+                signature=request.headers.get(SIGNATURE_HEADER),
+            )
+        except ValueError:
+            logger.info("cardpay webhook rejected tenant=%s settlement=%s", tenant_key, settlement_id)
+            return JSONResponse({"received": False}, status_code=404)
+        except PermissionError:
+            logger.warning("cardpay webhook signature invalid tenant=%s settlement=%s", tenant_key, settlement_id)
+            return JSONResponse({"received": False}, status_code=401)
+        if due:
+            # CardPay sends webhooks while serving another request; it is asked only after this answer.
+            background.add_task(check_after_webhook, settlement_id)
+        return JSONResponse({"received": True})
+
+    @app.get("/payments/settlement/cardpay/tenant/{tenant_key}/return/{settlement_id}")
+    async def cardpay_return(
+        tenant_key: int,
+        settlement_id: int,
+        request: Request,
+        session: AsyncSession = Depends(get_db),
+    ):
+        from app.services.cardpay_settlement import handle_cardpay_return
+
+        shop_id = int(tenant_key) if int(tenant_key) > 0 else None
+        try:
+            settlement = await handle_cardpay_return(
+                session,
+                settlement_id=settlement_id,
+                tenant_key=tenant_key,
+                token=(request.query_params.get("t") or "").strip(),
+            )
+        except ValueError:
+            logger.info("cardpay link rejected tenant=%s settlement=%s", tenant_key, settlement_id)
+            return await _status(
+                request,
+                session,
+                shop_owner_id=shop_id,
+                kind="error",
+                title="این لینک پرداخت معتبر نیست",
+                message="به ربات برگردید و وضعیت سفارش را آنجا ببینید.",
+                http_status=404,
+            )
+        except Exception:
+            return await _payment_tracking_page(request, session, shop_owner_id=shop_id, settlement_id=settlement_id)
+        kind, title, message = _card_match_return_page(settlement)
+        return await _status(
+            request, session, shop_owner_id=settlement.shop_owner_id, kind=kind, title=title, message=message
+        )
+
+
 def register_settlement_pages(app, *, get_db):
     _register_checkout_go(app, get_db)
     _register_mock_psp(app, get_db)
@@ -871,3 +952,4 @@ def register_settlement_pages(app, *, get_db):
     register_variza_webhook(app, get_db)
     _register_card_auto(app, get_db)
     _register_bbc(app, get_db)
+    _register_cardpay(app, get_db)
