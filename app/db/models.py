@@ -706,6 +706,24 @@ class NotifyBotHandoff(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class OwnerTelegramLink(Base):
+    """A one-time link that binds a shop owner's real Telegram account to the shop.
+
+    A shop granted to an existing PasarGuard admin starts on an internal (negative) Telegram id.
+    The platform owner issues a link; opening it in the main bot moves the shop owner's account to
+    the opener's Telegram id. Only ``token_hash`` (SHA-256) is stored; at most one live link per shop.
+    """
+
+    __tablename__ = "owner_telegram_links"
+    __table_args__ = (Index("ix_owner_telegram_links_expires_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), unique=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CustomerNotice(Base):
     """A message telling a customer what staff did to their service, sent by a throttled worker.
 

@@ -40,6 +40,7 @@ from app.services.list_query import parse_record_id
 from app.services.db_safe import rollback_quiet
 from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.owner_telegram_link import needs_owner_link
 from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.volume_allocation import apply_create_form_oversell, apply_oversell_switch, list_oversold_shop_ids
 from app.services.pasarguard import get_pg
@@ -701,6 +702,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             "flash_ok": request.query_params.get("ok"),
             "flash_err": request.query_params.get("err"),
             "color_tags": color_tags_for_ui(),
+            "needs_owner_link": needs_owner_link(user),
             "pg_api_key_ready": False,
             "owner_can_toggle_oversell": is_explicit_owner_staff(staff),
             "credit": await credit_overview(session, int(user.id), balance=int(user.wallet_balance or 0))

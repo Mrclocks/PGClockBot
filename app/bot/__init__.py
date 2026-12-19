@@ -224,6 +224,7 @@ def bot_routers() -> list[Router]:
         trial_users_view,
         stale_menu,
         notify_bot_open,
+        owner_telegram_link,
         start,
         terms,
         support,
@@ -268,6 +269,8 @@ def bot_routers() -> list[Router]:
         quick_answers.router,
         # Before start: a /start link that reopens a notification-bot notice.
         notify_bot_open.router,
+        # Before start: a /start link that binds a shop owner's real Telegram account.
+        owner_telegram_link.router,
         start.router,
         terms.router,
         # Before purchase_contact: its phone step takes a contact only while the gate asks for one.
