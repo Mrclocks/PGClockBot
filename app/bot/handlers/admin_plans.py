@@ -183,12 +183,17 @@ def _back_row(cb: str, ui: dict | None = None) -> list[InlineKeyboardButton]:
 async def _persist(session: AsyncSession) -> None:
     await session.commit()
 
+async def _platform_trial(session: AsyncSession) -> Plan | None:
+    """The owner's trial plan; a shop's own trial plan never stands in for it."""
+    return await session.scalar(
+        select(Plan)
+        .where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
+        .order_by(Plan.id)
+        .limit(1)
+    )
+
 async def _ensure_trial(session: AsyncSession) -> Plan:
-    trial = (
-        await session.execute(
-            select(Plan).where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
-        )
-    ).scalar_one_or_none()
+    trial = await _platform_trial(session)
     if trial:
         return trial
     trial = Plan(
@@ -247,7 +252,9 @@ async def users_plans_overview_view(session: AsyncSession, page_index: int = 0) 
     from app.bot.nav_inline import admin_plans_audience_keyboard
 
     ui = await get_all_settings(session)
-    result = await session.execute(exclude_custom_order_plans(select(Plan)).order_by(Plan.sort_order, Plan.id))
+    # The owner's plans only: each shop lists its own catalog in its own bot.
+    platform_plans = select(Plan).where(Plan.owner_reseller_id.is_(None))
+    result = await session.execute(exclude_custom_order_plans(platform_plans).order_by(Plan.sort_order, Plan.id))
     plans = list(result.scalars().all())
     fixed = [p for p in plans if not p.is_trial]
     trial = [p for p in plans if p.is_trial][:1]
@@ -333,7 +340,9 @@ async def users_fixed_list_view(session: AsyncSession, page_index: int = 0) -> t
 
     ui = await get_all_settings(session)
     result = await session.execute(
-        exclude_custom_order_plans(select(Plan).where(Plan.is_trial.is_(False))).order_by(Plan.sort_order, Plan.id)
+        exclude_custom_order_plans(
+            select(Plan).where(Plan.is_trial.is_(False), Plan.owner_reseller_id.is_(None))
+        ).order_by(Plan.sort_order, Plan.id)
     )
     page = page_of(list(result.scalars().all()), page_index, USER_PLANS_PAGE_SIZE)
     if not page.total:
@@ -394,9 +403,7 @@ async def send_users_custom(message: Message, session: AsyncSession) -> None:
     await present_inline_only(message, text=text, inline=markup)
 
 async def _build_trial_screen(session: AsyncSession) -> tuple[str, InlineKeyboardMarkup]:
-    trial = (
-        await session.execute(select(Plan).where(Plan.is_trial.is_(True)))
-    ).scalar_one_or_none()
+    trial = await _platform_trial(session)
     ui = await get_all_settings(session)
     if trial:
         gb = (

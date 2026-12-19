@@ -17,7 +17,9 @@ from app.bot.broadcast_media_input import TEXT_PROMPT
 from app.bot.handlers.admin_broadcast_confirm import preview_broadcast
 from app.bot.handlers.admin_states import AdminStates
 from app.bot.handlers.admin_plan_editor import register_admin_plan_editor
+from app.bot.list_pages import page_base, page_number
 from app.bot.message_button_picker import ask_for_buttons, register_flow
+from app.bot.staff_service_list import service_list_view
 from app.bot.auth import (
     platform_can_manage_representatives,
     require_bot_owner,
@@ -41,10 +43,8 @@ from app.services.formatting import (
     order_status_fa,
 )
 from app.services.staff_cards import (
+    STAFF_SERVICES_PAGE_SIZE,
     format_adjust_prompt,
-    SERVICE_BUTTON_LIMIT,
-    format_services_list,
-    format_services_list_header,
     StaffCustomerFacts,
 )
 from app.services.orders import (
@@ -65,7 +65,7 @@ from app.services.tickets import get_ticket, reply_ticket, staff_side_label
 from app.services.updates import local_version
 from app.services.user_search import clean_handle, find_bot_user
 from app.services.users import get_all_settings
-from app.services.user_services_rich import service_snapshot_rich, user_services_rich
+from app.services.user_services_rich import service_snapshot_rich
 from app.services.users_quick import quick_renew_target, quick_renew_user
 from app.bot.quick_renew_confirm import confirmed_ids, quick_renew_confirm_markup, quick_renew_confirm_text
 from app.services.billing import is_payg
@@ -73,6 +73,7 @@ from app.services.bot_user_admin import (
     ServiceSnapshot,
     admin_extend_service,
     get_owned_service,
+    page_service_snapshots,
     platform_service_customer,
     service_snapshot,
     snapshot_telegram_lines,
@@ -1345,17 +1346,21 @@ async def adm_users_services(
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    user_id = int(callback.data.split(":")[-1])
+    try:
+        user_id = int(page_base(callback.data).split(":")[-1])
+    except ValueError:
+        await callback.answer(feedback.INVALID, show_alert=True)
+        return
     _user, deny = await _platform_shop_user(session, user_id)
     if deny:
         await callback.answer(deny, show_alert=True)
         return
-    from app.services.bot_user_admin import list_service_snapshots, snapshot_telegram_lines
-
     # Answer before the panel reads so the button stops spinning at once.
     await callback.answer()
-    snaps = await list_service_snapshots(session, user_id, shop_id=None)
-    if not snaps:
+    page = await page_service_snapshots(
+        session, user_id, shop_id=None, index=page_number(callback.data), size=STAFF_SERVICES_PAGE_SIZE
+    )
+    if not page.snapshots:
         if callback.message:
             await safe_edit_text(
                 callback.message,
@@ -1370,22 +1375,18 @@ async def adm_users_services(
                 ),
             )
         return
-    shown = snaps[:SERVICE_BUTTON_LIMIT]
-    held_scope = [int(s.service.id) for s in shown]
-    without_button = max(0, len(snaps) - SERVICE_BUTTON_LIMIT)
-    text = format_services_list(
-        format_services_list_header(user_id, subject="کاربر"),
-        [snapshot_telegram_lines(snap, with_link=False) for snap in shown],
-        without_button=without_button,
-    )
+    view = service_list_view(page, user_id=user_id, subject="کاربر", list_callback=f"adm:users:svcs:{user_id}")
     if callback.message:
         await safe_edit_text(
             callback.message,
-            text,
+            view.text,
             reply_markup=kb.admin_user_services_keyboard(
-                user_id, [s.service.id for s in snaps], held_ids=await held_service_ids(session, held_scope)
+                user_id,
+                view.service_ids,
+                held_ids=await held_service_ids(session, view.service_ids),
+                pager=view.pager,
             ),
-            rich_message=user_services_rich(user_id, shown, subject="کاربر", without_button=without_button),
+            rich_message=view.rich,
         )
 
 @router.callback_query(F.data.startswith("adm:users:svc:"))

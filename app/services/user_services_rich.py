@@ -19,7 +19,6 @@ from app.services.rich_report import EMPTY_VALUE, RichSection, RichValue, Verbat
 
 LIST_TITLE = "📦 سرویس‌های {subject} #{user_id}"
 SERVICE_TITLE = "📦 سرویس #{service_id}"
-MORE_WITHOUT_BUTTON = "… و {count} سرویس دیگر که دکمه ندارد؛ با جستجوی نام سرویس پیدا کنید."
 
 
 def _service_rows(snap: ServiceSnapshot, *, copyable: bool, with_link: bool) -> list[tuple[str, RichValue]]:
@@ -44,9 +43,9 @@ def _service_rows(snap: ServiceSnapshot, *, copyable: bool, with_link: bool) -> 
 
 
 def user_services_rich(
-    user_id: int, snaps: Sequence[ServiceSnapshot], *, subject: str, without_button: int = 0
+    user_id: int, snaps: Sequence[ServiceSnapshot], *, subject: str, footer: str | None = None
 ) -> InputRichMessage:
-    """Every service in ``snaps`` under its own heading; ``without_button`` counts those left off the list.
+    """Every service in ``snaps`` under its own heading; ``footer`` (such as the page line) closes it.
 
     The list has no copy buttons: one per service would bury the service buttons under it, and each
     service's own screen copies its username and link.
@@ -58,9 +57,8 @@ def user_services_rich(
         )
         for snap in snaps
     ]
-    footer = MORE_WITHOUT_BUTTON.format(count=to_fa_digits(without_button)) if without_button > 0 else None
     title = LIST_TITLE.format(subject=subject, user_id=to_fa_digits(int(user_id)))
-    return build_rich_report(title, sections, footer=footer)
+    return build_rich_report(title, sections, footer=footer or None)
 
 
 def service_snapshot_rich(snap: ServiceSnapshot, *, notice: str | None = None) -> InputRichMessage:

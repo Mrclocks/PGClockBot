@@ -2263,6 +2263,22 @@ class PgStaffAccess(Base):
     )
 
 
+class PgAdminCreation(Base):
+    """A PasarGuard admin this platform created from the «ادمین‌ها» page.
+
+    PasarGuard keeps no record of who created an admin. A bot connected with a
+    non-owner panel account lists only the admins this platform created or manages.
+    """
+
+    __tablename__ = "pg_admin_creations"
+    __table_args__ = (Index("uq_pg_admin_creations_username", text("lower(pg_username)"), unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    pg_username: Mapped[str] = mapped_column(String(128))
+    created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class OrgPrincipal(Base):
     """Hierarchy SoT: Owner (depth 0) → depth-1 → depth-2. Not derived from role names."""
 

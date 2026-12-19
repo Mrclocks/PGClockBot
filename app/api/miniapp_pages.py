@@ -1099,10 +1099,10 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         if not retrying and sale_price(plan) > await _scope_wallet(session, user, request):
             raise HTTPException(400, "موجودی کیف پول کافی نیست")
         try:
-            from app.services.service_renewals import renewal_terms
+            from app.services.service_renewals import preview_terms_match
 
             quote = body.get("preview")
-            if not isinstance(quote, dict) or quote.get("terms") != renewal_terms(plan) or quote.get("price") != sale_price(plan) or not quote.get("request_key"):
+            if not isinstance(quote, dict) or not preview_terms_match(quote.get("terms"), plan) or quote.get("price") != sale_price(plan) or not quote.get("request_key"):
                 raise ValueError("پیش‌نمایش تمدید معتبر نیست یا پلن تغییر کرده؛ دوباره پلن را انتخاب کنید")
             order = await renew_service_with_plan(
                 session, user_id=user.id, service=svc, plan=plan, request_key=quote["request_key"], expected_price=quote["price"],

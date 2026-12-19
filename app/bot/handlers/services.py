@@ -970,12 +970,13 @@ async def svc_renew_pay(
         return
 
     from app.services.orders import renew_service_with_plan
-    from app.services.service_renewals import renewal_terms
+    from app.services.service_renewals import preview_terms_match
 
     try:
         quote = (await state.get_data()).get("renewal_preview") or {}
-        expected = {"service_id": svc.id, "plan_id": plan.id, "price": sale_price(plan), "terms": renewal_terms(plan)}
-        if not quote.get("request_key") or any(quote.get(k) != v for k, v in expected.items()):
+        expected = {"service_id": svc.id, "plan_id": plan.id, "price": sale_price(plan)}
+        stale = any(quote.get(k) != v for k, v in expected.items()) or not preview_terms_match(quote.get("terms"), plan)
+        if not quote.get("request_key") or stale:
             raise ValueError("پلن تغییر کرده یا پیش‌نمایش معتبر نیست؛ دوباره پلن تمدید را انتخاب کنید")
         order = await renew_service_with_plan(
             session,

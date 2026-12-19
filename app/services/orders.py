@@ -896,14 +896,12 @@ async def _assert_shop_can_deliver_custom(
         raise ValueError(exc.message) from exc
 
 
-async def _assert_shop_custom_plan_open(session: AsyncSession, ui: dict) -> None:
-    """The shop-wide custom plan: switched on and next to at least one active catalog plan."""
+def _assert_shop_custom_plan_open(ui: dict) -> None:
+    """The shop-wide custom plan is switched on; a shop may sell it without any fixed plan."""
     from app.services.users import on
 
     if not on(ui.get("custom_plan_enabled")):
         raise ValueError("پلن دلخواه فعال نیست")
-    if not await list_active_plans(session, include_trial=False):
-        raise ValueError("پلن دلخواه بدون پلن فعال در فروشگاه در دسترس نیست")
 
 
 def _checked_custom_size(terms: CustomTerms, data_limit_gb: float, duration_days: int) -> tuple[float, int]:
@@ -963,7 +961,7 @@ async def create_custom_order(
     ui = await get_all_settings(session)
     scope = await custom_scope(session, ui, category_id=category_id, shop_id=shop_rid)
     if scope.category_id is None:
-        await _assert_shop_custom_plan_open(session, ui)
+        _assert_shop_custom_plan_open(ui)
     terms = custom_terms(scope.ui)
     gb, days = _checked_custom_size(terms, data_limit_gb, duration_days)
     amount = calc_custom_plan_price(

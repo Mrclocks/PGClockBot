@@ -9,6 +9,7 @@ from app.bot.handlers import admin_pg_inbounds as view
 from app.services import bot_feedback_texts as feedback
 from app.services import bot_pg_page_authz as authz
 from app.services.bot_pg_page_authz import BotPgPageGate
+from tests.pg_role_fakes import OWNER_ADMIN, PARENT_ADMIN
 
 OWNER_STAFF = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active",
                "pg_permissions": ["pg_inbounds", "pg_admins"], "pg_is_owner": True, "pg_capabilities_ok": True}
@@ -100,12 +101,23 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_admin_list_escapes_names_and_panel_errors_are_hidden(self) -> None:
         pg = MagicMock()
+        pg.get_current_admin = AsyncMock(return_value=dict(OWNER_ADMIN))
         pg.get_admins = AsyncMock(return_value=[{"username": "<root>", "is_sudo": True, "role": {"name": "owner"}}])
         _, edit = await self.press(view.show_admins, "adm:pg:admins", BotPgPageGate(allowed=True, pg_client=pg))
         self.assertIn("&lt;root&gt;", edit.await_args.args[1])
         pg.get_admins = AsyncMock(side_effect=RuntimeError("password=hunter2"))
         callback, _ = await self.press(view.show_admins, "adm:pg:admins", BotPgPageGate(allowed=True, pg_client=pg))
         self.assertNotIn("hunter2", callback.answer.await_args.args[0])
+
+    async def test_a_limited_panel_account_lists_only_admins_it_manages(self) -> None:
+        pg = MagicMock()
+        pg.get_current_admin = AsyncMock(return_value=dict(PARENT_ADMIN))
+        pg.get_admins = AsyncMock(return_value=[{"username": "parent"}, {"username": "someone_else"}])
+        # No shop, staff or representative row names "someone_else" (lookup covered in test_pg_admin_visibility).
+        with patch("app.services.pg_admin_visibility.managed_admin_names", AsyncMock(return_value=set())):
+            _, edit = await self.press(view.show_admins, "adm:pg:admins", BotPgPageGate(allowed=True, pg_client=pg))
+        self.assertIn("parent", edit.await_args.args[1])
+        self.assertNotIn("someone_else", edit.await_args.args[1])
 
 
 if __name__ == "__main__":

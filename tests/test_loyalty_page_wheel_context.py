@@ -127,7 +127,7 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
             "lucky_wheel_enabled",
             "lucky_wheel_spin_cost_points",
             "lucky_wheel_daily_limit",
-            "lucky_wheel_cooldown_seconds",
+            "lucky_wheel_gap",
             "lucky_wheel_free_spins_daily",
             "loyalty_submenu_order",
             "wheel_prizes",
@@ -135,6 +135,8 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
             "wheel_prize_type_labels",
         ):
             self.assertIn(key, ctx)
+        self.assertEqual((ctx["lucky_wheel_gap"].value, ctx["lucky_wheel_gap"].unit), (0, "hours"))
+        self.assertEqual(ctx["wheel_chances"], {})
         self.assertIn("wheel_enabled", ctx["wheel_metrics"])
         self.assertIn("active_prizes", ctx["wheel_metrics"])
         self.assertIn("total_spins", ctx["wheel_metrics"])

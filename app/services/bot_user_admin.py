@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -233,13 +233,17 @@ async def _pg_client_for_bot_service(
     return get_pg()
 
 
+def _user_services_filter(bot_user_id: int, shop_id: int | None) -> tuple[Any, ...]:
+    return (UserService.bot_user_id == int(bot_user_id), shop_services_clause(shop_id))
+
+
 async def load_user_services(
     session: AsyncSession, bot_user_id: int, *, shop_id: int | None
 ) -> list[UserService]:
     rows = (
         await session.execute(
             select(UserService)
-            .where(UserService.bot_user_id == int(bot_user_id), shop_services_clause(shop_id))
+            .where(*_user_services_filter(bot_user_id, shop_id))
             .options(selectinload(UserService.plan))
             .order_by(UserService.id.desc())
         )
@@ -375,6 +379,51 @@ async def list_service_snapshots(
     out = await _snapshots(session, services[:SNAPSHOT_LIMIT])
     await session.commit()  # persist refreshed subscription urls
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotPage:
+    """One page of a customer's services, newest first, with live panel status."""
+
+    snapshots: list[ServiceSnapshot]
+    index: int
+    count: int
+    total: int
+
+    @property
+    def is_split(self) -> bool:
+        return self.count > 1
+
+
+async def page_service_snapshots(
+    session: AsyncSession, bot_user_id: int, *, shop_id: int | None, index: int, size: int
+) -> SnapshotPage:
+    """Page ``index`` (0-based) of the customer's services in ``shop_id``; past the end shows the last page.
+
+    Only the services on the page are read from the panel, so a customer with many
+    services costs the same as one with a page of them.
+    """
+    if size <= 0:
+        raise ValueError("page size must be positive")
+    where = _user_services_filter(bot_user_id, shop_id)
+    total = int(await session.scalar(select(func.count()).select_from(UserService).where(*where)) or 0)
+    count = max(1, -(-total // size))
+    index = min(max(0, int(index)), count - 1)
+    services = list(
+        (
+            await session.execute(
+                select(UserService)
+                .where(*where)
+                .options(selectinload(UserService.plan))
+                .order_by(UserService.id.desc())
+                .offset(index * size)
+                .limit(size)
+            )
+        ).scalars().all()
+    )
+    snapshots = await _snapshots(session, services)
+    await session.commit()  # persist refreshed subscription urls
+    return SnapshotPage(snapshots=snapshots, index=index, count=count, total=total)
 
 
 def _plan_matches_shop(plan: Plan, shop_id: int | None) -> bool:

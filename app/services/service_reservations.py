@@ -20,7 +20,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-import httpx
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,8 +29,8 @@ from app.services.account_hold_guard import is_service_held
 from app.services.catalog_pricing import assert_expected_price, quote_product, sale_price
 from app.services.customer_notice_queue import add_notice
 from app.services.orders import list_active_plans
-from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller, parse_group_ids
-from app.services.plan_panel_groups import plan_has_pg_link, plan_uses_panel_groups
+from app.services.pasarguard import get_pg, get_pg_for_reseller
+from app.services.plan_panel_groups import plan_has_pg_link, plan_target_group_ids, plan_uses_panel_groups
 from app.services.renewal_category import OWN_CATEGORY_ONLY, may_renew_onto
 from app.services.auto_renew_settings import offered_actions
 from app.services.service_automation import (
@@ -45,8 +44,11 @@ from app.services.service_automation import (
 )
 from app.services.service_freeze_guard import is_frozen
 from app.services.service_renewals import (
+    PANEL_DOWN,
+    PANEL_ERRORS,
     SERVICE_REMOVED_FROM_PANEL,
     current_plan_of,
+    other_category_terms,
     renewal_terms,
 )
 from app.services.service_reservation_guard import has_open_reservation
@@ -78,7 +80,6 @@ OTHER_CATEGORY_UNSUPPORTED = "این پلن گروه مشخصی در پنل ند
 SERVICE_ENDED = "حجم یا زمان این سرویس همین حالا تمام شده است؛ به‌جای رزرو از «تمدید» استفاده کنید."
 SERVICE_DISABLED = "این سرویس غیرفعال است و رزرو برای آن ممکن نیست."
 NEVER_ENDS = "حجم و زمان این سرویس نامحدود است و بستهٔ رزروی هرگز فعال نمی‌شود."
-PANEL_DOWN = "پنل الان پاسخ نداد؛ چند دقیقهٔ دیگر دوباره تلاش کنید."
 NOT_FOUND = "رزرو فعالی برای این سرویس نیست"
 CANNOT_CANCEL = "این رزرو در حال فعال‌سازی است و دیگر لغو نمی‌شود."
 FROZEN_OR_HELD = "این سرویس متوقف است؛ پس از ادامهٔ سرویس دوباره تلاش کنید."
@@ -87,8 +88,6 @@ OTHER_CATEGORY_WARNING = (
     "و حجم و زمان باقی‌ماندهٔ فعلی منتقل نمی‌شود."
 )
 STAFF_LIST_LIMIT = 50
-# What a panel read raises when the panel refuses, times out or cannot be reached.
-PANEL_ERRORS = (PasarGuardError, httpx.HTTPError, TimeoutError, OSError)
 
 
 @dataclass(slots=True)
@@ -223,15 +222,10 @@ def _assert_reservable_quota(info: Any, now: datetime) -> None:
 
 async def _target_group_ids(pg: Any, plan: Plan) -> list[int]:
     """The panel groups a plan from another category moves the user onto."""
-    if plan.pg_template_id:
-        try:
-            template = await pg.get_user_template(int(plan.pg_template_id))
-        except PANEL_ERRORS as exc:
-            raise ValueError(PANEL_DOWN) from exc
-        raw = template.get("group_ids") if isinstance(template, dict) else None
-        ids = [int(g) for g in raw if type(g) is int and g > 0] if isinstance(raw, list) else []
-    else:
-        ids = parse_group_ids(plan.pg_group_ids)
+    try:
+        ids = await plan_target_group_ids(pg, plan)
+    except PANEL_ERRORS as exc:
+        raise ValueError(PANEL_DOWN) from exc
     if not ids:
         raise ValueError(OTHER_CATEGORY_UNSUPPORTED)
     return ids
@@ -240,9 +234,7 @@ async def _target_group_ids(pg: Any, plan: Plan) -> list[int]:
 def reservation_terms(plan: Plan, *, other_category: bool, group_ids: list[int]) -> dict:
     """The renewal terms frozen on the reservation; another category carries nothing and moves groups."""
     terms = renewal_terms(plan)
-    if other_category:
-        terms.update(carry_volume=False, carry_time=False, carry_remaining=False, group_ids=list(group_ids))
-    return terms
+    return other_category_terms(terms, group_ids) if other_category else terms
 
 
 async def _assert_service_free(session: AsyncSession, service: UserService) -> None:

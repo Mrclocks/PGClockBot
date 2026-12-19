@@ -73,7 +73,7 @@ async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = 
     return {
         "wallet_pay_enabled": on(ui.get("pay_wallet_enabled")),
         "plans": [catalog_plan_row(p) for p in (([trial] if trial else []) + plans)],
-        "custom_plans": await custom_plan_offers(session, ui, shop_id=shop_id, plans=plans),
+        "custom_plans": await custom_plan_offers(session, ui, shop_id=shop_id),
     }
 
 

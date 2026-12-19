@@ -14,6 +14,7 @@ from app.bot.handlers import make_reseller_plan as flow
 from app.db import Base
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_owner_account
 
 ROLES = [
     {"id": 1, "name": "owner", "is_owner": True},
@@ -44,6 +45,7 @@ class FakePanel:
     def __init__(self, existing: tuple[str, ...] = ()) -> None:
         self.create_admin = AsyncMock(return_value={})
         self.existing = set(existing)
+        as_owner_account(self)
 
     async def get_admin_gate(self, username: str) -> tuple[str, dict | None]:
         return ("ok", {"username": username}) if username in self.existing else ("missing", None)

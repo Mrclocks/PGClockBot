@@ -1,4 +1,8 @@
-"""Keep all Telegram copies of a reviewed payment in sync with the database."""
+"""Keep all Telegram copies of a reviewed payment in sync with the database.
+
+Once a payment is decided each copy shows the outcome with a red «🗑 حذف پیام», or, when the
+sending bot has «حذف خودکار رسیدهای بررسی‌شده» on, is deleted from the staff chat.
+"""
 
 from __future__ import annotations
 
@@ -6,18 +10,21 @@ import html
 import logging
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.types import InlineKeyboardMarkup, InputRichBlockParagraph, InputRichBlockSectionHeading, InputRichMessage, Message
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.services.chat_cleanup_config import is_reviewed_receipt_cleanup_on
 from app.db.models import BotUser, Order, Payment, PaymentReviewMessage, PaymentStatus
 from app.services.formatting import format_message, format_user_label
+from app.services.notice_cleanup import with_delete_button
 from app.services.notice_links import notice_markup
 from app.services.notifications import PENDING_REVIEW_HINT, PENDING_REVIEW_TITLE, customer_markup
 from app.services.rich_text import visible_text
+from app.services.sender_settings import sending_bot_settings
 from app.services.staff_notice_card import note_paragraph, rich_from_json, rich_to_json
 from app.services.outbound_proxy import telegram_session
 
@@ -203,15 +210,22 @@ async def sync_review_messages(
             send_bot, should_close = Bot(token=token, session=telegram_session()), True
     if send_bot is None:
         return 0
+    # The bot's own switches; a bot without settings (the notification bot) answers no taps.
+    ui = await sending_bot_settings(int(send_bot.id))
+    cleanup = is_reviewed_receipt_cleanup_on(ui)
+    markup = with_delete_button(follow_up) if ui is not None else follow_up
     updated = 0
     try:
         for message in messages:
             if message.bot_id != send_bot.id:
                 continue
+            if cleanup and await _delete_copy(send_bot, message):
+                updated += 1
+                continue
             text = _reviewed_text(message, state.status, actor, state.review_note)
             rich = _reviewed_rich(message, state.status, actor, state.review_note) if message.rich else None
             try:
-                await _edit_reviewed(send_bot, message, text, rich, follow_up)
+                await _edit_reviewed(send_bot, message, text, rich, markup)
                 updated += 1
             except Exception as exc:
                 if "message is not modified" in str(exc).lower():
@@ -225,3 +239,19 @@ async def sync_review_messages(
         if should_close:
             await send_bot.session.close()
     return updated
+
+
+async def _delete_copy(send_bot: Bot, message: PaymentReviewMessage) -> bool:
+    """Delete one decided copy; False when Telegram keeps it (older than 48 hours), so it is edited instead."""
+    try:
+        await send_bot.delete_message(chat_id=message.chat_id, message_id=message.message_id)
+    except TelegramBadRequest as exc:
+        # A second sync (or staff tapping «🗑 حذف پیام») already removed it.
+        if "message to delete not found" in str(exc).lower():
+            return True
+        logger.info("reviewed receipt kept chat=%s message=%s", message.chat_id, message.message_id, exc_info=True)
+        return False
+    except TelegramAPIError:
+        logger.warning("reviewed receipt delete failed chat=%s message=%s", message.chat_id, message.message_id, exc_info=True)
+        return False
+    return True

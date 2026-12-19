@@ -5,13 +5,16 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.account_hold_guard import STAFF_HELD_REFUSAL, held_pg_user_ids
+from app.services.db_safe import rollback_quiet
 from app.services.service_freeze_guard import close_freezes_of_pg_user
 from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
 from app.services.credential_policy import validate_pg_username
@@ -30,7 +33,15 @@ from app.services.pasarguard import (
     user_group_ids,
     user_subscription_url,
 )
-from app.services.pg_admin_roles import AdminRoleError, apply_admin_role, resolve_new_admin_role_id
+from app.services.pg_admin_create import NewAdminForm, apply_checked_admin_fields
+from app.services.pg_admin_visibility import (
+    ADMIN_OUT_OF_SCOPE,
+    admin_in_scope,
+    load_admin_scope,
+    record_admin_creation,
+    visible_admins,
+)
+from app.services.pg_role_ceiling import roles_within_creator
 from app.services.pg_overview_view import overview_view, owner_user_counts
 from app.services.pg_access import (
     admins_page_hint,
@@ -2042,6 +2053,9 @@ def register_pg_pages(
             admins = await pg.get_admins()
             if not admins:
                 admins = await pg.get_admins_simple()
+            # PasarGuard lists every admin to any account that may read admins; keep this account's own.
+            scope = await load_admin_scope(pg)
+            admins = await visible_admins(session, scope, [a for a in admins or [] if isinstance(a, dict)])
             roles = await pg.get_admin_roles()
             roles_by_id = {
                 int(r.get("id")): r
@@ -2098,7 +2112,8 @@ def register_pg_pages(
             _pg_ctx(
                 staff,
                 admins=admins,
-                pg_roles=roles,
+                # The create form offers only roles the bot's own panel account may hand on.
+                pg_roles=await roles_within_creator(get_pg(), roles or []),
                 web_status=web_status,
                 admin_usage=admin_usage,
                 reseller_plans=reseller_plans,
@@ -2109,6 +2124,21 @@ def register_pg_pages(
                 active="pg_admins",
             ),
         )
+
+    async def _admin_scope_refusal(session, username: str) -> RedirectResponse | None:
+        """Refuse an action on an admin the bot's panel account neither owns the panel for nor manages."""
+        if await admin_in_scope(session, await load_admin_scope(get_pg()), username):
+            return None
+        return RedirectResponse(f"/pg/admins?err={_q(ADMIN_OUT_OF_SCOPE)}", status_code=303)
+
+    async def _remember_created_admin(session, pg_username: str, *, created_by: Any) -> None:
+        """Record the new admin so a non-owner panel account keeps listing it; the admin exists either way."""
+        try:
+            await record_admin_creation(session, pg_username=pg_username, created_by=created_by)
+            await session.commit()
+        except SQLAlchemyError:
+            logger.warning("could not record the new PasarGuard admin %s", pg_username, exc_info=True)
+            await rollback_quiet(session)
 
     @app.post("/pg/admins")
     async def pg_admins_create(
@@ -2172,59 +2202,26 @@ def register_pg_pages(
             "password": password,
             "note": note or "created from PGClockBot",
         }
-        if role_raw.isdigit():
-            rid = int(role_raw)
-            # Never assign an owner-equivalent PG role via panel create.
-            # Capability matrix is role-driven; is_owner bypasses all action checks.
-            try:
-                roles = await get_pg().get_admin_roles()
-            except Exception:
-                roles = []
-            chosen = next(
-                (r for r in (roles or []) if isinstance(r, dict) and int(r.get("id") or 0) == rid),
-                None,
+        try:
+            await apply_checked_admin_fields(
+                get_pg(),
+                payload,
+                NewAdminForm(
+                    role_raw=role_raw,
+                    sudo_requested=bool(form.get("is_sudo")),
+                    data_limit_gb=data_limit_gb,
+                    max_users=max_users,
+                    max_hwid_per_user=max_hwid,
+                ),
             )
-            if chosen and chosen.get("is_owner"):
-                return RedirectResponse(
-                    f"/pg/admins?err={_q('نمی‌توان نقش ادمین اصلی را به ادمین جدید داد')}",
-                    status_code=303,
-                )
-            payload["role_id"] = rid
-        else:
-            # Legacy sudo flag must not mint owner-equivalent admins from the panel.
-            if bool(form.get("is_sudo")):
-                return RedirectResponse(
-                    f"/pg/admins?err={_q('ساخت ادمین با دسترسی sudo از پنل مجاز نیست — یک نقش غیرمالک انتخاب کنید')}",
-                    status_code=303,
-                )
-            try:
-                apply_admin_role(payload, await resolve_new_admin_role_id(get_pg(), None))
-            except AdminRoleError as exc:
-                return RedirectResponse(f"/pg/admins?err={_q(str(exc))}", status_code=303)
-        if data_limit_gb:
-            try:
-                gb = parse_float(data_limit_gb)
-                if gb > 0:
-                    payload["data_limit"] = int(gb * (1024**3))
-            except ValueError:
-                return RedirectResponse(
-                    f"/pg/admins?err={_q('سقف حجم ادمین نامعتبر است')}",
-                    status_code=303,
-                )
-        overrides: dict = {}
-        max_users_n = parse_optional_int(max_users)
-        max_hwid_n = parse_optional_int(max_hwid)
-        if max_users_n is not None:
-            overrides["max_users"] = max_users_n
-        if max_hwid_n is not None:
-            overrides["max_hwid_per_user"] = max_hwid_n
-        if overrides:
-            payload["permission_overrides"] = overrides
+        except ValueError as exc:
+            return RedirectResponse(f"/pg/admins?err={_q(str(exc))}", status_code=303)
         try:
             await get_pg().create_admin(payload)
         except Exception as e:
             # Do not retry without role_id / with elevated flags — fail closed.
             return RedirectResponse(f"/pg/admins?err={_pg_err(e)}", status_code=303)
+        await _remember_created_admin(session, uname, created_by=staff.get("pg_admin_username"))
 
         msg = f"ادمین «{uname}» در پاسارگارد ساخته شد"
         # One web path only: reseller XOR pg_staff (never both)
@@ -2305,6 +2302,8 @@ def register_pg_pages(
         session=Depends(get_db),
     ):
         """PG-only secondary admin (pg_staff) — never creates a reseller."""
+        if (refusal := await _admin_scope_refusal(session, username)) is not None:
+            return refusal
         from app.services.pg_staff_access import (
             access_by_pg_username,
             classify_pg_admin_dict,
@@ -2428,6 +2427,8 @@ def register_pg_pages(
         session=Depends(get_db),
     ):
         """Owner extends / restores a time-limited PG admin (reseller or staff). No wallet charge."""
+        if (refusal := await _admin_scope_refusal(session, username)) is not None:
+            return refusal
         from app.db.models import ResellerPlan
         from app.services.pg_admin_subscription import (
             get_or_create_subscription,
@@ -2482,6 +2483,8 @@ def register_pg_pages(
         session=Depends(get_db),
     ):
         """Shop reseller grant — refuses when pg_staff row exists (no conversion)."""
+        if (refusal := await _admin_scope_refusal(session, username)) is not None:
+            return refusal
         from app.services.pg_staff_access import classify_pg_admin_dict
         from app.services.resellers import provision_existing_pg_admin
 
@@ -2543,6 +2546,8 @@ def register_pg_pages(
         session=Depends(get_db),
     ):
         """Explicit Owner action: pg_staff → reseller (never silent)."""
+        if (refusal := await _admin_scope_refusal(session, username)) is not None:
+            return refusal
         from app.services.resellers import convert_staff_to_reseller
 
         form = await request.form()
@@ -2584,6 +2589,8 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_admins")),
         session=Depends(get_db),
     ):
+        if (refusal := await _admin_scope_refusal(session, username)) is not None:
+            return refusal
         from app.services.pg_staff_access import revoke_web_access
 
         ok = await revoke_web_access(session, username)
@@ -2600,6 +2607,8 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_admins")),
         session=Depends(get_db),
     ):
+        if (refusal := await _admin_scope_refusal(session, username)) is not None:
+            return refusal
         from app.services.pg_staff_access import (
             access_by_pg_username,
             reseller_by_pg_username,
@@ -2634,6 +2643,8 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_admins")),
         session=Depends(get_db),
     ):
+        if (refusal := await _admin_scope_refusal(session, username)) is not None:
+            return refusal
         from app.services.pg_staff_access import (
             access_by_pg_username,
             reseller_by_pg_username,

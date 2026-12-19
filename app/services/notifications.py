@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+from contextlib import nullcontext
 from typing import Any
 
 from aiogram import Bot
@@ -18,7 +19,7 @@ from app.db.models import BotUser, Order, OrderStatus, Payment, ServiceEmergency
 from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
-from app.services.notice_cleanup import remember_for_cleanup, with_delete_button
+from app.services.notice_cleanup import remember_for_cleanup, with_delete_button, withholding_delete_button
 from app.services.notice_links import notice_markup
 from app.services.notify_bot import ROUTABLE_KEYS, NoticeButtons, deliver_platform_notice
 from app.services.payment_method_labels import payment_method_fa
@@ -667,7 +668,8 @@ async def _dispatch_dual_notify(
         routed_markup = _removable_markup(await buttons.for_send(link_only), removable)
         kwargs = _send_kwargs(routed_markup, photo, rich)
         kwargs["sent_messages"] = sent_messages
-        count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
+        with nullcontext() if removable else withholding_delete_button():
+            count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
         _clear_on_next_interaction(send_bot, key, sent_messages, removable)
         if replace_key:
             await replace_notices(session, send_bot, replace_key, sent_messages)

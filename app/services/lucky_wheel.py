@@ -34,17 +34,20 @@ from app.services.loyalty import (
     loyalty_enabled,
     points_balance,
 )
-from app.services.formatting import format_uptime
+from app.config import get_settings
+from app.services.formatting import format_toman, format_uptime
 from app.services.lucky_wheel_settings import (
     MAX_COOLDOWN,
     MAX_DAILY_LIMIT,
     MAX_FREE_SPINS_DAILY,
     MAX_INTERVAL_DAYS,
+    MAX_MIN_WALLET,
     MAX_SPIN_COST,
     SETTING_COOLDOWN,
     SETTING_DAILY_LIMIT,
     SETTING_FREE_SPINS_DAILY,
     SETTING_INTERVAL_DAYS,
+    SETTING_MIN_WALLET,
     SETTING_SPIN_COST,
     SETTING_WHEEL_ENABLED,
 )
@@ -58,6 +61,7 @@ from app.services.prize_gifts import (
 )
 from app.services.reward_grants import SOURCE_WHEEL
 from app.services.users import current_shop_reseller_id
+from app.services.wallet import get_wallet_balance
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +105,7 @@ class SpinResult:
     replayed: bool = False
     discount_code: str | None = None
     gift_id: int | None = None  # a volume or days prize, waiting in «هدیه‌های من»
+    prize_id: int | None = None  # the drawn prize, copied so it outlives the session
 
 
 @dataclass(frozen=True)
@@ -117,6 +122,8 @@ class WheelStatus:
     points_balance: int
     can_spin: bool
     block_reason: str | None
+    min_wallet: int = 0
+    wallet_balance: int = 0
 
 
 def _utc_now() -> datetime:
@@ -215,6 +222,12 @@ async def get_wheel_settings(
             ),
             lo=0,
             hi=MAX_FREE_SPINS_DAILY,
+            default=0,
+        ),
+        "min_wallet": clamp_int(
+            await get_setting(session, SETTING_MIN_WALLET, "0", reseller_id=reseller_id),
+            lo=0,
+            hi=MAX_MIN_WALLET,
             default=0,
         ),
         "submenu_order": parse_submenu_order(
@@ -514,21 +527,17 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
     cost = int(cfg["spin_cost"])
     pts = await points_balance(session, user, scope)
 
-    reason: str | None = None
-    can = True
     pool = await list_active_pool(session, reseller_id=scope)
-    if not pool:
-        can = False
-        reason = "استخر جوایز خالی است"
-    elif daily_limit > 0 and spins_today >= daily_limit:
-        can = False
-        reason = "سقف چرخش روزانه پر شده"
-    elif cooldown_remaining > 0:
-        can = False
-        reason = spin_wait_message(cooldown_remaining)
-    elif free_left <= 0 and cost > 0 and pts < cost:
-        can = False
-        reason = "امتیاز کافی نیست"
+    min_wallet = int(cfg["min_wallet"])
+    wallet = await get_wallet_balance(session, user, shop_id=scope) if min_wallet > 0 else 0
+    reason = _block_reason(
+        has_pool=bool(pool),
+        daily_full=daily_limit > 0 and spins_today >= daily_limit,
+        cooldown_remaining=cooldown_remaining,
+        short_of_points=free_left <= 0 and cost > 0 and pts < cost,
+        wallet_short=wallet_floor_message(min_wallet) if min_wallet > 0 and wallet < min_wallet else None,
+    )
+    can = reason is None
 
     return WheelStatus(
         enabled=True,
@@ -543,11 +552,47 @@ async def get_user_wheel_status(session: AsyncSession, user: BotUser) -> WheelSt
         points_balance=pts,
         can_spin=can,
         block_reason=reason,
+        min_wallet=min_wallet,
+        wallet_balance=wallet,
     )
+
+
+def wallet_floor_message(min_wallet: int) -> str:
+    return f"برای چرخش حداقل {format_toman(min_wallet, get_settings().currency)} موجودی کیف پول لازم است"
+
+
+def _block_reason(
+    *,
+    has_pool: bool,
+    daily_full: bool,
+    cooldown_remaining: int,
+    short_of_points: bool,
+    wallet_short: str | None,
+) -> str | None:
+    """Why this customer cannot spin now, the first rule that stops them; None when they may."""
+    if not has_pool:
+        return "استخر جوایز خالی است"
+    if daily_full:
+        return "سقف چرخش روزانه پر شده"
+    if cooldown_remaining > 0:
+        return spin_wait_message(cooldown_remaining)
+    if wallet_short:
+        return wallet_short
+    if short_of_points:
+        return "امتیاز کافی نیست"
+    return None
+
+
+async def _assert_wallet_floor(session: AsyncSession, user: BotUser, cfg: dict[str, Any], scope: int | None) -> None:
+    """The wallet balance a spin needs; nothing is debited, so a balance read is enough."""
+    min_wallet = int(cfg["min_wallet"])
+    if min_wallet > 0 and await get_wallet_balance(session, user, shop_id=scope) < min_wallet:
+        raise ValueError(wallet_floor_message(min_wallet))
 
 
 def _replayed(row: LuckyWheelSpin) -> SpinResult:
     return SpinResult(
+        prize_id=int(row.prize_id) if row.prize_id is not None else None,
         spin=row,
         prize_type=row.prize_type,
         prize_value=int(row.prize_value or 0),
@@ -616,6 +661,8 @@ async def spin(
     daily_limit = int(cfg["daily_limit"])
     if daily_limit > 0 and int(state.spins_today or 0) >= daily_limit:
         raise ValueError("سقف چرخش روزانه پر شده")
+
+    await _assert_wallet_floor(session, user, cfg, scope)
 
     pool = await list_active_pool(session, reseller_id=scope)
     if not pool:
@@ -766,6 +813,7 @@ async def spin(
         raise
 
     return SpinResult(
+        prize_id=int(prize.id),
         spin=spin_row,
         prize_type=spin_row.prize_type,
         prize_value=int(spin_row.prize_value or 0),

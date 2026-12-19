@@ -54,6 +54,11 @@ from app.services.service_transfer_settings import (
     TRANSFER_DEFAULTS,
     WEB_FIELDS as SERVICE_TRANSFER_FIELDS,
 )
+from app.services.renewal_category_settings import (
+    GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
+    RENEWAL_CATEGORY_DEFAULTS,
+    WEB_FIELDS as RENEWAL_CATEGORY_FIELDS,
+)
 from app.services.service_reservation_settings import (
     GROUP_TITLE as SERVICE_RESERVATION_GROUP,
     RESERVATION_DEFAULTS,
@@ -898,6 +903,7 @@ DEFAULT_SETTINGS = {
     "lucky_wheel_cooldown_seconds": "0",
     "lucky_wheel_interval_days": "0",
     "lucky_wheel_free_spins_daily": "0",
+    "lucky_wheel_min_wallet": "0",
     "loyalty_submenu_order": "loy_referral,loy_points,loy_rewards,loy_wheel,loy_history",
     "auto_approve_payments": "0",
     "crypto_rate_mode": "off",
@@ -1025,6 +1031,10 @@ DEFAULT_SETTINGS = {
     "btn_support": "🟣🎧 پشتیبانی",
     "btn_restart": "🔄 شروع مجدد",
     "show_restart_button": "1",
+    # «🗑 حذف پیام» under deliveries, payment results and other messages /start and the main menu keep.
+    "record_delete_button": "1",
+    # Delete every staff copy of a receipt card once it is approved or rejected; off keeps them with a delete button.
+    "reviewed_receipt_cleanup": "0",
     # In-menu «✏️ ویرایش این منو» for owners; off until the platform owner enables it.
     "screen_editor_enabled": "0",
     "btn_support_new": "🟣✉️ تیکت جدید",
@@ -1412,6 +1422,7 @@ DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
 DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(RESERVATION_DEFAULTS)
+DEFAULT_SETTINGS.update(RENEWAL_CATEGORY_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
@@ -2330,6 +2341,7 @@ SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
 SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_RESERVATION_GROUP] = list(SERVICE_RESERVATION_FIELDS)
+SETTING_GROUPS[RENEWAL_CATEGORY_GROUP] = list(RENEWAL_CATEGORY_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
 SETTING_GROUPS[AUTO_RENEW_GROUP] = list(AUTO_RENEW_FIELDS)
@@ -2402,7 +2414,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "service_actions": [
         SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
         SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP, SERVICE_RESERVATION_GROUP, SERVICE_CANCEL_GROUP,
-        AUTO_RENEW_GROUP,
+        AUTO_RENEW_GROUP, RENEWAL_CATEGORY_GROUP,
     ],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],

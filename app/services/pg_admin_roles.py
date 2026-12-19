@@ -9,7 +9,10 @@ when the panel leaves exactly one safe choice.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any, Protocol
+
+from app.services.pg_role_ceiling import CreatorCeiling, RoleCeilingError, assert_role_within_creator
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +43,10 @@ class AdminRoleError(ValueError):
 class _RoleSource(Protocol):
     async def get_admin_roles(self) -> list[dict]: ...
 
+    async def get_admin_role(self, role_id: int) -> dict: ...
+
+    async def get_current_admin(self) -> dict | None: ...
+
 
 def _role_id(role: Any) -> int | None:
     if not isinstance(role, dict) or isinstance(role.get("id"), bool):
@@ -51,13 +58,45 @@ def _role_id(role: Any) -> int | None:
     return rid if rid > 0 else None
 
 
-async def resolve_new_admin_role_id(client: _RoleSource, requested: int | None) -> int | None:
+async def resolve_new_admin_role_id(
+    client: _RoleSource, requested: int | None, *, role_reader: Any | None = None
+) -> int | None:
     """Role id for a new non-owner admin, or ``None`` on a panel without roles.
 
     ``requested`` must name an existing non-owner role. Without one, the only
     non-owner role on the panel is used; several roles raise, because guessing
-    could hand a shop more panel access than intended.
+    could hand a shop more panel access than intended. Either way the role must
+    not reach beyond the panel account behind ``client`` (see ``pg_role_ceiling``);
+    ``role_reader`` is a client allowed to read full roles when ``client`` is not.
     """
+    role_id, _ceiling = await resolve_new_admin_role(client, requested, role_reader=role_reader)
+    return role_id
+
+
+async def resolve_new_admin_role(
+    client: _RoleSource,
+    requested: int | None,
+    *,
+    role_reader: Any | None = None,
+    overrides: Mapping[str, Any] | None = None,
+) -> tuple[int | None, CreatorCeiling | None]:
+    """Like ``resolve_new_admin_role_id``, also checking per-admin ``overrides``.
+
+    Returns the creator's ceiling with the role, or ``None`` with it on a panel without roles.
+    """
+    role_id = await _pick_role_id(client, requested)
+    if role_id is None:
+        return None, None
+    try:
+        ceiling = await assert_role_within_creator(
+            client, role_id, role_reader=role_reader, overrides=overrides
+        )
+    except RoleCeilingError as exc:
+        raise AdminRoleError(str(exc)) from exc
+    return role_id, ceiling
+
+
+async def _pick_role_id(client: _RoleSource, requested: int | None) -> int | None:
     try:
         roles = await client.get_admin_roles()
     except Exception:

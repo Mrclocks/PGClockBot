@@ -313,6 +313,9 @@ tests/test_reseller_package.py
 tests/test_reseller_expire_claim.py
 tests/test_reseller_provision_limits.py
 tests/test_pg_admin_role_required.py
+tests/test_pg_role_ceiling.py
+tests/test_pg_admin_visibility.py
+tests/test_staff_service_pages.py
 tests/test_bot_make_reseller_plan.py
 tests/test_reseller_approve_idempotent.py
 tests/test_reseller_soft_deactivate_bot.py
@@ -785,6 +788,7 @@ tests/test_service_link_card.py
 tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py
 tests/test_miniapp_club_extras.py
+tests/test_wheel_segments_wallet_floor.py
 tests/test_miniapp_staff_desk.py
 # Shop usernames: platform-only prefix/suffix, no reuse of another shop's or staff login, panel clash refused.
 tests/test_shop_chosen_username.py
@@ -972,3 +976,5 @@ tests/test_card_auto_webhook_notice.py
 # Support buttons take the sending bot's own look; one shop's labels never reach another bot.
 tests/test_support_button_look.py
 tests/test_service_hold_looks.py
+tests/test_renewal_other_category.py
+tests/test_lucky_wheel_config.py

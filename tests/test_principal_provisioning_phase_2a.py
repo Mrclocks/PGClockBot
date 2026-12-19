@@ -25,6 +25,7 @@ from app.services.principal_provisioning import (
     provision_level1_principal,
 )
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_owner_account
 
 # PasarGuard-compatible password (policy: 12+, 2 digit, 2 upper, 2 lower, special)
 _PG_PASSWORD = "AaBb12!@CdEf"
@@ -53,7 +54,7 @@ class Phase2AProvisionTests(unittest.IsolatedAsyncioTestCase):
         self.Session = async_sessionmaker(
             self.engine, expire_on_commit=False, class_=AsyncSession
         )
-        self._pg = AsyncMock()
+        self._pg = as_owner_account(AsyncMock())
         self._pg.create_admin = AsyncMock(return_value={"username": "x"})
         self._pg.delete_admin = AsyncMock(return_value=True)
         self._pg.get_admin_roles = AsyncMock(

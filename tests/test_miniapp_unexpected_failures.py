@@ -40,7 +40,7 @@ class UnexpectedFailureTests(ShopFixture):
 
     async def test_a_renewal_that_crashes_returns_the_safe_message(self) -> None:
         preview = {"terms": "t", "price": PRICE, "request_key": "renew-key-1"}
-        with patch("app.services.service_renewals.renewal_terms", return_value="t"), \
+        with patch("app.services.service_renewals.preview_terms_match", return_value=True), \
                 patch("app.services.orders.renew_service_with_plan",
                       AsyncMock(side_effect=RuntimeError("10.0.0.5 refused"))):
             response = await self.client.post(

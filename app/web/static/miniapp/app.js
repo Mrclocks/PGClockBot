@@ -1253,6 +1253,7 @@
     const renderer = VIEW_RENDERERS[state.view] || VIEW_RENDERERS.home;
     const sub = subView(state.view);
     els.root.innerHTML = `<div class="view" data-view="${core.esc(state.view)}">${sub ? R.backBarHtml(sub.label) : ""}${renderer()}</div>`;
+    syncWheelTurn();
     if (state.view === "services" && !state.services) loadServices(true);
   }
 
@@ -2106,18 +2107,66 @@
     return r.status === "ready" ? R.cashbackCardHtml(r.data) : "";
   }
 
-  /** The server picks the spin's key, so a double tap, or the bot at the same time, spins once. */
+  // Matches --motion-spin in miniapp.css; the result waits for the wheel to stop.
+  const WHEEL_SPIN_MS = 4200;
+  // Matches the glow of .wheel-win in miniapp.css: six --motion-slow steps.
+  const WHEEL_GLOW_MS = 6 * 380;
+
+  function prefersReducedMotion() {
+    return !root.matchMedia || root.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  /** A redrawn wheel keeps the angle it stopped at instead of jumping back to the start. */
+  function syncWheelTurn() {
+    const disc = doc.querySelector("[data-wheel-disc]");
+    if (disc) disc.style.setProperty("--wheel-turn", `${state.wheelTurn || 0}deg`);
+  }
+
+  /** Turn the drawn wheel to the prize the server chose; nothing to wait for when it is not drawn or motion is off. */
+  async function turnWheelTo(prizeId) {
+    const segments = (resource("wheel").data || {}).segments || [];
+    const index = segments.findIndex((seg) => Number(seg.id) === Number(prizeId));
+    const disc = doc.querySelector("[data-wheel-disc]");
+    if (index < 0 || !disc) return;
+    // Only where in the segment it stops is random; which segment is the server's draw.
+    state.wheelTurn = R.wheelTurnFor(index, segments.length, state.wheelTurn, Math.random() * 2 - 1);
+    disc.style.setProperty("--wheel-turn", `${state.wheelTurn}deg`);
+    if (prefersReducedMotion()) return;
+    // The hub stops calling for a spin while the disc turns.
+    const stage = disc.parentNode;
+    if (stage && stage.classList) stage.classList.add("is-spinning");
+    try {
+      await sleep(WHEEL_SPIN_MS);
+    } finally {
+      if (stage && stage.classList) stage.classList.remove("is-spinning");
+    }
+  }
+
+  /** Once the landed prize has glowed, a redraw shows the plain wheel again instead of lighting it anew. */
+  function forgetWheelWin(prizeId) {
+    root.setTimeout(() => {
+      const wheel = resource("wheel");
+      if (!wheel.data || wheel.data.last_prize_id !== prizeId) return;
+      state.resources.wheel = { ...wheel, data: { ...wheel.data, last_prize_id: null } };
+    }, WHEEL_GLOW_MS);
+  }
+
+  /** The server picks the spin's key and the prize, so a double tap, or the bot at the same time, spins once. */
   async function spinWheel(trigger) {
     await guarded("wheel-spin", trigger, async () => {
       try {
         const res = await core.api("/api/mini/club/wheel/spin", { method: "POST", body: {} });
-        state.resources.wheel = { status: "ready", data: { ...(resource("wheel").data || {}), wheel: res.wheel } };
+        const prizeId = res.result && res.result.prize_id;
+        await turnWheelTo(prizeId);
+        // The redrawn wheel lights up the prize it landed on, for the length of its glow.
+        state.resources.wheel = { status: "ready", data: { ...(resource("wheel").data || {}), wheel: res.wheel, last_prize_id: prizeId } };
         invalidate("club");
         invalidate("gifts");
         state.clubHistory = null;
         core.haptic(res.result && res.result.won ? "ok" : "select");
         openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(res.result));
         renderView();
+        forgetWheelWin(prizeId);
         reloadMe().catch(() => {});
       } catch (err) {
         invalidate("wheel");

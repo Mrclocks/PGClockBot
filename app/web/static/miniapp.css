@@ -99,6 +99,11 @@
   --motion-med: 280ms;
   --motion-slow: 380ms;
   --sheet-in: 420ms;
+  /* The lucky wheel's spin: long and slowing to a stop, so the prize lands visibly. */
+  --motion-spin: 4200ms;
+  --ease-spin: cubic-bezier(0.12, 0.7, 0.1, 1);
+  /* The wheel's call to spin: a slow ring that breathes out of the hub. */
+  --motion-pulse: 1600ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -149,8 +154,10 @@
     /* The panel's dock glass: the card colour, a touch lighter, half see-through. */
     --glass-bg: color-mix(in srgb, color-mix(in srgb, #ffffff 5%, var(--card)) 52%, transparent);
   }
+  /* The light theme sets its own orange tints above, so each one is tinted from the accent again here. */
   :root[data-theme="light"] {
     --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+    --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
     --link: color-mix(in srgb, var(--accent) 70%, #000000);
     --glass-bg: color-mix(in srgb, var(--card) 52%, transparent);
   }
@@ -607,6 +614,66 @@ div.list-row { cursor: default; }
 .canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* Lucky wheel: the prizes as a wrapping row of badges, and the result with its icon square. */
 .prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+/* The drawn wheel, in the panel's own materials: a softly lit bezel on a blurred shadow, neutral slices alternating
+   with the soft brand tint, a dome of light over them, and the spin button in the hub as the panel's glass.
+   Only the middle layer (the disc) turns, so the light and the shadow stay where the light comes from. */
+.wheel-card { gap: var(--space-2); }
+.wheel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.wheel-stage { position: relative; width: min(100%, 280px); aspect-ratio: 1; margin: var(--space-1) auto 0; }
+.wheel-base, .wheel-disc, .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wheel-light { pointer-events: none; }
+.wheel-disc {
+  transform: rotate(var(--wheel-turn, 0deg));
+  transition: transform var(--motion-spin) var(--ease-spin);
+}
+.wheel-shadow { fill: var(--fg); opacity: 0.14; }
+.wheel-bezel { stroke: var(--border); stroke-width: 1; }
+.wheel-bezel-top { stop-color: var(--card); }
+.wheel-bezel-bottom { stop-color: var(--card-2); }
+.wheel-groove { fill: var(--bg); stroke: var(--border); stroke-width: 1; }
+.wheel-face { fill: var(--card); }
+.wheel-seg { stroke: var(--border); stroke-width: 0.6; }
+.wheel-seg.tone-a { fill: var(--card); }
+.wheel-seg.tone-b { fill: var(--accent-soft); }
+.wheel-seg.tone-c { fill: var(--card-2); }
+/* Their size is set per label in disc units (render.js wheelLabelSize), so a long prize name still fits its slice. */
+.wheel-label { font-weight: 700; fill: var(--fg); }
+.wheel-seg.tone-b + .wheel-label, .wheel-seg.tone-b + .wheel-win + .wheel-label { fill: var(--link); }
+.wheel-label.is-empty, .wheel-seg + .wheel-label.is-empty, .wheel-win + .wheel-label.is-empty { fill: var(--muted-fg); font-weight: 500; }
+/* The light: brightest near the top, gone by the middle, a touch of shade at the bottom edge. */
+.wheel-dome-in { stop-color: var(--on-solid); stop-opacity: 0.22; }
+.wheel-dome-mid { stop-color: var(--on-solid); stop-opacity: 0; }
+.wheel-dome-out { stop-color: var(--fg); stop-opacity: 0.08; }
+.wheel-rim-light { fill: none; stroke: var(--on-solid); stroke-opacity: 0.35; stroke-width: 0.8; }
+/* The prize the last spin landed on breathes in the brand tint three times once the wheel stops, then is gone:
+   six alternating steps end where they began, at nothing, so the wheel is plain again for the next spin. */
+.wheel-win { fill: var(--accent); opacity: 0; pointer-events: none; animation: wheel-glow var(--motion-slow) var(--ease-standard) 6 alternate; }
+@keyframes wheel-glow { from { opacity: 0; } to { opacity: 0.26; } }
+.wheel-pointer {
+  position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px;
+  transform: translateX(-50%); filter: drop-shadow(0 2px 2px var(--accent-line));
+}
+.wheel-pointer path { fill: var(--accent); stroke: var(--card); stroke-width: 1.5; stroke-linejoin: round; }
+.wheel-hub {
+  position: absolute; top: 50%; left: 50%; width: 28%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0);
+  border: 1px solid var(--glass-line); border-radius: 50%; background: var(--glass-bg); color: var(--link);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), 0 6px 18px var(--accent-soft);
+  font: inherit; font-size: var(--fs-2); font-weight: 700; line-height: 1; cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.wheel-hub svg { width: 20px; height: 20px; }
+.wheel-hub.is-ready::before {
+  content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid var(--accent-line);
+  animation: wheel-pulse var(--motion-pulse) var(--ease-out) infinite; pointer-events: none;
+}
+@keyframes wheel-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+.wheel-hub:active { transform: translate(-50%, -50%) scale(0.95); }
+.wheel-hub:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wheel-hub:disabled { cursor: not-allowed; color: var(--muted-fg); box-shadow: var(--glass-shadow); }
+.wheel-stage.is-spinning .wheel-hub.is-ready::before { animation: none; opacity: 0; }
+.wheel-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); }
 .result-head { display: flex; align-items: center; gap: var(--space-1_5); }
 .result-head > div { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-3); }
 .count {

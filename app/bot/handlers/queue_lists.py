@@ -31,6 +31,7 @@ from app.services import operator_queues as queues
 from app.services.chat_records import keep_sent
 from app.services.formatting import bot_user_ticket_who, format_toman, format_user_label
 from app.services.numbers import to_fa_digits
+from app.services.payment_review_messages import remember_review_message, sync_review_messages
 from app.services.reseller_access import load_reseller_actor
 from app.services.resellers import has_bot_perm
 from app.services.service_cancellations import STATUS_LABELS
@@ -289,13 +290,18 @@ async def send_receipt(callback: CallbackQuery, session: AsyncSession, scope: Qu
     chat_id = callback.from_user.id
     with keep_sent():  # a review item, never a temporary panel
         try:
-            await callback.bot.send_photo(
+            sent = await callback.bot.send_photo(
                 chat_id, photo=payment.receipt_file_id, caption=caption, reply_markup=kb.payment_review(payment.id)
             )
         except TelegramBadRequest:
             # A receipt sent as a file, or one this bot cannot read: review it from the caption alone.
             logger.warning("receipt %s could not be sent as a photo", payment.id, exc_info=True)
-            await callback.bot.send_message(chat_id, caption, reply_markup=kb.payment_review(payment.id))
+            sent = await callback.bot.send_message(chat_id, caption, reply_markup=kb.payment_review(payment.id))
+    # Registered like the notice copies, so a decision anywhere retires this copy too.
+    await remember_review_message(session, int(payment.id), callback.bot, sent)
+    await session.commit()
+    # Decided while it was being sent: show the outcome on this copy right away.
+    await sync_review_messages(session, int(payment.id), bot=callback.bot)
     return True
 
 
