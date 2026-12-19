@@ -23,6 +23,7 @@ from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
 from app.services.entry_approval_config import ENTRY_APPROVAL_NUMBER_BOUNDS
 from app.services.message_variables import template_variable_specs
 from app.services.numbers import normalize_number_text, to_fa_digits
+from app.services.payment_providers import cardpay
 from app.services.service_import_config import (
     KEY_MAX_PER_USER as IMPORT_KEY_MAX_PER_USER,
     KEY_MODE as IMPORT_KEY_MODE,
@@ -252,4 +253,6 @@ def text_template_hint(key: str, *, actor: str = "owner") -> str:
 VALUE_NORMALIZERS: dict[str, Callable[[str], str]] = {
     MINIAPP_NOTICE: normalize_notice,
     TOPUP_PRESETS_KEY: normalize_topup_presets,
+    "cardpay_base_url": cardpay.normalize_base_url,
+    "cardpay_bank_card_id": cardpay.normalize_bank_card_text,
 }

@@ -179,6 +179,7 @@ tests/test_referral_bonus_paid_once.py
 tests/test_psp_verify_after_disable.py
 # BezanBeCard: tenant callback token, API re-verify, merchant_order_id bind, no blind trust.
 tests/test_bezanbecard_settlement.py
+tests/test_cardpay_settlement.py
 tests/test_bbc_gateway_links.py
 tests/test_psp_return_page_states.py
 # AtlasPay: buyer binding, manual delivery, exact invoice and shop isolation.
@@ -989,3 +990,7 @@ tests/test_users_page.py
 # Binding a shop owner's real Telegram account: one-time hashed link, owner-only issue, main bot only,
 # accounts with history or another role are never retired, one shop per link.
 tests/test_owner_telegram_link.py
+
+# Receipt queue: photo receipts only, shop-scoped bulk clear, once per receipt, no clear without access.
+tests/test_receipt_queue_scope.py
+tests/test_receipt_queue_clear.py

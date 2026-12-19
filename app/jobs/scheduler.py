@@ -728,9 +728,23 @@ async def run_first_use_nudge_tick(bot: Bot) -> None:
             logger.exception("first-use nudge tick failed")
 
 
+async def _recover_stuck_settlements(channel: str) -> None:
+    """Finish or reopen the settlements of ``channel`` that a crash left in SETTLING."""
+    from app.services.payment_settlement import recover_stuck_psp_settlements
+
+    async with SessionLocal() as session:
+        try:
+            n = await recover_stuck_psp_settlements(session, channel=channel)
+            if n:
+                logger.info("%s stuck settlements recovered=%s", channel, n)
+        except Exception:
+            logger.exception("%s stuck settlement recovery failed", channel)
+
+
 async def run_bbc_settlement_poll() -> None:
-    """Re-read open «بزن به کارت» orders: the callback's backup and the late-payment check."""
-    from app.services.bbc_settlement import poll_bbc_settlements
+    """Re-read open «بزن به کارت» orders (the callback's backup and the late-payment check)
+    and finish settlements a crash left half-settled."""
+    from app.services.bbc_settlement import CHANNEL_BBC, poll_bbc_settlements
 
     async with SessionLocal() as session:
         try:
@@ -739,15 +753,27 @@ async def run_bbc_settlement_poll() -> None:
                 logger.info("bbc settlement poll settled=%s", n)
         except Exception:
             logger.exception("bbc settlement poll failed")
+    await _recover_stuck_settlements(CHANNEL_BBC)
+
+
+async def run_cardpay_settlement_poll() -> None:
+    """Re-read open CardPay payments (its webhooks are not reliable) and finish crashed settles."""
+    from app.services.cardpay_settlement import CHANNEL_CARDPAY, poll_cardpay_settlements
+
+    async with SessionLocal() as session:
+        try:
+            n = await poll_cardpay_settlements(session)
+            if n:
+                logger.info("cardpay settlement poll settled=%s", n)
+        except Exception:
+            logger.exception("cardpay settlement poll failed")
+    await _recover_stuck_settlements(CHANNEL_CARDPAY)
 
 
 async def run_psp_settlement_poll() -> None:
     """Re-verify open SunPay/Zarinpal settlements when the browser never returns,
     and finish settlements a crash left half-settled."""
-    from app.services.payment_settlement import (
-        poll_psp_settlements,
-        recover_stuck_psp_settlements,
-    )
+    from app.services.payment_settlement import CHANNEL_PSP, poll_psp_settlements
 
     async with SessionLocal() as session:
         try:
@@ -756,13 +782,7 @@ async def run_psp_settlement_poll() -> None:
                 logger.info("psp settlement poll settled=%s", n)
         except Exception:
             logger.exception("psp settlement poll failed")
-    async with SessionLocal() as session:
-        try:
-            n = await recover_stuck_psp_settlements(session)
-            if n:
-                logger.info("psp stuck settlements recovered=%s", n)
-        except Exception:
-            logger.exception("psp stuck settlement recovery failed")
+    await _recover_stuck_settlements(CHANNEL_PSP)
 
 
 BOT_PHOTO_FIRST_RUN_MINUTES = 2
@@ -793,6 +813,7 @@ def start_background_scheduler() -> None:
         ("connection_status", run_connection_status, {"seconds": 60}, 60),
         ("pg_link_watchdog", run_pg_link_watchdog, {"seconds": 60}, 60),
         ("bbc_settlement_poll", run_bbc_settlement_poll, {"seconds": 45}, 90),
+        ("cardpay_settlement_poll", run_cardpay_settlement_poll, {"seconds": 30}, 60),
         ("psp_settlement_poll", run_psp_settlement_poll, {"seconds": 45}, 90),
         # Cheap when idle (one indexed query); probes the panel only when a retry is due.
         ("paid_order_recovery", run_paid_order_recovery, {"minutes": 1}, 120),
