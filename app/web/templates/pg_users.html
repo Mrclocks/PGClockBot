@@ -2,6 +2,14 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit %}
 {% block title %}کاربران پاسارگارد{% endblock %}
+{#- A column the panel sorts across every user, not just this page; a second click returns to the newest first.
+   ``aria-sort`` marks the order in effect; panel.js follows ``data-sort-href`` on a click. -#}
+{% macro server_sort(code, label, direction, order) -%}
+{%- if sort_href is defined -%}
+data-sort-type="server" data-sort-href="{{ sort_href(code) }}" {% if sort == code %}aria-sort="{{ direction }}" {% endif %}
+{%- endif -%}
+data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
+{%- endmacro %}
 {% block content %}
 {% call(slot) page_header('user', 'کاربران پاسارگارد', 'pg', help='pg-users') %}
   {%- if slot == 'primary' and can_create %}
@@ -33,10 +41,10 @@
     <thead>
       <tr>
         {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{{ table_select_head() }}{% endif %}
-        <th data-sort-type="text" data-list-sort-label="نام" data-list-sort-dir="ascending" data-list-sort-order="3">نام کاربری</th>
+        <th {{ server_sort('a', 'نام', 'ascending', 3) }}>نام کاربری</th>
         <th data-sort-type="text">وضعیت</th>
-        <th data-sort-type="num" data-list-sort-label="بیشترین مصرف" data-list-sort-dir="descending" data-list-sort-order="2">حجم</th>
-        <th class="col-hide-sm" data-sort-type="num" data-list-sort-label="زودترین انقضا" data-list-sort-dir="ascending" data-list-sort-order="1">انقضا</th>
+        <th {{ server_sort('u', 'بیشترین مصرف', 'descending', 2) }}>حجم</th>
+        <th class="col-hide-sm" {{ server_sort('e', 'زودترین انقضا', 'ascending', 1) }}>انقضا</th>
                 {% if is_admin %}<th class="col-hide-sm" data-sort-type="text">ادمین مالک</th>{% endif %}
         <th class="col-actions"></th>
         <th class="li-head" scope="col"><span class="li-count">{{ users | length | num }} کاربر</span><select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select></th>
@@ -148,12 +156,12 @@
     </p>
     <div class="list-pager-actions">
       {% if pager.has_prev %}
-      <a class="btn btn-ghost btn-sm" href="/pg/users?page={{ pager.prev_page }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ icon('back', 'btn-ico') }}قبلی</a>
+      <a class="btn btn-ghost btn-sm" href="{{ page_href(pager.prev_page) }}">{{ icon('back', 'btn-ico') }}قبلی</a>
       {% else %}
       <span class="btn btn-ghost btn-sm" aria-disabled="true">قبلی</span>
       {% endif %}
       {% if pager.has_next %}
-      <a class="btn btn-ghost btn-sm" href="/pg/users?page={{ pager.next_page }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ icon('chev', 'btn-ico') }}بعدی</a>
+      <a class="btn btn-ghost btn-sm" href="{{ page_href(pager.next_page) }}">{{ icon('chev', 'btn-ico') }}بعدی</a>
       {% else %}
       <span class="btn btn-ghost btn-sm" aria-disabled="true">بعدی</span>
       {% endif %}
