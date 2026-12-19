@@ -138,6 +138,7 @@ async def present_inline_only(
     text: str,
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None = None,
+    text_inline: InlineKeyboardMarkup | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """Present one content panel with inline markup — no reply-chrome follow-up.
@@ -145,17 +146,18 @@ async def present_inline_only(
     When ``message`` is bot-owned (typical ``callback.message``), **edit in place**
     so every inline tap updates the same bubble. User-authored messages (reply
     keyboard / first open) still get a single ``answer``. With ``rich_message`` the
-    panel is that rich layout, and ``text`` only where Telegram refuses it.
+    panel is that rich layout, and ``text`` only where Telegram refuses it, with
+    ``text_inline`` as its keyboard when given (tabs the rich layout holds itself).
     """
     if is_bot_panel_message(message):
-        if await _edit_panel(message, text, inline, rich_message, send_kw):
+        if await _edit_panel(message, text, inline, rich_message, send_kw, text_inline):
             # A notice or record edited into a menu is a panel now, and goes when the screen moves on.
             panel_from_edit(message)
             await sweep_above(message)
             return message
         # Edit failed (deleted/too old) — fall through to one new panel.
     try:
-        sent = await _send_panel(message, text, inline, rich_message, send_kw)
+        sent = await _send_panel(message, text, inline, rich_message, send_kw, text_inline)
     except Exception:
         logger.warning("present_inline_only failed", exc_info=True)
         return None
@@ -169,10 +171,11 @@ async def _edit_panel(
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None,
     send_kw: dict[str, Any],
+    text_inline: InlineKeyboardMarkup | None = None,
 ) -> bool:
     if rich_message is not None and await _edit_rich_panel(message, inline, rich_message):
         return True
-    return await safe_edit_inline(message, text, reply_markup=inline, **send_kw)
+    return await safe_edit_inline(message, text, reply_markup=text_inline or inline, **send_kw)
 
 
 async def _edit_rich_panel(
@@ -197,6 +200,7 @@ async def _send_panel(
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None,
     send_kw: dict[str, Any],
+    text_inline: InlineKeyboardMarkup | None = None,
 ) -> Message:
     """Only a definite refusal falls back to the text: after a timeout the rich panel may be shown."""
     if rich_message is not None:
@@ -204,7 +208,7 @@ async def _send_panel(
             return await message.answer_rich(rich_message=rich_message, reply_markup=inline)
         except TelegramBadRequest:
             logger.warning("rich panel refused; sending the text", exc_info=True)
-    return await message.answer(text, reply_markup=inline, **send_kw)
+    return await message.answer(text, reply_markup=text_inline or inline, **send_kw)
 
 
 async def _show_as_the_panel(sent: Message | None, markup: Any) -> None:
@@ -299,6 +303,7 @@ async def present_nav_panel(
     state: FSMContext | None = None,
     prefer_edit: bool = True,
     rich_message: InputRichMessage | None = None,
+    text_inline: InlineKeyboardMarkup | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """One live panel: edit when acting on that bubble; else answer at bottom.
@@ -308,10 +313,11 @@ async def present_nav_panel(
       ``panel_is_still_live`` (immediate tap, no intervening chat); otherwise
       clear the tracker and send a fresh panel at the bottom.
 
-    With ``rich_message`` the panel is that rich layout, and ``text`` only where Telegram refuses it.
+    With ``rich_message`` the panel is that rich layout, and ``text`` only where Telegram refuses it;
+    ``text_inline``, when given, is the keyboard of that text version (tabs the rich layout holds itself).
     """
     if prefer_edit and is_bot_panel_message(message):
-        if await _edit_panel(message, text, inline, rich_message, send_kw):
+        if await _edit_panel(message, text, inline, rich_message, send_kw, text_inline):
             panel_from_edit(message)
             await remember_nav_panel(state, message)
             await sweep_above(message)
@@ -330,7 +336,7 @@ async def present_nav_panel(
             and panel_is_still_live(message, int(msg_id))
         ):
             panel = _TrackedPanel(chat_id=int(chat_id), message_id=int(msg_id))
-            if await _edit_tracked_panel(message, panel, text, inline, rich_message, send_kw):
+            if await _edit_tracked_panel(message, panel, text, inline, rich_message, send_kw, text_inline):
                 await sweep_above(message, panel_id=panel.message_id)
                 return None
         elif msg_id and not panel_is_still_live(message, int(msg_id) if msg_id else None):
@@ -340,7 +346,7 @@ async def present_nav_panel(
                 stale_panel = int(msg_id)
     # Force a real send even if message is bot-owned (edit already failed above).
     try:
-        sent = await _send_panel(message, text, inline, rich_message, send_kw)
+        sent = await _send_panel(message, text, inline, rich_message, send_kw, text_inline)
     except Exception:
         logger.warning("present_nav_panel answer failed", exc_info=True)
         sent = None
@@ -364,17 +370,16 @@ async def _edit_tracked_panel(
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None,
     send_kw: dict[str, Any],
+    text_inline: InlineKeyboardMarkup | None = None,
 ) -> bool:
     """True when the tracked panel now shows this screen: the rich layout first, then the text."""
     attempts: list[dict[str, Any]] = []
     if rich_message is not None:
-        attempts.append({"rich_message": rich_message, "parse_mode": None})
-    attempts.append({"text": text, **send_kw})
+        attempts.append({"rich_message": rich_message, "parse_mode": None, "reply_markup": inline})
+    attempts.append({"text": text, "reply_markup": text_inline or inline, **send_kw})
     for content in attempts:
         try:
-            await message.bot.edit_message_text(
-                chat_id=panel.chat_id, message_id=panel.message_id, reply_markup=inline, **content
-            )
+            await message.bot.edit_message_text(chat_id=panel.chat_id, message_id=panel.message_id, **content)
             return True
         except TelegramBadRequest as exc:
             if "message is not modified" in str(exc).lower():

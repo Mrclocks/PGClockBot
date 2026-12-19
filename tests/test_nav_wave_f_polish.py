@@ -74,7 +74,9 @@ class SyncPlansInlineTests(unittest.IsolatedAsyncioTestCase):
 
         texts = [c.args[0] for c in message.answer.await_args_list if c.args]
         self.assertFalse(any(t == "⬇️" for t in texts))
-        first_markup = message.answer.await_args_list[0].kwargs.get("reply_markup")
+        # The plans panel is a rich message (with its audience tabs inside) wherever Telegram accepts one.
+        message.answer_rich.assert_awaited()
+        first_markup = message.answer_rich.await_args_list[0].kwargs.get("reply_markup")
         data = [b.callback_data for row in first_markup.inline_keyboard for b in row]
         self.assertTrue(
             any(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from functools import partial
 from typing import Any
 from urllib.parse import quote
 
@@ -43,6 +44,7 @@ from app.services.pg_admin_visibility import (
     visible_admins,
 )
 from app.services.pg_role_ceiling import roles_within_creator
+from app.services.pg_user_sort import column_sort_href, get_sorted_users, parse_pg_user_sort, pg_users_href
 from app.services.pg_overview_view import overview_view, owner_user_counts
 from app.services.pg_access import (
     admins_page_hint,
@@ -602,6 +604,7 @@ def register_pg_pages(
         form_uid = (request.query_params.get("uid") or "").strip()
         q = (request.query_params.get("q") or "").strip()
         page = parse_list_page(request.query_params.get("page"))
+        sort = parse_pg_user_sort(request.query_params.get("sort"))
         page_size = DEFAULT_LIST_PAGE_SIZE
         users: list[dict] = []
         users_total: int | None = None
@@ -630,7 +633,7 @@ def register_pg_pages(
             # PasarGuard's own user form fills its pickers from the simple lists
             # (templates.read_simple, groups.read_simple), not the full pages.
             data, templates_raw, groups_raw = await asyncio.gather(
-                pg.get_users(**params) if can_list_users else _no_user_list(),
+                get_sorted_users(pg, params, sort) if can_list_users else _no_user_list(),
                 pg.get_user_templates_simple(),
                 pg.get_groups_simple(),
                 return_exceptions=True,
@@ -665,7 +668,7 @@ def register_pg_pages(
                     # Remote may be exact-only or case-sensitive — widen then filter locally
                     params_wide = {k: v for k, v in params.items() if k != "username"}
                     try:
-                        data_wide = await pg.get_users(**params_wide)
+                        data_wide = await get_sorted_users(pg, params_wide, sort)
                         if isinstance(data_wide, dict):
                             users = as_list(data_wide, "users") or []
                             users_total = extract_list_total(data_wide)
@@ -755,6 +758,9 @@ def register_pg_pages(
                 groups_required=groups_required,
                 q=q,
                 pager=pager,
+                sort=sort,
+                sort_href=partial(column_sort_href, current=sort, q=q),
+                page_href=partial(pg_users_href, q=q, sort=sort),
                 flash_err=err,
                 flash_ok=ok,
                 form_err=form_err,

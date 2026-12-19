@@ -11,7 +11,18 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichBlockButtons, RichMessageButton
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputRichBlockButtons,
+    InputRichBlockParagraph,
+    InputRichBlockSectionHeading,
+    InputRichMessage,
+    RichMessageButton,
+)
+
+from app.services.rich_report import TITLE_SIZE
+from app.services.rich_text import html_rich_pieces
 
 ACTIVE_STYLE = "primary"
 ACTIVE_MARK = "✓ "
@@ -19,6 +30,8 @@ ACTIVE_MARK = "✓ "
 SINGLE_ROW_LIMIT = 3
 PAIRED_COUNT = 4
 WIDE_ROW = 3
+# The soft divider ``format_message`` puts under a title; a rich heading needs none.
+DIVIDER_CHARS = frozenset("━─\u200f\u200e ")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,3 +86,16 @@ def keyboard_switch(options: Sequence[ViewOption]) -> list[list[InlineKeyboardBu
 def with_keyboard_switch(markup: InlineKeyboardMarkup, options: Sequence[ViewOption]) -> InlineKeyboardMarkup:
     """``markup`` with the options on top: the keyboard the text version of the screen needs."""
     return InlineKeyboardMarkup(inline_keyboard=[*keyboard_switch(options), *markup.inline_keyboard])
+
+
+def html_screen_rich(text: str, options: Sequence[ViewOption]) -> InputRichMessage:
+    """A screen built as Telegram HTML, as a rich message: its first line the title, the options under it,
+    then each remaining line as a paragraph. Tags are dropped and premium emoji kept."""
+    lines = [line for line in text.split("\n") if line.strip() and not set(line) <= DIVIDER_CHARS]
+    heading, rest = (lines[0], lines[1:]) if lines else ("", [])
+    blocks: list[InputRichBlockSectionHeading | InputRichBlockButtons | InputRichBlockParagraph] = [
+        InputRichBlockSectionHeading(text=html_rich_pieces(heading), size=TITLE_SIZE),
+        *rich_switch(options),
+    ]
+    blocks.extend(InputRichBlockParagraph(text=pieces) for pieces in map(html_rich_pieces, rest) if pieces)
+    return InputRichMessage(blocks=blocks, is_rtl=True, skip_entity_detection=True)

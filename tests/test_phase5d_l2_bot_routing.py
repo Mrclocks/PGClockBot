@@ -790,7 +790,9 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
                     msg, session, fx.owner_user, _fake_state(), is_reseller_bot=False
                 )
                 self.assertIn("بکاپ", msg.answer.await_args_list[0].args[0])
-                msg2, _ = _fake_msg()
+                msg2, bubble2 = _fake_msg()
+                # The plans overview is sent as a rich message (its audience tabs inside).
+                msg2.answer_rich = AsyncMock(return_value=bubble2)
                 await reply_main_nav(
                     msg2,
                     session,
@@ -802,7 +804,7 @@ class Phase5DBotL2RoutingTests(unittest.IsolatedAsyncioTestCase):
                     is_reseller_bot=False,
                 )
                 plans_fn.assert_not_awaited()
-                self.assertTrue(msg2.answer.await_count)
+                self.assertTrue(msg2.answer_rich.await_count)
 
     async def test_p_l1_behavior_unchanged(self) -> None:
         from app.bot.handlers.reply_nav import open_admin_backup_hub, open_pg_home
