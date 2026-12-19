@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import logging
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from aiogram import F, Router
@@ -24,6 +25,7 @@ from app.bot.handlers.ticket_screen import screen_callback
 from app.bot.nav_inline import present_inline_only, with_inline_back
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.tg_utils import safe_edit_text
+from app.bot.view_switch import ViewOption, html_screen_rich, with_keyboard_switch
 from app.config import get_settings
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -108,11 +110,17 @@ async def resolve_scope(
     return shop_scope(int(owner_id))
 
 
-async def _show(message: Message, text: str, markup: InlineKeyboardMarkup, *, edit: bool) -> None:
+async def _show(
+    message: Message, text: str, markup: InlineKeyboardMarkup, *, edit: bool, tabs: Sequence[ViewOption] = ()
+) -> None:
+    """With ``tabs`` the list is a rich message holding them under its title; its text version
+    carries them as the first keyboard rows."""
+    rich = html_screen_rich(text, tabs) if tabs else None
+    text_markup = with_keyboard_switch(markup, tabs) if tabs else None
     if edit:
-        await safe_edit_text(message, text, reply_markup=markup)
+        await safe_edit_text(message, text, reply_markup=markup, rich_message=rich, text_markup=text_markup)
     else:
-        await present_inline_only(message, text=text, inline=markup)
+        await present_inline_only(message, text=text, inline=markup, rich_message=rich, text_inline=text_markup)
 
 
 def _page_line(page: queues.QueuePage) -> str:
@@ -146,6 +154,25 @@ def receipt_category_callback(scope: QueueScope, category: str, page: int = 0) -
 
 def psp_review_callback(scope: QueueScope, page: int = 0) -> str:
     return f"oq:{scope.side}:pr:{int(page)}"
+
+
+def receipt_category_tabs(scope: QueueScope, counts: dict[str, int], *, current: str) -> list[ViewOption]:
+    """«همه» and every category that has receipts waiting, each with its count; none when only one kind waits."""
+    present = [cat for cat in queues.RECEIPT_CATEGORIES if counts.get(cat, 0) > 0 or cat == current]
+    if len(present) < 2:
+        return []
+    every = queues.RECEIPT_CATEGORY_ALL
+    return [
+        ViewOption(f"📋 همه ({to_fa_digits(sum(counts.values()))})", receipt_category_callback(scope, every), current == every),
+        *(
+            ViewOption(
+                f"{queues.RECEIPT_CATEGORY_LABELS[cat]} ({to_fa_digits(counts.get(cat, 0))})"[:64],
+                receipt_category_callback(scope, cat),
+                cat == current,
+            )
+            for cat in present
+        ),
+    ]
 
 
 def _category_header(category: str | None, total: int) -> str:
@@ -272,9 +299,12 @@ async def show_receipts(
         else (lambda p: list_callback(scope, RECEIPTS, p))
     )
     rows.append(_pager(result, pager_cb))
+    tabs: list[ViewOption] = []
     if category is not None:
         rows.append([InlineKeyboardButton(text="📂 دسته‌بندی رسیدها", callback_data=list_callback(scope, RECEIPTS, 0))])
-    await _show(message, "\n".join(lines), await _markup(session, rows, scope, RECEIPTS), edit=edit)
+        counts = await queues.pending_receipt_category_counts(session, shop_id=scope.shop_id)
+        tabs = receipt_category_tabs(scope, counts, current=category)
+    await _show(message, "\n".join(lines), await _markup(session, rows, scope, RECEIPTS), edit=edit, tabs=tabs)
 
 
 async def send_receipt(callback: CallbackQuery, session: AsyncSession, scope: QueueScope, payment_id: int) -> bool:
@@ -305,6 +335,18 @@ async def send_receipt(callback: CallbackQuery, session: AsyncSession, scope: Qu
     return True
 
 
+def ticket_tabs(scope: QueueScope, *, answered: bool, waiting: int, answered_count: int) -> list[ViewOption]:
+    """Waiting and answered tickets as two tabs, each with its count; a switch starts at the first page."""
+    return [
+        ViewOption(f"🎫 در انتظار پاسخ ({to_fa_digits(waiting)})", list_callback(scope, TICKETS), not answered),
+        ViewOption(
+            f"💬 پاسخ‌داده‌شده ({to_fa_digits(answered_count)})",
+            list_callback(scope, TICKETS, answered=True),
+            answered,
+        ),
+    ]
+
+
 def _ticket_row(scope: QueueScope, ticket_id: int, subject: str) -> list[InlineKeyboardButton]:
     """Platform staff open the ticket screen; a shop keeps its quick reply and close buttons."""
     if scope.side == SHOP:
@@ -331,11 +373,9 @@ async def show_tickets(
     lines.append(_page_line(result))
     if result.total:
         rows.append(_pager(result, lambda p: list_callback(scope, TICKETS, p, answered=answered)))
-    switch = "🎫 در انتظار پاسخ" if answered else "💬 پاسخ‌داده‌شده"
-    rows.append([InlineKeyboardButton(
-        text=f"{switch} ({to_fa_digits(other)})", callback_data=list_callback(scope, TICKETS, answered=not answered),
-    )])
-    await _show(message, "\n".join(lines), await _markup(session, rows, scope, TICKETS), edit=edit)
+    waiting, done = (other, result.total) if answered else (result.total, other)
+    tabs = ticket_tabs(scope, answered=answered, waiting=waiting, answered_count=done)
+    await _show(message, "\n".join(lines), await _markup(session, rows, scope, TICKETS), edit=edit, tabs=tabs)
 
 
 async def show_cancellations(

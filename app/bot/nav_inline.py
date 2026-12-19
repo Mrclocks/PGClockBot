@@ -138,6 +138,7 @@ async def present_inline_only(
     text: str,
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None = None,
+    text_inline: InlineKeyboardMarkup | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """Present one content panel with inline markup — no reply-chrome follow-up.
@@ -145,17 +146,18 @@ async def present_inline_only(
     When ``message`` is bot-owned (typical ``callback.message``), **edit in place**
     so every inline tap updates the same bubble. User-authored messages (reply
     keyboard / first open) still get a single ``answer``. With ``rich_message`` the
-    panel is that rich layout, and ``text`` only where Telegram refuses it.
+    panel is that rich layout, and ``text`` only where Telegram refuses it, with
+    ``text_inline`` as its keyboard when given (tabs the rich layout holds itself).
     """
     if is_bot_panel_message(message):
-        if await _edit_panel(message, text, inline, rich_message, send_kw):
+        if await _edit_panel(message, text, inline, rich_message, send_kw, text_inline):
             # A notice or record edited into a menu is a panel now, and goes when the screen moves on.
             panel_from_edit(message)
             await sweep_above(message)
             return message
         # Edit failed (deleted/too old) — fall through to one new panel.
     try:
-        sent = await _send_panel(message, text, inline, rich_message, send_kw)
+        sent = await _send_panel(message, text, inline, rich_message, send_kw, text_inline)
     except Exception:
         logger.warning("present_inline_only failed", exc_info=True)
         return None
