@@ -154,8 +154,10 @@
     /* The panel's dock glass: the card colour, a touch lighter, half see-through. */
     --glass-bg: color-mix(in srgb, color-mix(in srgb, #ffffff 5%, var(--card)) 52%, transparent);
   }
+  /* The light theme sets its own orange tints above, so each one is tinted from the accent again here. */
   :root[data-theme="light"] {
     --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+    --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
     --link: color-mix(in srgb, var(--accent) 70%, #000000);
     --glass-bg: color-mix(in srgb, var(--card) 52%, transparent);
   }
