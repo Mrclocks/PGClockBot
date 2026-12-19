@@ -2331,8 +2331,13 @@ async def reject_payment(
     *,
     bot=None,
     actor: StaffActor | None = None,
+    sync_review_cards: bool = True,
 ) -> None:
-    """Reject a pending payment; ``actor`` (web) or ``reviewer_tg`` (bot) is written to the staff log."""
+    """Reject a pending payment; ``actor`` (web) or ``reviewer_tg`` (bot) is written to the staff log.
+
+    ``sync_review_cards=False`` leaves the staff review cards to the caller, which a bulk rejection
+    updates after all its rows are committed instead of making Telegram calls per row.
+    """
     payment_id = int(payment.id)
     with session.no_autoflush:
         claim = await session.execute(
@@ -2349,7 +2354,8 @@ async def reject_payment(
             .execution_options(synchronize_session=False)
         )
     if claim.rowcount != 1:
-        await _sync_payment_review_messages(session, payment_id, bot=bot)
+        if sync_review_cards:
+            await _sync_payment_review_messages(session, payment_id, bot=bot)
         raise ValueError("این پرداخت قابل رد نیست")
     if payment.order_id:
         await session.execute(
@@ -2375,7 +2381,8 @@ async def reject_payment(
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
     await record_payment_decision(session, payment, order, action=ACTION_REJECT, reviewer_tg=reviewer_tg, actor=actor)
     await session.commit()
-    await _sync_payment_review_messages(session, payment_id, bot=bot)
+    if sync_review_cards:
+        await _sync_payment_review_messages(session, payment_id, bot=bot)
 
 
 _MANUAL_CANCEL_STATUSES = frozenset(

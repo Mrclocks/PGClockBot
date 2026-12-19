@@ -140,6 +140,11 @@ def _receipt_filter(shop_id: int | None, *, category: str | None = None) -> tupl
     return tuple(filters)
 
 
+def receipt_queue_clause(shop_id: int | None) -> ColumnElement[bool]:
+    """The whole receipt queue as one condition, for callers that select their own columns (outer-join ``Order``)."""
+    return and_(*_receipt_filter(shop_id))
+
+
 async def count_pending_receipts(
     session: AsyncSession, *, shop_id: int | None, category: str | None = None
 ) -> int:
