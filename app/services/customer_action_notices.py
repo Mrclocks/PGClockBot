@@ -39,6 +39,7 @@ from app.services.service_reservation_settings import (
     NOTICE_TEXTS as RESERVATION_NOTICE_TEXTS,
 )
 from app.services.order_expiry_texts import EXPIRED_ACTION as ORDER_EXPIRED, EXPIRED_TEXT as ORDER_EXPIRED_TEXT
+from app.services.receipt_clear_texts import REJECTED_ACTION as RECEIPT_CLEARED, REJECTED_TEXT as RECEIPT_CLEARED_TEXT
 from app.services.outage_settings import RESOLVED_ACTION as OUTAGE_RESOLVED, RESOLVED_TEXT as OUTAGE_RESOLVED_TEXT
 from app.services.first_connect_texts import (
     ACTION as FIRST_CONNECT,
@@ -153,6 +154,7 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     fixed = {
         AUTO_RENEW_OFFER: AUTO_RENEW_OFFER_TEXT, FREEZE_RESUMED: FREEZE_RESUMED_TEXT, TRANSFER_DONE: TRANSFER_DONE_TEXT,
         ORDER_EXPIRED: ORDER_EXPIRED_TEXT, OUTAGE_RESOLVED: OUTAGE_RESOLVED_TEXT, FIRST_CONNECT: FIRST_CONNECT_TEXT,
+        RECEIPT_CLEARED: RECEIPT_CLEARED_TEXT,
     }.get(action)
     if fixed is not None:
         return fixed.format(name=html.escape(service_name or "—"))
