@@ -182,7 +182,7 @@ def _statuses(tags: frozenset[str], table: str) -> list[str]:
     return sorted(TAGS[t].status for t in parse_tags(",".join(tags)) if TAGS[t].table == table)
 
 
-def _money_may_still_move(payment_id: ColumnElement[int]) -> ColumnElement[bool]:
+def money_may_still_move(payment_id: ColumnElement[int]) -> ColumnElement[bool]:
     """An open gateway checkout, a gateway payment waiting for staff, or a void in progress."""
     open_checkout = exists(
         select(PaymentSettlement.id).where(
@@ -222,7 +222,7 @@ def _random_amount_protected(shop_id: int | None, now: datetime) -> ColumnElemen
 
 
 def _order_query(shop_id: int | None, statuses: list[str], cutoff: datetime, *, now: datetime | None = None):
-    busy = exists(select(Payment.id).where(Payment.order_id == Order.id, _money_may_still_move(Payment.id)))
+    busy = exists(select(Payment.id).where(Payment.order_id == Order.id, money_may_still_move(Payment.id)))
     return select(Order.id).where(
         _order_shop(shop_id), Order.status.in_(statuses), Order.created_at <= cutoff, ~busy,
         ~_random_amount_protected(shop_id, now or datetime.now(timezone.utc)),
@@ -236,7 +236,7 @@ def _payment_query(shop_id: int | None, statuses: list[str], cutoff: datetime, *
         .outerjoin(Order, Order.id == Payment.order_id)
         .where(
             payment_shop_clause(shop_id), Payment.status.in_(statuses), Payment.created_at <= cutoff,
-            order_closed, ~_money_may_still_move(Payment.id),
+            order_closed, ~money_may_still_move(Payment.id),
             ~_random_amount_protected(shop_id, now or datetime.now(timezone.utc)),
         )
     )
@@ -303,7 +303,7 @@ async def _purge_one_order(
         await release_unpaid_order_holds(session, order, reason="deleted by cleanup")
         statuses = [*statuses, OrderStatus.CANCELLED.value]
     busy = await session.scalar(
-        select(Payment.id).where(Payment.order_id == order_id, _money_may_still_move(Payment.id)).limit(1)
+        select(Payment.id).where(Payment.order_id == order_id, money_may_still_move(Payment.id)).limit(1)
     )
     if busy is not None:
         await rollback_quiet(session)

@@ -988,3 +988,7 @@ tests/test_users_page.py
 # Binding a shop owner's real Telegram account: one-time hashed link, owner-only issue, main bot only,
 # accounts with history or another role are never retired, one shop per link.
 tests/test_owner_telegram_link.py
+
+# Receipt queue: photo receipts only, shop-scoped bulk clear, once per receipt, no clear without access.
+tests/test_receipt_queue_scope.py
+tests/test_receipt_queue_clear.py

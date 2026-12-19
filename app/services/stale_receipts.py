@@ -33,6 +33,17 @@ ORDER_CLOSED_TEXT = "این سفارش دیگر منتظر پرداخت نیست
 SWEEP_BATCH = 50
 
 
+def photo_receipt_clause() -> ColumnElement[bool]:
+    """A receipt a person sent, not a gateway record.
+
+    Gateway, Stars and automatic card payments write a ``kind:ref`` marker into ``receipt_file_id`` when
+    the checkout opens, before anything is paid; a Telegram file id never contains a colon. A paid
+    gateway payment settles itself or goes to the gateway review queue, so a marker is never a
+    receipt for staff to read.
+    """
+    return not_(Payment.receipt_file_id.contains(":"))
+
+
 def decidable_receipt_clause() -> ColumnElement[bool]:
     """A top-up, or an order payment whose order can still be paid. Needs Order outer-joined on the payment."""
     return or_(Payment.is_wallet_topup.is_(True), Order.status.in_(DECIDABLE_ORDER_STATUSES))
@@ -47,13 +58,12 @@ def _order_is_decidable() -> ColumnElement[bool]:
 def _stale_receipt_clause() -> ColumnElement[bool]:
     """A pending photo receipt of an order that can no longer be paid (or no longer exists).
 
-    Payments settled by a gateway, Stars or automatic card matching carry a ``kind:ref`` marker
-    instead of a Telegram file id; their own flows close them, so they are left alone here.
+    Gateway records (``photo_receipt_clause``) are left to their own flows.
     """
     return and_(
         Payment.status == PaymentStatus.PENDING.value,
         Payment.receipt_file_id.is_not(None),
-        not_(Payment.receipt_file_id.contains(":")),
+        photo_receipt_clause(),
         Payment.is_wallet_topup.is_(False),
         not_(_order_is_decidable()),
     )

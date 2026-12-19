@@ -155,7 +155,10 @@ function readCsrfToken() {
         tmp.submit();
       }
 
-      if (method === 'get' || typeof window.fetch !== 'function') {
+      /* data-native-post: the POST answers with a one-time page (a secret shown
+         once) and has no GET route. fetch() would follow it with a GET to the
+         action URL — a 405 and a lost secret — so let the browser render it. */
+      if (method === 'get' || form.hasAttribute('data-native-post') || typeof window.fetch !== 'function') {
         fallbackFormSubmit();
         return;
       }
