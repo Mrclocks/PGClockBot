@@ -26,7 +26,7 @@ from app.services.support_contacts import (
     get_support_contacts,
     upsert_support_contact,
 )
-from app.services.bbc_settlement import ENABLED_KEY as BBC_ENABLED_KEY, bbc_enable_error
+from app.services.gateway_enable_checks import GATEWAY_ENABLE_CHECKS, GATEWAY_SETUP_HELP
 from app.services.bot_appearance import PROFILE_TEXT_FIELDS, update_bot_profile_text
 from app.services.secret_box import reveal_bot_token
 from app.services.receipt_fingerprints import normalize_dup_policy
@@ -211,6 +211,7 @@ SECTIONS: dict[str, dict] = {
                 ("pay_gateway_enabled", "درگاه لینک", "toggle"),
                 ("pay_psp_enabled", "درگاه API", "toggle"),
                 ("pay_bbc_enabled", "بزن به کارت (bezanbecard.ir)", "toggle"),
+                ("pay_cardpay_enabled", "CardPay (سلف‌هاست)", "toggle"),
                 ("pay_crypto_enabled", "رمزارز", "toggle"),
                 ("pay_stars_enabled", "استارز", "toggle"),
                 ("pay_discount_enabled", "کد تخفیف", "toggle"),
@@ -226,6 +227,13 @@ SECTIONS: dict[str, dict] = {
             ("bbc", "بزن به کارت", [
                 ("bbc_api_key", "کلید API (bezanbecard.ir)", SECRET),
                 ("bbc_pay_text", "راهنمای مشتری", "textarea"),
+            ]),
+            ("cardpay", "CardPay", [
+                ("cardpay_base_url", "آدرس CardPay", "text"),
+                ("cardpay_api_key", "Public key", SECRET),
+                ("cardpay_api_secret", "Secret", SECRET),
+                ("cardpay_bank_card_id", "شناسهٔ کارت مقصد (اختیاری)", "text"),
+                ("cardpay_pay_text", "راهنمای مشتری", "textarea"),
             ]),
             ("crypto", "رمزارز", [*CRYPTO_WALLET_FIELDS, *CRYPTO_RATE_FIELDS]),
             ("stars", "استارز", STARS_FIELDS),
@@ -767,10 +775,8 @@ async def _sub_panel(session: AsyncSession, sec_id: str, sub_id: str, reseller_i
     rows.extend(channel_list_rows(sec_id, sub_id, for_reseller=True))
     rows.extend(image_rows(sec_id, sub_id, for_reseller=True))
     rows.append([kb.back_button(None, sub_back("res", sec_id, sub_id))])
-    if sub_id == "bbc":
-        from app.services.payment_providers.bezanbecard import SETUP_HELP_HTML
-
-        return f"⚙️ <b>{title}</b>\n\n{SETUP_HELP_HTML}", _kb(rows)
+    if sub_id in GATEWAY_SETUP_HELP:
+        return f"⚙️ <b>{title}</b>\n\n{GATEWAY_SETUP_HELP[sub_id]}", _kb(rows)
     return f"⚙️ <b>{title}</b>", _kb(rows)
 
 
@@ -927,11 +933,8 @@ async def settings_toggle(callback: CallbackQuery, session: AsyncSession, db_use
         cur = await get_setting(session, key, reseller_id=profile.user_id)
         new_val = "0" if on(cur) else "1"
         # Same check as the web payment save: the gateway calls back over https only.
-        refusal = (
-            await bbc_enable_error(session, {key: new_val}, reseller_id=profile.user_id)
-            if key == BBC_ENABLED_KEY
-            else None
-        )
+        check = GATEWAY_ENABLE_CHECKS.get(key)
+        refusal = await check(session, {key: new_val}, reseller_id=profile.user_id) if check else None
         if refusal:
             await callback.answer(refusal, show_alert=True)
             return

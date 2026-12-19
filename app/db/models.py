@@ -50,6 +50,7 @@ class PaymentMethod(str, Enum):
     STARS = "stars"
     PSP = "psp"  # Iranian/online PSP with request→verify (additive)
     BBC = "bbc"  # BezanBeCard card-to-card match (per-shop API key)
+    CARDPAY = "cardpay"  # CardPay: the shop's own self-hosted card-to-card match
     STAFF_FREE = "staff_free"  # platform owner / shop operator took their own order free
     REWARD_GIFT = "reward_gift"  # a gift service a customer won (wheel, club, invite, cashback)
 
@@ -526,8 +527,8 @@ class PaymentSettlement(Base):
     )
     # 0 = platform; else reseller user id — for UNIQUE indexes (NULL-safe).
     tenant_key: Mapped[int] = mapped_column(Integer, default=0, index=True)
-    channel: Mapped[str] = mapped_column(String(32), index=True)  # psp | card_auto | bbc
-    provider: Mapped[str] = mapped_column(String(32), index=True)  # mock | zarinpal | sunpay | generic | bezanbecard
+    channel: Mapped[str] = mapped_column(String(32), index=True)  # psp | card_auto | bbc | cardpay
+    provider: Mapped[str] = mapped_column(String(32), index=True)  # mock | zarinpal | sunpay | generic | bezanbecard | cardpay
     # PSP channel: which of the shop's API gateways (``psp_gateways`` setting) issued the checkout;
     # NULL = created before several gateways existed (the single configured gateway).
     gateway_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)

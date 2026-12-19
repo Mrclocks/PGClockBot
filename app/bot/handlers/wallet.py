@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import bbc_checkout_view as bbc_view
 from app.bot import keyboards as kb
+from app.bot.handlers.cardpay_pay import show_cardpay_topup
 from app.bot.chat_cleanup import keep_message
 from app.bot.handlers.customer_orders import with_orders_button
 from app.bot.handlers.psp_check import PICK_GATEWAY_TEXT, checkout_message, psp_gateway_picker
@@ -261,6 +262,7 @@ async def wallet_topup(callback: CallbackQuery, state: FSMContext, session: Asyn
             "pay_gateway_enabled",
             "pay_psp_enabled",
             "pay_bbc_enabled",
+            "pay_cardpay_enabled",
             "pay_crypto_enabled",
         )
     )
@@ -617,6 +619,10 @@ async def wtop_choose_method(
         await _show_bbc_topup(callback, session, state, db_user, ui, amount=amount, method=method)
         return
 
+    if key == "cardpay":
+        await show_cardpay_topup(callback, session, state, db_user, ui, amount=amount, method=method)
+        return
+
     card = gateway = wallet = None
     if key == "card":
         items = enabled_cards(ui)
@@ -725,6 +731,15 @@ async def wtop_choose_method(
         await remember_prompt(state, callback.message, cancel_code="w_rcpt")
         # The card number or address must stay while the person pays elsewhere.
         keep_message(callback.message)
+
+
+@router.callback_query(F.data == "wtop:cardpay", WalletStates.choose_method)
+async def wtop_choose_cardpay(
+    callback: CallbackQuery, session: AsyncSession, state: FSMContext, db_user: BotUser
+) -> None:
+    """The inline top-up button of CardPay; the shared method picker does the checks."""
+    await wtop_choose_method(callback, session, state, db_user)
+
 
 @router.message(WalletStates.choose_method)
 async def wallet_choose_method_cancel(

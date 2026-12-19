@@ -462,6 +462,7 @@ def topup_methods_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         ("pay_gateway_enabled", "btn_pay_gateway", "wtop:gateway", "topup_gateway"),
         ("pay_psp_enabled", "btn_pay_psp", "wtop:psp", "topup_psp"),
         ("pay_bbc_enabled", "btn_pay_bbc", "wtop:bbc", "topup_bbc"),
+        ("pay_cardpay_enabled", "btn_pay_cardpay", "wtop:cardpay", "topup_cardpay"),
         ("pay_crypto_enabled", "btn_pay_crypto", "wtop:crypto", "topup_crypto"),
     )
     rows: list[list[InlineKeyboardButton]] = []
