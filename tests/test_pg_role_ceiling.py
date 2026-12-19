@@ -154,6 +154,12 @@ class RoleExcessTests(unittest.TestCase):
         wider = {**SMALL_ROLE, "access": {"allowed_group_ids": [2, 3]}}
         self.assertEqual(role_excess(seller_ceiling(), wider), ["access.allowed_group_ids"])
 
+    def test_an_empty_group_list_never_fits_a_limited_creator(self) -> None:
+        for empty in ([], ["x"]):
+            with self.subTest(empty=empty):
+                role = {**SMALL_ROLE, "access": {"allowed_group_ids": empty}}
+                self.assertEqual(role_excess(seller_ceiling(), role), ["access.allowed_group_ids"])
+
     def test_a_required_template_must_stay_required(self) -> None:
         ceiling = seller_ceiling(access={"require_template": True})
         self.assertEqual(role_excess(ceiling, {**SMALL_ROLE, "access": {}}), ["access.require_template"])

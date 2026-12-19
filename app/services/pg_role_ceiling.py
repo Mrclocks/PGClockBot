@@ -202,7 +202,8 @@ def _access_excess(ceiling: Mapping[str, Any], requested: Mapping[str, Any]) -> 
         if allowed is None:
             continue
         wanted = _id_set(requested.get(key))
-        if wanted is None or not wanted <= allowed:
+        # An empty list may mean "no restriction" to PasarGuard, as None does, so it never fits a limit.
+        if not wanted or not wanted <= allowed:
             excess.append(f"access.{key}")
     return excess
 
