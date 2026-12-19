@@ -724,6 +724,22 @@ class OwnerTelegramLink(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class PgAdminOwnerAccount(Base):
+    """The real Telegram account bound to an existing PasarGuard admin's shop (``owner_telegram_link``).
+
+    A revoked shop loses its profile but keeps its owner row; a later grant to the same PasarGuard admin
+    finds that row here (the row no longer has the internal Telegram id it was first found by).
+    """
+
+    __tablename__ = "pg_admin_owner_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Lower-cased PasarGuard admin username.
+    pg_username: Mapped[str] = mapped_column(String(128), unique=True)
+    bot_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), unique=True)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CustomerNotice(Base):
     """A message telling a customer what staff did to their service, sent by a throttled worker.
 

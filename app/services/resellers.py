@@ -35,6 +35,7 @@ from app.db.models import (
 )
 from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.db_safe import rollback_quiet
+from app.services.owner_telegram_link import linked_owner_for_pg_admin
 from app.services.chat_records import keeps_sent
 from app.services import pasarguard
 from app.services.pasarguard import PasarGuardError
@@ -1857,6 +1858,11 @@ async def get_or_create_pg_linked_bot_user(
         user = await session.get(BotUser, existing.user_id)
         if user:
             return user
+    # After a revoke the owner row survives, but once bound to a real Telegram account it no longer
+    # has the internal id below; reuse it so the admin keeps the same shop and Telegram account.
+    linked_owner = await linked_owner_for_pg_admin(session, pg_username)
+    if linked_owner is not None:
+        return linked_owner
 
     tg_id = _synthetic_telegram_id(pg_username)
     user = (

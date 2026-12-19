@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Path, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,8 @@ from app.services.miniapp_main_app import platform_bot_username
 from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError, issue_owner_link
 
 LINK_URL = "/resellers/{user_id}/owner-telegram-link"
+# bot_users.id is a PostgreSQL integer; anything outside it is a 422, never a database error.
+USER_ID_MAX = 2**31 - 1
 
 
 def _back_to_edit(user_id: int, *, err: str) -> RedirectResponse:
@@ -25,8 +27,8 @@ def register_reseller_owner_link_pages(
 ) -> None:
     @app.post(LINK_URL, response_class=HTMLResponse)
     async def reseller_owner_telegram_link(
-        user_id: int,
         request: Request,
+        user_id: int = Path(gt=0, le=USER_ID_MAX),
         staff: dict = Depends(require_admin),
         session: AsyncSession = Depends(get_db),
     ):
@@ -38,7 +40,7 @@ def register_reseller_owner_link_pages(
             issued = await issue_owner_link(session, shop_id=user_id)
         except OwnerLinkError as exc:
             return _back_to_edit(user_id, err=str(exc))
-        return render(
+        response = render(
             request,
             "reseller_owner_link.html",
             {
@@ -49,3 +51,6 @@ def register_reseller_owner_link_pages(
                 "ttl_minutes": int(LINK_TTL.total_seconds() // 60),
             },
         )
+        # The link works for anyone who opens it; keep it out of browser and proxy caches.
+        response.headers["Cache-Control"] = "no-store"
+        return response

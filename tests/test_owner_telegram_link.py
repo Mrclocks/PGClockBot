@@ -25,12 +25,15 @@ from app.db.models import (
     Order,
     OrderStatus,
     OwnerTelegramLink,
+    PgAdminOwnerAccount,
     ResellerProfile,
     ShopWallet,
+    Ticket,
 )
 from app.services import owner_telegram_link as link
 from app.services.reseller_access import load_reseller_capacity_actor
-from app.services.resellers import _synthetic_telegram_id
+from app.services.resellers import _synthetic_telegram_id, get_or_create_pg_linked_bot_user
+from app.services.users import get_or_create_user
 from tests.postgres_support import PostgresTestCase, add_rows, scoped_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,6 +118,13 @@ class IssueTests(OwnerLinkCase):
             await self.issue(99_999)
         self.assertEqual(await self.link_count(), 0)
 
+    async def test_two_owners_issuing_at_once_leave_one_working_link(self) -> None:
+        first, second = await asyncio.gather(self.issue(), self.issue())
+        self.assertEqual(await self.link_count(), 1)
+        async with self.Session() as session:
+            stored = await session.scalar(select(OwnerTelegramLink.token_hash))
+        self.assertIn(stored, {link.hash_token(first.token), link.hash_token(second.token)})
+
     async def test_expired_links_are_purged_when_a_new_one_is_issued(self) -> None:
         await self.issue(OTHER_SHOP, now=NOW - timedelta(days=1))
         await self.issue(SHOP)
@@ -141,6 +151,16 @@ class RedeemTests(OwnerLinkCase):
         self.assertEqual(retired.telegram_id, link.retired_telegram_id(601))
         self.assertLess(retired.telegram_id, 0)
         self.assertIn(str(REAL_TG), retired.staff_note)
+        self.assertEqual((await self.user(SHOP)).telegram_id, REAL_TG)
+
+    async def test_an_account_the_main_bot_just_created_on_start_may_be_retired(self) -> None:
+        async with self.Session() as session:
+            fresh = await get_or_create_user(session, REAL_TG, username="alice_tg", full_name="Alice")
+            fresh_id = int(fresh.id)
+            session.add(ShopWallet(user_id=fresh_id, reseller_id=OTHER_SHOP, balance=0))
+            await session.commit()
+        linked = await self.redeem((await self.issue()).token)
+        self.assertEqual(linked.retired_user_id, fresh_id)
         self.assertEqual((await self.user(SHOP)).telegram_id, REAL_TG)
 
     async def test_the_linked_account_opens_the_reseller_capacity_actions_in_the_main_bot(self) -> None:
@@ -220,6 +240,15 @@ class RedeemTests(OwnerLinkCase):
                 await self.redeem(issued.token, REAL_TG + user_id)
             self.assertEqual((await self.user(user_id)).telegram_id, REAL_TG + user_id)
 
+    async def test_any_other_record_such_as_a_ticket_counts_as_history(self) -> None:
+        await self.add_account(608)
+        async with self.Session() as session:
+            session.add(Ticket(user_id=608, subject="help"))
+            await session.commit()
+        with self.assertRaisesRegex(link.OwnerLinkError, "سابقه"):
+            await self.redeem((await self.issue()).token)
+        self.assertEqual((await self.user(608)).telegram_id, REAL_TG)
+
     async def test_another_shop_owner_admin_or_blocked_account_is_refused(self) -> None:
         issued = await self.issue()
         with self.assertRaisesRegex(link.OwnerLinkError, "ادمین یا نماینده"):
@@ -254,6 +283,52 @@ class RedeemTests(OwnerLinkCase):
         with self.assertRaisesRegex(link.OwnerLinkError, "از قبل"):
             await self.redeem(issued.token)
         self.assertEqual((await self.user(SHOP)).telegram_id, OTHER_TG)
+
+
+class RegrantTests(OwnerLinkCase):
+    async def revoke(self, shop_id: int = SHOP) -> None:
+        async with self.Session() as session:
+            profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == shop_id))
+            await session.delete(profile)
+            (await session.get(BotUser, shop_id)).role = "user"
+            await session.commit()
+
+    async def owner_for(self, pg_username: str) -> BotUser:
+        async with self.Session() as session:
+            return await get_or_create_pg_linked_bot_user(session, pg_username)
+
+    async def test_linking_remembers_the_owner_account_of_the_pasarguard_admin(self) -> None:
+        await self.redeem((await self.issue()).token)
+        async with self.Session() as session:
+            rows = (await session.execute(select(PgAdminOwnerAccount.pg_username, PgAdminOwnerAccount.bot_user_id))).all()
+        self.assertEqual(rows, [("alice", SHOP)])
+
+    async def test_a_grant_after_a_revoke_reuses_the_linked_account_and_shop(self) -> None:
+        await self.redeem((await self.issue()).token)
+        await self.revoke()
+        owner = await self.owner_for("Alice")
+        self.assertEqual((owner.id, owner.telegram_id), (SHOP, REAL_TG))
+        async with self.Session() as session:
+            self.assertEqual(await session.scalar(select(func.count(BotUser.id)).where(BotUser.telegram_id < 0)), 1)
+
+    async def test_an_unlinked_shop_keeps_the_internal_id_lookup(self) -> None:
+        await self.revoke(OTHER_SHOP)
+        owner = await self.owner_for("bob")
+        self.assertEqual((owner.id, owner.telegram_id), (OTHER_SHOP, _synthetic_telegram_id("bob")))
+
+    async def test_an_account_that_owns_another_shop_or_became_bot_admin_is_not_reused(self) -> None:
+        await self.redeem((await self.issue()).token)
+        await self.revoke()
+        self.settings_mock.return_value = _settings(admin_ids=(REAL_TG,))
+        with patch("app.services.owner_telegram_link.get_settings", self.settings_mock):
+            async with self.Session() as session:
+                self.assertIsNone(await link.linked_owner_for_pg_admin(session, "alice"))
+        self.settings_mock.return_value = _settings()
+        async with self.Session() as session:
+            session.add(ResellerProfile(user_id=SHOP, is_active=True, pg_admin_username="zed", web_username="zed"))
+            await session.commit()
+        async with self.Session() as session:
+            self.assertIsNone(await link.linked_owner_for_pg_admin(session, "alice"))
 
 
 class HandlerTests(OwnerLinkCase):
@@ -312,6 +387,16 @@ class PageTests(unittest.TestCase):
         ctx = render.call_args.args[2]
         self.assertEqual(ctx["link_url"], f"https://t.me/pg_main_bot?start={issued.start_payload}")
         self.assertEqual(ctx["start_command"], f"/start {issued.start_payload}")
+
+    def test_the_link_page_is_never_cached_and_ids_are_range_checked(self) -> None:
+        issue = AsyncMock(return_value=link.IssuedLink(token="t" * link.TOKEN_LENGTH, expires_at=NOW))
+        with patch("app.api.reseller_owner_link_pages.issue_owner_link", issue), \
+                patch("app.api.reseller_owner_link_pages.platform_bot_username", return_value="b_bot"):
+            client, _render = self.client(issue)
+            self.assertEqual(client.post(f"/resellers/{SHOP}/owner-telegram-link").headers["cache-control"], "no-store")
+            for bad in ("0", "-1", str(2**31), "x"):
+                self.assertEqual(client.post(f"/resellers/{bad}/owner-telegram-link").status_code, 422)
+        self.assertEqual(issue.await_count, 1)
 
     def test_without_a_bot_username_only_the_command_is_offered(self) -> None:
         issue = AsyncMock(return_value=link.IssuedLink(token="t" * link.TOKEN_LENGTH, expires_at=NOW))
@@ -401,11 +486,13 @@ class OwnerLinkMigrationTests(unittest.TestCase):
                 migration.upgrade()
                 conn.execute(text("INSERT INTO owner_telegram_links (shop_id, token_hash, expires_at) "
                                   "VALUES (1, 'h', now())"))
+                conn.execute(text("INSERT INTO pg_admin_owner_accounts (pg_username, bot_user_id) VALUES ('a', 1)"))
                 migration.downgrade()
                 migration.downgrade()
             tables = [r[0] for r in conn.execute(text(
                 "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")).all()]
             self.assertNotIn("owner_telegram_links", tables)
+            self.assertNotIn("pg_admin_owner_accounts", tables)
             self.assertEqual(conn.execute(text("SELECT count(*) FROM bot_users")).scalar(), 1)
         engine.dispose()
 
