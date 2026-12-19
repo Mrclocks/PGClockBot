@@ -36,6 +36,7 @@ from app.services.resellers import (
 )
 from app.bot import menu_nav as nav
 from app.bot.list_pages import page_line, page_number, page_of, pager_row
+from app.bot.plans_audience_tabs import plans_overview_rich, plans_overview_text_keyboard
 from app.bot.nav_inline import present_inline_only
 from app.bot.nav_input import CLEAR_ANSWER, PROMPT_MSG_ID, UNLIMITED_ANSWER, form_origin
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
@@ -319,7 +320,11 @@ async def present_plans_overview(
     text, markup = await view(session, page_index)
     if state is not None:
         await state.update_data(_adm_plans_aud=audience, _adm_plans_kind=None)
-    await present_nav_panel(message, text=text, inline=markup, state=state)
+    await present_nav_panel(
+        message, text=text, inline=markup, state=state,
+        rich_message=plans_overview_rich(text, audience),
+        text_inline=plans_overview_text_keyboard(markup, audience),
+    )
 
 
 async def send_users_plans_overview(
