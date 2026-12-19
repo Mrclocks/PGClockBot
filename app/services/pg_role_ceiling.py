@@ -250,6 +250,14 @@ def assert_data_limit_within(ceiling: CreatorCeiling, requested: int | None) -> 
         raise RoleCeilingError(TRAFFIC_ABOVE_CREATOR)
 
 
+def new_admin_data_limit(ceiling: CreatorCeiling, requested: int | None) -> int | None:
+    """The traffic cap to create an admin with: an explicit cap must fit, an empty one becomes the creator's own."""
+    if requested is not None and requested > 0:
+        assert_data_limit_within(ceiling, requested)
+        return int(requested)
+    return capped_data_limit(ceiling, None)
+
+
 async def _read_full_role(role_id: int, readers: Sequence[_RoleReader]) -> Mapping[str, Any]:
     for reader in readers:
         try:

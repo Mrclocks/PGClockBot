@@ -12,7 +12,7 @@ from typing import Any
 
 from app.services.numbers import parse_float, parse_optional_int
 from app.services.pg_admin_roles import apply_admin_role, resolve_new_admin_role
-from app.services.pg_role_ceiling import RoleCeilingError, assert_data_limit_within, capped_data_limit
+from app.services.pg_role_ceiling import RoleCeilingError, new_admin_data_limit
 
 SUDO_REFUSED = "ساخت ادمین با دسترسی sudo از پنل مجاز نیست — یک نقش غیرمالک انتخاب کنید"
 BAD_DATA_LIMIT = "سقف حجم ادمین نامعتبر است"
@@ -73,12 +73,10 @@ async def apply_checked_admin_fields(client: Any, payload: dict[str, Any], form:
     overrides = _overrides(form)
     role_id, ceiling = await resolve_new_admin_role(client, requested, overrides=overrides)
     if ceiling is not None:
-        if data_limit is not None:
-            try:
-                assert_data_limit_within(ceiling, data_limit)
-            except RoleCeilingError as exc:
-                raise ValueError(str(exc)) from exc
-        data_limit = capped_data_limit(ceiling, data_limit)
+        try:
+            data_limit = new_admin_data_limit(ceiling, data_limit)
+        except RoleCeilingError as exc:
+            raise ValueError(str(exc)) from exc
     apply_admin_role(payload, role_id)
     if data_limit is not None:
         payload["data_limit"] = data_limit
