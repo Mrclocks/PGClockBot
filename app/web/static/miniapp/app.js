@@ -2109,6 +2109,8 @@
 
   // Matches --motion-spin in miniapp.css; the result waits for the wheel to stop.
   const WHEEL_SPIN_MS = 4200;
+  // Matches the glow of .wheel-win in miniapp.css: six --motion-slow steps.
+  const WHEEL_GLOW_MS = 6 * 380;
 
   function prefersReducedMotion() {
     return !root.matchMedia || root.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2140,6 +2142,15 @@
     }
   }
 
+  /** Once the landed prize has glowed, a redraw shows the plain wheel again instead of lighting it anew. */
+  function forgetWheelWin(prizeId) {
+    root.setTimeout(() => {
+      const wheel = resource("wheel");
+      if (!wheel.data || wheel.data.last_prize_id !== prizeId) return;
+      state.resources.wheel = { ...wheel, data: { ...wheel.data, last_prize_id: null } };
+    }, WHEEL_GLOW_MS);
+  }
+
   /** The server picks the spin's key and the prize, so a double tap, or the bot at the same time, spins once. */
   async function spinWheel(trigger) {
     await guarded("wheel-spin", trigger, async () => {
@@ -2147,7 +2158,7 @@
         const res = await core.api("/api/mini/club/wheel/spin", { method: "POST", body: {} });
         const prizeId = res.result && res.result.prize_id;
         await turnWheelTo(prizeId);
-        // The redrawn wheel lights up the prize it landed on.
+        // The redrawn wheel lights up the prize it landed on, for the length of its glow.
         state.resources.wheel = { status: "ready", data: { ...(resource("wheel").data || {}), wheel: res.wheel, last_prize_id: prizeId } };
         invalidate("club");
         invalidate("gifts");
@@ -2155,6 +2166,7 @@
         core.haptic(res.result && res.result.won ? "ok" : "select");
         openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(res.result));
         renderView();
+        forgetWheelWin(prizeId);
         reloadMe().catch(() => {});
       } catch (err) {
         invalidate("wheel");

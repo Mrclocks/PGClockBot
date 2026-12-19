@@ -645,9 +645,10 @@ div.list-row { cursor: default; }
 .wheel-dome-mid { stop-color: var(--on-solid); stop-opacity: 0; }
 .wheel-dome-out { stop-color: var(--fg); stop-opacity: 0.08; }
 .wheel-rim-light { fill: none; stroke: var(--on-solid); stroke-opacity: 0.35; stroke-width: 0.8; }
-/* The prize the last spin landed on breathes in the brand tint a few times once the wheel stops. */
-.wheel-win { fill: var(--accent); opacity: 0.18; pointer-events: none; animation: wheel-glow var(--motion-slow) var(--ease-standard) 6 alternate; }
-@keyframes wheel-glow { from { opacity: 0.06; } to { opacity: 0.26; } }
+/* The prize the last spin landed on breathes in the brand tint three times once the wheel stops, then is gone:
+   six alternating steps end where they began, at nothing, so the wheel is plain again for the next spin. */
+.wheel-win { fill: var(--accent); opacity: 0; pointer-events: none; animation: wheel-glow var(--motion-slow) var(--ease-standard) 6 alternate; }
+@keyframes wheel-glow { from { opacity: 0; } to { opacity: 0.26; } }
 .wheel-pointer {
   position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px;
   transform: translateX(-50%); filter: drop-shadow(0 2px 2px var(--accent-line));

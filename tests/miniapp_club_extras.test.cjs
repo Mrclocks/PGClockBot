@@ -166,19 +166,24 @@ test("the prize a spin landed on stays lit on the redrawn wheel", async () => {
   assert.ok(/tone-[a-z0-9]+" d="[^"]+"\/><path class="wheel-win"[^>]*\/><text[^>]*>۱۰٪</.test(lit), "the light sits on the prize that won");
 });
 
-test("a spin turns the wheel, blinks its lights only while turning, then lights the prize it landed on", async () => {
+test("a spin lights the prize it landed on for the length of its glow, then the wheel is plain again", async () => {
   const segments = [seg(1, "۵ گیگ"), seg(2, "پوچ", true), seg(3, "۱۰٪")];
   const result = { prize_id: 3, prize_label: "۱۰٪", won: true, used_free_spin: false, cost_points: 10 };
-  let release;
-  const gate = new Promise((resolve) => { release = resolve; });
-  const { env } = await boot({ wheel: { ...wheel(), segments }, overrides: [[/POST \/api\/mini\/club\/wheel\/spin/, async () => {
-    await gate; return { status: 200, body: { result, wheel: wheel().wheel } }; }]] });
+  const { env } = await boot({ wheel: { ...wheel(), segments }, overrides: [[/POST \/api\/mini\/club\/wheel\/spin/, () => (
+    { status: 200, body: { result, wheel: wheel().wheel } })]] });
+  // Hold back the glow's timer (the only long one) so the wheel can be read while it glows; others run at once.
+  const later = [];
+  const runNow = env.context.setTimeout;
+  env.context.setTimeout = (fn, ms) => (Number(ms) >= 2000 ? later.push(fn) : runNow(fn, ms));
   await open(env, "club");
   env.mini.app.ACTIONS["wheel-spin"](trigger({}));
-  release();
   await settle();
-  assert.ok(env.element("root").innerHTML.includes('class="wheel-win"'), "the landed prize is lit after the spin");
-  assert.ok(!env.element("root").innerHTML.includes("is-spinning"), "the lights stop once the wheel has stopped");
+  assert.ok((await open(env, "club")).includes('class="wheel-win"'), "the landed prize stays lit while it glows");
+  assert.equal(later.length, 1, "one timer ends the glow");
+  later.forEach((fn) => fn());
+  const html = await open(env, "club");
+  assert.ok(html.includes("data-wheel-disc") && !html.includes("wheel-win"), "nothing stays lit after the glow");
+  assert.ok(!html.includes("is-spinning"));
 });
 
 test("without segments the card keeps the prize list and draws no wheel", async () => {
