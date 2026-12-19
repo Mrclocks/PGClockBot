@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import func, select, union
+from sqlalchemy import delete, func, select, union
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.selectable import CompoundSelect
@@ -114,3 +114,8 @@ async def record_admin_creation(session: AsyncSession, *, pg_username: str, crea
         created_by=(str(created_by).strip()[:128] or None) if created_by else None,
     )
     await session.execute(statement.on_conflict_do_nothing())
+
+
+async def forget_admin_creation(session: AsyncSession, *, pg_username: str) -> None:
+    """Drop the record of a deleted admin, so a later admin of the same name is not taken for it."""
+    await session.execute(delete(PgAdminCreation).where(func.lower(PgAdminCreation.pg_username) == _norm(pg_username)))

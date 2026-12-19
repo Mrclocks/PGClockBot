@@ -202,7 +202,8 @@ def _access_excess(ceiling: Mapping[str, Any], requested: Mapping[str, Any]) -> 
         if allowed is None:
             continue
         wanted = _id_set(requested.get(key))
-        if wanted is None or not wanted <= allowed:
+        # An empty list may mean "no restriction" to PasarGuard, as None does, so it never fits a limit.
+        if not wanted or not wanted <= allowed:
             excess.append(f"access.{key}")
     return excess
 
@@ -247,6 +248,14 @@ def assert_data_limit_within(ceiling: CreatorCeiling, requested: int | None) -> 
         return
     if requested is None or requested <= 0 or requested > ceiling.data_limit:
         raise RoleCeilingError(TRAFFIC_ABOVE_CREATOR)
+
+
+def new_admin_data_limit(ceiling: CreatorCeiling, requested: int | None) -> int | None:
+    """The traffic cap to create an admin with: an explicit cap must fit, an empty one becomes the creator's own."""
+    if requested is not None and requested > 0:
+        assert_data_limit_within(ceiling, requested)
+        return int(requested)
+    return capped_data_limit(ceiling, None)
 
 
 async def _read_full_role(role_id: int, readers: Sequence[_RoleReader]) -> Mapping[str, Any]:

@@ -47,8 +47,9 @@ from app.services.pg_admin_roles import (
     ROLE_LIST_UNREADABLE,
     apply_admin_role,
     is_missing_role_rejection,
-    resolve_new_admin_role_id,
+    resolve_new_admin_role,
 )
+from app.services.pg_role_ceiling import new_admin_data_limit
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
@@ -1356,13 +1357,18 @@ async def provision_reseller(
     tid = deliverable_telegram_id(getattr(user, "telegram_id", None))
     if tid is not None:
         payload["telegram_id"] = tid
-    role_id = await resolve_new_admin_role_id(get_pg(), int(role_id) if role_id else None)
+    role_id, ceiling = await resolve_new_admin_role(get_pg(), int(role_id) if role_id else None)
     apply_admin_role(payload, role_id)
     if plan is not None and is_subscription_plan(plan):
         # Refuse before anything exists, and create the admin with the package's limits:
         # a PasarGuard admin without ``data_limit`` is unlimited until something sets one.
         await assert_new_admin_fits_owner_budget(session, plan, pg_username)
         payload.update(plan_admin_limits(plan))
+    if ceiling is not None:
+        # A limited panel account never creates a shop with more traffic than it has itself.
+        data_limit = new_admin_data_limit(ceiling, payload.get("data_limit"))
+        if data_limit is not None:
+            payload["data_limit"] = data_limit
     try:
         await get_pg().create_admin(payload)
     except Exception as e:

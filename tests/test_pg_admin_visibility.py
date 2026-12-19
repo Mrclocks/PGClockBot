@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
@@ -163,6 +163,31 @@ class AdminActionScopeTests(ShopGrantCase):
             await session.commit()
         query, _panel = await self.post("made_here", "delete", {"reason": "created by us"})
         self.assertNotEqual(query.get("err"), [ADMIN_OUT_OF_SCOPE])
+
+    async def test_a_deleted_admins_name_is_out_of_scope_once_reused_elsewhere(self) -> None:
+        async with async_sessionmaker(self.engine, expire_on_commit=False)() as session:
+            await record_admin_creation(session, pg_username="Made_Here", created_by="parent")
+            await session.commit()
+        with patch("app.api.pg_pages.staff_may_delete_pg_admin", return_value=True):
+            query, panel = await self.post("made_here", "delete", {"reason": "created by us"})
+        self.assertIn("ok", query)
+        self.assertTrue(panel.writes)
+        async with async_sessionmaker(self.engine, expire_on_commit=False)() as session:
+            self.assertFalse(await admin_in_scope(session, AdminScope(sees_every_admin=False), "made_here"))
+        query, _panel = await self.post("made_here", "delete", {"reason": "same name, someone else"})
+        self.assertEqual(query.get("err"), [ADMIN_OUT_OF_SCOPE])
+
+    async def test_a_failed_panel_delete_keeps_the_admin_in_scope(self) -> None:
+        async with async_sessionmaker(self.engine, expire_on_commit=False)() as session:
+            await record_admin_creation(session, pg_username="made_here", created_by="parent")
+            await session.commit()
+        failing = AsyncMock(side_effect=RuntimeError("panel down"))
+        with patch("app.api.pg_pages.staff_may_delete_pg_admin", return_value=True), \
+                patch.object(LimitedPanel, "delete_admin", failing, create=True):
+            query, _panel = await self.post("made_here", "delete", {"reason": "created by us"})
+        self.assertIn("err", query)
+        async with async_sessionmaker(self.engine, expire_on_commit=False)() as session:
+            self.assertTrue(await admin_in_scope(session, AdminScope(sees_every_admin=False), "made_here"))
 
     async def test_the_list_hides_foreign_admins_from_a_limited_account(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"

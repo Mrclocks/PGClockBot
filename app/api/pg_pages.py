@@ -37,6 +37,7 @@ from app.services.pg_admin_create import NewAdminForm, apply_checked_admin_field
 from app.services.pg_admin_visibility import (
     ADMIN_OUT_OF_SCOPE,
     admin_in_scope,
+    forget_admin_creation,
     load_admin_scope,
     record_admin_creation,
     visible_admins,
@@ -2140,6 +2141,27 @@ def register_pg_pages(
             logger.warning("could not record the new PasarGuard admin %s", pg_username, exc_info=True)
             await rollback_quiet(session)
 
+    async def _delete_revoked_shop_admin(pg_username: str, info: dict, notes: list[str]) -> bool:
+        """Whether a revoked shop's PasarGuard admin is gone: the revoke deleted it, or a direct delete did."""
+        if not info.get("pg_admin_deleted"):
+            # Profile removed; PG may already be gone — try direct delete
+            try:
+                await get_pg().delete_admin(pg_username)
+            except Exception:
+                notes.append("ادمین پاسارگارد از قبل نبود یا حذف نشد")
+                return False
+        notes.append("ادمین پاسارگارد حذف شد")
+        return True
+
+    async def _forget_created_admin(session, pg_username: str) -> None:
+        """Drop the creation record of an admin the panel no longer has; the delete stands either way."""
+        try:
+            await forget_admin_creation(session, pg_username=pg_username)
+            await session.commit()
+        except SQLAlchemyError:
+            logger.warning("could not forget the deleted PasarGuard admin %s", pg_username, exc_info=True)
+            await rollback_quiet(session)
+
     @app.post("/pg/admins")
     async def pg_admins_create(
         request: Request,
@@ -2671,6 +2693,7 @@ def register_pg_pages(
         reseller = await reseller_by_pg_username(session, pg_u)
         staff_row = await access_by_pg_username(session, pg_u)
         notes: list[str] = []
+        panel_deleted = False
 
         if reseller is not None:
             # Cascade: removing PG admin removes linked shop/reseller path too
@@ -2682,15 +2705,7 @@ def register_pg_pages(
                     reason=reason,
                 )
                 notes.append("نمایندگی/ربات فروشگاه هم حذف شد")
-                if info.get("pg_admin_deleted"):
-                    notes.append("ادمین پاسارگارد حذف شد")
-                else:
-                    # Profile removed; PG may already be gone — try direct delete
-                    try:
-                        await get_pg().delete_admin(pg_u)
-                        notes.append("ادمین پاسارگارد حذف شد")
-                    except Exception:
-                        notes.append("ادمین پاسارگارد از قبل نبود یا حذف نشد")
+                panel_deleted = await _delete_revoked_shop_admin(pg_u, info, notes)
                 tg = info.get("telegram_id")
                 if tg:
                     try:
@@ -2703,8 +2718,11 @@ def register_pg_pages(
             try:
                 await get_pg().delete_admin(pg_u)
                 notes.append("ادمین پاسارگارد حذف شد")
+                panel_deleted = True
             except Exception as e:
                 return RedirectResponse(f"/pg/admins?err={_pg_err(e)}", status_code=303)
+        if panel_deleted:
+            await _forget_created_admin(session, pg_u)
 
         if staff_row is not None or await access_by_pg_username(session, pg_u):
             try:

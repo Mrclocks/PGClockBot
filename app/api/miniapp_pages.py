@@ -1106,6 +1106,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
                 raise ValueError("پیش‌نمایش تمدید معتبر نیست یا پلن تغییر کرده؛ دوباره پلن را انتخاب کنید")
             order = await renew_service_with_plan(
                 session, user_id=user.id, service=svc, plan=plan, request_key=quote["request_key"], expected_price=quote["price"],
+                expected_terms=quote["terms"],
             )
             await session.refresh(user)
             order = await pay_with_wallet(session, order, user)

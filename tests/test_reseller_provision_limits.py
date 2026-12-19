@@ -16,7 +16,8 @@ from app.services.billing_suspend import _set_admin_enabled
 from app.services.pg_admin_subscription import _apply_pg_capacity
 from app.services.resellers import provision_reseller
 from tests.postgres_support import scoped_async_engine
-from tests.pg_role_fakes import as_owner_account
+from tests.pg_role_fakes import PARENT_ADMIN, as_owner_account, as_parent_account
+from app.services.pg_role_ceiling import TRAFFIC_ABOVE_CREATOR
 
 GB = 1024**3
 ADMIN_FIELDS = {
@@ -92,7 +93,7 @@ class ProvisionCase(unittest.IsolatedAsyncioTestCase):
             session.add(PgAdminSubscription(pg_username="other", base_gb=gb, base_users=0, access_status="active"))
             await session.commit()
 
-    async def provision(self, pg: FakePasarGuard) -> dict:
+    async def provision(self, pg: FakePasarGuard, *, with_plan: bool = True) -> dict:
         from app.config import get_settings
 
         real = get_settings()
@@ -100,7 +101,7 @@ class ProvisionCase(unittest.IsolatedAsyncioTestCase):
         settings.pg_username = "owner"
         async with self.Session() as session:
             user = await session.get(BotUser, 5)
-            plan = await session.get(ResellerPlan, 1)
+            plan = await session.get(ResellerPlan, 1) if with_plan else None
             with patch("app.services.pasarguard.get_pg", return_value=pg), \
                     patch("app.config.get_settings", return_value=settings):
                 return await provision_reseller(session, user=user, plan=plan, panel_base_url="https://panel")
@@ -108,6 +109,36 @@ class ProvisionCase(unittest.IsolatedAsyncioTestCase):
     async def subscription(self, pg_username: str) -> PgAdminSubscription | None:
         async with self.Session() as session:
             return await session.scalar(select(PgAdminSubscription).where(PgAdminSubscription.pg_username == pg_username))
+
+
+class LimitedPasarGuard(FakePasarGuard):
+    """The bot's panel account is a limited admin with its own total traffic cap."""
+
+    def __init__(self, *, own_gb: int) -> None:
+        super().__init__()
+        as_parent_account(self)
+        self.get_current_admin = AsyncMock(return_value={**PARENT_ADMIN, "data_limit": own_gb * GB})
+
+    async def get_admin_roles(self) -> list[dict]:
+        return [{"id": 3, "name": "shop", "is_owner": False}]
+
+
+class LimitedCreatorTrafficTests(ProvisionCase):
+    async def test_a_shop_without_a_package_gets_the_accounts_own_cap_not_unlimited(self) -> None:
+        pg = LimitedPasarGuard(own_gb=50)
+        creds = await self.provision(pg, with_plan=False)
+        self.assertEqual(pg.admins[creds["pg_username"]]["data_limit"], 50 * GB)
+
+    async def test_a_package_within_the_account_keeps_its_own_cap(self) -> None:
+        pg = LimitedPasarGuard(own_gb=50)
+        creds = await self.provision(pg)
+        self.assertEqual(pg.admins[creds["pg_username"]]["data_limit"], 20 * GB)
+
+    async def test_a_package_above_the_account_is_refused_before_anything_exists(self) -> None:
+        pg = LimitedPasarGuard(own_gb=10)
+        with self.assertRaisesRegex(ValueError, TRAFFIC_ABOVE_CREATOR):
+            await self.provision(pg)
+        pg.create_admin.assert_not_awaited()
 
 
 class ProvisionLimitTests(ProvisionCase):

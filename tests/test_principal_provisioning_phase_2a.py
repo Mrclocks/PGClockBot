@@ -25,7 +25,7 @@ from app.services.principal_provisioning import (
     provision_level1_principal,
 )
 from tests.postgres_support import scoped_async_engine
-from tests.pg_role_fakes import as_owner_account
+from tests.pg_role_fakes import PARENT_ADMIN, as_owner_account, as_parent_account
 
 # PasarGuard-compatible password (policy: 12+, 2 digit, 2 upper, 2 lower, special)
 _PG_PASSWORD = "AaBb12!@CdEf"
@@ -102,6 +102,32 @@ class Phase2AProvisionTests(unittest.IsolatedAsyncioTestCase):
                 await session.commit()
         self.assertEqual(result.pg_username, "xcel_principal_p")
         self.assertEqual(self._pg.create_admin.await_args.args[0]["username"], "xcel_principal_p")
+
+    async def provision_under_limited_account(self, own_limit: int | None) -> dict:
+        as_parent_account(self._pg)
+        self._pg.get_current_admin = AsyncMock(return_value={**PARENT_ADMIN, "data_limit": own_limit})
+        async with self.Session() as session:
+            owner = await ensure_owner_principal(session)
+            await session.commit()
+            with self._patch_pg(), self._patch_owner_env():
+                await provision_level1_principal(
+                    session,
+                    _owner_staff(owner),
+                    Level1ProvisionRequest(
+                        pg_username="principal_cap", pg_password=_PG_PASSWORD, idempotency_key="prov-cap-1",
+                        pg_role_id=10,
+                    ),
+                )
+                await session.commit()
+        return self._pg.create_admin.await_args.args[0]
+
+    async def test_a_limited_account_gives_a_level1_admin_its_own_traffic_cap(self) -> None:
+        payload = await self.provision_under_limited_account(30 * 1024**3)
+        self.assertEqual(payload["data_limit"], 30 * 1024**3)
+
+    async def test_an_unlimited_account_leaves_the_level1_traffic_unset(self) -> None:
+        payload = await self.provision_under_limited_account(None)
+        self.assertNotIn("data_limit", payload)
 
     async def test_a_owner_can_create_level1(self) -> None:
         async with self.Session() as session:

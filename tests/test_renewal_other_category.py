@@ -11,11 +11,12 @@ import httpx
 from sqlalchemy import func, select
 
 from app.db.models import BotUser, Order, Plan, PlanCategory, ResellerSetting, Setting
-from app.services.orders import pay_with_wallet
+from app.services.orders import pay_with_wallet, renew_service_with_plan
 from app.services.renewal_category import OTHER_CATEGORY_NOTICE, OTHER_CATEGORY_UNSUPPORTED, OWN_CATEGORY_ONLY
 from app.services.renewal_category_settings import OTHER_CATEGORY_KEY, allows_other_category
 from app.services.service_renewals import (
     PANEL_DOWN,
+    PREVIEW_STALE,
     load_renewal_choices,
     other_category_terms,
     preview_renewal,
@@ -33,8 +34,12 @@ OWN, OTHER = 10, 11
 GROUP_PLAN, TEMPLATE_PLAN, PANEL_GROUPS_PLAN, OWN_SECOND = 2, 3, 4, 5
 
 
-def plan(plan_id: int, category: int | None, *, panel_groups: bool = False, template: int | None = None):
-    return SimpleNamespace(id=plan_id, category_id=category, pg_panel_groups=panel_groups, pg_template_id=template)
+def plan(
+    plan_id: int, category: int | None, *, panel_groups: bool = False, template: int | None = None, groups: str = "5"
+):
+    return SimpleNamespace(
+        id=plan_id, category_id=category, pg_panel_groups=panel_groups, pg_template_id=template, pg_group_ids=groups
+    )
 
 
 class SwitchValueTests(unittest.TestCase):
@@ -57,6 +62,11 @@ class OfferTests(unittest.TestCase):
 
     def test_on_offers_every_category_but_plans_without_groups_of_their_own(self) -> None:
         self.assertEqual(self.ids(other_category=True), [1, 2, 3, 6])
+
+    def test_another_categorys_plan_that_chose_no_groups_is_not_offered(self) -> None:
+        offered = renewal_offer([plan(8, OTHER, groups=""), plan(9, OTHER, groups=" , ")], current_plan=self.CURRENT,
+                                other_category=True)
+        self.assertEqual(offered, [])
 
     def test_a_panel_groups_plan_of_the_own_category_stays_offered(self) -> None:
         own_panel = plan(7, OWN, panel_groups=True)
@@ -95,6 +105,7 @@ class CategoryPanel:
         self.base = base
         self.template_error = template_error
         self.template_reads = 0
+        self.template_groups: list = [9, True, "x", 0]
 
     def __getattr__(self, name):
         return getattr(self.base, name)
@@ -103,7 +114,7 @@ class CategoryPanel:
         self.template_reads += 1
         if self.template_error:
             raise self.template_error
-        return {"id": template_id, "group_ids": [9, True, "x", 0]}
+        return {"id": template_id, "group_ids": self.template_groups}
 
 
 class OtherCategoryRenewalTests(RenewalFixture):
@@ -218,6 +229,39 @@ class OtherCategoryRenewalTests(RenewalFixture):
         own = await preview_renewal(self.session, user_id=1, service=self.service, plan=self.plan)
         self.assertNotIn(OTHER_CATEGORY_NOTICE, own["warnings"])
 
+    async def pay_preview(self, target: Plan, preview: dict) -> Order:
+        return await renew_service_with_plan(
+            self.session, user_id=1, service=self.service, plan=target, request_key=preview["request_key"],
+            expected_price=preview["price"], expected_terms=preview["terms"],
+        )
+
+    async def test_the_previewed_terms_are_the_ones_frozen_on_the_order(self) -> None:
+        await self.switch_on()
+        target = await self.session.get(Plan, GROUP_PLAN)
+        preview = await preview_renewal(self.session, user_id=1, service=self.service, plan=target)
+        order = await self.pay_preview(target, preview)
+        self.assertEqual(json.loads(order.renewal_snapshot), preview["terms"])
+
+    async def test_a_category_move_after_the_preview_refuses_the_order(self) -> None:
+        await self.switch_on()
+        target = await self.session.get(Plan, OWN_SECOND)
+        preview = await preview_renewal(self.session, user_id=1, service=self.service, plan=target)
+        self.assertTrue(preview["terms"]["carry_volume"])
+        target.category_id = OTHER
+        await self.session.commit()
+        with self.assertRaisesRegex(ValueError, PREVIEW_STALE):
+            await self.pay_preview(target, preview)
+        self.assertEqual(await self.orders(), 0)
+
+    async def test_a_template_group_change_after_the_preview_refuses_the_order(self) -> None:
+        await self.switch_on()
+        target = await self.session.get(Plan, TEMPLATE_PLAN)
+        preview = await preview_renewal(self.session, user_id=1, service=self.service, plan=target)
+        self.panel.template_groups = [4]
+        with self.assertRaisesRegex(ValueError, PREVIEW_STALE):
+            await self.pay_preview(target, preview)
+        self.assertEqual(await self.orders(), 0)
+
     async def test_another_customers_service_is_refused(self) -> None:
         await self.switch_on()
         target = await self.session.get(Plan, GROUP_PLAN)
@@ -256,6 +300,25 @@ class OtherCategoryRenewalTests(RenewalFixture):
         self.assertEqual(off.not_renewable, {1})
         on = await alert_extras(self.session, [self.service], shop_id=None, ui={OTHER_CATEGORY_KEY: "1"})
         self.assertEqual(on.not_renewable, set())
+
+    async def test_usage_alerts_still_warn_when_other_categories_only_sell_plans_without_groups(self) -> None:
+        for plan_id in (1, OWN_SECOND, TEMPLATE_PLAN):
+            (await self.session.get(Plan, plan_id)).is_active = False
+        (await self.session.get(Plan, GROUP_PLAN)).pg_group_ids = ""
+        await self.session.commit()
+        on = await alert_extras(self.session, [self.service], shop_id=None, ui={OTHER_CATEGORY_KEY: "1"})
+        self.assertEqual(on.not_renewable, {1})
+        (await self.session.get(Plan, GROUP_PLAN)).pg_group_ids = "5,6"
+        await self.session.commit()
+        on = await alert_extras(self.session, [self.service], shop_id=None, ui={OTHER_CATEGORY_KEY: "1"})
+        self.assertEqual(on.not_renewable, set())
+
+    async def test_on_does_not_list_another_categorys_plan_without_groups(self) -> None:
+        await self.switch_on()
+        (await self.session.get(Plan, GROUP_PLAN)).pg_group_ids = ""
+        await self.session.commit()
+        choices = await load_renewal_choices(self.session, self.service)
+        self.assertEqual(sorted(p.id for p in choices.options), [1, TEMPLATE_PLAN, OWN_SECOND])
 
 
 if __name__ == "__main__":

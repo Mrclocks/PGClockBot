@@ -14,8 +14,13 @@ from typing import Any, Mapping
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.pg_admin_roles import AdminRoleError, resolve_new_admin_role_id
-from app.services.pg_role_ceiling import RoleCeilingError, assert_role_within_creator
+from app.services.pg_admin_roles import AdminRoleError, resolve_new_admin_role
+from app.services.pg_role_ceiling import (
+    CreatorCeiling,
+    RoleCeilingError,
+    assert_role_within_creator,
+    new_admin_data_limit,
+)
 from app.services.redact import user_safe_error
 from app.db.models import OrgPrincipal, OrgPrincipalProvision
 from app.services.authz import (
@@ -160,18 +165,19 @@ async def _resolve_pg_role(
     *,
     pg_role_id: int | None,
     role_name: Any,
-) -> tuple[int | None, dict | None]:
+) -> tuple[int | None, CreatorCeiling | None]:
     """Resolve role by id only. Role *name* never grants hierarchy authority.
 
     Rejects owner-equivalent PG roles (local safety). Arbitrary non-owner role
-    names / ids are allowed.
+    names / ids are allowed. Returns the creating account's ceiling with the role
+    (``None`` on a panel without roles).
     """
     _ = role_name  # intentionally unused for authority
     if pg_role_id is None:
         from app.services.pasarguard import get_pg
 
         try:
-            return await resolve_new_admin_role_id(get_pg(), None), None
+            return await resolve_new_admin_role(get_pg(), None)
         except AdminRoleError as exc:
             raise PrincipalProvisionError(str(exc), code="role_required") from None
     try:
@@ -207,10 +213,10 @@ async def _resolve_pg_role(
             code="owner_role_forbidden",
         )
     try:
-        await assert_role_within_creator(get_pg(), rid)
+        ceiling = await assert_role_within_creator(get_pg(), rid)
     except RoleCeilingError as exc:
         raise PrincipalProvisionError(str(exc), code="role_above_creator") from exc
-    return rid, chosen
+    return rid, ceiling
 
 
 async def _create_pg_admin(
@@ -219,6 +225,7 @@ async def _create_pg_admin(
     password: str,
     role_id: int | None,
     note: str | None,
+    data_limit: int | None = None,
 ) -> None:
     from app.services.pasarguard import get_pg
 
@@ -231,6 +238,8 @@ async def _create_pg_admin(
     if role_id is not None:
         payload["role_id"] = int(role_id)
         payload.pop("is_sudo", None)
+    if data_limit is not None:
+        payload["data_limit"] = int(data_limit)
     try:
         await get_pg().create_admin(payload)
     finally:
@@ -348,10 +357,12 @@ async def provision_level1_principal(
             code="pg_username_taken",
         )
 
-    role_id, _role = await _resolve_pg_role(
+    role_id, ceiling = await _resolve_pg_role(
         pg_role_id=request.pg_role_id,
         role_name=request.role_name,
     )
+    # A Level-1 admin never gets more total traffic than the bot's own panel account.
+    data_limit = new_admin_data_limit(ceiling, None) if ceiling is not None else None
 
     pg_created = False
     principal: OrgPrincipal | None = None
@@ -361,6 +372,7 @@ async def provision_level1_principal(
             password=request.pg_password,
             role_id=role_id,
             note=request.note,
+            data_limit=data_limit,
         )
         pg_created = True
 
