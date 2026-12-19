@@ -473,6 +473,7 @@ svg { flex-shrink: 0; }
 }
 .notice.is-warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
 .notice.is-danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.notice.is-ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
 .notice-icon {
   width: var(--cmp-h); height: var(--cmp-h); flex-shrink: 0; border-radius: var(--r-sm);
   background: var(--warn-soft); color: var(--warn);
@@ -974,6 +975,9 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 @keyframes pop-in { from { transform: scale(0.88); opacity: 0; } to { transform: none; opacity: 1; } }
 .result-pop { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); text-align: center; }
 .result-title { font-size: var(--fs-4); font-weight: 700; color: var(--pop-tone); overflow-wrap: anywhere; }
+/* A won gift is put on a service from the popup; a long service list scrolls inside it. */
+.result-gift-list { max-height: 40vh; overflow-y: auto; }
+.result-gift-note { justify-content: center; text-align: center; font-size: var(--fs-3); }
 .result-mark { position: relative; display: grid; place-items: center; width: 88px; height: 88px; margin-block-end: var(--space-1); }
 .result-icon {
   position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%;

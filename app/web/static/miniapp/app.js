@@ -37,6 +37,7 @@
     // The open reservation sheet: {serviceId, data}, so a picked plan shows its confirm step.
     reservation: null,
     topupCurrent: null,
+    wheelResult: null,
     checkout: null,
     // The custom plan being chosen: {gb, days, quote, seq}; kept while the shop screen is open.
     custom: null,
@@ -449,6 +450,7 @@
     state.renewChoices = null;
     state.addonPreview = null;
     state.topupCurrent = null;
+    state.wheelResult = null;
     dropReviewImage();
     els.sheet.hidden = true;
     els.sheetBody.innerHTML = "";
@@ -2200,8 +2202,7 @@
         state.clubHistory = null;
         const won = !!(res.result && res.result.won);
         core.haptic(won ? "ok" : "err");
-        openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(res.result, res.wheel),
-          { pop: won ? "won" : "lost" });
+        showWheelResult(res.result, res.wheel, won);
         renderView();
         forgetWheelWin(prizeId);
         reloadMe().catch(() => {});
@@ -2211,6 +2212,82 @@
         renderView();
       }
     });
+  }
+
+  /* ---------- a won gift, settled inside the result popup ---------- */
+
+  const WHEEL_GIFT_SERVICES = new Set(["traffic_gb", "time_days"]);
+  const WHEEL_GIFT_UNKNOWN = "نتیجه مشخص نشد؛ وضعیت هدیه را در «هدیه‌های من» در صفحهٔ باشگاه ببینید.";
+
+  function wheelGiftState(result) {
+    if (!result || !result.gift_id) return null;
+    return { status: WHEEL_GIFT_SERVICES.has(result.prize_type) ? "loading" : "ready", services: [], picked: 0, message: "", error: "" };
+  }
+
+  function showWheelResult(result, wheel, won) {
+    const gift = wheelGiftState(result);
+    const seq = openSheet("wheel-result", "نتیجه چرخ شانس", R.wheelResultHtml(result, wheel, gift), { pop: won ? "won" : "lost" });
+    state.wheelResult = gift ? { seq, result, wheel, gift } : null;
+    if (gift && gift.status === "loading") loadWheelGiftServices(state.wheelResult);
+  }
+
+  /** The popup's gift state, only while its own popup is still the open sheet. */
+  function liveWheelResult(current) {
+    const wr = current || state.wheelResult;
+    return wr && wr === state.wheelResult && wr.seq === state.sheetSeq && state.sheet ? wr : null;
+  }
+
+  function redrawWheelResult(wr) {
+    setSheetBody(wr.seq, R.wheelResultHtml(wr.result, wr.wheel, wr.gift));
+  }
+
+  async function loadWheelGiftServices(wr) {
+    const res = await core.api(`/api/mini/gifts/${Number(wr.result.gift_id)}/services`).catch(() => null);
+    if (!liveWheelResult(wr)) return;
+    const services = res && Array.isArray(res.services) ? res.services : [];
+    wr.gift.status = res ? "ready" : "error";
+    wr.gift.services = services;
+    // One service is the only answer; it starts picked, and «اعمال» still waits for a tap.
+    wr.gift.picked = services.length === 1 ? Number(services[0].id) || 0 : 0;
+    redrawWheelResult(wr);
+  }
+
+  function pickWheelGiftService(serviceId) {
+    const wr = liveWheelResult();
+    if (!wr || !wr.gift.services.some((s) => Number(s.id) === serviceId)) return;
+    wr.gift.picked = serviceId;
+    wr.gift.error = "";
+    core.haptic("select");
+    redrawWheelResult(wr);
+  }
+
+  /** One request per tap and no automatic retry; a lost answer is never sent again from the popup. */
+  async function settleWheelGift(trigger, path, body) {
+    const wr = liveWheelResult();
+    if (!wr) return;
+    await guarded("wheel-gift", trigger, async () => {
+      let res = null;
+      try {
+        res = await core.api(`/api/mini/gifts/${Number(wr.result.gift_id)}/${path}`, { method: "POST", body });
+      } catch (err) {
+        if (err.status === 0) Object.assign(wr.gift, { status: "unknown", message: WHEEL_GIFT_UNKNOWN });
+        else wr.gift.error = err.message;
+        core.haptic("err");
+      }
+      if (res) {
+        Object.assign(wr.gift, { status: res.review ? "review" : "applied", message: res.message || "انجام شد", error: "" });
+        core.haptic(res.review ? "select" : "success");
+      }
+      invalidate("gifts");
+      if (liveWheelResult(wr)) redrawWheelResult(wr);
+      if (res && !res.review) await refreshAfterChange();
+    });
+  }
+
+  function applyWheelGift(trigger) {
+    const wr = liveWheelResult();
+    if (!wr || !wr.gift.picked) return;
+    return settleWheelGift(trigger, "apply", { service_id: wr.gift.picked });
   }
 
   function shareInvite() {
@@ -2580,6 +2657,9 @@
     "desk-close": (el) => closeDeskTicket(intAttr(el, "data-id"), el),
     "wheel-spin": (el) => spinWheel(el),
     // «دوباره بچرخان» in the result popup: close it, then spin the wheel behind it.
+    "wheel-gift-pick": (el) => pickWheelGiftService(intAttr(el, "data-service")),
+    "wheel-gift-apply": (el) => applyWheelGift(el),
+    "wheel-gift-claim": (el) => settleWheelGift(el, "claim", {}),
     "wheel-spin-again": (el) => {
       closeSheet();
       spinWheel(el);
