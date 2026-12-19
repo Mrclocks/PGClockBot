@@ -36,6 +36,8 @@ OPERATIONS = {
     # Cheap authenticated probe that heals/rebuilds the PasarGuard link; needs no bot.
     "pg_link_watchdog",
     "bbc_settlement_poll",
+    # Re-reads open CardPay payments and finishes crashed settles; needs no running bot.
+    "cardpay_settlement_poll",
     "psp_settlement_poll",
     # Retries paid orders the panel did not apply; needs no running bot.
     "paid_order_recovery",

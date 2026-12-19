@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
 from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, SETTINGS_HUB_CALLBACK
+from app.bot.handlers.cardpay_pay import pay_cardpay_cb
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
@@ -556,6 +557,7 @@ async def open_wallet_topup(
             "pay_gateway_enabled",
             "pay_psp_enabled",
             "pay_bbc_enabled",
+            "pay_cardpay_enabled",
             "pay_crypto_enabled",
         )
     )
@@ -2118,6 +2120,7 @@ async def _handle_pay_action(
         kb.REPLY_ACTION_PAY_GATEWAY: f"pay:gateway:{order.id}",
         kb.REPLY_ACTION_PAY_PSP: f"pay:psp:{order.id}",
         kb.REPLY_ACTION_PAY_BBC: f"pay:bbc:{order.id}",
+        kb.REPLY_ACTION_PAY_CARDPAY: f"pay:cardpay:{order.id}",
         kb.REPLY_ACTION_PAY_CRYPTO: f"pay:crypto:{order.id}",
         kb.REPLY_ACTION_PAY_STARS: f"pay:stars:{order.id}",
         kb.REPLY_ACTION_PAY_DISCOUNT: f"pay:discount:{order.id}",
@@ -2138,6 +2141,8 @@ async def _handle_pay_action(
             await shop_h.pay_psp_cb(cb, session, db_user, state=state)
         elif action == kb.REPLY_ACTION_PAY_BBC:
             await shop_h.pay_bbc_cb(cb, session, db_user, state=state)
+        elif action == kb.REPLY_ACTION_PAY_CARDPAY:
+            await pay_cardpay_cb(cb, session, db_user, state=state)
         elif action == kb.REPLY_ACTION_PAY_CRYPTO:
             await shop_h.pay_crypto_cb(cb, session, db_user, state=state)
         elif action == kb.REPLY_ACTION_PAY_STARS:
@@ -2164,6 +2169,7 @@ async def _handle_topup_action(
         kb.REPLY_ACTION_TOPUP_GATEWAY: "wtop:gateway",
         kb.REPLY_ACTION_TOPUP_PSP: "wtop:psp",
         kb.REPLY_ACTION_TOPUP_BBC: "wtop:bbc",
+        kb.REPLY_ACTION_TOPUP_CARDPAY: "wtop:cardpay",
         kb.REPLY_ACTION_TOPUP_CRYPTO: "wtop:crypto",
     }.get(action)
     if not key:
@@ -2475,6 +2481,7 @@ async def reply_main_nav(
         kb.REPLY_ACTION_PAY_GATEWAY,
         kb.REPLY_ACTION_PAY_PSP,
         kb.REPLY_ACTION_PAY_BBC,
+        kb.REPLY_ACTION_PAY_CARDPAY,
         kb.REPLY_ACTION_PAY_CRYPTO,
         kb.REPLY_ACTION_PAY_STARS,
         kb.REPLY_ACTION_PAY_DISCOUNT,
@@ -2482,6 +2489,7 @@ async def reply_main_nav(
         kb.REPLY_ACTION_TOPUP_GATEWAY,
         kb.REPLY_ACTION_TOPUP_PSP,
         kb.REPLY_ACTION_TOPUP_BBC,
+        kb.REPLY_ACTION_TOPUP_CARDPAY,
         kb.REPLY_ACTION_TOPUP_CRYPTO,
         kb.REPLY_ACTION_WALLET_TOPUP,
         kb.REPLY_ACTION_SUPPORT_NEW,

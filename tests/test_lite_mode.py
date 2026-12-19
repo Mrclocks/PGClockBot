@@ -20,7 +20,8 @@ from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarn
 # Jobs whose lateness a customer or a shop would feel in money, delivery or a message.
 TIMED_JOBS = (
     "billing_tick", "credit_cycle", "cashback_mature", "pg_admin_subscription", "scheduled_receipt_approval",
-    "crypto_rate_refresh", "scheduled_backup", "bbc_settlement_poll", "psp_settlement_poll", "paid_order_recovery",
+    "crypto_rate_refresh", "scheduled_backup", "bbc_settlement_poll", "cardpay_settlement_poll",
+    "psp_settlement_poll", "paid_order_recovery",
     "volume_external_sync", "service_freezes", "service_transfers", "switch_reverts", "cancellation_notifications",
     "customer_notices", "targeted_campaigns", "broadcast", "service_automation", "expiry", "admin_daily_report",
     "connection_status", "pg_link_watchdog",

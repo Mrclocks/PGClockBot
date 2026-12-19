@@ -1559,15 +1559,18 @@ async def _recover_one_stuck_settlement(
 
 
 async def recover_stuck_psp_settlements(
-    session: AsyncSession, *, limit: int = PSP_POLL_BATCH
+    session: AsyncSession, *, limit: int = PSP_POLL_BATCH, channel: str = CHANNEL_PSP
 ) -> int:
-    """Finish PSP rows left in SETTLING by a crash between approve and SETTLED."""
+    """Finish rows of ``channel`` left in SETTLING by a crash between approve and SETTLED.
+
+    A reopened row is verified again by that channel's own poller.
+    """
     cutoff = datetime.now(timezone.utc) - PSP_SETTLING_STALE_AFTER
     rows = (
         await session.execute(
             select(PaymentSettlement)
             .where(
-                PaymentSettlement.channel == CHANNEL_PSP,
+                PaymentSettlement.channel == channel,
                 PaymentSettlement.status == SettlementStatus.SETTLING.value,
                 PaymentSettlement.updated_at < cutoff,
             )

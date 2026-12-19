@@ -64,6 +64,7 @@ JOB_LABELS: dict[str, str] = {
     "connection_status": "تست اتصال سرویس",
     "pg_link_watchdog": "پایش ارتباط با پنل",
     "bbc_settlement_poll": "پیگیری پرداخت «بزن به کارت»",
+    "cardpay_settlement_poll": "پیگیری پرداخت CardPay",
     "psp_settlement_poll": "پیگیری پرداخت درگاه",
     "paid_order_recovery": "بازیابی سفارش پرداخت‌شده",
     "volume_external_sync": "شمارش حجم کاربران پنل",

@@ -51,6 +51,7 @@ MAX_DB_ID = 2**31 - 1
 SUBJECT_PREVIEW = 40
 RECEIPT_GONE = "این رسید دیگر در صف بررسی نیست؛ احتمالاً تأیید یا رد شده است."
 RECEIPT_SEND_FAILED = "ارسال رسید ناموفق بود؛ چند لحظه بعد دوباره بزنید."
+CLEAR_BUTTON = "🧹 پاکسازی صف رسید"
 
 # list kind -> shop permission
 PERMISSIONS = {RECEIPTS: "payments", TICKETS: "tickets", CANCELLATIONS: "orders"}
@@ -89,6 +90,15 @@ def list_callback(scope: QueueScope, kind: str, page: int = 0, *, answered: bool
 
 def receipt_callback(scope: QueueScope, payment_id: int) -> str:
     return f"oq:{scope.side}:rv:{int(payment_id)}"
+
+
+def clear_callback(scope: QueueScope, age: str | None = None, mode: str | None = None) -> str:
+    """The receipt queue clear (``receipt_queue_clear``): the age picker, one age's confirmation, or the run."""
+    return ":".join([f"oq:{scope.side}:rx", *(part for part in (age, mode) if part)])
+
+
+def clear_row(scope: QueueScope) -> list[InlineKeyboardButton]:
+    return [InlineKeyboardButton(text=CLEAR_BUTTON, callback_data=clear_callback(scope))]
 
 
 async def resolve_scope(
@@ -209,6 +219,7 @@ async def _show_receipt_categories(
             text=f"📋 نمایش همه ({to_fa_digits(total)})",
             callback_data=receipt_category_callback(scope, queues.RECEIPT_CATEGORY_ALL, 0),
         )])
+        rows.append(clear_row(scope))
     if psp_reviews:
         lines.append(f"\n⚠️ تسویه‌های درگاه در حال بررسی: <b>{to_fa_digits(psp_reviews)}</b>")
         rows.append([InlineKeyboardButton(
@@ -299,6 +310,7 @@ async def show_receipts(
         else (lambda p: list_callback(scope, RECEIPTS, p))
     )
     rows.append(_pager(result, pager_cb))
+    rows.append(clear_row(scope))
     tabs: list[ViewOption] = []
     if category is not None:
         rows.append([InlineKeyboardButton(text="📂 دسته‌بندی رسیدها", callback_data=list_callback(scope, RECEIPTS, 0))])

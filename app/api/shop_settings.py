@@ -15,7 +15,7 @@ from starlette.datastructures import UploadFile
 from app.config import DATA_DIR
 from app.db.models import ResellerProfile
 from app.api.safe_next import safe_internal_next
-from app.services.bbc_settlement import bbc_enable_error
+from app.services.gateway_enable_checks import payment_tab_error
 from app.services.image_signatures import matches_image_extension
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
 from app.services.variza_webhook import webhook_url as variza_webhook_url
@@ -591,7 +591,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         for k in list(payload.keys()):
             if str(k).startswith("btn_style_") and k not in allowed_btn:
                 payload.pop(k, None)
-        gateway_error = await bbc_enable_error(session, payload, reseller_id=rid) if tab == "payment" else None
+        gateway_error = await payment_tab_error(session, payload, reseller_id=rid) if tab == "payment" else None
         if gateway_error:
             back = _safe_next(request, "/shop-settings?tab=payment")
             return RedirectResponse(f"{back}{'&' if '?' in back else '?'}err=" + quote(gateway_error), status_code=303)
