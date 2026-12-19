@@ -61,6 +61,8 @@
     reviewImage: null,
     sheet: null,
     sheetSeq: 0,
+    // The screen the page shows now; a redraw of it does not replay the slide-in.
+    shownView: null,
     viewSeq: 0,
     busy: new Set(),
     searchTimer: null,
@@ -1289,7 +1291,10 @@
     if (!state.me) return;
     const renderer = VIEW_RENDERERS[state.view] || VIEW_RENDERERS.home;
     const sub = subView(state.view);
-    els.root.innerHTML = `<div class="view" data-view="${core.esc(state.view)}">${sub ? R.backBarHtml(sub.label) : ""}${renderer()}</div>`;
+    // A redraw of the screen already on show keeps still; only a newly opened one slides in.
+    const entering = state.shownView !== state.view;
+    state.shownView = state.view;
+    els.root.innerHTML = `<div class="view${entering ? " is-entering" : ""}" data-view="${core.esc(state.view)}">${sub ? R.backBarHtml(sub.label) : ""}${renderer()}</div>`;
     syncWheelTurn();
     if (state.view === "services" && !state.services) loadServices(true);
   }
@@ -2148,6 +2153,8 @@
   const WHEEL_SPIN_MS = 4200;
   // Matches the glow of .wheel-win in miniapp.css: six --motion-slow steps.
   const WHEEL_GLOW_MS = 6 * 380;
+  // The result popup's entrance and its rings: --motion-pulse after --motion-fast in miniapp.css.
+  const POP_SETTLE_MS = 1800;
 
   function prefersReducedMotion() {
     return !root.matchMedia || root.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2202,10 +2209,13 @@
         state.clubHistory = null;
         const won = !!(res.result && res.result.won);
         core.haptic(won ? "ok" : "err");
-        showWheelResult(res.result, res.wheel, won);
+        // The wheel is redrawn first and the popup opened in the same task, so the page under the popup's
+        // glass is settled before its first frame, and the landed slice glows only once it is closed.
         renderView();
+        showWheelResult(res.result, res.wheel, won);
         forgetWheelWin(prizeId);
-        reloadMe().catch(() => {});
+        // The fresh summary waits for the popup's entrance, so its request never lands mid-animation.
+        root.setTimeout(() => reloadMe().catch(() => {}), POP_SETTLE_MS);
       } catch (err) {
         invalidate("wheel");
         core.toast(err.message, "err");

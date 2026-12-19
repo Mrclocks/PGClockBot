@@ -1717,16 +1717,18 @@
   function wheelResultHtml(r, wheel, gift) {
     const res = r || {};
     const won = !!res.won;
+    const eyebrow = won ? "تبریک، برنده شدید" : "بدون جایزه";
     const title = won ? (res.prize_label || "جایزه") : "این بار جایزه‌ای نبود";
-    const meta = (won && res.type_label ? res.type_label + "، " : "") + "هزینه: " + spinCostText(res);
+    const chips = (won && res.type_label ? badge(res.type_label) : "") + badge("هزینه: " + spinCostText(res));
     const pending = wheelGiftPending(res, gift);
     const again = !pending && res.prize_type === "free_spin" && wheel && wheel.can_spin
       ? '<button type="button" class="btn block" data-action="wheel-spin-again">دوباره بچرخان</button>' : "";
     const label = pending ? "بعداً" : (won ? "عالی" : "باشه");
-    const close = `<button type="button" class="btn ${again || pending ? "ghost " : ""}block" data-action="close-sheet">${label}</button>`;
+    const close = `<button type="button" class="btn ${again || pending || !won ? "ghost " : ""}block" data-action="close-sheet">${label}</button>`;
     return `<div class="result-pop" role="status">${resultMarkHtml(won)}
-        <strong class="result-title">${esc(title)}</strong>
-        <span class="muted sm">${esc(meta)}</span></div>
+        <span class="result-eyebrow">${eyebrow}</span>
+        <strong class="result-title">${esc(faDigits(title))}</strong>
+        <span class="result-chips">${chips}</span></div>
       ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}
       ${wheelGiftHtml(res, gift)}
       ${again}${close}`;
