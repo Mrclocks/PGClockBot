@@ -119,6 +119,16 @@ from app.bot.service_adjust import (
 from app.bot.nav_input import finish_text_step
 from app.bot.finance_report_view import period_options, report_period
 from app.bot.view_switch import rich_switch, with_keyboard_switch
+from app.bot.customer_list_screen import customer_list_screen, parse_list_callback
+from app.services.numbers import to_fa_digits
+from app.services.reseller_list import (
+    RESELLER_SORT_OPTIONS,
+    SORT_CUSTOMERS as RESELLER_SORT_CUSTOMERS,
+    SORT_SALES as RESELLER_SORT_SALES,
+    ResellerRow,
+    parse_reseller_sort,
+    reseller_page,
+)
 from app.bot.tg_utils import answer_rich_or_text, parse_bot_float, parse_bot_int, safe_edit_text
 from app.services import bot_feedback_texts as feedback
 from app.services.shop_membership import is_shop_customer, shop_member_clause
@@ -2232,6 +2242,20 @@ async def adm_resellers(
 
 RESELLERS_PAGE_SIZE = 10
 
+RESELLERS_LIST = "adm:resellers:list"
+RESELLERS_LEGEND = "👥 مشتری‌ها · 💰 فروش ۳۰ روز اخیر"
+
+
+def _reseller_button(row: ResellerRow, sort: str) -> InlineKeyboardButton:
+    """A reseller's button; under a count order it also shows the number it is sorted by."""
+    name = (row.user.full_name or row.user.username or str(row.user.telegram_id))[:16]
+    if sort == RESELLER_SORT_CUSTOMERS:
+        name = f"{name} · 👥{to_fa_digits(row.customers)}"
+    elif sort == RESELLER_SORT_SALES:
+        name = f"{name} · 💰{to_fa_digits(format_number(row.sales))}"
+    return InlineKeyboardButton(text=f"🤝 {name}", callback_data=f"adm:resellers:view:{row.user.id}")
+
+
 @router.callback_query(F.data.startswith("adm:resellers:list:"))
 @require_bot_owner_handler
 @require_platform_rep_mgmt
@@ -2239,52 +2263,20 @@ async def adm_resellers_list(callback: CallbackQuery, session: AsyncSession, db_
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    try:
-        page = int((callback.data or "").rsplit(":", 1)[-1])
-    except ValueError:
-        page = 0
-    page = max(0, page)
     await callback.answer()
-    total = await session.scalar(
-        select(func.count()).select_from(BotUser).where(BotUser.role == Role.RESELLER.value)
-    ) or 0
-    result = await session.execute(
-        select(BotUser)
-        .where(BotUser.role == Role.RESELLER.value)
-        .order_by(BotUser.id.desc())
-        .offset(page * RESELLERS_PAGE_SIZE)
-        .limit(RESELLERS_PAGE_SIZE)
+    sort, page_index = parse_list_callback(callback.data, RESELLERS_LIST, parse=parse_reseller_sort)
+    page = await reseller_page(session, sort=sort, page=page_index, size=RESELLERS_PAGE_SIZE)
+    ui = await get_all_settings(session)
+    back = with_inline_back(InlineKeyboardMarkup(inline_keyboard=[]), ui, "nv:adm:resellers").inline_keyboard
+    screen = customer_list_screen(
+        title="🤝 لیست نمایندگان", page=page, base=RESELLERS_LIST,
+        buttons=[_reseller_button(row, page.sort) for row in page.rows], tail=back,
+        empty_text="هنوز نماینده‌ای ثبت نشده است.", choices=RESELLER_SORT_OPTIONS, legend=RESELLERS_LEGEND,
     )
-    users = list(result.scalars().all())
-    rows = []
-    for u in users:
-        name = (u.full_name or u.username or str(u.telegram_id))[:18]
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"🤝 {name}",
-                    callback_data=f"adm:resellers:view:{u.id}",
-                )
-            ]
-        )
-    has_prev = page > 0
-    has_next = (page + 1) * RESELLERS_PAGE_SIZE < total
-    text = (
-        f"🤝 <b>لیست نمایندگان</b>\n"
-        f"صفحه {page + 1} از {max(1, (total + RESELLERS_PAGE_SIZE - 1) // RESELLERS_PAGE_SIZE)}"
-        f" · {total} نفر"
+    await safe_edit_text(
+        callback.message, screen.text, reply_markup=screen.markup, rich_message=screen.rich,
+        text_markup=screen.text_markup,
     )
-    if not users:
-        text += "\n\nهنوز نماینده‌ای ثبت نشده است."
-    if callback.message:
-        from app.bot.nav_inline import with_inline_back
-
-        ui = await get_all_settings(session)
-        markup = kb.admin_resellers_list_keyboard(
-            page=page, has_prev=has_prev, has_next=has_next, rows=rows
-        )
-        markup = with_inline_back(markup, ui, "nv:adm:resellers")
-        await callback.message.edit_text(text, reply_markup=markup)
 
 @router.callback_query(F.data == "adm:resellers:search")
 @require_bot_owner_handler
