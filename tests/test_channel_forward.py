@@ -2,7 +2,8 @@
 
 The forward goes out once; its buttons go on the forward or, when Telegram will not edit a forward, on a short
 message right under it, which later button changes then edit. A deleted source message fails the post with a
-safe reason. In the bot, the switch is on by default for a message with premium emoji and the message is kept.
+safe reason. In the bot, the switch is offered (off by default) for a message with premium emoji, the message is
+kept, and turning it on previews the forward.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select
 
-from app.bot.handlers.channel_compose import FORWARD_OFF, FORWARD_ON, has_premium_emoji
+from app.bot.channel_post_confirm import FORWARD_OFF, FORWARD_ON, has_premium_emoji
 from app.bot.handlers.channel_hub import CB_CARD
 from app.bot.panel_history import panel_history
 from app.db.models import BotUser, ChannelPost, ShopChannel
@@ -178,38 +179,42 @@ class ForwardInTheBotTests(unittest.IsolatedAsyncioTestCase):
         await self.sim._feed(Update(update_id=next(self.sim.update_ids), message=message))
         return shown.message_id
 
-    async def test_a_message_with_premium_emoji_is_forwarded_by_default(self) -> None:
+    async def open_confirmation(self) -> int:
         markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="x", callback_data=f"{CB_CARD}{self.channel_id}")]])
         await _send_to_chats(self.sim.bot, [STAFF_CHAT], "📣", markup=markup)
         await self.sim.tap("x")
         await self.sim.tap("پست جدید")
         source_id = await self.type_with_premium_emoji()
         await self.sim.tap("ارسال بدون دکمه")
+        return source_id
+
+    def forwards(self) -> list[ForwardMessage]:
+        return [m for m in self.sim.telegram.requests if isinstance(m, ForwardMessage)]
+
+    async def test_a_message_with_premium_emoji_is_sent_by_the_bot_by_default_and_explained(self) -> None:
+        source_id = await self.open_confirmation()
         buttons = [text for m in self.sim.telegram.visible() for text in m.buttons()]
-        self.assertIn(FORWARD_ON, buttons)
+        self.assertIn(FORWARD_OFF, buttons)
+        self.assertTrue(any("Forwarded from" in m.text for m in self.sim.telegram.visible()), "both ways are explained")
         self.assertFalse(self.sim.telegram.messages[source_id].deleted, "the source message must stay")
         await self.sim.tap("انتشار در کانال")
-        forwards = [m for m in self.sim.telegram.requests if isinstance(m, ForwardMessage)]
-        self.assertEqual(len(forwards), 1)
-        self.assertEqual((forwards[0].chat_id, forwards[0].from_chat_id, forwards[0].message_id), (CHAT, STAFF_CHAT, source_id))
-        async with self.sim.Session() as session:
-            post = await session.scalar(select(ChannelPost))
-        self.assertEqual((post.status, post.message_id, post.source_message_id), ("sent", 900, source_id))
-
-    async def test_the_switch_turns_forwarding_off(self) -> None:
-        markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="x", callback_data=f"{CB_CARD}{self.channel_id}")]])
-        await _send_to_chats(self.sim.bot, [STAFF_CHAT], "📣", markup=markup)
-        await self.sim.tap("x")
-        await self.sim.tap("پست جدید")
-        await self.type_with_premium_emoji()
-        await self.sim.tap("ارسال بدون دکمه")
-        await self.sim.tap(FORWARD_ON)
-        self.assertIn(FORWARD_OFF, [text for m in self.sim.telegram.visible() for text in m.buttons()])
-        await self.sim.tap("انتشار در کانال")
-        self.assertFalse([m for m in self.sim.telegram.requests if isinstance(m, ForwardMessage)])
+        self.assertFalse(self.forwards())
         to_channel = [m for m in self.sim.telegram.requests if isinstance(m, SendMessage) and m.chat_id == CHAT]
         self.assertEqual(len(to_channel), 1)
         self.assertIn('<tg-emoji emoji-id="5368324170671202286">', to_channel[0].text)
+
+    async def test_the_switch_previews_the_forward_then_forwards_once(self) -> None:
+        source_id = await self.open_confirmation()
+        await self.sim.tap(FORWARD_OFF)
+        self.assertIn(FORWARD_ON, [text for m in self.sim.telegram.visible() for text in m.buttons()])
+        preview = self.forwards()
+        self.assertEqual([(m.chat_id, m.from_chat_id, m.message_id) for m in preview], [(STAFF_CHAT, STAFF_CHAT, source_id)])
+        await self.sim.tap("انتشار در کانال")
+        forwards = self.forwards()[1:]
+        self.assertEqual([(m.chat_id, m.from_chat_id, m.message_id) for m in forwards], [(CHAT, STAFF_CHAT, source_id)])
+        async with self.sim.Session() as session:
+            post = await session.scalar(select(ChannelPost))
+        self.assertEqual((post.status, post.message_id, post.source_message_id), ("sent", 900, source_id))
 
 
 class ForwardMigrationTests(unittest.TestCase):

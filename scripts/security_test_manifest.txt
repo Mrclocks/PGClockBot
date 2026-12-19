@@ -994,3 +994,5 @@ tests/test_owner_telegram_link.py
 # Receipt queue: photo receipts only, shop-scoped bulk clear, once per receipt, no clear without access.
 tests/test_receipt_queue_scope.py
 tests/test_receipt_queue_clear.py
+# Channel post tools: edit, removal, pin and drafts stay inside the shop; removals claimed once; plans from the shop catalog only.
+tests/test_channel_post_tools.py

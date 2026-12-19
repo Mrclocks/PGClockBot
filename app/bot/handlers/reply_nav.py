@@ -90,6 +90,8 @@ FREE_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         # Message and post texts.
         "ShopBroadcastStates:waiting_text",
         "ComposeStates:text",
+        "ChannelPostEditStates:text",
+        "ChannelPostEditStates:caption",
         "TrialMessageStates:text",
         "CannedStates:title",
         "CannedStates:body",

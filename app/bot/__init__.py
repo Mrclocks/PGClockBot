@@ -247,6 +247,7 @@ def bot_routers() -> list[Router]:
     from app.bot.handlers import guides
     from app.bot import broadcast_segments, message_button_picker
     from app.bot.handlers import channel_compose, channel_events, channel_hub
+    from app.bot.handlers import channel_draft_screens, channel_post_manage, channel_publish_options
 
     return [
         # First: a service staff turned off refuses every customer action on it, whichever router owns it.
@@ -297,6 +298,9 @@ def bot_routers() -> list[Router]:
         shop_broadcast.router,
         channel_hub.router,
         channel_compose.router,
+        channel_publish_options.router,
+        channel_post_manage.router,
+        channel_draft_screens.router,
         nav_input_mod.router,
         # Its typed query is matched before other input steps; menu labels there are search words.
         command_center.router,

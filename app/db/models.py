@@ -1444,6 +1444,8 @@ class ShopChannel(Base):
     auto_buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # "link": buttons are links that survive a forward; "tap": buttons count every tap, then open the bot.
     button_mode: Mapped[str] = mapped_column(String(8), default="link", server_default="link")
+    # Text of the short message that carries a forwarded post's buttons; empty means the default.
+    buttons_caption: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -1475,6 +1477,7 @@ class ChannelPost(Base):
             postgresql_where=text("request_key IS NOT NULL"),
         ),
         Index("ix_channel_posts_due", "send_after", postgresql_where=text("status = 'scheduled'")),
+        Index("ix_channel_posts_delete_due", "delete_after", postgresql_where=text("delete_after IS NOT NULL")),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -1498,12 +1501,37 @@ class ChannelPost(Base):
     source_message_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     # The message that carries the buttons when it is not the post itself (a forward Telegram would not edit).
     buttons_message_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    # Publishing options, kept so a scheduled post goes out with them: no notification, no forwarding or saving,
+    # and how a link preview shows ("show", "off" or "above" the text).
+    silent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    protect_content: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    link_preview: Mapped[str] = mapped_column(String(8), default="show", server_default="show")
+    # When the bot removes its own post from the channel; cleared once the removal is claimed.
+    delete_after: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     status: Mapped[str] = mapped_column(String(16), default="sending", server_default="sending")
     error: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChannelPostDraft(Base):
+    """A post staff saved to publish later, in any of the tenant's channels: text, optional media, buttons."""
+
+    __tablename__ = "channel_post_drafts"
+    __table_args__ = (Index("ix_channel_post_drafts_shop_key_id", "shop_key", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_key: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    title: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    media_kind: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
+    media_file_id: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ChannelPostVisit(Base):

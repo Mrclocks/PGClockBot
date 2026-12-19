@@ -55,7 +55,7 @@
     {% endif %}
   {% endcall %}
 
-  {% if post.message_id and row.channel and row.channel.status == 'active' %}
+  {% if post.message_id and post.status != 'deleted' and row.channel and row.channel.status == 'active' %}
   {% call ds_sec('دکمه‌های پست') %}
     <form method="post" action="{{ page_path }}/posts/{{ post.id }}/buttons" class="form-stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
