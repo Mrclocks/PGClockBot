@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.miniapp_club_extras import register_miniapp_club_extras
-from app.db.models import Base, BotUser, CashbackGrant, CashbackRule, LuckyWheelPrize, LuckyWheelSpin, ShopPoints
+from app.db.models import Base, BotUser, CashbackGrant, CashbackRule, LuckyWheelPrize, LuckyWheelSpin, RewardGrant, ShopPoints
 from app.services.cashback_customer import customer_cashback
 from app.services.connection_status import PublicConnectionPage, PublicConnectionStatus
 from app.services.connection_status_types import ConnectionStatus
@@ -106,6 +106,20 @@ class WheelRouteTests(ExtrasCase):
         self.assertEqual((result["prize_label"], result["won"], result["cost_points"], result["replayed"]), ("۲۰ امتیاز", True, 10, False))
         [row] = await self.spins()
         self.assertEqual((row.user_id, row.reseller_id), (CUSTOMER, None))
+
+    async def test_a_won_volume_gift_reports_its_own_gift_id_and_other_prizes_none(self) -> None:
+        await self.enable_wheel()
+        result = (await self.client.post("/api/mini/club/wheel/spin", json={})).json()["result"]
+        self.assertEqual((result["gift"], result["gift_id"]), (False, None))
+        async with self.Session() as session:
+            prize = await session.scalar(select(LuckyWheelPrize))
+            prize.prize_type, prize.prize_value, prize.label = "traffic_gb", 5, "۵ گیگ"
+            await session.commit()
+        result = (await self.client.post("/api/mini/club/wheel/spin", json={})).json()["result"]
+        async with self.Session() as session:
+            grant = await session.scalar(select(RewardGrant).where(RewardGrant.user_id == CUSTOMER))
+        self.assertIsNotNone(grant)
+        self.assertEqual((result["gift"], result["gift_id"]), (True, int(grant.id)))
 
     async def test_two_taps_at_once_spin_once(self) -> None:
         await self.enable_wheel()

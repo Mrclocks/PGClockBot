@@ -2944,6 +2944,8 @@ class LuckyWheelUserState(Base):
         ForeignKey("bot_users.id"), nullable=True, index=True
     )
     free_spins_balance: Mapped[int] = mapped_column(Integer, default=0)
+    # Spins won on the wheel; kept apart from the daily free spins so a new day does not absorb them.
+    bonus_spins_balance: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     last_spin_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

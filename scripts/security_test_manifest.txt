@@ -990,6 +990,12 @@ tests/test_users_page.py
 # Binding a shop owner's real Telegram account: one-time hashed link, owner-only issue, main bot only,
 # accounts with history or another role are never retired, one shop per link.
 tests/test_owner_telegram_link.py
+# Lucky wheel: a won spin is spent once, costs nothing, cannot chain, and stays in its own counter.
+tests/test_wheel_bonus_spins.py
+# Mini App wheel shortcut: counts only this shop's waiting spins and never writes the row.
+tests/test_miniapp_wheel_badge.py
+# Bot wheel menu: the Mini App button opens only this bot's own Mini App (shop or platform).
+tests/test_bot_wheel_miniapp_button.py
 
 # Receipt queue: photo receipts only, shop-scoped bulk clear, once per receipt, no clear without access.
 tests/test_receipt_queue_scope.py
