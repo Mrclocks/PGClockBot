@@ -1667,16 +1667,18 @@
   function wheelResultHtml(r, wheel) {
     const res = r || {};
     const won = !!res.won;
+    const eyebrow = won ? "تبریک، برنده شدید" : "بدون جایزه";
     const title = won ? (res.prize_label || "جایزه") : "این بار جایزه‌ای نبود";
-    const meta = (won && res.type_label ? res.type_label + "، " : "") + "هزینه: " + spinCostText(res);
+    const chips = (won && res.type_label ? badge(res.type_label) : "") + badge("هزینه: " + spinCostText(res));
     const again = res.prize_type === "free_spin" && wheel && wheel.can_spin
       ? '<button type="button" class="btn block" data-action="wheel-spin-again">دوباره بچرخان</button>' : "";
-    const close = `<button type="button" class="btn ${again ? "ghost " : ""}block" data-action="close-sheet">${won ? "عالی" : "باشه"}</button>`;
+    const close = `<button type="button" class="btn ${again || !won ? "ghost " : ""}block" data-action="close-sheet">${won ? "عالی" : "باشه"}</button>`;
     return `<div class="result-pop" role="status">${resultMarkHtml(won)}
-        <strong class="result-title">${esc(title)}</strong>
-        <span class="muted sm">${esc(meta)}</span></div>
+        <span class="result-eyebrow">${eyebrow}</span>
+        <strong class="result-title">${esc(faDigits(title))}</strong>
+        <span class="result-chips">${chips}</span></div>
       ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}
-      ${res.gift ? '<p class="muted sm">جایزه به «هدیه‌های من» در صفحهٔ باشگاه اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید.</p>' : ""}
+      ${res.gift ? '<p class="muted sm center">جایزه به «هدیه‌های من» در صفحهٔ باشگاه اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید.</p>' : ""}
       ${again}${close}`;
   }
 
