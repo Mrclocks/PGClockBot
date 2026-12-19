@@ -19,7 +19,7 @@ from app.services.plan_categories import shop_categories_for_menu
 from app.services.plan_hwid import renewal_device_payload, renewal_device_summary, renewal_device_terms
 from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries
 from app.services import pasarguard
-from app.services.plan_panel_groups import plan_target_group_ids, plan_uses_panel_groups
+from app.services.plan_panel_groups import plan_names_groups, plan_target_group_ids, plan_uses_panel_groups
 from app.services.renewal_category import (
     OTHER_CATEGORY_NOTICE,
     OTHER_CATEGORY_UNSUPPORTED,
@@ -100,12 +100,12 @@ async def load_renewal_choices(session: AsyncSession, service: Any, *, shop_id: 
 def renewal_offer(plans: list[Any], *, current_plan: Any | None, other_category: bool) -> list[Any]:
     """The plans a service may renew onto: its own category, plus the rest when the shop allows it.
 
-    Another category's plan must name its panel groups: a plan whose groups PasarGuard picks has
-    none to move the service onto.
+    Another category's plan must name its panel groups: a plan whose groups PasarGuard picks, or
+    one that chose none, has none to move the service onto.
     """
     if not other_category:
         return offered_plans(plans, current_plan=current_plan)
-    return [p for p in plans if may_renew_onto(current_plan, p) or not plan_uses_panel_groups(p)]
+    return [p for p in plans if may_renew_onto(current_plan, p) or plan_names_groups(p)]
 
 
 async def current_plan_of(session: AsyncSession, service: Any) -> Plan | None:

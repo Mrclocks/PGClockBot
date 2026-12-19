@@ -33,8 +33,12 @@ OWN, OTHER = 10, 11
 GROUP_PLAN, TEMPLATE_PLAN, PANEL_GROUPS_PLAN, OWN_SECOND = 2, 3, 4, 5
 
 
-def plan(plan_id: int, category: int | None, *, panel_groups: bool = False, template: int | None = None):
-    return SimpleNamespace(id=plan_id, category_id=category, pg_panel_groups=panel_groups, pg_template_id=template)
+def plan(
+    plan_id: int, category: int | None, *, panel_groups: bool = False, template: int | None = None, groups: str = "5"
+):
+    return SimpleNamespace(
+        id=plan_id, category_id=category, pg_panel_groups=panel_groups, pg_template_id=template, pg_group_ids=groups
+    )
 
 
 class SwitchValueTests(unittest.TestCase):
@@ -57,6 +61,11 @@ class OfferTests(unittest.TestCase):
 
     def test_on_offers_every_category_but_plans_without_groups_of_their_own(self) -> None:
         self.assertEqual(self.ids(other_category=True), [1, 2, 3, 6])
+
+    def test_another_categorys_plan_that_chose_no_groups_is_not_offered(self) -> None:
+        offered = renewal_offer([plan(8, OTHER, groups=""), plan(9, OTHER, groups=" , ")], current_plan=self.CURRENT,
+                                other_category=True)
+        self.assertEqual(offered, [])
 
     def test_a_panel_groups_plan_of_the_own_category_stays_offered(self) -> None:
         own_panel = plan(7, OWN, panel_groups=True)
@@ -256,6 +265,25 @@ class OtherCategoryRenewalTests(RenewalFixture):
         self.assertEqual(off.not_renewable, {1})
         on = await alert_extras(self.session, [self.service], shop_id=None, ui={OTHER_CATEGORY_KEY: "1"})
         self.assertEqual(on.not_renewable, set())
+
+    async def test_usage_alerts_still_warn_when_other_categories_only_sell_plans_without_groups(self) -> None:
+        for plan_id in (1, OWN_SECOND, TEMPLATE_PLAN):
+            (await self.session.get(Plan, plan_id)).is_active = False
+        (await self.session.get(Plan, GROUP_PLAN)).pg_group_ids = ""
+        await self.session.commit()
+        on = await alert_extras(self.session, [self.service], shop_id=None, ui={OTHER_CATEGORY_KEY: "1"})
+        self.assertEqual(on.not_renewable, {1})
+        (await self.session.get(Plan, GROUP_PLAN)).pg_group_ids = "5,6"
+        await self.session.commit()
+        on = await alert_extras(self.session, [self.service], shop_id=None, ui={OTHER_CATEGORY_KEY: "1"})
+        self.assertEqual(on.not_renewable, set())
+
+    async def test_on_does_not_list_another_categorys_plan_without_groups(self) -> None:
+        await self.switch_on()
+        (await self.session.get(Plan, GROUP_PLAN)).pg_group_ids = ""
+        await self.session.commit()
+        choices = await load_renewal_choices(self.session, self.service)
+        self.assertEqual(sorted(p.id for p in choices.options), [1, TEMPLATE_PLAN, OWN_SECOND])
 
 
 if __name__ == "__main__":

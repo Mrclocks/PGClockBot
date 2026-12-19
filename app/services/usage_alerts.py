@@ -15,7 +15,7 @@ from datetime import datetime
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import ColumnElement, or_, select, update
+from sqlalchemy import ColumnElement, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, ServiceAddonPack, ServiceAutomation, UserService
@@ -23,6 +23,7 @@ from app.services.auto_renew_settings import offered_actions
 from app.services.catalog_pricing import annotate_prices, sale_price
 from app.services.customer_notice_buttons import buy_new_button, help_row, renew_button, volume_pack_button
 from app.services.formatting import format_toman
+from app.services.plan_panel_groups import plan_names_groups_clause
 from app.services.renewal_category_settings import allows_other_category
 from app.services.replaceable_notices import replace_notices
 from app.services.users import on
@@ -225,7 +226,7 @@ async def _has_cross_category_plan(session: AsyncSession, shop_id: int | None) -
             _shop_owner(shop_id),
             Plan.is_active.is_(True),
             Plan.is_trial.is_(False),
-            or_(Plan.pg_panel_groups.is_(False), Plan.pg_template_id.is_not(None)),
+            plan_names_groups_clause(),
         ).limit(1)
     )
     return plan_id is not None

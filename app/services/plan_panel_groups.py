@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import ColumnElement, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan
@@ -100,6 +101,24 @@ def apply_plan_group_target(plan: Plan, target: PlanGroupTarget) -> None:
 def plan_uses_panel_groups(plan: Plan | Any) -> bool:
     """True for a group-mode plan whose groups PasarGuard assigns."""
     return bool(getattr(plan, "pg_panel_groups", False)) and not getattr(plan, "pg_template_id", None)
+
+
+def plan_names_groups(plan: Plan | Any) -> bool:
+    """True when a plan names the groups a user moves onto: through its template, or groups chosen on it.
+
+    A template's own list is read from the panel only when the plan is chosen, so it counts here.
+    """
+    if getattr(plan, "pg_template_id", None):
+        return True
+    return not plan_uses_panel_groups(plan) and bool(parse_group_ids(getattr(plan, "pg_group_ids", None)))
+
+
+def plan_names_groups_clause() -> ColumnElement[bool]:
+    """``plan_names_groups`` as a SQL condition on ``Plan``."""
+    return or_(
+        Plan.pg_template_id.is_not(None),
+        and_(Plan.pg_panel_groups.is_(False), Plan.pg_group_ids.op("~")("[0-9]")),
+    )
 
 
 async def plan_target_group_ids(pg: Any, plan: Plan | Any) -> list[int]:
