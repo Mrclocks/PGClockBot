@@ -280,6 +280,8 @@ tests/test_wallet_show_points.py
 tests/test_shop_isolation_remaining.py
 tests/test_shop_isolation_review_fixes.py
 tests/test_wheel_state_per_shop.py
+# Lucky wheel positions: a taken position swaps, out-of-range is refused, another shop's prizes never move.
+tests/test_wheel_prize_positions.py
 tests/test_owner_bot_hides_shop_panel_users.py
 tests/test_shop_isolation_audit_fixes.py
 tests/test_dashboard_trend.py
