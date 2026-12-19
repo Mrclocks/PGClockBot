@@ -40,12 +40,15 @@ async def safe_edit_text(
     *,
     reply_markup: InlineKeyboardMarkup | None = None,
     rich_message: InputRichMessage | None = None,
+    text_markup: InlineKeyboardMarkup | None = None,
     **kwargs: Any,
 ) -> bool:
     """edit_text that ignores benign Telegram errors. Returns True if edited.
 
     With ``rich_message`` the message becomes that rich layout, and ``text`` only when the rich
     edit fails; an edit names one message, so trying the text after it can never post twice.
+    ``text_markup`` is the keyboard of the text version when it differs (it carries buttons the
+    rich layout holds inside the message).
     """
     if message is None:
         return False
@@ -53,6 +56,7 @@ async def safe_edit_text(
         rich_done = await _edit_rich(message, rich_message, reply_markup)
         if rich_done is not None:
             return rich_done
+        reply_markup = text_markup or reply_markup
     try:
         await message.edit_text(text, reply_markup=reply_markup, **kwargs)
         return True
@@ -99,16 +103,19 @@ async def answer_rich_or_text(
     *,
     rich_message: InputRichMessage | None,
     reply_markup: InlineKeyboardMarkup | None = None,
+    text_markup: InlineKeyboardMarkup | None = None,
 ) -> Message:
     """Send the rich layout as a new message, the text only when Telegram refuses it.
 
     A timeout is not retried as text, since the rich message may already be in the chat.
+    ``text_markup`` is the keyboard of the text version when it differs, as in ``safe_edit_text``.
     """
     if rich_message is not None:
         try:
             return await message.answer_rich(rich_message=rich_message, reply_markup=reply_markup)
         except TelegramBadRequest:
             logger.warning("rich message refused; sending the text", exc_info=True)
+        reply_markup = text_markup or reply_markup
     return await message.answer(text, reply_markup=reply_markup)
 
 

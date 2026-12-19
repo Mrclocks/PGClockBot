@@ -117,6 +117,8 @@ from app.bot.service_adjust import (
     take_staged,
 )
 from app.bot.nav_input import finish_text_step
+from app.bot.finance_report_view import period_options, report_period
+from app.bot.view_switch import rich_switch, with_keyboard_switch
 from app.bot.tg_utils import answer_rich_or_text, parse_bot_float, parse_bot_int, safe_edit_text
 from app.services import bot_feedback_texts as feedback
 from app.services.shop_membership import is_shop_customer, shop_member_clause
@@ -336,49 +338,25 @@ async def adm_reports(callback: CallbackQuery, session: AsyncSession, db_user: B
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    raw = (callback.data or "adm:reports:week").split(":")
-    period = raw[-1] if len(raw) >= 3 else "week"
-    if period not in {"day", "week", "month"}:
-        period = "week"
+    period = report_period(callback.data)
     await callback.answer()
     from app.config import get_settings
-    from app.services.finance_reports import (
-        PERIOD_LABELS_FA,
-        build_finance_report,
-        format_finance_report_telegram,
-    )
+    from app.bot.nav_inline import with_inline_back
+    from app.services.finance_reports import build_finance_report, format_finance_report_telegram
 
     report = await build_finance_report(session, reseller_id=None, period=period)
-    text = format_finance_report_telegram(
-        report, currency=get_settings().currency
+    currency = get_settings().currency
+    text = format_finance_report_telegram(report, currency=currency) + "\n\n<i>جزئیات وب: /finance?tab=reports</i>"
+    tabs = period_options("adm:reports", period)
+    ui = await get_all_settings(session)
+    markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=[[export_button()]]), ui, REPORTS_HUB_CALLBACK)
+    await safe_edit_text(
+        callback.message,
+        text,
+        reply_markup=markup,
+        rich_message=finance_report_rich(report, currency=currency, controls=rich_switch(tabs)),
+        text_markup=with_keyboard_switch(markup, tabs),
     )
-    text += "\n\n<i>جزئیات وب: /finance?tab=reports</i>"
-    rows = []
-    period_row = []
-    for key, fa in PERIOD_LABELS_FA.items():
-        mark = "✓ " if key == period else ""
-        period_row.append(
-            InlineKeyboardButton(
-                text=f"{mark}{fa}",
-                callback_data=f"adm:reports:{key}",
-            )
-        )
-    rows.append(period_row)
-    rows.append([export_button()])
-    if callback.message:
-        from app.bot.nav_inline import with_inline_back
-
-        ui = await get_all_settings(session)
-        markup = InlineKeyboardMarkup(inline_keyboard=rows)
-        markup = with_inline_back(markup, ui, REPORTS_HUB_CALLBACK)
-        await safe_edit_text(
-            callback.message,
-            text,
-            reply_markup=markup,
-            rich_message=finance_report_rich(
-                report, currency=get_settings().currency
-            ),
-        )
 
 @router.callback_query(F.data == "adm:orders")
 @require_bot_owner_handler
@@ -779,64 +757,30 @@ async def adm_users_list(callback: CallbackQuery, session: AsyncSession, db_user
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
-    try:
-        page = int((callback.data or "").rsplit(":", 1)[-1])
-    except ValueError:
-        page = 0
-    page = max(0, page)
     await callback.answer()
-    from app.services.users_ops import (
-        bot_user_alert_flags,
-        build_user_ops_row,
-        load_services_by_user_ids,
-        scoped_users_where,
-    )
+    from app.bot.customer_list_screen import ADMIN_LIST, customer_list_screen, parse_list_callback
+    from app.bot.nav_inline import with_inline_back
+    from app.services.customer_list import customer_page
+    from app.services.users_ops import bot_user_alert_flags, build_user_ops_row, load_services_by_user_ids
 
-    total = (
-        await session.scalar(
-            select(func.count()).select_from(BotUser).where(scoped_users_where(None))
-        )
-        or 0
-    )
-    result = await session.execute(
-        select(BotUser)
-        .where(scoped_users_where(None))
-        .order_by(BotUser.id.desc())
-        .offset(page * USERS_PAGE_SIZE)
-        .limit(USERS_PAGE_SIZE)
-    )
-    users = list(result.scalars().all())
-    by_svc = await load_services_by_user_ids(session, [int(u.id) for u in users], shop_id=None)
-    rows = []
-    for u in users:
-        ops = build_user_ops_row(u, by_svc.get(int(u.id), []))
+    sort, page_index = parse_list_callback(callback.data, ADMIN_LIST)
+    page = await customer_page(session, shop_id=None, sort=sort, page=page_index, size=USERS_PAGE_SIZE)
+    by_svc = await load_services_by_user_ids(session, [int(u.id) for u in page.users], shop_id=None)
+    buttons = []
+    for u in page.users:
+        flag = risk_mark(u, shop_id=None) + bot_user_alert_flags(build_user_ops_row(u, by_svc.get(int(u.id), [])))
         name = (u.full_name or u.username or str(u.telegram_id))[:16]
-        flag = risk_mark(u, shop_id=None) + bot_user_alert_flags(ops)
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"{flag} {name}",
-                    callback_data=f"adm:users:view:{u.id}",
-                )
-            ]
-        )
-    has_prev = page > 0
-    has_next = (page + 1) * USERS_PAGE_SIZE < total
-    text = (
-        f"👥 <b>لیست کاربران</b>\n"
-        f"صفحه {page + 1} از {max(1, (total + USERS_PAGE_SIZE - 1) // USERS_PAGE_SIZE)}"
-        f" · {total} نفر\n"
-        f"<i>🔔 اعلان · ⏰ انقضا · 📉 حجم کم</i>"
+        buttons.append(InlineKeyboardButton(text=f"{flag} {name}", callback_data=f"adm:users:view:{u.id}"))
+    ui = await get_all_settings(session)
+    back = with_inline_back(InlineKeyboardMarkup(inline_keyboard=[]), ui, "nv:adm:users").inline_keyboard
+    screen = customer_list_screen(
+        title="👥 لیست کاربران", page=page, base=ADMIN_LIST, buttons=buttons, tail=back,
+        empty_text="هنوز کاربری ثبت نشده است.",
     )
-    if callback.message:
-        from app.bot.nav_inline import with_inline_back
-
-        ui = await get_all_settings(session)
-        markup = kb.admin_users_list_keyboard(
-            page=page, has_prev=has_prev, has_next=has_next, rows=rows
-        )
-        markup = with_inline_back(markup, ui, "nv:adm:users")
-        await callback.message.edit_text(text, reply_markup=markup)
+    await safe_edit_text(
+        callback.message, screen.text, reply_markup=screen.markup, rich_message=screen.rich,
+        text_markup=screen.text_markup,
+    )
 
 @router.callback_query(F.data == "adm:users:webhint")
 @require_bot_owner_handler

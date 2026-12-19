@@ -6,7 +6,7 @@ from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
@@ -52,6 +52,11 @@ from app.bot.handlers.reseller_package import change_button, renew_button
 from app.bot.handlers.subscription_lookup import ASK_CALLBACK
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.tg_utils import safe_edit_text
+from app.bot.finance_report_view import period_options, report_period
+from app.bot.view_switch import rich_switch, with_keyboard_switch
+from app.bot.customer_list_screen import SHOP_LIST, customer_list_screen, parse_list_callback
+from app.services.customer_list import customer_page
+from app.services.users_ops import bot_user_alert_flags, build_user_ops_row, load_services_by_user_ids
 from app.bot.reseller_apply_name_step import ask_requested_username
 from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
@@ -391,72 +396,26 @@ async def res_users_list(
     if not has_bot_perm(profile, "dashboard"):
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
-    try:
-        page = int((callback.data or "").rsplit(":", 1)[-1])
-    except ValueError:
-        page = 0
-    page = max(0, page)
     await callback.answer()
-    from app.services.users_ops import (
-        bot_user_alert_flags,
-        build_user_ops_row,
-        load_services_by_user_ids,
-        scoped_users_where,
-    )
-
-    total = (
-        await session.scalar(
-            select(func.count())
-            .select_from(BotUser)
-            .where(scoped_users_where(int(owner_id)))
-        )
-        or 0
-    )
-    result = await session.execute(
-        select(BotUser)
-        .where(scoped_users_where(int(owner_id)))
-        .order_by(BotUser.id.desc())
-        .offset(page * RES_USERS_PAGE)
-        .limit(RES_USERS_PAGE)
-    )
-    users = list(result.scalars().all())
-    by_svc = await load_services_by_user_ids(session, [int(u.id) for u in users], shop_id=int(owner_id))
-    marks = await marks_for(session, int(owner_id), [int(u.id) for u in users])
+    sort, page_index = parse_list_callback(callback.data, SHOP_LIST)
+    page = await customer_page(session, shop_id=int(owner_id), sort=sort, page=page_index, size=RES_USERS_PAGE)
+    user_ids = [int(u.id) for u in page.users]
+    by_svc = await load_services_by_user_ids(session, user_ids, shop_id=int(owner_id))
+    marks = await marks_for(session, int(owner_id), user_ids)
     buttons: list[InlineKeyboardButton] = []
-    for u in users:
-        ops = build_user_ops_row(u, by_svc.get(int(u.id), []))
+    for u in page.users:
+        flag = tag_mark(marks[int(u.id)].tag) + bot_user_alert_flags(build_user_ops_row(u, by_svc.get(int(u.id), [])))
         name = (u.full_name or u.username or str(u.telegram_id))[:16]
-        flag = tag_mark(marks[int(u.id)].tag) + bot_user_alert_flags(ops)
-        buttons.append(
-            InlineKeyboardButton(
-                text=f"{flag} {name}",
-                callback_data=f"res:user:{u.id}",
-            )
-        )
-    rows: list[list[InlineKeyboardButton]] = kb.chunk_buttons(buttons, cols=2)
-    nav: list[InlineKeyboardButton] = []
-    if page > 0:
-        nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"res:users:{page - 1}"))
-    if (page + 1) * RES_USERS_PAGE < total:
-        nav.append(InlineKeyboardButton(text="بعد ▶️", callback_data=f"res:users:{page + 1}"))
-    if nav:
-        rows.append(nav)
-    rows.append([InlineKeyboardButton(text="🔎 جستجو", callback_data=ASK_CALLBACK)])
-    rows.extend(_group_back("res_users").inline_keyboard)
-    text = (
-        f"👥 <b>مشتریان من</b>\n"
-        f"صفحه {page + 1} از {max(1, (total + RES_USERS_PAGE - 1) // RES_USERS_PAGE)}"
-        f" · {total} نفر\n"
-        f"<i>🔔 اعلان · ⏰ انقضا · 📉 حجم کم</i>"
+        buttons.append(InlineKeyboardButton(text=f"{flag} {name}", callback_data=f"res:user:{u.id}"))
+    tail = [[InlineKeyboardButton(text="🔎 جستجو", callback_data=ASK_CALLBACK)], *_group_back("res_users").inline_keyboard]
+    screen = customer_list_screen(
+        title="👥 مشتریان من", page=page, base=SHOP_LIST, buttons=buttons, tail=tail,
+        empty_text="هنوز مشتری ثبت‌شده‌ای ندارید. لینک ربات فروشگاه را برای مشتری‌ها بفرستید.",
     )
-    if not users:
-        text += "\n\nهنوز مشتری ثبت‌شده‌ای ندارید. لینک ربات فروشگاه را برای مشتری‌ها بفرستید."
-    if callback.message:
-        await safe_edit_text(
-            callback.message,
-            text,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
-        )
+    await safe_edit_text(
+        callback.message, screen.text, reply_markup=screen.markup, rich_message=screen.rich,
+        text_markup=screen.text_markup,
+    )
 
 
 @router.callback_query(F.data.startswith("res:user:"))
@@ -492,11 +451,6 @@ async def res_user_view(
     )
     from app.services.loyalty import points_balance
     from app.services.staff_cards import format_staff_customer_card
-    from app.services.users_ops import (
-        bot_user_alert_flags,
-        build_user_ops_row,
-        load_services_by_user_ids,
-    )
     from app.services.wallet import get_wallet_balance
 
     by = await load_services_by_user_ids(session, [int(user.id)], shop_id=int(owner_id))
@@ -793,46 +747,22 @@ async def res_reports(
     ):
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
-    raw = (callback.data or "res:reports:week").split(":")
-    period = raw[-1] if len(raw) >= 3 else "week"
-    if period not in {"day", "week", "month"}:
-        period = "week"
+    period = report_period(callback.data)
     await callback.answer()
-    from app.services.finance_reports import (
-        PERIOD_LABELS_FA,
-        build_finance_report,
-        format_finance_report_telegram,
-    )
+    from app.services.finance_reports import build_finance_report, format_finance_report_telegram
 
-    report = await build_finance_report(
-        session, reseller_id=int(owner_id), period=period
+    report = await build_finance_report(session, reseller_id=int(owner_id), period=period)
+    currency = get_settings().currency
+    text = format_finance_report_telegram(report, currency=currency) + "\n\n<i>جزئیات وب: /finance?tab=reports</i>"
+    tabs = period_options("res:reports", period)
+    markup = InlineKeyboardMarkup(inline_keyboard=[[export_button()], *_group_back("res_reports").inline_keyboard])
+    await safe_edit_text(
+        callback.message,
+        text,
+        reply_markup=markup,
+        rich_message=finance_report_rich(report, currency=currency, controls=rich_switch(tabs)),
+        text_markup=with_keyboard_switch(markup, tabs),
     )
-    text = format_finance_report_telegram(
-        report, currency=get_settings().currency
-    )
-    text += "\n\n<i>جزئیات وب: /finance?tab=reports</i>"
-    rows = []
-    period_row = []
-    for key, fa in PERIOD_LABELS_FA.items():
-        mark = "✓ " if key == period else ""
-        period_row.append(
-            InlineKeyboardButton(
-                text=f"{mark}{fa}",
-                callback_data=f"res:reports:{key}",
-            )
-        )
-    rows.append(period_row)
-    rows.append([export_button()])
-    rows.extend(_group_back("res_reports").inline_keyboard)
-    if callback.message:
-        await safe_edit_text(
-            callback.message,
-            text,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
-            rich_message=finance_report_rich(
-                report, currency=get_settings().currency
-            ),
-        )
 
 
 @router.callback_query(F.data == "res:stats")
