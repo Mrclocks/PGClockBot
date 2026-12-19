@@ -152,7 +152,7 @@ class LinkPickerTests(unittest.IsolatedAsyncioTestCase):
         self.state = FSMContext(storage=MemoryStorage(), key=StorageKey(bot_id=1, chat_id=1, user_id=1))
         await picker.ask_for_buttons(_message(""), self.state, flow="links", shop_id=SHOP_A)
         self.session = MagicMock()
-        for name, value in (("sender_screen_labels", {}), ("list_presets", [])):
+        for name, value in (("sender_screen_labels", {}), ("list_presets", []), ("sellable_plan_ids", frozenset())):
             patcher = patch.object(picker, name, AsyncMock(return_value=value))
             patcher.start()
             self.addCleanup(patcher.stop)
