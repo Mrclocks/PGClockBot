@@ -85,6 +85,8 @@ class PanelTicketPriority(str, Enum):
 
 class BotUser(Base):
     __tablename__ = "bot_users"
+    # «بیشترین موجودی» in the customer lists sorts every customer by the platform wallet.
+    __table_args__ = (Index("ix_bot_users_wallet_balance_id", "wallet_balance", "id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
