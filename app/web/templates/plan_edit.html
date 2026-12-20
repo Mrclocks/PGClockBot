@@ -4,6 +4,7 @@
 {% from "_ds.html" import ds_sec, ds_switch %}
 {% from "_plan_category_field.html" import plan_category_field %}
 {% from "_device_limit_field.html" import device_limit_field %}
+{% from "_plan_start_field.html" import plan_start_field %}
 {% block title %}ویرایش پلن{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
@@ -43,6 +44,7 @@
       </div>
     </div>
     {{ device_limit_field('edit-plan', plan.hwid_policy, plan.hwid_limit, pg_limit_snapshot) }}
+    {{ plan_start_field('edit-plan', 'plan-mode', plan.start_on_first_connect, plan.first_connect_wait_days, pg_limit_snapshot) }}
     <div class="ds-rows">
       {{ ds_switch('carry_remaining_volume', 'انتقال حجم مانده در تمدید', 'حجم مانده سرویس به حجم پلن اضافه می‌شود؛ خاموش: فقط حجم همین پلن', plan.carry_remaining_volume) }}
       {{ ds_switch('carry_remaining_time', 'انتقال زمان مانده در تمدید', 'روزهای مانده سرویس به مدت پلن اضافه می‌شود؛ خاموش: دوره از همین الان با مدت همین پلن شروع می‌شود', plan.carry_remaining_time) }}

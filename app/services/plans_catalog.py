@@ -27,6 +27,7 @@ from app.services.custom_plans import exclude_custom_order_plans
 from app.services.pasarguard import as_list, get_pg, is_pg_permission_denied
 from app.services.pg_quota import PgQuotaError, assert_plan_devices_within_limits, assert_user_plan_within_limits
 from app.services.plan_hwid import plan_device_limit
+from app.services.plan_start import check_start_for_staff, plan_start
 from app.services.pg_read import (
     PgReadDenied,
     staff_pg_credentials_ready,
@@ -481,6 +482,10 @@ async def plan_limit_issue(staff: dict | None, plan: Plan | None, *, session=Non
             await assert_plan_devices_within_limits(
                 staff, plan_device_limit(plan), template_id=None, label="پلن", session=session
             )
+        await check_start_for_staff(
+            staff, plan_start(plan), template_id=plan.pg_template_id or None,
+            duration_days=int(plan.duration_days or 0), label="پلن", session=session,
+        )
     except PgQuotaError as exc:
         return exc.message
     except ValueError as exc:

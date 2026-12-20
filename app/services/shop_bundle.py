@@ -14,6 +14,7 @@ from app.db.models import (
 )
 from app.services.connection_guides import serialize_submitted_guides
 from app.services.plan_hwid import device_limit_export, device_limit_from_import, set_plan_device_limit
+from app.services.plan_start import check_start_for_staff, set_plan_start, start_export, start_from_import
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, psp_gateways_without_credentials
 
 # Credentials never leave the server in a downloadable settings file.
@@ -56,6 +57,7 @@ async def export_shop_bundle(
             "pg_username_suffix": p.pg_username_suffix,
             "pg_username_pattern": p.pg_username_pattern,
             **device_limit_export(p),
+            **start_export(p),
             "is_active": bool(p.is_active),
             "is_trial": bool(p.is_trial),
             "sort_order": p.sort_order,
@@ -155,6 +157,10 @@ async def _validate_import_plan(
         )
     except PgQuotaError as exc:
         raise ValueError(exc.message) from exc
+    await check_start_for_staff(
+        staff, start_from_import(raw), template_id=tpl_id, duration_days=duration_days,
+        label="پلن ایمپورت", session=session,
+    )
 
 
 async def import_shop_bundle(
@@ -283,6 +289,7 @@ def _plan_from_import(raw: dict[str, Any], *, reseller_id: int | None) -> Plan:
         sort_order=_import_int(raw.get("sort_order"), "ترتیب", default=0),
     )
     set_plan_device_limit(plan, device_limit_from_import(raw))
+    set_plan_start(plan, start_from_import(raw))
     return plan
 
 

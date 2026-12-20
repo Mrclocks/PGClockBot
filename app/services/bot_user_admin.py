@@ -52,6 +52,7 @@ from app.services.pasarguard import (
 )
 from app.services.pg_access import staff_user_actions
 from app.services.plan_hwid import plan_hwid_value, template_followup_payload
+from app.services.plan_start import delivery_on_hold, delivery_wait_seconds
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
 from app.services.redact import user_safe_error
 from app.services.wallet import credit_wallet, debit_wallet, get_wallet_balance, list_transactions
@@ -585,6 +586,7 @@ async def admin_provision_service(
     if plan.duration_days:
         expire = int(time.time()) + int(plan.duration_days) * 86400
     hwid_value = plan_hwid_value(plan)
+    on_hold = delivery_on_hold(plan, now_ts=int(time.time()))
 
     # Always run provision gate when staff is present (Owner Hybrid limited role too).
     # Reseller shop also passes username/role for quota ownership checks.
@@ -601,6 +603,7 @@ async def admin_provision_service(
                 hwid_limit=hwid_value,
                 from_template=bool(plan.pg_template_id),
                 template_id=plan.pg_template_id or None,
+                on_hold_timeout=delivery_wait_seconds(plan),
                 quantity=1,
             )
         except ProvisionError as e:
@@ -645,6 +648,7 @@ async def admin_provision_service(
                     expire_ts=expire,
                     hwid_limit=hwid_value,
                     note=note,
+                    on_hold=on_hold,
                 )
             )
         raw_uid = pg_user.get("id") if isinstance(pg_user, dict) else None

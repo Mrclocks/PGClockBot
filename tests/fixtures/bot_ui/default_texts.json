@@ -529,6 +529,7 @@
   "checkout_label_quantity": "🔢 تعداد",
   "checkout_label_random_discount": "🏷 تخفیف تصادفی",
   "checkout_label_service_name": "✏️ نام سرویس",
+  "checkout_label_start": "▶️ شروع",
   "checkout_label_volume": "📦 حجم",
   "checkout_title": "🧾 سفارش #{order_id}",
   "checkout_title_bulk": "🧾 سفارش عمده #{order_id}",

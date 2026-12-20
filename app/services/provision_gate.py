@@ -78,12 +78,14 @@ async def assert_provision_create(
     hwid_limit: int | None = None,
     from_template: bool = False,
     template_id: int | None = None,
+    on_hold_timeout: int | None = None,
     quantity: int = 1,
 ) -> None:
     """Gate for creating users (shop delivery or PG panel create).
 
     With ``template_id`` the template's device limit (or ``hwid_limit``, written after a
     template create) is checked against the role, which PasarGuard skips for templates.
+    ``on_hold_timeout`` is the longest wait (seconds) an on-hold create sends.
     """
     rid = reseller_user_id
     if rid is None and staff is not None:
@@ -103,6 +105,7 @@ async def assert_provision_create(
                 hwid_limit=hwid_limit,
                 from_template=from_template,
                 template_id=template_id,
+                on_hold_timeout=on_hold_timeout,
                 quantity=quantity,
                 session=session,
             )
@@ -115,6 +118,7 @@ async def assert_provision_create(
                 hwid_limit=hwid_limit,
                 from_template=from_template,
                 template_id=template_id,
+                on_hold_timeout=on_hold_timeout,
                 quantity=quantity,
                 session=session,
                 reseller_user_id=rid,
@@ -127,6 +131,7 @@ async def assert_provision_create(
                 hwid_limit=hwid_limit,
                 from_template=from_template,
                 template_id=template_id,
+                on_hold_timeout=on_hold_timeout,
                 quantity=quantity,
                 session=session,
             )

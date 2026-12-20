@@ -208,11 +208,16 @@ PLAN_HWID_CHECK = (
     "(hwid_policy = 'limit' AND hwid_limit IS NOT NULL AND hwid_limit BETWEEN 1 AND 100)"
     " OR (hwid_policy IN ('panel', 'unlimited') AND hwid_limit IS NULL)"
 )
+# PasarGuard's on_hold_timeout is sent as a date; a year keeps it inside every role's sane range.
+PLAN_FIRST_CONNECT_WAIT_CHECK = "first_connect_wait_days IS NULL OR first_connect_wait_days BETWEEN 1 AND 365"
 
 
 class Plan(Base):
     __tablename__ = "plans"
-    __table_args__ = (CheckConstraint(PLAN_HWID_CHECK, name="ck_plans_hwid"),)
+    __table_args__ = (
+        CheckConstraint(PLAN_HWID_CHECK, name="ck_plans_hwid"),
+        CheckConstraint(PLAN_FIRST_CONNECT_WAIT_CHECK, name="ck_plans_first_connect_wait"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(128))
@@ -267,6 +272,13 @@ class Plan(Base):
         String(16), default="panel", server_default=text("'panel'")
     )
     hwid_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # A group plan's service waits «on hold» and its period starts at the first connection;
+    # see app/services/plan_start.py. Ignored for template plans and unlimited periods.
+    start_on_first_connect: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    # Longest wait for that first connection (PasarGuard on_hold_timeout); NULL = no cap.
+    first_connect_wait_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Plan-scoped customer extra stairs (volume GB / duration months), like reseller fixed.
     allow_buy_extra: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")

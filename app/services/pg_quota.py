@@ -356,18 +356,35 @@ async def _check_template_devices(
     _check_sent_hwid(admin, role, limits, await _template_hwid_limit(pg, template_id))
 
 
+def on_hold_timeout_bounds(limits: Mapping[str, Any]) -> tuple[int | None, int | None]:
+    """(min, max) seconds the role allows for ``on_hold_timeout``; ``None`` is no bound."""
+    return _as_int(limits.get("on_hold_timeout_min")), _as_int(limits.get("on_hold_timeout_max"))
+
+
 def _check_on_hold_timeout_not_required(limits: dict[str, Any]) -> None:
-    """This panel never sends ``on_hold_timeout``.
+    """A write that sends no ``on_hold_timeout``.
 
     PasarGuard then refuses a manual create, or a move to on-hold, whenever the role
     sets ``on_hold_timeout_max``, because the timeout would be unlimited.
     """
-    timeout_max = _as_int(limits.get("on_hold_timeout_max"))
+    timeout_max = on_hold_timeout_bounds(limits)[1]
     if timeout_max is not None:
         raise PgQuotaError(
             "نقش شما در پاسارگارد مهلت شروع (on-hold) نامحدود را نمی‌پذیرد؛ "
             f"حداکثر {_format_duration_fa(timeout_max)}. این کار از این پنل ممکن نیست."
         )
+
+
+def _check_on_hold_timeout(limits: dict[str, Any], timeout_seconds: int | None) -> None:
+    """Check the ``on_hold_timeout`` a write sends (seconds from now; ``None`` sends none)."""
+    if timeout_seconds is None:
+        _check_on_hold_timeout_not_required(limits)
+        return
+    timeout_min, timeout_max = on_hold_timeout_bounds(limits)
+    if timeout_min is not None and timeout_seconds < timeout_min:
+        raise PgQuotaError(f"حداکثر انتظار برای اولین اتصال باید دست‌کم {_format_duration_fa(timeout_min)} باشد")
+    if timeout_max is not None and timeout_seconds > timeout_max:
+        raise PgQuotaError(f"حداکثر انتظار برای اولین اتصال نمی‌تواند بیش از {_format_duration_fa(timeout_max)} باشد")
 
 
 def _check_sent_hwid(
@@ -554,6 +571,8 @@ async def load_staff_limit_snapshot(
         "per_user_expire_max": None,
         "hwid_min": None,
         "hwid_max": None,
+        "on_hold_timeout_min": None,
+        "on_hold_timeout_max": None,
     }
     if not staff_needs_quota_check(staff):
         return empty
@@ -590,6 +609,7 @@ async def load_staff_limit_snapshot(
         else None
     )
     hmin, hmax = hwid_bounds(limits)
+    timeout_min, timeout_max = on_hold_timeout_bounds(limits)
     return {
         "restricted": True,
         "admin": admin,
@@ -607,6 +627,8 @@ async def load_staff_limit_snapshot(
         "per_user_expire_max": _as_int(limits.get("expire_max")),
         "hwid_min": hmin,
         "hwid_max": hmax,
+        "on_hold_timeout_min": timeout_min,
+        "on_hold_timeout_max": timeout_max,
     }
 
 
@@ -820,6 +842,7 @@ async def assert_can_create_user(
     hwid_limit: int | None = None,
     from_template: bool = False,
     template_id: int | None = None,
+    on_hold_timeout: int | None = None,
     quantity: int = 1,
     session: Any | None = None,
     client: Any | None = None,
@@ -828,7 +851,8 @@ async def assert_can_create_user(
 
     With ``from_template`` and a ``template_id``, ``hwid_limit`` is the device limit written
     after the create (``None`` keeps the template's), and the result is held to the role's
-    device bounds.
+    device bounds. ``on_hold_timeout`` is the longest wait (seconds) an on-hold create sends;
+    an on-hold create passes its period as ``expire_ts`` (now + period), as PasarGuard checks it.
     """
     if not staff_needs_quota_check(staff):
         return
@@ -856,7 +880,27 @@ async def assert_can_create_user(
     _check_data_limit_bounds(limits, data_limit, require_finite=True)
     _check_expire_bounds(limits, expire_ts, require_finite=True)
     _check_sent_hwid(admin, role, limits, hwid_limit)
-    _check_on_hold_timeout_not_required(limits)
+    _check_on_hold_timeout(limits, on_hold_timeout)
+
+
+async def assert_plan_start_within_limits(
+    staff: dict,
+    *,
+    wait_seconds: int | None,
+    label: str = "پلن",
+    session: Any | None = None,
+    client: Any | None = None,
+) -> None:
+    """Reject a first-connection start whose longest wait delivery could not send for this role."""
+    if not staff_needs_quota_check(staff):
+        return
+    admin, role = await _load_admin_and_role(staff, session=session, client=client)
+    if _role_is_owner(admin, role):
+        return
+    try:
+        _check_on_hold_timeout(merge_role_limits(admin, role), wait_seconds)
+    except PgQuotaError as exc:
+        raise PgQuotaError(f"{label}: {exc.message}") from exc
 
 
 async def assert_can_modify_user(
@@ -922,6 +966,7 @@ async def assert_reseller_can_deliver(
     hwid_limit: int | None = None,
     from_template: bool = False,
     template_id: int | None = None,
+    on_hold_timeout: int | None = None,
     quantity: int = 1,
     session: Any | None = None,
     reseller_user_id: int | None = None,
@@ -958,6 +1003,7 @@ async def assert_reseller_can_deliver(
         hwid_limit=hwid_limit,
         from_template=from_template,
         template_id=template_id,
+        on_hold_timeout=on_hold_timeout,
         quantity=quantity,
         session=session,
         client=own_client,

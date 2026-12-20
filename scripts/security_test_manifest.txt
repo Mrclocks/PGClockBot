@@ -1004,3 +1004,5 @@ tests/test_receipt_queue_clear.py
 tests/test_channel_post_tools.py
 # Ticket reading and closing by the customer: only their own ticket at this desk; closed once.
 tests/test_ticket_customer_read.py
+# Plan start at the first connection: only this shop's plans change, its PasarGuard role's on-hold timeout bounds hold.
+tests/test_plan_first_connect_start.py
