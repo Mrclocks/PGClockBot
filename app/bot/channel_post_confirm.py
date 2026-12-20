@@ -37,6 +37,7 @@ from app.services.channel_posts import (
     channel_markup,
     link_preview_options,
 )
+from app.services.main_menu_button import suppress_main_menu
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -165,16 +166,20 @@ def _kept_premium(sent: Message | None) -> bool:
 
 
 async def _bot_preview(message: Message, data: dict, markup: InlineKeyboardMarkup | None) -> bool:
-    """The post as the bot sends it; True when its premium emoji came back intact (the bot may send them)."""
+    """The post as the bot sends it; True when its premium emoji came back intact (the bot may send them).
+
+    The channel gets only the post's own buttons, so the preview carries no «🏠 منوی اصلی» either.
+    """
     body, media, options = str(data.get("chn_text") or ""), media_from_state(data), options_from_state(data)
     extra: dict[str, object] = {"reply_markup": markup, "parse_mode": "HTML"}
-    if media is None:
-        preview = link_preview_options(options)
-        sent = await message.answer(body, **extra, **({"link_preview_options": preview} if preview else {}))
-    elif media.kind == KIND_PHOTO:
-        sent = await message.answer_photo(media.file_id, caption=body or None, **extra)
-    else:
-        sent = await message.answer_video(media.file_id, caption=body or None, **extra)
+    with suppress_main_menu():
+        if media is None:
+            preview = link_preview_options(options)
+            sent = await message.answer(body, **extra, **({"link_preview_options": preview} if preview else {}))
+        elif media.kind == KIND_PHOTO:
+            sent = await message.answer_photo(media.file_id, caption=body or None, **extra)
+        else:
+            sent = await message.answer_video(media.file_id, caption=body or None, **extra)
     return _kept_premium(sent)
 
 
@@ -190,7 +195,8 @@ async def _forward_preview(
         await message.answer(SOURCE_GONE)
         return
     if markup is not None:
-        await buttons_under_forward(bot, chat_id, int(forwarded.message_id), markup, caption=buttons_caption(channel))
+        with suppress_main_menu():
+            await buttons_under_forward(bot, chat_id, int(forwarded.message_id), markup, caption=buttons_caption(channel))
 
 
 async def send_preview(

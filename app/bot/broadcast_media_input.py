@@ -9,6 +9,7 @@ from __future__ import annotations
 from aiogram.types import InlineKeyboardMarkup, Message
 
 from app.services.broadcast_media import KIND_PHOTO, KIND_VIDEO, BroadcastMedia, media_from_row
+from app.services.main_menu_button import suppress_main_menu
 
 MEDIA_DATA_KEY = "bc_media"
 TEXT_PROMPT = "متن، عکس یا ویدیو:"
@@ -81,13 +82,17 @@ async def answer_preview(
     markup: InlineKeyboardMarkup | None = None,
     parse_mode: str | None = "HTML",
 ) -> Message:
-    """Send ``body`` (with its media) in this chat exactly as the broadcast will; the sent preview."""
+    """Send ``body`` (with its media) in this chat exactly as the broadcast will; the sent preview.
+
+    Customers get the message with its own buttons only, so the preview carries no «🏠 منوی اصلی» either.
+    """
     extra: dict[str, object] = {"reply_markup": markup} if markup is not None else {}
     if parse_mode:
         extra["parse_mode"] = parse_mode
-    if media is None:
-        return await message.answer(body, **extra)
     caption = {"caption": body} if body else {}
-    if media.kind == KIND_PHOTO:
-        return await message.answer_photo(media.file_id, **caption, **extra)
-    return await message.answer_video(media.file_id, **caption, **extra)
+    with suppress_main_menu():
+        if media is None:
+            return await message.answer(body, **extra)
+        if media.kind == KIND_PHOTO:
+            return await message.answer_photo(media.file_id, **caption, **extra)
+        return await message.answer_video(media.file_id, **caption, **extra)

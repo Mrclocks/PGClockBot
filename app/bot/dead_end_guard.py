@@ -17,7 +17,8 @@ Where it leads, most specific first:
 The «🏠 منوی اصلی» row the screen rules put under a message that had no button does not count as a
 button here: «بازگشت» goes above it. Tapping the added «بازگشت» also removes the message it sits
 on once the screen is back. Records (deliveries, configs, payment results) are left exactly as they
-were sent.
+were sent, and so is a message sent with exact markup (``suppress_main_menu``: the preview of a broadcast
+or a channel post), which must look exactly as its readers will get it.
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ from app.bot.chat_cleanup import is_kept
 from app.bot.chat_screen import configured_main_menu_button
 from app.bot.panel_history import panel_history, panel_key
 from app.services.chat_records import is_keeping
-from app.services.main_menu_button import MAIN_MENU_CALLBACKS, is_main_menu_button
+from app.services.main_menu_button import MAIN_MENU_CALLBACKS, is_main_menu_button, is_main_menu_suppressed
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,9 @@ def note_request(answers: Answers, bot_id: int, method: TelegramMethod[Any], res
         return
     message_id = result.message_id if isinstance(result, Message) else getattr(method, "message_id", None)
     if message_id is None or is_keeping() or is_kept((answers.bot_id, answers.chat_id), int(message_id)):
+        return
+    if is_main_menu_suppressed():
+        # A message sent with exact markup (a preview of a broadcast or a channel post) is never a dead end.
         return
     answers.bare_id = int(message_id)
     answers.bare_has_menu = is_menu_only(method.reply_markup)

@@ -1,5 +1,6 @@
 """Channel post tools: publishing options, the forwarded post's buttons message, editing, removal (now and timed),
-pinning, drafts, plan buttons in the bot's picker, the premium emoji check of the preview, and the migration.
+pinning, drafts, plan buttons in the bot's picker, the premium emoji check of the preview, previews sent with
+exactly their own buttons (no automatic «🏠 منوی اصلی»), and the migration.
 
 Every mutation is checked for another shop, repeated calls and Telegram refusing or not answering."""
 
@@ -21,6 +22,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import select
 
+from app.bot.broadcast_media_input import answer_preview
 from app.bot.channel_post_confirm import (
     BOT_PREMIUM_OK,
     FORWARD_OFF,
@@ -30,6 +32,7 @@ from app.bot.channel_post_confirm import (
     confirm_text,
     options_from_state,
 )
+from app.bot.dead_end_guard import Answers, note_request
 from app.bot.handlers.channel_hub import CB_CARD, post_action_rows
 from app.bot.handlers.channel_publish_options import next_preview
 from app.bot.panel_history import panel_history
@@ -39,6 +42,7 @@ from app.services import channel_post_actions as actions
 from app.services import channel_post_schedule as schedule
 from app.services import channel_posts as posts
 from app.services import shop_channels as channels
+from app.services.main_menu_button import suppress_main_menu
 from app.services.message_buttons import ButtonInput, broadcast_buttons, plan_button_label
 from app.services.notifications import _send_to_chats
 from tests.chat_sim import ChatSim
@@ -498,6 +502,42 @@ class DraftAndOptionsFlowTests(_BotFlow):
         async with self.sim.Session() as session:
             post = await session.scalar(select(ChannelPost))
         self.assertTrue(post.silent)
+
+
+class ExactPreviewTests(_BotFlow):
+    def preview(self, text: str) -> SendMessage:
+        return next(m for m in self.sim.telegram.requests if isinstance(m, SendMessage) and m.text == text)
+
+    async def test_a_post_without_buttons_is_previewed_without_a_home_button(self) -> None:
+        await self.open_card()
+        await self.sim.tap("پست جدید")
+        await self.sim.type("پست بدون دکمه")
+        await self.sim.tap("ارسال بدون دکمه")
+        self.assertIsNone(self.preview("پست بدون دکمه").reply_markup)
+        shown = next(m for m in self.sim.telegram.visible() if m.text == "پست بدون دکمه" and m.from_bot)
+        self.assertEqual(shown.inline, [])
+
+    async def test_a_broadcast_preview_carries_only_its_own_buttons(self) -> None:
+        chat = Message(message_id=1, date=NOW, chat=Chat(id=self.sim.telegram_id, type="private")).as_(self.sim.bot)
+        await self.sim.bot.send_message(self.sim.telegram_id, "پیام عادی")
+        self.assertIsNotNone(self.preview("پیام عادی").reply_markup, "an ordinary message gets the home row")
+        await answer_preview(chat, "پیش‌نمایش گروهی", None)
+        self.assertIsNone(self.preview("پیش‌نمایش گروهی").reply_markup)
+        own = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="خرید", url="https://t.me/x")]])
+        await answer_preview(chat, "با دکمه", None, markup=own)
+        self.assertEqual(self.preview("با دکمه").reply_markup, own)
+
+
+class DeadEndGuardTests(unittest.TestCase):
+    def test_a_message_sent_with_exact_markup_is_not_a_dead_end(self) -> None:
+        method = SendMessage(chat_id=5, text="پیش‌نمایش")
+        sent = Message(message_id=9, date=NOW, chat=Chat(id=5, type="private"), text="پیش‌نمایش")
+        answers = Answers(bot_id=1, chat_id=5)
+        with suppress_main_menu():
+            note_request(answers, 1, method, sent)
+        self.assertIsNone(answers.bare_id)
+        note_request(answers, 1, method, sent)
+        self.assertEqual(answers.bare_id, 9)
 
 
 class ChannelPostToolsMigrationTests(unittest.TestCase):
