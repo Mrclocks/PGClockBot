@@ -64,6 +64,12 @@ NAV_WEB_ONLY: dict[str, str] = {
 # Marketing section -> where the bot offers it, partly, or why not.
 MARKETING_IN_BOT: dict[str, str] = {
     marketing_nav.CLUB: "باشگاه: نمای کلی، ویرایش قوانین، جوایز، سطوح و جوایز چرخ، تنظیمات",
+    marketing_nav.CLUB_SETTINGS: "باشگاه › تنظیمات؛ ترتیب دکمه‌های زیرمنو با ویرایشگر صفحه‌های ربات",
+    marketing_nav.CLUB_RULES: "باشگاه › ویرایش قوانین",
+    marketing_nav.CLUB_REWARDS: "باشگاه › جوایز",
+    marketing_nav.CLUB_WHEEL: "باشگاه › جوایز چرخ و تنظیمات چرخ",
+    marketing_nav.CLUB_TIERS: "باشگاه › سطوح",
+    marketing_nav.CLUB_REFERRAL: "تنظیمات › گروه باشگاه: پاداش و متن‌های دعوت",
     marketing_nav.CASHBACK: "کش‌بک: روشن/خاموش ویژگی و قانون",
     marketing_nav.TRIAL_USERS: "کاربران تست: فهرست و پیام",
     marketing_nav.BROADCAST: "پیام همگانی و تاریخچه",
