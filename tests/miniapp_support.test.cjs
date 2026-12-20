@@ -240,6 +240,50 @@ test("admin persona cannot reach support screens", async () => {
   assert.equal(env.mini.app.state.view, "home");
 });
 
+test("an open ticket offers closing; a declined confirm sends nothing, a confirmed one closes once and re-reads", async () => {
+  let closed = false;
+  const env = await boot([
+    [/POST \/api\/mini\/support\/tickets\/5\/close/, () => { closed = true; return { status: 200, body: { closed: true, message: "تیکت بسته شد" } }; }],
+    [/GET \/api\/mini\/support\/tickets\/5$/, () => ({ status: 200, body: closed ? thread({ status: "closed", is_closed: true }) : thread() })],
+  ]);
+  env.context.Telegram.WebApp.showConfirm = (_message, done) => done(false);
+  env.mini.app.go("ticket", { ticketId: 5 });
+  await settle();
+  assert.ok(env.element("root").innerHTML.includes('data-action="ticket-close"'));
+  await env.mini.app.ACTIONS["ticket-close"](trigger({ "data-id": "5" }));
+  assert.equal(posts(env, "/close").length, 0, "a declined confirm closes nothing");
+  env.context.Telegram.WebApp.showConfirm = (_message, done) => done(true);
+  await Promise.all([
+    env.mini.app.ACTIONS["ticket-close"](trigger({ "data-id": "5" })),
+    env.mini.app.ACTIONS["ticket-close"](trigger({ "data-id": "5" })),
+  ]);
+  await settle();
+  assert.equal(posts(env, "/close").length, 1, "a double tap closes once");
+  assert.ok(!env.element("root").innerHTML.includes('data-action="ticket-close"'), "a closed ticket offers no close row");
+});
+
+test("a ticket with an unread answer says so in the list, and opening it re-reads the home badges", async () => {
+  const env = await boot([
+    [/GET \/api\/mini\/support$/, () => ({ status: 200, body: { ...SUPPORT, tickets: [{ ...SUPPORT.tickets[0], has_new_answer: true }] } })],
+    [/GET \/api\/mini\/support\/tickets\/5$/, () => ({ status: 200, body: thread({ status: "answered", has_new_answer: true }) })],
+  ]);
+  env.mini.app.go("support");
+  await settle();
+  assert.ok(env.element("root").innerHTML.includes("پاسخ تازه"));
+  const meReads = env.calls.filter((c) => c.url === "/api/mini/me").length;
+  env.mini.app.go("ticket", { ticketId: 5 });
+  await settle();
+  assert.ok(env.calls.filter((c) => c.url === "/api/mini/me").length > meReads, "the badge counts are read again");
+});
+
+test("opening a ticket with nothing new does not re-read the home badges", async () => {
+  const env = await boot();
+  const meReads = env.calls.filter((c) => c.url === "/api/mini/me").length;
+  env.mini.app.go("ticket", { ticketId: 5 });
+  await settle();
+  assert.equal(env.calls.filter((c) => c.url === "/api/mini/me").length, meReads);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     try {

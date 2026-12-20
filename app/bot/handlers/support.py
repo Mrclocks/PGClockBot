@@ -30,6 +30,7 @@ from app.services.customer_support import (
     can_reopen,
     SUBJECT_PROMPT,
     clean_subject,
+    mark_answers_seen,
     open_customer_ticket,
     reply_customer_ticket,
 )
@@ -410,6 +411,7 @@ async def support_view(
         ])
         rich = ticket_thread_rich(ticket, customer_visible(ticket.messages), status_text=ticket_status_fa(ticket.status))
         await safe_edit_text(callback.message, preview, reply_markup=markup, rich_message=rich)
+        await mark_answers_seen(session, int(ticket.id))
         return
     # Breaks the import cycle support -> support_screen -> support (message_attachment).
     from app.bot.handlers.support_screen import show_customer_screen

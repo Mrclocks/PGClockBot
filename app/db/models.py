@@ -1228,6 +1228,8 @@ class Ticket(Base):
     )
     # Staff were reminded of this unanswered ticket at this time (once per customer message).
     reminded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The newest visible message the customer has opened the thread on; a staff answer after it is unread.
+    customer_seen_message_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     messages: Mapped[list["TicketMessage"]] = relationship(back_populates="ticket")
 
