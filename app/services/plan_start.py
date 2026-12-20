@@ -40,8 +40,11 @@ WAIT_HELP = (
 # PasarGuard serves a host only to the user statuses ticked in its Status field, so a waiting
 # service gets an empty subscription, and never starts, unless the hosts include on_hold.
 HOST_STATUS_NOTE = (
-    "مهم: در پاسارگارد، بخش Status هر هاستی که مشتری از آن وصل می‌شود باید «On Hold» را هم داشته باشد. وگرنه لینک اشتراکِ سرویس در انتظار هیچ کانفیگی ندارد، مشتری نمی‌تواند وصل شود و زمان سرویس هیچ‌وقت شروع نمی‌شود."
+    "مهم: در پاسارگارد، بخش Status هر هاستی که مشتری از آن وصل می‌شود باید «On Hold» را هم داشته باشد. "
+    "وگرنه لینک اشتراکِ سرویس در انتظار هیچ کانفیگی ندارد، مشتری نمی‌تواند وصل شود "
+    "و زمان سرویس هیچ‌وقت شروع نمی‌شود."
 )
+
 
 @dataclass(frozen=True, slots=True)
 class PlanStart:
