@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.channel_access import ChannelTenant
+from app.bot.chat_cleanup import chat_key, note_id, release_message
 from app.bot.keyboards import _ikb
 from app.db.models import ShopChannel
 from app.services.broadcast_media import KIND_PHOTO
@@ -111,6 +112,19 @@ def forward_source(data: dict) -> tuple[int, int] | None:
     return int(source[0]), int(source[1])
 
 
+def release_source(message: Message, data: dict) -> None:
+    """The staff member's own message is no longer needed for a forward: it leaves with the next screen.
+
+    It is kept only when its premium emoji may need «ارسال با فوروارد»; a forward that went out removes it
+    itself (``channel_posts``), so this is for every other way the flow ends.
+    """
+    source = data.get("chn_source")
+    key = chat_key(message)
+    if key is None or not isinstance(source, (list, tuple)) or len(source) != 2 or int(source[0]) != key[1]:
+        return
+    release_message(key, int(source[1]))
+
+
 def offers_forward(data: dict) -> bool:
     """Forwarding only helps a text with premium emoji this bot cannot send, typed in this chat."""
     return bool(data.get("chn_premium")) and not data.get("chn_bot_premium") and bool(data.get("chn_source"))
@@ -194,6 +208,10 @@ async def _forward_preview(
         logger.info("channel post preview: source message %s not forwarded", source[1], exc_info=True)
         await message.answer(SOURCE_GONE)
         return
+    key = chat_key(message)
+    if key is not None:
+        # A forward is not one of the sends the screen rules track; the preview is temporary like the rest.
+        note_id(key, int(forwarded.message_id))
     if markup is not None:
         with suppress_main_menu():
             await buttons_under_forward(bot, chat_id, int(forwarded.message_id), markup, caption=buttons_caption(channel))
@@ -212,6 +230,8 @@ async def send_preview(
     kept = await _bot_preview(message, data, markup)
     if data.get("chn_premium") and kept:
         await state.update_data(chn_bot_premium=True, chn_forward=False)
+        # This bot sends premium emoji itself, so forwarding is never offered and the typed message can go.
+        release_source(message, data)
 
 
 async def show_confirm(

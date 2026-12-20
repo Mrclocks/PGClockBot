@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.channel_access import ChannelTenant, channel_tenant
+from app.bot.channel_post_confirm import release_source
 from app.bot.keyboards import _ikb, _label_or
 from app.bot.menu_nav import build_main_reply_keyboard
 from app.bot.tg_utils import safe_edit_text
@@ -214,8 +215,9 @@ def card_text(channel: ShopChannel) -> str:
     return "\n".join(lines)
 
 
-def card_markup(channel: ShopChannel, ui: dict) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
+def card_markup(channel: ShopChannel, ui: dict, *, link: str | None = None) -> InlineKeyboardMarkup:
+    """The card's actions; ``link`` opens a post just published, above them."""
+    rows: list[list[InlineKeyboardButton]] = [[InlineKeyboardButton(text="🔗 مشاهدهٔ پست", url=link)]] if link else []
     if channel.status == STATUS_ACTIVE:
         rows.append([
             _button("📝 پست جدید", f"{CB_NEW_POST}{channel.id}", ui),
@@ -237,9 +239,15 @@ def card_markup(channel: ShopChannel, ui: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-async def show_card(message: Message, session: AsyncSession, tenant: ChannelTenant, channel: ShopChannel, *, edit: bool) -> None:
+async def show_card(
+    message: Message, session: AsyncSession, tenant: ChannelTenant, channel: ShopChannel, *, edit: bool,
+    notice: str | None = None, link: str | None = None,
+) -> None:
+    """The channel's card; ``notice`` is the outcome of the step that led here (a post just published)."""
     ui = await get_all_settings(session, reseller_id=tenant.shop_id)
-    text, markup = card_text(channel), card_markup(channel, ui)
+    text, markup = card_text(channel), card_markup(channel, ui, link=link)
+    if notice:
+        text = f"{notice}\n\n{text}"
     if edit:
         await safe_edit_text(message, text, reply_markup=markup, disable_web_page_preview=True)
     else:
@@ -254,12 +262,19 @@ async def open_card(message: Message, session: AsyncSession, tenant: ChannelTena
     return True
 
 
+async def _leave_flow(callback: CallbackQuery, state: FSMContext) -> None:
+    """«بازگشت» out of a post's flow: its typed post, kept for a possible forward, goes with the next screen."""
+    if isinstance(callback.message, Message):
+        release_source(callback.message, await state.get_data())
+    await state.clear()
+
+
 @router.callback_query(F.data == CB_HUB)
 async def cb_hub(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
     tenant = await tenant_or_alert(callback, session, db_user, **kw)
     if tenant is None:
         return
-    await state.clear()
+    await _leave_flow(callback, state)
     await callback.answer()
     if isinstance(callback.message, Message):
         await show_hub(callback.message, session, tenant, edit=True)
@@ -271,7 +286,7 @@ async def cb_card(callback: CallbackQuery, session: AsyncSession, db_user: BotUs
     channel_id = parse_id(callback.data, CB_CARD)
     if tenant is None:
         return
-    await state.clear()
+    await _leave_flow(callback, state)
     if channel_id is None or not isinstance(callback.message, Message):
         await callback.answer(feedback.INVALID, show_alert=True)
         return
