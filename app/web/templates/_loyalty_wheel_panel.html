@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon %}
-{# Lucky wheel editor — used inside loyalty settings modal #}
+{# Lucky wheel editor — the club's «چرخ شانس» page #}
 {% from "macros.html" import switch, empty_state %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% set plan_options = gift_plans | default([]) %}
@@ -40,19 +40,12 @@
 {{ ' · وزن ' }}{{ prize.weight | num }}{{ ' · برد ' }}{{ prize.win_count | num }}
 {%- if prize.max_wins_global is not none %} از {{ prize.max_wins_global | num }}{% endif %}
 {%- endmacro %}
-{% set submenu_labels = {
-  'loy_referral': 'دعوت دوستان',
-  'loy_points': 'امتیاز من',
-  'loy_rewards': 'جوایز',
-  'loy_wheel': 'چرخ شانس',
-  'loy_history': 'تاریخچه',
-} %}
 <div class="loyalty-stack">
   <div class="card settings-card">
     <h2>تنظیمات چرخ شانس</h2>
     <p class="muted update-card-caption">
       چرخ فقط وقتی فعال است که باشگاه مشتریان هم روشن باشد.
-      متن دکمه از تنظیمات «متن دکمه‌های منو» (<code>btn_loy_wheel</code>) و جایگاه دکمه باشگاه از <code>menu_order</code> تغییر می‌کند.
+      متن دکمه از تنظیمات «متن دکمه‌های منو» (<code>btn_loy_wheel</code>) و جایگاهش در زیرمنوی باشگاه از «تنظیمات باشگاه» تغییر می‌کند.
     </p>
     <form method="post" action="/loyalty/wheel/settings" class="form-stack">
       <div class="ui-switch-list">
@@ -92,46 +85,6 @@
       </div>
       <p class="muted">روز چرخ شانس ساعت ۳:۳۰ بامداد به وقت ایران از نو شروع می‌شود: چرخش رایگان پر و شمارش سقف روزانه صفر می‌شود.</p>
 
-      <h3 class="loyalty-editor-title">ترتیب زیرمنوی باشگاه</h3>
-      <p class="muted">ترتیب و نمایش دکمه‌های باشگاه در ربات. دکمه‌ای که از لیست حذف شود در ربات پنهان می‌شود. اگر کلید بالا خاموش باشد، گردونه هم نمایش داده نمی‌شود.</p>
-      <input type="hidden" name="loyalty_submenu_order" id="loyalty_submenu_order" value="{{ loyalty_submenu_order }}" />
-      <div class="dnd-cols">
-        <div class="card dnd-card">
-          <h4>فعال در زیرمنو</h4>
-          <ul class="dnd-list" id="loyalty-submenu-list" data-zone="active">
-            {% for key in loyalty_submenu_active %}
-            <li class="dnd-item" data-key="{{ key }}">
-              <div class="meta">
-                <strong>{{ submenu_labels.get(key, key) }}</strong>
-                <div class="muted">{{ key }}</div>
-              </div>
-              <div class="dnd-actions">
-                <button type="button" class="icon-btn icon-move btn-up" title="بالا" aria-label="بالا">{{ icon('chev-up', 'ico') }}</button>
-                <button type="button" class="icon-btn icon-move btn-down" title="پایین" aria-label="پایین">{{ icon('chev-down', 'ico') }}</button>
-                <button type="button" class="icon-btn icon-remove btn-remove" title="حذف" aria-label="حذف">{{ icon('close', 'ico') }}</button>
-              </div>
-            </li>
-            {% endfor %}
-          </ul>
-        </div>
-        <div class="card dnd-card">
-          <h4>مخفی / مخزن</h4>
-          <ul class="dnd-list" id="loyalty-submenu-pool" data-zone="pool">
-            {% for key in loyalty_submenu_pool %}
-            <li class="dnd-item" data-key="{{ key }}">
-              <div class="meta">
-                <strong>{{ submenu_labels.get(key, key) }}</strong>
-                <div class="muted">{{ key }}</div>
-              </div>
-              <div class="dnd-actions">
-                <button type="button" class="icon-btn icon-add btn-add" title="افزودن" aria-label="افزودن">{{ icon('plus', 'ico') }}</button>
-              </div>
-            </li>
-            {% endfor %}
-            <li class="pool-empty" id="loyalty-submenu-pool-empty" {% if loyalty_submenu_pool %}style="display:none"{% endif %}>همه دکمه‌ها در زیرمنو هستند</li>
-          </ul>
-        </div>
-      </div>
       <div class="actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات چرخ</button></div>
     </form>
   </div>
@@ -291,58 +244,3 @@
     </div>
   </div>
 </div>
-<script>
-(function () {
-  const list = document.getElementById('loyalty-submenu-list');
-  const pool = document.getElementById('loyalty-submenu-pool');
-  const input = document.getElementById('loyalty_submenu_order');
-  const empty = document.getElementById('loyalty-submenu-pool-empty');
-  if (!list || !pool || !input) return;
-  function sync() {
-    input.value = [...list.querySelectorAll('.dnd-item')].map((el) => el.dataset.key).join(',');
-    if (empty) empty.style.display = pool.querySelector('.dnd-item') ? 'none' : '';
-  }
-  function setActiveActions(li) {
-    li.querySelectorAll('.dnd-actions').forEach((n) => n.remove());
-    const actions = document.createElement('div');
-    actions.className = 'dnd-actions';
-    actions.innerHTML =
-      '<button type="button" class="icon-btn icon-move btn-up" title="بالا" aria-label="بالا">{{ icon('chev-up', 'ico') }}</button>' +
-      '<button type="button" class="icon-btn icon-move btn-down" title="پایین" aria-label="پایین">{{ icon('chev-down', 'ico') }}</button>' +
-      '<button type="button" class="icon-btn icon-remove btn-remove" title="حذف" aria-label="حذف">{{ icon('close', 'ico') }}</button>';
-    li.appendChild(actions);
-  }
-  function setPoolActions(li) {
-    li.querySelectorAll('.dnd-actions').forEach((n) => n.remove());
-    const actions = document.createElement('div');
-    actions.className = 'dnd-actions';
-    actions.innerHTML =
-      '<button type="button" class="icon-btn icon-add btn-add" title="افزودن" aria-label="افزودن">{{ icon('plus', 'ico') }}</button>';
-    li.appendChild(actions);
-  }
-  function onClick(e) {
-    const btn = e.target.closest('button');
-    if (!btn) return;
-    const li = btn.closest('.dnd-item');
-    if (!li) return;
-    if (btn.classList.contains('btn-up') && li.parentElement === list && li.previousElementSibling) {
-      list.insertBefore(li, li.previousElementSibling);
-      sync();
-    } else if (btn.classList.contains('btn-down') && li.parentElement === list && li.nextElementSibling) {
-      list.insertBefore(li.nextElementSibling, li);
-      sync();
-    } else if (btn.classList.contains('btn-remove') && li.parentElement === list) {
-      setPoolActions(li);
-      pool.insertBefore(li, empty);
-      sync();
-    } else if (btn.classList.contains('btn-add') && li.parentElement === pool) {
-      setActiveActions(li);
-      list.appendChild(li);
-      sync();
-    }
-  }
-  list.addEventListener('click', onClick);
-  pool.addEventListener('click', onClick);
-  sync();
-})();
-</script>

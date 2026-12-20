@@ -1480,7 +1480,7 @@ SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "finance": "/finance?tab=orders&settings=payment",
     "supports": "/tickets?supports=1",
     TICKET_RULES_TAB: "/tickets?supports=1&stab=rules",
-    "loyalty": "/loyalty?settings=referral",
+    "loyalty": "/loyalty?tab=referral",
     "reseller": "/resellers",
     # Merged into «قوانین و محدودیت‌ها»
     "forcejoin": "/settings?tab=limits",

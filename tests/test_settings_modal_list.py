@@ -75,29 +75,6 @@ class FinanceSettingsModalTests(unittest.TestCase):
         self.assertEqual(heading(html, "finance-settings-title"), "تنظیمات مالی")
 
 
-class LoyaltySettingsModalTests(unittest.TestCase):
-    def loyalty(self, query: str, loy_tab: str, referral: bool = False) -> str:
-        return _render("_modal_loyalty_settings.html", query, open_loyalty_settings=True,
-                       loyalty_settings_tab=loy_tab, referral_tab_groups=["referral"] if referral else [],
-                       reward_type_labels={}, wheel_prize_type_labels={}, event_labels={}, submenu_labels={},
-                       referral_groups={"referral": []}, values={})
-
-    def test_the_generic_opener_shows_the_list(self) -> None:
-        html = self.loyalty("settings=1", "club")
-        self.assertEqual(rows(html), ["club", "rules", "rewards", "wheel", "tiers"])
-        self.assertEqual(shown(html), [])
-
-    def test_a_saved_section_reopens_on_that_section(self) -> None:
-        self.assertEqual(shown(self.loyalty("settings=rules", "rules")), ["rules"])
-        self.assertEqual(shown(self.loyalty("settings=club&saved=1", "club")), ["club"])
-
-    def test_referral_without_the_permission_stays_on_the_list_without_its_row(self) -> None:
-        html = self.loyalty("settings=referral", "club")
-        self.assertNotIn("referral", rows(html))
-        self.assertEqual(shown(html), [])
-        self.assertIn("referral", rows(self.loyalty("settings=1", "club", referral=True)))
-
-
 class SupportSettingsModalTests(unittest.TestCase):
     def supports(self, query: str) -> str:
         return _render("_modal_supports_settings.html", query, open_supports_modal=True)

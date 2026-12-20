@@ -17,12 +17,19 @@ from app.services.cashback_rules import cashback_scope
 from app.services.discount_rule_admin import discount_rule_scope
 from app.services.funnel_access import funnel_shop_scope
 from app.services.gift_codes import gift_code_scope
+from app.services.loyalty_sections import CLUB_PAGES, REFERRAL, can_edit_referral_text
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.referral_gift_settings import referral_gift_scope
 from app.services.settings_hub import HubRow, HubSection, SettingsNav, area_nav
 from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 
 CLUB = "club"
+CLUB_SETTINGS = "club_settings"
+CLUB_RULES = "club_rules"
+CLUB_REWARDS = "club_rewards"
+CLUB_WHEEL = "club_wheel"
+CLUB_TIERS = "club_tiers"
+CLUB_REFERRAL = "club_referral"
 CLUB_TRANSACTIONS = "club_transactions"
 REFERRAL_GIFTS = "referral_gifts"
 DISCOUNTS = "discounts"
@@ -48,9 +55,12 @@ class MarketingSection:
     href: str
 
 
-_CLUB_SECTIONS: tuple[MarketingSection, ...] = (
-    MarketingSection(CLUB, "باشگاه", "/loyalty?tab=overview"),
-    MarketingSection(CLUB_TRANSACTIONS, "تراکنش‌ها", "/loyalty?tab=transactions"),
+# Every page of the club is a row of its own (``loyalty_sections``); the referral texts need one more permission.
+_CLUB_SECTIONS: tuple[MarketingSection, ...] = tuple(
+    MarketingSection(page.nav_key, page.label, page.href) for page in CLUB_PAGES if page.tab != REFERRAL
+)
+_CLUB_REFERRAL_SECTION: tuple[MarketingSection, ...] = tuple(
+    MarketingSection(page.nav_key, page.label, page.href) for page in CLUB_PAGES if page.tab == REFERRAL
 )
 _REFERRAL_GIFTS_SECTION = MarketingSection(REFERRAL_GIFTS, "هدیهٔ دعوت", "/referral-gifts")
 _DISCOUNT_SECTION = MarketingSection(DISCOUNTS, "تخفیف‌ها", "/catalog-discounts")
@@ -126,6 +136,11 @@ def _can_open_funnel(staff: Mapping[str, Any]) -> bool:
     return True
 
 
+def _can_open_club_referral(staff: Mapping[str, Any]) -> bool:
+    """Same rule as the club's referral page: ``loyalty`` plus the right to edit the referral texts."""
+    return _can_open_feature(staff, "loyalty") and can_edit_referral_text(staff)
+
+
 def _can_open_broadcast(staff: Mapping[str, Any]) -> bool:
     """Same rule as ``require_admin``: ``role=admin`` plus an explicit Owner principal."""
     return staff.get("role") == "admin" and is_explicit_owner_staff(dict(staff))
@@ -181,6 +196,7 @@ def _feature_rule(permission: str) -> Callable[[Mapping[str, Any]], bool]:
 # (who may open it, the sections it adds), in display order.
 _SECTION_RULES: tuple[tuple[Callable[[Mapping[str, Any]], bool], tuple[MarketingSection, ...]], ...] = (
     (_feature_rule("loyalty"), _CLUB_SECTIONS),
+    (_can_open_club_referral, _CLUB_REFERRAL_SECTION),
     (_can_open_referral_gifts, (_REFERRAL_GIFTS_SECTION,)),
     (_can_open_cashback, (_CASHBACK_SECTION,)),
     (_feature_rule("catalog_discounts"), (_DISCOUNT_SECTION,)),
@@ -220,8 +236,12 @@ class MarketingGroup:
 # (group key, label, section keys in display order). Group messages are not listed: they have their own sidebar entry
 # (panel_nav.BROADCAST_KEY), and campaigns open from the group-message page for staff who may open it.
 _GROUP_LAYOUT: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    # Rewards first: the club, then the two that reward a purchase, then the points ledger; offers from the most used.
-    ("club", "باشگاه مشتریان", (CLUB, REFERRAL_GIFTS, CASHBACK, CLUB_TRANSACTIONS)),
+    # Rewards first: every page of the club, the invite gifts beside the referral texts, cashback, then the points
+    # ledger; offers from the most used.
+    ("club", "باشگاه مشتریان", (
+        CLUB, CLUB_SETTINGS, CLUB_RULES, CLUB_REWARDS, CLUB_WHEEL, CLUB_TIERS, CLUB_REFERRAL, REFERRAL_GIFTS,
+        CASHBACK, CLUB_TRANSACTIONS,
+    )),
     ("offers", "تخفیف و کد هدیه", (DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS)),
     ("campaigns", "کمپین‌ها", (CAMPAIGNS,)),
     ("trials", "کاربران تست", (TRIAL_USERS,)),
@@ -247,8 +267,7 @@ def marketing_groups(sections: tuple[MarketingSection, ...]) -> tuple[MarketingG
 # The marketing area as a list (DESIGN_SYSTEM.md §6-2): one card per group, one row per section the staff member may
 # open. The sidebar entry opens this list (panel_nav.MARKETING_LIST_HREF); every section page leads back to it.
 SECTION_DESCRIPTIONS: dict[str, str] = {
-    CLUB: "امتیاز، سطح‌ها، جوایز و دعوت دوستان",
-    CLUB_TRANSACTIONS: "تعدیل دستی و آخرین تراکنش‌های امتیاز",
+    **{page.nav_key: page.description for page in CLUB_PAGES},
     REFERRAL_GIFTS: "حجم، روز یا سرویس هدیه برای دعوت دوستان",
     DISCOUNTS: "تخفیف درصدی یا مبلغی روی پلن‌ها",
     DISCOUNT_RULES: "اولین خرید، مشتری قبلی، برگشتی و تمدید زودهنگام",
@@ -264,8 +283,7 @@ SECTION_DESCRIPTIONS: dict[str, str] = {
     FUNNEL: "از ورود به ربات تا خرید، مرحله به مرحله",
 }
 SECTION_ICONS: dict[str, str] = {
-    CLUB: "loyalty",
-    CLUB_TRANSACTIONS: "receipt",
+    **{page.nav_key: page.icon for page in CLUB_PAGES},
     REFERRAL_GIFTS: "gift",
     DISCOUNTS: "discounts",
     DISCOUNT_RULES: "discounts",

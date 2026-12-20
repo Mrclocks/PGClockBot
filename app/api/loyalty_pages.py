@@ -1,4 +1,5 @@
-"""Web panel: Referral + Loyalty / Points admin."""
+"""Web panel: the customer club, one page per part (``loyalty_sections``): overview, settings, rules, rewards,
+wheel, tiers, referral texts and the points ledger."""
 
 from __future__ import annotations
 
@@ -19,6 +20,18 @@ from app.db.models import (
 )
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import bot_user_panel_label
+from app.services.loyalty_sections import (
+    REFERRAL,
+    REWARDS,
+    RULES,
+    SETTINGS,
+    TIERS,
+    WHEEL,
+    CLUB_PAGE_BY_TAB,
+    club_page,
+    can_edit_referral_text,
+    legacy_club_href,
+)
 from app.services.loyalty import (
     EVENT_LABELS,
     REWARD_TYPE_LABELS,
@@ -68,7 +81,7 @@ from app.services.shop_scope import (
     ShopScopeError,
     resolve_shop_scope_id,
 )
-from app.services.users import get_setting, set_setting, set_settings_bulk
+from app.services.users import get_setting, set_settings_bulk
 
 
 def _shop_scope(staff: dict) -> int | None:
@@ -200,13 +213,28 @@ async def _wheel_panel_context(
         return _empty_wheel_context()
 
 
-def _wheel_redirect(err: str | None = None, *, saved: bool = False) -> RedirectResponse:
-    q = "/loyalty?tab=overview&settings=wheel"
+_FLASH_PARAMS = ("saved", "ok", "msg", "err")
+
+
+def _with_flash(href: str, request: Request) -> str:
+    """``href`` with the flash of the old link it replaces, so a save redirected through it still says so."""
+    kept = [(k, request.query_params[k]) for k in _FLASH_PARAMS if request.query_params.get(k)]
+    return href + "".join(f"&{k}={quote(v)}" for k, v in kept)
+
+
+def _club_redirect(tab: str, *, err: str | None = None, saved: bool = False) -> RedirectResponse:
+    """Back to one club page after a save, with its flash."""
+    href = CLUB_PAGE_BY_TAB[tab].href
     if saved:
-        q += "&saved=1"
+        href += "&saved=1"
     if err:
-        q += f"&err={quote(err)}"
-    return RedirectResponse(q, status_code=303)
+        href += f"&err={quote(err)}"
+    return RedirectResponse(href, status_code=303)
+
+
+def _wheel_redirect(err: str | None = None, *, saved: bool = False) -> RedirectResponse:
+    return _club_redirect(WHEEL, err=err, saved=saved)
+
 
 def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
     require_loyalty = require_perm("loyalty")
@@ -280,46 +308,19 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         wallet_rate = await get_setting(
             session, "points_to_wallet_rate", "100", reseller_id=scope
         )
-        page_tab = tab or "overview"
-        # Legacy page tabs moved into the settings modal.
-        if page_tab in {"settings", "rules", "rewards", "tiers", "wheel"}:
-            settings_key = "1" if page_tab == "settings" else page_tab
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings={settings_key}", status_code=303
-            )
-        if page_tab not in {"overview", "transactions"}:
-            page_tab = "overview"
+        legacy = legacy_club_href(request.query_params.get("settings"))
+        if legacy is not None:
+            return RedirectResponse(_with_flash(legacy, request), status_code=303)
+        page = club_page(tab, staff)
 
         from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
 
         values = await get_all_settings(session, reseller_id=scope)
-        can_edit_referral_text = staff.get("role") == "admin" or (
-            "shop_settings" in (staff.get("permissions") or [])
-        )
-        ref_names = (TAB_SETTING_GROUPS.get("loyalty") or []) if can_edit_referral_text else []
-        settings_q = (request.query_params.get("settings") or "").strip()
-        settings_tabs = {
-            "1",
-            "true",
-            "yes",
-            "club",
-            "referral",
-            "rules",
-            "rewards",
-            "tiers",
-            "wheel",
-        }
-        open_settings = settings_q in settings_tabs
-        if settings_q in {"rules", "rewards", "tiers", "wheel"}:
-            loyalty_settings_tab = settings_q
-        elif settings_q == "referral" and can_edit_referral_text:
-            loyalty_settings_tab = "referral"
-        else:
-            loyalty_settings_tab = "club"
-        next_referral = quote(f"/loyalty?tab={page_tab}&settings=referral")
+        ref_names = (TAB_SETTING_GROUPS.get("loyalty") or []) if can_edit_referral_text(staff) else []
+        next_referral = quote(CLUB_PAGE_BY_TAB[REFERRAL].href)
         if staff.get("role") == "admin":
             referral_text_action = f"/settings?tab=loyalty&next={next_referral}"
-        elif can_edit_referral_text:
+        elif ref_names:
             referral_text_action = f"/shop-settings?tab=loyalty&next={next_referral}"
         else:
             referral_text_action = ""
@@ -337,7 +338,8 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             "loyalty.html",
             {
                 "staff": staff,
-                "tab": page_tab,
+                "tab": page.tab,
+                "club_page": page,
                 "metrics": metrics,
                 "rules": rules,
                 "rewards": rewards,
@@ -356,8 +358,6 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
                 "flash_ok": flash_ok,
                 "flash_err": request.query_params.get("err"),
                 "flash_msg": request.query_params.get("msg"),
-                "open_loyalty_settings": open_settings,
-                "loyalty_settings_tab": loyalty_settings_tab,
                 "values": values,
                 "referral_tab_groups": ref_names,
                 "referral_groups": {
@@ -370,33 +370,29 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
 
     @app.post("/loyalty/settings")
     async def loyalty_settings_save(
-        request: Request,
         staff: dict = Depends(require_loyalty),
         session: AsyncSession = Depends(get_db),
         loyalty_enabled: str = Form("0"),
         points_to_wallet_rate: str = Form("100"),
-        next_tab: str = Form("overview"),
+        loyalty_submenu_order: str | None = Form(None),
     ):
         try:
             scope = _shop_scope(staff)
         except ValueError:
             return RedirectResponse("/home", status_code=303)
-        page_tab = str(next_tab or "overview").strip()
-        if page_tab not in {"overview", "transactions"}:
-            page_tab = "overview"
         enabled = "1" if str(loyalty_enabled) in {"1", "on", "true", "yes"} else "0"
         try:
             rate = int(str(points_to_wallet_rate).replace(",", "").strip() or "0")
             if rate < 0:
                 raise ValueError("نرخ نامعتبر")
         except ValueError:
-            return RedirectResponse(
-                f"/loyalty?tab={page_tab}&settings=club&err={quote('نرخ تبدیل نامعتبر است')}",
-                status_code=303,
-            )
-        await set_setting(session, "loyalty_enabled", enabled, reseller_id=scope)
-        await set_setting(session, "points_to_wallet_rate", str(rate), reseller_id=scope)
-        return RedirectResponse(f"/loyalty?tab={page_tab}&settings=club&saved=1", status_code=303)
+            return _club_redirect(SETTINGS, err="نرخ تبدیل نامعتبر است")
+        values = {"loyalty_enabled": enabled, "points_to_wallet_rate": str(rate)}
+        if loyalty_submenu_order is not None:
+            # Respect intentional omissions from the list (no forced re-inject); a form without it keeps the order.
+            values[SETTING_SUBMENU_ORDER] = ",".join(parse_submenu_order(loyalty_submenu_order, fill_missing=False))
+        await set_settings_bulk(session, values, reseller_id=scope)
+        return _club_redirect(SETTINGS, saved=True)
 
     @app.post("/loyalty/rules/{rule_id}/save")
     async def loyalty_rule_save(
@@ -419,9 +415,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             return RedirectResponse("/home", status_code=303)
         rule = await session.get(PointsRule, rule_id)
         if not rule or not _rule_in_scope(rule, scope):
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rules&err={quote('قانون پیدا نشد')}", status_code=303
-            )
+            return _club_redirect(RULES, err="قانون پیدا نشد")
         rule.name = (name or rule.name).strip()[:128]
         rule.amount = max(0, int(amount))
         rule.amount_mode = amount_mode if amount_mode in {"fixed", "per_gb"} else "fixed"
@@ -433,7 +427,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         mr = str(max_reward or "").strip()
         rule.max_reward = int(mr) if mr.isdigit() else None
         await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rules&saved=1", status_code=303)
+        return _club_redirect(RULES, saved=True)
 
     @app.post("/loyalty/rules/{rule_id}/toggle")
     async def loyalty_rule_toggle(
@@ -449,7 +443,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         if rule and _rule_in_scope(rule, scope):
             rule.enabled = not bool(rule.enabled)
             await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rules&saved=1", status_code=303)
+        return _club_redirect(RULES, saved=True)
 
     @app.post("/loyalty/rewards/create")
     async def loyalty_reward_create(
@@ -471,25 +465,17 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         except ValueError:
             return RedirectResponse("/home", status_code=303)
         if reward_type not in REWARD_TYPE_LABELS:
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rewards&err={quote('نوع جایزه نامعتبر')}", status_code=303
-            )
+            return _club_redirect(REWARDS, err="نوع جایزه نامعتبر")
         try:
             reward_value = await staff_prize_value(
                 session, shop_id=scope, prize_type=reward_type, value=int(reward_value), plan_field=gift_plan_id,
             )
         except ValueError as exc:
-            return RedirectResponse(f"/loyalty?tab=overview&settings=rewards&err={quote(str(exc))}", status_code=303)
+            return _club_redirect(REWARDS, err=str(exc))
         if int(reward_value) <= 0 or int(points_cost) <= 0:
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rewards&err={quote('مقدار و هزینه باید مثبت باشند')}",
-                status_code=303,
-            )
+            return _club_redirect(REWARDS, err="مقدار و هزینه باید مثبت باشند")
         if reward_type == "discount_percent" and int(reward_value) > 100:
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rewards&err={quote('درصد تخفیف حداکثر ۱۰۰ است')}",
-                status_code=303,
-            )
+            return _club_redirect(REWARDS, err="درصد تخفیف حداکثر ۱۰۰ است")
         mx = str(max_discount_toman or "").strip()
         ex = str(expires_days or "").strip()
         session.add(
@@ -511,7 +497,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             )
         )
         await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rewards&saved=1", status_code=303)
+        return _club_redirect(REWARDS, saved=True)
 
     @app.post("/loyalty/rewards/{reward_id}/save")
     async def loyalty_reward_save(
@@ -536,15 +522,13 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             return RedirectResponse("/home", status_code=303)
         reward = await session.get(LoyaltyReward, reward_id)
         if not reward or not _reward_in_scope(reward, scope):
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rewards&err={quote('جایزه پیدا نشد')}", status_code=303
-            )
+            return _club_redirect(REWARDS, err="جایزه پیدا نشد")
         try:
             reward_value = await staff_prize_value(
                 session, shop_id=scope, prize_type=reward.reward_type, value=int(reward_value),
             )
         except ValueError as exc:
-            return RedirectResponse(f"/loyalty?tab=overview&settings=rewards&err={quote(str(exc))}", status_code=303)
+            return _club_redirect(REWARDS, err=str(exc))
         reward.name = (name or reward.name).strip()[:128]
         reward.description = (description or "").strip() or None
         reward.reward_value = max(1, int(reward_value))
@@ -564,7 +548,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             reward.max_discount_toman = int(mx) if mx.isdigit() else None
             reward.expires_days = int(ex) if ex.isdigit() else None
         await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rewards&saved=1", status_code=303)
+        return _club_redirect(REWARDS, saved=True)
 
     @app.post("/loyalty/rewards/{reward_id}/archive")
     async def loyalty_reward_archive(
@@ -581,7 +565,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             reward.archived = True
             reward.enabled = False
             await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rewards&saved=1", status_code=303)
+        return _club_redirect(REWARDS, saved=True)
 
     @app.post("/loyalty/tiers/{tier_id}/save")
     async def loyalty_tier_save(
@@ -597,9 +581,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         # Tiers are platform-global — admin only (no reseller mutation).
         tier = await session.get(LoyaltyTier, tier_id)
         if not tier:
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=tiers&err={quote('سطح پیدا نشد')}", status_code=303
-            )
+            return _club_redirect(TIERS, err="سطح پیدا نشد")
         tier.name = (name or tier.name).strip()[:64]
         tier.min_points = max(0, int(min_points))
         mx = str(max_points or "").strip()
@@ -607,7 +589,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         tier.multiplier_bps = max(0, int(multiplier_bps))
         tier.enabled = str(enabled) in {"1", "on", "true", "yes"}
         await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=tiers&saved=1", status_code=303)
+        return _club_redirect(TIERS, saved=True)
 
     @app.post("/loyalty/adjust")
     async def loyalty_adjust(
@@ -675,7 +657,6 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         lucky_wheel_gap_unit: str = Form(DEFAULT_GAP_UNIT),
         lucky_wheel_free_spins_daily: str = Form("0"),
         lucky_wheel_min_wallet: str = Form("0"),
-        loyalty_submenu_order: str = Form(",".join(DEFAULT_SUBMENU_ORDER)),
     ):
         try:
             scope = _shop_scope(staff)
@@ -690,8 +671,6 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             values = wheel_settings_values(form)
         except ValueError as exc:
             return _wheel_redirect(str(exc)[:200])
-        # Respect intentional omissions from the DnD list (no forced re-inject).
-        values[SETTING_SUBMENU_ORDER] = ",".join(parse_submenu_order(loyalty_submenu_order, fill_missing=False))
         await set_settings_bulk(session, values, reseller_id=scope)
         return _wheel_redirect(saved=True)
 

@@ -59,7 +59,7 @@ DOMAIN_SETTINGS_PATH: dict[str, str] = {
     DOMAIN_ORDER: "?tab=messages",
     DOMAIN_WALLET: "?tab=messages",
     DOMAIN_PAYMENT: "/finance?tab=orders&settings=payment",
-    DOMAIN_REFERRAL: "/loyalty?settings=referral",
+    DOMAIN_REFERRAL: "/loyalty?tab=referral",
     DOMAIN_FORCE_JOIN: "?tab=forcejoin",
     DOMAIN_NAMING: "?tab=naming",
     DOMAIN_QR: "?tab=qr",
