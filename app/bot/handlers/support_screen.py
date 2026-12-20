@@ -35,6 +35,7 @@ from app.services.customer_support import (
     SupportError,
     body_with_attachment,
     can_reopen,
+    mark_answers_seen,
     notify_staff,
     reply_customer_ticket,
 )
@@ -173,6 +174,9 @@ async def show_customer_screen(callback: CallbackQuery, session: AsyncSession, s
     else:
         screen_id = int((await message.answer(screen.text, reply_markup=markup)).message_id)
     await _remember(state, ticket, screen_id, screen.page, can_write=can_write)
+    if screen.page == 0:
+        # The newest page shows the latest answer, so it is read (the Mini App badge drops too).
+        await mark_answers_seen(session, int(ticket.id))
 
 
 @router.callback_query(F.data.regexp(rf"^{PREFIX}:o:\d{{1,12}}:\d{{1,4}}$"))

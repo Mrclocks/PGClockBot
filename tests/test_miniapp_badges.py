@@ -8,10 +8,10 @@ from unittest.mock import patch
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import Base, BotUser, LoyaltyReward, ShopPoints, Ticket
+from app.db.models import Base, BotUser, LoyaltyReward, ShopPoints, Ticket, TicketMessage
 from app.services import miniapp_badges
 from app.services.customer_loyalty import count_affordable_rewards
-from app.services.customer_support import count_answered_tickets
+from app.services.customer_support import count_unread_answers
 from app.services.loyalty import SETTING_LOYALTY_ENABLED
 from app.services.miniapp_badges import HomeBadges, home_badges
 from app.services.users import clear_settings_cache, set_settings_bulk
@@ -40,7 +40,11 @@ class BadgeTests(unittest.IsolatedAsyncioTestCase):
                 (CUSTOMER, None, "closed"), (CUSTOMER, SHOP, "answered"), (OTHER_CUSTOMER, None, "answered"),
                 (CUSTOMER, OTHER_SHOP, "answered"),
             ]
-            session.add_all([Ticket(user_id=u, reseller_id=r, subject="s", status=st) for u, r, st in tickets])
+            rows = [Ticket(user_id=u, reseller_id=r, subject="s", status=st) for u, r, st in tickets]
+            session.add_all(rows)
+            await session.flush()
+            # Every ticket carries a staff answer the customer has not opened; only «answered» ones count.
+            session.add_all([TicketMessage(ticket_id=t.id, sender_id=9000, is_staff=True, body="a") for t in rows])
             rewards = [
                 (None, 100, True, False), (None, 500, True, False), (None, 501, True, False),
                 (None, 0, True, False), (None, 100, False, False), (None, 100, True, True),
@@ -61,9 +65,9 @@ class BadgeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_answered_tickets_are_the_customers_own_at_this_desk(self) -> None:
         async with self.Session() as session:
-            self.assertEqual(await count_answered_tickets(session, CUSTOMER, shop_id=None), 2)
-            self.assertEqual(await count_answered_tickets(session, CUSTOMER, shop_id=SHOP), 1)
-            self.assertEqual(await count_answered_tickets(session, OTHER_CUSTOMER, shop_id=SHOP), 0)
+            self.assertEqual(await count_unread_answers(session, CUSTOMER, shop_id=None), 2)
+            self.assertEqual(await count_unread_answers(session, CUSTOMER, shop_id=SHOP), 1)
+            self.assertEqual(await count_unread_answers(session, OTHER_CUSTOMER, shop_id=SHOP), 0)
 
     async def test_affordable_rewards_use_this_clubs_points_and_live_rewards(self) -> None:
         async with self.Session() as session:
@@ -84,7 +88,7 @@ class BadgeTests(unittest.IsolatedAsyncioTestCase):
         async with self.Session() as session:
             self.assertEqual(await home_badges(session, self.customer, shop_id=None), HomeBadges(support=2, club=2))
             broken = OperationalError("SELECT", {}, Exception("locked"))
-            with patch.object(miniapp_badges, "count_answered_tickets", side_effect=broken):
+            with patch.object(miniapp_badges, "count_unread_answers", side_effect=broken):
                 self.assertEqual(await home_badges(session, self.customer, shop_id=None), HomeBadges())
             self.assertEqual((await home_badges(session, self.customer, shop_id=SHOP)).payload(), {"support": 1, "club": 1})
 
