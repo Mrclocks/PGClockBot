@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.host_metrics import cpu_percent, format_bytes_short, host_metrics, memory_stats
 from app.services import home_overview
-from app.services.home_overview import _node_tone, _tone_class, check_bot_connection
+from app.services.home_overview import _tone_class, check_bot_connection
+from app.services.node_status import node_status_kind
 
 
 class HostMetricsTests(unittest.TestCase):
@@ -48,12 +49,12 @@ class HomeOverviewHelpersTests(unittest.IsolatedAsyncioTestCase):
         client.start()
         self.addCleanup(client.stop)
 
-    def test_node_tone(self):
-        self.assertEqual(_node_tone("connected"), "ok")
-        self.assertEqual(_node_tone("connecting"), "warn")
-        self.assertEqual(_node_tone("offline"), "err")
-        self.assertEqual(_node_tone("disconnected"), "err")
-        self.assertEqual(_node_tone(""), "neutral")
+    def testnode_status_kind(self):
+        self.assertEqual(node_status_kind("connected"), "ok")
+        self.assertEqual(node_status_kind("connecting"), "warn")
+        self.assertEqual(node_status_kind("offline"), "err")
+        self.assertEqual(node_status_kind("disconnected"), "err")
+        self.assertEqual(node_status_kind(""), "neutral")
 
     def test_tone_class(self):
         self.assertEqual(_tone_class(10), "ok")

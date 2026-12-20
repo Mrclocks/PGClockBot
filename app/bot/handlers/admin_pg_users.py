@@ -21,9 +21,11 @@ from app.bot.auth import (
 )
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.handlers.action_reason import ask_reason, take_reason
-from app.bot.nav_input import form_origin
+from app.bot.nav_input import UNLIMITED_ANSWER, form_origin, zero_answer
 from app.bot.tg_utils import answer_rich_or_text, safe_edit_text
-from app.services.account_hold_guard import HELD_REFUSAL, held_pg_user_ids
+from app.bot.pg_users_list_screen import PgUsersPage, parse_page_callback, pg_users_screen
+from app.services.pg_user_sort import DEFAULT_SORT as DEFAULT_PG_USER_SORT, parse_pg_user_sort
+from app.services.account_hold_guard import STAFF_HELD_REFUSAL, held_pg_user_ids
 from app.services.service_freeze_guard import close_freezes_of_pg_user
 from app.services.credential_policy import validate_pg_username
 from app.db.models import BotUser
@@ -40,7 +42,7 @@ from app.services.pasarguard import (
     user_group_ids,
     user_subscription_url,
 )
-from app.services.pg_quota import PgQuotaError, assert_can_create_user
+from app.services.pg_quota import PgQuotaError, assert_can_create_user, assert_can_modify_user
 from app.services.payg_gate import (
     charge_staff_create,
     charge_staff_edit,
@@ -50,7 +52,15 @@ from app.services.payg_gate import (
     settle_failed_charge,
     settle_failed_charges,
 )
-from app.services.provision_gate import finish_staff_edit, hold_staff_create, hold_staff_edit, settle_failed_hold
+from app.services.provision_gate import (
+    ProvisionError,
+    assert_provision_create,
+    assert_provision_modify,
+    finish_staff_edit,
+    hold_staff_create,
+    hold_staff_edit,
+    settle_failed_hold,
+)
 from app.services.redact import user_safe_error
 from app.services.subscription_link_store import LinkScope, store_revoked_link
 from app.services import bot_feedback_texts as feedback
@@ -71,6 +81,68 @@ _GROUPS_FETCH_FAILED_MSG = "خواندن گروه‌ها ناموفق بود؛ �
 def _err_msg(exc: Exception) -> str:
     """Persian-friendly PasarGuard / local error for bot replies."""
     return user_safe_error(exc, fallback="خطا در ارتباط با پاسارگارد")
+
+
+async def _check_create_gate(
+    session: AsyncSession | None,
+    staff: dict[str, Any] | None,
+    *,
+    client: Any,
+    data_limit: int | None = None,
+    expire_ts: int | None = None,
+    from_template: bool = False,
+    template_id: int | None = None,
+) -> None:
+    """Run the same billing + quota gate as the web panel before creating a PG user."""
+    if session is not None:
+        await assert_provision_create(
+            session,
+            staff=staff or {},
+            data_limit=data_limit,
+            expire_ts=expire_ts,
+            from_template=from_template,
+            template_id=template_id,
+        )
+        return
+    await assert_can_create_user(
+        staff or {},
+        data_limit=data_limit,
+        expire_ts=expire_ts,
+        from_template=from_template,
+        template_id=template_id,
+        session=None,
+        client=client,
+    )
+
+
+async def _check_modify_gate(
+    session: AsyncSession | None,
+    staff: dict[str, Any] | None,
+    *,
+    data_limit: int | None = None,
+    expire_ts: int | None = None,
+    data_limit_changed: bool = False,
+    expire_changed: bool = False,
+) -> None:
+    """Run the same billing + quota gate as the web panel before modifying a PG user."""
+    if session is not None:
+        await assert_provision_modify(
+            session,
+            staff or {},
+            data_limit=data_limit,
+            expire_ts=expire_ts,
+            data_limit_changed=data_limit_changed,
+            expire_changed=expire_changed,
+        )
+        return
+    await assert_can_modify_user(
+        staff or {},
+        data_limit=data_limit,
+        expire_ts=expire_ts,
+        data_limit_changed=data_limit_changed,
+        expire_changed=expire_changed,
+        session=None,
+    )
 
 async def _require_users(db_user: BotUser, callback=None, message=None, *, action: str | None = None) -> bool:
     """Legacy platform-admin page gate (kept for source contracts).
@@ -221,7 +293,6 @@ async def _resolve_selected_groups_for_write(
         return None, feedback.ACTION_NOT_ALLOWED
     return resolved, None
 
-_PAGE_RE = re.compile(r"^adm:pg:users:p:(\d+)$")
 _SETTPL_RE = re.compile(r"^adm:pg:settpl:(\d+)$")
 _TOGGRP_RE = re.compile(r"^adm:pg:toggrp:(\d+)$")
 _EDGRP_RE = re.compile(r"^adm:pg:edgrp:(\d+)$")
@@ -322,13 +393,14 @@ async def _render_users_list(
     query: str | None = None,
     edit: bool = True,
     gate,
+    sort: str = DEFAULT_PG_USER_SORT,
 ) -> None:
     from app.services.bot_pg_user_authz import list_scoped_pg_users
 
     query = (query or "").strip() or None
     try:
         users, total = await list_scoped_pg_users(
-            gate, page=page, username=query, page_size=PAGE_SIZE
+            gate, page=page, username=query, page_size=PAGE_SIZE, sort=sort
         )
     except Exception as e:
         text = format_message("❌ خطا", _err_msg(e))
@@ -339,59 +411,25 @@ async def _render_users_list(
             await target.answer(text, reply_markup=markup)
         return
 
-    rows: list[list[InlineKeyboardButton]] = []
-    buttons: list[InlineKeyboardButton] = []
-    for u in users:
-        uid = u.get("id")
-        if uid is None:
-            continue
-        buttons.append(
-            InlineKeyboardButton(
-                text=_user_label(u),
-                callback_data=f"adm:pg:u:{int(uid)}",
-            )
-        )
-    rows = kb.chunk_buttons(buttons, cols=2)
-
-    nav: list[InlineKeyboardButton] = []
-    if page > 0:
-        nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"adm:pg:users:p:{page - 1}"))
-    has_next = False
-    if total is not None:
-        has_next = (page + 1) * PAGE_SIZE < total
-        page_label = f"{page + 1}/{(max(total - 1, 0) // PAGE_SIZE) + 1}"
-    else:
-        has_next = len(users) >= PAGE_SIZE
-        page_label = f"{page + 1}"
-    if has_next:
-        nav.append(InlineKeyboardButton(text="بعد ▶️", callback_data=f"adm:pg:users:p:{page + 1}"))
-    if nav:
-        rows.append(nav)
-
-    if query:
-        rows.append(
-            [InlineKeyboardButton(text="🧹 پاک کردن جستجو", callback_data="adm:pg:users:clear")]
-        )
-    rows.append([kb.back_button(None, PG_HUB_CALLBACK)])
-
-    title = "👥 کاربران پاسارگارد"
-    bits = [f"صفحه {page_label}"]
-    if total is not None:
-        bits.append(f"جمع: {total}")
-    if query:
-        bits.append(f"جستجو: <code>{html.escape(query)}</code>")
-    body = " · ".join(bits)
-    if not users:
-        body += "\n\nکاربری یافت نشد."
-    else:
-        body += f"\n\n{len(users)} کاربر در این صفحه — برای جزئیات انتخاب کنید."
-
-    text = format_message(title, body)
-    markup = InlineKeyboardMarkup(inline_keyboard=rows)
+    buttons = [
+        InlineKeyboardButton(text=_user_label(u), callback_data=f"adm:pg:u:{int(u['id'])}")
+        for u in users
+        if u.get("id") is not None
+    ]
+    listed = PgUsersPage(
+        page=page, page_size=PAGE_SIZE, count_on_page=len(users), total=total, query=query, sort=sort
+    )
+    screen = pg_users_screen(listed, buttons, back=kb.back_button(None, PG_HUB_CALLBACK))
     if edit:
-        await safe_edit_text(target, text, reply_markup=markup)
+        await safe_edit_text(
+            target, screen.text, reply_markup=screen.markup, rich_message=screen.rich,
+            text_markup=screen.text_markup,
+        )
     else:
-        await target.answer(text, reply_markup=markup)
+        await answer_rich_or_text(
+            target, screen.text, rich_message=screen.rich, reply_markup=screen.markup,
+            text_markup=screen.text_markup,
+        )
 
 async def _show_user_card(
     target: Message,
@@ -625,7 +663,7 @@ async def pg_users_list(
     if not gate.allowed:
         return
     await callback.answer()
-    await state.update_data(pg_list_q=None, pg_list_page=0)
+    await state.update_data(pg_list_q=None, pg_list_page=0, pg_list_sort=None)
     if callback.message:
         await _render_users_list(callback.message, page=0, query=None, gate=gate)
 
@@ -650,17 +688,17 @@ async def pg_users_page(
     )
     if not gate.allowed:
         return
-    match = _PAGE_RE.match(callback.data or "")
-    if match is None:
+    parsed = parse_page_callback(callback.data)
+    if parsed is None:
         await callback.answer("صفحه نامعتبر", show_alert=True)
         return
-    page = int(match.group(1))
+    page, sort = parsed
     await callback.answer()
     data = await state.get_data()
     query = data.get("pg_list_q")
-    await state.update_data(pg_list_page=page)
+    await state.update_data(pg_list_page=page, pg_list_sort=sort)
     if callback.message:
-        await _render_users_list(callback.message, page=page, query=query, gate=gate)
+        await _render_users_list(callback.message, page=page, query=query, gate=gate, sort=sort)
 
 @router.callback_query(F.data == "adm:pg:search")
 async def pg_search_start(
@@ -749,7 +787,8 @@ async def pg_search_query(
         await state.clear()
         await _show_user_card(message, int(exact["id"]), edit=False, user=exact)
         return
-    await _render_users_list(message, page=0, query=q, edit=False, gate=gate)
+    sort = parse_pg_user_sort((await state.get_data()).get("pg_list_sort"))
+    await _render_users_list(message, page=0, query=q, edit=False, gate=gate, sort=sort)
 
 # ----- user detail + actions -----
 
@@ -969,7 +1008,7 @@ async def pg_en(
         return
     uid = int(gate.pg_user["id"]) if gate.pg_user and gate.pg_user.get("id") is not None else 0
     if session is not None and await held_pg_user_ids(session, [uid]):
-        await callback.answer(HELD_REFUSAL, show_alert=True)
+        await callback.answer(STAFF_HELD_REFUSAL, show_alert=True)
         return
     reason = await take_reason(state, callback)
     if reason is None:
@@ -1136,6 +1175,7 @@ async def pg_user_del(
                 page=int(data.get("pg_list_page") or 0),
                 query=data.get("pg_list_q"),
                 gate=list_gate,
+                sort=parse_pg_user_sort(data.get("pg_list_sort")),
             )
     except Exception as e:
         await callback.answer(_err_msg(e), show_alert=True)
@@ -1530,10 +1570,14 @@ async def pg_create_username(
         )
         return
     try:
-        await assert_can_create_user(
-            gate.staff or {}, from_template=True, session=session, client=gate.pg_client
+        await _check_create_gate(
+            session,
+            gate.staff,
+            client=gate.pg_client,
+            from_template=True,
+            template_id=int(tid),
         )
-    except PgQuotaError as qe:
+    except (PgQuotaError, ProvisionError) as qe:
         await message.answer(f"❌ {qe.message}")
         return
     hold = None
@@ -1720,15 +1764,15 @@ async def pg_create_days(
     if days <= 0:
         payload["expire"] = 0
     try:
-        await assert_can_create_user(
-            gate.staff or {},
+        await _check_create_gate(
+            session,
+            gate.staff,
+            client=gate.pg_client,
             data_limit=data_limit if gb > 0 else None,
             expire_ts=expire_ts if days > 0 else None,
             from_template=False,
-            session=session,
-            client=gate.pg_client,
         )
-    except PgQuotaError as qe:
+    except (PgQuotaError, ProvisionError) as qe:
         await message.answer(f"❌ {qe.message}")
         return
     hold = None
@@ -1943,11 +1987,12 @@ async def pg_edit_gb_ask(
     await ask_text(
         callback,
         state,
-        prompt="حجم جدید را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        prompt="حجم جدید را به گیگابایت بفرستید، یا «♾ نامحدود» را بزنید:",
         cancel_code="adm_pg_u",
         return_to=f"adm:pg:u:{uid}:edit",
         fsm_state=PgUserStates.edit_gb,
         edit=True,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 @router.message(PgUserStates.edit_gb)
@@ -2006,6 +2051,16 @@ async def pg_edit_gb_save(
     hold = None
     charges: list = []
     new_limit = int(gb * (1024**3)) if gb > 0 else 0
+    try:
+        await _check_modify_gate(
+            session,
+            gate.staff,
+            data_limit=new_limit,
+            data_limit_changed=True,
+        )
+    except (PgQuotaError, ProvisionError) as qe:
+        await message.answer(f"❌ {qe.message}")
+        return
     try:
         current = gate.pg_user or {}
         groups = user_group_ids(current if isinstance(current, dict) else {})
@@ -2068,11 +2123,12 @@ async def pg_edit_days_ask(
     await ask_text(
         callback,
         state,
-        prompt="مدت باقی‌مانده از الان به روز (۰ = بدون انقضا):",
+        prompt="مدت باقی‌مانده از الان را به روز بفرستید، یا «بدون انقضا» را بزنید:",
         cancel_code="adm_pg_u",
         return_to=f"adm:pg:u:{uid}:edit",
         fsm_state=PgUserStates.edit_days,
         edit=True,
+        quick=(zero_answer("بدون انقضا"),),
     )
 
 @router.message(PgUserStates.edit_days)
@@ -2129,6 +2185,16 @@ async def pg_edit_days_save(
         await state.clear()
         return
     expire_ts = int(time.time()) + days * 86400 if days > 0 else 0
+    try:
+        await _check_modify_gate(
+            session,
+            gate.staff,
+            expire_ts=expire_ts,
+            expire_changed=True,
+        )
+    except (PgQuotaError, ProvisionError) as qe:
+        await message.answer(f"❌ {qe.message}")
+        return
     charges: list = []
     try:
         current = gate.pg_user or {}

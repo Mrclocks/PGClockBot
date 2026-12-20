@@ -279,12 +279,14 @@ class CustomPlanCategoryAndShopTests(MiniAppCustomPlanTestCase):
         offers = await custom_plan_offers(self.session, dict(self.settings), shop_id=SHOP)
         self.assertEqual([o["category_id"] for o in offers], [None])
 
-    async def test_shop_wide_plan_needs_a_catalog_plan_but_a_category_plan_does_not(self) -> None:
+    async def test_custom_plans_are_offered_without_any_fixed_plan(self) -> None:
         await self.session.execute(Plan.__table__.update().values(is_active=False))
         await self.session.commit()
         await self.add_category(9, owner=None)
         offers = await custom_plan_offers(self.session, dict(self.settings), shop_id=None)
-        self.assertEqual([o["category_id"] for o in offers], [9])
+        self.assertEqual([o["category_id"] for o in offers], [None, 9])
+        self.assertEqual([o["category_id"] for o in (await catalog_plans_payload(self.session))["custom_plans"]], [None, 9])
+        self.assertEqual((await self.checkout()).status_code, 200)
 
 
 if __name__ == "__main__":

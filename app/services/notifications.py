@@ -2,11 +2,14 @@ from __future__ import annotations
 
 """Admin Telegram notification preferences and dispatch."""
 
+import asyncio
 import html
 import logging
+from contextlib import nullcontext
 from typing import Any
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramRetryAfter
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +19,7 @@ from app.db.models import BotUser, Order, OrderStatus, Payment, ServiceEmergency
 from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
 from app.services.message_variables import DOMAIN_QR
-from app.services.notice_cleanup import remember_for_cleanup, with_delete_button
+from app.services.notice_cleanup import remember_for_cleanup, with_delete_button, withholding_delete_button
 from app.services.notice_links import notice_markup
 from app.services.notify_bot import ROUTABLE_KEYS, NoticeButtons, deliver_platform_notice
 from app.services.payment_method_labels import payment_method_fa
@@ -337,6 +340,43 @@ async def _send_card(bot: Bot, chat_id: int, card: NoticeCard, markup: InlineKey
     return await send_notice_card(bot, chat_id, card, markup=markup)
 
 
+async def _send_single_chat_with_retry(
+    bot: Bot,
+    admin_id: int,
+    text: str,
+    *,
+    markup: InlineKeyboardMarkup | None,
+    photo: str | None,
+    rich: InputRichMessage | None,
+) -> Message:
+    """Send one admin notice, retrying once when Telegram returns a short RetryAfter."""
+
+    async def _attempt() -> Message:
+        message = await _rich_unless_refused(bot, admin_id, rich, markup) if rich is not None else None
+        if message is None and photo:
+            return await bot.send_photo(
+                admin_id,
+                photo=photo,
+                caption=text[:1024],
+                reply_markup=markup,
+                parse_mode="HTML",
+            )
+        if message is None:
+            return await bot.send_message(
+                admin_id, text, reply_markup=markup, parse_mode="HTML"
+            )
+        return message
+
+    try:
+        return await _attempt()
+    except TelegramRetryAfter as retry_exc:
+        delay = float(getattr(retry_exc, "retry_after", 0) or 0)
+        if 0 < delay <= 5.0:
+            await asyncio.sleep(delay)
+            return await _attempt()
+        raise
+
+
 @keeps_sent
 async def _send_to_chats(
     bot: Bot,
@@ -376,19 +416,9 @@ async def _send_to_chats(
     async def _one(admin_id: int) -> None:
         nonlocal ok
         try:
-            message = await _rich_unless_refused(bot, admin_id, rich, markup) if rich is not None else None
-            if message is None and photo:
-                message = await bot.send_photo(
-                    admin_id,
-                    photo=photo,
-                    caption=text[:1024],
-                    reply_markup=markup,
-                    parse_mode="HTML",
-                )
-            elif message is None:
-                message = await bot.send_message(
-                    admin_id, text, reply_markup=markup, parse_mode="HTML"
-                )
+            message = await _send_single_chat_with_retry(
+                bot, admin_id, text, markup=markup, photo=photo, rich=rich
+            )
             async with lock:
                 ok += 1
                 if sent_messages is not None:
@@ -405,7 +435,7 @@ async def _send_to_chats(
                         if sent_messages is not None:
                             sent_messages.append(message)
                 except Exception:
-                    logger.debug("_one: ignored failure", exc_info=True)
+                    logger.warning("_one: text fallback failed chat_id=%s", admin_id, exc_info=True)
 
     await asyncio.gather(
         *(_one(admin_id) for admin_id in targets),
@@ -558,9 +588,22 @@ def _removable_markup(markup: InlineKeyboardMarkup | None, removable: bool) -> I
     return with_delete_button(markup) if removable else markup
 
 
+# Financial and operational notices stay in the admin chat until the admin deletes them manually.
+_PERSISTENT_ADMIN_NOTICE_KEYS = frozenset(
+    {
+        "notify_new_subscription",
+        "notify_wallet_topup",
+        "notify_auto_approve",
+        "notify_panel_delivery_failures",
+        "notify_service_cancellation",
+        "notify_service_panel_missing",
+    }
+)
+
+
 def _clear_on_next_interaction(bot: Bot, key: str, sent: list[Message], removable: bool) -> None:
-    """Informational notices (the notification bot's routable keys) go with the chat's next interaction."""
-    if removable and key in ROUTABLE_KEYS:
+    """Low-priority informational notices go with the chat's next interaction; financial alerts stay."""
+    if removable and key in ROUTABLE_KEYS and key not in _PERSISTENT_ADMIN_NOTICE_KEYS:
         remember_for_cleanup(bot, sent)
 
 
@@ -625,7 +668,8 @@ async def _dispatch_dual_notify(
         routed_markup = _removable_markup(await buttons.for_send(link_only), removable)
         kwargs = _send_kwargs(routed_markup, photo, rich)
         kwargs["sent_messages"] = sent_messages
-        count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
+        with nullcontext() if removable else withholding_delete_button():
+            count = live + await _send_to_chats(send_bot, targets, text, **kwargs)
         _clear_on_next_interaction(send_bot, key, sent_messages, removable)
         if replace_key:
             await replace_notices(session, send_bot, replace_key, sent_messages)
@@ -662,13 +706,14 @@ async def _dispatch_dual_notify(
             return 0
         from app.services.reseller_bots import open_notify_bot_for_reseller
         from app.services.resellers import get_reseller_profile
+        from app.services.secret_box import reveal_bot_token
 
         shop_bot = None
         should_close = False
         # Prefer the live bot that received the user update when it is this shop
         profile = await get_reseller_profile(session, int(rid))
         live_token = (getattr(bot, "token", None) or "").strip()
-        shop_token = ((profile.bot_token if profile else None) or "").strip()
+        shop_token = ((reveal_bot_token(profile.bot_token) if profile else None) or "").strip()
         if live_token and shop_token and live_token == shop_token:
             shop_bot, should_close = bot, False
         else:

@@ -19,13 +19,14 @@ class AdminHubKeyboardTests(unittest.TestCase):
             home,
             [
                 "cmd:s",
+                "cmd:h",
                 "nv:adm:users",
                 "nv:adm:resellers",
                 "nv:adm:plans",
                 "nv:adm:marketing",
                 "nv:adm:broadcast",
+                "nv:adm:support",
                 "nv:adm:reports",
-                "nv:adm:pg",
                 "nv:adm:settings",
                 "menu:home",
             ],
@@ -91,7 +92,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
                 for b in row
             ]
         self.assertEqual(
-            data, ["cmd:s", "nv:res:grp:sales", "nv:res:grp:reports", "nv:res:grp:account", "cmd:h", "menu:home"]
+            data, ["cmd:s", "cmd:h", "nv:res:grp:sales", "nv:res:grp:reports", "nv:res:grp:account", "menu:home"]
         )
 
 

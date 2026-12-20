@@ -21,7 +21,7 @@ from app.bot.auth import require_bot_owner_handler, require_platform_rep_mgmt
 from app.bot.handlers.admin import (
     AdminStates,
     _answer_users_nav,
-    _deny_if_outside_platform_shop,
+    _deny_if_not_platform_customer,
     _outcome_back_to_users,
     _outcome_on_card,
     _platform_shop_user,
@@ -86,7 +86,7 @@ async def _adm_users_wallet_adjust_ask(
         return
     user_id = int(callback.data.split(":")[-1])
     user = await session.get(BotUser, user_id)
-    deny = _deny_if_outside_platform_shop(user)
+    deny = await _deny_if_not_platform_customer(session, user)
     if deny:
         await callback.answer(deny, show_alert=True)
         return

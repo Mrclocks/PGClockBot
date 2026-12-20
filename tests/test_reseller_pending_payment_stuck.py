@@ -126,14 +126,37 @@ class ReleaseStaleAppsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(app.status, ResellerApplicationStatus.CANCELLED.value)
 
 
-class BulkRejectPendingPaymentTests(unittest.TestCase):
-    def test_bulk_allows_reject_pending_payment(self):
-        src = (ROOT / "app/services/table_bulk_ext.py").read_text(encoding="utf-8")
-        chunk = src.split("async def bulk_reseller_app_action", 1)[1].split(
-            "async def bulk_revoke_resellers", 1
-        )[0]
-        self.assertIn("pending_payment", chunk)
-        self.assertIn('app.status != "awaiting_approval"', chunk)
+class BulkRejectPendingPaymentTests(unittest.IsolatedAsyncioTestCase):
+    async def _bulk(self, status: str, action: str) -> tuple[tuple[int, int], AsyncMock, AsyncMock]:
+        from unittest.mock import patch
+
+        from app.services import table_bulk_ext
+
+        app = MagicMock(id=1, user_id=11, status=status)
+        bot = MagicMock()
+        bot.session = MagicMock(close=AsyncMock())
+        approve, reject = AsyncMock(return_value={}), AsyncMock()
+        with (
+            patch("app.services.resellers.get_application", AsyncMock(return_value=app)),
+            patch("app.services.resellers.get_reseller_panel_base_url", AsyncMock(return_value="https://p.test")),
+            patch("app.services.resellers.approve_application", approve),
+            patch("app.services.resellers.reject_application", reject),
+            patch.object(table_bulk_ext, "open_platform_notify_bot", MagicMock(return_value=bot)),
+            patch.object(table_bulk_ext, "tell_applicant_approved", AsyncMock(return_value=True)),
+            patch.object(table_bulk_ext, "tell_applicant_rejected", AsyncMock(return_value=True)),
+        ):
+            counts = await table_bulk_ext.bulk_reseller_app_action(MagicMock(), {}, [1], action)
+        return counts, approve, reject
+
+    async def test_bulk_rejects_an_application_still_waiting_for_payment(self):
+        counts, _approve, reject = await self._bulk("pending_payment", "reject")
+        self.assertEqual(counts, (1, 0))
+        reject.assert_awaited_once()
+
+    async def test_bulk_does_not_approve_an_unpaid_application(self):
+        counts, approve, _reject = await self._bulk("pending_payment", "approve")
+        self.assertEqual(counts, (0, 1))
+        approve.assert_not_awaited()
 
 
 if __name__ == "__main__":

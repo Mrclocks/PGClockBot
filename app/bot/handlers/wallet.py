@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import bbc_checkout_view as bbc_view
 from app.bot import keyboards as kb
+from app.bot.handlers.cardpay_pay import show_cardpay_topup
 from app.bot.chat_cleanup import keep_message
 from app.bot.handlers.customer_orders import with_orders_button
 from app.bot.handlers.psp_check import PICK_GATEWAY_TEXT, checkout_message, psp_gateway_picker
@@ -261,6 +262,7 @@ async def wallet_topup(callback: CallbackQuery, state: FSMContext, session: Asyn
             "pay_gateway_enabled",
             "pay_psp_enabled",
             "pay_bbc_enabled",
+            "pay_cardpay_enabled",
             "pay_crypto_enabled",
         )
     )
@@ -572,9 +574,15 @@ async def _show_bbc_topup(
     keep_message(callback.message)
 
 
+# Every key of TOPUP_METHODS; picker buttons add an order-id placeholder and a destination id.
+TOPUP_METHOD_CALLBACK = (
+    r"^wtop:(" + "|".join(sorted(TOPUP_METHODS, key=len, reverse=True)) + r")(?::\d+(?::\w+)?)?$"
+)
+
+
 @router.callback_query(
     # Picker buttons are wtop:card:0:<dest_id> (order_id placeholder 0), matching shop pay:* shape.
-    F.data.regexp(r"^wtop:(card|gateway|psp|crypto)(?::\d+(?::\w+)?)?$"),
+    F.data.regexp(TOPUP_METHOD_CALLBACK),
     WalletStates.choose_method,
 )
 async def wtop_choose_method(
@@ -615,6 +623,10 @@ async def wtop_choose_method(
 
     if key == "bbc":
         await _show_bbc_topup(callback, session, state, db_user, ui, amount=amount, method=method)
+        return
+
+    if key == "cardpay":
+        await show_cardpay_topup(callback, session, state, db_user, ui, amount=amount, method=method)
         return
 
     card = gateway = wallet = None
@@ -725,6 +737,7 @@ async def wtop_choose_method(
         await remember_prompt(state, callback.message, cancel_code="w_rcpt")
         # The card number or address must stay while the person pays elsewhere.
         keep_message(callback.message)
+
 
 @router.message(WalletStates.choose_method)
 async def wallet_choose_method_cancel(
@@ -878,8 +891,6 @@ async def generic_receipt(
     A payment still waiting for its receipt comes first; otherwise a photo sent soon after the receipt
     of a pending payment joins that payment (a second page, an album) instead of being ignored.
     """
-    from app.bot.menu_nav import restore_main_reply
-
     extra_since = datetime.now(timezone.utc) - EXTRA_RECEIPT_WINDOW
     result = await session.execute(
         select(Payment)

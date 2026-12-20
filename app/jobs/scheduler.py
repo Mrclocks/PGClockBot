@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -28,6 +29,7 @@ from app.jobs.connection_status import run_connection_status
 from app.jobs.customer_notices import run_customer_notices
 from app.jobs.outage_alerts import run_outage_alerts
 from app.jobs.service_freezes import run_service_freezes
+from app.jobs.service_holds import run_service_holds
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
 from app.jobs.service_activity import SWEEP_MINUTES as ACTIVITY_SWEEP_MINUTES, run_service_activity
@@ -42,6 +44,7 @@ from app.jobs.switch_reverts import run_switch_reverts
 from app.jobs.user_photo_cache import run_user_photo_prune
 from app.jobs.volume_external_sync import run_volume_external_sync
 from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
+from app.jobs.stale_receipts import SWEEP_MINUTES as STALE_RECEIPT_MINUTES, run_stale_receipt_sweep
 from app.services.referral_rewards import mature_rewards as mature_referral_rewards
 from app.services.reward_grants import expire_grants as expire_reward_grants
 from app.services.reward_grants import mature_grants as mature_reward_grants
@@ -73,16 +76,62 @@ from app.services.usage_alerts import (
     ALERT_CHECK_INTERVAL_HOURS,
     ALERT_TIME,
     ALERT_TRAFFIC,
+    AlertExtras,
     SentAlert,
     alert_extras,
+    claim_usage_alerts,
     period_seconds,
     plan_durations,
+    release_usage_alerts,
     replace_previous_alerts,
     usage_alert_key,
 )
 
 logger = logging.getLogger(__name__)
 scheduler = AsyncIOScheduler()
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingAlert:
+    """A low-time or low-volume alert one batch decided to send."""
+
+    kind: str
+    service: UserService
+    user: BotUser
+    bot: Bot
+    ui: dict
+    facts: UsageFacts
+    extras: AlertExtras
+
+
+async def _send_claimed_alerts(session, pending: list[_PendingAlert], *, now: datetime) -> list[SentAlert]:
+    """Claim the batch's alerts, commit the claim, then send the ones this run won.
+
+    An alert that fails to send is released, so the next run tries it again.
+    """
+    won: dict[str, set[int]] = {}
+    for kind in (ALERT_TIME, ALERT_TRAFFIC):
+        ids = [int(item.service.id) for item in pending if item.kind == kind]
+        won[kind] = await claim_usage_alerts(session, kind, ids)
+    await session.commit()
+    sent: list[SentAlert] = []
+    failed: dict[str, list[int]] = {ALERT_TIME: [], ALERT_TRAFFIC: []}
+    for item in pending:
+        service_id = int(item.service.id)
+        if service_id not in won[item.kind]:
+            continue
+        try:
+            alert = await send_usage_alert(
+                item.bot, item.user.telegram_id, item.ui, item.kind, item.facts, now=now, extras=item.extras
+            )
+        except Exception:
+            logger.debug("%s alert send failed tg=%s", item.kind, item.user.telegram_id, exc_info=True)
+            failed[item.kind].append(service_id)
+            continue
+        sent.append((item.bot, usage_alert_key(item.kind, service_id), alert))
+    for kind, ids in failed.items():
+        await release_usage_alerts(session, kind, ids)
+    return sent
 
 
 def record_job_event(event: JobEvent) -> None:
@@ -240,7 +289,7 @@ async def check_expiring_services(bot: Bot) -> None:
                 for shop in {item[5] for item in eligible}
             }
             plan_days = await plan_durations(session, [item[0] for item in eligible])
-            sent_alerts: list[SentAlert] = []
+            pending: list[_PendingAlert] = []
 
             # End the read transaction: no connection waits idle in a transaction on the panel or
             # Telegram. Loaded rows stay usable (expire_on_commit=False); the flags set below are
@@ -277,26 +326,13 @@ async def check_expiring_services(bot: Bot) -> None:
                         expire=expire,
                     )
                     if time_is_low((expire - now).total_seconds(), period, time_limit):
-                        try:
-                            alert = await send_usage_alert(
-                                send_bot, user.telegram_id, _ui, ALERT_TIME, facts, now=now, extras=extras
-                            )
-                            svc.notified_expire = True
-                            sent_alerts.append((send_bot, usage_alert_key(ALERT_TIME, svc.id), alert))
-                        except Exception:
-                            logger.debug("expire alert send failed tg=%s", user.telegram_id, exc_info=True)
+                        pending.append(_PendingAlert(ALERT_TIME, svc, user, send_bot, _ui, facts, extras))
 
                 # --- remaining TRAFFIC ---
                 if not svc.notified_traffic and traffic and traffic_is_low(*traffic, traffic_limit):
-                    try:
-                        alert = await send_usage_alert(
-                            send_bot, user.telegram_id, _ui, ALERT_TRAFFIC, facts, now=now, extras=extras
-                        )
-                        svc.notified_traffic = True
-                        sent_alerts.append((send_bot, usage_alert_key(ALERT_TRAFFIC, svc.id), alert))
-                    except Exception:
-                        logger.debug("traffic alert send failed tg=%s", user.telegram_id, exc_info=True)
+                    pending.append(_PendingAlert(ALERT_TRAFFIC, svc, user, send_bot, _ui, facts, extras))
 
+            sent_alerts = await _send_claimed_alerts(session, pending, now=now)
             await session.commit()
             await replace_previous_alerts(session, sent_alerts)
             if len(services) < batch_size:
@@ -336,7 +372,7 @@ async def run_reseller_billing_tick() -> None:
             if not await is_billing_enabled(session):
                 return
             mins = await get_tick_minutes(session)
-            now = time.time()
+            now = time.monotonic()
             if _last_billing_tick_at is not None and (now - _last_billing_tick_at) < mins * 60:
                 return
             stats = await run_billing_tick(session)
@@ -344,8 +380,8 @@ async def run_reseller_billing_tick() -> None:
             if stats.get("checked"):
                 logger.info("billing tick %s", stats)
         except Exception:
+            await rollback_quiet(session)
             logger.exception("billing tick failed")
-            return
         await _run_payg_reconcile(session)
 
 
@@ -521,11 +557,17 @@ async def run_scheduled_backup() -> None:
 async def run_admin_daily_report(bot: Bot, *, now: datetime | None = None) -> None:
     """Send nightly ops summary to platform admins and opted-in shops."""
     now = now or datetime.now(timezone.utc)
-    async with SessionLocal() as session:
-        await deliver_daily_reports(session, bot, now=now)
+    try:
+        async with SessionLocal() as session:
+            await deliver_daily_reports(session, bot, now=now)
+    except Exception:
+        logger.exception("daily report delivery failed")
     # Same hour and recipients: on the first of a month, last month's finance workbook follows.
-    async with SessionLocal() as session:
-        await deliver_monthly_reports(session, bot, now=now)
+    try:
+        async with SessionLocal() as session:
+            await deliver_monthly_reports(session, bot, now=now)
+    except Exception:
+        logger.exception("monthly report delivery failed")
 
 
 async def run_pg_admin_subscription_tick() -> None:
@@ -654,16 +696,6 @@ async def run_broadcast_tick(bot: Bot) -> None:
     from app.services.broadcast_queue import run_broadcast_worker
 
     await run_broadcast_worker(SessionLocal, bot)
-async def _shop_bot_profiles(session) -> dict[int, int]:
-    """Active shops with their own bot: shop user id -> profile id, for picking the bot that sends."""
-    profiles = (
-        await session.execute(
-            select(ResellerProfile.user_id, ResellerProfile.id).where(
-                ResellerProfile.is_active.is_(True), ResellerProfile.bot_token.is_not(None)
-            )
-        )
-    ).all()
-    return {int(user_id): int(profile_id) for user_id, profile_id in profiles if user_id is not None}
 
 
 async def run_first_connect_tick() -> None:
@@ -696,9 +728,23 @@ async def run_first_use_nudge_tick(bot: Bot) -> None:
             logger.exception("first-use nudge tick failed")
 
 
+async def _recover_stuck_settlements(channel: str) -> None:
+    """Finish or reopen the settlements of ``channel`` that a crash left in SETTLING."""
+    from app.services.payment_settlement import recover_stuck_psp_settlements
+
+    async with SessionLocal() as session:
+        try:
+            n = await recover_stuck_psp_settlements(session, channel=channel)
+            if n:
+                logger.info("%s stuck settlements recovered=%s", channel, n)
+        except Exception:
+            logger.exception("%s stuck settlement recovery failed", channel)
+
+
 async def run_bbc_settlement_poll() -> None:
-    """Re-read open «بزن به کارت» orders: the callback's backup and the late-payment check."""
-    from app.services.bbc_settlement import poll_bbc_settlements
+    """Re-read open «بزن به کارت» orders (the callback's backup and the late-payment check)
+    and finish settlements a crash left half-settled."""
+    from app.services.bbc_settlement import CHANNEL_BBC, poll_bbc_settlements
 
     async with SessionLocal() as session:
         try:
@@ -707,30 +753,36 @@ async def run_bbc_settlement_poll() -> None:
                 logger.info("bbc settlement poll settled=%s", n)
         except Exception:
             logger.exception("bbc settlement poll failed")
+    await _recover_stuck_settlements(CHANNEL_BBC)
+
+
+async def run_cardpay_settlement_poll() -> None:
+    """Re-read open CardPay payments (its webhooks are not reliable) and finish crashed settles."""
+    from app.services.cardpay_settlement import CHANNEL_CARDPAY, poll_cardpay_settlements
+
+    async with SessionLocal() as session:
+        try:
+            n = await poll_cardpay_settlements(session)
+            if n:
+                logger.info("cardpay settlement poll settled=%s", n)
+        except Exception:
+            logger.exception("cardpay settlement poll failed")
+    await _recover_stuck_settlements(CHANNEL_CARDPAY)
 
 
 async def run_psp_settlement_poll() -> None:
     """Re-verify open SunPay/Zarinpal settlements when the browser never returns,
     and finish settlements a crash left half-settled."""
-    from app.services.payment_settlement import (
-        poll_psp_settlements,
-        recover_stuck_psp_settlements,
-    )
+    from app.services.payment_settlement import CHANNEL_PSP, poll_psp_settlements
 
     async with SessionLocal() as session:
         try:
-            n = await poll_psp_settlements(session)
+            n = await poll_psp_settlements(session, session_factory=SessionLocal)
             if n:
                 logger.info("psp settlement poll settled=%s", n)
         except Exception:
             logger.exception("psp settlement poll failed")
-    async with SessionLocal() as session:
-        try:
-            n = await recover_stuck_psp_settlements(session)
-            if n:
-                logger.info("psp stuck settlements recovered=%s", n)
-        except Exception:
-            logger.exception("psp stuck settlement recovery failed")
+    await _recover_stuck_settlements(CHANNEL_PSP)
 
 
 BOT_PHOTO_FIRST_RUN_MINUTES = 2
@@ -761,6 +813,7 @@ def start_background_scheduler() -> None:
         ("connection_status", run_connection_status, {"seconds": 60}, 60),
         ("pg_link_watchdog", run_pg_link_watchdog, {"seconds": 60}, 60),
         ("bbc_settlement_poll", run_bbc_settlement_poll, {"seconds": 45}, 90),
+        ("cardpay_settlement_poll", run_cardpay_settlement_poll, {"seconds": 30}, 60),
         ("psp_settlement_poll", run_psp_settlement_poll, {"seconds": 45}, 90),
         # Cheap when idle (one indexed query); probes the panel only when a retry is due.
         ("paid_order_recovery", run_paid_order_recovery, {"minutes": 1}, 120),
@@ -774,6 +827,8 @@ def start_background_scheduler() -> None:
         ("service_cleanup", run_service_cleanup, {"minutes": 30}, 1800),
         # Resumes frozen services at their deadline and retries unfinished panel steps; needs no bot.
         ("service_freezes", run_service_freezes, {"minutes": 1}, 120),
+        # Staff service holds still turning a panel user off or back on; one indexed query when none is due.
+        ("service_holds", run_service_holds, {"minutes": 1}, 120),
         # Rotates the old owner's subscription link when it failed at acceptance; needs no bot.
         ("service_transfers", run_service_transfers, {"minutes": 1}, 120),
         # Reads the panel for customer link changes whose answer was lost; never revokes again.
@@ -942,6 +997,11 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_start_watch, "interval", minutes=START_WATCH_CHECK_MINUTES, args=[bot], id="start_watch",
         max_instances=1, coalesce=True, misfire_grace_time=300, replace_existing=True,
+    )
+    # One indexed query when nothing is stale; closes receipts no staff decision can still change.
+    _add_job(
+        run_stale_receipt_sweep, "interval", minutes=STALE_RECEIPT_MINUTES, args=[bot], id="stale_receipts",
+        max_instances=1, coalesce=True, misfire_grace_time=600, replace_existing=True,
     )
     logger.info("Telegram scheduler jobs attached")
 

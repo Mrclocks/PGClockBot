@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.services.users import get_all_settings
 from app.bot.auth import is_platform_admin, require_bot_owner_handler
+from app.bot.nav_input import QuickAnswer, ask_text, finish_text_step
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, ResellerPlan
 from app.services import bot_feedback_texts as feedback
@@ -38,8 +39,10 @@ PREFIX = "adm:rpg"
 BASIS_LABELS = {BASIS_TRAFFIC: "حجم", BASIS_USER: "کاربر", BASIS_USER_TRAFFIC: "کاربر + حجم"}
 PRICE_PROMPTS = {
     PlanPrice.USER: "قیمت هر کاربر را به تومان بفرستید.",
-    PlanPrice.UNLIMITED: "قیمت کاربر نامحدود را به تومان بفرستید؛ «-» یعنی ساخت کاربر نامحدود ممنوع است.",
+    PlanPrice.UNLIMITED: "قیمت کاربر نامحدود را به تومان بفرستید، یا «🚫 ممنوع» را بزنید تا کاربر نامحدود ساخته نشود.",
 }
+# «-» is what ``parse_plan_price`` reads as «not allowed».
+PRICE_QUICK = {PlanPrice.UNLIMITED: (QuickAnswer("🚫 ممنوع", "-"),)}
 
 
 class PlanPriceInput(StatesGroup):
@@ -147,11 +150,18 @@ async def payg_price_ask(callback: CallbackQuery, state: FSMContext, db_user: Bo
     if not await _guard(callback, db_user):
         return
     _, _, _, price, pid = callback.data.split(":")
-    await state.set_state(PlanPriceInput.value)
     await state.update_data(rpg_plan_id=int(pid), rpg_price=price)
     await callback.answer()
-    if callback.message:
-        await callback.message.answer(PRICE_PROMPTS[PlanPrice(price)])
+    await ask_text(
+        callback,
+        state,
+        prompt=PRICE_PROMPTS[PlanPrice(price)],
+        cancel_code="adm_pln",
+        fsm_state=PlanPriceInput.value,
+        return_to=f"{PREFIX}:{pid}",
+        edit=True,
+        quick=PRICE_QUICK.get(PlanPrice(price), ()),
+    )
 
 
 @router.message(PlanPriceInput.value)
@@ -168,5 +178,6 @@ async def payg_price_save(message: Message, state: FSMContext, session: AsyncSes
     except ValueError as exc:
         await message.answer(html.escape(str(exc)))
         return
+    markup = screen_keyboard(plan, await get_all_settings(session))
+    await finish_text_step(message, state, text=screen_text(plan), inline=markup)
     await state.clear()
-    await message.answer(screen_text(plan), reply_markup=screen_keyboard(plan, await get_all_settings(session)))

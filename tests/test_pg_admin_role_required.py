@@ -33,9 +33,14 @@ STAFF_ROLE = {"id": 7, "name": "staff", "is_owner": False}
 
 
 class FakeRoleClient:
+    """A panel reached through the owner's account, which may hand out any non-owner role."""
+
     def __init__(self, roles: list[dict] | Exception) -> None:
         self._roles = roles
         self.create_admin = AsyncMock(side_effect=self._create)
+
+    async def get_current_admin(self) -> dict:
+        return {"username": "owner", "role": dict(OWNER_ROLE)}
 
     async def get_admin_roles(self) -> list[dict]:
         if isinstance(self._roles, Exception):

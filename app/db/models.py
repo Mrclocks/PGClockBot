@@ -50,6 +50,7 @@ class PaymentMethod(str, Enum):
     STARS = "stars"
     PSP = "psp"  # Iranian/online PSP with request→verify (additive)
     BBC = "bbc"  # BezanBeCard card-to-card match (per-shop API key)
+    CARDPAY = "cardpay"  # CardPay: the shop's own self-hosted card-to-card match
     STAFF_FREE = "staff_free"  # platform owner / shop operator took their own order free
     REWARD_GIFT = "reward_gift"  # a gift service a customer won (wheel, club, invite, cashback)
 
@@ -85,6 +86,8 @@ class PanelTicketPriority(str, Enum):
 
 class BotUser(Base):
     __tablename__ = "bot_users"
+    # «بیشترین موجودی» in the customer lists sorts every customer by the platform wallet.
+    __table_args__ = (Index("ix_bot_users_wallet_balance_id", "wallet_balance", "id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     telegram_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
@@ -524,8 +527,8 @@ class PaymentSettlement(Base):
     )
     # 0 = platform; else reseller user id — for UNIQUE indexes (NULL-safe).
     tenant_key: Mapped[int] = mapped_column(Integer, default=0, index=True)
-    channel: Mapped[str] = mapped_column(String(32), index=True)  # psp | card_auto | bbc
-    provider: Mapped[str] = mapped_column(String(32), index=True)  # mock | zarinpal | sunpay | generic | bezanbecard
+    channel: Mapped[str] = mapped_column(String(32), index=True)  # psp | card_auto | bbc | cardpay
+    provider: Mapped[str] = mapped_column(String(32), index=True)  # mock | zarinpal | sunpay | generic | bezanbecard | cardpay
     # PSP channel: which of the shop's API gateways (``psp_gateways`` setting) issued the checkout;
     # NULL = created before several gateways existed (the single configured gateway).
     gateway_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
@@ -702,6 +705,40 @@ class NotifyBotHandoff(Base):
     recipients: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OwnerTelegramLink(Base):
+    """A one-time link that binds a shop owner's real Telegram account to the shop.
+
+    A shop granted to an existing PasarGuard admin starts on an internal (negative) Telegram id.
+    The platform owner issues a link; opening it in the main bot moves the shop owner's account to
+    the opener's Telegram id. Only ``token_hash`` (SHA-256) is stored; at most one live link per shop.
+    """
+
+    __tablename__ = "owner_telegram_links"
+    __table_args__ = (Index("ix_owner_telegram_links_expires_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), unique=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PgAdminOwnerAccount(Base):
+    """The real Telegram account bound to an existing PasarGuard admin's shop (``owner_telegram_link``).
+
+    A revoked shop loses its profile but keeps its owner row; a later grant to the same PasarGuard admin
+    finds that row here (the row no longer has the internal Telegram id it was first found by).
+    """
+
+    __tablename__ = "pg_admin_owner_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Lower-cased PasarGuard admin username.
+    pg_username: Mapped[str] = mapped_column(String(128), unique=True)
+    bot_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), unique=True)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class CustomerNotice(Base):
@@ -966,6 +1003,53 @@ class ServiceFreeze(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ServiceHold(Base):
+    """Staff turned one service off: ``applying`` -> ``disabling`` -> ``held`` -> ``releasing`` -> ``enabling`` -> ``released``.
+
+    ``closed`` ends a hold whose service was removed meanwhile (nothing is turned back on).
+
+    Like a freeze, the time left is saved before the panel disables the user and the target
+    expiry is saved before release writes it, so a retry reuses the same numbers.
+    ``restore_status`` is what release puts back (``active``, ``on_hold``, or NULL to leave it
+    off); ``remaining_seconds`` NULL means release does not touch the expiry. At most one open
+    hold per service (partial unique index).
+    """
+
+    __tablename__ = "service_holds"
+    __table_args__ = (
+        Index("ix_service_holds_status_id", "status", "id"),
+        Index("ix_service_holds_pg_user", "pg_user_id"),
+        Index("ix_service_holds_shop_status", "shop_id", "status"),
+        Index(
+            "uq_service_holds_open",
+            "service_id",
+            unique=True,
+            postgresql_where=text("status IN ('applying', 'disabling', 'held', 'releasing', 'enabling')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    service_id: Mapped[int] = mapped_column(ForeignKey("user_services.id", ondelete="CASCADE"))
+    shop_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"))
+    pg_user_id: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(16), default="applying", server_default="applying")
+    reason: Mapped[str] = mapped_column(String(255))
+    actor: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    # Who may release it: 0 for the platform owner, else the shop whose staff placed it.
+    placed_by_shop_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    remaining_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # The panel expiry when the time was saved: a change staff make on the panel meanwhile is kept.
+    frozen_expire: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    # When the time was read; a disable that lands later does not give back the time used meanwhile.
+    captured_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    restore_status: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    target_expire: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    released_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    released_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class ServiceEmergency(Base):
     """A customer's request for a little free traffic and time on a service that ran out.
 
@@ -1144,6 +1228,8 @@ class Ticket(Base):
     )
     # Staff were reminded of this unanswered ticket at this time (once per customer message).
     reminded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The newest visible message the customer has opened the thread on; a staff answer after it is unread.
+    customer_seen_message_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     messages: Mapped[list["TicketMessage"]] = relationship(back_populates="ticket")
 
@@ -1360,6 +1446,8 @@ class ShopChannel(Base):
     auto_buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # "link": buttons are links that survive a forward; "tap": buttons count every tap, then open the bot.
     button_mode: Mapped[str] = mapped_column(String(8), default="link", server_default="link")
+    # Text of the short message that carries a forwarded post's buttons; empty means the default.
+    buttons_caption: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     checked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -1391,6 +1479,7 @@ class ChannelPost(Base):
             postgresql_where=text("request_key IS NOT NULL"),
         ),
         Index("ix_channel_posts_due", "send_after", postgresql_where=text("status = 'scheduled'")),
+        Index("ix_channel_posts_delete_due", "delete_after", postgresql_where=text("delete_after IS NOT NULL")),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -1414,12 +1503,37 @@ class ChannelPost(Base):
     source_message_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     # The message that carries the buttons when it is not the post itself (a forward Telegram would not edit).
     buttons_message_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    # Publishing options, kept so a scheduled post goes out with them: no notification, no forwarding or saving,
+    # and how a link preview shows ("show", "off" or "above" the text).
+    silent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    protect_content: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    link_preview: Mapped[str] = mapped_column(String(8), default="show", server_default="show")
+    # When the bot removes its own post from the channel; cleared once the removal is claimed.
+    delete_after: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     status: Mapped[str] = mapped_column(String(16), default="sending", server_default="sending")
     error: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChannelPostDraft(Base):
+    """A post staff saved to publish later, in any of the tenant's channels: text, optional media, buttons."""
+
+    __tablename__ = "channel_post_drafts"
+    __table_args__ = (Index("ix_channel_post_drafts_shop_key_id", "shop_key", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_key: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    title: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    media_kind: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
+    media_file_id: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ChannelPostVisit(Base):
@@ -2216,6 +2330,22 @@ class PgStaffAccess(Base):
     )
 
 
+class PgAdminCreation(Base):
+    """A PasarGuard admin this platform created from the «ادمین‌ها» page.
+
+    PasarGuard keeps no record of who created an admin. A bot connected with a
+    non-owner panel account lists only the admins this platform created or manages.
+    """
+
+    __tablename__ = "pg_admin_creations"
+    __table_args__ = (Index("uq_pg_admin_creations_username", text("lower(pg_username)"), unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    pg_username: Mapped[str] = mapped_column(String(128))
+    created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class OrgPrincipal(Base):
     """Hierarchy SoT: Owner (depth 0) → depth-1 → depth-2. Not derived from role names."""
 
@@ -2339,6 +2469,7 @@ class PurchaseContact(Base):
     """A customer's verified Telegram contact, isolated to the current shop."""
 
     __tablename__ = "purchase_contacts"
+    __table_args__ = (Index("ix_purchase_contacts_shop_phone", "shop_key", "phone_hash"),)
 
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), primary_key=True)
     shop_key: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -2815,6 +2946,8 @@ class LuckyWheelUserState(Base):
         ForeignKey("bot_users.id"), nullable=True, index=True
     )
     free_spins_balance: Mapped[int] = mapped_column(Integer, default=0)
+    # Spins won on the wheel; kept apart from the daily free spins so a new day does not absorb them.
+    bonus_spins_balance: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     last_spin_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

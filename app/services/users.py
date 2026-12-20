@@ -54,6 +54,11 @@ from app.services.service_transfer_settings import (
     TRANSFER_DEFAULTS,
     WEB_FIELDS as SERVICE_TRANSFER_FIELDS,
 )
+from app.services.renewal_category_settings import (
+    GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
+    RENEWAL_CATEGORY_DEFAULTS,
+    WEB_FIELDS as RENEWAL_CATEGORY_FIELDS,
+)
 from app.services.service_reservation_settings import (
     GROUP_TITLE as SERVICE_RESERVATION_GROUP,
     RESERVATION_DEFAULTS,
@@ -637,6 +642,10 @@ async def get_or_create_user(
         from app.services.coupon_programs import issue_referral_welcome
 
         await issue_referral_welcome(session, user)
+        # Local import: referral_gifts reads its settings through this module.
+        from app.services.referral_gifts import gift_after_signup
+
+        await gift_after_signup(session, user)
     return user
 
 
@@ -894,6 +903,7 @@ DEFAULT_SETTINGS = {
     "lucky_wheel_cooldown_seconds": "0",
     "lucky_wheel_interval_days": "0",
     "lucky_wheel_free_spins_daily": "0",
+    "lucky_wheel_min_wallet": "0",
     "loyalty_submenu_order": "loy_referral,loy_points,loy_rewards,loy_wheel,loy_history",
     "auto_approve_payments": "0",
     "crypto_rate_mode": "off",
@@ -1021,6 +1031,10 @@ DEFAULT_SETTINGS = {
     "btn_support": "🟣🎧 پشتیبانی",
     "btn_restart": "🔄 شروع مجدد",
     "show_restart_button": "1",
+    # «🗑 حذف پیام» under deliveries, payment results and other messages /start and the main menu keep.
+    "record_delete_button": "1",
+    # Delete every staff copy of a receipt card once it is approved or rejected; off keeps them with a delete button.
+    "reviewed_receipt_cleanup": "0",
     # In-menu «✏️ ویرایش این منو» for owners; off until the platform owner enables it.
     "screen_editor_enabled": "0",
     "btn_support_new": "🟣✉️ تیکت جدید",
@@ -1048,11 +1062,15 @@ DEFAULT_SETTINGS = {
     "btn_adm_hub_marketing": "🎁 تخفیف و جوایز",
     "btn_adm_hub_reports": "📊 گزارش‌ها",
     "btn_adm_hub_server": "🖥 سرور و اتصال",
+    "btn_adm_hub_support": "🎧 پشتیبانی",
     "btn_adm_hub_system": "🛠 سیستم",
     "btn_adm_payg_review": "🧾 بازبینی PAYG",
     "btn_adm_outage_reports": "🚨 گزارش قطعی",
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
+    "btn_adm_server_tools": "🛠 سلامت و نگهداری سرور",
+    "btn_adm_order_purge": "🧾 حذف سفارش‌های رهاشده",
+    "btn_res_order_purge": "🧾 حذف سفارش‌های رهاشده",
     "btn_res_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     # Submenu and hub button labels (editable from the bot editor and settings).
     "btn_pg_stats": "🏠 نمای کلی",
@@ -1068,19 +1086,19 @@ DEFAULT_SETTINGS = {
     "btn_adm_res_search": "🔎 جستجوی نماینده",
     "btn_adm_res_apps": "📋 درخواست‌های در انتظار",
     "btn_adm_res_add": "➕ افزودن نماینده",
-    "btn_adm_st_shop": "🏪 فروشگاه و متن‌ها",
-    "btn_adm_st_menu": "🎨 ظاهر منوها",
+    "btn_adm_st_shop": "🏪 فروشگاه و ربات",
+    "btn_adm_st_texts": "💬 متن پیام‌ها",
+    "btn_adm_st_menu": "🎨 ظاهر و دکمه‌ها",
     "btn_adm_st_labels": "🔤 متن دکمه‌ها",
-    "btn_adm_st_layout": "🧩 چیدمان، رنگ و تاریخ",
-    "btn_adm_st_rules": "🧾 قوانین خرید",
-    "btn_adm_st_trial": "🧪 تست و نام‌گذاری",
-    "btn_adm_st_supporters": "🎧 پشتیبان‌ها",
+    "btn_adm_st_colors": "🎨 رنگ دکمه‌ها",
+    "btn_adm_st_trial": "🧪 اکانت تست",
     "btn_adm_st_pay": "💳 پرداخت",
     "btn_adm_st_support": "🎧 پشتیبانی و آموزش",
-    "btn_adm_st_access": "📦 تحویل سرویس",
+    "btn_adm_st_access": "🔧 امکانات سرویس مشتری",
+    "btn_adm_st_loyalty": "🎁 باشگاه و دعوت",
+    "btn_adm_st_resellers": "🤝 تنظیمات نمایندگان",
     "btn_adm_st_limits": "🔐 ورود و عضویت",
-    "btn_adm_st_buy": "🛒 خرید و تحویل",
-    "btn_adm_st_guides": "📚 آموزش اتصال",
+    "btn_adm_st_buy": "🛒 خرید",
     "btn_adm_st_notify": "🔔 اعلان‌ها",
     "btn_adm_st_backup": "💾 بکاپ و نگهداری",
     "btn_backup_create": "🆕 ساخت بکاپ",
@@ -1104,15 +1122,16 @@ DEFAULT_SETTINGS = {
     "btn_res_plan_add": "➕ پلن جدید",
     "btn_res_plan_categories": "🏷 برچسب دسته",
     "btn_res_plan_addons": "⏱ بسته حجم/زمان",
-    "btn_res_st_shop": "🏪 نام و متن‌ها",
-    "btn_res_st_menu": "🎨 ظاهر منو",
-    "btn_res_st_labels": "🔤 متن دکمه‌ها",
+    "btn_res_st_menu": "🎨 ظاهر و دکمه‌ها",
+    "btn_res_st_shop": "🏪 فروشگاه و ربات",
+    "btn_res_st_texts": "💬 متن پیام‌ها",
     "btn_res_st_pay": "💳 پرداخت",
-    "btn_res_st_support": "🎧 پشتیبان‌ها",
-    "btn_res_st_access": "📦 تحویل سرویس",
+    "btn_res_st_buy": "🛒 خرید",
+    "btn_res_st_trial": "🧪 اکانت تست",
+    "btn_res_st_access": "🔧 امکانات سرویس مشتری",
+    "btn_res_st_loyalty": "🎁 باشگاه و دعوت",
     "btn_res_st_limits": "🔐 ورود و عضویت",
-    "btn_res_st_buy": "🧾 قوانین خرید",
-    "btn_res_st_guides": "📚 آموزش اتصال",
+    "btn_res_st_support": "🎧 پشتیبانی و آموزش",
     "btn_res_st_notify": "🔔 اعلان‌ها",
     "btn_res_st_bot": "🤖 ربات",
     "btn_svc_wireguard": "🔐 فایل WireGuard",
@@ -1127,6 +1146,12 @@ DEFAULT_SETTINGS = {
     "btn_svc_link_reset": "🔗 تغییر لینک اشتراک",
     "btn_svc_more": "⚙️ بیشتر",
     "btn_svc_reserve": "📌 رزرو بسته",
+    # Staff: turn one service, a customer or a whole shop off and back on.
+    "btn_svc_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی سرویس",
+    "btn_customer_hold_open": "⛔ غیرفعال‌سازی / فعال‌سازی حساب",
+    "btn_shop_hold_open": "⛔ غیرفعال‌سازی کامل / فعال‌سازی",
+    "btn_hold_apply": "⛔ غیرفعال کن",
+    "btn_hold_release": "✅ فعال‌سازی دوباره",
     "btn_svc_name": "✏️ نام‌گذاری سرویس",
     "btn_svc_add_existing": "🔗 اتصال اشتراک قبلی",
     "btn_adm_st_find": "🔍 جستجو در تنظیمات",
@@ -1162,6 +1187,12 @@ DEFAULT_SETTINGS = {
     "btn_res_campaigns": "📣 کمپین‌ها",
     "btn_res_discounts": "🏷 تخفیف‌ها",
     "btn_res_funnel": "🧭 رفتار کاربران",
+    "btn_adm_referral_gifts": "🎁 هدیهٔ دعوت",
+    "btn_adm_random_discounts": "🎲 تخفیف تصادفی",
+    "btn_adm_discount_rules": "⚙️ تخفیف خودکار",
+    "btn_res_referral_gifts": "🎁 هدیهٔ دعوت",
+    "btn_res_random_discounts": "🎲 تخفیف تصادفی",
+    "btn_res_discount_rules": "⚙️ تخفیف خودکار",
     "btn_adm_loy_overview": "📊 نمای کلی",
     "btn_adm_loy_rules": "📐 قوانین امتیاز",
     "btn_adm_loy_rewards": "🎁 جوایز",
@@ -1266,6 +1297,7 @@ DEFAULT_SETTINGS = {
     "pay_stars_enabled": "0",
     "pay_psp_enabled": "0",
     "pay_bbc_enabled": "0",
+    "pay_cardpay_enabled": "0",
     "pay_card_auto_enabled": "0",
     "pay_discount_enabled": "1",
     "custom_service_name_enabled": "0",
@@ -1292,6 +1324,16 @@ DEFAULT_SETTINGS = {
         "از دکمهٔ زیر وارد صفحهٔ پرداخت شوید و همین مبلغ را کارت‌به‌کارت کنید."
     ),
     "btn_pay_bbc": "💳 بزن به کارت",
+    "cardpay_base_url": "",
+    "cardpay_api_key": "",
+    "cardpay_api_secret": "",
+    "cardpay_bank_card_id": "",
+    "cardpay_pay_text": (
+        "مبلغ: <b>{amount}</b>\n"
+        "مبلغ دقیق واریز: <b>{unique_amount}</b>\n"
+        "از دکمهٔ زیر وارد صفحهٔ پرداخت شوید و همین مبلغ را به کارت نمایش‌داده‌شده کارت‌به‌کارت کنید."
+    ),
+    "btn_pay_cardpay": "💳 کارت‌به‌کارت خودکار",
     "card_auto_provider": "generic",
     "card_auto_webhook_secret": "",
     "card_auto_hint_text": (
@@ -1391,6 +1433,7 @@ DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
 DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(RESERVATION_DEFAULTS)
+DEFAULT_SETTINGS.update(RENEWAL_CATEGORY_DEFAULTS)
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
@@ -1592,22 +1635,10 @@ SETTING_GROUPS = {
     ],
     "آموزش اتصال": [
         (
-            "btn_guides",
-            "متن دکمه فهرست آموزش",
-            "text",
-            "روی کارت سرویس کاربر و پیام تحویل سرویس",
-        ),
-        (
             "btn_guide_open_link",
             "متن دکمه لینک اشتراک",
             "text",
             "وقتی آموزش deep-link فعال باشد",
-        ),
-        (
-            "btn_style_guides",
-            "رنگ دکمه فهرست آموزش",
-            "btn_color",
-            "همان رنگ‌بندی تلگرام",
         ),
         (
             "connection_guides",
@@ -1668,7 +1699,8 @@ SETTING_GROUPS = {
         ("btn_adm_broadcast", "دکمه پیام گروهی (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
         ("btn_adm_bc_new", "دکمه پیام جدید (ادمین)", "text", "پیام گروهی"),
         ("btn_adm_hub_reports", "دکمه گزارش‌ها (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
-        ("btn_adm_hub_server", "دکمه سرور و اتصال (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
+        ("btn_adm_hub_server", "دکمه سرور و اتصال (ادمین)", "text", "تنظیمات پنل ادمین"),
+        ("btn_adm_hub_support", "دکمه پشتیبانی (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
         ("btn_adm_settings", "دکمه تنظیمات (ادمین)", "text", "صفحهٔ اول پنل ادمین"),
         ("btn_adm_dash", "دکمه داشبورد (ادمین)", "text", "گزارش‌ها"),
         ("btn_adm_reports", "دکمه گزارش مالی (ادمین)", "text", "گزارش‌ها"),
@@ -1961,24 +1993,24 @@ SETTING_GROUPS = {
         ("btn_pay_wallet", "متن دکمه کیف پول", "text", ""),
     ],
     "رسیدها": [
-        ("auto_approve_payments", "تأیید خودکار رسید", "toggle", "اگر روشن باشد، سرویس بلافاصله بعد از ارسال رسید خرید تحویل می‌شود؛ یا بعد از مدتی که پایین‌تر تعیین می‌کنید. شارژ کیف پول هرگز خودکار تأیید نمی‌شود."),
+        ("auto_approve_payments", "تأیید خودکار رسید", "toggle", "رسید خرید، تمدید یا افزونه بدون بررسی ادمین تأیید می‌شود (خرید جدید پس از مدت تعیین‌شده) و از سقف مبلغ و شرط مشتری قدیمی پیروی می‌کند. رسید تکراری و شارژ کیف پول هرگز خودکار تأیید نمی‌شوند."),
         (
             "auto_approve_after_minutes",
             "تأیید خودکار رسید بعد از مدت (دقیقه)",
             "number",
-            "رسید کارت‌به‌کارتِ خرید سرویس که این‌قدر دقیقه بی‌پاسخ بماند خودکار تأیید می‌شود. ۰ = فوری. شارژ کیف پول، تمدید، افزونه و رسید تکراری شامل نمی‌شوند. ادمین دکمهٔ «رد درخواست» را دارد.",
+            "رسید کارت‌به‌کارتِ خرید سرویس جدید که این‌قدر دقیقه بی‌پاسخ بماند خودکار تأیید می‌شود. ۰ = فوری. تمدید و افزونه منتظر نمی‌مانند و با همان شرط‌ها فوری تأیید می‌شوند. ادمین دکمهٔ «رد درخواست» را دارد.",
         ),
         (
             "auto_approve_after_max_amount",
-            "سقف مبلغ تأیید خودکار زمان‌بندی‌شده (تومان)",
+            "سقف مبلغ تأیید خودکار (تومان)",
             "number",
-            "رسید بالاتر از این مبلغ دستی می‌ماند. ۰ = بدون سقف.",
+            "رسید بالاتر از این مبلغ، چه فوری چه زمان‌بندی‌شده، دستی می‌ماند. ۰ = بدون سقف.",
         ),
         (
             "auto_approve_after_returning_only",
             "فقط مشتریان با خرید قبلی",
             "toggle",
-            "روشن (پیشنهادی): فقط مشتریانی که قبلاً از همین فروشگاه خرید پولی تحویل‌شده دارند خودکار تأیید می‌شوند؛ مشتری جدید دستی می‌ماند.",
+            "روشن (پیشنهادی): فقط مشتریانی که قبلاً از همین فروشگاه خرید پولی تحویل‌شده دارند خودکار تأیید می‌شوند، چه فوری چه زمان‌بندی‌شده؛ مشتری جدید دستی می‌ماند.",
         ),
         (
             "receipt_auto_match_enabled",
@@ -2138,6 +2170,48 @@ SETTING_GROUPS = {
         ),
         ("btn_pay_bbc", "متن دکمه بزن به کارت", "text", ""),
     ],
+    "CardPay (سلف‌هاست)": [
+        (
+            "pay_cardpay_enabled",
+            "CardPay",
+            "toggle",
+            "کارت‌به‌کارت خودکار با CardPay که روی هاست خود فروشگاه نصب است: مشتری مبلغ یکتا را "
+            "واریز می‌کند و ربات بعد از تأیید CardPay، خودکار تحویل می‌دهد. نیاز به آدرس https دارد.",
+        ),
+        (
+            "cardpay_base_url",
+            "آدرس CardPay",
+            "text",
+            "آدرس https نصب CardPay روی پورت پیش‌فرض، مثل https://pay.example.com (بدون /api).",
+        ),
+        (
+            "cardpay_api_key",
+            "Public key",
+            "password",
+            "Public key همان Application در پنل CardPay. خالی بگذارید تا مقدار فعلی بماند.",
+        ),
+        (
+            "cardpay_api_secret",
+            "Secret",
+            "password",
+            "Secret همان Application؛ با آن درخواست‌ها و وب‌هوک‌ها امضا می‌شوند و جایی نمایش داده نمی‌شود. "
+            "خالی بگذارید تا مقدار فعلی بماند.",
+        ),
+        (
+            "cardpay_bank_card_id",
+            "شناسهٔ کارت مقصد",
+            "number",
+            "اختیاری. شناسهٔ کارت در پنل CardPay؛ خالی یعنی کارت پیش‌فرض همان Application.",
+        ),
+        (
+            "cardpay_pay_text",
+            "راهنمای پرداخت",
+            "textarea",
+            "متن بالای دکمهٔ پرداخت. {unique_amount} مبلغ دقیق واریز به ریال است. "
+            "متغیرها: {amount} {unique_amount} {order_id} {payment_id} {shop_title}",
+        ),
+        ("btn_pay_cardpay", "متن دکمه CardPay", "text", ""),
+    ],
     "تأیید خودکار کارت به کارت": [
         ("pay_card_auto_enabled", "تأیید خودکار کارت به کارت", "toggle", "وب‌هوک امضادار از سرویس تأیید کارت — کنار رسید دستی"),
         (
@@ -2271,12 +2345,6 @@ SETTING_GROUPS = {
         ),
         ("terms_entry_btn", "متن دکمه موافقت", "text", "برچسب دکمه اینلاین (ایموجی عادی؛ پریمیوم از ربات)"),
         (
-            "btn_style_terms_entry",
-            "رنگ دکمه موافقت",
-            "btn_color",
-            "همان رنگ‌بندی تلگرام؛ از تب رنگبندی هم قابل تغییر است",
-        ),
-        (
             "terms_entry_reaccept",
             "پذیرش مجدد با تغییر متن",
             "toggle",
@@ -2293,12 +2361,6 @@ SETTING_GROUPS = {
         ),
         ("terms_buy_user_btn", "متن دکمه موافقت", "text", ""),
         (
-            "btn_style_terms_buy_user",
-            "رنگ دکمه موافقت",
-            "btn_color",
-            "همان رنگ‌بندی تلگرام؛ از تب رنگبندی هم قابل تغییر است",
-        ),
-        (
             "terms_buy_user_reaccept",
             "پذیرش مجدد با تغییر متن",
             "toggle",
@@ -2314,12 +2376,6 @@ SETTING_GROUPS = {
             "برای ایموجی پریمیوم از ویرایش داخل ربات استفاده کنید",
         ),
         ("terms_buy_reseller_btn", "متن دکمه موافقت", "text", ""),
-        (
-            "btn_style_terms_buy_reseller",
-            "رنگ دکمه موافقت",
-            "btn_color",
-            "همان رنگ‌بندی تلگرام؛ از تب رنگبندی هم قابل تغییر است",
-        ),
         (
             "terms_buy_reseller_reaccept",
             "پذیرش مجدد با تغییر متن",
@@ -2338,6 +2394,7 @@ SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
 SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_RESERVATION_GROUP] = list(SERVICE_RESERVATION_FIELDS)
+SETTING_GROUPS[RENEWAL_CATEGORY_GROUP] = list(RENEWAL_CATEGORY_FIELDS)
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
 SETTING_GROUPS[AUTO_RENEW_GROUP] = list(AUTO_RENEW_FIELDS)
@@ -2383,6 +2440,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
         "درگاه آنلاین API",
         "لینک پرداخت با رسید",
         "بزن به کارت",
+        "CardPay (سلف‌هاست)",
         "رمزارز",
         "استارز تلگرام",
         "کد تخفیف",
@@ -2410,7 +2468,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     "service_actions": [
         SERVICE_FREEZE_GROUP, SERVICE_TRANSFER_GROUP, SERVICE_LINK_RESET_GROUP,
         SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_GROUP, SERVICE_RESERVATION_GROUP, SERVICE_CANCEL_GROUP,
-        AUTO_RENEW_GROUP,
+        AUTO_RENEW_GROUP, RENEWAL_CATEGORY_GROUP,
     ],
     # Legacy aliases — redirected to limits
     "forcejoin": ["کانال اجباری"],

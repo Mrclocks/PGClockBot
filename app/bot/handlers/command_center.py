@@ -260,7 +260,7 @@ SETTINGS_SEARCH_CALLBACKS = frozenset({COMMAND_CENTER_SETTINGS_CALLBACK, LEGACY_
 
 
 def settings_back(home_callback: str) -> str:
-    """The owner opens settings search and the command center from settings; a shop from its home."""
+    """The owner opens settings search from the settings hub; a shop from its home."""
     return ADMIN_SETTINGS_CALLBACK if home_callback == ADMIN_HOME_CALLBACK else home_callback
 
 

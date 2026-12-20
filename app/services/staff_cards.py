@@ -24,7 +24,8 @@ from app.services.rich_report import RichSection, RichValue, Verbatim, build_ric
 # Longest text Telegram accepts in one message.
 TELEGRAM_TEXT_LIMIT = 4096
 # Services that get their own button on a staff list screen (both keyboards use it).
-SERVICE_BUTTON_LIMIT = 20
+# Services per page on the staff list: each gets a button, and the page stays well under the text limit.
+STAFF_SERVICES_PAGE_SIZE = 8
 
 
 def role_label_fa(role: str | None) -> str:
@@ -179,30 +180,26 @@ def _telegram_length(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
-def _more_services_note(with_button: int, without_button: int) -> str:
-    lines = []
-    if with_button:
-        lines.append(f"… و {with_button} سرویس دیگر؛ از دکمه‌های زیر باز کنید.")
-    if without_button:
-        lines.append(f"… و {without_button} سرویس دیگر که دکمه ندارد؛ با جستجوی نام سرویس پیدا کنید.")
-    return "\n\n" + rtl_text("\n".join(lines)) if lines else ""
+def _more_services_note(left_out: int) -> str:
+    if not left_out:
+        return ""
+    return "\n\n" + rtl_text(f"… و {left_out} سرویس دیگر؛ از دکمه‌های زیر باز کنید.")
 
 
-def format_services_list(header: str, entries: Sequence[str], *, without_button: int = 0) -> str:
+def format_services_list(header: str, entries: Sequence[str], *, footer: str = "") -> str:
     """Service entries under a header, cut before Telegram's message length limit.
 
-    ``entries`` are the services that have a button on the list screen; ``without_button``
-    counts the customer's further services that have none. Both are summed up in one
-    closing note, each with how to reach them.
+    Every entry has a button on the list screen, so entries cut for length are counted with
+    a pointer to those buttons. ``footer`` (such as the page line) closes the message.
     """
     shown: list[str] = []
     for index, entry in enumerate(entries):
         remaining = len(entries) - index - 1
         candidate = "\n\n".join([header, *shown, entry])
-        if _telegram_length(candidate + _more_services_note(remaining, without_button)) > TELEGRAM_TEXT_LIMIT:
-            return "\n\n".join([header, *shown]) + _more_services_note(len(entries) - index, without_button)
+        if _telegram_length(candidate + _more_services_note(remaining) + footer) > TELEGRAM_TEXT_LIMIT:
+            return "\n\n".join([header, *shown]) + _more_services_note(len(entries) - index) + footer
         shown.append(entry)
-    return "\n\n".join([header, *shown]) + _more_services_note(0, without_button)
+    return "\n\n".join([header, *shown]) + footer
 
 
 def format_adjust_prompt(service_id: int, *, days: int, gb: float) -> str:

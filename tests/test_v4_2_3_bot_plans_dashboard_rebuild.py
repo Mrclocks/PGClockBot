@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 
 class PlansDashboardRebuildTests(unittest.TestCase):
-    def test_the_plan_list_keyboard_offers_add_and_categories_not_a_kind(self):
+    def test_the_plan_list_keyboard_offers_add_and_its_categories_not_a_kind(self):
         from app.bot.keyboards import (
             REPLY_ACTION_ADM_PLANS_ADD,
             REPLY_ACTION_ADM_PLANS_CATEGORIES,

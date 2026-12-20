@@ -20,7 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
-from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, ServerExtras
+from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, SETTINGS_HUB_CALLBACK
+from app.bot.handlers.cardpay_pay import pay_cardpay_cb
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
@@ -37,8 +38,6 @@ from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
-from app.services.outage_settings import outage_policy
-from app.bot.outage_board_entries import OPEN_OUTAGES_LINE, platform_open_outages
 from app.services.service_list_status import load_service_list
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.users import current_shop_reseller_id, get_all_settings
@@ -78,6 +77,25 @@ FREE_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "SupportStates:reply",
         "CustomerTicketStates:focus",
         "TicketScreenStates:focus",
+        # Reasons and notes staff or customers type: «تست» is a reason, not the trial-plans submenu.
+        "AccountHoldStates:reason",
+        "ServiceHoldStates:reason",
+        "ActionReasonStates:reason",
+        "CancellationStates:reason",
+        "PointsAdjustStates:reason",
+        "TicketActionStates:note",
+        "CustomerToolStates:note",
+        "CustomerToolStates:reason",
+        "CustomerToolStates:block_reason",
+        # Message and post texts.
+        "ShopBroadcastStates:waiting_text",
+        "ComposeStates:text",
+        "ChannelPostEditStates:text",
+        "ChannelPostEditStates:caption",
+        "TrialMessageStates:text",
+        "CannedStates:title",
+        "CannedStates:body",
+        "ResellerPlanStates:edit_description",
     }
 )
 
@@ -506,6 +524,7 @@ async def open_services_list(
             reseller_capacity_label=reseller_label,
             allow_import=allow_import,
             frozen_ids=service_list.frozen_ids,
+            held_ids=service_list.held_ids,
         ),
     )
     return
@@ -540,6 +559,7 @@ async def open_wallet_topup(
             "pay_gateway_enabled",
             "pay_psp_enabled",
             "pay_bbc_enabled",
+            "pay_cardpay_enabled",
             "pay_crypto_enabled",
         )
     )
@@ -832,6 +852,7 @@ async def open_reseller_home(
     is_reseller_bot: bool,
     reseller_owner_id: int | None,
     push: bool = True,
+    prefer_edit: bool = True,
 ) -> None:
     from app.bot.handlers.reseller_hub import load_reseller_hub
     from app.bot.nav_inline import present_nav_panel, reseller_manage_hub_keyboard
@@ -871,6 +892,7 @@ async def open_reseller_home(
             pending_deliveries=queue.deliveries,
         ),
         state=state,
+        prefer_edit=prefer_edit,
     )
 
 
@@ -941,8 +963,8 @@ async def open_pg_home(
         await _refuse_admin(message)
         return
     is_reseller_actor = is_reseller_bot or db_user.role == Role.RESELLER.value
-    # The owner's «🖥 سرور و اتصال» opens even without PasarGuard access: connection status
-    # and the outage board live there and matter most while the panel is unreachable.
+    # The owner's «🖥 سرور و اتصال» opens even without PasarGuard access: the connection status
+    # lives there and matters most while the panel is unreachable.
     is_owner = not is_reseller_actor and await is_bot_owner_principal(session, db_user, is_reseller_bot=False)
     if not is_owner and not await bot_may_open_pg_hub(
         session,
@@ -980,21 +1002,15 @@ async def open_pg_home(
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PG, push=push)
     back_callback = "nv:res:home" if is_reseller_actor else ADMIN_HOME_CALLBACK
-    server = None
     if is_owner:
-        # The owner's «🖥 سرور و اتصال»: connection status and, while it matters, the outage board.
-        open_outages = await platform_open_outages(session)
-        server = ServerExtras(show_outages=outage_policy(ui).enabled, open_outages=open_outages)
+        # The owner opens «🖥 سرور و اتصال» from the settings hub, so «بازگشت» leads there.
+        back_callback = SETTINGS_HUB_CALLBACK
         unavailable = f"{heading}\n{PG_UNAVAILABLE_TEXT.removeprefix('🖥 ')}"
-        if open_outages:
-            outage_line = OPEN_OUTAGES_LINE.format(count=to_fa_digits(open_outages))
-            body = f"{body}\n\n{outage_line}"
-            unavailable = f"{unavailable}\n\n{outage_line}"
     if not feats:
         await present_nav_panel(
             message,
             text=unavailable,
-            inline=pg_hub_keyboard(ui, features=feats, back_callback=back_callback, server=server),
+            inline=pg_hub_keyboard(ui, features=feats, back_callback=back_callback, owner=is_owner),
             state=state,
         )
         return
@@ -1007,7 +1023,7 @@ async def open_pg_home(
             can_create_user=can_create,
             can_list_users=can_list,
             back_callback=back_callback,
-            server=server,
+            owner=is_owner,
         ),
         state=state,
     )
@@ -1061,31 +1077,19 @@ async def dispatch_admin_inline_reply_action(
         )
         return
 
-    if action in {
-        kb.REPLY_ACTION_ADM_PLANS_CATEGORIES,
-        "adm_plans_categories",
-    }:
-        from app.bot.handlers.plan_catalog_manage import open_categories_manage
+    if action in {kb.REPLY_ACTION_ADM_PLANS_CATEGORIES, kb.REPLY_ACTION_ADM_PLANS_ADDONS}:
+        from app.bot.handlers.plan_catalog_manage import open_addons_manage, open_categories_manage
 
-        await open_categories_manage(
+        opener = open_categories_manage if action == kb.REPLY_ACTION_ADM_PLANS_CATEGORIES else open_addons_manage
+        # The plan list open now (None on the plans hub), so «بازگشت» returns to it.
+        await opener(
             message,
             session,
             db_user,
             state,
             is_reseller_bot=False,
             reseller_owner_id=None,
-        )
-        return
-    if action in {kb.REPLY_ACTION_ADM_PLANS_ADDONS, "adm_plans_addons"}:
-        from app.bot.handlers.plan_catalog_manage import open_addons_manage
-
-        await open_addons_manage(
-            message,
-            session,
-            db_user,
-            state,
-            is_reseller_bot=False,
-            reseller_owner_id=None,
+            audience=(await state.get_data()).get("_adm_plans_aud"),
         )
         return
     kind_actions = {
@@ -1170,7 +1174,6 @@ async def open_admin_users_hub(
         return
     ui = await get_all_settings(session)
     counts = await admin_customer_counts(session)
-    queue = await platform_pending_counts(session)
     total, blocked, orders = counts["users"], counts["blocked"], counts["orders"]
     body = (
         f"{screen_heading(ui, 'a.users')}\n\n"
@@ -1182,7 +1185,7 @@ async def open_admin_users_hub(
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_USERS, push=push)
     await present_nav_panel(
-        message, text=body, inline=admin_users_hub_keyboard(ui, pending_tickets=queue.tickets), state=state
+        message, text=body, inline=admin_users_hub_keyboard(ui), state=state
     )
     return
 
@@ -1476,6 +1479,7 @@ async def open_admin_home(
     *,
     push: bool = True,
     is_reseller_bot: bool = False,
+    prefer_edit: bool = True,
 ) -> None:
     from app.bot.admin_menu import admin_home_keyboard
     from app.bot.nav_inline import present_nav_panel
@@ -1503,6 +1507,7 @@ async def open_admin_home(
         text=body,
         inline=admin_home_keyboard(ui, queue=queue),
         state=state,
+        prefer_edit=prefer_edit,
     )
 
 
@@ -2117,6 +2122,7 @@ async def _handle_pay_action(
         kb.REPLY_ACTION_PAY_GATEWAY: f"pay:gateway:{order.id}",
         kb.REPLY_ACTION_PAY_PSP: f"pay:psp:{order.id}",
         kb.REPLY_ACTION_PAY_BBC: f"pay:bbc:{order.id}",
+        kb.REPLY_ACTION_PAY_CARDPAY: f"pay:cardpay:{order.id}",
         kb.REPLY_ACTION_PAY_CRYPTO: f"pay:crypto:{order.id}",
         kb.REPLY_ACTION_PAY_STARS: f"pay:stars:{order.id}",
         kb.REPLY_ACTION_PAY_DISCOUNT: f"pay:discount:{order.id}",
@@ -2137,6 +2143,8 @@ async def _handle_pay_action(
             await shop_h.pay_psp_cb(cb, session, db_user, state=state)
         elif action == kb.REPLY_ACTION_PAY_BBC:
             await shop_h.pay_bbc_cb(cb, session, db_user, state=state)
+        elif action == kb.REPLY_ACTION_PAY_CARDPAY:
+            await pay_cardpay_cb(cb, session, db_user, state=state)
         elif action == kb.REPLY_ACTION_PAY_CRYPTO:
             await shop_h.pay_crypto_cb(cb, session, db_user, state=state)
         elif action == kb.REPLY_ACTION_PAY_STARS:
@@ -2163,6 +2171,7 @@ async def _handle_topup_action(
         kb.REPLY_ACTION_TOPUP_GATEWAY: "wtop:gateway",
         kb.REPLY_ACTION_TOPUP_PSP: "wtop:psp",
         kb.REPLY_ACTION_TOPUP_BBC: "wtop:bbc",
+        kb.REPLY_ACTION_TOPUP_CARDPAY: "wtop:cardpay",
         kb.REPLY_ACTION_TOPUP_CRYPTO: "wtop:crypto",
     }.get(action)
     if not key:
@@ -2474,6 +2483,7 @@ async def reply_main_nav(
         kb.REPLY_ACTION_PAY_GATEWAY,
         kb.REPLY_ACTION_PAY_PSP,
         kb.REPLY_ACTION_PAY_BBC,
+        kb.REPLY_ACTION_PAY_CARDPAY,
         kb.REPLY_ACTION_PAY_CRYPTO,
         kb.REPLY_ACTION_PAY_STARS,
         kb.REPLY_ACTION_PAY_DISCOUNT,
@@ -2481,6 +2491,7 @@ async def reply_main_nav(
         kb.REPLY_ACTION_TOPUP_GATEWAY,
         kb.REPLY_ACTION_TOPUP_PSP,
         kb.REPLY_ACTION_TOPUP_BBC,
+        kb.REPLY_ACTION_TOPUP_CARDPAY,
         kb.REPLY_ACTION_TOPUP_CRYPTO,
         kb.REPLY_ACTION_WALLET_TOPUP,
         kb.REPLY_ACTION_SUPPORT_NEW,
@@ -2539,6 +2550,9 @@ async def reply_main_nav(
         "res_st_guides",
         "res_st_bot",
         "res_st_notify",
+        "res_st_texts",
+        "res_st_trial",
+        "res_st_loyalty",
         kb.REPLY_ACTION_RES_ST_PANEL,
         kb.REPLY_ACTION_ADM_ST_PANEL,
         # Keep System → Settings stack when opening a settings section
@@ -2552,6 +2566,10 @@ async def reply_main_nav(
         "adm_st_buy",
         "adm_st_guides",
         "adm_st_notify",
+        "adm_st_texts",
+        "adm_st_trial",
+        "adm_st_loyalty",
+        "adm_st_resellers",
         kb.REPLY_ACTION_REV_OK,
         kb.REPLY_ACTION_REV_NO,
         kb.REPLY_ACTION_SVC_LINK,

@@ -16,12 +16,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Role
+from app.services.service_hold_access import may_hold_services
 from app.services.account_hold_actions import customer_hold_rows, customer_hold_scope
 from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
-from app.services.list_query import filter_by_search, normalize_search_q, parse_record_id
+from app.services.list_query import normalize_search_q, parse_record_id
 from app.services.resellers import DEFAULT_FEATURE_PERMS
-from app.services.user_search import clean_handle, with_search_matches as _with_search_matches
+from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
 
@@ -51,84 +52,55 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
             color_tags_for_ui,
             normalize_color_filter,
         )
-        from app.services.customer_marks import color_filter_clause, marks_for
-        from app.services.users_ops import (
-            build_users_ops_page,
-            parse_focus_uid,
-            scoped_users_where,
-            users_list_href,
-        )
-        from sqlalchemy import and_
+        from app.services.customer_marks import marks_for
+        from app.services.users_ops import parse_focus_uid, users_list_href
+        from app.services.customer_list import WEB_DEFAULT_SORT
+        from app.services.users_page import UsersPageQuery, load_users_page, parse_page, parse_web_sort
 
         try:
             scope = resolve_shop_scope_id(staff)
         except ShopScopeError:
             return RedirectResponse("/home", status_code=303)
 
-        search_q = normalize_search_q(request.query_params.get("q"))
+        params = request.query_params
+        search_q = normalize_search_q(params.get("q"))
         if search_q and link_token(search_q):
             # A link typed without the page script: answer it, but never echo the secret into the page.
             return await link_search_redirect(session, search_q, shop_id=scope)
-        filter_raw = request.query_params.get("filter")
-        focus_uid = parse_focus_uid(request.query_params.get("uid"))
-        color_filter = normalize_color_filter(request.query_params.get("color"))
-        fetch_limit = 500 if search_q else 200
-
+        color_filter = normalize_color_filter(params.get("color"))
         # Shop scope: Owner → platform users only; reseller → own customers.
         # Pure resellers (no shop services) stay on /resellers.
-        where = scoped_users_where(scope)
-        if color_filter:
-            # This shop's own tags only (the platform's own on BotUser).
-            where = and_(where, color_filter_clause(scope, color_filter))
-        result = await session.execute(
-            select(BotUser)
-            .where(where)
-            .order_by(BotUser.id.desc())
-            .limit(fetch_limit)
-        )
-        users = list(result.scalars().all())
-        if search_q:
-            users = await _with_search_matches(session, users, where, search_q)
-        from app.services.wallet import wallet_balances_for_scope
-
-        # Scoped purse only — never surface another shop's ShopWallet / platform
-        # balance to tenant staff (and Owner sees platform BotUser.wallet_balance).
-        wallet_by_uid = await wallet_balances_for_scope(
-            session, [int(u.id) for u in users], shop_id=scope
-        )
-        if search_q:
-            users = filter_by_search(
-                users,
-                clean_handle(search_q),
-                lambda u: (
-                    u.id,
-                    u.telegram_id,
-                    u.username,
-                    u.full_name,
-                    u.role,
-                    wallet_by_uid.get(int(u.id), 0),
-                    "مسدود" if u.is_blocked else "فعال",
-                ),
-            )
-        rows, counts, filter_key = await build_users_ops_page(
+        listing = await load_users_page(
             session,
-            users,
-            filter_key=filter_raw,
-            focus_uid=focus_uid,
-            shop_id=scope,
-            wallet_by_uid=wallet_by_uid,
+            UsersPageQuery(
+                shop_id=scope,
+                search=search_q,
+                filter_key=params.get("filter") or "all",
+                color=color_filter,
+                sort=parse_web_sort(params.get("sort")),
+                page=parse_page(params.get("page")),
+                focus_uid=parse_focus_uid(params.get("uid")),
+            ),
         )
-        # Deep-link uid outside this shop → ignore (no cross-tenant leak).
-        if focus_uid and not any(int(r.user.id) == int(focus_uid) for r in rows):
-            in_fetched = any(int(u.id) == int(focus_uid) for u in users)
-            if not in_fetched:
-                focus_uid = None
+        rows, counts, filter_key = listing.rows, listing.counts, listing.filter_key
         pg_acts = customer_service_actions(staff)
         in_shop = is_explicit_owner_staff(staff) or scope is not None
 
         def _users_href(**kwargs):
             kwargs.setdefault("color", color_filter)
+            kwargs.setdefault("sort", _sort_param(listing.sort))
             return users_list_href(**kwargs)
+
+        def _sort_param(code: str) -> str | None:
+            return None if code == WEB_DEFAULT_SORT else code
+
+        def _sort_href(code: str) -> str:
+            return users_list_href(filter_key=filter_key, q=search_q, color=color_filter, sort=_sort_param(code))
+
+        def _page_href(number: int) -> str:
+            return users_list_href(
+                filter_key=filter_key, q=search_q, color=color_filter, sort=_sort_param(listing.sort), page=number
+            )
 
         return render(
             request,
@@ -140,6 +112,10 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                 "counts": counts,
                 "filter": filter_key,
                 "filter_href": _users_href,
+                "sort": listing.sort,
+                "sort_href": _sort_href,
+                "pager": listing,
+                "page_href": _page_href,
                 "q": search_q,
                 "color_filter": color_filter,
                 "color_tags": color_tags_for_ui(),
@@ -149,6 +125,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                 "flash_err": request.query_params.get("err"),
                 "open_edit": parse_record_id(request.query_params.get("edit")),
                 "can_manage_users": is_explicit_owner_staff(staff),
+                "can_hold_services": may_hold_services(staff),
                 "can_hold_customers": customer_hold_scope(staff) is not None,
                 "customer_holds": await customer_hold_rows(session, staff, [int(r.user.id) for r in rows]),
                 # Shop scope ∧ PasarGuard users.* ACL (same axis as /pg/users).
@@ -217,7 +194,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                     panel_base_url=await get_reseller_panel_base_url(session),
                 )
             except Exception as e:
-                return redirect_msg("/users", err=str(e))
+                return redirect_msg("/users", err=user_safe_error(e, fallback="تغییر نقش ناموفق بود"))
             try:
                 from app.bot import create_bot
 

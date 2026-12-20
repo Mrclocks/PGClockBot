@@ -64,6 +64,22 @@ class HelperScriptTests(unittest.TestCase):
         self.assertEqual(args.count("-d"), 1)
         self.assertNotIn("--force-renewal", args)
 
+    def test_a_webroot_link_to_another_directory_is_refused(self) -> None:
+        elsewhere = Path(self.tmp.name) / "etc"
+        elsewhere.mkdir()
+        link_root = Path(self.tmp.name) / "linked" / "data"
+        link_root.mkdir(parents=True)
+        (link_root / "acme-www").symlink_to(elsewhere, target_is_directory=True)
+        result = self.run_helper("certbot-certonly", "panel.example.com", "a@example.com", str(link_root / "acme-www"))
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(self.args_file.exists())
+
+    def test_a_webroot_climbing_out_with_dots_is_refused(self) -> None:
+        climbing = f"{self.webroot}/../../data/acme-www"
+        result = self.run_helper("certbot-certonly", "panel.example.com", "a@example.com", climbing)
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(self.args_file.exists())
+
     def test_bad_extra_names_and_unknown_options_are_refused(self) -> None:
         for extra in (["--also", "bad domain"], ["--also", "panel.example.com"], ["--also"], ["--also", "-d"],
                       ["--also", "a.example.com;rm"], ["--pre-hook", "x"]):

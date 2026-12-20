@@ -10,7 +10,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.nav_input import finish_text_step
+from app.bot.nav_input import SKIP_ANSWER, finish_text_step
 from app.bot import keyboards as kb
 from app.bot.auth import can_platform_pg_action, can_platform_pg_page
 from app.bot.auth import is_platform_admin as _is_admin
@@ -716,11 +716,12 @@ async def pg_node_create_address(
     await ask_text(
         message,
         state,
-        prompt="پورت (عدد — یا «-» برای رد کردن):",
+        prompt="پورت را با عدد بفرستید، یا «⏭ رد کردن» را بزنید:",
         cancel_code="adm_pg_n",
         return_to=await form_origin(state),
         fsm_state=PgNodeStates.create_port,
         edit=False,
+        quick=(SKIP_ANSWER,),
     )
 
 
@@ -760,7 +761,7 @@ async def pg_node_create_port(
         try:
             data["port"] = parse_bot_int(raw)
         except ValueError:
-            await message.answer("پورت را با عدد بفرستید، یا برای رد کردن «-» بفرستید.")
+            await message.answer("پورت را با عدد بفرستید، یا «⏭ رد کردن» را بزنید.")
             return
     await state.update_data(node_create=data)
     await state.set_state(None)
@@ -813,7 +814,7 @@ async def pg_node_create_conn(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            f"نوع اتصال: <code>{conn}</code>\nشناسه هسته (core_config_id) را بفرستید یا «-»:",
+            f"نوع اتصال: <code>{conn}</code>\nشناسهٔ هسته (core_config_id) را بفرستید، یا «⏭ رد کردن» را بزنید:",
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [InlineKeyboardButton(text="❌ انصراف", callback_data="adm:pg:nodes")]
@@ -825,11 +826,12 @@ async def pg_node_create_conn(
         await ask_text(
             callback,
             state,
-            prompt="شناسه هسته یا «-»:",
+            prompt="شناسهٔ هسته را بفرستید، یا «⏭ رد کردن» را بزنید:",
             cancel_code="adm_pg_n",
             return_to=await form_origin(state),
             fsm_state=PgNodeStates.create_core,
             edit=False,
+            quick=(SKIP_ANSWER,),
         )
 
 
@@ -869,7 +871,7 @@ async def pg_node_create_core(
         try:
             data["core_config_id"] = parse_bot_int(raw)
         except ValueError:
-            await message.answer("عدد معتبر یا «-» بفرستید.")
+            await message.answer("عدد معتبر بفرستید، یا «⏭ رد کردن» را بزنید.")
             return
     await state.update_data(node_create=data)
     await state.set_state(PgNodeStates.create_api_key)
@@ -878,11 +880,12 @@ async def pg_node_create_core(
     await ask_text(
         message,
         state,
-        prompt="API Key (یا «-» برای رد):",
+        prompt="API Key را بفرستید، یا «⏭ رد کردن» را بزنید:",
         cancel_code="adm_pg_n",
         return_to=await form_origin(state),
         fsm_state=PgNodeStates.create_api_key,
         edit=False,
+        quick=(SKIP_ANSWER,),
     )
 
 
@@ -927,11 +930,12 @@ async def pg_node_create_api_key(
     await ask_text(
         message,
         state,
-        prompt="Server CA (گواهی — چندخطی مجاز؛ یا «-» برای رد):",
+        prompt="Server CA (گواهی، چندخطی مجاز) را بفرستید، یا «⏭ رد کردن» را بزنید:",
         cancel_code="adm_pg_n",
         return_to=await form_origin(state),
         fsm_state=PgNodeStates.create_server_ca,
         edit=False,
+        quick=(SKIP_ANSWER,),
     )
 
 

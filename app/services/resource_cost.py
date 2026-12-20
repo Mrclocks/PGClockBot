@@ -64,6 +64,7 @@ JOB_LABELS: dict[str, str] = {
     "connection_status": "تست اتصال سرویس",
     "pg_link_watchdog": "پایش ارتباط با پنل",
     "bbc_settlement_poll": "پیگیری پرداخت «بزن به کارت»",
+    "cardpay_settlement_poll": "پیگیری پرداخت CardPay",
     "psp_settlement_poll": "پیگیری پرداخت درگاه",
     "paid_order_recovery": "بازیابی سفارش پرداخت‌شده",
     "volume_external_sync": "شمارش حجم کاربران پنل",
@@ -72,6 +73,7 @@ JOB_LABELS: dict[str, str] = {
     "switch_reverts": "برگشت سوییچ‌های زمان‌دار",
     "admin_subscription_cleanup": "پاکسازی اشتراک ادمین‌های حذف‌شده",
     "account_holds": "غیرفعال‌سازی و فعال‌سازی حساب‌ها",
+    "service_holds": "غیرفعال‌سازی و فعال‌سازی تک‌سرویس‌ها",
     "bot_profile_photo": "عکس پروفایل ربات",
     "user_photo_prune": "پاکسازی عکس کاربران",
     "cancellation_notifications": "اعلان لغو سرویس",
@@ -96,6 +98,7 @@ JOB_LABELS: dict[str, str] = {
     "admin_daily_report": "گزارش روزانه",
     "webhook_watch": "بررسی دریافت پیام تلگرام",
     "start_watch": "خبر استارت کاربر منتظر",
+    "stale_receipts": "بستن رسیدهای سفارش‌های بسته‌شده",
 }
 
 # Jobs behind the switches tagged above, plus the panel recount of capacity-gated shops.

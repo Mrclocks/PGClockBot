@@ -223,6 +223,8 @@ class DeleteAdminTests(unittest.TestCase):
             patch("app.services.pg_staff_access.reseller_by_pg_username", new=AsyncMock(return_value=reseller)),
             patch("app.services.resellers.revoke_reseller", new=AsyncMock()) as revoke,
             patch("app.api.pg_pages.get_pg") as get_pg,
+            # Which admins a limited account may act on has its own tests (test_pg_admin_visibility).
+            patch("app.api.pg_pages.admin_in_scope", new=AsyncMock(return_value=True)),
         ):
             get_pg.return_value.delete_admin = AsyncMock()
             resp = self._client(staff).post(
@@ -239,6 +241,7 @@ class DeleteAdminTests(unittest.TestCase):
             patch("app.services.pg_staff_access.reseller_by_pg_username", new=AsyncMock(return_value=None)),
             patch("app.services.pg_staff_access.access_by_pg_username", new=AsyncMock(return_value=None)),
             patch("app.api.pg_pages.get_pg") as get_pg,
+            patch("app.api.pg_pages.admin_in_scope", new=AsyncMock(return_value=True)),
         ):
             get_pg.return_value.delete_admin = AsyncMock()
             resp = self._client(staff).post(

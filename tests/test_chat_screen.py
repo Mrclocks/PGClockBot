@@ -348,10 +348,13 @@ class OwnerOwnPurchaseTests(_Flow):
         self.assertTrue(all(status != "pending" for status in statuses), statuses)
 
     async def test_approving_one_listed_receipt_keeps_the_others(self) -> None:
-        from app.db.models import Payment
+        from app.db.models import Order, OrderStatus, Payment
 
         async with self.sim.Session() as session:
-            session.add_all([Payment(id=71, user_id=50, amount=100000, receipt_file_id="r71"),
+            # An order payment always has its order; only one that can still be paid waits for review.
+            session.add(Order(id=71, user_id=50, amount=100000, status=OrderStatus.AWAITING_APPROVAL.value))
+            await session.flush()
+            session.add_all([Payment(id=71, user_id=50, order_id=71, amount=100000, receipt_file_id="r71"),
                              Payment(id=72, user_id=50, amount=200000, receipt_file_id="r72", is_wallet_topup=True)])
             await session.commit()
         await self.sim.type(ADMIN_PANEL)
@@ -483,9 +486,12 @@ class AlwaysOpenMenuSettingTests(unittest.TestCase):
         open_ = kb.main_reply_keyboard("user", ui={"menu_keyboard_persistent": "1"})
         self.assertNotEqual(keyboard_fingerprint(closed), keyboard_fingerprint(open_))
 
-    def test_the_menu_form_saves_all_three_switches(self) -> None:
+    def test_the_menu_form_saves_every_chat_switch(self) -> None:
         from app.services.chat_cleanup_config import chat_cleanup_payload
 
-        self.assertEqual(chat_cleanup_payload({"menu_keyboard_persistent": "1"}),
-                         {"chat_cleanup_enabled": "0", "menu_keyboard_persistent": "1", "show_restart_button": "0"})
-        self.assertEqual(chat_cleanup_payload({}), {"chat_cleanup_enabled": "0", "menu_keyboard_persistent": "0", "show_restart_button": "0"})
+        off = {
+            "chat_cleanup_enabled": "0", "menu_keyboard_persistent": "0", "show_restart_button": "0",
+            "record_delete_button": "0", "reviewed_receipt_cleanup": "0",
+        }
+        self.assertEqual(chat_cleanup_payload({"menu_keyboard_persistent": "1"}), {**off, "menu_keyboard_persistent": "1"})
+        self.assertEqual(chat_cleanup_payload({}), off)

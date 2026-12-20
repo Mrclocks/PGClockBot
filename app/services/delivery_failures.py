@@ -96,7 +96,7 @@ async def note_delivery_send_failure(
             payment.review_note = payment.review_note or "delivery_failed"
         await session.commit()
     except Exception:
-        logger.debug("note_delivery_send_failure failed", exc_info=True)
+        logger.warning("note_delivery_send_failure failed", exc_info=True)
 
 
 async def resolve_delivery_failure(session: AsyncSession, order_id: int) -> None:

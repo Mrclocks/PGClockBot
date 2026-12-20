@@ -16,6 +16,24 @@
   {% endcall %}
 </section>
 
+{% if needs_owner_link %}
+<section class="edit-section">
+  <header class="edit-section-head">
+    <h3>اتصال تلگرام</h3>
+  </header>
+  <div class="ds-note" role="note">{{ btn_icon('telegram', 'btn-ico') }}<span>این نماینده از ادمین پاسارگارد ساخته شده و هنوز به حساب تلگرامی وصل نیست؛ آیدی بالا داخلی است. تا وصل نشود، در ربات اصلی نمایندگی و خرید بستهٔ ترافیکی را نمی‌بیند و پیام‌های ربات به او نمی‌رسد.</span></div>
+  <form method="post" action="/resellers/{{ user.id }}/owner-telegram-link" class="form-stack" data-native-post
+        data-confirm="یک لینک یک‌بارمصرف کوتاه‌مدت ساخته شود؟ هر کسی آن را باز کند صاحب این فروشگاه در تلگرام می‌شود و لینک قبلی باطل می‌شود."
+        data-confirm-title="ساخت لینک اتصال تلگرام"
+        data-confirm-label="ساخت لینک">
+    {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}" />{% endif %}
+    <div class="actions">
+      <button class="btn" type="submit">{{ btn_icon('telegram', 'btn-ico') }}ساخت لینک اتصال تلگرام</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
 <section class="edit-section">
   <header class="edit-section-head">
     <h3>تگ ریسک</h3>

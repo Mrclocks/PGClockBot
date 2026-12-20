@@ -18,7 +18,15 @@
 {% set can_open_edit = edit_svc or provision %}
 {% set pg_update = can_pg_update if can_pg_update is defined else false %}
 {% set ops = can_user_ops if can_user_ops is defined else true %}
-{% set bulk_count = rows|length if flt != 'all' else 0 %}
+{% set bulk_count = (c[flt] | default(0)) if flt != 'all' else 0 %}
+{#- A column the server sorts by: every customer of the shop is ordered, not just this page.
+   ``aria-sort`` marks the order in effect; panel.js follows ``data-sort-href`` on a click. -#}
+{% macro server_sort(code, label, direction, order) -%}
+{%- if sort_href is defined -%}
+data-sort-type="server" data-sort-href="{{ sort_href(code) }}" {% if sort == code %}aria-sort="{{ direction }}" {% endif %}
+{%- endif -%}
+data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
+{%- endmacro %}
 {#- Quick renew of one named service with its current plan. ``row_renew`` marks the row-level form whose service
    follows the service column's picker. -#}
 {% macro quick_renew_form(user, svc, extra_class='', row_renew=false) -%}
@@ -43,10 +51,15 @@
 {% call(slot) page_header('users', 'کاربران ربات', help='users') %}
   {%- if slot == 'primary' and provision %}
   <button type="button" class="btn" data-modal-open="modal-user-create">{{ act_label('کاربر جدید', 'کاربر') }}</button>
-  {%- elif slot == 'more' and ops and flt != 'all' and bulk_count > 0 %}
+  {%- elif slot == 'more' %}
+  {%- if ops and flt != 'all' and bulk_count > 0 %}
   <button type="button" class="btn btn-ghost"
           data-modal-open="modal-users-bulk"
           data-bulk-count="{{ bulk_count }}">{{ icon('megaphone', 'more-ico') }}پیام گروهی ({{ bulk_count | num }})</button>
+  {%- endif %}
+  {%- if can_hold_services|default(false) %}
+  <a class="btn btn-ghost" href="/services/held">{{ icon('power', 'more-ico') }}سرویس‌های غیرفعال‌شده</a>
+  {%- endif %}
   {%- endif %}
 {% endcall %}
 {# flash_ok / flash_err rendered once in base.html (above title) #}
@@ -68,9 +81,12 @@
     {% if color_filter %}
     <input type="hidden" name="color" value="{{ color_filter }}" />
     {% endif %}
+    {% if sort and sort != 'u' %}
+    <input type="hidden" name="sort" value="{{ sort }}" />
+    {% endif %}
     <label class="search-bar-field">
-      <input name="q" value="{{ q or '' }}" placeholder="نام، تلگرام، نقش یا لینک اشتراک…" autocomplete="off"
-             aria-label="جستجوی کاربر با نام، تلگرام، نقش یا لینک اشتراک" />
+      <input name="q" value="{{ q or '' }}" placeholder="نام، تلگرام، شماره، نقش یا لینک اشتراک…" autocomplete="off"
+             aria-label="جستجوی کاربر با نام، تلگرام، شماره تأییدشده، نقش یا لینک اشتراک" />
     </label>
     {{ search_submit() }}
     {% if color_tags is defined and color_tags %}
@@ -125,17 +141,17 @@
     <thead>
       <tr>
         {% if manage or ops %}{{ table_select_head() }}{% endif %}
-        <th class="col-id col-hide-sm" data-sort-type="num" data-list-sort-label="جدیدترین" data-list-sort-dir="descending" data-list-sort-order="1">#</th>
-        <th class="col-tg col-hide-sm" data-sort-type="num">تلگرام</th>
-        <th class="col-name" data-sort-type="text" data-list-sort-label="نام" data-list-sort-dir="ascending" data-list-sort-order="4">نام</th>
-        <th class="col-svc" data-sort-type="text">سرویس</th>
-        <th class="col-vol" data-sort-type="text">حجم</th>
-        <th class="col-exp" data-sort-type="num" data-list-sort-label="زودترین انقضا" data-list-sort-dir="ascending" data-list-sort-order="2">انقضا</th>
-        <th class="col-wallet" data-sort-type="num" data-list-sort-label="بیشترین موجودی" data-list-sort-dir="descending" data-list-sort-order="3">کیف پول</th>
-        <th class="col-status" data-sort-type="text">وضعیت</th>
+        <th class="col-id col-hide-sm" {{ server_sort('n', 'جدیدترین', 'descending', 1) }}>#</th>
+        <th class="col-tg col-hide-sm">تلگرام</th>
+        <th class="col-name" {{ server_sort('a', 'نام', 'ascending', 4) }}>نام</th>
+        <th class="col-svc">سرویس</th>
+        <th class="col-vol">حجم</th>
+        <th class="col-exp" {{ server_sort('e', 'زودترین انقضا', 'ascending', 2) }}>انقضا</th>
+        <th class="col-wallet" {{ server_sort('w', 'بیشترین موجودی', 'descending', 3) }}>کیف پول</th>
+        <th class="col-status" {{ server_sort('u', 'فوری‌ترین', 'descending', 0) }}>وضعیت</th>
         {% if ops or manage or provision or edit_svc or can_hold_customers %}<th class="col-actions"></th>{% endif %}
         <th class="li-head" scope="col">
-          <span class="li-count">{{ rows | length | num }} کاربر</span>
+          <span class="li-count">{{ (pager.total if pager else rows | length) | num }} کاربر</span>
           <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
         </th>
       </tr>
@@ -295,6 +311,27 @@
     </tbody>
   </table>
   </div>
+  {% if pager and (pager.has_prev or pager.has_next) %}
+  <nav class="list-pager" aria-label="صفحه‌بندی کاربران">
+    <p class="list-pager-meta">
+      صفحه {{ pager.page | fa }} از {{ pager.pages | fa }}
+      <span aria-hidden="true">·</span>
+      {{ pager.total | fa }} کاربر
+    </p>
+    <div class="list-pager-actions">
+      {% if pager.has_prev %}
+      <a class="btn btn-ghost btn-sm" href="{{ page_href(pager.page - 1) }}">{{ icon('back', 'btn-ico') }}قبلی</a>
+      {% else %}
+      <span class="btn btn-ghost btn-sm" aria-disabled="true">قبلی</span>
+      {% endif %}
+      {% if pager.has_next %}
+      <a class="btn btn-ghost btn-sm" href="{{ page_href(pager.page + 1) }}">{{ icon('chev', 'btn-ico') }}بعدی</a>
+      {% else %}
+      <span class="btn btn-ghost btn-sm" aria-disabled="true">بعدی</span>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
 </div>
 
 {% if ops %}

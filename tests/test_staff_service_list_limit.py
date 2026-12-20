@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from app.services.bot_user_admin import ServiceSnapshot, snapshot_telegram_lines
 from app.services.staff_cards import (
-    SERVICE_BUTTON_LIMIT,
+    STAFF_SERVICES_PAGE_SIZE,
     TELEGRAM_TEXT_LIMIT,
     format_services_list,
     format_services_list_header,
@@ -74,37 +74,51 @@ class ServiceListLimitTests(unittest.TestCase):
         self.assertIn("clk_customer_7", snapshot_telegram_lines(snap, with_link=False))
 
 
-    def test_services_without_a_button_are_counted_with_how_to_find_them(self) -> None:
-        entries = [snapshot_telegram_lines(snapshot(sid), with_link=False) for sid in range(1, 4)]
+    def test_the_page_line_closes_the_list_and_counts_against_the_limit(self) -> None:
+        entries = [snapshot_telegram_lines(snapshot(sid)) for sid in range(1, 31)]
+        footer = "\n\nصفحه ۲ از ۴ · ۳۰ مورد"
 
-        text = format_services_list(format_services_list_header(4), entries, without_button=80)
-
-        self.assertIn("… و 80 سرویس دیگر که دکمه ندارد", text)
-        self.assertNotIn("از دکمه‌های زیر باز کنید", text, "every listed service is shown, none is hidden")
-
-    def test_both_kinds_of_left_out_services_get_their_own_line(self) -> None:
-        entries = [snapshot_telegram_lines(snapshot(sid)) for sid in range(1, SERVICE_BUTTON_LIMIT + 1)]
-
-        text = format_services_list(format_services_list_header(4), entries, without_button=80)
+        text = format_services_list(format_services_list_header(4), entries, footer=footer)
 
         self.assertLessEqual(telegram_length(text), TELEGRAM_TEXT_LIMIT)
-        self.assertIn("سرویس دیگر؛ از دکمه‌های زیر باز کنید", text)
-        self.assertIn("… و 80 سرویس دیگر که دکمه ندارد", text)
+        self.assertTrue(text.endswith(footer))
+
+    def test_a_full_page_fits_one_message_with_its_page_line(self) -> None:
+        entries = [
+            snapshot_telegram_lines(snapshot(sid), with_link=False) for sid in range(1, STAFF_SERVICES_PAGE_SIZE + 1)
+        ]
+
+        text = format_services_list(format_services_list_header(4), entries, footer="\n\nصفحه ۱ از ۹")
+
+        for entry in entries:
+            self.assertIn(entry, text)
+        self.assertNotIn("سرویس دیگر", text)
 
 
-class ServiceListKeyboardLimitTests(unittest.TestCase):
-    def test_a_hundred_services_stay_within_the_button_limit(self) -> None:
+class ServiceListKeyboardTests(unittest.TestCase):
+    def test_each_listed_service_gets_a_button_and_the_pager_comes_last_before_back(self) -> None:
+        from aiogram.types import InlineKeyboardButton
+
         from app.bot import keyboards as kb
         from app.bot.handlers import reseller_customer_services as shop
 
-        ids = list(range(1, 101))
+        ids = list(range(1, STAFF_SERVICES_PAGE_SIZE + 1))
+        pager = [InlineKeyboardButton(text="بعدی ▶️", callback_data="x:p:1")]
         for markup in (
-            kb.admin_user_services_keyboard(4, ids),
-            shop._services_keyboard(4, ids),
-            shop._services_keyboard(4, ids, can_import=True),
+            kb.admin_user_services_keyboard(4, ids, pager=pager),
+            shop._services_keyboard(4, ids, pager=pager),
+            shop._services_keyboard(4, ids, can_import=True, pager=pager),
         ):
             buttons = [b for row in markup.inline_keyboard for b in row]
             services = [b for b in buttons if b.text.startswith("سرویس #")]
-            self.assertEqual(len(services), SERVICE_BUTTON_LIMIT)
-            # Besides the service buttons only back and, when allowed, «افزودن سرویس قبلی».
-            self.assertLessEqual(len(buttons) - len(services), 2)
+            self.assertEqual(len(services), len(ids))
+            datas = [b.callback_data for b in buttons]
+            self.assertIn("x:p:1", datas)
+            self.assertLess(datas.index("x:p:1"), len(datas) - 1, "back stays the last button")
+
+    def test_a_single_page_has_no_pager_row(self) -> None:
+        from app.bot import keyboards as kb
+
+        markup = kb.admin_user_services_keyboard(4, [1, 2])
+        datas = [b.callback_data for row in markup.inline_keyboard for b in row]
+        self.assertFalse(any(":p:" in (data or "") for data in datas))

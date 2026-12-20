@@ -16,9 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.admin_menu_entries import USERS_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
+from app.bot.form_wizard import BotContext
+from app.bot.handlers.trial_reset_bot import can_reset
 from app.bot.nav_inline import with_inline_back
 from app.bot.nav_input import CancelEntry, ask_text, finish_text_step, register_cancel_code, try_legacy_cancel
 from app.bot.tg_utils import safe_edit_text
+from app.bot.upkeep_entries import TRIAL_RESET_CALLBACK
+from app.bot.view_switch import ViewOption, html_screen_rich, with_keyboard_switch
 from app.config import get_settings
 from app.db.models import BotUser
 from app.services.user_errors import domain_error_text
@@ -45,6 +49,14 @@ SHOP_BACK = "nv:res:home"
 
 class TrialMessageStates(StatesGroup):
     text = State()
+
+
+def filter_options(current: str) -> list[ViewOption]:
+    """The filter tabs; a new filter starts again from the newest trial."""
+    return [
+        ViewOption(label=label, callback_data=f"tru:l:{key}:0", active=key == current)
+        for key, label in FILTER_LABELS.items()
+    ]
 
 
 def _customer_callback(staff: dict, user_id: int) -> str:
@@ -91,19 +103,30 @@ async def show_trial_users(
         )])
     if not page.rows:
         body.append("موردی پیدا نشد.")
-    filters = [
-        InlineKeyboardButton(text=("✓ " if key == trial_filter else "") + label, callback_data=f"tru:l:{key}:0")
-        for key, label in FILTER_LABELS.items()
-    ]
-    rows.insert(0, filters)
     if page.next_before:
         rows.append([InlineKeyboardButton(text="بعدی ▶️", callback_data=f"tru:l:{trial_filter}:{page.next_before}")])
     if page.rows and await _can_manage(session, db_user, is_reseller_bot, reseller_owner_id):
         rows.append([InlineKeyboardButton(text="📣 پیام به این گروه", callback_data=f"tru:m:{trial_filter}")])
+    rows.extend(await _reset_rows(session, db_user, is_reseller_bot, reseller_owner_id))
     ui = await get_all_settings(session)
     markup = with_inline_back(InlineKeyboardMarkup(inline_keyboard=rows), ui, PLATFORM_BACK if is_platform_admin(staff) else SHOP_BACK)
     if callback.message:
-        await safe_edit_text(callback.message, format_message("🧪 کاربران تست", "\n".join(body)), reply_markup=markup)
+        text = format_message("🧪 کاربران تست", "\n".join(body))
+        tabs = filter_options(trial_filter)
+        await safe_edit_text(
+            callback.message, text, reply_markup=markup,
+            rich_message=html_screen_rich(text, tabs), text_markup=with_keyboard_switch(markup, tabs),
+        )
+
+
+async def _reset_rows(
+    session: AsyncSession, db_user: BotUser, is_reseller_bot: bool, reseller_owner_id: int | None
+) -> list[list[InlineKeyboardButton]]:
+    """«ریست کاربران تست» for staff who may reset trials (the tool lives in ``trial_reset_bot``)."""
+    ctx = BotContext(db_user=db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    if not await can_reset(session, ctx):
+        return []
+    return [[InlineKeyboardButton(text="🔁 ریست کاربران تست", callback_data=TRIAL_RESET_CALLBACK)]]
 
 
 async def _can_manage(session: AsyncSession, db_user: BotUser, is_reseller_bot: bool, reseller_owner_id: int | None) -> bool:

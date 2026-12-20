@@ -15,9 +15,10 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.nav_input import finish_text_step
+from app.bot.nav_input import CLEAR_ANSWER, finish_text_step
 from app.bot import keyboards as kb
 from app.bot.auth import resolve_bot_principal_bridge
+from app.bot.plan_catalog_entries import AUDIENCE_PLAN_LISTS, OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.db.models import BotUser
 from app.services.rich_text import premium_text_from_message
@@ -37,6 +38,11 @@ router = Router(name="plan_catalog_manage")
 
 CATEGORY_DESCRIPTION_LIMIT = 255
 CLEAR_DESCRIPTION_TOKEN = "-"
+# Without a plan list to return to (older buttons, shop bots) «بازگشت» opens the plans hub.
+HUB_BACK_CALLBACK = "pcm:back"
+AUDIENCE_KEY = "_pcm_audience"
+LIST_KEY = "_pcm_list"
+_KEEP = object()
 
 
 class PlanCatalogStates(StatesGroup):
@@ -121,11 +127,43 @@ async def _pcm_ui(
     return await get_all_settings(session, reseller_id=int(rid) if rid else None)
 
 
-def _pcm_back_callback(state_data: dict | None = None, *, is_reseller_bot: bool = False) -> str:
-    data = state_data or {}
-    if is_reseller_bot or data.get("_pcm_surface") == "reseller":
-        return "pcm:back"
-    return "pcm:back"
+async def _remember_entry(state: FSMContext, *, listed: str, audience: str | None | object) -> None:
+    """Which list is open, and from which plan list (``_KEEP`` leaves the saved one)."""
+    update: dict[str, object] = {LIST_KEY: listed}
+    if audience is not _KEEP:
+        update[AUDIENCE_KEY] = audience if audience in AUDIENCE_PLAN_LISTS else None
+    await state.update_data(**update)
+
+
+async def catalog_audience(state: FSMContext) -> str | None:
+    """The owner's plan list this catalog was opened from; shop bots have one list, so none."""
+    data = await state.get_data()
+    if data.get("_pcm_surface") == "reseller":
+        return None
+    audience = data.get(AUDIENCE_KEY)
+    return audience if audience in AUDIENCE_PLAN_LISTS else None
+
+
+async def catalog_back(state: FSMContext) -> str:
+    return AUDIENCE_PLAN_LISTS.get(await catalog_audience(state) or "", HUB_BACK_CALLBACK)
+
+
+async def _listed_categories(session: AsyncSession, staff: dict, state: FSMContext) -> list:
+    from app.services.plan_categories import list_categories
+
+    return await list_categories(session, staff, active_only=False, audience=await catalog_audience(state))
+
+
+async def _cat_markup(session: AsyncSession, staff: dict, state: FSMContext, ui: dict) -> InlineKeyboardMarkup:
+    cats = await _listed_categories(session, staff, state)
+    return _cat_list_markup(cats, ui=ui, back_callback=await catalog_back(state))
+
+
+async def _addon_markup(session: AsyncSession, staff: dict, state: FSMContext, ui: dict) -> InlineKeyboardMarkup:
+    from app.services.service_addons import list_packs
+
+    packs = await list_packs(session, staff, active_only=False)
+    return _addon_list_markup(packs, ui=ui, back_callback=await catalog_back(state))
 
 
 def _cat_list_markup(
@@ -222,9 +260,10 @@ async def open_categories_manage(
     *,
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
+    audience: str | None | object = _KEEP,
 ) -> None:
+    """The category labels; ``audience`` names the owner's plan list it was opened from."""
     from app.bot.nav_inline import present_inline_only
-    from app.services.plan_categories import list_categories
     from app.services.users import get_all_settings
 
     staff = await resolve_catalog_staff(
@@ -239,8 +278,9 @@ async def open_categories_manage(
     await _remember_surface(
         state, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
+    await _remember_entry(state, listed="cat", audience=audience)
     await state.set_state(None)
-    cats = await list_categories(session, staff, active_only=False)
+    cats = await _listed_categories(session, staff, state)
     body = (
         "هنوز برچسب دسته‌ای نیست."
         if not cats
@@ -257,7 +297,7 @@ async def open_categories_manage(
             "روی پلن ثابت در فروشگاه نمایش داده می‌شود — نوع پلن جدا می‌ماند.\n\n"
             + body
         ),
-        inline=_cat_list_markup(cats, ui=ui),
+        inline=_cat_list_markup(cats, ui=ui, back_callback=await catalog_back(state)),
     )
 
 
@@ -269,7 +309,9 @@ async def open_addons_manage(
     *,
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
+    audience: str | None | object = _KEEP,
 ) -> None:
+    """The add-on packs; ``audience`` names the owner's plan list it was opened from."""
     from app.bot.nav_inline import present_inline_only
     from app.services.service_addons import amount_label, kind_label, list_packs
     from app.services.users import get_all_settings
@@ -286,6 +328,7 @@ async def open_addons_manage(
     await _remember_surface(
         state, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
+    await _remember_entry(state, listed="addon", audience=audience)
     await state.set_state(None)
     packs = await list_packs(session, staff, active_only=False)
     if not packs:
@@ -307,11 +350,11 @@ async def open_addons_manage(
             "مشتری بعد از خرید سرویس می‌تواند به همان سرویس اضافه کند.\n\n"
             + body
         ),
-        inline=_addon_list_markup(packs, ui=ui),
+        inline=_addon_list_markup(packs, ui=ui, back_callback=await catalog_back(state)),
     )
 
 
-@router.callback_query(F.data == "pcm:back")
+@router.callback_query(F.data == HUB_BACK_CALLBACK)
 async def pcm_back(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -355,6 +398,54 @@ async def pcm_back(
     )
 
 
+@router.callback_query(F.data.in_({f"{OPEN_CATEGORIES_PREFIX}{audience}" for audience in AUDIENCE_PLAN_LISTS}))
+async def pcm_open_audience_categories(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    """One audience's category labels, from that audience's plan list (owner only)."""
+    await callback.answer()
+    if not callback.message:
+        return
+    await open_categories_manage(
+        callback.message,
+        session,
+        db_user,
+        state,
+        is_reseller_bot=is_reseller_bot,
+        reseller_owner_id=reseller_owner_id,
+        audience=(callback.data or "").removeprefix(OPEN_CATEGORIES_PREFIX),
+    )
+
+
+@router.callback_query(F.data == OPEN_ADDONS_CALLBACK)
+async def pcm_open_user_addons(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
+) -> None:
+    """The customers' add-on packs, from the user plan list (owner only)."""
+    await callback.answer()
+    if not callback.message:
+        return
+    await open_addons_manage(
+        callback.message,
+        session,
+        db_user,
+        state,
+        is_reseller_bot=is_reseller_bot,
+        reseller_owner_id=reseller_owner_id,
+        audience="users",
+    )
+
+
 async def _ctx_from_callback(
     callback: CallbackQuery,
     session: AsyncSession,
@@ -384,7 +475,6 @@ async def pcm_cat_list(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.plan_categories import list_categories
 
     staff = await _ctx_from_callback(
         callback,
@@ -398,13 +488,12 @@ async def pcm_cat_list(
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
     await state.set_state(None)
-    cats = await list_categories(session, staff, active_only=False)
     await callback.answer()
     if callback.message:
         await safe_edit_text(
             callback.message,
             CATEGORY_LIST_TEXT,
-            reply_markup=_cat_list_markup(cats, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
+            reply_markup=await _cat_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
 
@@ -455,7 +544,6 @@ async def pcm_cat_name_save(
 ):
     from app.services.plan_categories import (
         create_category,
-        list_categories,
         split_category_label_from_message,
     )
     from app.services.users import get_all_settings
@@ -493,8 +581,10 @@ async def pcm_cat_name_save(
     if not name:
         await message.answer("نام خالی است.")
         return
-    # Platform Owner can target users or resellers; shop bots always users.
-    if staff_is_platform_admin(staff):
+    # Platform Owner can target users or resellers; shop bots always users. Opened from one
+    # audience's plan list, the label belongs to that audience without asking.
+    listed_audience = await catalog_audience(state)
+    if staff_is_platform_admin(staff) and listed_audience is None:
         await state.update_data(
             _pcm_cat_name=name[:128],
             _pcm_cat_icon=icon_id,
@@ -529,7 +619,8 @@ async def pcm_cat_name_save(
             session,
             staff,
             name=name,
-            audience="users",
+            # create_category refuses the reseller audience to anyone but the platform owner.
+            audience=listed_audience or "users",
             icon_custom_emoji_id=icon_id,
         )
     except (ShopScopeError, ValueError) as e:
@@ -539,7 +630,6 @@ async def pcm_cat_name_save(
         await message.answer(f"خطا: {user_safe_error(e)}")
         return
     await state.set_state(None)
-    cats = await list_categories(session, staff, active_only=False)
     ui = await get_all_settings(
         session, reseller_id=int(reseller_owner_id) if reseller_owner_id else None
     )
@@ -547,7 +637,7 @@ async def pcm_cat_name_save(
         message,
         state,
         text=f"✅ دسته «{html.escape(cat.name)}» ذخیره شد." + "\n\nدسته‌ها:",
-        inline=_cat_list_markup(cats, ui=ui),
+        inline=await _cat_markup(session, staff, state, ui),
     )
 
 @router.callback_query(
@@ -561,7 +651,7 @@ async def pcm_cat_audience_save(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.plan_categories import create_category, list_categories
+    from app.services.plan_categories import create_category
 
     staff = await _ctx_from_callback(
         callback,
@@ -600,13 +690,12 @@ async def pcm_cat_audience_save(
         await callback.answer(user_safe_error(e), show_alert=True)
         return
     await state.set_state(None)
-    cats = await list_categories(session, staff, active_only=False)
     await callback.answer()
     if callback.message:
         await safe_edit_text(
             callback.message,
             f"✅ دسته «{html.escape(cat.name)}» ذخیره شد.",
-            reply_markup=_cat_list_markup(cats, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
+            reply_markup=await _cat_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
 
@@ -619,7 +708,7 @@ async def pcm_cat_toggle(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.plan_categories import get_owned_category, list_categories
+    from app.services.plan_categories import get_owned_category
 
     staff = await _ctx_from_callback(
         callback,
@@ -643,13 +732,12 @@ async def pcm_cat_toggle(
         return
     cat.is_active = not cat.is_active
     await session.commit()
-    cats = await list_categories(session, staff, active_only=False)
     await callback.answer(feedback.SAVED)
     if callback.message:
         await safe_edit_text(
             callback.message,
             CATEGORY_LIST_TEXT,
-            reply_markup=_cat_list_markup(cats, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
+            reply_markup=await _cat_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
 
@@ -662,7 +750,7 @@ async def pcm_cat_delete(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.plan_categories import delete_category, list_categories
+    from app.services.plan_categories import delete_category
 
     staff = await _ctx_from_callback(
         callback,
@@ -684,13 +772,12 @@ async def pcm_cat_delete(
     except Exception as e:
         await callback.answer(user_safe_error(e, limit=160), show_alert=True)
         return
-    cats = await list_categories(session, staff, active_only=False)
     await callback.answer(feedback.DELETED)
     if callback.message:
         await safe_edit_text(
             callback.message,
             CATEGORY_LIST_TEXT,
-            reply_markup=_cat_list_markup(cats, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
+            reply_markup=await _cat_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
 
@@ -783,11 +870,12 @@ async def pcm_cat_desc_ask(
         prompt=(
             f"توضیح «{html.escape(cat.name)}» که زیر لیست دسته‌ها به مشتری نمایش داده می‌شود.\n"
             f"فعلی: {current}\n"
-            f"توضیح جدید را بفرستید (حداکثر {CATEGORY_DESCRIPTION_LIMIT} کاراکتر؛ برای حذف «-» بفرستید):"
+            f"توضیح جدید را بفرستید (حداکثر {CATEGORY_DESCRIPTION_LIMIT} کاراکتر)، یا «🗑 پاک کردن» را بزنید:"
         ),
         cancel_code="pcm_hub",
         fsm_state=PlanCatalogStates.cat_edit_desc,
         edit=True,
+        quick=(CLEAR_ANSWER,),
     )
 
 
@@ -800,7 +888,7 @@ async def pcm_cat_desc_save(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.plan_categories import list_categories, update_category
+    from app.services.plan_categories import update_category
 
     if kb.is_cancel_text(message.text):
         from app.bot.nav_input import try_legacy_cancel
@@ -838,14 +926,12 @@ async def pcm_cat_desc_save(
         await message.answer(user_safe_error(e))
         return
     await state.set_state(None)
-    cats = await list_categories(session, staff, active_only=False)
     await finish_text_step(
         message,
         state,
         text=feedback.SAVED_CHECK + "\n\nدسته‌ها:",
-        inline=_cat_list_markup(
-            cats,
-            ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state),
+        inline=await _cat_markup(
+            session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)
         ),
     )
 
@@ -860,7 +946,6 @@ async def pcm_cat_edit_save(
     reseller_owner_id: int | None = None,
 ):
     from app.services.plan_categories import (
-        list_categories,
         split_category_label_from_message,
         update_category,
     )
@@ -915,16 +1000,12 @@ async def pcm_cat_edit_save(
         await message.answer(f"خطا: {user_safe_error(e)}")
         return
     await state.set_state(None)
-    cats = await list_categories(session, staff, active_only=False)
     await finish_text_step(
         message,
         state,
         text=feedback.SAVED_CHECK + "\n\nدسته‌ها:",
-        inline=_cat_list_markup(
-            cats,
-            ui=await _pcm_ui(
-                session, reseller_owner_id=reseller_owner_id, state=state
-            ),
+        inline=await _cat_markup(
+            session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)
         ),
     )
 
@@ -937,7 +1018,6 @@ async def pcm_addon_list(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.service_addons import list_packs
 
     staff = await _ctx_from_callback(
         callback,
@@ -951,13 +1031,12 @@ async def pcm_addon_list(
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
     await state.set_state(None)
-    packs = await list_packs(session, staff, active_only=False)
     await callback.answer()
     if callback.message:
         await safe_edit_text(
             callback.message,
             ADDON_LIST_TEXT,
-            reply_markup=_addon_list_markup(packs, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
+            reply_markup=await _addon_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
 
@@ -1131,7 +1210,7 @@ async def pcm_addon_price_save(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.service_addons import create_pack, list_packs
+    from app.services.service_addons import create_pack
 
     if kb.is_cancel_text(message.text):
         from app.bot.nav_input import try_legacy_cancel
@@ -1182,8 +1261,7 @@ async def pcm_addon_price_save(
         await message.answer(f"خطا: {user_safe_error(e)}")
         return
     await state.set_state(None)
-    packs = await list_packs(session, staff, active_only=False)
-    await finish_text_step(message, state, text=f"✅ بسته «{html.escape(pack.name)}» ذخیره شد." + "\n\nبسته‌ها:", inline=_addon_list_markup(packs, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)))
+    await finish_text_step(message, state, text=f"✅ بسته «{html.escape(pack.name)}» ذخیره شد." + "\n\nبسته‌ها:", inline=await _addon_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)))
 
 
 @router.callback_query(F.data.startswith("pcm:addon:tog:"))
@@ -1195,7 +1273,7 @@ async def pcm_addon_toggle(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.service_addons import get_owned_pack, list_packs
+    from app.services.service_addons import get_owned_pack
 
     staff = await _ctx_from_callback(
         callback,
@@ -1219,13 +1297,12 @@ async def pcm_addon_toggle(
         return
     pack.is_active = not pack.is_active
     await session.commit()
-    packs = await list_packs(session, staff, active_only=False)
     await callback.answer(feedback.SAVED)
     if callback.message:
         await safe_edit_text(
             callback.message,
             ADDON_LIST_TEXT,
-            reply_markup=_addon_list_markup(packs, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
+            reply_markup=await _addon_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
 
@@ -1238,7 +1315,7 @@ async def pcm_addon_delete(
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
 ):
-    from app.services.service_addons import delete_pack, list_packs
+    from app.services.service_addons import delete_pack
 
     staff = await _ctx_from_callback(
         callback,
@@ -1260,13 +1337,12 @@ async def pcm_addon_delete(
     except Exception as e:
         await callback.answer(user_safe_error(e, limit=160), show_alert=True)
         return
-    packs = await list_packs(session, staff, active_only=False)
     await callback.answer(feedback.DELETED)
     if callback.message:
         await safe_edit_text(
             callback.message,
             ADDON_LIST_TEXT,
-            reply_markup=_addon_list_markup(packs, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
+            reply_markup=await _addon_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)),
         )
 
 
@@ -1330,7 +1406,6 @@ async def pcm_addon_edit_save(
 ):
     from app.services.service_addons import (
         get_owned_pack,
-        list_packs,
         update_pack,
     )
 
@@ -1434,5 +1509,4 @@ async def pcm_addon_edit_save(
         await message.answer(f"خطا: {user_safe_error(e)}")
         return
     await state.set_state(None)
-    packs = await list_packs(session, staff, active_only=False)
-    await finish_text_step(message, state, text=feedback.SAVED_CHECK + "\n\nبسته‌ها:", inline=_addon_list_markup(packs, ui=await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)))
+    await finish_text_step(message, state, text=feedback.SAVED_CHECK + "\n\nبسته‌ها:", inline=await _addon_markup(session, staff, state, await _pcm_ui(session, reseller_owner_id=reseller_owner_id, state=state)))

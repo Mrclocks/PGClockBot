@@ -8,18 +8,23 @@ from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import StatesGroup
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import Message
 
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
+from app.bot import bot_routers
 from app.bot import message_button_picker as picker
 from app.bot.handlers import admin, reply_nav
 from app.bot.handlers.admin import AdminStates
 from app.bot.handlers.reseller import ResellerStates
+from app.bot.handlers.service_hold_bot import ServiceHoldStates
+from app.bot.handlers.account_hold_bot import AccountHoldStates
 from app.bot.handlers.support import SupportStates
 from app.bot.handlers.support_screen import CustomerTicketStates
+from app.bot.verbatim_input import VERBATIM_TEXT_INPUT_STATES
 from app.db.models import BotUser, Role
 from app.services.formatting import bot_user_panel_label
 from app.services.users_quick import wrap_staff_dm
@@ -60,6 +65,25 @@ class FreeTextPromptFilterTests(unittest.TestCase):
         result = asyncio.run(_press_admin(home, fsm_state=AdminStates.user_message))
         self.assertEqual(result["reply_action"], kb.REPLY_ACTION_HOME)
 
+    def test_a_hold_reason_that_matches_a_submenu_label_stays_the_reason(self) -> None:
+        trial_label = kb._label_or(default_ui(), "btn_shop_kind_trial", "تست")
+        for fsm_state in (ServiceHoldStates.reason, AccountHoldStates.reason):
+            with self.subTest(state=fsm_state.state):
+                self.assertFalse(asyncio.run(_press_admin(trial_label, fsm_state=fsm_state)))
+
+    def test_every_typed_text_prompt_keeps_submenu_labels_as_text(self) -> None:
+        bot_routers()  # imports every handler module, so every prompt state exists
+        typed = ("reason", "note", "text", "body", "title", "message", "description", "comment", "caption")
+        # Its router runs before the menu router, so labels never reach the menu there.
+        before_menu = {"BotTextStates:owner_text", "BotTextStates:shop_text"}
+        guarded = reply_nav.FREE_TEXT_INPUT_STATES | VERBATIM_TEXT_INPUT_STATES | before_menu
+        missing = sorted(
+            name
+            for name in _all_state_names()
+            if any(word in name.split(":", 1)[1] for word in typed) and name not in guarded
+        )
+        self.assertEqual(missing, [])
+
     def test_free_text_state_names_match_real_states(self) -> None:
         for fsm_state in (
             AdminStates.user_message,
@@ -71,6 +95,16 @@ class FreeTextPromptFilterTests(unittest.TestCase):
             CustomerTicketStates.focus,
         ):
             self.assertIn(fsm_state.state, reply_nav.FREE_TEXT_INPUT_STATES)
+
+
+def _all_state_names() -> set[str]:
+    names: set[str] = set()
+    pending = list(StatesGroup.__subclasses__())
+    while pending:
+        group = pending.pop()
+        pending.extend(group.__subclasses__())
+        names.update(str(st.state) for st in group.__states__)
+    return names
 
 
 def _reseller(*, role: str = Role.RESELLER.value) -> BotUser:

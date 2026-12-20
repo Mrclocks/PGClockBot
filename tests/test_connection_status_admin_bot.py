@@ -15,7 +15,6 @@ from aiogram.types import CallbackQuery, Chat, Message, User
 from connection_monitor_support import MonitorDatabaseCase
 
 from app.bot import keyboards
-from app.bot.admin_menu_entries import ServerExtras
 from app.bot.nav_inline import pg_hub_keyboard
 from app.bot.connection_status_admin_ui import parse_monitor_callback
 from app.bot.connection_status_admin_ui import monitor_error
@@ -53,7 +52,7 @@ class MonitorAdminBotTests(MonitorDatabaseCase):
 
     async def test_server_screen_has_a_direct_status_button(self) -> None:
         ui = {**DEFAULT_SETTINGS, "btn_connection_status_admin": "تست هاست‌ها"}
-        inline = pg_hub_keyboard(ui, features=frozenset(), server=ServerExtras())
+        inline = pg_hub_keyboard(ui, features=frozenset(), owner=True)
         entry = next(button for row in inline.inline_keyboard for button in row if button.text == "تست هاست‌ها")
         self.assertEqual(entry.callback_data, "cma:home:0")
         with patch.object(CallbackQuery, "answer", new_callable=AsyncMock), \

@@ -30,6 +30,7 @@ from app.services.resellers import (
 )
 from app.services.shop_usernames import ShopUsernameAffixes
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
+from tests.pg_role_fakes import as_owner_account
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,6 +40,7 @@ class FakePasarGuard:
         self.admins: dict[str, dict] = {}
         self.reachable = reachable
         self.create_admin = AsyncMock(side_effect=self._create)
+        as_owner_account(self)
 
     async def _create(self, payload: dict) -> dict:
         self.admins[payload["username"]] = {"id": len(self.admins) + 1, "username": payload["username"]}

@@ -18,6 +18,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot import hold_buttons
 from app.bot import keyboards as kb
 from app.bot.auth import is_bot_owner_principal
 from app.bot.handlers.reseller_customer_tools import shop_bot_staff
@@ -39,7 +40,7 @@ from app.services.reseller_access import load_reseller_actor
 logger = logging.getLogger(__name__)
 router = Router(name="account_hold_bot")
 
-PREFIX = kb.ACCOUNT_HOLD_PREFIX
+PREFIX = hold_buttons.ACCOUNT_HOLD_PREFIX
 KIND_CUSTOMER = "c"
 KIND_SHOP = "s"
 STATUS_TEXT = {
@@ -67,7 +68,7 @@ async def _owner_staff(session: AsyncSession, db_user: BotUser) -> dict[str, Any
     }
 
 
-async def _actor(session: AsyncSession, db_user: BotUser, *, is_reseller_bot: bool,
+async def hold_actor(session: AsyncSession, db_user: BotUser, *, is_reseller_bot: bool,
                  reseller_owner_id: int | None) -> dict[str, Any] | None:
     """Staff dict of the person acting on this bot, or None when they may not act here.
 
@@ -121,9 +122,9 @@ def _panel_markup(kind: str, target: int, panel: HoldPanel, staff: dict[str, Any
     rows: list[list[InlineKeyboardButton]] = []
     hold = panel.hold
     if hold is None:
-        rows.append([InlineKeyboardButton(text="⛔ غیرفعال کن", callback_data=f"{PREFIX}:{kind}d:{target}")])
+        rows.append([hold_buttons.hold_apply_button(f"{PREFIX}:{kind}d:{target}")])
     elif hold.releasable and hold.status in ("applying", "held"):
-        rows.append([InlineKeyboardButton(text="✅ فعال‌سازی دوباره", callback_data=f"{PREFIX}:{kind}e:{target}")])
+        rows.append([hold_buttons.hold_release_button(f"{PREFIX}:{kind}e:{target}")])
     rows.append([_back(kind, target, staff)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -132,7 +133,7 @@ def _panel_markup(kind: str, target: int, panel: HoldPanel, staff: dict[str, Any
 async def ahb_show(callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
                    is_reseller_bot: bool = False, reseller_owner_id: int | None = None) -> None:
     parsed = _parse(callback.data)
-    staff = await _actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
     panel = await _panel(session, staff, *parsed) if staff and parsed else None
     if panel is None:
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
@@ -149,7 +150,7 @@ async def ahb_show(callback: CallbackQuery, session: AsyncSession, db_user: BotU
 async def ahb_ask_reason(callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser,
                          is_reseller_bot: bool = False, reseller_owner_id: int | None = None) -> None:
     kind, target = callback.data.split(":")[1][0], int(callback.data.split(":")[2])
-    staff = await _actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
     if staff is None or await _panel(session, staff, kind, target) is None:
         await callback.answer(feedback.NO_ACCESS, show_alert=True)
         return
@@ -187,7 +188,7 @@ async def ahb_enable(callback: CallbackQuery, session: AsyncSession, db_user: Bo
 
 async def _run(message: Message, session: AsyncSession, db_user: BotUser, kind: str, target: int, call: Any,
                done: str, *, is_reseller_bot: bool, reseller_owner_id: int | None) -> None:
-    staff = await _actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
+    staff = await hold_actor(session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id)
     markup = InlineKeyboardMarkup(inline_keyboard=[[_back(kind, target, staff)]])
     if staff is None or not target:
         await message.answer(feedback.NO_ACCESS)

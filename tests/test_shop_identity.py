@@ -23,6 +23,7 @@ from app.services.shop_identity import (
 )
 from app.services.web_auth import hash_password
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_owner_account
 
 PASSWORD = "AaBb12!@CdEf"
 NEW_PASSWORD = "ZzYy34#$XwVu"
@@ -32,6 +33,7 @@ class FakePasarGuard:
     def __init__(self) -> None:
         self.admins: dict[str, dict] = {}
         self.create_admin = AsyncMock(side_effect=self._create)
+        as_owner_account(self)
 
     async def _create(self, payload: dict) -> dict:
         self.admins[payload["username"]] = {"id": len(self.admins) + 1, "username": payload["username"]}

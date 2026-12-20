@@ -18,7 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin, require_bot_owner_handler
 from app.bot.handlers.admin_states import AdminStates
-from app.bot.nav_input import finish_text_step, form_origin
+from app.bot.handlers.plan_extra_offer_bot import open_offer_row
+from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER, QuickAnswer, finish_text_step, form_origin
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, Plan
@@ -182,6 +183,7 @@ def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMark
             [kb._ikb(carry_button_text(p, kind), callback_data=f"adm:plan:flag:carry:{code}:{p.id}")]
             for code, kind in CARRY_CODES.items()
         ],
+        open_offer_row(p),
         [
             kb._ikb(
                 "⏸ خاموش" if p.is_active else "▶️ روشن",
@@ -324,13 +326,13 @@ async def adm_plan_edit_ask(
     prompts = {
         "name": "نام جدید پلن:",
         "price": "قیمت جدید را به تومان بفرستید:",
-        "days": "مدت را به روز بفرستید. برای نامحدود <code>0</code> بفرستید:",
-        "gb": "حجم را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        "days": "مدت را به روز بفرستید، یا «♾ نامحدود» را بزنید:",
+        "gb": "حجم را به گیگابایت بفرستید، یا «♾ نامحدود» را بزنید:",
         "hwid": BOT_DEVICE_PROMPT,
-        "desc": "توضیح (خالی = حذف):",
+        "desc": "توضیح را بفرستید، یا «🗑 پاک کردن» را بزنید:",
         "sort": "ترتیب نمایش را با عدد بفرستید؛ عدد کوچک‌تر بالاتر نمایش داده می‌شود:",
-        "prefix": "پیشوند نام کاربری پاسارگارد (خالی = پیش‌فرض):",
-        "suffix": "پسوند نام کاربری پاسارگارد (خالی = حذف):",
+        "prefix": "پیشوند نام کاربری پاسارگارد را بفرستید، یا «↩️ پیش‌فرض» را بزنید:",
+        "suffix": "پسوند نام کاربری پاسارگارد را بفرستید، یا «🗑 پاک کردن» را بزنید:",
     }
     await state.update_data(
         user_plan_edit_id=int(pid_raw),
@@ -349,6 +351,7 @@ async def adm_plan_edit_ask(
         return_to=f"adm:plan:view:{pid_raw}",
         fsm_state=AdminStates.plan_edit_field,
         edit=True,
+        quick=_PLAN_FIELD_QUICK.get(field, ()),
     )
 
 
@@ -369,6 +372,9 @@ def _set_plan_gb(plan: Plan, message: Message, text: str) -> None:
 
 
 def _set_plan_description(plan: Plan, message: Message, text: str) -> None:
+    if text == CLEAR_VALUE:
+        plan.description, plan.description_rich = None, None
+        return
     desc, premium = premium_text_from_message(message.text, message.entities)
     plan.description, plan.description_rich = desc or None, premium
 
@@ -378,6 +384,23 @@ def _set_plan_hwid(plan: Plan, message: Message, text: str) -> None:
     set_plan_device_limit(plan, device_limit_from_bot_text(text))
 
 
+# Telegram cannot send an empty message, so clearing a text field is a button that sends «-».
+CLEAR_VALUE = "-"
+
+
+def _cleared(text: str) -> str | None:
+    """A typed prefix or suffix; «-» (the clear button) removes it."""
+    return None if text == CLEAR_VALUE else (text[:64] or None)
+
+
+_PLAN_FIELD_QUICK: dict[str, tuple[QuickAnswer, ...]] = {
+    "days": (UNLIMITED_ANSWER,),
+    "gb": (UNLIMITED_ANSWER,),
+    "desc": (CLEAR_ANSWER,),
+    "prefix": (QuickAnswer("↩️ پیش‌فرض", CLEAR_VALUE),),
+    "suffix": (CLEAR_ANSWER,),
+}
+
 _PLAN_FIELD_SETTERS = {
     "name": _set_plan_name,
     "price": lambda plan, _message, text: setattr(plan, "price", max(0, parse_bot_int(text))),
@@ -386,8 +409,8 @@ _PLAN_FIELD_SETTERS = {
     "hwid": _set_plan_hwid,
     "desc": _set_plan_description,
     "sort": lambda plan, _message, text: setattr(plan, "sort_order", parse_bot_int(text, default=0)),
-    "prefix": lambda plan, _message, text: setattr(plan, "pg_username_prefix", text[:64] or None),
-    "suffix": lambda plan, _message, text: setattr(plan, "pg_username_suffix", text[:64] or None),
+    "prefix": lambda plan, _message, text: setattr(plan, "pg_username_prefix", _cleared(text)),
+    "suffix": lambda plan, _message, text: setattr(plan, "pg_username_suffix", _cleared(text)),
 }
 # Fields whose refusal message is the setter's own, not the generic «enter a number».
 _FIELDS_WITH_OWN_MESSAGE = frozenset({"name", "hwid"})
@@ -514,11 +537,12 @@ async def plan_price(
     await ask_text(
         message,
         state,
-        prompt="مدت اعتبار به روز را بفرستید:\n<code>0</code> یا خالی = نامحدود",
+        prompt="مدت اعتبار به روز را بفرستید، یا «♾ نامحدود» را بزنید:",
         cancel_code="adm_pln",
         return_to=await form_origin(state),
         fsm_state=AdminStates.add_plan_days,
         edit=False,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 
@@ -557,6 +581,7 @@ async def plan_days(
         return_to=await form_origin(state),
         fsm_state=AdminStates.add_plan_gb,
         edit=False,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 

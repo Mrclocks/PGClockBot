@@ -38,9 +38,16 @@ class ShopSaveNormalisationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved.await_args.kwargs["reseller_id"], SHOP_ID)
         return saved
 
-    async def test_force_join_channel_is_saved_normalised(self) -> None:
-        saved = await self.save("force_join_channel", "@MyChannel")
-        self.assertEqual(saved.await_args.args[1:], ("force_join_channel", '[{"id": "@mychannel", "required": true}]'))
+    async def test_a_stale_force_join_text_edit_saves_nothing(self) -> None:
+        # The channel list is edited in its own list editor (fje:*), which keeps titles and links.
+        state = AsyncMock(get_data=AsyncMock(return_value={"edit_key": "force_join_channel"}))
+        message = MagicMock(text="@MyChannel", entities=None, answer=AsyncMock(), delete=AsyncMock())
+        with (
+            patch.object(reseller_settings, "_gate", AsyncMock(return_value=(_shop_profile(), None))),
+            patch.object(reseller_settings, "set_setting", AsyncMock()) as saved,
+        ):
+            await reseller_settings.settings_edit_save(message, state, MagicMock(), SimpleNamespace(id=1))
+        saved.assert_not_awaited()
 
     async def test_duplicate_receipt_policy_is_saved_normalised(self) -> None:
         saved = await self.save("receipt_dup_policy", " BLOCK ")

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import page_header %}
+{% from "_ds.html" import ds_sec, ico %}
+{% block title %}اتصال تلگرام نماینده{% endblock %}
+{% block content %}
+<div class="ds ds-settings">
+{{ page_header('telegram', 'اتصال تلگرام نماینده', back='/resellers?edit=' ~ shop_id, back_label='ویرایش نماینده') }}
+<div class="ds-page-stack">
+
+  {% call ds_sec('لینک یک‌بارمصرف') %}
+    <div class="form-stack magic-links-stack">
+      {% if link_url %}
+      <div class="magic-link-item">
+        <span class="magic-link-label" id="owner-link-label">لینک اتصال در ربات اصلی</span>
+        <div class="magic-link-field has-copy" dir="ltr">
+          <input class="magic-link-input" type="text" readonly value="{{ link_url }}" id="owner-link"
+                 title="{{ link_url }}" aria-labelledby="owner-link-label" />
+          <button type="button" class="magic-link-copy" data-copy="{{ link_url }}" data-copy-from="#owner-link"
+                  data-copy-idle="کپی" aria-label="کپی لینک اتصال">{{ btn_icon('copy', 'btn-ico') }}کپی</button>
+        </div>
+      </div>
+      {% endif %}
+      <div class="magic-link-item">
+        <span class="magic-link-label" id="owner-cmd-label">یا این دستور را در ربات اصلی بفرستید</span>
+        <div class="magic-link-field has-copy" dir="ltr">
+          <input class="magic-link-input" type="text" readonly value="{{ start_command }}" id="owner-cmd"
+                 title="{{ start_command }}" aria-labelledby="owner-cmd-label" />
+          <button type="button" class="magic-link-copy" data-copy="{{ start_command }}" data-copy-from="#owner-cmd"
+                  data-copy-idle="کپی" aria-label="کپی دستور اتصال">{{ btn_icon('copy', 'btn-ico') }}کپی</button>
+        </div>
+      </div>
+      <div class="ds-note" data-tone="danger" role="note">{{ ico('shield') }}<span>هر کسی این لینک را در {{ ttl_minutes | fa }} دقیقهٔ آینده باز کند صاحب این فروشگاه در تلگرام می‌شود. آن را فقط برای خود نماینده بفرستید. لینک یک بار کار می‌کند و دوباره نمایش داده نمی‌شود؛ ساختن لینک تازه، لینک قبلی را باطل می‌کند.</span></div>
+    </div>
+  {% endcall %}
+
+  {% call ds_sec('مراحل') %}
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong>۱. ارسال لینک</strong><small>لینک یا دستور بالا را برای نماینده بفرستید.</small></span></li>
+      <li><span class="bc-line-copy"><strong>۲. باز کردن با حساب خود نماینده</strong><small>نماینده با همان حساب تلگرامی که می‌خواهد با آن کار کند، لینک را در ربات اصلی باز می‌کند.</small></span></li>
+      <li><span class="bc-line-copy"><strong>۳. پایان</strong><small>ربات پیام تأیید می‌فرستد و از آن پس نمایندگی و خرید بستهٔ ترافیکی در همان حساب دیده می‌شود.</small></span></li>
+      <li><span class="bc-line-copy"><strong>حساب دارای سابقه</strong><small>اگر آن حساب تلگرام در ربات خرید، سرویس، موجودی یا زیرمجموعه داشته باشد، برای حفظ اطلاعاتش وصل نمی‌شود.</small></span></li>
+    </ul>
+  {% endcall %}
+
+</div>
+</div>
+{% endblock %}

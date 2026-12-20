@@ -3,7 +3,8 @@ or remove them, and the channel's automatic buttons under every new post.
 
 A channel chooses how its buttons work (``share_links``): links that survive a forward («link», the default), or
 buttons that report each tap to the bot, which then opens the same link («tap»). A screen never opens inside the
-channel. A post may be scheduled; the worker in ``channel_post_schedule`` sends it when due. Stored buttons are
+channel. A post may be scheduled; the worker in ``channel_post_schedule`` sends it when due, with the publishing
+options (``PostOptions``: silent, protected, link preview) stored on it. Stored buttons are
 validated again for the tenant before every send or edit, so a link permission or a plan that was withdrawn
 since is dropped.
 
@@ -17,6 +18,7 @@ tried again. No database transaction stays open while Telegram is called.
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 import secrets
 from dataclasses import dataclass
@@ -24,7 +26,14 @@ from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import BufferedInputFile, FSInputFile, InlineKeyboardMarkup, Message, ReplyParameters
+from aiogram.types import (
+    BufferedInputFile,
+    FSInputFile,
+    InlineKeyboardMarkup,
+    LinkPreviewOptions,
+    Message,
+    ReplyParameters,
+)
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,6 +65,7 @@ STATUS_FAILED = "failed"
 STATUS_REMOVED = "removed"
 STATUS_SCHEDULED = "scheduled"
 STATUS_CANCELLED = "cancelled"
+STATUS_DELETED = "deleted"
 STATUS_LABELS = {
     STATUS_SCHEDULED: "زمان‌بندی‌شده",
     STATUS_CANCELLED: "لغو شد",
@@ -64,6 +74,7 @@ STATUS_LABELS = {
     STATUS_REVIEW: "نامشخص",
     STATUS_FAILED: "ناموفق",
     STATUS_REMOVED: "دکمه حذف شد",
+    STATUS_DELETED: "از کانال حذف شد",
 }
 ERROR_REJECTED = "rejected"
 ERROR_NO_RIGHTS = "no_rights"
@@ -73,7 +84,9 @@ ERROR_MEDIA_GONE = "media_gone"
 ERROR_NO_BOT = "no_bot"
 ERROR_SOURCE_GONE = "source_gone"
 ERROR_BUTTONS_MISSING = "buttons_missing"
+ERROR_DELETE_REFUSED = "delete_refused"
 ERROR_MESSAGES = {
+    ERROR_DELETE_REFUSED: "حذف خودکار انجام نشد؛ تلگرام اجازهٔ حذف نداد یا در دسترس نبود. پست را دستی حذف کنید",
     ERROR_SOURCE_GONE: "پیام اصلی شما در گفتگوی ربات پاک شده و فوروارد نشد؛ پست را دوباره بسازید",
     ERROR_BUTTONS_MISSING: "پست فوروارد شد ولی دکمه‌ها زیرش نیامدند؛ از «تغییر دکمه‌ها» دوباره بگذارید",
     ERROR_MEDIA_GONE: "فایل عکس یا ویدیوی این پست دیگر پیدا نشد؛ پست را دوباره بسازید",
@@ -90,7 +103,12 @@ NOT_FOUND = "پست پیدا نشد"
 NO_MESSAGE = "این پست در کانال منتشر نشده است"
 SEND_TIMEOUT_SECONDS = 20
 # The short message under a forwarded post that carries its buttons, when Telegram will not edit the forward.
-FORWARD_BUTTONS_TEXT = "👆"
+# Words, not a lone emoji: Telegram draws a message of one emoji as a large animated sticker.
+FORWARD_BUTTONS_TEXT = "🔻 گزینه‌های این پست"
+PREVIEW_SHOW = "show"
+PREVIEW_OFF = "off"
+PREVIEW_ABOVE = "above"
+LINK_PREVIEWS = (PREVIEW_SHOW, PREVIEW_OFF, PREVIEW_ABOVE)
 # A post still «sending» after this long was left by a crash mid-send: its outcome is unknown.
 SENDING_STALE = timedelta(minutes=2)
 HISTORY_LIMIT = 40
@@ -122,6 +140,44 @@ class PostMedia:
 
 
 @dataclass(frozen=True, slots=True)
+class PostOptions:
+    """How a post goes out: without a notification, protected from forwarding and saving, and how a link preview
+    shows (``link_preview`` applies to a text post the bot sends itself)."""
+
+    silent: bool = False
+    protect: bool = False
+    link_preview: str = PREVIEW_SHOW
+
+    def __post_init__(self) -> None:
+        if self.link_preview not in LINK_PREVIEWS:
+            raise ValueError("حالت پیش‌نمایش لینک نامعتبر است")
+
+
+def post_options(post: ChannelPost) -> PostOptions:
+    """The options a stored post was published (or scheduled) with; an unknown preview value reads as the default."""
+    preview = post.link_preview if post.link_preview in LINK_PREVIEWS else PREVIEW_SHOW
+    return PostOptions(silent=bool(post.silent), protect=bool(post.protect_content), link_preview=preview)
+
+
+def _delivery_options(options: PostOptions) -> dict[str, object]:
+    return {"disable_notification": options.silent, "protect_content": options.protect}
+
+
+def link_preview_options(options: PostOptions) -> LinkPreviewOptions | None:
+    """Telegram's link preview settings for a text post, or ``None`` for its default."""
+    if options.link_preview == PREVIEW_OFF:
+        return LinkPreviewOptions(is_disabled=True)
+    if options.link_preview == PREVIEW_ABOVE:
+        return LinkPreviewOptions(show_above_text=True)
+    return None
+
+
+def buttons_caption(channel: ShopChannel) -> str:
+    """The text of the message that carries a forwarded post's buttons, as Telegram HTML."""
+    return html.escape((channel.buttons_caption or "").strip() or FORWARD_BUTTONS_TEXT)
+
+
+@dataclass(frozen=True, slots=True)
 class PublishRequest:
     """A new post: target channel, Telegram HTML text, optional media, validated buttons and a repeat-safe key."""
 
@@ -134,6 +190,7 @@ class PublishRequest:
     send_after: datetime | None = None
     # (chat id, message id) of the staff member's own message to forward instead of sending a copy made by the bot.
     forward_from: tuple[int, int] | None = None
+    options: PostOptions = PostOptions()
 
 
 def new_request_key() -> str:
@@ -247,11 +304,14 @@ def _media_source(media: PostMedia, *, shop_id: int | None) -> str | BufferedInp
 
 
 async def _send_post(
-    bot: Bot, chat_id: int, text: str, media: PostMedia | None, markup: InlineKeyboardMarkup | None, *, shop_id: int | None
+    bot: Bot, chat_id: int, text: str, media: PostMedia | None, markup: InlineKeyboardMarkup | None, *,
+    shop_id: int | None, post_opts: PostOptions,
 ) -> Message:
-    options = {"reply_markup": markup, "request_timeout": SEND_TIMEOUT_SECONDS}
+    options = {"reply_markup": markup, "request_timeout": SEND_TIMEOUT_SECONDS, **_delivery_options(post_opts)}
     if media is None:
-        return await bot.send_message(chat_id, text, parse_mode="HTML", **options)
+        preview = link_preview_options(post_opts)
+        extra = {"link_preview_options": preview} if preview is not None else {}
+        return await bot.send_message(chat_id, text, parse_mode="HTML", **options, **extra)
     source = _media_source(media, shop_id=shop_id)
     caption = {"caption": text, "parse_mode": "HTML"} if text else {}
     if media.kind == KIND_PHOTO:
@@ -295,7 +355,9 @@ async def deliver_post(
     post_id, chat_id = int(post.id), int(channel.chat_id)
     try:
         markup = await post_markup(session, bot, channel=channel, post=post, buttons=post.buttons)
-        sent = await _send_post(bot, chat_id, post.text, media, markup, shop_id=_tenant(channel))
+        sent = await _send_post(
+            bot, chat_id, post.text, media, markup, shop_id=_tenant(channel), post_opts=post_options(post)
+        )
     except ValueError as exc:
         gone = str(exc) == ERROR_MESSAGES[ERROR_MEDIA_GONE]
         await _set_outcome(session, post_id, status=STATUS_FAILED, error=ERROR_MEDIA_GONE if gone else ERROR_REJECTED)
@@ -325,19 +387,21 @@ async def deliver_post(
     return post
 
 
-async def _buttons_under_forward(
-    bot: Bot, chat_id: int, forwarded_id: int, markup: InlineKeyboardMarkup
+async def buttons_under_forward(
+    bot: Bot, chat_id: int, forwarded_id: int, markup: InlineKeyboardMarkup, *, caption: str, protect: bool = False
 ) -> int | None:
-    """Put the buttons on the forwarded post, or, when Telegram will not edit a forward, on a short message right
-    under it; the id of the message that carries them, or ``None`` when neither worked."""
+    """Put the buttons on the forwarded post, or, when Telegram will not edit a forward, on a short message
+    (``caption``, Telegram HTML) right under it; the id of the message that carries them, or ``None`` when neither
+    worked. The short message never notifies: the post itself already did, or was sent silently."""
     reason = await _edit_markup(bot, chat_id, forwarded_id, markup)
     if reason is None:
         return forwarded_id
     logger.info("forwarded channel post %s takes no buttons; adding them underneath", forwarded_id)
     try:
         companion = await bot.send_message(
-            chat_id, FORWARD_BUTTONS_TEXT, reply_markup=markup, request_timeout=SEND_TIMEOUT_SECONDS,
+            chat_id, caption, parse_mode="HTML", reply_markup=markup, request_timeout=SEND_TIMEOUT_SECONDS,
             reply_parameters=ReplyParameters(message_id=forwarded_id, allow_sending_without_reply=True),
+            disable_notification=True, protect_content=protect,
         )
     except TelegramAPIError:
         logger.warning("buttons under forwarded channel post %s not sent", forwarded_id, exc_info=True)
@@ -351,11 +415,12 @@ async def _deliver_forward(session: AsyncSession, bot: Bot, *, channel: ShopChan
     Only the forward itself is not repeatable: its unknown outcome goes to review. Once it is in the channel the
     post counts as sent, even if its buttons could not be added (staff are told and can add them again).
     """
-    post_id, chat_id = int(post.id), int(channel.chat_id)
+    post_id, chat_id, options = int(post.id), int(channel.chat_id), post_options(post)
+    source = (int(post.source_chat_id), int(post.source_message_id))
     try:
         sent = await bot.forward_message(
-            chat_id, from_chat_id=int(post.source_chat_id), message_id=int(post.source_message_id),
-            request_timeout=SEND_TIMEOUT_SECONDS,
+            chat_id, from_chat_id=source[0], message_id=source[1],
+            request_timeout=SEND_TIMEOUT_SECONDS, **_delivery_options(options),
         )
     except TelegramRetryAfter:
         await _set_outcome(session, post_id, status=STATUS_FAILED, error=ERROR_SLOW_DOWN)
@@ -376,13 +441,28 @@ async def _deliver_forward(session: AsyncSession, bot: Bot, *, channel: ShopChan
         "status": STATUS_SENT, "error": None, "message_id": forwarded_id, "sent_at": datetime.now(timezone.utc),
     }
     await _set_outcome(session, post_id, **values)
+    await _drop_forwarded_source(bot, post_id, source)
     markup = await post_markup(session, bot, channel=channel, post=post, buttons=post.buttons) if post.buttons else None
     if markup is not None:
-        holder = await _buttons_under_forward(bot, chat_id, forwarded_id, markup)
+        holder = await buttons_under_forward(
+            bot, chat_id, forwarded_id, markup, caption=buttons_caption(channel), protect=options.protect
+        )
         extra = {"buttons_message_id": holder} if holder is not None else {"error": ERROR_BUTTONS_MISSING}
         await _set_outcome(session, post_id, **extra)
     await session.refresh(post)
     return post
+
+
+async def _drop_forwarded_source(bot: Bot, post_id: int, source: tuple[int, int]) -> None:
+    """The staff member's message in the bot chat stayed only to be forwarded; once it is in the channel it goes.
+
+    Runs after the outcome is saved, also for a scheduled post the job sends later. Best effort: Telegram
+    refuses to delete a private message older than 48 hours, and then it merely stays in the chat.
+    """
+    try:
+        await bot.delete_message(source[0], source[1])
+    except TelegramAPIError:
+        logger.debug("forwarded channel post %s: source message not deleted", post_id, exc_info=True)
 
 
 def _forward_error(exc: TelegramBadRequest | TelegramForbiddenError) -> str:
@@ -416,6 +496,8 @@ async def publish_post(session: AsyncSession, bot: Bot, *, shop_id: int | None, 
         send_after=send_after, request_key=key, created_by=(request.created_by or "")[:128] or None,
         source_chat_id=request.forward_from[0] if request.forward_from else None,
         source_message_id=request.forward_from[1] if request.forward_from else None,
+        silent=request.options.silent, protect_content=request.options.protect,
+        link_preview=request.options.link_preview,
     )
     claimed = await _claim_publish(session, post)
     if claimed is None:
@@ -533,7 +615,7 @@ async def change_post_buttons(
     post = await get_post(session, shop_id, post_id)
     if post is None:
         raise ValueError(NOT_FOUND)
-    if not post.message_id:
+    if not post.message_id or post.status == STATUS_DELETED:
         raise ValueError(NO_MESSAGE)
     channel = require_right(await get_channel(session, shop_id, int(post.channel_id)), edit=True)
     return await _apply_buttons(session, bot, channel=channel, post=post, buttons=buttons, fresh=False)

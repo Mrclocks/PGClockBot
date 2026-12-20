@@ -16,7 +16,7 @@ from aiogram.types import InlineKeyboardMarkup, ReplyKeyboardMarkup
 
 from app.bot import admin_menu
 from app.bot import keyboards as kb
-from app.bot.admin_menu_entries import ServerExtras
+from app.bot.admin_menu_entries import SupportExtras
 from app.bot import nav_inline as hubs
 from app.bot import reply_keyboards as rk
 from app.db.models import Plan, ResellerProfile
@@ -227,17 +227,18 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         ),
         "hub.admin.reports": lambda: admin_menu.admin_reports_hub_keyboard(ui),
         "hub.admin.marketing": lambda: hubs.admin_marketing_hub_keyboard(ui),
-        "hub.admin.server": lambda: hubs.pg_hub_keyboard(ui, server=ServerExtras(open_outages=2)),
+        "hub.admin.server": lambda: hubs.pg_hub_keyboard(ui, owner=True),
+        "hub.admin.support": lambda: admin_menu.admin_support_hub_keyboard(
+            ui, pending_tickets=1, extras=SupportExtras(open_outages=2)
+        ),
         "hub.admin.appearance": lambda: admin_menu.admin_appearance_keyboard(ui),
-        "hub.admin.settings_buy": lambda: admin_menu.admin_buy_settings_keyboard(ui),
-        "hub.admin.settings_help": lambda: admin_menu.admin_help_settings_keyboard(ui),
         "hub.admin.pg": lambda: hubs.pg_hub_keyboard(ui),
         "hub.admin.pg_read_only": lambda: hubs.pg_hub_keyboard(ui, can_create_user=False),
         "hub.admin.loyalty": lambda: hubs.admin_loyalty_manage_hub_keyboard(ui),
         "hub.admin.loyalty_without_tiers": lambda: hubs.admin_loyalty_manage_hub_keyboard(
             ui, include_tiers=False
         ),
-        "hub.admin.users": lambda: hubs.admin_users_hub_keyboard(ui, pending_tickets=1),
+        "hub.admin.users": lambda: hubs.admin_users_hub_keyboard(ui),
         "hub.admin.resellers": lambda: hubs.admin_resellers_hub_keyboard(ui),
         "hub.admin.resellers_with_payg_review": lambda: hubs.admin_resellers_hub_keyboard(ui, pending_payg_review=2),
         "hub.admin.settings": lambda: hubs.admin_settings_hub_keyboard(ui),

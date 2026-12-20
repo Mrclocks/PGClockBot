@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from datetime import datetime, timedelta, timezone
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,13 +12,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 
 import httpx
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db import Base
+from app.jobs import scheduler
 from app.db.models import BotUser, Payment, PaymentMethod, PaymentSettlement, PaymentStatus, Role, SettlementStatus
 from app.services import bbc_settlement as flow
 from app.services.payment_providers import bezanbecard as bbc
+from app.services.payment_settlement import PSP_SETTLING_STALE_AFTER
 from app.services.users import clear_settings_cache, set_setting
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
@@ -353,6 +356,65 @@ class LinkTests(_Db):
             with patch.object(bbc, "get_order", AsyncMock(side_effect=bbc.BbcUnreachable("x"))):
                 await flow.handle_bbc_link(session, settlement_id=row.id, tenant_key=0, token=token)
         self.assertEqual(row.status, SettlementStatus.AWAITING.value)
+
+
+class StuckSettlingTests(_Db):
+    """A crash between the money claim and SETTLED is finished by the «بزن به کارت» job."""
+
+    async def _stuck(self, *, approved: bool, claimed_ago: timedelta) -> int:
+        async with self.Session() as session:
+            payment = await self._payment(session)
+            row = await self._checkout(session, payment)
+            if approved:
+                payment.status = PaymentStatus.APPROVED.value
+            await session.execute(
+                update(PaymentSettlement)
+                .where(PaymentSettlement.id == row.id)
+                .values(
+                    status=SettlementStatus.SETTLING.value,
+                    updated_at=datetime.now(timezone.utc) - claimed_ago,
+                )
+            )
+            await session.commit()
+            return int(row.id)
+
+    async def _run_job(self) -> AsyncMock:
+        core_delivery = AsyncMock()
+        with patch.object(scheduler, "SessionLocal", self.Session), \
+                patch.object(flow, "poll_bbc_settlements", AsyncMock(return_value=0)), \
+                patch("app.services.payment_settlement.notify_after_settlement", core_delivery):
+            await scheduler.run_bbc_settlement_poll()
+            await scheduler.run_bbc_settlement_poll()
+        return core_delivery
+
+    async def _row_by_id(self, settlement_id: int) -> PaymentSettlement:
+        async with self.Session() as session:
+            row = await session.get(PaymentSettlement, settlement_id)
+            assert row is not None
+            return row
+
+    async def test_an_approved_payment_is_finished_and_delivered_once(self) -> None:
+        sid = await self._stuck(approved=True, claimed_ago=PSP_SETTLING_STALE_AFTER + timedelta(minutes=1))
+        core_delivery = await self._run_job()
+        row = await self._row_by_id(sid)
+        self.assertEqual(row.status, SettlementStatus.SETTLED.value)
+        core_delivery.assert_awaited_once()
+        async with self.Session() as session:
+            # The «بزن به کارت» poller shares the delivery claim, so it does not send it again.
+            await flow.deliver_once(session, await session.get(PaymentSettlement, sid))
+        self.delivered.assert_not_awaited()
+
+    async def test_an_unapproved_claim_is_reopened_for_the_poller(self) -> None:
+        sid = await self._stuck(approved=False, claimed_ago=PSP_SETTLING_STALE_AFTER + timedelta(minutes=1))
+        core_delivery = await self._run_job()
+        self.assertEqual((await self._row_by_id(sid)).status, SettlementStatus.AWAITING.value)
+        core_delivery.assert_not_awaited()
+
+    async def test_a_recent_claim_is_left_to_the_settle_in_progress(self) -> None:
+        sid = await self._stuck(approved=True, claimed_ago=timedelta(minutes=1))
+        core_delivery = await self._run_job()
+        self.assertEqual((await self._row_by_id(sid)).status, SettlementStatus.SETTLING.value)
+        core_delivery.assert_not_awaited()
 
 
 class TopupReuseTests(_Db):

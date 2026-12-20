@@ -38,8 +38,9 @@ function trigger(attrs) {
 /**
  * hash: the address fragment at launch (Telegram puts #tgWebAppData=… there).
  * launch: a stand-in for launch.js's PGMiniLaunch ({ initData, sdk: Promise<boolean> }).
+ * setTimeout: replaces the timer, which otherwise runs its callback at once.
  */
-function loadMiniApp({ routes, initData = "query_id=x&hash=y", confirm = () => true, telegram = true, pathname = "/miniapp/", hash = "", launch = null }) {
+function loadMiniApp({ routes, initData = "query_id=x&hash=y", confirm = () => true, telegram = true, pathname = "/miniapp/", hash = "", launch = null, setTimeout = null }) {
   const elements = new Map();
   const element = (id) => {
     if (!elements.has(id)) elements.set(id, fakeElement(id));
@@ -77,7 +78,7 @@ function loadMiniApp({ routes, initData = "query_id=x&hash=y", confirm = () => t
     location,
     history: { replaceState: (_a, _b, hash) => { location.hash = hash; } },
     scrollTo() {},
-    setTimeout: (fn) => { fn(); return 0; },
+    setTimeout: setTimeout || ((fn) => { fn(); return 0; }),
     clearTimeout() {},
     confirm,
     open: (url) => calls.push({ method: "OPEN", url }),

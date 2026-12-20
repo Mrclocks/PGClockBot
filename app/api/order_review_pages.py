@@ -12,7 +12,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus, Plan
+from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentStatus
 from app.services.orders import (
     approve_payment,
     cancel_order,
@@ -31,6 +31,21 @@ from app.services.support_button import support_markup
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
+
+
+async def _notify_approved_payment(
+    session: AsyncSession, payment: Payment, order: Order | None
+) -> None:
+    """Deliver subscription/top-up notice after web approval, recording bot/send failures."""
+    try:
+        # Local import: payment_settlement imports bot/delivery modules lazily.
+        from app.services.payment_settlement import notify_after_settlement
+
+        await notify_after_settlement(session, payment, order)
+    except Exception:
+        logger.warning(
+            "payment_approve: post-approve notify failed payment=%s", payment.id, exc_info=True
+        )
 
 
 def register_order_review_pages(  # noqa: C901 - counts the nested routes; each is listed on its own
@@ -266,45 +281,7 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
             return redirect_msg("/finance?tab=payments", err=operator_error(e))
         user = await session.get(BotUser, payment.user_id)
         if user:
-            try:
-                from app.services.delivery import send_delivery_to_user
-                from app.services.notifications import notify_new_subscription, notify_wallet_topup_ok
-                from app.services.reseller_bots import open_notify_bot_for_user
-
-                bot, should_close = await open_notify_bot_for_user(
-                    session, user, shop_id=payment_shop_id(payment, order)
-                )
-                try:
-                    try:
-                        await send_delivery_to_user(
-                            bot, user.telegram_id, session, payment, order
-                        )
-                    except Exception as send_exc:
-                        if order is not None:
-                            from app.services.delivery_failures import note_delivery_send_failure
-
-                            await note_delivery_send_failure(
-                                session, order=order, payment=payment, error=str(send_exc)
-                            )
-                        raise
-                    if payment.is_wallet_topup:
-                        await notify_wallet_topup_ok(bot, session, payment, user.telegram_id)
-                    elif order:
-                        plan = await session.get(Plan, order.plan_id) if order.plan_id else None
-                        await notify_new_subscription(
-                            bot,
-                            session,
-                            order=order,
-                            user_tg_id=user.telegram_id,
-                            user_name=user.full_name or user.username,
-                            plan_name=plan.name if plan else None,
-                            needs_approval=False,
-                        )
-                finally:
-                    if should_close:
-                        await bot.session.close()
-            except Exception:
-                logger.debug("payment_approve: ignored failure", exc_info=True)
+            await _notify_approved_payment(session, payment, order)
         return redirect_msg("/finance?tab=payments", ok="پرداخت تأیید شد")
 
     @app.post("/payments/{payment_id}/reject")

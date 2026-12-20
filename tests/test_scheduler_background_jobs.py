@@ -36,6 +36,8 @@ OPERATIONS = {
     # Cheap authenticated probe that heals/rebuilds the PasarGuard link; needs no bot.
     "pg_link_watchdog",
     "bbc_settlement_poll",
+    # Re-reads open CardPay payments and finishes crashed settles; needs no running bot.
+    "cardpay_settlement_poll",
     "psp_settlement_poll",
     # Retries paid orders the panel did not apply; needs no running bot.
     "paid_order_recovery",
@@ -45,6 +47,8 @@ OPERATIONS = {
     "admin_subscription_cleanup",
     # Turns held customers and shops off on the panel, and back on at release; needs no running bot.
     "account_holds",
+    # Turns single held services off on the panel, and back on at release; needs no running bot.
+    "service_holds",
     # Queues the warnings before an expired service is deleted; needs no running bot.
     "service_cleanup",
     # Puts timed quick switches back when their time comes; needs no running bot.
@@ -70,7 +74,7 @@ OPERATIONS = {
     # Caches each service's connection and usage for audience segments; needs no running bot.
     "service_activity",
 }
-NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts"}
+NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts", "stale_receipts"}
 
 
 class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):

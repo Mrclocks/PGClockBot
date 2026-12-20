@@ -188,6 +188,21 @@ class StaffViewsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("<Platform Guest>", text)
         self.assertNotIn("Shopper", text)
 
+    async def test_trial_filters_are_tabs_inside_the_rich_message_and_names_stay_plain(self) -> None:
+        _, edit = await self.trial_view("tru:l:buyers:0", OWNER_SESSION)
+        kwargs = edit.await_args.kwargs
+        blocks = kwargs["rich_message"].model_dump(exclude_none=True)["blocks"]
+        tabs = [b for block in blocks if "buttons" in block for b in block["buttons"]]
+        self.assertEqual([t["callback_data"] for t in tabs], ["tru:l:all:0", "tru:l:non_buyers:0", "tru:l:buyers:0"])
+        self.assertEqual([t.get("style") for t in tabs], [None, None, "primary"])
+        self.assertNotIn("tru:l:all:0", callbacks(kwargs["reply_markup"]))
+        self.assertEqual(kwargs["text_markup"].inline_keyboard[0][2].text, "✓ خریدار")
+        # A rich paragraph is plain text: a name never becomes markup there either.
+        _, everyone = await self.trial_view("tru:l:all:0", OWNER_SESSION)
+        paragraphs = str(everyone.await_args.kwargs["rich_message"].model_dump(exclude_none=True)["blocks"])
+        self.assertIn("<Platform Guest>", paragraphs)
+        self.assertNotIn("&lt;", paragraphs)
+
     async def test_trial_list_denied_without_permission(self) -> None:
         callback, edit = await self.trial_view("tru:l:all:0", None)
         callback.answer.assert_awaited_once_with(feedback.NO_ACCESS, show_alert=True)

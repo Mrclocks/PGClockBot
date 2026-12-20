@@ -73,6 +73,8 @@ class OwnerSettingsCancelTests(unittest.IsolatedAsyncioTestCase):
     async def test_trial_prompts_return_to_the_trial_screen(self) -> None:
         _text, buttons = await self._typed_cancel(edit_loc=("service", "trial"))
         self.assertIn("adm:st:trial:name", buttons)
+        _text, buttons = await self._typed_cancel(edit_loc=("trial", "trial"))
+        self.assertIn("adm:st:trial:name", buttons)
 
     async def test_without_an_origin_the_hub_is_shown(self) -> None:
         text, _buttons = await self._typed_cancel()

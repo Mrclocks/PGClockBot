@@ -4,7 +4,8 @@ channel's automatic buttons, and changing or removing one post's buttons.
 Buttons are chosen with the shared button picker (``message_button_picker``) and checked again for the tenant
 before anything reaches Telegram. Each step re-resolves the tenant and compares it with the one the flow started
 with, so a flow can never continue in another shop. A new post is previewed in this chat exactly as it will
-appear in the channel before staff confirm it.
+appear in the channel before staff confirm it (``channel_post_confirm``); its options, drafts and later edits
+have their own modules (``channel_publish_options``, ``channel_draft_screens``, ``channel_post_manage``).
 """
 
 from __future__ import annotations
@@ -21,6 +22,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.broadcast_media_input import has_content, media_from_message, refusal_text, source_html
 from app.bot.channel_access import ChannelTenant
+from app.bot.channel_post_confirm import (
+    CB_FORWARD,
+    CB_PUBLISH,
+    CB_WHEN,
+    FORWARD_OFF_TOAST,
+    FORWARD_ON_TOAST,
+    ComposeStates,
+    forward_source,
+    has_premium_emoji,
+    media_from_state,
+    options_from_state,
+    release_source,
+    show_confirm,
+)
 from app.bot.handlers.channel_hub import (
     CB_ATTACH,
     CB_AUTO,
@@ -30,6 +45,7 @@ from app.bot.handlers.channel_hub import (
     CB_POST_EDIT,
     open_card,
     parse_id,
+    show_card,
     show_hub,
     show_post,
     tenant_for,
@@ -39,19 +55,16 @@ from app.bot.keyboards import _ikb
 from app.bot.message_button_picker import ask_for_buttons, open_checklist, register_flow
 from app.bot.nav_input import CancelEntry, ask_text, register_cancel_code
 from app.bot.tg_utils import safe_edit_text
-from app.db.models import BotUser, ShopChannel
+from app.db.models import BotUser, ChannelPost, ShopChannel
 from app.services import bot_feedback_texts as feedback
-from app.services.broadcast_media import KIND_PHOTO
 from app.services.broadcast_schedule import TEHRAN, schedule_label
 from app.services.channel_posts import (
     ERROR_BUTTONS_MISSING,
     ERROR_MESSAGES,
     STATUS_SCHEDULED,
-    PostMedia,
     PublishRequest,
     attach_buttons,
     change_post_buttons,
-    channel_markup,
     clean_post_text,
     get_post,
     new_request_key,
@@ -70,21 +83,6 @@ from app.services.users import get_all_settings
 
 router = Router(name="channel_compose")
 
-CB_PUBLISH = "chn:pub"
-CB_WHEN = "chn:wh"
-CB_FORWARD = "chn:fw"
-FORWARD_ON = "↪️ ارسال با فوروارد: روشن ✅"
-FORWARD_OFF = "↪️ ارسال با فوروارد: خاموش"
-FORWARD_ON_TOAST = "پیام خود شما فوروارد می‌شود؛ ایموجی‌های پریمیوم می‌مانند"
-FORWARD_OFF_TOAST = "ربات متن را خودش می‌فرستد؛ ایموجی‌های پریمیوم در کانال نمی‌مانند"
-FORWARD_HINT = (
-    "↪️ با «ارسال با فوروارد»، همان پیامی که برای ربات فرستادید با برچسب «Forwarded from» در کانال می‌آید و "
-    "ایموجی‌های پریمیوم متن می‌مانند. پیامتان را تا انتشار پاک نکنید."
-)
-PREMIUM_HINT = (
-    "⚠️ متن ایموجی پریمیوم دارد: تلگرام در کانال فقط ایموجی‌های پیام فورواردشده را نگه می‌دارد. آیکن پریمیوم "
-    "دکمه‌ها در کانال نمایش داده نمی‌شود."
-)
 CB_WHEN_AT = "chn:wh:"
 CB_AUTO_EDIT = "chn:aue:"
 CB_AUTO_OFF = "chn:auo:"
@@ -95,7 +93,10 @@ FLOW_AUTO = "channel_auto"
 FLOW_EDIT = "channel_edit"
 POST_PROMPT = (
     "📝 متن پست را بفرستید، یا یک عکس یا ویدیو با زیرنویس اختیاری.\n"
-    "قالب‌بندی تلگرام (پررنگ، لینک، نقل‌قول) و ایموجی پریمیوم همان‌طور که می‌فرستید در کانال می‌آید."
+    "قالب‌بندی تلگرام (پررنگ، لینک، نقل‌قول) همان‌طور که می‌فرستید در کانال می‌آید.\n\n"
+    "ℹ️ ایموجی پریمیوم: اگر ربات اجازهٔ فرستادن آن را نداشته باشد، فقط با فوروارد پیام خودتان در کانال می‌ماند؛ "
+    "آن وقت پست با نام شما منتشر می‌شود و دکمه‌ها از پست جدا می‌شوند و در پیام کوتاهی زیر آن می‌آیند. پیش از "
+    "انتشار پیش‌نمایش را می‌بینید و روش را خودتان انتخاب می‌کنید."
 )
 ATTACH_PROMPT = (
     "🔘 پستی را که می‌خواهید زیرش دکمه بیاید از همین کانال برای ربات فوروارد کنید، یا لینک پست را بفرستید "
@@ -103,11 +104,7 @@ ATTACH_PROMPT = (
 )
 EXPIRED = "این مرحله منقضی شده؛ از «کانال‌ها» دوباره شروع کنید."
 NO_BUTTONS_CHOSEN = "دکمه‌ای انتخاب نشد؛ چیزی تغییر نکرد."
-
-
-class ComposeStates(StatesGroup):
-    text = State()
-    confirm = State()
+PUBLISHED = "✅ پست با دکمه‌هایش در کانال منتشر شد."
 
 
 class AttachStates(StatesGroup):
@@ -126,11 +123,11 @@ async def _reopen_hub(message: Message, session: AsyncSession, db_user: BotUser,
 register_cancel_code(CANCEL_CODE, CancelEntry(reopen=_reopen_hub))
 
 
-def _flow_data(tenant: ChannelTenant, **values: object) -> dict[str, object]:
+def flow_data(tenant: ChannelTenant, **values: object) -> dict[str, object]:
     return {"chn_shop": shop_key(tenant.shop_id), **values}
 
 
-async def _flow_tenant(
+async def flow_tenant(
     session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object
 ) -> tuple[ChannelTenant | None, dict]:
     """The tenant, only when it is still the one this flow started in."""
@@ -172,7 +169,7 @@ async def cb_new_post(callback: CallbackQuery, session: AsyncSession, db_user: B
         return
     await callback.answer()
     await state.clear()
-    await state.update_data(**_flow_data(tenant, chn_channel=int(channel.id), chn_request=new_request_key()))
+    await state.update_data(**flow_data(tenant, chn_channel=int(channel.id), chn_request=new_request_key()))
     await ask_text(
         callback, state, prompt=POST_PROMPT, cancel_code=CANCEL_CODE, fsm_state=ComposeStates.text,
         return_to=f"{CB_CARD}{channel.id}", edit=True,
@@ -181,7 +178,7 @@ async def cb_new_post(callback: CallbackQuery, session: AsyncSession, db_user: B
 
 @router.message(ComposeStates.text)
 async def on_post_text(message: Message, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     if tenant is None:
         await state.clear()
         await message.answer(EXPIRED)
@@ -196,63 +193,13 @@ async def on_post_text(message: Message, session: AsyncSession, db_user: BotUser
         await message.answer(f"⚠️ {html.escape(user_safe_error(exc))}")
         return
     media_data = {"kind": media.kind, "file_id": media.file_id} if media is not None else None
-    premium = has_premium_emoji(message)
     await state.update_data(
         chn_text=body, chn_media=media_data, chn_source=[int(message.chat.id), int(message.message_id)],
-        chn_premium=premium, chn_forward=premium,
+        chn_premium=has_premium_emoji(message), chn_forward=False, chn_bot_premium=False,
     )
-    # The message itself may be forwarded to the channel later (now or when a scheduled post is due): keep it.
-    await ask_for_buttons(message, state, flow=FLOW_POST, shop_id=tenant.shop_id, keep_input=True)
-
-
-def has_premium_emoji(message: Message) -> bool:
-    """The text or caption holds a premium (custom) emoji, which only a forward keeps in a channel."""
-    entities = list(message.entities or []) + list(message.caption_entities or [])
-    return any(entity.type == "custom_emoji" for entity in entities)
-
-
-def confirm_markup(ui: dict, channel_id: int, *, forward: bool) -> InlineKeyboardMarkup:
-    """«انتشار», «زمان‌بندی», the forward switch and «بازگشت»."""
-    switch = FORWARD_ON if forward else FORWARD_OFF
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [_ikb("✅ انتشار در کانال", callback_data=CB_PUBLISH, ui=ui, style_id="channels", style_fallback="success")],
-        [_ikb("⏰ زمان‌بندی", callback_data=CB_WHEN, ui=ui, style_id="channels", style_fallback="secondary")],
-        [InlineKeyboardButton(text=switch, callback_data=CB_FORWARD)],
-        [kb.back_button(ui, f"{CB_CARD}{channel_id}")],
-    ])
-
-
-def confirm_text(channel: ShopChannel, *, premium: bool) -> str:
-    text = f"پست بالا همین‌طور در کانال «{html.escape(channel.title or 'بی‌نام')}» منتشر شود؟\n\n{FORWARD_HINT}"
-    return f"{text}\n{PREMIUM_HINT}" if premium else text
-
-
-def _forward_source(data: dict) -> tuple[int, int] | None:
-    """The staff member's own message to forward, when «ارسال با فوروارد» is on."""
-    source = data.get("chn_source")
-    if not data.get("chn_forward") or not isinstance(source, (list, tuple)) or len(source) != 2:
-        return None
-    return int(source[0]), int(source[1])
-
-
-def _media_from_state(data: dict) -> PostMedia | None:
-    raw = data.get("chn_media")
-    if not isinstance(raw, dict) or not raw.get("file_id"):
-        return None
-    return PostMedia(kind=str(raw.get("kind")), file_id=str(raw.get("file_id")))
-
-
-async def _preview(message: Message, bot: Bot, session: AsyncSession, tenant: ChannelTenant, data: dict) -> None:
-    """The post with its buttons in this chat, as the channel will show it."""
-    markup = await channel_markup(session, bot, shop_id=tenant.shop_id, buttons=data.get("chn_buttons"), token=None)
-    body, media = str(data.get("chn_text") or ""), _media_from_state(data)
-    extra: dict[str, object] = {"reply_markup": markup, "parse_mode": "HTML"}
-    if media is None:
-        await message.answer(body, **extra)
-    elif media.kind == KIND_PHOTO:
-        await message.answer_photo(media.file_id, caption=body or None, **extra)
-    else:
-        await message.answer_video(media.file_id, caption=body or None, **extra)
+    # Only a text with premium emoji may be forwarded as it is (now or when a scheduled post is due), so only
+    # that message stays until the flow ends; any other typed post is tidied away like every input.
+    await ask_for_buttons(message, state, flow=FLOW_POST, shop_id=tenant.shop_id, keep_input=has_premium_emoji(message))
 
 
 async def _post_buttons_chosen(
@@ -260,7 +207,7 @@ async def _post_buttons_chosen(
     **kw: object,
 ) -> None:
     message = callback.message
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     if tenant is None or not isinstance(message, Message):
         await state.clear()
         return
@@ -269,33 +216,30 @@ async def _post_buttons_chosen(
         require_right(channel, post=True)
         stored = await broadcast_buttons(session, buttons, shop_id=tenant.shop_id)
         await state.update_data(chn_buttons=stored)
-        await _preview(message, callback.bot, session, tenant, {**data, "chn_buttons": stored})
+        await show_confirm(message, callback.bot, session, tenant, channel, state)
     except ValueError as exc:
         await state.clear()
         await message.answer(f"⚠️ {html.escape(user_safe_error(exc))}")
-        return
-    await state.set_state(ComposeStates.confirm)
-    ui = await get_all_settings(session, reseller_id=tenant.shop_id)
-    await message.answer(
-        confirm_text(channel, premium=bool(data.get("chn_premium"))),
-        reply_markup=confirm_markup(ui, int(channel.id), forward=bool(data.get("chn_forward"))),
-    )
 
 
 @router.callback_query(F.data == CB_FORWARD, ComposeStates.confirm)
 async def cb_forward(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
-    """Switch between forwarding the staff member's own message and a copy sent by the bot."""
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
-    if tenant is None or not isinstance(callback.message, Message):
+    """Switch between forwarding the staff member's own message and a copy sent by the bot, and show the post
+    again as the channel will now get it."""
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
+    channel = await get_channel(session, tenant.shop_id, int(data.get("chn_channel") or 0)) if tenant else None
+    if tenant is None or channel is None or not isinstance(callback.message, Message):
         await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
         return
     forward = not bool(data.get("chn_forward"))
     await state.update_data(chn_forward=forward)
     await callback.answer(FORWARD_ON_TOAST if forward else FORWARD_OFF_TOAST)
-    ui = await get_all_settings(session, reseller_id=tenant.shop_id)
-    await callback.message.edit_reply_markup(
-        reply_markup=confirm_markup(ui, int(data.get("chn_channel") or 0), forward=forward)
-    )
+    await callback.message.edit_reply_markup(reply_markup=None)
+    try:
+        await show_confirm(callback.message, callback.bot, session, tenant, channel, state)
+    except ValueError as exc:
+        await state.clear()
+        await callback.message.answer(f"⚠️ {html.escape(user_safe_error(exc))}")
 
 
 register_flow(FLOW_POST, _post_buttons_chosen, send_label="✅ ادامه")
@@ -320,7 +264,7 @@ def quick_send_times(now: datetime | None = None) -> dict[str, tuple[str, dateti
 @router.callback_query(F.data == CB_WHEN, ComposeStates.confirm)
 async def cb_when(callback: CallbackQuery, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
     """«⏰ زمان‌بندی»: pick when the post goes out; nothing is stored until a time is chosen."""
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     if tenant is None or not isinstance(callback.message, Message):
         await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
         return
@@ -338,7 +282,12 @@ async def _publish(
     callback: CallbackQuery, bot: Bot, session: AsyncSession, db_user: BotUser, state: FSMContext,
     *, send_after: datetime | None, kw: dict,
 ) -> None:
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    """Publish or schedule, then go back to the channel's card with the outcome on top of it.
+
+    The confirmation turns into the card, so the preview above it leaves with this step; the staff member's
+    typed post goes too, unless a scheduled forward still needs it (the delivery removes it then).
+    """
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     if tenant is None or not isinstance(callback.message, Message):
         await state.clear()
         await callback.answer(feedback.ACTION_NOT_ALLOWED, show_alert=True)
@@ -347,28 +296,43 @@ async def _publish(
     await callback.message.edit_reply_markup(reply_markup=None)
     request = PublishRequest(
         channel_id=int(data.get("chn_channel") or 0), text=str(data.get("chn_text") or ""),
-        buttons=data.get("chn_buttons"), media=_media_from_state(data), request_key=data.get("chn_request"),
-        created_by=str(db_user.telegram_id), send_after=send_after, forward_from=_forward_source(data),
+        buttons=data.get("chn_buttons"), media=media_from_state(data), request_key=data.get("chn_request"),
+        created_by=str(db_user.telegram_id), send_after=send_after, forward_from=forward_source(data),
+        options=options_from_state(data),
     )
     await state.clear()
-    ui = await get_all_settings(session, reseller_id=tenant.shop_id)
+    if request.forward_from is None or send_after is None:
+        release_source(callback.message, data)
     try:
         post = await publish_post(session, bot, shop_id=tenant.shop_id, request=request)
     except ValueError as exc:
-        channel = await get_channel(session, tenant.shop_id, request.channel_id)
-        back = _result_markup(ui, channel, None) if channel else None
-        await callback.message.answer(f"⚠️ {html.escape(user_safe_error(exc))}", reply_markup=back)
+        await _show_outcome(callback.message, session, tenant, request.channel_id, f"⚠️ {html.escape(user_safe_error(exc))}")
         return
     channel = await get_channel(session, tenant.shop_id, int(post.channel_id))
+    notice, link = publish_outcome(post, channel)
+    await _show_outcome(callback.message, session, tenant, int(post.channel_id), notice, link=link)
+
+
+def publish_outcome(post: ChannelPost, channel: ShopChannel | None) -> tuple[str, str | None]:
+    """The line shown on top of the channel card after publishing, and the post's link when it is out."""
     if post.status == STATUS_SCHEDULED and post.send_after is not None:
-        text = f"⏰ پست زمان‌بندی شد برای {schedule_label(post.send_after)}. تا آن موقع از «پست‌های اخیر» لغو می‌شود."
-        await callback.message.answer(text, reply_markup=_result_markup(ui, channel, None))
-        return
+        return f"⏰ پست زمان‌بندی شد برای {schedule_label(post.send_after)}. تا آن موقع از «پست‌های اخیر» لغو می‌شود.", None
     link = post_link(channel, post.message_id) if channel else None
-    done = "✅ پست با دکمه‌هایش در کانال منتشر شد."
     if post.error == ERROR_BUTTONS_MISSING:
-        done = f"⚠️ {ERROR_MESSAGES[ERROR_BUTTONS_MISSING]}"
-    await callback.message.answer(done, reply_markup=_result_markup(ui, channel, link))
+        return f"⚠️ {ERROR_MESSAGES[ERROR_BUTTONS_MISSING]}", link
+    return PUBLISHED, link
+
+
+async def _show_outcome(
+    message: Message, session: AsyncSession, tenant: ChannelTenant, channel_id: int, notice: str, *,
+    link: str | None = None,
+) -> None:
+    """The channel card in place of the confirmation; a channel that is gone leaves the notice alone."""
+    channel = await get_channel(session, tenant.shop_id, channel_id)
+    if channel is None:
+        await message.answer(notice)
+        return
+    await show_card(message, session, tenant, channel, edit=True, notice=notice, link=link)
 
 
 @router.callback_query(F.data == CB_PUBLISH, ComposeStates.confirm)
@@ -395,7 +359,7 @@ async def cb_attach(callback: CallbackQuery, session: AsyncSession, db_user: Bot
         return
     await callback.answer()
     await state.clear()
-    await state.update_data(**_flow_data(tenant, chn_channel=int(channel.id)))
+    await state.update_data(**flow_data(tenant, chn_channel=int(channel.id)))
     await ask_text(
         callback, state, prompt=ATTACH_PROMPT, cancel_code=CANCEL_CODE, fsm_state=AttachStates.ref,
         return_to=f"{CB_CARD}{channel.id}", edit=True,
@@ -412,7 +376,7 @@ def _forwarded_message_id(message: Message, channel: ShopChannel) -> int | None:
 
 @router.message(AttachStates.ref)
 async def on_attach_ref(message: Message, session: AsyncSession, db_user: BotUser, state: FSMContext, **kw: object) -> None:
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     channel = await get_channel(session, tenant.shop_id, int(data.get("chn_channel") or 0)) if tenant else None
     if tenant is None or channel is None:
         await state.clear()
@@ -439,7 +403,7 @@ async def _attach_chosen(
     **kw: object,
 ) -> None:
     message = callback.message
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     await state.clear()
     if tenant is None or not isinstance(message, Message):
         return
@@ -506,7 +470,7 @@ async def cb_auto_edit(callback: CallbackQuery, session: AsyncSession, db_user: 
     await state.clear()
     await open_checklist(
         callback, state, session, flow=FLOW_AUTO, shop_id=tenant.shop_id, initial=stored_inputs(channel.auto_buttons),
-        flow_data=_flow_data(tenant, chn_channel=int(channel.id)),
+        flow_data=flow_data(tenant, chn_channel=int(channel.id)),
     )
 
 
@@ -542,7 +506,7 @@ async def _auto_chosen(
     **kw: object,
 ) -> None:
     message = callback.message
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     await state.clear()
     if tenant is None or not isinstance(message, Message):
         return
@@ -562,7 +526,7 @@ async def _auto_chosen(
 
 
 async def _auto_back(callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser, **kw: object) -> None:
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     await state.clear()
     if tenant is not None and isinstance(callback.message, Message):
         await open_card(callback.message, session, tenant, int(data.get("chn_channel") or 0), edit=True)
@@ -591,7 +555,7 @@ async def cb_post_edit(callback: CallbackQuery, session: AsyncSession, db_user: 
     await state.clear()
     await open_checklist(
         callback, state, session, flow=FLOW_EDIT, shop_id=tenant.shop_id, initial=stored_inputs(post.buttons),
-        flow_data=_flow_data(tenant, chn_post=int(post.id)),
+        flow_data=flow_data(tenant, chn_post=int(post.id)),
     )
 
 
@@ -612,7 +576,7 @@ async def _edit_chosen(
     **kw: object,
 ) -> None:
     message = callback.message
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     await state.clear()
     if tenant is None or not isinstance(message, Message):
         return
@@ -628,7 +592,7 @@ async def _edit_chosen(
 
 
 async def _edit_back(callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser, **kw: object) -> None:
-    tenant, data = await _flow_tenant(session, db_user, state, **kw)
+    tenant, data = await flow_tenant(session, db_user, state, **kw)
     await state.clear()
     post = await get_post(session, tenant.shop_id, int(data.get("chn_post") or 0)) if tenant else None
     if post is not None and isinstance(callback.message, Message):

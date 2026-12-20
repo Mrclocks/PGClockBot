@@ -21,6 +21,7 @@
     cancel: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
     chevron: '<path d="m15 6-6 6 6 6"/>',
     shortcut: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 9v6M9 12h6"/>',
+    wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M12 14v7M3 12h7M14 12h7M5.6 5.6l5 5M13.4 13.4l5 5M18.4 5.6l-5 5M10.6 13.4l-5 5"/>',
     // RTL: "back" points right.
     back: '<path d="m9 6 6 6-6 6"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -186,6 +187,7 @@
   }
 
   function serviceStatusBadge(s) {
+    if (s.admin_hold) return badge("غیرفعال توسط مدیریت", "danger");
     if (s.is_cancelled) return badge("لغوشده", "danger");
     if (s.cancellation_pending) return badge("در انتظار لغو", "warn");
     return badge(s.status_fa || s.status || "—", statusTone(s.status));
@@ -361,7 +363,18 @@
     </form>`;
   }
 
+  /** Staff turned the service off: say why; the time left is kept and nothing can be changed meanwhile. */
+  function adminHoldNoticeHtml(s) {
+    if (!s.admin_hold) return "";
+    const reason = String(s.admin_hold.reason || "").trim();
+    return `<div class="notice is-danger" role="status"><span class="notice-icon">${icon("pause", 20)}</span>
+      <div class="notice-body"><strong>این سرویس توسط مدیریت غیرفعال شده است</strong>
+        ${reason ? `<span>علت: <bdi dir="auto">${esc(reason)}</bdi></span>` : ""}
+        <span>زمان باقی‌مانده حفظ می‌شود. تا فعال شدن دوباره، هیچ تغییری روی این سرویس ممکن نیست.</span></div></div>`;
+  }
+
   function serviceActionsHtml(s, features) {
+    if (s.admin_hold) return "";
     const id = Number(s.id) || 0;
     const open = !s.is_cancelled && !s.cancellation_pending;
     const rows = [];
@@ -466,6 +479,7 @@
           : `<span class="muted sm">جزئیات سرویس</span><h1 dir="ltr">${esc(s.username || "—")}</h1>`}</div>
         <button type="button" class="icon-btn" data-action="refresh-service" data-id="${id}" aria-label="به‌روزرسانی اطلاعات از پنل">${icon("refresh")}</button>
       </header>
+      ${adminHoldNoticeHtml(s)}
       ${freezeNoticeHtml(s)}
       ${serviceUsageHtml(s)}
       ${serviceLinkHtml(s, features)}
@@ -1168,7 +1182,7 @@
       <section class="card list-card" aria-label="تیکت‌های من"><h2 class="card-title">تیکت‌های من</h2>
         ${tickets.length ? tickets.map((t) => `<button type="button" class="list-row" data-action="open-ticket" data-id="${Number(t.id) || 0}">
           <span class="list-row-label"><span>${esc(t.subject)}</span><span class="muted sm">، <bdi>#${esc(num(t.id))}</bdi></span></span>
-          ${badge(t.status_fa, TICKET_TONES[t.status] || "")}
+          ${t.has_new_answer ? badge("پاسخ تازه", "ok") : badge(t.status_fa, TICKET_TONES[t.status] || "")}
         </button>`).join("") : '<p class="muted sm">هنوز تیکتی ندارید.</p>'}
       </section>`;
   }
@@ -1268,6 +1282,7 @@
     return t.can_reply === undefined ? !t.is_closed : !!t.can_reply;
   }
 
+  /** The customer's ticket: the thread, one primary «ارسال», and closing as a row below while it is open. */
   function ticketThreadHtml(t) {
     const id = Number(t.id) || 0;
     return `<header class="view-head">
@@ -1284,7 +1299,10 @@
           ${t.is_closed ? '<p class="muted sm">پاسخ شما همین تیکت را دوباره باز می‌کند.</p>' : ""}
           <label class="form-field"><span class="visually-hidden">پاسخ شما</span><textarea name="body" rows="3" maxlength="${limitOf(t.body_max, 2000)}" placeholder="پاسخ خود را بنویسید"></textarea></label>
           <button type="submit" class="btn block">ارسال</button>
-        </form>`}`;
+        </form>`}
+      ${t.is_closed ? "" : `<section class="card list-card" aria-label="بستن تیکت">
+        ${actionRow("ticket-close", id, "close", "بستن تیکت", { danger: true })}
+      </section>`}`;
   }
 
   /** ``keys``: [key, label, isMoney, icon, tone] per tile; money tiles span the row. */
@@ -1475,39 +1493,249 @@
     </section>`;
   }
 
-  /** What a spin costs now: a free spin first, then points; and how many are left today. */
-  function wheelCostText(w) {
-    const parts = [];
-    if (Number(w.free_spins_left) > 0) parts.push(`${num(w.free_spins_left)} چرخش رایگان دارید`);
-    else if (Number(w.spin_cost) > 0) parts.push(`هر چرخش ${num(w.spin_cost)} امتیاز؛ امتیاز شما ${num(w.points)}`);
-    else parts.push("چرخش رایگان است");
-    if (Number(w.daily_limit) > 0) parts.push(`امروز ${num(w.spins_today)} از ${num(w.daily_limit)} چرخش`);
-    return parts.join("، ");
+  /** What a spin costs now and how far today's allowance went, as short facts under the wheel. */
+  function wheelFacts(w) {
+    const facts = [];
+    if (Number(w.free_spins_left) > 0) facts.push(`${num(w.free_spins_left)} چرخش رایگان دارید`);
+    else if (Number(w.spin_cost) > 0) facts.push(`هر چرخش ${num(w.spin_cost)} امتیاز · امتیاز شما ${num(w.points)}`);
+    else facts.push("چرخش رایگان است");
+    if (Number(w.daily_limit) > 0) facts.push(`امروز ${num(w.spins_today)} از ${num(w.daily_limit)} چرخش`);
+    if (Number(w.min_wallet) > 0) facts.push(`حداقل موجودی ${money(w.min_wallet)} · موجودی شما ${money(w.wallet)}`);
+    return facts;
   }
 
-  /** The wheel in the club: what can be won, what a spin costs, and the spin button or why not. */
-  function wheelCardHtml(data) {
+  // Neutral slices alternate with the panel's soft brand tint; an odd count ends on the grey third tone.
+  const WHEEL_TONES = ["a", "b"];
+  const WHEEL_LABEL_MAX = 14;
+  const WHEEL_R = 84;
+
+  function wheelLabel(text) {
+    const chars = Array.from(String(text || ""));
+    return chars.length > WHEEL_LABEL_MAX ? chars.slice(0, WHEEL_LABEL_MAX - 1).join("") + "…" : chars.join("");
+  }
+
+  /** Point on a circle of radius ``r`` at ``deg`` clockwise from the top. */
+  function wheelPoint(deg, r) {
+    const rad = (deg - 90) * Math.PI / 180;
+    return `${(r * Math.cos(rad)).toFixed(2)} ${(r * Math.sin(rad)).toFixed(2)}`;
+  }
+
+  /** Tones round the wheel with no two neighbours alike, the last next to the first included. */
+  function wheelTones(count) {
+    const tones = Array.from({ length: count }, (_, i) => WHEEL_TONES[i % 2]);
+    if (count > 1 && count % 2) tones[count - 1] = "c";
+    return tones;
+  }
+
+  function wheelWedge(i, step, count) {
+    if (count === 1) return `M0 ${-WHEEL_R} A${WHEEL_R} ${WHEEL_R} 0 1 1 0 ${WHEEL_R} A${WHEEL_R} ${WHEEL_R} 0 1 1 0 ${-WHEEL_R} Z`;
+    const start = i * step;
+    return `M0 0 L${wheelPoint(start, WHEEL_R)} A${WHEEL_R} ${WHEEL_R} 0 ${step > 180 ? 1 : 0} 1 ${wheelPoint(start + step, WHEEL_R)} Z`;
+  }
+
+  // Labels sit between the hub and the rim; a long one gets smaller type instead of running under the hub.
+  const WHEEL_LABEL_FROM = 30;
+  const WHEEL_LABEL_TO = WHEEL_R - 5;
+  const WHEEL_LABEL_SIZE = 9;
+  const WHEEL_LABEL_MIN = 6;
+  // One type size for the whole wheel reads calmer; only a label that cannot fit at it gets smaller.
+  const WHEEL_LABEL_SHARED_MIN = 7;
+
+  /** Type size (disc units) that fits ``label`` along the radius and inside a slice of ``step`` degrees. */
+  function wheelLabelSize(label, step) {
+    const length = WHEEL_LABEL_TO - WHEEL_LABEL_FROM;
+    const byLength = length / (Math.max(1, Array.from(label).length) * 0.56);
+    const byWidth = 2 * WHEEL_LABEL_FROM * Math.tan(Math.min(step, 90) * Math.PI / 360) * 1.1;
+    return Math.max(WHEEL_LABEL_MIN, Math.min(WHEEL_LABEL_SIZE, byLength, byWidth));
+  }
+
+  function wheelLabelSvg(seg, mid, step, shared) {
+    const label = wheelLabel(seg.label);
+    const size = Math.min(shared, wheelLabelSize(label, step));
+    // Along the radius; on the left half turned half a turn so no label is upside down.
+    const flipped = mid > 180;
+    const turn = (flipped ? mid + 90 : mid - 90).toFixed(2);
+    const shift = ((flipped ? -1 : 1) * (WHEEL_LABEL_FROM + WHEEL_LABEL_TO) / 2).toFixed(2);
+    return `<text class="wheel-label${seg.empty ? " is-empty" : ""}" transform="rotate(${turn}) translate(${shift} 0)"
+      text-anchor="middle" dominant-baseline="central" font-size="${size.toFixed(1)}">${esc(label)}</text>`;
+  }
+
+  /** The turning part: the slices clockwise from the pointer at the top, in the server's prize order. */
+  function wheelDiscSvg(segments, winId) {
+    const step = 360 / segments.length;
+    const tones = wheelTones(segments.length);
+    const fitted = segments.map((seg) => wheelLabelSize(wheelLabel(seg.label), step));
+    const shared = Math.max(WHEEL_LABEL_SHARED_MIN, Math.min(...fitted));
+    const slices = segments.map((seg, i) => {
+      const d = wheelWedge(i, step, segments.length);
+      const win = winId != null && Number(seg.id) === Number(winId) ? `<path class="wheel-win" d="${d}"/>` : "";
+      return `<g><path class="wheel-seg tone-${tones[i]}" d="${d}"/>${win}${wheelLabelSvg(seg, i * step + step / 2, step, shared)}</g>`;
+    }).join("");
+    return `<svg class="wheel-disc" data-wheel-disc viewBox="-100 -100 200 200" role="img" aria-label="گردونهٔ جایزه‌ها">
+        <circle r="${WHEEL_R}" class="wheel-face"/>${slices}
+      </svg>`;
+  }
+
+  /** What stays still around the turning disc: the shadow and bezel under it, and the light over it. */
+  function wheelBaseSvg() {
+    return `<svg class="wheel-base" viewBox="-100 -100 200 200" aria-hidden="true">
+        <defs>
+          <linearGradient id="wheel-bezel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" class="wheel-bezel-top"/><stop offset="1" class="wheel-bezel-bottom"/></linearGradient>
+          <filter id="wheel-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4"/></filter>
+        </defs>
+        <ellipse class="wheel-shadow" cx="0" cy="12" rx="88" ry="84" filter="url(#wheel-blur)"/>
+        <circle r="96" class="wheel-bezel" fill="url(#wheel-bezel)"/>
+        <circle r="${WHEEL_R + 2}" class="wheel-groove"/>
+      </svg>`;
+  }
+
+  function wheelLightSvg() {
+    return `<svg class="wheel-light" viewBox="-100 -100 200 200" aria-hidden="true">
+        <defs>
+          <radialGradient id="wheel-dome" cx="50%" cy="22%" r="78%">
+            <stop offset="0" class="wheel-dome-in"/><stop offset="0.55" class="wheel-dome-mid"/><stop offset="1" class="wheel-dome-out"/></radialGradient>
+        </defs>
+        <circle r="${WHEEL_R}" fill="url(#wheel-dome)"/>
+        <circle r="95.5" class="wheel-rim-light"/>
+      </svg>`;
+  }
+
+  /** The centre of the wheel is its spin button: a circle, and the only control of the card. */
+  function wheelHubHtml(canSpin) {
+    return canSpin
+      ? `<button type="button" class="wheel-hub is-ready" data-action="wheel-spin" aria-label="چرخاندن گردونه">${icon("gift", 20)}<span>بچرخان</span></button>`
+      : `<button type="button" class="wheel-hub" disabled aria-label="چرخش الان ممکن نیست">${icon("clock", 20)}</button>`;
+  }
+
+  function wheelStageHtml(segments, w, winId) {
+    return `<div class="wheel-stage${w.can_spin ? " can-spin" : ""}">
+      ${wheelBaseSvg()}${wheelDiscSvg(segments, winId)}${wheelLightSvg()}
+      <svg class="wheel-pointer" viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21 L3 5 Q2 2 5 2 H19 Q22 2 21 5 Z"/></svg>
+      ${wheelHubHtml(w.can_spin)}
+    </div>`;
+  }
+
+  /** The wheel in the club: the drawn wheel (or the prize list when it is too big to draw), its facts, and why it cannot spin. */
+  /** ``opts.titled: false`` drops the card title where the screen already shows it (the wheel screen). */
+  function wheelCardHtml(data, opts) {
+    const titled = !opts || opts.titled !== false;
     const w = data && data.wheel;
     if (!w || !w.enabled) return "";
+    const segments = ((data && data.segments) || []).filter((seg) => seg && seg.id != null);
     const prizes = ((data && data.prizes) || []).filter(Boolean);
-    return `<section class="card" aria-label="چرخ شانس"><h2 class="card-title">چرخ شانس</h2>
-      <p class="muted sm">${esc(wheelCostText(w))}</p>
-      ${prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => badge(p, "")).join("")}</div>` : ""}
-      ${w.can_spin
-        ? '<button type="button" class="btn ghost block" data-action="wheel-spin">بچرخان</button>'
-        : `<p class="muted sm">${esc(w.block_reason || "الان امکان چرخش نیست.")}</p>`}
+    const free = Number(w.free_spins_left) > 0 ? badge(`${num(w.free_spins_left)} چرخش رایگان`, "ok") : "";
+    const drawn = segments.length > 0;
+    const prizeList = prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => badge(p, "")).join("")}</div>` : "";
+    const spinButton = !drawn && w.can_spin ? '<button type="button" class="btn ghost block" data-action="wheel-spin">بچرخان</button>' : "";
+    const blocked = w.can_spin ? "" : `<div class="notice is-warn" role="status"><span class="notice-icon">${icon("clock", 20)}</span>
+        <div class="notice-body"><strong>${esc(w.block_reason || "الان امکان چرخش نیست.")}</strong></div></div>`;
+    return `<section class="card wheel-card" aria-label="چرخ شانس">
+      ${titled || free ? `<div class="wheel-head">${titled ? '<h2 class="card-title">چرخ شانس</h2>' : ""}${free}</div>` : ""}
+      ${drawn ? wheelStageHtml(segments, w, data.last_prize_id) : prizeList}
+      <div class="wheel-facts">${wheelFacts(w).map((fact) => badge(fact, "")).join("")}</div>
+      ${blocked}${spinButton}
     </section>`;
   }
 
-  function wheelResultHtml(r) {
+  /** The turn (degrees) that brings segment ``index`` of ``count`` under the pointer, after whole turns past ``current``. */
+  function wheelTurnFor(index, count, current, offset) {
+    const step = 360 / count;
+    const centre = index * step + step / 2 + (Number(offset) || 0) * step * 0.35;
+    const target = ((360 - centre) % 360 + 360) % 360;
+    const base = Math.ceil((Number(current) || 0) / 360) * 360;
+    return base + 5 * 360 + target;
+  }
+
+  // Sparks thrown out of a won prize's mark; miniapp.css gives each its own angle.
+  const RESULT_SPARKS = 8;
+
+  function resultMarkHtml(won) {
+    const sparks = won
+      ? '<span class="result-spark"></span>'.repeat(RESULT_SPARKS)
+      : "";
+    return `<span class="result-mark" aria-hidden="true"><span class="result-ring"></span><span class="result-ring is-late"></span>${sparks}
+      <span class="result-icon">${icon(won ? "gift" : "close", 30)}</span></span>`;
+  }
+
+  /** The cost line of a spin result. */
+  function spinCostText(res) {
+    return res.used_free_spin ? "چرخش رایگان" : Number(res.cost_points) > 0 ? `${num(res.cost_points)} امتیاز` : "رایگان";
+  }
+
+  /**
+   * The result popup's body: a green mark for a prize, red for none, the prize and its cost, and the
+   * one next step that fits (copy the code, find the gift, spin the won spin). ``wheel`` is the wheel
+   * the server returned with the result; «دوباره بچرخان» shows only while it can spin.
+   */
+  // A gift settled from the popup reports in its tone; ``unknown`` means the answer was lost on the way.
+  const WHEEL_GIFT_DONE = { applied: "is-ok", review: "is-warn", unknown: "is-warn" };
+  const WHEEL_GIFT_KEPT = "هدیه در «هدیه‌های من» در صفحهٔ باشگاه می‌ماند.";
+
+  function isServicePrize(r) {
+    return !!r && r.prize_type === "service_plan";
+  }
+
+  /** True while the popup itself still offers a step for the won gift: claiming it, or putting it on a service. */
+  function wheelGiftPending(r, g) {
+    if (!r || !r.gift_id || !g || WHEEL_GIFT_DONE[g.status]) return false;
+    return isServicePrize(r) || (g.status === "ready" && !!(g.services && g.services.length));
+  }
+
+  function wheelGiftNoticeHtml(tone, text) {
+    return `<p class="notice ${tone} result-gift-note" role="status">${esc(faDigits(text))}</p>`;
+  }
+
+  function wheelGiftPickerHtml(g) {
+    const picked = Number(g.picked) || 0;
+    const options = g.services.map((s) => {
+      const id = Number(s.id) || 0;
+      const on = id === picked;
+      return `<button type="button" class="plan-option${on ? " is-selected" : ""}" role="radio" aria-checked="${on}" data-action="wheel-gift-pick" data-service="${id}">
+        <span class="plan-meta"><strong dir="ltr">${esc(s.name)}</strong></span></button>`;
+    }).join("");
+    return `<p class="muted sm">به کدام سرویس اضافه شود؟ بعد از اعمال، هدیه جابه‌جا نمی‌شود.</p>
+      ${g.error ? wheelGiftNoticeHtml("is-danger", g.error) : ""}
+      <div class="plan-list result-gift-list" role="radiogroup" aria-label="سرویس‌ها">${options}</div>
+      <button type="button" class="btn block" data-action="wheel-gift-apply"${picked ? "" : " disabled"}>اعمال روی سرویس</button>`;
+  }
+
+  /** The won gift's own step inside the popup: a service picker for volume and days, a claim for a plan. */
+  function wheelGiftHtml(r, g) {
+    if (!r || !r.gift) return "";
+    if (!r.gift_id || !g || g.status === "error") return `<p class="muted sm">${WHEEL_GIFT_KEPT}</p>`;
+    if (WHEEL_GIFT_DONE[g.status]) return wheelGiftNoticeHtml(WHEEL_GIFT_DONE[g.status], g.message);
+    if (isServicePrize(r)) {
+      return `${g.error ? wheelGiftNoticeHtml("is-danger", g.error) : ""}
+        <p class="muted sm">یک سرویس تازه از این پلن برایتان ساخته می‌شود.</p>
+        <button type="button" class="btn block" data-action="wheel-gift-claim">دریافت سرویس</button>`;
+    }
+    if (g.status === "loading") return loadingHtml(1);
+    if (!g.services || !g.services.length) {
+      return `<p class="muted sm">سرویسی ندارید که این هدیه را بپذیرد (سرویس فعال با حجم و زمان محدود). ${WHEEL_GIFT_KEPT}</p>`;
+    }
+    return wheelGiftPickerHtml(g);
+  }
+
+  /** ``gift`` is the popup's own state of a won volume, days or plan gift; leave it out for any other prize. */
+  function wheelResultHtml(r, wheel, gift) {
     const res = r || {};
     const won = !!res.won;
-    const cost = res.used_free_spin ? "چرخش رایگان" : Number(res.cost_points) > 0 ? `${num(res.cost_points)} امتیاز` : "رایگان";
-    return `<div class="result-head"><span class="row-icon tone-${won ? "amber" : "sky"}">${icon("gift")}</span>
-        <div><strong>${esc(res.prize_label || (won ? "جایزه" : "این بار جایزه‌ای نبود"))}</strong>
-        <span class="muted sm">${won && res.type_label ? esc(res.type_label) + "، " : ""}هزینه: ${esc(cost)}</span></div></div>
+    const eyebrow = won ? "تبریک، برنده شدید" : "بدون جایزه";
+    const title = won ? (res.prize_label || "جایزه") : "این بار جایزه‌ای نبود";
+    const chips = (won && res.type_label ? badge(res.type_label) : "") + badge("هزینه: " + spinCostText(res));
+    const pending = wheelGiftPending(res, gift);
+    const again = !pending && res.prize_type === "free_spin" && wheel && wheel.can_spin
+      ? '<button type="button" class="btn block" data-action="wheel-spin-again">دوباره بچرخان</button>' : "";
+    const label = pending ? "بعداً" : (won ? "عالی" : "باشه");
+    const close = `<button type="button" class="btn ${again || pending || !won ? "ghost " : ""}block" data-action="close-sheet">${label}</button>`;
+    return `<div class="result-pop" role="status">${resultMarkHtml(won)}
+        <span class="result-eyebrow">${eyebrow}</span>
+        <strong class="result-title">${esc(faDigits(title))}</strong>
+        <span class="result-chips">${chips}</span></div>
       ${res.discount_code ? rewardCodeHtml(res.discount_code) : ""}
-      ${res.gift ? '<p class="muted sm">جایزه به «هدیه‌های من» در صفحهٔ باشگاه اضافه شد؛ از آنجا سرویسی را که می‌خواهید انتخاب کنید.</p>' : ""}`;
+      ${wheelGiftHtml(res, gift)}
+      ${again}${close}`;
   }
 
   function cashbackOfferText(o) {
@@ -1741,7 +1969,7 @@
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
+    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);

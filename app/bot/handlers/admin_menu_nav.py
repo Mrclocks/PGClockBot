@@ -1,8 +1,8 @@
 """Screens of the owner's admin panel added with the eight-door home.
 
-«📊 گزارش‌ها» under the home, the audience step of «✍️ پیام جدید», and three settings screens that group related sections:
-«🎨 ظاهر منوها», «🛒 خرید و تحویل» and «🎧 پشتیبانی و آموزش». They only list buttons whose
-own handlers keep their guards; nothing here changes a setting.
+«📊 گزارش‌ها» and «🎧 پشتیبانی» under the home, the audience step of «✍️ پیام جدید», and «🎨 ظاهر و دکمه‌ها», the
+settings screen about how the bot looks. They only list buttons whose own handlers keep their
+guards; nothing here changes a setting.
 """
 
 from __future__ import annotations
@@ -17,18 +17,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import menu_nav as nav
 from app.bot.admin_menu import (
     admin_appearance_keyboard,
-    admin_buy_settings_keyboard,
-    admin_help_settings_keyboard,
     admin_reports_hub_keyboard,
+    admin_support_hub_keyboard,
 )
 from app.bot.admin_menu_entries import (
     APPEARANCE_CALLBACK,
-    BUY_GROUP_CALLBACK,
-    HELP_GROUP_CALLBACK,
     NEW_BROADCAST_CALLBACK,
     REPORTS_HUB_CALLBACK,
+    SUPPORT_HUB_CALLBACK,
+    SupportExtras,
 )
+from app.bot.outage_board_entries import OPEN_OUTAGES_LINE, platform_open_outages
 from app.db.models import BotUser
+from app.services.admin_counters import platform_pending_counts
+from app.services.numbers import to_fa_digits
+from app.services.outage_settings import outage_policy
 from app.services.menu_appearance import customized_appearance_count, customized_appearance_line
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
 from app.services.users import DEFAULT_SETTINGS, get_all_settings
@@ -38,8 +41,6 @@ router = Router(name="admin_menu_nav")
 # Settings screen → its keyboard; each callback opens the screen of the same id.
 SETTINGS_GROUPS: dict[str, tuple[str, Callable[[dict], InlineKeyboardMarkup]]] = {
     APPEARANCE_CALLBACK: ("a.look", admin_appearance_keyboard),
-    BUY_GROUP_CALLBACK: ("a.buy", admin_buy_settings_keyboard),
-    HELP_GROUP_CALLBACK: ("a.help", admin_help_settings_keyboard),
 }
 
 
@@ -70,6 +71,37 @@ async def open_admin_reports_hub(
         message,
         text=with_caption(screen_heading(ui, "a.reports"), screen_caption(ui, "a.reports")),
         inline=admin_reports_hub_keyboard(ui),
+        state=state,
+    )
+
+
+async def open_admin_support_hub(
+    message: Message,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext | None = None,
+    *,
+    is_reseller_bot: bool = False,
+) -> None:
+    """Customer tickets and, while customers may report outages or one is open, the outage board."""
+    from app.bot.nav_inline import present_nav_panel
+
+    if not await _is_owner(message, session, db_user, is_reseller_bot=is_reseller_bot):
+        return
+    ui = await get_all_settings(session)
+    queue = await platform_pending_counts(session)
+    open_outages = await platform_open_outages(session)
+    text = with_caption(screen_heading(ui, "a.support"), screen_caption(ui, "a.support"))
+    if open_outages:
+        text = f"{text}\n\n{OPEN_OUTAGES_LINE.format(count=to_fa_digits(open_outages))}"
+    extras = SupportExtras(show_outages=outage_policy(ui).enabled, open_outages=open_outages)
+    if state is not None:
+        # Its «بازگشت» and the reply keyboard both lead back to the admin home.
+        await nav.set_nav_level(state, nav.NAV_ADMIN, push=False)
+    await present_nav_panel(
+        message,
+        text=text,
+        inline=admin_support_hub_keyboard(ui, pending_tickets=queue.tickets, extras=extras),
         state=state,
     )
 
@@ -142,6 +174,20 @@ async def nv_adm_reports(
     await open_admin_reports_hub(
         callback.message, session, db_user, state, push=False, is_reseller_bot=is_reseller_bot
     )
+
+
+@router.callback_query(F.data == SUPPORT_HUB_CALLBACK)
+async def nv_adm_support(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: BotUser,
+    state: FSMContext,
+    is_reseller_bot: bool = False,
+) -> None:
+    await callback.answer()
+    if not callback.message:
+        return
+    await open_admin_support_hub(callback.message, session, db_user, state, is_reseller_bot=is_reseller_bot)
 
 
 @router.callback_query(F.data == NEW_BROADCAST_CALLBACK)

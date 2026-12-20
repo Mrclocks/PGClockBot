@@ -28,6 +28,13 @@ from app.services.org_principals import (
 )
 from app.services.org_scope import visible_principal_ids
 from app.services.pg_admin_roles import AdminRoleError, resolve_new_admin_role_id
+from app.services.pg_role_ceiling import (
+    RoleCeilingError,
+    assert_role_within_creator,
+    capped_data_limit,
+    load_creator_ceiling,
+    roles_within_creator,
+)
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.shop_usernames import wrap_representative_username
 
@@ -232,11 +239,15 @@ async def _resolve_pg_role_via_parent(
     pg_role_id: int | None,
     role_name: Any,
 ) -> tuple[int | None, dict | None]:
-    """Resolve role via parent's PG client. Role *name* never grants hierarchy."""
+    """Resolve role via parent's PG client. Role *name* never grants hierarchy.
+
+    The role must not reach beyond the parent's own panel role; the owner's client
+    reads full roles when the parent's role may not.
+    """
     _ = role_name
     if pg_role_id is None:
         try:
-            return await resolve_new_admin_role_id(parent_pg, None), None
+            return await resolve_new_admin_role_id(parent_pg, None, role_reader=_owner_role_reader()), None
         except AdminRoleError as exc:
             raise ChildProvisionError(str(exc), code="role_required") from None
     try:
@@ -268,7 +279,65 @@ async def _resolve_pg_role_via_parent(
             "نمی‌توان نقش مالک پاسارگارد را به فرزند سطح ۲ داد",
             code="owner_role_forbidden",
         )
+    try:
+        await assert_role_within_creator(parent_pg, rid, role_reader=_owner_role_reader())
+    except RoleCeilingError as exc:
+        raise ChildProvisionError(str(exc), code="role_above_creator") from exc
     return rid, chosen
+
+
+def _owner_role_reader() -> Any:
+    # Looked up at call time, like get_pg_for_principal below, so the live module attribute is used.
+    from app.services.pasarguard import get_pg
+
+    return get_pg()
+
+
+def _role_choice(role: Any) -> dict[str, Any] | None:
+    if not isinstance(role, dict) or role.get("is_owner"):
+        return None
+    try:
+        rid = int(role.get("id"))
+    except (TypeError, ValueError):
+        return None
+    if rid <= 0:
+        return None
+    name = str(role.get("name") or "").strip()
+    return {"id": rid, "name": name or str(rid)}
+
+
+async def level2_role_choices(session: AsyncSession, staff: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """Roles a Level-1 may give a new child: never the owner role, never above its own role.
+
+    Read through the Level-1's own panel client. Empty when the panel cannot be read;
+    ``provision_level2_child`` checks the chosen role again either way.
+    """
+    try:
+        pid = int((staff or {}).get("org_principal_id") or 0)
+    except (TypeError, ValueError):
+        pid = 0
+    if pid <= 0:
+        return []
+    from app.services.pasarguard import get_pg_for_principal
+
+    try:
+        parent_pg = await get_pg_for_principal(session, principal_id=pid)
+        roles = await parent_pg.get_admin_roles()
+    except Exception:
+        log.warning("Level-2 role picker: parent panel roles unavailable", exc_info=True)
+        return []
+    choices = [choice for role in (roles or []) if (choice := _role_choice(role)) is not None]
+    allowed = await roles_within_creator(parent_pg, choices, role_reader=_owner_role_reader())
+    return [dict(choice) for choice in allowed]
+
+
+async def _child_traffic_cap(parent_pg) -> int | None:
+    """A child never gets more total traffic than its parent's own panel account."""
+    try:
+        ceiling = await load_creator_ceiling(parent_pg, role_reader=_owner_role_reader())
+    except RoleCeilingError as exc:
+        raise ChildProvisionError(str(exc), code="parent_role_unreadable") from exc
+    return capped_data_limit(ceiling, None)
 
 
 async def _create_pg_admin_via_parent(
@@ -278,6 +347,7 @@ async def _create_pg_admin_via_parent(
     password: str,
     role_id: int | None,
     note: str | None,
+    data_limit: int | None = None,
 ) -> None:
     payload: dict[str, Any] = {
         "username": username,
@@ -285,6 +355,8 @@ async def _create_pg_admin_via_parent(
         "note": (note or "PGClockBot Level-2 Child").strip()[:255],
         "is_sudo": False,
     }
+    if data_limit is not None:
+        payload["data_limit"] = int(data_limit)
     if role_id is not None:
         payload["role_id"] = int(role_id)
         payload.pop("is_sudo", None)
@@ -422,6 +494,7 @@ async def provision_level2_child(
         pg_role_id=request.pg_role_id,
         role_name=request.role_name,
     )
+    traffic_cap = await _child_traffic_cap(parent_pg)
 
     pg_created = False
     child: OrgPrincipal | None = None
@@ -432,6 +505,7 @@ async def provision_level2_child(
             password=request.pg_password,
             role_id=role_id,
             note=request.note,
+            data_limit=traffic_cap,
         )
         pg_created = True
 

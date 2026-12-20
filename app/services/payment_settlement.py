@@ -17,12 +17,13 @@ import json
 import logging
 import secrets
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import case, or_, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -444,6 +445,10 @@ def _checkout_gateway(ui: dict, gateway_id: str | None) -> PspGateway:
     return gateway
 
 
+class PspGatewayMissingError(ValueError):
+    """The gateway that created this checkout was removed or changed provider."""
+
+
 def _verify_gateway(ui: dict, settlement: PaymentSettlement) -> PspGateway:
     """The gateway the checkout was created on; verifying with another merchant is never safe."""
     gateway = find_psp_gateway(ui, settlement.gateway_id)
@@ -453,7 +458,7 @@ def _verify_gateway(ui: dict, settlement: PaymentSettlement) -> PspGateway:
             settlement.gateway_id,
             settlement.id,
         )
-        raise ValueError("درگاه این پرداخت در تنظیمات فروشگاه پیدا نشد")
+        raise PspGatewayMissingError("درگاه این پرداخت در تنظیمات فروشگاه پیدا نشد")
     return gateway
 
 
@@ -480,6 +485,84 @@ async def create_psp_checkout(
         session, payment, reseller_id=reseller_id, description=description, gateway_id=gateway_id
     )
     return row
+
+
+# How long a new PSP attempt without its link belongs to the request that created it. Longer
+# than any provider call (their clients time out at 20 s), so a live attempt is never taken
+# over, while one left behind by a crash is reused once this has passed.
+PSP_CHECKOUT_LEASE = timedelta(seconds=60)
+RACED_CHECKOUT_MESSAGE = "ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید"
+
+
+@dataclass(frozen=True, slots=True)
+class _PspCheckoutFields:
+    shop_owner_id: int | None
+    provider: str
+    gateway_id: str
+    amount: int
+
+
+async def _take_over_psp_settlement(
+    session: AsyncSession, existing: PaymentSettlement, fields: _PspCheckoutFields
+) -> PaymentSettlement | None:
+    """Claim a failed or abandoned PSP attempt for a new link; None while another request owns it.
+
+    The claim matches the row as it was read, so of two requests that read the same attempt
+    only one wins, and a fresh attempt still waiting for its link is left to its creator.
+    """
+    seen_updated_at = existing.updated_at
+    still_creating = (PaymentSettlement.status == SettlementStatus.CREATED.value) & (
+        PaymentSettlement.updated_at > func.now() - PSP_CHECKOUT_LEASE
+    )
+    claimed = await session.execute(
+        update(PaymentSettlement)
+        .where(
+            PaymentSettlement.id == int(existing.id),
+            PaymentSettlement.status == existing.status,
+            PaymentSettlement.updated_at.is_(None)
+            if seen_updated_at is None
+            else PaymentSettlement.updated_at == seen_updated_at,
+            ~still_creating,
+        )
+        .values(
+            shop_owner_id=fields.shop_owner_id,
+            tenant_key=tenant_key_for(fields.shop_owner_id),
+            provider=fields.provider,
+            gateway_id=fields.gateway_id,
+            amount=fields.amount,
+            status=SettlementStatus.CREATED.value,
+            error_message=None,
+            external_ref=None,
+            checkout_url=None,
+            provider_payload=None,
+            settled_at=None,
+            checkout_token=secrets.token_urlsafe(24),
+            updated_at=func.now(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        return None
+    await session.refresh(existing)
+    return existing
+
+
+async def _await_raced_psp_checkout(
+    session: AsyncSession, *, idem: str, payment_id: int
+) -> tuple[PaymentSettlement, Card | None]:
+    """The attempt another request is creating, once it has its link (or has ended)."""
+    raced = await _await_open_settlement(
+        session, idem=idem, payment_id=payment_id, channel=CHANNEL_PSP, require_checkout_url=True
+    )
+    if raced is None:
+        raise ValueError(RACED_CHECKOUT_MESSAGE)
+    if raced.status in {
+        SettlementStatus.FAILED.value, SettlementStatus.SETTLING.value, SettlementStatus.SETTLED.value,
+    }:
+        return raced, None
+    if (raced.checkout_url or "").strip():
+        return raced, None
+    raise ValueError(RACED_CHECKOUT_MESSAGE)
 
 
 async def create_psp_checkout_with_details(
@@ -545,20 +628,13 @@ async def create_psp_checkout_with_details(
     if existing:
         if _checkout_to_keep(existing):
             return existing, None
-        # FAILED / CREATED without URL / stale → reuse same row (deterministic key).
-        settlement = existing
-        settlement.shop_owner_id = shop_owner_id
-        settlement.tenant_key = tenant_key_for(shop_owner_id)
-        settlement.provider = provider
-        settlement.gateway_id = gateway.id
-        settlement.amount = int(payment.amount)
-        settlement.status = SettlementStatus.CREATED.value
-        settlement.error_message = None
-        settlement.external_ref = None
-        settlement.checkout_url = None
-        settlement.provider_payload = None
-        settlement.settled_at = None
-        settlement.checkout_token = secrets.token_urlsafe(24)
+        fields = _PspCheckoutFields(
+            shop_owner_id=shop_owner_id, provider=provider, gateway_id=gateway.id, amount=int(payment.amount)
+        )
+        settlement = await _take_over_psp_settlement(session, existing, fields)
+        if settlement is None:
+            # Another request holds this attempt and is asking the provider for its link now.
+            return await _await_raced_psp_checkout(session, idem=idem, payment_id=int(payment.id))
     else:
         candidate = PaymentSettlement(
             payment_id=int(payment.id),
@@ -576,38 +652,7 @@ async def create_psp_checkout_with_details(
         inserted = await _insert_settlement_race_safe(session, candidate)
         if inserted is not candidate:
             # Lost insert race — never roll back caller; wait for winner checkout.
-            try:
-                await session.refresh(inserted)
-            except Exception:
-                inserted = await _get_by_idem(session, idem) or inserted
-            if inserted is not None and inserted.status == SettlementStatus.AWAITING.value and (
-                inserted.checkout_url or ""
-            ).strip():
-                return inserted, None
-            if inserted is not None and inserted.status in {
-                SettlementStatus.SETTLING.value,
-                SettlementStatus.SETTLED.value,
-            }:
-                return inserted, None
-            raced = await _await_open_settlement(
-                session,
-                idem=idem,
-                payment_id=int(payment.id),
-                channel=CHANNEL_PSP,
-                require_checkout_url=True,
-            )
-            if raced is None:
-                raise ValueError("ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید")
-            if raced.status == SettlementStatus.FAILED.value:
-                return raced, None
-            if raced.status in {
-                SettlementStatus.SETTLING.value,
-                SettlementStatus.SETTLED.value,
-            }:
-                return raced, None
-            if (raced.checkout_url or "").strip():
-                return raced, None
-            raise ValueError("ساخت تسویه همزمان ناموفق بود — دوباره تلاش کنید")
+            return await _await_raced_psp_checkout(session, idem=idem, payment_id=int(payment.id))
         settlement = inserted
 
     adapter = get_psp_adapter(provider, ui=gateway.adapter_settings(), public_base_url=base)
@@ -626,6 +671,9 @@ async def create_psp_checkout_with_details(
         return_url=callback_url,
         metadata=await _checkout_metadata(session, payment, provider, provider_metadata),
     )
+    # Commit the pending settlement claim before the external HTTP call so no DB
+    # transaction or unique-index lock is held across PSP network I/O.
+    await session.commit()
     try:
         result = await adapter.create_checkout(req)
     except Exception as exc:
@@ -1237,6 +1285,10 @@ def _psp_return_external_ref(
     return external_ref
 
 
+class PspVerifyTransientError(ValueError):
+    """Gateway inquiry failed due to network, HTTP, or key/config error (not unpaid status)."""
+
+
 async def _handle_unverified_return(
     session: AsyncSession, settlement: PaymentSettlement, verified: VerifyResult
 ) -> None:
@@ -1259,6 +1311,8 @@ async def _handle_unverified_return(
             # poller re-checks it by this reference (see _psp_poll_callback_params).
             settlement.provider_payload = merge_verify_details(settlement.provider_payload, verified)
         await session.commit()
+    if verified.transient_error:
+        raise PspVerifyTransientError(msg)
     raise ValueError(msg)
 
 
@@ -1337,13 +1391,15 @@ async def handle_card_auto_webhook(
         if existing.status == SettlementStatus.SETTLED.value:
             return existing
         # Concurrent settling — wait path: finish approve if ours.
-        return await settle_and_approve(
+        await settle_and_approve(
             session,
             existing,
             expected_amount=int(existing.amount),
             external_ref=event.external_ref,
             reviewer_tg=0,
         )
+        await session.refresh(existing)
+        return existing
 
     payment = await session.get(Payment, int(event.payment_id))
     if not payment:
@@ -1503,15 +1559,18 @@ async def _recover_one_stuck_settlement(
 
 
 async def recover_stuck_psp_settlements(
-    session: AsyncSession, *, limit: int = PSP_POLL_BATCH
+    session: AsyncSession, *, limit: int = PSP_POLL_BATCH, channel: str = CHANNEL_PSP
 ) -> int:
-    """Finish PSP rows left in SETTLING by a crash between approve and SETTLED."""
+    """Finish rows of ``channel`` left in SETTLING by a crash between approve and SETTLED.
+
+    A reopened row is verified again by that channel's own poller.
+    """
     cutoff = datetime.now(timezone.utc) - PSP_SETTLING_STALE_AFTER
     rows = (
         await session.execute(
             select(PaymentSettlement)
             .where(
-                PaymentSettlement.channel == CHANNEL_PSP,
+                PaymentSettlement.channel == channel,
                 PaymentSettlement.status == SettlementStatus.SETTLING.value,
                 PaymentSettlement.updated_at < cutoff,
             )
@@ -1600,6 +1659,86 @@ async def _schedule_next_psp_check(
     await session.commit()
 
 
+PSP_POLL_CONCURRENCY = 5
+PSP_POLL_ERROR_ALERT_THRESHOLD = 6
+PSP_POLL_ERROR_REVIEW_BEFORE_END = timedelta(hours=2)
+
+
+def _load_payload_dict(raw: str | None) -> dict[str, Any]:
+    try:
+        data = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+_ESSENTIAL_PAYLOAD_KEYS = ("verify", "merchant_ref", "poll_errors", "poll_error_alerted")
+
+
+def _dump_payload_dict(payload: dict[str, Any], *, max_len: int = 4000) -> str:
+    """Serialize payload as valid JSON within ``max_len``, dropping non-essential keys if needed."""
+    encoded = json.dumps(payload, ensure_ascii=False)
+    if len(encoded) <= max_len:
+        return encoded
+    slim = {k: payload[k] for k in _ESSENTIAL_PAYLOAD_KEYS if k in payload}
+    return json.dumps(slim, ensure_ascii=False)
+
+
+async def _handle_poll_transient_error(
+    session: AsyncSession,
+    settlement: PaymentSettlement,
+    *,
+    message: str,
+    now: datetime,
+) -> None:
+    """Count gateway/network inquiry errors; alert staff on repeated failures and review before window ends."""
+    created = _as_utc(settlement.created_at) or now
+    if now - created >= PSP_POLL_WINDOW - PSP_POLL_ERROR_REVIEW_BEFORE_END:
+        await send_to_review(
+            session,
+            settlement,
+            "poll_error_expired",
+            verified=VerifyResult(False, str(settlement.external_ref or ""), message=message),
+        )
+        return
+    payload = _load_payload_dict(settlement.provider_payload)
+    errors = int(payload.get("poll_errors") or 0) + 1
+    payload["poll_errors"] = errors
+    should_alert = errors >= PSP_POLL_ERROR_ALERT_THRESHOLD and not payload.get("poll_error_alerted")
+    if should_alert:
+        payload["poll_error_alerted"] = True
+    settlement.provider_payload = _dump_payload_dict(payload)
+    await session.commit()
+    logger.warning(
+        "psp poll transient verify error settlement=%s provider=%s count=%s",
+        settlement.id,
+        settlement.provider,
+        errors,
+    )
+    if not should_alert:
+        return
+    from app.services.notifications import notify_settlement_review
+
+    payment = await session.get(Payment, int(settlement.payment_id))
+    if payment is None:
+        return
+    reason = (
+        f"استعلام خودکار درگاه ({settlement.provider}) برای این پرداخت "
+        f"{errors} بار پیاپی با خطا مواجه شد: {message}\n"
+        "لطفاً کلید درگاه، اتصال پروکسی یا وضعیت درگاه را بررسی کنید."
+    )
+    try:
+        await notify_settlement_review(
+            session,
+            payment,
+            shop_id=settlement.shop_owner_id,
+            reason=reason,
+            title="⚠️ خطای مداوم در استعلام درگاه آنلاین",
+        )
+    except Exception:
+        logger.warning("psp poll error alert failed settlement=%s", settlement.id, exc_info=True)
+
+
 async def _poll_one_psp_settlement(
     session: AsyncSession, settlement: PaymentSettlement, *, now: datetime
 ) -> bool:
@@ -1616,6 +1755,17 @@ async def _poll_one_psp_settlement(
             callback_params=params,
             reseller_id=settlement.shop_owner_id,
         )
+    except PspGatewayMissingError:
+        await send_to_review(
+            session,
+            settlement,
+            "gateway_missing",
+            verified=VerifyResult(False, str(settlement.external_ref or "")),
+        )
+        return False
+    except PspVerifyTransientError as exc:
+        await _handle_poll_transient_error(session, settlement, message=str(exc), now=now)
+        return False
     except ValueError:
         logger.info("psp poll verify not ready settlement=%s", settlement.id)
         return False
@@ -1631,7 +1781,40 @@ async def _poll_one_psp_settlement(
     return True
 
 
-async def poll_psp_settlements(session: AsyncSession, *, limit: int = PSP_POLL_BATCH) -> int:
+async def _poll_batch_concurrent(
+    settlement_ids: list[int],
+    *,
+    session_factory: Any,
+    now: datetime,
+    concurrency: int,
+) -> int:
+    """Verify due settlements concurrently under a bounded semaphore with isolated sessions."""
+    sem = asyncio.Semaphore(max(1, int(concurrency)))
+
+    async def _run_one(sid: int) -> int:
+        async with sem, session_factory() as worker_session:
+            row = await worker_session.get(PaymentSettlement, sid)
+            if row is None or row.status != SettlementStatus.AWAITING.value:
+                return 0
+            return 1 if await _poll_one_psp_settlement(worker_session, row, now=now) else 0
+
+    results = await asyncio.gather(*(_run_one(sid) for sid in settlement_ids), return_exceptions=True)
+    settled = 0
+    for res in results:
+        if isinstance(res, int):
+            settled += res
+        elif isinstance(res, Exception):
+            logger.exception("psp concurrent poll worker failed", exc_info=res)
+    return settled
+
+
+async def poll_psp_settlements(
+    session: AsyncSession,
+    *,
+    limit: int = PSP_POLL_BATCH,
+    session_factory: Any = None,
+    concurrency: int = PSP_POLL_CONCURRENCY,
+) -> int:
     """Primary verify path when the browser never reaches the panel return URL.
 
     Re-verifies open sunpay/zarinpal settlements whose ``next_check_at`` is due,
@@ -1662,11 +1845,55 @@ async def poll_psp_settlements(session: AsyncSession, *, limit: int = PSP_POLL_B
             .limit(max(1, min(100, int(limit))))
         )
     ).scalars().all()
+    if session_factory is not None and len(rows) > 1:
+        settlement_ids = [int(r.id) for r in rows]
+        # Each check opens its own session and calls the gateway; this read must not
+        # stay open in a transaction for as long as the whole batch takes.
+        await session.commit()
+        return await _poll_batch_concurrent(
+            settlement_ids,
+            session_factory=session_factory,
+            now=now,
+            concurrency=concurrency,
+        )
     settled = 0
     for settlement in rows:
         if await _poll_one_psp_settlement(session, settlement, now=now):
             settled += 1
     return settled
+
+
+async def _record_settlement_send_failure(
+    session: AsyncSession,
+    *,
+    payment: Payment,
+    order: Order | None,
+    exc: Exception,
+) -> None:
+    """Record a post-settle delivery send failure without raising back to financial callers."""
+    payment_id = int(payment.id)
+    if isinstance(exc, SQLAlchemyError):
+        # A failed statement aborts the transaction; recording the failure needs a
+        # fresh one, and the rollback expires the rows it is recorded on.
+        await rollback_quiet(session)
+        await session.refresh(payment)
+        if order is not None:
+            await session.refresh(order)
+    if order is not None:
+        try:
+            from app.services.delivery_failures import note_delivery_send_failure
+
+            await note_delivery_send_failure(
+                session, order=order, payment=payment, error=str(exc)
+            )
+        except SQLAlchemyError:
+            logger.warning(
+                "settlement delivery failure not recorded payment=%s", payment_id, exc_info=True
+            )
+            await rollback_quiet(session)
+        except Exception:
+            logger.warning("settlement delivery failure record failed payment=%s", payment_id, exc_info=True)
+    logger.exception("settlement notify delivery failed payment=%s", payment_id)
 
 
 async def notify_after_settlement(
@@ -1680,41 +1907,23 @@ async def notify_after_settlement(
     from app.services.notifications import notify_new_subscription, notify_wallet_topup_ok
     from app.services.reseller_bots import open_notify_bot_for_user
 
-    payment_id = int(payment.id)
     user = await session.get(BotUser, payment.user_id)
     if not user:
         return
-    bot, should_close = await open_notify_bot_for_user(
-        session, user, shop_id=payment_shop_id(payment, order)
-    )
+    try:
+        bot, should_close = await open_notify_bot_for_user(
+            session, user, shop_id=payment_shop_id(payment, order)
+        )
+    except Exception as open_exc:
+        await _record_settlement_send_failure(session, payment=payment, order=order, exc=open_exc)
+        return
     try:
         try:
             await send_delivery_to_user(bot, user.telegram_id, session, payment, order)
         except Exception as send_exc:
-            if isinstance(send_exc, SQLAlchemyError):
-                # A failed statement aborts the transaction; recording the failure needs a
-                # fresh one, and the rollback expires the rows it is recorded on.
-                await rollback_quiet(session)
-                await session.refresh(payment)
-                if order is not None:
-                    await session.refresh(order)
-            if order is not None:
-                try:
-                    from app.services.delivery_failures import note_delivery_send_failure
-
-                    await note_delivery_send_failure(
-                        session, order=order, payment=payment, error=str(send_exc)
-                    )
-                except SQLAlchemyError:
-                    logger.warning(
-                        "settlement delivery failure not recorded payment=%s", payment_id, exc_info=True
-                    )
-                    await rollback_quiet(session)
-                except Exception:
-                    logger.debug("notify_after_settlement: ignored failure", exc_info=True)
             # Do not re-raise into callers that might confuse with payment failure —
             # financial approve already committed.
-            logger.exception("settlement notify delivery failed payment=%s", payment_id)
+            await _record_settlement_send_failure(session, payment=payment, order=order, exc=send_exc)
             return
         if payment.is_wallet_topup:
             await notify_wallet_topup_ok(bot, session, payment, user.telegram_id)

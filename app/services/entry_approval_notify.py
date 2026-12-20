@@ -140,7 +140,7 @@ def _customer_markup(status: str, *, show_support: bool) -> InlineKeyboardMarkup
     return support_markup() if show_support else None
 
 
-async def tell_customer(session: AsyncSession, decision: Decision) -> bool:
+async def tell_customer(session: AsyncSession, decision: Decision, *, bot: Bot | None = None) -> bool:
     """Send the customer the shop's approval or rejection text, through that shop's bot."""
     ui = await get_all_settings(session, reseller_id=decision.shop_key or None)
     key = KEY_APPROVED_TEXT if decision.status == STATUS_APPROVED else KEY_REJECTED_TEXT
@@ -148,4 +148,5 @@ async def tell_customer(session: AsyncSession, decision: Decision) -> bool:
         session, decision.user_id, title=CUSTOMER_TITLE, body=ui.get(key) or "",
         shop_id=decision.shop_key or None,
         reply_markup=_customer_markup(decision.status, show_support=read_config(ui).show_support),
+        bot=bot,
     )

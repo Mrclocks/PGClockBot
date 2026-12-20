@@ -6,10 +6,10 @@ same numbers; the text screen stays the fallback for a client that refuses the r
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from aiogram.types import InputRichMessage
+from aiogram.types import InputRichBlockButtons, InputRichMessage
 
 from app.services.finance_reports import PERIOD_LABELS_FA
 from app.services.formatting import format_number, format_toman
@@ -21,7 +21,9 @@ ADMIN_DASHBOARD_TITLE = "📊 داشبورد"
 SHOP_DASHBOARD_TITLE = "📊 داشبورد"
 
 
-def finance_report_rich(report: Mapping[str, Any], *, currency: str) -> InputRichMessage:
+def finance_report_rich(
+    report: Mapping[str, Any], *, currency: str, controls: Sequence[InputRichBlockButtons] = ()
+) -> InputRichMessage:
     """``format_finance_report_telegram`` as sections, with the period comparison as one grid."""
     period = str(report.get("period") or "week")
     label = str(report.get("period_label") or PERIOD_LABELS_FA.get(period, ""))
@@ -51,7 +53,7 @@ def finance_report_rich(report: Mapping[str, Any], *, currency: str) -> InputRic
         RichSection(heading="💳 روش پرداخت (فروش موفق)", grid=_methods_grid(report.get("payment_methods"), currency)),
         RichSection(heading="📈 مقایسهٔ دوره‌ها", grid=_periods_grid(report.get("periods") or {}, currency)),
     ]
-    return build_rich_report(f"📈 گزارش مالی — {label}", sections)
+    return build_rich_report(f"📈 گزارش مالی — {label}", sections, controls=controls)
 
 
 def admin_dashboard_rich(summary: Mapping[str, Any], *, version: str) -> InputRichMessage:

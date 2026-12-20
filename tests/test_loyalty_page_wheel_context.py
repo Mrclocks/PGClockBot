@@ -127,7 +127,7 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
             "lucky_wheel_enabled",
             "lucky_wheel_spin_cost_points",
             "lucky_wheel_daily_limit",
-            "lucky_wheel_cooldown_seconds",
+            "lucky_wheel_gap",
             "lucky_wheel_free_spins_daily",
             "loyalty_submenu_order",
             "wheel_prizes",
@@ -135,9 +135,26 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
             "wheel_prize_type_labels",
         ):
             self.assertIn(key, ctx)
+        self.assertEqual((ctx["lucky_wheel_gap"].value, ctx["lucky_wheel_gap"].unit), (0, "hours"))
+        self.assertEqual(ctx["wheel_chances"], {})
         self.assertIn("wheel_enabled", ctx["wheel_metrics"])
         self.assertIn("active_prizes", ctx["wheel_metrics"])
         self.assertIn("total_spins", ctx["wheel_metrics"])
+
+    async def test_a_service_prize_whose_plan_was_disabled_gets_no_chance(self):
+        from app.api.loyalty_pages import _wheel_panel_context
+        from app.db.models import LuckyWheelPrize, Plan
+        from app.services.lucky_wheel import PRIZE_SERVICE
+
+        async with self.Session() as session:
+            session.add(Plan(id=1, name="هدیه", price=100, data_limit_gb=5, duration_days=30, is_active=False))
+            session.add_all([
+                LuckyWheelPrize(id=1, label="امتیاز", prize_type="points", prize_value=10, weight=10),
+                LuckyWheelPrize(id=2, label="سرویس", prize_type=PRIZE_SERVICE, prize_value=1, weight=10),
+            ])
+            await session.commit()
+            ctx = await _wheel_panel_context(session, reseller_id=None)
+        self.assertEqual(ctx["wheel_chances"], {1: "۱۰۰٪"})
 
     def test_loyalty_template_renders_with_full_wheel_context(self):
         env = _jinja_env()

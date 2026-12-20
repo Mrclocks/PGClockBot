@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
 from app.services.customer_loyalty import count_affordable_rewards
-from app.services.customer_support import count_answered_tickets
+from app.services.customer_support import count_unread_answers
 from app.services.db_safe import rollback_quiet
 
 logger = logging.getLogger(__name__)
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class HomeBadges:
-    """``support``: answered tickets waiting on the customer; ``club``: rewards they can take now."""
+    """``support``: tickets with a staff answer the customer has not opened; ``club``: rewards they can take now."""
 
     support: int = 0
     club: int = 0
@@ -36,7 +36,7 @@ async def home_badges(session: AsyncSession, user: BotUser, *, shop_id: int | No
     """Badge counts; a failed count shows no badge rather than failing the launch."""
     try:
         return HomeBadges(
-            support=await count_answered_tickets(session, int(user.id), shop_id=shop_id),
+            support=await count_unread_answers(session, int(user.id), shop_id=shop_id),
             club=await count_affordable_rewards(session, user, shop_id=shop_id),
         )
     except SQLAlchemyError:

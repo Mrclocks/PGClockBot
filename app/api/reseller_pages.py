@@ -40,13 +40,20 @@ from app.services.list_query import parse_record_id
 from app.services.db_safe import rollback_quiet
 from app.services.bot_admins import WEB_ASSIGNABLE_ROLES, BotAdminRoleLocked, assert_role_change_allowed
 from app.services.platform_identity import is_explicit_owner_staff
+from app.services.owner_telegram_link import needs_owner_link
 from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.volume_allocation import apply_create_form_oversell, apply_oversell_switch, list_oversold_shop_ids
 from app.services.pasarguard import get_pg
 from app.services.pg_quota import limit_snapshot_cards, load_staff_limit_snapshot
+from app.services.reseller_plan_capacity import validate_reseller_plan_capacity
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
+from app.services.principal_child_provisioning import level2_role_choices
 from app.services.shop_identity import list_shop_identity_issues, relink_pg_admin
-from app.services.support_button import support_markup
+from app.services.reseller_application_notify import (
+    credentials_delivery_note,
+    tell_applicant_approved,
+    tell_applicant_rejected,
+)
 from app.services.telegram_target import find_target_user
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
@@ -90,35 +97,6 @@ def _require_rep_mgmt(staff: dict) -> None:
         assert_staff_can_manage_representatives(staff)
     except RepresentativeUnifyError:
         raise HTTPException(status_code=403, detail="forbidden") from None
-
-
-async def _validate_reseller_capacity_inputs(
-    staff: dict,
-    *,
-    included_gb: int = 0,
-    included_users: int = 0,
-    addon_gb: int = 0,
-    addon_users: int = 0,
-    session: AsyncSession | None = None,
-) -> None:
-    """Single-package guard for limited independent installs before save."""
-    snapshot = await load_staff_limit_snapshot(staff, session=session)
-    if not snapshot.get("restricted"):
-        return
-    from app.services.formatting import format_bytes
-
-    total_gb = max(0, int(included_gb or 0)) + max(0, int(addon_gb or 0))
-    total_users = max(0, int(included_users or 0)) + max(0, int(addon_users or 0))
-    cap_gb = snapshot.get("account_data_limit")
-    cap_users = snapshot.get("max_users")
-    if cap_gb is not None and cap_gb > 0 and total_gb * (1024**3) > int(cap_gb):
-        raise ValueError(
-            f"ظرفیت این پلن از سقف حجم ادمین اصلی بیشتر است (حداکثر {format_bytes(cap_gb)})"
-        )
-    if cap_users is not None and cap_users > 0 and total_users > int(cap_users):
-        raise ValueError(
-            f"ظرفیت این پلن از سقف کاربر ادمین اصلی بیشتر است (حداکثر {int(cap_users)})"
-        )
 
 
 def _redirect_reseller_edit(user_id: int, *, ok: str | None = None, err: str | None = None):
@@ -255,24 +233,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             raise HTTPException(status_code=403, detail="forbidden") from None
 
         owner_view = is_explicit_owner_staff(staff)
-        l2_pg_roles: list[dict] = []
-        if not owner_view:
-            try:
-                from app.services.pasarguard import get_pg_for_principal
-
-                pid = int(staff.get("org_principal_id") or 0)
-                if pid > 0:
-                    pg = await get_pg_for_principal(session, principal_id=pid)
-                    raw_roles = await pg.get_admin_roles()
-                    l2_pg_roles = [
-                        r
-                        for r in (raw_roles or [])
-                        if isinstance(r, dict)
-                        and r.get("id") is not None
-                        and not bool(r.get("is_owner"))
-                    ]
-            except Exception:
-                l2_pg_roles = []
+        l2_pg_roles = [] if owner_view else await level2_role_choices(session, staff)
 
         result = await session.execute(
             select(BotUser, ResellerProfile)
@@ -741,6 +702,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             "flash_ok": request.query_params.get("ok"),
             "flash_err": request.query_params.get("err"),
             "color_tags": color_tags_for_ui(),
+            "needs_owner_link": needs_owner_link(user),
             "pg_api_key_ready": False,
             "owner_can_toggle_oversell": is_explicit_owner_staff(staff),
             "credit": await credit_overview(session, int(user.id), balance=int(user.wallet_balance or 0))
@@ -1321,7 +1283,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         if _is_addon_plan_kind(plan_kind):
             try:
                 addon_gb, addon_users = _addon_fields_from_form(form, plan_kind)
-                await _validate_reseller_capacity_inputs(
+                await validate_reseller_plan_capacity(
                     staff, addon_gb=addon_gb, addon_users=addon_users, session=session
                 )
             except ValueError as e:
@@ -1414,7 +1376,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 status_code=303,
             )
         try:
-            await _validate_reseller_capacity_inputs(
+            await validate_reseller_plan_capacity(
                 staff,
                 included_gb=_parse_nonneg_int(form, "included_gb"),
                 included_users=_parse_nonneg_int(form, "included_users"),
@@ -1675,7 +1637,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         if _is_addon_plan_kind(plan_kind):
             try:
                 addon_gb, addon_users = _addon_fields_from_form(form, plan_kind)
-                await _validate_reseller_capacity_inputs(
+                await validate_reseller_plan_capacity(
                     staff, addon_gb=addon_gb, addon_users=addon_users, session=session
                 )
             except ValueError as e:
@@ -1748,7 +1710,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 status_code=303,
             )
         try:
-            await _validate_reseller_capacity_inputs(
+            await validate_reseller_plan_capacity(
                 staff,
                 included_gb=_parse_nonneg_int(form, "included_gb"),
                 included_users=_parse_nonneg_int(form, "included_users"),
@@ -1929,25 +1891,13 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 reviewer_tg=0,
                 panel_base_url=await get_reseller_panel_base_url(session),
             )
-            user = await session.get(BotUser, app.user_id)
-            if user:
-                from app.bot import create_bot
-
-                bot = create_bot()
-                try:
-                    await bot.send_message(
-                        user.telegram_id,
-                        format_credentials_message(creds),
-                        parse_mode="HTML",
-                    )
-                finally:
-                    await bot.session.close()
         except Exception as e:
             return RedirectResponse(
                 f"/resellers/applications?err={_q(str(e))}", status_code=303
             )
+        delivered = await tell_applicant_approved(session, app.user_id, creds)
         return RedirectResponse(
-            f"/resellers/applications?ok={_q('تأیید شد — اطلاعات ورود ارسال شد')}",
+            f"/resellers/applications?ok={_q('تأیید شد — ' + credentials_delivery_note(delivered))}",
             status_code=303,
         )
 
@@ -1963,21 +1913,9 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             return RedirectResponse(f"/resellers/applications?err={_q('یافت نشد')}", status_code=303)
         try:
             await reject_application(session, app, reviewer_tg=0)
-            user = await session.get(BotUser, app.user_id)
-            if user:
-                from app.bot import create_bot
-
-                bot = create_bot()
-                try:
-                    await bot.send_message(
-                        user.telegram_id,
-                        "❌ درخواست نمایندگی شما رد شد.\nدر صورت نیاز با پشتیبانی در ارتباط باشید.",
-                        reply_markup=support_markup(),
-                    )
-                finally:
-                    await bot.session.close()
         except Exception as e:
             return RedirectResponse(
                 f"/resellers/applications?err={_q(str(e))}", status_code=303
             )
+        await tell_applicant_rejected(session, app.user_id)
         return RedirectResponse(f"/resellers/applications?ok={_q('رد شد')}", status_code=303)

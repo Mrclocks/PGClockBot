@@ -1,7 +1,7 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% if request is defined and request.state is defined and request.state.pg_read_budget is defined and request.state.pg_read_budget.failure %}
 {% set last_good = request.state.pg_last_good if request.state.pg_last_good is defined else none %}
-<div class="flash warn home-update-banner" role="status">
+<div class="flash warn home-update-banner" role="status" data-pg-connection-notice>
   <div class="home-update-copy">
     {% if last_good and last_good.age is not none %}
     <strong>آخرین اطلاعات دریافت‌شده نمایش داده می‌شود</strong>

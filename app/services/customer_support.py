@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from aiogram import Bot
-from sqlalchemy import func, select, update
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
@@ -32,6 +32,7 @@ from app.services.ticket_rules import (
     TICKETS_CLOSED_TEXT,
     TicketRules,
 )
+from app.services.ticket_notices import retire_ticket_notices
 from app.services.tickets import TicketAttachment, create_ticket, reply_ticket
 
 logger = logging.getLogger(__name__)
@@ -70,13 +71,14 @@ def support_overview(ui: dict, rules: TicketRules, categories: list | None = Non
     }
 
 
-def _ticket_row(ticket: Ticket) -> dict[str, Any]:
+def _ticket_row(ticket: Ticket, *, has_new_answer: bool = False) -> dict[str, Any]:
     return {
         "id": int(ticket.id),
         "subject": ticket.subject or "",
         "status": ticket.status,
         "status_fa": ticket_status_fa(ticket.status),
         "is_closed": ticket.status == TicketStatus.CLOSED.value,
+        "has_new_answer": has_new_answer,
         "updated_at": _iso(ticket.updated_at or ticket.created_at),
     }
 
@@ -86,24 +88,62 @@ def _customer_ticket_clause(user_id: int, shop_id: int | None):
     return (Ticket.user_id == int(user_id)) & desk
 
 
+def _unread_answer_clause():
+    """An answered ticket with a staff answer newer than the last thread the customer opened.
+
+    Message ids only grow, so comparing ids needs no clock; a second staff answer on a ticket that is
+    already «answered» is unread again even though the status did not change.
+    """
+    newer_answer = exists().where(
+        TicketMessage.ticket_id == Ticket.id,
+        TicketMessage.is_staff.is_(True),
+        TicketMessage.is_internal.is_(False),
+        TicketMessage.id > func.coalesce(Ticket.customer_seen_message_id, 0),
+    )
+    return (Ticket.status == TicketStatus.ANSWERED.value) & newer_answer
+
+
 async def list_customer_tickets(
     session: AsyncSession, user_id: int, *, shop_id: int | None, limit: int = TICKET_LIST_LIMIT
 ) -> list[dict]:
-    """The customer's tickets at this desk, newest first."""
-    rows = await session.scalars(
-        select(Ticket).where(_customer_ticket_clause(user_id, shop_id)).order_by(Ticket.id.desc()).limit(limit)
+    """The customer's tickets at this desk, newest first, each saying whether it has an unread answer."""
+    rows = await session.execute(
+        select(Ticket, _unread_answer_clause().label("has_new_answer"))
+        .where(_customer_ticket_clause(user_id, shop_id))
+        .order_by(Ticket.id.desc())
+        .limit(limit)
     )
-    return [_ticket_row(t) for t in rows]
+    return [_ticket_row(ticket, has_new_answer=bool(unread)) for ticket, unread in rows]
 
 
-async def count_answered_tickets(session: AsyncSession, user_id: int, *, shop_id: int | None) -> int:
-    """The customer's tickets at this desk that staff answered and that wait on the customer."""
+async def count_unread_answers(session: AsyncSession, user_id: int, *, shop_id: int | None) -> int:
+    """The customer's tickets at this desk with a staff answer they have not opened yet."""
     count = await session.scalar(
-        select(func.count(Ticket.id)).where(
-            _customer_ticket_clause(user_id, shop_id), Ticket.status == TicketStatus.ANSWERED.value,
-        )
+        select(func.count(Ticket.id)).where(_customer_ticket_clause(user_id, shop_id), _unread_answer_clause())
     )
     return int(count or 0)
+
+
+async def mark_answers_seen(session: AsyncSession, ticket_id: int) -> bool:
+    """Record that the customer opened the thread; True when an answer they had not seen became read.
+
+    The guard keeps the marker moving forward only, so two screens opening at once cannot move it back.
+    ``updated_at`` is kept as it is: it is when the ticket last changed, and closing relies on it.
+    """
+    newest_visible = (
+        select(func.max(TicketMessage.id))
+        .where(TicketMessage.ticket_id == Ticket.id, TicketMessage.is_internal.is_(False))
+        .scalar_subquery()
+    )
+    was_unread = await session.scalar(select(_unread_answer_clause()).where(Ticket.id == int(ticket_id)))
+    changed = await session.execute(
+        update(Ticket)
+        .where(Ticket.id == int(ticket_id), func.coalesce(Ticket.customer_seen_message_id, 0) < newest_visible)
+        .values(customer_seen_message_id=newest_visible, updated_at=Ticket.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    return bool(was_unread) and changed.rowcount == 1
 
 
 async def _own_ticket(session: AsyncSession, user_id: int, shop_id: int | None, ticket_id: int) -> Ticket:
@@ -134,7 +174,7 @@ async def customer_ticket_thread(
     session: AsyncSession, user_id: int, ticket_id: int, *, shop_id: int | None,
     rules: TicketRules, now: datetime | None = None,
 ) -> dict[str, Any]:
-    """One of the customer's tickets at this desk with its latest messages, oldest first."""
+    """One of the customer's tickets at this desk with its latest messages, oldest first; opening it reads its answers."""
     ticket = await _own_ticket(session, user_id, shop_id, ticket_id)
     latest = list(await session.scalars(
         select(TicketMessage)
@@ -143,7 +183,7 @@ async def customer_ticket_thread(
         .limit(THREAD_MESSAGE_LIMIT)
     ))
     now = now or datetime.now(timezone.utc)
-    return {
+    thread = {
         **_ticket_row(ticket),
         "can_reply": ticket.status != TicketStatus.CLOSED.value or can_reopen(ticket, rules, now),
         "body_max": rules.body_max,
@@ -153,6 +193,36 @@ async def customer_ticket_thread(
             for m in reversed(latest)
         ],
     }
+    # Built before the commit that marks it read; the screen uses ``has_new_answer`` to drop the home badge.
+    thread["has_new_answer"] = await mark_answers_seen(session, int(ticket.id))
+    return thread
+
+
+ALREADY_CLOSED_TEXT = "این تیکت قبلاً بسته شده است"
+CLOSED_TEXT = "تیکت بسته شد"
+
+
+async def close_customer_ticket(session: AsyncSession, user_id: int, ticket_id: int, *, shop_id: int | None) -> bool:
+    """The customer closes their own ticket at this desk; False when it was already closed.
+
+    One conditional UPDATE claims the change, so a double tap or two screens close it once; the staff
+    notices are retired only after the commit, and only by the call that closed it.
+    """
+    changed = await session.execute(
+        update(Ticket)
+        .where(
+            Ticket.id == int(ticket_id), _customer_ticket_clause(user_id, shop_id),
+            Ticket.status != TicketStatus.CLOSED.value,
+        )
+        .values(status=TicketStatus.CLOSED.value)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    ticket = await _own_ticket(session, user_id, shop_id, ticket_id)
+    if changed.rowcount != 1:
+        return False
+    await retire_ticket_notices(session, ticket)
+    return True
 
 
 SUBJECT_PROMPT = f"موضوع تیکت را بنویسید.\n{SUBJECT_HINT}"

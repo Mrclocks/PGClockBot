@@ -10,7 +10,13 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 
-from app.bot.admin_menu import admin_appearance_keyboard, admin_buy_settings_keyboard, admin_help_settings_keyboard
+from app.services.settings_button_labels import (
+    ADMIN_HOLD_SUB,
+    ADMIN_NAV_SUB,
+    RESELLER_HOLD_SUB,
+    RESELLER_NAV_SUB,
+)
+from app.bot.admin_menu import admin_appearance_keyboard
 from app.bot.command_catalog import admin_command_entries
 from app.bot.handlers import admin_settings, command_center
 from app.bot.nav_inline import admin_settings_hub_keyboard
@@ -47,8 +53,8 @@ class SearchTests(unittest.TestCase):
         )
 
     def test_search_finds_field_by_label_and_by_section(self):
-        by_label = search_commands(_owner_entries(), "شماره کارت")
-        self.assertIn("card_number", [e.terms for e in by_label])
+        by_label = search_commands(_owner_entries(), "راهنمای پرداخت")
+        self.assertIn("card_pay_text", [e.terms for e in by_label])
         by_section = search_commands(_owner_entries(), "قوانین")
         self.assertTrue(by_section)
 
@@ -77,7 +83,7 @@ class AppearanceSectionTests(unittest.TestCase):
     def test_admin_label_keys_stay_hidden_from_shop_settings(self):
         keys = {f[0] for _, _, fields in appearance_button_subs() for f in fields}
         # «ادامه خرید» is a customer button a shop renames too, so it sits with the shop's labels.
-        self.assertEqual(keys, (UNREACHABLE_BEFORE | {"btn_adm_command_center", "btn_adm_search"}) - {"btn_buy_continue"})
+        self.assertEqual(keys, (UNREACHABLE_BEFORE | {"btn_adm_command_center", "btn_adm_search", "btn_adm_hub_support"}) - {"btn_buy_continue"})
         self.assertIn("btn_buy_continue", all_btn_field_keys(include_platform=False))
         admin_keys = {k for k in keys if k.startswith("btn_adm_")}
         self.assertTrue(admin_keys <= PLATFORM_ONLY_BTN_KEYS)
@@ -87,6 +93,9 @@ class AppearanceSectionTests(unittest.TestCase):
         seen: dict[str, str] = {}
         for sec_id, sec in admin_settings.SECTIONS.items():
             for sub in sec.get("subs") or []:
+                # The navigation and hold labels are listed again under the admin and reseller panels on purpose.
+                if sub[0] in (ADMIN_NAV_SUB, RESELLER_NAV_SUB, ADMIN_HOLD_SUB, RESELLER_HOLD_SUB):
+                    continue
                 if isinstance(sub[2], list):
                     for key, *_ in sub[2]:
                         if key.startswith("btn_force_join") or key == "btn_guides":
@@ -94,18 +103,20 @@ class AppearanceSectionTests(unittest.TestCase):
                         self.assertNotIn(key, seen, f"{key} in {sec_id} and {seen.get(key)}")
                         seen[key] = sec_id
 
-    def test_legacy_section_ids_still_exist(self):
-        for sec_id in ("shop", "menu", "pay", "support", "access", "limits", "guides", "notify", "service"):
+    def test_legacy_section_ids_still_open_a_section(self):
+        for sec_id in ("shop", "menu", "pay", "support", "access", "limits", "guides", "notify"):
             self.assertIn(sec_id, admin_settings.SECTIONS)
+        self.assertIn(admin_settings.LEGACY_SECTIONS["service"], admin_settings.SECTIONS)
 
     def test_hub_has_search_row_and_reaches_every_section_in_one_more_tap_at_most(self):
         rows = admin_settings_hub_keyboard({}).inline_keyboard
         self.assertEqual(rows[0][0].callback_data, "cmd:hs")
         callbacks = {b.callback_data for row in rows for b in row}
-        for group in (admin_appearance_keyboard, admin_buy_settings_keyboard, admin_help_settings_keyboard):
-            callbacks |= {b.callback_data for row in group({}).inline_keyboard for b in row}
+        callbacks |= {b.callback_data for row in admin_appearance_keyboard({}).inline_keyboard for b in row}
         for sec in admin_settings.HUB_ORDER:
-            self.assertIn(f"adm:st:sec:{sec}", callbacks)
+            target = "adm:st:look" if sec == admin_settings.APPEARANCE_SECTION else f"adm:st:sec:{sec}"
+            self.assertIn(target, callbacks)
+        self.assertIn("adm:st:sec:labels", callbacks)
 
 
 class SearchFlowTests(unittest.IsolatedAsyncioTestCase):
@@ -135,7 +146,7 @@ class FuzzySearchTests(unittest.TestCase):
         return [e.terms for e in search_commands(_owner_entries(), query)]
 
     def test_one_typo_still_finds_the_field(self):
-        self.assertIn("card_number", self._keys("شماره کارط"))
+        self.assertIn("card_pay_text", self._keys("راهنمای پرداغت"))
 
     def test_exact_matches_rank_before_typo_matches(self):
         entries = [

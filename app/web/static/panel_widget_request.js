@@ -49,10 +49,24 @@
     });
     return Promise.race([read, deadline]).finally(function () { clearTimeout(timer); });
   }
+  /* The page shell and the widget fragment each render the PasarGuard notice when their own
+     reads fail, so after a swap the fresh fragment's copy replaces the shell's. */
+  function keepFreshConnectionNotice(doc, freshRoot) {
+    var fresh = freshRoot && freshRoot.querySelector('[data-pg-connection-notice]');
+    if (!fresh) return 0;
+    var notices = doc.querySelectorAll('[data-pg-connection-notice]');
+    var removed = 0;
+    for (var i = 0; i < notices.length; i++) {
+      if (notices[i] !== fresh) { notices[i].remove(); removed++; }
+    }
+    return removed;
+  }
+
   var api = {
     READ_TIMEOUT_MS: READ_TIMEOUT_MS,
     failureKind: failureKind,
     failureMessage: failureMessage,
+    keepFreshConnectionNotice: keepFreshConnectionNotice,
     fetchBody: function (url, options) { return fetchRead(url, options, 'text'); },
     fetchJson: function (url, options) {
       return fetchRead(url, Object.assign({ redirect: 'manual' }, options), 'json');

@@ -57,9 +57,11 @@ def _unchecked_overview():
         "error": None,
         "nodes": [],
         "total": 0,
+        "active": 0,
         "connected": 0,
         "warn": 0,
         "error_count": 0,
+        "disabled": 0,
         "overall": "neutral",
         "unchecked": True,
     }

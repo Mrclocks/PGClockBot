@@ -54,11 +54,15 @@ class UserServicesListRichTests(unittest.TestCase):
         self.assertNotIn("sub.example", _dump(rich))
         self.assertEqual(_copy_buttons(rich), [])
 
-    def test_services_without_a_button_are_counted_in_the_footer(self) -> None:
-        rich = user_services_rich(7, [_snap(1)], subject="مشتری", without_button=3)
+    def test_the_page_line_closes_the_list_as_its_footer(self) -> None:
+        rich = user_services_rich(7, [_snap(1)], subject="مشتری", footer="صفحه ۲ از ۳")
         footers = [b for b in rich.blocks if isinstance(b, InputRichBlockFooter)]
         self.assertEqual(len(footers), 1)
-        self.assertIn("۳", str(footers[0].text))
+        self.assertIn("صفحه ۲ از ۳", str(footers[0].text))
+
+    def test_a_single_page_has_no_footer(self) -> None:
+        rich = user_services_rich(7, [_snap(1)], subject="مشتری")
+        self.assertEqual([b for b in rich.blocks if isinstance(b, InputRichBlockFooter)], [])
 
     def test_panel_error_is_shown(self) -> None:
         rich = user_services_rich(7, [_snap(1, error="سرویس به پاسارگارد وصل نیست")], subject="کاربر")

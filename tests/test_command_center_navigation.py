@@ -36,13 +36,13 @@ def _last_button(markup):
 
 
 class HubSearchButtonTests(unittest.TestCase):
-    def test_admin_home_opens_with_search_and_settings_keep_the_command_center(self) -> None:
-        self.assertEqual(_callbacks(admin_home_keyboard({}))[0], "cmd:s")
-        self.assertIn("cmd:h", _callbacks(admin_settings_hub_keyboard({})))
+    def test_both_panel_homes_open_with_search_beside_the_command_center(self) -> None:
+        self.assertEqual(_callbacks(admin_home_keyboard({}))[:2], ["cmd:s", "cmd:h"])
+        # The command center lives on the home only; settings keep their own search.
+        self.assertNotIn("cmd:h", _callbacks(admin_settings_hub_keyboard({})))
         with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=[("res_dash", "خانه")]):
             shop_home = _callbacks(reseller_manage_hub_keyboard(MagicMock(), {}))
-        self.assertEqual(shop_home[0], "cmd:s")
-        self.assertEqual(shop_home[-2], "cmd:h")
+        self.assertEqual(shop_home[:2], ["cmd:s", "cmd:h"])
 
 
 class BackHistoryTests(unittest.TestCase):

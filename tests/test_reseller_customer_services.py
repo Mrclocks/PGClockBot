@@ -15,7 +15,7 @@ from tests.reason_support import ReasonedState
 from app.bot.handlers import reseller_customer_services as handler
 from app.db.models import Base, BotUser, Plan, ResellerProfile, Role, UserService
 from app.services import bot_feedback_texts as feedback
-from app.services.bot_user_admin import ServiceSnapshot
+from app.services.bot_user_admin import ServiceSnapshot, SnapshotPage
 from app.services.staff_cards import format_staff_customer_card
 from tests.postgres_support import scoped_async_engine
 
@@ -150,7 +150,7 @@ class ResellerServiceScopeTests(unittest.IsolatedAsyncioTestCase):
         callback = self._callback(f"res:svcs:{self.customer.id}")
         edit = AsyncMock()
         with patch.object(handler, "safe_edit_text", edit), patch.object(
-            handler, "list_service_snapshots", AsyncMock(return_value=[snap])
+            handler, "page_service_snapshots", AsyncMock(return_value=SnapshotPage([snap], 0, 1, 1))
         ) as listed:
             await handler.res_user_services(
                 callback,
@@ -172,7 +172,7 @@ class ResellerServiceScopeTests(unittest.IsolatedAsyncioTestCase):
         callback = self._callback(f"res:svcs:{self.customer.id}")
         edit = AsyncMock()
         with patch.object(handler, "safe_edit_text", edit), patch.object(
-            handler, "list_service_snapshots", AsyncMock(return_value=[snap] * 30)
+            handler, "page_service_snapshots", AsyncMock(return_value=SnapshotPage([snap] * 8, 2, 4, 30))
         ):
             await handler.res_user_services(
                 callback,

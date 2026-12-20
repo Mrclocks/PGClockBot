@@ -28,6 +28,7 @@ from app.services.bot_principal_identity import (
     callback_carries_principal_tamper,
     resolve_bot_pg_family_identity,
 )
+from app.services.pg_user_sort import DEFAULT_SORT as DEFAULT_PG_USER_SORT, get_sorted_users
 from app.services.pg_user_scope import filter_pg_users_for_staff, is_full_pg_owner, pg_user_in_staff_scope, pg_user_owner_username
 from app.services.principal_pg_authz import (
     apply_level1_pg_local_safety,
@@ -365,8 +366,9 @@ async def list_scoped_pg_users(
     page: int = 0,
     username: str | None = None,
     page_size: int = 10,
+    sort: str = DEFAULT_PG_USER_SORT,
 ) -> tuple[list[dict], int | None]:
-    """Fetch a page then clamp to Principal PG scope (unknown ownership dropped)."""
+    """Fetch a page in ``sort`` order, then clamp to Principal PG scope (unknown ownership dropped)."""
     if not gate.allowed or gate.pg_client is None or gate.staff is None:
         return [], None
     page = max(0, int(page))
@@ -374,7 +376,7 @@ async def list_scoped_pg_users(
     q = (username or "").strip()
     if q:
         params["username"] = q
-    data = await gate.pg_client.get_users(**params)
+    data = await get_sorted_users(gate.pg_client, params, sort)
     if isinstance(data, list):
         users = [u for u in data if isinstance(u, dict)]
         total = None

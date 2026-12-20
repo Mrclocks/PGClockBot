@@ -35,16 +35,23 @@ class AdminResellersHubTests(unittest.IsolatedAsyncioTestCase):
         callback.message.answer.assert_not_awaited()
 
     def test_list_keyboard_no_back_chrome(self):
-        from app.bot.keyboards import admin_resellers_list_keyboard, admin_users_list_keyboard
+        from app.bot.customer_list_screen import ADMIN_LIST, customer_list_screen
+        from app.services.customer_list import CustomerPage
+        from app.services.reseller_list import RESELLER_SORT_OPTIONS, ResellerPage
         from aiogram.types import InlineKeyboardButton
 
         rows = [[InlineKeyboardButton(text="🤝 Ali", callback_data="adm:users:view:1")]]
-        kb = admin_resellers_list_keyboard(page=0, has_prev=False, has_next=False, rows=rows)
+        resellers = ResellerPage(rows=[], index=0, count=1, total=1, sort="n")
+        kb = customer_list_screen(
+            title="t", page=resellers, base="adm:resellers:list", buttons=rows[0], empty_text="-",
+            choices=RESELLER_SORT_OPTIONS,
+        ).markup
         texts = [b.text for row in kb.inline_keyboard for b in row]
         self.assertTrue(any("Ali" in t for t in texts))
         self.assertFalse(any("بازگشت" in t for t in texts))
 
-        ukb = admin_users_list_keyboard(page=0, has_prev=False, has_next=False, rows=rows)
+        page = CustomerPage(users=[], index=0, count=1, total=0, sort="n")
+        ukb = customer_list_screen(title="t", page=page, base=ADMIN_LIST, buttons=rows[0], empty_text="-").markup
         utexts = [b.text for row in ukb.inline_keyboard for b in row]
         self.assertFalse(any("جستجو" in t for t in utexts))
         self.assertFalse(any("بازگشت" in t for t in utexts))

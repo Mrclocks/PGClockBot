@@ -5,6 +5,10 @@ the renewal list shows only that category's plans and an order for another categ
 refused, whatever would or would not carry over. A service whose own category has no active plan
 left has nothing to renew onto and is bought again from the shop.
 
+A shop can let renewals leave the category («تمدید از دسته‌های دیگر», renewal_category_settings):
+such a renewal starts the service afresh on the new plan's panel groups, like a reservation from
+another category.
+
 A service without a category to keep renews onto any plan: one without a known plan, one bought
 with a custom plan (which never gets a category), one bought before the shop had categories, or
 one whose category was deleted. Restricting those to "uncategorized" plans would strand them as
@@ -24,6 +28,13 @@ RENEWAL_UNAVAILABLE_TEMPLATE = (
     "می‌توانید از «{buy_label}» یک سرویس جدید تهیه کنید."
 )
 OWN_CATEGORY_ONLY = "این سرویس فقط با پلن‌های دستهٔ خودش تمدید می‌شود؛ پلنی از همان دسته انتخاب کنید."
+# A plan whose groups PasarGuard picks has no groups to move the service onto.
+OTHER_CATEGORY_UNSUPPORTED = "این پلن گروه مشخصی در پنل ندارد و برای تمدید از دستهٔ دیگر قابل انتخاب نیست."
+# Shown first in the preview of a renewal onto another category's plan.
+OTHER_CATEGORY_NOTICE = (
+    "⚠️ این پلن از دستهٔ دیگری است: سرویس به گروه‌های پلن جدید منتقل می‌شود و از نو شروع می‌شود؛ "
+    "مانده حجم و زمان فعلی منتقل نمی‌شود."
+)
 # The shop's main-menu buy button, named in the alert so the customer can find it.
 BUY_BUTTON_KEY = "btn_shop"
 BUY_BUTTON_FALLBACK = "خرید سرویس"
@@ -43,6 +54,11 @@ def keeps_category(current_plan: Any | None) -> bool:
 def may_renew_onto(current_plan: Any | None, target_plan: Any) -> bool:
     """Whether a service on ``current_plan`` may be renewed onto ``target_plan``."""
     return not keeps_category(current_plan) or _category(current_plan) == _category(target_plan)
+
+
+def is_other_category(current_plan: Any | None, target_plan: Any) -> bool:
+    """Whether ``target_plan`` leaves the category the service has to keep."""
+    return not may_renew_onto(current_plan, target_plan)
 
 
 def offered_plans(plans: list[Any], *, current_plan: Any | None) -> list[Any]:

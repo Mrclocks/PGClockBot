@@ -118,6 +118,7 @@ class ServiceViewHandlerTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(handlers, "get_all_settings", new=AsyncMock(return_value={})),
             patch.object(handlers, "customer_may_use_service", new=AsyncMock(return_value=True)),
+            patch.object(handlers, "hold_marks", new=AsyncMock(return_value={})),
             patch.object(handlers, "fetch_live_service_info", new=AsyncMock(return_value=service_info_error("timeout"))),
             patch.object(handlers, "is_service_ended", new=AsyncMock(return_value=False)),
             patch.object(handlers, "safe_edit_text", new=edit),

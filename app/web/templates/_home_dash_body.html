@@ -36,7 +36,11 @@
   {#- The fast shell has not asked the panel yet (unchecked): neutral, like the bot and PasarGuard tiles, so no red
       banner flashes before /home/body brings the real state. -#}
   {% set node_state = 'neutral' if nodes.unchecked else ('ok' if (nodes.ok and nodes.overall == 'ok') else ('warn' if (nodes.ok and nodes.overall == 'warn') else ('err' if (not nodes.ok or nodes.overall == 'err') else 'neutral'))) %}
-  {% set node_detail = 'بررسی نشده' if nodes.unchecked else ((nodes.connected ~ '/' ~ nodes.total ~ ' متصل') if (nodes.ok and nodes.total) else (nodes.error or 'ثبت‌نشده')) %}
+  {#- Nodes an admin disabled are counted apart, so they never read as a dropped connection. -#}
+  {% set node_disabled_note = (' — ' ~ (nodes.disabled | num) ~ ' غیرفعال') if nodes.disabled else '' %}
+  {% set node_active = nodes.active if nodes.active is defined else nodes.total %}
+  {% set node_active_detail = ((nodes.connected | num) ~ ' از ' ~ (node_active | num) ~ ' نود فعال متصل') if node_active else 'همهٔ نودها غیرفعال' %}
+  {% set node_detail = 'بررسی نشده' if nodes.unchecked else ((node_active_detail ~ node_disabled_note) if (nodes.ok and nodes.total) else (nodes.error or 'ثبت‌نشده')) %}
   {% set _ = tiles.append({'name': 'نود', 'detail': node_detail, 'state': node_state, 'icon': 'nodes', 'href': '/pg/nodes'}) %}
   {% endif %}
   {{ connection_banner(tiles) }}

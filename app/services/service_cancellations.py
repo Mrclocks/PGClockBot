@@ -39,6 +39,7 @@ from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_cancellation_settings import AUTO_ACTOR, CancellationPolicy, cancellation_policy
 from app.services.service_automation import service_shop_id
 from app.services.service_freeze_guard import assert_not_frozen
+from app.services.service_hold_guard import assert_service_not_admin_held
 from app.services.service_transfer_guard import assert_not_transferred
 from app.services.service_import import is_external_service
 from app.services.service_period import period_view
@@ -63,6 +64,8 @@ async def lock_service_mutation(session, service_id):
     ).values(is_cancelled=False).execution_options(synchronize_session=False))
     if result.rowcount != 1:
         raise ValueError("این سرویس لغو شده یا لغو آن در حال بررسی است")
+    # Checked under the row lock: a hold placed while the caller validated is seen here.
+    await assert_service_not_admin_held(session, service_id)
     # A gift being put on the service changes its quota outside the order claims; wait for it.
     if await gift_in_flight(session, service_id):
         raise ValueError("تغییر دیگری برای این سرویس در حال انجام یا بررسی است")
@@ -165,6 +168,7 @@ async def _request_block(session: AsyncSession, service: UserService, policy: Ca
         return DISABLED_MESSAGE
     try:
         await assert_not_frozen(session, service.id)
+        await assert_service_not_admin_held(session, service.id)
         await assert_not_transferred(session, service.id)
     except ValueError as exc:
         return str(exc)

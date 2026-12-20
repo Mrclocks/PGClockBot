@@ -25,6 +25,7 @@ from app.services.billing_alerts import (
     notify_low_balance,
     report_tick_issue,
 )
+from app.services.db_safe import rollback_quiet
 
 logger = logging.getLogger(__name__)
 
@@ -1328,6 +1329,7 @@ async def run_billing_tick(session: AsyncSession) -> dict[str, int]:
                             "low balance notify failed reseller=%s", profile.user_id, exc_info=True
                         )
         except Exception:
+            await rollback_quiet(session)
             stats["errors"] += 1
             logger.exception("billing tick failed reseller=%s", profile.user_id)
     await _report_panel_outage(session, panel_unreachable, panel_answered=panel_answered)

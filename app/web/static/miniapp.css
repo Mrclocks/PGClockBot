@@ -45,6 +45,11 @@
   --glass-line: rgba(255, 255, 255, 0.12);
   --glass-blur: blur(16px) saturate(1.4);
   --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.08), 0 2px 12px rgba(0, 0, 0, 0.12);
+  /* The result popup is the same glass, thicker so its text reads over the dimmed page. */
+  --pop-glass: color-mix(in srgb, var(--card) 70%, transparent);
+  --pop-blur: blur(24px) saturate(1.6);
+  --pop-dim: rgba(0, 0, 0, 0.4);
+  --pop-lift: 0 24px 56px rgba(0, 0, 0, 0.32);
 
   /* Shortcut and row icon tiles: [tone]-bg / [tone]-fg, light values below. */
   --green-bg: rgba(34, 197, 94, 0.16);   --green-fg: #86efac;
@@ -99,6 +104,11 @@
   --motion-med: 280ms;
   --motion-slow: 380ms;
   --sheet-in: 420ms;
+  /* The lucky wheel's spin: long and slowing to a stop, so the prize lands visibly. */
+  --motion-spin: 4200ms;
+  --ease-spin: cubic-bezier(0.12, 0.7, 0.1, 1);
+  /* The wheel's call to spin: a slow ring that breathes out of the hub. */
+  --motion-pulse: 1600ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -149,8 +159,10 @@
     /* The panel's dock glass: the card colour, a touch lighter, half see-through. */
     --glass-bg: color-mix(in srgb, color-mix(in srgb, #ffffff 5%, var(--card)) 52%, transparent);
   }
+  /* The light theme sets its own orange tints above, so each one is tinted from the accent again here. */
   :root[data-theme="light"] {
     --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+    --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
     --link: color-mix(in srgb, var(--accent) 70%, #000000);
     --glass-bg: color-mix(in srgb, var(--card) 52%, transparent);
   }
@@ -208,7 +220,9 @@ svg { flex-shrink: 0; }
 .center { text-align: center; }
 .pre-line { white-space: pre-line; }
 
-.view { display: flex; flex-direction: column; gap: var(--space-2); animation: view-in var(--motion-med) var(--ease-out); }
+.view { display: flex; flex-direction: column; gap: var(--space-2); }
+/* Only a screen that was not on show slides in; redrawing the same screen with new data stays still. */
+.view.is-entering { animation: view-in var(--motion-med) var(--ease-out); }
 @keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes view-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
@@ -465,6 +479,8 @@ svg { flex-shrink: 0; }
   border: 1px solid var(--border); background: var(--card);
 }
 .notice.is-warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.notice.is-danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+.notice.is-ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
 .notice-icon {
   width: var(--cmp-h); height: var(--cmp-h); flex-shrink: 0; border-radius: var(--r-sm);
   background: var(--warn-soft); color: var(--warn);
@@ -606,8 +622,72 @@ div.list-row { cursor: default; }
 .canned-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 /* Lucky wheel: the prizes as a wrapping row of badges, and the result with its icon square. */
 .prize-list { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.result-head { display: flex; align-items: center; gap: var(--space-1_5); }
-.result-head > div { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-3); }
+/* The drawn wheel, in the panel's own materials: a softly lit bezel on a blurred shadow, neutral slices alternating
+   with the soft brand tint, a dome of light over them, and the spin button in the hub as the panel's glass.
+   Only the middle layer (the disc) turns, so the light and the shadow stay where the light comes from. */
+.wheel-card { gap: var(--space-2); }
+.wheel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
+.wheel-stage { position: relative; width: min(100%, 280px); aspect-ratio: 1; margin: var(--space-1) auto 0; }
+.wheel-base, .wheel-disc, .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wheel-light { pointer-events: none; }
+.wheel-disc {
+  transform: rotate(var(--wheel-turn, 0deg));
+  transition: transform var(--motion-spin) var(--ease-spin);
+  /* Its own layer: the turn is only moved on the GPU, never painted again frame by frame. */
+  will-change: transform; backface-visibility: hidden;
+}
+.wheel-shadow { fill: var(--fg); opacity: 0.14; }
+.wheel-bezel { stroke: var(--border); stroke-width: 1; }
+.wheel-bezel-top { stop-color: var(--card); }
+.wheel-bezel-bottom { stop-color: var(--card-2); }
+.wheel-groove { fill: var(--bg); stroke: var(--border); stroke-width: 1; }
+.wheel-face { fill: var(--card); }
+.wheel-seg { stroke: var(--border); stroke-width: 0.6; }
+.wheel-seg.tone-a { fill: var(--card); }
+.wheel-seg.tone-b { fill: var(--accent-soft); }
+.wheel-seg.tone-c { fill: var(--card-2); }
+/* Their size is set per label in disc units (render.js wheelLabelSize), so a long prize name still fits its slice. */
+.wheel-label { font-weight: 700; fill: var(--fg); }
+.wheel-seg.tone-b + .wheel-label, .wheel-seg.tone-b + .wheel-win + .wheel-label { fill: var(--link); }
+.wheel-label.is-empty, .wheel-seg + .wheel-label.is-empty, .wheel-win + .wheel-label.is-empty { fill: var(--muted-fg); font-weight: 500; }
+/* The light: brightest near the top, gone by the middle, a touch of shade at the bottom edge. */
+.wheel-dome-in { stop-color: var(--on-solid); stop-opacity: 0.22; }
+.wheel-dome-mid { stop-color: var(--on-solid); stop-opacity: 0; }
+.wheel-dome-out { stop-color: var(--fg); stop-opacity: 0.08; }
+.wheel-rim-light { fill: none; stroke: var(--on-solid); stroke-opacity: 0.35; stroke-width: 0.8; }
+/* The prize the last spin landed on breathes in the brand tint three times once the wheel stops, then is gone:
+   six alternating steps end where they began, at nothing, so the wheel is plain again for the next spin. */
+.wheel-win { fill: var(--accent); opacity: 0; pointer-events: none; animation: wheel-glow var(--motion-slow) var(--ease-standard) 6 alternate; }
+@keyframes wheel-glow { from { opacity: 0; } to { opacity: 0.26; } }
+.wheel-pointer {
+  position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px;
+  transform: translateX(-50%); filter: drop-shadow(0 2px 2px var(--accent-line));
+}
+.wheel-pointer path { fill: var(--accent); stroke: var(--card); stroke-width: 1.5; stroke-linejoin: round; }
+.wheel-hub {
+  position: absolute; top: 50%; left: 50%; width: 28%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0);
+  border: 1px solid var(--glass-line); border-radius: 50%; background: var(--glass-bg); color: var(--link);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow), 0 6px 18px var(--accent-soft);
+  font: inherit; font-size: var(--fs-2); font-weight: 700; line-height: 1; cursor: pointer;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.wheel-hub svg { width: 20px; height: 20px; }
+.wheel-hub.is-ready::before {
+  content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid var(--accent-line);
+  animation: wheel-pulse var(--motion-pulse) var(--ease-out) infinite; pointer-events: none;
+}
+@keyframes wheel-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+.wheel-hub:active { transform: translate(-50%, -50%) scale(0.95); }
+.wheel-hub:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wheel-hub:disabled { cursor: not-allowed; color: var(--muted-fg); box-shadow: var(--glass-shadow); }
+.wheel-stage.is-spinning .wheel-hub.is-ready::before { animation: none; opacity: 0; }
+/* A blur over the turning disc would be drawn again on every frame; while it turns the hub is the solid card. */
+.wheel-stage.is-spinning .wheel-hub { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--card); }
+/* The landed prize waits to glow until the result popup is closed, so nothing under the popup's glass moves. */
+body.has-sheet .wheel-win { animation-play-state: paused; }
+.wheel-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1); }
 .count {
   min-width: var(--lbl-h); height: var(--lbl-h); padding: 0 var(--space-1);
   display: inline-flex; align-items: center; justify-content: center; border-radius: var(--control-radius);
@@ -893,6 +973,88 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 }
 .sheet-head h2 { min-width: 0; font-size: var(--fs-4); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-body { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* ---------- result popup: a glass card in the middle, green for a prize and red for none ----------
+   The glass of the header and the tab bar, thicker; the title is for screen readers and the close circle
+   floats in the corner. Nothing under it moves while it is open, so its blur is drawn once. */
+.sheet.is-pop { align-items: center; justify-content: center; padding: var(--space-3); }
+.sheet.is-pop[data-pop="won"] { --pop-tone: var(--ok); --pop-soft: var(--ok-soft); }
+.sheet.is-pop[data-pop="lost"] { --pop-tone: var(--danger); --pop-soft: var(--danger-soft); }
+.sheet.is-pop .sheet-backdrop { background: var(--pop-dim); }
+.sheet.is-pop .sheet-panel {
+  max-width: 360px; padding: var(--space-3) var(--space-2) var(--space-2); gap: var(--space-1_5);
+  border: 1px solid var(--glass-line); border-radius: var(--radius);
+  background: var(--pop-glass); -webkit-backdrop-filter: var(--pop-blur); backdrop-filter: var(--pop-blur);
+  box-shadow: var(--glass-shadow), var(--pop-lift);
+  animation: pop-in var(--motion-med) var(--ease-out);
+}
+/* A soft light of the result's colour behind the mark; painted once, never animated. */
+.sheet.is-pop .sheet-panel::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 180px; z-index: -1; pointer-events: none;
+  background: radial-gradient(70% 100% at 50% 0%, var(--pop-soft), transparent 70%);
+}
+.sheet.is-pop .sheet-head {
+  position: absolute; top: var(--space-1_5); left: var(--space-1_5); z-index: 2;
+  margin: 0; padding: 0; border: 0; background: none;
+}
+.sheet.is-pop .sheet-head h2 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.sheet.is-pop .sheet-head .icon-btn {
+  width: var(--cmp-h); height: var(--cmp-h);
+  border-color: var(--glass-line); background: var(--glass-bg); box-shadow: var(--glass-shadow);
+}
+.sheet.is-pop .sheet-body { gap: var(--space-1_5); }
+/* Buttons take the result's colour, as a notice's do; «پوچ» closes with the neutral one. */
+.sheet.is-pop .btn:not(.ghost) { --btn-tone: var(--pop-tone); --btn-fg: var(--pop-tone); }
+@keyframes pop-in { from { transform: translateY(12px) scale(0.92); opacity: 0; } to { transform: none; opacity: 1; } }
+.result-pop { display: flex; flex-direction: column; align-items: center; gap: var(--space-0); text-align: center; }
+.result-eyebrow { color: var(--pop-tone); font-size: var(--fs-2); font-weight: 700; }
+.result-title { font-size: var(--fs-5); font-weight: 700; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere; }
+.result-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-0); margin-block-start: var(--space-1); }
+.result-chips .badge { background: var(--box-bg); border: 1px solid var(--glass-line); }
+.result-mark { position: relative; display: grid; place-items: center; width: 96px; height: 96px; margin-block-end: var(--space-1); }
+/* A won gift is put on a service from the popup; a long service list scrolls inside it. */
+.result-gift-list { max-height: 40vh; overflow-y: auto; }
+.result-gift-note { justify-content: center; text-align: center; font-size: var(--fs-3); }
+.sheet.is-pop .plan-option.is-selected { --sel-line: var(--pop-tone); --sel-bg: var(--pop-soft); }
+.result-icon {
+  position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--pop-tone) 55%, var(--on-solid)), var(--pop-tone) 72%);
+  color: var(--on-solid);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-solid) 45%, transparent), 0 10px 26px color-mix(in srgb, var(--pop-tone) 38%, transparent);
+  animation: pop-in var(--motion-slow) var(--ease-out) both;
+}
+.sheet[data-pop="lost"] .result-icon { animation: pop-in var(--motion-slow) var(--ease-out) both, result-shake var(--motion-slow) var(--ease-standard) var(--motion-slow); }
+@keyframes result-shake {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+}
+.result-ring {
+  position: absolute; inset: 10px; border-radius: 50%; border: 2px solid var(--pop-tone); opacity: 0;
+  animation: result-ring var(--motion-pulse) var(--ease-out) var(--motion-fast) 1;
+}
+.result-ring.is-late { animation-delay: var(--motion-slow); }
+.sheet[data-pop="lost"] .result-ring.is-late { display: none; }
+@keyframes result-ring { from { transform: scale(0.85); opacity: 0.6; } to { transform: scale(1.55); opacity: 0; } }
+.result-spark {
+  position: absolute; top: 50%; left: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%;
+  background: var(--pop-tone); opacity: 0; --spark: 0deg;
+  animation: result-spark var(--motion-pulse) var(--ease-out) var(--motion-fast) 1;
+}
+.result-spark:nth-child(4) { --spark: 45deg; background: var(--accent); }
+.result-spark:nth-child(5) { --spark: 90deg; }
+.result-spark:nth-child(6) { --spark: 135deg; background: var(--warn); }
+.result-spark:nth-child(7) { --spark: 180deg; }
+.result-spark:nth-child(8) { --spark: 225deg; background: var(--accent); }
+.result-spark:nth-child(9) { --spark: 270deg; }
+.result-spark:nth-child(10) { --spark: 315deg; background: var(--warn); }
+@keyframes result-spark {
+  from { transform: rotate(var(--spark)) translateY(0) scale(1); opacity: 1; }
+  to { transform: rotate(var(--spark)) translateY(-60px) scale(0.3); opacity: 0; }
+}
 
 /* ---------- toast ---------- */
 .toast {
