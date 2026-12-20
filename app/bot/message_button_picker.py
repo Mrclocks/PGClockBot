@@ -2,7 +2,8 @@
 
 After the text, the bot asks «دکمه پایین پیام باشه؟». «ارسال بدون دکمه» continues at once; «بله» shows
 the checklist (bot screens with the labels of the sender's menus, «تمدید سرویس» in a direct message) and
-the shop's saved sets. When the sender may add links, «🔗 لینک دلخواه» asks for the button text and then
+the shop's saved sets. «💎 پلن مشخص» lists the shop's own active paid plans; the plan chosen joins the
+checklist as a button that starts its checkout. When the sender may add links, «🔗 لینک دلخواه» asks for the button text and then
 an https link; the link is checked at once and joins the checklist as a chosen button. After
 «ادامه» each chosen button is shown in its colour and a tap gives it the next one, the same four
 colours the web form offers. A saved set (made on the web, where links and colours are set) is taken
@@ -43,7 +44,10 @@ from app.services.message_buttons import (
     ScreenLabels,
     list_presets,
     make_button,
+    plan_button_label,
     preset_inputs,
+    sellable_plan_ids,
+    sellable_plan_options,
     sender_miniapp_url,
     sender_screen_labels,
     shop_may_link,
@@ -64,6 +68,9 @@ CB_LINK = "mbp:l"
 CB_BACK = "mbp:b"
 CB_QUESTION = "mbp:q"
 CB_LINK_BACK = "mbp:lb"
+CB_PLAN = "mbp:pl"
+CB_PLAN_PICK = "mbp:pk:"
+PLAN_PICK_RE = r"^mbp:pk:\d{1,10}$"
 ENTRY_QUESTION = "question"
 ENTRY_CHECKLIST = "checklist"
 SEND_LABEL = "✅ ارسال"
@@ -72,6 +79,12 @@ LINK_ASK_LABEL = "🔗 متن دکمهٔ لینک را بفرستید (حداک�
 LINK_ASK_URL = "🔗 حالا لینک دکمه را بفرستید؛ باید با https:// شروع شود."
 LINK_ADDED = "دکمهٔ لینک اضافه شد."
 LINK_BUTTON = "🔗 لینک دلخواه"
+PLAN_BUTTON = "💎 پلن مشخص"
+PLAN_ASK = "💎 پلنی را انتخاب کنید که دکمه مستقیم خریدش را شروع کند:"
+PLAN_ADDED = "دکمهٔ پلن اضافه شد."
+NO_PLANS = "این فروشگاه پلن فعال پولی ندارد"
+# Telegram allows at most 100 buttons in a keyboard; the plan list stays well below that.
+PLANS_SHOWN = 40
 QUESTION = "دکمه پایین پیام باشه؟"
 CHECKLIST = f"دکمه‌های زیر پیام را انتخاب کنید (۱ تا {BUTTONS_MAX})؛ قالب‌های ذخیره‌شده پایین فهرست‌اند."
 TOO_MANY = f"حداکثر {BUTTONS_MAX} دکمه"
@@ -170,8 +183,10 @@ def checklist_markup(
     may_link: bool = False,
     back: str | None = None,
     miniapp: bool = False,
+    may_plan: bool = False,
 ) -> InlineKeyboardMarkup:
-    """Two columns of ✅/⬜ targets and added links, «لینک دلخواه», one row per saved set, «ادامه», then «بازگشت»."""
+    """Two columns of ✅/⬜ targets and added links and plans, «پلن مشخص», «لینک دلخواه», one row per saved set,
+    «ادامه», then «بازگشت»."""
     icons = option_icons(labels, links)
     options = [
         InlineKeyboardButton(
@@ -181,6 +196,8 @@ def checklist_markup(
         for key, label in option_labels(renew=renew, labels=labels, links=links or {}, miniapp=miniapp).items()
     ]
     rows = [options[i:i + 2] for i in range(0, len(options), 2)]
+    if may_plan:
+        rows.append([InlineKeyboardButton(text=PLAN_BUTTON, callback_data=CB_PLAN)])
     if may_link:
         rows.append([InlineKeyboardButton(text=LINK_BUTTON, callback_data=CB_LINK)])
     rows += [[InlineKeyboardButton(text=f"📚 قالب: {name}", callback_data=f"{CB_PRESET}{pid}")] for pid, name in presets]
@@ -301,6 +318,7 @@ async def _checklist(state: FSMContext, session: AsyncSession) -> InlineKeyboard
         may_link=await shop_may_link(session, shop_id),
         back=CB_QUESTION if data.get("mbp_entry") != ENTRY_CHECKLIST else CB_BACK,
         miniapp=bool(await sender_miniapp_url(session, shop_id)),
+        may_plan=bool(await sellable_plan_ids(session, shop_id)),
     )
 
 
@@ -485,6 +503,53 @@ async def on_link_url(message: Message, state: FSMContext, session: AsyncSession
     await state.update_data(mbp_links=links, mbp_selected=selected, mbp_link_label=None, mbp_link_icon=None)
     await state.set_state(PickerStates.picking)
     await message.answer(f"{LINK_ADDED}\n{CHECKLIST}", reply_markup=await _checklist(state, session))
+
+
+def plans_markup(plans: list[tuple[int, str]]) -> InlineKeyboardMarkup:
+    """One row per sellable plan, then «بازگشت» to the checklist."""
+    rows = [
+        [InlineKeyboardButton(text=f"💎 {plan_button_label(name)}", callback_data=f"{CB_PLAN_PICK}{plan_id}")]
+        for plan_id, name in plans[:PLANS_SHOWN]
+    ]
+    rows.append(back_row(CB_YES))
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.callback_query(F.data == CB_PLAN, PickerStates.picking)
+async def on_plan(callback: CallbackQuery, state: FSMContext, session: AsyncSession) -> None:
+    """«پلن مشخص»: the sender's own sellable plans, read again for the shop the flow started in."""
+    data = await state.get_data()
+    if len(data.get("mbp_selected") or []) >= BUTTONS_MAX:
+        await callback.answer(TOO_MANY, show_alert=True)
+        return
+    plans = await sellable_plan_options(session, data.get("mbp_shop"))
+    if not plans:
+        await callback.answer(NO_PLANS, show_alert=True)
+        return
+    await callback.answer()
+    if isinstance(callback.message, Message):
+        await callback.message.edit_text(PLAN_ASK, reply_markup=plans_markup(plans))
+
+
+@router.callback_query(F.data.regexp(PLAN_PICK_RE), PickerStates.picking)
+async def on_plan_pick(callback: CallbackQuery, state: FSMContext, session: AsyncSession) -> None:
+    """A plan joins the checklist as a chosen button; a plan this shop does not sell is refused."""
+    data = await state.get_data()
+    plan_id = int((callback.data or "")[len(CB_PLAN_PICK):])
+    names = dict(await sellable_plan_options(session, data.get("mbp_shop")))
+    selected = list(data.get("mbp_selected") or [])
+    if plan_id not in names:
+        await callback.answer(EXPIRED, show_alert=True)
+        return
+    if len(selected) >= BUTTONS_MAX:
+        await callback.answer(TOO_MANY, show_alert=True)
+        return
+    links = dict(data.get("mbp_links") or {})
+    key = new_link_key(links)
+    links[key] = {"target": TARGET_PLAN, "label": plan_button_label(names[plan_id]), "plan": str(plan_id)}
+    await state.update_data(mbp_links=links, mbp_selected=[*selected, key])
+    await callback.answer(PLAN_ADDED)
+    await _show_checklist(callback, state, session)
 
 
 def new_link_key(links: dict[str, dict]) -> str:

@@ -40,8 +40,12 @@ from app.services import bot_feedback_texts as feedback
 from app.services.channel_post_stats import EMPTY_STATS, PostStats, forget_post, list_posts, post_stats
 from app.services.broadcast_schedule import schedule_label
 from app.services.channel_post_schedule import cancel_scheduled
+from app.services.channel_post_actions import can_edit_text, is_own_post
 from app.services.channel_posts import (
+    FORWARD_BUTTONS_TEXT,
     KIND_LABELS,
+    KIND_PUBLISHED,
+    STATUS_DELETED,
     STATUS_LABELS as POST_STATUS_LABELS,
     STATUS_SCHEDULED,
     effective_status,
@@ -94,6 +98,14 @@ CB_ATTACH = "chn:at:"
 CB_AUTO = "chn:au:"
 CB_POST_EDIT = "chn:pe:"
 CB_POST_CLEAR = "chn:px:"
+# Opened by channel_post_manage and channel_draft_screens.
+CB_POST_TEXT = "chn:pt:"
+CB_POST_DELETE = "chn:pd:"
+CB_POST_PIN = "chn:pp:"
+CB_POST_UNPIN = "chn:pu:"
+CB_POST_TIMER = "chn:pa:"
+CB_DRAFTS = "chn:dl:"
+CB_CAPTION = "chn:bc:"
 PLATFORM_BACK = "nv:adm:broadcast"
 SHOP_BACK = "shp:bc:hub"
 PICK_REQUEST_ID = 4201
@@ -195,6 +207,8 @@ def card_text(channel: ShopChannel) -> str:
     lines.append(f"دکمهٔ خودکار زیر پست‌های تازه: {'روشن · ' + str(auto) + ' دکمه' if auto else 'خاموش'}")
     lines.append(f"حالت دکمه‌ها: {MODE_LABELS.get(channel.button_mode, channel.button_mode)}")
     lines.append(f"<i>{MODE_HINTS.get(channel.button_mode, '')}</i>")
+    caption = html.escape(channel.buttons_caption or FORWARD_BUTTONS_TEXT)
+    lines.append(f"متن پیام دکمه‌های پست فورواردی: «{caption}»")
     if channel.status == STATUS_PENDING:
         lines += ["", "ربات را کس دیگری ادمین این کانال کرده است؛ اگر کانال مال شماست «تأیید کانال» را بزنید."]
     return "\n".join(lines)
@@ -203,13 +217,17 @@ def card_text(channel: ShopChannel) -> str:
 def card_markup(channel: ShopChannel, ui: dict) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     if channel.status == STATUS_ACTIVE:
-        rows.append([_button("📝 پست جدید", f"{CB_NEW_POST}{channel.id}", ui)])
+        rows.append([
+            _button("📝 پست جدید", f"{CB_NEW_POST}{channel.id}", ui),
+            _button("🗂 پیش‌نویس‌ها", f"{CB_DRAFTS}{channel.id}", ui, tone="secondary"),
+        ])
         rows.append([
             _button("🔘 دکمه روی پست موجود", f"{CB_ATTACH}{channel.id}", ui, tone="secondary"),
             _button("⚙️ دکمهٔ خودکار", f"{CB_AUTO}{channel.id}", ui, tone="secondary"),
         ])
         other = MODE_TAP if channel.button_mode != MODE_TAP else MODE_LINK
         rows.append([_button(f"🔁 تغییر به «{MODE_LABELS[other]}»", f"{CB_MODE}{channel.id}", ui, tone="secondary")])
+        rows.append([_button("💬 متن پیام دکمه‌های فوروارد", f"{CB_CAPTION}{channel.id}", ui, tone="secondary")])
         rows.append([_button("🔄 بررسی دسترسی ربات", f"{CB_RECHECK}{channel.id}", ui, tone="secondary")])
     else:
         label = "✅ تأیید کانال" if channel.status == STATUS_PENDING else "🔄 بررسی دوباره"
@@ -509,6 +527,26 @@ async def cb_remove(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     )
 
 
+def post_action_rows(post: ChannelPost, ui: dict) -> list[list[InlineKeyboardButton]]:
+    """What staff can do with a post in an active channel: its buttons, its text, pinning and removal."""
+    rows: list[list[InlineKeyboardButton]] = []
+    in_channel = bool(post.message_id) and post.status != STATUS_DELETED
+    if in_channel:
+        rows.append([_button("✏️ تغییر دکمه‌ها", f"{CB_POST_EDIT}{post.id}", ui)])
+        if post.buttons:
+            rows.append([_button("🧹 حذف دکمه‌ها از پست", f"{CB_POST_CLEAR}{post.id}", ui, tone="danger")])
+    if can_edit_text(post):
+        rows.append([_button("📝 ویرایش متن پست", f"{CB_POST_TEXT}{post.id}", ui, tone="secondary")])
+    if in_channel:
+        pin = ("📍 برداشتن سنجاق", CB_POST_UNPIN) if post.pinned else ("📌 سنجاق در کانال", CB_POST_PIN)
+        rows.append([_button(pin[0], f"{pin[1]}{post.id}", ui, tone="secondary")])
+    if is_own_post(post) or (post.status == STATUS_SCHEDULED and post.kind == KIND_PUBLISHED):
+        rows.append([_button("⏳ حذف خودکار", f"{CB_POST_TIMER}{post.id}", ui, tone="secondary")])
+    if is_own_post(post):
+        rows.append([_button("🗑 حذف از کانال", f"{CB_POST_DELETE}{post.id}", ui, tone="danger")])
+    return rows
+
+
 def _stats_line(numbers: PostStats) -> str:
     taps = f"👆 {numbers.taps} لمس · " if numbers.taps else ""
     return f"{taps}👥 {numbers.visitors} ورود · 🆕 {numbers.new_people} تازه · 🛒 {numbers.buyers} خریدار"
@@ -556,16 +594,18 @@ async def show_post(
         f"دکمه‌ها: {len(stored_inputs(post.buttons))}",
         _stats_line(numbers) + f" · {numbers.orders} سفارش",
     ]
+    if post.pinned:
+        lines.append("📌 سنجاق شده")
+    if post.delete_after:
+        lines.append(f"⏳ حذف خودکار: {schedule_label(post.delete_after)}")
     if snippet:
         lines += ["", f"<blockquote>{snippet}</blockquote>"]
     rows: list[list[InlineKeyboardButton]] = []
-    link = post_link(channel, post.message_id) if channel else None
+    link = post_link(channel, post.message_id) if channel and post.status != STATUS_DELETED else None
     if link:
         rows.append([InlineKeyboardButton(text="🔗 مشاهدهٔ پست", url=link)])
-    if post.message_id and channel is not None and channel.status == STATUS_ACTIVE:
-        rows.append([_button("✏️ تغییر دکمه‌ها", f"{CB_POST_EDIT}{post.id}", ui)])
-        if post.buttons:
-            rows.append([_button("🧹 حذف دکمه‌ها از پست", f"{CB_POST_CLEAR}{post.id}", ui, tone="danger")])
+    if channel is not None and channel.status == STATUS_ACTIVE:
+        rows += post_action_rows(post, ui)
     if post.status == STATUS_SCHEDULED:
         rows.append([_button("⏹ لغو انتشار", f"{CB_POST_CANCEL}{post.id}", ui, tone="danger")])
     rows.append([_button("🗑 حذف از تاریخچه", f"{CB_FORGET}{post.id}", ui, tone="danger")])

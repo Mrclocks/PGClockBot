@@ -335,6 +335,33 @@ def message_id_in_channel(channel: ShopChannel, link: str) -> int:
     return ref.message_id
 
 
+BUTTONS_CAPTION_MAX = 64
+_CAPTION_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def clean_buttons_caption(raw: object) -> str:
+    """The text of a forwarded post's buttons message as plain text; ``ValueError`` when empty or too long."""
+    text = _CAPTION_CONTROL_RE.sub("", str(raw or "")).strip()
+    if not text:
+        raise ValueError("متن پیام دکمه‌ها را بنویسید")
+    if len(text) > BUTTONS_CAPTION_MAX:
+        raise ValueError(f"متن پیام دکمه‌ها حداکثر {BUTTONS_CAPTION_MAX} نویسه است")
+    return text
+
+
+async def set_buttons_caption(session: AsyncSession, shop_id: int | None, channel_id: int, caption: str | None) -> bool:
+    """Save the text of the message that carries a forwarded post's buttons; ``None`` goes back to the default."""
+    value = clean_buttons_caption(caption) if caption is not None else None
+    result = await session.execute(
+        update(ShopChannel)
+        .where(ShopChannel.id == int(channel_id), ShopChannel.shop_key == shop_key(shop_id))
+        .values(buttons_caption=value, updated_at=_now())
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    return bool(result.rowcount)
+
+
 async def set_button_mode(session: AsyncSession, shop_id: int | None, channel_id: int, mode: str) -> bool:
     """How the channel's buttons work from now on: «link» (survive a forward) or «tap» (every tap counted).
 

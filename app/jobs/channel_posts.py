@@ -1,4 +1,5 @@
-"""Scheduler job: send scheduled channel posts when due and drop channels nobody approved in time."""
+"""Scheduler job: send scheduled channel posts when due, remove posts whose removal time has come, and drop
+channels nobody approved in time."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from aiogram import Bot
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import SessionLocal
+from app.services.channel_post_actions import remove_due_posts
 from app.services.channel_post_schedule import BotOpener, expire_pending_channels, send_due_posts
 from app.services.reseller_bots import open_notify_bot_for_reseller
 
@@ -36,4 +38,5 @@ def job_bot_opener(platform_bot: Bot) -> BotOpener:
 async def run_channel_posts_tick(bot: Bot) -> None:
     opener = job_bot_opener(bot)
     await send_due_posts(SessionLocal, opener)
+    await remove_due_posts(SessionLocal, opener)
     await expire_pending_channels(SessionLocal, opener)
