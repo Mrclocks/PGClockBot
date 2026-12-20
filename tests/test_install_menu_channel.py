@@ -29,7 +29,7 @@ class InstallMenuChannelTests(unittest.TestCase):
 
     def test_readme_is_stable_0_9_not_beta(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("0.9.9", readme)
+        self.assertIn("0.9.14", readme)
         self.assertIn("Install main", readme)
         self.assertIn("Update main", readme)
         self.assertNotIn("نسخه بتا", readme)
