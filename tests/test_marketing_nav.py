@@ -24,7 +24,13 @@ from app.services.marketing_nav import (
     CAMPAIGNS,
     CASHBACK,
     CLUB,
+    CLUB_REFERRAL,
+    CLUB_REWARDS,
+    CLUB_RULES,
+    CLUB_SETTINGS,
+    CLUB_TIERS,
     CLUB_TRANSACTIONS,
+    CLUB_WHEEL,
     DISCOUNT_RULES,
     DISCOUNTS,
     FUNNEL,
@@ -38,6 +44,9 @@ from app.services.marketing_nav import (
     marketing_hub_sections,
     marketing_sections,
 )
+
+# Every club page a role with the loyalty permission opens; the referral texts need shop settings too.
+CLUB_PAGES = [CLUB, CLUB_SETTINGS, CLUB_RULES, CLUB_REWARDS, CLUB_WHEEL, CLUB_TIERS, CLUB_TRANSACTIONS]
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "app/web/templates"
 
@@ -128,13 +137,17 @@ class MarketingSectionVisibilityTests(unittest.TestCase):
     def test_owner_sees_every_section_in_order(self):
         self.assertEqual(
             _keys(OWNER),
-            [CLUB, CLUB_TRANSACTIONS, REFERRAL_GIFTS, CASHBACK, DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS,
+            [*CLUB_PAGES, CLUB_REFERRAL, REFERRAL_GIFTS, CASHBACK, DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS,
              CAMPAIGNS, TRIAL_USERS, FUNNEL, BROADCAST, CHANNELS],
         )
 
     def test_topics_list_rewards_by_priority(self):
         groups = {g.key: [s.key for s in g.sections] for g in marketing_groups(marketing_sections(OWNER))}
-        self.assertEqual(groups["club"], [CLUB, REFERRAL_GIFTS, CASHBACK, CLUB_TRANSACTIONS])
+        self.assertEqual(
+            groups["club"],
+            [CLUB, CLUB_SETTINGS, CLUB_RULES, CLUB_REWARDS, CLUB_WHEEL, CLUB_TIERS, CLUB_REFERRAL, REFERRAL_GIFTS,
+             CASHBACK, CLUB_TRANSACTIONS],
+        )
         self.assertEqual(groups["offers"], [DISCOUNTS, DISCOUNT_RULES, GIFT_CODES, RANDOM_DISCOUNTS])
 
     def test_legacy_admin_without_owner_principal_gets_no_tenant_sections(self):
@@ -143,11 +156,11 @@ class MarketingSectionVisibilityTests(unittest.TestCase):
     def test_reseller_sees_only_the_features_granted_to_them(self):
         self.assertEqual(
             _keys(_reseller(["loyalty", "campaigns"])),
-            [CLUB, CLUB_TRANSACTIONS, CAMPAIGNS],
+            [*CLUB_PAGES, CAMPAIGNS],
         )
         # Group messages need their own permission; campaigns alone do not open them.
         self.assertEqual(_keys(_reseller(["campaigns"])), [CAMPAIGNS])
-        self.assertEqual(_keys(_reseller(["loyalty"])), [CLUB, CLUB_TRANSACTIONS])
+        self.assertEqual(_keys(_reseller(["loyalty"])), CLUB_PAGES)
 
     def test_discounts_follow_their_own_permission(self):
         self.assertEqual(_keys(_reseller(["catalog_discounts"])), [DISCOUNTS])
