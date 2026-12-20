@@ -53,6 +53,8 @@ class ForwardingBot(FakeBot):
     def __init__(self, *, edit_refused: bool = False, source_gone: bool = False) -> None:
         super().__init__()
         self.forwards: list[dict] = []
+        # (chat, message) of each staff message removed after its forward went out.
+        self.deleted: list[tuple[int, int]] = []
         self.edit_refused = edit_refused
         self.source_gone = source_gone
 
@@ -62,6 +64,10 @@ class ForwardingBot(FakeBot):
         self.next_message_id += 1
         self.forwards.append({"chat_id": chat_id, "from_chat_id": from_chat_id, "message_id": message_id})
         return SimpleNamespace(message_id=self.next_message_id)
+
+    async def delete_message(self, chat_id: int, message_id: int, **kwargs: object) -> bool:
+        self.deleted.append((chat_id, message_id))
+        return True
 
     async def edit_message_reply_markup(self, **kwargs: object) -> bool:
         if self.edit_refused and kwargs.get("message_id") == FIRST_FORWARD_ID:

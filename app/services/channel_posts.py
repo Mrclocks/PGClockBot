@@ -416,9 +416,10 @@ async def _deliver_forward(session: AsyncSession, bot: Bot, *, channel: ShopChan
     post counts as sent, even if its buttons could not be added (staff are told and can add them again).
     """
     post_id, chat_id, options = int(post.id), int(channel.chat_id), post_options(post)
+    source = (int(post.source_chat_id), int(post.source_message_id))
     try:
         sent = await bot.forward_message(
-            chat_id, from_chat_id=int(post.source_chat_id), message_id=int(post.source_message_id),
+            chat_id, from_chat_id=source[0], message_id=source[1],
             request_timeout=SEND_TIMEOUT_SECONDS, **_delivery_options(options),
         )
     except TelegramRetryAfter:
@@ -440,6 +441,7 @@ async def _deliver_forward(session: AsyncSession, bot: Bot, *, channel: ShopChan
         "status": STATUS_SENT, "error": None, "message_id": forwarded_id, "sent_at": datetime.now(timezone.utc),
     }
     await _set_outcome(session, post_id, **values)
+    await _drop_forwarded_source(bot, post_id, source)
     markup = await post_markup(session, bot, channel=channel, post=post, buttons=post.buttons) if post.buttons else None
     if markup is not None:
         holder = await buttons_under_forward(
@@ -449,6 +451,18 @@ async def _deliver_forward(session: AsyncSession, bot: Bot, *, channel: ShopChan
         await _set_outcome(session, post_id, **extra)
     await session.refresh(post)
     return post
+
+
+async def _drop_forwarded_source(bot: Bot, post_id: int, source: tuple[int, int]) -> None:
+    """The staff member's message in the bot chat stayed only to be forwarded; once it is in the channel it goes.
+
+    Runs after the outcome is saved, also for a scheduled post the job sends later. Best effort: Telegram
+    refuses to delete a private message older than 48 hours, and then it merely stays in the chat.
+    """
+    try:
+        await bot.delete_message(source[0], source[1])
+    except TelegramAPIError:
+        logger.debug("forwarded channel post %s: source message not deleted", post_id, exc_info=True)
 
 
 def _forward_error(exc: TelegramBadRequest | TelegramForbiddenError) -> str:
