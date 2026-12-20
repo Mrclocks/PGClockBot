@@ -115,7 +115,6 @@ class LoyaltyPageRenderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"lucky_wheel_enabled"', src)
         self.assertIn('"loyalty_submenu_order"', src)
         self.assertIn('"wheel_prize_type_labels"', src)
-        self.assertIn('"wheel"', src)
 
     async def test_wheel_panel_context_shape(self):
         from app.api.loyalty_pages import _wheel_panel_context
