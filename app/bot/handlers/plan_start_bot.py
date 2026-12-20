@@ -21,6 +21,7 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan
 from app.services import bot_feedback_texts as feedback
 from app.services.plan_start import (
+    HOST_STATUS_NOTE,
     WAIT_DAY_CHOICES,
     PlanStart,
     change_plan_start,
@@ -126,6 +127,7 @@ def _screen(plan: Plan) -> tuple[str, InlineKeyboardMarkup]:
                 "\n<b>حداکثر انتظار برای اتصال</b>\nپس از این مهلت، پاسارگارد طبق تنظیم on-hold timeout خودش "
                 "سرویس را شروع، غیرفعال یا حذف می‌کند."
             )
+            lines.append(f"\n⚠️ {html.escape(HOST_STATUS_NOTE)}")
             rows.extend(_wait_rows(plan, start))
     rows.append([kb.back_button(None, _card(plan))])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)

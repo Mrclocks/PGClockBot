@@ -397,6 +397,13 @@ class BotScreenTests(unittest.IsolatedAsyncioTestCase):
         text = self.edit.await_args.args[1]
         self.assertIn("&lt;b&gt;Mine&lt;/b&gt;", text)
 
+    async def test_first_connection_screen_warns_that_hosts_must_serve_on_hold(self) -> None:
+        await self.tap("pst:v:41")
+        self.assertNotIn("On Hold", self.edit.await_args.args[1])
+        await self.tap("pst:m:1:41")
+        self.assertIn("Status", self.edit.await_args.args[1])
+        self.assertIn("On Hold", self.edit.await_args.args[1])
+
     async def test_role_refusal_changes_nothing(self) -> None:
         self.role_check.side_effect = PgQuotaError("مهلت نقش")
         callback = await self.tap("pst:m:1:41")
@@ -415,6 +422,20 @@ class BotScreenTests(unittest.IsolatedAsyncioTestCase):
         await self.tap("pst:v:43")
         markup = self.edit.await_args.kwargs["reply_markup"]
         self.assertEqual(len(markup.inline_keyboard), 1, "only the way back")
+
+
+class PlanStartFieldTemplateTests(unittest.TestCase):
+    def render(self, **kwargs: object) -> str:
+        from app.api.app import templates  # the panel's own environment, with its filters
+
+        macro = templates.env.get_template("_plan_start_field.html").module.plan_start_field
+        return str(macro("p", "p-mode", **kwargs))
+
+    def test_wait_field_tells_the_operator_to_tick_on_hold_in_the_host_status(self) -> None:
+        html_out = self.render(on_first_connect=True, wait_days=7)
+        self.assertIn('data-ds-show-when="#p-start-policy:first_connect"', html_out)
+        self.assertIn("Status", html_out)
+        self.assertIn("On Hold", html_out)
 
 
 class PlanStartColumnsTests(unittest.TestCase):
