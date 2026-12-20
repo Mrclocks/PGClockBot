@@ -242,12 +242,8 @@ def _detached_restart(cmd: list[str], *, delay_sec: float) -> bool:
 
     try:
         # Keep the delayed job outside this service cgroup when possible.
-        shell_cmd = (
-            f"sleep {delay_str}; "
-            + " ".join(shlex.quote(c) for c in cmd)
-            + f" || sleep 1; "
-            + " ".join(shlex.quote(c) for c in cmd)
-        )
+        quoted = " ".join(shlex.quote(c) for c in cmd)
+        shell_cmd = f"sleep {delay_str}; {quoted} || (sleep 1; {quoted})"
         subprocess.Popen(
             ["bash", "-lc", shell_cmd],
             stdout=subprocess.DEVNULL,

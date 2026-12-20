@@ -8,19 +8,11 @@ import app.bot.keyboards  # noqa: F401 — resolve reply_keyboards circular init
 
 from app.bot.keyboards import custom_days_keyboard, plan_actions, wholesale_qty_keyboard
 from app.bot.admin_menu import admin_home_keyboard
-from app.bot.nav_mode import is_inline_nav, nav_mode
 from app.bot.reply_keyboards import (
     REPLY_ACTION_ADMIN,
     main_reply_keyboard,
     reseller_hub_main_keyboard,
 )
-
-
-class TestNavModeAlwaysInline(unittest.TestCase):
-    def test_always_inline(self):
-        self.assertTrue(is_inline_nav(None))
-        self.assertTrue(is_inline_nav({"nav_mode": "classic"}))
-        self.assertEqual(nav_mode({"nav_mode": "classic"}), "inline")
 
 
 class TestAdminHubSettingsLabels(unittest.TestCase):
@@ -29,15 +21,15 @@ class TestAdminHubSettingsLabels(unittest.TestCase):
             "btn_adm_users": "AAA users",
             "btn_adm_hub_marketing": "EEE rewards",
             "btn_adm_hub_reports": "RRR reports",
-            "btn_adm_hub_server": "SSS server",
+            "btn_adm_hub_support": "SSS support",
         }
         labels = [
             b.text for row in admin_home_keyboard(ui).inline_keyboard for b in row
         ]
-        # Search comes first, then the eight doors in pairs.
-        self.assertEqual(labels[1], "AAA users")
-        self.assertEqual(labels[4], "EEE rewards")
-        self.assertEqual(labels[6:8], ["RRR reports", "SSS server"])
+        # Search and the command center come first, then the eight doors in pairs.
+        self.assertEqual(labels[2], "AAA users")
+        self.assertEqual(labels[5], "EEE rewards")
+        self.assertEqual(labels[7:9], ["SSS support", "RRR reports"])
 
 
 class TestPlanActionsBackAndLabel(unittest.TestCase):

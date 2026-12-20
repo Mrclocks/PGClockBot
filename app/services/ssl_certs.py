@@ -828,7 +828,7 @@ def issue_or_renew(
         _set_progress(pct=100, stage="error", message="دامنهٔ مینی‌اپ نامعتبر است", done=True, ok=False)
         _clear_pending_issue(read_meta(), write=True)
         return {"ok": False, "error": "دامنهٔ مینی‌اپ نامعتبر است (مثال: app.example.com)"}
-    if not email or "@" not in email or "." not in email.split("@")[-1]:
+    if not email or not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", email) or email.startswith("-"):
         _set_progress(pct=100, stage="error", message="ایمیل نامعتبر است", done=True, ok=False)
         _clear_pending_issue(read_meta(), write=True)
         return {"ok": False, "error": "ایمیل معتبر برای Let's Encrypt لازم است"}

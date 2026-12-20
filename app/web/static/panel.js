@@ -23,13 +23,15 @@ function setButtonText(button, text) {
   if (icon) button.prepend(icon);
 }
 
+function readCsrfToken() {
+  var meta = document.querySelector('meta[name="csrf-token"]');
+  if (meta && meta.content) return meta.content;
+  var m = document.cookie.match(/(?:^|; )csrf=([^;]*)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
   (function(){
-    function csrfToken() {
-      var meta = document.querySelector('meta[name="csrf-token"]');
-      if (meta && meta.content) return meta.content;
-      var m = document.cookie.match(/(?:^|; )csrf=([^;]*)/);
-      return m ? decodeURIComponent(m[1]) : '';
-    }
+    var csrfToken = readCsrfToken;
     function ensureCsrfField(form) {
       if (!form || form.tagName !== 'FORM') return;
       if (form.method && form.method.toUpperCase() === 'GET') return;
@@ -153,7 +155,10 @@ function setButtonText(button, text) {
         tmp.submit();
       }
 
-      if (method === 'get' || typeof window.fetch !== 'function') {
+      /* data-native-post: the POST answers with a one-time page (a secret shown
+         once) and has no GET route. fetch() would follow it with a GET to the
+         action URL — a 405 and a lost secret — so let the browser render it. */
+      if (method === 'get' || form.hasAttribute('data-native-post') || typeof window.fetch !== 'function') {
         fallbackFormSubmit();
         return;
       }
@@ -2967,16 +2972,25 @@ function setButtonText(button, text) {
         });
         dataRows.concat(emptyRows).forEach((tr) => tbody.appendChild(tr));
       }
+      /* A header with data-sort-href is sorted by the server across every row, not just this page. */
+      function activate(table, th) {
+        const href = th.getAttribute('data-sort-href');
+        if (href) {
+          if (href.charAt(0) === '/' && href.charAt(1) !== '/') window.location.assign(href);
+          return;
+        }
+        sortTable(table, th);
+      }
       function bind(table) {
         if (!(table instanceof HTMLTableElement)) return;
         table.querySelectorAll('thead th[data-sort-type]').forEach((th) => {
           th.setAttribute('role', 'columnheader');
           th.tabIndex = 0;
-          th.addEventListener('click', () => sortTable(table, th));
+          th.addEventListener('click', () => activate(table, th));
           th.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              sortTable(table, th);
+              activate(table, th);
             }
           });
         });
@@ -4062,16 +4076,9 @@ const root = document.getElementById('upd-root');
   let blockLeave = false;
   let channelBusy = false;
 
-  function csrfToken(){
-    const meta = document.querySelector('meta[name="csrf-token"]');
-    if (meta && meta.content) return meta.content;
-    const m = document.cookie.match(/(?:^|; )csrf=([^;]*)/);
-    return m ? decodeURIComponent(m[1]) : '';
-  }
-
   function updateFetchHeaders(){
     const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
-    const tok = csrfToken();
+    const tok = readCsrfToken();
     if (tok) headers['X-CSRF-Token'] = tok;
     return headers;
   }
@@ -4448,7 +4455,7 @@ const root = document.getElementById('upd-root');
     baselinePid = null;
     expectedVersion = '';
     try {
-      const tok = csrfToken();
+      const tok = readCsrfToken();
       const res = await fetch('/update/start', {
         method: 'POST',
         credentials: 'same-origin',
@@ -4501,7 +4508,7 @@ const root = document.getElementById('upd-root');
       if (stateEl) stateEl.textContent = 'در حال بررسی آپدیت کانال ' + nextLabel + '…';
       setTone('warn');
       try {
-        const tok = csrfToken();
+        const tok = readCsrfToken();
         const res = await fetch('/update/channel', {
           method: 'POST',
           credentials: 'same-origin',

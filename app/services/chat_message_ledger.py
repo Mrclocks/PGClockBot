@@ -102,7 +102,7 @@ class LedgerWriter:
                 try:
                     await _write(session, adds, removes)
                     await session.commit()
-                except SQLAlchemyError:
+                except (SQLAlchemyError, OSError, TimeoutError):
                     # Only tidiness is lost: these messages are not deleted later.
                     logger.warning("chat ledger write failed adds=%s removes=%s", len(adds), len(removes), exc_info=True)
                     await rollback_quiet(session)

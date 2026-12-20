@@ -244,6 +244,7 @@
 | درگاه پرداخت (لینک + رسید) | `pay_gateway_enabled` · `payment_gateways` · `gateway_pay_text` · `btn_pay_gateway` |
 | درگاه آنلاین API | `pay_psp_enabled` · `psp_gateways` · `psp_checkout_link_mode` · `psp_pay_text` · `btn_pay_psp` |
 | بزن به کارت | `pay_bbc_enabled` · `bbc_api_key` · `bbc_pay_text` · `btn_pay_bbc` |
+| CardPay (سلف‌هاست) | `pay_cardpay_enabled` · `cardpay_base_url` · `cardpay_api_key` · `cardpay_api_secret` · `cardpay_bank_card_id` · `cardpay_pay_text` · `btn_pay_cardpay` |
 | رمزارز | `pay_crypto_enabled` · ۹ کلید نرخ و کیف پول · `btn_pay_crypto` |
 | استارز تلگرام | `pay_stars_enabled` · `stars_*` · `btn_pay_stars` |
 | کد تخفیف | `pay_discount_enabled` · `btn_pay_discount` |

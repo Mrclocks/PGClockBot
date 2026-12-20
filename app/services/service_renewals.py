@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import timezone
 from typing import Any
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.catalog_pricing import quote_product
@@ -17,7 +18,18 @@ from app.services.orders import list_active_plans
 from app.services.plan_categories import shop_categories_for_menu
 from app.services.plan_hwid import renewal_device_payload, renewal_device_summary, renewal_device_terms
 from app.services.renewal_carry import CARRY_TIME, CARRY_VOLUME, plan_carries
-from app.services.renewal_category import offered_plans, refuse_other_category
+from app.services import pasarguard
+from app.services.plan_panel_groups import plan_names_groups, plan_target_group_ids, plan_uses_panel_groups
+from app.services.renewal_category import (
+    OTHER_CATEGORY_NOTICE,
+    OTHER_CATEGORY_UNSUPPORTED,
+    OWN_CATEGORY_ONLY,
+    is_other_category,
+    may_renew_onto,
+    offered_plans,
+)
+from app.services.renewal_category_settings import allows_other_category
+from app.services.users import get_all_settings
 from app.services.formatting import (
     format_bytes, format_expire_short, hold_duration_from_info, is_on_hold_status,
     parse_expire,
@@ -32,6 +44,10 @@ from app.services.service_mutation_guard import (  # noqa: F401 - re-exported fo
 )
 
 GB = 1024**3
+PANEL_DOWN = "پنل الان پاسخ نداد؛ چند دقیقهٔ دیگر دوباره تلاش کنید."
+# What a panel read raises when the panel refuses, times out or cannot be reached.
+PANEL_ERRORS = (pasarguard.PasarGuardError, httpx.HTTPError, TimeoutError, OSError)
+PREVIEW_STALE = "پلن تغییر کرده یا پیش‌نمایش معتبر نیست؛ دوباره پلن تمدید را انتخاب کنید"
 PREVIEW_NOTICE = "پیش‌نمایش بر اساس مانده فعلی است؛ مصرف و گذشت زمان تا اجرای تمدید از مانده کم می‌شود."
 
 
@@ -76,10 +92,21 @@ class RenewalChoices:
 async def load_renewal_choices(session: AsyncSession, service: Any, *, shop_id: int | None = None) -> RenewalChoices:
     """The renewal choices of ``service`` in its shop's catalog (``shop_id`` None: the bot's own shop)."""
     plans = await list_active_plans(session, include_trial=False, reseller_id=shop_id)
-    # Only the service's own category is offered (renewal_category).
-    plans = offered_plans(plans, current_plan=await current_plan_of(session, service))
+    other_category = allows_other_category(await get_all_settings(session, reseller_id=shop_id))
+    plans = renewal_offer(plans, current_plan=await current_plan_of(session, service), other_category=other_category)
     categories = await shop_categories_for_menu(session, fixed_plans=plans, reseller_id=shop_id)
     return renewal_choices(plans, categories, current_plan_id=getattr(service, "plan_id", None))
+
+
+def renewal_offer(plans: list[Any], *, current_plan: Any | None, other_category: bool) -> list[Any]:
+    """The plans a service may renew onto: its own category, plus the rest when the shop allows it.
+
+    Another category's plan must name its panel groups: a plan whose groups PasarGuard picks, or
+    one that chose none, has none to move the service onto.
+    """
+    if not other_category:
+        return offered_plans(plans, current_plan=current_plan)
+    return [p for p in plans if may_renew_onto(current_plan, p) or plan_names_groups(p)]
 
 
 async def current_plan_of(session: AsyncSession, service: Any) -> Plan | None:
@@ -88,9 +115,52 @@ async def current_plan_of(session: AsyncSession, service: Any) -> Plan | None:
     return await session.get(Plan, int(plan_id)) if plan_id else None
 
 
-async def assert_own_category(session: AsyncSession, *, service: Any, plan: Any) -> None:
-    """Refuse renewing onto a plan of another category than the service's own."""
-    refuse_other_category(await current_plan_of(session, service), plan)
+async def selection_terms(session: AsyncSession, *, service: Any, plan: Any, shop_id: int | None) -> dict:
+    """The terms to freeze for renewing ``service`` onto ``plan``.
+
+    Within the service's category they are the plan's own. Another category's plan, when the shop
+    allows it, starts the service afresh on that plan's panel groups and carries nothing over.
+    """
+    terms = renewal_terms(plan)
+    if not is_other_category(await current_plan_of(session, service), plan):
+        return terms
+    if not allows_other_category(await get_all_settings(session, reseller_id=shop_id)):
+        raise ValueError(OWN_CATEGORY_ONLY)
+    if plan_uses_panel_groups(plan):
+        raise ValueError(OTHER_CATEGORY_UNSUPPORTED)
+    return other_category_terms(terms, await _other_category_groups(session, plan, shop_id))
+
+
+async def _other_category_groups(session: AsyncSession, plan: Any, shop_id: int | None) -> list[int]:
+    pg = await pasarguard.get_pg_for_reseller(session, shop_id) if shop_id else pasarguard.get_pg()
+    try:
+        group_ids = await plan_target_group_ids(pg, plan)
+    except PANEL_ERRORS as exc:
+        raise ValueError(PANEL_DOWN) from exc
+    if not group_ids:
+        raise ValueError(OTHER_CATEGORY_UNSUPPORTED)
+    return group_ids
+
+
+def other_category_terms(terms: dict, group_ids: list[int]) -> dict:
+    """Terms that start afresh on ``group_ids``: nothing of the old period carries over."""
+    return {
+        **terms, "carry_volume": False, "carry_time": False, "carry_remaining": False,
+        "group_ids": [int(g) for g in group_ids],
+    }
+
+
+def preview_terms_match(quoted: Any, plan: Any) -> bool:
+    """Whether terms a preview showed still describe ``plan`` (a plan edit since then voids them)."""
+    if not isinstance(quoted, dict):
+        return False
+    expected = renewal_terms(plan)
+    if "group_ids" in quoted:
+        group_ids = terms_group_ids(quoted)
+        if not group_ids or group_ids != quoted["group_ids"]:
+            return False
+        expected = other_category_terms(expected, group_ids)
+    return quoted == expected
 
 
 def renewal_choices(plans: list[Any], categories: list[Any], *, current_plan_id: int | None) -> RenewalChoices:
@@ -310,21 +380,21 @@ async def validate_renewal_selection(session, *, user_id, service, plan, shop_id
     if await service_shop_id(session, service) != shop_id:
         raise ValueError("سرویس این فروشگاه نیست")
     await assert_service_quota_available(session, service.id)
-    await assert_own_category(session, service=service, plan=plan)
-    return renewal_terms(plan)
+    return await selection_terms(session, service=service, plan=plan, shop_id=shop_id)
 
 
 async def preview_renewal(session, *, user_id, service, plan) -> dict:
     from app.services.orders import _shop_reseller_id
-    from app.services.pasarguard import get_pg, get_pg_for_reseller
 
     shop_id = _shop_reseller_id()
     terms = await validate_renewal_selection(
         session, user_id=user_id, service=service, plan=plan, shop_id=shop_id,
     )
-    pg = await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
+    pg = await pasarguard.get_pg_for_reseller(session, shop_id) if shop_id else pasarguard.get_pg()
     result = calculate_renewal(await pg.get_user_by_id(service.pg_user_id), terms)
     result.pop("payload")
     result.pop("period_start")
+    if terms_group_ids(terms):
+        result["warnings"].insert(0, OTHER_CATEGORY_NOTICE)
     quote = await quote_product(session, plan, shop_id=shop_id)
     return {**result, **quote.payload(), "terms": terms, "plan_name": plan.name, "request_key": secrets.token_hex(16)}

@@ -47,6 +47,8 @@ tests/test_button_color_editor.py
 tests/test_button_color_defaults.py
 # In-menu screen editor: owner/shop permissions, per-shop writes, edit-mode switch.
 tests/test_screen_editor.py
+tests/test_menu_editor_tools.py
+tests/test_settings_tree.py
 # Menu row layout editor: owner/shop scope, per-shop writes, stale drafts refused.
 tests/test_menu_rows.py
 # Shop lists in the menu editor: catalog order per shop, stale moves refused, columns per shop.
@@ -177,6 +179,7 @@ tests/test_referral_bonus_paid_once.py
 tests/test_psp_verify_after_disable.py
 # BezanBeCard: tenant callback token, API re-verify, merchant_order_id bind, no blind trust.
 tests/test_bezanbecard_settlement.py
+tests/test_cardpay_settlement.py
 tests/test_bbc_gateway_links.py
 tests/test_psp_return_page_states.py
 # AtlasPay: buyer binding, manual delivery, exact invoice and shop isolation.
@@ -277,6 +280,8 @@ tests/test_wallet_show_points.py
 tests/test_shop_isolation_remaining.py
 tests/test_shop_isolation_review_fixes.py
 tests/test_wheel_state_per_shop.py
+# Lucky wheel positions: a taken position swaps, out-of-range is refused, another shop's prizes never move.
+tests/test_wheel_prize_positions.py
 tests/test_owner_bot_hides_shop_panel_users.py
 tests/test_shop_isolation_audit_fixes.py
 tests/test_dashboard_trend.py
@@ -311,6 +316,9 @@ tests/test_reseller_package.py
 tests/test_reseller_expire_claim.py
 tests/test_reseller_provision_limits.py
 tests/test_pg_admin_role_required.py
+tests/test_pg_role_ceiling.py
+tests/test_pg_admin_visibility.py
+tests/test_staff_service_pages.py
 tests/test_bot_make_reseller_plan.py
 tests/test_reseller_approve_idempotent.py
 tests/test_reseller_soft_deactivate_bot.py
@@ -334,6 +342,7 @@ tests/test_shop_notify_isolation.py
 tests/test_new_order_report.py
 tests/test_user_search.py
 tests/test_psp_gateways.py
+tests/test_bot_psp_gateways.py
 tests/test_user_card.py
 tests/test_user_card_links.py
 tests/test_user_photo.py
@@ -631,6 +640,7 @@ tests/test_update_database_guard.py
 tests/test_command_center_navigation.py
 tests/test_cli_english_output.py
 tests/test_receipt_risk.py
+tests/test_receipt_auto_approval_policy.py
 tests/test_auto_renew_offer.py
 tests/test_cashback_topup.py
 tests/test_service_freeze.py
@@ -673,6 +683,10 @@ tests/test_button_premium_icons.py
 
 # Account holds: who may turn a customer or shop off, shop isolation, and exact restore.
 tests/test_account_holds.py
+
+# Single-service holds: shop scope, who may lift a hold, and the customer gate.
+tests/test_service_holds.py
+
 # A customer cancels only their own unpaid order; abandoned discounted orders are released atomically.
 tests/test_checkout_abandon.py
 # Unpaid-order expiry: opt-in per shop, never cancels an order with money moving.
@@ -777,6 +791,7 @@ tests/test_service_link_card.py
 tests/test_payment_limits.py
 tests/test_customer_alerts_tab.py
 tests/test_miniapp_club_extras.py
+tests/test_wheel_segments_wallet_floor.py
 tests/test_miniapp_staff_desk.py
 # Shop usernames: platform-only prefix/suffix, no reuse of another shop's or staff login, panel clash refused.
 tests/test_shop_chosen_username.py
@@ -912,6 +927,7 @@ tests/test_queue_lists.py
 tests/test_reward_grants.py
 tests/test_reward_gifts_bot.py
 tests/test_referral_gift_pages.py
+tests/test_referral_signup_gifts.py
 tests/test_miniapp_gifts.py
 tests/test_cashback_gifts.py
 tests/test_prize_gifts.py
@@ -924,3 +940,67 @@ tests/test_staff_notice_rich_cards.py
 tests/test_outbound_proxy.py
 tests/test_outbound_proxy_settings.py
 tests/test_proxy_pages.py
+# Reseller login details stay out of the plain-text notice retry queue; shop notices use the shop bot.
+tests/test_main_menu_button.py
+
+
+# A shop edits only its own plans in its bot: fields and the extra-purchase offer.
+tests/test_shop_plan_fields.py
+tests/test_plan_extra_offer.py
+# A shop bot never lists admin-panel button groups; exits never delete a kept record.
+tests/test_navigation_buttons_everywhere.py
+
+# Invite gifts, random and automatic discounts in the bots: shop isolation, repeated taps, escaping.
+tests/test_bot_rewards_tools.py
+tests/test_bot_marketing_create.py
+# Loyalty club edits from the bots: scope, ranges, platform-only tiers.
+tests/test_bot_loyalty_edits.py
+# Order purge, trial reset and server tools in the bots: shop scope, owner-only tools.
+tests/test_bot_upkeep_tools.py
+# QR background and bot profile photo from the bots: image checks, shop scope, owner gate.
+tests/test_bot_images.py
+tests/test_contact_search.py
+tests/test_bot_force_join_editor.py
+tests/test_bot_one_tap_answers.py
+#
+# Platform reach of shop-attributed customers and revoked shops; account-wide actions stay with the shop.
+tests/test_platform_customer_reach.py
+#
+# Receipts that can no longer be decided: counts, customer review limit, sweep and approve.
+tests/test_stale_receipts.py
+
+tests/test_audit_security_fixes.py
+tests/test_home_pg_health_route.py
+tests/test_psp_checkout_takeover.py
+tests/test_image_signatures.py
+tests/test_home_sales_trend_route.py
+tests/test_card_auto_webhook_notice.py
+
+# Support buttons take the sending bot's own look; one shop's labels never reach another bot.
+tests/test_support_button_look.py
+tests/test_service_hold_looks.py
+tests/test_renewal_other_category.py
+tests/test_lucky_wheel_config.py
+tests/test_principal_provisioning_phase_2a.py
+tests/test_customer_list.py
+tests/test_pg_user_sort.py
+tests/test_reseller_list.py
+tests/test_users_page.py
+#
+# Binding a shop owner's real Telegram account: one-time hashed link, owner-only issue, main bot only,
+# accounts with history or another role are never retired, one shop per link.
+tests/test_owner_telegram_link.py
+# Lucky wheel: a won spin is spent once, costs nothing, cannot chain, and stays in its own counter.
+tests/test_wheel_bonus_spins.py
+# Mini App wheel shortcut: counts only this shop's waiting spins and never writes the row.
+tests/test_miniapp_wheel_badge.py
+# Bot wheel menu: the Mini App button opens only this bot's own Mini App (shop or platform).
+tests/test_bot_wheel_miniapp_button.py
+
+# Receipt queue: photo receipts only, shop-scoped bulk clear, once per receipt, no clear without access.
+tests/test_receipt_queue_scope.py
+tests/test_receipt_queue_clear.py
+# Channel post tools: edit, removal, pin and drafts stay inside the shop; removals claimed once; plans from the shop catalog only.
+tests/test_channel_post_tools.py
+# Ticket reading and closing by the customer: only their own ticket at this desk; closed once.
+tests/test_ticket_customer_read.py

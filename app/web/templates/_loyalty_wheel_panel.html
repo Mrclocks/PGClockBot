@@ -1,9 +1,16 @@
 {% from "_icons.html" import icon %}
-{# Lucky wheel editor — used inside loyalty settings modal #}
+{# Lucky wheel editor — the club's «چرخ شانس» page #}
 {% from "macros.html" import switch, empty_state %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% set plan_options = gift_plans | default([]) %}
 {% set service_type = service_prize_type | default('service_plan') %}
+{% set chances = wheel_chances | default({}) %}
+{% set positions = wheel_positions | default({}) %}
+{% set position_options = wheel_position_options | default([]) %}
+{% set new_position_options = wheel_new_position_options | default([]) %}
+{% set gap_value = lucky_wheel_gap.value if lucky_wheel_gap is defined else 0 %}
+{% set gap_unit = lucky_wheel_gap.unit if lucky_wheel_gap is defined else 'hours' %}
+{% set gap_units = wheel_gap_units | default({'minutes': 'دقیقه', 'hours': 'ساعت', 'days': 'روز'}) %}
 {# Unit of each prize type that has an amount; «بدون جایزه» has none and a service gift has a plan instead. #}
 {% set prize_units = {'points': 'امتیاز', 'traffic_gb': 'گیگابایت', 'time_days': 'روز', 'wallet_credit': 'تومان', 'discount_percent': '٪', 'free_spin': 'چرخش'} %}
 {% set prize_hints = {
@@ -15,85 +22,69 @@
   'free_spin': 'تعداد چرخش رایگانی که برنده می‌گیرد',
 } %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint with context %}
-{% set submenu_labels = {
-  'loy_referral': 'دعوت دوستان',
-  'loy_points': 'امتیاز من',
-  'loy_rewards': 'جوایز',
-  'loy_wheel': 'چرخ شانس',
-  'loy_history': 'تاریخچه',
-} %}
+{# Position on the wheel, 1..N; a position another prize holds swaps the two. #}
+{% macro position_field(options, selected, field_id) -%}
+<label class="form-field" for="{{ field_id }}">جایگاه روی چرخ
+  <select name="position" id="{{ field_id }}">
+    {% for opt in options %}
+    <option value="{{ opt.value }}"{% if opt.value == selected %} selected{% endif %}>{{ opt.label }}</option>
+    {% endfor %}
+  </select>
+  <small class="muted">اگر جایگاه پر باشد، دو بخش جایشان را با هم عوض می‌کنند</small>
+</label>
+{%- endmacro %}
+{# One line under a prize's title: type, amount, cap and wins. #}
+{% macro prize_caption(prize) -%}
+{{ wheel_prize_type_labels.get(prize.prize_type, prize.prize_type) }}
+{%- if prize.prize_type in prize_units and prize.prize_value %} · {{ prize.prize_value | num }} {{ prize_units[prize.prize_type] }}{% endif -%}
+{{ ' · وزن ' }}{{ prize.weight | num }}{{ ' · برد ' }}{{ prize.win_count | num }}
+{%- if prize.max_wins_global is not none %} از {{ prize.max_wins_global | num }}{% endif %}
+{%- endmacro %}
 <div class="loyalty-stack">
   <div class="card settings-card">
     <h2>تنظیمات چرخ شانس</h2>
     <p class="muted update-card-caption">
       چرخ فقط وقتی فعال است که باشگاه مشتریان هم روشن باشد.
-      متن دکمه از تنظیمات «متن دکمه‌های منو» (<code>btn_loy_wheel</code>) و جایگاه دکمه باشگاه از <code>menu_order</code> تغییر می‌کند.
+      متن دکمه از تنظیمات «متن دکمه‌های منو» (<code>btn_loy_wheel</code>) و جایگاهش در زیرمنوی باشگاه از «تنظیمات باشگاه» تغییر می‌کند.
     </p>
     <form method="post" action="/loyalty/wheel/settings" class="form-stack">
       <div class="ui-switch-list">
         {{ switch('lucky_wheel_enabled', 'فعال بودن چرخ شانس', checked=(lucky_wheel_enabled in ['1','true','yes','on'])) }}
       </div>
       <div class="form-row">
-        <label class="form-field">هزینه هر چرخش (امتیاز)
-          <input name="lucky_wheel_spin_cost_points" type="number" min="0" max="1000000" value="{{ lucky_wheel_spin_cost_points }}" dir="ltr" />
-          <small class="muted">۰ یعنی رایگان و بدون امتیاز</small>
+        <label class="form-field">هزینهٔ هر چرخش
+          <span class="ds-unit"><input name="lucky_wheel_spin_cost_points" type="number" min="0" max="1000000" step="1" required value="{{ lucky_wheel_spin_cost_points }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">امتیاز</span></span>
+          <small class="muted">۰ یعنی بدون امتیاز. اول چرخش‌های رایگان مشتری مصرف می‌شود.</small>
         </label>
-        <label class="form-field">سقف روزانه
-          <input name="lucky_wheel_daily_limit" type="number" min="0" max="100" value="{{ lucky_wheel_daily_limit }}" dir="ltr" />
-          <small class="muted">۰ یعنی نامحدود</small>
+        <label class="form-field">چرخش رایگان هر روز
+          <span class="ds-unit"><input name="lucky_wheel_free_spins_daily" type="number" min="0" max="50" step="1" required value="{{ lucky_wheel_free_spins_daily }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">چرخش</span></span>
+          <small class="muted">هر روز چرخش رایگان مشتری تا این تعداد پر می‌شود و روی هم جمع نمی‌شود؛ ۰ یعنی خاموش.</small>
         </label>
-        <label class="form-field">کولدون (ثانیه)
-          <input name="lucky_wheel_cooldown_seconds" type="number" min="0" max="86400" value="{{ lucky_wheel_cooldown_seconds }}" dir="ltr" />
-        </label>
-        <label class="form-field">هر چند روز یک‌بار
-          <input name="lucky_wheel_interval_days" type="number" min="0" max="365" value="{{ lucky_wheel_interval_days }}" dir="ltr" />
-          <small class="muted">۰ یعنی بدون محدودیت روزانه؛ ۷ یعنی هر مشتری هفته‌ای یک‌بار</small>
-        </label>
-        <label class="form-field">چرخش رایگان روزانه
-          <input name="lucky_wheel_free_spins_daily" type="number" min="0" max="50" value="{{ lucky_wheel_free_spins_daily }}" dir="ltr" />
+        <label class="form-field">سقف چرخش در روز
+          <span class="ds-unit"><input name="lucky_wheel_daily_limit" type="number" min="0" max="100" step="1" required value="{{ lucky_wheel_daily_limit }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">چرخش</span></span>
+          <small class="muted">همهٔ چرخش‌ها، رایگان یا با امتیاز؛ ۰ یعنی بی‌سقف. نباید از چرخش رایگان کمتر باشد.</small>
         </label>
       </div>
+      <div class="form-row">
+        <label class="form-field">فاصلهٔ بین دو چرخش هر مشتری
+          <input name="lucky_wheel_gap_value" type="number" min="0" max="1440" step="1" required value="{{ gap_value }}" inputmode="numeric" dir="ltr" />
+          <small class="muted">۰ یعنی بدون فاصله. مثلاً ۷ روز یعنی هر مشتری هفته‌ای یک بار.</small>
+        </label>
+        <label class="form-field">واحد فاصله
+          <select name="lucky_wheel_gap_unit">
+            {% for unit, unit_label in gap_units.items() %}
+            <option value="{{ unit }}"{% if unit == gap_unit %} selected{% endif %}>{{ unit_label }}</option>
+            {% endfor %}
+          </select>
+          <small class="muted">تا ۲۴ ساعت، یا ۱ تا ۳۶۵ روز.</small>
+        </label>
+        <label class="form-field">حداقل موجودی کیف پول
+          <span class="ds-unit"><input name="lucky_wheel_min_wallet" type="number" data-money min="0" max="{{ lucky_wheel_max_min_wallet | default(1000000000) }}" step="1" required value="{{ lucky_wheel_min_wallet }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+          <small class="muted">مشتری با موجودی کمتر نمی‌تواند بچرخاند؛ چیزی از کیف پول کم نمی‌شود. ۰ یعنی خاموش.</small>
+        </label>
+      </div>
+      <p class="muted">روز چرخ شانس ساعت ۳:۳۰ بامداد به وقت ایران از نو شروع می‌شود: چرخش رایگان پر و شمارش سقف روزانه صفر می‌شود.</p>
 
-      <h3 class="loyalty-editor-title">ترتیب زیرمنوی باشگاه</h3>
-      <p class="muted">ترتیب و نمایش دکمه‌های باشگاه در ربات. دکمه‌ای که از لیست حذف شود در ربات پنهان می‌شود. اگر کلید بالا خاموش باشد، گردونه هم نمایش داده نمی‌شود.</p>
-      <input type="hidden" name="loyalty_submenu_order" id="loyalty_submenu_order" value="{{ loyalty_submenu_order }}" />
-      <div class="dnd-cols">
-        <div class="card dnd-card">
-          <h4>فعال در زیرمنو</h4>
-          <ul class="dnd-list" id="loyalty-submenu-list" data-zone="active">
-            {% for key in loyalty_submenu_active %}
-            <li class="dnd-item" data-key="{{ key }}">
-              <div class="meta">
-                <strong>{{ submenu_labels.get(key, key) }}</strong>
-                <div class="muted">{{ key }}</div>
-              </div>
-              <div class="dnd-actions">
-                <button type="button" class="icon-btn icon-move btn-up" title="بالا" aria-label="بالا">{{ icon('chev-up', 'ico') }}</button>
-                <button type="button" class="icon-btn icon-move btn-down" title="پایین" aria-label="پایین">{{ icon('chev-down', 'ico') }}</button>
-                <button type="button" class="icon-btn icon-remove btn-remove" title="حذف" aria-label="حذف">{{ icon('close', 'ico') }}</button>
-              </div>
-            </li>
-            {% endfor %}
-          </ul>
-        </div>
-        <div class="card dnd-card">
-          <h4>مخفی / مخزن</h4>
-          <ul class="dnd-list" id="loyalty-submenu-pool" data-zone="pool">
-            {% for key in loyalty_submenu_pool %}
-            <li class="dnd-item" data-key="{{ key }}">
-              <div class="meta">
-                <strong>{{ submenu_labels.get(key, key) }}</strong>
-                <div class="muted">{{ key }}</div>
-              </div>
-              <div class="dnd-actions">
-                <button type="button" class="icon-btn icon-add btn-add" title="افزودن" aria-label="افزودن">{{ icon('plus', 'ico') }}</button>
-              </div>
-            </li>
-            {% endfor %}
-            <li class="pool-empty" id="loyalty-submenu-pool-empty" {% if loyalty_submenu_pool %}style="display:none"{% endif %}>همه دکمه‌ها در زیرمنو هستند</li>
-          </ul>
-        </div>
-      </div>
       <div class="actions"><button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات چرخ</button></div>
     </form>
   </div>
@@ -112,7 +103,7 @@
           </select>
           <small class="muted">فیلدهای زیر با همین نوع عوض می‌شوند</small>
         </label>
-        <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="10" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر</small></label>
+        <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="10" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر؛ شانس واقعی پس از ساخت کنار بخش نوشته می‌شود</small></label>
         <label class="form-field" data-ds-show-when="#lw-new-type:{{ prize_units.keys() | join(',') }}">
           مقدار
           <span class="ds-unit"><input name="prize_value" type="number" data-money-kind="prize_type" data-money-value="wallet_credit" min="0" value="0" inputmode="numeric" dir="ltr" />
@@ -136,76 +127,90 @@
           <small class="muted">خالی یعنی بدون انقضا</small>
         </label>
       </div>
-      <label class="form-field">ترتیب <input name="sort_order" type="number" value="100" inputmode="numeric" dir="ltr" /><small class="muted">جای این خانه روی چرخ؛ عدد کمتر زودتر می‌آید</small></label>
+      {{ position_field(new_position_options, new_position_options | length, 'lw-new-position') }}
       <div class="actions"><button class="btn" type="submit">{{ icon('plus', 'btn-ico') }}ایجاد بخش</button></div>
     </form>
   </div>
 
-  {% set ns = namespace(has_prize=false) %}
-  {% for prize in wheel_prizes if not prize.archived %}
-  {% set ns.has_prize = true %}
-  <div class="card settings-card loyalty-editor">
-    <div class="loyalty-editor-head">
-      <div class="loyalty-editor-title">
-        <strong>{{ prize.label }}</strong>
-        <span class="muted">{{ wheel_prize_type_labels.get(prize.prize_type, prize.prize_type) }} · برد: {{ prize.win_count | num }} · وزن: {{ prize.weight }}</span>
-        {% if prize.enabled %}
-        <span class="badge ok">فعال</span>
+  {% set live_prizes = wheel_prizes | rejectattr('archived') | list %}
+  {% set pool_size = chances | length %}
+  <div class="card settings-card wheel-prize-list">
+    <h2>بخش‌های روی چرخ</h2>
+    <p class="muted update-card-caption">{{ pool_size | num }} بخش فعال، به ترتیب جایگاه روی چرخ. شانس هر بخش وزن آن به نسبت مجموع وزن بخش‌های فعال است. برای جزئیات و تغییر، «ویرایش» را بزنید.</p>
+    {% if pool_size == 0 %}
+    <div class="flash err">هیچ بخش فعالی روی چرخ نیست؛ مشتری نمی‌تواند بچرخاند.</div>
+    {% elif pool_size > 16 %}
+    <div class="flash err">مینی‌اپ گردونه را تا ۱۶ بخش می‌کشد؛ با {{ pool_size | num }} بخش، جایزه‌ها به شکل فهرست نشان داده می‌شوند.</div>
+    {% endif %}
+    {% for prize in live_prizes %}
+    <details class="ds-acc wheel-prize" id="wheel-prize-{{ prize.id }}">
+      <summary>
+        <span class="ds-meta" aria-label="جایگاه {{ positions.get(prize.id, loop.index) | num }}">{{ positions.get(prize.id, loop.index) | num }}</span>
+        <span class="wheel-prize-copy">
+          <strong class="ds-acc-title">{{ prize.label }}</strong>
+          <small class="wheel-prize-caption">{{ prize_caption(prize) }}</small>
+        </span>
+        {% if prize.id in chances %}
+        <span class="badge ok">شانس {{ chances[prize.id] }}</span>
+        {% elif prize.enabled %}
+        <span class="badge neutral">سقف برد پر شده</span>
         {% else %}
         <span class="badge neutral">غیرفعال</span>
         {% endif %}
+        <span class="btn btn-ghost btn-sm wheel-prize-edit">{{ icon('edit', 'btn-ico') }}<span class="wheel-prize-edit-text">ویرایش</span></span>
+      </summary>
+      <div class="wheel-prize-body">
+        <form method="post" action="/loyalty/wheel/prizes/{{ prize.id }}/save" class="form-stack">
+          <label class="form-field">برچسب<input name="label" value="{{ prize.label }}" required maxlength="128" /></label>
+          <div class="form-row">
+            {% if prize.prize_type == service_type %}
+            {{ gift_plan_field('prize_value', plan_options, selected=prize.prize_value, hint='برنده یک سرویس تازه از این پلن می‌گیرد') }}
+            {% elif prize.prize_type in prize_units %}
+            <label class="form-field">مقدار
+              <span class="ds-unit"><input name="prize_value" type="number" {% if prize.prize_type == 'wallet_credit' %}data-money{% endif %} min="0" value="{{ prize.prize_value }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">{{ prize_units[prize.prize_type] }}</span></span>
+              {% if prize_hints.get(prize.prize_type, '') %}<small class="muted">{{ prize_hints.get(prize.prize_type, '') }}</small>{% endif %}
+            </label>
+            {% endif %}
+            <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="{{ prize.weight }}" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر</small></label>
+            <label class="form-field">سقف کل برد <input name="max_wins_global" type="number" min="1" step="1" value="{{ prize.max_wins_global if prize.max_wins_global is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">چند بار در کل برده شود؛ خالی یعنی نامحدود. پس از پر شدن از چرخ کنار می‌رود.</small></label>
+            <label class="form-field">سقف برد هر مشتری <input name="max_wins_per_user" type="number" min="1" step="1" value="{{ prize.max_wins_per_user if prize.max_wins_per_user is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
+          </div>
+          {% if prize.prize_type == 'discount_percent' %}
+          <div class="form-row">
+            <label class="form-field">حداقل خرید
+              <span class="ds-unit"><input name="min_purchase_toman" type="number" data-money min="0" value="{{ prize.min_purchase_toman or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+              <small class="muted">۰ یعنی برای هر خریدی</small>
+            </label>
+            <label class="form-field">سقف تخفیف
+              <span class="ds-unit"><input name="max_discount_toman" type="number" data-money min="0" value="{{ prize.max_discount_toman if prize.max_discount_toman is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
+              <small class="muted">خالی یعنی بدون سقف</small>
+            </label>
+            <label class="form-field">مهلت استفاده
+              <span class="ds-unit"><input name="expires_days" type="number" min="1" value="{{ prize.expires_days if prize.expires_days is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
+              <small class="muted">خالی یعنی بدون انقضا</small>
+            </label>
+          </div>
+          {% endif %}
+          {{ position_field(position_options, positions.get(prize.id), 'lw-position-' ~ prize.id) }}
+          <div class="ui-switch-list">
+            {{ switch('enabled', 'فعال', checked=prize.enabled) }}
+          </div>
+          <div class="actions">
+            <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره</button>
+          </div>
+        </form>
+        <form method="post" action="/loyalty/wheel/prizes/{{ prize.id }}/archive" class="loyalty-editor-danger"
+              data-confirm="این بخش حذف شود؟ از استخر چرخش خارج می‌شود." data-confirm-title="حذف بخش چرخ" data-confirm-danger="1" data-confirm-label="حذف">
+          <div class="actions">
+            <button class="btn btn-danger" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
+          </div>
+        </form>
       </div>
-    </div>
-    <form method="post" action="/loyalty/wheel/prizes/{{ prize.id }}/save" class="form-stack">
-      <label class="form-field">برچسب<input name="label" value="{{ prize.label }}" required maxlength="128" /></label>
-      <div class="form-row">
-        {% if prize.prize_type == service_type %}
-        {{ gift_plan_field('prize_value', plan_options, selected=prize.prize_value, hint='برنده یک سرویس تازه از این پلن می‌گیرد') }}
-        {% elif prize.prize_type in prize_units %}
-        <label class="form-field">مقدار
-          <span class="ds-unit"><input name="prize_value" type="number" {% if prize.prize_type == 'wallet_credit' %}data-money{% endif %} min="0" value="{{ prize.prize_value }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">{{ prize_units[prize.prize_type] }}</span></span>
-          {% if prize_hints.get(prize.prize_type, '') %}<small class="muted">{{ prize_hints.get(prize.prize_type, '') }}</small>{% endif %}
-        </label>
-        {% endif %}
-        <label class="form-field">وزن <input name="weight" type="number" min="1" max="10000" value="{{ prize.weight }}" inputmode="numeric" dir="ltr" /><small class="muted">وزن بیشتر یعنی شانس بیشتر</small></label>
-        <label class="form-field">سقف کل <input name="max_wins_global" type="number" min="0" value="{{ prize.max_wins_global if prize.max_wins_global is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
-        <label class="form-field">سقف هر کاربر <input name="max_wins_per_user" type="number" min="0" value="{{ prize.max_wins_per_user if prize.max_wins_per_user is not none else '' }}" placeholder="نامحدود" inputmode="numeric" dir="ltr" /><small class="muted">خالی یعنی نامحدود</small></label>
-      </div>
-      {% if prize.prize_type == 'discount_percent' %}
-      <div class="form-row">
-        <label class="form-field">حداقل خرید
-          <span class="ds-unit"><input name="min_purchase_toman" type="number" data-money min="0" value="{{ prize.min_purchase_toman or 0 }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-          <small class="muted">۰ یعنی برای هر خریدی</small>
-        </label>
-        <label class="form-field">سقف تخفیف
-          <span class="ds-unit"><input name="max_discount_toman" type="number" data-money min="0" value="{{ prize.max_discount_toman if prize.max_discount_toman is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">تومان</span></span>
-          <small class="muted">خالی یعنی بدون سقف</small>
-        </label>
-        <label class="form-field">مهلت استفاده
-          <span class="ds-unit"><input name="expires_days" type="number" min="1" value="{{ prize.expires_days if prize.expires_days is not none else '' }}" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">روز</span></span>
-          <small class="muted">خالی یعنی بدون انقضا</small>
-        </label>
-      </div>
-      {% endif %}
-      <label class="form-field">ترتیب <input name="sort_order" type="number" value="{{ prize.sort_order }}" inputmode="numeric" dir="ltr" /><small class="muted">جای این خانه روی چرخ؛ عدد کمتر زودتر می‌آید</small></label>
-      <div class="ui-switch-list">
-        {{ switch('enabled', 'فعال', checked=prize.enabled) }}
-      </div>
-      <div class="actions">
-        <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره</button>
-      </div>
-    </form>
-    <form method="post" action="/loyalty/wheel/prizes/{{ prize.id }}/archive" class="loyalty-editor-danger"
-          data-confirm="این بخش حذف شود؟ از استخر چرخش خارج می‌شود." data-confirm-title="حذف بخش چرخ" data-confirm-danger="1" data-confirm-label="حذف">
-      <div class="actions">
-        <button class="btn btn-danger" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
-      </div>
-    </form>
+    </details>
+    {% else %}
+    <p class="muted">بخشی برای چرخ تعریف نشده.</p>
+    {% endfor %}
   </div>
-  {% endfor %}
-  {% if not ns.has_prize %}
-  <div class="card"><p class="muted">بخشی برای چرخ تعریف نشده.</p></div>
-  {% endif %}
 
   <div class="card settings-card">
     <h2>چرخش‌های اخیر</h2>
@@ -239,58 +244,3 @@
     </div>
   </div>
 </div>
-<script>
-(function () {
-  const list = document.getElementById('loyalty-submenu-list');
-  const pool = document.getElementById('loyalty-submenu-pool');
-  const input = document.getElementById('loyalty_submenu_order');
-  const empty = document.getElementById('loyalty-submenu-pool-empty');
-  if (!list || !pool || !input) return;
-  function sync() {
-    input.value = [...list.querySelectorAll('.dnd-item')].map((el) => el.dataset.key).join(',');
-    if (empty) empty.style.display = pool.querySelector('.dnd-item') ? 'none' : '';
-  }
-  function setActiveActions(li) {
-    li.querySelectorAll('.dnd-actions').forEach((n) => n.remove());
-    const actions = document.createElement('div');
-    actions.className = 'dnd-actions';
-    actions.innerHTML =
-      '<button type="button" class="icon-btn icon-move btn-up" title="بالا" aria-label="بالا">{{ icon('chev-up', 'ico') }}</button>' +
-      '<button type="button" class="icon-btn icon-move btn-down" title="پایین" aria-label="پایین">{{ icon('chev-down', 'ico') }}</button>' +
-      '<button type="button" class="icon-btn icon-remove btn-remove" title="حذف" aria-label="حذف">{{ icon('close', 'ico') }}</button>';
-    li.appendChild(actions);
-  }
-  function setPoolActions(li) {
-    li.querySelectorAll('.dnd-actions').forEach((n) => n.remove());
-    const actions = document.createElement('div');
-    actions.className = 'dnd-actions';
-    actions.innerHTML =
-      '<button type="button" class="icon-btn icon-add btn-add" title="افزودن" aria-label="افزودن">{{ icon('plus', 'ico') }}</button>';
-    li.appendChild(actions);
-  }
-  function onClick(e) {
-    const btn = e.target.closest('button');
-    if (!btn) return;
-    const li = btn.closest('.dnd-item');
-    if (!li) return;
-    if (btn.classList.contains('btn-up') && li.parentElement === list && li.previousElementSibling) {
-      list.insertBefore(li, li.previousElementSibling);
-      sync();
-    } else if (btn.classList.contains('btn-down') && li.parentElement === list && li.nextElementSibling) {
-      list.insertBefore(li.nextElementSibling, li);
-      sync();
-    } else if (btn.classList.contains('btn-remove') && li.parentElement === list) {
-      setPoolActions(li);
-      pool.insertBefore(li, empty);
-      sync();
-    } else if (btn.classList.contains('btn-add') && li.parentElement === pool) {
-      setActiveActions(li);
-      list.appendChild(li);
-      sync();
-    }
-  }
-  list.addEventListener('click', onClick);
-  pool.addEventListener('click', onClick);
-  sync();
-})();
-</script>

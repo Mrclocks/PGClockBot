@@ -87,21 +87,3 @@ def resolve_install_root(*, explicit: str | None = None) -> Path:
         "Set PGCLOCK_HOME, or reinstall the global CLI "
         "(sudo bash scripts/install_global_cli.sh)."
     )
-
-
-def python_bin(root: Path) -> Path:
-    venv_py = root / ".venv" / "bin" / "python"
-    if venv_py.is_file():
-        return venv_py
-    return Path(os.environ.get("PYTHON_BIN") or "python3")
-
-
-def write_install_marker(root: Path) -> Path:
-    """Write install_root marker (caller must have privileges for /usr/local)."""
-    LIB_DIR.mkdir(parents=True, exist_ok=True)
-    MARKER_PATH.write_text(str(root.resolve()) + "\n", encoding="utf-8")
-    try:
-        MARKER_PATH.chmod(0o644)
-    except OSError:
-        pass
-    return MARKER_PATH

@@ -16,7 +16,8 @@ from app.services.user_errors import domain_error_text
 from app.services.service_period import period_view
 from app.services.catalog_pricing import displayed_quote, price_html, quote_product, sale_price
 from app.bot import cancellation_screen, keyboards as kb
-from app.bot.chat_cleanup import keep_message
+from app.bot.chat_cleanup import forget_single_message, keep_message
+from app.bot.chat_screen import skip_sweep
 from app.bot.list_pages import page_line, page_number
 from app.bot.nav_inline import ServiceCardOptions, service_card_keyboard, service_more_keyboard
 from app.bot.renewal_keyboards import (
@@ -43,6 +44,7 @@ from app.services.subscription_link_card import send_link_card
 from app.services.service_cancellations import cancellation_offer, request_cancellation, shows_cancel_button
 from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
 from app.services.service_freeze import freeze_button
+from app.services.service_hold_guard import hold_marks, held_card_text
 from app.services.service_transfer import transfer_button
 from app.services.service_link_reset import link_reset_button
 from app.services.service_reservations import shows_reservation_button
@@ -55,7 +57,7 @@ from app.services.service_panel_presence import (
     record_presence,
     refresh_service_presence,
 )
-from app.services.support_button import SUPPORT_HOME_CALLBACK
+from app.services.support_button import SUPPORT_HOME_CALLBACK, support_button
 from app.services.service_list_status import is_service_ended, load_service_list
 from app.services.service_preferences import service_label
 from app.services.service_scope import customer_may_use_service
@@ -501,6 +503,7 @@ async def svc_list(
             allow_import=allow_import,
             page_index=page_index,
             frozen_ids=service_list.frozen_ids,
+            held_ids=service_list.held_ids,
         )
         await safe_edit_text(
             callback.message,
@@ -574,12 +577,29 @@ async def _show_missing_service(callback: CallbackQuery, svc: UserService, ui: d
         text_html(ui, "service_card_title"),
         f"👤 <code>{html.escape(svc.pg_username or '—')}</code>\n\n📶 وضعیت: <b>{STATUS_LABEL}</b>\n\n{CUSTOMER_TEXT}",
     )
-    rows = [[InlineKeyboardButton(text="🆘 پشتیبانی", callback_data=SUPPORT_HOME_CALLBACK)]]
+    rows = [[support_button(ui, callback_data=SUPPORT_HOME_CALLBACK)]]
     if shows_cancel_button(svc, ui):
         rows.append([InlineKeyboardButton(text="📝 درخواست لغو", callback_data=cancellation_screen.view_callback(svc.id))])
     rows.append([kb.back_button(ui, SERVICES_LIST_CALLBACK)])
     markup = InlineKeyboardMarkup(inline_keyboard=rows)
     await safe_edit_text(callback.message, text, reply_markup=markup)
+
+
+async def _show_held_service(callback: CallbackQuery, svc: UserService, reason: str, ui: dict) -> None:
+    """A service staff turned off: why, and that its time is kept; nothing else can be done here."""
+    from app.bot.nav_inline import SERVICES_LIST_CALLBACK  # imported late: nav_inline imports this package
+
+    if not callback.message:
+        return
+    body = held_card_text(svc.pg_username or "—", reason)
+    rows = [
+        [support_button(ui, callback_data=SUPPORT_HOME_CALLBACK)],
+        [kb.back_button(ui, SERVICES_LIST_CALLBACK)],
+    ]
+    await safe_edit_text(
+        callback.message, format_message(text_html(ui, "service_card_title"), body),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+    )
 
 
 @router.callback_query(F.data.startswith("svc:view:"))
@@ -619,6 +639,12 @@ async def _open_service_card(
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
+    mark = (await hold_marks(session, [svc_id])).get(svc_id)
+    if mark is not None:
+        if replace and callback.message:
+            await _drop_message(callback.message)
+        await _show_held_service(callback, svc, mark.reason, ui)
+        return
     info = await fetch_live_service_info(svc, client_factory=get_pg)
     if info.get("error_code") == "subscription_not_found" and await _panel_user_is_gone(session, svc):
         await _show_missing_service(callback, svc, ui)
@@ -771,9 +797,11 @@ async def _drop_message(message: Message | None) -> None:
 @router.callback_query(F.data == QR_DELETE_CALLBACK)
 async def svc_qr_delete(callback: CallbackQuery) -> None:
     """Remove the QR photo the button sits on; past Telegram's delete window the customer is told why not."""
+    skip_sweep()
     if callback.message is None:
         await callback.answer()
         return
+    forget_single_message(callback.message, bot=getattr(callback, "bot", None))
     try:
         await callback.message.delete()
     except TelegramAPIError:
@@ -942,12 +970,13 @@ async def svc_renew_pay(
         return
 
     from app.services.orders import renew_service_with_plan
-    from app.services.service_renewals import renewal_terms
+    from app.services.service_renewals import preview_terms_match
 
     try:
         quote = (await state.get_data()).get("renewal_preview") or {}
-        expected = {"service_id": svc.id, "plan_id": plan.id, "price": sale_price(plan), "terms": renewal_terms(plan)}
-        if not quote.get("request_key") or any(quote.get(k) != v for k, v in expected.items()):
+        expected = {"service_id": svc.id, "plan_id": plan.id, "price": sale_price(plan)}
+        stale = any(quote.get(k) != v for k, v in expected.items()) or not preview_terms_match(quote.get("terms"), plan)
+        if not quote.get("request_key") or stale:
             raise ValueError("پلن تغییر کرده یا پیش‌نمایش معتبر نیست؛ دوباره پلن تمدید را انتخاب کنید")
         order = await renew_service_with_plan(
             session,
@@ -956,6 +985,7 @@ async def svc_renew_pay(
             plan=plan,
             request_key=quote["request_key"],
             expected_price=quote["price"],
+            expected_terms=quote["terms"],
         )
         await state.update_data(renewal_preview=None)
     except Exception as e:

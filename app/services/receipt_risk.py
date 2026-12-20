@@ -10,7 +10,8 @@ customer's payments in the payment's own shop:
 - the customer has no approved payment in this shop yet (shown, but not enough alone).
 
 The label is advice for a person. Only when the shop turns on ``HOLD_KEY`` does a «بررسی دقیق»
-receipt skip automatic approval and wait for a reviewer instead.
+receipt skip automatic approval and wait for a reviewer instead. A check that fails is
+labelled «بررسی دقیق» too, so the hold never turns into an approval by accident.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ REASON_DUPLICATE = "همین تصویر برای پرداخت دیگری هم ا
 REASON_REJECTED = "پرداخت ردشده در ۳۰ روز گذشته"
 REASON_BURST = "چند رسید در کمتر از ۱۵ دقیقه"
 REASON_NEW = "مشتری تازه: هنوز پرداخت تأییدشده‌ای در این فروشگاه ندارد"
+REASON_UNASSESSED = "بررسی ریسک انجام نشد؛ رسید را دستی بررسی کنید"
 STRONG_REASONS = frozenset({REASON_DUPLICATE, REASON_REJECTED, REASON_BURST})
 
 WEB_FIELDS: list[tuple[str, str, str, str]] = [

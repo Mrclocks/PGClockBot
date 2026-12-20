@@ -59,7 +59,7 @@ DOMAIN_SETTINGS_PATH: dict[str, str] = {
     DOMAIN_ORDER: "?tab=messages",
     DOMAIN_WALLET: "?tab=messages",
     DOMAIN_PAYMENT: "/finance?tab=orders&settings=payment",
-    DOMAIN_REFERRAL: "/loyalty?settings=referral",
+    DOMAIN_REFERRAL: "/loyalty?tab=referral",
     DOMAIN_FORCE_JOIN: "?tab=forcejoin",
     DOMAIN_NAMING: "?tab=naming",
     DOMAIN_QR: "?tab=qr",
@@ -91,6 +91,7 @@ SETTING_DOMAIN: dict[str, str] = {
     "crypto_pay_text": DOMAIN_PAYMENT,
     "psp_pay_text": DOMAIN_PAYMENT,
     "bbc_pay_text": DOMAIN_PAYMENT,
+    "cardpay_pay_text": DOMAIN_PAYMENT,
     "force_join_msg": DOMAIN_FORCE_JOIN,
     "pg_username_pattern": DOMAIN_NAMING,
     "custom_plan_username_pattern": DOMAIN_NAMING,
@@ -120,6 +121,9 @@ _SETTING_CONTEXT_KEYS: dict[str, frozenset[str]] = {
     "crypto_pay_text": frozenset({"amount", "asset", "network", "address", "payment_id", "shop_title"}),
     "psp_pay_text": frozenset({"amount", "order_id", "payment_id", "shop_title"}),
     "bbc_pay_text": frozenset(
+        {"amount", "unique_amount", "order_id", "payment_id", "shop_title"}
+    ),
+    "cardpay_pay_text": frozenset(
         {"amount", "unique_amount", "order_id", "payment_id", "shop_title"}
     ),
     "force_join_msg": frozenset({"channels"}),
@@ -277,7 +281,7 @@ _VARS: tuple[MessageVar, ...] = (
     MessageVar(
         key="unique_amount",
         title_fa="مبلغ یکتای واریز",
-        description_fa="مبلغ دقیق کارت‌به‌کارت بزن به کارت (ریال یکتا). مشتری باید دقیقاً همین را واریز کند.",
+        description_fa="مبلغ دقیق کارت‌به‌کارت «بزن به کارت» یا CardPay (ریال یکتا). مشتری باید دقیقاً همین را واریز کند.",
         example="۲٬۰۰۰٬۰۴۳ ریال",
         domains=frozenset({DOMAIN_PAYMENT}),
         html_escape=True,

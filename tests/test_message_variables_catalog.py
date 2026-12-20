@@ -67,7 +67,7 @@ class MessageVariablesCatalogTests(unittest.TestCase):
         )
         self.assertEqual(
             domain_settings_href("referral", "/settings"),
-            "/loyalty?settings=referral",
+            "/loyalty?tab=referral",
         )
         groups = catalog_groups(settings_base="/shop-settings")
         by_domain = {g["domain"]: g["settings_href"] for g in groups}

@@ -85,17 +85,23 @@ case "$cmd" in
       echo "invalid email" >&2
       exit 2
     fi
+    if [[ -z "$webroot" || "$webroot" == *".."* ]]; then
+      echo "webroot not allowed" >&2
+      exit 2
+    fi
+    if [[ ! -d "$webroot" ]]; then
+      echo "webroot missing" >&2
+      exit 1
+    fi
+    # Match the resolved path, so a symlink cannot point the challenge files elsewhere.
+    webroot="$(realpath -e -- "$webroot" 2>/dev/null || true)"
     case "$webroot" in
-      */data/acme-www|*/data/acme-www/|/var/lib/pgclockbot/*|/opt/pgclockbot/*) ;;
+      */data/acme-www|/var/lib/pgclockbot/*|/opt/pgclockbot/*) ;;
       *)
         echo "webroot not allowed" >&2
         exit 2
         ;;
     esac
-    if [[ ! -d "$webroot" ]]; then
-      echo "webroot missing" >&2
-      exit 1
-    fi
     certbot_bin=""
     if [[ -x /usr/bin/certbot ]]; then
       certbot_bin=/usr/bin/certbot

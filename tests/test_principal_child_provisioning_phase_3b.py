@@ -31,6 +31,7 @@ from app.services.principal_child_provisioning import (
 from app.services.principal_web_identity import ROLE_PRINCIPAL
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_parent_account
 
 
 _PG_PASSWORD = "AaBb12!@CdEf"
@@ -117,7 +118,7 @@ class Phase3BChildProvisionTests(unittest.IsolatedAsyncioTestCase):
         self.Session = async_sessionmaker(
             self.engine, expire_on_commit=False, class_=AsyncSession
         )
-        self._parent_pg = AsyncMock()
+        self._parent_pg = as_parent_account(AsyncMock())
         self._parent_pg.create_admin = AsyncMock(return_value={"username": "child"})
         self._parent_pg.delete_admin = AsyncMock(return_value=True)
         self._parent_pg.get_admin_roles = AsyncMock(

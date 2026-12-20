@@ -27,6 +27,8 @@ STAFF_ACTION_LABELS: dict[str, str] = {
     "pg_user_reset_usage": "صفر شدن مصرف",
     "pg_user_revoke_sub": "تغییر لینک اشتراک",
     "pg_user_delete": "حذف سرویس از پنل",
+    "service_hold": "غیرفعال شدن سرویس توسط مدیریت",
+    "service_hold_release": "فعال شدن دوبارهٔ سرویس",
 }
 # Automatic cleanup notices; their reason is the deletion date.
 CLEANUP_ACTION_LABELS: dict[str, str] = {

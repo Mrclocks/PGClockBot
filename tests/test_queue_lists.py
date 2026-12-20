@@ -111,9 +111,12 @@ class PlatformQueueTests(_Platform):
         self.assertIn(f"تیکت‌های در انتظار پاسخ: {to_fa_digits(TICKETS)}", listed.text)
         opened = await self.walk(listed, re.compile(r"^tkv:o:\d+:0$"))
         self.assertEqual(sorted(opened), sorted(f"tkv:o:{300 + n}:0" for n in range(TICKETS)))
-        answered = next(data for text, data in _buttons(self.newest()) if "پاسخ‌داده‌شده" in text)
-        await self.sim._tap(self.newest(), answered)
+        # The waiting/answered tabs sit inside the rich message, each with its count.
+        self.assertIn(f"💬 پاسخ‌داده‌شده ({to_fa_digits(1)})", self.newest().text)
+        self.assertIn("oq:p:t:a:0", self.newest().text)
+        await self.sim._tap(self.newest(), "oq:p:t:a:0")
         self.assertIn("tkv:o:350:0", [data for _text, data in _buttons(self.newest())])
+        self.assertIn(f"🎫 در انتظار پاسخ ({to_fa_digits(TICKETS)})", self.newest().text)
 
     async def test_an_old_open_cancellation_behind_newer_closed_ones_is_listed(self) -> None:
         label, listed = await self.open_badge("📝 لغو")

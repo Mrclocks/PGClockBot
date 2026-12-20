@@ -99,13 +99,21 @@ class RichSection:
     show_when_empty: bool = False
 
 
-def build_rich_report(title: str, sections: list[RichSection], *, footer: Any = None) -> InputRichMessage:
+def build_rich_report(
+    title: str,
+    sections: list[RichSection],
+    *,
+    footer: Any = None,
+    controls: Sequence[InputRichBlockButtons] = (),
+) -> InputRichMessage:
     """A right-to-left rich message with the title, every section that has content, and an optional footer.
+
+    ``controls`` (tabs or sort buttons) go right under the title, above the content they switch.
 
     Back-to-back sections that hold only label/value rows share one table, each heading a full-width
     row in it: Telegram sizes every table on its own, so separate tables would not line up.
     """
-    blocks: list[Any] = [InputRichBlockSectionHeading(text=title, size=TITLE_SIZE)]
+    blocks: list[Any] = [InputRichBlockSectionHeading(text=title, size=TITLE_SIZE), *controls]
     shared_rows: list[list[RichBlockTableCell]] = []
     for section in sections:
         if _rows_only(section):

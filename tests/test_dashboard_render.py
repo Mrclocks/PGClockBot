@@ -7,6 +7,7 @@ import unittest
 
 from app.api.app import templates
 from app.services.dashboard_trend import empty_trend
+from app.services.home_overview import _summarize_nodes
 
 ACTION = {
     "pending": 6, "tickets": 2, "failures": 0, "expiring": 0, "low_volume": 0,
@@ -17,6 +18,12 @@ PERIODS = {
     "week": {"orders": 9, "delivered": 8, "revenue": 9000, "new_users": 182},
     "month": {"orders": 30, "delivered": 28, "revenue": 90000, "new_users": 610},
 }
+BOT_OK = {"ok": True, "unchecked": False, "username": "shop_bot", "error": None}
+
+
+def _panel_nodes(*, connected: int = 0, offline: int = 0, disabled: int = 0) -> list[dict]:
+    statuses = ["connected"] * connected + ["error"] * offline + ["disabled"] * disabled
+    return [{"id": i + 1, "status": st} for i, st in enumerate(statuses)]
 
 
 def render(**overrides: object) -> str:
@@ -93,7 +100,33 @@ class DashboardRenderTests(unittest.TestCase):
         self.assertIn('data-state="err"', html)
         self.assertIn('data-state="warn"', html)
         self.assertNotIn("<img src=x", html)
-        self.assertIn("2/3 متصل", html)
+        self.assertIn("۲ از ۳ نود فعال متصل", html)
+
+    def test_disabled_nodes_do_not_raise_the_connection_banner(self) -> None:
+        nodes = _summarize_nodes(_panel_nodes(connected=10, disabled=5))
+        html = render(overview={"bot": BOT_OK, "nodes": nodes}, show_pg_nodes=True)
+        self.assertNotIn("اتصال برقرار نیست", html)
+        self.assertNotIn('data-state="err"', html)
+        self.assertIn("۱۰ از ۱۰ نود فعال متصل — ۵ غیرفعال", html)
+
+    def test_an_offline_active_node_still_raises_the_banner(self) -> None:
+        nodes = _summarize_nodes(_panel_nodes(connected=9, offline=1, disabled=5))
+        html = render(overview={"bot": BOT_OK, "nodes": nodes}, show_pg_nodes=True)
+        self.assertIn("اتصال برقرار نیست", html)
+        self.assertIn("۹ از ۱۰ نود فعال متصل — ۵ غیرفعال", html)
+
+    def test_every_node_disabled_is_neutral_without_a_banner(self) -> None:
+        nodes = _summarize_nodes(_panel_nodes(disabled=15))
+        html = render(overview={"bot": BOT_OK, "nodes": nodes}, show_pg_nodes=True)
+        self.assertNotIn("اتصال برقرار نیست", html)
+        self.assertNotIn('data-state="err"', html)
+        self.assertIn("همهٔ نودها غیرفعال — ۱۵ غیرفعال", html)
+
+    def test_a_failed_node_fetch_still_raises_the_banner(self) -> None:
+        nodes = {"ok": False, "overall": "err", "connected": 0, "total": 0, "error": "خطا در دریافت نودها"}
+        html = render(overview={"bot": BOT_OK, "nodes": nodes}, show_pg_nodes=True)
+        self.assertIn("اتصال برقرار نیست", html)
+        self.assertIn("خطا در دریافت نودها", html)
 
     def test_account_card_appears_only_with_wallet_data_and_links_to_that_account(self) -> None:
         self.assertNotIn("حساب من", render())

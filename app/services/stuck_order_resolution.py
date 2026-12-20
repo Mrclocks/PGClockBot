@@ -33,6 +33,7 @@ from app.db.models import (
 )
 from app.services.customer_notice_buttons import customer_notice_markup
 from app.services.delivery_recovery_policy import missing_delivery_clause
+from app.services.loyalty import void_loyalty_discount_on_refund
 from app.services.order_target_service import renewal_service_labels
 from app.services.orders import is_mutation_order_note
 from app.services.payer_notify import notify_payer
@@ -205,6 +206,7 @@ async def _refund_claimed(
             await session.rollback()
             raise ValueError(ORDER_NOT_FOUND)
         await credit_wallet(session, user, amount, f"بازگشت وجه سفارش #{int(order_id)} (تحویل انجام نشد)", shop_id=shop_id, commit=False)
+    await void_loyalty_discount_on_refund(session, order)
     _note(payments[-1] if payments else None, f"refunded {amount} to wallet by {actor}")
     await _close_failures(session, order_id, now)
     await session.commit()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import time
@@ -425,7 +426,7 @@ def update_env_keys(updates: dict[str, str | int | None]) -> Path:
         line = f'{key}="{_escape_env_value(value)}"'
         pattern = re.compile(rf"^{re.escape(key)}=.*$", re.M)
         if pattern.search(src):
-            return pattern.sub(line, src)
+            return pattern.sub(lambda _m: line, src)
         if src and not src.endswith("\n"):
             src += "\n"
         return src + line + "\n"
@@ -439,7 +440,12 @@ def update_env_keys(updates: dict[str, str | int | None]) -> Path:
     if merged_secret in placeholders:
         text = upsert(text, "WEB_SECRET", secrets.token_hex(32))
 
-    ENV_PATH.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+    final_bytes = (text if text.endswith("\n") else text + "\n").encode("utf-8")
+    fd = os.open(str(ENV_PATH), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, final_bytes)
+    finally:
+        os.close(fd)
     try:
         ENV_PATH.chmod(0o600)
     except OSError:

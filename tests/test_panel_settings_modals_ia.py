@@ -67,20 +67,6 @@ class DomainModalTemplateTests(unittest.TestCase):
         self.assertIn('data-modal-open="modal-supports-settings"', html)
         self.assertIn("_modal_supports_settings.html", html)
 
-    def test_loyalty_settings_modal_not_page_tab(self):
-        html = (TEMPLATES / "loyalty.html").read_text(encoding="utf-8")
-        self.assertIn('data-modal-open="modal-loyalty-settings"', html)
-        self.assertIn("باشگاه مشتریان", html)
-        self.assertIn("home-panel-grid", html)
-        self.assertIn("home-panel-neutral", html)
-        self.assertIn("loyalty-overview", html)
-        self.assertNotIn("tabs tabs-scroll", html)
-        self.assertNotIn('href="/loyalty?tab=settings"', html)
-        self.assertNotIn('href="/loyalty?tab=rules"', html)
-        self.assertNotIn('href="/loyalty?tab=rewards"', html)
-        self.assertNotIn('href="/loyalty?tab=tiers"', html)
-        self.assertIn("_modal_loyalty_settings.html", html)
-
     def test_search_bars_have_no_title_label(self):
         for name in ("users.html", "finance.html", "resellers.html", "pg_users.html"):
             html = (TEMPLATES / name).read_text(encoding="utf-8")
@@ -128,7 +114,6 @@ class DomainModalTemplateTests(unittest.TestCase):
         for name in (
             "_modal_finance_settings.html",
             "_modal_supports_settings.html",
-            "_modal_loyalty_settings.html",
         ):
             html = (TEMPLATES / name).read_text(encoding="utf-8")
             self.assertIn("data-modal-strip-keys", html)

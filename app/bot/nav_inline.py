@@ -21,7 +21,6 @@ from app.bot.chat_cleanup import chat_key, note_throwaway, panel_from_edit, reti
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import (
     ADMIN_CHANNELS,
-    ADMIN_COMMAND_CENTER,
     ADMIN_QUICK_LINKS,
     ADMIN_TRIAL_USERS,
     COMMAND_CENTER_SETTINGS_CALLBACK,
@@ -39,15 +38,13 @@ from app.bot.admin_menu_entries import (
     BACKUP,
     BACKUP_SETTINGS,
     BROADCAST_HUB_CALLBACK,
-    BUY_GROUP_CALLBACK,
     CONNECTION_STATUS,
-    HELP_GROUP_CALLBACK,
+    EDIT_MODE,
     NEW_BROADCAST,
     ORDERS,
     RECEIPTS,
+    SERVER_DOOR,
     SETTINGS_HUB_CALLBACK,
-    TICKETS,
-    ServerExtras,
 )
 from app.bot.broadcast_entries import BROADCAST_HISTORY
 from app.bot.keyboards import _ikb, _label_or, _t
@@ -55,9 +52,23 @@ from app.bot.pg_entries import PG_ADMINS, PG_HOSTS, PG_INBOUNDS
 from app.bot.row_layout import arrange_buttons
 from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
-from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
+from app.bot.plan_catalog_entries import OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
-from app.bot.shop_marketing_entries import ADMIN_DISCOUNTS, DISCOUNTS_CALLBACK, FUNNEL_CALLBACK
+from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
+from app.bot.shop_marketing_entries import (
+    ADMIN_DISCOUNT_RULES,
+    ADMIN_DISCOUNTS,
+    ADMIN_RANDOM_DISCOUNTS,
+    ADMIN_REFERRAL_GIFTS,
+    DISCOUNT_RULES_CALLBACK,
+    DISCOUNTS_CALLBACK,
+    FUNNEL_CALLBACK,
+    RANDOM_DISCOUNTS_CALLBACK,
+    REFERRAL_GIFTS_CALLBACK,
+    SHOP_DISCOUNT_RULES_ACTION,
+    SHOP_RANDOM_DISCOUNTS_ACTION,
+    SHOP_REFERRAL_GIFTS_ACTION,
+)
 from app.services.resellers import has_bot_perm
 from app.services.auto_renew_settings import offered_actions
 from app.services.outage_settings import outage_policy
@@ -127,6 +138,7 @@ async def present_inline_only(
     text: str,
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None = None,
+    text_inline: InlineKeyboardMarkup | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """Present one content panel with inline markup — no reply-chrome follow-up.
@@ -134,17 +146,18 @@ async def present_inline_only(
     When ``message`` is bot-owned (typical ``callback.message``), **edit in place**
     so every inline tap updates the same bubble. User-authored messages (reply
     keyboard / first open) still get a single ``answer``. With ``rich_message`` the
-    panel is that rich layout, and ``text`` only where Telegram refuses it.
+    panel is that rich layout, and ``text`` only where Telegram refuses it, with
+    ``text_inline`` as its keyboard when given (tabs the rich layout holds itself).
     """
     if is_bot_panel_message(message):
-        if await _edit_panel(message, text, inline, rich_message, send_kw):
+        if await _edit_panel(message, text, inline, rich_message, send_kw, text_inline):
             # A notice or record edited into a menu is a panel now, and goes when the screen moves on.
             panel_from_edit(message)
             await sweep_above(message)
             return message
         # Edit failed (deleted/too old) — fall through to one new panel.
     try:
-        sent = await _send_panel(message, text, inline, rich_message, send_kw)
+        sent = await _send_panel(message, text, inline, rich_message, send_kw, text_inline)
     except Exception:
         logger.warning("present_inline_only failed", exc_info=True)
         return None
@@ -158,10 +171,11 @@ async def _edit_panel(
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None,
     send_kw: dict[str, Any],
+    text_inline: InlineKeyboardMarkup | None = None,
 ) -> bool:
     if rich_message is not None and await _edit_rich_panel(message, inline, rich_message):
         return True
-    return await safe_edit_inline(message, text, reply_markup=inline, **send_kw)
+    return await safe_edit_inline(message, text, reply_markup=text_inline or inline, **send_kw)
 
 
 async def _edit_rich_panel(
@@ -186,6 +200,7 @@ async def _send_panel(
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None,
     send_kw: dict[str, Any],
+    text_inline: InlineKeyboardMarkup | None = None,
 ) -> Message:
     """Only a definite refusal falls back to the text: after a timeout the rich panel may be shown."""
     if rich_message is not None:
@@ -193,7 +208,7 @@ async def _send_panel(
             return await message.answer_rich(rich_message=rich_message, reply_markup=inline)
         except TelegramBadRequest:
             logger.warning("rich panel refused; sending the text", exc_info=True)
-    return await message.answer(text, reply_markup=inline, **send_kw)
+    return await message.answer(text, reply_markup=text_inline or inline, **send_kw)
 
 
 async def _show_as_the_panel(sent: Message | None, markup: Any) -> None:
@@ -288,6 +303,7 @@ async def present_nav_panel(
     state: FSMContext | None = None,
     prefer_edit: bool = True,
     rich_message: InputRichMessage | None = None,
+    text_inline: InlineKeyboardMarkup | None = None,
     **send_kw: Any,
 ) -> Message | None:
     """One live panel: edit when acting on that bubble; else answer at bottom.
@@ -297,10 +313,11 @@ async def present_nav_panel(
       ``panel_is_still_live`` (immediate tap, no intervening chat); otherwise
       clear the tracker and send a fresh panel at the bottom.
 
-    With ``rich_message`` the panel is that rich layout, and ``text`` only where Telegram refuses it.
+    With ``rich_message`` the panel is that rich layout, and ``text`` only where Telegram refuses it;
+    ``text_inline``, when given, is the keyboard of that text version (tabs the rich layout holds itself).
     """
     if prefer_edit and is_bot_panel_message(message):
-        if await _edit_panel(message, text, inline, rich_message, send_kw):
+        if await _edit_panel(message, text, inline, rich_message, send_kw, text_inline):
             panel_from_edit(message)
             await remember_nav_panel(state, message)
             await sweep_above(message)
@@ -319,7 +336,7 @@ async def present_nav_panel(
             and panel_is_still_live(message, int(msg_id))
         ):
             panel = _TrackedPanel(chat_id=int(chat_id), message_id=int(msg_id))
-            if await _edit_tracked_panel(message, panel, text, inline, rich_message, send_kw):
+            if await _edit_tracked_panel(message, panel, text, inline, rich_message, send_kw, text_inline):
                 await sweep_above(message, panel_id=panel.message_id)
                 return None
         elif msg_id and not panel_is_still_live(message, int(msg_id) if msg_id else None):
@@ -329,7 +346,7 @@ async def present_nav_panel(
                 stale_panel = int(msg_id)
     # Force a real send even if message is bot-owned (edit already failed above).
     try:
-        sent = await _send_panel(message, text, inline, rich_message, send_kw)
+        sent = await _send_panel(message, text, inline, rich_message, send_kw, text_inline)
     except Exception:
         logger.warning("present_nav_panel answer failed", exc_info=True)
         sent = None
@@ -353,17 +370,16 @@ async def _edit_tracked_panel(
     inline: InlineKeyboardMarkup | None,
     rich_message: InputRichMessage | None,
     send_kw: dict[str, Any],
+    text_inline: InlineKeyboardMarkup | None = None,
 ) -> bool:
     """True when the tracked panel now shows this screen: the rich layout first, then the text."""
     attempts: list[dict[str, Any]] = []
     if rich_message is not None:
-        attempts.append({"rich_message": rich_message, "parse_mode": None})
-    attempts.append({"text": text, **send_kw})
+        attempts.append({"rich_message": rich_message, "parse_mode": None, "reply_markup": inline})
+    attempts.append({"text": text, "reply_markup": text_inline or inline, **send_kw})
     for content in attempts:
         try:
-            await message.bot.edit_message_text(
-                chat_id=panel.chat_id, message_id=panel.message_id, reply_markup=inline, **content
-            )
+            await message.bot.edit_message_text(chat_id=panel.chat_id, message_id=panel.message_id, **content)
             return True
         except TelegramBadRequest as exc:
             if "message is not modified" in str(exc).lower():
@@ -446,6 +462,7 @@ def topup_methods_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         ("pay_gateway_enabled", "btn_pay_gateway", "wtop:gateway", "topup_gateway"),
         ("pay_psp_enabled", "btn_pay_psp", "wtop:psp", "topup_psp"),
         ("pay_bbc_enabled", "btn_pay_bbc", "wtop:bbc", "topup_bbc"),
+        ("pay_cardpay_enabled", "btn_pay_cardpay", "wtop:cardpay", "topup_cardpay"),
         ("pay_crypto_enabled", "btn_pay_crypto", "wtop:crypto", "topup_crypto"),
     )
     rows: list[list[InlineKeyboardButton]] = []
@@ -779,6 +796,8 @@ def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
     ]
     buttons = [
         _hub_entry_button(ui, ADMIN_DISCOUNTS),
+        _hub_entry_button(ui, ADMIN_RANDOM_DISCOUNTS),
+        _hub_entry_button(ui, ADMIN_DISCOUNT_RULES),
         _ikb(
                 _t(ui, "btn_adm_gift_codes"),
                 callback_data=GIFT_PANEL_CALLBACK,
@@ -793,6 +812,7 @@ def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
                 label_key="btn_adm_cashback",
                 style_id="adm_cashback",
             ),
+        _hub_entry_button(ui, ADMIN_REFERRAL_GIFTS),
         *club,
     ]
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
@@ -806,12 +826,12 @@ def pg_hub_keyboard(
     can_create_user: bool = True,
     can_list_users: bool = True,
     back_callback: str = ADMIN_HOME_CALLBACK,
-    server: ServerExtras | None = None,
+    owner: bool = False,
 ) -> InlineKeyboardMarkup:
     """PG feature hub — leaf buttons reuse ``adm:pg:*``.
 
-    For the owner it is «🖥 سرور و اتصال» (``server``): the connection status first and the outage
-    board while customers may report outages or an incident is open. Shops get the PG buttons only.
+    For the owner (``owner``) it is «🖥 سرور و اتصال» under settings, with the connection status first.
+    Shops get the PG buttons only. The outage board lives in the owner's «🎧 پشتیبانی».
     """
     from app.bot.reply_keyboards import (
         REPLY_ACTION_PG_CREATE,
@@ -853,11 +873,7 @@ def pg_hub_keyboard(
     # Owner-only page: shown only when the actor's own feature set includes it, never for an unfiltered hub.
     if features is not None and "pg_admins" in features:
         buttons.append(_hub_entry_button(ui, PG_ADMINS))
-    lead = None
-    if server is not None:
-        lead = _hub_entry_button(ui, CONNECTION_STATUS)
-        if server.show_outages or server.open_outages > 0:
-            buttons.insert(0, _hub_entry_button(ui, ADMIN_OUTAGE_BOARD, badge=server.open_outages))
+    lead = _hub_entry_button(ui, CONNECTION_STATUS) if owner else None
     return _pack_hub_keyboard(buttons, ui, back_callback=back_callback, lead=lead)
 
 
@@ -920,6 +936,9 @@ def _reseller_entry_buttons(
         "res_campaigns": SHOP_CAMPAIGN_PANEL_CALLBACK,
         "res_discounts": DISCOUNTS_CALLBACK,
         "res_funnel": FUNNEL_CALLBACK,
+        SHOP_REFERRAL_GIFTS_ACTION: REFERRAL_GIFTS_CALLBACK,
+        SHOP_RANDOM_DISCOUNTS_ACTION: RANDOM_DISCOUNTS_CALLBACK,
+        SHOP_DISCOUNT_RULES_ACTION: DISCOUNT_RULES_CALLBACK,
     }
     buttons: list[InlineKeyboardButton] = []
     for key, text in entries:
@@ -951,6 +970,8 @@ def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[Inli
             extras.append(_hub_entry_button(ui, SHOP_TRIAL_USERS))
         if has_bot_perm(profile, "service_cleanup"):
             extras.append(_hub_entry_button(ui, SHOP_SERVICE_CLEANUP))
+    elif group_id == "sales" and has_bot_perm(profile, "orders_purge"):
+        extras.append(_hub_entry_button(ui, SHOP_ORDER_PURGE))
     elif group_id == "reports":
         extras.append(_hub_entry_button(ui, SHOP_STAFF_AUDIT))
     elif group_id == "account":
@@ -959,9 +980,12 @@ def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[Inli
 
 
 def _reseller_home_doors(
-    entries: list[tuple[str, str]], profile, ui: dict | None, group_badge: dict[str, int]
+    entries: list[tuple[str, str]], profile, ui: dict | None, badges: dict[str, int]
 ) -> list[InlineKeyboardButton]:
-    """The panel home doors in ``RESELLER_HOME_LAYOUT`` order; a group without a permitted entry is left out."""
+    """The panel home doors in ``RESELLER_HOME_LAYOUT`` order; a group without a permitted entry is left out.
+
+    ``badges`` holds the open work of a group (by group id) or of a home entry (by action).
+    """
     from app.services.admin_counters import with_badge
 
     direct = dict(home_entries(entries))
@@ -970,12 +994,12 @@ def _reseller_home_doors(
         group = reseller_group(item.removeprefix("grp:")) if item.startswith("grp:") else None
         if group is None:
             if item in direct:
-                doors.extend(_reseller_entry_buttons([(item, direct[item])], ui, {}))
+                doors.extend(_reseller_entry_buttons([(item, direct[item])], ui, badges))
             continue
         if group_entries(group, entries) or _reseller_group_extras(group.id, profile, ui):
             doors.append(
                 _ikb(
-                    with_badge(_t(ui, group.label_key), group_badge.get(group.id, 0)),
+                    with_badge(_t(ui, group.label_key), badges.get(group.id, 0)),
                     callback_data=group.callback,
                     ui=ui,
                     label_key=group.label_key,
@@ -1006,8 +1030,8 @@ def reseller_manage_hub_keyboard(
         show_owner_creds=show_owner_creds,
         ui=ui,
     )
-    group_badge = {"customers": pending_tickets, "sales": pending_payments + pending_deliveries + pending_cancellations}
-    doors = _reseller_home_doors(entries, profile, ui, group_badge)
+    badges = {"res_tickets": pending_tickets, "sales": pending_payments + pending_deliveries + pending_cancellations}
+    doors = _reseller_home_doors(entries, profile, ui, badges)
     rows: list[list[InlineKeyboardButton]] = []
     shortcuts = queue_shortcut_row(
         ui,
@@ -1021,8 +1045,9 @@ def reseller_manage_hub_keyboard(
     )
     if shortcuts:
         rows.append(shortcuts)
-    # Search alone on top like the admin panel; the command center closes the doors.
-    rows.extend(arrange_buttons(_lead_then_pairs(_hub_entry_button(ui, SHOP_SEARCH), [*doors, _hub_entry_button(ui, SHOP_COMMAND_CENTER)]), ui))
+    # Search and the command center on top, like the admin panel, then the doors in pairs.
+    tools = [_hub_entry_button(ui, SHOP_SEARCH), _hub_entry_button(ui, SHOP_COMMAND_CENTER)]
+    rows.extend(arrange_buttons([tools, *_pairs(doors)], ui))
     rows.append(_hub_back_row(ui, callback_data="menu:home"))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1129,7 +1154,8 @@ def reseller_main_bot_hub_keyboard(
 
 
 @editable_screen("a.users")
-def admin_users_hub_keyboard(ui: dict | None = None, *, pending_tickets: int = 0) -> InlineKeyboardMarkup:
+def admin_users_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
+    """Find and list customers, and the trial users; tickets live in «🎧 پشتیبانی» on the home."""
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_USERS_LIST,
         REPLY_ACTION_ADM_USERS_SEARCH,
@@ -1153,7 +1179,7 @@ def admin_users_hub_keyboard(ui: dict | None = None, *, pending_tickets: int = 0
     ]
     # Search leads: finding one customer is what the owner opens this screen for most.
     lead = _take_lead(buttons, "adm:users:search")
-    buttons[1:1] = [_hub_entry_button(ui, ADMIN_TRIAL_USERS), _hub_entry_button(ui, TICKETS, badge=pending_tickets)]
+    buttons[1:1] = [_hub_entry_button(ui, ADMIN_TRIAL_USERS)]
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK, lead=lead)
 
 
@@ -1216,20 +1242,25 @@ def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool
         style_id="adm_st_find",
     )
     sections = [
-        section("btn_adm_st_shop", "adm:st:sec:shop"),
         section("btn_adm_st_menu", APPEARANCE_CALLBACK),
+        section("btn_adm_st_shop", "adm:st:sec:shop"),
+        section("btn_adm_st_texts", "adm:st:sec:texts"),
         section("btn_adm_st_pay", "adm:st:sec:pay", warn=payment_warning),
-        section("btn_adm_st_buy", BUY_GROUP_CALLBACK),
+        section("btn_adm_st_buy", "adm:st:sec:buy"),
+        section("btn_adm_st_trial", "adm:st:sec:trial"),
+        section("btn_adm_st_access", "adm:st:sec:access"),
+        section("btn_adm_st_loyalty", "adm:st:sec:loyalty"),
         section("btn_adm_st_limits", "adm:st:sec:limits"),
-        section("btn_adm_st_support", HELP_GROUP_CALLBACK),
+        section("btn_adm_st_support", "adm:st:sec:support"),
         section("btn_adm_st_notify", "adm:st:sec:notify"),
+        section("btn_adm_st_resellers", "adm:st:sec:resellers"),
+        _hub_entry_button(ui, SERVER_DOOR),
         _hub_entry_button(ui, BACKUP),
+        _hub_entry_button(ui, ADMIN_QUICK_LINKS),
     ]
-    tools = [
-        [_hub_entry_button(ui, ADMIN_QUICK_LINKS), _hub_entry_button(ui, ADMIN_COMMAND_CENTER)],
-    ]
-    # Search stays first, alone, whatever row layout the owner saved for the sections.
-    rows = [[search], *arrange_buttons([*_pairs(sections), *tools], ui)]
+    # Search and the menu editor stay first, alone, whatever row layout the owner saved for the sections.
+    # The command center is on the admin home, so it is not repeated here.
+    rows = [[search], [_hub_entry_button(ui, EDIT_MODE)], *arrange_buttons(_pairs(sections), ui)]
     rows.append(_hub_back_row(ui, callback_data=ADMIN_HOME_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -1261,6 +1292,8 @@ def admin_backup_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
             _hub_entry_button(ui, BACKUP_SETTINGS),
             _hub_entry_button(ui, SERVICE_SHOP_REVIEW),
             _hub_entry_button(ui, ADMIN_SERVICE_CLEANUP),
+            _hub_entry_button(ui, ADMIN_ORDER_PURGE),
+            _hub_entry_button(ui, ADMIN_SERVER_TOOLS),
         ]
     )
     lead = _take_lead(buttons, cb_map["backup_create"])
@@ -1312,18 +1345,14 @@ def admin_plans_audience_hub_keyboard(
 ) -> InlineKeyboardMarkup:
     """«📦 فروش و پلن‌ها»: the plan catalogue, then orders and payment receipts."""
     from app.bot.reply_keyboards import (
-        REPLY_ACTION_ADM_PLANS_ADDONS,
         REPLY_ACTION_ADM_PLANS_AUD_RESELLERS,
         REPLY_ACTION_ADM_PLANS_AUD_USERS,
-        REPLY_ACTION_ADM_PLANS_CATEGORIES,
         _admin_plans_audience_entries,
     )
 
     cb_map = {
         REPLY_ACTION_ADM_PLANS_AUD_USERS: "nv:adm:plans:aud:users",
         REPLY_ACTION_ADM_PLANS_AUD_RESELLERS: "nv:adm:plans:aud:resellers",
-        REPLY_ACTION_ADM_PLANS_CATEGORIES: "nv:adm:ra:adm_plans_categories",
-        REPLY_ACTION_ADM_PLANS_ADDONS: "nv:adm:ra:adm_plans_addons",
     }
     buttons = [
         _ikb(
@@ -1353,7 +1382,10 @@ def admin_plans_audience_keyboard(
     plan_rows: list[list[InlineKeyboardButton]] | None = None,
     pager: list[InlineKeyboardButton] | None = None,
 ) -> InlineKeyboardMarkup:
-    """One audience's plans: add / catalog actions, a page of plan rows, «بازگشت» to the plans hub."""
+    """One audience's plans: «افزودن پلن», that audience's catalog, a page of plan rows, «بازگشت» to the hub.
+
+    The catalog buttons carry the audience, so its categories are listed and «بازگشت» returns here.
+    """
     from app.bot.reply_keyboards import (
         REPLY_ACTION_ADM_PLANS_ADD,
         REPLY_ACTION_ADM_PLANS_ADDONS,
@@ -1361,15 +1393,14 @@ def admin_plans_audience_keyboard(
         _admin_plans_list_entries,
     )
 
-    _ = audience  # names the screen for the menu editor
     cb_map = {
         REPLY_ACTION_ADM_PLANS_ADD: "nv:adm:ra:adm_plans_add",
-        REPLY_ACTION_ADM_PLANS_CATEGORIES: "nv:adm:ra:adm_plans_categories",
-        REPLY_ACTION_ADM_PLANS_ADDONS: "nv:adm:ra:adm_plans_addons",
+        REPLY_ACTION_ADM_PLANS_CATEGORIES: f"{OPEN_CATEGORIES_PREFIX}{audience}",
+        REPLY_ACTION_ADM_PLANS_ADDONS: OPEN_ADDONS_CALLBACK,
     }
     actions = [
         _ikb(text, callback_data=cb_map[key], ui=ui, action=key, style_id=key, style_fallback="primary")
-        for key, text in _admin_plans_list_entries(ui)
+        for key, text in _admin_plans_list_entries(ui, audience)
         if key in cb_map
     ]
     lead = _take_lead(actions, "nv:adm:ra:adm_plans_add")
@@ -1553,6 +1584,7 @@ def services_list_keyboard(
     allow_import: bool = False,
     page_index: int = 0,
     frozen_ids: Collection[int] = (),
+    held_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
     """One page of the customer's services (in ``load_service_list`` order); long lists get a pager and a search."""
     from app.bot.keyboards import services_keyboard
@@ -1560,7 +1592,7 @@ def services_list_keyboard(
 
     page = services_page(services, page_index)
     base = services_keyboard(
-        page.items, ui, reseller_capacity_label=reseller_capacity_label, frozen_ids=frozen_ids
+        page.items, ui, reseller_capacity_label=reseller_capacity_label, frozen_ids=frozen_ids, held_ids=held_ids
     )
     rows = list(base.inline_keyboard)
     if page.is_split:

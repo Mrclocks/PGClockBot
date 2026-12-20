@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timezone
 
 from aiogram.types import (
@@ -17,6 +17,7 @@ from app.bot.panel_back import BACK_LABEL_KEY, back_callback
 from app.bot.screen_settings import screen_settings
 from app.services.button_icons import icon_kwargs
 from app.services.button_styles import (
+    get_button_style,
     has_custom_plan_style_override,
     resolve_category_button_style,
     resolve_custom_plan_button_style,
@@ -35,10 +36,10 @@ from app.services.users import DEFAULT_SETTINGS, on
 from app.services.connection_status_texts import CONNECTION_STATUS_MENU_KEY
 from app.services.trial_offer import TRIAL_MENU_KEY
 from app.services import bot_feedback_texts as feedback
-from app.services.staff_cards import SERVICE_BUTTON_LIMIT
 from app.services.service_preferences import service_label
 from app.services.service_list_status import (
     EXPIRING_STYLE_ID,
+    HELD_STYLE_ID,
     INACTIVE_STYLE_ID,
     STATE_MARKS,
     ServiceListState,
@@ -407,6 +408,7 @@ def main_menu(
                             url=url,
                             ui=ui,
                             label_key="btn_support",
+                            style_id="support",
                         )
                     )
                 else:
@@ -416,6 +418,7 @@ def main_menu(
                             callback_data="support:home",
                             ui=ui,
                             label_key="btn_support",
+                            style_id="support",
                         )
                     )
             else:
@@ -425,6 +428,7 @@ def main_menu(
                         callback_data="support:home",
                         ui=ui,
                         label_key="btn_support",
+                        style_id="support",
                     )
                 )
         elif key == "guide":
@@ -563,11 +567,13 @@ REPLY_ACTION_PAY_CRYPTO = "pay_crypto"
 REPLY_ACTION_PAY_STARS = "pay_stars"
 REPLY_ACTION_PAY_PSP = "pay_psp"
 REPLY_ACTION_PAY_BBC = "pay_bbc"
+REPLY_ACTION_PAY_CARDPAY = "pay_cardpay"
 REPLY_ACTION_PAY_DISCOUNT = "pay_discount"
 REPLY_ACTION_TOPUP_CARD = "topup_card"
 REPLY_ACTION_TOPUP_GATEWAY = "topup_gateway"
 REPLY_ACTION_TOPUP_PSP = "topup_psp"
 REPLY_ACTION_TOPUP_BBC = "topup_bbc"
+REPLY_ACTION_TOPUP_CARDPAY = "topup_cardpay"
 REPLY_ACTION_TOPUP_CRYPTO = "topup_crypto"
 REPLY_ACTION_PG_STATS = "pg_stats"
 REPLY_ACTION_PG_USERS = "pg_users"
@@ -888,6 +894,14 @@ def item_button_style_picker_keyboard(
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
+
+# Hold buttons live in app.bot.hold_buttons; the staff screens here use them.
+from app.bot.hold_buttons import (  # noqa: E402  (needs _ikb defined above)
+    customer_hold_button,
+    service_hold_button,
+    shop_hold_button,
+    staff_service_button,
+)
 
 # Reply keyboards live in app.bot.reply_keyboards (re-exported for compatibility).
 from app.bot.reply_keyboards import (  # noqa: E402
@@ -1530,6 +1544,7 @@ def any_checkout_method_enabled(ui: dict | None = None) -> bool:
             "pay_gateway_enabled",
             "pay_psp_enabled",
             "pay_bbc_enabled",
+            "pay_cardpay_enabled",
             "pay_crypto_enabled",
             "pay_stars_enabled",
         )
@@ -1541,6 +1556,7 @@ _PAY_METHOD_STYLE_FALLBACKS: tuple[tuple[str, str | None], ...] = (
     ("gateway", "primary"),
     ("psp", "primary"),
     ("bbc", "primary"),
+    ("cardpay", "primary"),
     ("crypto", "primary"),
     ("stars", "primary"),
     ("discount", None),
@@ -1598,13 +1614,15 @@ def pay_methods(
 
 
 def _service_list_button(
-    service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int]
+    service, ui: dict | None, *, now: datetime, frozen_ids: Collection[int], held_ids: Collection[int] = ()
 ) -> InlineKeyboardButton:
     """The customer's name for it (or the panel username) with a state mark; ended services are red and
-    soon-ending ones take their own color."""
-    state = service_list_state(service, now=now, frozen_ids=frozen_ids)
+    soon-ending ones take their own color. A service staff turned off has a colour of its own (red)."""
+    state = service_list_state(service, now=now, frozen_ids=frozen_ids, held_ids=held_ids)
     style_id = None
-    if is_inactive(state):
+    if state is ServiceListState.HELD:
+        style_id = HELD_STYLE_ID
+    elif is_inactive(state):
         style_id = INACTIVE_STYLE_ID
     elif state is ServiceListState.EXPIRING:
         style_id = EXPIRING_STYLE_ID
@@ -1622,11 +1640,12 @@ def services_keyboard(
     *,
     reseller_capacity_label: str | None = None,
     frozen_ids: Collection[int] = (),
+    held_ids: Collection[int] = (),
 ) -> InlineKeyboardMarkup:
     """Entity names only — actions/back live on reply keyboard."""
     now = datetime.now(timezone.utc)
     buttons = [
-        _service_list_button(s, ui, now=now, frozen_ids=frozen_ids)
+        _service_list_button(s, ui, now=now, frozen_ids=frozen_ids, held_ids=held_ids)
         for s in services[:LIST_BUTTON_CAP]
     ]
     rows = chunk_buttons(buttons, cols=2)
@@ -2053,67 +2072,6 @@ def backup_files_keyboard(backups: list[dict] | None = None) -> InlineKeyboardMa
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def admin_users_list_keyboard(
-    *,
-    page: int,
-    has_prev: bool,
-    has_next: bool,
-    rows: list[list[InlineKeyboardButton]],
-) -> InlineKeyboardMarkup:
-    """Entity names only (+ page nav); static actions live on the users hub."""
-    nav: list[InlineKeyboardButton] = []
-    if has_prev:
-        nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"adm:users:list:{page - 1}"))
-    if has_next:
-        nav.append(InlineKeyboardButton(text="بعد ▶️", callback_data=f"adm:users:list:{page + 1}"))
-    # Flatten single-button rows then pack into 2 columns
-    flat = [btn for row in rows for btn in row]
-    kb_rows = chunk_buttons(flat, cols=2)
-    if nav:
-        kb_rows.append(nav)
-    if not kb_rows:
-        kb_rows = [[InlineKeyboardButton(text="کاربری نیست", callback_data="adm:users:list:0")]]
-    return InlineKeyboardMarkup(inline_keyboard=kb_rows)
-
-
-def admin_resellers_list_keyboard(
-    *,
-    page: int,
-    has_prev: bool,
-    has_next: bool,
-    rows: list[list[InlineKeyboardButton]],
-) -> InlineKeyboardMarkup:
-    """Entity names (+ optional page nav). Static chrome lives on reply KB."""
-    nav: list[InlineKeyboardButton] = []
-    if has_prev:
-        nav.append(InlineKeyboardButton(text="◀️ قبل", callback_data=f"adm:resellers:list:{page - 1}"))
-    if has_next:
-        nav.append(InlineKeyboardButton(text="بعد ▶️", callback_data=f"adm:resellers:list:{page + 1}"))
-    flat = [btn for row in rows for btn in row]
-    kb_rows = chunk_buttons(flat, cols=2)
-    if nav:
-        kb_rows.append(nav)
-    if not kb_rows:
-        kb_rows = [[InlineKeyboardButton(text="نماینده‌ای نیست", callback_data="adm:resellers:list:0")]]
-    return InlineKeyboardMarkup(inline_keyboard=kb_rows)
-
-
-# Callback prefix of the account hold screens (``app/bot/handlers/account_hold_bot.py``).
-ACCOUNT_HOLD_PREFIX = "ahb"
-
-
-def customer_hold_button(user_id: int) -> InlineKeyboardButton:
-    """Opens the customer's disable / enable screen; the handler re-checks who may act."""
-    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی / فعال‌سازی حساب",
-                                callback_data=f"{ACCOUNT_HOLD_PREFIX}:c:{int(user_id)}")
-
-
-def shop_hold_button(shop_id: int) -> InlineKeyboardButton:
-    """Opens the shop's full disable / enable screen; the handler re-checks who may act."""
-    return InlineKeyboardButton(text="⛔ غیرفعال‌سازی کامل / فعال‌سازی",
-                                callback_data=f"{ACCOUNT_HOLD_PREFIX}:s:{int(shop_id)}")
-
-
 def admin_reseller_actions(
     user_id: int,
     *,
@@ -2335,7 +2293,9 @@ def admin_user_actions(
     ui: dict | None = None,
     has_services: bool = False,
     color_tag: str | None = None,
+    account_actions: bool = True,
 ) -> InlineKeyboardMarkup:
+    """The owner's customer card; ``account_actions`` False hides block and delete (a shop's account)."""
     from app.services.color_tags import bot_tag_button_label
 
     block_label = "🔓 رفع مسدودی" if is_blocked else "🚫 مسدود کردن"
@@ -2370,7 +2330,11 @@ def admin_user_actions(
             InlineKeyboardButton(
                 text="✉️ پیام", callback_data=f"adm:users:msg:{user_id}"
             ),
-            InlineKeyboardButton(text=block_label, callback_data=f"adm:users:block:{user_id}"),
+            *(
+                [InlineKeyboardButton(text=block_label, callback_data=f"adm:users:block:{user_id}")]
+                if account_actions
+                else []
+            ),
         ],
     ]
     if role != "admin":
@@ -2395,7 +2359,7 @@ def admin_user_actions(
                 )
             ]
         )
-    if confirm_delete:
+    if account_actions and confirm_delete:
         rows.append(
             [
                 _ikb(
@@ -2414,7 +2378,7 @@ def admin_user_actions(
                 )
             ]
         )
-    else:
+    elif account_actions:
         rows.append(
             [
                 InlineKeyboardButton(
@@ -2463,18 +2427,19 @@ def service_import_button(user_id: int) -> InlineKeyboardButton:
 
 
 def admin_user_services_keyboard(
-    user_id: int, service_ids: list[int]
+    user_id: int,
+    service_ids: list[int],
+    *,
+    held_ids: Collection[int] = (),
+    pager: Sequence[InlineKeyboardButton] = (),
 ) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    for sid in service_ids[:SERVICE_BUTTON_LIMIT]:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=f"سرویس #{sid}",
-                    callback_data=f"adm:users:svc:{user_id}:{sid}",
-                )
-            ]
-        )
+    """One page of the customer's services; ``pager`` is the «قبلی / بعدی» row, empty on a single page."""
+    rows: list[list[InlineKeyboardButton]] = [
+        [staff_service_button(sid, f"adm:users:svc:{user_id}:{sid}", held=sid in held_ids)]
+        for sid in service_ids
+    ]
+    if pager:
+        rows.append(list(pager))
     rows.append([service_import_button(user_id)])
     rows.append(
         [back_button(None, f"adm:users:view:{user_id}")]
@@ -2490,6 +2455,7 @@ def admin_user_service_actions(user_id: int, service_id: int) -> InlineKeyboardM
         InlineKeyboardButton(text="🗑 حذف سرویس", callback_data=f"adm:users:svcdelask:{ids}"),
     ]
     rows = chunk_buttons(actions, cols=2)
+    rows.append([service_hold_button(service_id)])
     rows.append(
         [back_button(None, f"adm:users:svcs:{user_id}")]
     )
@@ -2730,7 +2696,16 @@ def back_home(ui: dict | None = None) -> InlineKeyboardMarkup:
 
 
 def home_button(ui: dict | None = None) -> InlineKeyboardButton:
-    return _ikb(_home_label(ui), callback_data="menu:home", ui=ui, label_key="btn_menu_home", style_id="back")
+    # Its own color (``home``); until that is set it keeps the «بازگشت» color, as before.
+    back_color = get_button_style(ui if ui is not None else screen_settings(), "back")
+    return _ikb(
+        _home_label(ui),
+        callback_data="menu:home",
+        ui=ui,
+        label_key="btn_menu_home",
+        style_id="home",
+        style_fallback=back_color,
+    )
 
 
 BTN_CANCEL = "انصراف"

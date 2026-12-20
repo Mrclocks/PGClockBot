@@ -1,4 +1,5 @@
-"""Web panel: Referral + Loyalty / Points admin."""
+"""Web panel: the customer club, one page per part (``loyalty_sections``): overview, settings, rules, rewards,
+wheel, tiers, referral texts and the points ledger."""
 
 from __future__ import annotations
 
@@ -17,7 +18,20 @@ from app.db.models import (
     PointsRule,
     PointsTransaction,
 )
+from app.services.db_safe import rollback_quiet
 from app.services.formatting import bot_user_panel_label
+from app.services.loyalty_sections import (
+    REFERRAL,
+    REWARDS,
+    RULES,
+    SETTINGS,
+    TIERS,
+    WHEEL,
+    CLUB_PAGE_BY_TAB,
+    club_page,
+    can_edit_referral_text,
+    legacy_club_href,
+)
 from app.services.loyalty import (
     EVENT_LABELS,
     REWARD_TYPE_LABELS,
@@ -27,22 +41,11 @@ from app.services.loyalty import (
 )
 from app.services.lucky_wheel import (
     DEFAULT_SUBMENU_ORDER,
-    MAX_COOLDOWN,
-    MAX_DAILY_LIMIT,
-    MAX_FREE_SPINS_DAILY,
-    MAX_INTERVAL_DAYS,
-    MAX_SPIN_COST,
     PRIZE_TYPE_LABELS as WHEEL_PRIZE_TYPE_LABELS,
-    SETTING_COOLDOWN,
-    SETTING_DAILY_LIMIT,
-    SETTING_FREE_SPINS_DAILY,
-    SETTING_INTERVAL_DAYS,
-    SETTING_SPIN_COST,
     SETTING_SUBMENU_ORDER,
-    SETTING_WHEEL_ENABLED,
     archive_prize,
-    clamp_int,
     get_wheel_settings,
+    list_active_pool,
     list_prizes,
     list_recent_spins,
     overview_wheel_metrics,
@@ -50,6 +53,24 @@ from app.services.lucky_wheel import (
     prize_in_scope,
     upsert_prize,
 )
+from app.services.lucky_wheel_config import (
+    DEFAULT_GAP_UNIT,
+    GAP_UNIT_LABELS,
+    WheelSettingsForm,
+    optional_cap,
+    prize_chance_labels,
+    spin_gap,
+    wheel_settings_values,
+)
+from app.services.lucky_wheel_positions import (
+    end_sort_order,
+    live_prizes_for_update,
+    parse_position,
+    place_prize,
+    position_options,
+    wheel_positions,
+)
+from app.services.lucky_wheel_settings import MAX_MIN_WALLET
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.prize_gifts import PRIZE_SERVICE, staff_prize_value
 from app.services.gift_plans import gift_plan_choices
@@ -60,7 +81,7 @@ from app.services.shop_scope import (
     ShopScopeError,
     resolve_shop_scope_id,
 )
-from app.services.users import get_setting, set_setting
+from app.services.users import get_setting, set_settings_bulk
 
 
 def _shop_scope(staff: dict) -> int | None:
@@ -112,10 +133,16 @@ def _empty_wheel_context() -> dict:
         "lucky_wheel_enabled": "0",
         "lucky_wheel_spin_cost_points": 10,
         "lucky_wheel_daily_limit": 3,
-        "lucky_wheel_cooldown_seconds": 0,
-        "lucky_wheel_interval_days": 0,
+        "lucky_wheel_gap": spin_gap(0, 0),
+        "wheel_gap_units": GAP_UNIT_LABELS,
         "lucky_wheel_free_spins_daily": 0,
+        "lucky_wheel_min_wallet": 0,
+        "lucky_wheel_max_min_wallet": MAX_MIN_WALLET,
         "wheel_prizes": [],
+        "wheel_positions": {},
+        "wheel_position_options": [],
+        "wheel_new_position_options": [],
+        "wheel_chances": {},
         "wheel_spins": [],
         "wheel_prize_type_labels": WHEEL_PRIZE_TYPE_LABELS,
     }
@@ -163,10 +190,17 @@ async def _wheel_panel_context(
             "lucky_wheel_enabled": "1" if cfg["enabled"] else "0",
             "lucky_wheel_spin_cost_points": int(cfg["spin_cost"]),
             "lucky_wheel_daily_limit": int(cfg["daily_limit"]),
-            "lucky_wheel_cooldown_seconds": int(cfg["cooldown_seconds"]),
-            "lucky_wheel_interval_days": int(cfg["interval_days"]),
+            "lucky_wheel_gap": spin_gap(int(cfg["cooldown_seconds"]), int(cfg["interval_days"])),
+            "wheel_gap_units": GAP_UNIT_LABELS,
             "lucky_wheel_free_spins_daily": int(cfg["free_spins_daily"]),
+            "lucky_wheel_min_wallet": int(cfg["min_wallet"]),
+            "lucky_wheel_max_min_wallet": MAX_MIN_WALLET,
             "wheel_prizes": prizes,
+            "wheel_positions": wheel_positions(prizes),
+            "wheel_position_options": position_options(prizes, for_new=False),
+            "wheel_new_position_options": position_options(prizes, for_new=True),
+            # What each weight means: the prize's share of the pool the wheel draws from now.
+            "wheel_chances": prize_chance_labels(await list_active_pool(session, reseller_id=reseller_id)),
             "wheel_spins": spins,
             "wheel_prize_type_labels": WHEEL_PRIZE_TYPE_LABELS,
         }
@@ -179,13 +213,28 @@ async def _wheel_panel_context(
         return _empty_wheel_context()
 
 
-def _wheel_redirect(err: str | None = None, *, saved: bool = False) -> RedirectResponse:
-    q = "/loyalty?tab=overview&settings=wheel"
+_FLASH_PARAMS = ("saved", "ok", "msg", "err")
+
+
+def _with_flash(href: str, request: Request) -> str:
+    """``href`` with the flash of the old link it replaces, so a save redirected through it still says so."""
+    kept = [(k, request.query_params[k]) for k in _FLASH_PARAMS if request.query_params.get(k)]
+    return href + "".join(f"&{k}={quote(v)}" for k, v in kept)
+
+
+def _club_redirect(tab: str, *, err: str | None = None, saved: bool = False) -> RedirectResponse:
+    """Back to one club page after a save, with its flash."""
+    href = CLUB_PAGE_BY_TAB[tab].href
     if saved:
-        q += "&saved=1"
+        href += "&saved=1"
     if err:
-        q += f"&err={quote(err)}"
-    return RedirectResponse(q, status_code=303)
+        href += f"&err={quote(err)}"
+    return RedirectResponse(href, status_code=303)
+
+
+def _wheel_redirect(err: str | None = None, *, saved: bool = False) -> RedirectResponse:
+    return _club_redirect(WHEEL, err=err, saved=saved)
+
 
 def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
     require_loyalty = require_perm("loyalty")
@@ -259,46 +308,19 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         wallet_rate = await get_setting(
             session, "points_to_wallet_rate", "100", reseller_id=scope
         )
-        page_tab = tab or "overview"
-        # Legacy page tabs moved into the settings modal.
-        if page_tab in {"settings", "rules", "rewards", "tiers", "wheel"}:
-            settings_key = "1" if page_tab == "settings" else page_tab
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings={settings_key}", status_code=303
-            )
-        if page_tab not in {"overview", "transactions"}:
-            page_tab = "overview"
+        legacy = legacy_club_href(request.query_params.get("settings"))
+        if legacy is not None:
+            return RedirectResponse(_with_flash(legacy, request), status_code=303)
+        page = club_page(tab, staff)
 
         from app.services.users import SETTING_GROUPS, TAB_SETTING_GROUPS, get_all_settings
 
         values = await get_all_settings(session, reseller_id=scope)
-        can_edit_referral_text = staff.get("role") == "admin" or (
-            "shop_settings" in (staff.get("permissions") or [])
-        )
-        ref_names = (TAB_SETTING_GROUPS.get("loyalty") or []) if can_edit_referral_text else []
-        settings_q = (request.query_params.get("settings") or "").strip()
-        settings_tabs = {
-            "1",
-            "true",
-            "yes",
-            "club",
-            "referral",
-            "rules",
-            "rewards",
-            "tiers",
-            "wheel",
-        }
-        open_settings = settings_q in settings_tabs
-        if settings_q in {"rules", "rewards", "tiers", "wheel"}:
-            loyalty_settings_tab = settings_q
-        elif settings_q == "referral" and can_edit_referral_text:
-            loyalty_settings_tab = "referral"
-        else:
-            loyalty_settings_tab = "club"
-        next_referral = quote(f"/loyalty?tab={page_tab}&settings=referral")
+        ref_names = (TAB_SETTING_GROUPS.get("loyalty") or []) if can_edit_referral_text(staff) else []
+        next_referral = quote(CLUB_PAGE_BY_TAB[REFERRAL].href)
         if staff.get("role") == "admin":
             referral_text_action = f"/settings?tab=loyalty&next={next_referral}"
-        elif can_edit_referral_text:
+        elif ref_names:
             referral_text_action = f"/shop-settings?tab=loyalty&next={next_referral}"
         else:
             referral_text_action = ""
@@ -316,7 +338,8 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             "loyalty.html",
             {
                 "staff": staff,
-                "tab": page_tab,
+                "tab": page.tab,
+                "club_page": page,
                 "metrics": metrics,
                 "rules": rules,
                 "rewards": rewards,
@@ -335,8 +358,6 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
                 "flash_ok": flash_ok,
                 "flash_err": request.query_params.get("err"),
                 "flash_msg": request.query_params.get("msg"),
-                "open_loyalty_settings": open_settings,
-                "loyalty_settings_tab": loyalty_settings_tab,
                 "values": values,
                 "referral_tab_groups": ref_names,
                 "referral_groups": {
@@ -349,33 +370,29 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
 
     @app.post("/loyalty/settings")
     async def loyalty_settings_save(
-        request: Request,
         staff: dict = Depends(require_loyalty),
         session: AsyncSession = Depends(get_db),
         loyalty_enabled: str = Form("0"),
         points_to_wallet_rate: str = Form("100"),
-        next_tab: str = Form("overview"),
+        loyalty_submenu_order: str | None = Form(None),
     ):
         try:
             scope = _shop_scope(staff)
         except ValueError:
             return RedirectResponse("/home", status_code=303)
-        page_tab = str(next_tab or "overview").strip()
-        if page_tab not in {"overview", "transactions"}:
-            page_tab = "overview"
         enabled = "1" if str(loyalty_enabled) in {"1", "on", "true", "yes"} else "0"
         try:
             rate = int(str(points_to_wallet_rate).replace(",", "").strip() or "0")
             if rate < 0:
                 raise ValueError("نرخ نامعتبر")
         except ValueError:
-            return RedirectResponse(
-                f"/loyalty?tab={page_tab}&settings=club&err={quote('نرخ تبدیل نامعتبر است')}",
-                status_code=303,
-            )
-        await set_setting(session, "loyalty_enabled", enabled, reseller_id=scope)
-        await set_setting(session, "points_to_wallet_rate", str(rate), reseller_id=scope)
-        return RedirectResponse(f"/loyalty?tab={page_tab}&settings=club&saved=1", status_code=303)
+            return _club_redirect(SETTINGS, err="نرخ تبدیل نامعتبر است")
+        values = {"loyalty_enabled": enabled, "points_to_wallet_rate": str(rate)}
+        if loyalty_submenu_order is not None:
+            # Respect intentional omissions from the list (no forced re-inject); a form without it keeps the order.
+            values[SETTING_SUBMENU_ORDER] = ",".join(parse_submenu_order(loyalty_submenu_order, fill_missing=False))
+        await set_settings_bulk(session, values, reseller_id=scope)
+        return _club_redirect(SETTINGS, saved=True)
 
     @app.post("/loyalty/rules/{rule_id}/save")
     async def loyalty_rule_save(
@@ -398,9 +415,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             return RedirectResponse("/home", status_code=303)
         rule = await session.get(PointsRule, rule_id)
         if not rule or not _rule_in_scope(rule, scope):
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rules&err={quote('قانون پیدا نشد')}", status_code=303
-            )
+            return _club_redirect(RULES, err="قانون پیدا نشد")
         rule.name = (name or rule.name).strip()[:128]
         rule.amount = max(0, int(amount))
         rule.amount_mode = amount_mode if amount_mode in {"fixed", "per_gb"} else "fixed"
@@ -412,7 +427,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         mr = str(max_reward or "").strip()
         rule.max_reward = int(mr) if mr.isdigit() else None
         await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rules&saved=1", status_code=303)
+        return _club_redirect(RULES, saved=True)
 
     @app.post("/loyalty/rules/{rule_id}/toggle")
     async def loyalty_rule_toggle(
@@ -428,7 +443,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         if rule and _rule_in_scope(rule, scope):
             rule.enabled = not bool(rule.enabled)
             await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rules&saved=1", status_code=303)
+        return _club_redirect(RULES, saved=True)
 
     @app.post("/loyalty/rewards/create")
     async def loyalty_reward_create(
@@ -450,25 +465,17 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         except ValueError:
             return RedirectResponse("/home", status_code=303)
         if reward_type not in REWARD_TYPE_LABELS:
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rewards&err={quote('نوع جایزه نامعتبر')}", status_code=303
-            )
+            return _club_redirect(REWARDS, err="نوع جایزه نامعتبر")
         try:
             reward_value = await staff_prize_value(
                 session, shop_id=scope, prize_type=reward_type, value=int(reward_value), plan_field=gift_plan_id,
             )
         except ValueError as exc:
-            return RedirectResponse(f"/loyalty?tab=overview&settings=rewards&err={quote(str(exc))}", status_code=303)
+            return _club_redirect(REWARDS, err=str(exc))
         if int(reward_value) <= 0 or int(points_cost) <= 0:
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rewards&err={quote('مقدار و هزینه باید مثبت باشند')}",
-                status_code=303,
-            )
+            return _club_redirect(REWARDS, err="مقدار و هزینه باید مثبت باشند")
         if reward_type == "discount_percent" and int(reward_value) > 100:
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rewards&err={quote('درصد تخفیف حداکثر ۱۰۰ است')}",
-                status_code=303,
-            )
+            return _club_redirect(REWARDS, err="درصد تخفیف حداکثر ۱۰۰ است")
         mx = str(max_discount_toman or "").strip()
         ex = str(expires_days or "").strip()
         session.add(
@@ -490,7 +497,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             )
         )
         await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rewards&saved=1", status_code=303)
+        return _club_redirect(REWARDS, saved=True)
 
     @app.post("/loyalty/rewards/{reward_id}/save")
     async def loyalty_reward_save(
@@ -515,15 +522,13 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             return RedirectResponse("/home", status_code=303)
         reward = await session.get(LoyaltyReward, reward_id)
         if not reward or not _reward_in_scope(reward, scope):
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=rewards&err={quote('جایزه پیدا نشد')}", status_code=303
-            )
+            return _club_redirect(REWARDS, err="جایزه پیدا نشد")
         try:
             reward_value = await staff_prize_value(
                 session, shop_id=scope, prize_type=reward.reward_type, value=int(reward_value),
             )
         except ValueError as exc:
-            return RedirectResponse(f"/loyalty?tab=overview&settings=rewards&err={quote(str(exc))}", status_code=303)
+            return _club_redirect(REWARDS, err=str(exc))
         reward.name = (name or reward.name).strip()[:128]
         reward.description = (description or "").strip() or None
         reward.reward_value = max(1, int(reward_value))
@@ -543,7 +548,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             reward.max_discount_toman = int(mx) if mx.isdigit() else None
             reward.expires_days = int(ex) if ex.isdigit() else None
         await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rewards&saved=1", status_code=303)
+        return _club_redirect(REWARDS, saved=True)
 
     @app.post("/loyalty/rewards/{reward_id}/archive")
     async def loyalty_reward_archive(
@@ -560,7 +565,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             reward.archived = True
             reward.enabled = False
             await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=rewards&saved=1", status_code=303)
+        return _club_redirect(REWARDS, saved=True)
 
     @app.post("/loyalty/tiers/{tier_id}/save")
     async def loyalty_tier_save(
@@ -576,9 +581,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         # Tiers are platform-global — admin only (no reseller mutation).
         tier = await session.get(LoyaltyTier, tier_id)
         if not tier:
-            return RedirectResponse(
-                f"/loyalty?tab=overview&settings=tiers&err={quote('سطح پیدا نشد')}", status_code=303
-            )
+            return _club_redirect(TIERS, err="سطح پیدا نشد")
         tier.name = (name or tier.name).strip()[:64]
         tier.min_points = max(0, int(min_points))
         mx = str(max_points or "").strip()
@@ -586,7 +589,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         tier.multiplier_bps = max(0, int(multiplier_bps))
         tier.enabled = str(enabled) in {"1", "on", "true", "yes"}
         await session.commit()
-        return RedirectResponse("/loyalty?tab=overview&settings=tiers&saved=1", status_code=303)
+        return _club_redirect(TIERS, saved=True)
 
     @app.post("/loyalty/adjust")
     async def loyalty_adjust(
@@ -650,30 +653,25 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         lucky_wheel_enabled: str = Form("0"),
         lucky_wheel_spin_cost_points: str = Form("10"),
         lucky_wheel_daily_limit: str = Form("3"),
-        lucky_wheel_cooldown_seconds: str = Form("0"),
-        lucky_wheel_interval_days: str = Form("0"),
+        lucky_wheel_gap_value: str = Form("0"),
+        lucky_wheel_gap_unit: str = Form(DEFAULT_GAP_UNIT),
         lucky_wheel_free_spins_daily: str = Form("0"),
-        loyalty_submenu_order: str = Form(",".join(DEFAULT_SUBMENU_ORDER)),
+        lucky_wheel_min_wallet: str = Form("0"),
     ):
         try:
             scope = _shop_scope(staff)
         except ValueError:
             return RedirectResponse("/home", status_code=303)
-        enabled = "1" if str(lucky_wheel_enabled) in {"1", "on", "true", "yes"} else "0"
-        cost = clamp_int(lucky_wheel_spin_cost_points, lo=0, hi=MAX_SPIN_COST, default=10)
-        daily = clamp_int(lucky_wheel_daily_limit, lo=0, hi=MAX_DAILY_LIMIT, default=3)
-        cool = clamp_int(lucky_wheel_cooldown_seconds, lo=0, hi=MAX_COOLDOWN, default=0)
-        interval = clamp_int(lucky_wheel_interval_days, lo=0, hi=MAX_INTERVAL_DAYS, default=0)
-        free_d = clamp_int(lucky_wheel_free_spins_daily, lo=0, hi=MAX_FREE_SPINS_DAILY, default=0)
-        # Respect intentional omissions from the DnD list (no forced re-inject).
-        order = ",".join(parse_submenu_order(loyalty_submenu_order, fill_missing=False))
-        await set_setting(session, SETTING_WHEEL_ENABLED, enabled, reseller_id=scope)
-        await set_setting(session, SETTING_SPIN_COST, str(cost), reseller_id=scope)
-        await set_setting(session, SETTING_DAILY_LIMIT, str(daily), reseller_id=scope)
-        await set_setting(session, SETTING_COOLDOWN, str(cool), reseller_id=scope)
-        await set_setting(session, SETTING_INTERVAL_DAYS, str(interval), reseller_id=scope)
-        await set_setting(session, SETTING_FREE_SPINS_DAILY, str(free_d), reseller_id=scope)
-        await set_setting(session, SETTING_SUBMENU_ORDER, order, reseller_id=scope)
+        form = WheelSettingsForm(
+            enabled=lucky_wheel_enabled, spin_cost=lucky_wheel_spin_cost_points, daily_limit=lucky_wheel_daily_limit,
+            gap_value=lucky_wheel_gap_value, gap_unit=lucky_wheel_gap_unit,
+            free_spins_daily=lucky_wheel_free_spins_daily, min_wallet=lucky_wheel_min_wallet,
+        )
+        try:
+            values = wheel_settings_values(form)
+        except ValueError as exc:
+            return _wheel_redirect(str(exc)[:200])
+        await set_settings_bulk(session, values, reseller_id=scope)
         return _wheel_redirect(saved=True)
 
     @app.post("/loyalty/wheel/prizes/create")
@@ -684,7 +682,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         prize_type: str = Form(...),
         prize_value: int = Form(0),
         weight: int = Form(10),
-        sort_order: int = Form(100),
+        position: str = Form(""),
         min_purchase_toman: int = Form(0),
         max_discount_toman: str = Form(""),
         expires_days: str = Form(""),
@@ -700,20 +698,26 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             value = await staff_prize_value(
                 session, shop_id=scope, prize_type=prize_type, value=int(prize_value), plan_field=gift_plan_id,
             )
-            await upsert_prize(
+            live = await live_prizes_for_update(session, reseller_id=scope)
+            slot = parse_position(position, count=len(live) + 1)
+            prize = await upsert_prize(
                 session,
                 reseller_id=scope,
                 label=label,
                 prize_type=prize_type,
                 prize_value=value,
                 weight=int(weight),
-                sort_order=int(sort_order),
+                sort_order=end_sort_order(live),
                 enabled=True,
                 min_purchase_toman=max(0, int(min_purchase_toman or 0)),
                 max_discount_toman=int(mx) if mx.isdigit() else None,
                 expires_days=int(ex) if ex.isdigit() else None,
+                commit=False,
             )
+            await place_prize(session, reseller_id=scope, prize_id=int(prize.id), position=slot)
+            await session.commit()
         except ValueError as e:
+            await rollback_quiet(session)
             return _wheel_redirect(str(e)[:200])
         return _wheel_redirect(saved=True)
 
@@ -725,7 +729,7 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         label: str = Form(...),
         prize_value: int = Form(0),
         weight: int = Form(1),
-        sort_order: int = Form(0),
+        position: str = Form(""),
         enabled: str = Form("0"),
         max_wins_global: str = Form(""),
         max_wins_per_user: str = Form(""),
@@ -740,11 +744,13 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
         prize = await session.get(LuckyWheelPrize, int(prize_id))
         if not prize or not prize_in_scope(prize, scope):
             return _wheel_redirect("جایزه پیدا نشد")
-        g = str(max_wins_global or "").strip()
-        u = str(max_wins_per_user or "").strip()
         mx = str(max_discount_toman or "").strip()
         ex = str(expires_days or "").strip()
         try:
+            global_cap = optional_cap(max_wins_global, label="سقف کل برد")
+            user_cap = optional_cap(max_wins_per_user, label="سقف برد هر مشتری")
+            live = await live_prizes_for_update(session, reseller_id=scope)
+            slot = parse_position(position, count=len(live))
             await upsert_prize(
                 session,
                 reseller_id=scope,
@@ -753,15 +759,19 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
                 prize_type=prize.prize_type,
                 prize_value=int(prize_value),
                 weight=int(weight),
-                sort_order=int(sort_order),
+                sort_order=int(prize.sort_order or 0),
                 enabled=str(enabled) in {"1", "on", "true", "yes"},
-                max_wins_global=int(g) if g.isdigit() else None,
-                max_wins_per_user=int(u) if u.isdigit() else None,
+                max_wins_global=global_cap,
+                max_wins_per_user=user_cap,
                 min_purchase_toman=max(0, int(min_purchase_toman or 0)),
                 max_discount_toman=int(mx) if mx.isdigit() else None,
                 expires_days=int(ex) if ex.isdigit() else None,
+                commit=False,
             )
+            await place_prize(session, reseller_id=scope, prize_id=int(prize_id), position=slot)
+            await session.commit()
         except ValueError as e:
+            await rollback_quiet(session)
             return _wheel_redirect(str(e)[:200])
         return _wheel_redirect(saved=True)
 

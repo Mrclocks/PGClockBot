@@ -47,13 +47,14 @@ class ToFaDigitsTests(unittest.TestCase):
 
 class KeyboardBadgeTests(unittest.TestCase):
     def test_admin_doors_badge_payments_and_tickets(self):
-        from app.bot.nav_inline import admin_plans_audience_hub_keyboard, admin_users_hub_keyboard
+        from app.bot.admin_menu import admin_support_hub_keyboard
+        from app.bot.nav_inline import admin_plans_audience_hub_keyboard
 
         texts = [
             b.text
             for markup in (
                 admin_plans_audience_hub_keyboard({}, pending_payments=5),
-                admin_users_hub_keyboard({}, pending_tickets=2),
+                admin_support_hub_keyboard({}, pending_tickets=2),
             )
             for row in markup.inline_keyboard
             for b in row
@@ -90,18 +91,11 @@ class KeyboardBadgeTests(unittest.TestCase):
                 ).inline_keyboard
                 for b in row
             ]
-            customers = [
-                b.text
-                for row in reseller_group_hub_keyboard(
-                    "customers", profile, {}, pending_payments=7, pending_tickets=1
-                ).inline_keyboard
-                for b in row
-            ]
-        # Each group carries the count of its own work, its entries their own count.
+        # Each group carries the count of its own work; customer tickets sit on the home with theirs.
         self.assertIn("📦 فروش (۷)", home)
-        self.assertIn("👥 مشتریان (۱)", home)
+        self.assertIn("🎫 تیکت‌های مشتریان (۱)", home)
+        self.assertNotIn("👥 مشتریان (۱)", home)
         self.assertTrue(any("رسید" in t and "(۷)" in t for t in texts))
-        self.assertTrue(any("تیکت" in t and "(۱)" in t for t in customers))
 
 
 class PendingCountsIsolationTests(unittest.IsolatedAsyncioTestCase):

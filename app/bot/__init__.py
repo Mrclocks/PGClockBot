@@ -10,6 +10,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import TelegramObject
 
 from app.bot.chat_screen import ChatScreenMiddleware, install_screen_rules
+from app.bot.dead_end_guard import DeadEndGuardMiddleware, install_dead_end_guard
 from app.bot.edit_mode import EditModeMiddleware
 from app.bot.entry_gate import EntryApprovalMiddleware
 from app.bot.panel_history import PanelHistoryMiddleware
@@ -103,17 +104,19 @@ def create_bot(token: str | None = None, *, session: BaseSession | None = None) 
         session=session or telegram_session(),
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
-    return install_screen_rules(install_replay_guard(bot))
+    return install_dead_end_guard(install_screen_rules(install_replay_guard(bot)))
 
 
 def bot_routers() -> list[Router]:
     """Every bot router in the order the dispatcher tries them; the first matching handler wins."""
     # Imported here, as before, so importing ``app.bot`` does not load every handler module.
+    from app.bot.form_wizard import router as form_wizard_router
     from app.bot.handlers import (
         admin,
         admin_backup,
         admin_broadcast_confirm,
         admin_plans,
+        reseller_plan_capacity_admin,
         admin_resplan_payg,
         admin_pg_hosts,
         admin_pg_inbounds,
@@ -123,6 +126,7 @@ def bot_routers() -> list[Router]:
         admin_settings,
         admin_wallet_adjust,
         make_reseller_plan,
+        service_hold_gate,
         reseller_plan_extra_packs_admin,
         automation_review,
         button_colors,
@@ -134,6 +138,7 @@ def bot_routers() -> list[Router]:
         connection_status_admin_input,
         action_reason,
         menu_rows_editor,
+        menu_editor_tools,
         connection_status,
         customer_orders,
         checkout_cancel,
@@ -153,10 +158,21 @@ def bot_routers() -> list[Router]:
         start_watch,
         payment_destinations_editor,
         crypto_rate_editor,
+        psp_gateway_editor,
+        force_join_editor,
+        bot_images_bot,
+        referral_gift_bot,
+        random_discount_bot,
+        discount_rule_bot,
+        loyalty_edit_bot,
+        order_purge_bot,
+        trial_reset_bot,
+        server_tools_bot,
         loyalty,
         reward_gifts,
         service_gifts,
         nav_hubs,
+        main_menu,
         notice_panels,
         marketing_tools,
         cashback_tools,
@@ -173,6 +189,7 @@ def bot_routers() -> list[Router]:
         payments,
         plan_catalog_manage,
         psp_check,
+        cardpay_pay,
         purchase_contact,
         quick_links_view,
         reply_nav,
@@ -181,9 +198,12 @@ def bot_routers() -> list[Router]:
         reseller_hub,
         reseller_package,
         reseller_plans,
+        shop_plan_fields,
+        plan_extra_offer_bot,
         reseller_reps,
         reseller_customer_tools,
         account_hold_bot,
+        service_hold_bot,
         reseller_customer_services,
         reseller_settings,
         screen_editor,
@@ -200,11 +220,13 @@ def bot_routers() -> list[Router]:
         staff_audit_view,
         stuck_orders,
         queue_lists,
+        receipt_queue_clear,
         subscription_lookup,
         trial_menu,
         trial_users_view,
         stale_menu,
         notify_bot_open,
+        owner_telegram_link,
         start,
         terms,
         support,
@@ -220,12 +242,16 @@ def bot_routers() -> list[Router]:
         wallet,
     )
     from app.bot import nav_input as nav_input_mod
+    from app.bot.handlers import quick_answers
     from app.bot import staff_cancel as _staff_cancel  # noqa: F401 — cancel registry
     from app.bot.handlers import guides
     from app.bot import broadcast_segments, message_button_picker
     from app.bot.handlers import channel_compose, channel_events, channel_hub
+    from app.bot.handlers import channel_draft_screens, channel_post_manage, channel_publish_options
 
     return [
+        # First: a service staff turned off refuses every customer action on it, whichever router owns it.
+        service_hold_gate.router,
         # The menu editor's text input comes first: a typed button name such as «👍 کاربران» or
         # «🏡 منوی اصلی» must be saved, not read as that menu's label by the navigation below.
         # A tap on a visible menu button is passed on (see screen_editor._is_menu_tap).
@@ -236,12 +262,18 @@ def bot_routers() -> list[Router]:
         catalog_row_editor.shop_router,
         menu_rows_editor.owner_router,
         menu_rows_editor.shop_router,
+        menu_editor_tools.owner_router,
+        menu_editor_tools.shop_router,
         bot_text_editor.owner_router,
         bot_text_editor.shop_router,
         # Channel membership and channel posts: no customer and no reply, so their place does not matter.
         channel_events.router,
+        # A quick-answer tap only replays text into the open prompt; its place does not matter.
+        quick_answers.router,
         # Before start: a /start link that reopens a notification-bot notice.
         notify_bot_open.router,
+        # Before start: a /start link that binds a shop owner's real Telegram account.
+        owner_telegram_link.router,
         start.router,
         terms.router,
         # Before purchase_contact: its phone step takes a contact only while the gate asks for one.
@@ -252,6 +284,7 @@ def bot_routers() -> list[Router]:
         trial_menu.router,
         # Reply-keyboard nav early so menu labels win over FSM amount parsers
         reply_nav.router,
+        main_menu.router,
         notice_panels.router,
         nav_hubs.router,
         reseller_hub.router,
@@ -265,6 +298,9 @@ def bot_routers() -> list[Router]:
         shop_broadcast.router,
         channel_hub.router,
         channel_compose.router,
+        channel_publish_options.router,
+        channel_post_manage.router,
+        channel_draft_screens.router,
         nav_input_mod.router,
         # Its typed query is matched before other input steps; menu labels there are search words.
         command_center.router,
@@ -316,6 +352,7 @@ def bot_routers() -> list[Router]:
         cancellation_review.router,
         stuck_orders.router,
         queue_lists.router,
+        receipt_queue_clear.router,
         trial_users_view.router,
         staff_audit_view.router,
         admin_broadcast_confirm.router,
@@ -327,13 +364,17 @@ def bot_routers() -> list[Router]:
         service_cleanup_bot.router,
         broadcast_history.router,
         psp_check.router,
+        cardpay_pay.router,
         reseller.router,
         reseller_capacity_buy.router,
         reseller_package.router,
         reseller_reps.router,
         reseller_customer_tools.router,
         account_hold_bot.router,
+        service_hold_bot.router,
         reseller_customer_services.router,
+        shop_plan_fields.router,
+        plan_extra_offer_bot.router,
         reseller_plans.router,
         plan_catalog_manage.router,
         reseller_settings.router,
@@ -349,11 +390,26 @@ def bot_routers() -> list[Router]:
         payment_destinations_editor.shop_router,
         crypto_rate_editor.owner_router,
         crypto_rate_editor.shop_router,
+        psp_gateway_editor.owner_router,
+        psp_gateway_editor.shop_router,
+        force_join_editor.owner_router,
+        force_join_editor.shop_router,
+        bot_images_bot.owner_router,
+        bot_images_bot.shop_router,
+        referral_gift_bot.router,
+        random_discount_bot.router,
+        discount_rule_bot.router,
+        loyalty_edit_bot.router,
+        order_purge_bot.router,
+        trial_reset_bot.router,
+        server_tools_bot.router,
+        form_wizard_router,
         admin_backup.router,
         admin_pg_users.router,
         admin_pg_nodes.router,
         admin_pg_hosts.router,
         admin_pg_inbounds.router,
+        reseller_plan_capacity_admin.router,
         admin_plans.router,
         admin_resplan_payg.router,
         reseller_plan_extra_packs_admin.router,
@@ -378,6 +434,8 @@ def create_dispatcher() -> Dispatcher:
     dp.update.middleware(ScreenSettingsMiddleware())
     # Before the join and terms gates, so their prompts are tidied like any other screen.
     dp.update.middleware(ChatScreenMiddleware())
+    # Inside the chat tidy-up: a buttonless answer gets «بازگشت» before older messages are swept.
+    dp.update.middleware(DeadEndGuardMiddleware())
     dp.update.middleware(ForceJoinMiddleware())
     dp.update.middleware(TermsEntryMiddleware())
     # After the join and terms gates: a customer first joins and agrees, then waits for approval.
@@ -392,6 +450,7 @@ def create_dispatcher() -> Dispatcher:
         admin,
         admin_backup,
         admin_plans,
+        reseller_plan_capacity_admin,
         admin_resplan_payg,
         admin_pg_hosts,
         admin_pg_inbounds,
@@ -410,9 +469,14 @@ def create_dispatcher() -> Dispatcher:
         start_watch,
         payment_destinations_editor,
         crypto_rate_editor,
+        psp_gateway_editor,
+        force_join_editor,
+        bot_images_bot,
+        server_tools_bot,
         reseller_plan_extra_packs_admin,
         screen_editor,
         menu_rows_editor,
+        menu_editor_tools,
         bot_text_editor,
     )
 
@@ -432,11 +496,17 @@ def create_dispatcher() -> Dispatcher:
         start_watch.router,
         payment_destinations_editor.owner_router,
         crypto_rate_editor.owner_router,
+        server_tools_bot.router,
+        psp_gateway_editor.owner_router,
+        force_join_editor.owner_router,
+        bot_images_bot.owner_router,
         screen_editor.owner_router,
         catalog_row_editor.owner_router,
         menu_rows_editor.owner_router,
+        menu_editor_tools.owner_router,
         bot_text_editor.owner_router,
         admin_plans.router,
+        reseller_plan_capacity_admin.router,
         admin_resplan_payg.router,
         reseller_plan_extra_packs_admin.router,
         connection_status_admin.router,

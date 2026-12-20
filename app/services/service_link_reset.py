@@ -40,6 +40,7 @@ from app.services.service_link_reset_settings import (
     link_reset_policy,
 )
 from app.services.service_scope import service_shop_id
+from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, is_service_admin_held
 from app.services.service_transfer import open_transfer
 from app.services.subscription_link_store import (
     PANEL_READ_ERRORS,
@@ -153,6 +154,8 @@ async def _assert_resettable(
         raise ValueError(MISSING_ON_PANEL)
     if await open_freeze(session, int(service.id)) is not None:
         raise ValueError(FROZEN)
+    if await is_service_admin_held(session, int(service.id)):
+        raise ValueError(SERVICE_HELD_REFUSAL)
     transfer = await open_transfer(session, int(service.id))
     if transfer is not None and _as_utc(transfer.expires_at) > now:
         raise ValueError(OPEN_TRANSFER)

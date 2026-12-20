@@ -14,10 +14,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import ColumnElement, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan
-from app.services.pasarguard import user_group_ids
+from app.services.pasarguard import parse_group_ids, user_group_ids
 from app.services.plans_catalog import (
     load_pg_plan_options,
     plan_groups_denial,
@@ -100,6 +101,37 @@ def apply_plan_group_target(plan: Plan, target: PlanGroupTarget) -> None:
 def plan_uses_panel_groups(plan: Plan | Any) -> bool:
     """True for a group-mode plan whose groups PasarGuard assigns."""
     return bool(getattr(plan, "pg_panel_groups", False)) and not getattr(plan, "pg_template_id", None)
+
+
+def plan_names_groups(plan: Plan | Any) -> bool:
+    """True when a plan names the groups a user moves onto: through its template, or groups chosen on it.
+
+    A template's own list is read from the panel only when the plan is chosen, so it counts here.
+    """
+    if getattr(plan, "pg_template_id", None):
+        return True
+    return not plan_uses_panel_groups(plan) and bool(parse_group_ids(getattr(plan, "pg_group_ids", None)))
+
+
+def plan_names_groups_clause() -> ColumnElement[bool]:
+    """``plan_names_groups`` as a SQL condition on ``Plan``."""
+    return or_(
+        Plan.pg_template_id.is_not(None),
+        and_(Plan.pg_panel_groups.is_(False), Plan.pg_group_ids.op("~")("[0-9]")),
+    )
+
+
+async def plan_target_group_ids(pg: Any, plan: Plan | Any) -> list[int]:
+    """The panel groups a user moves onto with ``plan``: its template's groups, else its own (may be empty).
+
+    Only a template plan reads the panel; its errors reach the caller, which knows what to tell the buyer.
+    """
+    template_id = getattr(plan, "pg_template_id", None)
+    if not template_id:
+        return parse_group_ids(getattr(plan, "pg_group_ids", None))
+    template = await pg.get_user_template(int(template_id))
+    raw = template.get("group_ids") if isinstance(template, dict) else None
+    return [int(g) for g in raw if type(g) is int and g > 0] if isinstance(raw, list) else []
 
 
 def plan_has_pg_link(plan: Plan | Any) -> bool:

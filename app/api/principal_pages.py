@@ -28,11 +28,9 @@ from app.services.org_principals import (
     is_owner_principal,
 )
 from app.services.principal_l2_lifecycle import (
-    actor_is_owner,
     disable_level2_principal,
     enable_level2_principal,
     get_level2_principal_detail,
-    list_level2_principals,
     load_management_actor,
 )
 from app.services.principal_lifecycle import (
@@ -40,19 +38,16 @@ from app.services.principal_lifecycle import (
     disable_level1_principal,
     enable_level1_principal,
     get_level1_principal_detail,
-    list_level1_principals,
-    public_views_contain_secret,
 )
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
-    has_pg_admin_create_capability,
+    level2_role_choices,
     provision_level2_child,
 )
 from app.services.principal_provisioning import (
     Level1ProvisionRequest,
     PrincipalProvisionError,
-    owner_has_pg_admin_create_capability,
     provision_level1_principal,
 )
 from app.services.principal_web_identity import (
@@ -362,19 +357,8 @@ def register_principal_pages(app, *, render, require_admin, get_db, require_staf
         return _filter_picker_roles(roles)
 
     async def _l2_pg_roles_for_picker(session: AsyncSession, staff: dict) -> list[dict]:
-        """Live PG roles from the authenticated L1's own PG client — not Owner env."""
-        try:
-            from app.services.pasarguard import get_pg_for_principal
-
-            pid = int(staff.get("org_principal_id") or 0)
-            if pid <= 0:
-                return []
-            pg = await get_pg_for_principal(session, principal_id=pid)
-            roles = await pg.get_admin_roles()
-        except Exception:
-            log.debug("l2 create: parent admin roles unavailable", exc_info=True)
-            return []
-        return _filter_picker_roles(roles)
+        """Live PG roles from the authenticated L1's own PG client, capped at its own role."""
+        return await level2_role_choices(session, staff)
 
     def _role_name_map(roles: list[dict]) -> dict[int, str]:
         return {int(r["id"]): str(r["name"]) for r in roles if r.get("id") is not None}

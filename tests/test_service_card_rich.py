@@ -169,6 +169,7 @@ class ServiceViewTests(unittest.IsolatedAsyncioTestCase):
         session.get = AsyncMock(return_value=svc)
         with (
             patch("app.bot.handlers.services.customer_may_use_service", AsyncMock(return_value=True)),
+            patch("app.bot.handlers.services.hold_marks", AsyncMock(return_value={})),
             patch("app.bot.handlers.services.get_all_settings", AsyncMock(return_value={})),
             patch("app.bot.handlers.services.fetch_live_service_info", AsyncMock(return_value=active_info())),
             patch("app.bot.handlers.services.period_view", side_effect=lambda info, _svc: info),

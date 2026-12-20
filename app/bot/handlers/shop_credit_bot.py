@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.bot.auth import require_bot_owner_handler, require_platform_rep_mgmt
 from app.bot.keyboards import back_button
-from app.bot.nav_input import ask_text, finish_text_step, try_legacy_cancel
+from app.bot.nav_input import ask_text, finish_text_step, try_legacy_cancel, zero_answer
 from app.bot.tg_utils import safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, Role
@@ -259,12 +259,13 @@ async def ask_credit_limit(
         state,
         prompt=(
             f"💳 سقف اعتبار برای نماینده #{user.id}\n\n"
-            "مبلغ را به تومان بفرستید (۰ برای حذف سقف)."
+            "مبلغ را به تومان بفرستید، یا «بدون سقف» را بزنید."
         ),
         cancel_code="adm_res",
         return_to=f"adm:resellers:credit:{user.id}",
         fsm_state=ShopCreditStates.waiting_limit,
         edit=True,
+        quick=(zero_answer("بدون سقف"),),
     )
 
 
@@ -348,12 +349,13 @@ async def ask_temp_credit_limit(
         state,
         prompt=(
             f"⏳ سقف موقت برای نماینده #{user.id}\n\n"
-            "مبلغ را به تومان بفرستید (۰ برای حذف سقف موقت)."
+            "مبلغ را به تومان بفرستید، یا «حذف سقف موقت» را بزنید."
         ),
         cancel_code="adm_res",
         return_to=f"adm:resellers:credit:{user.id}",
         fsm_state=ShopCreditStates.waiting_temp_amount,
         edit=True,
+        quick=(zero_answer("حذف سقف موقت"),),
     )
 
 

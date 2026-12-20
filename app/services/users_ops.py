@@ -20,6 +20,7 @@ from app.db.models import BotUser, Plan, Role, UserService
 from app.services.formatting import format_bytes
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
+from app.services.wallet import wallet_balances_for_scope
 
 UserFilter = Literal[
     "all",
@@ -73,8 +74,12 @@ def users_list_href(
     uid: int | None = None,
     q: str | None = None,
     color: str | None = None,
+    sort: str | None = None,
+    page: int = 1,
 ) -> str:
-    """Build a safe deep-link into ``/users`` (whitelist query keys only)."""
+    """Build a safe deep-link into ``/users`` (whitelist query keys only).
+
+    ``sort`` is a sort code the caller already validated (left out for the default) and ``page`` is 1-based."""
     from app.services.color_tags import normalize_color_filter
 
     parts: list[str] = []
@@ -93,6 +98,10 @@ def users_list_href(
         from urllib.parse import quote
 
         parts.append(f"q={quote(str(q).strip()[:80], safe='')}")
+    if sort and sort.isalpha():
+        parts.append(f"sort={sort}")
+    if isinstance(page, int) and page > 1:
+        parts.append(f"page={page}")
     return "/users" if not parts else "/users?" + "&".join(parts)
 
 
@@ -406,6 +415,29 @@ def summarize_ops_counts(rows: list[UserOpsRow]) -> dict[str, int]:
     }
 
 
+async def ops_rows(
+    session: AsyncSession,
+    users: list[BotUser],
+    *,
+    shop_id: int | None,
+    wallet_by_uid: dict[int, int] | None = None,
+    expire_days: int = DEFAULT_EXPIRE_DAYS,
+) -> list[UserOpsRow]:
+    """One row per customer, in the order given, with this shop's services and purse only."""
+    uids = [int(u.id) for u in users]
+    by_uid = await load_services_by_user_ids(session, uids, shop_id=shop_id)
+    if wallet_by_uid is None:
+        wallet_by_uid = await wallet_balances_for_scope(session, uids, shop_id=shop_id)
+    now = _utcnow()
+    rows = [
+        build_user_ops_row(u, by_uid.get(int(u.id), []), expire_days=expire_days, now=now)
+        for u in users
+    ]
+    for row in rows:
+        row.wallet_balance = int(wallet_by_uid.get(int(row.user.id), 0) or 0)
+    return rows
+
+
 async def build_users_ops_page(
     session: AsyncSession,
     users: list[BotUser],
@@ -416,25 +448,11 @@ async def build_users_ops_page(
     shop_id: int | None = None,
     wallet_by_uid: dict[int, int] | None = None,
 ) -> tuple[list[UserOpsRow], dict[str, int], UserFilter]:
-    from app.services.wallet import wallet_balances_for_scope
-
     fk = normalize_users_filter(str(filter_key))
     focus = parse_focus_uid(str(focus_uid) if focus_uid is not None else None)
-    uids = [int(u.id) for u in users]
-    by_uid = await load_services_by_user_ids(session, uids, shop_id=shop_id)
-    if wallet_by_uid is None:
-        wallet_by_uid = await wallet_balances_for_scope(
-            session, uids, shop_id=shop_id
-        )
-    now = _utcnow()
-    all_rows = [
-        build_user_ops_row(
-            u, by_uid.get(int(u.id), []), expire_days=expire_days, now=now
-        )
-        for u in users
-    ]
-    for row in all_rows:
-        row.wallet_balance = int(wallet_by_uid.get(int(row.user.id), 0) or 0)
+    all_rows = await ops_rows(
+        session, users, shop_id=shop_id, wallet_by_uid=wallet_by_uid, expire_days=expire_days
+    )
     counts = summarize_ops_counts(all_rows)
     filtered = filter_ops_rows(all_rows, fk)
     if focus:

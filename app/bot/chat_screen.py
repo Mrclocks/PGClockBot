@@ -12,7 +12,8 @@ The person sees one bottom keyboard, one live panel and the messages worth keepi
   something, the temporary messages from earlier updates are deleted.
 - **Records stay.** Deliveries, configs, credentials, payment results and backups are sent
   inside ``chat_records.keep_sent()``; ``chat_cleanup.keep_message`` keeps a panel that turned
-  into one (a payment confirmation). Staff notices and review items (a receipt waiting for
+  into one (a payment confirmation). Since nothing clears a record, it carries a red «🗑 حذف پیام»
+  (the «دکمهٔ حذف زیر پیام‌های ماندگار» switch). Staff notices and review items (a receipt waiting for
   approval) are records too, because they land in the update's own chat when the Owner buys
   for themself.
 
@@ -35,6 +36,7 @@ from aiogram.client.session.middlewares.base import NextRequestMiddlewareType
 from aiogram.methods import (
     EditMessageCaption,
     EditMessageMedia,
+    EditMessageReplyMarkup,
     EditMessageText,
     SendAnimation,
     SendAudio,
@@ -48,6 +50,9 @@ from aiogram.methods import (
 )
 from aiogram.types import (
     CallbackQuery,
+    InlineKeyboardButton,
+    ForceReply,
+    InlineKeyboardMarkup,
     Message,
     ReplyKeyboardMarkup,
     ReplyKeyboardRemove,
@@ -56,11 +61,28 @@ from aiogram.types import (
 
 from app.bot import chat_cleanup
 from app.bot.keyboard_guard import asks_for_chat, asks_for_contact, is_main_keyboard, keyboard_fingerprint
-from app.services.chat_cleanup_config import is_chat_cleanup_on
+from app.bot.panel_back import BACK_LABEL_KEY
+from app.bot.screen_settings import screen_settings
+from app.services.chat_cleanup_config import is_chat_cleanup_on, is_record_delete_button_on
 from app.services.chat_records import is_keeping
+from app.services.button_styles import home_style
+from app.services.main_menu_button import (
+    MAIN_MENU_LABEL,
+    has_decision_button,
+    is_main_menu_suppressed,
+    is_transient_text,
+    main_menu_button,
+    with_main_menu_button,
+)
+from app.services.notice_cleanup import is_delete_button_withheld, with_delete_button
+from app.services.rich_text import button_display_text
+from app.services.sender_settings import sending_bot_settings
+from app.services.support_button import is_support_button, with_configured_support
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
+
+HOME_LABEL_KEY = "btn_menu_home"
 
 SEND_METHODS = (SendMessage, SendRichMessage, SendPhoto, SendDocument, SendVideo, SendAnimation, SendAudio, SendVoice)
 EDIT_METHODS = (EditMessageText, EditMessageCaption, EditMessageMedia)
@@ -76,6 +98,8 @@ class Turn:
 
     key: ChatKey
     shown: set[int] = field(default_factory=set)
+    skip_sweep: bool = False
+    preserve_reminders: bool = False
 
 
 _turn: ContextVar[Turn | None] = ContextVar("chat_screen_turn", default=None)
@@ -86,6 +110,27 @@ _shown_keyboard: OrderedDict[ChatKey, str] = OrderedDict()
 
 def current_turn() -> Turn | None:
     return _turn.get()
+
+
+def skip_sweep() -> None:
+    """Do not sweep other messages when this update ends (used by single-message delete buttons)."""
+    active = _turn.get()
+    if active is not None:
+        active.skip_sweep = True
+
+
+def preserve_reminders() -> None:
+    """Leave notices and reminders untouched when this update ends (e.g. opening a panel from a notice)."""
+    active = _turn.get()
+    if active is not None:
+        active.preserve_reminders = True
+
+
+def keep_in_turn(message_id: int | None) -> None:
+    """Keep ``message_id`` on screen when this update ends (e.g. a panel left above a prompt or a tapped notice)."""
+    active = _turn.get()
+    if active is not None and message_id is not None:
+        active.shown.add(int(message_id))
 
 
 @contextmanager
@@ -150,11 +195,103 @@ def keyboard_plan(key: ChatKey | None, markup: Any) -> tuple[bool, str | None]:
     return True, fingerprint
 
 
+def _configured_back_labels() -> tuple[str, ...]:
+    """This bot's «بازگشت» label, which an admin may have renamed, while an update is being handled."""
+    ui = screen_settings()
+    raw = (ui or {}).get(BACK_LABEL_KEY)
+    return (button_display_text(raw),) if raw else ()
+
+
+def configured_main_menu_button() -> InlineKeyboardButton:
+    """«🏠 منوی اصلی» with this bot's home label and color; a record's button leaves the record in place."""
+    ui = screen_settings()
+    raw = (ui or {}).get(HOME_LABEL_KEY)
+    label = button_display_text(raw).strip() if raw else ""
+    return main_menu_button(label=label or MAIN_MENU_LABEL, style=home_style(ui), keep=is_keeping())
+
+
+def _answers_another_message(method: TelegramMethod[Any]) -> bool:
+    """A reply (such as a later receipt photo under its review card) belongs to the message it answers."""
+    return getattr(method, "reply_to_message_id", None) is not None or getattr(method, "reply_parameters", None) is not None
+
+
+def _ensure_main_menu_button(
+    method: TelegramMethod[Any], *, original_markup: Any
+) -> TelegramMethod[Any]:
+    """Attach «🏠 منوی اصلی» to private-chat messages and notices that lack a back/home/cancel exit."""
+    if is_main_menu_suppressed() or isinstance(original_markup, (ReplyKeyboardMarkup, ReplyKeyboardRemove, ForceReply)):
+        return method
+    if _answers_another_message(method):
+        return method
+    markup = getattr(method, "reply_markup", None)
+    if isinstance(markup, InlineKeyboardMarkup):
+        updated = with_main_menu_button(
+            markup, back_labels=_configured_back_labels(), button=configured_main_menu_button()
+        )
+        return method if updated is markup else method.model_copy(update={"reply_markup": updated})
+    if markup is not None or not isinstance(method, (SendMessage, SendPhoto)):
+        return method
+    text = getattr(method, "text", None)
+    caption = getattr(method, "caption", None)
+    if text is not None and is_transient_text(text):
+        return method
+    if text is None and caption is not None and is_transient_text(caption):
+        return method
+    return method.model_copy(update={"reply_markup": with_main_menu_button(None, button=configured_main_menu_button())})
+
+
+async def _sending_bot_ui(bot: Bot) -> dict[str, str] | None:
+    """Settings of ``bot``: the update's own when it is the bot handling the update, else looked up."""
+    active = _turn.get()
+    ui = screen_settings()
+    if ui is not None and active is not None and active.key[0] == int(bot.id):
+        return ui
+    return await sending_bot_settings(int(bot.id))
+
+
+async def _with_record_delete_button(bot: Bot, method: TelegramMethod[Any]) -> TelegramMethod[Any]:
+    """A record stays through /start and the main menu, so it carries its own «🗑 حذف پیام».
+
+    The sending bot's own switch decides; a bot without settings (the notification bot) answers no
+    taps and gets no button. A review card and a reply under another message are left as they are.
+    """
+    markup = getattr(method, "reply_markup", None)
+    if (
+        not isinstance(markup, InlineKeyboardMarkup)
+        or not markup.inline_keyboard
+        or is_delete_button_withheld()
+        or is_main_menu_suppressed()
+        or has_decision_button(markup)
+        or _answers_another_message(method)
+    ):
+        return method
+    if not is_record_delete_button_on(await _sending_bot_ui(bot)):
+        return method
+    return method.model_copy(update={"reply_markup": with_delete_button(markup)})
+
+
+async def _dress_support(bot: Bot, method: TelegramMethod[Any]) -> TelegramMethod[Any]:
+    """Every «پشتیبانی» looks like the main-menu one of the bot sending it, notices from jobs included."""
+    markup = getattr(method, "reply_markup", None)
+    if not isinstance(markup, InlineKeyboardMarkup):
+        return method
+    if not any(is_support_button(b) for row in markup.inline_keyboard for b in row):
+        return method
+    ui = screen_settings()
+    if ui is None:
+        ui = await sending_bot_settings(int(bot.id))
+    return method.model_copy(update={"reply_markup": with_configured_support(markup, ui)})
+
+
 async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot, method: TelegramMethod[Any]) -> Any:
     """Bot session middleware applying the rules above to every request."""
-    if not isinstance(method, SEND_METHODS + EDIT_METHODS):
+    if not isinstance(method, SEND_METHODS + EDIT_METHODS + (EditMessageReplyMarkup,)):
+        return await make_request(bot, method)
+    method = await _dress_support(bot, method)
+    if isinstance(method, EditMessageReplyMarkup):
         return await make_request(bot, method)
     key = private_chat_key(bot, getattr(method, "chat_id", None))
+    original_markup = getattr(method, "reply_markup", None)
     new_keyboard: str | None = None
     if isinstance(method, SEND_METHODS):
         keep_keyboard, new_keyboard = keyboard_plan(key, method.reply_markup)
@@ -162,6 +299,10 @@ async def screen_requests(make_request: NextRequestMiddlewareType[Any], bot: Bot
             method = method.model_copy(update={"reply_markup": None})
         elif key is not None and isinstance(method.reply_markup, ReplyKeyboardRemove):
             _remember_keyboard(key, None)
+    if key is not None:
+        method = _ensure_main_menu_button(method, original_markup=original_markup)
+        if is_keeping():
+            method = await _with_record_delete_button(bot, method)
     result = await make_request(bot, method)
     if key is None:
         return result
@@ -201,9 +342,11 @@ def _after_edit(key: ChatKey, method: EditMessageText | EditMessageCaption | Edi
 
 async def end_turn(bot: Bot, active: Turn | None) -> None:
     """The update showed something: delete the temporary messages of earlier updates."""
-    if active is None or not active.shown or not chat_cleanup.is_cleanup_on():
+    if active is None or active.skip_sweep or not active.shown or not chat_cleanup.is_cleanup_on():
         return
-    await chat_cleanup.sweep_except(bot, active.key, active.shown)
+    await chat_cleanup.sweep_except(
+        bot, active.key, active.shown, include_reminders=not active.preserve_reminders
+    )
 
 
 async def _end_turn_quietly(bot: Bot, active: Turn | None) -> None:

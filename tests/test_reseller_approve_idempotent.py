@@ -26,12 +26,14 @@ from app.services.resellers import (
     provision_reseller,
 )
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_owner_account
 
 
 class FakePasarGuard:
     def __init__(self) -> None:
         self.admins: dict[str, dict] = {}
         self.create_calls = 0
+        as_owner_account(self)
 
     async def create_admin(self, payload: dict) -> dict:
         self.create_calls += 1

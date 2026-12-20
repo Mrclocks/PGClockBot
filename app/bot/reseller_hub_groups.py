@@ -1,6 +1,6 @@
 """Reseller panel groups: which hub entry lives in which group, and where «بازگشت» leads.
 
-The shop panel shows six groups and two direct entries instead of one long list. Every entry keeps its
+The shop panel shows six groups and three direct entries instead of one long list. Every entry keeps its
 ``nv:res:ra:<action>`` callback, so buttons on older messages still open the same screen;
 only the back button of a screen changes, to its group (one step up).
 """
@@ -29,13 +29,16 @@ class ResellerGroup:
 
 
 RESELLER_GROUPS: tuple[ResellerGroup, ...] = (
-    ResellerGroup("customers", "btn_res_grp_customers", ("res_users", "res_tickets")),
+    ResellerGroup("customers", "btn_res_grp_customers", ("res_users",)),
     ResellerGroup("reps", "btn_res_grp_reps", ("res_add_rep", "res_child_pricing")),
     ResellerGroup("sales", "btn_res_grp_sales", ("res_plans", "res_orders", "res_payments")),
     ResellerGroup(
         "rewards",
         "btn_res_grp_rewards",
-        ("res_discounts", "res_gift_codes", "res_cashback", "res_loyalty", "res_campaigns"),
+        (
+            "res_discounts", "res_random_discounts", "res_discount_rules", "res_gift_codes", "res_cashback",
+            "res_referral_gifts", "res_loyalty", "res_campaigns",
+        ),
     ),
     ResellerGroup("reports", "btn_res_grp_reports", ("res_dash", "res_reports", "res_stats", "res_funnel")),
     ResellerGroup(
@@ -44,11 +47,13 @@ RESELLER_GROUPS: tuple[ResellerGroup, ...] = (
         ("reseller_creds", "res_billing", "res_addon_packs", "res_renew", "res_buy_gb", "res_buy_users"),
     ),
 )
-# Entries that open straight from the panel home, without a group screen in between.
-RESELLER_HOME_ACTIONS: tuple[str, ...] = ("res_broadcast", "res_settings")
+# Entries that open straight from the panel home, without a group screen in between. Customer tickets
+# are support work the shop answers every day, so they sit on the home beside the customers.
+RESELLER_HOME_ACTIONS: tuple[str, ...] = ("res_tickets", "res_broadcast", "res_settings")
 # The order of the panel home, two doors to a row: ``grp:<id>`` is a group, anything else a home entry.
 RESELLER_HOME_LAYOUT: tuple[str, ...] = (
-    "grp:customers", "grp:reps", "grp:sales", "grp:rewards", "res_broadcast", "grp:reports", "grp:account", "res_settings",
+    "grp:customers", "res_tickets", "grp:reps", "grp:sales", "grp:rewards", "res_broadcast", "grp:reports",
+    "grp:account", "res_settings",
 )
 # Groups of earlier releases; their callbacks on older messages open the panel home.
 RETIRED_GROUP_IDS: frozenset[str] = frozenset({"daily", "shop"})
@@ -62,6 +67,8 @@ _BY_ID = {group.id: group for group in RESELLER_GROUPS}
 _BY_ACTION = {action: group for group in RESELLER_GROUPS for action in group.actions}
 # Screens reached from a queue shortcut rather than a hub entry.
 _BY_ACTION["res_cancellations"] = _BY_ID["sales"]
+# Extra group buttons gated by their own permission (``nav_inline._reseller_group_extras``).
+_BY_ACTION["res_order_purge"] = _BY_ID["sales"]
 
 
 def reseller_group(group_id: str) -> ResellerGroup | None:

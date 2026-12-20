@@ -1,22 +1,21 @@
 """Custom plan (پلن دلخواه) on sale outside the bot chat: offers, price quotes and the checkout.
 
 The rules are the bot's, read through ``category_sales``: the shop-wide custom plan is sold
-when the shop switched it on, linked it to PasarGuard (a shop never inherits the platform's
-link) and sells at least one catalog plan; a category's custom plan when the category sells
-one and has a link of its own or the shop's. ``create_custom_order`` checks all of it again
+when the shop switched it on and linked it to PasarGuard (a shop never inherits the platform's
+link), whether or not the shop also sells fixed plans; a category's custom plan when the
+category sells one and has a link of its own or the shop's. ``create_custom_order`` checks all of it again
 when the order is made.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Order, OrderStatus, Plan, PlanCategory, PlanCategorySales
+from app.db.models import Order, OrderStatus, PlanCategory, PlanCategorySales
 from app.services.catalog_pricing import PriceQuote, PriceTarget, active_discounts, assert_expected_price, quote_price
 from app.services.category_sales import CustomScope, custom_category_ids, custom_link, custom_scope, custom_terms
 from app.services.custom_plans import CUSTOM_ORDER_NOTE
@@ -44,24 +43,14 @@ def _owned_by(column, shop_id: int | None):
     return column.is_(None) if shop_id is None else column == int(shop_id)
 
 
-async def _sells_catalog_plan(session: AsyncSession, shop_id: int | None) -> bool:
-    return bool(await session.scalar(select(exists().where(
-        Plan.is_active.is_(True), Plan.is_trial.is_(False), _owned_by(Plan.owner_reseller_id, shop_id),
-    ))))
-
-
 async def available_custom_scope(
     session: AsyncSession,
     ui: dict,
     *,
     shop_id: int | None,
     category_id: int | None = None,
-    plans: Sequence[Plan] | None = None,
 ) -> CustomScope | None:
-    """The custom plan of ``shop_id`` (``category_id`` None) or of one of its categories, if on sale.
-
-    ``plans``, the shop's active catalog when the caller already has it, saves a query.
-    """
+    """The custom plan of ``shop_id`` (``category_id`` None) or of one of its categories, if on sale."""
     try:
         scope = await custom_scope(session, ui, category_id=category_id, shop_id=shop_id)
     except ValueError:
@@ -70,11 +59,7 @@ async def available_custom_scope(
         return None
     if not (await custom_link(session, scope, shop_id=shop_id)).is_set:
         return None
-    if category_id is not None:
-        return scope
-    if plans is not None:
-        return scope if any(not p.is_trial for p in plans) else None
-    return scope if await _sells_catalog_plan(session, shop_id) else None
+    return scope
 
 
 def _offer_payload(scope: CustomScope, name: str) -> dict:
@@ -99,12 +84,10 @@ async def _category_names(session: AsyncSession, ids: set[int], shop_id: int | N
     return [(int(category.id), category.name) for category, _sales in rows.all()]
 
 
-async def custom_plan_offers(
-    session: AsyncSession, ui: dict, *, shop_id: int | None, plans: Sequence[Plan] | None = None
-) -> list[dict]:
+async def custom_plan_offers(session: AsyncSession, ui: dict, *, shop_id: int | None) -> list[dict]:
     """Every custom plan the shop sells: its own first, then each category's, with their ranges."""
     offers: list[dict] = []
-    shop_wide = await available_custom_scope(session, ui, shop_id=shop_id, plans=plans)
+    shop_wide = await available_custom_scope(session, ui, shop_id=shop_id)
     if shop_wide is not None:
         offers.append(_offer_payload(shop_wide, CUSTOM_PLAN_NAME))
     ids = await custom_category_ids(session, ui, shop_id=shop_id)

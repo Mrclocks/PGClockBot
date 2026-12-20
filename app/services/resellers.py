@@ -35,6 +35,7 @@ from app.db.models import (
 )
 from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.db_safe import rollback_quiet
+from app.services.owner_telegram_link import linked_owner_for_pg_admin
 from app.services.chat_records import keeps_sent
 from app.services import pasarguard
 from app.services.pasarguard import PasarGuardError
@@ -47,8 +48,10 @@ from app.services.pg_admin_roles import (
     ROLE_LIST_UNREADABLE,
     apply_admin_role,
     is_missing_role_rejection,
-    resolve_new_admin_role_id,
+    resolve_new_admin_role,
 )
+from app.services.pg_role_ceiling import new_admin_data_limit
+from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
     close_access_warning,
@@ -90,6 +93,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
     ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
+    ("services_disable", "غیرفعال‌سازی تک‌سرویس مشتری با حفظ زمان"),
     ("customers_approve", "تأیید ورود مشتریان جدید"),
     ("outage_reports", "گزارش قطعی مشتریان"),
     ("loyalty", "باشگاه مشتریان"),
@@ -136,7 +140,7 @@ FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
     ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "finance_export", "emergency_service", "reservations", "service_cleanup", "free_checkout",
-                            "accounts_disable")),
+                            "accounts_disable", "services_disable")),
 )
 
 
@@ -179,7 +183,7 @@ SHOP_SETTINGS_DOMAIN_REDIRECTS: dict[str, str] = {
     "cleanup": "/finance?tab=orders&settings=cleanup",
     "supports": "/tickets?supports=1",
     "ticket_rules": "/tickets?supports=1&stab=rules",
-    "loyalty": "/loyalty?settings=referral",
+    "loyalty": "/loyalty?tab=referral",
     "forcejoin": "/shop-settings?tab=limits",
     "terms": "/shop-settings?tab=limits",
 }
@@ -601,6 +605,8 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
     from app.services.billing import BILLING_MODE_PAYG
     from app.services.formatting import format_toman
     from app.services.pg_admin_subscription import EXTRA_GB, EXTRA_USERS, is_addon_plan, plan_keeps_extra, plan_kind_of
+    # Local like the import above: pg_admin_subscription -> billing -> reseller_access -> this module.
+    from app.services.reseller_plan_capacity import capacity_summary, has_capacity_fields
 
     desc = html.escape((plan.description or "").strip() or "بدون توضیح")
     name = html.escape((plan.name or "").strip() or "—")
@@ -634,6 +640,8 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
         f"نوع: <b>{reseller_billing_mode_label(mode)}</b>",
         f"قیمت ورود: <b>{format_toman(plan.price, currency) if plan.price else 'رایگان'}</b>",
     ]
+    if has_capacity_fields(plan):
+        lines.extend(capacity_summary(plan, currency=currency))
     if mode == BILLING_MODE_PAYG:
         rate = int(getattr(plan, "price_per_gb", 0) or 0)
         lines.append(
@@ -1350,13 +1358,18 @@ async def provision_reseller(
     tid = deliverable_telegram_id(getattr(user, "telegram_id", None))
     if tid is not None:
         payload["telegram_id"] = tid
-    role_id = await resolve_new_admin_role_id(get_pg(), int(role_id) if role_id else None)
+    role_id, ceiling = await resolve_new_admin_role(get_pg(), int(role_id) if role_id else None)
     apply_admin_role(payload, role_id)
     if plan is not None and is_subscription_plan(plan):
         # Refuse before anything exists, and create the admin with the package's limits:
         # a PasarGuard admin without ``data_limit`` is unlimited until something sets one.
         await assert_new_admin_fits_owner_budget(session, plan, pg_username)
         payload.update(plan_admin_limits(plan))
+    if ceiling is not None:
+        # A limited panel account never creates a shop with more traffic than it has itself.
+        data_limit = new_admin_data_limit(ceiling, payload.get("data_limit"))
+        if data_limit is not None:
+            payload["data_limit"] = data_limit
     try:
         await get_pg().create_admin(payload)
     except Exception as e:
@@ -1702,6 +1715,7 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
         "pay_gateway_enabled",
         "pay_psp_enabled",
         "pay_bbc_enabled",
+        "pay_cardpay_enabled",
         "pay_card_auto_enabled",
         "pay_crypto_enabled",
         "pay_wallet_enabled",
@@ -1845,6 +1859,11 @@ async def get_or_create_pg_linked_bot_user(
         user = await session.get(BotUser, existing.user_id)
         if user:
             return user
+    # After a revoke the owner row survives, but once bound to a real Telegram account it no longer
+    # has the internal id below; reuse it so the admin keeps the same shop and Telegram account.
+    linked_owner = await linked_owner_for_pg_admin(session, pg_username)
+    if linked_owner is not None:
+        return linked_owner
 
     tg_id = _synthetic_telegram_id(pg_username)
     user = (
@@ -2420,7 +2439,23 @@ async def reject_application(
     reviewer_tg: int | None,
     admin_note: str | None = None,
 ) -> None:
-    if app.status not in _OPEN_APPLICATION_STATUSES:
+    claim_values: dict[str, object] = {
+        "status": ResellerApplicationStatus.REJECTED.value,
+        "reviewed_by": reviewer_tg,
+    }
+    if admin_note:
+        claim_values["admin_note"] = admin_note
+    with session.no_autoflush:
+        claim = await session.execute(
+            update(ResellerApplication)
+            .where(
+                ResellerApplication.id == int(app.id),
+                ResellerApplication.status.in_(tuple(_OPEN_APPLICATION_STATUSES)),
+            )
+            .values(**claim_values)
+            .execution_options(synchronize_session=False)
+        )
+    if claim.rowcount != 1:
         raise ValueError("وضعیت درخواست قابل تغییر نیست")
     # Close unpaid checkout so it cannot be paid after reject.
     if (
@@ -2429,8 +2464,6 @@ async def reject_application(
     ):
         order = await session.get(Order, int(app.order_id))
         if order and (order.status or "") not in _DEAD_ORDER_STATUSES:
-            from sqlalchemy import update
-
             await session.execute(
                 update(Order)
                 .where(
@@ -2581,6 +2614,15 @@ async def _close_applications_of_revoked_shop(session: AsyncSession, user_id: in
     )
 
 
+async def _demote_to_platform_customer(session: AsyncSession, user: BotUser) -> None:
+    """The former reseller becomes a plain user whose account the platform holds; the caller commits."""
+    if user.role == Role.RESELLER.value:
+        user.role = Role.USER.value
+    first_shop = await hand_account_to_platform(session, user)
+    if first_shop is not None:
+        logger.info("revoke_reseller: account %s handed to the platform (was attributed to shop %s)", user.id, first_shop)
+
+
 async def _revoke_reseller_tree(
     session: AsyncSession,
     user_id: int,
@@ -2645,6 +2687,7 @@ async def _revoke_reseller_tree(
     await session.execute(
         update(BotUser).where(BotUser.reseller_id == user_id).values(reseller_id=None)
     )
+    await move_members_to_platform(session, user_id)
     await session.execute(
         update(Order).where(Order.reseller_id == user_id).values(reseller_id=None)
     )
@@ -2660,8 +2703,7 @@ async def _revoke_reseller_tree(
 
     await session.delete(profile)
     await _drop_removed_admin_subscription(session, run, pg_username)
-    if user.role == Role.RESELLER.value:
-        user.role = Role.USER.value
+    await _demote_to_platform_customer(session, user)
 
     if commit:
         await session.commit()

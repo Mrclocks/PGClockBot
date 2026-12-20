@@ -12,6 +12,7 @@ from app.db.models import PgStaffAccess, ResellerProfile
 from app.services.secret_box import encrypt_secret
 from tests.test_pg_write_routes_authz import RecordingPanel
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
+from tests.pg_role_fakes import as_owner_account
 
 PANEL_ADMIN = "seller1"
 
@@ -20,6 +21,7 @@ class OwnerPanel(RecordingPanel):
     def __init__(self, admin: dict[str, Any]) -> None:
         super().__init__()
         self.admin = admin
+        as_owner_account(self)
 
     async def get_admin(self, _username: str) -> dict[str, Any]:
         return dict(self.admin)

@@ -34,6 +34,7 @@ from app.services.reward_grants import (
 )
 from app.services.service_preferences import service_label
 from app.services.users import current_shop_reseller_id, get_all_settings
+from app.services.service_scope import customer_may_use_service
 
 router = Router(name="reward_gifts")
 
@@ -150,7 +151,9 @@ async def gift_confirm(callback: CallbackQuery, session: AsyncSession, db_user: 
         await callback.answer(user_safe_error(exc), show_alert=True)
         return
     service = await session.get(UserService, service_id)
-    if service is None or int(service.bot_user_id) != int(db_user.id):
+    if service is None or not await customer_may_use_service(
+        session, service, int(db_user.id), current_shop_reseller_id()
+    ):
         await callback.answer("سرویس پیدا نشد", show_alert=True)
         return
     await callback.answer()

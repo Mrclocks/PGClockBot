@@ -74,6 +74,8 @@ ACTION_LABELS = {
     "trial_reset": "اجازهٔ تست دوباره",
     "account_disable": "غیرفعال‌سازی حساب با همهٔ سرویس‌ها",
     "account_enable": "فعال‌سازی دوبارهٔ حساب",
+    "service_hold": "غیرفعال‌سازی سرویس با حفظ زمان",
+    "service_hold_release": "فعال‌سازی دوبارهٔ سرویس",
     "finance_export": "دریافت خروجی مالی",
     "gift_mark_applied": "ثبت اعمال هدیه روی سرویس",
     "gift_return": "برگرداندن هدیه به مشتری",

@@ -48,7 +48,7 @@ class MarketingListServiceTests(unittest.TestCase):
         import app.services.marketing_nav as nav
 
         keys = {value.key for value in vars(nav).values() if isinstance(value, nav.MarketingSection)}
-        keys |= {section.key for section in nav._CLUB_SECTIONS}
+        keys |= {section.key for section in nav._CLUB_SECTIONS + nav._CLUB_REFERRAL_SECTION}
         self.assertEqual(set(SECTION_DESCRIPTIONS), keys)
         self.assertEqual(set(SECTION_ICONS), keys)
 
@@ -131,7 +131,9 @@ class MarketingMenuPageTests(RoutesHarness):
     """Every marketing page carries the area's menu after its header, with its own row marked."""
 
     PAGES = (
-        "/loyalty?tab=overview", "/loyalty?tab=transactions", "/catalog-discounts", "/discount-rules",
+        "/loyalty?tab=overview", "/loyalty?tab=settings", "/loyalty?tab=rules", "/loyalty?tab=rewards",
+        "/loyalty?tab=wheel", "/loyalty?tab=tiers", "/loyalty?tab=referral", "/loyalty?tab=transactions",
+        "/catalog-discounts", "/discount-rules",
         "/random-discounts", "/gift-codes", "/cashback", "/referral-gifts", "/funnel", "/channels",
     )
 

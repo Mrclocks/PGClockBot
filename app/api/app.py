@@ -30,6 +30,7 @@ from app.api.fastapi_telemetry import telemetry_options
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view, register_guide_media_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
+from app.services.image_signatures import matches_image_extension
 from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
 from app.services.panel_nav import build_dock, sidebar_for_template
 from app.services.marketing_nav import marketing_area_nav
@@ -170,6 +171,7 @@ from app.api.shop_points_pages import register_shop_points_pages
 from app.api.support_settings_pages import register_support_settings_pages
 from app.api.notify_bot_pages import notify_bot_context, register_notify_bot_pages
 from app.api.account_hold_pages import register_account_hold_pages
+from app.api.service_hold_pages import register_service_hold_pages
 from app.api.shop_customer_block_pages import register_shop_customer_block_pages
 from app.api.mobile_bar_settings import register_mobile_bar_settings
 from app.api.panel_brand_pages import register_panel_brand_pages
@@ -189,7 +191,7 @@ from app.api.bot_overview_pages import register_bot_overview_pages
 from app.api.dashboard_trend_pages import register_dashboard_trend_pages
 from app.api.restore_gate_middleware import register_restore_gate
 from app.services.backup_settings import apply_backup_retention, normalize_backup_payload
-from app.services.bbc_settlement import bbc_enable_error
+from app.services.gateway_enable_checks import payment_tab_error
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
 from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.api.home_pages import register_home_pages
@@ -1646,6 +1648,8 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_user_link_search_pages(app, require_perm=require_perm, get_db=get_db)
     from app.api.service_shop_review_pages import register_service_shop_review_pages
     register_service_shop_review_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    from app.api.reseller_owner_link_pages import register_reseller_owner_link_pages
+    register_reseller_owner_link_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     from app.api.reseller_capacity_repair_pages import register_reseller_capacity_repair_pages
     register_reseller_capacity_repair_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_settings(
@@ -1804,6 +1808,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_shop_points_pages(app, require_staff=require_staff, get_db=get_db)
     register_shop_customer_block_pages(app, require_staff=require_staff, get_db=get_db)
     register_account_hold_pages(app, require_staff=require_staff, get_db=get_db)
+    register_service_hold_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_trial_users_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_trial_reset_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_panel_brand_pages(app, require_staff=require_staff, get_db=get_db)
@@ -3364,13 +3369,14 @@ def create_api_app(lifespan=None) -> FastAPI:
                 content = await upload.read(max_image_bytes + 1)
                 if len(content) > max_image_bytes:
                     continue
-                if content:
+                if content and matches_image_extension(ext, content):
                     dest.write_bytes(content)
                     payload[key] = f"uploads/{dest_name}"
+        safe_tab = quote(tab, safe="")
         backup_error = normalize_backup_payload(payload) if tab == "backup" else None
         if backup_error:
             return RedirectResponse("/settings?tab=backup&err=" + quote(backup_error), status_code=303)
-        gateway_error = await bbc_enable_error(session, payload, reseller_id=None) if tab == "payment" else None
+        gateway_error = await payment_tab_error(session, payload, reseller_id=None) if tab == "payment" else None
         if gateway_error:
             back = safe_internal_next(request.query_params.get("next"), "") or "/settings?tab=payment"
             return RedirectResponse(f"{back}{'&' if '?' in back else '?'}err=" + quote(gateway_error), status_code=303)
@@ -3378,7 +3384,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             try:
                 validate_screen_text_settings(payload)
             except ValueError as exc:
-                return RedirectResponse(f"/settings?tab={tab}&err=" + quote(str(exc)), status_code=303)
+                return RedirectResponse(f"/settings?tab={safe_tab}&err=" + quote(str(exc)), status_code=303)
         if payload:
             from app.services.rich_text import merge_rich_settings_on_save
 
@@ -3399,7 +3405,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             # Empty payload with expected keys usually means the request body was
             # lost (e.g. CSRF middleware consumed the stream). Do not flash success.
             return RedirectResponse(
-                f"/settings?tab={tab}&err="
+                f"/settings?tab={safe_tab}&err="
                 + quote("ذخیره انجام نشد — صفحه را تازه کنید و دوباره تلاش کنید."),
                 status_code=303,
             )
@@ -3407,7 +3413,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         if next_url:
             sep = "&" if "?" in next_url else "?"
             return RedirectResponse(f"{next_url}{sep}saved=1", status_code=303)
-        return RedirectResponse(f"/settings?tab={tab}&saved=1", status_code=303)
+        return RedirectResponse(f"/settings?tab={safe_tab}&saved=1", status_code=303)
 
     # Outermost: compress AFTER CSP nonce injection. If GZip runs first, HTML is
     # binary gzip and bare <script> tags never receive nonces → browsers block them

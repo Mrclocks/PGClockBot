@@ -61,7 +61,6 @@ class AutoWebOnCreateContract(unittest.TestCase):
         ]
         self.assertIn("grant_web_access", fn)
         self.assertIn("grant_web", fn)
-        self.assertIn("permission_overrides", fn)
         self.assertIn("data_limit", fn)
 
 

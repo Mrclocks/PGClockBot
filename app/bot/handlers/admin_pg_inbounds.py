@@ -14,6 +14,7 @@ from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.bot_pg_page_authz import authorize_bot_pg_page
 from app.services.formatting import format_message
+from app.services.pg_admin_visibility import admins_visible_to_client
 from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,8 @@ async def _show(
         if page == "pg_inbounds":
             lines = [f"• <code>{html.escape(tag)}</code>" for tag in inbound_tags(await gate.pg_client.get_inbounds())]
         else:
-            lines = [admin_line(a) for a in await gate.pg_client.get_admins() if isinstance(a, dict)]
+            listed = [a for a in await gate.pg_client.get_admins() if isinstance(a, dict)]
+            lines = [admin_line(a) for a in await admins_visible_to_client(session, gate.pg_client, listed)]
     except Exception as exc:  # noqa: BLE001 - the panel may be down; staff gets a safe message
         logger.warning("bot pg page %s failed", page, exc_info=True)
         await callback.answer(user_safe_error(exc, fallback="خطا در ارتباط با پاسارگارد"), show_alert=True)

@@ -53,11 +53,10 @@
       {% endfor %}
 
       <div class="ds-grid-2">
-        <div class="form-field" data-ds-show-when="#bc-segment:{{ days_segments }}">
-          <label for="bc-days">بازهٔ زمانی</label>
+        <label class="form-field" data-ds-show-when="#bc-segment:{{ days_segments }}">بازهٔ زمانی
           <span class="ds-unit"><input name="days" id="bc-days" type="number" min="{{ days_min }}" max="{{ days_max }}" inputmode="numeric" dir="ltr" data-bc-days /><span class="ds-unit-label">روز</span></span>
           <small class="muted" data-bc-days-hint>خالی بماند: مقدار پیش‌فرض</small>
-        </div>
+        </label>
         {% if audience_plans %}
         <label class="form-field" data-ds-show-when="#bc-segment:{{ filter_segments }}">پلن
           <select name="plan_id" data-bc-filter>
@@ -67,11 +66,10 @@
           <small class="muted">فقط کسانی که سرویسی از این پلن دارند.</small>
         </label>
         {% endif %}
-        <div class="form-field" data-ds-show-when="#bc-segment:{{ filter_segments }}">
-          <label for="bc-wallet">حداقل موجودی کیف پول</label>
+        <label class="form-field" data-ds-show-when="#bc-segment:{{ filter_segments }}">حداقل موجودی کیف پول
           <span class="ds-unit"><input name="min_wallet" id="bc-wallet" type="number" min="1" inputmode="numeric" dir="ltr" data-bc-filter /><span class="ds-unit-label">تومان</span></span>
           <small class="muted">خالی بماند: بدون این شرط</small>
-        </div>
+        </label>
       </div>
 
       {% if is_platform %}

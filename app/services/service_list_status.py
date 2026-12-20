@@ -16,11 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import UserService
 from app.py_compat import StrEnum
 from app.services.service_freeze import frozen_service_ids
+from app.services.service_hold_guard import held_service_ids
 from app.services.service_scope import list_customer_services
 
 EXPIRING_WINDOW = timedelta(days=3)
 
 INACTIVE_STYLE_ID = "svc_list_inactive"
+HELD_STYLE_ID = "svc_list_held"
 EXPIRING_STYLE_ID = "svc_list_expiring"
 INACTIVE_RENEW_STYLE_ID = "svc_renew_inactive"
 
@@ -34,6 +36,7 @@ class ServiceListState(StrEnum):
     EXPIRED = "expired"
     VOLUME_FINISHED = "limited"
     DISABLED = "disabled"
+    HELD = "held"
     CANCELLED = "cancelled"
 
 
@@ -46,6 +49,7 @@ STATE_MARKS: dict[ServiceListState, str] = {
     ServiceListState.EXPIRED: "⌛",
     ServiceListState.VOLUME_FINISHED: "📉",
     ServiceListState.DISABLED: "⛔",
+    ServiceListState.HELD: "⛔",
     ServiceListState.CANCELLED: "🚫",
 }
 
@@ -54,6 +58,7 @@ INACTIVE_STATES = frozenset(
         ServiceListState.EXPIRED,
         ServiceListState.VOLUME_FINISHED,
         ServiceListState.DISABLED,
+        ServiceListState.HELD,
         ServiceListState.CANCELLED,
     }
 )
@@ -79,14 +84,19 @@ def _time_state(service: UserService, now: datetime) -> ServiceListState:
 
 
 def service_list_state(
-    service: UserService, *, now: datetime, frozen_ids: Collection[int] = ()
+    service: UserService, *, now: datetime, frozen_ids: Collection[int] = (), held_ids: Collection[int] = ()
 ) -> ServiceListState:
     """The one state the list shows; a customer's own pause or cancellation outranks the panel status.
+
+    Staff turning the service off outranks everything but cancellation: the panel status cached
+    for the list can still say active until the next sync.
 
     Screen previews pass lightweight stand-ins that carry only ``id`` and ``pg_username``.
     """
     if getattr(service, "is_cancelled", False):
         return ServiceListState.CANCELLED
+    if int(service.id) in held_ids:
+        return ServiceListState.HELD
     if getattr(service, "cancellation_pending", False):
         return ServiceListState.CANCELLING
     if int(service.id) in frozen_ids:
@@ -103,27 +113,32 @@ def is_inactive(state: ServiceListState) -> bool:
 
 
 def order_for_service_list(
-    services: Sequence[UserService], *, now: datetime, frozen_ids: Collection[int] = ()
+    services: Sequence[UserService], *, now: datetime, frozen_ids: Collection[int] = (), held_ids: Collection[int] = ()
 ) -> list[UserService]:
     """Usable services first and ended ones last, newest first inside each group."""
-    return sorted(
-        services,
-        key=lambda s: (is_inactive(service_list_state(s, now=now, frozen_ids=frozen_ids)), -int(s.id)),
-    )
+    def ended(service: UserService) -> bool:
+        return is_inactive(service_list_state(service, now=now, frozen_ids=frozen_ids, held_ids=held_ids))
+
+    return sorted(services, key=lambda s: (ended(s), -int(s.id)))
 
 
 @dataclass(frozen=True, slots=True)
 class ServiceListView:
     services: list[UserService]
     frozen_ids: frozenset[int]
+    held_ids: frozenset[int] = frozenset()
 
 
 async def load_service_list(session: AsyncSession, user_id: int, shop_id: int | None) -> ServiceListView:
-    """The customer's services in ``shop_id`` in list order, with the paused ones (two queries)."""
+    """The customer's services in ``shop_id`` in list order, with the paused and the held ones (three queries)."""
     services = await list_customer_services(session, user_id, shop_id, listed_only=True)
-    frozen_ids = await frozen_service_ids(session, [int(s.id) for s in services])
-    ordered = order_for_service_list(services, now=datetime.now(timezone.utc), frozen_ids=frozen_ids)
-    return ServiceListView(services=ordered, frozen_ids=frozen_ids)
+    ids = [int(s.id) for s in services]
+    frozen_ids = await frozen_service_ids(session, ids)
+    held_ids = await held_service_ids(session, ids)
+    ordered = order_for_service_list(
+        services, now=datetime.now(timezone.utc), frozen_ids=frozen_ids, held_ids=held_ids
+    )
+    return ServiceListView(services=ordered, frozen_ids=frozen_ids, held_ids=held_ids)
 
 
 async def is_service_ended(session: AsyncSession, service: UserService) -> bool:

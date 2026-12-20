@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import shutil
 import tempfile
 import threading
@@ -459,16 +460,23 @@ def create_backup(
                 encoding="utf-8",
             )
 
-            with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                zf.write(tmp_root / MANIFEST_NAME, MANIFEST_NAME)
-                for item in files_meta:
-                    zf.write(tmp_root / item["path"], item["path"])
+            out_fd = os.open(str(out_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(out_fd, "wb") as out_fp:
+                with zipfile.ZipFile(out_fp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    zf.write(tmp_root / MANIFEST_NAME, MANIFEST_NAME)
+                    for item in files_meta:
+                        zf.write(tmp_root / item["path"], item["path"])
 
         archive_sha = _sha256_file(out_path)
         sidecar = out_path.with_suffix(".json")
         manifest["archive_sha256"] = archive_sha
         manifest["archive_size"] = out_path.stat().st_size
-        sidecar.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        sidecar_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+        sc_fd = os.open(str(sidecar), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.write(sc_fd, sidecar_bytes)
+        finally:
+            os.close(sc_fd)
         for p in (out_path, sidecar):
             try:
                 p.chmod(0o600)

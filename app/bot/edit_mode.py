@@ -36,6 +36,8 @@ TEXT_EDIT_ROOT = "edt"
 TEXT_EDIT_ROW_TEXT = "✏️ ویرایش متن‌های این پیام"
 # «▦ چیدمان منو»: how many buttons share each row of a menu.
 MENU_ROWS_ROOT = "edl"
+# «👁 نمایش و پنهان دکمه‌ها» and «↺ پیش‌فرض این منو» beside a menu's edit panel.
+MENU_TOOLS_ROOT = "edx"
 
 _active_editor: ContextVar[EditorActor | None] = ContextVar("active_editor", default=None)
 

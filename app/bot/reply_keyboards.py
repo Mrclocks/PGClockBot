@@ -94,6 +94,7 @@ REPLY_ACTION_PAY_DISCOUNT = _k.REPLY_ACTION_PAY_DISCOUNT
 REPLY_ACTION_PAY_GATEWAY = _k.REPLY_ACTION_PAY_GATEWAY
 REPLY_ACTION_PAY_PSP = _k.REPLY_ACTION_PAY_PSP
 REPLY_ACTION_PAY_BBC = _k.REPLY_ACTION_PAY_BBC
+REPLY_ACTION_PAY_CARDPAY = _k.REPLY_ACTION_PAY_CARDPAY
 REPLY_ACTION_PAY_STARS = _k.REPLY_ACTION_PAY_STARS
 REPLY_ACTION_PAY_WALLET = _k.REPLY_ACTION_PAY_WALLET
 REPLY_ACTION_PG_CREATE = _k.REPLY_ACTION_PG_CREATE
@@ -115,6 +116,22 @@ RETIRED_ADMIN_WEB_LABELS = (
     ("🌐 وب‌پنل", REPLY_ACTION_ADM_ST_PANEL),
 )
 RETIRED_SHOP_WEB_LABEL = "🌐 وب‌پنل"
+# The shop settings hub lost the same two sections; their old labels open them as before.
+RETIRED_SHOP_SETTINGS_LABELS: dict[str, str] = {
+    "🔤 متن دکمه‌ها": "res_st_labels",
+    "متن دکمه‌ها": "res_st_labels",
+    "📚 آموزش اتصال": "res_st_guides",
+    "آموزش اتصال": "res_st_guides",
+}
+# Settings sections that left the settings hub: «متن دکمه‌ها» moved under «ظاهر و دکمه‌ها» and
+# «آموزش اتصال» under «پشتیبانی و آموزش». Reply keyboards sent before still carry their labels
+# (with and without the icon); they keep opening the same sections.
+RETIRED_ADMIN_SETTINGS_LABELS: dict[str, str] = {
+    "🔤 متن دکمه‌ها": "adm_st_labels",
+    "متن دکمه‌ها": "adm_st_labels",
+    "📚 آموزش اتصال": "adm_st_guides",
+    "آموزش اتصال": "adm_st_guides",
+}
 REPLY_ACTION_SERVICES = _k.REPLY_ACTION_SERVICES
 REPLY_ACTION_SHOP = _k.REPLY_ACTION_SHOP
 REPLY_ACTION_SUPPORT = _k.REPLY_ACTION_SUPPORT
@@ -125,6 +142,7 @@ REPLY_ACTION_TOPUP_CRYPTO = _k.REPLY_ACTION_TOPUP_CRYPTO
 REPLY_ACTION_TOPUP_GATEWAY = _k.REPLY_ACTION_TOPUP_GATEWAY
 REPLY_ACTION_TOPUP_PSP = _k.REPLY_ACTION_TOPUP_PSP
 REPLY_ACTION_TOPUP_BBC = _k.REPLY_ACTION_TOPUP_BBC
+REPLY_ACTION_TOPUP_CARDPAY = _k.REPLY_ACTION_TOPUP_CARDPAY
 REPLY_ACTION_WALLET = _k.REPLY_ACTION_WALLET
 REPLY_ACTION_WALLET_TOPUP = _k.REPLY_ACTION_WALLET_TOPUP
 REPLY_ACTION_WALLET_TX = _k.REPLY_ACTION_WALLET_TX
@@ -375,16 +393,18 @@ def _admin_resellers_submenu_entries(ui: dict | None = None) -> list[tuple[str, 
 def _admin_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
     # One button per admin_settings.HUB_ORDER section, in that order, then the web panel.
     return [
-        ("adm_st_shop", _t(ui, "btn_adm_st_shop")),
         ("adm_st_menu", _t(ui, "btn_adm_st_menu")),
-        ("adm_st_labels", _t(ui, "btn_adm_st_labels")),
+        ("adm_st_shop", _t(ui, "btn_adm_st_shop")),
+        ("adm_st_texts", _t(ui, "btn_adm_st_texts")),
         ("adm_st_pay", _t(ui, "btn_adm_st_pay")),
-        ("adm_st_access", _t(ui, "btn_adm_st_access")),
-        ("adm_st_limits", _t(ui, "btn_adm_st_limits")),
         ("adm_st_buy", _t(ui, "btn_adm_st_buy")),
+        ("adm_st_trial", _t(ui, "btn_adm_st_trial")),
+        ("adm_st_access", _t(ui, "btn_adm_st_access")),
+        ("adm_st_loyalty", _t(ui, "btn_adm_st_loyalty")),
+        ("adm_st_limits", _t(ui, "btn_adm_st_limits")),
         ("adm_st_support", _t(ui, "btn_adm_st_support")),
-        ("adm_st_guides", _t(ui, "btn_adm_st_guides")),
         ("adm_st_notify", _t(ui, "btn_adm_st_notify")),
+        ("adm_st_resellers", _t(ui, "btn_adm_st_resellers")),
     ]
 
 
@@ -414,22 +434,29 @@ def _admin_plans_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]
 
 
 def _admin_plans_audience_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    """Labels MUST NOT collide with btn_adm_users («👥 کاربران») or admin resellers hub."""
+    """Labels MUST NOT collide with btn_adm_users («👥 کاربران») or admin resellers hub.
+
+    Categories and add-on packs belong to one audience, so they open from that audience's list.
+    """
     return [
         (REPLY_ACTION_ADM_PLANS_AUD_USERS, _t(ui, "btn_adm_plans_aud_users")),
         (REPLY_ACTION_ADM_PLANS_AUD_RESELLERS, _t(ui, "btn_adm_plans_aud_resellers")),
-        (REPLY_ACTION_ADM_PLANS_CATEGORIES, _t(ui, "btn_adm_plans_categories")),
-        (REPLY_ACTION_ADM_PLANS_ADDONS, _t(ui, "btn_adm_plans_addons")),
     ]
 
 
-def _admin_plans_list_entries(ui: dict | None = None) -> list[tuple[str, str]]:
-    """Reply keyboard on audience list screen — add plan + catalog extras (web parity)."""
-    return [
+def _admin_plans_list_entries(ui: dict | None = None, audience: str = "users") -> list[tuple[str, str]]:
+    """One audience's plan list: «افزودن پلن», then that audience's category labels.
+
+    Volume/time add-on packs extend a customer's service, so only the user list offers them;
+    a reseller's packs are reseller plans and sit in the reseller list itself.
+    """
+    entries = [
         (REPLY_ACTION_ADM_PLANS_ADD, _t(ui, "btn_adm_plans_add")),
         (REPLY_ACTION_ADM_PLANS_CATEGORIES, _t(ui, "btn_adm_plans_categories")),
-        (REPLY_ACTION_ADM_PLANS_ADDONS, _t(ui, "btn_adm_plans_addons")),
     ]
+    if audience != "resellers":
+        entries.append((REPLY_ACTION_ADM_PLANS_ADDONS, _t(ui, "btn_adm_plans_addons")))
+    return entries
 
 
 def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list[tuple[str, str]]:
@@ -453,8 +480,8 @@ def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list
 
 
 def _admin_plans_kind_entries(audience: str, ui: dict | None = None) -> list[tuple[str, str]]:
-    """Alias kept for nav restore — list screen uses add-only reply keyboard."""
-    return _admin_plans_list_entries(ui)
+    """Alias kept for nav restore — the list screen's reply keyboard."""
+    return _admin_plans_list_entries(ui, audience)
 
 
 REPLY_ACTION_ADM_PLANS_AUD_USERS = "adm_plans_aud_users"
@@ -485,15 +512,16 @@ def _reseller_plans_submenu_entries(ui: dict | None = None) -> list[tuple[str, s
 def _reseller_settings_submenu_entries(ui: dict | None = None) -> list[tuple[str, str]]:
     # Labels MUST match reseller_settings.SECTIONS[*]["title"] / HUB_ORDER
     return [
-        ("res_st_shop", _t(ui, "btn_res_st_shop")),
         ("res_st_menu", _t(ui, "btn_res_st_menu")),
-        ("res_st_labels", _t(ui, "btn_res_st_labels")),
+        ("res_st_shop", _t(ui, "btn_res_st_shop")),
+        ("res_st_texts", _t(ui, "btn_res_st_texts")),
         ("res_st_pay", _t(ui, "btn_res_st_pay")),
-        ("res_st_access", _t(ui, "btn_res_st_access")),
-        ("res_st_limits", _t(ui, "btn_res_st_limits")),
         ("res_st_buy", _t(ui, "btn_res_st_buy")),
+        ("res_st_trial", _t(ui, "btn_res_st_trial")),
+        ("res_st_access", _t(ui, "btn_res_st_access")),
+        ("res_st_loyalty", _t(ui, "btn_res_st_loyalty")),
+        ("res_st_limits", _t(ui, "btn_res_st_limits")),
         ("res_st_support", _t(ui, "btn_res_st_support")),
-        ("res_st_guides", _t(ui, "btn_res_st_guides")),
         ("res_st_notify", _t(ui, "btn_res_st_notify")),
         ("res_st_bot", _t(ui, "btn_res_st_bot")),
     ]
@@ -595,6 +623,9 @@ _RESELLER_FEATURE_LEAVES: tuple[tuple[str, str, str], ...] = (
     ("gift_codes", "res_gift_codes", "btn_res_gift_codes"),
     ("campaigns", "res_campaigns", "btn_res_campaigns"),
     ("catalog_discounts", "res_discounts", "btn_res_discounts"),
+    ("random_discounts", "res_random_discounts", "btn_res_random_discounts"),
+    ("discount_rules", "res_discount_rules", "btn_res_discount_rules"),
+    ("referral_gifts", "res_referral_gifts", "btn_res_referral_gifts"),
     ("shop_settings", "res_settings", "btn_res_settings"),
 )
 
@@ -682,6 +713,8 @@ def _pay_method_entries(ui: dict | None = None) -> list[tuple[str, str]]:
         entries.append((REPLY_ACTION_PAY_PSP, _t(ui, "btn_pay_psp")))
     if on(_t(ui, "pay_bbc_enabled")):
         entries.append((REPLY_ACTION_PAY_BBC, _t(ui, "btn_pay_bbc")))
+    if on(_t(ui, "pay_cardpay_enabled")):
+        entries.append((REPLY_ACTION_PAY_CARDPAY, _t(ui, "btn_pay_cardpay")))
     if on(_t(ui, "pay_crypto_enabled")):
         entries.append((REPLY_ACTION_PAY_CRYPTO, _t(ui, "btn_pay_crypto")))
     if on(_t(ui, "pay_stars_enabled")):
@@ -701,6 +734,8 @@ def _topup_method_entries(ui: dict | None = None) -> list[tuple[str, str]]:
         entries.append((REPLY_ACTION_TOPUP_PSP, _t(ui, "btn_pay_psp")))
     if on(_t(ui, "pay_bbc_enabled")):
         entries.append((REPLY_ACTION_TOPUP_BBC, _t(ui, "btn_pay_bbc")))
+    if on(_t(ui, "pay_cardpay_enabled")):
+        entries.append((REPLY_ACTION_TOPUP_CARDPAY, _t(ui, "btn_pay_cardpay")))
     if on(_t(ui, "pay_crypto_enabled")):
         entries.append((REPLY_ACTION_TOPUP_CRYPTO, _t(ui, "btn_pay_crypto")))
     return entries
@@ -1086,6 +1121,8 @@ def reply_action_map(
                 mapping[(text or "").strip()] = key
             for key, text in _admin_settings_submenu_entries(ui):
                 mapping[(text or "").strip()] = key
+            # Assigned, not defaulted: on this level they win over the customer guide button's same text.
+            mapping.update(RETIRED_ADMIN_SETTINGS_LABELS)
             for text, key in RETIRED_ADMIN_WEB_LABELS:
                 mapping.setdefault(text, key)
             for key, text in _admin_backup_submenu_entries(ui):
@@ -1109,7 +1146,7 @@ def reply_action_map(
             for key, text in _admin_plans_audience_entries(ui):
                 mapping.setdefault((text or "").strip(), key)
             for aud in ("users", "resellers"):
-                for key, text in _admin_plans_list_entries(ui):
+                for key, text in _admin_plans_list_entries(ui, aud):
                     mapping.setdefault((text or "").strip(), key)
                 for key, text in _admin_plans_add_type_entries(aud, ui):
                     mapping.setdefault((text or "").strip(), key)
@@ -1139,6 +1176,8 @@ def reply_action_map(
                 if shop_feature_allowed(key="shop_settings", profile=profile):
                     for key, text in _reseller_settings_submenu_entries(ui):
                         mapping[(text or "").strip()] = key
+                    # Assigned, not defaulted: they win over the customer guide button's same text.
+                    mapping.update(RETIRED_SHOP_SETTINGS_LABELS)
                     mapping.setdefault(RETIRED_SHOP_WEB_LABEL, REPLY_ACTION_RES_ST_PANEL)
                 if shop_feature_allowed(key="plans", profile=profile):
                     for key, text in _reseller_plans_submenu_entries(ui):

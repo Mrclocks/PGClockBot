@@ -93,12 +93,24 @@ def build_list_pager(
 
 # Letters typed on an Arabic keyboard, and the zero-width joiner, mean the same as their Persian forms.
 SEARCH_LETTER_FOLDS = {"ي": "ی", "ك": "ک", "\u200c": " "}
-_DIGIT_FOLDS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+# Persian and Arabic-Indic digits mean the same as ASCII digits.
+SEARCH_DIGIT_FOLDS = dict(zip("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789", strict=True))
+_DIGIT_FOLDS = str.maketrans(SEARCH_DIGIT_FOLDS)
+# Invisible direction and zero-width marks: a Persian (right-to-left) Telegram client wraps a copied
+# id or @username in them, so «411114812» would otherwise not be a number or the handle it shows.
+SEARCH_INVISIBLE_CHARS = "\u200b\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2060\u2066\u2067\u2068\u2069\ufeff"
+_INVISIBLE_DROP = str.maketrans("", "", SEARCH_INVISIBLE_CHARS)
+
+
+def drop_invisible_marks(raw: str | None) -> str:
+    """``raw`` without direction and zero-width marks; the half-space (ZWNJ) is kept."""
+    return str(raw or "").translate(_INVISIBLE_DROP)
 
 
 def fold_search_text(raw: str | None) -> str:
-    """Lower-cased text where Arabic ي/ك, half-spaces, Persian digits and repeated spaces cannot hide a match."""
-    text = str(raw or "").casefold().translate(_DIGIT_FOLDS)
+    """Lower-cased text where Arabic ي/ك, half-spaces, Persian digits, invisible direction marks and
+    repeated spaces cannot hide a match."""
+    text = drop_invisible_marks(raw).casefold().translate(_DIGIT_FOLDS)
     for arabic, persian in SEARCH_LETTER_FOLDS.items():
         text = text.replace(arabic, persian)
     return " ".join(text.split())

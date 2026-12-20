@@ -84,7 +84,7 @@ class NodeOverviewBuilderTests(unittest.TestCase):
     def test_missing_realtime_shows_dashes(self):
         from app.services.node_traffic import build_nodes_overview
 
-        ov = build_nodes_overview([{"id": 9, "name": "x", "status": "disabled"}], None)
+        ov = build_nodes_overview([{"id": 9, "name": "x", "status": "offline"}], None)
         card = ov["nodes"][0]
         self.assertEqual(card["cpu_text"], "—")
         self.assertEqual(card["mem_text"], "—")

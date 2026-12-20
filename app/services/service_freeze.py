@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import BotUser, Order, OrderStatus, Plan, ServiceFreeze, UserService
 from app.services.account_hold_guard import defer_reenable_to_holds
 from app.services.formatting import parse_expire
+from app.services.held_time import resume_expire_target
 from app.services.pasarguard import PasarGuardError, get_pg, get_pg_for_reseller
 from app.services.service_import import is_external_service
 from app.services.service_freeze_settings import (
@@ -41,6 +42,7 @@ from app.services.service_freeze_settings import (
     freeze_policy,
 )
 from app.services.service_scope import service_shop_id
+from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, is_service_admin_held
 
 logger = logging.getLogger(__name__)
 PANEL_DOWN = "پنل الان پاسخ نداد؛ چند دقیقهٔ دیگر دوباره امتحان کنید"
@@ -98,7 +100,7 @@ async def is_on_paid_plan(session: AsyncSession, service: UserService) -> bool:
 
 async def freeze_button(session: AsyncSession, service: UserService, ui: Mapping[str, Any]) -> str | None:
     """Which freeze button the service's «⚙️ بیشتر» shows, if any."""
-    if not can_be_frozen(service):
+    if not can_be_frozen(service) or await is_service_admin_held(session, int(service.id)):
         return None
     row = await open_freeze(session, int(service.id))
     if row is not None:
@@ -116,6 +118,8 @@ async def _owned_service(session: AsyncSession, user: BotUser, service_id: int, 
         raise ValueError("سرویس یافت نشد")
     if not can_be_frozen(service):
         raise ValueError("این سرویس را نمی‌توان متوقف کرد")
+    if await is_service_admin_held(session, int(service.id)):
+        raise ValueError(SERVICE_HELD_REFUSAL)
     return service
 
 
@@ -276,25 +280,9 @@ async def start_freeze(
 
 
 def _resume_target(row: ServiceFreeze, info: Mapping[str, Any], now: datetime) -> int:
-    """The expiry to write: now plus the time held, plus any change staff made on the panel meanwhile.
-
-    0 means unlimited, only when the panel says so (staff made the service unlimited meanwhile).
-    A user something else already enabled has been using its panel time since, so that expiry is
-    kept as it is: adding the held time again would count it twice.
-    """
-    if "expire" not in info and "expire_date" not in info:
-        raise ValueError("پاسخ پنل تاریخ انقضا ندارد")
-    raw = info.get("expire") if "expire" in info else info.get("expire_date")
-    expire = parse_expire(raw)
-    if expire is None:
-        if raw not in (None, 0, "0", ""):
-            raise ValueError("تاریخ انقضای پنل خوانا نیست")
-        return 0
-    expire_ts = int(expire.timestamp())
-    if str(info.get("status") or "").lower() == "active":
-        return expire_ts
-    staff_change = expire_ts - int(row.frozen_expire) if row.frozen_expire else 0
-    return max(int(now.timestamp()), int(now.timestamp()) + int(row.remaining_seconds) + staff_change)
+    return resume_expire_target(
+        remaining_seconds=int(row.remaining_seconds), frozen_expire=row.frozen_expire, info=info, now=now
+    )
 
 
 async def _close(session: AsyncSession, row: ServiceFreeze, *, expected: str) -> None:

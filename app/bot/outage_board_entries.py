@@ -1,4 +1,4 @@
-"""Entry of the outage board in Telegram, shared by the admin ops hub and its handler."""
+"""Entry of the outage board in Telegram, shared by the owner's «🎧 پشتیبانی» and its handler."""
 
 from __future__ import annotations
 

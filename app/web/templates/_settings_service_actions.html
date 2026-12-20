@@ -25,6 +25,10 @@
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ تمدید خودکار</button></div>
   {% endcall %}
 
+  {% call ds_toggle_sec('تمدید از دسته‌های دیگر', 'مشتری سرویسش را با پلن هر دسته‌ای تمدید می‌کند، نه فقط با پلن‌های دستهٔ خود سرویس.', 's_renewal_other_category', 'rc-other', is_on('renewal_other_category'), sid='renewal-category') %}
+    <p class="ds-desc">با پلنی از دستهٔ دیگر، سرویس روی گروه‌های پلن جدید از نو شروع می‌شود و مانده حجم و زمان قبلی منتقل نمی‌شود؛ مشتری پیش از پرداخت این را در پیش‌نمایش تمدید می‌بیند. پلنی که گروهش را پنل تعیین می‌کند از دستهٔ دیگر انتخاب نمی‌شود. تمدید خودکار همچنان فقط با پلن‌های دستهٔ خود سرویس انجام می‌شود.</p>
+  {% endcall %}
+
   {% call ds_toggle_sec('توقف موقت سرویس', 'مشتری سرویسش را چند روز متوقف می‌کند و روزهای باقی‌مانده‌اش حفظ می‌شود.', 's_service_freeze_enabled', 'sf-enabled', is_on('service_freeze_enabled')) %}
     <p class="ds-desc">از «⚙️ بیشتر» سرویس متوقف می‌شود؛ با «ادامهٔ سرویس» یا در پایان مهلت، با همان روزها دوباره فعال می‌شود.</p>
     {{ plan_scope_field('service_freeze_plans', 'sf-plans') }}

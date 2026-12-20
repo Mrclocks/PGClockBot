@@ -34,6 +34,7 @@ from app.services.representative_unification import (
 )
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.postgres_support import scoped_async_engine
+from tests.pg_role_fakes import as_owner_account, as_parent_account
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,12 +115,14 @@ class ParentPg:
         self.create_admin = AsyncMock(return_value={"username": "child"})
         self.delete_admin = AsyncMock(return_value=True)
         self.get_admin_roles = AsyncMock(return_value=list(_PARENT_PG_ROLES))
+        as_parent_account(self)
         self.modify_admin = AsyncMock(return_value=True)
 
 
 class PlatformPg:
     def __init__(self) -> None:
         self.get_admin_roles = AsyncMock(return_value=list(_PARENT_PG_ROLES))
+        as_owner_account(self)
         self.get_admins = AsyncMock(return_value=[])
         self.get_admins_simple = AsyncMock(return_value=[])
         self.create_admin = AsyncMock()
@@ -518,7 +521,8 @@ class RepresentativeUnificationTests(unittest.IsolatedAsyncioTestCase):
         handler = (ROOT / "app/bot/handlers/reseller_reps.py").read_text(encoding="utf-8")
         self.assertIn("provision_level2_child", handler)
         self.assertIn("assert_staff_can_manage_representatives", handler)
-        self.assertIn("get_pg_for_principal", handler)
+        # Roles come from the shared picker, which reads through the parent's own client.
+        self.assertIn("level2_role_choices", handler)
         self.assertNotIn("get_pg()", handler)
 
     async def test_child_pg_client_not_owner_get_pg(self) -> None:

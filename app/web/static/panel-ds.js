@@ -71,7 +71,8 @@
     const raw = String(input.value).trim();
     const on = btn.hasAttribute("data-ds-empty-is-unlimited") ? raw === "" : raw === "0";
     btn.setAttribute("aria-pressed", on ? "true" : "false");
-    input.readOnly = on;
+    // Never locked: a field reading «نامحدود» still takes a typed number (see unlockUnlimited).
+    input.readOnly = false;
     const wrap = input.closest(".ds-unit");
     if (wrap) wrap.classList.toggle("is-unlimited", on);
   }
@@ -92,6 +93,41 @@
     input.dispatchEvent(new Event("change", { bubbles: true }));
     syncUnlimited(btn);
     if (!on) input.focus();
+  }
+
+  function unlimitedToggleFor(input) {
+    const field = input && input.closest ? input.closest(".form-field") : null;
+    if (!field) return null;
+    return Array.from(field.querySelectorAll("[data-ds-unlimited]")).find((btn) => unlimitedField(btn) === input) || null;
+  }
+
+  function isUnlimitedValue(btn, value) {
+    const raw = String(value).trim();
+    return btn.hasAttribute("data-ds-empty-is-unlimited") ? raw === "" : raw === "" || raw === "0";
+  }
+
+  // Focusing a field that reads «نامحدود» opens it for a number, so the toggle never has to be pressed first.
+  function unlockUnlimited(input) {
+    const btn = unlimitedToggleFor(input);
+    if (!btn || btn.getAttribute("aria-pressed") !== "true") return;
+    if (!btn.hasAttribute("data-ds-empty-is-unlimited")) input.value = "";
+    const wrap = input.closest(".ds-unit");
+    if (wrap) wrap.classList.toggle("is-unlimited", false);
+  }
+
+  // Any number typed into the field applies and switches «نامحدود» off.
+  function editUnlimited(input) {
+    const btn = unlimitedToggleFor(input);
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", isUnlimitedValue(btn, input.value) ? "true" : "false");
+  }
+
+  // Leaving the field without a number makes it «نامحدود» again, as it would save.
+  function settleUnlimited(input) {
+    const btn = unlimitedToggleFor(input);
+    if (!btn) return;
+    if (!btn.hasAttribute("data-ds-empty-is-unlimited") && String(input.value).trim() === "") input.value = "0";
+    syncUnlimited(btn);
   }
 
   /* ---------- Switch groups with counters: [data-ds-perms] ---------- */
@@ -320,6 +356,9 @@
     };
     document.addEventListener("change", onEdit);
     document.addEventListener("input", onEdit);
+    document.addEventListener("focusin", (event) => unlockUnlimited(event.target));
+    document.addEventListener("input", (event) => editUnlimited(event.target));
+    document.addEventListener("focusout", (event) => settleUnlimited(event.target));
     // Fragment modals (reseller/user edit) inject HTML and fire panel:dom-ready — re-sync counters.
     document.addEventListener("panel:dom-ready", (event) => {
       const root = (event && event.detail && event.detail.root) || document;
@@ -335,7 +374,7 @@
     if (form) syncForm(form);
   }
 
-  const api = { syncAll, syncChoice, syncUnlimited, toggleUnlimited, syncForm, missingFields, faDigits, resetPerms, syncPerms, showWhenMatches, unpairedCells };
+  const api = { syncAll, syncChoice, syncUnlimited, toggleUnlimited, unlockUnlimited, editUnlimited, settleUnlimited, syncForm, missingFields, faDigits, resetPerms, syncPerms, showWhenMatches, unpairedCells };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

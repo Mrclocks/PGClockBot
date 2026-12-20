@@ -46,6 +46,8 @@ class VerifyResult:
     # Set when the gateway says the money was paid but it cannot settle this row
     # (e.g. a different amount): staff must review it instead of a retry.
     review_reason: str = ""
+    # True when verify failed due to network/HTTP/key/config error rather than "not paid yet".
+    transient_error: bool = False
 
 
 # Bounds what a rejected provider response can put in one log line.

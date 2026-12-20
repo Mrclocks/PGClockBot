@@ -113,6 +113,11 @@ class PgLinkHealthStateMigrationTests(unittest.TestCase):
 
 
 class MergePersistedUnitTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # The live stats are process-wide; another test in the same worker may have recorded failures.
+        health.reset()
+        self.addCleanup(health.reset)
+
     def test_merge_marks_prior_boot_note(self) -> None:
         live = health.snapshot()
         when = datetime(2026, 11, 4, 10, 0, tzinfo=timezone.utc)

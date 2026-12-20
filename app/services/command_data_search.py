@@ -17,7 +17,7 @@ from app.db.models import BotUser, Order, Role
 from app.py_compat import StrEnum
 from app.services.formatting import order_status_fa
 from app.services.subscription_lookup import find_service_by_link, link_token
-from app.services.user_search import search_bot_users, service_owner_clause
+from app.services.user_search import customer_extra_clause, search_bot_users
 from app.services.users_ops import scoped_users_where
 
 # Per source; the command center pages the combined list.
@@ -65,7 +65,8 @@ def _person_label(user: BotUser) -> str:
 
 
 def _customer_scope(shop_id: int | None):
-    return BotUser.reseller_id.is_(None) if shop_id is None else scoped_users_where(shop_id)
+    """Customers of the shop (None = platform): attributed to it or a recorded member, as in the user lists."""
+    return scoped_users_where(shop_id)
 
 
 async def _link_owner(session: AsyncSession, query: str, scope: DataScope) -> list[DataHit]:
@@ -92,7 +93,7 @@ async def _people(session: AsyncSession, query: str, scope: DataScope) -> list[D
             query,
             scope=_customer_scope(scope.shop_id),
             limit=DATA_LIMIT,
-            also=service_owner_clause(query, shop_id=scope.shop_id),
+            also=customer_extra_clause(query, shop_id=scope.shop_id),
         )
         hits.extend(DataHit(DataKind.CUSTOMER, int(u.id), _person_label(u), "مشتری") for u in customers)
     if scope.resellers:

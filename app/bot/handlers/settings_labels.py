@@ -3,7 +3,8 @@
 The section first asks whose menu (customer, admin panel, reseller panel); each audience then lists
 its button groups, and a group opens the usual field list. Callback data:
 ``<prefix>:st:sec:labels`` audiences, ``<prefix>:st:lab:<audience>`` groups,
-``<prefix>:st:sub:labels:<group>`` fields.
+``<prefix>:st:sub:labels:<group>`` fields. Colors have their own screen, «🎨 رنگ دکمه‌ها», beside
+this one in «ظاهر و دکمه‌ها»; they are not repeated here.
 """
 
 from __future__ import annotations
@@ -13,7 +14,12 @@ from typing import Any
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot import keyboards as kb
-from app.services.settings_button_labels import LABEL_AUDIENCES, label_audience, label_subs_for
+from app.bot.payment_list_entries import list_callback
+from app.services.settings_button_labels import (
+    LABEL_AUDIENCES,
+    label_audience,
+    label_subs_for,
+)
 
 LABELS_SECTION = "labels"
 _TITLE_PREFIXES = ("دکمه‌های ادمین — ", "دکمه‌های ")
@@ -57,10 +63,11 @@ def labels_audience_panel(prefix: str, audience: str, subs: list[Sub]) -> Panel 
 
 
 def sub_back(prefix: str, sec_id: str, sub_id: str) -> str:
-    """Back from a field list: a label group returns to its audience, others to their section."""
+    """Back from a field list: a label group returns to its audience, a payment list's settings to
+    that list, others to their section."""
     if sec_id == LABELS_SECTION:
         return f"{prefix}:st:lab:{label_audience(sub_id)}"
-    return f"{prefix}:st:sec:{sec_id}"
+    return list_callback(prefix, sec_id, sub_id) or f"{prefix}:st:sec:{sec_id}"
 
 
 def resolve_sub(sections: dict[str, dict], sec_id: str, sub_id: str) -> tuple[str, Sub] | None:

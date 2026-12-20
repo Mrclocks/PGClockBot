@@ -18,6 +18,7 @@ from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner_handler
 from app.bot.handlers.admin_settings import CUSTOM_PRICE
+from app.bot.handlers.reseller_plan_capacity_admin import capacity_rows
 from app.config import get_settings
 from app.db.models import BotUser, Plan, ResellerPlan
 from app.services.billing import PaygRateError, require_positive_payg_rate
@@ -35,8 +36,9 @@ from app.services.resellers import (
 )
 from app.bot import menu_nav as nav
 from app.bot.list_pages import page_line, page_number, page_of, pager_row
+from app.bot.plans_audience_tabs import plans_overview_rich, plans_overview_text_keyboard
 from app.bot.nav_inline import present_inline_only
-from app.bot.nav_input import PROMPT_MSG_ID, form_origin
+from app.bot.nav_input import CLEAR_ANSWER, PROMPT_MSG_ID, UNLIMITED_ANSWER, form_origin
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.services.users import get_all_settings, get_setting, on, set_setting
 from app.services.trial_offer import (
@@ -182,10 +184,17 @@ def _back_row(cb: str, ui: dict | None = None) -> list[InlineKeyboardButton]:
 async def _persist(session: AsyncSession) -> None:
     await session.commit()
 
+async def _platform_trial(session: AsyncSession) -> Plan | None:
+    """The owner's trial plan; a shop's own trial plan never stands in for it."""
+    return await session.scalar(
+        select(Plan)
+        .where(Plan.is_trial.is_(True), Plan.owner_reseller_id.is_(None))
+        .order_by(Plan.id)
+        .limit(1)
+    )
+
 async def _ensure_trial(session: AsyncSession) -> Plan:
-    trial = (
-        await session.execute(select(Plan).where(Plan.is_trial.is_(True)))
-    ).scalar_one_or_none()
+    trial = await _platform_trial(session)
     if trial:
         return trial
     trial = Plan(
@@ -244,7 +253,9 @@ async def users_plans_overview_view(session: AsyncSession, page_index: int = 0) 
     from app.bot.nav_inline import admin_plans_audience_keyboard
 
     ui = await get_all_settings(session)
-    result = await session.execute(exclude_custom_order_plans(select(Plan)).order_by(Plan.sort_order, Plan.id))
+    # The owner's plans only: each shop lists its own catalog in its own bot.
+    platform_plans = select(Plan).where(Plan.owner_reseller_id.is_(None))
+    result = await session.execute(exclude_custom_order_plans(platform_plans).order_by(Plan.sort_order, Plan.id))
     plans = list(result.scalars().all())
     fixed = [p for p in plans if not p.is_trial]
     trial = [p for p in plans if p.is_trial][:1]
@@ -309,7 +320,11 @@ async def present_plans_overview(
     text, markup = await view(session, page_index)
     if state is not None:
         await state.update_data(_adm_plans_aud=audience, _adm_plans_kind=None)
-    await present_nav_panel(message, text=text, inline=markup, state=state)
+    await present_nav_panel(
+        message, text=text, inline=markup, state=state,
+        rich_message=plans_overview_rich(text, audience),
+        text_inline=plans_overview_text_keyboard(markup, audience),
+    )
 
 
 async def send_users_plans_overview(
@@ -330,7 +345,9 @@ async def users_fixed_list_view(session: AsyncSession, page_index: int = 0) -> t
 
     ui = await get_all_settings(session)
     result = await session.execute(
-        exclude_custom_order_plans(select(Plan).where(Plan.is_trial.is_(False))).order_by(Plan.sort_order, Plan.id)
+        exclude_custom_order_plans(
+            select(Plan).where(Plan.is_trial.is_(False), Plan.owner_reseller_id.is_(None))
+        ).order_by(Plan.sort_order, Plan.id)
     )
     page = page_of(list(result.scalars().all()), page_index, USER_PLANS_PAGE_SIZE)
     if not page.total:
@@ -391,9 +408,7 @@ async def send_users_custom(message: Message, session: AsyncSession) -> None:
     await present_inline_only(message, text=text, inline=markup)
 
 async def _build_trial_screen(session: AsyncSession) -> tuple[str, InlineKeyboardMarkup]:
-    trial = (
-        await session.execute(select(Plan).where(Plan.is_trial.is_(True)))
-    ).scalar_one_or_none()
+    trial = await _platform_trial(session)
     ui = await get_all_settings(session)
     if trial:
         gb = (
@@ -1082,11 +1097,12 @@ async def trial_ask_gb(callback: CallbackQuery, state: FSMContext, db_user: BotU
     await ask_text(
         callback,
         state,
-        prompt="حجم را به گیگابایت بفرستید. برای نامحدود <code>0</code> بفرستید:",
+        prompt="حجم را به گیگابایت بفرستید، یا «♾ نامحدود» را بزنید:",
         cancel_code="adm_pln",
         return_to="adm:plans:kind:users:trial",
         fsm_state=AdminPlansStates.trial_gb,
         edit=True,
+        quick=(UNLIMITED_ANSWER,),
     )
 
 @router.message(AdminPlansStates.trial_gb)
@@ -1535,6 +1551,7 @@ def _resplan_detail_keyboard(plan: ResellerPlan) -> InlineKeyboardMarkup:
         rows.append(
             [InlineKeyboardButton(text="✏️ نرخ / گیگ", callback_data=f"adm:resplan:edit:rate:{pid}")]
         )
+    rows.extend(capacity_rows(plan))
     rows.append(
         [InlineKeyboardButton(text="📁 گروه PG", callback_data=f"adm:resplan:edit:grp:{pid}")]
     )
@@ -1851,7 +1868,7 @@ async def resplan_edit_ask(
         "name": "نام جدید:",
         "price": "قیمت بسته (تومان):" if is_addon_plan(plan) else "قیمت ورود (تومان):",
         "rate": "نرخ هر گیگ (تومان):",
-        "desc": "توضیح (خالی = حذف):",
+        "desc": "توضیح را بفرستید، یا «🗑 پاک کردن» را بزنید:",
         "addon_gb": "حجم بسته (گیگابایت):",
         "addon_users": "تعداد کاربر بسته:",
         "extra_gb": "قیمت هر گیگ اضافه (تومان):",
@@ -1871,6 +1888,7 @@ async def resplan_edit_ask(
         return_to=f"adm:resplan:view:{pid_raw}",
         fsm_state=AdminPlansStates.res_plan_edit_field,
         edit=True,
+        quick=(CLEAR_ANSWER,) if field == "desc" else (),
     )
 
 async def _show_resplan_groups(callback: CallbackQuery, state: FSMContext, plan_id: int) -> None:
@@ -2094,7 +2112,8 @@ async def resplan_edit_save(
                 require_positive_payg_rate(new_rate)
             plan.price_per_gb = new_rate
         elif field == "desc":
-            plan.description = text or None
+            # Telegram cannot send an empty message; the clear button sends «-».
+            plan.description = None if text == CLEAR_ANSWER.value else (text or None)
         elif field == "addon_gb":
             if not is_addon or str(getattr(plan, "plan_kind", "")) != "addon_volume":
                 await message.answer("این فیلد فقط برای بسته حجم است.")
@@ -2731,6 +2750,7 @@ async def _save_reseller_plan(
         extra_user_price=0,
         web_permissions=DEFAULT_FEATURE_PERMS,
         bot_permissions=DEFAULT_FEATURE_PERMS,
+        can_approve_receipts="payments" in {p.strip() for p in DEFAULT_FEATURE_PERMS.split(",") if p.strip()},
         create_pg_admin=True,
         create_web_access=True,
         button_style=button_style,

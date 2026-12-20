@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, page_header, empty_state, stat_strip %}
 {% from "_settings_hub.html" import settings_menu %}
-{% from "_ds.html" import ds_toggle_sec %}
+{% from "_ds.html" import ds_switch, ds_toggle_sec %}
 {% from "_gift_plan_field.html" import gift_plan_field %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals %}
 {% set status_tones = {'pending': 'neutral', 'available': 'ok', 'applying': 'warn', 'applied': 'ok', 'review': 'warn', 'expired': 'neutral', 'cancelled': 'neutral'} %}
@@ -49,13 +49,16 @@
 
 <form method="post" action="/referral-gifts/settings" class="form-stack ds-page-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  {% call ds_toggle_sec('هدیهٔ دعوت', 'وقتی دوستِ دعوت‌شده اولین خریدش را انجام دهد، حجم، روز یا یک سرویس تازه به هر دو طرف هدیه داده می‌شود و مشتری آن را از «هدیه‌های من» استفاده می‌کند.', 'enabled', 'rg-enabled', settings.enabled) %}
+  {% call ds_toggle_sec('هدیهٔ دعوت', 'وقتی دوستِ دعوت‌شده اولین خریدش را انجام دهد (یا با گزینهٔ «بدون خرید»، همان وقت عضویت)، حجم، روز یا یک سرویس تازه به هر دو طرف هدیه داده می‌شود و مشتری آن را از «هدیه‌های من» استفاده می‌کند.', 'enabled', 'rg-enabled', settings.enabled) %}
     {% if settings.enabled and not settings.gives_anything %}
     <div class="ds-note">هنوز برای هیچ طرف هدیه‌ای تعیین نشده است؛ تا مقدار هدیه را وارد نکنید هدیه‌ای داده نمی‌شود.</div>
     {% endif %}
     <div class="ds-grid-2">
       {{ gift_side_fields('inviter', 'هدیهٔ دعوت‌کننده', settings.inviter) }}
       {{ gift_side_fields('invitee', 'هدیهٔ دوست دعوت‌شده', settings.invitee) }}
+    </div>
+    <div class="ds-rows">
+      {{ ds_switch('on_signup', 'هدیه بدون خرید', 'روشن: هدیه همان وقتی داده می‌شود که دوست با لینک یا کد دعوت عضو ربات شود و منتظر خرید نمی‌ماند؛ حداقل مبلغ خرید روی آن اثری ندارد. ساخت حساب جعلی برای گرفتن هدیه آسان‌تر می‌شود، پس دورهٔ انتظار و سقف ماهانه را نگه دارید.', settings.on_signup, id='rg-on-signup') }}
     </div>
     <div class="ds-grid-2">
       <label class="form-field">حداقل مبلغ خرید
@@ -75,7 +78,7 @@
         <small class="muted">هدیهٔ استفاده‌نشده بعد از این مدت منقضی می‌شود</small>
       </label>
     </div>
-    <div class="ds-note">فقط اولین خرید پولی دوست دعوت‌شده هدیه دارد؛ خرید تست، تمدید و خرید نماینده حساب نمی‌شود. اگر پرداخت باطل یا سرویس لغو شود، هدیهٔ آزادنشده هم لغو می‌شود. هدیهٔ حجم و روز روی سرویس‌های نامحدود اعمال نمی‌شود و هزینه‌اش مثل حجم اضافه از اعتبار فروشگاه کم می‌شود؛ هزینهٔ سرویس هدیه مثل یک فروش کم می‌شود.</div>
+    <div class="ds-note">بدون گزینهٔ «هدیه بدون خرید» فقط اولین خرید پولی دوست دعوت‌شده هدیه دارد و هر دوست فقط یک بار هدیه می‌آورد؛ خرید تست، تمدید و خرید نماینده حساب نمی‌شود. اگر پرداخت باطل یا سرویس لغو شود، هدیهٔ آزادنشده هم لغو می‌شود. هدیهٔ حجم و روز روی سرویس‌های نامحدود اعمال نمی‌شود و هزینه‌اش مثل حجم اضافه از اعتبار فروشگاه کم می‌شود؛ هزینهٔ سرویس هدیه مثل یک فروش کم می‌شود.</div>
     <div class="actions"><button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیرهٔ تنظیمات</button></div>
   {% endcall %}
 </form>

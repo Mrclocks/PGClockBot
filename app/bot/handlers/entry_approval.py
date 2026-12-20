@@ -84,7 +84,7 @@ async def admin_decide(
         return
     await callback.answer(DECIDED_ALERTS[action], show_alert=True)
     await settle_admin_cards(session, callback.bot, decision, actor=actor)
-    await tell_customer(session, decision)
+    await tell_customer(session, decision, bot=callback.bot)
 
 
 @router.message(F.contact)
@@ -115,7 +115,12 @@ async def receive_entry_phone(
         await message.answer(domain_error_text(exc))
         return
     await message.answer(PHONE_RECEIVED, reply_markup=ReplyKeyboardRemove())
-    await run_entry_gate(message, session, db_user, ui=ui, shop_id=shop_id, phone=contact.phone_number)
+    if not await run_entry_gate(message, session, db_user, ui=ui, shop_id=shop_id, phone=contact.phone_number):
+        # The phone step alone let the customer in: show the menu at once.
+        await render_home(
+            message, session, db_user, seed_reply_kb=True,
+            is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id,
+        )
 
 
 @router.callback_query(F.data == CUSTOMER_ENTER_CALLBACK)

@@ -36,6 +36,7 @@ from app.services.service_freeze import (
 )
 from app.services.service_preferences import owner_reset_values
 from app.services.service_scope import service_shop_id
+from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, is_service_admin_held
 from app.services.subscription_link_store import LinkScope, link_after_revoke, save_links
 from app.services.service_transfer_settings import (
     DONE_ACTION,
@@ -107,6 +108,8 @@ async def _assert_transferable(session: AsyncSession, service: UserService) -> N
         raise ValueError("این سرویس را نمی‌توان منتقل کرد")
     if await open_freeze(session, int(service.id)) is not None:
         raise ValueError("سرویس متوقف است؛ اول آن را از حالت توقف خارج کنید")
+    if await is_service_admin_held(session, int(service.id)):
+        raise ValueError(SERVICE_HELD_REFUSAL)
     # An unpaid or undelivered order would later charge the sender or apply to the new owner's service.
     if await has_open_order(session, int(service.id)):
         raise ValueError("یک سفارش باز روی این سرویس هست؛ بعد از پایان یا لغو آن دوباره تلاش کنید")

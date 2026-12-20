@@ -530,6 +530,17 @@ async def delete_preset(session: AsyncSession, shop_id: int | None, preset_id: i
     return bool(result.rowcount)
 
 
+async def sellable_plan_options(session: AsyncSession, shop_id: int | None) -> list[tuple[int, str]]:
+    """(id, name) of the sender's own sellable plans, in the catalog's order: what a plan button may open."""
+    return await _plan_options(session, await sellable_plan_ids(session, shop_id))
+
+
+def plan_button_label(name: str) -> str:
+    """A plan button's text: the plan's name, cut to the label limit."""
+    label = _CONTROL_RE.sub("", name or "").strip()
+    return label[:LABEL_MAX] if label else PLAN_LABEL
+
+
 async def _plan_options(session: AsyncSession, plan_ids: frozenset[int]) -> list[tuple[int, str]]:
     if not plan_ids:
         return []

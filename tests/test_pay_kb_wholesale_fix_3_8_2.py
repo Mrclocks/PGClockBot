@@ -42,6 +42,11 @@ class PaymentActivityReasonTests(unittest.TestCase):
         self.assertIn("10", reason)
 
 
+    def test_a_payment_without_a_method_reads_as_a_payment(self):
+        payment = SimpleNamespace(order=None, order_id=None, method=None, amount=1000)
+        self.assertIn("پرداخت", _payment_activity_reason(payment))
+        self.assertNotIn("—", _payment_activity_reason(payment))
+
 class OrderQuantityFallbackTests(unittest.TestCase):
     def test_note_fallback(self):
         order = SimpleNamespace(quantity=0, note="wholesale:8")

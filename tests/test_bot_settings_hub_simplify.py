@@ -13,14 +13,13 @@ class BotSettingsHubIATests(unittest.TestCase):
 
         self.assertEqual(
             HUB_ORDER,
-            ["shop", "menu", "labels", "pay", "access", "limits", "buy", "support", "guides", "notify"],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "resellers"],
         )
-        self.assertNotIn("service", HUB_ORDER)
-        self.assertIn("service", SECTIONS)  # deep plans callbacks still resolve
+        self.assertNotIn("service", SECTIONS)
         self.assertIn("access", SECTIONS)
-        self.assertEqual(SECTIONS["shop"]["title"], "فروشگاه و متن‌ها")
-        self.assertEqual(SECTIONS["menu"]["title"], "چیدمان، رنگ و تاریخ")
-        self.assertEqual(SECTIONS["access"]["title"], "تحویل سرویس")
+        self.assertEqual(SECTIONS["shop"]["title"], "فروشگاه و ربات")
+        self.assertEqual(SECTIONS["menu"]["title"], "ظاهر و دکمه‌ها")
+        self.assertEqual(SECTIONS["access"]["title"], "امکانات سرویس مشتری")
 
         labels = [lab for _, lab in _admin_settings_submenu_entries()]
         self.assertEqual(len(labels), len(HUB_ORDER))
@@ -34,19 +33,7 @@ class BotSettingsHubIATests(unittest.TestCase):
 
         self.assertEqual(
             HUB_ORDER,
-            [
-                "shop",
-                "menu",
-                "labels",
-                "pay",
-                "access",
-                "limits",
-                "buy",
-                "support",
-                "guides",
-                "notify",
-                "bot",
-            ],
+            ["menu", "shop", "texts", "pay", "buy", "trial", "access", "loyalty", "limits", "support", "notify", "bot"],
         )
         self.assertEqual(SECTIONS["notify"]["title"], "اعلان‌ها")
         self.assertEqual(SECTIONS["bot"]["title"], "ربات")
@@ -54,15 +41,16 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertEqual(
             labels,
             [
-                "🏪 نام و متن‌ها",
-                "🎨 ظاهر منو",
-                "🔤 متن دکمه‌ها",
+                "🎨 ظاهر و دکمه‌ها",
+                "🏪 فروشگاه و ربات",
+                "💬 متن پیام‌ها",
                 "💳 پرداخت",
-                "📦 تحویل سرویس",
+                "🛒 خرید",
+                "🧪 اکانت تست",
+                "🔧 امکانات سرویس مشتری",
+                "🎁 باشگاه و دعوت",
                 "🔐 ورود و عضویت",
-                "🧾 قوانین خرید",
-                "🎧 پشتیبان‌ها",
-                "📚 آموزش اتصال",
+                "🎧 پشتیبانی و آموزش",
                 "🔔 اعلان‌ها",
                 "🤖 ربات",
             ],
@@ -79,9 +67,9 @@ class BotSettingsHubIATests(unittest.TestCase):
         }
         self.assertIn("qr_enabled", access_keys)
         self.assertNotIn("force_join_enabled", access_keys)
-        service_subs = {s[0] for s in SECTIONS["service"]["subs"]}
-        self.assertNotIn("qr", service_subs)
-        self.assertNotIn("force", service_subs)
+        trial_subs = {s[0] for s in SECTIONS["trial"]["subs"]}
+        self.assertNotIn("qr", trial_subs)
+        self.assertNotIn("force", trial_subs)
         # Forced channel membership lives with the other entry gates in «limits».
         self.assertEqual(_owner_screen_for_key("force_join_enabled"), ("limits", "force"))
         self.assertEqual(_owner_screen_for_key("show_sub_link_in_text"), ("access", "qr"))
@@ -147,7 +135,7 @@ class BotSettingsHubIATests(unittest.TestCase):
         self.assertEqual(mapping["🔔 اعلان‌ها"], "res_st_notify")
         self.assertNotIn("فروشگاه و متون", mapping)
         flat = [b.text for row in reseller_settings_reply_keyboard(ui).keyboard for b in row]
-        self.assertIn("🏪 نام و متن‌ها", flat)
+        self.assertIn("🏪 فروشگاه و ربات", flat)
         self.assertNotIn("🌐 وب‌پنل", flat)
 
     def test_user_cannot_see_settings_hub_labels(self):
