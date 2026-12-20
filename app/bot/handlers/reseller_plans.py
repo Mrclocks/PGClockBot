@@ -15,6 +15,7 @@ from app.bot import keyboards as kb
 from app.bot.list_pages import page_number
 from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER
 from app.bot.handlers.plan_extra_offer_bot import open_offer_row
+from app.bot.handlers.plan_start_bot import open_start_row
 from app.bot.handlers.shop_plan_fields import basic_field_rows, shop_quota_staff
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser, Plan, ResellerProfile
@@ -32,6 +33,7 @@ from app.services.plan_hwid import (
     device_limit_from_bot_text,
     plan_device_status,
 )
+from app.services.plan_start import plan_start_status
 from app.services.renewal_carry import CARRY_CODES, carry_button_text, carry_status_text, toggle_plan_carry
 from app.services.plans_catalog import (
     load_pg_plan_options,
@@ -142,6 +144,7 @@ def _plan_item_kb(plan: Plan) -> InlineKeyboardMarkup:
             ],
             [InlineKeyboardButton(text="✏️ توضیح", callback_data=f"res:plan:desc:{plan.id}")],
             [InlineKeyboardButton(text="📱 سقف دستگاه", callback_data=f"res:plan:hwid:{plan.id}")],
+            open_start_row(plan),
             [
                 InlineKeyboardButton(
                     text="🏷 برچسب دسته",
@@ -179,6 +182,7 @@ def _plan_text(plan: Plan, *, category_name: str | None = None) -> str:
         f"توضیح: {description}\n"
         f"مانده در تمدید: {carry_status_text(plan)}\n"
         f"سقف دستگاه: {plan_device_status(plan)}\n"
+        f"شروع زمان سرویس: {plan_start_status(plan)}\n"
         f"پاسارگارد: {src}\n"
         f"وضعیت: {'فعال' if plan.is_active else 'خاموش'}"
     )

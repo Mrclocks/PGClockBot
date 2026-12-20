@@ -9,6 +9,7 @@ import asyncio
 import secrets
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Optional
 from urllib.parse import quote
 
@@ -337,6 +338,39 @@ def _checked_hwid_limit(value: int) -> int:
     return value
 
 
+@dataclass(frozen=True, slots=True)
+class OnHoldStart:
+    """A user that waits for its first connection, then runs for ``duration_seconds``.
+
+    ``timeout_ts`` is when PasarGuard stops waiting (its ``on_hold_timeout``); ``None`` waits
+    without a cap.
+    """
+
+    duration_seconds: int
+    timeout_ts: int | None = None
+
+
+def _iso_utc(ts: int) -> str:
+    """A Unix time as the ISO date PasarGuard accepts (newer panels prefer it to a number)."""
+    return (
+        datetime.fromtimestamp(int(ts), tz=timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    )
+
+
+def on_hold_payload(start: OnHoldStart) -> dict[str, Any]:
+    """The fields that make a PasarGuard user wait «on hold» for its first connection."""
+    if start.duration_seconds <= 0:
+        raise ValueError("on-hold period must be positive")
+    payload: dict[str, Any] = {
+        "status": "on_hold",
+        "expire": 0,
+        "on_hold_expire_duration": int(start.duration_seconds),
+    }
+    if start.timeout_ts is not None:
+        payload["on_hold_timeout"] = _iso_utc(start.timeout_ts)
+    return payload
+
+
 def build_user_create_payload(
     *,
     username: str,
@@ -346,16 +380,16 @@ def build_user_create_payload(
     hwid_limit: int | None = None,
     note: str | None = None,
     status: str = "active",
+    on_hold: OnHoldStart | None = None,
 ) -> dict[str, Any]:
     """Payload compatible with current PasarGuard UserCreate schema.
 
     When ``group_ids`` is None or empty the key is omitted so a limited panel
     admin can receive whatever groups the panel assigns by default. Callers
     that intentionally choose groups must pass a non-empty list (and enforce
-    their allow-list before calling).
+    their allow-list before calling). ``on_hold`` creates the user waiting for
+    its first connection: no expiry, the period as ``on_hold_expire_duration``.
     """
-    from datetime import datetime, timezone
-
     payload: dict[str, Any] = {
         "username": username,
         "status": status,
@@ -366,17 +400,10 @@ def build_user_create_payload(
         payload["group_ids"] = chosen
     if data_limit is not None:
         payload["data_limit"] = int(data_limit)
-    if expire_ts is not None:
-        if expire_ts <= 0:
-            payload["expire"] = 0
-        else:
-            # Prefer ISO datetime (newer PG); timestamp still accepted by validators.
-            payload["expire"] = (
-                datetime.fromtimestamp(int(expire_ts), tz=timezone.utc)
-                .replace(microsecond=0)
-                .isoformat()
-                .replace("+00:00", "Z")
-            )
+    if on_hold is not None:
+        payload.update(on_hold_payload(on_hold))
+    elif expire_ts is not None:
+        payload["expire"] = 0 if expire_ts <= 0 else _iso_utc(expire_ts)
     if hwid_limit is not None:
         # None inherits the role/global fallback; 0 turns the HWID check off.
         payload["hwid_limit"] = _checked_hwid_limit(hwid_limit)
@@ -438,8 +465,6 @@ def build_user_modify_payload(
     sends an explicit ``null``, which PasarGuard reads as "inherit the role/global fallback";
     leaving both out keeps the user's current value.
     """
-    from datetime import datetime, timezone
-
     payload: dict[str, Any] = {}
     if username is not None:
         payload["username"] = username
@@ -448,15 +473,7 @@ def build_user_modify_payload(
     if data_limit is not None:
         payload["data_limit"] = int(data_limit)
     if expire_ts is not None:
-        if expire_ts <= 0:
-            payload["expire"] = 0
-        else:
-            payload["expire"] = (
-                datetime.fromtimestamp(int(expire_ts), tz=timezone.utc)
-                .replace(microsecond=0)
-                .isoformat()
-                .replace("+00:00", "Z")
-            )
+        payload["expire"] = 0 if expire_ts <= 0 else _iso_utc(expire_ts)
     if hwid_limit is not None and clear_hwid_limit:
         raise ValueError("hwid_limit and clear_hwid_limit are mutually exclusive")
     if hwid_limit is not None:

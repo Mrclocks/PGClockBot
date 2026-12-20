@@ -19,6 +19,7 @@ from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin, require_bot_owner_handler
 from app.bot.handlers.admin_states import AdminStates
 from app.bot.handlers.plan_extra_offer_bot import open_offer_row
+from app.bot.handlers.plan_start_bot import open_start_row
 from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER, QuickAnswer, finish_text_step, form_origin
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.config import get_settings
@@ -29,6 +30,7 @@ from app.services.formatting import format_toman
 from app.services.pasarguard import get_pg
 from app.services.plans_catalog import plan_groups_denial, plan_template_denial, role_requires_template
 from app.services.plan_hwid import BOT_DEVICE_PROMPT, device_limit_from_bot_text, plan_device_status, set_plan_device_limit
+from app.services.plan_start import plan_start_status
 from app.services.plan_panel_groups import PANEL_GROUPS_LABEL, plan_has_pg_link, plan_uses_panel_groups
 from app.services.redact import user_safe_error
 from app.services.renewal_carry import carry_button_text, CARRY_CODES, carry_status_text, toggle_plan_carry
@@ -124,6 +126,7 @@ async def _plan_detail_text(p: Plan, *, category_name: str | None = None) -> str
         f"مدت: {format_plan_duration_days(p.duration_days)}\n"
         f"حجم: {gb}\n"
         f"سقف دستگاه: {plan_device_status(p)}\n"
+        f"شروع زمان سرویس: {plan_start_status(p)}\n"
         f"برچسب دسته: {cat}\n"
         f"مانده در تمدید: {carry_status_text(p)}\n"
         f"وضعیت: {'فعال' if p.is_active else 'خاموش'}\n"
@@ -184,6 +187,7 @@ def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMark
             for code, kind in CARRY_CODES.items()
         ],
         open_offer_row(p),
+        open_start_row(p),
         [
             kb._ikb(
                 "⏸ خاموش" if p.is_active else "▶️ روشن",

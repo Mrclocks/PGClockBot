@@ -29,6 +29,7 @@ from app.db.models import Plan
 from app.services.catalog_pricing import annotate_prices, displayed_quote
 from app.services.custom_plan_offer import custom_plan_offers
 from app.services.plan_hwid import plan_hwid_value
+from app.services.plan_start import start_applies
 from app.services.dashboard_trend import today_summary
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_auth import load_mini_user, load_reseller_profile, resolve_mini_persona
@@ -78,7 +79,7 @@ async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = 
 
 
 def catalog_plan_row(plan: Plan) -> dict:
-    """One plan as the Mini App lists it: name, displayed quote, length, volume and devices."""
+    """One plan as the Mini App lists it: name, displayed quote, length, volume, devices and start."""
     return {
         "id": plan.id,
         "name": plan.name,
@@ -88,6 +89,8 @@ def catalog_plan_row(plan: Plan) -> dict:
         "gb": plan.data_limit_gb,
         # Device limit: null when the plan leaves it to the panel, 0 for unlimited devices.
         "devices": plan_hwid_value(plan),
+        # The period starts at the first connection instead of at purchase.
+        "starts_on_connect": start_applies(plan),
         "is_trial": bool(plan.is_trial),
     }
 

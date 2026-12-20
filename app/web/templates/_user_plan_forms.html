@@ -5,6 +5,7 @@
 {% from "_plan_category_field.html" import plan_category_field %}
 {% from "_custom_plan_form.html" import custom_plan_fields, first_free_place with context %}
 {% from "_device_limit_field.html" import device_limit_field %}
+{% from "_plan_start_field.html" import plan_start_field %}
 
 {% macro group_tags(selected=(), panel_groups=false) -%}
 <div class="ds-tags">
@@ -82,6 +83,7 @@
         </div>
       </div>
       {{ device_limit_field('user-plan', snap=pg_limit_snapshot) }}
+      {{ plan_start_field('user-plan', 'plan-mode', snap=pg_limit_snapshot) }}
       <div class="ds-rows">
         {{ ds_switch('carry_remaining_volume', 'انتقال حجم مانده در تمدید', 'حجم مانده سرویس به حجم پلن اضافه می‌شود؛ خاموش: فقط حجم همین پلن', true) }}
         {{ ds_switch('carry_remaining_time', 'انتقال زمان مانده در تمدید', 'روزهای مانده سرویس به مدت پلن اضافه می‌شود؛ خاموش: دوره از همین الان با مدت همین پلن شروع می‌شود', true) }}
@@ -163,6 +165,7 @@
         </div>
       </div>
       {{ device_limit_field('trial-plan', trial.hwid_policy if trial else 'panel', trial.hwid_limit if trial else none, pg_limit_snapshot) }}
+      {{ plan_start_field('trial-plan', 'trial-mode', trial.start_on_first_connect if trial else false, trial.first_connect_wait_days if trial else none, pg_limit_snapshot) }}
     {% endcall %}
     {% call ds_sec('اتصال پاسارگارد', sid='utp-sec-pg') %}
       {{ pg_mode('trial-mode', 'mode', trial and trial.pg_template_id, template_only=pg_template_only) }}

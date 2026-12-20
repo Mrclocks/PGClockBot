@@ -66,6 +66,7 @@ from app.services.pasarguard import (
 )
 from app.services.purchase_contact import CONTACT_REQUIRED_MESSAGE, purchase_contact_needed, require_purchase_contact
 from app.services.plan_hwid import make_room_for_device_limit, plan_hwid_value, template_followup_payload
+from app.services.plan_start import delivery_on_hold, delivery_wait_seconds
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
 from app.services.random_discounts import apply_random_discount
 from app.services.order_discounts import record_code_discount, release_order_discounts
@@ -2651,6 +2652,9 @@ async def deliver_order(
         if plan.duration_days:
             expire = int(time.time()) + plan.duration_days * 86400
         hwid_value = plan_hwid_value(plan)
+        # A first-connection plan creates the user on hold; ``expire`` stays the period the
+        # role gate checks, as PasarGuard checks the on-hold period against the same bounds.
+        on_hold = delivery_on_hold(plan, now_ts=int(time.time()))
 
         # Reseller shop orders must always quota-check + assign ownership.
         # Creating as owner without set_owner would bypass PasarGuard max_users.
@@ -2666,6 +2670,7 @@ async def deliver_order(
                     hwid_limit=hwid_value,
                     from_template=bool(plan.pg_template_id),
                     template_id=plan.pg_template_id or None,
+                    on_hold_timeout=delivery_wait_seconds(plan),
                     quantity=qty,
                 )
             except ProvisionError as e:
@@ -2720,6 +2725,7 @@ async def deliver_order(
                             expire_ts=expire,
                             hwid_limit=hwid_value,
                             note=note,
+                            on_hold=on_hold,
                         )
                     )
                 except PasarGuardError as exc:

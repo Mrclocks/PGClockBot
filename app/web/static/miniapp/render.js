@@ -493,7 +493,7 @@
   function planMetaText(p) {
     const days = p.days ? `${num(p.days)} روز` : "نامحدود";
     const gb = p.gb == null || p.gb === "" ? "حجم نامحدود" : `${num(p.gb)} گیگ`;
-    return `${days}، ${gb}${deviceMetaText(p.devices)}`;
+    return `${days}، ${gb}${deviceMetaText(p.devices)}${p.starts_on_connect === true ? "، شروع از اولین اتصال" : ""}`;
   }
 
   /** The plan's device limit: null leaves it to the panel (nothing shown), 0 is unlimited. */
