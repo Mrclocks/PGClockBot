@@ -1182,7 +1182,7 @@
       <section class="card list-card" aria-label="تیکت‌های من"><h2 class="card-title">تیکت‌های من</h2>
         ${tickets.length ? tickets.map((t) => `<button type="button" class="list-row" data-action="open-ticket" data-id="${Number(t.id) || 0}">
           <span class="list-row-label"><span>${esc(t.subject)}</span><span class="muted sm">، <bdi>#${esc(num(t.id))}</bdi></span></span>
-          ${badge(t.status_fa, TICKET_TONES[t.status] || "")}
+          ${t.has_new_answer ? badge("پاسخ تازه", "ok") : badge(t.status_fa, TICKET_TONES[t.status] || "")}
         </button>`).join("") : '<p class="muted sm">هنوز تیکتی ندارید.</p>'}
       </section>`;
   }
@@ -1282,6 +1282,7 @@
     return t.can_reply === undefined ? !t.is_closed : !!t.can_reply;
   }
 
+  /** The customer's ticket: the thread, one primary «ارسال», and closing as a row below while it is open. */
   function ticketThreadHtml(t) {
     const id = Number(t.id) || 0;
     return `<header class="view-head">
@@ -1298,7 +1299,10 @@
           ${t.is_closed ? '<p class="muted sm">پاسخ شما همین تیکت را دوباره باز می‌کند.</p>' : ""}
           <label class="form-field"><span class="visually-hidden">پاسخ شما</span><textarea name="body" rows="3" maxlength="${limitOf(t.body_max, 2000)}" placeholder="پاسخ خود را بنویسید"></textarea></label>
           <button type="submit" class="btn block">ارسال</button>
-        </form>`}`;
+        </form>`}
+      ${t.is_closed ? "" : `<section class="card list-card" aria-label="بستن تیکت">
+        ${actionRow("ticket-close", id, "close", "بستن تیکت", { danger: true })}
+      </section>`}`;
   }
 
   /** ``keys``: [key, label, isMoney, icon, tone] per tile; money tiles span the row. */

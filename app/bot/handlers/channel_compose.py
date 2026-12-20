@@ -33,6 +33,7 @@ from app.bot.channel_post_confirm import (
     has_premium_emoji,
     media_from_state,
     options_from_state,
+    release_source,
     show_confirm,
 )
 from app.bot.handlers.channel_hub import (
@@ -44,6 +45,7 @@ from app.bot.handlers.channel_hub import (
     CB_POST_EDIT,
     open_card,
     parse_id,
+    show_card,
     show_hub,
     show_post,
     tenant_for,
@@ -53,7 +55,7 @@ from app.bot.keyboards import _ikb
 from app.bot.message_button_picker import ask_for_buttons, open_checklist, register_flow
 from app.bot.nav_input import CancelEntry, ask_text, register_cancel_code
 from app.bot.tg_utils import safe_edit_text
-from app.db.models import BotUser, ShopChannel
+from app.db.models import BotUser, ChannelPost, ShopChannel
 from app.services import bot_feedback_texts as feedback
 from app.services.broadcast_schedule import TEHRAN, schedule_label
 from app.services.channel_posts import (
@@ -102,6 +104,7 @@ ATTACH_PROMPT = (
 )
 EXPIRED = "این مرحله منقضی شده؛ از «کانال‌ها» دوباره شروع کنید."
 NO_BUTTONS_CHOSEN = "دکمه‌ای انتخاب نشد؛ چیزی تغییر نکرد."
+PUBLISHED = "✅ پست با دکمه‌هایش در کانال منتشر شد."
 
 
 class AttachStates(StatesGroup):
@@ -194,8 +197,9 @@ async def on_post_text(message: Message, session: AsyncSession, db_user: BotUser
         chn_text=body, chn_media=media_data, chn_source=[int(message.chat.id), int(message.message_id)],
         chn_premium=has_premium_emoji(message), chn_forward=False, chn_bot_premium=False,
     )
-    # The message itself may be forwarded to the channel later (now or when a scheduled post is due): keep it.
-    await ask_for_buttons(message, state, flow=FLOW_POST, shop_id=tenant.shop_id, keep_input=True)
+    # Only a text with premium emoji may be forwarded as it is (now or when a scheduled post is due), so only
+    # that message stays until the flow ends; any other typed post is tidied away like every input.
+    await ask_for_buttons(message, state, flow=FLOW_POST, shop_id=tenant.shop_id, keep_input=has_premium_emoji(message))
 
 
 async def _post_buttons_chosen(
@@ -278,6 +282,11 @@ async def _publish(
     callback: CallbackQuery, bot: Bot, session: AsyncSession, db_user: BotUser, state: FSMContext,
     *, send_after: datetime | None, kw: dict,
 ) -> None:
+    """Publish or schedule, then go back to the channel's card with the outcome on top of it.
+
+    The confirmation turns into the card, so the preview above it leaves with this step; the staff member's
+    typed post goes too, unless a scheduled forward still needs it (the delivery removes it then).
+    """
     tenant, data = await flow_tenant(session, db_user, state, **kw)
     if tenant is None or not isinstance(callback.message, Message):
         await state.clear()
@@ -292,24 +301,38 @@ async def _publish(
         options=options_from_state(data),
     )
     await state.clear()
-    ui = await get_all_settings(session, reseller_id=tenant.shop_id)
+    if request.forward_from is None or send_after is None:
+        release_source(callback.message, data)
     try:
         post = await publish_post(session, bot, shop_id=tenant.shop_id, request=request)
     except ValueError as exc:
-        channel = await get_channel(session, tenant.shop_id, request.channel_id)
-        back = _result_markup(ui, channel, None) if channel else None
-        await callback.message.answer(f"⚠️ {html.escape(user_safe_error(exc))}", reply_markup=back)
+        await _show_outcome(callback.message, session, tenant, request.channel_id, f"⚠️ {html.escape(user_safe_error(exc))}")
         return
     channel = await get_channel(session, tenant.shop_id, int(post.channel_id))
+    notice, link = publish_outcome(post, channel)
+    await _show_outcome(callback.message, session, tenant, int(post.channel_id), notice, link=link)
+
+
+def publish_outcome(post: ChannelPost, channel: ShopChannel | None) -> tuple[str, str | None]:
+    """The line shown on top of the channel card after publishing, and the post's link when it is out."""
     if post.status == STATUS_SCHEDULED and post.send_after is not None:
-        text = f"⏰ پست زمان‌بندی شد برای {schedule_label(post.send_after)}. تا آن موقع از «پست‌های اخیر» لغو می‌شود."
-        await callback.message.answer(text, reply_markup=_result_markup(ui, channel, None))
-        return
+        return f"⏰ پست زمان‌بندی شد برای {schedule_label(post.send_after)}. تا آن موقع از «پست‌های اخیر» لغو می‌شود.", None
     link = post_link(channel, post.message_id) if channel else None
-    done = "✅ پست با دکمه‌هایش در کانال منتشر شد."
     if post.error == ERROR_BUTTONS_MISSING:
-        done = f"⚠️ {ERROR_MESSAGES[ERROR_BUTTONS_MISSING]}"
-    await callback.message.answer(done, reply_markup=_result_markup(ui, channel, link))
+        return f"⚠️ {ERROR_MESSAGES[ERROR_BUTTONS_MISSING]}", link
+    return PUBLISHED, link
+
+
+async def _show_outcome(
+    message: Message, session: AsyncSession, tenant: ChannelTenant, channel_id: int, notice: str, *,
+    link: str | None = None,
+) -> None:
+    """The channel card in place of the confirmation; a channel that is gone leaves the notice alone."""
+    channel = await get_channel(session, tenant.shop_id, channel_id)
+    if channel is None:
+        await message.answer(notice)
+        return
+    await show_card(message, session, tenant, channel, edit=True, notice=notice, link=link)
 
 
 @router.callback_query(F.data == CB_PUBLISH, ComposeStates.confirm)

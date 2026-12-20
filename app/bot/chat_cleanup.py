@@ -214,6 +214,12 @@ def keep_message(message: Message | None) -> None:
         mark_kept(key, mid)
 
 
+def release_message(key: ChatKey, message_id: int) -> None:
+    """A message kept only while a flow needed it is temporary again: the next screen deletes it."""
+    _kept.forget(key, int(message_id))
+    note_id(key, int(message_id))
+
+
 def mark_kept(key: ChatKey, message_id: int) -> None:
     """A record (delivery, payment result, backup): no panel replacement ever deletes it."""
     _kept.add(key, int(message_id), time.monotonic())

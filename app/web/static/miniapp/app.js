@@ -1142,6 +1142,23 @@
     });
   }
 
+  async function closeTicket(id, trigger) {
+    if (!id) return;
+    await guarded("ticket-close:" + id, trigger, async () => {
+      if (!(await core.confirmAction("این تیکت بسته شود؟ اگر مشکل حل شده، می‌توانید آن را ببندید."))) return;
+      try {
+        const res = await core.api(`/api/mini/support/tickets/${id}/close`, { method: "POST", body: {} });
+        core.toast(res.message || "تیکت بسته شد");
+      } catch (err) {
+        core.toast(err.message, "err");
+      }
+      // Read back either way: an unknown outcome shows the ticket as it is now.
+      invalidate("support");
+      await loadTicket(id);
+      refreshBadges();
+    });
+  }
+
   function supportViewHtml() {
     const r = resource("support");
     return viewHead("پشتیبانی") + (settled(r, 3, "retry") || R.supportHtml(r.data));
@@ -1189,6 +1206,11 @@
     try {
       const data = await core.api("/api/mini/support/tickets/" + id);
       state.tickets.set(id, { status: "ready", data: data.ticket });
+      if (data.ticket && data.ticket.has_new_answer) {
+        // Opening it read the answer: the list loses its «پاسخ تازه» and the home badge drops.
+        invalidate("support");
+        refreshBadges();
+      }
     } catch (err) {
       state.tickets.set(id, { status: "error", error: err.message });
     }
@@ -2736,6 +2758,7 @@
     "ticket-new": () => openSheet("ticket-new", "تیکت جدید", R.ticketNewFormHtml((resource("support") || {}).data)),
     "open-ticket": (el) => go("ticket", { ticketId: intAttr(el, "data-id") }),
     "refresh-ticket": (el) => loadTicket(intAttr(el, "data-id")),
+    "ticket-close": (el) => closeTicket(intAttr(el, "data-id"), el),
     "open-contact": (el) => openContact(Number(el.getAttribute("data-index"))),
     retry: () => retryCurrentView(),
   };

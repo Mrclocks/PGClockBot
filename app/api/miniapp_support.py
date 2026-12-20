@@ -1,4 +1,4 @@
-"""Mini App support: contacts, the customer's tickets, opening a ticket and replying.
+"""Mini App support: contacts, the customer's tickets, opening, replying to and closing a ticket.
 
 Thin routes over ``app.services.customer_support``; the customer comes from initData,
 the support desk from the verified Mini App scope (a shop's Mini App writes to that shop,
@@ -15,8 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.miniapp_pages import _no_store, _require_commerce, _scope_ui
 from app.db.models import BotUser, Ticket
 from app.services.customer_support import (
+    ALREADY_CLOSED_TEXT,
+    CLOSED_TEXT,
     SupportActor,
     SupportError,
+    close_customer_ticket,
     customer_ticket_thread,
     list_customer_tickets,
     notify_staff,
@@ -128,3 +131,15 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
             raise HTTPException(400, str(exc)) from None
         await _alert_staff(session, user, actor, ticket, str(payload.get("body") or "").strip())
         return _no_store({"ticket_id": int(ticket.id), "message": "پیام ثبت شد"})
+
+    @app.post("/api/mini/support/tickets/{ticket_id}/close")
+    async def mini_support_close(ticket_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+        user = await load_mini_user(session, request)
+        _require_commerce(user)
+        try:
+            closed = await close_customer_ticket(
+                session, int(user.id), _ticket_id(ticket_id), shop_id=mini_scope(request).shop_id,
+            )
+        except SupportError as exc:
+            raise HTTPException(404, str(exc)) from None
+        return _no_store({"ok": True, "closed": closed, "message": CLOSED_TEXT if closed else ALREADY_CLOSED_TEXT})
