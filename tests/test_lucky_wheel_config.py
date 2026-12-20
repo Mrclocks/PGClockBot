@@ -148,7 +148,7 @@ class SettingsRouteTests(unittest.IsolatedAsyncioTestCase):
     async def post(self, session, **over: str):
         fields = dict(lucky_wheel_enabled="1", lucky_wheel_spin_cost_points="20", lucky_wheel_daily_limit="5",
                       lucky_wheel_gap_value="7", lucky_wheel_gap_unit="days", lucky_wheel_free_spins_daily="2",
-                      lucky_wheel_min_wallet="40000", loyalty_submenu_order="loy_points,loy_wheel")
+                      lucky_wheel_min_wallet="40000")
         fields.update(over)
         return await self.save(staff=self.staff, session=session, **fields)
 

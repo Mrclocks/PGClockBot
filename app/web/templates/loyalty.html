@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import modal_title, page_header, act_label, empty_state %}
+{% from "macros.html" import page_header, empty_state %}
 {% from "_settings_hub.html" import settings_menu %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% block title %}باشگاه مشتریان{% endblock %}
@@ -8,13 +8,10 @@
 {% block content %}
 <div class="ds ds-settings">
 {% set tab = tab or 'overview' %}
-{% call(slot) page_header('loyalty', 'تراکنش‌های امتیاز' if tab == 'transactions' else 'باشگاه مشتریان', help='loyalty', back='/marketing', back_label='بازاریابی') %}
-  {%- if slot == 'primary' %}
-  <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-loyalty-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
-  {%- endif %}
-{% endcall %}
-{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/loyalty?tab=transactions' if tab == 'transactions' else '/loyalty?tab=overview')) }}{% endif %}
-
+{% set page = club_page if club_page is defined and club_page else none %}
+{% set page_href = page.href if page else '/loyalty?tab=' ~ tab %}
+{{ page_header(page.icon if page else 'loyalty', page.title if page else 'باشگاه مشتریان', help='loyalty', back='/marketing', back_label='بازاریابی') }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), page_href)) }}{% endif %}
 
 {% if tab == 'overview' %}
 <div class="home-panels loyalty-overview">
@@ -178,7 +175,17 @@
 </div>
 {% endif %}
 
-{% include "_modal_loyalty_settings.html" %}
+{% if tab == 'settings' %}{% include "_loyalty_club_settings_panel.html" %}{% endif %}
+{% if tab == 'rules' %}{% include "_loyalty_rules_panel.html" %}{% endif %}
+{% if tab == 'rewards' %}{% include "_loyalty_rewards_panel.html" %}{% endif %}
+{% if tab == 'wheel' %}{% include "_loyalty_wheel_panel.html" %}{% endif %}
+{% if tab == 'tiers' %}{% include "_loyalty_tiers_panel.html" %}{% endif %}
+{% if tab == 'referral' and referral_tab_groups %}
+  {% set settings_form_action = referral_text_action %}
+  {% set tab_groups = referral_tab_groups %}
+  {% set groups = referral_groups %}
+  {% include "_domain_settings_form.html" %}
+{% endif %}
 </div>
 {{ user_card_modals(return_page='loyalty') }}
 {% endblock %}
