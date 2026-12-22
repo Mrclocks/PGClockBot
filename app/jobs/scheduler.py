@@ -23,6 +23,7 @@ from app.db.session import SessionLocal
 from app.jobs.admin_subscription_cleanup import run_admin_subscription_cleanup
 from app.jobs.account_holds import run_account_holds
 from app.jobs.bot_profile_photo import run_bot_profile_photo_sync
+from app.jobs.bot_state_purge import run_bot_state_purge
 from app.jobs.cancellation_notifications import run_cancellation_notifications
 from app.jobs.chat_message_purge import run_chat_message_purge
 from app.jobs.connection_status import run_connection_status
@@ -68,6 +69,7 @@ from app.services.job_trigger import register_job_interval_setter, register_job_
 from app.services.formatting import parse_expire
 from app.services.first_connect import CHECK_INTERVAL_MINUTES as FIRST_CONNECT_CHECK_MINUTES, run_first_connect_watch
 from app.services.first_use_nudge import CHECK_INTERVAL_MINUTES as FIRST_USE_CHECK_MINUTES
+from app.services.job_schedule import SLOW_INTERVAL, catch_up_times, load_last_runs, recorded
 from app.services.job_metrics import install_job_error_handler, job_metrics, tracked_job
 from app.services.lite_mode import apply_lite_mode, lite_mode_on
 from app.services.panel_user_batch import panel_infos
@@ -792,7 +794,9 @@ BOT_PHOTO_FIRST_RUN_MINUTES = 2
 
 def _add_job(func: Callable[..., Awaitable[Any]], trigger: str, *, id: str, **options: Any) -> None:
     """Register a job whose errors, even ones it catches and logs, count against it in job_metrics."""
-    scheduler.add_job(tracked_job(id, func), trigger, id=id, **options)
+    tracked = tracked_job(id, func)
+    interval = timedelta(hours=options.get("hours", 0))
+    scheduler.add_job(recorded(id, tracked, SessionLocal) if interval >= SLOW_INTERVAL else tracked, trigger, id=id, **options)
 
 
 def start_background_scheduler() -> None:
@@ -823,6 +827,8 @@ def start_background_scheduler() -> None:
         ("paid_order_recovery", run_paid_order_recovery, {"minutes": 1}, 120),
         # Ticks often; each shop is recounted on the period set in volume_external_sync_minutes.
         ("volume_external_sync", run_volume_external_sync, {"minutes": 1}, 120),
+        # Conversation steps nobody continued for a week.
+        ("bot_state_purge", run_bot_state_purge, {"hours": 24}, 3600),
         ("chat_message_purge", run_chat_message_purge, {"hours": 1}, 3600),
         # Subscriptions left by removed panel admins; deletes only after the panel answers 404.
         ("admin_subscription_cleanup", run_admin_subscription_cleanup, {"hours": 24}, 3600),
@@ -903,6 +909,24 @@ def _set_job_interval(job_id: str, seconds: int | None) -> bool:
     if target != current:
         job.reschedule("interval", seconds=target)
     return True
+
+
+async def run_catch_up() -> None:
+    """Called once after start: slow jobs continue from their last run instead of waiting a full interval."""
+    try:
+        async with SessionLocal() as session:
+            last_runs = await load_last_runs(session)
+    except Exception:  # noqa: BLE001 - the jobs keep their normal timers
+        logger.warning("last job runs unreadable at start", exc_info=True)
+        return
+    intervals = {
+        job.id: job.trigger.interval
+        for job in scheduler.get_jobs()
+        if isinstance(job.trigger, IntervalTrigger) and job.trigger.interval >= SLOW_INTERVAL
+        and job.id != "bot_profile_photo"  # already runs soon after start
+    }
+    for job_id, run_at in catch_up_times(intervals, last_runs, now=datetime.now(timezone.utc)).items():
+        scheduler.modify_job(job_id, next_run_time=run_at)
 
 
 async def run_lite_mode_apply() -> None:

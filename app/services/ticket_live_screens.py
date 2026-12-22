@@ -1,7 +1,7 @@
 """Ticket conversation screens open right now, so the other side's new message updates them.
 
-The bot keeps its conversation state in memory (``MemoryStorage``), so this registry lives in the
-same process and for as long. A screen counts as open while its viewer was active on it in the last
+The registry lives in this process only: after a restart a screen is simply not open until its viewer
+uses it again. A screen counts as open while its viewer was active on it in the last
 ``LIVE_SECONDS``. A staff screen (``STAFF``) is edited in place when the customer writes, instead of
 that chat getting a separate notice; editing makes no sound. A customer screen (``CUSTOMER``) gets a
 staff answer the same way, or is sent again at the bottom so the answer arrives with a sound.

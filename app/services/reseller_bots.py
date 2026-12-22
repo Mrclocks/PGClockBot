@@ -12,6 +12,7 @@ from aiogram.enums import ParseMode
 from sqlalchemy import select
 
 from app.db.models import ResellerProfile
+from app.services.bot_polling import poll_updates
 from app.services.bot_updates import BotUpdateScheduler, get_update_scheduler
 from app.services.secret_box import hash_bot_token, reveal_bot_token
 from app.db.session import SessionLocal
@@ -24,6 +25,10 @@ log = logging.getLogger(__name__)
 
 # Registering or removing a webhook must not hold up starting or stopping the other shops.
 WEBHOOK_SETUP_SECONDS = 25
+# Shop bots connecting to Telegram at the same time when the service starts.
+START_CONCURRENCY = 5
+START_RETRY_FIRST_SEC = 15.0
+START_RETRY_MAX_SEC = 900.0
 
 _manager: "ResellerBotManager | None" = None
 _TOKEN_LOOKUP_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
@@ -51,26 +56,56 @@ class ResellerBotManager:
         self._bots: dict[int, Bot] = {}
         # Shops whose updates arrive by webhook: no poll task, the shared route feeds the scheduler.
         self._webhook_ids: set[int] = set()
-        self._lock = asyncio.Lock()
+        self._locks: dict[int, asyncio.Lock] = {}
         # Stopped bots still letting their in-flight updates finish (see _stop_locked).
         self._stopping: set[asyncio.Task[None]] = set()
 
-    async def start_all(self) -> None:
+    def _lock_for(self, reseller_profile_id: int) -> asyncio.Lock:
+        """One start or stop at a time per shop; a slow shop does not hold up the others."""
+        return self._locks.setdefault(int(reseller_profile_id), asyncio.Lock())
+
+    async def start_all(self) -> int:
+        """Start every active shop bot that is not running, a few at a time; returns how many failed."""
         async with SessionLocal() as session:
-            result = await session.execute(
-                select(ResellerProfile).where(
-                    ResellerProfile.is_active.is_(True),
-                    ResellerProfile.setup_completed_at.is_not(None),
-                    ResellerProfile.bot_token.is_not(None),
+            shops = [
+                (int(row.id), row.bot_token, row.bot_telegram_id)
+                for row in await session.execute(
+                    select(ResellerProfile.id, ResellerProfile.bot_token, ResellerProfile.bot_telegram_id).where(
+                        ResellerProfile.is_active.is_(True),
+                        ResellerProfile.setup_completed_at.is_not(None),
+                        ResellerProfile.bot_token.is_not(None),
+                    ).order_by(ResellerProfile.id)
                 )
-            )
-            rows = list(result.scalars().all())
-            items = [(r.id, reveal_bot_token(r.bot_token), r.bot_telegram_id) for r in rows if r.bot_token]
-        for rid, token, tg_id in items:
+                if row.bot_token and int(row.id) not in self._bots
+            ]
+        gate = asyncio.Semaphore(START_CONCURRENCY)
+
+        async def start(profile_id: int, sealed_token: str, telegram_id: int | None) -> bool:
+            async with gate:
+                try:
+                    return await self.start_reseller(
+                        profile_id, reveal_bot_token(sealed_token), bot_telegram_id=telegram_id
+                    )
+                except Exception:  # noqa: BLE001 - one shop's bot must not stop the others from starting
+                    log.exception("Failed to start reseller bot profile_id=%s", profile_id)
+                    return False
+
+        return (await asyncio.gather(*(start(*shop) for shop in shops))).count(False)
+
+    async def keep_starting(self) -> None:
+        """Start the shop bots and try the ones that failed again, at a growing distance, until all run."""
+        delay = START_RETRY_FIRST_SEC
+        while True:
             try:
-                await self.start_reseller(rid, token, bot_telegram_id=tg_id)
-            except Exception:
-                log.exception("Failed to start reseller bot profile_id=%s", rid)
+                failed = await self.start_all()
+            except Exception:  # noqa: BLE001 - the shop list could not be read; the next round reads it again
+                log.exception("shop bots could not be listed")
+                failed = 1
+            if not failed:
+                return
+            log.warning("%s shop bot(s) not started; trying again in %ss", failed, int(delay))
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, START_RETRY_MAX_SEC)
 
     async def start_reseller(
         self,
@@ -81,7 +116,7 @@ class ResellerBotManager:
         token = (token or "").strip()
         if not token:
             return False
-        async with self._lock:
+        async with self._lock_for(reseller_profile_id):
             await self._stop_locked(reseller_profile_id)
             # app.bot imports this module; import here, like chat_menu below, to avoid a cycle.
             from app.bot.chat_screen import install_screen_rules
@@ -176,7 +211,7 @@ class ResellerBotManager:
 
     async def stop_reseller(self, reseller_profile_id: int) -> None:
         """Stop a shop bot for good (token changed, shop off): Telegram stops posting its updates."""
-        async with self._lock:
+        async with self._lock_for(reseller_profile_id):
             bot = self._bots.get(reseller_profile_id)
             if bot is not None and reseller_profile_id in self._webhook_ids:
                 try:
@@ -228,40 +263,21 @@ class ResellerBotManager:
 
     async def stop_all(self) -> None:
         """Stop every shop bot and wait until all of them have finished draining, in parallel."""
-        async with self._lock:
-            # Webhooks stay registered on shutdown: Telegram keeps the updates until the next start.
-            for rid in list(self._bots.keys() | self._tasks.keys()):
+        # Webhooks stay registered on shutdown: Telegram keeps the updates until the next start.
+        for rid in list(self._bots.keys() | self._tasks.keys() | self._locks.keys()):
+            async with self._lock_for(rid):
                 await self._stop_locked(rid)
-            stopping = set(self._stopping)
+        stopping = set(self._stopping)
         if stopping:
             await asyncio.wait(stopping)
 
     async def _poll_loop(self, reseller_profile_id: int, bot: Bot) -> None:
-        offset: int | None = None
         try:
-            try:
-                await bot.delete_webhook(drop_pending_updates=True)
-            except Exception:
-                log.debug("_poll_loop: ignored failure", exc_info=True)
-            while True:
-                try:
-                    updates = await bot.get_updates(
-                        offset=offset,
-                        timeout=25,
-                        allowed_updates=None,
-                    )
-                    for update in updates:
-                        offset = update.update_id + 1
-                        await self._scheduler.submit(self.dispatcher, bot, update)
-                except asyncio.CancelledError:
-                    raise
-                except Exception as e:
-                    log.warning(
-                        "reseller bot %s get_updates error: %s",
-                        reseller_profile_id,
-                        e,
-                    )
-                    await asyncio.sleep(3)
+            await poll_updates(
+                bot,
+                lambda update: self._scheduler.submit(self.dispatcher, bot, update),
+                label=f"reseller bot {reseller_profile_id}",
+            )
         finally:
             # Updates already taken from Telegram finish (or are cancelled) before the session closes.
             await self._scheduler.drain_bot(bot.id)

@@ -267,12 +267,15 @@ class ChatSim:
         self.bot = create_bot(TOKEN, session=self.telegram)
         _detach_routers()  # routers are module-level; another simulated chat may hold them
         self.dispatcher = create_dispatcher()
+        # Steps go through this chat's own database, as in the running bot.
+        self.dispatcher.storage._sessions = self.Session
 
     async def stop(self) -> None:
         from app.config import get_settings
         from app.services.users import clear_settings_cache
 
         _detach_routers()
+        await self.dispatcher.storage.close()
         for p in reversed(self._patches):
             p.stop()
         get_settings.cache_clear()

@@ -5,28 +5,31 @@ import logging
 from contextlib import asynccontextmanager
 
 import uvicorn
+from aiogram import Bot
 from sqlalchemy import select
 
 from app.api.app import create_api_app
 from app.api.telegram_webhook_pages import register_telegram_webhook
 from app.bot import create_bot, create_dispatcher
+from app.bot.chat_menu import sync_telegram_menu_button
 from app.config import get_settings
 from app.db.models import Plan
 from app.db.session import SessionLocal, init_db
 from app.services.bot_updates import get_update_scheduler
-from app.jobs.scheduler import run_lite_mode_apply, start_background_scheduler, start_scheduler, stop_scheduler
+from app.jobs.scheduler import run_catch_up, run_lite_mode_apply, start_background_scheduler, start_scheduler, stop_scheduler
 from app.services.home_overview import close_bot_probe_client
 from app.services.optional_packages import start_background_install
 from app.services.outbound_proxy import startup_summary
 from app.services.restore_recovery import confirm_restore_boot, recover_interrupted_restore
 from app.services.update_boot_guard import confirm_update_boot
 from app.services.pasarguard import get_pg
+from app.services.reseller_bots import init_reseller_bot_manager
+from app.services.service_startup import BotRuntime
 from app.services.setup_wizard import SETUP_ENTRY_FILE, is_setup_complete, persist_setup_entry_url
 from app.services.shop_bot_webhook import shop_webhook_config
 from app.services.terminal_text import install_english_logging
 from app.services.users import ensure_default_settings, get_all_settings
 from app.services.web_auth import load_web_admin
-from app.services.webhook_watch import mark_served_polling, mark_served_webhook
 
 # The journal is read over SSH: every line is English (see services.terminal_text).
 install_english_logging(level=logging.INFO, fmt="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -106,6 +109,22 @@ def announce_panel_entry(creds: dict, entry: str) -> None:
         )
 
 
+async def attach_bot(bot: Bot) -> None:
+    """Once Telegram answers: the menu button and the jobs that send messages."""
+    try:
+        await asyncio.wait_for(sync_telegram_menu_button(bot, allow_miniapp=True), timeout=20)
+    except Exception:
+        logger.debug("sync telegram menu button failed", exc_info=True)
+    try:
+        start_scheduler(bot)
+    except Exception:
+        logger.exception("Scheduler failed to start")
+    else:
+        # The bot's jobs were just added on their own timers.
+        await run_lite_mode_apply()
+        await run_catch_up()
+
+
 def main() -> None:
     # Always reload settings from project .env
     get_settings.cache_clear()
@@ -177,168 +196,19 @@ def main() -> None:
             logger.exception("Background scheduler failed to start")
         else:
             await run_lite_mode_apply()
+            await run_catch_up()
 
-        poll_task = None
-        pg_warmup_task = None
-        reseller_mgr = None
-        panel_only = bot is None or dp is None
-
-        if panel_only:
+        # Telegram is contacted in the background: the panel opens now, however slow or blocked Telegram is.
+        runtime = None
+        if bot is None or dp is None:
             logger.warning(
                 "Web panel only mode (no bot yet). Open http://%s:%s/ to finish setup.",
                 settings.web_host,
                 settings.web_port,
             )
         else:
-            try:
-                # Bound Telegram I/O: a hung getMe used to delay uvicorn bind forever.
-                me = await asyncio.wait_for(bot.get_me(request_timeout=12), timeout=15)
-                logger.info(
-                    "Bot online as @%s (id=%s) · admins=%s",
-                    me.username,
-                    me.id,
-                    settings.admin_ids,
-                )
-                try:
-                    from app.bot.chat_menu import sync_telegram_menu_button
-
-                    await asyncio.wait_for(
-                        sync_telegram_menu_button(bot, allow_miniapp=True),
-                        timeout=20,
-                    )
-                except Exception:
-                    logger.debug("sync telegram menu button failed", exc_info=True)
-            except Exception:
-                logger.exception(
-                    "Cannot connect to Telegram — web panel stays up. "
-                    "Fix BOT_TOKEN in /setup or .env and restart."
-                )
-                # Do not raise — panel must remain reachable
-                panel_only = True
-
-            if not panel_only:
-                try:
-                    start_scheduler(bot)
-                except Exception:
-                    logger.exception("Scheduler failed to start")
-                else:
-                    # The bot's jobs were just added on their own timers.
-                    await run_lite_mode_apply()
-
-                async def _pg_warmup() -> None:
-                    try:
-                        await get_pg().ensure_token()
-                        logger.info("PasarGuard panel login OK · %s", get_settings().pg_base_url)
-                    except Exception:
-                        logger.exception(
-                            "PasarGuard login FAILED — fix PG_BASE_URL / PG_USERNAME / PG_PASSWORD "
-                            "(use https://host only, no path)"
-                        )
-
-                pg_warmup_task = asyncio.create_task(_pg_warmup())
-
-                from app.services.setup_wizard import (
-                    normalize_webhook_base_url,
-                    telegram_webhook_endpoint,
-                )
-                from urllib.parse import urlparse
-
-                wh_base, wh_path, wh_full = telegram_webhook_endpoint(
-                    settings.webhook_url, settings.webhook_path
-                )
-                raw_base = normalize_webhook_base_url(settings.webhook_url)
-                if raw_base:
-                    raw_path = urlparse(raw_base).path
-                    if raw_path not in {"", "/"}:
-                        logger.warning(
-                            "WEBHOOK_URL had a path component %r; using origin %s with path %s",
-                            raw_path,
-                            wh_base,
-                            wh_path,
-                        )
-
-                use_webhook = bool(wh_base)
-                webhook_ok = False
-                if use_webhook:
-                    secret = (settings.webhook_secret_token or "").strip()
-                    if not secret:
-                        from app.services.webhook_secret import ensure_webhook_secret
-
-                        secret = ensure_webhook_secret()
-                    try:
-                        await asyncio.wait_for(
-                            bot.set_webhook(
-                                wh_full,
-                                drop_pending_updates=True,
-                                secret_token=secret,
-                                request_timeout=20,
-                            ),
-                            timeout=25,
-                        )
-                        webhook_ok = True
-                        mark_served_webhook(wh_path)
-                        logger.info("Webhook set: %s (secret token enabled)", wh_full)
-                    except Exception:
-                        logger.exception(
-                            "set_webhook failed for %s — falling back to long-polling "
-                            "(check WEBHOOK_URL is https origin-only and reachable)",
-                            wh_full,
-                        )
-                        try:
-                            await asyncio.wait_for(
-                                bot.delete_webhook(
-                                    drop_pending_updates=True, request_timeout=12
-                                ),
-                                timeout=15,
-                            )
-                        except Exception:
-                            logger.exception("delete_webhook after set_webhook failure failed")
-
-                if not webhook_ok:
-                    if not use_webhook:
-                        try:
-                            await asyncio.wait_for(
-                                bot.delete_webhook(
-                                    drop_pending_updates=True, request_timeout=12
-                                ),
-                                timeout=15,
-                            )
-                        except Exception:
-                            logger.exception("delete_webhook failed")
-
-                    async def _poll():
-                        logger.info("Starting long-polling…")
-                        try:
-                            await dp.start_polling(bot)
-                        except Exception:
-                            logger.exception("Polling crashed")
-                            raise
-
-                    poll_task = asyncio.create_task(_poll())
-                    mark_served_polling()
-
-                    def _on_done(task: asyncio.Task) -> None:
-                        if task.cancelled():
-                            return
-                        exc = task.exception()
-                        if exc:
-                            logger.error("Polling task failed: %s", exc)
-
-                    poll_task.add_done_callback(_on_done)
-
-                # Reseller-owned bots always use getUpdates (independent of main webhook).
-                # Bound total startup so many shops / slow Telegram cannot delay the panel bind.
-                try:
-                    from app.services.reseller_bots import init_reseller_bot_manager
-
-                    reseller_mgr = init_reseller_bot_manager(dp, webhook=shop_webhook)
-                    await asyncio.wait_for(reseller_mgr.start_all(), timeout=90)
-                except TimeoutError:
-                    logger.error(
-                        "Reseller bots startup timed out after 90s — web panel continues"
-                    )
-                except Exception:
-                    logger.exception("Reseller bots failed to start")
+            runtime = BotRuntime(bot, dp, init_reseller_bot_manager(dp, webhook=shop_webhook), attach_bot)
+            runtime.start()
 
         # Startup finished on the restored data: the copies kept for undoing the restore can go.
         try:
@@ -350,25 +220,18 @@ def main() -> None:
             yield
         finally:
             stop_scheduler()
-            if reseller_mgr is not None:
+            if runtime is not None:
                 try:
-                    await reseller_mgr.stop_all()
+                    await runtime.stop()
                 except Exception:
-                    logger.exception("Reseller bots shutdown failed")
-            if poll_task:
-                poll_task.cancel()
-                try:
-                    await poll_task
-                except asyncio.CancelledError:
-                    pass
-            if pg_warmup_task:
-                pg_warmup_task.cancel()
-                try:
-                    await pg_warmup_task
-                except asyncio.CancelledError:
-                    pass
+                    logger.exception("Telegram shutdown failed")
             # Webhook updates run outside their request: let them finish before the bot session closes.
             await get_update_scheduler().drain_all()
+            if dp is not None:
+                try:
+                    await dp.storage.close()
+                except Exception:
+                    logger.warning("the last conversation steps were not stored", exc_info=True)
             if bot is not None and settings.webhook_url.strip():
                 try:
                     await bot.delete_webhook(drop_pending_updates=False)

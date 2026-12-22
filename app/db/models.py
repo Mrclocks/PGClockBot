@@ -1970,6 +1970,27 @@ class RewardFollowup(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class BotState(Base):
+    """One person's current step in a bot conversation, so a restart does not lose it."""
+
+    __tablename__ = "bot_states"
+    __table_args__ = (Index("ix_bot_states_updated_at", "updated_at"),)
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    # Encrypted: a step may hold a typed token or password.
+    payload: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class JobLastRun(Base):
+    """When a job with a long interval last finished; frequent restarts must not postpone it forever."""
+
+    __tablename__ = "job_last_runs"
+
+    job_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CashbackBudget(Base):
     """Cashback a shop granted in one calendar month, checked atomically against its budget."""
 

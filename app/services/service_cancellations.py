@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,6 +49,25 @@ from app.services.wallet import credit_wallet
 STATUS_LABELS = {"pending": "در انتظار بررسی", "processing": "در حال غیرفعال‌سازی", "review": "نیازمند بررسی و تلاش مجدد", "approved": "لغو شد؛ اعتبار به کیف پول همین فروشگاه برگشت", "rejected": "درخواست رد شد", "withdrawn": "درخواست پس گرفته شد"}
 # Operator-facing queue — badge + list filter for items needing human action.
 OPEN_OPERATOR_STATUSES = ("pending", "review")
+
+
+def waits_for_operator() -> ColumnElement[bool]:
+    """Requests an operator must act on, with those whose approval stopped halfway.
+
+    Approval holds a request in ``processing`` under a short lock. When the service dies in between, the
+    lock runs out and nobody is working on it any more: the customer's service stays blocked until an
+    operator approves again.
+    """
+    return or_(
+        ServiceCancellation.status.in_(OPEN_OPERATOR_STATUSES),
+        and_(
+            ServiceCancellation.status == "processing",
+            or_(ServiceCancellation.locked_until.is_(None),
+                ServiceCancellation.locked_until < datetime.now(timezone.utc)),
+        ),
+    )
+
+
 # A request in one of these blocks a new one for the same service.
 OPEN_REQUEST_STATUSES = frozenset({"pending", "processing", "review", "approved"})
 DISABLED_MESSAGE = "لغو سرویس برای این سرویس فعال نیست"
@@ -282,7 +301,7 @@ async def pending_cancellation_count(session, shop_id) -> int:
             .select_from(ServiceCancellation)
             .where(
                 ServiceCancellation.reseller_id == shop_id,
-                ServiceCancellation.status.in_(OPEN_OPERATOR_STATUSES),
+                waits_for_operator(),
             )
         )
         or 0

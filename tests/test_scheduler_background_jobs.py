@@ -75,6 +75,8 @@ OPERATIONS = {
     "service_link_resets",
     # Caches each service's connection and usage for audience segments; needs no running bot.
     "service_activity",
+    # Forgets conversation steps nobody continued; needs no running bot.
+    "bot_state_purge",
     # Moves an open bulk change of panel users forward, a few steps per run; needs no running bot.
     "pg_bulk_changes",
 }
@@ -153,6 +155,8 @@ class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):
         )
         pg = SimpleNamespace(close=AsyncMock())
         app = None
+        dispatcher = SimpleNamespace(storage=SimpleNamespace(close=AsyncMock()))
+        shops = SimpleNamespace(keep_starting=AsyncMock(), stop_all=AsyncMock())
 
         def create_app(*, lifespan):
             nonlocal app
@@ -162,7 +166,10 @@ class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):
         patches = (
             patch.object(main, "get_settings", return_value=settings),
             patch.object(main, "create_bot", return_value=bot),
-            patch.object(main, "create_dispatcher", return_value=object()),
+            patch.object(main, "create_dispatcher", return_value=dispatcher),
+            patch.object(main, "init_reseller_bot_manager", return_value=shops),
+            patch.object(main, "run_catch_up", AsyncMock()),
+            patch("app.services.service_startup.get_pg", return_value=SimpleNamespace(ensure_token=AsyncMock())),
             patch.object(main, "create_api_app", side_effect=create_app),
             patch.object(main.uvicorn, "run"),
             patch.object(main, "init_db", AsyncMock()),
@@ -182,6 +189,7 @@ class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):
             main.main()
             self.assertIsNotNone(app)
             async with app.router.lifespan_context(app):
+                await asyncio.sleep(0.05)  # Telegram is contacted after the panel is open
                 self.assertTrue(self.scheduler.running)
                 self.assertEqual(
                     {job.id for job in self.scheduler.get_jobs()}, OPERATIONS
@@ -192,6 +200,8 @@ class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):
             if token:
                 bot.get_me.assert_awaited_once()
                 bot.session.close.assert_awaited_once()
+                dispatcher.storage.close.assert_awaited_once()
+                shops.stop_all.assert_awaited_once()
             else:
                 bot.get_me.assert_not_awaited()
 

@@ -1053,3 +1053,4 @@ tests/test_bot_pg_screens.py
 tests/test_v10_csp_nonce_delete_reason_fix.py
 tests/test_reward_caps_concurrency.py
 tests/test_reward_followups.py
+tests/test_interrupted_cancellations.py

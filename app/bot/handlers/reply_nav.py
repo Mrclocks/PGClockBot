@@ -3260,7 +3260,7 @@ async def reply_main_nav(
         data = await state.get_data()
         svc_id = data.get(nav.SERVICE_ID)
         if not svc_id:
-            # Stale reply keyboard after restart (MemoryStorage empty) — reopen
+            # Stale reply keyboard whose step is gone — reopen
             # services and re-install the main ReplyKeyboard once (no dead-end).
             await open_services_list(
                 message,
