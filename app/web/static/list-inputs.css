@@ -6,6 +6,8 @@
   margin-bottom: var(--space-1);
 }
 .list-editor {
+  /* Holds the visually hidden live text; without it that text stretches a modal panel past its own scroll area. */
+  position: relative;
   width: 100%;
   min-width: 0;
   font-weight: 400;

@@ -1,0 +1,101 @@
+{% from "_ds.html" import ds_sec, ds_switch, ds_foot %}
+{% from "_list_input.html" import list_input %}
+{% from "macros.html" import switch_chip %}
+{#- Body of «ساخت هاست» and «ویرایش هاست» (pg_host_form_pages.py). ``values`` is a HostValues, ``options`` its module. -#}
+{% set editing = host_id is not none %}
+{% macro options_of(choices, current) -%}
+{% if current and current not in choices %}<option value="{{ current }}" selected>{{ current }}</option>{% endif %}
+{% for choice in choices %}<option value="{{ choice }}"{% if choice == current %} selected{% endif %}>{{ choice }}</option>{% endfor %}
+{%- endmacro %}
+<form method="post" action="{{ '/pg/hosts/%d/edit' | format(host_id) if editing else '/pg/hosts' }}" class="form-stack ds-body" id="pg-host-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <input type="hidden" name="full_form" value="1" />
+  {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
+    <label class="form-field">عنوان
+      <input name="remark" required maxlength="256" autocomplete="off" value="{{ values.remark }}" />
+      <small class="muted">نامی که مشتری در برنامه‌اش می‌بیند</small>
+    </label>
+    {{ list_input('address', 'آدرس‌ها', value=values.addresses | join(','), required=true, id='pg-host-address', placeholder='1.2.3.4') }}
+    <div class="ds-grid-2">
+      <label class="form-field">پورت
+        <input name="port" type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.port }}" />
+        <small class="muted">خالی: پورت اینباند</small>
+      </label>
+      <label class="form-field">اولویت
+        <input name="priority" type="number" dir="ltr" inputmode="numeric" value="{{ values.priority }}" />
+        <small class="muted">ترتیب نمایش در اشتراک</small>
+      </label>
+    </div>
+    <label class="form-field">اینباند
+      <select name="inbound_tag" required>
+        {% if values.inbound_tag not in inbound_tags %}<option value="">— انتخاب —</option>{% endif %}
+        {% for tag in inbound_tags %}
+        <option value="{{ tag }}"{% if tag == values.inbound_tag %} selected{% endif %}>{{ tag }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  {% endcall %}
+  {% call ds_sec('نمایش برای کاربران') %}
+    <div class="ui-switch-grid">
+      {% for status, label in options.USER_STATUSES.items() %}
+      {{ switch_chip('status_' ~ status, label, checked=status in values.statuses) }}
+      {% endfor %}
+    </div>
+    <small class="muted">هیچ‌کدام: همهٔ کاربران این هاست را می‌گیرند</small>
+  {% endcall %}
+  {% call ds_sec('امنیت') %}
+    <div class="form-field">
+      <span class="ds-label-text" id="pg-host-security-label">رمزنگاری</span>
+      <select name="security" id="pg-host-security" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+        {% for key, label in options.SECURITIES.items() %}
+        <option value="{{ key }}"{% if key == values.security %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="pg-host-security-label" data-ds-choice data-ds-target="#pg-host-security">
+        {% for key, label in options.SECURITIES.items() %}
+        <button type="button" role="radio" data-value="{{ key }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+    </div>
+    {{ list_input('sni', 'SNI', value=values.sni | join(','), id='pg-host-sni', placeholder='example.com', help='خالی: مقدار اینباند') }}
+    <label class="form-field">اثر انگشت TLS
+      <select name="fingerprint">
+        <option value="">پیش‌فرض</option>
+        {{ options_of(options.FINGERPRINTS, values.fingerprint) }}
+      </select>
+    </label>
+    <div class="form-field">
+      <span class="ds-label-text">ALPN</span>
+      <div class="ui-switch-grid">
+        {% for name in options.ALPN %}{{ switch_chip('alpn_' ~ name, name, checked=name in values.alpn) }}{% endfor %}
+      </div>
+    </div>
+    {{ ds_switch('allowinsecure', 'پذیرش گواهی نامعتبر', help='اتصال مشتری را در برابر شنود ناامن می‌کند', checked=values.switches.allowinsecure) }}
+  {% endcall %}
+  {% call ds_sec('درخواست') %}
+    {{ list_input('http_host', 'Host', value=values.hosts | join(','), id='pg-host-http-host', placeholder='example.com', help='خالی: مقدار اینباند') }}
+    <label class="form-field">Path
+      <input name="path" maxlength="256" autocomplete="off" dir="ltr" value="{{ values.path }}" />
+      <small class="muted">خالی: مقدار اینباند</small>
+    </label>
+    {{ ds_switch('use_sni_as_host', 'استفاده از SNI به‌جای Host', checked=values.switches.use_sni_as_host) }}
+    {{ ds_switch('random_user_agent', 'User-Agent تصادفی', checked=values.switches.random_user_agent) }}
+  {% endcall %}
+  {% call ds_sec('ترابری') %}
+    <p class="muted">هر گزینه فقط روی اینباندی با همان نوع ترابری اثر دارد</p>
+    <div class="ds-grid-2">
+      <label class="form-field">حالت XHTTP
+        <select name="xhttp_mode">
+          <option value="">پیش‌فرض</option>
+          {{ options_of(options.XHTTP_MODES, values.xhttp_mode) }}
+        </select>
+      </label>
+      <label class="form-field">ضربان وب‌سوکت
+        <span class="ds-unit"><input name="websocket_heartbeat" type="number" min="0" dir="ltr" inputmode="numeric" value="{{ values.websocket_heartbeat }}" /><span class="ds-unit-label">ثانیه</span></span>
+      </label>
+    </div>
+    {{ ds_switch('grpc_multi_mode', 'حالت چندتایی gRPC', checked=values.grpc_multi_mode) }}
+    {{ ds_switch('tcp_http_header', 'سربرگ HTTP برای TCP', checked=values.tcp_header == 'http') }}
+  {% endcall %}
+  {{ ds_foot('ذخیره' if editing else 'ساخت هاست') }}
+</form>

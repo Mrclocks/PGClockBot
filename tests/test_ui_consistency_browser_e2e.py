@@ -33,6 +33,9 @@ PAGE = """<!doctype html><html lang="fa" dir="rtl" data-theme="dark"><head><meta
 <div class="ui-select"><button type="button" class="ui-select-toggle"><span class="ui-select-label" dir="ltr" id="value">grpc</span></button></div>
 <label class="ui-switch-chip"><span class="ui-switch-copy"><strong dir="auto" id="latin">VLESS TCP 443</strong></span></label>
 <label class="ui-switch-chip"><span class="ui-switch-copy"><strong dir="auto" id="persian">پیش‌فرض</strong></span></label>
+<div style="position:relative;height:100px;overflow:hidden"><div id="scroller" style="height:100px;padding:16px;box-sizing:border-box;overflow:auto">
+  <div style="height:400px"></div><div class="list-editor"><button type="button" class="list-editor-toggle">ب</button><span class="sr-only">الف</span></div>
+</div></div>
 </div></main></body></html>"""
 
 
@@ -62,6 +65,9 @@ class UiConsistencyTests(unittest.TestCase):
                             fieldTops: [r('plain').top, r('custom').top],
                             latinTrim: trim('latin'), persianTrim: trim('persian'),
                             valueOverflow: getComputedStyle(document.getElementById('value')).overflowY,
+                            chipOverflow: getComputedStyle(document.getElementById('latin')).overflowY,
+                            escaped: document.getElementById('scroller').parentElement.scrollHeight
+                              - document.getElementById('scroller').parentElement.clientHeight,
                           };
                         }"""
                     )
@@ -84,6 +90,10 @@ class UiConsistencyTests(unittest.TestCase):
 
     def test_the_tails_of_a_latin_select_value_are_not_cut(self) -> None:
         self.assertEqual(self.found["valueOverflow"], "visible")
+        self.assertEqual(self.found["chipOverflow"], "visible")
+
+    def test_the_hidden_text_of_a_list_editor_stays_in_its_scroll_area(self) -> None:
+        self.assertEqual(self.found["escaped"], 0)
 
 
 if __name__ == "__main__":

@@ -1678,6 +1678,8 @@ html { -webkit-tap-highlight-color: transparent; }
 :is(.list-editor-chip, .list-editor-value):dir(ltr) {
   text-box: trim-both cap alphabetic;
 }
+/* The trimmed box ends at the baseline; «p» and «g» of a chip's label reach below it. */
+.ui-switch-chip .ui-switch-copy strong:dir(ltr) { overflow: clip visible; }
 /* A select showing a Latin value: its label becomes a centred block so the same trim applies, still starting on
    the right like every RTL field. */
 .ui-select-label:dir(ltr) {

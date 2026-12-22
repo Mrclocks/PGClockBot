@@ -1034,3 +1034,5 @@ tests/test_pg_user_filters.py
 tests/test_pg_user_devices.py
 # User templates: only with the role's action, inside its template and group lists, and never beyond its limits
 tests/test_pg_template_form.py
+# Hosts: only with the role's action, only hosts the account lists, and only on one of its inbounds
+tests/test_pg_host_form.py

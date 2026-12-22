@@ -221,7 +221,7 @@ EDIT_FORM_FIELDS = {
     "groups": {"name"},
 }
 # Forms loaded when opened, with the address each posts to; the others are part of their page.
-EDIT_FORMS = {"templates": ("/pg/templates/1/edit", "/pg/templates/1/edit")}
+EDIT_FORMS = {kind: (f"/pg/{kind}/1/edit", f"/pg/{kind}/1/edit") for kind in ("templates", "hosts")}
 
 
 def form_field_names(page: str, action: str) -> set[str]:

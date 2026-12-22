@@ -1,18 +1,18 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label %}
-{% from "_list_input.html" import list_input %}
+{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state %}
+{% from "_ds.html" import ds_fragment_modal %}
 {% block title %}هاست‌های پاسارگارد{% endblock %}
 {% block content %}
 {% call(slot) page_header('hosts', 'هاست‌ها', 'pg', help='pg-hosts') %}
   {%- if slot == 'primary' and can_create %}
-  <button type="button" class="btn" data-modal-open="modal-pg-host-create">{{ act_label('ساخت هاست', 'هاست') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-pg-host-create" data-modal-load="/pg/hosts/new" data-modal-load-target="modal-pg-host-create-body">{{ act_label('ساخت هاست', 'هاست') }}</button>
   {%- endif %}
 {% endcall %}
 <div class="card card-flush">
   <h2>لیست هاست‌ها</h2>
   {% if not hosts %}
-  <p class="muted">هاستی نیست.</p>
+  {{ empty_state('هنوز هاستی نیست.', 'hosts') }}
   {% else %}
   {% if can_update or can_delete %}
   {{ table_bulk_bar('/pg/hosts/bulk-action', [
@@ -45,13 +45,8 @@
           {% call row_actions() %}
             {% if can_update %}
             <button type="button" class="btn btn-ghost btn-sm"
-              data-modal-open="modal-pg-host-edit"
-              data-hid="{{ h.get('id') }}"
-              data-remark="{{ h.get('remark') or h.get('name') or '' }}"
-              data-address="{{ addr_text }}"
-              data-port="{{ h.get('port') if h.get('port') is not none else '' }}"
-              data-priority="{{ h.get('priority') if h.get('priority') is not none else 0 }}"
-              data-inbound="{{ h.get('inbound_tag') or '' }}">{{ icon('edit', 'btn-ico') }}ویرایش</button>
+              data-modal-open="modal-pg-host-edit" data-modal-load="/pg/hosts/{{ h.get('id') }}/edit"
+              data-modal-load-target="modal-pg-host-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             <form method="post" action="/pg/hosts/{{ h.get('id') }}/toggle">
               <button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}{% if h.get('is_disabled') %}فعال{% else %}خاموش{% endif %}</button>
             </form>
@@ -72,128 +67,6 @@
   {% endif %}
 </div>
 
-{% if can_create %}
-<div class="ui-modal ds" id="modal-pg-host-create" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('hosts', 'ساخت هاست', tone='pg') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <form method="post" action="/pg/hosts" class="form-stack ds-body">
-      <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <div class="form-row">
-        <div>
-          <label class="form-field">عنوان (remark)
-            <input name="remark" required placeholder="IR-1" />
-          </label>
-        </div>
-        <div>
-          {{ list_input(name="address", label='آدرس‌ها', required=true, id='pg-host-create-address', placeholder='1.2.3.4 یا domain.com', help='هر آدرس را جداگانه اضافه کنید.') }}
-        </div>
-        <div>
-          <label class="form-field">پورت (اختیاری)
-            <input name="port" type="number" placeholder="443" inputmode="numeric" dir="ltr" />
-          </label>
-        </div>
-        <div>
-          <label class="form-field">اولویت
-            <input name="priority" type="number" value="0" inputmode="numeric" dir="ltr" />
-          </label>
-        </div>
-      </div>
-      <label class="form-field">اینباند
-        <select name="inbound_tag" required>
-          <option value="">— انتخاب —</option>
-          {% for tag in inbound_tags %}
-          <option value="{{ tag }}">{{ tag }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      </div></section>
-      <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn" type="submit">{{ icon('plus', 'btn-ico') }}ساخت در پاسارگارد</button>
-
-      </div></div>
-    </form>
-  </div>
-</div>
-{% endif %}
-
-{% if can_update %}
-<div class="ui-modal ds" id="modal-pg-host-edit" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="pg-host-edit-title">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('hosts', 'ویرایش هاست', tone='pg', heading_id='pg-host-edit-title') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <form method="post" action="/pg/hosts/0/edit" class="form-stack ds-body" id="pg-host-edit-form">
-      <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <div class="form-row">
-        <div>
-          <label class="form-field">عنوان (remark)
-            <input name="remark" id="pg-host-edit-remark" required />
-          </label>
-        </div>
-        <div>
-          {{ list_input(name="address", label='آدرس‌ها', required=true, id='pg-host-edit-address', placeholder='1.2.3.4 یا domain.com', help='هر آدرس را جداگانه اضافه کنید.') }}
-        </div>
-        <div>
-          <label class="form-field">پورت (اختیاری)
-            <input name="port" id="pg-host-edit-port" type="number" placeholder="443" inputmode="numeric" dir="ltr" />
-          </label>
-        </div>
-        <div>
-          <label class="form-field">اولویت
-            <input name="priority" id="pg-host-edit-priority" type="number" value="0" inputmode="numeric" dir="ltr" />
-          </label>
-        </div>
-      </div>
-      <label class="form-field">اینباند
-        <select name="inbound_tag" id="pg-host-edit-inbound" required>
-          <option value="">— انتخاب —</option>
-          {% for tag in inbound_tags %}
-          <option value="{{ tag }}">{{ tag }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      </div></section>
-      <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تغییرات</button>
-
-      </div></div>
-    </form>
-  </div>
-</div>
-<script>
-(function(){
-  const form = document.getElementById('pg-host-edit-form');
-  if (!form) return;
-  document.addEventListener('click', function(e){
-    const btn = e.target.closest('[data-modal-open="modal-pg-host-edit"]');
-    if (!btn) return;
-    const hid = btn.getAttribute('data-hid') || '';
-    form.action = '/pg/hosts/' + hid + '/edit';
-    const title = document.getElementById('pg-host-edit-title');
-    if (title) title.textContent = 'ویرایش هاست #' + hid;
-    const remark = document.getElementById('pg-host-edit-remark');
-    const address = document.getElementById('pg-host-edit-address');
-    const port = document.getElementById('pg-host-edit-port');
-    const priority = document.getElementById('pg-host-edit-priority');
-    const inbound = document.getElementById('pg-host-edit-inbound');
-    if (remark) remark.value = btn.getAttribute('data-remark') || '';
-    if (address) address.value = btn.getAttribute('data-address') || '';
-    address?.dispatchEvent(new Event('change', { bubbles: true }));
-    if (port) port.value = btn.getAttribute('data-port') || '';
-    if (priority) priority.value = btn.getAttribute('data-priority') || '0';
-    if (inbound) inbound.value = btn.getAttribute('data-inbound') || '';
-  });
-})();
-</script>
-{% endif %}
+{% if can_create %}{{ ds_fragment_modal('modal-pg-host-create', 'hosts', 'ساخت هاست') }}{% endif %}
+{% if can_update %}{{ ds_fragment_modal('modal-pg-host-edit', 'hosts', 'ویرایش هاست') }}{% endif %}
 {% endblock %}
