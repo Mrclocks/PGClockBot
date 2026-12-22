@@ -159,6 +159,24 @@ def parse_policy_form(form: Mapping[str, object]) -> CleanupPolicy:
     )
 
 
+def policy_form(policy: CleanupPolicy) -> dict[str, object]:
+    """``policy`` as the fields ``parse_policy_form`` reads, to change one and check the whole rule again."""
+    return {
+        "time_on": "1" if policy.time_on else "0",
+        "time_days": policy.time_days,
+        "warn_first": policy.warn_first,
+        "warn_last": policy.warn_last,
+        "volume_on": "1" if policy.volume_on else "0",
+        "volume_days": policy.volume_days,
+    }
+
+
+async def change_policy(session: AsyncSession, *, shop_id: int | None, **changes: object) -> CleanupPolicy:
+    """Change some fields of the saved rule; raises ``CleanupPolicyError`` when the result is not valid."""
+    current = await load_policy(session, shop_id=shop_id)
+    return await save_policy(session, shop_id=shop_id, policy=parse_policy_form(policy_form(current) | changes))
+
+
 async def load_policy(session: AsyncSession, *, shop_id: int | None) -> CleanupPolicy:
     return policy_from_settings(await get_all_settings(session, reseller_id=shop_id))
 

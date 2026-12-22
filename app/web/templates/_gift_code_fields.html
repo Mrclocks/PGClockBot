@@ -1,10 +1,11 @@
 {% from "macros.html" import switch, switch_chip %}
 {# A field label with the «نامحدود» toggle: an empty field means no limit (panel-ds.js). #}
-{% macro unlimited_label(label, target, default) %}
+{# hide: a field shown only while there is a limit (panel-ds.js). #}
+{% macro unlimited_label(label, target, default, hide=none) %}
 <span class="ds-label-row"><span class="ds-label-text">{{ label }}</span>
-  <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="{{ target }}" data-ds-empty-is-unlimited data-ds-default="{{ default }}">نامحدود</button></span>
+  <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="{{ target }}" data-ds-empty-is-unlimited data-ds-default="{{ default }}"{% if hide %} data-ds-unlimited-hide="{{ hide }}"{% endif %}>نامحدود</button></span>
 {% endmacro %}
-{% macro gift_code_fields(c=none, details={}, plans=[], max_expiry_days=none) %}
+{% macro gift_code_fields(c=none, details={}, plans=[], expiry_bounds={}) %}
 {% set kind = c.kind if c else 'wallet' %}
 {% set uid = 'gift-' ~ (c.id if c else 'new') %}
 <div class="settings-grid">
@@ -39,14 +40,19 @@
     {{ unlimited_label('سقف استفاده هر کاربر', '#' ~ uid ~ '-max-per-user', 1) }}
     <span class="ds-unit" data-unlimited-label="نامحدود"><input name="max_uses_per_user" id="{{ uid }}-max-per-user" type="number" min="1" max="1000" value="{{ (c.max_uses_per_user if c.max_uses_per_user is not none else '') if c else 1 }}" inputmode="numeric" dir="ltr" aria-label="سقف استفاده هر کاربر (بار)" /><span class="ds-unit-label">بار</span></span>
   </div>
+  {% set expiry_date = details.get('expiry_date', '') %}
   <div class="form-field">
-    {% set shown_days = details.get('expiry_days', '') %}
-    {{ unlimited_label('مدت اعتبار', '#' ~ uid ~ '-days', 30) }}
-    <span class="ds-unit" data-unlimited-label="بدون انقضا"><input name="expires_in_days" id="{{ uid }}-days" type="number" min="{{ 0 if shown_days == '0' else 1 }}" {% if max_expiry_days %}max="{{ max_expiry_days }}" {% endif %}step="1" value="{{ shown_days }}" inputmode="numeric" dir="ltr" aria-label="مدت اعتبار (روز)" /><span class="ds-unit-label">روز</span></span>
-    {# Saving the days shown here keeps the code's exact expiry; a new number starts counting from the save. #}
-    <input name="expires_in_days_shown" type="hidden" value="{{ shown_days }}" />
-    {% if details.get('expiry_label') and shown_days %}<small class="muted">انقضای فعلی: <bdi dir="ltr">{{ details.get('expiry_label') | fa }}</bdi> (تهران)</small>{% endif %}
+    {{ unlimited_label('تاریخ انقضا', '#' ~ uid ~ '-date', expiry_bounds.get('default', ''), hide='#' ~ uid ~ '-time-field') }}
+    <span class="ds-unit" data-unlimited-label="بدون انقضا"><input name="expires_date" id="{{ uid }}-date" type="date" min="{{ [expiry_date or expiry_bounds.get('min', ''), expiry_bounds.get('min', '')] | min }}" max="{{ expiry_bounds.get('max', '') }}" value="{{ expiry_date }}" dir="ltr" aria-label="تاریخ انقضا" /></span>
+    {# Saving the date and time shown here keeps the code's exact expiry, so an unrelated edit never moves it. #}
+    <input name="expires_shown" type="hidden" value="{{ details.get('expiry_shown', '') }}" />
+    {% if details.get('expiry_label') and expiry_date %}<small class="muted">انقضای فعلی: <bdi dir="ltr">{{ details.get('expiry_label') | fa }}</bdi> (تهران)</small>{% endif %}
   </div>
+  <label class="form-field" id="{{ uid }}-time-field"{% if not expiry_date %} hidden{% endif %}>
+    <span class="ds-label-text">ساعت انقضا</span>
+    <input name="expires_time" type="time" step="60" value="{{ details.get('expiry_time') or expiry_bounds.get('default_time', '23:59') }}" dir="ltr" aria-label="ساعت انقضا (تهران)" />
+    <small class="muted">به وقت تهران</small>
+  </label>
   {% if not c %}
   <label class="form-field">کد سفارشی (اختیاری)
     <input name="code" dir="ltr" maxlength="64" placeholder="خالی = خودکار" />
