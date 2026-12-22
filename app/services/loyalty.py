@@ -209,14 +209,15 @@ class TierInfo:
 
 async def ensure_loyalty_defaults(session: AsyncSession, *, reseller_id: int | None = None) -> None:
     """Seed default rules/tiers/rewards once (idempotent)."""
-    from app.services.users import get_setting, set_setting
+    from app.services.users import get_setting_values, set_setting
 
     scope = _settings_scope(reseller_id)
-    enabled = await get_setting(session, SETTING_LOYALTY_ENABLED, "1", reseller_id=scope)
-    if enabled == "":
+    saved = await get_setting_values(
+        session, {SETTING_LOYALTY_ENABLED: "1", SETTING_POINTS_TO_WALLET_RATE: ""}, reseller_id=scope
+    )
+    if saved[SETTING_LOYALTY_ENABLED] == "":
         await set_setting(session, SETTING_LOYALTY_ENABLED, "1", reseller_id=scope)
-    rate = await get_setting(session, SETTING_POINTS_TO_WALLET_RATE, "", reseller_id=scope)
-    if rate == "":
+    if saved[SETTING_POINTS_TO_WALLET_RATE] == "":
         await set_setting(session, SETTING_POINTS_TO_WALLET_RATE, "100", reseller_id=scope)
 
     q: Select = select(func.count()).select_from(PointsRule)

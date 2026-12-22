@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Any
+
+import httpx
 
 from app.services.pg_read_cache import OWNED_USER_STATS_MAX_AGE_SEC
 from app.services.formatting import (
@@ -11,11 +15,16 @@ from app.services.formatting import (
     format_count_ratio,
     format_number,
 )
-from app.services.pasarguard import get_pg, is_pg_transport_failure
+from app.services.pasarguard import PasarGuardClient, PasarGuardError, get_pg, is_pg_transport_failure
 from app.services.pg_quota import extract_admin_capacity
 from app.services.pg_read_resilience import PG_READ_UNAVAILABLE_MESSAGE
 
+logger = logging.getLogger(__name__)
 
+ADMIN_READS_AT_ONCE = 5
+_ADMIN_USAGE_FIELDS = (
+    "used_traffic", "traffic_used", "lifetime_used_traffic", "total_users", "users_count", "data_limit", "max_users",
+)
 _SERVER_STAT_KEYS = {
     "version",
     "started_at",
@@ -537,3 +546,34 @@ async def _owned_user_stats(pg, owner: str, *, fallback_total: int = 0) -> dict[
         stats["total"] = int(fallback_total)
 
     return stats
+
+
+async def _with_usage(pg: PasarGuardClient, admin: dict[str, Any], slots: asyncio.Semaphore) -> dict[str, Any] | None:
+    """The admin with its usage figures, which the simple list often leaves out; None when they stay unknown."""
+    if any(admin.get(field) is not None for field in _ADMIN_USAGE_FIELDS):
+        return admin
+    async with slots:
+        try:
+            full = await pg.get_admin(str(admin["username"]).strip().lower())
+        except (PasarGuardError, httpx.HTTPError):
+            logger.debug("admin usage read failed", exc_info=True)
+            return None
+    return full if isinstance(full, dict) else None
+
+
+async def read_admin_usage(
+    pg: PasarGuardClient, admins: list[dict[str, Any]], roles_by_id: dict[int, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Usage figures by lower-case username; missing ones are read a few at a time, not one after another."""
+    named = [admin for admin in admins if str(admin.get("username") or "").strip()]
+    slots = asyncio.Semaphore(ADMIN_READS_AT_ONCE)
+    payloads = await asyncio.gather(*(_with_usage(pg, admin, slots) for admin in named))
+    usage: dict[str, dict[str, Any]] = {}
+    for admin, payload in zip(named, payloads, strict=True):
+        known = payload or admin
+        role = known.get("role")
+        if not isinstance(role, dict):
+            role_id = str(known.get("role_id") or admin.get("role_id") or "")
+            role = roles_by_id.get(int(role_id)) if role_id.isdigit() else None
+        usage[str(admin["username"]).strip().lower()] = admin_usage_snapshot(payload, role)
+    return usage

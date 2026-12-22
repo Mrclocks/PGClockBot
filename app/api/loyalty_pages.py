@@ -81,7 +81,7 @@ from app.services.shop_scope import (
     ShopScopeError,
     resolve_shop_scope_id,
 )
-from app.services.users import get_setting, set_settings_bulk
+from app.services.users import get_setting_values, set_settings_bulk
 
 
 def _shop_scope(staff: dict) -> int | None:
@@ -302,11 +302,8 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
             }
             for tx, user in (await session.execute(txs_q)).all()
         ]
-        loyalty_enabled = await get_setting(
-            session, "loyalty_enabled", "1", reseller_id=scope
-        )
-        wallet_rate = await get_setting(
-            session, "points_to_wallet_rate", "100", reseller_id=scope
+        club = await get_setting_values(
+            session, {"loyalty_enabled": "1", "points_to_wallet_rate": "100"}, reseller_id=scope
         )
         legacy = legacy_club_href(request.query_params.get("settings"))
         if legacy is not None:
@@ -349,8 +346,8 @@ def register_loyalty_pages(app, *, render, require_perm, require_admin, get_db):
                 "reward_type_labels": REWARD_TYPE_LABELS,
                 "service_prize_type": PRIZE_SERVICE,
                 "gift_plans": await gift_plan_choices(session, scope),
-                "loyalty_enabled": loyalty_enabled,
-                "wallet_rate": wallet_rate,
+                "loyalty_enabled": club["loyalty_enabled"],
+                "wallet_rate": club["points_to_wallet_rate"],
                 "is_platform_admin": staff.get("role") == "admin",
                 "can_adjust_platform_points": is_explicit_owner_staff(staff),
                 "owner_points_nonce": new_request_key(),

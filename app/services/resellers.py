@@ -949,11 +949,14 @@ async def release_stale_pending_payment_apps(
     if user_id is not None:
         q = q.where(ResellerApplication.user_id == int(user_id))
     apps = list((await session.execute(q)).scalars().all())
+    order_ids = {int(app.order_id) for app in apps if app.order_id}
+    orders = {
+        int(order.id): order
+        for order in (await session.scalars(select(Order).where(Order.id.in_(order_ids)))).all()
+    } if order_ids else {}
     released = 0
     for app in apps:
-        order = None
-        if app.order_id:
-            order = await session.get(Order, int(app.order_id))
+        order = orders.get(int(app.order_id or 0))
         if order is None or (order.status or "") in _DEAD_ORDER_STATUSES:
             app.status = ResellerApplicationStatus.CANCELLED.value
             if not (app.admin_note or "").strip():

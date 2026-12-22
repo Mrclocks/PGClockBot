@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state %}
+{% from "macros.html" import switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, load_failed %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}تمپلیت‌های پاسارگارد{% endblock %}
 {% block content %}
@@ -11,7 +11,9 @@
 {% endcall %}
 <div class="card card-flush">
   <h2>تمپلیت‌های موجود</h2>
-  {% if not templates %}
+  {% if load_err and not templates %}
+  {{ load_failed(load_err, '/pg/templates') }}
+  {% elif not templates %}
   {{ empty_state('هنوز تمپلیتی نیست.', 'templates') }}
   {% else %}
   {% if can_delete %}

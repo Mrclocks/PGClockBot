@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state %}
+{% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed %}
 {% from "_ds.html" import ds_fragment_modal %}
 {#- Opens the edit form filled with this user; the name and the «ویرایش» row action share it. -#}
 {% macro edit_opener(u, uid, gids) -%}
@@ -56,7 +56,9 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
     <a class="ds-link-btn" href="{{ query.href(group=none, admin='') }}">حذف فیلتر</a></p>
   {% endif %}
 
-  {% if not users %}
+  {% if load_err and not users %}
+  {{ load_failed(load_err, query.href()) }}
+  {% elif not users %}
   {{ empty_state('کاربری با این جستجو و فیلتر پیدا نشد.' if (query.q or query.status or query.is_narrowed) else 'هنوز کاربری نیست.', 'users') }}
   {% else %}
   {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}

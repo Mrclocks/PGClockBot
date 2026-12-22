@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label %}
+{% from "macros.html" import switch, switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, load_failed %}
 {% block title %}گروه‌های پاسارگارد{% endblock %}
 {% block content %}
 {% call(slot) page_header('groups', 'گروه‌ها', 'pg', help='pg-groups') %}
@@ -11,7 +11,9 @@
 
 <div class="card card-flush">
   <h2>گروه‌های موجود</h2>
-  {% if not groups %}
+  {% if load_err and not groups %}
+  {{ load_failed(load_err, '/pg/groups') }}
+  {% elif not groups %}
   <p class="muted">گروهی نیست.</p>
   {% else %}
   {% if can_delete %}

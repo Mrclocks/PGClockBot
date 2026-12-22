@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, oversell_create_switch, row_actions, modal_title, page_header, act_label %}
+{% from "macros.html" import switch, oversell_create_switch, row_actions, modal_title, page_header, act_label, load_failed %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% macro edit_opener(uname) -%}
 data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | urlencode }}/edit" data-modal-load-target="modal-pg-admin-edit-body"
@@ -14,7 +14,9 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
 {% endcall %}
 <div class="card card-flush">
   <h2>لیست ادمین‌ها</h2>
-  {% if not admins %}
+  {% if load_err and not admins %}
+  {{ load_failed(load_err, '/pg/admins') }}
+  {% elif not admins %}
   <p class="muted">ادمینی یافت نشد یا دسترسی کافی نیست.</p>
   {% else %}
   <div class="table-wrap">

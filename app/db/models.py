@@ -98,7 +98,7 @@ class BotUser(Base):
     points_balance: Mapped[int] = mapped_column(Integer, default=0)
     referral_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     referred_by_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("bot_users.id"), nullable=True
+        ForeignKey("bot_users.id"), nullable=True, index=True
     )
     # Shop whose bot the referral was made in (NULL = platform); only that shop rewards it.
     # A plain id: the shop may be deleted while the referral stays on record.
@@ -692,7 +692,7 @@ class UserService(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     bot_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), index=True)
-    plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id"), nullable=True)
+    plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id"), nullable=True, index=True)
     # Phase 1E — nullable; shop tenant via BotUser.reseller_id until set.
     owner_principal_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("org_principals.id"), nullable=True, index=True

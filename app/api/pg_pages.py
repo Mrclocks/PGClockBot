@@ -210,6 +210,16 @@ def _pg_form_err(msg: str, *, modal: str, uid: str | int | None = None) -> Redir
     return RedirectResponse(url, status_code=303)
 
 
+def _load_failure(exc: Exception) -> str:
+    """Why a list could not be read, safe to show; the detail goes to the log."""
+    from app.services.pg_read import PgReadDenied
+
+    if isinstance(exc, PgReadDenied):
+        return exc.message
+    logger.warning("pg list read failed", exc_info=exc)
+    return user_safe_error(exc, fallback="خواندن از پاسارگارد ممکن نشد.")
+
+
 def _pg_err(exc: Exception) -> str:
     if isinstance(exc, PasarGuardError):
         return _q(exc.user_message(fallback="خطا در ارتباط با پاسارگارد"))
@@ -355,7 +365,8 @@ def register_pg_pages(
         system_stats: dict | None = None
         nodes: list = []
         nodes_overview = None
-        counts = {"admins": 0, "groups": 0, "hosts": 0, "nodes": 0, "users": 0}
+        # None is «not known»: an outage must not read as an empty panel.
+        counts: dict[str, int | None] = dict.fromkeys(("admins", "groups", "hosts", "nodes", "users"))
         reseller_overview = None
         host_gauges = None
 
@@ -394,10 +405,8 @@ def register_pg_pages(
                 except Exception:
                     nodes_overview = build_nodes_overview(nodes, None)
                     nodes = nodes_overview.get("nodes") or []
-                counts["nodes"] = len(nodes)
-                counts["admins"] = len(admins) if isinstance(admins, list) else 0
-                counts["groups"] = len(groups) if isinstance(groups, list) else 0
-                counts["hosts"] = len(hosts) if isinstance(hosts, list) else 0
+                fetched = {"nodes": nodes_raw, "admins": admins, "groups": groups, "hosts": hosts}
+                counts.update({key: len(rows) for key, rows in fetched.items() if isinstance(rows, list)})
             else:
                 reseller_overview = await build_reseller_pg_overview(staff, session=session)
 
@@ -410,6 +419,8 @@ def register_pg_pages(
             err = PG_STATS_ERROR
 
         owner = _is_pg_owner_principal(staff)
+        if owner and system_stats is None:
+            err = err or PG_STATS_ERROR  # a timeout raises nothing here
         return {
             "err": err,
             "view": overview_view(
@@ -449,7 +460,7 @@ def register_pg_pages(
                 staff,
                 view=None,
                 nodes=[],
-                counts={"admins": 0, "groups": 0, "hosts": 0, "nodes": 0, "users": 0},
+                counts=dict.fromkeys(("admins", "groups", "hosts", "nodes", "users")),
                 reseller_overview=None,
                 flash_err=None,
                 active="pg",
@@ -554,9 +565,10 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_users")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.pg_read import PgReadDenied, staff_pg_read_client
+        from app.services.pg_read import staff_pg_read_client
 
         err = request.query_params.get("err")
+        load_err = ""
         ok = request.query_params.get("ok")
         form_err = request.query_params.get("form_err")
         form_modal = (request.query_params.get("modal") or "").strip()
@@ -615,11 +627,8 @@ def register_pg_pages(
                     "خواندن گروه‌های پاسارگارد ناموفق بود؛ "
                     "ساخت سفارشی موقتاً غیرفعال است."
                 )
-        except PgReadDenied as e:
-            err = e.message
-            groups_fetch_failed = True
         except Exception as e:
-            err = str(e)
+            load_err = _load_failure(e)
             groups_fetch_failed = True
         actions = staff_user_actions(staff)
         from app.services.plans_catalog import staff_must_select_groups
@@ -649,7 +658,8 @@ def register_pg_pages(
                 sort=query.sort,
                 sort_href=query.sort_href,
                 page_href=query.href,
-                flash_err=err,
+                flash_err=err or (load_err if shown.users else None),
+                load_err=load_err,
                 flash_ok=ok,
                 form_err=form_err,
                 form_modal=form_modal,
@@ -934,9 +944,10 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_templates")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.pg_read import PgReadDenied, staff_pg_read_client
+        from app.services.pg_read import staff_pg_read_client
 
         err = request.query_params.get("err")
+        load_err = ""
         ok = request.query_params.get("ok")
         templates, groups = [], []
         try:
@@ -963,10 +974,8 @@ def register_pg_pages(
                 groups = _filter_groups(
                     groups_raw if isinstance(groups_raw, list) else [], staff
                 )
-        except PgReadDenied as e:
-            err = e.message
         except Exception as e:
-            err = str(e)
+            load_err = _load_failure(e)
         return render(
             request,
             "pg_templates.html",
@@ -974,7 +983,8 @@ def register_pg_pages(
                 staff,
                 templates=templates,
                 groups=groups,
-                flash_err=err,
+                flash_err=err or (load_err if templates else None),
+                load_err=load_err,
                 flash_ok=ok,
                 can_create=staff_pg_action(staff, "templates", "create"),
                 can_update=staff_pg_action(staff, "templates", "update"),
@@ -1013,9 +1023,10 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_groups")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.pg_read import PgReadDenied, staff_pg_read_client
+        from app.services.pg_read import staff_pg_read_client
 
         err = request.query_params.get("err")
+        load_err = ""
         ok = request.query_params.get("ok")
         groups, tags = [], []
         edit_id = request.query_params.get("edit")
@@ -1036,10 +1047,8 @@ def register_pg_pages(
                     edit_group = await pg.get_group(eid)
                 else:
                     err = err or "گروه خارج از دسترسی شماست"
-        except PgReadDenied as e:
-            err = e.message
         except Exception as e:
-            err = str(e)
+            load_err = _load_failure(e)
         return render(
             request,
             "pg_groups.html",
@@ -1048,7 +1057,8 @@ def register_pg_pages(
                 groups=groups,
                 inbound_tags=tags,
                 edit_group=edit_group,
-                flash_err=err,
+                flash_err=err or (load_err if groups else None),
+                load_err=load_err,
                 flash_ok=ok,
                 can_create=staff_pg_action(staff, "groups", "create"),
                 can_update=staff_pg_action(staff, "groups", "update"),
@@ -1104,25 +1114,25 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_hosts")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.pg_read import PgReadDenied, staff_pg_read_client
+        from app.services.pg_read import staff_pg_read_client
 
         err = request.query_params.get("err")
+        load_err = ""
         ok = request.query_params.get("ok")
         hosts = []
         try:
             pg = await staff_pg_read_client(session, staff)
             hosts = await pg.get_hosts()
-        except PgReadDenied as e:
-            err = e.message
         except Exception as e:
-            err = str(e)
+            load_err = _load_failure(e)
         return render(
             request,
             "pg_hosts.html",
             _pg_ctx(
                 staff,
                 hosts=hosts,
-                flash_err=err,
+                flash_err=err or (load_err if hosts else None),
+                load_err=load_err,
                 flash_ok=ok,
                 can_create=staff_pg_action(staff, "hosts", "create"),
                 can_update=staff_pg_action(staff, "hosts", "update"),
@@ -1190,9 +1200,10 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_nodes")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.pg_read import PgReadDenied, staff_pg_read_client
+        from app.services.pg_read import staff_pg_read_client
 
         err = request.query_params.get("err")
+        load_err = ""
         ok = request.query_params.get("ok")
         nodes = []
         try:
@@ -1208,10 +1219,8 @@ def register_pg_pages(
             except Exception:
                 realtime = None
             nodes = enrich_nodes_with_traffic(nodes_raw, realtime)
-        except PgReadDenied as e:
-            err = e.message
         except Exception as e:
-            err = str(e)
+            load_err = _load_failure(e)
         node_acts = (staff.get("pg_actions") or {}).get("nodes") or {}
         return render(
             request,
@@ -1219,7 +1228,8 @@ def register_pg_pages(
             _pg_ctx(
                 staff,
                 nodes=nodes,
-                flash_err=err,
+                flash_err=err or (load_err if nodes else None),
+                load_err=load_err,
                 flash_ok=ok,
                 can_reconnect=bool(node_acts.get("reconnect") or staff_pg_action(staff, "nodes", "reconnect")),
                 can_create=bool(node_acts.get("create") or staff_pg_action(staff, "nodes", "create")),
@@ -1419,7 +1429,7 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_admins")),
         session=Depends(get_db),
     ):
-        from app.services.pg_overview import admin_usage_snapshot
+        from app.services.pg_overview import read_admin_usage
         from app.services.pg_staff_access import (
             purge_orphaned_staff_access,
             web_access_status_map,
@@ -1431,6 +1441,7 @@ def register_pg_pages(
         )
 
         err = request.query_params.get("err")
+        load_err = ""
         ok = request.query_params.get("ok")
         admins = []
         roles = []
@@ -1478,43 +1489,9 @@ def register_pg_pages(
             ]
             web_status = await web_access_status_map(session, names)
             reseller_plans = [p for p in await list_reseller_plans(session) if p.is_active]
-            for a in admins or []:
-                if not isinstance(a, dict):
-                    continue
-                uname = str(a.get("username") or "").strip().lower()
-                if not uname:
-                    continue
-                payload = a
-                # Simple list often omits usage — fetch full admin when metrics missing
-                has_usage = any(
-                    payload.get(k) is not None
-                    for k in (
-                        "used_traffic",
-                        "traffic_used",
-                        "lifetime_used_traffic",
-                        "total_users",
-                        "users_count",
-                        "data_limit",
-                        "max_users",
-                    )
-                )
-                if not has_usage:
-                    try:
-                        full = await pg.get_admin(uname)
-                        if isinstance(full, dict):
-                            payload = full
-                    except Exception:
-                        logger.debug("pg_admins: ignored failure", exc_info=True)
-                role = payload.get("role") if isinstance(payload.get("role"), dict) else None
-                if role is None:
-                    rid = payload.get("role_id") or a.get("role_id")
-                    try:
-                        role = roles_by_id.get(int(rid)) if rid is not None else None
-                    except (TypeError, ValueError):
-                        role = None
-                admin_usage[uname] = admin_usage_snapshot(payload, role)
+            admin_usage = await read_admin_usage(pg, admins, roles_by_id)
         except Exception as e:
-            err = str(e)
+            load_err = _load_failure(e)
         return render(
             request,
             "pg_admins.html",
@@ -1531,7 +1508,8 @@ def register_pg_pages(
                 can_edit_admins=staff_may_change_pg_admins(staff, "update"),
                 can_reset_admins=staff_may_change_pg_admins(staff, "reset_usage"),
                 viewer_admin=viewer_admin,
-                flash_err=err,
+                flash_err=err or (load_err if admins else None),
+                load_err=load_err,
                 flash_ok=ok,
                 active="pg_admins",
             ),

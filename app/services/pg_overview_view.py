@@ -125,6 +125,8 @@ def overview_view(
     health = node_health(nodes if owner else None)
     return {
         "counts": counts,
+        # False when the panel did not answer: the zeros above then mean nothing.
+        "counts_known": (system_stats if owner else user_stats) is not None,
         "segments": segments(counts),
         "version": panel_version(system_stats) if owner else None,
         "nodes_connected": health.connected,

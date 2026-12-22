@@ -1939,6 +1939,16 @@ async def release_unpaid_order_holds(session: AsyncSession, order: Order, *, rea
         await cancel_application_for_order(session, order, reason=reason, commit=False)
 
 
+async def release_rejected_order_holds(session: AsyncSession, order: Order) -> None:
+    """Give back what a rejected order held; nothing is committed.
+
+    A rejected order can still be paid again, so its custom plan stays until the order is cancelled or purged:
+    without it the second payment could not be delivered.
+    """
+    await _release_order_discount(session, order)
+    await _release_trial_claim_for_order(session, order)
+
+
 async def attach_receipt(
     session: AsyncSession, payment: Payment, file_id: str, *, first_only: bool = False
 ) -> Payment:
@@ -2404,9 +2414,7 @@ async def reject_payment(
         )
         rejected_order = await session.get(Order, int(payment.order_id))
         if rejected_order is not None:
-            await _release_order_discount(session, rejected_order)
-            await _release_trial_claim_for_order(session, rejected_order)
-            await discard_unsold_custom_plan(session, rejected_order)
+            await release_rejected_order_holds(session, rejected_order)
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
     decided_by = await record_payment_decision(
         session, payment, order, action=ACTION_REJECT, reviewer_tg=reviewer_tg, actor=actor
@@ -2486,15 +2494,7 @@ async def cancel_order(
         .execution_options(synchronize_session=False)
     )
     await session.refresh(order)
-    await _release_reserved_discount(session, order)
-    await _release_trial_claim_for_order(session, order)
-    await discard_unsold_custom_plan(session, order)
-    if (order.note or "").startswith("reseller_app:"):
-        from app.services.resellers import cancel_application_for_order
-
-        await cancel_application_for_order(
-            session, order, reason=reject_note, commit=False
-        )
+    await release_unpaid_order_holds(session, order, reason=reject_note)
     await session.commit()
     await session.refresh(order)
     return order
@@ -2532,8 +2532,7 @@ async def reject_order(session: AsyncSession, order: Order, *, note: str = "") -
         .execution_options(synchronize_session=False)
     )
     await session.refresh(order)
-    await _release_order_discount(session, order)
-    await _release_trial_claim_for_order(session, order)
+    await release_rejected_order_holds(session, order)
     if (order.note or "").startswith("reseller_app:"):
         from app.services.resellers import cancel_application_for_order
 

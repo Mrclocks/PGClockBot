@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Order, OrderStatus, Plan, UserService
 
 CUSTOM_ORDER_NOTE = "custom"
-_UNSOLD_STATUSES = (OrderStatus.CANCELLED.value, OrderStatus.REJECTED.value)
 
 
 def exclude_custom_order_plans(query: Select) -> Select:
@@ -25,7 +24,7 @@ def exclude_custom_order_plans(query: Select) -> Select:
 
 
 async def discard_unsold_custom_plan(session: AsyncSession, order: Order) -> bool:
-    """Delete the per-order plan of a cancelled/rejected custom order; True when removed.
+    """Delete the per-order plan of a cancelled custom order; True when removed.
 
     Reads the status from the database (callers update it with a bulk UPDATE) and keeps
     the plan if any other order or service still points at it. Does not commit.
@@ -34,7 +33,7 @@ async def discard_unsold_custom_plan(session: AsyncSession, order: Order) -> boo
     if order.note != CUSTOM_ORDER_NOTE or not plan_id:
         return False
     status = await session.scalar(select(Order.status).where(Order.id == order.id))
-    if status not in _UNSOLD_STATUSES:
+    if status != OrderStatus.CANCELLED.value:
         return False
     plan = await session.get(Plan, int(plan_id))
     if plan is None or plan.is_active or plan.is_trial:

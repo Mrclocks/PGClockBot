@@ -159,6 +159,15 @@
 {%- if colspan %}<tr class="table-empty"><td colspan="{{ colspan }}">{{ body }}</td></tr>{% else %}{{ body }}{% endif -%}
 {%- endmacro %}
 
+{# In the place of a list that could not be read (docs/DESIGN_SYSTEM.md ۶-۳): never «هنوز … نیست» during an outage. #}
+{% macro load_failed(reason, retry_href) -%}
+<div class="empty-state" role="alert">
+  <span class="empty-state-ico" aria-hidden="true">{{ icon('warn') }}</span>
+  <p class="empty-state-text">{{ reason }}</p>
+  <a class="btn btn-ghost" href="{{ retry_href }}">{{ icon('refresh', 'btn-ico') }}تلاش دوباره</a>
+</div>
+{%- endmacro %}
+
 {% macro table_select_head() -%}
 <th class="col-select" scope="col">
   <label class="table-select-all" title="انتخاب همه">

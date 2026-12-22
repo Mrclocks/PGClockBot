@@ -6,6 +6,7 @@ import secrets
 import string
 import time
 from contextvars import ContextVar
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -677,6 +678,24 @@ async def get_setting(
     if row:
         return row.value
     return default
+
+
+async def get_setting_values(
+    session: AsyncSession, defaults: Mapping[str, str], *, reseller_id: int | None = None
+) -> dict[str, str]:
+    """Several settings read fresh in one query, each with the value ``get_setting`` would give."""
+    rid = _effective_reseller_id(reseller_id)
+    if rid:
+        from app.db.models import ResellerSetting
+
+        rows = await session.execute(select(ResellerSetting.key, ResellerSetting.value).where(
+            ResellerSetting.reseller_user_id == rid, ResellerSetting.key.in_(defaults)
+        ))
+        fallback = {key: DEFAULT_SETTINGS.get(key, default) for key, default in defaults.items()}
+    else:
+        rows = await session.execute(select(Setting.key, Setting.value).where(Setting.key.in_(defaults)))
+        fallback = dict(defaults)
+    return {**fallback, **{key: value for key, value in rows.all()}}
 
 
 async def set_setting(

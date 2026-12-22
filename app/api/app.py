@@ -141,6 +141,7 @@ from app.services.web_auth import (
     verify_password_hash,
     verify_web_admin,
 )
+from app.api.static_files import GuideStatic, PanelStatic
 from app.api.web_login import LoginFinisher, register_login_step_pages
 from app.api.catalog_discounts import register_catalog_discounts
 from app.api.random_discounts import register_random_discounts
@@ -594,14 +595,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     app = FastAPI(
         title="PGClockBot Panel", docs_url=None, redoc_url=None, lifespan=lifespan, **telemetry_options()
     )
-    class _CachedStatic(StaticFiles):
-        async def get_response(self, path, scope):  # type: ignore[override]
-            response = await super().get_response(path, scope)
-            # Versioned assets (?v=) can be cached aggressively by browsers.
-            if response.status_code == 200:
-                response.headers.setdefault("Cache-Control", "public, max-age=604800, immutable")
-            return response
-
     class _PublicUploads(StaticFiles):
         """Public shop media only — never serve private ticket attachments.
 
@@ -621,12 +614,12 @@ def create_api_app(lifespan=None) -> FastAPI:
             response.headers["Content-Security-Policy"] = PUBLIC_UPLOADS_CSP
             return response
 
-    app.mount("/static", _CachedStatic(directory=str(WEB_DIR / "static")), name="static")
+    app.mount("/static", PanelStatic(directory=str(WEB_DIR / "static")), name="static")
     guide_dir = WEB_DIR / "static" / "guide"
     if guide_dir.is_dir():
         app.mount(
             "/help",
-            _CachedStatic(directory=str(guide_dir), html=True),
+            GuideStatic(directory=str(guide_dir), html=True),
             name="help_docs",
         )
 

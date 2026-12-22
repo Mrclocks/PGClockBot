@@ -1057,3 +1057,5 @@ tests/test_interrupted_cancellations.py
 tests/test_backup_encryption.py
 tests/test_web_login_security.py
 tests/test_public_endpoint_guards.py
+tests/test_pg_outage_pages.py
+tests/test_query_budgets.py
