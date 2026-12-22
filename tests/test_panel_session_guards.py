@@ -184,6 +184,13 @@ class CspNonceTests(PanelSessionCase):
         for tag in scripts:
             self.assertIn(f'nonce="{nonce}"', tag)
 
+    async def test_a_compressed_page_keeps_its_nonces(self) -> None:
+        response = await self.client.get("/login", headers={"accept-encoding": "gzip"})
+        nonce = re.search(r"'nonce-([^']+)'", response.headers["content-security-policy"]).group(1)
+        self.assertEqual(response.headers["content-encoding"], "gzip")
+        for tag in re.findall(r"<script\b[^>]*>", response.text):
+            self.assertIn(f'nonce="{nonce}"', tag)
+
     async def test_each_response_gets_a_fresh_nonce(self) -> None:
         first, second = (await self.client.get("/login"), await self.client.get("/login"))
         self.assertNotEqual(first.headers["content-security-policy"], second.headers["content-security-policy"])

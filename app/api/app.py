@@ -31,6 +31,7 @@ from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view, register_guide_media_pages
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.image_signatures import matches_image_extension
+from app.services.csp_nonce import ScriptNonceExtension, set_request_nonce
 from app.services.panel_nav import DOT_LABELS as NAV_DOT_LABELS
 from app.services.panel_nav import build_dock, sidebar_for_template
 from app.services.marketing_nav import marketing_area_nav
@@ -212,6 +213,7 @@ logger = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
+templates.env.add_extension(ScriptNonceExtension)
 
 from app.services.formatting import node_status_fa, order_status_fa, pg_user_status_fa, ticket_status_fa
 from app.services.date_display import browser_calendar
@@ -590,9 +592,6 @@ def create_api_app(lifespan=None) -> FastAPI:
     app = FastAPI(
         title="PGClockBot Panel", docs_url=None, redoc_url=None, lifespan=lifespan, **telemetry_options()
     )
-    # GZipMiddleware is registered LAST (outermost) near ``return app`` so CSP
-    # nonce injection sees uncompressed HTML. Adding it here compresses first and
-    # silently breaks every bare <script> under a nonce-based CSP.
     class _CachedStatic(StaticFiles):
         async def get_response(self, path, scope):  # type: ignore[override]
             response = await super().get_response(path, scope)
@@ -1305,6 +1304,7 @@ def create_api_app(lifespan=None) -> FastAPI:
 
         if not getattr(request.state, "csp_nonce", None):
             request.state.csp_nonce = _secrets.token_urlsafe(16)
+        set_request_nonce(request.state.csp_nonce)
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         is_miniapp = request.url.path.startswith("/miniapp")
@@ -1319,8 +1319,8 @@ def create_api_app(lifespan=None) -> FastAPI:
         # clients when the Mini App is opened from a ReplyKeyboard web_app button.
         if not is_miniapp:
             response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
-        # Panel pages: nonce + transitional unsafe-inline (many page templates still
-        # ship inline scripts). Prefer nonce on new scripts; drop unsafe-inline later.
+        # Browsers ignore 'unsafe-inline' next to a nonce: only scripts written in the templates
+        # run inline (see ``csp_nonce``); it stays for browsers that do not know nonces.
         if not request.url.path.startswith("/static") and not request.url.path.startswith("/media"):
             nonce = getattr(request.state, "csp_nonce", "") or ""
             nonce_src = f" 'nonce-{nonce}'" if nonce else ""
@@ -1342,16 +1342,6 @@ def create_api_app(lifespan=None) -> FastAPI:
                 "font-src 'self' data:; connect-src 'self'; "
                 f"{frame_ancestors}; base-uri 'self'; form-action 'self'",
             )
-            # Browsers ignore 'unsafe-inline' when a nonce is present — stamp every
-            # <script> tag so deferred dashboard widgets and page scripts still run.
-            try:
-                from app.services.csp_nonce import buffer_and_inject_nonce
-
-                response = await buffer_and_inject_nonce(response, nonce)
-            except Exception:
-                logging.getLogger(__name__).exception(
-                    "CSP nonce injection failed; inline scripts may be blocked"
-                )
         path = request.url.path
         ct = (response.headers.get("content-type") or "").lower()
         # Authenticated panel HTML must never be cached — flash + table must stay in sync
@@ -3423,9 +3413,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             return RedirectResponse(f"{next_url}{sep}saved=1", status_code=303)
         return RedirectResponse(f"/settings?tab={safe_tab}&saved=1", status_code=303)
 
-    # Outermost: compress AFTER CSP nonce injection. If GZip runs first, HTML is
-    # binary gzip and bare <script> tags never receive nonces → browsers block them
-    # (update button, backup restore, bot settings, … all look like “click does nothing”).
+    # Outermost, so no other middleware ever sees a compressed body.
     from starlette.middleware.gzip import GZipMiddleware
 
     app.add_middleware(PanelConnectionMiddleware)
