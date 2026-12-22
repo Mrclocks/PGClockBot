@@ -10,17 +10,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import back_to, fragment_error, panel_error_text
+from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services import pg_host_form
-from app.services.pasarguard import PasarGuardError
 from app.services.pg_object_scope import assert_owned_host, inbound_tag_allowed
-from app.services.pg_quota import PgQuotaError
 
 HOSTS_PATH = "/pg/hosts"
 NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
 OUT_OF_SCOPE = "هاست خارج از دسترسی شماست"
 BAD_INBOUND = "اینباند انتخاب‌شده نامعتبر است"
-FAILURES = (ValueError, PasarGuardError, PgQuotaError)
 
 
 async def _client_for(session: AsyncSession, staff: dict, action: str) -> Any:
@@ -80,7 +77,7 @@ def register_pg_host_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
         try:
             client = await _client_for(session, staff, "create")
             return await host_form(request, client, None, pg_host_form.HostValues())
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
 
     @app.get("/pg/hosts/{host_id}/edit", response_class=HTMLResponse)
@@ -93,7 +90,7 @@ def register_pg_host_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
         try:
             client, host = await _owned_host(session, staff, host_id)
             return await host_form(request, client, host_id, pg_host_form.host_values(host))
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
 
     @app.post("/pg/hosts")
@@ -104,7 +101,7 @@ def register_pg_host_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
     ) -> RedirectResponse:
         try:
             await _create(session, staff, await request.form())
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(HOSTS_PATH, err=panel_error_text(exc))
         return back_to(HOSTS_PATH, ok="هاست ساخته شد")
 
@@ -117,6 +114,6 @@ def register_pg_host_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
     ) -> RedirectResponse:
         try:
             await _edit(session, staff, host_id, await request.form())
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(HOSTS_PATH, err=panel_error_text(exc))
         return back_to(HOSTS_PATH, ok="هاست ذخیره شد")
