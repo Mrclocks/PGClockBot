@@ -65,12 +65,24 @@
     return qs(btn.closest(".form-field") || document, btn.getAttribute("data-ds-unlimited"));
   }
 
+  // data-ds-unlimited-hide="#field": a field that only means something while there is a limit, such as the time of
+  // day next to an expiry date, is hidden while «نامحدود» is on.
+  function setUnlimitedPressed(btn, on) {
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    const selector = btn.getAttribute("data-ds-unlimited-hide");
+    const dependent = selector ? qs(document, selector) : null;
+    if (!dependent || dependent.hidden === on) return;
+    dependent.hidden = on;
+    const grid = dependent.closest ? dependent.closest(PAIR_GRIDS) : null;
+    if (grid) syncPairs(grid);
+  }
+
   function syncUnlimited(btn) {
     const input = unlimitedField(btn);
     if (!input) return;
     const raw = String(input.value).trim();
     const on = btn.hasAttribute("data-ds-empty-is-unlimited") ? raw === "" : raw === "0";
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    setUnlimitedPressed(btn, on);
     // Never locked: a field reading «نامحدود» still takes a typed number (see unlockUnlimited).
     input.readOnly = false;
     const wrap = input.closest(".ds-unit");
@@ -119,7 +131,7 @@
   function editUnlimited(input) {
     const btn = unlimitedToggleFor(input);
     if (!btn) return;
-    btn.setAttribute("aria-pressed", isUnlimitedValue(btn, input.value) ? "true" : "false");
+    setUnlimitedPressed(btn, isUnlimitedValue(btn, input.value));
   }
 
   // Leaving the field without a number makes it «نامحدود» again, as it would save.

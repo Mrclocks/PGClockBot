@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import math
+import re
 from collections.abc import Mapping
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -28,6 +29,7 @@ from app.services.gift_plans import not_gift_order
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.staff_audit import StaffActor, add_staff_action
 from app.services.date_display import format_date
+from app.services.numbers import to_fa_digits
 
 TEHRAN = ZoneInfo("Asia/Tehran")
 PURCHASE_TYPES = {
@@ -38,8 +40,14 @@ PURCHASE_TYPES = {
 }
 MAX_AMOUNT = 50_000_000
 MAX_USES = 1000
-# A gift code lasts at most ten years; the form asks for whole days.
+# A gift code lasts at most ten years; the form asks for a date and a time of day in Tehran.
 MAX_EXPIRY_DAYS = 3650
+# Switching «بدون انقضا» off proposes this many days ahead, at the end of that day.
+DEFAULT_EXPIRY_DAYS = 30
+DEFAULT_EXPIRY_TIME = "23:59"
+_EXPIRY_DATE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})", re.ASCII)
+_EXPIRY_TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)", re.ASCII)
+INVALID_EXPIRY_DATE = "تاریخ انقضا نامعتبر است"
 GIFT_CODE_LIST_LIMIT = 200
 # A code limited to plans names at most this many; the form lists at most PLAN_OPTION_LIMIT.
 MAX_CODE_PLANS = 40
@@ -66,36 +74,80 @@ def expiry_input(value: datetime | None) -> str:
     return utc(value).astimezone(TEHRAN).strftime("%Y-%m-%d %H:%M") if value else ""
 
 
-def expiry_days_input(value: datetime | None, *, now: datetime | None = None) -> str:
-    """Whole days left before ``value``, rounded up, as the form shows them: "" for no expiry, "0" once expired."""
+@dataclass(frozen=True, slots=True)
+class ExpiryFields:
+    """A gift code's expiry as the form shows it: Tehran date and time, both empty for no expiry."""
+
+    date: str
+    time: str
+
+    @property
+    def shown(self) -> str:
+        return f"{self.date} {self.time}" if self.date else ""
+
+
+def expiry_fields(value: datetime | None) -> ExpiryFields:
     if not value:
-        return ""
-    left = utc(value) - (now or datetime.now(timezone.utc))
-    if left <= timedelta(0):
-        return "0"
-    return str(math.ceil(left / timedelta(days=1)))
+        return ExpiryFields("", "")
+    local = utc(value).astimezone(TEHRAN)
+    return ExpiryFields(local.strftime("%Y-%m-%d"), local.strftime("%H:%M"))
 
 
-def parse_expiry_days(
-    raw: str, *, current: datetime | None = None, shown: str = "", now: datetime | None = None
-) -> datetime | None:
-    """Expiry from a number of days counted from now; empty means no expiry.
+def expiry_date_bounds(now: datetime | None = None) -> dict[str, str]:
+    """The dates the form offers (today to ten years ahead, in Tehran) and the one it proposes."""
+    today = (now or datetime.now(timezone.utc)).astimezone(TEHRAN).date()
+    return {
+        "min": today.isoformat(),
+        # One day short of the limit, so any time on the last date offered is still allowed.
+        "max": (today + timedelta(days=MAX_EXPIRY_DAYS - 1)).isoformat(),
+        "default": (today + timedelta(days=DEFAULT_EXPIRY_DAYS)).isoformat(),
+        "default_time": DEFAULT_EXPIRY_TIME,
+    }
 
-    The edit form shows the days left of ``current``. Saving that same number keeps ``current`` exactly, so
-    editing another field neither moves the expiry nor revives an expired code.
-    """
-    text = (raw or "").strip()
-    if not text:
-        return None
-    if current is not None and text == (shown or "").strip():
-        return utc(current)
+
+def _expiry_date(raw: str) -> date:
+    match = _EXPIRY_DATE_RE.fullmatch(raw)
+    if match is None:
+        raise ValueError(INVALID_EXPIRY_DATE)
     try:
-        days = int(text)
+        return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
     except ValueError as exc:
-        raise ValueError("مدت اعتبار باید تعداد روز (عدد صحیح) باشد") from exc
-    if not 1 <= days <= MAX_EXPIRY_DAYS:
-        raise ValueError("مدت اعتبار باید بین ۱ تا ۳٬۶۵۰ روز باشد")
-    return (now or datetime.now(timezone.utc)) + timedelta(days=days)
+        raise ValueError(INVALID_EXPIRY_DATE) from exc
+
+
+def _expiry_time(raw: str) -> time:
+    match = _EXPIRY_TIME_RE.fullmatch(raw or DEFAULT_EXPIRY_TIME)
+    if match is None:
+        raise ValueError("ساعت انقضا نامعتبر است")
+    return time(int(match.group(1)), int(match.group(2)))
+
+
+def parse_expiry(
+    date_raw: str,
+    time_raw: str = "",
+    *,
+    current: datetime | None = None,
+    shown: str = "",
+    now: datetime | None = None,
+) -> datetime | None:
+    """Expiry from a Tehran date and time of day; an empty date means no expiry, an empty time the end of the day.
+
+    The edit form shows ``current``. Saving that same date and time keeps ``current`` exactly, so editing another
+    field neither moves the expiry nor revives an expired code.
+    """
+    day_text, time_text = (date_raw or "").strip(), (time_raw or "").strip()
+    if not day_text:
+        return None
+    if current is not None and f"{day_text} {time_text or DEFAULT_EXPIRY_TIME}" == (shown or "").strip():
+        return utc(current)
+    local = datetime.combine(_expiry_date(day_text), _expiry_time(time_text), tzinfo=TEHRAN)
+    moment = local.astimezone(timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if moment <= now:
+        raise ValueError("زمان انقضا باید بعد از حالا باشد")
+    if moment > now + timedelta(days=MAX_EXPIRY_DAYS):
+        raise ValueError(f"انقضا حداکثر {to_fa_digits(MAX_EXPIRY_DAYS // 365)} سال بعد است")
+    return moment
 
 
 def _plan_id_list(plan_ids) -> list[int]:
@@ -552,8 +604,11 @@ def describe_code(row: ChargeCode, plan_names: Mapping[int, str] | None = None) 
         for key in (row.purchase_types or "").split(",")
         if key in PURCHASE_TYPES
     ]
+    fields = expiry_fields(expiry)
     return dict(
-        expiry_days=expiry_days_input(expiry),
+        expiry_date=fields.date,
+        expiry_time=fields.time,
+        expiry_shown=fields.shown,
         expiry_label=format_date(expiry, with_time=True)
         if expiry
         else "بدون انقضا",
