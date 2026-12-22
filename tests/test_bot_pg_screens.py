@@ -25,7 +25,7 @@ class OwnerScreenTests(BotPgCase):
 
     async def test_each_new_setting_is_reached_from_the_menus(self) -> None:
         for screen, expected in (
-            ("adm:pg:u:7", {"pgx:u:7"}), ("pgx:u:7", {"pgx:d:7", "pgx:uu:7", "pgf:o:note:7", "pgf:o:own:7"}),
+            ("adm:pg:u:7", {"pgx:u:7"}), ("pgx:u:7", {"pgx:d:7", "pgf:o:note:7", "pgf:o:own:7"}),
             ("adm:pg:n:3", {"pgf:o:node:3", "pgx:nu:3"}), ("adm:pg:hosts", {"pgf:o:host:0"}),
             ("adm:pg:h:5", {"pgf:o:host:5"}), ("adm:pg:template", {"pgf:o:tpl:0", "pgf:o:tpl:4"}),
             ("adm:pg:group", {"pgf:o:grp:0", "pgf:o:grp:1"}), ("adm:pg:users", {"pgf:o:filt:0", "pgx:bulk"}),
@@ -54,16 +54,16 @@ class OwnerScreenTests(BotPgCase):
         self.assertEqual(len(self.panel.writes), 1)
 
     async def test_a_lost_answer_says_so_and_is_not_logged_as_done(self) -> None:
-        self.panel.silent = {"reset_devices", "get_user_usage"}
+        self.panel.silent = {"reset_devices", "get_usage"}
         await self.press("pgx:dr:7")
         await self.give_reason()
         self.assertIn(PANEL_SILENT, self.text)
         self.assertEqual(await self.logged(), [])
-        await self.press("pgx:uu:7")
+        await self.press("pgx:nu:3")
         self.assertEqual(self.alerts, [PANEL_SILENT])
 
     async def test_usage_shows_the_totals_without_the_node_key(self) -> None:
-        for data in ("pgx:uu:7", "pgx:nu:3", "pgx:au:2"):
+        for data in ("pgx:nu:3", "pgx:au:2"):
             await self.press(data)
             self.assertIn("۳۰ روز: <b>۳ گیگ</b>", self.text)
             self.assertNotIn(NODE["api_key"], self.text)
@@ -136,7 +136,7 @@ class OwnerScreenTests(BotPgCase):
 
     async def test_a_user_of_a_shop_with_its_own_bot_is_out_of_reach(self) -> None:
         await self.add_shop(bot_token="1:shop")
-        for data in ("pgx:u:9", "pgx:d:9", "pgx:uu:9", "pgx:dr:9", "pgx:dd:9:11", "pgf:o:note:9", "pgf:o:own:9"):
+        for data in ("pgx:u:9", "pgx:d:9", "pgx:dr:9", "pgx:dd:9:11", "pgf:o:note:9", "pgf:o:own:9"):
             with self.subTest(data=data):
                 await self.press(data)
                 self.assertEqual(self.alerts, [feedback.ACTION_NOT_ALLOWED])
@@ -165,7 +165,6 @@ class RepresentativeScreenTests(BotPgCase):
         await self.as_representative({"users": {"read": {"scope": 1}}, "nodes": {"read": True}, "hosts": {"read": True},
                                       "groups": {"read": True}, "templates": {"read": True}})
         await self.press("pgx:u:9")
-        self.assertIn("pgx:uu:9", self.data)
         self.assertFalse({"pgx:d:9", "pgf:o:note:9", "pgf:o:own:9"} & set(self.data))
         for screen in ("adm:pg:n:3", "adm:pg:h:5", "adm:pg:hosts", "adm:pg:group", "adm:pg:template"):
             await self.press(screen)
@@ -188,7 +187,7 @@ class RepresentativeScreenTests(BotPgCase):
     async def test_another_admins_user_is_refused_on_every_screen(self) -> None:
         await self.as_representative({"users": {"read": {"scope": 1}, "update": {"scope": 1}},
                                       "hwids": {"read": True, "delete": True}})
-        for data in ("pgx:u:7", "pgx:d:7", "pgx:uu:7", "pgx:dd:7:11", "pgx:dr:7"):
+        for data in ("pgx:u:7", "pgx:d:7", "pgx:dd:7:11", "pgx:dr:7"):
             with self.subTest(data=data):
                 await self.press(data)
                 self.assertEqual(self.alerts, [feedback.ACTION_NOT_ALLOWED])

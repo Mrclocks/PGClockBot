@@ -16,22 +16,13 @@
 {% endblock %}
 {% block content %}
 {% set finance_tab = finance_tab or 'reports' %}
+{% set has_finance_settings = can_finance_settings or can_view_trust or export_datasets %}
 {% call(slot) page_header('orders', 'مالی', help='finance') %}
-  {%- if slot == 'primary' and can_finance_settings %}
+  {%- if slot == 'primary' and has_finance_settings %}
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-finance-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
-  {%- elif slot == 'more' %}
-  {%- if can_finance_settings %}
-  <a class="btn btn-ghost" href="/receipt-reasons">{{ act_label('دلیل‌های رد رسید', icon_name='edit') }}</a>
-  {%- endif %}
-  {%- if reject_reasons %}
-  <a class="btn btn-ghost" href="/trust">{{ act_label('اعتماد مشتریان', icon_name='shield-check') }}</a>
-  {%- endif %}
-  {%- if export_datasets %}
-  <button type="button" class="btn btn-ghost" data-modal-open="modal-finance-export">{{ act_label('خروجی اکسل', icon_name='download') }}</button>
-  {%- endif %}
   {%- endif %}
 {% endcall %}
-{% if export_datasets %}{% include "_modal_finance_export.html" %}
+{% if export_datasets %}
 <script src="/static/finance-export.js?v={{ asset_v('finance-export.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
 {% endif %}
 
@@ -491,7 +482,7 @@
 {% include "_finance_automation.html" %}
 {% endif %}
 
-{% if can_finance_settings %}
+{% if has_finance_settings %}
   {% include "_modal_finance_settings.html" %}
 {% endif %}
 

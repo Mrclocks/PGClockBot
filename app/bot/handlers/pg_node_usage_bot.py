@@ -9,9 +9,7 @@ from app.bot.pg_actor import PgContext, PgContextMiddleware
 from app.bot.pg_object_forms import node_card
 from app.bot.pg_screens import ROOT, Screen, show, titled
 from app.bot.pg_usage_text import usage_lines
-from app.services.pg_object_edit import NODE_OUT_OF_SCOPE, require_pg_action
-from app.services.pg_object_scope import assert_owned_node
-from app.services.pg_usage_chart import usage_query
+from app.services.pg_usage_chart import read_node_usage
 
 router = Router(name="pg_node_usage_bot")
 router.callback_query.middleware(PgContextMiddleware())
@@ -19,12 +17,8 @@ router.callback_query.middleware(PgContextMiddleware())
 
 async def node_usage_screen(ctx: PgContext, node_id: int) -> Screen:
     actor = await ctx.page("pg_nodes")
-    require_pg_action(actor.staff, "nodes", "stats")
-    node = await assert_owned_node(actor.client, actor.staff, node_id)
-    if node is None:
-        raise ValueError(NODE_OUT_OF_SCOPE)
-    answer = await actor.client.get_node_usage(node_id, **usage_query())
-    return Screen(titled(f"📊 مصرف نود {node.get('name') or node_id}", usage_lines(answer)), [], node_card(node_id))
+    name, answer = await read_node_usage(actor.client, actor.staff, node_id)
+    return Screen(titled(f"📊 مصرف نود {name}", usage_lines(answer)), [], node_card(node_id))
 
 
 @router.callback_query(F.data.startswith(f"{ROOT}:nu:"))

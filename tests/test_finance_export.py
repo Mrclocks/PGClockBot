@@ -226,8 +226,38 @@ class FinanceExportRouteTests(RoutesHarness):
         self.assertIn('<option value="orders" selected>', page.text)
         self.assertIn('<option value="xlsx" selected>', page.text)
 
-    async def test_the_finance_page_offers_the_export_in_its_more_menu(self) -> None:
-        response = await self.call(OWNER_SESSION, "GET", "/finance?export=1")
+    async def finance(self, payload: dict, query: str = "") -> str:
+        response = await self.call(payload, "GET", f"/finance{query}")
         self.assertEqual(response.status_code, 200)
-        self.assertIn('id="modal-finance-export"', response.text)
-        self.assertIn('data-modal-open="modal-finance-export"', response.text)
+        return response.text
+
+    async def shop_with(self, *perms: str) -> dict:
+        async with self.Session() as session:
+            await session.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5).values(web_permissions=",".join(perms)))
+            await session.commit()
+        return {**SHOP_SESSION, "permissions": list(perms)}
+
+    async def test_the_finance_settings_open_on_the_export_and_link_the_receipt_pages(self) -> None:
+        for query in ("?export=1", "?settings=export"):
+            page = await self.finance(OWNER_SESSION, query)
+            self.assertIn('data-modal-tab-panel="export" >', page)
+            self.assertIn('<a class="hub-row" href="/receipt-reasons">', page)
+            self.assertIn('<a class="hub-row" href="/trust">', page)
+
+    async def test_the_list_address_opens_the_settings_on_their_list(self) -> None:
+        page = await self.finance(OWNER_SESSION, "?settings=list")
+        self.assertIn('class="ui-modal ds ds-settings open" id="modal-finance-settings"', page)
+        self.assertNotIn("data-modal-list-rows hidden", page)
+
+    async def test_an_exporter_without_shop_settings_reaches_only_the_export(self) -> None:
+        shop = await self.shop_with("dashboard", "orders", "finance_export")
+        page = await self.finance(shop, "?settings=payment")
+        self.assertIn('data-modal-open="modal-finance-settings"', page)
+        self.assertIn("data-finance-export", page)
+        self.assertNotIn('data-modal-tab-panel="payment"', page)
+        self.assertNotIn('href="/receipt-reasons"', page)
+        self.assertNotIn('href="/trust"', page)
+
+    async def test_staff_without_any_section_get_no_settings_button(self) -> None:
+        page = await self.finance(await self.shop_with("dashboard", "orders"), "?settings=list")
+        self.assertNotIn("modal-finance-settings", page)

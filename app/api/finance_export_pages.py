@@ -70,15 +70,15 @@ def _iso_day(value: str | None) -> str | None:
 
 
 def export_context(
-    staff: dict, *, open_modal: bool, today: date | None = None, entered: Mapping[str, str] | None = None,
+    staff: dict, *, today: date | None = None, entered: Mapping[str, str] | None = None,
 ) -> dict:
-    """What the finance page's «خروجی اکسل» modal needs: the datasets this caller may export.
+    """What the finance page's «خروجی اکسل» form needs: the datasets this caller may export.
 
-    ``entered`` is the form the caller sent back after a refused export, so the modal reopens with their choices
+    ``entered`` is the form the caller sent back after a refused export, so it reopens with their choices
     instead of the defaults; a value that is not one of the offered choices falls back to the default.
     """
     if not can_export(staff):
-        return {"export_datasets": [], "open_export": False}
+        return {"export_datasets": []}
     authz = authz_from_staff(staff)
     today = today or datetime.now(DISPLAY_ZONE).date()
     entered = entered or {}
@@ -88,7 +88,6 @@ def export_context(
     chosen_format = entered.get("format", "")
     return {
         "export_datasets": datasets,
-        "open_export": open_modal and bool(datasets),
         "export_action": EXPORT_PATH,
         "export_dataset": chosen_dataset if chosen_dataset in dataset_keys else (dataset_keys or [""])[0],
         "export_format": chosen_format if chosen_format in FORMATS else "xlsx",
@@ -100,7 +99,7 @@ def export_context(
 
 
 def _form_again_url(params: Mapping[str, str], error: str) -> str:
-    """The finance page with the export modal open, the caller's choices kept and the reason shown."""
+    """The finance page with the export form open, the caller's choices kept and the reason shown."""
     kept = {key: str(params.get(key, ""))[:FORM_VALUE_MAX] for key in FORM_KEYS}
     return f"{FINANCE_PAGE}?{urlencode({'export': '1', **kept, 'err': error})}"
 
