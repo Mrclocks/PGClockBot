@@ -43,6 +43,9 @@ class RolePanel(RecordingPanel):
     async def get_user_by_id(self, _user_id: int, **_kwargs: Any) -> dict[str, Any]:
         return dict(SHOP_USER)
 
+    async def get_user_template(self, template_id: int) -> dict[str, Any]:
+        return {"id": template_id, "name": "t1", "group_ids": [ALLOWED_GROUP]}
+
 
 class PgRoleCase(RoutesHarness):
     async def asyncSetUp(self) -> None:
@@ -184,6 +187,7 @@ class ObjectAllowListTests(PgRoleCase):
 
     async def test_objects_on_the_allow_list_are_changed(self) -> None:
         panel = self.use_role(self.ROLE, self.ACCESS)
+        panel.__class__ = ListingPanel
         await self.post_all(1, ALLOWED_GROUP)
         self.assertEqual(set(panel.writes), {"modify_user_template", "delete_user_template", "modify_group",
                                              "delete_group"})
@@ -197,6 +201,9 @@ class ListingPanel(RolePanel):
 
     async def get_user_templates(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
         return [{"id": 1, "name": "t1", "group_ids": [ALLOWED_GROUP]}]
+
+    async def get_groups_simple(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        return [{"id": ALLOWED_GROUP, "name": "g2"}, {"id": OTHER_GROUP, "name": "g5"}]
 
     async def get_groups(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
         return [{"id": ALLOWED_GROUP, "name": "g2", "inbound_tags": ["vless"]}]
@@ -213,6 +220,8 @@ EDIT_FORM_FIELDS = {
     "templates": {"name", "data_limit_gb", "expire_days"},
     "groups": {"name"},
 }
+# Forms loaded when opened, with the address each posts to; the others are part of their page.
+EDIT_FORMS = {"templates": ("/pg/templates/1/edit", "/pg/templates/1/edit")}
 
 
 def form_field_names(page: str, action: str) -> set[str]:
@@ -237,7 +246,7 @@ class ObjectPageActionTests(PgRoleCase):
         page = (await self.get(f"/pg/{kind}")).text
         return {
             "create": f'data-modal-open="modal-pg-{noun}-create"' in page,
-            "edit": f'action="/pg/{kind}/0/edit"' in page,
+            "edit": f'action="/pg/{kind}/0/edit"' in page or f'data-modal-load="/pg/{kind}/{object_id}/edit"' in page,
             "delete": f'action="/pg/{kind}/{object_id}/delete"' in page,
         }
 
@@ -257,8 +266,8 @@ class ObjectPageActionTests(PgRoleCase):
         self.use_listing_role({"update": True})
         for kind, fields in EDIT_FORM_FIELDS.items():
             with self.subTest(kind=kind):
-                page = (await self.get(f"/pg/{kind}")).text
-                self.assertLessEqual(fields, form_field_names(page, f"/pg/{kind}/0/edit"))
+                address, action = EDIT_FORMS.get(kind, (f"/pg/{kind}", f"/pg/{kind}/0/edit"))
+                self.assertLessEqual(fields, form_field_names((await self.get(address)).text, action))
 
 
 class ObjectEditPermissionTests(PgRoleCase):

@@ -15,6 +15,8 @@ MODALS = (
     "/pg/users/7/owner",
     "/pg/users/filter",
     "/pg/users/7/devices",
+    "/pg/templates/new",
+    "/pg/templates/4/edit",
 )
 ACTIONS = (
     "/pg/admins/ali/edit",
@@ -23,6 +25,7 @@ ACTIONS = (
     "/pg/nodes/3/edit",
     "/pg/users/7/devices/2/delete",
     "/pg/users/7/devices/reset",
+    "/pg/templates/4/edit",
 )
 FORM = {
     "reason": "cleanup", "name": "x", "address": "a.example", "remark": "h", "admin_username": "ali",

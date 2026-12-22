@@ -21,7 +21,7 @@ from app.services.credential_policy import validate_pg_username
 from app.services.customer_action_notices import notify_customers, pg_user_targets
 from app.services.device_limit import device_limit_edit, parse_device_limit_text
 from app.services.list_query import parse_list_page
-from app.services.numbers import normalize_number_text, parse_float, parse_int, parse_optional_float, parse_optional_int
+from app.services.numbers import normalize_number_text, parse_float, parse_int, parse_optional_int
 from app.services.pasarguard import (
     PasarGuardClient,
     PasarGuardError,
@@ -1241,97 +1241,6 @@ def register_pg_pages(
                 active="pg_templates",
             ),
         )
-
-    @app.post("/pg/templates")
-    async def pg_templates_create(
-        request: Request,
-        name: str = Form(...),
-        data_limit_gb: str = Form(""),
-        expire_days: str = Form("30"),
-        staff: dict = Depends(require_pg_perm("pg_templates")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        if not staff_pg_action(staff, "templates", "create"):
-            return RedirectResponse(f"/pg/templates?err={_q('اجازه ساخت ندارید')}", status_code=303)
-        try:
-            await assert_can_mutate_owned_users(staff, session=session)
-        except PgQuotaError as qe:
-            return RedirectResponse(f"/pg/templates?err={_q(qe.message)}", status_code=303)
-        form = await request.form()
-        group_ids = [
-            parse_int(str(v))
-            for k, v in form.items()
-            if str(k).startswith("g_") and normalize_number_text(str(v)).isdigit()
-        ]
-        if not group_ids:
-            return RedirectResponse(f"/pg/templates?err={_q('حداقل یک گروه انتخاب کنید')}", status_code=303)
-        from app.services.plans_catalog import groups_allowed_for_staff
-
-        if not groups_allowed_for_staff(staff, group_ids):
-            return RedirectResponse(f"/pg/templates?err={_q('گروه خارج از دسترسی شماست')}", status_code=303)
-        try:
-            days = parse_int(expire_days or "30", default=30)
-            gb = parse_optional_float(data_limit_gb)
-            pg, _as_owner = await _staff_pg(session, staff)
-            await pg.create_user_template(
-                {
-                    "name": name.strip(),
-                    "group_ids": group_ids,
-                    "expire_duration": days * 86400 if days else None,
-                    "data_limit": int(gb * (1024**3)) if gb is not None else None,
-                    "status": "active",
-                }
-            )
-        except Exception as e:
-            return RedirectResponse(f"/pg/templates?err={_q(e)}", status_code=303)
-        return RedirectResponse(f"/pg/templates?ok={_q('تمپلیت ساخته شد')}", status_code=303)
-
-    @app.post("/pg/templates/{template_id}/edit")
-    async def pg_templates_edit(
-        template_id: int,
-        request: Request,
-        name: str = Form(...),
-        data_limit_gb: str = Form(""),
-        expire_days: str = Form("30"),
-        staff: dict = Depends(require_pg_perm("pg_templates")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        if not staff_pg_action(staff, "templates", "update"):
-            return RedirectResponse(f"/pg/templates?err={_q('اجازه ویرایش ندارید')}", status_code=303)
-        from app.services.plans_catalog import groups_allowed_for_staff, template_allowed_for_staff
-
-        if not template_allowed_for_staff(staff, template_id):
-            return RedirectResponse(f"/pg/templates?err={_q('تمپلیت خارج از دسترسی شماست')}", status_code=303)
-        try:
-            await assert_can_mutate_owned_users(staff, session=session)
-        except PgQuotaError as qe:
-            return RedirectResponse(f"/pg/templates?err={_q(qe.message)}", status_code=303)
-        form = await request.form()
-        group_ids = [
-            parse_int(str(v))
-            for k, v in form.items()
-            if str(k).startswith("g_") and normalize_number_text(str(v)).isdigit()
-        ]
-        if not group_ids:
-            return RedirectResponse(f"/pg/templates?err={_q('حداقل یک گروه انتخاب کنید')}", status_code=303)
-        if not groups_allowed_for_staff(staff, group_ids):
-            return RedirectResponse(f"/pg/templates?err={_q('گروه خارج از دسترسی شماست')}", status_code=303)
-        try:
-            days = parse_int(expire_days or "30", default=30)
-            gb = parse_optional_float(data_limit_gb)
-            pg, _as_owner = await _staff_pg(session, staff)
-            await pg.modify_user_template(
-                template_id,
-                {
-                    "name": name.strip(),
-                    "group_ids": group_ids,
-                    "expire_duration": days * 86400 if days else None,
-                    "data_limit": int(gb * (1024**3)) if gb is not None else None,
-                },
-            )
-        except Exception as e:
-            return RedirectResponse(f"/pg/templates?err={_q(e)}", status_code=303)
-        return RedirectResponse(f"/pg/templates?ok={_q('تمپلیت به‌روز شد')}", status_code=303)
 
     @app.post("/pg/templates/{template_id}/delete")
     async def pg_templates_delete(

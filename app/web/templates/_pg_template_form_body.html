@@ -1,0 +1,55 @@
+{% from "_ds.html" import ds_sec, ds_unlimited, ds_switch, ds_foot %}
+{% from "_device_limit_field.html" import device_limit_field %}
+{% from "_plan_start_field.html" import plan_start_field %}
+{% from "macros.html" import switch_chip %}
+{#- Body of «ساخت تمپلیت» and «ویرایش تمپلیت» (pg_template_form_pages.py). ``values`` is a TemplateValues. -#}
+{% set editing = template_id is not none %}
+<form method="post" action="{{ '/pg/templates/%d/edit' | format(template_id) if editing else '/pg/templates' }}" class="form-stack ds-body" id="pg-template-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <input type="hidden" name="has_enabled" value="1" />
+  {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
+    <label class="form-field">نام
+      <input name="name" required maxlength="64" autocomplete="off" value="{{ values.name }}" />
+    </label>
+    {{ ds_switch('is_enabled', 'فعال', help='با تمپلیت غیرفعال کاربر تازه ساخته نمی‌شود', checked=values.is_enabled) }}
+  {% endcall %}
+  {% call ds_sec('حجم و مدت') %}
+    <div class="ds-grid-2">
+      {{ ds_unlimited('حجم', 'data_limit_gb', 'pg-template-volume', 'گیگ', value=values.volume_gb, step='any') }}
+      {{ ds_unlimited('مدت', 'expire_days', 'pg-template-days', 'روز', value=values.period_days, step='any') }}
+    </div>
+    <label class="form-field">ریست دوره‌ای مصرف
+      <select name="data_limit_reset_strategy">
+        {% for key, label in reset_strategies.items() %}
+        <option value="{{ key }}"{% if key == values.reset_period %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {{ plan_start_field('pg-template', none, on_first_connect=values.on_first_connect, wait_days=values.wait_days, snap=limits, now_label='از لحظهٔ ساخت') }}
+  {% endcall %}
+  {% call ds_sec('دستگاه') %}
+    {{ device_limit_field('pg-template', policy=values.devices.policy.value, limit=values.devices.limit, snap=limits, hint='پیش‌فرض پنل: سقف نقش یا تنظیمات پاسارگارد.') }}
+  {% endcall %}
+  {% call ds_sec('نام کاربری') %}
+    <div class="ds-grid-2">
+      <label class="form-field">پیشوند
+        <input name="username_prefix" maxlength="20" autocomplete="off" dir="ltr" value="{{ values.prefix }}" />
+      </label>
+      <label class="form-field">پسوند
+        <input name="username_suffix" maxlength="20" autocomplete="off" dir="ltr" value="{{ values.suffix }}" />
+      </label>
+    </div>
+  {% endcall %}
+  {% call ds_sec('گروه‌ها') %}
+    {% if groups %}
+    <div class="ui-switch-grid">
+      {% for group in groups %}
+      {{ switch_chip('g_' ~ group.id, group.name or group.id, value=group.id, checked=group.id in values.group_ids) }}
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">گروهی در دسترس نیست؛ ابتدا در صفحهٔ گروه‌ها بسازید.</p>
+    {% endif %}
+  {% endcall %}
+  {{ ds_foot('ذخیره' if editing else 'ساخت تمپلیت') }}
+</form>

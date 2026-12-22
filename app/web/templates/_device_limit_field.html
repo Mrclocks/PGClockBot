@@ -1,7 +1,7 @@
 {# A plan's PasarGuard device (HWID) limit: three choices on a hidden select, and the count as a
    dependent field. The count input is only hidden, so it keeps its value when the choice comes back.
    snap: the live PasarGuard limit snapshot; a role maximum takes «نامحدود» away, as PasarGuard does. #}
-{% macro device_limit_field(id_prefix, policy='panel', limit=none, snap=none) -%}
+{% macro device_limit_field(id_prefix, policy='panel', limit=none, snap=none, hint=none) -%}
 {% set hwid_min = snap.hwid_min if snap and snap.restricted else none %}
 {% set hwid_max = snap.hwid_max if snap and snap.restricted else none %}
 {% set allow_unlimited = hwid_max is none and not hwid_min %}
@@ -20,7 +20,7 @@
     <button type="button" role="radio" data-value="limit">تعداد مشخص</button>
     {% if allow_unlimited %}<button type="button" role="radio" data-value="unlimited">نامحدود</button>{% endif %}
   </div>
-  <small class="muted">پیش‌فرض پنل: سقف تمپلیت، نقش یا تنظیمات پاسارگارد. تعداد مشخص و نامحدود در ساخت و هر تمدید روی سرویس نوشته می‌شود.</small>
+  <small class="muted">{{ hint or 'پیش‌فرض پنل: سقف تمپلیت، نقش یا تنظیمات پاسارگارد. تعداد مشخص و نامحدود در ساخت و هر تمدید روی سرویس نوشته می‌شود.' }}</small>
 </div>
 <label class="form-field" data-ds-show-when="#{{ select_id }}:limit"{% if policy != 'limit' %} hidden{% endif %}>
   <span class="ds-label-text">تعداد دستگاه</span>
