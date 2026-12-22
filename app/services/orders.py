@@ -876,6 +876,7 @@ def calc_custom_plan_price(
 
 
 CUSTOM_ORDER_NOTE = "custom"
+CUSTOM_PLAN_UNPRICED = "قیمت پلن دلخواه هنوز تنظیم نشده است"
 
 
 async def _assert_shop_can_deliver_custom(
@@ -977,6 +978,9 @@ async def create_custom_order(
     amount = calc_custom_plan_price(
         gb=gb, days=days, price_per_gb=terms.price_per_gb, price_per_day=terms.price_per_day,
     )
+    if amount <= 0:
+        # Both rates left at 0: anyone could take any size for free, any number of times.
+        raise ValueError(CUSTOM_PLAN_UNPRICED)
     link = await custom_link(session, scope, shop_id=shop_rid)
     _assert_custom_link(link, shop_rid)
     name_prefix, name_suffix, name_pattern = await _custom_naming(session, ui, shop_rid)

@@ -38,8 +38,8 @@ class CustomPlanShopLimitTests(unittest.IsolatedAsyncioTestCase):
         await self.session.close()
         await self.engine.dispose()
 
-    async def _create(self, gate: AsyncMock) -> Order:
-        with patch("app.services.users.get_all_settings", AsyncMock(return_value=SETTINGS)), patch(
+    async def _create(self, gate: AsyncMock, settings: dict[str, str] = SETTINGS) -> Order:
+        with patch("app.services.users.get_all_settings", AsyncMock(return_value=settings)), patch(
             "app.services.orders.assert_provision_create", gate
         ), patch("app.services.orders.require_purchase_contact", AsyncMock()):
             return await create_custom_order(self.session, user_id=1, data_limit_gb=100, duration_days=90)
@@ -59,6 +59,16 @@ class CustomPlanShopLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["reseller_user_id"], 2)
         self.assertEqual(kwargs["data_limit"], 100 * 1024**3)
         self.assertFalse(kwargs["from_template"])
+
+    async def test_a_custom_plan_without_any_price_is_not_given_away(self) -> None:
+        unpriced = {**SETTINGS, "custom_plan_price_per_gb": "0", "custom_plan_price_per_day": "0"}
+        with self.assertRaisesRegex(ValueError, "قیمت"):
+            await self._create(AsyncMock(), unpriced)
+        self.assertEqual(await self.session.scalar(select(func.count(Order.id))), 0)
+
+    async def test_one_priced_rate_is_enough_to_sell(self) -> None:
+        by_volume = {**SETTINGS, "custom_plan_price_per_day": "0"}
+        self.assertEqual((await self._create(AsyncMock(), by_volume)).amount, 100 * 100)
 
 
 if __name__ == "__main__":
