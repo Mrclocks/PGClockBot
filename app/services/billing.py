@@ -19,7 +19,9 @@ from app.services.payg_pricing import PaygPriceError, assert_billable_rates, chi
 from app.services.shop_credit import shop_credit_limit, shop_standing_limit
 from app.services.billing_alerts import (
     PANEL_TICK_ISSUES,
+    HeldUsage,
     TickIssue,
+    announce_usage_held,
     claim_low_balance_warning,
     clear_tick_issue,
     notify_low_balance,
@@ -48,6 +50,7 @@ SETTING_PRICE_PER_GB = "billing_price_per_gb"
 SETTING_LOW_BALANCE = "billing_low_balance"
 SETTING_ON_EMPTY = "billing_on_empty"
 SETTING_TICK_MINUTES = "billing_tick_minutes"
+SETTING_USAGE_ON_CREDIT = "billing_usage_on_credit"
 
 
 class BillingError(Exception):
@@ -378,6 +381,13 @@ async def get_low_balance_threshold(session: AsyncSession) -> int:
     return max(0, _as_int(await get_setting(session, SETTING_LOW_BALANCE, "0"), 0))
 
 
+async def usage_uses_credit(session: AsyncSession) -> bool:
+    """Whether consumed traffic is taken from a shop's credit line once its wallet is empty."""
+    from app.services.users import get_setting
+
+    return (await get_setting(session, SETTING_USAGE_ON_CREDIT, "0") or "").strip() == "1"
+
+
 async def get_tick_minutes(session: AsyncSession) -> int:
     from app.services.users import get_setting
 
@@ -552,6 +562,17 @@ async def payg_available_balance(session: AsyncSession, profile: ResellerProfile
     """
     _, bal = await ensure_payg_shop_wallet(session, profile)
     return int(bal) + await shop_standing_limit(session, int(profile.user_id))
+
+
+async def _usage_credit_line(session: AsyncSession, shop_id: int) -> int:
+    """Credit the usage debit may take.
+
+    The same line ``payg_available_balance`` counts, so a shop that is not suspended is always
+    billed: usage is a debt already made, and an overdue or frozen line still carries it.
+    """
+    if not await usage_uses_credit(session):
+        return 0
+    return await shop_standing_limit(session, shop_id)
 
 
 async def payg_spendable_for_charges(session: AsyncSession, profile: ResellerProfile) -> int:
@@ -887,9 +908,10 @@ async def debit_usage(
       so residual bytes accumulate until they are worth at least 1 toman.
     - If rate is 0, advance watermark without charging (misconfigured plan).
     - Optimistic lock on ``billing_watermark_bytes`` prevents concurrent double-charge.
-    - Money is taken from shop ``wallet_balance`` (never drives balance below 0). When the
-      wallet cannot pay the whole delta, the watermark advances only over the paid bytes and
-      the remainder stays unbilled until the wallet is topped up.
+    - Money is taken from shop ``wallet_balance``, never below minus the shop's usage credit
+      (``_usage_credit_line``; 0 unless the owner turned it on). When that cannot pay the whole
+      delta, the watermark advances only over the paid bytes and the remainder stays unbilled
+      until the wallet is topped up.
     """
     if bytes_delta <= 0:
         profile.billing_watermark_bytes = int(watermark_after)
@@ -921,8 +943,8 @@ async def debit_usage(
 
     user, wallet_before = await ensure_payg_shop_wallet(session, profile)
     uid = int(user.id)
-    # Never go negative — charge only what the shop wallet holds.
-    charge = min(int(amount), max(0, int(wallet_before))) if amount > 0 else 0
+    credit = await _usage_credit_line(session, rid)
+    charge = min(int(amount), max(0, int(wallet_before) + credit)) if amount > 0 else 0
     if amount > 0 and charge <= 0:
         logger.warning(
             "billing held reseller=%s owed=%s — wallet empty, usage stays unbilled",
@@ -963,14 +985,14 @@ async def debit_usage(
             with session.no_autoflush:
                 w_result = await session.execute(
                     update(BotUser)
-                    .where(BotUser.id == uid, BotUser.wallet_balance >= charge)
+                    .where(BotUser.id == uid, BotUser.wallet_balance + credit >= charge)
                     .values(wallet_balance=BotUser.wallet_balance - int(charge))
                     .execution_options(synchronize_session=False)
                 )
             if w_result.rowcount != 1:
-                # Race: charge whatever remains, still guarded (never go negative).
+                # Race: charge whatever remains, still guarded (never past the credit line).
                 await session.refresh(user)
-                remain = max(0, int(user.wallet_balance or 0))
+                remain = max(0, int(user.wallet_balance or 0) + credit)
                 charge = min(charge, remain)
                 if charge > 0:
                     with session.no_autoflush:
@@ -978,7 +1000,7 @@ async def debit_usage(
                             update(BotUser)
                             .where(
                                 BotUser.id == uid,
-                                BotUser.wallet_balance >= int(charge),
+                                BotUser.wallet_balance + credit >= int(charge),
                             )
                             .values(
                                 wallet_balance=BotUser.wallet_balance - int(charge)
@@ -986,7 +1008,7 @@ async def debit_usage(
                             .execution_options(synchronize_session=False)
                         )
                     if retry.rowcount != 1:
-                        # Concurrent spender won again — floor at 0.
+                        # Concurrent spender won again — leave the usage unbilled this tick.
                         charge = 0
                         await session.refresh(user)
         if charge <= 0:
@@ -1196,6 +1218,30 @@ async def tick_reseller_usage(
     )
 
 
+async def _report_usage_held(
+    session: AsyncSession, profile: ResellerProfile, admin_payload: dict[str, Any]
+) -> None:
+    """After a tick: tell the owner once how much usage of a credit shop stays unbilled.
+
+    Only while the credit switch is off; the notice carries the amount turning it on would take.
+    """
+    line = await shop_standing_limit(session, int(profile.user_id))
+    owed = 0
+    if line > 0 and not await usage_uses_credit(session) and await shop_bills_usage(session, profile):
+        used = get_traffic_source().extract_bytes(admin_payload) or 0
+        rate = await resolve_price_per_gb(session, rate_context_for_profile(profile))
+        owed = bytes_cost_proportional(max(0, used - int(profile.billing_watermark_bytes or 0)), rate)
+    if owed <= 0:
+        await clear_tick_issue(session, profile, (TickIssue.USAGE_HELD,))
+        return
+    held = HeldUsage(owed=owed, line=line, available=await payg_available_balance(session, profile))
+    try:
+        await announce_usage_held(session, profile, held)
+    except Exception:
+        logger.warning("usage held notify failed reseller=%s", profile.user_id, exc_info=True)
+        await rollback_quiet(session)
+
+
 async def maybe_warn_low_balance(
     session: AsyncSession,
     profile: ResellerProfile,
@@ -1262,6 +1308,7 @@ async def run_billing_tick(session: AsyncSession) -> dict[str, int]:
         return stats
 
     from app.services.pasarguard import get_pg
+    from app.services.payg_gate import alert_credit_use  # local: payg_gate imports this module
 
     pg = get_pg()
     panel_unreachable: list[ResellerProfile] = []
@@ -1307,10 +1354,12 @@ async def run_billing_tick(session: AsyncSession) -> dict[str, int]:
             tx = await tick_reseller_usage(session, profile, admin, commit=True)
             if tx is not None and int(tx.amount or 0) != 0:
                 stats["charged"] += 1
+                await alert_credit_use(session, profile)
             else:
                 stats["skipped"] += 1
             # Immediate suspend when wallet hits zero after tick
             await session.refresh(profile)
+            await _report_usage_held(session, profile, admin)
             bal_after = await payg_available_balance(session, profile)
             if bal_after <= 0:
                 try:

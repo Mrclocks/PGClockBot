@@ -143,11 +143,11 @@ async def charge_shop_change(
         raise ProvisionError(str(exc)) from exc
     if charge is not None:
         await clear_tick_issue(session, profile, (TickIssue.WALLET_SHORT,))
-        await _alert_credit_use(session, profile)
+        await alert_credit_use(session, profile)
     return charge
 
 
-async def _alert_credit_use(session: AsyncSession, profile: ResellerProfile) -> None:
+async def alert_credit_use(session: AsyncSession, profile: ResellerProfile) -> None:
     """After a charge: tell the shop once per level how much of its credit line is used."""
     shop_id = int(profile.user_id)
     try:

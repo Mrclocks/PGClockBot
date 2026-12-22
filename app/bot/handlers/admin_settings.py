@@ -539,6 +539,7 @@ SECTIONS: dict[str, dict] = {
                 ("billing_enabled", "فعال‌سازی PAYG", "toggle"),
                 ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
                 ("billing_on_empty", "رفتار اتمام موجودی", "select"),
+                ("billing_usage_on_credit", "ثبت مصرف از خط اعتبار", "toggle"),
                 ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
             ]),
             ("payg_credit", "مهلت اعتبار PAYG", [

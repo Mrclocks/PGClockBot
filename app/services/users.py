@@ -1367,6 +1367,7 @@ DEFAULT_SETTINGS = {
     "billing_price_per_gb": "0",
     "billing_low_balance": "10000",
     "billing_on_empty": "block_provision",
+    "billing_usage_on_credit": "0",
     "billing_tick_minutes": "15",
     # Credit statements: days after month end, then days after due for each ladder step.
     "credit_due_days": "7",
@@ -1757,6 +1758,12 @@ SETTING_GROUPS = {
             "select",
             "پیش‌فرض: مسدود کردن همه عملیات ساخت/تمدید سرویس (ساخت/تمدید/افزایش حجم/…)",
             [("block_provision", "مسدود کردن ساخت و تمدید سرویس")],
+        ),
+        (
+            "billing_usage_on_credit",
+            "ثبت مصرف از خط اعتبار",
+            "toggle",
+            "وقتی کیف پول خالی است، مصرف ترافیک از خط اعتبار نماینده کم می‌شود و با پر شدن خط، حساب تعلیق می‌شود. با روشن کردن آن، مصرف ثبت‌نشدهٔ قبلی هم کم می‌شود",
         ),
         (
             "billing_tick_minutes",
