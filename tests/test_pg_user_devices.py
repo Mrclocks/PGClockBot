@@ -79,7 +79,7 @@ class DeviceTests(PlatformAccountCase):
         self.assertIn("ok", await self.post("/pg/users/7/devices/11/delete", {"reason": "lost phone"}))
         self.assertEqual(self.panel.removed(), [("delete", 7, "abc/def?0123456789")])
         async with self.engine.connect() as conn:
-            self.assertEqual(await conn.scalar(select(ShopStaffAction.action)), "pg_user_device_delete")
+            self.assertEqual(await conn.scalar(select(ShopStaffAction.action)), "pg_device_delete")
 
     async def test_a_device_of_someone_else_or_already_gone_is_refused(self) -> None:
         self.assertIn("err", await self.post("/pg/users/7/devices/99/delete", {"reason": "lost phone"}))
