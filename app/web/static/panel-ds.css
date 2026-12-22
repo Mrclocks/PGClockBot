@@ -250,6 +250,8 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
    (it is in the column title), so it stays a centred box. */
 .ds .ds-unit:not(.ds-pack-amt) > input { text-align: right !important; }
 .ds .ds-unit.is-unlimited input { color: transparent; caret-color: transparent; }
+/* A date box reading «نامحدود» hides the browser's calendar icon too, so it never sits on the word. */
+.ds .ds-unit.is-unlimited input::-webkit-calendar-picker-indicator { opacity: 0; }
 /* «نامحدود» shows where the number would: on the right. */
 .ds .ds-unit.is-unlimited::after {
   content: attr(data-unlimited-label); position: absolute; inset-block: 0; left: 56px; right: var(--g3); display: flex; align-items: center; justify-content: flex-start;

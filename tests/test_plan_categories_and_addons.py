@@ -234,9 +234,9 @@ class WiringTests(unittest.TestCase):
         )
         css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertNotRegex(css, r'input\[type=["\']datetime-local["\']\]')
-        # Gift expiry is a whole number of days, never a native date-time picker.
+        # Gift expiry is a date field and a time field side by side, never one native date-time picker.
         gift = Path("app/web/templates/_gift_code_fields.html").read_text(encoding="utf-8")
-        self.assertRegex(gift, r'name="expires_in_days"[^>]*type="number"')
+        self.assertRegex(gift, r'name="expires_date"[^>]*type="date"')
         self.assertNotIn('type="datetime-local"', gift)
         # Existing plan kinds (ثابت/…) must remain; labels are additive
         self.assertIn("USER_KINDS", plans)
