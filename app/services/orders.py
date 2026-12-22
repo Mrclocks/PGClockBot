@@ -54,6 +54,8 @@ from app.db.models import (
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
 from app.services.payment_limits import assert_open_topup_room
 from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision
+from app.services.customer_trust import record_approval, record_rejection
+from app.services.trust_limits import assert_method_open, block_after_fakes
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
 from app.services.pg_read_resilience import outside_web_read_budget
 from app.services.pasarguard import (
@@ -107,6 +109,8 @@ from app.services.volume_allocation import (
     is_hard_panel_rejection,
     release_volume_hold,
 )
+from app.services.receipt_reject_reasons import CODE_FAKE, STAFF_CLEANUP, RejectReason
+from app.services.shop_scope import payment_shop_id
 from app.services.staff_audit import StaffActor
 from app.services.service_period import clear_period_start, record_period_start
 from app.services.wallet import credit_wallet, debit_wallet
@@ -1850,6 +1854,7 @@ async def start_method_payment(
 ) -> Payment:
     """Atomically claim a payable order → AWAITING_RECEIPT (blocks wallet race)."""
     await _require_checkout_contact(session, order)
+    await assert_method_open(session, int(order.reseller_id) if order.reseller_id else None, int(user_id), method)
     order_id = int(order.id)
     with session.no_autoflush:
         claim = await session.execute(
@@ -2241,7 +2246,10 @@ async def approve_payment(
             )
             await session.commit()
             raise
-        await record_payment_decision(session, payment, None, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor)
+        decided_by = await record_payment_decision(
+            session, payment, None, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor
+        )
+        await record_approval(session, payment, None, decided_by)
         await session.commit()
         await grant_after_topup(session, payment_id)
         await _sync_payment_review_messages(session, payment_id, bot=bot)
@@ -2317,7 +2325,10 @@ async def approve_payment(
         await session.commit()
         await _sync_payment_review_messages(session, payment_id, bot=bot)
         raise ValueError(ORDER_CLOSED_TEXT)
-    await record_payment_decision(session, payment, order, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor)
+    decided_by = await record_payment_decision(
+        session, payment, order, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor
+    )
+    await record_approval(session, payment, order, decided_by)
     await session.commit()
     await session.refresh(order)
     await _sync_payment_review_messages(session, payment_id, bot=bot)
@@ -2330,11 +2341,15 @@ async def reject_payment(
     reviewer_tg: int,
     note: str = "",
     *,
+    reason: RejectReason = STAFF_CLEANUP,
     bot=None,
     actor: StaffActor | None = None,
     sync_review_cards: bool = True,
 ) -> None:
     """Reject a pending payment; ``actor`` (web) or ``reviewer_tg`` (bot) is written to the staff log.
+
+    ``reason`` is why a person refused this receipt; without one the rejection says nothing about the
+    customer. The reason's title is stored as the note, for staff only.
 
     ``sync_review_cards=False`` leaves the staff review cards to the caller, which a bulk rejection
     updates after all its rows are committed instead of making Telegram calls per row.
@@ -2350,7 +2365,8 @@ async def reject_payment(
             .values(
                 status=PaymentStatus.REJECTED.value,
                 reviewed_by=reviewer_tg,
-                review_note=note,
+                review_note=note or reason.title,
+                reject_reason_code=reason.code,
             )
             .execution_options(synchronize_session=False)
         )
@@ -2380,7 +2396,12 @@ async def reject_payment(
             await _release_trial_claim_for_order(session, rejected_order)
             await discard_unsold_custom_plan(session, rejected_order)
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
-    await record_payment_decision(session, payment, order, action=ACTION_REJECT, reviewer_tg=reviewer_tg, actor=actor)
+    decided_by = await record_payment_decision(
+        session, payment, order, action=ACTION_REJECT, reviewer_tg=reviewer_tg, actor=actor
+    )
+    await record_rejection(session, payment, order, reason, decided_by)
+    if reason.code == CODE_FAKE:
+        await block_after_fakes(session, payment_shop_id(payment, order), int(payment.user_id))
     await session.commit()
     if sync_review_cards:
         await _sync_payment_review_messages(session, payment_id, bot=bot)
@@ -2906,6 +2927,7 @@ async def create_wallet_topup(
     if wallet_shop_id is None:
         wallet_shop_id = current_shop_reseller_id()
     shop_id = int(wallet_shop_id) if wallet_shop_id else None
+    await assert_method_open(session, shop_id, int(user_id), method)
     await assert_open_topup_room(session, user_id=int(user_id), shop_id=shop_id)
     payment = Payment(
         user_id=user_id,

@@ -46,9 +46,11 @@ def register_payment_void_pages(app, *, require_staff, get_db) -> None:
         form = await request.form()
         reason = str(form.get("reason", ""))[: VOID_REASON_MAX * 2]
         refund = str(form.get("refund_to_wallet", "")) == "1"
+        is_fake = str(form.get("is_fake", "")) == "1"
         try:
             await void_and_notify(
-                session, payment_id, shop_id=scope, actor=_actor(staff), reason=reason, refund_to_wallet=refund
+                session, payment_id, shop_id=scope, actor=_actor(staff), reason=reason, refund_to_wallet=refund,
+                is_fake=is_fake,
             )
         except ValueError as exc:
             await session.rollback()

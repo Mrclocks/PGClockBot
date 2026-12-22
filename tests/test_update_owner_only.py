@@ -90,9 +90,12 @@ class RoutesHarness(unittest.IsolatedAsyncioTestCase):
 
     async def call(
         self, session_payload: dict, method: str, path: str, *, headers: dict[str, str] | None = None,
+        data: dict[str, str] | None = None,
     ) -> httpx.Response:
         cookie = f"session={self.signer.dumps(session_payload)}; csrf=token"
         headers = {"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test", **(headers or {})}
+        if data is not None:
+            return await self.client.request(method, path, headers=headers, data=data)
         return await self.client.request(method, path, headers=headers, json={} if method == "POST" else None)
 
 

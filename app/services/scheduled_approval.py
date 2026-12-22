@@ -3,7 +3,7 @@
 Each shop (``None`` = the platform) decides in its own settings; off by default. Only a new
 service purchase paid by card qualifies: not a wallet top-up, renewal, add-on or agency fee. A
 receipt that is a duplicate of another payment's, or whose fingerprint is unknown, stays for a
-person. Approval itself goes through ``approve_payment``, whose atomic claim makes a second
+person, and so does a «بررسی دقیق» receipt when the shop holds those (``receipt_risk``). Approval itself goes through ``approve_payment``, whose atomic claim makes a second
 attempt harmless.
 """
 
@@ -27,6 +27,8 @@ from app.services.approval_rule import (
     unique_receipt_clause,
 )
 from app.services.db_safe import rollback_quiet
+from app.services.trust_limits import holds_receipt
+from app.services.receipt_risk import assess_receipt, holds_auto_approval
 from app.services.receipts import auto_approve_receipt
 
 logger = logging.getLogger(__name__)
@@ -111,10 +113,22 @@ async def _stop_retrying(session: AsyncSession, payment_id: int) -> None:
     await session.commit()
 
 
-async def _approve_one(session: AsyncSession, payment_id: int, bot: Bot, rule: ApprovalRule) -> bool:
+async def _approve_one(
+    session: AsyncSession, payment_id: int, bot: Bot, rule: ApprovalRule, *, shop_id: int | None, hold_risky: bool
+) -> bool:
     """Approve one due receipt unless a person decided it meanwhile; True when it was approved here."""
     payment = await session.get(Payment, payment_id, populate_existing=True)
     if payment is None or payment.status != PaymentStatus.PENDING.value:
+        return False
+    if hold_risky:
+        # Judged as of the receipt's arrival, so a burst does not stop counting while the receipt waits.
+        # A receipt with a known duplicate never gets here (``unique_receipt_clause``).
+        risk = await assess_receipt(session, payment, shop_id=shop_id, duplicates=0, now=payment.receipt_at)
+        if risk.needs_review:
+            await _stop_retrying(session, payment_id)
+            return False
+    if await holds_receipt(session, shop_id, int(payment.user_id)):
+        await _stop_retrying(session, payment_id)
         return False
     user = await session.get(BotUser, payment.user_id)
     await auto_approve_receipt(
@@ -141,7 +155,8 @@ async def approve_due_receipts(
     approved = 0
     for shop_id in await shops_with_waiting_receipts(session):
         try:
-            rule = rule_from_settings(await settings_for(shop_id))
+            settings = await settings_for(shop_id)
+            rule = rule_from_settings(settings)
             if rule is None:
                 continue
             due_ids = [p.id for p in await due_payments(session, shop_id=shop_id, rule=rule, now=now)]
@@ -154,7 +169,10 @@ async def approve_due_receipts(
             try:
                 for payment_id in due_ids:
                     try:
-                        approved += int(await _approve_one(session, int(payment_id), bot, rule))
+                        approved += int(await _approve_one(
+                            session, int(payment_id), bot, rule,
+                            shop_id=shop_id, hold_risky=holds_auto_approval(settings),
+                        ))
                     except Exception:
                         logger.exception("scheduled approval failed payment=%s", payment_id)
                         await rollback_quiet(session)

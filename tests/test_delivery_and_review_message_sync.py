@@ -304,7 +304,7 @@ class MultiAdminReviewTests(AsyncDatabaseTest):
         self.bot.session.close.assert_awaited_once()
 
     async def test_old_callback_is_remembered_and_approval_finish_does_not_overwrite(self):
-        from app.bot.handlers.payments import _payrev_finish, _payrev_load
+        from app.bot.handlers.payments import _payrev_finish, load_reviewable_payment
 
         message = self._message(201, "⏳ نیاز به تأیید")
         message.edit_text = AsyncMock()
@@ -315,8 +315,8 @@ class MultiAdminReviewTests(AsyncDatabaseTest):
         async with self.Session() as session:
             admin = (await session.execute(select(BotUser).where(BotUser.telegram_id == 201))).scalar_one()
             with patch("app.bot.handlers.payments.reseller_can_review_payment", new=AsyncMock(return_value=True)):
-                payment = await _payrev_load(callback, session, admin)
-                await _payrev_load(callback, session, admin)
+                payment = await load_reviewable_payment(callback, session, admin)
+                await load_reviewable_payment(callback, session, admin)
             rows = (await session.execute(select(PaymentReviewMessage))).scalars().all()
             self.assertEqual(len(rows), 1)
             await approve_payment(session, payment, 201, bot=self.bot)
