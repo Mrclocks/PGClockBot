@@ -23,6 +23,7 @@ from app.bot.admin_menu_entries import SALES_HUB_CALLBACK, USERS_HUB_CALLBACK
 from app.bot.auth import is_platform_admin, require_bot_owner
 from app.bot.handlers.ticket_screen import screen_callback
 from app.bot.nav_inline import present_inline_only, with_inline_back
+from app.bot.panel_ticket_entries import panel_tickets_button
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.tg_utils import safe_edit_text
 from app.bot.view_switch import ViewOption, html_screen_rich, with_keyboard_switch
@@ -385,6 +386,7 @@ async def show_tickets(
     lines.append(_page_line(result))
     if result.total:
         rows.append(_pager(result, lambda p: list_callback(scope, TICKETS, p, answered=answered)))
+    rows.append([panel_tickets_button(is_platform=scope.side == PLATFORM)])
     waiting, done = (other, result.total) if answered else (result.total, other)
     tabs = ticket_tabs(scope, answered=answered, waiting=waiting, answered_count=done)
     await _show(message, "\n".join(lines), await _markup(session, rows, scope, TICKETS), edit=edit, tabs=tabs)

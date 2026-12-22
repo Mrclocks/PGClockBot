@@ -11,6 +11,7 @@ from aiogram.types import (
 )
 
 from app.bot.button_sources import is_recording, note_button_source
+from app.bot.demo_user_entries import demo_user_button
 from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
@@ -2328,6 +2329,8 @@ def admin_user_actions(
         ],
     ]
     rows.append([customer_trust_button(user_id)])
+    if role == "user" and account_actions:
+        rows.append([demo_user_button(user_id)])
     if role != "admin":
         rows.append([customer_hold_button(user_id)])
     if has_services:

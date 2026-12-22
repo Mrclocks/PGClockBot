@@ -156,6 +156,12 @@ class BotPanel(RoleAdminPanel):
     async def modify_admin(self, username: str, payload: dict[str, Any]) -> dict[str, Any]:
         return self._write("modify_admin", username, payload)
 
+    async def create_admin(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._write("create_admin", payload)
+
+    async def delete_admin(self, username: str) -> dict[str, Any]:
+        return self._write("delete_admin", username)
+
     async def reset_admin_usage(self, username: str) -> dict[str, Any]:
         return self._write("reset_admin", username)
 
