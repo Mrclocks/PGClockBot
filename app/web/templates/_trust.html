@@ -1,0 +1,9 @@
+{# A customer's trust level as a badge; ``t`` is ``customer_trust.Trust``. #}
+{% macro trust_badge(t) -%}
+<span class="badge {{ {'trusted': 'ok', 'normal': 'neutral', 'suspicious': 'pending', 'risky': 'rejected'}[t.level] }}">{{ t.label }}</span>
+{%- endmacro %}
+
+{# A signed change in points, read as «+۲» or «−۴۰» in the page's direction. #}
+{% macro trust_delta(value) -%}
+<bdi dir="ltr">{{ '+' if value > 0 else ('−' if value < 0 else '') }}{{ value | abs | num }}</bdi>
+{%- endmacro %}

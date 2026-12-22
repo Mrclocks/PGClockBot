@@ -17,7 +17,11 @@ const ops = (canReview) => ({
   stats: { pending: 2, tickets: 0 }, can_review: canReview, panel_base: "https://panel.example.com",
   panel_links: [{ id: "finance", label: "مالی", path: "/finance" }], shop: { bot_username: "shop_bot", active: true },
 });
-const QUEUE = { total: 2, items: [
+const REASONS = [
+  { ref: "s.unreadable", title: "تصویر ناخوانا", customer_text: HOSTILE, confirm: false },
+  { ref: "s.fake", title: "رسید جعلی", customer_text: "تأیید نشد", confirm: true },
+];
+const QUEUE = { total: 2, reasons: REASONS, items: [
   { id: 10, amount: 70000, kind: "topup", order_id: null, plan_name: "", payer: HOSTILE, created_at: null },
   { id: 11, amount: 50000, kind: "order", order_id: 20, plan_name: HOSTILE, payer: "b", created_at: null },
 ] };
@@ -135,10 +139,29 @@ test("approval needs confirmation, posts once per double tap and reloads the que
 test("a lost answer is never retried; the queue is read again", async () => {
   const env = await boot("admin", [[/POST \/api\/mini\/review\/11\/reject/, () => { throw new Error("network"); }]]);
   await openQueue(env);
-  await env.mini.app.ACTIONS["review-reject"](trigger({ "data-id": 11 }));
+  env.mini.app.ACTIONS["review-reject"](trigger({ "data-id": 11 }));
+  await env.mini.app.ACTIONS["review-reject-with"](trigger({ "data-id": 11, "data-ref": "s.unreadable" }));
   await settle();
   assert.equal(posts(env).length, 1);
   assert.equal(queueReads(env), 2);
+});
+
+test("rejecting asks for a reason first, sends that reason and escapes the shop's texts", async () => {
+  const bodies = [];
+  const asked = [];
+  const env = await boot("admin", [[/POST \/api\/mini\/review\/11\/reject/, (body) => { bodies.push(body); return { status: 200, body: { ok: true, message: "رد شد" } }; }]]);
+  env.context.Telegram.WebApp.showConfirm = (message, done) => { asked.push(message); done(true); };
+  await openQueue(env);
+  env.mini.app.ACTIONS["review-reject"](trigger({ "data-id": 11 }));
+  const sheet = env.element("sheet-body").innerHTML;
+  assert.equal(posts(env).length, 0);
+  assert.ok(sheet.includes('data-ref="s.fake"') && sheet.includes("&lt;img") && !sheet.includes("<img src=x"));
+  await env.mini.app.ACTIONS["review-reject-with"](trigger({ "data-id": 11, "data-ref": "c.999" }));
+  assert.equal(posts(env).length, 0, "a reason outside the loaded list is never posted");
+  await env.mini.app.ACTIONS["review-reject-with"](trigger({ "data-id": 11, "data-ref": "s.fake" }));
+  await settle();
+  assert.equal(JSON.parse(JSON.stringify(typeof bodies[0] === "string" ? JSON.parse(bodies[0]) : bodies[0])).reason, "s.fake");
+  assert.match(asked[0], /سابقهٔ مشتری/);
 });
 
 (async () => {

@@ -18,21 +18,21 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, Payment, Plan, Role
+from app.services.customer_trust import Trust, trust_of_many
 from app.services.miniapp_auth import resolve_mini_persona
 from app.services.orders import reject_payment
-from app.services.payer_notify import notify_payer
 from app.services.payment_review_actions import execute_payment_approve
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
+from app.services.receipt_reject_reasons import RejectReasonError, get_reason, list_reasons, picker_items
+from app.services.receipt_rejection import tell_payer_rejected
 from app.services.reseller_bots import ShopBotUnavailable, open_notify_bot_for_user
 from app.services.resellers import get_reseller_profile, has_bot_perm, reseller_can_review_payment
 from app.services.shop_scope import payment_shop_id, pending_receipt_clause
-from app.services.support_button import support_markup
-from app.services.users import DEFAULT_SETTINGS, get_all_settings, reset_shop_reseller_id, set_shop_reseller_id
+from app.services.users import reset_shop_reseller_id, set_shop_reseller_id
 
 logger = logging.getLogger(__name__)
 
 QUEUE_LIMIT = 20
-DEFAULT_REJECT_TEXT = DEFAULT_SETTINGS["payment_reject_text"]
 STARS_RECEIPT_PREFIX = "stars:"
 
 
@@ -110,6 +110,10 @@ def _payer_label(user: BotUser | None) -> str:
     return f"@{user.username}" if user.username else str(user.telegram_id or "")
 
 
+def _trust_item(trust: Trust) -> dict[str, object]:
+    return {"score": trust.score, "label": trust.label, "low": trust.is_low}
+
+
 def _queue_scope(shop_id: int | None):
     return (
         select(Payment)
@@ -131,6 +135,7 @@ async def review_queue(session: AsyncSession, reviewer: Reviewer, *, limit: int 
             .limit(limit)
         )
     ).all()
+    standing = await trust_of_many(session, reviewer.shop_id, {int(payment.user_id) for payment, _payer, _plan in rows})
     items = [
         {
             "id": int(payment.id),
@@ -140,10 +145,12 @@ async def review_queue(session: AsyncSession, reviewer: Reviewer, *, limit: int 
             "plan_name": plan_name or "",
             "payer": _payer_label(payer),
             "created_at": _iso(payment.created_at),
+            "trust": _trust_item(standing[int(payment.user_id)]),
         }
         for payment, payer, plan_name in rows
     ]
-    return {"items": items, "total": int(total or 0)}
+    reasons = await list_reasons(session, reviewer.shop_id) if items else []
+    return {"items": items, "total": int(total or 0), "reasons": picker_items(reasons)}
 
 
 async def _reviewable_payment(session: AsyncSession, reviewer: Reviewer, payment_id: int) -> tuple[Payment, Order | None]:
@@ -204,20 +211,19 @@ async def approve_receipt(session: AsyncSession, reviewer: Reviewer, payment_id:
     return result.alert_fa
 
 
-async def reject_receipt(session: AsyncSession, reviewer: Reviewer, payment_id: int) -> None:
-    """Reject once and tell the payer with the shop's reject text."""
+async def reject_receipt(session: AsyncSession, reviewer: Reviewer, payment_id: int, reason_ref: object) -> None:
+    """Reject once with a reason of the payment's shop, and tell the payer why."""
     payment, order = await _reviewable_payment(session, reviewer, payment_id)
-    shop_id = payment_shop_id(payment, order)
-    payer_id = int(payment.user_id)
+    try:
+        reason = await get_reason(session, payment_shop_id(payment, order), reason_ref)
+    except RejectReasonError as exc:
+        raise ReviewError(str(exc)) from exc
     bot, should_close = await _open_payer_bot(session, payment, order)
     try:
-        await reject_payment(session, payment, int(reviewer.user.telegram_id), "rejected", bot=bot)
+        await reject_payment(session, payment, int(reviewer.user.telegram_id), reason=reason, bot=bot)
     except ValueError as exc:
         raise ReviewError(str(exc) or "این پرداخت قابل رد نیست") from exc
     finally:
         if should_close:
             await bot.session.close()
-    body = (await get_all_settings(session, reseller_id=shop_id)).get("payment_reject_text") or DEFAULT_REJECT_TEXT
-    await notify_payer(
-        session, payer_id, title="❌ پرداخت رد شد", body=body, shop_id=shop_id, reply_markup=support_markup()
-    )
+    await tell_payer_rejected(session, payment, reason)

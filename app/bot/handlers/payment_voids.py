@@ -21,6 +21,7 @@ from app.services.user_errors import domain_error_text
 from app.services import bot_feedback_texts as feedback
 from app.services.formatting import format_toman, order_status_fa
 from app.services.payment_voids import (
+    BOT_FAKE_REASON,
     BOT_REASONS,
     STATUS_LABELS,
     list_void_candidates,
@@ -206,11 +207,12 @@ async def void_confirm(
 
 async def _run(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, shop_id: int | None,
-    payment_id: int, *, reason: str, refund: bool,
+    payment_id: int, *, reason: str, refund: bool, is_fake: bool = False,
 ) -> None:
     try:
         await void_and_notify(
-            session, payment_id, shop_id=shop_id, actor=f"tg:{db_user.telegram_id}", reason=reason, refund_to_wallet=refund
+            session, payment_id, shop_id=shop_id, actor=f"tg:{db_user.telegram_id}", reason=reason, refund_to_wallet=refund,
+            is_fake=is_fake,
         )
     except ValueError as exc:
         await session.rollback()
@@ -233,7 +235,10 @@ async def void_go(
     if key not in BOT_REASONS:
         await callback.answer(feedback.INVALID, show_alert=True)
         return
-    await _run(callback, session, db_user, shop_id, int(raw_id), reason=BOT_REASONS[key], refund=refund == "1")
+    await _run(
+        callback, session, db_user, shop_id, int(raw_id), reason=BOT_REASONS[key], refund=refund == "1",
+        is_fake=key == BOT_FAKE_REASON,
+    )
 
 
 @router.callback_query(F.data.regexp(rf"^payvoid:retry:{ID}$"))
