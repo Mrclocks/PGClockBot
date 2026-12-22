@@ -202,11 +202,14 @@ BTN_ADMIN_PEOPLE_SUB: list[Field] = [
     ("btn_adm_res_add", "افزودن نماینده", "text"),
 ]
 
-BTN_ADMIN_SETTINGS_SUB: list[Field] = [
+BTN_ADMIN_SETTINGS_TOP: list[Field] = [
     ("btn_adm_stg_bot", "تنظیمات: گروه ظاهر و متن‌ها", "text"),
     ("btn_adm_stg_sale", "تنظیمات: گروه فروش و پرداخت", "text"),
     ("btn_adm_stg_customer", "تنظیمات: گروه مشتری و سرویس", "text"),
     ("btn_adm_stg_system", "تنظیمات: گروه سیستم و نمایندگان", "text"),
+]
+
+BTN_ADMIN_SETTINGS_SUB: list[Field] = [
     ("btn_adm_st_menu", "تنظیمات: ظاهر و دکمه‌ها", "text"),
     ("btn_adm_st_shop", "تنظیمات: فروشگاه و ربات", "text"),
     ("btn_adm_st_texts", "تنظیمات: متن پیام‌ها", "text"),
@@ -419,6 +422,7 @@ PLATFORM_ONLY_BTN_KEYS = PLATFORM_ONLY_BTN_KEYS | frozenset(
         BTN_ADMIN_PG_MORE,
         BTN_ADMIN_SERVICE_CARE,
         BTN_ADMIN_PEOPLE_SUB,
+        BTN_ADMIN_SETTINGS_TOP,
         BTN_ADMIN_SETTINGS_SUB,
         BTN_ADMIN_SETTINGS_MORE,
         BTN_ADMIN_SETTINGS_GROUPS,
@@ -532,6 +536,7 @@ def shop_button_subs(*, include_platform: bool) -> list[tuple]:
         ("btn_adm_pg_more", "دکمه‌های ادمین — هاست، اینباند و ادمین پاسارگارد", BTN_ADMIN_PG_MORE),
         ("btn_adm_people_sub", "دکمه‌های ادمین — کاربران و نمایندگان", BTN_ADMIN_PEOPLE_SUB),
         (ADMIN_HOLD_SUB, "دکمه‌های غیرفعال‌سازی سرویس و حساب", BTN_HOLD),
+        ("btn_adm_settings_top", "دکمه‌های ادمین — گروه‌های تنظیمات", BTN_ADMIN_SETTINGS_TOP),
         ("btn_adm_settings_sub", "دکمه‌های ادمین — بخش‌های تنظیمات", BTN_ADMIN_SETTINGS_SUB),
         ("btn_adm_settings_more", "دکمه‌های ادمین — بخش‌های بیشتر تنظیمات", BTN_ADMIN_SETTINGS_MORE),
         ("btn_adm_settings_groups", "دکمه‌های ادمین — ظاهر و دکمه‌ها", BTN_ADMIN_SETTINGS_GROUPS),

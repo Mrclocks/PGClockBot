@@ -23,6 +23,11 @@ from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None}
 SHOP_DISCOUNTS_ONLY = {"role": "reseller", "permissions": ["catalog_discounts"], "bot_user_id": 5}
 SHOP_NOTHING = {"role": "reseller", "permissions": [], "bot_user_id": 6}
+# A page that is a tab of another page -> the list row it is reached from.
+TABBED_PAGES = {
+    "/discount-rules": "/catalog-discounts", "/random-discounts": "/catalog-discounts",
+    "/gift-codes": "/catalog-discounts", "/referral-gifts": "/loyalty?tab=referral",
+}
 
 
 def hrefs(sections) -> list[str]:
@@ -34,7 +39,9 @@ class MarketingListServiceTests(unittest.TestCase):
         sections = marketing_sections(OWNER)
         hub = marketing_hub_sections(sections)
         # Group messages (with the campaigns merged into them) are a sidebar entry of their own, not a list row.
-        listed = [s.href for s in sections if s.href not in ("/broadcast", "/shop-broadcast", "/campaigns")]
+        # The invite gift and the other discount pages are tabs of «دعوت دوستان» and «تخفیف‌ها», one row each.
+        elsewhere = {"/broadcast", "/shop-broadcast", "/campaigns", *TABBED_PAGES}
+        listed = [s.href for s in sections if s.href not in elsewhere]
         self.assertEqual(sorted(hrefs(hub)), sorted(listed))
         for section in hub:
             for row in section.rows:
@@ -65,9 +72,11 @@ class MarketingMenuServiceTests(unittest.TestCase):
 
     def test_the_menu_holds_the_list_rows_and_marks_the_open_page(self) -> None:
         sections = marketing_sections(OWNER)
-        nav = marketing_area_nav(sections, "/gift-codes")
+        nav = marketing_area_nav(sections, "/cashback")
         self.assertEqual(hrefs(nav.sections), hrefs(marketing_hub_sections(sections)))
-        self.assertEqual(nav.active_href, "/gift-codes")
+        self.assertEqual(nav.active_href, "/cashback")
+        for page, row in TABBED_PAGES.items():
+            self.assertEqual(marketing_area_nav(sections, page).active_href, row, page)
 
     def test_a_page_that_is_not_a_row_marks_nothing(self) -> None:
         # Campaigns open from the group-message page for the owner, so they are not a row of the list.
@@ -150,7 +159,7 @@ class MarketingMenuPageTests(RoutesHarness):
                 self.assertLess(html.index('class="page-head'), html.index('<nav class="settings-nav'))
                 menu = html.split('<nav class="settings-nav', 1)[1].split("</nav>", 1)[0]
                 marked = re.findall(r'href="([^"]+)" aria-current="page"', menu)
-                self.assertEqual(marked, [path.replace("&", "&amp;")])
+                self.assertEqual(marked, [TABBED_PAGES.get(path, path)])
 
     async def test_campaigns_opened_from_group_messages_have_no_marketing_menu(self) -> None:
         self.assertNotIn('<nav class="settings-nav', await self.page("/campaigns"))

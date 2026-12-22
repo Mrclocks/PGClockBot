@@ -263,7 +263,8 @@ class PlansPageTests(unittest.TestCase):
         self.assertEqual(html.count("عمومی (همه‌ی دسته‌ها)"), 2)
 
     def test_pack_tables_label_the_scope(self):
-        html = self._html()
+        # The packs have their own tab; the categories tab before it names the packs too.
+        html = self._html().split('data-plans-panel="packs"', 1)[1]
         general_row = html.split("GeneralPack", 1)[1].split("</tr>", 1)[0]
         tied_row = html.split("VipPack", 1)[1].split("</tr>", 1)[0]
         self.assertIn("عمومی", general_row)
