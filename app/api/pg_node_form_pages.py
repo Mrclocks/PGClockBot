@@ -13,7 +13,8 @@ from app.api import pg_pages
 from app.api.pg_route_support import back_to, fragment_error, panel_error_text
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_core_choices import core_choices
-from app.services.pg_node_form import RESET_STRATEGIES, new_node_values, node_edit_payload, node_form_values
+from app.services.pg_form_numbers import RESET_STRATEGIES
+from app.services.pg_node_form import new_node_values, node_edit_payload, node_form_values
 from app.services.pg_object_scope import assert_owned_node
 
 NODES_PATH = "/pg/nodes"

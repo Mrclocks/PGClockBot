@@ -200,26 +200,26 @@ def _check_expire_bounds(
     *,
     require_finite: bool,
 ) -> None:
+    seconds = None
+    if expire_ts is not None and expire_ts > 0:
+        seconds = float(expire_ts) - datetime.now(timezone.utc).timestamp()
+    _check_duration_bounds(limits, seconds, require_finite=require_finite)
+
+
+def _check_duration_bounds(limits: dict[str, Any], seconds: float | None, *, require_finite: bool) -> None:
+    """Hold a user's period to the role's bounds; ``None`` is an unlimited period."""
     expire_max = _as_int(limits.get("expire_max"))
     expire_min = _as_int(limits.get("expire_min"))
-    unlimited = expire_ts is None or expire_ts <= 0
-
-    if expire_max is not None and require_finite and unlimited:
-        raise PgQuotaError(
-            f"مدت کاربر نمی‌تواند نامحدود باشد؛ حداکثر {_format_duration_fa(expire_max)} از الان"
-        )
-    if not unlimited:
-        assert expire_ts is not None
-        now = datetime.now(timezone.utc).timestamp()
-        seconds = float(expire_ts) - now
-        if expire_min is not None and seconds < expire_min:
+    if seconds is None:
+        if expire_max is not None and require_finite:
             raise PgQuotaError(
-                f"مدت کاربر باید حداقل {_format_duration_fa(expire_min)} از الان باشد"
+                f"مدت کاربر نمی‌تواند نامحدود باشد؛ حداکثر {_format_duration_fa(expire_max)} از الان"
             )
-        if expire_max is not None and seconds > expire_max:
-            raise PgQuotaError(
-                f"مدت کاربر نمی‌تواند بیشتر از {_format_duration_fa(expire_max)} از الان باشد"
-            )
+        return
+    if expire_min is not None and seconds < expire_min:
+        raise PgQuotaError(f"مدت کاربر باید حداقل {_format_duration_fa(expire_min)} از الان باشد")
+    if expire_max is not None and seconds > expire_max:
+        raise PgQuotaError(f"مدت کاربر نمی‌تواند بیشتر از {_format_duration_fa(expire_max)} از الان باشد")
 
 
 def _check_hwid_bounds(
@@ -901,6 +901,40 @@ async def assert_plan_start_within_limits(
         _check_on_hold_timeout(merge_role_limits(admin, role), wait_seconds)
     except PgQuotaError as exc:
         raise PgQuotaError(f"{label}: {exc.message}") from exc
+
+
+def _may_use_reset_strategy(admin: Mapping[str, Any], role: Mapping[str, Any] | None) -> bool:
+    """``features.can_use_reset_strategy``; a role that cannot be read may not."""
+    source = role or admin.get("role")
+    features = source.get("features") if isinstance(source, Mapping) else None
+    return isinstance(features, Mapping) and bool(features.get("can_use_reset_strategy"))
+
+
+async def assert_template_within_limits(
+    staff: dict, terms: Mapping[str, Any], *, session: Any | None = None, client: Any | None = None
+) -> None:
+    """Hold what a user template is about to store to the role's per-user limits.
+
+    PasarGuard skips these bounds both when it stores a template and when it creates a user from one, so a template
+    beyond them would hand out users the role may not create. Only the ``terms`` present are checked.
+    """
+    if not staff_needs_quota_check(staff):
+        return
+    admin, role = await _load_admin_and_role(staff, session=session, client=client)
+    assert_admin_can_write(admin, role)
+    if _role_is_owner(admin, role):
+        return
+    limits = merge_role_limits(admin, role)
+    if "data_limit" in terms:
+        _check_data_limit_bounds(limits, terms["data_limit"], require_finite=True)
+    if "expire_duration" in terms:
+        _check_duration_bounds(limits, terms["expire_duration"] or None, require_finite=True)
+    if "hwid_limit" in terms:
+        _check_sent_hwid(admin, role, limits, terms["hwid_limit"])
+    if "on_hold_timeout" in terms:
+        _check_on_hold_timeout(limits, terms["on_hold_timeout"] or None)
+    if terms.get("data_limit_reset_strategy", "no_reset") != "no_reset" and not _may_use_reset_strategy(admin, role):
+        raise PgQuotaError("نقش پاسارگارد شما ریست دوره‌ای مصرف را نمی‌پذیرد")
 
 
 async def assert_can_modify_user(

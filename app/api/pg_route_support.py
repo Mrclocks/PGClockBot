@@ -9,6 +9,7 @@ from urllib.parse import quote
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.services.pasarguard import PasarGuardError
+from app.services.pg_quota import PgQuotaError
 from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,8 @@ def panel_error_text(exc: Exception) -> str:
     """What staff read about a failed request; the detail stays in the server log."""
     if isinstance(exc, PasarGuardError):
         return exc.user_message(fallback=PANEL_UNREACHABLE)
+    if isinstance(exc, PgQuotaError):
+        return exc.message
     if isinstance(exc, ValueError):
         return str(exc)
     logger.warning("PasarGuard page action failed", exc_info=exc)

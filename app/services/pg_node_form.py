@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from app.services.numbers import normalize_number_text, parse_float, parse_int
+from app.services.pg_form_numbers import BYTES_PER_GB, NO_RESET, gigabytes_to_bytes, number_text, reset_strategy
 
 CONNECTION_TYPES = ("grpc", "rest")
 # PasarGuard has no default for it; this is the value of its own form.
@@ -17,8 +18,6 @@ DEFAULT_KEEP_ALIVE_SECONDS = 60
 MAX_PORT = 65535
 MAX_KEEP_ALIVE_SECONDS = 86400
 MAX_COEFFICIENT = 1000
-BYTES_PER_GB = 1024**3
-MAX_BYTES = 2**63 - 1
 
 PORT_MSG = "پورت باید بین ۱ تا ۶۵۵۳۵ باشد"
 CORE_MSG = "شناسهٔ هسته نامعتبر است"
@@ -26,16 +25,6 @@ CONNECTION_MSG = "نوع اتصال نود نامعتبر است"
 KEEP_ALIVE_MSG = "زمان زنده نگه‌داشتن باید بین ۰ تا ۸۶۴۰۰ ثانیه باشد"
 COEFFICIENT_MSG = "ضریب مصرف باید بین ۰ تا ۱۰۰۰ باشد"
 DATA_LIMIT_MSG = "سقف مصرف نامعتبر است"
-RESET_STRATEGY_MSG = "دورهٔ ریست نامعتبر است"
-
-# PasarGuard's reset periods with the words the panel shows for them.
-RESET_STRATEGIES = {
-    "no_reset": "بدون ریست",
-    "day": "روزانه",
-    "week": "هفتگی",
-    "month": "ماهانه",
-    "year": "سالانه",
-}
 
 _REQUIRED = (
     ("name", "نام"),
@@ -82,19 +71,7 @@ def _coefficient(text: str) -> float:
 
 
 def _limit_bytes(text: str) -> int:
-    try:
-        gigabytes = parse_float(text)
-    except ValueError:
-        raise ValueError(DATA_LIMIT_MSG) from None
-    if not 0 <= gigabytes * BYTES_PER_GB <= MAX_BYTES:
-        raise ValueError(DATA_LIMIT_MSG)
-    return int(gigabytes * BYTES_PER_GB)
-
-
-def _reset_strategy(text: str) -> str:
-    if text not in RESET_STRATEGIES:
-        raise ValueError(RESET_STRATEGY_MSG)
-    return text
+    return gigabytes_to_bytes(text, message=DATA_LIMIT_MSG)
 
 
 def _port(text: str) -> int:
@@ -120,16 +97,12 @@ _FIELDS: dict[str, tuple[str, Callable[[str], Any]]] = {
     "keep_alive": ("keep_alive", _keep_alive),
     "usage_coefficient": ("usage_coefficient", _coefficient),
     "data_limit_gb": ("data_limit", _limit_bytes),
-    "data_limit_reset_strategy": ("data_limit_reset_strategy", _reset_strategy),
+    "data_limit_reset_strategy": ("data_limit_reset_strategy", reset_strategy),
     "api_key": ("api_key", str),
     "server_ca": ("server_ca", str),
 }
 # Never shown back: the page only offers to replace them.
 SECRET_FIELDS = ("api_key", "server_ca")
-
-
-def _number_text(value: Any) -> str:
-    return f"{float(value or 0):.2f}".rstrip("0").rstrip(".") or "0"
 
 
 def node_form_values(node: Mapping[str, Any]) -> dict[str, str]:
@@ -141,8 +114,8 @@ def node_form_values(node: Mapping[str, Any]) -> dict[str, str]:
     }
     coefficient = node.get("usage_coefficient")
     values["usage_coefficient"] = f"{float(1 if coefficient is None else coefficient):g}"
-    values["data_limit_gb"] = _number_text(int(node.get("data_limit") or 0) / BYTES_PER_GB)
-    values["data_limit_reset_strategy"] = values["data_limit_reset_strategy"] or "no_reset"
+    values["data_limit_gb"] = number_text(int(node.get("data_limit") or 0) / BYTES_PER_GB)
+    values["data_limit_reset_strategy"] = values["data_limit_reset_strategy"] or NO_RESET
     return values
 
 
