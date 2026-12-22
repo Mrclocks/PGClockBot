@@ -69,6 +69,7 @@ JOB_LABELS: dict[str, str] = {
     "paid_order_recovery": "بازیابی سفارش پرداخت‌شده",
     "volume_external_sync": "شمارش حجم کاربران پنل",
     "chat_message_purge": "پاکسازی پیام‌های گفتگو",
+    "bot_state_purge": "پاک‌سازی گفتگوهای نیمه‌کارهٔ قدیمی",
     "service_cleanup": "پاکسازی سرویس‌ها",
     "switch_reverts": "برگشت سوییچ‌های زمان‌دار",
     "admin_subscription_cleanup": "پاکسازی اشتراک ادمین‌های حذف‌شده",
