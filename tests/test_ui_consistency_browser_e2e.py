@@ -30,6 +30,7 @@ PAGE = """<!doctype html><html lang="fa" dir="rtl" data-theme="dark"><head><meta
   <label class="form-field">سقف<input id="plain" /></label>
   <label class="form-field">روش<div class="ui-select" id="custom"><button type="button" class="ui-select-toggle">فوری</button></div></label>
 </div>
+<div class="ui-select"><button type="button" class="ui-select-toggle"><span class="ui-select-label" dir="ltr" id="value">grpc</span></button></div>
 <label class="ui-switch-chip"><span class="ui-switch-copy"><strong dir="auto" id="latin">VLESS TCP 443</strong></span></label>
 <label class="ui-switch-chip"><span class="ui-switch-copy"><strong dir="auto" id="persian">پیش‌فرض</strong></span></label>
 </div></main></body></html>"""
@@ -60,6 +61,7 @@ class UiConsistencyTests(unittest.TestCase):
                             stackGap: r('c2').top - r('c1').bottom,
                             fieldTops: [r('plain').top, r('custom').top],
                             latinTrim: trim('latin'), persianTrim: trim('persian'),
+                            valueOverflow: getComputedStyle(document.getElementById('value')).overflowY,
                           };
                         }"""
                     )
@@ -79,6 +81,9 @@ class UiConsistencyTests(unittest.TestCase):
     def test_only_a_latin_label_is_trimmed_to_its_letters(self) -> None:
         self.assertEqual(self.found["latinTrim"], "trim-both")
         self.assertIn(self.found["persianTrim"], ("none", ""))
+
+    def test_the_tails_of_a_latin_select_value_are_not_cut(self) -> None:
+        self.assertEqual(self.found["valueOverflow"], "visible")
 
 
 if __name__ == "__main__":
