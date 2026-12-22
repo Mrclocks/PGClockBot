@@ -10,8 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import back_to, fragment_error, panel_error_text
-from app.services.pasarguard import PasarGuardError
+from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.pg_core_choices import core_choices
 from app.services.pg_node_form import RESET_STRATEGIES, new_node_values, node_edit_payload, node_form_values
 from app.services.pg_object_scope import assert_owned_node
@@ -50,7 +49,7 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
             return fragment_error(NOT_ALLOWED)
         try:
             client, _as_owner = await pg_pages._staff_pg(session, staff)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return await node_form(request, client, staff, None, new_node_values())
 
@@ -63,7 +62,7 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
     ) -> HTMLResponse:
         try:
             client, node = await _owned_node(session, staff, node_id)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return await node_form(request, client, staff, node_id, node_form_values(node))
 
@@ -80,6 +79,6 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
             payload = node_edit_payload(node, form)
             if payload:
                 await client.modify_node(node_id, payload)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return back_to(NODES_PATH, err=panel_error_text(exc))
         return back_to(NODES_PATH, ok="نود ذخیره شد" if payload else "چیزی تغییر نکرده بود")
