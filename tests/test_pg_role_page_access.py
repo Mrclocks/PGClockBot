@@ -162,7 +162,7 @@ class CreateUserTests(PgRoleCase):
         platform = RecordingPanel()
         for target, value in (
             ("app.api.pg_pages.get_pg", lambda: platform),
-            ("app.api.pg_pages.assert_provision_create", AsyncMock()),
+            ("app.services.pg_user_write.assert_provision_create", AsyncMock()),
         ):
             patcher = patch(target, value)
             patcher.start()
@@ -368,8 +368,8 @@ class QuotaRefusalTests(PgRoleCase):
         for target, error in (("app.api.pg_pages.assert_can_mutate_owned_users", quota),
                               ("app.services.pg_quota.assert_can_mutate_owned_users", quota),
                               ("app.services.pg_object_edit.assert_can_mutate_owned_users", quota),
-                              ("app.api.pg_pages.assert_provision_create", provision),
-                              ("app.api.pg_pages.assert_provision_modify", provision)):
+                              ("app.services.pg_user_write.assert_provision_create", provision),
+                              ("app.services.pg_user_write.assert_provision_modify", provision)):
             patcher = patch(target, AsyncMock(side_effect=error))
             patcher.start()
             self.addCleanup(patcher.stop)

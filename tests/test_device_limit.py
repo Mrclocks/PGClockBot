@@ -175,11 +175,12 @@ class PanelUserEditDeviceLimitTests(RoutesHarness):
         self.gate = AsyncMock()
         for target, value in (
             ("app.api.pg_pages.staff_user_actions", lambda _staff: ALL_ACTIONS),
+            ("app.services.pg_user_write.staff_user_actions", lambda _staff: ALL_ACTIONS),
             ("app.services.authz.can_pg_page", lambda *_a, **_k: True),
             ("app.api.pg_pages._assert_owned_user", AsyncMock(side_effect=lambda *_a, **_k: dict(self.current))),
             ("app.api.pg_pages._staff_pg", AsyncMock(return_value=(self.pg, True))),
-            ("app.api.pg_pages._groups_for_user_form", AsyncMock(return_value=[])),
-            ("app.api.pg_pages.assert_provision_modify", self.gate),
+            ("app.services.pg_user_write.filter_groups", AsyncMock(return_value=[])),
+            ("app.services.pg_user_write.assert_provision_modify", self.gate),
         ):
             patcher = patch(target, value)
             patcher.start()
