@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import AsyncMock
 
 from sqlalchemy import select, update
 
@@ -139,6 +140,13 @@ class OwnerScreenTests(BotPgCase):
             with self.subTest(data=data):
                 await self.press(data)
                 self.assertEqual(self.alerts, [feedback.ACTION_NOT_ALLOWED])
+
+    async def test_a_long_group_list_fits_one_message_and_says_it_is_cut(self) -> None:
+        groups = [{"id": number, "name": "g" * 64} for number in range(1000, 1070)]
+        self.start("app.bot.handlers.admin_pg_users.list_scoped_pg_catalog", AsyncMock(return_value=groups))
+        await self.press("adm:pg:group")
+        self.assertLessEqual(len(self.text), 4096)
+        self.assertIn("فقط ۶۰ مورد اول", self.text)
 
     async def test_made_up_numbers_are_refused(self) -> None:
         for data in ("pgx:u:x", "pgx:d:-1", "pgx:dd:7:abc", "pgx:a:", "pgx:r:99999999999"):

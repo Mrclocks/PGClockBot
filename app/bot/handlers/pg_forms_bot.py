@@ -29,7 +29,7 @@ from app.bot.nav_input import (
     register_cancel_code,
 )
 from app.bot.pg_actor import PgContext, PgContextMiddleware
-from app.bot.pg_screens import safe_alert
+from app.bot.pg_screens import answer_tap, safe_alert
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -68,11 +68,11 @@ async def _open(callback: CallbackQuery, state: FSMContext, ctx: PgContext, key:
         view = await forms.FORMS[key].load(ctx, object_id)
     except PANEL_FAILURES as exc:
         await rollback_quiet(ctx.session)
-        await callback.answer(safe_alert(exc), show_alert=True)
+        await answer_tap(callback, safe_alert(exc))
         return
     draft = forms.Draft(key, object_id, secrets.token_hex(4), view, values=dict(view.values))
     await _keep(state, draft)
-    await callback.answer()
+    await answer_tap(callback)
     await _edit(callback, forms.home_screen(draft))
 
 
@@ -130,15 +130,15 @@ async def _save(callback: CallbackQuery, state: FSMContext, ctx: PgContext, draf
     except httpx.HTTPError as exc:
         # The change may have been made; the form stays closed so it is not repeated blindly.
         await rollback_quiet(ctx.session)
-        await callback.answer()
+        await answer_tap(callback)
         await _edit(callback, (html.escape(safe_alert(exc)), _result_markup(draft, forms.Saved(""))))
         return
     except PANEL_FAILURES as exc:
         await rollback_quiet(ctx.session)
         await _keep(state, draft)
-        await callback.answer(safe_alert(exc), show_alert=True)
+        await answer_tap(callback, safe_alert(exc))
         return
-    await callback.answer()
+    await answer_tap(callback)
     await _edit(callback, (f"✅ {html.escape(saved.text)}", _result_markup(draft, saved)))
 
 
@@ -202,6 +202,9 @@ async def pg_form_value(message: Message, state: FSMContext) -> None:
         await state.set_state(None)
         await message.answer(FORM_CLOSED)
         return
+    if item.is_secret:
+        # Also when it is refused below: a key sent as a file or too long is still a key.
+        await delete_user_message(message)
     text = (message.text or "").strip()
     if not kb.is_cancel_text(text):
         if not text or len(text) > TYPED_MAX:
@@ -212,8 +215,6 @@ async def pg_form_value(message: Message, state: FSMContext) -> None:
     draft.typing = None
     await state.set_state(None)
     await _keep(state, draft)
-    if item.is_secret:
-        await delete_user_message(message)
     shown, markup = forms.section_screen(draft, section)
     await finish_text_step(message, state, text=shown, inline=markup)
 

@@ -39,6 +39,7 @@ from app.services.chat_records import keep_sent
 from app.services.customer_action_notices import NoticeTarget, log_and_notify, pg_user_targets_for_shop
 from app.services.bot_pg_catalog_authz import BotPgCatalogKind, authorize_bot_pg_catalog_op, list_scoped_pg_catalog
 from app.services.formatting import PG_USER_STATUS_FA, format_message, service_card
+from app.services.numbers import to_fa_digits
 from app.services.pg_access import staff_pg_action
 from app.services.pg_user_scope import is_full_pg_owner
 from app.services.shop_scope import is_platform_admin
@@ -560,6 +561,8 @@ _TEMPLATES = _CatalogTexts(
     "templates", "📋 تمپلیت‌های پاسارگارد", "تمپلیتی در محدوده شما یافت نشد.", "➕ ساخت تمپلیت", TEMPLATE_FORM.key
 )
 _CATALOG_LIMIT = 60
+# Sixty names of this length stay inside one Telegram message.
+_CATALOG_NAME_MAX = 40
 
 
 def _catalog_rows(texts: _CatalogTexts, items: list[dict[str, Any]], staff: dict[str, Any]) -> list[list[InlineKeyboardButton]]:
@@ -591,14 +594,17 @@ async def _show_catalog(
     try:
         listed = await list_scoped_pg_catalog(gate, kind=texts.kind)
         items = [item for item in listed if isinstance(item, dict)][:_CATALOG_LIMIT]
-        lines += [f"#{item.get('id')} <b>{html.escape(str(item.get('name') or item.get('id')))}</b>" for item in items]
+        lines += [f"#{item.get('id')} <b>{html.escape(str(item.get('name') or item.get('id'))[:_CATALOG_NAME_MAX])}</b>"
+                  for item in items]
         lines += [] if items else [texts.empty]
+        if len(listed) > _CATALOG_LIMIT:
+            lines.append(to_fa_digits(f"فقط {_CATALOG_LIMIT} مورد اول نشان داده شده است؛ بقیه در وب‌پنل هستند."))
     except Exception as exc:  # noqa: BLE001 - the panel may be down; staff gets a safe message
         logger.warning("bot pg %s list failed", texts.kind, exc_info=True)
         lines.append(f"خطا: {_err_msg(exc)}")
     if callback.message:
         rows = [*_catalog_rows(texts, items, gate.staff or {}), [kb.back_button(None, PG_HUB_CALLBACK)]]
-        await callback.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        await safe_edit_text(callback.message, "\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
 
 @router.callback_query(F.data == PG_GROUPS_CALLBACK)

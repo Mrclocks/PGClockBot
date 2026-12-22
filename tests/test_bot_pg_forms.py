@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, patch
+
+from aiogram.exceptions import TelegramBadRequest
+
 from app.services import bot_feedback_texts as feedback
 from app.services.pg_action_errors import PANEL_SILENT
 from app.services.pg_bulk_jobs import OWNER_ONLY as BULK_OWNER_ONLY
-from app.bot.handlers.pg_forms_bot import FORM_CLOSED
+from app.bot.handlers.pg_forms_bot import FORM_CLOSED, TYPED_MAX
 from app.bot.pg_forms import FORMS, SECRET_SET
 from tests.bot_pg_case import HOST, NODE, BotPgCase
 from tests.pg_role_panel import GB, SHOP_ROLE
@@ -150,6 +154,37 @@ class OwnerFormTests(BotPgCase):
         await self.press(save)
         self.assertEqual(len(self.panel.writes), 1)
         self.assertEqual(self.alerts, [FORM_CLOSED])
+
+    async def test_a_slow_panel_still_ends_in_a_message_when_telegram_no_longer_takes_the_tap(self) -> None:
+        """The panel's timeout is longer than Telegram keeps a tap open."""
+        self.panel.silent = {"modify_node"}
+        await self.press("pgf:o:node:3")
+        await self.tap("🔌 اتصال", "🔁 هسته", "⬅️")
+        late = AsyncMock(side_effect=TelegramBadRequest(method=None, message="Bad Request: query is too old"))
+        with patch("aiogram.types.CallbackQuery.answer", late):
+            await self.tap("✅ ذخیره")
+            self.assertIn(PANEL_SILENT, self.text)
+            await self.press("pgf:o:host:0")
+            await self.tap("✅ ساخت هاست")
+        self.assertEqual(len(self.panel.writes), 1)
+        self.assertNotIn("هاست ساخته شد", self.text)
+        self.assertNotIn("ساخت هاست", self.text, "the refusal is sent as a message under the form")
+
+    async def test_a_refused_secret_also_leaves_the_chat(self) -> None:
+        await self.press("pgf:o:node:3")
+        await self.tap("🔑 کلید")
+        await self.answer("گواهی سرور", "k" * (TYPED_MAX + 1))
+        self.assertNotIn("kkkk", "".join(message.text for message in self.chat.telegram.visible()))
+        await self.chat.type("short-secret")
+        await self.tap("⬅️", "✅ ذخیره")
+        self.assertEqual(self.panel.writes, [("modify_node", 3, {"server_ca": "short-secret"})])
+
+    async def test_a_command_typed_into_a_field_is_not_its_value(self) -> None:
+        await self.press("pgf:o:node:3")
+        await self.tap("📍 نشانی", "✏️ نام")
+        await self.chat.type("/start")
+        self.assertNotIn("ویرایش نود", self.text)
+        self.assertEqual(self.panel.writes, [])
 
     async def test_a_button_of_an_older_form_does_nothing(self) -> None:
         await self.press("pgf:o:node:3")

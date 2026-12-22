@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import html
+import logging
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 
 import httpx
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot import keyboards as kb
@@ -17,6 +19,8 @@ from app.services import bot_feedback_texts as feedback
 from app.services.db_safe import rollback_quiet
 from app.services.pg_action_errors import PANEL_FAILURES, panel_error_text
 from app.services.redact import redact
+
+logger = logging.getLogger(__name__)
 
 ALERT_MAX = 190
 ROOT = "pgx"
@@ -34,6 +38,20 @@ class Screen:
 
 def safe_alert(exc: Exception) -> str:
     return redact(panel_error_text(exc), limit=ALERT_MAX)
+
+
+async def answer_tap(callback: CallbackQuery, alert: str = "") -> None:
+    """Answer a tap after a panel call; Telegram may no longer take it, and the screen must still follow.
+
+    The panel may need up to its 30 second timeout, longer than Telegram keeps a tap open. An alert that can no
+    longer be shown is sent as a message.
+    """
+    try:
+        await callback.answer(alert or None, show_alert=bool(alert))
+    except TelegramBadRequest:
+        logger.debug("a slow tap could not be answered", exc_info=True)
+        if alert and callback.message:
+            await callback.message.answer(html.escape(alert))
 
 
 def button(text: str, data: str) -> InlineKeyboardButton:
@@ -72,9 +90,9 @@ async def show(callback: CallbackQuery, ctx: PgContext, count: int, build: Calla
         screen = await build(ctx, *ids)
     except PANEL_FAILURES as exc:
         await rollback_quiet(ctx.session)
-        await callback.answer(safe_alert(exc), show_alert=True)
+        await answer_tap(callback, safe_alert(exc))
         return
-    await callback.answer()
+    await answer_tap(callback)
     await _draw(callback, screen)
 
 
@@ -98,11 +116,11 @@ async def act_with_reason(
     except PANEL_FAILURES as exc:
         await rollback_quiet(ctx.session)
         if not isinstance(exc, httpx.HTTPError):
-            await callback.answer(safe_alert(exc), show_alert=True)
+            await answer_tap(callback, safe_alert(exc))
             return
         # The change may have been made: the words stay on the screen, not in a passing alert.
-        await callback.answer()
+        await answer_tap(callback)
         await _draw(callback, Screen(html.escape(safe_alert(exc)), [], back(*ids)))
         return
-    await callback.answer()
+    await answer_tap(callback)
     await _draw(callback, Screen(f"✅ {html.escape(done)}", [], back(*ids)))
