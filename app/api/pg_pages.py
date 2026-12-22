@@ -91,7 +91,7 @@ from app.services.provision_gate import (
 )
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import user_safe_error
-from app.services.pg_user_scope import is_full_pg_owner
+from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.subscription_link_store import staff_link_scope, store_revoked_link
 from app.services.volume_allocation import apply_create_form_oversell
@@ -706,7 +706,7 @@ def register_pg_pages(
                 can_enable=actions["enable"],
                 can_see_devices=staff_pg_action(staff, "hwids", "read"),
                 can_change_owner=is_platform_admin(staff) and staff_pg_action(staff, "users", "set_owner"),
-                can_run_bulk=is_platform_admin(staff) and is_full_pg_owner(staff),
+                can_run_bulk=is_platform_pg_owner(staff),
                 active="pg_users",
             ),
         )
@@ -1833,7 +1833,6 @@ def register_pg_pages(
                 reseller_plans=reseller_plans,
                 feature_perms=FEATURE_PERMS,
                 owner_can_toggle_oversell=is_explicit_owner_staff(staff),
-                can_manage_roles=is_platform_admin(staff) and is_full_pg_owner(staff),
                 can_edit_admins=staff_may_change_pg_admins(staff, "update"),
                 can_reset_admins=staff_may_change_pg_admins(staff, "reset_usage"),
                 viewer_admin=viewer_admin,

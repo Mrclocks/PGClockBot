@@ -20,6 +20,7 @@ from app.services.panel_nav import (
     build_dock,
     build_sidebar,
     miniapp_shortcuts,
+    viewer_from_context,
 )
 
 ALL_PG = frozenset({"pg_overview", "pg_users", "pg_admins", "pg_nodes", "pg_groups", "pg_hosts", "pg_templates", "pg_inbounds"})
@@ -65,6 +66,22 @@ class SidebarPerRoleTests(unittest.TestCase):
         self.assertEqual(nav["shop"][-1], "تنظیمات فروشگاه")
         for owner_only in ("تنظیمات سیستم", "کاربران ربات", "نمایندگان", "تنظیمات ربات", "تست اتصال سرویس"):
             self.assertNotIn(owner_only, nav["system"] + nav["shop"])
+
+    def test_only_the_platform_account_of_the_pasarguard_owner_sees_the_admin_roles(self) -> None:
+        platform = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "pg_permissions": sorted(ALL_PG)}
+        shown = {
+            "owner": {**platform, "pg_is_owner": True},
+            "limited account": {**platform, "pg_is_owner": False},
+            "page closed": {**platform, "pg_is_owner": True, "pg_permissions": ["pg_users"]},
+            "session without the owner's principal": {"role": "admin", "pg_is_owner": True, "pg_permissions": sorted(ALL_PG)},
+            "shop": {**platform, "role": "reseller", "org_depth": 1, "pg_is_owner": True},
+            "panel staff": {"role": "pg_staff", "pg_is_owner": True, "pg_permissions": sorted(ALL_PG)},
+        }
+        for name, staff in shown.items():
+            with self.subTest(name):
+                pg_items = labels(viewer_from_context(staff, {}, is_owner=True))["pg"]
+                self.assertEqual("نقش ادمین‌ها" in pg_items, name == "owner")
+        self.assertEqual(active(viewer_from_context(shown["owner"], {}, is_owner=True), "/pg/roles"), ["نقش ادمین‌ها"])
 
     def test_missing_permission_hides_the_item(self) -> None:
         nav = labels(viewer("reseller", perms=("dashboard",)))
