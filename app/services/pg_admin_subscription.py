@@ -23,7 +23,7 @@ from app.db.models import (
     ResellerPlan,
     ResellerProfile,
 )
-from app.services.billing import GB, is_payg
+from app.services.billing import BILLING_MODE_PAYG, GB, is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.account_hold_guard import defer_reenable_to_holds, defer_shop_reenable_to_hold
 from app.services.service_freeze_guard import frozen_pg_user_ids
@@ -1145,15 +1145,68 @@ async def record_unit_extra(
 EXPIRY_TICK_LIMIT = 100
 
 
+async def _claim_expiry_warning(session: AsyncSession, sub_id: int, now: datetime) -> bool:
+    """Mark one warning as sent and commit, so a repeated or parallel tick sends it once."""
+    claimed = await session.execute(
+        update(PgAdminSubscription)
+        .where(PgAdminSubscription.id == int(sub_id), PgAdminSubscription.warn_sent_at.is_(None))
+        .values(warn_sent_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    return claimed.rowcount == 1
+
+
+async def _send_expiry_warnings(session: AsyncSession, now: datetime) -> int:
+    """Warn the active subscriptions that end within ``WARN_DAYS_BEFORE`` days; returns how many."""
+    from app.services.subscription_notices import notify_subscription_ending  # aiogram stack, only when due
+
+    payg_shop = (
+        select(ResellerProfile.id)
+        .where(
+            ResellerProfile.pg_admin_username == PgAdminSubscription.pg_username,
+            func.lower(ResellerProfile.billing_mode) == BILLING_MODE_PAYG,
+        )
+        .exists()
+    )
+    due = (
+        await session.scalars(
+            select(PgAdminSubscription)
+            .where(
+                PgAdminSubscription.access_status == STATUS_ACTIVE,
+                PgAdminSubscription.expires_at > now,
+                PgAdminSubscription.expires_at <= now + timedelta(days=WARN_DAYS_BEFORE),
+                PgAdminSubscription.warn_sent_at.is_(None),
+                ~payg_shop,
+            )
+            .order_by(PgAdminSubscription.id)
+            .limit(EXPIRY_TICK_LIMIT)
+        )
+    ).all()
+    warned = 0
+    for sub_id in [int(sub.id) for sub in due]:
+        if not await _claim_expiry_warning(session, sub_id, now):
+            continue
+        warned += 1
+        try:
+            await notify_subscription_ending(session, await session.get(PgAdminSubscription, sub_id))
+        except Exception:
+            logger.warning("expiry warning failed subscription=%s", sub_id, exc_info=True)
+            await rollback_quiet(session)
+    return warned
+
+
 async def run_subscription_expiry_tick(session: AsyncSession) -> dict[str, int]:
     """Scheduler: expire due subscriptions; skip PAYG-linked plans.
 
     Processes at most ``EXPIRY_TICK_LIMIT`` due rows per tick. Each expiry claims and
     commits on its own so a renew cannot be overwritten by a stale in-memory row.
     """
+    from app.services.subscription_notices import notify_subscription_ended  # aiogram stack, only when due
+
     now = _utcnow()
     result = await session.execute(
-        select(PgAdminSubscription)
+        select(PgAdminSubscription.id)
         .where(
             PgAdminSubscription.access_status == STATUS_ACTIVE,
             PgAdminSubscription.expires_at.is_not(None),
@@ -1162,35 +1215,18 @@ async def run_subscription_expiry_tick(session: AsyncSession) -> dict[str, int]:
         .order_by(PgAdminSubscription.id)
         .limit(EXPIRY_TICK_LIMIT)
     )
-    due = list(result.scalars().all())
+    due_ids = [int(sub_id) for sub_id in result.scalars().all()]
     stats = {
         "expired": 0, "skipped_payg": 0, "skipped": 0, "aborted": 0, "errors": 0, "warned": 0,
     }
 
-    # Warnings (active, within WARN_DAYS_BEFORE)
-    warn_before = now + timedelta(days=WARN_DAYS_BEFORE)
-    warn_q = await session.execute(
-        select(PgAdminSubscription)
-        .where(
-            PgAdminSubscription.access_status == STATUS_ACTIVE,
-            PgAdminSubscription.expires_at.is_not(None),
-            PgAdminSubscription.expires_at > now,
-            PgAdminSubscription.expires_at <= warn_before,
-            PgAdminSubscription.warn_sent_at.is_(None),
-        )
-        .order_by(PgAdminSubscription.id)
-        .limit(EXPIRY_TICK_LIMIT)
-    )
-    for sub in warn_q.scalars().all():
-        sub.warn_sent_at = now
-        stats["warned"] += 1
-        try:
-            await _notify_expiry_warning(session, sub)
-        except Exception:
-            logger.debug("expiry warn notify failed %s", sub.pg_username, exc_info=True)
-    await session.commit()
+    stats["warned"] = await _send_expiry_warnings(session, now)
 
-    for sub in due:
+    for sub_id in due_ids:
+        # Read per row: a failed notice before it may have rolled the session back.
+        sub = await session.get(PgAdminSubscription, sub_id, populate_existing=True)
+        if sub is None:
+            continue
         plan = None
         if sub.plan_id:
             plan = await session.get(ResellerPlan, int(sub.plan_id))
@@ -1219,29 +1255,15 @@ async def run_subscription_expiry_tick(session: AsyncSession) -> dict[str, int]:
             else:
                 stats["expired"] += 1
                 try:
-                    await _notify_expired(session, sub)
+                    await notify_subscription_ended(session, sub)
                 except Exception:
-                    logger.debug("expired notify failed %s", sub.pg_username, exc_info=True)
+                    logger.warning("expired notify failed %s", sub.pg_username, exc_info=True)
+                    await rollback_quiet(session)
         except Exception:
             stats["errors"] += 1
             logger.exception("expire tick failed admin=%s", sub.pg_username)
 
     return stats
-
-
-async def _notify_expiry_warning(session: AsyncSession, sub: PgAdminSubscription) -> None:
-    # Soft: mark only; bot delivery can be added via notifications service later
-    _ = session
-    logger.info(
-        "subscription expiry warning admin=%s expires_at=%s",
-        sub.pg_username,
-        sub.expires_at,
-    )
-
-
-async def _notify_expired(session: AsyncSession, sub: PgAdminSubscription) -> None:
-    _ = session
-    logger.info("subscription expired admin=%s", sub.pg_username)
 
 
 ADDON_LIST_LIMIT = 60

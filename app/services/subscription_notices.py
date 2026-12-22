@@ -1,0 +1,102 @@
+"""Telegram notices about a representative's subscription ending: to its shop, its owner and its sub-shops."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
+from app.services.billing_alerts import notify_shop, notify_shop_owner, reseller_row
+from app.services.date_display import format_date
+from app.services.db_safe import rollback_quiet
+from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
+from app.services.staff_notice_card import NoticeCard, NoticeRow
+
+logger = logging.getLogger(__name__)
+
+RENEW_SCREEN_CALLBACK = "nv:res:ra:res_renew"
+# One parent's sub-shops told in one run; a parent has a handful, this only bounds the query.
+CHILD_SHOPS_LIMIT = 200
+
+WARNING_TITLE = "⏰ اشتراک نمایندگی شما رو به پایان است"
+WARNING_NOTE = "با رسیدن این تاریخ، سرویس مشتریان شما قطع و پنل شما بسته می‌شود؛ پیش از آن تمدید کنید."
+EXPIRED_TITLE = "⛔ اشتراک نمایندگی شما تمام شد"
+EXPIRED_NOTE = "سرویس مشتریان و پنل شما بسته شد. با تمدید، همه‌چیز خودکار برمی‌گردد."
+
+
+def _renew_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="🔄 تمدید اشتراک", callback_data=RENEW_SCREEN_CALLBACK)]]
+    )
+
+
+def _end_rows(sub: PgAdminSubscription) -> list[NoticeRow]:
+    if sub.expires_at is None:
+        return []
+    return [NoticeRow("📅", "پایان اشتراک", format_date(sub.expires_at, with_time=True), ltr=True)]
+
+
+async def _profile_of(session: AsyncSession, sub: PgAdminSubscription) -> ResellerProfile | None:
+    return await session.scalar(select(ResellerProfile).where(ResellerProfile.pg_admin_username == sub.pg_username))
+
+
+async def child_shop_profiles(session: AsyncSession, parent_profile_id: int) -> Sequence[ResellerProfile]:
+    """Shops of the active sub-representatives of one representative."""
+    child, parent = aliased(OrgPrincipal), aliased(OrgPrincipal)
+    return (
+        await session.scalars(
+            select(ResellerProfile)
+            .join(child, child.reseller_profile_id == ResellerProfile.id)
+            .join(parent, parent.id == child.parent_id)
+            .where(
+                parent.reseller_profile_id == int(parent_profile_id),
+                child.depth == DEPTH_TWO,
+                child.status == STATUS_ACTIVE,
+            )
+            .order_by(ResellerProfile.id)
+            .limit(CHILD_SHOPS_LIMIT)
+        )
+    ).all()
+
+
+async def _tell_children(session: AsyncSession, profile: ResellerProfile, card: NoticeCard) -> None:
+    for child in await child_shop_profiles(session, int(profile.id)):
+        try:
+            await notify_shop(session, child, card)
+        except Exception:
+            # One unreachable sub-shop must not keep the others from hearing it.
+            logger.warning("sub-shop subscription notice failed shop=%s", child.user_id, exc_info=True)
+            await rollback_quiet(session)
+
+
+async def notify_subscription_ending(session: AsyncSession, sub: PgAdminSubscription) -> None:
+    """Warn that ``sub`` ends soon (the caller claims the warning first)."""
+    profile = await _profile_of(session, sub)
+    if profile is None:
+        return
+    rows = _end_rows(sub)
+    await notify_shop(session, profile, NoticeCard(WARNING_TITLE, rows, notes=[WARNING_NOTE]), markup=_renew_markup())
+    await notify_shop_owner(
+        session, profile, NoticeCard("⏰ اشتراک یک نماینده رو به پایان است", [reseller_row(profile), *rows])
+    )
+    await _tell_children(session, profile, NoticeCard(
+        "⏰ اشتراک نمایندهٔ بالادست شما رو به پایان است", rows,
+        notes=["اگر تمدید نشود، فروش شما هم از این تاریخ متوقف می‌شود."],
+    ))
+
+
+async def notify_subscription_ended(session: AsyncSession, sub: PgAdminSubscription) -> None:
+    """Say that ``sub`` ended and what closed with it."""
+    profile = await _profile_of(session, sub)
+    if profile is None:
+        return
+    rows = _end_rows(sub)
+    await notify_shop(session, profile, NoticeCard(EXPIRED_TITLE, rows, notes=[EXPIRED_NOTE]), markup=_renew_markup())
+    await notify_shop_owner(
+        session, profile, NoticeCard("⛔ اشتراک یک نماینده تمام شد", [reseller_row(profile), *rows])
+    )
