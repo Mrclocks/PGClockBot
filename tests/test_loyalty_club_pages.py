@@ -64,8 +64,8 @@ class ClubPageServiceTests(unittest.TestCase):
 class ClubRowsInMarketingTests(unittest.TestCase):
     def test_the_owner_sees_every_club_page_in_one_group(self) -> None:
         self.assertEqual(club_rows(OWNER), [
-            "نمای کلی", "تنظیمات باشگاه", "قوانین امتیاز", "جوایز", "چرخ شانس", "سطوح", "پاداش و متن دعوت",
-            "هدیهٔ دعوت", "کش‌بک", "تراکنش‌ها",
+            "نمای کلی", "تنظیمات باشگاه", "قوانین امتیاز", "جوایز", "چرخ شانس", "سطوح", "دعوت دوستان",
+            "کش‌بک", "تراکنش‌ها",
         ])
 
     def test_a_shop_without_settings_rights_has_no_referral_texts_row(self) -> None:

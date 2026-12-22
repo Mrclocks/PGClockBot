@@ -63,9 +63,9 @@ class DashboardScopeTests(unittest.IsolatedAsyncioTestCase):
     async def test_each_side_sees_only_its_own_receipts_tickets_and_expiring_services(self):
         for shop in (None, SHOP_ID):
             entries = await self.center(shop)
-            self.assertTrue(entries["pending"].startswith("1 "), (shop, entries))
-            self.assertTrue(entries["tickets"].startswith("1 "), (shop, entries))
-            self.assertTrue(entries["expiring"].startswith("1 "), (shop, entries))
+            self.assertTrue(entries["pending"].startswith("۱ "), (shop, entries))
+            self.assertTrue(entries["tickets"].startswith("۱ "), (shop, entries))
+            self.assertTrue(entries["expiring"].startswith("۱ "), (shop, entries))
 
     async def test_ops_snapshot_counts_services_users_and_payments_per_shop(self):
         async with self.Session() as session:

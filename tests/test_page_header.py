@@ -100,14 +100,14 @@ if __name__ == "__main__":
 class PageMoreMenuIconTests(unittest.TestCase):
     """Every «⋯» row on a phone starts with its own icon (DESIGN_SYSTEM.md §7, «منوی ⋯»)."""
 
-    def test_the_plans_menu_row_carries_the_tag_icon(self) -> None:
-        from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
+    def test_the_nodes_menu_row_carries_its_icon(self) -> None:
+        # The plans page has no «⋯» any more: its categories are a tab.
         from tests.test_marketing_nav import OWNER, _page
 
-        html = _page("plans.html", "/plans", OWNER, plans=[], values={}, trial_placement_labels=TRIAL_PLACEMENT_LABELS)
+        html = _page("pg_nodes.html", "/pg/nodes", OWNER, nodes=[], can_reconnect=True)
         menu = html.split('id="page-more"', 1)[1].split("</div>", 1)[0]
         self.assertIn('class="more-ico"', menu)
-        self.assertIn("برچسب دسته", menu)
+        self.assertIn("اتصال مجدد همه", menu)
 
     def test_the_tag_icon_is_drawn(self) -> None:
         tag = ENV.from_string('{% from "_icons.html" import icon %}{{ icon("tag") }}').render()

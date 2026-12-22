@@ -89,13 +89,15 @@ def test_gift_code_amount_example_is_grouped(template_env: Environment) -> None:
 
 
 def test_financial_report_groups_revenue_and_payment_totals(template_env: Environment) -> None:
+    # The page shows the chosen period only; the others are one tap away in its period strip.
     report = {"periods": {"day": {"revenue": 1234567}},
               "active": {"revenue": 2345678, "avg_order": 125000},
               "payment_methods": [{"label": "کیف پول", "amount": 3456789, "count": 1}]}
     html = template_env.get_template("_finance_reports.html").render(report=report)
     text = "".join(RenderedHtml(html).text)
-    for amount in ("1,234,567", "2,345,678", "125,000", "3,456,789"):
+    for amount in ("2,345,678", "125,000", "3,456,789"):
         assert amount in text
+    assert "1,234,567" not in text
 
 
 @pytest.mark.parametrize("key", ["referral_bonus", "stars_toman_per_star", "billing_low_balance", "billing_price_per_gb"])
