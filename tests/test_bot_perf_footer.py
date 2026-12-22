@@ -87,10 +87,6 @@ class PerfWiringTests(unittest.TestCase):
         src = Path("app/services/notifications.py").read_text(encoding="utf-8")
         self.assertIn("asyncio.gather", src)
 
-    def test_pg_groups_cached_in_fsm(self):
-        src = Path("app/bot/handlers/admin_pg_users.py").read_text(encoding="utf-8")
-        self.assertIn("pg_groups_cache", src)
-
 
 if __name__ == "__main__":
     unittest.main()

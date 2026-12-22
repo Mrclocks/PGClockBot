@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot import menu_nav as nav
-from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION, SETTINGS_HUB_CALLBACK
+from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION
 from app.bot.handlers.cardpay_pay import pay_cardpay_cb
 from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
@@ -56,7 +56,7 @@ router = Router(name="reply_nav")
 
 _RESELLER_HUB_BACK = "nv:res:home"
 PAYG_REVIEW_LINE = "🧾 هزینهٔ PAYG در انتظار بازبینی: {count}"
-PG_UNAVAILABLE_TEXT = "🖥 پاسارگارد در دسترس نیست؛ وضعیت اتصال را بررسی کنید."
+PG_UNAVAILABLE_TEXT = "پاسارگارد در دسترس نیست؛ وضعیت اتصال را بررسی کنید."
 
 # Prompts whose answer is a free-form message: only labels of the visible main keyboard
 # (plus home / back) may interrupt them; hidden submenu labels are delivered as text.
@@ -946,12 +946,10 @@ async def open_pg_home(
     from app.bot.auth import (
         OWNER_REQUIRED_MESSAGE,
         bot_may_open_pg_hub,
-        bot_migrated_pg_features,
-        bot_pg_can_create_user,
-        bot_pg_can_list_users,
         is_bot_owner_principal,
     )
-    from app.bot.nav_inline import present_nav_panel, pg_hub_keyboard
+    from app.bot.nav_inline import present_nav_panel
+    from app.bot.pg_hub import load_hub_access, pg_hub_keyboard
     from app.services.bot_principal_identity import shop_bot_actor_is_operator
 
     if is_reseller_bot and not await shop_bot_actor_is_operator(
@@ -963,7 +961,7 @@ async def open_pg_home(
         await _refuse_admin(message)
         return
     is_reseller_actor = is_reseller_bot or db_user.role == Role.RESELLER.value
-    # The owner's «🖥 سرور و اتصال» opens even without PasarGuard access: the connection status
+    # The owner's «🖥 پاسارگارد» opens even without PasarGuard access: the connection status
     # lives there and matters most while the panel is unreachable.
     is_owner = not is_reseller_actor and await is_bot_owner_principal(session, db_user, is_reseller_bot=False)
     if not is_owner and not await bot_may_open_pg_hub(
@@ -976,58 +974,20 @@ async def open_pg_home(
         await message.answer(OWNER_REQUIRED_MESSAGE + ".")
         return
     ui = await get_all_settings(session)
-    feats: frozenset[str] = frozenset()
-    can_create = False
-    try:
-        feats = await bot_migrated_pg_features(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        )
-        can_create = await bot_pg_can_create_user(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        )
-    except Exception:
-        feats = frozenset()
-        can_create = False
-    try:
-        can_list = await bot_pg_can_list_users(
-            session, db_user, is_reseller_bot=is_reseller_bot
-        )
-    except Exception:
-        # Fail closed for the list buttons only; the rest of the hub stays usable.
-        logger.warning("pg hub: users.read check failed", exc_info=True)
-        can_list = False
+    access = await load_hub_access(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_profile_id=reseller_profile_id,
+        reseller_owner_id=reseller_owner_id,
+    )
     heading = screen_heading(ui, "a.pg")
-    body = with_caption(heading, screen_caption(ui, "a.pg"))
-    unavailable = PG_UNAVAILABLE_TEXT
+    text = with_caption(heading, screen_caption(ui, "a.pg")) if access.pages else f"{heading}\n{PG_UNAVAILABLE_TEXT}"
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_ADMIN_PG, push=push)
     back_callback = "nv:res:home" if is_reseller_actor else ADMIN_HOME_CALLBACK
-    if is_owner:
-        # The owner opens «🖥 سرور و اتصال» from the settings hub, so «بازگشت» leads there.
-        back_callback = SETTINGS_HUB_CALLBACK
-        unavailable = f"{heading}\n{PG_UNAVAILABLE_TEXT.removeprefix('🖥 ')}"
-    if not feats:
-        await present_nav_panel(
-            message,
-            text=unavailable,
-            inline=pg_hub_keyboard(ui, features=feats, back_callback=back_callback, owner=is_owner),
-            state=state,
-        )
-        return
     await present_nav_panel(
-        message,
-        text=body,
-        inline=pg_hub_keyboard(
-            ui,
-            features=feats,
-            can_create_user=can_create,
-            can_list_users=can_list,
-            back_callback=back_callback,
-            owner=is_owner,
-        ),
-        state=state,
+        message, text=text, state=state,
+        inline=pg_hub_keyboard(ui, access, back_callback=back_callback, is_owner=is_owner),
     )
-    return
+
 
 async def dispatch_admin_inline_reply_action(
     message: Message,
@@ -1717,11 +1677,11 @@ async def _soft_admin(
                 cb, state, db_user, session=session, **shop_kw
             )
         elif data == "adm:pg:create":
-            from app.bot.handlers import admin_pg_users as pg_users_h
+            from app.bot.handlers.pg_forms_bot import open_form
+            from app.bot.pg_actor import PgContext
+            from app.bot.pg_user_form import USER_FORM
 
-            await pg_users_h.pg_create_menu(
-                cb, state, db_user, session=session, **shop_kw
-            )
+            await open_form(cb, PgContext(session, db_user, state, **shop_kw), USER_FORM.key, 0)
         elif data == "adm:users:list:0":
             await admin_h.adm_users_list(cb, session, db_user)
         elif data == "adm:users:search":

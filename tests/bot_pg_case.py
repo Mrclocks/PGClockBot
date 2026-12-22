@@ -63,6 +63,21 @@ class BotPanel(RoleAdminPanel):
     async def modify_user_by_id(self, user_id: int, payload: dict[str, Any]) -> dict[str, Any]:
         return self._write("modify_user", user_id, payload)
 
+    async def create_user(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self._write("create_user", payload)
+        return {"id": 7, "username": payload["username"], "status": "active"}
+
+    async def create_user_from_template(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self._write("create_from_template", payload)
+        return {"id": 7, "username": payload["username"], "status": "active"}
+
+    async def get_user_templates_simple(self, **_kwargs: Any) -> list[dict[str, Any]]:
+        self._asked("get_templates")
+        return [{"id": 4, "name": "ماهانه"}, {"id": 8, "name": "سالانه"}]
+
+    async def create_node(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._write("create_node", payload)
+
     async def set_owner_by_id(self, user_id: int, admin: str) -> dict[str, Any]:
         return self._write("set_owner", user_id, admin)
 
@@ -186,7 +201,8 @@ class BotPgCase(unittest.IsolatedAsyncioTestCase):
         self.start("app.services.pg_access.resolve_reseller_pg_features",
                    AsyncMock(return_value=(map_pg_role_to_features(role), role)))
         self.start("app.services.pasarguard.get_pg", self._never_the_platforms)
-        self.start("app.services.pasarguard.get_pg_for_reseller", AsyncMock(return_value=self.panel))
+        for module in ("pasarguard", "pg_read"):
+            self.start(f"app.services.{module}.get_pg_for_reseller", AsyncMock(return_value=self.panel))
 
     @staticmethod
     def _never_the_platforms() -> None:

@@ -29,7 +29,9 @@ from app.bot.nav_input import (
     register_cancel_code,
 )
 from app.bot.pg_actor import PgContext, PgContextMiddleware
+from app.bot.pg_object_forms import NODE_FORM
 from app.bot.pg_screens import answer_tap, safe_alert
+from app.bot.pg_user_form import USER_FORM
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -63,7 +65,9 @@ async def _edit(callback: CallbackQuery, screen: tuple[str, InlineKeyboardMarkup
         await safe_edit_text(callback.message, screen[0], reply_markup=screen[1])
 
 
-async def _open(callback: CallbackQuery, state: FSMContext, ctx: PgContext, key: str, object_id: int) -> None:
+async def open_form(callback: CallbackQuery, ctx: PgContext, key: str, object_id: int) -> None:
+    """Load a form fresh from the panel in place of the message; a refusal is an alert."""
+    state = ctx.state
     try:
         view = await forms.FORMS[key].load(ctx, object_id)
     except PANEL_FAILURES as exc:
@@ -71,6 +75,8 @@ async def _open(callback: CallbackQuery, state: FSMContext, ctx: PgContext, key:
         await answer_tap(callback, safe_alert(exc))
         return
     draft = forms.Draft(key, object_id, secrets.token_hex(4), view, values=dict(view.values))
+    # A prompt left open on another screen must not take what is typed from here on.
+    await state.set_state(None)
     await _keep(state, draft)
     await answer_tap(callback)
     await _edit(callback, forms.home_screen(draft))
@@ -185,13 +191,34 @@ async def pg_form_callback(callback: CallbackQuery, state: FSMContext, ctx: PgCo
         if numbers is None or parts[1] not in forms.FORMS:
             await callback.answer(feedback.INVALID, show_alert=True)
             return
-        await _open(callback, state, ctx, parts[1], numbers[0])
+        await open_form(callback, ctx, parts[1], numbers[0])
         return
     draft = await _read(state)
     if draft is None or draft.token != parts[0] or len(parts) < 2:
         await callback.answer(FORM_CLOSED, show_alert=True)
         return
     await _act(callback, state, ctx, draft, parts[1], parts[2:])
+
+
+@router.callback_query(F.data.in_({"adm:pg:create", "adm:pg:create:tpl", "adm:pg:create:custom"}))
+async def pg_user_create_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await open_form(callback, ctx, USER_FORM.key, 0)
+
+
+# The step-by-step screens of earlier messages: a button that names its object opens the form of today.
+@router.callback_query(F.data.regexp(r"^adm:pg:u:\d+:(edit|ed:(name|gb|days|grps))$"))
+async def pg_user_edit_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await open_form(callback, ctx, USER_FORM.key, int((callback.data or "").split(":")[3]))
+
+
+@router.callback_query(F.data == "adm:pg:ncreate")
+async def pg_node_create_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await open_form(callback, ctx, NODE_FORM.key, 0)
+
+
+@router.callback_query(F.data.regexp(r"^adm:pg:((settpl|toggrp|edgrp|nconn):.*|grpdone|edgrpdone)$"))
+async def pg_old_step(callback: CallbackQuery) -> None:
+    await callback.answer(FORM_CLOSED, show_alert=True)
 
 
 @router.message(PgFormInput.value)

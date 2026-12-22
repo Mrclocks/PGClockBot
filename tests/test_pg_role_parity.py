@@ -183,18 +183,19 @@ class BotUsersMenuTests(unittest.TestCase):
 
 class UsersFormGroupsTests(unittest.IsolatedAsyncioTestCase):
     async def test_role_without_group_list_gets_no_groups_not_an_error(self):
-        from app.api.pg_pages import _groups_for_user_form
+        from app.services.pg_user_write import offered_groups
 
         pg = AsyncMock()
         pg.get_groups_simple = AsyncMock(side_effect=PasarGuardError("denied", 403))
-        self.assertEqual(await _groups_for_user_form(pg, {"role": "admin", "pg_is_owner": True}), [])
+        self.assertEqual(await offered_groups(pg, {"role": "admin", "pg_is_owner": True}), [])
 
     async def test_a_failed_group_read_is_still_a_failure(self):
-        from app.api.pg_pages import _groups_for_user_form
+        from app.services.pg_user_write import offered_groups
 
         pg = AsyncMock()
         pg.get_groups_simple = AsyncMock(side_effect=PasarGuardError("down", 502))
-        self.assertIsNone(await _groups_for_user_form(pg, {"role": "admin", "pg_is_owner": True}))
+        with self.assertRaises(ValueError):
+            await offered_groups(pg, {"role": "admin", "pg_is_owner": True})
 
 
 if __name__ == "__main__":

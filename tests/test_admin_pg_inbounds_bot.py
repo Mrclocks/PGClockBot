@@ -1,4 +1,4 @@
-"""Read-only PG inbounds/admins in the bot: the page gate fails closed and output is escaped."""
+"""The PasarGuard menu and the read-only inbounds in the bot: the page gate fails closed and output is escaped."""
 from __future__ import annotations
 
 import unittest
@@ -6,10 +6,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.bot.handlers import admin_pg_inbounds as view
+from app.bot.pg_hub import PgHubAccess, pg_hub_keyboard
 from app.services import bot_feedback_texts as feedback
 from app.services import bot_pg_page_authz as authz
 from app.services.bot_pg_page_authz import BotPgPageGate
-from tests.pg_role_fakes import OWNER_ADMIN, PARENT_ADMIN
 
 OWNER_STAFF = {"role": "admin", "org_principal_id": 1, "org_depth": 0, "org_parent_id": None, "org_status": "active",
                "pg_permissions": ["pg_inbounds", "pg_admins"], "pg_is_owner": True, "pg_capabilities_ok": True}
@@ -60,15 +60,22 @@ class PageGateTests(unittest.IsolatedAsyncioTestCase):
 
 
 class HubButtonTests(unittest.TestCase):
-    def test_admins_button_is_shown_only_when_the_actors_features_include_it(self) -> None:
-        from app.bot.nav_inline import pg_hub_keyboard
+    @staticmethod
+    def found(access: PgHubAccess) -> list[str]:
+        return [b.callback_data for row in pg_hub_keyboard({}, access).inline_keyboard for b in row]
 
-        def found(**kw) -> list[str]:
-            return [b.callback_data for row in pg_hub_keyboard({}, **kw).inline_keyboard for b in row]
+    def test_admins_and_roles_show_only_for_who_may_open_them(self) -> None:
+        self.assertEqual(self.found(PgHubAccess()), ["nv:adm:home"])
+        users_only = self.found(PgHubAccess(frozenset({"pg_users"}), can_list_users=True, can_manage_roles=True))
+        self.assertEqual(users_only, ["adm:pg:users", "nv:adm:home"])
+        self.assertEqual(self.found(PgHubAccess(frozenset({"pg_admins"}))), ["adm:pg:admins", "nv:adm:home"])
+        self.assertIn("pgx:roles", self.found(PgHubAccess(frozenset({"pg_admins"}), can_manage_roles=True)))
 
-        self.assertNotIn("adm:pg:admins", found())
-        self.assertNotIn("adm:pg:admins", found(features=frozenset({"pg_users"})))
-        self.assertIn("adm:pg:admins", found(features=frozenset({"pg_users", "pg_admins"})))
+    def test_users_are_one_button_and_creating_is_inside_it(self) -> None:
+        both = self.found(PgHubAccess(frozenset({"pg_users"}), can_create_user=True, can_list_users=True))
+        self.assertEqual(both, ["adm:pg:users", "nv:adm:home"])
+        create_only = self.found(PgHubAccess(frozenset({"pg_users"}), can_create_user=True))
+        self.assertEqual(create_only, ["adm:pg:create", "nv:adm:home"])
 
 
 class HandlerTests(unittest.IsolatedAsyncioTestCase):
@@ -82,13 +89,10 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         return callback, edit
 
     async def test_denied_gate_never_reaches_the_panel(self) -> None:
-        pg = MagicMock()
         gate = BotPgPageGate(allowed=False, user_message="no")
-        for handler, data in ((view.show_inbounds, "adm:pg:inbounds"), (view.show_admins, "adm:pg:admins")):
-            callback, edit = await self.press(handler, data, gate)
-            callback.answer.assert_awaited_once_with("no", show_alert=True)
-            edit.assert_not_awaited()
-        pg.get_admins.assert_not_called()
+        callback, edit = await self.press(view.show_inbounds, "adm:pg:inbounds", gate)
+        callback.answer.assert_awaited_once_with("no", show_alert=True)
+        edit.assert_not_awaited()
 
     async def test_inbound_tags_accept_names_and_objects_and_are_escaped(self) -> None:
         pg = MagicMock()
@@ -101,25 +105,12 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("&lt;x&gt;", text)
         self.assertNotIn("<x>", text)
 
-    async def test_admin_list_escapes_names_and_panel_errors_are_hidden(self) -> None:
+    async def test_panel_errors_are_hidden(self) -> None:
         pg = MagicMock()
-        pg.get_current_admin = AsyncMock(return_value=dict(OWNER_ADMIN))
-        pg.get_admins = AsyncMock(return_value=[{"username": "<root>", "is_sudo": True, "role": {"name": "owner"}}])
-        _, edit = await self.press(view.show_admins, "adm:pg:admins", BotPgPageGate(allowed=True, pg_client=pg))
-        self.assertIn("&lt;root&gt;", edit.await_args.args[1])
-        pg.get_admins = AsyncMock(side_effect=RuntimeError("password=hunter2"))
-        callback, _ = await self.press(view.show_admins, "adm:pg:admins", BotPgPageGate(allowed=True, pg_client=pg))
+        pg.get_inbounds = AsyncMock(side_effect=RuntimeError("password=hunter2"))
+        pg.get_inbounds_details = pg.get_inbounds
+        callback, _ = await self.press(view.show_inbounds, "adm:pg:inbounds", BotPgPageGate(allowed=True, pg_client=pg))
         self.assertNotIn("hunter2", callback.answer.await_args.args[0])
-
-    async def test_a_limited_panel_account_lists_only_admins_it_manages(self) -> None:
-        pg = MagicMock()
-        pg.get_current_admin = AsyncMock(return_value=dict(PARENT_ADMIN))
-        pg.get_admins = AsyncMock(return_value=[{"username": "parent"}, {"username": "someone_else"}])
-        # No shop, staff or representative row names "someone_else" (lookup covered in test_pg_admin_visibility).
-        with patch("app.services.pg_admin_visibility.managed_admin_names", AsyncMock(return_value=set())):
-            _, edit = await self.press(view.show_admins, "adm:pg:admins", BotPgPageGate(allowed=True, pg_client=pg))
-        self.assertIn("parent", edit.await_args.args[1])
-        self.assertNotIn("someone_else", edit.await_args.args[1])
 
 
 if __name__ == "__main__":

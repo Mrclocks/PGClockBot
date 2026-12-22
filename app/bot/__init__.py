@@ -126,7 +126,7 @@ def bot_routers() -> list[Router]:
         pg_bulk_bot,
         pg_forms_bot,
         pg_node_usage_bot,
-        pg_user_extras_bot,
+        pg_user_devices_bot,
         admin_points_adjust,
         admin_settings,
         admin_wallet_adjust,
@@ -429,7 +429,7 @@ def bot_routers() -> list[Router]:
         pg_bulk_bot.router,
         pg_forms_bot.router,
         pg_node_usage_bot.router,
-        pg_user_extras_bot.router,
+        pg_user_devices_bot.router,
         reseller_plan_capacity_admin.router,
         admin_plans.router,
         admin_resplan_payg.router,
@@ -481,7 +481,7 @@ def create_dispatcher() -> Dispatcher:
         pg_bulk_bot,
         pg_forms_bot,
         pg_node_usage_bot,
-        pg_user_extras_bot,
+        pg_user_devices_bot,
         admin_points_adjust,
         admin_settings,
         admin_wallet_adjust,
@@ -554,7 +554,7 @@ def create_dispatcher() -> Dispatcher:
         pg_bulk_bot.router,
         pg_forms_bot.router,
         pg_node_usage_bot.router,
-        pg_user_extras_bot.router,
+        pg_user_devices_bot.router,
     ):
         r.message.middleware(block)
         r.callback_query.middleware(block)

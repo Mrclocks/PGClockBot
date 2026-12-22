@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.bot.handlers import outage_board
 from app.bot.admin_menu import admin_support_hub_keyboard
 from app.bot.admin_menu_entries import SupportExtras
-from app.bot.nav_inline import pg_hub_keyboard
+from app.bot.pg_hub import FULL_ACCESS, pg_hub_keyboard
 from app.bot.outage_board_entries import OUTAGE_BOARD_CALLBACK
 from app.db.models import BotUser, OutageIncident
 from app.services.outage_reports import (
@@ -160,4 +160,4 @@ class SupportHubButtonTests(PostgresTestCase):
         self.assertEqual(self._entry(admin_support_hub_keyboard({}, extras=SupportExtras())), [])
 
     def test_the_server_screen_no_longer_carries_the_board(self) -> None:
-        self.assertEqual(self._entry(pg_hub_keyboard({}, owner=True)), [])
+        self.assertEqual(self._entry(pg_hub_keyboard({}, FULL_ACCESS, is_owner=True)), [])

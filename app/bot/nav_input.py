@@ -70,15 +70,19 @@ class QuickAnswer:
     value: str
 
 
+# Tells what a tap on the button types.
+ZERO_SUFFIX = " (۰)"
+
+
 def zero_answer(meaning: str) -> QuickAnswer:
     """The button for a number prompt where 0 means ``meaning`` (unlimited, no cap, off)."""
-    return QuickAnswer(f"{meaning} (۰)", "0")
+    return QuickAnswer(f"{meaning}{ZERO_SUFFIX}", "0")
 
 
 # Prompts where «-» clears, skips or picks the automatic value.
 CLEAR_ANSWER = QuickAnswer("🗑 پاک کردن", "-")
 SKIP_ANSWER = QuickAnswer("⏭ رد کردن", "-")
-UNLIMITED_ANSWER = QuickAnswer("♾ نامحدود (۰)", "0")
+UNLIMITED_ANSWER = zero_answer("♾ نامحدود")
 
 
 def quick_answer_rows(answers: tuple[QuickAnswer, ...]) -> list[list[InlineKeyboardButton]]:

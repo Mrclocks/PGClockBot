@@ -1,4 +1,4 @@
-"""The bot's forms for PasarGuard admins, roles and users: note, owner, list filter and bulk change."""
+"""The bot's forms for PasarGuard admins, roles and users: owner, list filter and bulk change."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.pg_actor import PgContext
-from app.bot.pg_entries import PG_USERS_CALLBACK
+from app.bot.pg_entries import PG_ROLES_CALLBACK, PG_USERS_CALLBACK, user_card
 from app.bot.pg_forms import (
     CHOICE,
     MULTI,
@@ -29,30 +29,23 @@ from app.services import pg_role_form as roles
 from app.services.action_reasons import clean_reason, log_reasoned_action_as
 from app.services.bot_pg_user_authz import BotPgUserGate, shop_pg_admin_usernames
 from app.services.formatting import PG_USER_STATUS_FA
-from app.services.pasarguard import build_user_modify_payload
 from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_admin_edit import NOT_ALLOWED as ADMIN_NOT_ALLOWED
 from app.services.pg_admin_edit import NOT_FOUND as ADMIN_NOT_FOUND
 from app.services.pg_admin_edit import AdminEditForm, load_editable_admin, save_admin_edit
 from app.services.pg_role_admin import create_role, edit_role, load_choices, load_editable_role, load_new_role
 from app.services.pg_role_ceiling import roles_within_creator
-from app.services.pg_user_edit import edited_note
 from app.services.pg_user_filters import filter_admin_names, filter_groups
 from app.services.pg_user_list import STATUS_TABS, parse_pg_user_query
 from app.services.pg_user_owner import NOT_ALLOWED as OWNER_NOT_ALLOWED
 from app.services.pg_user_owner import change_owner, load_owner_change, may_change_owner
 
-ROLES_CALLBACK = "pgx:roles"
 BULK_CALLBACK = "pgx:bulk"
 FILTER_KEY = "pg_list_filter"
 BULK_GROUP_PREFIX = "cg_"
 NO_CHOICE = Option("", "همه")
 SHOP_ADMIN = "کاربرهای این ادمین متعلق به یک نماینده است و از ربات مدیریت نمی‌شود"
 PICK_ADMIN = "ادمین مالک را انتخاب کنید؛ کاربرهای نماینده‌ها از ربات تغییر نمی‌کنند"
-
-
-def user_extras(user_id: int) -> str:
-    return f"pgx:u:{user_id}"
 
 
 async def admin_username(client: Any, admin_id: int) -> str:
@@ -162,7 +155,7 @@ async def _load_role(ctx: PgContext, role_id: int) -> FormView:
     choices = await load_choices(client)
     values, sections = role_form_values(role, choices), _role_sections(choices)
     if not role_id:
-        return FormView("نقش تازه", values, sections, ROLES_CALLBACK, save_label="✅ ساخت نقش")
+        return FormView("نقش تازه", values, sections, PG_ROLES_CALLBACK, save_label="✅ ساخت نقش")
     return FormView(
         "ویرایش نقش", {**values, "stamp": roles.role_stamp(role)}, sections, f"pgx:r:{role_id}",
         note="تغییر نقش بلافاصله برای همهٔ ادمین‌هایی که این نقش را دارند اعمال می‌شود.",
@@ -186,26 +179,6 @@ async def _save_role(ctx: PgContext, role_id: int, values: dict[str, str]) -> Sa
     return Saved(text)
 
 
-async def _load_note(ctx: PgContext, user_id: int) -> FormView:
-    user = (await ctx.user_gate("update", user_id)).pg_user or {}
-    note = Field("note", "یادداشت", can_clear=True, hint="فقط در پنل و ربات مدیریت دیده می‌شود")
-    return FormView(
-        f"یادداشت {user.get('username') or user_id}", {"note": str(user.get("note") or "")},
-        (Section("یادداشت", (note,)),), user_extras(user_id),
-    )
-
-
-async def _save_note(ctx: PgContext, user_id: int, values: dict[str, str]) -> Saved:
-    gate = await ctx.user_gate("update", user_id)
-    user = gate.pg_user or {}
-    change = edited_note(values, user)
-    if not change:
-        return Saved(NOTHING_CHANGED)
-    payload = build_user_modify_payload(username=None, status=str(user.get("status") or "") or None)
-    await gate.pg_client.modify_user_by_id(user_id, {**payload, **change})
-    return Saved("یادداشت ذخیره شد")
-
-
 async def _owner_gate(ctx: PgContext, user_id: int) -> BotPgUserGate:
     gate = await ctx.user_gate("read", user_id)
     if not may_change_owner(gate.staff):
@@ -222,7 +195,7 @@ async def _load_owner(ctx: PgContext, user_id: int) -> FormView:
     )
     return FormView(
         f"تغییر مالک {change.username}", {"admin_username": "", "reason": ""}, (Section("مالک", fields),),
-        user_extras(user_id), save_label="✅ تغییر مالک", note=f"مالک فعلی: {change.owner or '—'}",
+        user_card(user_id), save_label="✅ تغییر مالک", note=f"مالک فعلی: {change.owner or '—'}",
     )
 
 
@@ -325,7 +298,6 @@ async def _save_bulk(ctx: PgContext, _object_id: int, values: dict[str, str]) ->
 
 ADMIN_FORM = register_form(PgForm("adm", _load_admin, _save_admin))
 ROLE_FORM = register_form(PgForm("role", _load_role, _save_role))
-NOTE_FORM = register_form(PgForm("note", _load_note, _save_note))
 OWNER_FORM = register_form(PgForm("own", _load_owner, _save_owner))
 FILTER_FORM = register_form(PgForm("filt", _load_filter, _save_filter))
 BULK_FORM = register_form(PgForm("bulk", _load_bulk, _save_bulk))

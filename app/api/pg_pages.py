@@ -19,20 +19,16 @@ from app.services.account_hold_guard import STAFF_HELD_REFUSAL, held_pg_user_ids
 from app.services.db_safe import rollback_quiet
 from app.services.service_freeze_guard import close_freezes_of_pg_user
 from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
-from app.services.credential_policy import validate_pg_username
 from app.services.customer_action_notices import notify_customers, pg_user_targets
-from app.services.device_limit import device_limit_edit, parse_device_limit_text
 from app.services.list_query import parse_list_page
-from app.services.numbers import normalize_number_text, parse_float, parse_int
+from app.services.numbers import normalize_number_text, parse_int
 from app.services.pasarguard import (
     PasarGuardClient,
     PasarGuardError,
     as_list,
-    build_user_create_payload,
-    build_user_modify_payload,
     get_pg,
     get_pg_for_reseller,
-    user_group_ids,
+    parse_group_ids,
     user_subscription_url,
 )
 from app.services.pg_admin_create import NewAdminForm, apply_checked_admin_fields
@@ -47,16 +43,10 @@ from app.services.pg_admin_visibility import (
 from app.services.pg_node_form import node_create_payload
 from app.services.pg_object_edit import save_group
 from app.services.pg_role_ceiling import roles_within_creator
-from app.services.pg_user_edit import (
-    billed_user,
-    edited_group_ids,
-    edited_note,
-    edits_something,
-    read_quota_edit,
-    typed_note,
-)
 from app.services.pg_user_list import PgUserPage, empty_user_page, parse_pg_user_query, read_user_page, status_tabs
 from app.services.pg_user_owner import may_change_owner
+from app.services.pg_user_write import CREATE_DENIED, EDIT_DENIED, create_pg_user, edit_pg_user, must_use_template
+from app.services.plans_catalog import parse_group_ids_from_form
 from app.services.pg_overview_view import overview_view, owner_user_counts
 from app.services.pg_access import (
     admins_page_hint,
@@ -73,25 +63,11 @@ from app.services.pg_quota import (
     assert_can_mutate_owned_users,
 )
 from app.services.payg_gate import (
-    charged_note,
     shop_rate_summary,
-    charge_staff_create,
-    charge_staff_edit,
-    finish_charge,
-    finish_charges,
     reset_with_charge,
-    settle_failed_charge,
-    settle_failed_charges,
 )
 from app.services.provision_gate import (
-    ProvisionError,
-    assert_provision_create,
-    assert_provision_modify,
-    finish_staff_edit,
-    hold_staff_create,
-    hold_staff_edit,
     reseller_id_from_staff,
-    settle_failed_hold,
 )
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import user_safe_error
@@ -275,26 +251,6 @@ async def _no_user_page(page: int) -> PgUserPage:
 def _is_permission_refusal(result: object) -> bool:
     """PasarGuard refused the read for this role (403), as opposed to failing."""
     return isinstance(result, PasarGuardError) and result.status_code == 403
-
-
-async def _groups_for_user_form(pg: PasarGuardClient, staff: dict) -> list[dict] | None:
-    """Groups this staff member may pick in the user form.
-
-    ``[]`` when PasarGuard refuses the list to the role (no ``groups.read_simple``),
-    exactly as PasarGuard's own form then offers none; ``None`` when the read failed.
-    """
-    try:
-        raw = await pg.get_groups_simple()
-    except Exception as exc:
-        if _is_permission_refusal(exc):
-            return []
-        logger.warning("pg users: PasarGuard groups fetch failed", exc_info=True)
-        return None
-    return _filter_groups(raw if isinstance(raw, list) else [], staff)
-
-
-def _pg_owner(staff: dict) -> str:
-    return str(staff.get("pg_admin_username") or "").strip()
 
 
 def _owner_of(user: dict) -> str:
@@ -611,8 +567,7 @@ def register_pg_pages(
         templates: list[dict] = []
         groups: list[dict] = []
         groups_fetch_failed = False
-        access = staff.get("pg_access") or {}
-        require_template = bool(access.get("require_template")) and not _is_pg_owner_principal(staff)
+        require_template = must_use_template(staff)
         try:
             pg = await staff_pg_read_client(session, staff)
             can_list_users = staff_user_actions(staff)["read"]
@@ -722,166 +677,22 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_users")),
         session: AsyncSession = Depends(get_db),
     ):
-        import time
-
-        from app.services.pasarguard import parse_group_ids
-        from app.services.plans_catalog import (
-            groups_allowed_for_staff,
-            parse_group_ids_from_form,
-            resolve_user_write_group_ids,
-            template_allowed_for_staff,
-        )
-
-        actions = staff_user_actions(staff)
-        if not actions["create"]:
-            return RedirectResponse(f"/pg/users?err={_q('اجازه ساخت کاربر ندارید')}", status_code=303)
-
+        if not staff_user_actions(staff)["create"]:
+            return RedirectResponse(f"/pg/users?err={_q(CREATE_DENIED)}", status_code=303)
         form = await request.form()
-        uname = str(form.get("username") or "").strip()
-        if not uname:
-            return _pg_form_err("نام کاربری الزامی است", modal="create")
-
-        access = staff.get("pg_access") or {}
-        require_template = bool(access.get("require_template")) and not _is_pg_owner_principal(staff)
-        mode = str(form.get("mode") or "").strip().lower()
-        if require_template:
-            mode = "template"
-        if mode not in {"template", "custom"}:
-            # Back-compat: old forms only sent template_id
-            mode = "template" if str(form.get("template_id") or "").strip() else "custom"
-
-        uname, uname_error = validate_pg_username(uname)
-        if uname_error:
-            return _pg_form_err(uname_error, modal="create")
-        # Non-admin must have a PG admin identity — otherwise create-as-owner
-        # bypasses every role quota (max_users / volume / expire).
-        if not _is_admin(staff) and not _pg_owner(staff):
-            return _pg_form_err(
-                "ادمین پاسارگارد برای این حساب تنظیم نشده است",
-                modal="create",
-            )
-        hold = None
-        charge = None
+        # The comma field is what forms without the checkboxes send.
+        ids = parse_group_ids_from_form(form) or parse_group_ids(str(form.get("group_ids") or ""))
         try:
-            note = typed_note(form) or f"web panel · {staff.get('username') or 'staff'}"
-            if mode == "template":
-                raw_tid = str(form.get("template_id") or form.get("pg_template_id") or "").strip()
-                if not raw_tid.isdigit():
-                    return _pg_form_err("تمپلیت نامعتبر", modal="create")
-                tid = int(raw_tid)
-                if not template_allowed_for_staff(staff, tid):
-                    return _pg_form_err("این تمپلیت مجاز نیست", modal="create")
-                try:
-                    await assert_provision_create(
-                        session, staff=staff, from_template=True
-                    )
-                except (ProvisionError, PgQuotaError) as qe:
-                    return _pg_form_err(getattr(qe, "message", str(qe)), modal="create")
-                pg, as_owner = await _staff_pg(session, staff)
-                hold = await hold_staff_create(session, staff, pg=pg, template_id=tid, data_limit=None)
-                charge = await charge_staff_create(
-                    session, staff, pg=pg, hold=hold, template_id=tid, data_limit=None, expire_ts=None,
-                    username=uname, now_ts=int(time.time()),
-                )
-                await pg.create_user_from_template(
-                    {
-                        "username": uname,
-                        "user_template_id": tid,
-                        "note": note,
-                    }
-                )
-            else:
-                if require_template:
-                    return _pg_form_err(
-                        "نقش شما فقط ساخت از تمپلیت را مجاز می‌داند",
-                        modal="create",
-                    )
-                ids = parse_group_ids_from_form(form)
-                if not ids:
-                    # also accept comma field if present
-                    ids = parse_group_ids(str(form.get("group_ids") or ""))
-
-                gb_raw = str(form.get("data_limit_gb") or "").strip()
-                days_raw = str(form.get("duration_days") or "").strip()
-                data_limit = None
-                expire_ts = None
-                if gb_raw:
-                    try:
-                        gb = parse_float(gb_raw)
-                        if gb < 0:
-                            raise ValueError
-                        if gb > 0:
-                            data_limit = int(gb * (1024**3))
-                    except ValueError:
-                        return _pg_form_err("حجم نامعتبر است", modal="create")
-                if days_raw:
-                    try:
-                        days = parse_int(days_raw)
-                        if days < 0:
-                            raise ValueError
-                        if days > 0:
-                            expire_ts = int(time.time()) + days * 86400
-                    except ValueError:
-                        return _pg_form_err("مدت نامعتبر است", modal="create")
-                try:
-                    hwid_limit = parse_device_limit_text(str(form.get("hwid_limit") or "")).panel_value
-                except ValueError as ve:
-                    return _pg_form_err(str(ve), modal="create")
-
-                try:
-                    await assert_provision_create(
-                        session,
-                        staff=staff,
-                        data_limit=data_limit,
-                        expire_ts=expire_ts,
-                        hwid_limit=hwid_limit,
-                        from_template=False,
-                    )
-                except (ProvisionError, PgQuotaError) as qe:
-                    return _pg_form_err(getattr(qe, "message", str(qe)), modal="create")
-
-                pg, as_owner = await _staff_pg(session, staff)
-                visible = await _groups_for_user_form(pg, staff)
-                if visible is None:
-                    return _pg_form_err("خواندن گروه‌های پاسارگارد ناموفق بود؛ دوباره تلاش کنید", modal="create")
-                try:
-                    resolved_ids = resolve_user_write_group_ids(
-                        ids, visible_groups=visible
-                    )
-                except ValueError as ve:
-                    return _pg_form_err(str(ve), modal="create")
-                if resolved_ids is not None and not groups_allowed_for_staff(
-                    staff, resolved_ids
-                ):
-                    return _pg_form_err("یکی از گروه‌های انتخاب‌شده مجاز نیست", modal="create")
-
-                hold = await hold_staff_create(session, staff, pg=pg, template_id=None, data_limit=data_limit)
-                charge = await charge_staff_create(
-                    session, staff, pg=pg, hold=hold, template_id=None, data_limit=data_limit,
-                    expire_ts=expire_ts, username=uname, now_ts=int(time.time()),
-                )
-                await pg.create_user(
-                    build_user_create_payload(
-                        username=uname,
-                        group_ids=resolved_ids,
-                        data_limit=data_limit,
-                        expire_ts=expire_ts,
-                        hwid_limit=hwid_limit,
-                        note=note,
-                    )
-                )
-
-            # Ownership comes from `_staff_pg` credentials (admin→owner token,
-            # reseller/pg_staff→own PG admin). Do not call get_pg() here for a
-            # second owner-token transfer — that path bypassed staff ACL.
-            _ = as_owner
-            await finish_charge(session, charge)
-        except Exception as e:
-            await settle_failed_hold(session, hold, e, panel_touched=True)
-            await settle_failed_charge(session, charge, e, panel_touched=True)
-            msg = e.user_message(fallback="خطا در ساخت کاربر") if isinstance(e, PasarGuardError) else str(e)
-            return _pg_form_err(msg, modal="create")
-        return RedirectResponse(f"/pg/users?ok={_q(f'کاربر {uname} ساخته شد' + charged_note(charge))}", status_code=303)
+            saved = await create_pg_user(
+                session, await staff_pg_client(session, staff), staff, form, group_ids=ids,
+                default_note=f"web panel · {staff.get('username') or 'staff'}",
+            )
+        except Exception as exc:  # noqa: BLE001 - the service settled the hold and charge; staff gets a safe message
+            await rollback_quiet(session)
+            return _pg_form_err(panel_error_text(exc), modal="create")
+        return RedirectResponse(
+            f"/pg/users?ok={_q(f'کاربر {saved.username} ساخته شد{saved.charged}')}", status_code=303
+        )
 
     @app.get("/pg/users/{user_id}/link")
     async def pg_users_link(
@@ -918,99 +729,26 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_users")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.plans_catalog import (
-            groups_allowed_for_staff,
-            parse_group_ids_from_form,
-            resolve_user_write_group_ids,
-        )
-
         if not staff_user_actions(staff)["update"]:
-            return RedirectResponse(f"/pg/users?err={_q('اجازه ویرایش ندارید')}", status_code=303)
+            return RedirectResponse(f"/pg/users?err={_q(EDIT_DENIED)}", status_code=303)
         form = await request.form()
-        ids = parse_group_ids_from_form(form, prefix="edit_group_")
-
-        device_text = str(form.get("hwid_limit") or "") if "hwid_limit" in form else None
-        hold = None
-        charges: list = []
         try:
             current = await _assert_owned_user(staff, user_id, session=session)
             if current is None:
                 return RedirectResponse(f"/pg/users?err={_q('دسترسی ندارید')}", status_code=303)
-            now_ts = int(time.time())
-            # Only a real change is sent, so saving the form never rewrites the volume, expiry or device limit.
-            try:
-                quota = read_quota_edit(form, current, now_ts=now_ts)
-                device_write = (
-                    device_limit_edit(device_text, current.get("hwid_limit")) if device_text is not None else None
-                )
-                note_change = edited_note(form, current)
-            except ValueError as ve:
-                return _pg_form_err(str(ve), modal="edit", uid=user_id)
-            try:
-                await assert_provision_modify(
-                    session,
-                    staff,
-                    data_limit=quota.data_limit,
-                    expire_ts=quota.expire_ts,
-                    hwid_limit=device_write.hwid_limit if device_write else None,
-                    data_limit_changed=quota.data_limit_changed,
-                    expire_changed=quota.expire_changed,
-                    hwid_changed=device_write is not None,
-                )
-            except (ProvisionError, PgQuotaError) as qe:
-                return _pg_form_err(getattr(qe, "message", str(qe)), modal="edit", uid=user_id)
-            pg, _as_owner = await _staff_pg(session, staff)
-            visible = await _groups_for_user_form(pg, staff)
-            if visible is None:
-                return _pg_form_err(
-                    "خواندن گروه‌های پاسارگارد ناموفق بود؛ دوباره تلاش کنید", modal="edit", uid=user_id
-                )
-            try:
-                resolved_ids = resolve_user_write_group_ids(
-                    ids, visible_groups=visible
-                )
-            except ValueError as ve:
-                return _pg_form_err(str(ve), modal="edit", uid=user_id)
-            if resolved_ids is not None and not groups_allowed_for_staff(
-                staff, resolved_ids
-            ):
-                return _pg_form_err(
-                    "یکی از گروه‌های انتخاب‌شده مجاز نیست", modal="edit", uid=user_id
-                )
-            resolved_ids = edited_group_ids(
-                resolved_ids, current=user_group_ids(current), visible={int(g["id"]) for g in visible if g.get("id")}
+            saved = await edit_pg_user(
+                session, await staff_pg_client(session, staff), staff, {**current, "id": user_id}, form,
+                group_ids=parse_group_ids_from_form(form, prefix="edit_group_"),
             )
-            # PasarGuard does not allow changing username after create
-            payload = build_user_modify_payload(
-                username=None,
-                group_ids=resolved_ids,
-                data_limit=quota.data_limit,
-                expire_ts=quota.expire_ts,
-                hwid_limit=device_write.hwid_limit if device_write else None,
-                clear_hwid_limit=bool(device_write and device_write.clear_hwid_limit),
-                status=str(current.get("status") or "") or None,
-            )
-            payload.update(note_change)
-            uname = str(current.get("username") or user_id)
-            if not edits_something(payload):
-                return RedirectResponse(f"/pg/users?ok={_q(f'{uname}: چیزی تغییر نکرد')}", status_code=303)
-            if quota.data_limit is not None:
-                hold = await hold_staff_edit(
-                    session, staff, current_limit=current.get("data_limit"), new_limit=quota.data_limit
-                )
-            charges = await charge_staff_edit(
-                session, staff, hold=hold, current=billed_user(current, now_ts=now_ts),
-                data_limit=quota.data_limit, expire_ts=quota.expire_ts, now_ts=now_ts,
-            )
-            await pg.modify_user_by_id(user_id, payload)
-            await finish_staff_edit(session, hold, pg_user_id=user_id, data_limit=int(quota.data_limit or 0))
-            await finish_charges(session, charges)
-        except Exception as e:
-            await settle_failed_hold(session, hold, e, panel_touched=True)
-            await settle_failed_charges(session, charges, e, panel_touched=True)
+        except Exception as exc:  # noqa: BLE001 - the service settled the hold and charges; staff gets a safe message
+            await rollback_quiet(session)
             logger.warning("pg user edit failed user_id=%s", user_id, exc_info=True)
-            return _pg_form_err(user_safe_error(e, fallback="خطا در ویرایش"), modal="edit", uid=user_id)
-        return RedirectResponse(f"/pg/users?ok={_q(f'کاربر {uname} ویرایش شد' + charged_note(charges))}", status_code=303)
+            return _pg_form_err(panel_error_text(exc), modal="edit", uid=user_id)
+        if not saved.is_changed:
+            return RedirectResponse(f"/pg/users?ok={_q(f'{saved.username}: چیزی تغییر نکرد')}", status_code=303)
+        return RedirectResponse(
+            f"/pg/users?ok={_q(f'کاربر {saved.username} ویرایش شد{saved.charged}')}", status_code=303
+        )
 
     async def _guard_owned_mutation(
         staff: dict, user_id: int, *, session: AsyncSession

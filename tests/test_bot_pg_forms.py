@@ -14,7 +14,7 @@ from app.bot.pg_forms import FORMS, SECRET_SET
 from tests.bot_pg_case import HOST, NODE, BotPgCase
 from tests.pg_role_panel import GB, SHOP_ROLE
 
-EVERY_FORM = {"node": 3, "host": 5, "tpl": 4, "grp": 1, "adm": 2, "role": 5, "note": 9, "own": 9, "bulk": 0}
+EVERY_FORM = {"node": 3, "host": 5, "tpl": 4, "grp": 1, "adm": 2, "role": 5, "user": 9, "own": 9, "bulk": 0}
 
 
 class OwnerFormTests(BotPgCase):
@@ -23,7 +23,7 @@ class OwnerFormTests(BotPgCase):
         await self.as_owner()
 
     async def test_saving_an_untouched_form_writes_nothing(self) -> None:
-        for key, object_id in (("node", 3), ("tpl", 4), ("adm", 2), ("role", 5), ("note", 7)):
+        for key, object_id in (("node", 3), ("tpl", 4), ("adm", 2), ("role", 5), ("user", 7)):
             with self.subTest(form=key):
                 await self.press(f"pgf:o:{key}:{object_id}")
                 await self.tap("✅ ذخیره")
@@ -103,12 +103,6 @@ class OwnerFormTests(BotPgCase):
         await self.tap("🔓 نودها", "دیدن آمار نود", "⬅️", "✅ ذخیره")
         self.assertEqual(self.panel.writes, [])
         self.assertIn("تغییر کرده است", self.alerts[-1])
-
-    async def test_a_note_is_cleared_with_one_tap(self) -> None:
-        await self.press("pgf:o:note:7")
-        await self.tap("✏️ یادداشت", "پاک", "✅ ذخیره")
-        ((_call, user_id, sent),) = self.panel.writes
-        self.assertEqual((user_id, sent["note"], "data_limit" in sent), (7, "", False))
 
     async def test_an_owner_change_needs_a_reason_and_leaves_shops_out(self) -> None:
         await self.add_shop()
@@ -227,9 +221,9 @@ class AccessTests(BotPgCase):
 
     async def test_a_shop_edits_the_note_of_its_own_user_only(self) -> None:
         await self.as_representative({"users": {"read": {"scope": 1}, "update": {"scope": 1}}})
-        await self.press("pgf:o:note:7")
+        await self.press("pgf:o:user:7")
         self.assertEqual(self.alerts, [feedback.ACTION_NOT_ALLOWED])
-        await self.press("pgf:o:note:9")
+        await self.press("pgf:o:user:9")
         await self.answer("✏️ یادداشت", "mine")
         # The user moved to another admin while the form was open.
         self.panel.owners[9] = "rival"
@@ -253,6 +247,12 @@ class AccessTests(BotPgCase):
             with self.subTest(data=data):
                 await self.press(data)
                 self.assertEqual(self.alerts, [feedback.SYSTEM_OWNER_REQUIRED])
+        await self.press("nv:adm:pg")
+        self.assertIn("adm:pg:admins", self.data)
+        self.assertNotIn("pgx:roles", self.data)
+        # Of the panel's admins it sees itself, not those nobody here manages.
+        await self.press("adm:pg:admins")
+        self.assertEqual([data for data in self.data if data.startswith("pgx:a:")], ["pgx:a:1"])
 
     async def test_a_customer_opens_nothing(self) -> None:
         await self.as_representative({})

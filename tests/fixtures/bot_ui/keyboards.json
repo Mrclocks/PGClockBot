@@ -200,6 +200,12 @@
       ],
       [
         {
+          "callback_data": "nv:adm:pg",
+          "text": "🖥 پاسارگارد"
+        }
+      ],
+      [
+        {
           "callback_data": "menu:home",
           "text": "⬅️ بازگشت"
         }
@@ -275,6 +281,12 @@
         {
           "callback_data": "nv:adm:settings",
           "text": "⚙️ تنظیمات"
+        }
+      ],
+      [
+        {
+          "callback_data": "nv:adm:pg",
+          "text": "🖥 پاسارگارد"
         }
       ],
       [
@@ -425,12 +437,12 @@
       ],
       [
         {
-          "callback_data": "adm:pg:create",
-          "text": "➕ ساخت کاربر"
+          "callback_data": "adm:pg:admins",
+          "text": "🛡 ادمین‌ها"
         },
         {
-          "callback_data": "adm:pg:search",
-          "text": "🔎 جستجوی یوزر"
+          "callback_data": "pgx:roles",
+          "text": "🔐 نقش‌ها"
         }
       ],
       [
@@ -440,17 +452,17 @@
         },
         {
           "callback_data": "adm:pg:group",
-          "text": "📁 ساخت گروه"
+          "text": "📁 گروه‌ها"
         }
       ],
       [
         {
-          "callback_data": "adm:pg:template",
-          "text": "📋 ساخت تمپلیت"
-        },
-        {
           "callback_data": "adm:pg:hosts",
           "text": "🌐 هاست‌ها"
+        },
+        {
+          "callback_data": "adm:pg:template",
+          "text": "📋 تمپلیت‌ها"
         }
       ],
       [
@@ -472,18 +484,8 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "adm:pg:stats",
-          "text": "🏠 نمای کلی"
-        },
-        {
           "callback_data": "adm:pg:users",
           "text": "👥 کاربران"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:pg:search",
-          "text": "🔎 جستجوی یوزر"
         },
         {
           "callback_data": "adm:pg:nodes",
@@ -493,21 +495,11 @@
       [
         {
           "callback_data": "adm:pg:group",
-          "text": "📁 ساخت گروه"
+          "text": "📁 گروه‌ها"
         },
         {
           "callback_data": "adm:pg:template",
-          "text": "📋 ساخت تمپلیت"
-        }
-      ],
-      [
-        {
-          "callback_data": "adm:pg:hosts",
-          "text": "🌐 هاست‌ها"
-        },
-        {
-          "callback_data": "adm:pg:inbounds",
-          "text": "📡 اینباندها"
+          "text": "📋 تمپلیت‌ها"
         }
       ],
       [
@@ -780,13 +772,6 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "cma:home:0",
-          "style": "primary",
-          "text": "📡 وضعیت اتصال"
-        }
-      ],
-      [
-        {
           "callback_data": "adm:pg:stats",
           "text": "🏠 نمای کلی"
         },
@@ -797,12 +782,12 @@
       ],
       [
         {
-          "callback_data": "adm:pg:create",
-          "text": "➕ ساخت کاربر"
+          "callback_data": "adm:pg:admins",
+          "text": "🛡 ادمین‌ها"
         },
         {
-          "callback_data": "adm:pg:search",
-          "text": "🔎 جستجوی یوزر"
+          "callback_data": "pgx:roles",
+          "text": "🔐 نقش‌ها"
         }
       ],
       [
@@ -812,23 +797,28 @@
         },
         {
           "callback_data": "adm:pg:group",
-          "text": "📁 ساخت گروه"
+          "text": "📁 گروه‌ها"
         }
       ],
       [
         {
-          "callback_data": "adm:pg:template",
-          "text": "📋 ساخت تمپلیت"
-        },
-        {
           "callback_data": "adm:pg:hosts",
           "text": "🌐 هاست‌ها"
+        },
+        {
+          "callback_data": "adm:pg:template",
+          "text": "📋 تمپلیت‌ها"
         }
       ],
       [
         {
           "callback_data": "adm:pg:inbounds",
           "text": "📡 اینباندها"
+        },
+        {
+          "callback_data": "cma:home:0",
+          "style": "primary",
+          "text": "📡 وضعیت اتصال"
         }
       ],
       [
@@ -918,7 +908,7 @@
       [
         {
           "callback_data": "nv:adm:pg",
-          "text": "🖥 سرور و اتصال"
+          "text": "🖥 پاسارگارد"
         },
         {
           "callback_data": "nv:adm:backup",
@@ -1018,7 +1008,7 @@
       [
         {
           "callback_data": "nv:adm:pg",
-          "text": "🖥 سرور و اتصال"
+          "text": "🖥 پاسارگارد"
         },
         {
           "callback_data": "nv:adm:backup",
@@ -3477,7 +3467,7 @@
           "text": "➕ ساخت کاربر"
         },
         {
-          "text": "🔎 جستجوی یوزر"
+          "text": "🔎 جستجوی کاربر"
         }
       ],
       [
@@ -3485,12 +3475,12 @@
           "text": "🕸 نودها"
         },
         {
-          "text": "📁 ساخت گروه"
+          "text": "📁 گروه‌ها"
         }
       ],
       [
         {
-          "text": "📋 ساخت تمپلیت"
+          "text": "📋 تمپلیت‌ها"
         }
       ],
       [
@@ -3520,7 +3510,7 @@
       ],
       [
         {
-          "text": "🔎 جستجوی یوزر"
+          "text": "🔎 جستجوی کاربر"
         },
         {
           "text": "🕸 نودها"
@@ -3528,10 +3518,10 @@
       ],
       [
         {
-          "text": "📁 ساخت گروه"
+          "text": "📁 گروه‌ها"
         },
         {
-          "text": "📋 ساخت تمپلیت"
+          "text": "📋 تمپلیت‌ها"
         }
       ],
       [

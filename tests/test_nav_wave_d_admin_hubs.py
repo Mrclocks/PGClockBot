@@ -28,6 +28,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
                 "nv:adm:support",
                 "nv:adm:reports",
                 "nv:adm:settings",
+                "nv:adm:pg",
                 "menu:home",
             ],
         )
@@ -42,7 +43,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
         self.assertNotIn("nv:adm:close", reports)
 
     def test_pg_reuses_adm_pg_prefix(self):
-        from app.bot.nav_inline import pg_hub_keyboard
+        from app.bot.pg_hub import PgHubAccess, pg_hub_keyboard
 
         feats = frozenset(
             {
@@ -56,7 +57,7 @@ class AdminHubKeyboardTests(unittest.TestCase):
         data = [
             b.callback_data
             for row in pg_hub_keyboard(
-                {}, features=feats, can_create_user=True
+                {}, PgHubAccess(feats, True, True)
             ).inline_keyboard
             for b in row
         ]
@@ -213,6 +214,10 @@ class OpenPgHomeInlineTests(unittest.IsolatedAsyncioTestCase):
                 AsyncMock(return_value=False),
             ),
             patch(
+                "app.bot.auth.bot_pg_can_list_users",
+                AsyncMock(return_value=True),
+            ),
+            patch(
                 "app.bot.handlers.reply_nav.get_all_settings",
                 AsyncMock(return_value={"nav_mode": "inline"}),
             ),
@@ -228,7 +233,7 @@ class OpenPgHomeInlineTests(unittest.IsolatedAsyncioTestCase):
         message.answer.assert_awaited()
         markup = message.answer.await_args.kwargs.get("reply_markup")
         data = [b.callback_data for row in markup.inline_keyboard for b in row]
-        self.assertIn("adm:pg:stats", data)
+        self.assertEqual(data, ["adm:pg:stats", "adm:pg:users", "nv:adm:home"])
         show_nav.assert_not_awaited()
 
 

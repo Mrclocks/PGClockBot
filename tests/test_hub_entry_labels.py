@@ -5,15 +5,18 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock, patch
 
-from app.bot.admin_menu import admin_reports_hub_keyboard
+from aiogram.types import MessageEntity
+
+from app.bot.admin_menu import admin_home_keyboard, admin_reports_hub_keyboard
 from app.bot.nav_inline import (
     admin_broadcast_hub_keyboard,
     admin_backup_hub_keyboard,
     admin_users_hub_keyboard,
-    pg_hub_keyboard,
     reseller_group_hub_keyboard,
 )
+from app.bot.pg_hub import PgHubAccess, pg_hub_keyboard
 from app.services.button_styles import CATALOG_BY_ID, allowed_style_setting_keys
+from app.services.rich_text import pack_rich_text
 from app.services.screen_editor import EditorActor, can_edit_label
 from app.services.settings_button_labels import PLATFORM_ONLY_BTN_KEYS, all_btn_field_keys
 from app.services.users import DEFAULT_SETTINGS
@@ -26,6 +29,7 @@ ADMIN_KEYS = (
     "btn_pg_hosts",
     "btn_pg_inbounds",
     "btn_pg_admins",
+    "btn_pg_roles",
 )
 SHOP_KEYS = ("btn_res_trial_users", "btn_res_staff_audit")
 OWNER = EditorActor(user_id=1, shop_id=None)
@@ -56,11 +60,12 @@ class RenamedLabelTests(unittest.TestCase):
         self.assertEqual(_button(admin_broadcast_hub_keyboard(ui), "bch:l").text, "ارسال‌های قبلی")
 
     def test_the_pasarguard_hub_shows_the_renamed_labels(self) -> None:
-        ui = _ui(btn_pg_hosts="میزبان‌ها", btn_pg_inbounds="ورودی‌ها", btn_pg_admins="مدیران")
-        markup = pg_hub_keyboard(ui, features=frozenset({"pg_hosts", "pg_inbounds", "pg_admins"}))
+        ui = _ui(btn_pg_hosts="میزبان‌ها", btn_pg_inbounds="ورودی‌ها", btn_pg_admins="مدیران", btn_pg_roles="سطوح")
+        markup = pg_hub_keyboard(ui, PgHubAccess(frozenset({"pg_hosts", "pg_inbounds", "pg_admins"}), can_manage_roles=True))
         self.assertEqual(_button(markup, "adm:pg:hosts").text, "میزبان‌ها")
         self.assertEqual(_button(markup, "adm:pg:inbounds").text, "ورودی‌ها")
         self.assertEqual(_button(markup, "adm:pg:admins").text, "مدیران")
+        self.assertEqual(_button(markup, "pgx:roles").text, "سطوح")
 
     def test_a_shop_panel_uses_the_shops_own_labels_not_the_admin_ones(self) -> None:
         ui = _ui(
@@ -110,6 +115,14 @@ class EditableEverywhereTests(unittest.TestCase):
             self.assertNotIn(key, PLATFORM_ONLY_BTN_KEYS, key)
             self.assertTrue(can_edit_label(SHOP_OWNER, key), key)
             self.assertIn(f"btn_style_{key.removeprefix('btn_')}", shop_colors, key)
+
+    def test_the_pasarguard_door_takes_a_new_label_and_a_premium_emoji(self) -> None:
+        self.assertTrue(can_edit_label(OWNER, "btn_adm_hub_server"))
+        emoji = MessageEntity(type="custom_emoji", offset=0, length=1, custom_emoji_id="5368324170671202286")
+        ui = _ui(btn_adm_hub_server=pack_rich_text("★ پنل من", [emoji]))
+        door = _button(admin_home_keyboard(ui), "nv:adm:pg")
+        self.assertEqual(door.icon_custom_emoji_id, "5368324170671202286")
+        self.assertEqual(door.text, "پنل من")
 
     def test_cashback_and_gift_codes_no_longer_share_an_icon(self) -> None:
         self.assertNotEqual(

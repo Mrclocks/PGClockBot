@@ -18,6 +18,7 @@ from app.bot import admin_menu
 from app.bot import keyboards as kb
 from app.bot.admin_menu_entries import SupportExtras
 from app.bot import nav_inline as hubs
+from app.bot import pg_hub
 from app.bot import reply_keyboards as rk
 from app.db.models import Plan, ResellerProfile
 from app.services.admin_counters import PendingCounts
@@ -36,6 +37,7 @@ from tests.bot_ui_snapshots import (
 Markup = InlineKeyboardMarkup | ReplyKeyboardMarkup
 _ALL_SHOP_PERMS = ",".join(key for key, _label in FEATURE_PERMS)
 _LONG_LIST_SIZE = 60
+SHOP_PG_ACCESS = pg_hub.PgHubAccess(frozenset({"pg_users", "pg_nodes", "pg_groups", "pg_templates"}), can_list_users=True)
 STATUS_MENU_ORDER = "shop,services,connection_status,wallet,support,loyalty,reseller_apply"
 
 
@@ -227,13 +229,13 @@ def _hub_scenarios(ui: dict[str, str]) -> dict[str, Callable[[], Markup]]:
         ),
         "hub.admin.reports": lambda: admin_menu.admin_reports_hub_keyboard(ui),
         "hub.admin.marketing": lambda: hubs.admin_marketing_hub_keyboard(ui),
-        "hub.admin.server": lambda: hubs.pg_hub_keyboard(ui, owner=True),
+        "hub.admin.server": lambda: pg_hub.pg_hub_keyboard(ui, pg_hub.FULL_ACCESS, is_owner=True),
         "hub.admin.support": lambda: admin_menu.admin_support_hub_keyboard(
             ui, pending_tickets=1, extras=SupportExtras(open_outages=2)
         ),
         "hub.admin.appearance": lambda: admin_menu.admin_appearance_keyboard(ui),
-        "hub.admin.pg": lambda: hubs.pg_hub_keyboard(ui),
-        "hub.admin.pg_read_only": lambda: hubs.pg_hub_keyboard(ui, can_create_user=False),
+        "hub.admin.pg": lambda: pg_hub.pg_hub_keyboard(ui, pg_hub.FULL_ACCESS),
+        "hub.admin.pg_read_only": lambda: pg_hub.pg_hub_keyboard(ui, SHOP_PG_ACCESS),
         "hub.admin.loyalty": lambda: hubs.admin_loyalty_manage_hub_keyboard(ui),
         "hub.admin.loyalty_without_tiers": lambda: hubs.admin_loyalty_manage_hub_keyboard(
             ui, include_tiers=False

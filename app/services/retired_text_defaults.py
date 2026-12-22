@@ -42,6 +42,12 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "screen_caption_a_look": (
         "«✏️ حالت ویرایش منوها» را بزنید و هر منو را روی خودش عوض کنید: متن، رنگ، ترتیب و چیدمان.",
     ),
+    # The PasarGuard menu: sections named after what they list, and one name for the menu itself.
+    "btn_adm_hub_server": ("🖥 سرور و اتصال",),
+    "btn_pg_search": ("🔎 جستجوی یوزر",),
+    "btn_pg_group": ("📁 ساخت گروه",),
+    "btn_pg_template": ("📋 ساخت تمپلیت",),
+    "btn_pg_admins": ("🛡 ادمین‌های پنل",),
     "screen_caption_a_home": ("یک گروه را از دکمه‌های زیر انتخاب کنید.",),
     "screen_caption_a_backup": (
         (
@@ -73,11 +79,11 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_adm_st_buy": ("قوانین خرید", "🛒 خرید و تحویل"),
     "btn_adm_st_notify": ("اعلان‌ها",),
     "screen_title_a_marketing": ("🎯 بازاریابی",),
-    "screen_title_a_pg": ("🖥 عملیات پاسارگارد",),
+    "screen_title_a_pg": ("🖥 عملیات پاسارگارد", "🖥 سرور و اتصال"),
     "screen_title_a_plans": ("💎 پلن‌ها",),
     "screen_title_a_backup": ("💾 بکاپ / ریستور",),
     "screen_caption_a_marketing": ("باشگاه مشتریان، پیام گروهی، کد هدیه و کمپین‌ها.",),
-    "screen_caption_a_pg": ("یک بخش را از دکمه‌های زیر انتخاب کنید.",),
+    "screen_caption_a_pg": ("یک بخش را از دکمه‌های زیر انتخاب کنید.", "وضعیت اتصال و عملیات پاسارگارد."),
     "screen_caption_a_plans": (
         "مخاطب یا ابزار کاتالوگ را از دکمه‌های زیر انتخاب کنید.",
         "پلن‌های کاربران، پلن‌های نمایندگان یا یکی از ابزارهای کاتالوگ را انتخاب کنید.",

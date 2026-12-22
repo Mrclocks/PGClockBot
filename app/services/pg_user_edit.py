@@ -67,12 +67,10 @@ def _is_changed(form: Mapping[str, Any], name: str, prefill: str) -> bool:
     return sent != normalize_number_text(prefill if original is None else str(original))
 
 
-def _edited_volume(form: Mapping[str, Any], user: Mapping[str, Any]) -> int | None:
-    if not _is_changed(form, "data_limit_gb", volume_prefill(user)):
-        return None
-    text = str(form.get("data_limit_gb") or "").strip()
+def volume_bytes(text: str) -> int:
+    """The bytes of a typed number of gigabytes; empty and ``0`` are unlimited (0)."""
     try:
-        gb = parse_float(text) if text else 0.0
+        gb = parse_float(text) if text.strip() else 0.0
     except ValueError:
         raise ValueError(INVALID_VOLUME_MSG) from None
     if not 0 <= gb <= MAX_GB:  # also refuses NaN
@@ -80,16 +78,27 @@ def _edited_volume(form: Mapping[str, Any], user: Mapping[str, Any]) -> int | No
     return int(gb * BYTES_PER_GB)
 
 
-def _edited_expiry(form: Mapping[str, Any], user: Mapping[str, Any], now_ts: int) -> int | None:
-    if not _is_changed(form, "duration_days", days_prefill(user)):
-        return None
-    text = str(form.get("duration_days") or "").strip()
+def duration_days(text: str) -> int:
+    """A typed number of days; empty and ``0`` mean no expiry (0)."""
     try:
-        days = parse_int(text) if text else 0
+        days = parse_int(text) if text.strip() else 0
     except (ValueError, OverflowError):
         raise ValueError(INVALID_DURATION_MSG) from None
     if not 0 <= days <= MAX_DAYS:
         raise ValueError(INVALID_DURATION_MSG)
+    return days
+
+
+def _edited_volume(form: Mapping[str, Any], user: Mapping[str, Any]) -> int | None:
+    if not _is_changed(form, "data_limit_gb", volume_prefill(user)):
+        return None
+    return volume_bytes(str(form.get("data_limit_gb") or ""))
+
+
+def _edited_expiry(form: Mapping[str, Any], user: Mapping[str, Any], now_ts: int) -> int | None:
+    if not _is_changed(form, "duration_days", days_prefill(user)):
+        return None
+    days = duration_days(str(form.get("duration_days") or ""))
     if days == 0 and is_on_hold_status(user.get("status")):
         raise ValueError(HOLD_NEEDS_DURATION_MSG)
     return now_ts + days * SECONDS_PER_DAY if days else 0

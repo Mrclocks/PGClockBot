@@ -22,8 +22,8 @@ from app.bot.nav_inline import (
     admin_resellers_hub_keyboard,
     admin_settings_hub_keyboard,
     admin_users_hub_keyboard,
-    pg_hub_keyboard,
 )
+from app.bot.pg_hub import FULL_ACCESS, pg_hub_keyboard
 from app.bot.payg_review_entries import PAYG_REVIEW_CALLBACK
 from app.services.admin_counters import PendingCounts, platform_pending_counts
 from app.services.admin_home_summary import PAYMENTS_OFF_LINE, admin_home_lines, payments_blocked, today_line
@@ -72,8 +72,8 @@ class HomeKeyboardTests(unittest.TestCase):
         rows = _rows(admin_menu.admin_home_keyboard(_ui()))
         self.assertEqual(rows[0], HOME_TOOLS)
         self.assertEqual(rows[1:5], [DOORS[i : i + 2] for i in range(0, 8, 2)])
-        self.assertEqual(rows[-1], ["menu:home"])
-        self.assertEqual(len(rows), 6)
+        # PasarGuard is the last button and has its row to itself.
+        self.assertEqual(rows[5:], [["nv:adm:pg"], ["menu:home"]])
 
     def test_open_work_comes_first_and_only_while_there_is_some(self) -> None:
         quiet = _rows(admin_menu.admin_home_keyboard(_ui(), queue=PendingCounts()))
@@ -150,13 +150,13 @@ class ScreenParentTests(unittest.TestCase):
         self.assertIn("adm:orders", _callbacks(admin_plans_audience_hub_keyboard(ui)))
         self.assertIn("adm:payments", _callbacks(admin_plans_audience_hub_keyboard(ui)))
         self.assertIn("adm:dash", _callbacks(admin_menu.admin_reports_hub_keyboard(ui)))
-        self.assertIn("cma:home:0", _callbacks(pg_hub_keyboard(ui, owner=True)))
+        self.assertIn("cma:home:0", _callbacks(pg_hub_keyboard(ui, FULL_ACCESS, is_owner=True)))
         # The menu editor opens from the settings hub itself, so «🎨 ظاهر و دکمه‌ها» does not repeat it.
         self.assertNotIn("ed:a:h", _callbacks(admin_menu.admin_appearance_keyboard(ui)))
         self.assertIn("adm:st:sec:backup", _callbacks(admin_backup_hub_keyboard(ui)))
 
     def test_shop_panels_never_get_the_owner_server_buttons(self) -> None:
-        shop = _callbacks(pg_hub_keyboard(_ui(), back_callback="nv:res:home"))
+        shop = _callbacks(pg_hub_keyboard(_ui(), FULL_ACCESS, back_callback="nv:res:home"))
         self.assertNotIn("cma:home:0", shop)
         self.assertNotIn("ogb:l", shop)
 
@@ -183,7 +183,7 @@ class BadgeTests(unittest.TestCase):
         self.assertNotIn("ogb:l", _callbacks(support(_ui(), extras=SupportExtras())))
         self.assertIn("ogb:l", _callbacks(support(_ui(), extras=SupportExtras(show_outages=True))))
         self.assertIn("ogb:l", _callbacks(support(_ui(), extras=SupportExtras(open_outages=1))))
-        self.assertNotIn("ogb:l", _callbacks(pg_hub_keyboard(_ui(), owner=True)))
+        self.assertNotIn("ogb:l", _callbacks(pg_hub_keyboard(_ui(), FULL_ACCESS, is_owner=True)))
 
     def test_payment_button_is_marked_only_while_nobody_can_pay(self) -> None:
         self.assertIn("💳 پرداخت ⚠️", _texts(admin_settings_hub_keyboard(_ui(), payment_warning=True)))

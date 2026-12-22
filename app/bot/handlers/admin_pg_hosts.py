@@ -13,7 +13,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.pg_entries import PG_HOSTS_CALLBACK
+from app.bot.pg_entries import PG_HOSTS_CALLBACK, PG_HUB_CALLBACK
 from app.bot.pg_forms import open_callback
 from app.bot.pg_object_forms import HOST_FORM
 from app.bot.tg_utils import safe_edit_text
@@ -32,7 +32,6 @@ logger = logging.getLogger(__name__)
 router = Router(name="admin_pg_hosts")
 
 LIST_CALLBACK = PG_HOSTS_CALLBACK
-BACK_CALLBACK = "adm:pg"
 LIST_LIMIT = 25
 ID = r"(\d{1,12})"
 ADDRESS_PREVIEW = 3
@@ -107,7 +106,7 @@ async def _render_hosts(callback: CallbackQuery, gate: BotPgObjectGate) -> None:
     ]
     if staff_pg_action(gate.staff or {}, "hosts", "create"):
         rows.insert(0, [InlineKeyboardButton(text="➕ ساخت هاست", callback_data=open_callback(HOST_FORM.key))])
-    rows.append([kb.back_button(None, BACK_CALLBACK)])
+    rows.append([kb.back_button(None, PG_HUB_CALLBACK)])
     body = f"{len(hosts)} هاست" if hosts else "هاستی پیدا نشد."
     if callback.message:
         await safe_edit_text(callback.message, format_message("🌐 هاست‌ها", body), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))

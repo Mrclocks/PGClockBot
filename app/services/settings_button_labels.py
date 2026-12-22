@@ -150,7 +150,7 @@ BTN_SHOP_KINDS: list[Field] = [
 BTN_ADMIN_HUBS: list[Field] = [
     ("btn_adm_hub_marketing", "تخفیف و جوایز", "text"),
     ("btn_adm_hub_reports", "گزارش‌ها", "text"),
-    ("btn_adm_hub_server", "سرور و اتصال", "text"),
+    ("btn_adm_hub_server", "پاسارگارد", "text"),
     ("btn_adm_hub_support", "پشتیبانی", "text"),
     ("btn_adm_edit_mode", "حالت ویرایش منوها", "text"),
     ("btn_adm_quick_links", "لینک‌های سریع", "text"),
@@ -180,16 +180,17 @@ BTN_ADMIN_PG: list[Field] = [
     ("btn_pg_stats", "نمای کلی پاسارگارد", "text"),
     ("btn_pg_users", "کاربران پاسارگارد", "text"),
     ("btn_pg_create", "ساخت کاربر", "text"),
-    ("btn_pg_search", "جستجوی یوزر", "text"),
+    ("btn_pg_search", "جستجوی کاربر", "text"),
     ("btn_pg_nodes", "نودها", "text"),
-    ("btn_pg_group", "ساخت گروه", "text"),
-    ("btn_pg_template", "ساخت تمپلیت", "text"),
+    ("btn_pg_group", "گروه‌ها", "text"),
+    ("btn_pg_template", "تمپلیت‌ها", "text"),
 ]
 
 BTN_ADMIN_PG_MORE: list[Field] = [
     ("btn_pg_hosts", "هاست‌ها", "text"),
     ("btn_pg_inbounds", "اینباندها", "text"),
-    ("btn_pg_admins", "ادمین‌های پنل", "text"),
+    ("btn_pg_admins", "ادمین‌ها", "text"),
+    ("btn_pg_roles", "نقش‌ها", "text"),
 ]
 
 BTN_ADMIN_PEOPLE_SUB: list[Field] = [
