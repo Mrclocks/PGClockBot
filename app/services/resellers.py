@@ -51,12 +51,13 @@ from app.services.pg_admin_roles import (
     resolve_new_admin_role,
 )
 from app.services.pg_role_ceiling import new_admin_data_limit
+from app.services.representative_role import default_role_id
 from app.services.shop_membership import hand_account_to_platform, move_members_to_platform
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.pg_panel_access import (
     close_access_warning,
     may_share_pg_credentials,
-    pg_panel_allowed,
+    pg_login_open,
     pg_password_follows_web,
     set_pg_panel_access,
 )
@@ -354,6 +355,11 @@ def plan_allows_pg_panel_access(plan: ResellerPlan | None) -> bool:
         return True
     value = getattr(plan, "allow_pg_panel_access", True)
     return True if value is None else bool(value)
+
+
+def plan_allows_pg_login(plan: ResellerPlan | None) -> bool:
+    """Whether a package lets its representatives sign in to PasarGuard itself; nobody asked, no login."""
+    return plan is not None and plan_allows_pg_panel_access(plan) and getattr(plan, "pg_login_allowed", True) is not False
 
 
 def _rand_password(length: int = 14) -> str:
@@ -672,7 +678,7 @@ def format_reseller_plan_apply_detail(plan: ResellerPlan, *, currency: str) -> s
     )
     role_id = getattr(plan, "pg_role_id", None)
     lines.append(
-        f"نقش پاسارگارد: <code>{html.escape(str(role_id)) if role_id else '—'}</code>"
+        f"نقش پاسارگارد: <code>{html.escape(str(role_id)) if role_id else 'نقش آمادهٔ نماینده'}</code>"
     )
     return "\n".join(lines)
 
@@ -1295,7 +1301,8 @@ async def provision_reseller(
     else:
         share_pg = False
     allow_pg_access = plan_allows_pg_panel_access(plan)
-    share_pg = may_share_pg_credentials(allow_access=allow_pg_access, share_panel_url=share_pg)
+    allow_pg_login = plan_allows_pg_login(plan)
+    share_pg = may_share_pg_credentials(allow_access=allow_pg_login, share_panel_url=share_pg)
 
     # One username + password for Pasarguard admin AND bot web panel (when both created).
     from app.services.secret_box import encrypt_secret
@@ -1318,7 +1325,7 @@ async def provision_reseller(
             if await get_subscription(session, pg_username) is None:
                 await _start_new_subscription(session, plan, existing, pg_username)
         base = (panel_base_url or "").rstrip("/") or await get_reseller_panel_base_url(session)
-        share_pg = share_pg and pg_panel_allowed(existing)
+        share_pg = share_pg and pg_login_open(existing)
         pg_panel = await get_reseller_pg_panel_base_url(session) if share_pg else ""
         return {
             "profile": existing,
@@ -1342,8 +1349,8 @@ async def provision_reseller(
     shared_password = _rand_password(14)
 
     pg_username = shared_username
-    # Closed access: the panel password is never the web password and never sent.
-    pg_password = shared_password if allow_pg_access else _rand_password(PRIVATE_PG_PASSWORD_LENGTH)
+    # Closed login: the panel password is never the web password and never sent.
+    pg_password = shared_password if allow_pg_login else _rand_password(PRIVATE_PG_PASSWORD_LENGTH)
     pg_password_enc = encrypt_secret(pg_password)
     if not pg_password_enc:
         raise ValueError("رمز‌گذاری رمز پاسارگارد ناموفق بود — دوباره تلاش کنید")
@@ -1357,7 +1364,8 @@ async def provision_reseller(
     tid = deliverable_telegram_id(getattr(user, "telegram_id", None))
     if tid is not None:
         payload["telegram_id"] = tid
-    role_id, ceiling = await resolve_new_admin_role(get_pg(), int(role_id) if role_id else None)
+    chosen_role = int(role_id) if role_id else await default_role_id(get_pg())
+    role_id, ceiling = await resolve_new_admin_role(get_pg(), chosen_role)
     apply_admin_role(payload, role_id)
     if plan is not None and is_subscription_plan(plan):
         # Refuse before anything exists, and create the admin with the package's limits:
@@ -1407,6 +1415,8 @@ async def provision_reseller(
         )
         profile.share_pg_panel_url = share_pg
         profile.allow_pg_panel_access = allow_pg_access
+        profile.pg_login_allowed = allow_pg_login
+        profile.panel_login_paused = False
         await session.commit()
     except Exception as e:
         if pg_username:
@@ -1422,19 +1432,19 @@ async def provision_reseller(
     if not base:
         base = await get_reseller_panel_base_url(session)
     pg_panel = await get_reseller_pg_panel_base_url(session) if share_pg else ""
-    unified = bool(allow_pg_access and do_web and shared_username and shared_password)
+    unified = bool(allow_pg_login and do_web and shared_username and shared_password)
 
     return {
         "profile": profile,
         "pg_username": pg_username,
-        "pg_password": pg_password if allow_pg_access and (share_pg or unified) else None,
+        "pg_password": pg_password if allow_pg_login and (share_pg or unified) else None,
         "pg_panel_url": pg_panel,
         "share_pg_panel_url": share_pg,
-        "pg_panel_access": allow_pg_access,
+        "pg_panel_access": allow_pg_login,
         "web_username": web_username,
         "web_password": web_password,
         "panel_username": shared_username if unified else (web_username or pg_username),
-        "panel_password": shared_password if unified else (web_password or pg_password),
+        "panel_password": shared_password if unified else (web_password or (pg_password if allow_pg_login else None)),
         "unified_credentials": unified,
         "panel_url": base,
         "permissions": perms,
@@ -2114,12 +2124,13 @@ async def provision_existing_pg_admin(
         share_pg = bool(plan.share_pg_panel_url)
     else:
         share_pg = bool(getattr(profile, "share_pg_panel_url", False))
+    # This admin already works in PasarGuard: a package that is closed to newcomers does not lock it out.
     profile.share_pg_panel_url = may_share_pg_credentials(
-        allow_access=allow_pg_access, share_panel_url=share_pg
+        allow_access=allow_pg_access and pg_login_open(profile), share_panel_url=share_pg
     )
     # Keep Pasarguard password in sync when operator sets a new shared password;
     # with access closed the panel password is replaced below instead.
-    if pwd and allow_pg_access and pg_panel_allowed(profile):
+    if pwd and allow_pg_access and pg_login_open(profile):
         from app.services.pasarguard import get_pg, reset_pg
         from app.services.secret_box import encrypt_secret
 

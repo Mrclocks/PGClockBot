@@ -1867,7 +1867,7 @@ async def resplan_edit_ask(
         await state.set_state(AdminPlansStates.res_plan_role)
         await state.update_data(res_plan_edit_role_id=plan.id)
         if callback.message:
-            await _show_resplan_role_picker(callback.message, state, edit_plan_id=plan.id)
+            await _show_resplan_role_picker(callback.message, plan_id=int(plan.id))
         return
     prompts = {
         "name": "نام جدید:",
@@ -2448,32 +2448,20 @@ async def _show_resplan_add_groups(message: Message, state: FSMContext) -> None:
     )
     await safe_edit_text(message, text, reply_markup=_kb(rows))
 
-async def _show_resplan_role_picker(
-    message: Message,
-    state: FSMContext,
-    *,
-    edit_plan_id: int | None = None,
-) -> None:
-    roles = await load_role_choices(get_pg())
-    prefix = f"adm:resplan:edit:setrole:{edit_plan_id}" if edit_plan_id else "adm:resplan:add:setrole"
+async def _show_resplan_role_picker(message: Message, *, plan_id: int) -> None:
+    prefix = f"adm:resplan:edit:setrole:{plan_id}"
     rows: list[list[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text=f"#{role.id} — {role.label}"[:60], callback_data=f"{prefix}:{role.id}")]
-        for role in roles[:25]
+        [InlineKeyboardButton(text="✨ نقش آمادهٔ نماینده (پیشنهادی)", callback_data=f"{prefix}:0")]
     ]
-    if not rows:
-        rows.append(
-            [InlineKeyboardButton(text="نقشی پیدا نشد؛ اول در پاسارگارد نقش بسازید", callback_data="adm:plans:aud:resellers")]
-        )
-    back = (
-        f"adm:resplan:view:{edit_plan_id}"
-        if edit_plan_id
-        else "adm:plans:aud:resellers"
-    )
-    rows.append([kb.back_button(None, back)])
+    rows += [
+        [InlineKeyboardButton(text=f"#{role.id} — {role.label}"[:60], callback_data=f"{prefix}:{role.id}")]
+        for role in (await load_role_choices(get_pg()))[:25]
+    ]
+    rows.append([kb.back_button(None, f"adm:resplan:view:{plan_id}")])
     await safe_edit_text(
         message,
-        "🎭 <b>نقش پاسارگارد الزامی است</b>\n"
-        "نقشی که هنگام تأیید نماینده به ادمین PG او داده می‌شود:\n\n"
+        "🎭 <b>نقش پاسارگارد</b>\n"
+        "نقشی که هنگام تأیید نماینده به ادمین PG او داده می‌شود. نقش آماده فقط به کاربران خود نماینده دسترسی دارد:\n\n"
         f"ℹ️ {ROLE_CAPACITY_HINT}\n\n"
         f"💳 {ROLE_CAPACITY_HINT_PAYG}",
         reply_markup=_kb(rows),
@@ -2505,47 +2493,20 @@ async def resplan_add_tog_grp(callback: CallbackQuery, state: FSMContext, db_use
 
 @router.callback_query(F.data == "adm:resplan:add:grpdone")
 @require_bot_owner_handler
-async def resplan_add_grp_done(callback: CallbackQuery, state: FSMContext, db_user: BotUser):
+async def resplan_add_grp_done(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
+):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
     if await state.get_state() != AdminPlansStates.res_plan_link.state:
         await callback.answer(feedback.START_PLAN_CREATION_FIRST, show_alert=True)
         return
-    selected = [int(x) for x in ((await state.get_data()).get("res_plan_groups") or [])]
-    if not selected:
+    if not (await state.get_data()).get("res_plan_groups"):
         await callback.answer("حداقل یک گروه الزامی است", show_alert=True)
         return
-    await state.set_state(AdminPlansStates.res_plan_role)
-    await callback.answer()
-    if callback.message:
-        await _show_resplan_role_picker(callback.message, state)
-
-@router.callback_query(F.data.startswith("adm:resplan:add:setrole:"))
-@require_bot_owner_handler
-async def resplan_add_set_role(
-    callback: CallbackQuery, state: FSMContext, session: AsyncSession, db_user: BotUser
-):
-    if not _is_admin(db_user):
-        await callback.answer(feedback.NOT_ADMIN, show_alert=True)
-        return
-    if await state.get_state() != AdminPlansStates.res_plan_role.state:
-        await callback.answer("ابتدا نقش را از ویزارد انتخاب کنید", show_alert=True)
-        return
-    try:
-        role_id = int(callback.data.rsplit(":", 1)[-1])
-    except ValueError:
-        await callback.answer(feedback.INVALID, show_alert=True)
-        return
-    data = await state.get_data()
-    groups = [int(x) for x in (data.get("res_plan_groups") or [])]
-    if not groups:
-        await callback.answer("گروه انتخاب نشده", show_alert=True)
-        return
-    await state.update_data(
-        res_plan_role_id=role_id,
-        res_plan_create_kind="subscription",
-    )
+    # The role is not asked: the ready-made one is right for almost everyone, and the plan's own screen changes it.
+    await state.update_data(res_plan_create_kind="subscription")
     await state.set_state(AdminPlansStates.res_plan_color)
     await callback.answer()
     await _show_resplan_color_picker(
@@ -2615,7 +2576,6 @@ async def resplan_add_color(
                 state,
                 price_per_gb=int(data.get("res_plan_rate_gb") or 0) if mode == "payg" else 0,
                 pg_group_ids=",".join(str(int(x)) for x in (data.get("res_plan_groups") or [])),
-                pg_role_id=int(data.get("res_plan_role_id") or 0),
                 button_style=style,
             )
             saved_label = "PAYG" if mode == "payg" else "ثابت"
@@ -2704,7 +2664,8 @@ async def resplan_edit_set_role(
     if is_addon_plan(plan):
         await callback.answer("برای بسته افزونه نقش لازم نیست", show_alert=True)
         return
-    plan.pg_role_id = role_id
+    # 0 is the ready-made role, stored as «no role chosen».
+    plan.pg_role_id = role_id or None
     await _persist(session)
     await state.set_state(None)
     await callback.answer("نقش ذخیره شد")
@@ -2721,7 +2682,6 @@ async def _save_reseller_plan(
     *,
     price_per_gb: int | None = None,
     pg_group_ids: str | None = None,
-    pg_role_id: int | None = None,
     button_style: str | None = None,
 ) -> ResellerPlan:
     from app.services.billing import sync_plan_billing_rate
@@ -2734,9 +2694,6 @@ async def _save_reseller_plan(
             pg_group_ids = ",".join(str(int(x)) for x in groups)
     if not pg_group_ids:
         raise ValueError("pg_group_ids required")
-    role_id = pg_role_id if pg_role_id is not None else data.get("res_plan_role_id")
-    if not role_id:
-        raise ValueError("pg_role_id required")
     is_payg = mode == "payg"
     if is_payg:
         require_positive_payg_rate(int(price_per_gb or data.get("res_plan_rate_gb") or 0))
@@ -2748,7 +2705,7 @@ async def _save_reseller_plan(
         # Match the web create form: new PAYG packages charge volume at provision time.
         payg_charge_upfront=True if is_payg else False,
         pg_group_ids=pg_group_ids,
-        pg_role_id=int(role_id),
+        pg_login_allowed=False,
         plan_kind="subscription",
         allow_buy_extra=False,
         extra_gb_price=0,

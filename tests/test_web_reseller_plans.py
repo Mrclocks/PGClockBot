@@ -13,7 +13,6 @@ from app.db.models import ResellerPlan
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 GROUP_REQUIRED = "حداقل یک گروه پاسارگارد الزامی است"
-ROLE_REQUIRED = "نقش پاسارگارد الزامی است"
 FIXED_PLAN = {"name": "Std", "price": "900000", "billing_mode": "fixed", "group_3": "3", "pg_role_id": "7"}
 PAYG_PLAN = {**FIXED_PLAN, "name": "Metered", "billing_mode": "payg", "price_per_gb": "500"}
 EXTRAS = {"allow_buy_extra": "1", "extra_gb_price": "5000", "extra_user_price": "7000"}
@@ -59,10 +58,15 @@ class CreateResellerPlanTests(ResellerPlanFormCase):
         self.assert_refused_with(await self.submit("/resellers/plans", form), GROUP_REQUIRED)
         self.assertEqual(await self.plan_count(), 1)
 
-    async def test_a_plan_without_a_panel_role_is_refused_and_not_saved(self) -> None:
-        form = {**FIXED_PLAN, "pg_role_id": ""}
-        self.assert_refused_with(await self.submit("/resellers/plans", form), ROLE_REQUIRED)
-        self.assertEqual(await self.plan_count(), 1)
+    async def test_a_plan_starts_with_the_ready_made_role_and_no_login_to_the_panel(self) -> None:
+        await self.submit("/resellers/plans", {**FIXED_PLAN, "pg_role_id": "ready", "allow_pg_panel_access": "1"})
+        plan = await self.plan_named("Std")
+        self.assertEqual((plan.pg_role_id, plan.allow_pg_panel_access, plan.pg_login_allowed), (None, True, False))
+
+    async def test_a_plan_may_let_its_representatives_sign_in_to_the_panel(self) -> None:
+        form = {**FIXED_PLAN, "allow_pg_panel_access": "1", "pg_login_allowed": "1"}
+        await self.submit("/resellers/plans", form)
+        self.assertTrue((await self.plan_named("Std")).pg_login_allowed)
 
     async def test_a_payg_plan_drops_the_extra_purchase_fields_sent_with_it(self) -> None:
         await self.submit("/resellers/plans", {**PAYG_PLAN, **EXTRAS})
@@ -116,15 +120,23 @@ class AddonPackTests(ResellerPlanFormCase):
 
 
 class EditResellerPlanTests(ResellerPlanFormCase):
-    async def test_an_edit_without_a_group_or_a_role_changes_nothing(self) -> None:
-        without_group = {key: value for key, value in FIXED_PLAN.items() if key != "group_3"}
-        for form, message in ((without_group, GROUP_REQUIRED), ({**FIXED_PLAN, "pg_role_id": ""}, ROLE_REQUIRED)):
-            with self.subTest(message=message):
-                response = await self.submit("/resellers/plans/31/edit", {**form, "name": "Renamed"})
-                self.assert_refused_with(response, message)
-                self.assertIsNone(await self.plan_named("Renamed"))
-                plan = await self.plan_named("Gold")
-                self.assertEqual((plan.pg_group_ids, plan.pg_role_id), ("3", 7))
+    async def test_an_edit_without_a_group_changes_nothing(self) -> None:
+        form = {key: value for key, value in FIXED_PLAN.items() if key != "group_3"}
+        response = await self.submit("/resellers/plans/31/edit", {**form, "name": "Renamed"})
+        self.assert_refused_with(response, GROUP_REQUIRED)
+        self.assertIsNone(await self.plan_named("Renamed"))
+        plan = await self.plan_named("Gold")
+        self.assertEqual((plan.pg_group_ids, plan.pg_role_id), ("3", 7))
+
+    async def test_an_earlier_plan_keeps_its_role_and_login_unless_the_owner_changes_them(self) -> None:
+        # The role list was unreadable, and the page was opened before the login switch existed.
+        form = {**FIXED_PLAN, "name": "Gold", "pg_role_id": "", "allow_pg_panel_access": "1"}
+        await self.submit("/resellers/plans/31/edit", form)
+        plan = await self.plan_named("Gold")
+        self.assertEqual((plan.pg_role_id, plan.pg_login_allowed), (7, True))
+        await self.submit("/resellers/plans/31/edit", {**form, "pg_role_id": "ready", "pg_login_shown": "1"})
+        plan = await self.plan_named("Gold")
+        self.assertEqual((plan.pg_role_id, plan.pg_login_allowed, plan.allow_pg_panel_access), (None, False, True))
 
     async def test_switching_to_payg_drops_the_extra_purchase_fields(self) -> None:
         await self.submit("/resellers/plans/31/edit", {**PAYG_PLAN, **EXTRAS, "name": "Gold", "is_active": "1"})

@@ -42,7 +42,7 @@
 
 {% if uncapped_children %}
 <div class="flash warn"><p class="flash-copy">
-  این زیرنماینده‌ها حجم ندارند و فروش جدیدشان بسته است؛ روی هر کدام بزنید و حجم بدهید:
+  این زیرنماینده‌ها از قبل بدون سقف حجم ساخته شده‌اند و مثل گذشته کار می‌کنند. اگر می‌خواهید فروششان محدود شود، روی هر کدام بزنید و حجم بدهید:
   {% for c in uncapped_children %}
   <button type="button" class="ds-link-btn" data-modal-open="modal-sub-rep-card" data-modal-load="/resellers/children/{{ c.principal_id }}"
           data-modal-load-target="modal-sub-rep-card-body"><bdi dir="ltr">{{ c.username }}</bdi> (زیر <bdi dir="ltr">{{ c.parent_username }}</bdi>)</button>{% if not loop.last %}، {% endif %}
@@ -261,26 +261,10 @@
       {% if not reseller_plans %}
       <div class="flash warn">هنوز پلن نمایندگی فعالی ندارید — ابتدا از بخش پلن‌ها یک پلن نماینده بسازید.</div>
       {% endif %}
-      <div class="form-row">
-        <div>
-          <label class="form-field">آیدی عددی یا یوزرنیم تلگرام
-            <input name="telegram_id" required dir="ltr" maxlength="64" autocomplete="off" placeholder="123456789 یا @username" />
-            <small class="muted">باید یک بار ربات را استارت کرده باشد. یوزرنیم فقط برای پیدا کردن است و آیدی عددی ذخیره می‌شود.</small>
-          </label>
-        </div>
-        <div>
-          <label class="form-field">نقش پاسارگارد
-            
-            <select name="pg_role_id">
-              <option value="">— از پلن —</option>
-              {% for r in pg_roles %}
-              <option value="{{ r.get('id') }}">{{ r.get('name') or r.get('id') }}</option>
-              {% endfor %}
-            </select>
-        <small class="muted">خالی = نقش تعریف‌شده در پلن؛ در غیر این صورت این نقش جایگزین می‌شود</small>
-          </label>
-        </div>
-      </div>
+      <label class="form-field">آیدی عددی یا یوزرنیم تلگرام
+        <input name="telegram_id" required dir="ltr" maxlength="64" autocomplete="off" placeholder="123456789 یا @username" />
+        <small class="muted">باید یک بار ربات را استارت کرده باشد. یوزرنیم فقط برای پیدا کردن است و آیدی عددی ذخیره می‌شود.</small>
+      </label>
       <label class="form-field">نام کاربری نماینده (اختیاری)
         <input name="shop_username" dir="ltr" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
         <small class="muted">همان یوزر وب‌پنل و ادمین پاسارگارد؛ بعداً قابل تغییر نیست. ۳ تا ۱۲۸ کاراکتر: حروف انگلیسی، عدد و - _ @ . — پیشوند و پسوند تنظیمات «نام کاربری نماینده» اضافه می‌شود — خالی = نام خودکار</small>
@@ -309,9 +293,23 @@
       <section class="ds-sec">
         <div class="ds-sec-head"><h3 class="ds-sec-title">پاسارگارد</h3></div>
         <div class="ds-card"><div class="ui-switch-list">
-          {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='اگر خاموش باشد، نماینده فقط از وب‌پنل ربات مدیریت می‌کند') }}
           {{ oversell_create_switch() }}
-        </div></div>
+        </div>
+        <details class="ds-acc" id="create-reseller-more">
+          <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ icon('chev', 'ds-chev') }}</summary>
+          <label class="form-field">نقش پاسارگارد
+            <select name="pg_role_id">
+              <option value="">طبق پلن (پیشنهادی)</option>
+              {% for r in pg_roles %}
+              <option value="{{ r.get('id') }}">{{ r.get('name') or r.get('id') }}</option>
+              {% endfor %}
+            </select>
+            <small class="muted">پلنی که نقش ندارد، نقش آمادهٔ نماینده را می‌دهد</small>
+          </label>
+          <div class="ui-switch-list">
+            {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='فقط برای پلنی که ورود به خود پاسارگارد در آن روشن است') }}
+          </div>
+        </details></div>
       </section>
 
       {# Same groups as the representative plan; a new representative starts with every permission on, as before. #}

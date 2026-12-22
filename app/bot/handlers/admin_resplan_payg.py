@@ -1,4 +1,4 @@
-"""Owner bot: a reseller package's PasarGuard access switch and PAYG options.
+"""Owner bot: a reseller package's PasarGuard switches and PAYG options.
 
 Opened from the package screen of ``admin_plans``; every change goes through
 ``reseller_plan_payg`` so the bot and the web form save the same validated values.
@@ -69,7 +69,12 @@ def screen_text(plan: ResellerPlan) -> str:
 def screen_keyboard(plan: ResellerPlan, ui: dict[str, str]) -> InlineKeyboardMarkup:
     pid = int(plan.id)
     access = plan.allow_pg_panel_access is not False
-    rows = [[InlineKeyboardButton(text=_mark(access) + "دسترسی به پاسارگارد", callback_data=f"{PREFIX}:f:acc:{pid}")]]
+    login = access and plan.pg_login_allowed is not False
+    rows = [[InlineKeyboardButton(text=_mark(access) + "صفحه‌های پاسارگارد در پنل ما", callback_data=f"{PREFIX}:f:acc:{pid}")]]
+    if access:
+        rows.append([
+            InlineKeyboardButton(text=_mark(login) + "ورود به خود پاسارگارد", callback_data=f"{PREFIX}:f:lgn:{pid}")
+        ])
     if is_payg_plan(plan):
         basis = str(plan.payg_basis or BASIS_TRAFFIC)
         rows.append([
@@ -114,7 +119,7 @@ async def payg_screen(callback: CallbackQuery, session: AsyncSession, db_user: B
     await _show(callback, session, plan)
 
 
-@router.callback_query(F.data.regexp(rf"^{PREFIX}:f:(acc|up|p30):\d+$"))
+@router.callback_query(F.data.regexp(rf"^{PREFIX}:f:(acc|lgn|up|p30):\d+$"))
 @require_bot_owner_handler
 async def payg_flag(callback: CallbackQuery, session: AsyncSession, db_user: BotUser) -> None:
     if not await _guard(callback, db_user):

@@ -152,7 +152,10 @@
       </div>
       <label class="form-field" id="edit-role-field" {% if is_system_plan %}hidden{% endif %}>نقش پاسارگارد
         <select name="pg_role_id" id="edit-pg-role" {% if is_system_plan %}disabled{% endif %}>
-          <option value="" disabled {% if not plan.pg_role_id %}selected{% endif %}>انتخاب کنید…</option>
+          <option value="ready"{% if not plan.pg_role_id %} selected{% endif %}>نقش آمادهٔ نماینده (پیشنهادی)</option>
+          {% if plan.pg_role_id and plan.pg_role_id not in pg_roles | map(attribute='id') | list %}
+          <option value="{{ plan.pg_role_id }}" selected>نقش فعلی (#{{ plan.pg_role_id }})</option>
+          {% endif %}
           {% for r in pg_roles %}
           <option value="{{ r.id }}" {% if plan.pg_role_id == r.id %}selected{% endif %}>{{ r.label }}</option>
           {% endfor %}
@@ -166,8 +169,10 @@
       <p class="muted">نقش پاسارگارد از خود ادمین موجود می‌آید — این پلن نقش جدید نمی‌سازد.</p>
       {% endif %}
       <div class="ds-rows" id="edit-provision-switches">
-        {{ ds_switch('allow_pg_panel_access', 'دسترسی به پاسارگارد', 'خاموش: منو و صفحه‌های پاسارگارد پنهان می‌شود و رمز پنل جدا از رمز وب‌پنل و ارسال‌نشدنی است', plan.allow_pg_panel_access) }}
-        {{ ds_switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', 'فقط وقتی دسترسی به پاسارگارد روشن است ارسال می‌شود', plan.share_pg_panel_url) }}
+        {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته است', plan.allow_pg_panel_access) }}
+        <input type="hidden" name="pg_login_shown" value="1" />
+        {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'خاموش (پیشنهادی): نماینده فقط از وب‌پنل و ربات کار می‌کند و رمز پاسارگارد را نمی‌گیرد', plan.pg_login_allowed) }}
+        {{ ds_switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', 'فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود', plan.share_pg_panel_url) }}
       </div>
     </div>
   </section>
