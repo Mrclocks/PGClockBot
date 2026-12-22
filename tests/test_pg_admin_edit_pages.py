@@ -250,7 +250,7 @@ class OwnerChangeTests(AdminEditCase):
         self.assertEqual(self.panel.sent, [])
         self.assertIn("ok", await self.move())
         self.assertEqual(self.panel.sent, [(7, "senior")])
-        self.assertEqual(await self.logged(), [("pg_user_set_owner", "requested")])
+        self.assertEqual(await self.logged(), [("pg_owner_change", "requested")])
 
     async def test_a_customers_service_is_not_moved(self) -> None:
         async with self.engine.begin() as conn:
