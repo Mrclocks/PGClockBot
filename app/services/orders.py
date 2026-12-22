@@ -152,13 +152,9 @@ async def fulfill_paid_order(
     """
     note = _order_note(order)
     if note.startswith("reseller_app:"):
-        from app.services.resellers import mark_application_paid
+        from app.services.resellers import settle_application_order
 
-        await mark_application_paid(session, order)
-        order.status = OrderStatus.DELIVERED.value
-        await session.commit()
-        await session.refresh(order)
-        return order
+        return await settle_application_order(session, order)
     if note.startswith("renew:"):
         if not (order.service_id and order.plan_id):
             raise ValueError("سفارش تمدید ناقص است")
@@ -1392,13 +1388,9 @@ async def manual_fulfill_unpaid_order(
     await session.refresh(payment)
 
     if note_txt.startswith("reseller_app:"):
-        from app.services.resellers import mark_application_paid
+        from app.services.resellers import settle_application_order
 
-        await mark_application_paid(session, order)
-        order.status = OrderStatus.DELIVERED.value
-        await session.commit()
-        await session.refresh(order)
-        return order, payment
+        return await settle_application_order(session, order), payment
     if note_txt.startswith("renew:"):
         if not (order.service_id and order.plan_id):
             raise ValueError("سفارش تمدید ناقص است")

@@ -24,6 +24,7 @@ from app.services.platform_identity import is_explicit_owner_staff
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
     tell_applicant_approved,
+    rejection_note,
     tell_applicant_rejected,
 )
 from app.services.resellers import (
@@ -442,10 +443,11 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         if not app:
             return RedirectResponse(f"/resellers/applications?err={_q('یافت نشد')}", status_code=303)
         try:
-            await reject_application(session, app, reviewer_tg=0)
+            refunded = await reject_application(session, app, reviewer_tg=0)
         except Exception as e:
             return RedirectResponse(
                 f"/resellers/applications?err={_q(str(e))}", status_code=303
             )
-        await tell_applicant_rejected(session, app.user_id)
-        return RedirectResponse(f"/resellers/applications?ok={_q('رد شد')}", status_code=303)
+        await tell_applicant_rejected(session, app.user_id, refunded=refunded)
+        done = f"رد شد — {rejection_note(refunded)}" if refunded else "رد شد"
+        return RedirectResponse(f"/resellers/applications?ok={_q(done)}", status_code=303)

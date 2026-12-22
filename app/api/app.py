@@ -539,7 +539,7 @@ def create_api_app(lifespan=None) -> FastAPI:
     routers already live under ``register_*_pages``.
     """
     app = FastAPI(
-        title="PGClockBot Panel", docs_url=None, redoc_url=None, lifespan=lifespan, **telemetry_options()
+        title="PGClockBot Panel", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan, **telemetry_options()
     )
     class _PublicUploads(StaticFiles):
         """Public shop media only — never serve private ticket attachments.

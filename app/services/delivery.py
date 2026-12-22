@@ -634,6 +634,15 @@ async def _deliver_reseller_app_order(
     except Exception:
         app_id = 0
     app = await get_application(session, app_id) if app_id else None
+    refunded = order.__dict__.get("_reseller_app_refunded")
+    if refunded is not None:
+        text = (
+            "ℹ️ این درخواست نمایندگی دیگر باز نبود؛ "
+            f"{format_toman(int(refunded), get_settings().currency)} به کیف پول شما برگشت."
+        )
+        if not await _try_send_html(bot, chat_id, text, reply_markup=reply_kb):
+            logger.debug("reseller refund notice failed", exc_info=True)
+        return text
     creds = order.__dict__.get("_reseller_app_creds")
     if isinstance(creds, dict) and (
         not app or app.status == ResellerApplicationStatus.APPROVED.value

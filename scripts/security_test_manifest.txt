@@ -1078,3 +1078,4 @@ tests/test_representative_tickets.py
 tests/test_shop_access_retry.py
 tests/test_ended_shop_renews.py
 tests/test_unlimited_packages.py
+tests/test_reseller_application_refund.py

@@ -81,6 +81,7 @@ from app.services.bot_user_admin import (
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
     tell_applicant_approved,
+    rejection_note,
     tell_applicant_rejected,
 )
 from app.services.service_hold_guard import held_service_ids
@@ -3057,15 +3058,15 @@ async def adm_resapp_no(callback: CallbackQuery, session: AsyncSession, db_user:
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     try:
-        await reject_application(session, app, reviewer_tg=db_user.telegram_id)
+        refunded = await reject_application(session, app, reviewer_tg=db_user.telegram_id)
     except Exception as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
-    await tell_applicant_rejected(session, app.user_id, bot=callback.bot)
+    await tell_applicant_rejected(session, app.user_id, refunded=refunded, bot=callback.bot)
     await callback.answer(feedback.REJECTED, show_alert=True)
     if callback.message:
         await callback.message.edit_text(
-            f"❌ درخواست #{app.id} رد شد.",
+            f"❌ درخواست #{app.id} رد شد. {rejection_note(refunded)}".strip(),
             reply_markup=with_inline_back(None, None, RESELLER_APPS_LIST),
         )
 

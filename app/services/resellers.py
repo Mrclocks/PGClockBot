@@ -908,6 +908,14 @@ _OPEN_APPLICATION_STATUSES = frozenset(
     }
 )
 
+# What staff may still reject: during ``provisioning`` the panel admin may already exist.
+_DECIDABLE_APPLICATION_STATUSES = frozenset(
+    {ResellerApplicationStatus.PENDING_PAYMENT.value, ResellerApplicationStatus.AWAITING_APPROVAL.value}
+)
+_CLOSED_APPLICATION_STATUSES = frozenset(
+    {ResellerApplicationStatus.REJECTED.value, ResellerApplicationStatus.CANCELLED.value}
+)
+
 # Stuck ``provisioning`` may be reclaimed only after this lease (AGENTS.md lease+expiry).
 PROVISION_LEASE = timedelta(minutes=5)
 _TIMEOUT_STATUS = 408
@@ -1025,6 +1033,19 @@ async def _check_requested_username(session: AsyncSession, raw: str | None) -> s
     return username
 
 
+async def _assert_no_open_application(session: AsyncSession, user_id: int) -> None:
+    open_id = await session.scalar(
+        select(ResellerApplication.id)
+        .where(
+            ResellerApplication.user_id == user_id,
+            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
+        )
+        .limit(1)
+    )
+    if open_id is not None:
+        raise ValueError("یک درخواست باز دارید؛ تا رسیدگی صبر کنید")
+
+
 async def create_application(
     session: AsyncSession,
     *,
@@ -1055,15 +1076,11 @@ async def create_application(
     # Clear orphan pending_payment rows (order cancelled/rejected) before the lock check.
     await release_stale_pending_payment_apps(session, user_id=int(user.id))
 
-    existing = await session.execute(
-        select(ResellerApplication).where(
-            ResellerApplication.user_id == user.id,
-            ResellerApplication.status.in_(list(_OPEN_APPLICATION_STATUSES)),
-        )
-    )
-    if existing.scalar_one_or_none():
-        raise ValueError("یک درخواست باز دارید؛ تا رسیدگی صبر کنید")
+    await _assert_no_open_application(session, int(user.id))
     username = await _check_requested_username(session, requested_username)
+    # Two taps at once would open, and charge for, two applications: the second waits here.
+    await session.execute(select(BotUser.id).where(BotUser.id == int(user.id)).with_for_update())
+    await _assert_no_open_application(session, int(user.id))
 
     app = ResellerApplication(
         user_id=user.id,
@@ -1146,6 +1163,43 @@ async def list_open_applications(
     )
 
 
+async def _refund_unservable_application(
+    session: AsyncSession, app: ResellerApplication, order: Order
+) -> bool:
+    """Give the fee back when the paid application was closed meanwhile or its applicant already has a shop.
+
+    The amount is left on ``order._reseller_app_refunded`` for the message to the applicant.
+    """
+    # Local import: stuck_order_resolution reaches orders, which imports this module.
+    from app.services.stuck_order_resolution import refund_closed_application
+
+    closed = app.status in _CLOSED_APPLICATION_STATUSES
+    if not closed and app.status in _DECIDABLE_APPLICATION_STATUSES:
+        profile = await get_reseller_profile(session, int(app.user_id))
+        if profile is None or not profile.is_active or not (profile.pg_admin_username or "").strip():
+            return False
+        app.status = ResellerApplicationStatus.CANCELLED.value
+        app.admin_note = app.admin_note or "applicant already had a shop when the fee was paid"
+    elif not closed:
+        return False
+    refunded = await refund_closed_application(session, app, reason="application not open")
+    await session.commit()
+    await session.refresh(order)
+    order.__dict__["_reseller_app_refunded"] = refunded
+    return True
+
+
+async def settle_application_order(session: AsyncSession, order: Order) -> Order:
+    """Finish a paid application order: start the shop (or queue the review), or keep it refunded."""
+    await mark_application_paid(session, order)
+    if "_reseller_app_refunded" in order.__dict__:
+        return order
+    order.status = OrderStatus.DELIVERED.value
+    await session.commit()
+    await session.refresh(order)
+    return order
+
+
 async def mark_application_paid(session: AsyncSession, order: Order) -> ResellerApplication | None:
     """Mark reseller application paid, then auto-approve (provision) when possible.
 
@@ -1166,6 +1220,8 @@ async def mark_application_paid(session: AsyncSession, order: Order) -> Reseller
     app = await session.get(ResellerApplication, app_id)
     if not app:
         return None
+    if await _refund_unservable_application(session, app, order):
+        return app
     if app.status == ResellerApplicationStatus.PENDING_PAYMENT.value:
         app.status = ResellerApplicationStatus.AWAITING_APPROVAL.value
         await session.commit()
@@ -2450,7 +2506,11 @@ async def reject_application(
     *,
     reviewer_tg: int | None,
     admin_note: str | None = None,
-) -> None:
+) -> int:
+    """Close an application and return what was paid for it to the applicant's wallet; the amount returned."""
+    # Local import: stuck_order_resolution reaches orders, which imports this module.
+    from app.services.stuck_order_resolution import refund_closed_application
+
     claim_values: dict[str, object] = {
         "status": ResellerApplicationStatus.REJECTED.value,
         "reviewed_by": reviewer_tg,
@@ -2462,7 +2522,7 @@ async def reject_application(
             update(ResellerApplication)
             .where(
                 ResellerApplication.id == int(app.id),
-                ResellerApplication.status.in_(tuple(_OPEN_APPLICATION_STATUSES)),
+                ResellerApplication.status.in_(tuple(_DECIDABLE_APPLICATION_STATUSES)),
             )
             .values(**claim_values)
             .execution_options(synchronize_session=False)
@@ -2495,7 +2555,9 @@ async def reject_application(
     app.reviewed_by = reviewer_tg
     if admin_note:
         app.admin_note = admin_note
+    refunded = await refund_closed_application(session, app, reason="application rejected")
     await session.commit()
+    return refunded
 
 
 PANEL_ADMIN_DELETE_REFUSED_MSG = (
