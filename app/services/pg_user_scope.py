@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from app.services.shop_scope import is_platform_admin
+
 
 def staff_pg_username(staff: Mapping[str, Any] | None) -> str:
     if not staff:
@@ -41,6 +43,11 @@ def is_full_pg_owner(staff: Mapping[str, Any] | None) -> bool:
         return True
     # Unset — Owner-compatible default for platform admin sessions only.
     return staff.get("role") == "admin"
+
+
+def is_platform_pg_owner(staff: Mapping[str, Any] | None) -> bool:
+    """The platform's own account while it is the PasarGuard owner: roles and bulk changes."""
+    return is_platform_admin(staff) and is_full_pg_owner(staff)
 
 
 def pg_user_owner_username(user: Mapping[str, Any] | None) -> str:

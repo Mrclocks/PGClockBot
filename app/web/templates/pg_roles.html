@@ -2,9 +2,9 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import row_actions, page_header, act_label, empty_state %}
 {% from "_ds.html" import ds_fragment_modal %}
-{% block title %}نقش‌های پاسارگارد{% endblock %}
+{% block title %}نقش ادمین‌ها{% endblock %}
 {% block content %}
-{% call(slot) page_header('shield', 'نقش‌های پاسارگارد', 'pg', back='/pg/admins', back_label='ادمین‌ها') %}
+{% call(slot) page_header('key', 'نقش ادمین‌ها', 'pg') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-pg-role-create"
     data-modal-load="/pg/roles/new" data-modal-load-target="modal-pg-role-create-body">{{ act_label('ساخت نقش', 'نقش') }}</button>
@@ -13,7 +13,7 @@
 <div class="card card-flush">
   <h2>لیست نقش‌ها</h2>
   {% if not roles %}
-  {{ empty_state('نقشی برای نمایش نیست.', 'shield') }}
+  {{ empty_state('نقشی برای نمایش نیست.', 'key') }}
   {% else %}
   <div class="table-wrap">
   <table class="table-compact table-list-sm">
@@ -60,6 +60,6 @@
   {% endif %}
 </div>
 
-{{ ds_fragment_modal('modal-pg-role-create', 'shield', 'ساخت نقش') }}
+{{ ds_fragment_modal('modal-pg-role-create', 'key', 'ساخت نقش') }}
 {{ ds_fragment_modal('modal-pg-role-edit', 'edit', 'ویرایش نقش') }}
 {% endblock %}

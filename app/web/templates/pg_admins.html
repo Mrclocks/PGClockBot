@@ -7,8 +7,6 @@
 {% call(slot) page_header('admins', 'ادمین‌های پاسارگارد', 'pg', help='pg-admins') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-pg-admin-create">{{ act_label('ساخت ادمین', 'ادمین') }}</button>
-  {%- elif slot == 'more' and can_manage_roles %}
-  <a class="btn btn-ghost" href="/pg/roles">{{ icon('shield', 'more-ico') }}نقش‌ها</a>
   {%- endif %}
 {% endcall %}
 <div class="card card-flush">
