@@ -99,6 +99,7 @@ JOB_LABELS: dict[str, str] = {
     "webhook_watch": "بررسی دریافت پیام تلگرام",
     "start_watch": "خبر استارت کاربر منتظر",
     "stale_receipts": "بستن رسیدهای سفارش‌های بسته‌شده",
+    "pg_bulk_changes": "تغییر گروهی کاربران پاسارگارد",
 }
 
 # Jobs behind the switches tagged above, plus the panel recount of capacity-gated shops.

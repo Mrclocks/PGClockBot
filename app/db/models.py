@@ -2426,6 +2426,67 @@ class PgStaffAccess(Base):
     )
 
 
+class PgBulkJob(Base):
+    """One change of time, volume or groups for many panel users: ``draft`` -> ``listing`` -> ``running`` ->
+    ``finished`` | ``stopped``.
+
+    The change and its filters are saved at the draft, so what runs is what staff reviewed. ``listing`` saves the
+    users as steps; ``running`` sends them one step at a time. At most one job is open (partial unique index).
+    """
+
+    __tablename__ = "pg_bulk_jobs"
+    __table_args__ = (
+        Index("uq_pg_bulk_jobs_open", "shop_key", unique=True, postgresql_where=text("status IN ('listing', 'running')")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # 0 is the platform, the only one that runs these today.
+    shop_key: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
+    # Seconds or bytes, negative to take away; 0 for a change of groups.
+    amount: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    # Comma-separated panel group ids to add or remove.
+    group_ids: Mapped[str] = mapped_column(Text, default="", server_default="")
+    filter_admin: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    filter_status: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    filter_group: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # The change and the users it covers in words, as staff reviewed them.
+    summary: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    changed: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    skipped: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Users whose panel answer was lost and whose values do not tell whether the change arrived.
+    uncertain: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The panel could not be reached on the last try; the job goes on by itself.
+    waiting: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    stop_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    actor: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    lease_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PgBulkStep(Base):
+    """Users of a bulk job sent in one panel call: ``pending`` -> ``sending`` -> ``done`` | ``uncertain``.
+
+    ``before`` holds each sent user's value as JSON and is committed before the call. When the answer is lost the
+    next try compares it with the panel, so a step that arrived is never sent twice.
+    """
+
+    __tablename__ = "pg_bulk_steps"
+    __table_args__ = (Index("ix_pg_bulk_steps_job_state", "job_id", "state", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("pg_bulk_jobs.id", ondelete="CASCADE"))
+    user_ids: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    before: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class PgAdminCreation(Base):
     """A PasarGuard admin this platform created from the «ادمین‌ها» page.
 

@@ -38,6 +38,7 @@ from app.jobs.ssl_renewal import CHECK_HOURS as SSL_CHECK_HOURS, run_ssl_renewal
 from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
 from app.jobs.paid_order_recovery import run_paid_order_recovery
+from app.jobs.pg_bulk_changes import run_pg_bulk_changes
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
 from app.jobs.service_cleanup import run_service_cleanup
 from app.jobs.switch_reverts import run_switch_reverts
@@ -837,6 +838,8 @@ def start_background_scheduler() -> None:
         ("first_connect", run_first_connect_tick, {"minutes": FIRST_CONNECT_CHECK_MINUTES}, 300),
         # Caches each service's connection and period usage for audience segments; batched panel reads, no bot.
         ("service_activity", run_service_activity, {"minutes": ACTIVITY_SWEEP_MINUTES}, 1800),
+        # Bulk changes of panel users, a few steps per run; one query when no change is open.
+        ("pg_bulk_changes", run_pg_bulk_changes, {"seconds": 10}, 60),
         # Timed quick switches; one indexed query when nothing is due.
         ("switch_reverts", run_switch_reverts, {"minutes": 1}, 120),
         # Renews the panel certificate when it is within 30 days of expiry; idle otherwise.
