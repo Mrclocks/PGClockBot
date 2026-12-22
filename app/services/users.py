@@ -43,6 +43,7 @@ from app.services.entry_approval_config import (
     prepare_saved_values as prepare_entry_approval_values,
     touches_entry_approval,
 )
+from app.services.trust_settings import TRUST_DEFAULTS, WEB_FIELDS as TRUST_FIELDS
 from app.services.receipt_risk import RISK_DEFAULTS as RECEIPT_RISK_DEFAULTS, WEB_FIELDS as RECEIPT_RISK_FIELDS
 from app.services.auto_renew_settings import (
     AUTO_RENEW_DEFAULTS,
@@ -1439,6 +1440,7 @@ DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
+DEFAULT_SETTINGS.update(TRUST_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 DEFAULT_SETTINGS.update(notice_text_defaults())
 DEFAULT_SETTINGS.update(BOT_TEXT_DEFAULTS)
@@ -1632,6 +1634,7 @@ SETTING_GROUPS = {
             [("warn", "هشدار به بررسی‌کننده"), ("block", "رد کردن آپلود")],
         ),
         *RECEIPT_RISK_FIELDS,
+        *TRUST_FIELDS,
     ],
     "آموزش اتصال": [
         (

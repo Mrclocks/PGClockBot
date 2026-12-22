@@ -25,7 +25,7 @@ from app.services.notifications import (
 from app.services.delivery_recovery_policy import PENDING_STAFF_NOTE, is_delivered, pending_buyer_note
 from app.services.orders import DeliveryAttempt, approve_payment, attach_receipt, hold_unknown_delivery_for_review
 from app.services.pasarguard import failure_text
-from app.services.payment_limits import PaymentLimitError, assert_review_room
+from app.services.payment_limits import PENDING_REVIEW_LIMIT, PaymentLimitError, assert_review_room
 from app.services.payment_receipts import (
     EXTRA_ADDED,
     accepts_extra_receipt,
@@ -54,6 +54,7 @@ from app.services.approval_rule import (
     meets_approval_limits,
     rule_from_settings,
 )
+from app.services.trust_limits import LOW_TRUST_REVIEW_LIMIT, holds_receipt
 from app.services.users import get_all_settings, get_setting, on
 import logging
 
@@ -166,7 +167,11 @@ async def _review_room_refusal(session: AsyncSession, payment: Payment, *, shop_
     if accepts_extra_receipt(payment, now=datetime.now(timezone.utc)):
         return None
     try:
-        await assert_review_room(session, user_id=int(payment.user_id), shop_id=shop_id, payment_id=int(payment.id))
+        is_low = await holds_receipt(session, shop_id, int(payment.user_id))
+        await assert_review_room(
+            session, user_id=int(payment.user_id), shop_id=shop_id, payment_id=int(payment.id),
+            limit=LOW_TRUST_REVIEW_LIMIT if is_low else PENDING_REVIEW_LIMIT,
+        )
     except PaymentLimitError as exc:
         await session.commit()
         return format_message("⏳ رسید ثبت نشد", str(exc))
@@ -380,7 +385,7 @@ async def _approves_at_once(
         return False
     if await _waits_for_schedule(session, payment, shop_rid):
         return False
-    if await _risk_holds(session, risk, shop_rid):
+    if await _risk_holds(session, risk, shop_rid) or await holds_receipt(session, shop_rid, int(payment.user_id)):
         return False
     limits = limits_from_settings(await get_all_settings(session, reseller_id=shop_rid))
     return await meets_approval_limits(session, payment, shop_id=shop_rid, limits=limits)

@@ -178,7 +178,7 @@ class DecisionTests(TrustCase):
         await self.void(first)
         self.assertEqual(await self.standing(), trust.Trust(72, "normal", 0, 0))
         await self.void(second, is_fake=True)
-        self.assertEqual(await self.standing(), trust.Trust(30, "suspicious", 0, 1))
+        self.assertEqual(await self.standing(), trust.Trust(30, "suspicious", 0, 1, 1))
 
     async def test_a_void_that_fails_leaves_the_score_alone(self) -> None:
         payment_id = await self.topup()
@@ -204,7 +204,7 @@ class StaffChangeTests(TrustCase):
             *(self.run_with(trust.flag_fake, SHOP, payment_id, ACTOR) for _ in range(3)), return_exceptions=True
         )
         self.assertEqual(sorted(type(result).__name__ for result in results), ["TrustError", "TrustError", "int"])
-        self.assertEqual(await self.standing(), trust.Trust(30, "suspicious", 0, 1))
+        self.assertEqual(await self.standing(), trust.Trust(30, "suspicious", 0, 1, 1))
 
     async def test_a_fake_needs_a_decided_receipt_of_the_same_shop(self) -> None:
         pending, decided = await self.topup(), await self.topup(status=PaymentStatus.APPROVED.value)

@@ -41,6 +41,7 @@ from app.services.pasarguard import get_pg, get_pg_for_reseller, is_pg_not_found
 from app.services.payer_notify import notify_payer
 from app.services.support_button import support_markup
 from app.services.shop_scope import payment_shop_id
+from app.services.trust_limits import block_after_fakes
 from app.services.wallet import credit_wallet, debit_wallet
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,8 @@ async def _claim_void(
         await session.rollback()
         raise ValueError("فقط پرداخت تأییدشده قابل ابطال است")
     await record_void(session, payment, shop_id=shop_id, actor=actor, note=reason, is_fake=plan.is_fake)
+    if plan.is_fake:
+        await block_after_fakes(session, shop_id, int(payment.user_id))
     return row
 
 

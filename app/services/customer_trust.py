@@ -18,7 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import ColumnElement, Select, String, and_, case, cast, func, or_, select, text, update
+from sqlalchemy import ColumnElement, Row, Select, String, and_, case, cast, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,6 +96,8 @@ class Trust:
     level: str = LEVEL_NORMAL
     rejections: int = 0
     fakes: int = 0
+    # Those of the last ``FAKE_WINDOW``; ``FAKES_FOR_RISKY`` of them make the customer «پرریسک».
+    recent_fakes: int = 0
 
     @property
     def label(self) -> str:
@@ -149,11 +151,16 @@ def _standing(shop_id: int | None, now: datetime) -> Select:
             level.label("level"),
             func.count().filter(and_(counting, event.kind == KIND_REJECT)).label("rejections"),
             fakes.label("fakes"),
+            recent_fakes.label("recent_fakes"),
             func.max(event.created_at).label("last_event_at"),
         )
         .where(_in_shop(shop_id))
         .group_by(event.user_id)
     )
+
+
+def _trust_from(row: Row) -> Trust:
+    return Trust(int(row.score), row.level, int(row.rejections), int(row.fakes), int(row.recent_fakes))
 
 
 async def trust_of_many(
@@ -165,7 +172,7 @@ async def trust_of_many(
         return {}
     standing = _standing(shop_id, now or datetime.now(timezone.utc))
     rows = await session.execute(standing.where(CustomerTrustEvent.user_id.in_(wanted)))
-    found = {row.user_id: Trust(int(row.score), row.level, int(row.rejections), int(row.fakes)) for row in rows}
+    found = {row.user_id: _trust_from(row) for row in rows}
     return {user_id: found.get(user_id, Trust()) for user_id in wanted}
 
 
@@ -207,6 +214,13 @@ async def _add_event(session: AsyncSession, payment: Payment, shop_id: int | Non
         .returning(CustomerTrustEvent.id)
     )
     return added is not None
+
+
+async def lock_trust(session: AsyncSession, user_id: int) -> None:
+    """Hold this customer's trust until the caller commits, so the next decision sees this one."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:namespace, :user)"), {"namespace": _LOCK_NAMESPACE, "user": int(user_id)}
+    )
 
 
 async def _undo_payment_events(
@@ -257,9 +271,7 @@ async def record_approval(
     shop_id = payment_shop_id(payment, order)
     user_id = int(payment.user_id)
     # Two receipts approved at the same moment must not both see room under the cap.
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(:namespace, :user)"), {"namespace": _LOCK_NAMESPACE, "user": user_id}
-    )
+    await lock_trust(session, user_id)
     now = datetime.now(timezone.utc)
     earned = await session.scalar(
         select(func.coalesce(func.sum(CustomerTrustEvent.delta), 0)).where(
@@ -402,7 +414,7 @@ async def list_customers(
         .limit(PAGE_SIZE).offset((max(1, page) - 1) * PAGE_SIZE)
     )
     found = [
-        TrustRow(row.BotUser, Trust(int(row.score), row.level, int(row.rejections), int(row.fakes)), row.last_event_at)
+        TrustRow(row.BotUser, _trust_from(row), row.last_event_at)
         for row in rows
     ]
     return found, int(total or 0)
