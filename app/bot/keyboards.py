@@ -2175,6 +2175,9 @@ def admin_reseller_risk_tag_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+CAPACITY_SYNC_PREFIX = "rcs:"
+
+
 def admin_reseller_capacity_adjust_keyboard(
     user_id: int,
     *,
@@ -2217,6 +2220,7 @@ def admin_reseller_capacity_adjust_keyboard(
                     callback_data=f"adm:resellers:capadj:{user_id}:confirm",
                 )
             ],
+            [InlineKeyboardButton(text="🔄 خواندن از پاسارگارد", callback_data=f"{CAPACITY_SYNC_PREFIX}{user_id}")],
             [
                 back_button(None, f"adm:resellers:view:{user_id}")
             ],

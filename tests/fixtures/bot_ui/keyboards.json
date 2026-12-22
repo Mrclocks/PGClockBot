@@ -668,19 +668,25 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "adm:dash",
-          "text": "📊 داشبورد"
+          "callback_data": "inb:l",
+          "text": "📥 مرکز اقدام"
         },
         {
-          "callback_data": "adm:reports:week",
-          "text": "📈 گزارش مالی"
+          "callback_data": "adm:dash",
+          "text": "📊 داشبورد"
         }
       ],
       [
         {
+          "callback_data": "adm:reports:week",
+          "text": "📈 گزارش مالی"
+        },
+        {
           "callback_data": "fnl:v",
           "text": "🧭 رفتار کاربران"
-        },
+        }
+      ],
+      [
         {
           "callback_data": "saud:l:0",
           "text": "🧾 گزارش کارکنان"
@@ -1940,6 +1946,12 @@
       ],
       [
         {
+          "callback_data": "rcs:6",
+          "text": "🔄 خواندن از پاسارگارد"
+        }
+      ],
+      [
+        {
           "callback_data": "adm:resellers:view:6",
           "text": "⬅️ بازگشت"
         }
@@ -2052,6 +2064,12 @@
       ],
       [
         {
+          "callback_data": "dmu:v:5",
+          "text": "🧪 کاربر دمو"
+        }
+      ],
+      [
+        {
           "callback_data": "ahb:c:5",
           "text": "⛔ غیرفعال‌سازی / فعال‌سازی حساب"
         }
@@ -2117,6 +2135,12 @@
         {
           "callback_data": "trs:v:5",
           "text": "🛡 اعتماد مشتری"
+        }
+      ],
+      [
+        {
+          "callback_data": "dmu:v:5",
+          "text": "🧪 کاربر دمو"
         }
       ],
       [

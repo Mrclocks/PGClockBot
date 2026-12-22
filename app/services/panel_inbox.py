@@ -177,7 +177,7 @@ async def build_inbox_context(
     request,
     staff: dict,
 ) -> dict[str, Any]:
-    """Full context for /inbox — never includes bot tokens or secrets."""
+    """Full context for /inbox — never includes bot tokens or secrets. The bot has no ``request`` and passes None."""
     from app.api.panel_tickets_pages import panel_ticket_dashboard_alert
     from app.services.db_safe import rollback_quiet
     from app.services.users import get_all_settings, on
@@ -196,7 +196,7 @@ async def build_inbox_context(
         ticket_alert = await panel_ticket_dashboard_alert(
             session,
             staff,
-            unread=getattr(request.state, "panel_tickets_unread", None),
+            unread=getattr(getattr(request, "state", None), "panel_tickets_unread", None),
         )
     except Exception:
         logger.exception("inbox ticket_alert failed")

@@ -50,6 +50,7 @@ from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.plan_catalog_entries import OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
+from app.bot.inbox_entries import SHOP_INBOX
 from app.bot.trust_entries import ADMIN_TRUST, SHOP_TRUST
 from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
 from app.bot.shop_marketing_entries import (
@@ -914,6 +915,8 @@ def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[Inli
         extras.append(_hub_entry_button(ui, SHOP_ORDER_PURGE))
     elif group_id == "reports":
         extras.append(_hub_entry_button(ui, SHOP_STAFF_AUDIT))
+        if has_bot_perm(profile, "dashboard"):
+            extras.append(_hub_entry_button(ui, SHOP_INBOX))
     elif group_id == "account":
         extras.append(_hub_entry_button(ui, SHOP_QUICK_LINKS))
     return extras

@@ -32,6 +32,7 @@ PLATFORM_ONLY_BTN_KEYS: frozenset[str] = frozenset(
         "btn_adm_quick_links",
         "btn_adm_command_center",
         "btn_adm_search",
+        "btn_adm_inbox",
         "btn_adm_hub_ops",
         "btn_adm_hub_people",
         "btn_adm_hub_product",
@@ -165,6 +166,7 @@ BTN_ADMIN_HUB_ITEMS: list[Field] = [
     ("btn_adm_backup", "بکاپ / ریستور", "text"),
     ("btn_adm_exit_preview", "خروج از پیش‌نمایش", "text"),
     ("btn_adm_search", "جستجو", "text"),
+    ("btn_adm_inbox", "مرکز اقدام", "text"),
 ]
 
 BTN_ADMIN_SERVICE_CARE: list[Field] = [
@@ -366,6 +368,7 @@ BTN_RESELLER_HUB_EXTRA: list[Field] = [
     ("btn_res_service_cleanup", "پاکسازی سرویس‌ها", "text"),
     ("btn_res_trust", "اعتماد مشتریان", "text"),
     ("btn_res_order_purge", "حذف سفارش‌های رهاشده", "text"),
+    ("btn_res_inbox", "مرکز اقدام", "text"),
 ]
 
 BTN_RESELLER_MARKETING: list[Field] = [

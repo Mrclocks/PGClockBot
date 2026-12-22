@@ -1079,6 +1079,8 @@ DEFAULT_SETTINGS = {
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     "btn_adm_trust": "🛡 اعتماد مشتریان",
+    "btn_adm_inbox": "📥 مرکز اقدام",
+    "btn_res_inbox": "📥 مرکز اقدام",
     "btn_adm_server_tools": "🛠 سلامت و نگهداری سرور",
     "btn_adm_order_purge": "🧾 حذف سفارش‌های رهاشده",
     "btn_res_order_purge": "🧾 حذف سفارش‌های رهاشده",

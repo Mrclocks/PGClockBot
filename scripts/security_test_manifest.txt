@@ -1059,3 +1059,8 @@ tests/test_web_login_security.py
 tests/test_public_endpoint_guards.py
 tests/test_pg_outage_pages.py
 tests/test_query_budgets.py
+tests/test_panel_tickets_bot.py
+tests/test_settlement_recheck.py
+tests/test_inbox_bot.py
+tests/test_bot_pg_admin_lifecycle.py
+tests/test_finance_desks.py
