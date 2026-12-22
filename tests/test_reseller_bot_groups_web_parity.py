@@ -72,9 +72,6 @@ class ResellerBotGroupsWebParityTests(unittest.TestCase):
         )[0]
         self.assertNotIn("trust_client_scope=False", block)
         self.assertIn("filter_groups_for_staff(items, gate.staff)", block)
-        handler = (ROOT / "app/bot/handlers/admin_pg_users.py").read_text(encoding="utf-8")
-        filt = handler.split("def _filter_staff_groups", 1)[1].split("\n\n", 1)[0]
-        self.assertNotIn("trust_client_scope=False", filt)
         cat = src.split("def catalog_groups_allowed", 1)[1].split(
             "\ndef _prepare_staff", 1
         )[0]

@@ -72,8 +72,8 @@ class GroupHubBackHomeTests(unittest.TestCase):
             admin_resellers_hub_keyboard,
             admin_settings_hub_keyboard,
             admin_users_hub_keyboard,
-            pg_hub_keyboard,
         )
+        from app.bot.pg_hub import PgHubAccess, pg_hub_keyboard
 
         for kb_fn in (
             admin_users_hub_keyboard,
@@ -82,7 +82,7 @@ class GroupHubBackHomeTests(unittest.TestCase):
             admin_marketing_hub_keyboard,
             admin_broadcast_hub_keyboard,
             admin_reports_hub_keyboard,
-            lambda ui: pg_hub_keyboard(ui, features=frozenset({"pg_users"})),
+            lambda ui: pg_hub_keyboard(ui, PgHubAccess(frozenset({"pg_users"}))),
             admin_settings_hub_keyboard,
         ):
             data = [

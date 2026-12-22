@@ -7,7 +7,7 @@ from typing import Any
 
 from app.bot.nav_input import UNLIMITED_ANSWER
 from app.bot.pg_actor import PgActor, PgContext
-from app.bot.pg_entries import PG_GROUPS_CALLBACK, PG_HOSTS_CALLBACK, PG_TEMPLATES_CALLBACK
+from app.bot.pg_entries import PG_GROUPS_CALLBACK, PG_HOSTS_CALLBACK, PG_NODES_CALLBACK, PG_TEMPLATES_CALLBACK
 from app.bot.pg_forms import (
     CHECKED,
     CHOICE,
@@ -26,9 +26,10 @@ from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_core_choices import core_choices
 from app.services.pg_form_numbers import RESET_STRATEGIES
 from app.services.pg_inbound_list import inbound_tags
-from app.services.pg_node_form import CONNECTION_TYPES, node_form_values
+from app.services.pg_node_form import CONNECTION_TYPES, new_node_values, node_form_values
 from app.services.pg_object_edit import (
     create_host,
+    create_node,
     create_template,
     edit_host,
     edit_node,
@@ -43,6 +44,7 @@ from app.services.pg_object_edit import (
 from app.services.pg_template_form import ENABLED_MARKER, GROUP_FIELD_PREFIX, TemplateValues, template_group_choices, template_values
 
 KEEP_CURRENT = "بدون تغییر"
+NOT_GIVEN = "وارد نشده"
 GIGABYTES, DAYS, SECONDS = "گیگ", "روز", "ثانیه"
 FROM_INBOUND = "مقدار اینباند"
 LIST_HINT = "چند مقدار را با ویرگول جدا کنید"
@@ -65,7 +67,7 @@ def node_card(node_id: int) -> str:
     return f"adm:pg:n:{node_id}"
 
 
-async def _node_fields(actor: PgActor) -> tuple[Section, ...]:
+async def _node_fields(actor: PgActor, *, no_key: str = KEEP_CURRENT) -> tuple[Section, ...]:
     cores = await core_choices(actor.client, actor.staff)
     core = (
         Field("core_config_id", "هسته", CHOICE, options_of((str(core.id), core.name) for core in cores))
@@ -85,20 +87,35 @@ async def _node_fields(actor: PgActor) -> tuple[Section, ...]:
             Field("data_limit_reset_strategy", "ریست دوره‌ای مصرف", CHOICE, options_of(RESET_STRATEGIES.items())),
         )),
         Section("🔑 کلید و گواهی", (
-            Field("api_key", "کلید API نود", is_secret=True, empty=KEEP_CURRENT, can_clear=True),
-            Field("server_ca", "گواهی سرور", is_secret=True, empty=KEEP_CURRENT, can_clear=True),
+            Field("api_key", "کلید API نود", is_secret=True, empty=no_key, can_clear=True),
+            Field("server_ca", "گواهی سرور", is_secret=True, empty=no_key, can_clear=True),
         )),
     )
 
 
+async def _new_node_view(actor: PgActor) -> FormView:
+    sections, values = await _node_fields(actor, no_key=NOT_GIVEN), new_node_values()
+    core = sections[1].fields[0]
+    if len(core.options) == 1:
+        values[core.name] = core.options[0].value
+    return FormView("نود تازه", values, sections, PG_NODES_CALLBACK, save_label="✅ ساخت نود",
+                    note="نام، آدرس، هسته، کلید API و گواهی سرور لازم است؛ بقیه مقدار پیش‌فرض دارند.")
+
+
 async def _load_node(ctx: PgContext, node_id: int) -> FormView:
     actor = await ctx.page("pg_nodes")
+    if not node_id:
+        require_pg_action(actor.staff, "nodes", "create")
+        return await _new_node_view(actor)
     node = await load_node(actor.client, actor.staff, node_id)
     return FormView("ویرایش نود", node_form_values(node), await _node_fields(actor), node_card(node_id))
 
 
 async def _save_node(ctx: PgContext, node_id: int, values: dict[str, str]) -> Saved:
     actor = await ctx.page("pg_nodes")
+    if not node_id:
+        await create_node(actor.client, actor.staff, values)
+        return Saved("نود ساخته شد")
     return Saved("نود ذخیره شد" if await edit_node(actor.client, actor.staff, node_id, values) else NOTHING_CHANGED)
 
 

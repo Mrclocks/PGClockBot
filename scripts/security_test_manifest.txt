@@ -1045,4 +1045,5 @@ tests/test_pg_usage_charts.py
 tests/test_pg_role_pages.py
 # PasarGuard settings in the bot: each form and action needs the role's own permission and an object in its scope
 tests/test_bot_pg_forms.py
+tests/test_bot_pg_user_form.py
 tests/test_bot_pg_screens.py

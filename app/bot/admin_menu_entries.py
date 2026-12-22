@@ -22,7 +22,7 @@ BROADCAST_HUB_CALLBACK = "nv:adm:broadcast"
 # «✍️ پیام جدید»: the audience of a new group message is its first step.
 NEW_BROADCAST_CALLBACK = "nv:adm:bc:new"
 REPORTS_HUB_CALLBACK = "nv:adm:reports"
-SERVER_HUB_CALLBACK = "nv:adm:pg"
+PASARGUARD_HUB_CALLBACK = "nv:adm:pg"
 # «🎧 پشتیبانی»: customer tickets and, while it matters, the outage board.
 SUPPORT_HUB_CALLBACK = "nv:adm:support"
 SETTINGS_HUB_CALLBACK = "nv:adm:settings"
@@ -42,7 +42,7 @@ REWARDS_DOOR = HubEntry("btn_adm_hub_marketing", REWARDS_HUB_CALLBACK, "🎁 ت�
 BROADCAST_DOOR = HubEntry("btn_adm_broadcast", BROADCAST_HUB_CALLBACK, "📢 پیام گروهی")
 NEW_BROADCAST = HubEntry("btn_adm_bc_new", NEW_BROADCAST_CALLBACK, "✍️ پیام جدید")
 REPORTS_DOOR = HubEntry("btn_adm_hub_reports", REPORTS_HUB_CALLBACK, "📊 گزارش‌ها")
-SERVER_DOOR = HubEntry("btn_adm_hub_server", SERVER_HUB_CALLBACK, "🖥 سرور و اتصال")
+PASARGUARD_DOOR = HubEntry("btn_adm_hub_server", PASARGUARD_HUB_CALLBACK, "🖥 پاسارگارد")
 SUPPORT_DOOR = HubEntry("btn_adm_hub_support", SUPPORT_HUB_CALLBACK, "🎧 پشتیبانی")
 SETTINGS_DOOR = HubEntry("btn_adm_settings", SETTINGS_HUB_CALLBACK, "⚙️ تنظیمات")
 

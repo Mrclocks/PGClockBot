@@ -5,7 +5,6 @@ from __future__ import annotations
 import ast
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
 
 
 class PgUsersKeyboardTests(unittest.TestCase):
@@ -16,7 +15,7 @@ class PgUsersKeyboardTests(unittest.TestCase):
         flat = [b.text for row in kb.keyboard for b in row]
         self.assertIn("👥 کاربران", flat)
         self.assertIn("➕ ساخت کاربر", flat)
-        self.assertIn("🔎 جستجوی یوزر", flat)
+        self.assertIn("🔎 جستجوی کاربر", flat)
 
     def test_overview_is_first_button(self):
         from app.bot.keyboards import pg_reply_keyboard
@@ -62,12 +61,9 @@ class PgUsersModuleTests(unittest.TestCase):
             "adm:pg:users": "pg_users_list",
             "adm:pg:users:p:2": "pg_users_page",
             "adm:pg:search": "pg_search_start",
-            "adm:pg:create": "pg_create_menu",
-            "adm:pg:create:tpl": "pg_create_tpl_pick",
-            "adm:pg:create:custom": "pg_create_custom_groups",
             "adm:pg:u:5": "pg_user_detail",
             "adm:pg:u:5:link": "pg_user_link",
-            "adm:pg:u:5:edit": "pg_user_edit_menu",
+            "pgx:u:5": "pg_user_detail",
             "adm:pg:u:5:delask": "pg_user_del_ask",
             "adm:pg:u:5:del": "pg_user_del",
             "adm:pg:reset:5": "pg_reset",
@@ -89,21 +85,6 @@ class PgUsersModuleTests(unittest.TestCase):
 
         self.assertIn("⛔", _user_label({"username": "a", "status": "disabled", "id": 1}))
         self.assertEqual(_user_label({"username": "ok", "status": "active", "id": 2}), "ok")
-
-
-class PgUsersFetchTests(unittest.IsolatedAsyncioTestCase):
-    async def test_fetch_users_page_params(self):
-        from app.bot.handlers.admin_pg_users import PAGE_SIZE, _fetch_users_page
-
-        pg = MagicMock()
-        pg.get_users = AsyncMock(
-            return_value={"users": [{"id": 1, "username": "u1"}], "total": 25}
-        )
-        with patch("app.bot.handlers.admin_pg_users.get_pg", return_value=pg):
-            users, total = await _fetch_users_page(2, username="u", pg=pg)
-        self.assertEqual(total, 25)
-        self.assertEqual(len(users), 1)
-        pg.get_users.assert_awaited_once_with(offset=2 * PAGE_SIZE, limit=PAGE_SIZE, username="u")
 
 
 class PgUsersImportSmoke(unittest.TestCase):

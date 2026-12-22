@@ -16,7 +16,7 @@ from typing import Any
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot import keyboards as kb
-from app.bot.nav_input import CLEAR_ANSWER, QuickAnswer
+from app.bot.nav_input import CLEAR_ANSWER, ZERO_SUFFIX, QuickAnswer
 from app.bot.pg_actor import PgContext
 from app.services.numbers import to_fa_digits
 
@@ -167,6 +167,10 @@ def value_text(item: Field, values: Mapping[str, str]) -> str:
         return item.empty
     if item.is_secret:
         return SECRET_SET
+    # «نامحدود», not «0 گیگ»: a value with an answer of its own reads as that answer.
+    answer = next((answer for answer in item.quick if answer.value == value), None)
+    if answer is not None:
+        return answer.label.removesuffix(ZERO_SUFFIX)
     return f"{to_fa_digits(_short(value))} {item.unit}" if item.unit else _short(value)
 
 

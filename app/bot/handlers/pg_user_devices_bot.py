@@ -1,6 +1,6 @@
-"""«امکانات بیشتر» of a PasarGuard user in the bot: devices, note and owner.
+"""The devices of a PasarGuard user in the bot: the list, removing one and removing all.
 
-Each button shows only while the person's own role allows it, and every tap checks the role and the user again.
+Every tap checks the role and the user again.
 """
 
 from __future__ import annotations
@@ -12,45 +12,22 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery
 
 from app.bot.pg_actor import PgContext, PgContextMiddleware
-from app.bot.pg_forms import open_callback
-from app.bot.pg_people_forms import NOTE_FORM, OWNER_FORM, user_extras
+from app.bot.pg_entries import user_card, user_devices
 from app.bot.pg_screens import ROOT, Screen, act_with_reason, button, line, show, titled
 from app.services import bot_feedback_texts as feedback
 from app.services.action_reasons import log_reasoned_action_as
 from app.services.bot_pg_user_authz import BotPgUserGate
 from app.services.numbers import to_fa_digits
-from app.services.pg_access import staff_pg_action, staff_user_actions
+from app.services.pg_access import staff_pg_action
 from app.services.pg_quota import assert_can_mutate_owned_users
 from app.services.pg_user_devices import load_user_devices, remove_device
-from app.services.pg_user_owner import may_change_owner
 from app.services.web_numbers import display_datetime
 
-router = Router(name="pg_user_extras_bot")
+router = Router(name="pg_user_devices_bot")
 router.callback_query.middleware(PgContextMiddleware())
 
 SHOWN_DEVICES = 20
 REMOVE_LABEL = "علت حذف دستگاه"
-
-
-def devices_callback(user_id: int, *_rest: int) -> str:
-    return f"{ROOT}:d:{user_id}"
-
-
-def _name(gate: BotPgUserGate, user_id: int) -> str:
-    return str((gate.pg_user or {}).get("username") or user_id)
-
-
-async def extras_screen(ctx: PgContext, user_id: int) -> Screen:
-    gate = await ctx.user_gate("read", user_id)
-    staff = gate.staff or {}
-    entries = [
-        (staff_pg_action(staff, "hwids", "read"), "📱 دستگاه‌ها", devices_callback(user_id)),
-        (staff_user_actions(staff)["update"], "📝 یادداشت", open_callback(NOTE_FORM.key, user_id)),
-        (may_change_owner(staff), "🔀 تغییر مالک", open_callback(OWNER_FORM.key, user_id)),
-    ]
-    rows = [[button(label, data)] for allowed, label, data in entries if allowed]
-    note = str((gate.pg_user or {}).get("note") or "").strip()
-    return Screen(titled(f"⚙️ {_name(gate, user_id)}", [line("یادداشت", note or "—")]), rows, f"adm:pg:u:{user_id}")
 
 
 async def _device_gate(ctx: PgContext, user_id: int, action: str) -> BotPgUserGate:
@@ -83,7 +60,7 @@ async def devices_screen(ctx: PgContext, user_id: int) -> Screen:
         lines.append(to_fa_digits(f"فقط {SHOWN_DEVICES} دستگاه تازه‌تر نشان داده شده است."))
     if rows:
         rows.append([button("🧹 حذف همهٔ دستگاه‌ها", f"{ROOT}:dr:{user_id}")])
-    return Screen(titled(f"📱 دستگاه‌های {listing.username}", lines), rows, user_extras(user_id))
+    return Screen(titled(f"📱 دستگاه‌های {listing.username}", lines), rows, user_card(user_id))
 
 
 async def _may_remove(ctx: PgContext, user_id: int, *_device: int) -> None:
@@ -110,11 +87,6 @@ async def _remove_all(ctx: PgContext, user_id: int, reason: str) -> str:
     return "همهٔ دستگاه‌های کاربر حذف شد؛ هر دستگاه با اتصال بعدی دوباره ثبت می‌شود"
 
 
-@router.callback_query(F.data.startswith(f"{ROOT}:u:"))
-async def user_extras_open(callback: CallbackQuery, ctx: PgContext) -> None:
-    await show(callback, ctx, 1, extras_screen)
-
-
 @router.callback_query(F.data.startswith(f"{ROOT}:d:"))
 async def user_devices_open(callback: CallbackQuery, ctx: PgContext) -> None:
     await show(callback, ctx, 1, devices_screen)
@@ -123,12 +95,12 @@ async def user_devices_open(callback: CallbackQuery, ctx: PgContext) -> None:
 @router.callback_query(F.data.startswith(f"{ROOT}:dd:"))
 async def user_device_remove(callback: CallbackQuery, ctx: PgContext) -> None:
     await act_with_reason(
-        callback, ctx, 2, label=REMOVE_LABEL, back=devices_callback, check=_may_remove, act=_remove_one
+        callback, ctx, 2, label=REMOVE_LABEL, back=user_devices, check=_may_remove, act=_remove_one
     )
 
 
 @router.callback_query(F.data.startswith(f"{ROOT}:dr:"))
 async def user_devices_remove_all(callback: CallbackQuery, ctx: PgContext) -> None:
     await act_with_reason(
-        callback, ctx, 1, label="علت حذف همهٔ دستگاه‌ها", back=devices_callback, check=_may_remove, act=_remove_all
+        callback, ctx, 1, label="علت حذف همهٔ دستگاه‌ها", back=user_devices, check=_may_remove, act=_remove_all
     )

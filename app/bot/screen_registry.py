@@ -21,6 +21,7 @@ from aiogram.types import InlineKeyboardMarkup, ReplyKeyboardMarkup
 from app.bot import admin_menu
 from app.bot import keyboards as kb
 from app.bot import nav_inline as hubs
+from app.bot import pg_hub
 from app.bot import reply_keyboards as rk
 from app.bot.admin_menu_entries import SupportExtras
 from app.bot.button_sources import recording_button_sources
@@ -161,8 +162,8 @@ def _admin_screens() -> list[ScreenSpec]:
         admin("a.reports", "گزارش‌ها", lambda ctx: admin_menu.admin_reports_hub_keyboard(ctx.ui), "nv:adm:reports"),
         admin(
             "a.pg",
-            "سرور و اتصال",
-            lambda ctx: hubs.pg_hub_keyboard(ctx.ui, owner=True),
+            "پاسارگارد",
+            lambda ctx: pg_hub.pg_hub_keyboard(ctx.ui, pg_hub.FULL_ACCESS, is_owner=True),
             "nv:adm:pg",
         ),
         # The outage board on, so the editor can rename and place it.

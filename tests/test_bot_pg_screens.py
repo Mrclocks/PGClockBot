@@ -25,11 +25,11 @@ class OwnerScreenTests(BotPgCase):
 
     async def test_each_new_setting_is_reached_from_the_menus(self) -> None:
         for screen, expected in (
-            ("adm:pg:u:7", {"pgx:u:7"}), ("pgx:u:7", {"pgx:d:7", "pgf:o:note:7", "pgf:o:own:7"}),
+            ("adm:pg:u:7", {"pgf:o:user:7", "pgx:d:7", "pgf:o:own:7"}),
             ("adm:pg:n:3", {"pgf:o:node:3", "pgx:nu:3"}), ("adm:pg:hosts", {"pgf:o:host:0"}),
             ("adm:pg:h:5", {"pgf:o:host:5"}), ("adm:pg:template", {"pgf:o:tpl:0", "pgf:o:tpl:4"}),
-            ("adm:pg:group", {"pgf:o:grp:0", "pgf:o:grp:1"}), ("adm:pg:users", {"pgf:o:filt:0", "pgx:bulk"}),
-            ("adm:pg:admins", {"pgx:as:0", "pgx:roles"}), ("pgx:a:2", {"pgf:o:adm:2", "pgx:ar:2", "pgx:au:2"}),
+            ("adm:pg:group", {"pgf:o:grp:0", "pgf:o:grp:1"}), ("adm:pg:users", {"adm:pg:create", "adm:pg:search", "pgf:o:filt:0", "pgx:bulk"}),
+            ("adm:pg:nodes", {"pgf:o:node:0", "adm:pg:nreconall"}), ("adm:pg:admins", {"pgx:a:1", "pgx:a:2"}), ("pgx:a:2", {"pgf:o:adm:2", "pgx:ar:2", "pgx:au:2"}),
             ("pgx:roles", {"pgf:o:role:0", "pgx:r:5"}), ("pgx:r:5", {"pgf:o:role:5", "pgx:rd:5"}),
         ):
             with self.subTest(screen=screen):
@@ -136,7 +136,7 @@ class OwnerScreenTests(BotPgCase):
 
     async def test_a_user_of_a_shop_with_its_own_bot_is_out_of_reach(self) -> None:
         await self.add_shop(bot_token="1:shop")
-        for data in ("pgx:u:9", "pgx:d:9", "pgx:dr:9", "pgx:dd:9:11", "pgf:o:note:9", "pgf:o:own:9"):
+        for data in ("pgx:u:9", "pgx:d:9", "pgx:dr:9", "pgx:dd:9:11", "pgf:o:user:9", "pgf:o:own:9"):
             with self.subTest(data=data):
                 await self.press(data)
                 self.assertEqual(self.alerts, [feedback.ACTION_NOT_ALLOWED])
@@ -149,7 +149,7 @@ class OwnerScreenTests(BotPgCase):
         self.assertIn("فقط ۶۰ مورد اول", self.text)
 
     async def test_made_up_numbers_are_refused(self) -> None:
-        for data in ("pgx:u:x", "pgx:d:-1", "pgx:dd:7:abc", "pgx:a:", "pgx:r:99999999999"):
+        for data in ("pgx:d:-1", "pgx:dd:7:abc", "pgx:a:", "pgx:r:99999999999"):
             with self.subTest(data=data):
                 await self.press(data)
                 self.assertEqual(self.alerts, [feedback.INVALID])
@@ -165,7 +165,7 @@ class RepresentativeScreenTests(BotPgCase):
         await self.as_representative({"users": {"read": {"scope": 1}}, "nodes": {"read": True}, "hosts": {"read": True},
                                       "groups": {"read": True}, "templates": {"read": True}})
         await self.press("pgx:u:9")
-        self.assertFalse({"pgx:d:9", "pgf:o:note:9", "pgf:o:own:9"} & set(self.data))
+        self.assertFalse({"pgx:d:9", "pgf:o:user:9", "pgf:o:own:9"} & set(self.data))
         for screen in ("adm:pg:n:3", "adm:pg:h:5", "adm:pg:hosts", "adm:pg:group", "adm:pg:template"):
             await self.press(screen)
             self.assertFalse([data for data in self.data if data.startswith(("pgf:", "pgx:nu"))], screen)

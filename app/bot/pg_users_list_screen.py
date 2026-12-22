@@ -105,9 +105,10 @@ def _note(page: PgUsersPage) -> str:
 
 def _keyboard(
     page: PgUsersPage, buttons: Sequence[InlineKeyboardButton], back: InlineKeyboardButton,
-    tools: Sequence[InlineKeyboardButton],
+    actions: Sequence[InlineKeyboardButton], tools: Sequence[InlineKeyboardButton],
 ) -> InlineKeyboardMarkup:
-    rows = [list(buttons[i : i + ROW_COLUMNS]) for i in range(0, len(buttons), ROW_COLUMNS)]
+    rows = [list(actions)] if actions else []
+    rows += [list(buttons[i : i + ROW_COLUMNS]) for i in range(0, len(buttons), ROW_COLUMNS)]
     pager: list[InlineKeyboardButton] = []
     if page.page > 0:
         pager.append(InlineKeyboardButton(text="◀️ قبل", callback_data=page_callback(page.page - 1, page.sort)))
@@ -125,11 +126,13 @@ def _keyboard(
 
 def pg_users_screen(
     page: PgUsersPage, buttons: Sequence[InlineKeyboardButton], *, back: InlineKeyboardButton,
-    tools: Sequence[InlineKeyboardButton] = (),
+    actions: Sequence[InlineKeyboardButton] = (), tools: Sequence[InlineKeyboardButton] = (),
 ) -> PgUsersScreen:
-    """The page as a rich message with its sort buttons inside, and as text with them on the keyboard."""
+    """``actions`` stand above the users and ``tools`` under them.
+
+    The page as a rich message with its sort buttons inside, and as text with them on the keyboard."""
     options = sort_options(page.sort)
-    markup = _keyboard(page, buttons, back, tools)
+    markup = _keyboard(page, buttons, back, actions, tools)
     rich = InputRichMessage(
         blocks=[
             InputRichBlockSectionHeading(text=TITLE, size=TITLE_SIZE),

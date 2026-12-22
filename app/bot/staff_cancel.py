@@ -217,33 +217,6 @@ async def reopen_pg_users(
     )
 
 
-async def reopen_pg_nodes(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext,
-    **_kw,
-) -> None:
-    from app.bot.handlers.reply_nav import open_pg_home
-    from app.bot.nav_chrome import answer_staff_nav
-
-    async def _panel(msg, sess, user, st, **_pkw):
-        await open_pg_home(msg, sess, user, st, push=False)
-
-    await answer_staff_nav(
-        message,
-        session,
-        db_user,
-        text=feedback.CANCELLED,
-        classic=None,
-        state=state,
-        reopen_panel=_panel,
-        clear_state=True,
-        is_reseller_bot=False,
-        reseller_owner_id=None,
-    )
-
-
 async def reopen_plan_catalog(
     message: Message,
     session: AsyncSession,
@@ -439,7 +412,6 @@ def register_staff_cancel_codes() -> None:
     register_cancel_code("adm_set", CancelEntry(reopen=reopen_admin_settings))
     register_cancel_code("adm_bak", CancelEntry(reopen=reopen_admin_backup))
     register_cancel_code("adm_pg_u", CancelEntry(reopen=reopen_pg_users))
-    register_cancel_code("adm_pg_n", CancelEntry(reopen=reopen_pg_nodes))
     register_cancel_code("pcm_hub", CancelEntry(reopen=reopen_plan_catalog))
     register_cancel_code("rs_pln", CancelEntry(reopen=reopen_reseller_plans))
     register_cancel_code("rs_set", CancelEntry(reopen=reopen_reseller_settings))

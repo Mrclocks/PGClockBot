@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.bot.nav_inline import pg_hub_keyboard
+from app.bot.pg_hub import PgHubAccess, pg_hub_keyboard
 
 
 def _callbacks(markup) -> list[str]:
@@ -12,11 +12,11 @@ def _callbacks(markup) -> list[str]:
 
 class PgHubBackTests(unittest.TestCase):
     def test_default_back_goes_to_the_admin_home(self) -> None:
-        self.assertIn("nv:adm:home", _callbacks(pg_hub_keyboard(None, features=frozenset())))
+        self.assertIn("nv:adm:home", _callbacks(pg_hub_keyboard(None, PgHubAccess())))
 
     def test_reseller_back_goes_to_reseller_home(self) -> None:
         cbs = _callbacks(
-            pg_hub_keyboard(None, features=frozenset(), back_callback="nv:res:home")
+            pg_hub_keyboard(None, PgHubAccess(), back_callback="nv:res:home")
         )
         self.assertIn("nv:res:home", cbs)
         self.assertNotIn("nv:adm:home", cbs)

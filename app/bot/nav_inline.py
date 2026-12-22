@@ -38,17 +38,15 @@ from app.bot.admin_menu_entries import (
     BACKUP,
     BACKUP_SETTINGS,
     BROADCAST_HUB_CALLBACK,
-    CONNECTION_STATUS,
     EDIT_MODE,
     NEW_BROADCAST,
     ORDERS,
     RECEIPTS,
-    SERVER_DOOR,
+    PASARGUARD_DOOR,
     SETTINGS_HUB_CALLBACK,
 )
 from app.bot.broadcast_entries import BROADCAST_HISTORY
 from app.bot.keyboards import _ikb, _label_or, _t
-from app.bot.pg_entries import PG_ADMINS, PG_HOSTS, PG_INBOUNDS
 from app.bot.row_layout import arrange_buttons
 from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
@@ -819,65 +817,6 @@ def admin_marketing_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 
-@editable_screen("a.pg")
-def pg_hub_keyboard(
-    ui: dict | None = None,
-    *,
-    features: frozenset[str] | set[str] | None = None,
-    can_create_user: bool = True,
-    can_list_users: bool = True,
-    back_callback: str = ADMIN_HOME_CALLBACK,
-    owner: bool = False,
-) -> InlineKeyboardMarkup:
-    """PG feature hub — leaf buttons reuse ``adm:pg:*``.
-
-    For the owner (``owner``) it is «🖥 سرور و اتصال» under settings, with the connection status first.
-    Shops get the PG buttons only. The outage board lives in the owner's «🎧 پشتیبانی».
-    """
-    from app.bot.reply_keyboards import (
-        REPLY_ACTION_PG_CREATE,
-        REPLY_ACTION_PG_GROUP,
-        REPLY_ACTION_PG_NODES,
-        REPLY_ACTION_PG_SEARCH,
-        REPLY_ACTION_PG_STATS,
-        REPLY_ACTION_PG_TEMPLATE,
-        REPLY_ACTION_PG_USERS,
-        _pg_submenu_entries,
-    )
-
-    cb_map = {
-        REPLY_ACTION_PG_STATS: "adm:pg:stats",
-        REPLY_ACTION_PG_USERS: "adm:pg:users",
-        REPLY_ACTION_PG_CREATE: "adm:pg:create",
-        REPLY_ACTION_PG_SEARCH: "adm:pg:search",
-        REPLY_ACTION_PG_NODES: "adm:pg:nodes",
-        REPLY_ACTION_PG_GROUP: "adm:pg:group",
-        REPLY_ACTION_PG_TEMPLATE: "adm:pg:template",
-    }
-    buttons = [
-        _ikb(
-            text,
-            callback_data=cb_map[key],
-            ui=ui,
-            action=key,
-            style_id=key, style_fallback="primary",
-        )
-        for key, text in _pg_submenu_entries(
-            ui, features=features, can_create_user=can_create_user, can_list_users=can_list_users
-        )
-        if key in cb_map
-    ]
-    if features is None or "pg_hosts" in features:
-        buttons.append(_hub_entry_button(ui, PG_HOSTS))
-    if features is None or "pg_inbounds" in features:
-        buttons.append(_hub_entry_button(ui, PG_INBOUNDS))
-    # Owner-only page: shown only when the actor's own feature set includes it, never for an unfiltered hub.
-    if features is not None and "pg_admins" in features:
-        buttons.append(_hub_entry_button(ui, PG_ADMINS))
-    lead = _hub_entry_button(ui, CONNECTION_STATUS) if owner else None
-    return _pack_hub_keyboard(buttons, ui, back_callback=back_callback, lead=lead)
-
-
 @editable_screen("a.loyalty")
 def admin_loyalty_manage_hub_keyboard(
     ui: dict | None = None,
@@ -1257,7 +1196,7 @@ def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool
         section("btn_adm_st_support", "adm:st:sec:support"),
         section("btn_adm_st_notify", "adm:st:sec:notify"),
         section("btn_adm_st_resellers", "adm:st:sec:resellers"),
-        _hub_entry_button(ui, SERVER_DOOR),
+        _hub_entry_button(ui, PASARGUARD_DOOR),
         _hub_entry_button(ui, BACKUP),
         _hub_entry_button(ui, ADMIN_QUICK_LINKS),
     ]

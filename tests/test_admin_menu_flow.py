@@ -58,7 +58,7 @@ class BackButtonTests(_AdminFlow):
     async def test_every_door_returns_to_the_admin_home(self) -> None:
         await self.sim.type(ADMIN_PANEL)
         doors = [data for data in self.callbacks() if data.startswith("nv:adm:")]
-        self.assertEqual(len(doors), 8)
+        self.assertEqual(len(doors), 9)
         for door in doors:
             with self.subTest(door=door):
                 await self.assert_back_to((door,), "پنل ادمین")
@@ -82,10 +82,10 @@ class ScreenTextTests(_AdminFlow):
         self.assertIn("هنوز بکاپی ساخته نشده", self.panel().text)
         self.assertNotIn("adm:backup", self.callbacks())
 
-    async def test_the_server_door_opens_without_pasarguard_access(self) -> None:
+    async def test_the_pasarguard_door_opens_without_pasarguard_access(self) -> None:
         await self.open("nv:adm:settings", "nv:adm:pg")
         self.assert_one_screen()
-        self.assertIn("سرور و اتصال", self.title())
+        self.assertIn("پاسارگارد", self.title())
         self.assertIn("پاسارگارد در دسترس نیست", self.panel().text)
         self.assertIn("cma:home:0", self.callbacks())
 
@@ -93,9 +93,9 @@ class ScreenTextTests(_AdminFlow):
 class NonOwnerTests(_AdminFlow):
     owner = False
 
-    async def test_a_non_owner_cannot_open_the_server_door(self) -> None:
+    async def test_a_non_owner_cannot_open_the_pasarguard_door(self) -> None:
         welcome = [m for m in self.sim.telegram.visible() if m.from_bot][-1]
         await self.sim._tap(welcome, "nv:adm:pg")
         shown = "\n".join(m.text for m in self.sim.telegram.visible())
-        self.assertNotIn("سرور و اتصال", shown)
+        self.assertNotIn("پاسارگارد", shown)
         self.assertNotIn("cma:home:0", [d for m in self.sim.telegram.visible() for row in m.inline for _t, d in row])
