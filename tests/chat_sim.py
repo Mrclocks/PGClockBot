@@ -223,6 +223,15 @@ class ChatSim:
         self.bot._pgclock_reseller = {"profile_id": 90, "user_id": 900}
         self.shop_owner_id = 900
 
+    async def grant_shop(self, permissions: str) -> None:
+        """Give the shop these permissions instead of the usual ones."""
+        from app.db.models import ResellerProfile
+
+        async with self.Session() as session:
+            profile = await session.get(ResellerProfile, 90)
+            profile.bot_permissions = profile.web_permissions = permissions
+            await session.commit()
+
     async def start(self, *, owner: bool = True) -> None:
         from app.bot import create_dispatcher
         from app.db.models import Base

@@ -4,6 +4,7 @@ import asyncio
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -18,9 +19,9 @@ from app.db.models import (
     ServiceAddonPack,
 )
 from app.services.gift_codes import (
-    MAX_EXPIRY_DAYS,
-    expiry_days_input,
-    parse_expiry_days,
+    expiry_date_bounds,
+    expiry_fields,
+    parse_expiry,
     validate_rules,
 )
 from app.services.orders import (
@@ -509,7 +510,7 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("err=", response.headers["location"])
 
 
-    async def test_routes_set_expiry_in_days_and_an_edit_keeps_it(self):
+    async def test_routes_set_an_exact_expiry_and_an_edit_keeps_it(self):
         import httpx
         from fastapi import FastAPI
         from app.api.ux20_pages import register_ux20_pages
@@ -524,70 +525,109 @@ class GiftCodeRulesTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         register_ux20_pages(app, render=lambda *a, **k: None, require_staff=lambda: staff,
                             require_admin=lambda: staff, get_db=get_db)
+        tehran = ZoneInfo("Asia/Tehran")
+        day = (datetime.now(timezone.utc).astimezone(tehran) + timedelta(days=30)).date()
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            before = datetime.now(timezone.utc)
-            response = await client.post(
-                "/plans/gift-codes", data={"kind": "wallet", "amount": "1000", "expires_in_days": "30", "code": "DAYS30"}
-            )
+            response = await client.post("/plans/gift-codes", data={
+                "kind": "wallet", "amount": "1000", "expires_date": day.isoformat(), "expires_time": "18:45",
+                "code": "EXACT",
+            })
             self.assertIn("ok=", response.headers["location"])
             async with self.Session() as session:
-                code = (await session.execute(select(ChargeCode).where(ChargeCode.code == "DAYS30"))).scalar_one()
+                code = (await session.execute(select(ChargeCode).where(ChargeCode.code == "EXACT"))).scalar_one()
                 created_expiry = code.expires_at.replace(tzinfo=timezone.utc)
                 code_id = code.id
-            self.assertLessEqual(abs(created_expiry - (before + timedelta(days=30))), timedelta(minutes=1))
+            self.assertEqual(created_expiry.astimezone(tehran).replace(tzinfo=None),
+                             datetime.combine(day, datetime.min.time()).replace(hour=18, minute=45))
 
-            shown = expiry_days_input(created_expiry)
+            fields = expiry_fields(created_expiry)
             await client.post(f"/plans/gift-codes/{code_id}/edit", data={
-                "kind": "wallet", "amount": "2000", "expires_in_days": shown, "expires_in_days_shown": shown,
+                "kind": "wallet", "amount": "2000", "expires_date": fields.date, "expires_time": fields.time,
+                "expires_shown": fields.shown,
             })
             async with self.Session() as session:
                 code = await session.get(ChargeCode, code_id)
                 self.assertEqual((code.amount, code.expires_at.replace(tzinfo=timezone.utc)), (2000, created_expiry))
 
             await client.post(f"/plans/gift-codes/{code_id}/edit", data={
-                "kind": "wallet", "amount": "2000", "expires_in_days": "", "expires_in_days_shown": shown,
+                "kind": "wallet", "amount": "2000", "expires_date": "", "expires_time": fields.time,
+                "expires_shown": fields.shown,
             })
             async with self.Session() as session:
                 self.assertIsNone((await session.get(ChargeCode, code_id)).expires_at)
 
-            response = await client.post(
-                "/plans/gift-codes", data={"kind": "wallet", "amount": "1000", "expires_in_days": "0"}
-            )
-            self.assertIn("err=", response.headers["location"])
+            yesterday = (datetime.now(timezone.utc).astimezone(tehran) - timedelta(days=1)).date()
+            for data in [{"expires_date": yesterday.isoformat(), "expires_time": "12:00"},
+                         {"expires_date": "2030-02-30", "expires_time": "12:00"}]:
+                with self.subTest(data=data):
+                    response = await client.post(
+                        "/plans/gift-codes", data={"kind": "wallet", "amount": "1000", **data}
+                    )
+                    self.assertIn("err=", response.headers["location"])
 
-class GiftCodeValidationTests(unittest.TestCase):
+class GiftCodeExpiryTests(unittest.TestCase):
+    # 12:00 in Tehran (UTC+03:30).
     NOW = datetime(2030, 1, 1, 8, 30, tzinfo=timezone.utc)
 
-    def test_expiry_counts_whole_days_from_now(self):
-        self.assertEqual(parse_expiry_days("30", now=self.NOW), self.NOW + timedelta(days=30))
-        self.assertEqual(parse_expiry_days(" 1 ", now=self.NOW), self.NOW + timedelta(days=1))
-        self.assertIsNone(parse_expiry_days("", now=self.NOW))
+    def test_expiry_is_the_date_and_time_in_tehran(self):
+        self.assertEqual(parse_expiry("2030-01-31", "18:45", now=self.NOW),
+                         datetime(2030, 1, 31, 15, 15, tzinfo=timezone.utc))
+        self.assertEqual(parse_expiry(" 2030-01-01 ", "12:01", now=self.NOW),
+                         datetime(2030, 1, 1, 8, 31, tzinfo=timezone.utc))
 
-    def test_expiry_days_out_of_range_or_not_whole_are_rejected(self):
-        for raw in ["0", "-3", str(MAX_EXPIRY_DAYS + 1), "1.5", "abc", "true"]:
-            with self.subTest(raw=raw), self.assertRaises(ValueError):
-                parse_expiry_days(raw, now=self.NOW)
+    def test_an_empty_time_means_the_end_of_the_day(self):
+        self.assertEqual(parse_expiry("2030-01-02", "", now=self.NOW),
+                         datetime(2030, 1, 2, 20, 29, tzinfo=timezone.utc))
 
-    def test_saving_the_days_shown_keeps_the_exact_expiry(self):
-        current = self.NOW + timedelta(days=4, hours=3)
-        shown = expiry_days_input(current, now=self.NOW)
-        self.assertEqual(shown, "5")
-        self.assertEqual(parse_expiry_days(shown, current=current, shown=shown, now=self.NOW), current)
-        self.assertEqual(
-            parse_expiry_days("6", current=current, shown=shown, now=self.NOW), self.NOW + timedelta(days=6)
-        )
-        self.assertIsNone(parse_expiry_days("", current=current, shown=shown, now=self.NOW))
+    def test_an_empty_date_means_no_expiry(self):
+        self.assertIsNone(parse_expiry("", "18:00", now=self.NOW))
+
+    def test_a_moment_not_after_now_or_past_ten_years_is_rejected(self):
+        for day, at in [("2030-01-01", "12:00"), ("2029-12-31", "23:59"), ("2039-12-31", "00:00")]:
+            with self.subTest(day=day, at=at), self.assertRaises(ValueError):
+                parse_expiry(day, at, now=self.NOW)
+
+    def test_malformed_dates_and_times_are_rejected(self):
+        for day, at in [("2030-02-30", "12:00"), ("31-01-2030", "12:00"), ("2030-1-5", "12:00"), ("true", ""),
+                        ("2030-01-31", "24:00"), ("2030-01-31", "7:5"), ("2030-01-31", "abc"),
+                        ("۲۰۳۰-۰۱-۳۱", "12:00")]:
+            with self.subTest(day=day, at=at), self.assertRaises(ValueError):
+                parse_expiry(day, at, now=self.NOW)
+
+    def test_saving_the_expiry_shown_keeps_it_exactly(self):
+        current = datetime(2030, 1, 5, 11, 7, 42, tzinfo=timezone.utc)
+        fields = expiry_fields(current)
+        self.assertEqual((fields.date, fields.time, fields.shown), ("2030-01-05", "14:37", "2030-01-05 14:37"))
+        self.assertEqual(parse_expiry(fields.date, fields.time, current=current, shown=fields.shown, now=self.NOW),
+                         current)
+        self.assertEqual(parse_expiry(fields.date, "15:00", current=current, shown=fields.shown, now=self.NOW),
+                         datetime(2030, 1, 5, 11, 30, tzinfo=timezone.utc))
+        self.assertIsNone(parse_expiry("", fields.time, current=current, shown=fields.shown, now=self.NOW))
 
     def test_an_expired_code_is_not_revived_by_an_unrelated_edit(self):
         past = self.NOW - timedelta(hours=1)
-        shown = expiry_days_input(past, now=self.NOW)
-        self.assertEqual(shown, "0")
-        self.assertEqual(parse_expiry_days(shown, current=past, shown=shown, now=self.NOW), past)
+        fields = expiry_fields(past)
+        self.assertEqual(parse_expiry(fields.date, fields.time, current=past, shown=fields.shown, now=self.NOW), past)
+        with self.assertRaises(ValueError):
+            parse_expiry(fields.date, fields.time, now=self.NOW)
 
-    def test_days_shown_round_up_and_no_expiry_is_empty(self):
-        self.assertEqual(expiry_days_input(None, now=self.NOW), "")
-        self.assertEqual(expiry_days_input(self.NOW + timedelta(hours=36), now=self.NOW), "2")
-        self.assertEqual(expiry_days_input(self.NOW + timedelta(days=30), now=self.NOW), "30")
+    def test_no_expiry_shows_empty_fields(self):
+        self.assertEqual((expiry_fields(None).date, expiry_fields(None).time, expiry_fields(None).shown), ("", "", ""))
+
+    def test_the_form_offers_today_to_ten_years_and_proposes_thirty_days(self):
+        late = datetime(2030, 1, 1, 21, 0, tzinfo=timezone.utc)  # already 2 January in Tehran
+        self.assertEqual(expiry_date_bounds(late), {
+            "min": "2030-01-02", "max": "2039-12-30", "default": "2030-02-01", "default_time": "23:59",
+        })
+
+    def test_the_last_date_offered_is_accepted_at_any_time(self):
+        last = expiry_date_bounds(self.NOW)["max"]
+        self.assertEqual(last, "2039-12-29")
+        self.assertIsNotNone(parse_expiry(last, "23:59", now=self.NOW))
+
+
+class GiftCodeValidationTests(unittest.TestCase):
+    NOW = datetime(2030, 1, 1, 8, 30, tzinfo=timezone.utc)
 
     def test_conflicting_and_invalid_rules(self):
         for rules in [
