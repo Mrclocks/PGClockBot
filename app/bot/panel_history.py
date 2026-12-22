@@ -38,7 +38,7 @@ HISTORY_DEPTH = 12
 # most), so sending their callback again from «بازگشت» is the same as tapping them again.
 VIEW_SCREENS: frozenset[str] = frozenset({
     "nv:adm:home", "nv:adm:ops", "nv:adm:people", "nv:adm:product", "nv:adm:marketing",
-    "nv:adm:system", "nv:adm:reports", "adm:st:look", "adm:st:grp:buy", "adm:st:grp:help", "nv:adm:pg", "nv:adm:loy", "nv:adm:users", "nv:adm:resellers",
+    "nv:adm:system", "nv:adm:reports", "adm:st:look", "adm:st:grp:buy", "adm:st:grp:help", "nv:adm:pg", "adm:pg:nodes", "nv:adm:loy", "nv:adm:users", "nv:adm:resellers",
     "nv:adm:settings", *(group.callback for group in SETTINGS_GROUPS), "nv:adm:backup", "nv:adm:broadcast", "nv:adm:bc:new", "nv:adm:plans",
     "nv:res:home", "nv:w:home", "nv:s:home", "nv:loy:home",
     "res:plans", "res:st:hub", "shp:bc:hub", "svc:list",
