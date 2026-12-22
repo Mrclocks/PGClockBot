@@ -7,9 +7,10 @@ from collections.abc import Callable
 from fastapi import FastAPI
 
 from app.api.pg_admin_edit_pages import register_pg_admin_edit_pages
+from app.api.pg_node_form_pages import register_pg_node_form_pages
 from app.api.pg_user_owner_pages import register_pg_user_owner_pages
 
-REGISTRARS = (register_pg_admin_edit_pages, register_pg_user_owner_pages)
+REGISTRARS = (register_pg_admin_edit_pages, register_pg_user_owner_pages, register_pg_node_form_pages)
 
 
 def register_pg_extra_pages(app: FastAPI, *, render: Callable, require_pg_perm: Callable, get_db: Callable) -> None:

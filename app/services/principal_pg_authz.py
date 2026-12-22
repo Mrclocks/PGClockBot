@@ -158,6 +158,8 @@ def local_safety_allows_pg_action(
         return True
     res = (resource or "").strip().lower()
     act = (action or "").strip().lower()
+    if (res, act) == ("cores", "read_simple"):
+        return True  # Names for the node form; no core configuration is read or changed.
     # Admin / role / platform / hierarchy management — never for depth 1 or 2
     if res in {
         "admins",

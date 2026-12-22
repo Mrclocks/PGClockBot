@@ -1,0 +1,79 @@
+{% from "_ds.html" import ds_sec, ds_unlimited, ds_foot %}
+{#- Body of «ساخت نود» and «ویرایش نود» (pg_node_form_pages.py). The API key and certificate are never sent here. -#}
+{% set editing = node_id is not none %}
+<form method="post" action="{{ '/pg/nodes/%d/edit' | format(node_id) if editing else '/pg/nodes' }}" class="form-stack ds-body" id="pg-node-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  {% call ds_sec('نشانی', extra_class='ds-sec-first') %}
+    <label class="form-field">نام
+      <input name="name" required maxlength="256" autocomplete="off" value="{{ values.name }}" />
+    </label>
+    <label class="form-field">آدرس
+      <input name="address" required autocomplete="off" dir="ltr" placeholder="192.168.1.1" value="{{ values.address }}" />
+    </label>
+    <div class="ds-grid-2">
+      <label class="form-field">پورت نود
+        <input name="port" type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.port }}" />
+      </label>
+      <label class="form-field">پورت API
+        <input name="api_port" type="number" min="1" max="65535" dir="ltr" inputmode="numeric" value="{{ values.api_port }}" />
+      </label>
+    </div>
+  {% endcall %}
+  {% call ds_sec('اتصال') %}
+    {% if cores %}
+    <label class="form-field">هسته
+      <select name="core_config_id" required>
+        {% set core_ids = cores | map(attribute='id') | map('string') | list %}
+        {% if values.core_config_id not in core_ids %}
+        <option value="{{ values.core_config_id }}" selected>{{ 'هستهٔ فعلی' if values.core_config_id else '— انتخاب هسته —' }}</option>
+        {% endif %}
+        {% for core in cores %}
+        <option value="{{ core.id }}"{% if core.id | string == values.core_config_id %} selected{% endif %}>{{ core.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% else %}
+    <label class="form-field">شناسهٔ هسته
+      <input name="core_config_id" type="number" min="1"{% if not editing %} required{% endif %} dir="ltr" inputmode="numeric" value="{{ values.core_config_id }}" />
+      <small class="muted">فهرست هسته‌ها در دسترس نیست؛ شناسه را از پاسارگارد وارد کنید</small>
+    </label>
+    {% endif %}
+    <div class="ds-grid-2">
+      <label class="form-field">نوع اتصال
+        <select name="connection_type">
+          {% for kind in ['grpc', 'rest'] %}
+          <option value="{{ kind }}"{% if kind == values.connection_type %} selected{% endif %}>{{ kind }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="form-field">زنده نگه‌داشتن
+        <span class="ds-unit"><input name="keep_alive" type="number" min="0" max="86400" dir="ltr" inputmode="numeric" value="{{ values.keep_alive }}" /><span class="ds-unit-label">ثانیه</span></span>
+      </label>
+    </div>
+  {% endcall %}
+  {% call ds_sec('مصرف') %}
+    <label class="form-field">ضریب مصرف
+      <input name="usage_coefficient" type="number" min="0" max="1000" step="any" dir="ltr" inputmode="decimal" value="{{ values.usage_coefficient }}" />
+      <small class="muted">مصرف کاربر روی این نود در این عدد ضرب می‌شود</small>
+    </label>
+    {{ ds_unlimited('سقف مصرف نود', 'data_limit_gb', 'pg-node-limit', 'گیگ', value=values.data_limit_gb, step='any') }}
+    <label class="form-field">ریست دوره‌ای مصرف
+      <select name="data_limit_reset_strategy">
+        {% for key, label in reset_strategies.items() %}
+        <option value="{{ key }}"{% if key == values.data_limit_reset_strategy %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  {% endcall %}
+  {% call ds_sec('کلید و گواهی') %}
+    <label class="form-field">کلید API نود
+      <input name="api_key"{% if not editing %} required{% endif %} autocomplete="off" dir="ltr" />
+      {% if editing %}<small class="muted">خالی: کلید فعلی می‌ماند</small>{% endif %}
+    </label>
+    <label class="form-field">گواهی سرور
+      <textarea name="server_ca" rows="4"{% if not editing %} required{% endif %} dir="ltr" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+      {% if editing %}<small class="muted">خالی: گواهی فعلی می‌ماند</small>{% endif %}
+    </label>
+  {% endcall %}
+  {{ ds_foot('ذخیره' if editing else 'ساخت نود') }}
+</form>
