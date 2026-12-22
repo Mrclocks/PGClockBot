@@ -2,6 +2,9 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import switch, oversell_create_switch, row_actions, modal_title, page_header, act_label %}
 {% from "_ds.html" import ds_fragment_modal %}
+{% macro edit_opener(uname) -%}
+data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | urlencode }}/edit" data-modal-load-target="modal-pg-admin-edit-body"
+{%- endmacro %}
 {% block title %}ادمین‌های پاسارگارد{% endblock %}
 {% block content %}
 {% call(slot) page_header('admins', 'ادمین‌های پاسارگارد', 'pg', help='pg-admins') %}
@@ -37,9 +40,20 @@
       {% set st = (web_status or {}).get(key) or {} %}
       {% set usage = (admin_usage or {}).get(key) or {} %}
       {% set src = st.get('source') or 'none' %}
+      {% set may_change_row = uname and src not in ('owner', 'reseller') and key != viewer_admin and not (a.get('role') or {}).get('is_owner') %}
+      {% set can_edit_row = can_edit_admins and may_change_row %}
       <tr>
         <td class="mono col-hide-sm">{{ a.get('id') or '—' }}</td>
-        <td class="li-title"><bdi dir="ltr">{{ uname or '—' }}</bdi></td>
+        <td class="li-title">
+          {#- The name opens the row's own edit: the admin form, or the representative's page. -#}
+          {%- if can_edit_row -%}
+          <button type="button" class="cell-name-text cell-name-link" dir="ltr" aria-label="ویرایش {{ uname }}" {{ edit_opener(uname) }}>{{ uname }}</button>
+          {%- elif src == 'reseller' and st.get('reseller_user_id') -%}
+          <a class="cell-name-text cell-name-link" dir="ltr" aria-label="ویرایش {{ uname }}" href="/resellers/{{ st.get('reseller_user_id') }}/edit">{{ uname }}</a>
+          {%- else -%}
+          <bdi dir="ltr">{{ uname or '—' }}</bdi>
+          {%- endif -%}
+        </td>
         <td class="mono muted col-hide-sm li-sub">
           {#- On phones line two: role and status, then users used. -#}
           {% if a.get('role') and a.get('role').get('name') %}{{ a.get('role').get('name') }} · {% endif %}
@@ -136,18 +150,15 @@
             <button type="button" class="btn btn-sm btn-ghost"
               data-modal-open="modal-reseller-{{ loop.index }}">{{ icon('plus', 'btn-ico') }}اعطای نماینده</button>
             {% endif %}
-            {% if uname and src != 'reseller' and key != viewer_admin and (can_edit_admins or can_reset_admins) and not (a.get('role') or {}).get('is_owner') %}
-            {% if can_edit_admins %}
-            <button type="button" class="btn btn-sm btn-ghost" data-modal-open="modal-pg-admin-edit"
-              data-modal-load="/pg/admins/{{ uname | urlencode }}/edit" data-modal-load-target="modal-pg-admin-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش ادمین</button>
+            {% if can_edit_row %}
+            <button type="button" class="btn btn-sm btn-ghost" {{ edit_opener(uname) }}>{{ icon('edit', 'btn-ico') }}ویرایش ادمین</button>
             {% endif %}
-            {% if can_reset_admins %}
+            {% if can_reset_admins and may_change_row %}
             <form method="post" action="/pg/admins/{{ uname | urlencode }}/reset-usage" data-confirm-reason="1" data-confirm-reason-label="علت ریست مصرف" data-confirm-reason-name="reason"
               data-confirm="مصرف ثبت‌شدهٔ ادمین «{{ uname }}» صفر شود؟ مصرف کاربرهایش تغییر نمی‌کند." data-confirm-title="ریست مصرف ادمین" data-confirm-warn="1" data-confirm-label="ریست">
               <input type="hidden" name="reason" value="" />
               <button class="btn btn-sm btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}ریست مصرف</button>
             </form>
-            {% endif %}
             {% endif %}
             {% if uname %}
             <button type="button" class="btn btn-sm btn-ghost" data-modal-open="modal-pg-admin-usage"

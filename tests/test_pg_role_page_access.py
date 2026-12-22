@@ -102,6 +102,15 @@ class PageAccessTests(PgRoleCase):
 class UserActionTests(PgRoleCase):
     EDIT_ONLY = {"users": {"read": True, "create": True, "update": True}}
 
+    async def test_a_name_opens_the_edit_form_only_for_a_role_that_edits_users(self) -> None:
+        name = re.compile(r'<button [^>]*data-modal-open="modal-pg-user-edit"[^>]*data-uid="1"[^>]*>' + SHOP_USER["username"])
+        self.use_role(self.EDIT_ONLY)
+        self.assertRegex((await self.get("/pg/users")).text, name)
+        self.use_role({"users": {"read": True}})
+        page = (await self.get("/pg/users")).text
+        self.assertIn(SHOP_USER["username"], page)
+        self.assertNotRegex(page, r'<button [^>]*data-modal-open="modal-pg-user-edit"')
+
     async def test_editing_users_does_not_offer_reset_or_revoke(self) -> None:
         self.use_role(self.EDIT_ONLY)
         response = await self.get("/pg/users")
