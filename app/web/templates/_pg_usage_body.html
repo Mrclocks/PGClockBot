@@ -1,0 +1,21 @@
+{#- Body of «مصرف» of a user, node or admin (pg_usage_pages.py); drawn by sales-chart.js. ``charts`` holds the 7 and 30 day series in bytes. -#}
+<div class="form-stack ds-body">
+  <section class="home-sales-card" aria-label="مصرف روزانه" data-sales-chart data-metric="value" data-unit="bytes"
+    data-title="مصرف روزانه" data-prev-none="دورهٔ قبل مصرفی نداشت" data-initial-days="7"
+    data-trend='{{ charts[7] | tojson }}' data-trend-30='{{ charts[30] | tojson }}'>
+    <div class="home-sales-head">
+      <h3 class="ds-sec-title">{% if name %}<bdi dir="ltr">{{ name }}</bdi>{% else %}مصرف روزانه{% endif %}</h3>
+      <div class="sales-seg" role="group" aria-label="بازهٔ نمودار">
+        <button type="button" class="on" data-range="7" aria-pressed="true">۷ روز</button>
+        <button type="button" data-range="30" aria-pressed="false">۳۰ روز</button>
+      </div>
+    </div>
+    <div class="sales-total">
+      <strong data-total>{{ charts[7].total | bytes }}</strong>
+      <span class="sales-delta flat" data-delta></span>
+    </div>
+    <div class="sales-plot-wrap"><div class="sales-plot" data-plot tabindex="0" role="img" aria-label="مصرف روزانه"></div></div>
+    <p class="muted sales-empty" data-empty{% if charts[7].has_data %} hidden{% endif %}>در این بازه مصرفی ثبت نشده است.</p>
+    <p class="muted sales-error" data-error>دریافت نمودار ممکن نشد؛ دوباره باز کنید.</p>
+  </section>
+</div>

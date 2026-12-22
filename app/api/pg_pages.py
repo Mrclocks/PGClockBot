@@ -1528,6 +1528,7 @@ def register_pg_pages(
                 flash_ok=ok,
                 can_reconnect=bool(node_acts.get("reconnect") or staff_pg_action(staff, "nodes", "reconnect")),
                 can_create=bool(node_acts.get("create") or staff_pg_action(staff, "nodes", "create")),
+                can_see_usage=staff_pg_action(staff, "nodes", "stats"),
                 can_update=bool(node_acts.get("update") or staff_pg_action(staff, "nodes", "update")),
                 can_delete=bool(node_acts.get("delete") or staff_pg_action(staff, "nodes", "delete")),
                 active="pg_nodes",

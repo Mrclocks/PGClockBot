@@ -962,8 +962,14 @@ class PasarGuardClient:
             params={"admin_username": admin_username},
         )
 
-    async def get_user_usage(self, user_id: int) -> Any:
-        return await self.request("GET", f"/api/user/by-id/{user_id}/usage")
+    async def get_user_usage(self, user_id: int, **query: Any) -> Any:
+        return await self.request("GET", f"/api/user/by-id/{user_id}/usage", params=query)
+
+    async def get_node_usage(self, node_id: int, **query: Any) -> Any:
+        return await self.request("GET", "/api/node/usage", params={"node_id": node_id, **query})
+
+    async def get_admin_usage(self, username: str, **query: Any) -> Any:
+        return await self.request("GET", f"/api/admin/{quote(username, safe='')}/usage", params=query)
 
     async def get_user_templates(self) -> Any:
         return await self.request("GET", "/api/user_templates")

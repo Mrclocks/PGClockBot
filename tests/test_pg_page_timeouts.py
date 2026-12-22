@@ -19,6 +19,9 @@ MODALS = (
     "/pg/templates/4/edit",
     "/pg/hosts/new",
     "/pg/hosts/5/edit",
+    "/pg/users/7/usage",
+    "/pg/nodes/3/usage",
+    "/pg/admins/ali/usage",
 )
 ACTIONS = (
     "/pg/admins/ali/edit",

@@ -148,6 +148,8 @@
             {% endif %}
             {% endif %}
             {% if uname %}
+            <button type="button" class="btn btn-sm btn-ghost" data-modal-open="modal-pg-admin-usage"
+              data-modal-load="/pg/admins/{{ uname | urlencode }}/usage" data-modal-load-target="modal-pg-admin-usage-body">{{ icon('sales', 'btn-ico') }}نمودار مصرف</button>
             <form method="post" action="/pg/admins/{{ uname }}/delete"
               {% if src == 'reseller' %}
               data-confirm="ادمین پاسارگارد «{{ uname }}» و نمایندگی/ربات فروشگاه متصل هم حذف شوند؟ این عمل برگشت‌ناپذیر است. علت برای شخص حذف‌شده ارسال می‌شود."
@@ -185,6 +187,8 @@
   {% endif %}
 </div>
 
+{{ ds_fragment_modal('modal-pg-admin-usage', 'sales', 'مصرف ادمین') }}
+<script src="/static/sales-chart.js?v={{ asset_v('sales-chart.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {% if can_edit_admins %}{{ ds_fragment_modal('modal-pg-admin-edit', 'edit', 'ویرایش ادمین') }}{% endif %}
 
 {% for a in admins or [] %}

@@ -47,3 +47,12 @@ assert.ok(path.startsWith('M0,100'));
 assert.strictEqual(chart.monotonePath([]), '');
 assert.strictEqual(chart.monotonePath([[5, 5]]), 'M5,5');
 console.log('sales-chart ok');
+
+// Traffic: the largest unit that keeps the figure at one or more, and round steps in that unit.
+assert.strictEqual(chart.formatBytes(0), '۰ بایت');
+assert.strictEqual(chart.formatBytes(12.5 * Math.pow(1024, 3)), '۱۲٫۵ گیگابایت');
+assert.strictEqual(chart.formatBytes(2 * Math.pow(1024, 4)), '۲ ترابایت');
+const traffic = chart.niceByteScale(7 * Math.pow(1024, 3));
+assert.strictEqual(traffic.step / Math.pow(1024, 3), 2);
+assert.ok(traffic.max >= 7 * Math.pow(1024, 3));
+assert.ok(chart.niceByteScale(0).step > 0);
