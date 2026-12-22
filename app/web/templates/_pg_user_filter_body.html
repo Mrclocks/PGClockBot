@@ -1,0 +1,28 @@
+{% from "_ds.html" import ds_sec, ds_foot %}
+{#- Body of «فیلتر کاربران» (pg_user_filter_pages.py). ``admins`` is none when only the account's own users are listed. -#}
+<form method="get" action="/pg/users" class="form-stack ds-body" id="pg-user-filter-form">
+  {% for name, value in [('q', query.q), ('status', query.status), ('sort', query.sort if query.sort != 'n' else '')] if value %}
+  <input type="hidden" name="{{ name }}" value="{{ value }}" />
+  {% endfor %}
+  {% call ds_sec('نمایش', extra_class='ds-sec-first') %}
+    <label class="form-field">گروه
+      <select name="group">
+        <option value="">همهٔ گروه‌ها</option>
+        {% for group in groups %}
+        <option value="{{ group.id }}"{% if group.id == query.group %} selected{% endif %}>{{ group.name or group.id }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if admins is not none %}
+    <label class="form-field">ادمین مالک
+      <select name="admin">
+        <option value="">همهٔ ادمین‌ها</option>
+        {% for name in admins %}
+        <option value="{{ name }}"{% if name == query.admin %} selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+  {% endcall %}
+  {{ ds_foot('نمایش کاربران') }}
+</form>
