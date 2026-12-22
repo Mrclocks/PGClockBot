@@ -44,6 +44,7 @@ NOTICE_SCREENS: frozenset[str] = frozenset({
     "adm:dash",
     "nv:adm:backup",
     "nv:adm:pg",
+    "adm:pg:nodes",
     "nv:adm:resellers",
     "nv:res:home",
     # The scenario list, and the confirmation of the «panel is down» scenario (it acts only on «اجرا»).

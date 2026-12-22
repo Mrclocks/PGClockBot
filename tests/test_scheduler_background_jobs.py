@@ -37,6 +37,8 @@ OPERATIONS = {
     "connection_status",
     # Cheap authenticated probe that heals/rebuilds the PasarGuard link; needs no bot.
     "pg_link_watchdog",
+    # Reads the node list and messages the owners through its own bot instance.
+    "pg_node_alerts",
     "bbc_settlement_poll",
     # Re-reads open CardPay payments and finishes crashed settles; needs no running bot.
     "cardpay_settlement_poll",

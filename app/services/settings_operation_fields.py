@@ -57,6 +57,7 @@ OPERATIONS_FIELDS: list[Field] = [
 PG_LINK_HEALTH_FIELDS: list[Field] = [
     ("pg_link_watchdog_enabled", "پایش خودکار ارتباط", "toggle"),
     ("pg_link_alerts_enabled", "اعلان قطع و وصل", "toggle"),
+    ("pg_node_alerts_enabled", "اعلان قطع و وصل نودها", "toggle"),
 ]
 
 SALES_STATE_FIELDS: list[Field] = [
