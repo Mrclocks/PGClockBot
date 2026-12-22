@@ -7,10 +7,11 @@ from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select, update
 
-from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
+from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile, UserService
 from app.services import representative_desk as desk
 from app.services.org_principals import attach_org_principal_fields, get_principal
 from app.services.pg_admin_subscription import get_subscription, sync_pg_capacity_from_sub
+from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.provision_gate import hold_create_volume
 from app.services.representative_access import settle_logins
 from app.services.representative_cascade import settle_children
@@ -114,6 +115,24 @@ class UntouchedTests(EarlierCase):
         await self.set(OrgPrincipal, OrgPrincipal.id == self.capped.principal_id, status="disabled")
         async with self.Session() as session:
             self.assertEqual(await sum_allocated_bytes(session, self.parent.shop_id), 0)
+
+    async def test_turning_one_on_again_needs_room_in_the_parent(self) -> None:
+        # Its volume was free for the parent meanwhile, so the same volume must not be sold twice.
+        staff, pid = await self.staff(), self.capped.principal_id
+        await self.set(OrgPrincipal, OrgPrincipal.id == pid, status="disabled")
+        async with self.Session() as session:
+            session.add(UserService(
+                bot_user_id=self.parent.shop_id, pg_username="sold", shop_id=self.parent.shop_id,
+                quota_data_limit_bytes=151 * GB,
+            ))
+            await session.commit()
+        async with self.Session() as session:
+            with self.assertRaises(PrincipalLifecycleError):
+                await desk.switch_child(session, staff, pid, on=True)
+        await self.set(UserService, UserService.pg_username == "sold", quota_data_limit_bytes=150 * GB)
+        async with self.Session() as session:
+            await desk.switch_child(session, staff, pid, on=True)
+            self.assertEqual((await get_principal(session, pid)).status, "active")
 
     async def test_the_list_shows_them_as_working(self) -> None:
         staff = await self.staff()

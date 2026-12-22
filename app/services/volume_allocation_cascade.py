@@ -112,6 +112,16 @@ async def assert_parent_has_room(session: AsyncSession, *, pg_username: str, pre
         )
 
 
+async def assert_parent_has_room_for_reenabled(session: AsyncSession, child: OrgPrincipal) -> None:
+    """A sub-representative without a share counts again when it is turned on: its whole ceiling must fit.
+
+    The status is already flushed. A share is counted in any status, so turning it on adds nothing.
+    """
+    profile = await session.get(ResellerProfile, int(child.reseller_profile_id or 0))
+    if profile is not None and profile.pg_admin_username and not profile.shares_parent_package:
+        await assert_parent_has_room(session, pg_username=profile.pg_admin_username, previous_total_gb=0)
+
+
 async def assert_child_growth_fits(session: AsyncSession, *, pg_username: str, add_gb: int) -> None:
     """Check ``add_gb`` more for a child before anything is written (the extra-volume purchase)."""
     if isinstance(add_gb, bool) or not isinstance(add_gb, int) or add_gb <= 0:
