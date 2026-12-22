@@ -18,7 +18,7 @@ from app.services.shop_bundle import shop_bundle_allowed_setting_keys
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
 
 SHOP_ID = 5
-PG_LINK_KEYS = ("pg_link_watchdog_enabled", "pg_link_alerts_enabled")
+PG_LINK_KEYS = ("pg_link_watchdog_enabled", "pg_link_alerts_enabled", "pg_node_alerts_enabled")
 OPERATIONS_KEYS = ("action_center_expire_days", "one_tap_renew_enabled", "capacity_warn_pct", "funnel_tracking_enabled")
 MONITOR_ADMIN_KEYS = (
     "connection_status_admin_title",

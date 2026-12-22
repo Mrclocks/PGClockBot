@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon as btn_icon %}
-{#- One service's staff hold: its state line, and «غیرفعال‌سازی سرویس» / «فعال‌سازی دوباره».
+{#- One service's staff hold: its state line, and «غیرفعال‌سازی» / «فعال‌سازی دوباره».
     ``hold`` is the service's open hold (status, label, reason, releasable) or none; ``can_hold``
     says this staff may place holds. The route re-checks the permission and the shop on every post. -#}
 {% macro service_hold_state(hold) -%}
@@ -17,7 +17,7 @@
       data-confirm-label="فعال کن">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="action" value="enable" />
-  <button class="btn btn-sm" type="submit">{{ btn_icon('refresh', 'btn-ico') }}فعال‌سازی دوبارهٔ سرویس</button>
+  <button class="btn" type="submit">{{ btn_icon('refresh', 'btn-ico') }}فعال‌سازی دوبارهٔ سرویس</button>
 </form>
   {% endif %}
 {% elif can_hold and service.pg_user_id and not service.is_cancelled and not service.cancellation_pending and service.remark not in ['linked', 'imported'] %}
@@ -32,7 +32,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="action" value="disable" />
   <input type="hidden" name="reason" value="" />
-  <button class="btn btn-sm btn-danger" type="submit">{{ btn_icon('power', 'btn-ico') }}غیرفعال‌سازی سرویس</button>
+  <button class="btn btn-danger" type="submit" aria-label="غیرفعال‌سازی سرویس">{{ btn_icon('power', 'btn-ico') }}غیرفعال‌سازی</button>
 </form>
 {% endif %}
 {%- endmacro %}

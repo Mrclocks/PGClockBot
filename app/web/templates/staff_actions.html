@@ -4,7 +4,7 @@
 {% block title %}گزارش کارکنان{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('users', 'گزارش کارکنان', 'neutral') }}
+{{ page_header('receipt', 'گزارش کارکنان', 'neutral') }}
 <p class="muted page-intro">کارهای مهم کارکنان همین فروشگاه، تازه‌ترین در بالا. این فهرست قابل ویرایش یا حذف نیست.</p>
 
 <div class="card card-flush">
@@ -12,6 +12,7 @@
     <table class="table-compact table-list-sm">
       <thead>
         <tr>
+          <th class="li-head" scope="col"><span class="li-count">{{ actions | length | num }} کار</span></th>
           <th>زمان</th>
           <th>انجام‌دهنده</th>
           <th>کار</th>
@@ -23,11 +24,11 @@
       <tbody>
       {% for a in actions %}
         <tr>
-          <td><bdi dir="ltr" class="mono">{{ a.when }}</bdi></td>
-          <td><span dir="auto">{{ a.actor }}</span><div class="muted li-hide">{{ a.actor_kind }}</div></td>
-          <td>{{ a.action }}</td>
+          <td><bdi dir="ltr" class="mono">{{ a.when | fa }}</bdi></td>
+          <td class="li-sub"><span dir="auto">{{ a.actor }}</span><div class="muted li-hide">{{ a.actor_kind }}</div><span class="li-only">· <bdi dir="ltr">{{ a.when | fa }}</bdi> · <bdi>{{ a.target }}</bdi>{% if a.reason %} · <bdi>{{ a.reason }}</bdi>{% endif %}</span></td>
+          <td class="li-title"><span class="cell-name-text">{{ a.action }}</span></td>
           <td><bdi dir="ltr">{{ a.target }}</bdi></td>
-          <td>{% if a.amount is not none %}<span class="mono" dir="ltr">{{ a.amount | money }}</span>{% else %}—{% endif %}</td>
+          <td class="li-value">{% if a.amount is not none %}<span class="mono" dir="ltr">{{ a.amount | money }}</span>{% else %}<span class="li-hide">—</span>{% endif %}</td>
           <td class="col-hide-sm"><span dir="auto">{{ a.reason or '—' }}</span></td>
         </tr>
       {% else %}

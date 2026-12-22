@@ -51,7 +51,7 @@ def active(v: NavViewer, path: str, tab: str = "") -> list[str]:
 class SidebarPerRoleTests(unittest.TestCase):
     def test_owner_sees_system_shop_and_pasarguard_sections_in_order(self) -> None:
         nav = labels(OWNER)
-        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "تنظیمات سیستم", "ابزار و پاکسازی", "گزارش کارکنان"])
+        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "ابزار و پاکسازی", "گزارش کارکنان", "تنظیمات سیستم"])
         self.assertEqual(nav["shop"], ["نمای کلی فروشگاه", "کاربران ربات", "نمایندگان", "مالی", "پلن‌ها", "پشتیبانی",
                                        "پیام گروهی", "بازاریابی", "مشتری و سرویس", "تنظیمات ربات"])
         self.assertLessEqual(len(nav["shop"]), 10)

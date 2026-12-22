@@ -51,6 +51,7 @@ from app.services.pasarguard import (
     user_subscription_url,
 )
 from app.services.pg_access import staff_user_actions
+from app.services.pg_overview import traffic_meter
 from app.services.plan_hwid import plan_hwid_value, template_followup_payload
 from app.services.plan_start import delivery_on_hold, delivery_wait_seconds
 from app.services.plan_panel_groups import assert_panel_assigned_group, plan_uses_panel_groups
@@ -181,6 +182,7 @@ class ServiceSnapshot:
     expire_text: str
     subscription_url: str | None
     error: str | None = None
+    usage: dict[str, Any] | None = None
 
     @property
     def connection(self) -> list[ConnectionRow]:
@@ -321,6 +323,7 @@ def _snapshot_from_panel(service: UserService, url: str | None, info: dict) -> S
         expire_text=format_expire_short(exp_raw, status=status_raw, expire_duration=hold_dur),
         subscription_url=live_url or url,
         error=None,
+        usage=traffic_meter(used, limit_n),
     )
 
 

@@ -192,34 +192,38 @@
 </section>
 
 {% if pg_limits and pg_limits.ready %}
-{% from "_pg_quota_gauges.html" import pg_quota_gauge, pg_quota_exhausted_banners %}
+{% from "_pg_quota_gauges.html" import quota_bar, pg_quota_exhausted_banners %}
 <section class="edit-section reseller-usage">
-  <header class="edit-section-head reseller-section-head">
-    <h3>مصرف و محدودیت پاسارگارد</h3>
-    {% if pg_limits.status_label %}<span class="badge {{ pg_limits.status_badge or 'neutral' }}">{{ pg_limits.status_label }}</span>{% endif %}
+  <header class="edit-section-head">
+    <div class="edit-section-title">
+      <h3>مصرف و محدودیت پاسارگارد</h3>
+      {% if pg_limits.status_label %}<span class="badge {{ pg_limits.status_badge or 'neutral' }}">{{ pg_limits.status_label }}</span>{% endif %}
+    </div>
   </header>
-  {% if pg_limits.username or pg_limits.role_name %}
-  <div class="reseller-usage-meta">
-    {% if pg_limits.username %}<span class="reseller-chip">ادمین <code dir="ltr">{{ pg_limits.username }}</code></span>{% endif %}
-    {% if pg_limits.role_name %}<span class="reseller-chip">نقش <bdi>{{ pg_limits.role_name }}</bdi></span>{% endif %}
-  </div>
-  {% endif %}
   {{ pg_quota_exhausted_banners(pg_limits.users, pg_limits.traffic) }}
-  {% if pg_limits.users or pg_limits.traffic %}
-  <div class="home-gauges pg-quota-gauges pg-quota-gauges-embed">
-    {% if pg_limits.users %}
-    {{ pg_quota_gauge(pg_limits.users, 'کاربران', 'Users', 'pg-users') }}
+  {% if pg_limits.traffic %}{{ quota_bar(pg_limits.traffic, 'حجم') }}{% endif %}
+  {% if pg_limits.users %}{{ quota_bar(pg_limits.users, 'کاربران') }}{% endif %}
+  {% if pg_limits.username or pg_limits.role_name or pg_limits.lifetime_text %}
+  <ul class="payg-meta">
+    {% if pg_limits.username %}
+    <li>
+      <span class="payg-meta-label">ادمین</span>
+      <span class="payg-meta-value"><bdi dir="ltr">{{ pg_limits.username }}</bdi></span>
+    </li>
     {% endif %}
-    {% if pg_limits.traffic %}
-    {{ pg_quota_gauge(pg_limits.traffic, 'حجم', 'Traffic', 'pg-traffic') }}
+    {% if pg_limits.role_name %}
+    <li>
+      <span class="payg-meta-label">نقش</span>
+      <span class="payg-meta-value"><bdi>{{ pg_limits.role_name }}</bdi></span>
+    </li>
     {% endif %}
-  </div>
-  {% endif %}
-  {% if pg_limits.lifetime_text %}
-  <div class="reseller-usage-total">
-    <span>مصرف کل از ابتدا{% if is_payg %} · مبنای صورتحساب{% endif %}</span>
-    <strong class="num-ratio">{{ pg_limits.lifetime_text }}</strong>
-  </div>
+    {% if pg_limits.lifetime_text %}
+    <li>
+      <span class="payg-meta-label">مصرف کل از ابتدا{% if is_payg %} · مبنای صورتحساب{% endif %}</span>
+      <span class="payg-meta-value num-ratio">{{ pg_limits.lifetime_text | fa }}</span>
+    </li>
+    {% endif %}
+  </ul>
   {% endif %}
 </section>
 {% endif %}
@@ -364,10 +368,12 @@
 {% set statement_labels = {'issued': 'پرداخت‌نشده', 'paid': 'پرداخت‌شده', 'written_off': 'بخشیده‌شده'} %}
 {% set statement_tones = {'issued': 'warn', 'paid': 'ok', 'written_off': 'neutral'} %}
 <section class="edit-section" id="reseller-credit">
-  <header class="edit-section-head reseller-section-head">
-    <h3>اعتبار</h3>
-    {% if credit.status in credit_labels %}<span class="badge {{ 'info' if credit.status == 'frozen' else 'rejected' }}">{{ credit_labels[credit.status] }}</span>
-    {% else %}<span class="badge approved">فعال</span>{% endif %}
+  <header class="edit-section-head">
+    <div class="edit-section-title">
+      <h3>اعتبار</h3>
+      {% if credit.status in credit_labels %}<span class="badge {{ 'info' if credit.status == 'frozen' else 'rejected' }}">{{ credit_labels[credit.status] }}</span>
+      {% else %}<span class="badge approved">فعال</span>{% endif %}
+    </div>
   </header>
   <div class="reseller-stat-grid">
     <div class="stat">
@@ -455,13 +461,15 @@
 
 {% if is_payg %}
 <section class="edit-section">
-  <header class="edit-section-head reseller-section-head">
-    <h3>مدیریت PAYG</h3>
-    {% if profile.billing_suspended_at %}
-    <span class="badge rejected" aria-label="وضعیت: مسدود">مسدود</span>
-    {% else %}
-    <span class="badge approved" aria-label="وضعیت: فعال">فعال</span>
-    {% endif %}
+  <header class="edit-section-head">
+    <div class="edit-section-title">
+      <h3>مدیریت PAYG</h3>
+      {% if profile.billing_suspended_at %}
+      <span class="badge rejected" aria-label="وضعیت: مسدود">مسدود</span>
+      {% else %}
+      <span class="badge approved" aria-label="وضعیت: فعال">فعال</span>
+      {% endif %}
+    </div>
   </header>
   {% if profile.billing_suspended_at %}
   <div class="flash err" role="alert">

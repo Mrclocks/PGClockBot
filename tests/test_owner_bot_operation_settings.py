@@ -28,6 +28,7 @@ NEW_KEYS = (
     "funnel_tracking_enabled",
     "pg_link_watchdog_enabled",
     "pg_link_alerts_enabled",
+    "pg_node_alerts_enabled",
     "shop_maintenance_enabled",
     "shop_maintenance_text",
     "receipt_auto_match_enabled",

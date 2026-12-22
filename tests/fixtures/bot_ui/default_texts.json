@@ -699,6 +699,7 @@
   "pending_order_ttl_hours": "48",
   "pg_link_alerts_enabled": "1",
   "pg_link_watchdog_enabled": "1",
+  "pg_node_alerts_enabled": "1",
   "pg_username_pattern": "{prefix}_{random}{suffix}",
   "pg_username_prefix": "clk",
   "pg_username_suffix": "",

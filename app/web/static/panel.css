@@ -1665,7 +1665,7 @@ html { -webkit-tap-highlight-color: transparent; }
 /* Vazirmatn keeps room below the baseline for Persian letters, so a Latin label (an inbound tag, an address) sits
    about 2px above the middle of its capsule. A label that reads left to right is trimmed to its cap height and
    baseline, so the capsule centres the letters themselves; Persian labels keep the font's own box. */
-:is(.ui-switch-chip, .btn, .badge, .ds-badge, .ds-tag, .template-variable-token, .reseller-chip, .ui-select-toggle) :is([dir="ltr"], [dir="auto"]):dir(ltr),
+:is(.ui-switch-chip, .btn, .badge, .ds-badge, .ds-tag, .template-variable-token, .ui-select-toggle) :is([dir="ltr"], [dir="auto"]):dir(ltr),
 :is(.list-editor-chip, .list-editor-value):dir(ltr) {
   text-box: trim-both cap alphabetic;
 }
@@ -3156,6 +3156,8 @@ a.btn.btn-ghost:hover {
   padding: 0 var(--card-pad) var(--space-2);
   margin-top: calc(-1 * var(--space-1));
 }
+/* With a button in the title row the caption starts below the button, not against its edge. */
+.card.card-flush > .card-flush-head:has(.btn) + p.muted { margin-top: 0; }
 .card.card-flush > .flash {
   margin: 0 var(--card-pad) var(--space-2);
 }
@@ -3444,8 +3446,10 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
   background-color: rgba(239, 68, 68, 0.16);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fca5a5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E");
 }
-/* Icon drawn in the markup (alerts revealed by script); replaces the ::before box */
-.flash.flash-has-ico::before { content: none; }
+/* Icon drawn in the page by flash-icons.js or the template; replaces the ::before box, which some mobile
+   browsers paint without its picture. */
+.flash.flash-has-ico::before,
+.flash:has(> .flash-ico)::before { content: none; }
 .flash-ico {
   flex: 0 0 auto;
   display: inline-flex;
@@ -3456,8 +3460,7 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
   border-radius: var(--r-sm);
 }
 .flash-ico svg { width: 15px; height: 15px; }
-.flash.warn .flash-ico { background-color: rgba(234, 179, 8, 0.16); }
-html[data-theme="light"] .flash.warn .flash-ico { background-color: rgba(202, 138, 4, 0.14); }
+.flash-ico { background-color: color-mix(in srgb, currentColor 16%, transparent); }
 /* A group's warning sits inside its box, under the title */
 .settings-card > .settings-group-notice {
   align-items: flex-start;
@@ -4861,6 +4864,9 @@ form.settings-form > .actions.sticky-actions,
   unicode-bidi: plaintext;
   align-self: stretch;
 }
+/* The same caption as the other settings cards: from the card's edge, caption size, one idea per line. */
+#identity-help .identity-help-lines { padding: 0; font-size: var(--fs-2); line-height: 1.7; }
+#identity-help .identity-help-lines li + li { margin-top: var(--space-1); }
 
 .progress-wrap { margin: var(--space-1) 0 var(--space-2); }
 .progress-bar {
@@ -6440,8 +6446,10 @@ html[data-theme="light"] .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-stic
   min-width: 0;
 }
 .user-edit-fields--2 {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+/* Two steppers side by side on a narrow phone: the number gives way before the buttons leave the capsule. */
+.user-edit-fields--2 .form-field > .num-stepper > .num-stepper-input { min-width: 0; }
 .user-edit-inline-row {
   display: flex;
   flex-wrap: wrap;
@@ -6551,8 +6559,8 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
 }
 .svc-item-title {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-1);
   min-width: 0;
 }
@@ -6562,7 +6570,8 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.svc-item-id {
+.svc-item .payg-meta { margin: 0; }
+.svc-item p.svc-item-id {
   margin: 0;
   font-size: var(--fs-2);
   line-height: 1.4;
@@ -6591,11 +6600,14 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
   overflow-wrap: anywhere;
   text-align: right;
 }
+/* Link buttons: two equal columns; the renewal link takes the full width. */
 .svc-item-links {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1);
 }
+.svc-item-links > .btn { width: 100%; min-width: 0; }
+.svc-item-links > .svc-item-link-wide { grid-column: 1 / -1; }
 .svc-item-ops {
   display: flex;
   flex-direction: column;
@@ -6611,14 +6623,14 @@ html[data-theme="light"] .user-edit-wallet-pill.is-negative {
 .svc-item-ops .user-edit-actions {
   margin-top: 0;
 }
-/* A service's delete actions: equal columns across the full width (their forms hold no fields and are hidden). */
+/* Switching a service off and deleting it: equal columns that wrap before a label is cut. */
 .svc-item-actions {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
 }
-.svc-item-actions > .btn { width: 100%; min-width: 0; }
+.svc-item-actions > * { flex: 1 1 140px; min-width: 0; margin: 0; }
+.svc-item-actions .btn { width: 100%; }
 /* Byte / ratio amounts (حجم، رم، …):
    Logical string stays «1.12 / 10 گیگ» (unit once, after numbers).
    Presentation is RTL so the Persian unit sits on the visual LEFT of the
@@ -6703,52 +6715,7 @@ td.byte-size {
   line-height: 1.45;
 }
 /* Reseller edit: usage/limits and wallet sections share the panel's stat-tile language. */
-.reseller-section-head {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-}
-.reseller-usage-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-bottom: var(--space-2);
-}
-.reseller-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  padding: var(--space-0) var(--space-1_5);
-  border: 1px solid var(--border);
-  border-radius: var(--control-radius);
-  background: var(--muted);
-  color: var(--muted-fg);
-  font-size: var(--fs-2);
-  line-height: 1.6;
-}
-.reseller-chip code,
-.reseller-chip bdi {
-  color: var(--foreground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .reseller-usage .pg-quota-banner { margin: 0 0 var(--space-2); }
-.reseller-usage-total {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-  padding: var(--space-1_5) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-card);
-}
-.reseller-usage-total span { color: var(--muted-fg); font-size: var(--fs-2); }
-.reseller-usage-total strong { font-size: var(--fs-3); font-weight: 650; }
 .reseller-stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -9111,18 +9078,9 @@ html[data-theme="light"] .home-gauge.is-exhausted {
     font-size: var(--fs-1);
     line-height: 1.35;
   }
-  /* Inside edit modals: give gauges full width of the panel */
-  .edit-modal-body .pg-quota-gauges-embed {
-    width: 100%;
-  }
 }
 @media (max-width: 560px) {
   .home-panel-grid { grid-template-columns: 1fr 1fr; }
-  /* Very narrow: still 2-col but denser; avoid stacking that wastes vertical space */
-  .edit-modal-body .pg-quota-gauges {
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-1);
-  }
 }
 
 /* —— Internal panel tickets —— */
@@ -11401,6 +11359,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); }
 .ov-track { height: 8px; border-radius: var(--control-radius); background: color-mix(in srgb, var(--muted-fg) 18%, transparent); overflow: hidden; }
 .ov-fill { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
 .ov-meter p { margin: 6px 0 0; font-size: var(--fs-2); }
+.ov-meter p.quota-bar-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-0) var(--space-1); font-size: var(--fs-2); }
 
 .ov-section { margin-bottom: var(--section-gap); }
 .ov-section .kpi-strip { margin-bottom: 0; }

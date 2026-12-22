@@ -43,6 +43,7 @@ from app.jobs.ticket_reminders import run_ticket_reminders
 from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.pg_bulk_changes import run_pg_bulk_changes
 from app.jobs.pg_link_watchdog import run_pg_link_watchdog
+from app.jobs.pg_node_alerts import run_pg_node_alerts
 from app.jobs.service_cleanup import run_service_cleanup
 from app.jobs.switch_reverts import run_switch_reverts
 from app.jobs.user_photo_cache import run_user_photo_prune
@@ -836,6 +837,8 @@ def start_background_scheduler() -> None:
         ("scheduled_backup", run_scheduled_backup, {"minutes": 30}, 3600),
         ("connection_status", run_connection_status, {"seconds": 60}, 60),
         ("pg_link_watchdog", run_pg_link_watchdog, {"seconds": 60}, 60),
+        # One node-list read per run; nothing at all while its switch is off.
+        ("pg_node_alerts", run_pg_node_alerts, {"seconds": 60}, 60),
         ("bbc_settlement_poll", run_bbc_settlement_poll, {"seconds": 45}, 90),
         ("cardpay_settlement_poll", run_cardpay_settlement_poll, {"seconds": 30}, 60),
         ("psp_settlement_poll", run_psp_settlement_poll, {"seconds": 45}, 90),
