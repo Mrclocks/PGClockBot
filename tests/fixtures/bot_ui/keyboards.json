@@ -1076,6 +1076,12 @@
           "text": "📋 لیست کاربران"
         },
         {
+          "callback_data": "trs:l:all:1",
+          "text": "🛡 اعتماد مشتریان"
+        }
+      ],
+      [
+        {
           "callback_data": "tru:l:all:0",
           "text": "🧪 کاربران تست"
         }
@@ -2150,6 +2156,12 @@
       ],
       [
         {
+          "callback_data": "trs:v:5",
+          "text": "🛡 اعتماد مشتری"
+        }
+      ],
+      [
+        {
           "callback_data": "ahb:c:5",
           "text": "⛔ غیرفعال‌سازی / فعال‌سازی حساب"
         }
@@ -2209,6 +2221,12 @@
         {
           "callback_data": "adm:users:block:5",
           "text": "🔓 رفع مسدودی"
+        }
+      ],
+      [
+        {
+          "callback_data": "trs:v:5",
+          "text": "🛡 اعتماد مشتری"
         }
       ],
       [

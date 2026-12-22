@@ -15,6 +15,7 @@ from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
 from app.bot.screen_settings import screen_settings
+from app.bot.trust_entries import customer_trust_button
 from app.services.button_icons import icon_kwargs
 from app.services.button_styles import (
     get_button_style,
@@ -2337,6 +2338,7 @@ def admin_user_actions(
             ),
         ],
     ]
+    rows.append([customer_trust_button(user_id)])
     if role != "admin":
         rows.append([customer_hold_button(user_id)])
     if has_services:
