@@ -138,10 +138,12 @@ async def close_logins_below(session: AsyncSession, parent_shop_id: int) -> bool
     """Close the logins below a representative whose own was just closed; the caller has committed that."""
     parent, owner = aliased(OrgPrincipal), aliased(ResellerProfile)
     query = _open_logins(aliased(OrgPrincipal), parent)
-    ids = (await session.scalars(
-        query.join(owner, owner.id == parent.reseller_profile_id).where(owner.user_id == int(parent_shop_id))
-    )).all()
-    return await _close(session, [int(i) for i in ids])
+    below = query.join(owner, owner.id == parent.reseller_profile_id).where(owner.user_id == int(parent_shop_id))
+    confirmed, last_id = True, 0
+    while ids := [int(i) for i in await session.scalars(below.where(ResellerProfile.id > last_id))]:
+        confirmed = await _close(session, ids) and confirmed
+        last_id = ids[-1]
+    return confirmed
 
 
 async def settle_logins(session_factory: Callable[[], Any]) -> int:

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-from sqlalchemy import or_, update
+from sqlalchemy import func, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import OrgPrincipal, ResellerProfile
@@ -145,26 +145,11 @@ async def _password_holder(
     return profile
 
 
-async def _claim_rotation_secret(session: AsyncSession, profile: ResellerProfile) -> str:
-    """Save one new password for this shop, or return the one an earlier attempt saved."""
-    candidate = encrypt_secret(generate_compliant_password(ROTATION_PASSWORD_LENGTH))
-    if not candidate:
+def _new_rotation_secret() -> str:
+    secret = encrypt_secret(generate_compliant_password(ROTATION_PASSWORD_LENGTH))
+    if not secret:
         raise ValueError("رمزگذاری رمز تازهٔ پاسارگارد ناموفق بود؛ دوباره تلاش کنید")
-    await session.execute(
-        update(ResellerProfile)
-        .where(
-            ResellerProfile.id == int(profile.id),
-            ResellerProfile.pg_password_rotation_enc.is_(None),
-        )
-        .values(pg_password_rotation_enc=candidate)
-        .execution_options(synchronize_session=False)
-    )
-    await session.commit()
-    await session.refresh(profile)
-    saved = profile.pg_password_rotation_enc or ""
-    if not saved:
-        raise ValueError("ذخیرهٔ رمز تازهٔ پاسارگارد ناموفق بود؛ دوباره تلاش کنید")
-    return saved
+    return secret
 
 
 def _drop_cached_clients(profile: ResellerProfile, holder: object) -> None:
@@ -242,17 +227,34 @@ def open_pg_login(profile: ResellerProfile) -> None:
         profile.pg_password_rotation_enc = None
 
 
-async def _claim_close(session: AsyncSession, profile: ResellerProfile, column: Any) -> bool:
-    """Turn this switch off only if it is still on; whether this call is the one that did it."""
+async def _claim_close(
+    session: AsyncSession, profile: ResellerProfile, still_open: Any, values: dict[Any, Any]
+) -> RotationOutcome | None:
+    """Close with ``values`` only if ``still_open`` holds; None when another request closed it first. Commits.
+
+    A login that was open gets its hidden password saved in the same write, so a crash right after it
+    leaves a change the scheduler finishes, never a closed switch over a password that still works.
+    """
+    hides = pg_login_open(profile) and bool((profile.pg_admin_username or "").strip())
+    if hides:
+        column = ResellerProfile.pg_password_rotation_enc
+        values = {**values, column: func.coalesce(column, _new_rotation_secret())}
     result = await session.execute(
         update(ResellerProfile)
-        .where(ResellerProfile.id == int(profile.id), or_(column.is_(None), column.is_(True)))
-        .values({column: False})
+        .where(ResellerProfile.id == int(profile.id), still_open)
+        .values(values)
         .execution_options(synchronize_session=False)
     )
     await session.commit()
     await session.refresh(profile)
-    return bool(result.rowcount)
+    if not result.rowcount:
+        return None
+    return await finish_pg_password_rotation(session, profile) if hides else RotationOutcome.NOT_NEEDED
+
+
+async def _switch_off(session: AsyncSession, profile: ResellerProfile, column: Any) -> RotationOutcome:
+    outcome = await _claim_close(session, profile, or_(column.is_(None), column.is_(True)), {column: False})
+    return outcome or RotationOutcome.NOT_NEEDED
 
 
 async def set_pg_panel_access(
@@ -267,38 +269,18 @@ async def set_pg_panel_access(
         open_pg_panel_access(profile)
         await session.commit()
         return AccessChange(previous, target, RotationOutcome.NOT_NEEDED)
-    login_was_open = pg_login_open(profile)
-    if not await _claim_close(session, profile, ResellerProfile.allow_pg_panel_access):
-        # Another request closed access first and owns the password change.
-        return AccessChange(previous, target, RotationOutcome.NOT_NEEDED)
-    return AccessChange(previous, target, await _hide_password(session, profile) if login_was_open else RotationOutcome.NOT_NEEDED)
-
-
-async def _hide_password(session: AsyncSession, profile: ResellerProfile) -> RotationOutcome:
-    if not (profile.pg_admin_username or "").strip():
-        return RotationOutcome.NOT_NEEDED
-    await _claim_rotation_secret(session, profile)
-    return await finish_pg_password_rotation(session, profile)
+    return AccessChange(previous, target, await _switch_off(session, profile, ResellerProfile.allow_pg_panel_access))
 
 
 async def close_pg_login(session: AsyncSession, profile: ResellerProfile) -> AccessChange:
     """Stop the shop from signing in to PasarGuard itself; its pages here stay. Commits."""
     was_open = pg_login_open(profile)
-    claimed = await _claim_close(session, profile, ResellerProfile.pg_login_allowed)
-    outcome = await _hide_password(session, profile) if was_open and claimed else RotationOutcome.NOT_NEEDED
-    return AccessChange(was_open, False, outcome)
+    return AccessChange(was_open, False, await _switch_off(session, profile, ResellerProfile.pg_login_allowed))
 
 
 async def pause_pg_login(session: AsyncSession, profile: ResellerProfile) -> RotationOutcome:
     """Close the login together with the shop or its parent, remembering that it was open. Commits."""
     if not pg_login_open(profile):
         return RotationOutcome.NOT_NEEDED
-    result = await session.execute(
-        update(ResellerProfile)
-        .where(ResellerProfile.id == int(profile.id), ResellerProfile.panel_login_paused.is_(False))
-        .values(panel_login_paused=True)
-        .execution_options(synchronize_session=False)
-    )
-    await session.commit()
-    await session.refresh(profile)
-    return await _hide_password(session, profile) if result.rowcount else RotationOutcome.NOT_NEEDED
+    paused = ResellerProfile.panel_login_paused
+    return await _claim_close(session, profile, paused.is_(False), {paused: True}) or RotationOutcome.NOT_NEEDED

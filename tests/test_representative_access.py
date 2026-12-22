@@ -185,6 +185,27 @@ class LoginTests(DeskCase):
         self.assertNotEqual(self.panel.admins["sub"]["password"], PASSWORD)
         self.assertIsNone((await self.profile(self.child)).pg_password_rotation_enc)
 
+    async def test_a_crash_right_after_closing_is_finished_by_the_scheduler(self) -> None:
+        async with self.Session() as session:
+            profile = await session.get(ResellerProfile, self.child.profile_id)
+            with patch.object(session, "refresh", side_effect=ConnectionError("process gone")):
+                with self.assertRaises(ConnectionError):
+                    await close_pg_login(session, profile)
+        self.assertFalse(pg_login_open(await self.profile(self.child)))
+        self.assertEqual(self.panel.admins["sub"]["password"], PASSWORD)
+        await settle_logins(self.Session)
+        self.assertNotEqual(self.panel.admins["sub"]["password"], PASSWORD)
+
+    async def test_every_login_below_a_closed_parent_closes_whatever_their_number(self) -> None:
+        self.panel.add("sub2", gb=10)
+        self.panel.admins["sub2"]["password"] = PASSWORD
+        async with self.Session() as session:
+            await add_member(session, "sub2", parent_id=self.parent.principal_id, gb=10)
+            await session.commit()
+            with patch("app.services.representative_access.BATCH", 1):
+                await close_logins_below(session, self.parent.shop_id)
+        self.assertNotIn(PASSWORD, [self.panel.admins[name]["password"] for name in ("sub", "sub2")])
+
     async def test_closing_the_parents_panel_access_closes_its_children_too(self) -> None:
         async with self.Session() as session:
             await set_pg_panel_access(session, await session.get(ResellerProfile, self.parent.profile_id), False)
