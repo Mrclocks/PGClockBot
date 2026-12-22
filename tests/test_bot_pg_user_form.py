@@ -43,7 +43,7 @@ class OwnerUserFormTests(BotPgCase):
         await self.answer("✏️ نام کاربری", "vpn_02")
         await self.tap("✅ ساخت کاربر")
         self.assertEqual((self.panel.writes, self.alerts[-1]), ([], TEMPLATE_REQUIRED))
-        await self.tap("🔁 تمپلیت", "✅ ساخت کاربر")
+        await self.tap("🔁 قالب", "✅ ساخت کاربر")
         ((call, sent),) = self.panel.writes
         self.assertEqual((call, sent["user_template_id"]), ("create_from_template", 4))
 
@@ -52,14 +52,14 @@ class OwnerUserFormTests(BotPgCase):
         self.panel.create_user_from_template = AsyncMock(side_effect=refusal)
         await self.press("adm:pg:create")
         await self.answer("✏️ نام کاربری", "vpn_03")
-        await self.tap("🔁 تمپلیت", "✅ ساخت کاربر")
+        await self.tap("🔁 قالب", "✅ ساخت کاربر")
         self.assertIn(USERNAME_TAKEN_MESSAGE, self.alerts[-1])
         await self.tap("✅ ساخت کاربر")
         self.assertEqual(self.panel.create_user_from_template.await_count, 2)
 
     async def test_a_closed_quota_stops_both_ways_of_creating(self) -> None:
         self.start("app.services.pg_user_write.assert_provision_create", AsyncMock(side_effect=ProvisionError("سقف پر است")))
-        for steps in (("🔁 تمپلیت",), ("🔁 نوع ساخت", "📋 گروه‌ها", "⬜ یک", "⬅️")):
+        for steps in (("🔁 قالب",), ("🔁 نوع ساخت", "📋 گروه‌ها", "⬜ یک", "⬅️")):
             with self.subTest(steps=steps):
                 await self.press("adm:pg:create")
                 await self.answer("✏️ نام کاربری", "vpn_04")

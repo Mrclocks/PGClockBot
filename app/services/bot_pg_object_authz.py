@@ -32,11 +32,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
 from app.services.authz import AuthDecision
+from app.services.bot_pg_authz_core import (
+    id_of,
+    prepare_staff,
+    resolve_identity,
+    unwrap_list,
+)
 from app.services.bot_principal_identity import (
     BotPrincipalResolution,
     bot_pg_client_for_resolution,
-    callback_carries_principal_tamper,
-    resolve_bot_pg_family_identity,
 )
 from app.services.pg_object_scope import (
     assert_owned_host,
@@ -44,11 +48,8 @@ from app.services.pg_object_scope import (
     pg_object_in_staff_scope,
 )
 from app.services.principal_pg_authz import (
-    apply_level1_pg_local_safety,
     authorize_pg_action,
     authorize_pg_page,
-    is_level1_principal_staff,
-    principal_pg_authz_ready,
 )
 from app.services import bot_feedback_texts as feedback
 
@@ -74,20 +75,6 @@ _ACTION_ID_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "update": (_NODE_RESETASK_RE, _NODE_RESET_RE, _NODE_TOG_RE),
     "delete": (_NODE_DELASK_RE, _NODE_DEL_RE),
 }
-
-_TAMPER_NEEDLES = (
-    "pg_username",
-    "pg_admin",
-    "parent_id",
-    "org_scope",
-    "org_visible",
-    "web_owner",
-    "org_depth",
-    "org_principal",
-    "org_parent",
-    "principal_id",
-    "depth=",
-)
 
 _CLIENT_OWNER_KEYS = (
     "admin",
@@ -150,16 +137,6 @@ def _deny(
     )
 
 
-def callback_carries_identity_tamper(callback_data: str | None) -> bool:
-    """True when callback tries to inject principal / PG identity fields."""
-    if callback_carries_principal_tamper(callback_data):
-        return True
-    if not callback_data:
-        return False
-    lowered = str(callback_data).lower()
-    return any(needle in lowered for needle in _TAMPER_NEEDLES)
-
-
 def parse_pg_object_callback_id(
     callback_data: str | None, *, action: BotPgObjectAction
 ) -> int | None:
@@ -190,15 +167,6 @@ def sanitize_pg_object_write_payload(payload: Mapping[str, Any] | None) -> dict[
     return out
 
 
-def _prepare_staff(resolution: BotPrincipalResolution) -> dict[str, Any] | None:
-    staff = dict(resolution.staff)
-    if is_level1_principal_staff(staff):
-        staff = apply_level1_pg_local_safety(staff)
-    if not principal_pg_authz_ready(staff):
-        return None
-    return staff
-
-
 def _capability_decision(
     staff: dict[str, Any],
     *,
@@ -214,56 +182,6 @@ def _capability_decision(
     if action == "reconnect" and kind != "nodes":
         return AuthDecision(False, "pg_permission_denied")
     return authorize_pg_action(staff, resource, str(action))
-
-
-async def _resolve_identity(
-    session: AsyncSession | None,
-    *,
-    db_user: BotUser | None,
-    is_reseller_bot: bool,
-    reseller_profile_id: int | None,
-    reseller_owner_id: int | None,
-    callback_data: str | None,
-) -> BotPgObjectGate | BotPrincipalResolution:
-    if session is None or db_user is None:
-        return _deny("unauthenticated")
-    got = await resolve_bot_pg_family_identity(
-        session,
-        db_user=db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
-        identity_tamper=callback_carries_identity_tamper(callback_data),
-    )
-    if isinstance(got, str):
-        return _deny(got)
-    return got
-
-
-def _unwrap_object_list(raw: Any, kind: str) -> list[dict[str, Any]]:
-    if isinstance(raw, list):
-        return [x for x in raw if isinstance(x, dict)]
-    if not isinstance(raw, dict):
-        return []
-    keys = (kind, "items", "data")
-    if kind == "nodes":
-        keys = ("nodes", "items", "data")
-    elif kind == "hosts":
-        keys = ("hosts", "items", "data")
-    for key in keys:
-        inner = raw.get(key)
-        if isinstance(inner, list):
-            return [x for x in inner if isinstance(x, dict)]
-    return []
-
-
-def _id_of(obj: Mapping[str, Any] | None) -> int:
-    if not isinstance(obj, Mapping):
-        return 0
-    try:
-        return int(obj.get("id") or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 async def authorize_bot_pg_object_op(
@@ -282,7 +200,7 @@ async def authorize_bot_pg_object_op(
     if kind not in {"nodes", "hosts"}:
         return _deny("unsupported_kind")
 
-    ident = await _resolve_identity(
+    ident = await resolve_identity(
         session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
@@ -290,11 +208,11 @@ async def authorize_bot_pg_object_op(
         reseller_owner_id=reseller_owner_id,
         callback_data=callback_data,
     )
-    if isinstance(ident, BotPgObjectGate):
-        return ident
+    if isinstance(ident, str):
+        return _deny(ident)
     resolution = ident
 
-    staff = _prepare_staff(resolution)
+    staff = prepare_staff(resolution)
     if staff is None:
         return _deny("pg_capabilities_unavailable", resolution=resolution, kind=kind)
 
@@ -395,8 +313,8 @@ async def list_scoped_pg_objects(
     if lister is None:
         return []
     raw = await lister()
-    items = _unwrap_object_list(raw, use_kind)
-    listed_ids = {_id_of(x) for x in items if _id_of(x) > 0}
+    items = unwrap_list(raw, use_kind)
+    listed_ids = {id_of(x) for x in items if id_of(x) > 0}
     return [
         x
         for x in items

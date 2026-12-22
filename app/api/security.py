@@ -9,6 +9,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.account_security_pages import security_context
+from app.api.web_login import set_session_cookie
 from app.config import get_settings
 from app.db.models import ResellerProfile
 from app.services.resellers import apply_reseller_panel_password
@@ -30,22 +32,15 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
     def _refresh_session(request: Request, staff: dict, *, username: str, pv: str | None = None) -> RedirectResponse:
         from app.services.web_auth import admin_session_version
 
-        payload = dict(staff)
+        # The signed payload, not the enriched staff dict: it names the recorded session.
+        payload = dict(request.state.session_payload)
         payload["username"] = username
         if payload.get("role") == "admin":
             payload["sv"] = admin_session_version()
         if pv is not None:
             payload["pv"] = pv
         resp = RedirectResponse("/security?ok=" + quote("ذخیره شد"), status_code=303)
-        resp.set_cookie(
-            "session",
-            get_signer().dumps(payload),
-            httponly=True,
-            samesite="lax",
-            secure=cookie_secure(request),
-            max_age=60 * 60 * 24 * 7,
-            path="/",
-        )
+        set_session_cookie(resp, get_signer().dumps(payload), secure=cookie_secure(request))
         return resp
 
     def _err(msg: str) -> RedirectResponse:
@@ -69,6 +64,7 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
                 "current_username": staff.get("username") or "",
                 "shop_login": shop_login,
                 "identity_help": identity_help_fa(staff.get("role")),
+                **await security_context(request, session),
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
             },

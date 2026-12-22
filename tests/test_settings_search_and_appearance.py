@@ -19,7 +19,8 @@ from app.services.settings_button_labels import (
 from app.bot.admin_menu import admin_appearance_keyboard
 from app.bot.command_catalog import admin_command_entries
 from app.bot.handlers import admin_settings, command_center
-from app.bot.nav_inline import admin_settings_hub_keyboard
+from app.bot.nav_inline import admin_settings_group_keyboard, admin_settings_hub_keyboard
+from app.bot.settings_groups import GROUPS
 from app.bot.nav_input import PROMPT_CHAT_ID, PROMPT_MSG_ID
 from app.services.settings_button_labels import (
     PLATFORM_ONLY_BTN_KEYS,
@@ -83,7 +84,7 @@ class AppearanceSectionTests(unittest.TestCase):
     def test_admin_label_keys_stay_hidden_from_shop_settings(self):
         keys = {f[0] for _, _, fields in appearance_button_subs() for f in fields}
         # «ادامه خرید» is a customer button a shop renames too, so it sits with the shop's labels.
-        self.assertEqual(keys, (UNREACHABLE_BEFORE | {"btn_adm_command_center", "btn_adm_search", "btn_adm_hub_support"}) - {"btn_buy_continue"})
+        self.assertEqual(keys, (UNREACHABLE_BEFORE | {"btn_adm_command_center", "btn_adm_search", "btn_adm_inbox", "btn_adm_hub_support"}) - {"btn_buy_continue"})
         self.assertIn("btn_buy_continue", all_btn_field_keys(include_platform=False))
         admin_keys = {k for k in keys if k.startswith("btn_adm_")}
         self.assertTrue(admin_keys <= PLATFORM_ONLY_BTN_KEYS)
@@ -108,11 +109,12 @@ class AppearanceSectionTests(unittest.TestCase):
             self.assertIn(sec_id, admin_settings.SECTIONS)
         self.assertIn(admin_settings.LEGACY_SECTIONS["service"], admin_settings.SECTIONS)
 
-    def test_hub_has_search_row_and_reaches_every_section_in_one_more_tap_at_most(self):
+    def test_hub_has_search_row_and_reaches_every_section_through_one_group(self):
         rows = admin_settings_hub_keyboard({}).inline_keyboard
         self.assertEqual(rows[0][0].callback_data, "cmd:hs")
         callbacks = {b.callback_data for row in rows for b in row}
-        callbacks |= {b.callback_data for row in admin_appearance_keyboard({}).inline_keyboard for b in row}
+        screens = [admin_appearance_keyboard({}), *(admin_settings_group_keyboard(group, {}) for group in GROUPS)]
+        callbacks |= {b.callback_data for markup in screens for row in markup.inline_keyboard for b in row}
         for sec in admin_settings.HUB_ORDER:
             target = "adm:st:look" if sec == admin_settings.APPEARANCE_SECTION else f"adm:st:sec:{sec}"
             self.assertIn(target, callbacks)

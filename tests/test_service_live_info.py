@@ -415,7 +415,7 @@ def call_settings(endpoint, *, dns_error=False, **overrides):
                 },
             )
         )
-        save = stack.enter_context(patch("app.api.app.update_env_keys"))
+        save = stack.enter_context(patch("app.api.platform_settings_pages.update_env_keys"))
         reset = stack.enter_context(patch("app.services.pasarguard.reset_pg"))
         clear = stack.enter_context(
             patch("app.services.pg_access.clear_platform_pg_capability_cache")

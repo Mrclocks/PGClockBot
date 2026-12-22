@@ -117,9 +117,11 @@ class SnapshotTests(unittest.TestCase):
 class CardTests(unittest.TestCase):
     def _render(self, snap: dict) -> str:
         from app.services.formatting import format_number
+        from app.services.numbers import to_fa_digits
 
         env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=True)
         env.filters["num"] = format_number  # same filter the panel registers
+        env.filters["fa"] = to_fa_digits
         return env.get_template("_pg_link_health.html").render(pg_link_health=snap)
 
     def test_card_shows_causes_and_paused_circuit(self) -> None:
@@ -141,7 +143,7 @@ class CardTests(unittest.TestCase):
             snap = health.snapshot()
         self.assertEqual(snap["last_ok_time"], "11:30:00")
         html = self._render(snap)
-        self.assertIn('<dt>آخرین پاسخ موفق (تهران)</dt><dd><span dir="ltr">11:30:00</span></dd>', html)
+        self.assertIn('<dt>آخرین پاسخ موفق (تهران)</dt><dd><span dir="ltr">۱۱:۳۰:۰۰</span></dd>', html)
         self.assertNotIn("UTC", html)
 
     def test_status_badge_sits_in_its_own_header_row(self) -> None:

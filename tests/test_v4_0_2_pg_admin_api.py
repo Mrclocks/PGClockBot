@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from tests.api_sources import family_source
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,7 +55,7 @@ class ModifyAdminByIdTests(unittest.IsolatedAsyncioTestCase):
 
 class AutoWebOnCreateContract(unittest.TestCase):
     def test_create_route_grants_web(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         fn = src[
             src.find("async def pg_admins_create") : src.find(
                 "async def pg_admins_web_access_legacy"
@@ -66,7 +68,7 @@ class AutoWebOnCreateContract(unittest.TestCase):
 
 class NodeParityContract(unittest.TestCase):
     def test_node_routes_and_template(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         self.assertIn("pg_nodes_reconnect_all", src)
         self.assertIn("pg_node_sync", src)
         self.assertIn("pg_node_reset", src)

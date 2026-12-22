@@ -124,7 +124,7 @@ class StartAppliesTests(unittest.TestCase):
                 self.assertIsNone(delivery_on_hold(plan, now_ts=NOW))
                 self.assertIsNone(delivery_wait_seconds(plan))
                 self.assertIsNone(customer_start_label(plan))
-        self.assertIn("تمپلیت", plan_start_status(plan_with(WEEK_WAIT, pg_template_id=3)))
+        self.assertIn("قالب", plan_start_status(plan_with(WEEK_WAIT, pg_template_id=3)))
         self.assertIn("نامحدود", plan_start_status(plan_with(WEEK_WAIT, duration_days=0)))
         self.assertIn("۷ روز", plan_start_status(plan_with(WEEK_WAIT)))
 

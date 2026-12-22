@@ -28,7 +28,7 @@ class LeafHubKeyboardTests(unittest.TestCase):
             for row in admin_settings_hub_keyboard({}).inline_keyboard
             for b in row
         ]
-        self.assertIn("adm:st:sec:shop", settings)
+        self.assertIn("adm:st:grp:sale", settings)
         self.assertNotIn("nv:adm:ra:adm_st_panel", settings)
         self.assertIn("nv:adm:home", settings)
 

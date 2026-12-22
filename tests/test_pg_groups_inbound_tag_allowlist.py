@@ -61,7 +61,7 @@ class PgGroupsInboundTagAllowlistTests(unittest.IsolatedAsyncioTestCase):
                 "app.services.pg_object_edit.assert_can_mutate_owned_users", new=AsyncMock()
             ),
             unittest.mock.patch(
-                "app.api.pg_pages._staff_pg",
+                "app.api.pg_page_common._staff_pg",
                 new=AsyncMock(return_value=(self.fake_pg, False)),
             ),
         ]

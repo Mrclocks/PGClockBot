@@ -162,11 +162,13 @@ class BrowserTests(AppPagesCase):
         def check(browser, base):
             page = browser.new_page(viewport=MOBILE)
             page.goto(base + "/resellers")
+            page.evaluate("() => { document.getElementById('modal-reseller-settings').hidden = false; }")
             sizes = page.evaluate(
                 """() => { const b = document.querySelector('form[action="/resellers/repair-capacity"] button');
                   const form = b.closest('form').getBoundingClientRect(); const r = b.getBoundingClientRect();
                   return [Math.round(r.width), Math.round(form.width)]; }"""
             )
+            self.assertGreater(sizes[0], 0)
             self.assertEqual(sizes[0], sizes[1], sizes)
 
         await asyncio.to_thread(self._with_browser, {"/resellers": html}, check)

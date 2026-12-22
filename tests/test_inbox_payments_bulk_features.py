@@ -41,13 +41,10 @@ class PaymentDestinationsTests(unittest.TestCase):
 
 
 class DashboardAndBulkTests(unittest.TestCase):
-    def test_home_ops_queue_before_sales(self):
+    def test_the_home_block_is_the_work_queue(self):
         ops = Path("app/web/templates/_home_ops.html").read_text(encoding="utf-8")
-        q = ops.find("home-action-card")
-        s = ops.find("home-periods-card")
-        self.assertGreater(q, 0)
-        self.assertGreater(s, 0)
-        self.assertLess(q, s)
+        self.assertIn("home-action-card", ops)
+        self.assertNotIn("home-periods-card", ops)
 
     def test_pay_dest_delete_button(self):
         js = Path("app/web/static/panel.js").read_text(encoding="utf-8")

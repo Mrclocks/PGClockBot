@@ -136,7 +136,7 @@ class AdminActionScopeTests(ShopGrantCase):
     async def post(self, username: str, action: str, form: dict[str, str]) -> tuple[dict[str, list[str]], LimitedPanel]:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
         panel = LimitedPanel()
-        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+        with patch("app.api.pg_admin_pages.get_pg", return_value=panel), \
                 patch("app.services.pasarguard.get_pg", return_value=panel):
             response = await self.client.post(
                 f"/pg/admins/{username}/{action}",
@@ -168,7 +168,7 @@ class AdminActionScopeTests(ShopGrantCase):
         async with async_sessionmaker(self.engine, expire_on_commit=False)() as session:
             await record_admin_creation(session, pg_username="Made_Here", created_by="parent")
             await session.commit()
-        with patch("app.api.pg_pages.staff_may_delete_pg_admin", return_value=True):
+        with patch("app.api.pg_admin_pages.staff_may_delete_pg_admin", return_value=True):
             query, panel = await self.post("made_here", "delete", {"reason": "created by us"})
         self.assertIn("ok", query)
         self.assertTrue(panel.writes)
@@ -182,7 +182,7 @@ class AdminActionScopeTests(ShopGrantCase):
             await record_admin_creation(session, pg_username="made_here", created_by="parent")
             await session.commit()
         failing = AsyncMock(side_effect=RuntimeError("panel down"))
-        with patch("app.api.pg_pages.staff_may_delete_pg_admin", return_value=True), \
+        with patch("app.api.pg_admin_pages.staff_may_delete_pg_admin", return_value=True), \
                 patch.object(LimitedPanel, "delete_admin", failing, create=True):
             query, _panel = await self.post("made_here", "delete", {"reason": "created by us"})
         self.assertIn("err", query)
@@ -192,7 +192,7 @@ class AdminActionScopeTests(ShopGrantCase):
     async def test_the_list_hides_foreign_admins_from_a_limited_account(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
         panel = LimitedPanel()
-        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+        with patch("app.api.pg_admin_pages.get_pg", return_value=panel), \
                 patch("app.services.pasarguard.get_pg", return_value=panel):
             page = await self.client.get("/pg/admins", headers={"cookie": cookie})
         self.assertEqual(page.status_code, 200)

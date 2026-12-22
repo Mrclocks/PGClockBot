@@ -38,10 +38,6 @@ STALE_ORDER = (
 )
 
 
-def is_package_order_note(note: str | None) -> bool:
-    return (note or "").strip().startswith(NOTE_PREFIX)
-
-
 def format_note(plan_id: int, generation: int) -> str:
     return f"{NOTE_PREFIX}{int(plan_id)}:{int(generation)}"
 

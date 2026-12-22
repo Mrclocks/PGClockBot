@@ -6,7 +6,6 @@ from aiogram import BaseMiddleware, Bot, Dispatcher, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
 from aiogram.enums import ParseMode
-from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import TelegramObject
 
 from app.bot.chat_screen import ChatScreenMiddleware, install_screen_rules
@@ -17,6 +16,8 @@ from app.bot.panel_history import PanelHistoryMiddleware
 from app.bot.restore_gate import RestoreGateMiddleware
 from app.bot.screen_replay import install_replay_guard, set_dispatcher
 from app.bot.slow_updates import SlowUpdateMiddleware
+from app.bot.stale_updates import StaleUpdateMiddleware
+from app.bot.state_storage import PostgresStateStorage
 from app.bot.screen_settings import ScreenSettingsMiddleware
 from app.bot.middlewares import (
     DbSessionMiddleware,
@@ -234,6 +235,11 @@ def bot_routers() -> list[Router]:
         trial_menu,
         trial_users_view,
         trust_bot,
+        demo_user_bot,
+        inbox_bot,
+        reseller_capacity_sync_bot,
+        settlement_recheck_bot,
+        panel_tickets_bot,
         stale_menu,
         notify_bot_open,
         owner_telegram_link,
@@ -375,6 +381,11 @@ def bot_routers() -> list[Router]:
         service_cleanup_bot.router,
         service_cleanup_rule_bot.router,
         trust_bot.router,
+        demo_user_bot.router,
+        inbox_bot.router,
+        reseller_capacity_sync_bot.router,
+        settlement_recheck_bot.router,
+        panel_tickets_bot.router,
         broadcast_history.router,
         psp_check.router,
         cardpay_pay.router,
@@ -444,7 +455,8 @@ def bot_routers() -> list[Router]:
 
 
 def create_dispatcher() -> Dispatcher:
-    dp = Dispatcher(storage=MemoryStorage())
+    dp = Dispatcher(storage=PostgresStateStorage())
+    dp.update.outer_middleware(StaleUpdateMiddleware())
     dp.update.outer_middleware(RestoreGateMiddleware())
     dp.update.middleware(SlowUpdateMiddleware())
     dp.update.middleware(ErrorLogMiddleware())

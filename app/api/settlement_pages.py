@@ -23,6 +23,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.error_pages import PAYMENT_TRACKING, render_customer_error
+from app.api.login_guard import client_ip
 from app.api.variza_webhook_route import register_variza_webhook
 from app.db.models import SettlementStatus
 from app.services.bot_links import (
@@ -35,6 +36,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.payment_providers.abangateway import webhook_signature_valid
 from app.services.payment_providers.nowpayments import ipn_signature_valid
 from app.services.psp_gateways import find_psp_gateway
+from app.services.return_limits import MAX_RETURN_BODY, return_allowed
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -530,6 +532,21 @@ async def _nowpayments_signature_rejected(
     return JSONResponse({"ok": False}, status_code=401)
 
 
+async def _refuse_flood(request: Request, session: AsyncSession, settlement_id: int) -> Response | None:
+    """Answer a too frequent or too large return here; None when it may go on, its body then being cached."""
+    if not return_allowed(client_ip(request), settlement_id):
+        return await _status(
+            request, session, kind="pending", title="کمی صبر کنید",
+            message="درخواست‌ها پشت سر هم بود. یک دقیقه بعد صفحه را تازه کنید؛ پرداخت شما گم نمی‌شود.",
+            http_status=429,
+        )
+    body = await _bounded_body(request, MAX_RETURN_BODY)
+    if body is None:
+        return Response(status_code=413, content="Too Large")
+    request._body = body  # what Request.body() caches: the readers after this parse the same copy
+    return None
+
+
 def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
     @app.api_route(
         "/payments/settlement/psp/{provider}/return/{settlement_id}",
@@ -555,6 +572,9 @@ def _register_psp_return(app: Any, get_db: Callable[..., Any]) -> None:
 
         # Read the raw body before any form parsing: Request.form() consumes
         # the stream, so a later Request.body() would raise "Stream consumed".
+        refused = await _refuse_flood(request, session, settlement_id)
+        if refused is not None:
+            return refused
         body = await request.body()
         params = await _request_callback_params(request)
         pre = await session.get(PaymentSettlement, settlement_id)

@@ -121,13 +121,13 @@ TOPICS: dict[str, dict[str, Any]] = {
     },
     "plans": {
         "title": "پلن‌ها",
-        "summary": "ساخت و ویرایش پلن فروش، اتصال به تمپلیت پاسارگارد و بسته‌های حجم و زمان.",
+        "summary": "ساخت و ویرایش پلن فروش، اتصال به قالب پاسارگارد و بسته‌های حجم و زمان.",
         "slug": "plans",
         "panel": "/plans",
         "roles": ["owner", "admin", "reseller"],
         "nav_group": "فروشگاه",
         "icon": "layers",
-        "aliases": ["تعرفه", "پکیج", "تمپلیت", "بسته حجم"],
+        "aliases": ["تعرفه", "پکیج", "قالب", "تمپلیت", "بسته حجم"],
     },
     "tickets": {
         "title": "پشتیبانی",
@@ -251,7 +251,7 @@ TOPICS: dict[str, dict[str, Any]] = {
     },
     "pg-inbounds": {
         "title": "اینباندها",
-        "summary": "فهرست اینباندها و ارتباطشان با گروه‌ها و تمپلیت‌ها.",
+        "summary": "فهرست اینباندها و ارتباطشان با گروه‌ها و قالب‌ها.",
         "slug": "pg-inbounds",
         "panel": "/pg/inbounds",
         "roles": ["owner", "admin", "pg_staff"],
@@ -270,14 +270,14 @@ TOPICS: dict[str, dict[str, Any]] = {
         "aliases": ["host", "هاست"],
     },
     "pg-templates": {
-        "title": "تمپلیت‌های کاربر",
-        "summary": "تمپلیت‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند.",
+        "title": "قالب‌های کاربر",
+        "summary": "قالب‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند.",
         "slug": "pg-templates",
         "panel": "/pg/templates",
         "roles": ["owner", "admin", "pg_staff", "reseller"],
         "nav_group": "پاسارگارد",
         "icon": "layout",
-        "aliases": ["تمپلیت", "template"],
+        "aliases": ["قالب", "تمپلیت", "template"],
     },
     "shop-isolation": {
         "title": "جداسازی فروشگاه‌ها",

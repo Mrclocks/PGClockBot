@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.services.pg_user_scope import (
     filter_pg_users_for_staff,
     pg_user_in_staff_scope,
@@ -86,9 +86,9 @@ class AssertOwnedUserTests(unittest.IsolatedAsyncioTestCase):
         own = _user(1, "admin_a")
         pg = MagicMock()
         pg.get_user_by_id = AsyncMock(return_value=own)
-        with patch("app.api.pg_pages.get_pg_for_reseller", new=AsyncMock(return_value=pg)):
-            with patch("app.api.pg_pages.shop_owner_id", return_value=10):
-                got = await pg_pages._assert_owned_user(staff, 1, session=MagicMock())
+        with patch("app.api.pg_page_common.get_pg_for_reseller", new=AsyncMock(return_value=pg)):
+            with patch("app.api.pg_page_common.shop_owner_id", return_value=10):
+                got = await pg_page_common._assert_owned_user(staff, 1, session=MagicMock())
         self.assertEqual(got, own)
 
     async def test_scoped_a_denied_b_by_id(self) -> None:
@@ -101,9 +101,9 @@ class AssertOwnedUserTests(unittest.IsolatedAsyncioTestCase):
         foreign = _user(99, "admin_b")
         pg = MagicMock()
         pg.get_user_by_id = AsyncMock(return_value=foreign)
-        with patch("app.api.pg_pages.get_pg_for_reseller", new=AsyncMock(return_value=pg)):
-            with patch("app.api.pg_pages.shop_owner_id", return_value=10):
-                got = await pg_pages._assert_owned_user(staff, 99, session=MagicMock())
+        with patch("app.api.pg_page_common.get_pg_for_reseller", new=AsyncMock(return_value=pg)):
+            with patch("app.api.pg_page_common.shop_owner_id", return_value=10):
+                got = await pg_page_common._assert_owned_user(staff, 99, session=MagicMock())
         self.assertIsNone(got)
 
     async def test_id_only_change_denied_for_hybrid_admin(self) -> None:
@@ -113,18 +113,18 @@ class AssertOwnedUserTests(unittest.IsolatedAsyncioTestCase):
             "pg_is_owner": False,
         }
         foreign = _user(5, "other")
-        with patch("app.api.pg_pages.get_pg") as gpg:
+        with patch("app.api.pg_page_common.get_pg") as gpg:
             gpg.return_value.get_user_by_id = AsyncMock(return_value=foreign)
-            got = await pg_pages._assert_owned_user(staff, 5, session=None)
+            got = await pg_page_common._assert_owned_user(staff, 5, session=None)
         self.assertIsNone(got)
 
     async def test_missing_username_deny_mutate(self) -> None:
         staff = {"role": "admin", "pg_is_owner": False}
-        with patch("app.api.pg_pages.get_pg") as gpg:
+        with patch("app.api.pg_page_common.get_pg") as gpg:
             gpg.return_value.get_user_by_id = AsyncMock(
                 return_value=_user(1, "anyone")
             )
-            got = await pg_pages._assert_owned_user(staff, 1, session=None)
+            got = await pg_page_common._assert_owned_user(staff, 1, session=None)
         self.assertIsNone(got)
         gpg.return_value.get_user_by_id.assert_not_called()
 
@@ -138,17 +138,17 @@ class AssertOwnedUserTests(unittest.IsolatedAsyncioTestCase):
         opaque = _user(3, None)
         pg = MagicMock()
         pg.get_user_by_id = AsyncMock(return_value=opaque)
-        with patch("app.api.pg_pages.get_pg_for_reseller", new=AsyncMock(return_value=pg)):
-            with patch("app.api.pg_pages.shop_owner_id", return_value=10):
-                got = await pg_pages._assert_owned_user(staff, 3, session=MagicMock())
+        with patch("app.api.pg_page_common.get_pg_for_reseller", new=AsyncMock(return_value=pg)):
+            with patch("app.api.pg_page_common.shop_owner_id", return_value=10):
+                got = await pg_page_common._assert_owned_user(staff, 3, session=MagicMock())
         self.assertIsNone(got)
 
     async def test_full_owner_compatible(self) -> None:
         staff = {"role": "admin", "pg_is_owner": True, "pg_admin_username": "root"}
         any_user = _user(7, "someone")
-        with patch("app.api.pg_pages.get_pg") as gpg:
+        with patch("app.api.pg_page_common.get_pg") as gpg:
             gpg.return_value.get_user_by_id = AsyncMock(return_value=any_user)
-            got = await pg_pages._assert_owned_user(staff, 7, session=None)
+            got = await pg_page_common._assert_owned_user(staff, 7, session=None)
         self.assertEqual(got, any_user)
 
 

@@ -1,83 +1,78 @@
 {% from "_icons.html" import icon %}
+{% from "_home_widgets.html" import delta %}
 {# Finance reports tab — expects: report (build_finance_report), report_period #}
 {% set report = report or {} %}
-{% set periods = report.periods or {} %}
-{% set day = periods.day or {} %}
-{% set week = periods.week or {} %}
-{% set month = periods.month or {} %}
 {% set active = report.active or {} %}
 {% set ops = report.ops or {} %}
 {% set period = report_period or report.period or 'week' %}
 {% set methods = report.payment_methods or [] %}
 
-<section class="card home-periods-card finance-report-compare" aria-label="مقایسه بازه‌ها">
-  <header class="home-periods-head">
-    <h2>مقایسه فروش</h2>
-    <p class="muted">امروز · ۷ روز · ۳۰ روز — فروش = تحویل‌شده</p>
+<section class="ov-section" aria-labelledby="finance-sales-title">
+  <header class="ov-section-head">
+    <h2 class="ov-section-title" id="finance-sales-title">فروش</h2>
+    <nav class="sales-seg" aria-label="بازهٔ زمانی">
+      {% for key, label in (('day', 'امروز'), ('week', '۷ روز'), ('month', '۳۰ روز')) %}
+      <a href="/finance?tab=reports&amp;period={{ key }}"{% if key == period %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
   </header>
-  <div class="home-period-grid">
-    <a class="home-period finance-report-period{% if period=='day' %} is-active{% endif %}" href="/finance?tab=reports&period=day">
-      <h3 class="home-period-label">امروز</h3>
-      <dl class="home-period-metrics">
-        <div><dt>درآمد</dt><dd><span dir="ltr">{{ day.revenue | money }}</span></dd></div>
-        <div><dt>فروش موفق</dt><dd>{{ day.delivered | num }}</dd></div>
-        <div><dt>سفارش</dt><dd>{{ day.orders | num }}</dd></div>
-        <div><dt>کاربر جدید</dt><dd>{{ day.new_users | num }}</dd></div>
-      </dl>
-    </a>
-    <a class="home-period finance-report-period{% if period=='week' %} is-active{% endif %}" href="/finance?tab=reports&period=week">
-      <h3 class="home-period-label">۷ روز</h3>
-      <dl class="home-period-metrics">
-        <div><dt>درآمد</dt><dd><span dir="ltr">{{ week.revenue | money }}</span></dd></div>
-        <div><dt>فروش موفق</dt><dd>{{ week.delivered | num }}</dd></div>
-        <div><dt>سفارش</dt><dd>{{ week.orders | num }}</dd></div>
-        <div><dt>کاربر جدید</dt><dd>{{ week.new_users | num }}</dd></div>
-      </dl>
-    </a>
-    <a class="home-period finance-report-period{% if period=='month' %} is-active{% endif %}" href="/finance?tab=reports&period=month">
-      <h3 class="home-period-label">۳۰ روز</h3>
-      <dl class="home-period-metrics">
-        <div><dt>درآمد</dt><dd><span dir="ltr">{{ month.revenue | money }}</span></dd></div>
-        <div><dt>فروش موفق</dt><dd>{{ month.delivered | num }}</dd></div>
-        <div><dt>سفارش</dt><dd>{{ month.orders | num }}</dd></div>
-        <div><dt>کاربر جدید</dt><dd>{{ month.new_users | num }}</dd></div>
-      </dl>
-    </a>
+  <div class="kpi-strip">
+    <div class="kpi">
+      <small>درآمد</small>
+      <strong><span dir="ltr">{{ active.revenue | money }}</span> <i>تومان</i></strong>
+      <span class="kpi-d flat">فروش تحویل‌شده</span>
+    </div>
+    <div class="kpi">
+      <small>فروش موفق</small>
+      <strong>{{ active.delivered | num }}</strong>
+      <span class="kpi-d flat">از {{ active.orders | num }} سفارش ثبت‌شده</span>
+    </div>
+    <div class="kpi">
+      <small>میانگین هر فروش</small>
+      <strong><span dir="ltr">{{ active.avg_order | money }}</span> <i>تومان</i></strong>
+    </div>
+    <div class="kpi">
+      <small>کاربر جدید</small>
+      <strong>{{ active.new_users | num }}</strong>
+    </div>
   </div>
 </section>
 
 {% include "_home_sales_chart.html" %}
 {% include "_finance_charts.html" %}
 
-<div class="home-panels finance-report-panels">
-  <section class="home-panel home-panel-neutral">
-    <div class="home-panel-head">
-      <div class="home-panel-title">
-        {{ icon('volume-low', 'home-panel-ico') }}
-        <h2 class="home-panel-h">فروش — {{ report.period_label or '۷ روز' }}</h2>
-      </div>
-      <p class="muted home-panel-sub">بازه انتخاب‌شده · میانگین روی فروش موفق</p>
+{% set stay = report.retention %}
+{% if stay %}
+<section class="ov-section" aria-labelledby="finance-retention-title">
+  <header class="ov-section-head">
+    <h2 class="ov-section-title" id="finance-retention-title">ماندگاری مشتری · ۳۰ روز</h2>
+  </header>
+  <div class="kpi-strip">
+    <div class="kpi">
+      <small>درآمد تمدید</small>
+      <strong><span dir="ltr">{{ stay.renewal_amount | money }}</span> <i>تومان</i></strong>
+      {{ delta(stay.renewal_change_pct, 'نسبت به ۳۰ روز قبل', 'از ' ~ (stay.renewal_count | num) ~ ' تمدید') }}
     </div>
-    <div class="home-panel-grid">
-      <div class="stat">
-        <div class="stat-top"><span>مبلغ کل فروش</span></div>
-        <strong dir="ltr">{{ active.revenue | money }}</strong>
-      </div>
-      <div class="stat">
-        <div class="stat-top"><span>تعداد فروش</span></div>
-        <strong>{{ active.delivered | num }}</strong>
-      </div>
-      <div class="stat">
-        <div class="stat-top"><span>سفارش ثبت‌شده</span></div>
-        <strong>{{ active.orders | num }}</strong>
-      </div>
-      <div class="stat">
-        <div class="stat-top"><span>میانگین فروش</span></div>
-        <strong dir="ltr">{{ active.avg_order | money }}</strong>
-      </div>
+    <div class="kpi">
+      <small>سهم تمدید از فروش</small>
+      <strong>{{ stay.renewal_share_pct | num }}٪</strong>
+      <span class="kpi-d flat">بقیه خرید تازه است</span>
     </div>
-  </section>
+    <div class="kpi">
+      <small>مشتری ازدست‌رفته</small>
+      <strong>{{ stay.lost_customers | num }}</strong>
+      <span class="kpi-d flat">از {{ stay.due_customers | num }} مشتری که سرویسشان تمام شد</span>
+    </div>
+    <div class="kpi">
+      <small>نرخ ریزش</small>
+      <strong>{% if stay.churn_pct is none %}—{% else %}{{ stay.churn_pct | num }}٪{% endif %}</strong>
+      <span class="kpi-d flat">{% if stay.churn_pct is none %}هنوز سرویسی تمام نشده{% else %}تا ۷ روز پس از پایان تمدید نکردند{% endif %}</span>
+    </div>
+  </div>
+</section>
+{% endif %}
 
+<div class="home-panels finance-report-panels">
   <section class="home-panel home-panel-neutral">
     <div class="home-panel-head">
       <div class="home-panel-title">
@@ -150,7 +145,7 @@
     {% for seg in method_segments %}<span class="fin-share-seg" data-tone="{{ seg.tone }}" style="--p: {{ seg.share_pct }}" title="{{ seg.label }}: {{ (seg.share_pct) | fa }}٪"></span>{% endfor %}
   </div>
   <ul class="fin-legend">
-    {% for seg in method_segments %}<li><i class="fin-dot" data-tone="{{ seg.tone }}"></i>{{ seg.label }} <span dir="ltr">{{ seg.share_pct }}%</span></li>{% endfor %}
+    {% for seg in method_segments %}<li><i class="fin-dot" data-tone="{{ seg.tone }}"></i>{{ seg.label }} <span dir="ltr">{{ seg.share_pct | fa }}٪</span></li>{% endfor %}
   </ul>
   {% endif %}
   <div class="table-wrap">
@@ -168,11 +163,11 @@
       {% for m in methods %}
         <tr>
           <td class="li-title">{{ m.label }}</td>
-          <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">· سهم <bdi dir="ltr">{{ m.share_pct }}%</bdi></span></td>
+          <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">· سهم <bdi dir="ltr">{{ m.share_pct | fa }}٪</bdi></span></td>
           <td class="mono li-value">{{ m.amount | money }}</td>
           <td class="finance-method-share">
             <div class="ov-meter" data-tone="neutral" role="img" aria-label="{{ m.label }}: {{ (m.share_pct) | fa }}٪ از فروش">
-              <div class="ov-meter-top"><small dir="ltr">{{ m.share_pct }}%</small></div>
+              <div class="ov-meter-top"><small dir="ltr">{{ m.share_pct | fa }}٪</small></div>
               <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ m.share_pct }}"></i></div>
             </div>
           </td>
@@ -184,5 +179,5 @@
 </section>
 {% endif %}
 
-<p class="muted finance-report-stamp">به‌روزرسانی: {{ report.generated_at or '—' }}</p>
+<p class="muted finance-report-stamp">به‌روزرسانی: {{ (report.generated_at or '—') | fa }}</p>
 <script src="/static/sales-chart.js?v={{ sales_chart_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

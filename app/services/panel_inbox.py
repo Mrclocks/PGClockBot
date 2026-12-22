@@ -17,7 +17,7 @@ from app.services.usage_alert_messages import alerts_off_settings_page
 
 logger = logging.getLogger(__name__)
 
-_EMPTY_ACTION = {"entries": [], "has_items": False}
+EMPTY_ACTION = {"pending": 0, "tickets": 0, "failures": 0, "expiring": 0, "entries": [], "has_items": False}
 _EMPTY_PAYG = {"suspended": [], "low": [], "threshold": 0, "review": 0, "has_items": False}
 
 # Soft cache for the header badge — avoid rebuilding the action center on every navigation.
@@ -149,9 +149,10 @@ async def _payg_risk_strip(session: AsyncSession) -> dict:
     return out
 
 
-async def _safe_action_center(
-    session: AsyncSession, *, reseller_id: int | None, expire_days: int
+async def safe_action_center(
+    session: AsyncSession, *, reseller_id: int | None, expire_days: int = 3
 ) -> dict:
+    """The action center, or an empty one when it cannot be read; a widget must not break its page."""
     from app.services.db_safe import rollback_quiet
     from app.services.action_center import build_action_center
 
@@ -162,7 +163,7 @@ async def _safe_action_center(
     except Exception:
         logger.exception("action_center failed reseller_id=%s", reseller_id)
         await rollback_quiet(session)
-        return dict(_EMPTY_ACTION)
+        return dict(EMPTY_ACTION)
 
 
 def _customer_alerts_off_page(staff: dict, ui: dict, *, is_owner: bool) -> str | None:
@@ -176,7 +177,7 @@ async def build_inbox_context(
     request,
     staff: dict,
 ) -> dict[str, Any]:
-    """Full context for /inbox — never includes bot tokens or secrets."""
+    """Full context for /inbox — never includes bot tokens or secrets. The bot has no ``request`` and passes None."""
     from app.api.panel_tickets_pages import panel_ticket_dashboard_alert
     from app.services.db_safe import rollback_quiet
     from app.services.users import get_all_settings, on
@@ -195,7 +196,7 @@ async def build_inbox_context(
         ticket_alert = await panel_ticket_dashboard_alert(
             session,
             staff,
-            unread=getattr(request.state, "panel_tickets_unread", None),
+            unread=getattr(getattr(request, "state", None), "panel_tickets_unread", None),
         )
     except Exception:
         logger.exception("inbox ticket_alert failed")
@@ -224,7 +225,7 @@ async def build_inbox_context(
     except Exception:
         expire_days = 3
 
-    action_center = dict(_EMPTY_ACTION)
+    action_center = dict(EMPTY_ACTION)
     action_center_ok = True
     if has_scope:
         try:
@@ -238,7 +239,7 @@ async def build_inbox_context(
         except Exception:
             logger.exception("inbox action_center failed reseller_id=%s", rid)
             await rollback_quiet(session)
-            action_center = dict(_EMPTY_ACTION)
+            action_center = dict(EMPTY_ACTION)
             action_center_ok = False
 
     shop_maintenance = on(ui.get("shop_maintenance_enabled"))
@@ -276,7 +277,7 @@ async def build_inbox_context(
         "staff": staff,
         "update": update,
         "ticket_alert": ticket_alert,
-        "action_center": action_center or dict(_EMPTY_ACTION),
+        "action_center": action_center or dict(EMPTY_ACTION),
         "shop_maintenance": shop_maintenance,
         "capacity_warn": capacity_warn,
         "customer_alerts_off": customer_alerts_off,

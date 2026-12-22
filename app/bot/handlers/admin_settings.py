@@ -107,6 +107,7 @@ from app.services.renewal_category_settings import (
     BOT_FIELDS as RENEWAL_CATEGORY_BOT_FIELDS,
     GROUP_TITLE as RENEWAL_CATEGORY_GROUP,
 )
+from app.services.renewal_suggestion_settings import BOT_FIELDS as SUGGESTION_BOT_FIELDS
 from app.services.service_reservation_settings import (
     BOT_FIELDS as SERVICE_RESERVATION_BOT_FIELDS,
     GROUP_TITLE as SERVICE_RESERVATION_GROUP,
@@ -136,6 +137,7 @@ from app.bot.handlers.force_join_editor import channel_list_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.handlers.receipt_reason_editor import reason_list_rows
 from app.bot.payment_list_entries import sub_entry_callback
+from app.bot.settings_groups import back_from_section
 from app.bot.plan_scope_picker import (
     FIELD_KIND as PLAN_SCOPE_KIND,
     picker_markup as plan_picker_markup,
@@ -222,7 +224,7 @@ async def _ensure_settings_actor(
     if (
         event is not None
         and state is not None
-        and await bot_admin_settings_in_flow(event, {"state": state})
+        and await bot_admin_settings_in_flow(event, {"state": state, "db_user": db_user})
     ):
         if not _is_admin(db_user):
             text = feedback.NOT_ADMIN
@@ -451,7 +453,7 @@ SECTIONS: dict[str, dict] = {
                 (IMPORT_KEY_OFFER_HIDE_BUTTON, "دکمهٔ «نمایش نده» در پیام ورودی", "toggle"),
             ]),
             ("auto_renew", "تمدید خودکار سرویس", AUTO_RENEW_FIELDS),
-            ("renewcat", RENEWAL_CATEGORY_GROUP, RENEWAL_CATEGORY_BOT_FIELDS),
+            ("renewcat", RENEWAL_CATEGORY_GROUP, [*RENEWAL_CATEGORY_BOT_FIELDS, *SUGGESTION_BOT_FIELDS]),
             ("freeze", SERVICE_FREEZE_GROUP, SERVICE_FREEZE_BOT_FIELDS),
             ("emergency", SERVICE_EMERGENCY_GROUP, SERVICE_EMERGENCY_OWNER_BOT_FIELDS),
             ("transfer", SERVICE_TRANSFER_GROUP, SERVICE_TRANSFER_BOT_FIELDS),
@@ -539,6 +541,7 @@ SECTIONS: dict[str, dict] = {
                 ("billing_enabled", "فعال‌سازی PAYG", "toggle"),
                 ("billing_low_balance", "حداقل موجودی PAYG (تومان)", "number"),
                 ("billing_on_empty", "رفتار اتمام موجودی", "select"),
+                ("billing_usage_on_credit", "ثبت مصرف از خط اعتبار", "toggle"),
                 ("billing_tick_minutes", "بازه شارژ خودکار (دقیقه)", "number"),
             ]),
             ("payg_credit", "مهلت اعتبار PAYG", [
@@ -736,7 +739,7 @@ async def _render_section(callback: CallbackQuery, session: AsyncSession, sec_id
     )
     if sec_id == GUIDES_SECTION:
         rows.append([guides_entry_button(for_reseller=False)])
-    rows.append(_back_row(sec.get("back") or "adm:st:hub"))
+    rows.append(_back_row(sec.get("back") or back_from_section(sec_id)))
     if callback.message:
         await callback.message.edit_text(
             _section_heading(sec),
@@ -934,7 +937,7 @@ async def _supports_panel(session: AsyncSession) -> Panel:
         rows.append([InlineKeyboardButton(text="لیست خالی است", callback_data="adm:st:noop")])
     rows.extend(support_sub_rows("adm"))
     rows.append([faq_entry_button(for_reseller=False), guides_entry_button(for_reseller=False)])
-    rows.append(_back_row("adm:st:hub"))
+    rows.append(_back_row(back_from_section("support")))
     return (
         "🎧 <b>پشتیبان‌ها</b>\n"
         "۱ نفر → دکمه پشتیبانی مستقیم به چت می‌رود\n"
@@ -981,7 +984,7 @@ async def _trial_panel(session: AsyncSession) -> Panel:
     if trial:
         gb = f"{trial.data_limit_gb:g} گیگ" if trial.data_limit_gb is not None else "نامحدود"
         if trial.pg_template_id:
-            link = f"تمپلیت #{trial.pg_template_id}"
+            link = f"قالب #{trial.pg_template_id}"
         elif trial.pg_group_ids:
             link = f"گروه {trial.pg_group_ids}"
         else:
@@ -1003,7 +1006,7 @@ async def _trial_panel(session: AsyncSession) -> Panel:
         [InlineKeyboardButton(text="نام", callback_data="adm:st:trial:name")],
         [InlineKeyboardButton(text="مدت (روز)", callback_data="adm:st:trial:days")],
         [InlineKeyboardButton(text="حجم (گیگ)", callback_data="adm:st:trial:gb")],
-        [InlineKeyboardButton(text="تمپلیت پاسارگارد", callback_data="adm:st:trial:tpl")],
+        [InlineKeyboardButton(text="قالب پاسارگارد", callback_data="adm:st:trial:tpl")],
         [InlineKeyboardButton(text="گروه پاسارگارد", callback_data="adm:st:trial:grp")],
         _back_row("adm:plans:kind:users:trial"),
     ]
@@ -1115,7 +1118,7 @@ async def _settings_location_panel(
                     )
                 ]
             )
-        rows.append(_back_row(sec.get("back") or "adm:st:hub"))
+        rows.append(_back_row(sec.get("back") or back_from_section(sec_id)))
         return _section_heading(sec), _kb(rows)
 
     found = resolve_sub(SECTIONS, sec_id, sub_id)
@@ -2130,7 +2133,7 @@ async def trial_pick_tpl(
         tid = t.get("id")
         if tid is None:
             continue
-        name = t.get("name") or f"تمپلیت {tid}"
+        name = t.get("name") or f"قالب {tid}"
         rows.append(
             [
                 InlineKeyboardButton(

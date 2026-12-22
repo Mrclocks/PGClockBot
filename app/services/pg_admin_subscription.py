@@ -1285,19 +1285,6 @@ async def list_addon_plans(
     return _prefer_category_addons(packs) if category_id is not ... else packs
 
 
-async def list_subscription_plans(session: AsyncSession) -> list[ResellerPlan]:
-    """Active clock-bearing plans (sellable subscriptions only — not current_capacity)."""
-    q = (
-        select(ResellerPlan)
-        .where(
-            ResellerPlan.is_active.is_(True),
-            ResellerPlan.plan_kind == PLAN_KIND_SUBSCRIPTION,
-        )
-        .order_by(ResellerPlan.sort_order, ResellerPlan.id)
-    )
-    return list((await session.execute(q)).scalars().all())
-
-
 # Same caps as user-service extend (admin free adjust).
 MAX_ADJUST_DAYS = 3650
 MAX_ADJUST_GB = 10_000

@@ -74,13 +74,7 @@ class HomeTemplateGaugeTests(unittest.TestCase):
         html = env.get_template("t").render(ov={"host": {}})
         self.assertEqual(html, "—")
 
-    def test_home_html_uses_number_test(self):
-        gauges = Path("app/web/templates/_host_resource_gauges.html").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("host.cpu_percent is number", gauges)
-        self.assertIn("host.memory_percent is number", gauges)
-        self.assertNotIn("host.cpu_percent is not none", gauges)
+    def test_home_html_does_not_test_for_none(self):
         home = Path("app/web/templates/home.html").read_text(encoding="utf-8")
         self.assertNotIn("host.cpu_percent is not none", home)
 

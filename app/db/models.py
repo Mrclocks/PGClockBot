@@ -98,7 +98,7 @@ class BotUser(Base):
     points_balance: Mapped[int] = mapped_column(Integer, default=0)
     referral_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     referred_by_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("bot_users.id"), nullable=True
+        ForeignKey("bot_users.id"), nullable=True, index=True
     )
     # Shop whose bot the referral was made in (NULL = platform); only that shop rewards it.
     # A plain id: the shop may be deleted while the referral stays on record.
@@ -399,6 +399,8 @@ class Order(Base):
     service_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("user_services.id"), nullable=True, index=True
     )
+    # When the customer was reminded that the order is unpaid; claimed once, so an order gets one reminder.
+    unpaid_reminded_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -692,7 +694,7 @@ class UserService(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     bot_user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), index=True)
-    plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id"), nullable=True)
+    plan_id: Mapped[Optional[int]] = mapped_column(ForeignKey("plans.id"), nullable=True, index=True)
     # Phase 1E — nullable; shop tenant via BotUser.reseller_id until set.
     owner_principal_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("org_principals.id"), nullable=True, index=True
@@ -1946,6 +1948,81 @@ class CashbackGrant(Base):
     unrecoverable_amount: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RewardFollowup(Base):
+    """An event (sale, top-up, void, cancellation) whose reward steps have not all finished yet.
+
+    Written in the event's own transaction and deleted when every step succeeded.
+    """
+
+    __tablename__ = "reward_followups"
+    __table_args__ = (
+        UniqueConstraint("kind", "target_id", name="uq_reward_followups_target"),
+        Index("ix_reward_followups_next_at", "next_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    # Order, payment or service id, depending on ``kind``.
+    target_id: Mapped[int] = mapped_column(Integer)
+    refunded: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    next_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BotState(Base):
+    """One person's current step in a bot conversation, so a restart does not lose it."""
+
+    __tablename__ = "bot_states"
+    __table_args__ = (Index("ix_bot_states_updated_at", "updated_at"),)
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    # Encrypted: a step may hold a typed token or password.
+    payload: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class JobLastRun(Base):
+    """When a job with a long interval last finished; frequent restarts must not postpone it forever."""
+
+    __tablename__ = "job_last_runs"
+
+    job_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WebSession(Base):
+    """One signed-in browser of the web panel; the signed cookie carries ``sid``."""
+
+    __tablename__ = "web_sessions"
+    __table_args__ = (Index("ix_web_sessions_account", "account", "last_seen_at"),)
+
+    sid: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # Which login: "admin", "reseller:<user id>", "pg_staff:<id>" or "principal:<web identity id>".
+    account: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    user_agent: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WebAccountSecurity(Base):
+    """A web login's second step and the moment before which its sessions no longer count."""
+
+    __tablename__ = "web_account_security"
+
+    account: Mapped[str] = mapped_column(String(64), primary_key=True)
+    valid_after: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Encrypted. Set while the owner is still confirming the first code; it counts once enabled.
+    totp_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    totp_enabled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The newest 30-second step a code was accepted for; a code works once.
+    totp_last_step: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    # SHA-256 of each unused recovery code, space separated.
+    recovery_hashes: Mapped[str] = mapped_column(Text, default="", server_default="")
 
 
 class CashbackBudget(Base):

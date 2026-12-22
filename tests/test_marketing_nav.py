@@ -41,7 +41,9 @@ from app.services.marketing_nav import (
     TRIAL_USERS,
     MarketingSection,
     marketing_groups,
+    marketing_area_nav,
     marketing_hub_sections,
+    marketing_tabs,
     marketing_sections,
 )
 
@@ -259,6 +261,30 @@ class MarketingGroupsTests(unittest.TestCase):
     def test_a_topic_without_allowed_pages_is_left_out(self):
         groups = marketing_groups(marketing_sections(_reseller(["campaigns", "loyalty"])))
         self.assertNotIn("تخفیف و کد هدیه", [g.label for g in groups])
+
+    def test_pages_of_one_subject_share_a_row_and_a_tab_strip(self):
+        sections = marketing_sections(OWNER)
+        rows = {row.label: row.href for hub in marketing_hub_sections(sections) for row in hub.rows}
+        self.assertEqual(rows["تخفیف‌ها"], "/catalog-discounts")
+        self.assertEqual(rows["دعوت دوستان"], "/loyalty?tab=referral")
+        self.assertFalse({"تخفیف خودکار", "تخفیف تصادفی", "کد هدیه", "هدیهٔ دعوت"} & rows.keys())
+        tabs = marketing_tabs(sections, "/random-discounts")
+        self.assertEqual([tab.href for tab in tabs],
+                         ["/catalog-discounts", "/discount-rules", "/random-discounts", "/gift-codes"])
+        self.assertEqual([tab.href for tab in tabs if tab.is_active], ["/random-discounts"])
+        self.assertEqual(marketing_area_nav(sections, "/random-discounts").active_href, "/catalog-discounts")
+
+    def test_a_lone_page_of_a_shared_row_keeps_its_own_name_and_no_strip(self):
+        sections = marketing_sections(_reseller(["random_discounts"]))
+        rows = [(row.label, row.href) for hub in marketing_hub_sections(sections) for row in hub.rows]
+        self.assertEqual(rows, [("تخفیف تصادفی", "/random-discounts")])
+        self.assertEqual(marketing_tabs(sections, "/random-discounts"), ())
+
+    def test_the_strip_offers_only_pages_the_viewer_may_open(self):
+        sections = marketing_sections(_reseller(["random_discounts", "catalog_discounts"]))
+        allowed = {section.href for section in sections}
+        strip = {tab.href for tab in marketing_tabs(sections, "/catalog-discounts")}
+        self.assertTrue({"/catalog-discounts", "/random-discounts"} <= strip <= allowed)
 
     def test_missing_sections_render_an_empty_list(self):
         self.assertNotIn("hub-row", _render_list(()))

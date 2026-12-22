@@ -109,7 +109,8 @@ def _run_update(install: Path) -> subprocess.CompletedProcess[str]:
     env = {key: value for key, value in os.environ.items() if key not in dropped}
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
         env[key] = UNREACHABLE_PROXY
-    env.update(GIT_TERMINAL_PROMPT="0", PIP_NO_INDEX="1")
+    # The rehearsal has no database to back up.
+    env.update(GIT_TERMINAL_PROMPT="0", PIP_NO_INDEX="1", PGCLOCK_SKIP_BACKUP="1")
     return subprocess.run([sys.executable, "-c", _HARNESS], cwd=install, env=env, capture_output=True,
                           text=True, timeout=UPDATE_TIMEOUT_SEC)
 

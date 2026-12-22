@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 from tests.template_source import template_with_includes
 from tests.postgres_support import scoped_async_engine
+from tests.api_sources import family_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,7 +42,7 @@ class PaygPlanUiTests(unittest.TestCase):
         self.assertIn("switch_chip", html)
 
     def test_crud_wires_price_per_gb(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
+        src = family_source("reseller_pages")
         self.assertIn("price_per_gb", src)
         self.assertIn("sync_plan_billing_rate", src)
         self.assertIn("_parse_pg_group_ids", src)

@@ -31,7 +31,7 @@ from app.services.pasarguard import get_pg
 from app.services.plans_catalog import plan_groups_denial, plan_template_denial, role_requires_template
 from app.services.plan_hwid import BOT_DEVICE_PROMPT, device_limit_from_bot_text, plan_device_status, set_plan_device_limit
 from app.services.plan_start import plan_start_status
-from app.services.plan_panel_groups import PANEL_GROUPS_LABEL, plan_has_pg_link, plan_uses_panel_groups
+from app.services.plan_panel_groups import PANEL_GROUPS_LABEL, plan_uses_panel_groups
 from app.services.redact import user_safe_error
 from app.services.renewal_carry import carry_button_text, CARRY_CODES, carry_status_text, toggle_plan_carry
 from app.services.users import get_all_settings, get_setting, on, set_setting
@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 def _plan_line(p: Plan) -> str:
     flag = "✅" if p.is_active else "⏸"
     if p.pg_template_id:
-        link = f"تمپلیت #{p.pg_template_id}"
+        link = f"قالب #{p.pg_template_id}"
     elif p.pg_group_ids:
         link = f"گروه {p.pg_group_ids}"
     elif plan_uses_panel_groups(p):
@@ -53,10 +53,6 @@ def _plan_line(p: Plan) -> str:
         f"{flag} <b>#{p.id} {html.escape(p.name)}</b>\n"
         f"💰 {format_toman(p.price, get_settings().currency)} · {link}"
     )
-
-
-def _plan_needs_link(p: Plan) -> bool:
-    return not plan_has_pg_link(p)
 
 
 async def _render_plans_list(callback: CallbackQuery, session: AsyncSession) -> None:
@@ -73,7 +69,7 @@ async def _custom_link_summary(session: AsyncSession) -> tuple[str, InlineKeyboa
     tpl = (ui.get("custom_plan_template_id") or "").strip()
     groups = (ui.get("custom_plan_group_ids") or "").strip()
     if tpl:
-        link = f"تمپلیت #{tpl}"
+        link = f"قالب #{tpl}"
     elif groups:
         link = f"گروه‌ها: {groups}"
     else:
@@ -91,7 +87,7 @@ async def _custom_link_summary(session: AsyncSession) -> tuple[str, InlineKeyboa
                 callback_data="adm:custom:toggle",
             )
         ],
-        [InlineKeyboardButton(text="تمپلیت", callback_data="adm:custom:picktpl")],
+        [InlineKeyboardButton(text="قالب", callback_data="adm:custom:picktpl")],
         [InlineKeyboardButton(text="گروه", callback_data="adm:custom:pickgrp")],
     ]
     if tpl or groups:
@@ -112,13 +108,13 @@ async def _plan_detail_text(p: Plan, *, category_name: str | None = None) -> str
 
     gb = f"{p.data_limit_gb:g} گیگ" if p.data_limit_gb is not None else "نامحدود"
     if p.pg_template_id:
-        link = f"تمپلیت #{p.pg_template_id}"
+        link = f"قالب #{p.pg_template_id}"
     elif p.pg_group_ids:
         link = f"گروه‌ها: {p.pg_group_ids}"
     elif plan_uses_panel_groups(p):
         link = PANEL_GROUPS_LABEL
     else:
-        link = "⚠️ هنوز به تمپلیت/گروه وصل نشده — خرید تحویل نمی‌شود"
+        link = "⚠️ هنوز به قالب/گروه وصل نشده — خرید تحویل نمی‌شود"
     cat = html.escape(category_name) if category_name else "—"
     return (
         f"💎 <b>پلن #{p.id}</b> — {html.escape(p.name)}\n\n"
@@ -196,7 +192,7 @@ def _plan_detail_keyboard(p: Plan, ui: dict | None = None) -> InlineKeyboardMark
         ],
         [
             kb._ikb(
-                "📋 اتصال به تمپلیت",
+                "📋 اتصال به قالب",
                 callback_data=f"adm:plan:picktpl:{p.id}",
             )
         ],
@@ -727,7 +723,7 @@ async def _show_template_picker(callback: CallbackQuery, *, plan_id: int) -> Non
         tid = t.get("id")
         if tid is None:
             continue
-        name = t.get("name") or f"تمپلیت {tid}"
+        name = t.get("name") or f"قالب {tid}"
         rows.append(
             [
                 InlineKeyboardButton(
@@ -738,11 +734,11 @@ async def _show_template_picker(callback: CallbackQuery, *, plan_id: int) -> Non
         )
     if not rows:
         rows.append(
-            [InlineKeyboardButton(text="هنوز تمپلیتی نیست؛ از وب‌پنل بسازید", callback_data="adm:plans")]
+            [InlineKeyboardButton(text="هنوز قالبی نیست؛ از وب‌پنل بسازید", callback_data="adm:plans")]
         )
     back = f"adm:plan:view:{plan_id}" if plan_id else "adm:plans"
     rows.append([kb.back_button(None, back)])
-    text = "📋 یک تمپلیت پاسارگارد انتخاب کنید:"
+    text = "📋 یک قالب پاسارگارد انتخاب کنید:"
     if callback.message:
         await safe_edit_text(
             callback.message,
@@ -971,7 +967,7 @@ async def adm_plan_new_back_link(
 
 def _plan_link_markup(staff: dict | None) -> InlineKeyboardMarkup:
     """Template / group choice; the group button is left out when the PasarGuard role forbids it."""
-    rows = [[InlineKeyboardButton(text="📋 از تمپلیت", callback_data="adm:plan:new:mode:tpl")]]
+    rows = [[InlineKeyboardButton(text="📋 از قالب", callback_data="adm:plan:new:mode:tpl")]]
     if not role_requires_template(staff):
         rows.append([InlineKeyboardButton(text="📁 با گروه (سفارشی)", callback_data="adm:plan:new:mode:grp")])
     rows.append([InlineKeyboardButton(text="❌ انصراف", callback_data="adm:plans")])
@@ -1147,7 +1143,7 @@ async def adm_plan_new_category(
     if callback.message:
         link_note = ""
         if plan.pg_template_id:
-            link_note = f" با تمپلیت #{plan.pg_template_id}"
+            link_note = f" با قالب #{plan.pg_template_id}"
         elif plan.pg_group_ids:
             link_note = f" با گروه(ها) {plan.pg_group_ids}"
         text = (
@@ -1450,7 +1446,7 @@ async def _show_custom_template_picker(callback: CallbackQuery) -> None:
         tid = t.get("id")
         if tid is None:
             continue
-        name = t.get("name") or f"تمپلیت {tid}"
+        name = t.get("name") or f"قالب {tid}"
         rows.append(
             [
                 InlineKeyboardButton(
@@ -1461,12 +1457,12 @@ async def _show_custom_template_picker(callback: CallbackQuery) -> None:
         )
     if not rows:
         rows.append(
-            [InlineKeyboardButton(text="هنوز تمپلیتی نیست؛ از وب‌پنل بسازید", callback_data="adm:custom")]
+            [InlineKeyboardButton(text="هنوز قالبی نیست؛ از وب‌پنل بسازید", callback_data="adm:custom")]
         )
     rows.append([kb.back_button(None, "adm:custom")])
     if callback.message:
         await callback.message.edit_text(
-            "📋 تمپلیت پاسارگارد برای پلن دلخواه:",
+            "📋 قالب پاسارگارد برای پلن دلخواه:",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         )
 

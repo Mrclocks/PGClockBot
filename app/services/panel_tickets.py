@@ -253,6 +253,14 @@ async def list_tickets(session: AsyncSession, staff: dict, *, limit: int = 100) 
     return list((await session.execute(q)).scalars().all())
 
 
+async def tickets_page(session: AsyncSession, staff: dict, *, page: int, size: int) -> tuple[list[PanelTicket], int]:
+    """One page of the tickets this staff may see (newest first) and how many there are."""
+    query = _scope_query(actor_from_staff(staff))
+    total = await session.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
+    rows = await session.scalars(query.offset(max(page, 0) * size).limit(size))
+    return list(rows), int(total or 0)
+
+
 async def get_ticket(
     session: AsyncSession,
     staff: dict,

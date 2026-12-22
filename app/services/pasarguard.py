@@ -1006,10 +1006,6 @@ class PasarGuardClient:
     async def delete_group(self, group_id: int) -> None:
         await self.request("DELETE", f"/api/group/{group_id}")
 
-    async def set_group_disabled(self, group_id: int, disabled: bool) -> Any:
-        path = "/api/groups/bulk/disable" if disabled else "/api/groups/bulk/enable"
-        return await self.request("POST", path, json={"ids": [group_id]})
-
     async def bulk_change_users(self, field: str, user_ids: list[int], amount: int) -> Any:
         """Add ``amount`` seconds (``expire``) or bytes (``data_limit``) to these users in one panel transaction."""
         if not user_ids:
@@ -1828,15 +1824,6 @@ async def get_pg_for_principal(
     # Local plaintext reference must not outlive token acquisition.
     password = ""
     return await _authenticate_and_cache(_pg_principal_cache, cache_key, client)
-
-
-def public_pg_api_base() -> str:
-    """Best-known API root (may include a dashboard path). Prefer ``public_pg_sub_origin`` for /sub links."""
-    client = _pg
-    if client and client.base_url:
-        return client.base_url.rstrip("/")
-    cands = pg_api_base_candidates(get_settings().pg_base_url or "")
-    return (cands[0] if cands else "").rstrip("/")
 
 
 def public_pg_sub_origin() -> str:

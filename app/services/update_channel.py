@@ -134,7 +134,7 @@ def clear_alembic_tree_cache() -> None:
     clear_revision_metadata_cache()
 
 
-def _github_headers() -> dict[str, str]:
+def github_headers() -> dict[str, str]:
     return {
         "User-Agent": "PGClockBot-Panel",
         "Accept": "application/vnd.github+json",
@@ -172,7 +172,7 @@ async def fetch_remote_alembic_revision_ids(
                     client,
                     repository=GITHUB_REPO,
                     channel=ch,
-                    headers=_github_headers(),
+                    headers=github_headers(),
                 )
 
         # wait_for works on 3.10+; asyncio.timeout is 3.11-only (broke update tab).
@@ -191,20 +191,6 @@ async def fetch_remote_alembic_revision_ids(
             }
         )
         return set(cached_ids) if isinstance(cached_ids, set) else None
-
-
-def local_alembic_revision_ids() -> set[str]:
-    """Revision ids from the installed alembic/versions tree."""
-    try:
-        from alembic.script import ScriptDirectory
-
-        from app.db.alembic_runner import alembic_config
-
-        script = ScriptDirectory.from_config(alembic_config())
-        return {str(rev.revision) for rev in script.walk_revisions()}
-    except Exception as e:
-        logger.debug("local alembic revisions failed: %s", e)
-        return set()
 
 
 def evaluate_migration_preflight(

@@ -33,6 +33,7 @@ from app.config import get_settings
 from app.db.engine_url import pg_connection_parts, to_sync_url
 from app.services.backup_sql_scanner import HostileDumpError, PsqlScriptScanner
 from app.services.backup_sql_stream import (
+    TXID_MARKER,
     VERIFY_ERROR_MARKER,
     filter_dump,
     new_restrict_key,
@@ -57,6 +58,9 @@ _TOOL_DIRS = (Path("/usr/bin"), Path("/usr/local/bin"), Path("/bin"))
 _VERSIONED_TOOL_ROOT = Path("/usr/lib/postgresql")
 SERVER_VERSION_TIMEOUT_SEC = 15
 _MB = 1024 * 1024
+# How long to ask the server whether a commit that was cut off landed.
+COMMIT_CHECK_SEC = 60
+COMMIT_CHECK_PAUSE_SEC = 2
 
 MISSING_TOOL_MESSAGE = "ابزار {tool} روی سرور نصب نیست؛ بستهٔ postgresql-client را نصب کنید."
 DUMP_FAILED_MESSAGE = "ساخت نسخهٔ دیتابیس ناموفق بود؛ جزئیات در لاگ سرور ثبت شد."
@@ -73,6 +77,10 @@ RESTORE_FAILED_MESSAGE = (
     "ریستور دیتابیس انجام نشد و دیتابیس بدون تغییر ماند؛ جزئیات در لاگ سرور ثبت شد."
 )
 TIMEOUT_MESSAGE = "عملیات دیتابیس بیش از حد طول کشید و متوقف شد؛ دیتابیس بدون تغییر ماند."
+UNKNOWN_OUTCOME_MESSAGE = (
+    "ارتباط با دیتابیس درست هنگام ثبت نهایی قطع شد و هنوز معلوم نیست بکاپ جایگزین شده است یا نه. "
+    "وضعیت دیتابیس PostgreSQL سرور را بررسی کنید."
+)
 VERIFY_MESSAGE = (
     "داده‌های بازیابی‌شده با آمار ثبت‌شده در بکاپ یکی نبود و ریستور انجام نشد؛ دیتابیس بدون تغییر ماند. "
     "بکاپ ناقص یا دست‌کاری‌شده است."
@@ -107,6 +115,10 @@ class BackupDatabaseError(RuntimeError):
 
 class _TransientRestoreError(BackupDatabaseError):
     """A restore attempt lost a lock race; nothing changed and another attempt may succeed."""
+
+
+class RestoreOutcomeUnknown(BackupDatabaseError):
+    """The final commit was sent and nobody could tell whether it landed: the database may be the backup's."""
 
 
 @dataclass(slots=True)
@@ -285,6 +297,19 @@ def _count_rows(conn: Connection) -> dict[str, int]:
     return {str(name): int(count) for name, count in rows}
 
 
+def database_size() -> int:
+    """Size of the database on disk in bytes, or 0 when it cannot be read."""
+    engine = _sync_engine()
+    try:
+        with engine.connect() as conn:
+            return int(conn.execute(text("SELECT pg_database_size(current_database())")).scalar_one())
+    except SQLAlchemyError:
+        log.warning("could not read the database size", exc_info=True)
+        return 0
+    finally:
+        engine.dispose()
+
+
 def dump_database(dest: Path) -> DumpResult:
     """Write a custom-format dump and count every table's rows from the same snapshot.
 
@@ -409,6 +434,44 @@ def restore_database(dump_path: Path, *, table_rows: Mapping[str, int] | None = 
 @dataclass(slots=True)
 class _PumpOutcome:
     hostile: bool = False
+    # Set just before COMMIT is written: a failure before that point cannot have changed anything.
+    commit_sent: bool = False
+
+
+_TXID_LINE = re.compile(rf"{TXID_MARKER} (\d+)")
+
+
+def _transaction_state(txid: int) -> str | None:
+    """``committed``, ``aborted`` or ``in progress`` for a recent transaction; None when it cannot be read."""
+    engine = _sync_engine()
+    try:
+        with engine.connect() as conn:
+            return conn.execute(text("SELECT txid_status(:txid)"), {"txid": txid}).scalar_one()
+    except SQLAlchemyError:
+        log.warning("could not read the state of restore transaction %s", txid, exc_info=True)
+        return None
+    finally:
+        engine.dispose()
+
+
+def _commit_landed(stderr: str) -> bool:
+    """Whether a restore that was cut off after sending COMMIT replaced the database.
+
+    The server may still be finishing the commit, so it is asked for up to ``COMMIT_CHECK_SEC``;
+    raises ``RestoreOutcomeUnknown`` when it gives no answer.
+    """
+    match = _TXID_LINE.search(stderr)
+    if match is None:
+        return False  # the transaction never began
+    deadline = time.monotonic() + COMMIT_CHECK_SEC
+    while True:
+        state = _transaction_state(int(match.group(1)))
+        if state in {"committed", "aborted"}:
+            log.warning("restore was cut off at its commit; the server says: %s", state)
+            return state == "committed"
+        if time.monotonic() >= deadline:
+            raise RestoreOutcomeUnknown(UNKNOWN_OUTCOME_MESSAGE)
+        time.sleep(COMMIT_CHECK_PAUSE_SEC)
 
 
 def psql_restricts(psql: str) -> bool:
@@ -437,6 +500,7 @@ def _pump_sql(
             if scanner is not None:
                 scanner.finish()
             sink.write(verify)
+            outcome.commit_sent = True
             sink.write(b"COMMIT;\n")
     except HostileDumpError:
         outcome.hostile = True
@@ -468,6 +532,7 @@ def _apply_dump(
     verify = verify_rows_sql(table_rows) if table_rows else b""
     restricted = psql_restricts(psql)
     outcome = _PumpOutcome()
+    timed_out: subprocess.TimeoutExpired | None = None
     with tempfile.TemporaryFile() as restore_err, tempfile.TemporaryFile() as psql_err:
         try:
             producer = subprocess.Popen(to_sql, env=env, stdout=subprocess.PIPE, stderr=restore_err)
@@ -491,8 +556,9 @@ def _apply_dump(
         except subprocess.TimeoutExpired as exc:
             for proc in (producer, consumer):
                 proc.kill()
+                proc.wait()
             log.warning("restore timed out after %ss", timeout)
-            raise BackupDatabaseError(TIMEOUT_MESSAGE) from exc
+            timed_out = exc
         finally:
             pump.join(timeout=5)
             if producer.stdout is not None:
@@ -502,6 +568,11 @@ def _apply_dump(
         stderr = (restore_err.read() + psql_err.read()).decode("utf-8", "replace")
     if outcome.hostile:
         raise BackupDatabaseError(HOSTILE_MESSAGE)
+    if outcome.commit_sent and (timed_out or consumer.returncode != 0) and VERIFY_ERROR_MARKER not in stderr:
+        if _commit_landed(stderr):
+            return
+    if timed_out:
+        raise BackupDatabaseError(TIMEOUT_MESSAGE) from timed_out
     if consumer.returncode == 0 and producer.returncode == 0:
         return
     log.warning("restore failed pg_restore=%s psql=%s: %s", producer.returncode, consumer.returncode, stderr[:2000])

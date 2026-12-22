@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.api_sources import family_source
+
 
 class PgUserCreateUiTests(unittest.TestCase):
     def test_template_has_custom_mode(self):
@@ -28,7 +30,7 @@ class PgUserCreateUiTests(unittest.TestCase):
         self.assertIn("T", str(p["expire"]))  # ISO datetime
 
     def test_nodes_reconnect_for_viewers(self):
-        src = Path("app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         self.assertIn("can_reconnect", src)
         self.assertIn("reconnect_node", src)
         tpl = Path("app/web/templates/pg_nodes.html").read_text(encoding="utf-8")

@@ -81,16 +81,7 @@ def test_refund_display_and_retry_form_preserve_the_same_amount(template_env: En
     assert amount["max"] == "2147483647"
 
 
-def test_plan_prices_use_grouping_while_price_inputs_keep_numeric_defaults(template_env: Environment) -> None:
-    plan = SimpleNamespace(id=1, name="<svg>", description="", price=1250000, is_active=True)
-    html = template_env.get_template("reseller_plans.html").render(plans=[plan])
-    rendered = RenderedHtml(html)
-    assert "1,250,000" in "".join(rendered.text)
-    assert "&lt;svg&gt;" in html
-    price = next(field for field in rendered.inputs if field.get("name") == "price")
-    assert price["value"] == "0"
-    assert "data-money" in price
-
+def test_gift_code_amount_example_is_grouped(template_env: Environment) -> None:
     gift_fields = template_env.get_template("_gift_code_fields.html").module.gift_code_fields()
     gift_amount = next(field for field in RenderedHtml(str(gift_fields)).inputs if field.get("name") == "amount")
     assert gift_amount["placeholder"] == "50,000"
@@ -98,13 +89,15 @@ def test_plan_prices_use_grouping_while_price_inputs_keep_numeric_defaults(templ
 
 
 def test_financial_report_groups_revenue_and_payment_totals(template_env: Environment) -> None:
+    # The page shows the chosen period only; the others are one tap away in its period strip.
     report = {"periods": {"day": {"revenue": 1234567}},
               "active": {"revenue": 2345678, "avg_order": 125000},
               "payment_methods": [{"label": "کیف پول", "amount": 3456789, "count": 1}]}
     html = template_env.get_template("_finance_reports.html").render(report=report)
     text = "".join(RenderedHtml(html).text)
-    for amount in ("1,234,567", "2,345,678", "125,000", "3,456,789"):
+    for amount in ("2,345,678", "125,000", "3,456,789"):
         assert amount in text
+    assert "1,234,567" not in text
 
 
 @pytest.mark.parametrize("key", ["referral_bonus", "stars_toman_per_star", "billing_low_balance", "billing_price_per_gb"])

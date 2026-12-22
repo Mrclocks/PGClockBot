@@ -198,7 +198,14 @@ class AutomationReviewRouteTests(ReviewCase):
 
 
 class AutomationReviewTemplateTests(ReviewCase):
-    async def render(self, shop_id=2, missing=()):
+    async def test_the_payments_tab_links_to_the_reject_reasons_and_customer_trust(self):
+        allowed = {"can_payments": True, "can_receipt_reasons": True, "can_view_trust": True}
+        html = await self.render(tab="payments", **allowed)
+        for href in ('href="/receipt-reasons"', 'href="/trust"'):
+            self.assertIn(href, html)
+            self.assertNotIn(href, await self.render(tab="payments", can_payments=True))
+
+    async def render(self, shop_id=2, missing=(), tab="automation", **flags):
         from app.api.app import templates
 
         items, cursor = await list_review_queue(self.session, shop_id=shop_id)
@@ -207,11 +214,12 @@ class AutomationReviewTemplateTests(ReviewCase):
 
         request = SimpleNamespace(url=SimpleNamespace(path="/finance"), query_params={}, state=SimpleNamespace(), cookies={}, headers={})
         return templates.env.get_template("finance.html").render(
-            request=request, staff=OWNER, finance_tab="automation", can_orders=True, can_payments=False, csrf_token="TOK",
+            request=request, staff=OWNER, finance_tab=tab, csrf_token="TOK",
             finance_access=finance_tab_access(OWNER),
             automation_items=items, automation_next=cursor, automation_labels=STATE_LABELS, automation_actions=LABELS,
             automation_missing_bots=list(missing), automation_flash_err=None, flash_ok=None, flash_err=None,
-            can_finance_settings=False, q="", pager=None, csp_nonce="n",
+            can_finance_settings=False, q="", pager=None, csp_nonce="n", payments=[],
+            **{"can_orders": True, "can_payments": False, **flags},
         )
 
     async def test_release_form_only_for_clearable_items_and_money_check_only_when_debited(self):

@@ -9,9 +9,10 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.action_reasons import log_reasoned_action, reason_from_form
+from app.services.pg_access import staff_pg_action
 from app.services.pg_object_edit import require_pg_action
 from app.services.pg_quota import assert_can_mutate_owned_users
 from app.services.pg_user_devices import load_user_devices, remove_device
@@ -23,10 +24,10 @@ OUT_OF_SCOPE = "این کاربر خارج از دسترسی شماست"
 async def _owned_user(session: AsyncSession, staff: dict, user_id: int, action: str) -> tuple[Any, dict[str, Any]]:
     """The actor's own client and the user; ``ValueError`` when the role or the user is not theirs."""
     require_pg_action(staff, "hwids", action)
-    user = await pg_pages._assert_owned_user(staff, user_id, session=session)
+    user = await pg_page_common._assert_owned_user(staff, user_id, session=session)
     if user is None:
         raise ValueError(OUT_OF_SCOPE)
-    return await pg_pages.staff_pg_client(session, staff), user
+    return await pg_page_common.staff_pg_client(session, staff), user
 
 
 async def _removable(session: AsyncSession, staff: dict, user_id: int) -> Any:
@@ -50,7 +51,7 @@ def register_pg_user_device_pages(app: FastAPI, *, render: Callable, require_pg_
             listing = await load_user_devices(client, user)
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
-        can_remove = pg_pages.staff_pg_action(staff, "hwids", "delete")
+        can_remove = staff_pg_action(staff, "hwids", "delete")
         return render(request, "_pg_user_devices_body.html", {"listing": listing, "can_remove": can_remove})
 
     @app.post("/pg/users/{user_id}/devices/{device_id}/delete")

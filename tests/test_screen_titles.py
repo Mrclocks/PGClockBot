@@ -65,8 +65,12 @@ OLD_PLAIN_TITLES = {
     "r.home": "🤝 پنل نماینده",
     "r.broadcast": "📢 پیام گروهی",
 }
-# Shop panel groups added after the titles became editable; they never had an old heading.
+# Groups added after the titles became editable; they never had an old heading.
 GROUP_TITLES = {
+    "a.settings.bot": "🎨 ظاهر و متن‌ها",
+    "a.settings.sale": "💳 فروش و پرداخت",
+    "a.settings.customer": "👥 مشتری و سرویس",
+    "a.settings.system": "🖥 سیستم و نمایندگان",
     "r.customers": "👥 مشتریان",
     "r.reps": "🤝 نمایندگان",
     "r.sales": "📦 فروش و پلن‌ها",

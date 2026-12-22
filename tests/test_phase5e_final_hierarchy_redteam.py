@@ -700,7 +700,7 @@ class Phase5EFinalHierarchyRedTeam(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(shop_gate.allowed)
 
     async def test_af_ag_ah_pg_clients(self) -> None:
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         async with self.Session() as session:
             fx = await self._tree(session)

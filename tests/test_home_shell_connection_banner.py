@@ -12,7 +12,7 @@ BANNER = "اتصال برقرار نیست"
 
 def render_home(*, nodes: dict | None = None) -> str:
     from app.api.app import templates
-    from app.api.home_pages import _EMPTY_ACTION, _EMPTY_FUNNEL, _unchecked_overview
+    from app.api.home_pages import EMPTY_ACTION, _EMPTY_FUNNEL, _unchecked_overview
     from app.services.home_overview import empty_period_stats
 
     overview = _unchecked_overview()
@@ -22,7 +22,7 @@ def render_home(*, nodes: dict | None = None) -> str:
         "request": SimpleNamespace(url=SimpleNamespace(path="/home"), state=SimpleNamespace(), query_params={}),
         "staff": {"role": "admin", "pg_is_owner": True, "permissions": [], "pg_permissions": ["pg_nodes"]},
         "overview": overview, "pg_health": {"unchecked": True}, "show_pg_nodes": True,
-        "funnel": dict(_EMPTY_FUNNEL), "periods": empty_period_stats(), "action_center": dict(_EMPTY_ACTION),
+        "funnel": dict(_EMPTY_FUNNEL), "periods": empty_period_stats(), "action_center": dict(EMPTY_ACTION),
     }
     return templates.env.get_template("_home_dash_body.html").render(context)
 

@@ -226,7 +226,7 @@ class CategoryRouteTests(_CategoryDbCase):
 
     async def test_an_unknown_back_value_is_never_followed(self):
         response = await self.client.post("/plans/categories/1/toggle", data={"back": "https://evil.example"})
-        self.assertTrue(response.headers["location"].startswith("/plans?categories=1"))
+        self.assertTrue(response.headers["location"].startswith("/plans?tab=categories"))
 
     async def test_a_category_made_from_the_list_goes_last_and_the_page_lands_on_it(self):
         response = await self.client.post("/plans/categories", data={"name": "پرسرعت", "back": "list"})
@@ -238,9 +238,9 @@ class CategoryRouteTests(_CategoryDbCase):
         self.assertEqual((made.owner_reseller_id, made.audience), (SHOP, "users"))
         self.assertEqual((await self._order(SHOP))[-1], "پرسرعت")
 
-    async def test_a_category_made_in_the_modal_keeps_the_modal_open(self):
+    async def test_a_category_made_on_the_categories_tab_returns_to_that_tab(self):
         response = await self.client.post("/plans/categories", data={"name": "مودال"})
-        self.assertTrue(response.headers["location"].startswith("/plans?categories=1&ok="))
+        self.assertTrue(response.headers["location"].startswith("/plans?tab=categories&ok="))
 
     async def test_editing_a_category_keeps_its_place_in_the_bot(self):
         await self.client.post("/plans/categories/2/move", data={"direction": "up"})

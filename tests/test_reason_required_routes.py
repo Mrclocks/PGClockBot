@@ -66,9 +66,9 @@ class ReasonRequiredRoutesTests(CustomerServicesWebPermissionTests):
             patch("app.services.table_bulk_ext.bulk_pg_user_action", mocks["bulk_pg_user_action"]),
             patch("app.services.pg_access.staff_user_actions", return_value=FULL_PG_ROLE["pg_user_actions"]),
             patch("app.api.user_pages.staff_user_actions", return_value=FULL_PG_ROLE["pg_user_actions"]),
-            patch("app.api.pg_pages.staff_user_actions", return_value=ALL_ACTIONS),
+            patch("app.api.pg_user_pages.staff_user_actions", return_value=ALL_ACTIONS),
             patch("app.services.authz.can_pg_page", return_value=True),
-            patch("app.api.pg_pages._staff_pg", AsyncMock(side_effect=AssertionError("panel must not be reached"))),
+            patch("app.api.pg_user_pages._staff_pg", AsyncMock(side_effect=AssertionError("panel must not be reached"))),
         ]
         for patcher in patchers:
             patcher.start()

@@ -114,8 +114,8 @@ async def grant_for_topup(session: AsyncSession, payment: Payment, *, now: datet
     return grant
 
 
-async def grant_after_topup(session: AsyncSession, payment_id: int) -> None:
-    """Best effort after a committed top-up credit: a bonus failure never undoes the credit."""
+async def grant_after_topup(session: AsyncSession, payment_id: int) -> bool:
+    """Best effort after a committed top-up credit: a bonus failure never undoes the credit. False when it failed."""
     try:
         # Reloaded: the caller's commit may have expired the payment it holds.
         payment = await session.get(Payment, int(payment_id), populate_existing=True)
@@ -124,10 +124,12 @@ async def grant_after_topup(session: AsyncSession, payment_id: int) -> None:
     except Exception:  # noqa: BLE001 - optional reward after a committed credit; logged
         logger.warning("top-up cashback grant failed payment=%s", payment_id, exc_info=True)
         await rollback_quiet(session)
+        return False
+    return True
 
 
-async def reverse_after_topup_void(session: AsyncSession, payment_id: int, *, reason: str) -> None:
-    """Best effort after a committed top-up void; logged, never raised."""
+async def reverse_after_topup_void(session: AsyncSession, payment_id: int, *, reason: str) -> bool:
+    """Best effort after a committed top-up void; logged, never raised. False when it failed."""
     try:
         grant = await _existing(session, int(payment_id))
         if grant is not None:
@@ -135,3 +137,5 @@ async def reverse_after_topup_void(session: AsyncSession, payment_id: int, *, re
     except Exception:  # noqa: BLE001 - the void already committed; a failed reversal is logged
         logger.warning("top-up cashback reversal failed payment=%s", payment_id, exc_info=True)
         await rollback_quiet(session)
+        return False
+    return True

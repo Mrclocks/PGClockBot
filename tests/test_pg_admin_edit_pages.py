@@ -238,7 +238,7 @@ class OtherStaffTests(PgRoleCase):
     async def test_a_shop_reaches_neither_the_admin_form_nor_the_owner_change(self) -> None:
         self.use_role({"admins": FULL, "users": {**FULL, "set_owner": True}})
         platform = AdminPanel(OWNER_ROLE)
-        for target in ("app.api.pg_pages.get_pg", "app.services.pasarguard.get_pg"):
+        for target in ("app.api.pg_pages.get_pg", "app.api.pg_page_common.get_pg", "app.api.pg_admin_pages.get_pg", "app.services.pasarguard.get_pg"):
             patcher = patch(target, lambda: platform)
             patcher.start()
             self.addCleanup(patcher.stop)

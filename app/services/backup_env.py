@@ -42,6 +42,7 @@ ENCRYPTED_COLUMNS = (
     ("org_principals", "pg_api_key_enc"),
 )
 SAMPLE_PER_COLUMN = 5
+ENV_COPIES_KEPT = 3
 UNREADABLE_SECRETS_WARNING = (
     "رمزها و کلیدهای پاسارگارد ذخیره‌شده با کلید این سرور (WEB_SECRET) باز نمی‌شوند. "
     "اگر بکاپ از سرور دیگری است، همان بکاپ را با گزینهٔ «بازیابی .env» دوباره ریستور کنید؛ "
@@ -121,6 +122,14 @@ def write_private_bytes(path: Path, content: bytes) -> None:
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def prune_env_copies(root: Path, *, keep: int = ENV_COPIES_KEPT) -> int:
+    """Delete all but the newest ``keep`` copies of ``.env``: each holds every secret of the server."""
+    copies = sorted(root.glob(".env.bak.*"), key=lambda path: path.stat().st_mtime, reverse=True)
+    for path in copies[keep:]:
+        path.unlink(missing_ok=True)
+    return max(0, len(copies) - keep)
 
 
 def write_private_file(path: Path, text: str) -> None:

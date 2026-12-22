@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.action_reasons import log_reasoned_action, reason_from_form
 from app.services.pg_action_errors import NOTHING_CHANGED
@@ -28,7 +28,7 @@ def register_pg_admin_edit_pages(app: FastAPI, *, render: Callable, require_pg_p
         _staff: dict = Depends(require_admins_page),
         session: AsyncSession = Depends(get_db),
     ) -> HTMLResponse:
-        client = pg_pages.get_pg()
+        client = pg_page_common.get_pg()
         try:
             target = await load_editable_admin(session, client, username)
             roles = await roles_within_creator(client, await client.get_admin_roles()) if target.can_update else []
@@ -53,7 +53,7 @@ def register_pg_admin_edit_pages(app: FastAPI, *, render: Callable, require_pg_p
             note=str(form.get("note") or ""),
         )
         try:
-            saved = await save_admin_edit(session, pg_pages.get_pg(), username, fields)
+            saved = await save_admin_edit(session, pg_page_common.get_pg(), username, fields)
         except PANEL_FAILURES as exc:
             return back_to(ADMINS_PATH, err=panel_error_text(exc))
         if not saved.changed:
@@ -73,7 +73,7 @@ def register_pg_admin_edit_pages(app: FastAPI, *, render: Callable, require_pg_p
     ) -> RedirectResponse:
         try:
             reason = reason_from_form(await request.form())
-            admin_id = await reset_admin_traffic(session, pg_pages.get_pg(), username)
+            admin_id = await reset_admin_traffic(session, pg_page_common.get_pg(), username)
         except PANEL_FAILURES as exc:
             return back_to(ADMINS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(

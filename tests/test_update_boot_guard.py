@@ -113,6 +113,10 @@ class RunnerLeavesMarkerTests(unittest.TestCase):
     """The update arms the guard only when there is a commit to go back to."""
 
     def setUp(self) -> None:
+        # These throwaway installs have no database to back up.
+        skip = mock.patch.dict("os.environ", {update_runner.SKIP_BACKUP_ENV: "1"})
+        skip.start()
+        self.addCleanup(skip.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / "install"

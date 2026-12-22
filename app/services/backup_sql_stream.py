@@ -33,6 +33,7 @@ from app.services.backup_sql_scanner import HostileDumpError, PsqlScriptScanner
 
 
 RESTORE_LOCK_TIMEOUT = "30s"
+TXID_MARKER = "pgclock_restore_txid"
 VERIFY_ERROR_MARKER = "pgclock-restore-verify"
 # Statements the stream leaves out (matched at the start of a line outside COPY data).
 SKIPPED_STATEMENTS = (
@@ -162,6 +163,8 @@ def prelude(restrict_key: str | None = None) -> bytes:
         + f"SET lock_timeout = '{RESTORE_LOCK_TIMEOUT}';\n"
         "SET statement_timeout = 0;\n"
         "BEGIN;\n"
+        # Read back from psql's messages, so a restore cut off at COMMIT can be asked about afterwards.
+        f"DO $$ BEGIN RAISE WARNING '{TXID_MARKER} %', txid_current(); END $$;\n"
         + DROP_OWNED_OBJECTS_SQL
     ).encode()
 

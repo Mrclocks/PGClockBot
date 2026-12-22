@@ -22,19 +22,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ResellerProfile
 from app.services.authz import AuthDecision
+from app.services.bot_pg_authz_core import (
+    prepare_staff,
+    resolve_identity,
+)
 from app.services.bot_principal_identity import (
     BotPrincipalResolution,
     bot_pg_client_for_resolution,
-    callback_carries_principal_tamper,
-    resolve_bot_pg_family_identity,
 )
 from app.services.pg_user_sort import DEFAULT_SORT as DEFAULT_PG_USER_SORT, get_sorted_users
 from app.services.pg_user_scope import filter_pg_users_for_staff, is_full_pg_owner, pg_user_in_staff_scope, pg_user_owner_username
 from app.services.principal_pg_authz import (
-    apply_level1_pg_local_safety,
     authorize_pg_user_action,
-    is_level1_principal_staff,
-    principal_pg_authz_ready,
 )
 from app.services import bot_feedback_texts as feedback
 
@@ -97,18 +96,6 @@ _ACTION_ID_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "delete": (_DELASK_RE, _DEL_RE),
 }
 
-_TAMPER_NEEDLES = (
-    "pg_username",
-    "pg_admin",
-    "parent_id",
-    "org_scope",
-    "org_visible",
-    "web_owner",
-    "org_depth",
-    "org_principal",
-    "org_parent",
-)
-
 _CLIENT_OWNER_KEYS = (
     "admin",
     "owner",
@@ -162,16 +149,6 @@ def _deny(reason: str, *, resolution: BotPrincipalResolution | None = None) -> B
     )
 
 
-def callback_carries_identity_tamper(callback_data: str | None) -> bool:
-    """True when callback tries to inject principal / PG identity fields."""
-    if callback_carries_principal_tamper(callback_data):
-        return True
-    if not callback_data:
-        return False
-    lowered = str(callback_data).lower()
-    return any(needle in lowered for needle in _TAMPER_NEEDLES)
-
-
 def parse_pg_user_callback_id(
     callback_data: str | None, *, kind: BotPgUserAction
 ) -> int | None:
@@ -217,15 +194,6 @@ def _is_shop_owned(user: dict[str, Any], shop_admins: frozenset[str]) -> bool:
     return pg_user_owner_username(user) in shop_admins
 
 
-def _prepare_staff(resolution: BotPrincipalResolution) -> dict[str, Any] | None:
-    staff = dict(resolution.staff)
-    if is_level1_principal_staff(staff):
-        staff = apply_level1_pg_local_safety(staff)
-    if not principal_pg_authz_ready(staff):
-        return None
-    return staff
-
-
 def _capability_decision(staff: dict[str, Any], action: BotPgUserAction) -> AuthDecision:
     if action in {"list", "search", "read"}:
         # PasarGuard lists, searches and shows users only with ``users.read``.
@@ -234,30 +202,6 @@ def _capability_decision(staff: dict[str, Any], action: BotPgUserAction) -> Auth
     if not pg_action:
         return AuthDecision(False, "pg_permission_denied")
     return authorize_pg_user_action(staff, pg_action)
-
-
-async def _resolve_identity(
-    session: AsyncSession | None,
-    *,
-    db_user: BotUser | None,
-    is_reseller_bot: bool,
-    reseller_profile_id: int | None,
-    reseller_owner_id: int | None,
-    callback_data: str | None,
-) -> BotPgUserGate | BotPrincipalResolution:
-    if session is None or db_user is None:
-        return _deny("unauthenticated")
-    got = await resolve_bot_pg_family_identity(
-        session,
-        db_user=db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
-        identity_tamper=callback_carries_identity_tamper(callback_data),
-    )
-    if isinstance(got, str):
-        return _deny(got)
-    return got
 
 
 async def authorize_bot_pg_user_op(
@@ -272,7 +216,7 @@ async def authorize_bot_pg_user_op(
     reseller_owner_id: int | None = None,
 ) -> BotPgUserGate:
     """Authorize a PG-user Bot operation (list/search/create or ID-based)."""
-    ident = await _resolve_identity(
+    ident = await resolve_identity(
         session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
@@ -280,11 +224,11 @@ async def authorize_bot_pg_user_op(
         reseller_owner_id=reseller_owner_id,
         callback_data=callback_data,
     )
-    if isinstance(ident, BotPgUserGate):
-        return ident
+    if isinstance(ident, str):
+        return _deny(ident)
     resolution = ident
 
-    staff = _prepare_staff(resolution)
+    staff = prepare_staff(resolution)
     if staff is None:
         return _deny("pg_capabilities_unavailable", resolution=resolution)
 

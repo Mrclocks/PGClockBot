@@ -245,7 +245,7 @@
             
             <a class="guide-nav-link" href="../pg-templates/index.html">
               <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-              <span class="guide-nav-text">تمپلیت‌های کاربر</span>
+              <span class="guide-nav-text">قالب‌های کاربر</span>
             </a>
             
           </div>
@@ -306,6 +306,9 @@
 <p>قبل از تغییر بزرگ، مهاجرت، یا آپدیت:</p>
 <ol><li>از منو <strong>تنظیمات سیستم</strong> → تب <strong>بکاپ</strong> را باز کنید.</li><li>خروجی بگیرید.</li><li>فایل را جای امن (خارج از سرور، یا حداقل مسیر جدا) نگه دارید.</li></ol>
 <div class="guide-callout guide-callout--tip"><strong class="guide-callout-label">نکته</strong><p>بکاپ را فقط روی همان سرور رها نکنید. اگر دیسک خراب شود، بکاپ محلی هم از دست می‌رود.</p></div>
+<h3 id="رمز-بکاپ">رمز بکاپ</h3>
+<p>فایلی که از سرور بیرون می‌رود (دانلود از پنل یا ارسال به تلگرام) با «رمز بکاپ» رمزگذاری می‌شود و پسوند <code>.zip.enc</code> دارد. تا این رمز را در همان تب نگذارید، بکاپ روی سرور ساخته می‌شود ولی ارسال و دانلود نمی‌شود.</p>
+<div class="guide-callout guide-callout--warn"><strong class="guide-callout-label">هشدار</strong><p>رمز بکاپ را جای دیگری هم نگه دارید. بدون آن فایل باز نمی‌شود و هیچ راه بازیابی ندارد.</p></div>
 <h2 id="امنیت-ورود">امنیت ورود</h2>
 <ol><li>رمز وب را قوی و یکتا بگذارید.</li><li>بعد از مشکوک شدن به لو رفتن رمز، فوراً عوضش کنید.</li><li>اگر ورود قفل شد یا رمز را فراموش کردید، از منوی سرور ریست کنید.</li></ol>
 <div class="guide-callout guide-callout--error"><strong class="guide-callout-label">خطای رایج</strong><p><strong>مشکل:</strong> رمز را فراموش کردم و وارد نمی‌شوم.</p>
@@ -313,6 +316,11 @@
 <p><strong>راه حل:</strong></p>
 <pre><code class="language-bash">bash pgclock.sh web</code></pre>
 <p>گزینه ریست رمز را بزنید.</p></div>
+<h3 id="ورود-دومرحلهای-و-دستگاههای-واردشده">ورود دومرحله‌ای و دستگاه‌های واردشده</h3>
+<p>در صفحهٔ «امنیت» (برای غیرمالک: «حساب و امنیت») هر حساب می‌تواند کد ۶ رقمی برنامهٔ Authenticator را هم برای ورود لازم کند. هنگام روشن کردن، هشت کد بازیابی نشان داده می‌شود؛ هر کدام یک بار کار می‌کند. در همان صفحه فهرست دستگاه‌های واردشده و دکمهٔ «خروج از همهٔ دستگاه‌های دیگر» هست.</p>
+<p>اگر گوشی و کدهای بازیابی هر دو از دست رفت، روی سرور بزنید:</p>
+<pre><code class="language-bash">pgclock two-factor-off            # مالک
+pgclock two-factor-off shop_name  # نماینده یا همکار با این یوزر</code></pre>
 <h2 id="pwa-و-ssl-مالک">PWA و SSL (مالک)</h2>
 <ul><li><strong>PWA:</strong> برای نصب‌پذیر کردن پنل روی موبایل/دسکتاپ به‌عنوان اپ؛ وقتی دامنه و آیکون‌ها درست باشند معنی‌دار است.</li><li><strong>SSL:</strong> وقتی پنل پشت دامنه است؛ گواهی را با پیکربندی سرور/پراکسی هماهنگ کنید. تنظیم اشتباه باعث هشدار مرورگر یا لوپ ریدایرکت می‌شود.</li></ul>
 <h3 id="قدمهای-پیشنهادی-ssl">قدم‌های پیشنهادی SSL</h3>

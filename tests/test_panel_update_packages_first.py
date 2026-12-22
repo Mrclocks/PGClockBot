@@ -60,6 +60,7 @@ class _QuietRunnerMixin:
 
     def _quiet_runner(self) -> None:
         for patch in (
+            mock.patch.object(update_runner, "backup_database"),
             mock.patch.object(update_runner, "verify_new_code"),
             mock.patch.object(update_runner, "setup_updated_monitor_core"),
         ):
@@ -108,6 +109,16 @@ class PackagesFirstTests(_QuietRunnerMixin, unittest.TestCase):
         self.assertIn("pgclock update", str(caught.exception))
         self.assertEqual(self._head(), self.old_head)
         self.assertEqual(self._version_on_disk(), "0.8.4")
+
+    def test_a_failed_database_backup_stops_the_update_before_anything_changes(self) -> None:
+        pip = mock.Mock(return_value=(0, ""))
+        with mock.patch.object(update_runner, "pip_install", pip), mock.patch.object(
+            update_runner, "backup_database", side_effect=update_runner.UpdateStepError("بکاپ نشد؛ کد فعلی دست نخورد")
+        ):
+            with self.assertRaises(RuntimeError):
+                self._apply()
+        pip.assert_not_called()
+        self.assertEqual(self._head(), self.old_head)
 
     def test_new_versions_packages_are_installed_while_the_old_code_is_still_on_disk(self) -> None:
         seen: list[tuple[str, str, str]] = []
@@ -297,6 +308,36 @@ class PipInstallTests(unittest.TestCase):
             update_runner.pip_install(self.root, self.requirements)
             update_runner.pip_install(self.root, self.requirements)
         self.assertEqual(run.call_count, 2)
+
+
+
+class DatabaseBackupStepTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.job = update_runner.UpdateJob(root=self.root, source=self.root, git=None, git_ref=None, previous_head=None,
+                                           status=update_runner.StatusFile(self.root / "status.json"))
+
+    def test_the_installed_version_makes_the_backup(self) -> None:
+        with mock.patch.object(update_runner, "run_command", return_value=(0, "")) as run:
+            update_runner.backup_database(self.job)
+        command = run.call_args.args[0]
+        self.assertEqual(command[1:], ["-m", "app.cli", "--root", str(self.root), "backup", "--note", "pre-update"])
+        self.assertEqual(run.call_args.kwargs["cwd"], self.root)
+
+    def test_a_failed_backup_says_the_code_was_not_changed(self) -> None:
+        with mock.patch.object(update_runner, "run_command", return_value=(1, "pg_dump: failed")):
+            with self.assertRaises(update_runner.UpdateStepError) as caught:
+                update_runner.backup_database(self.job)
+        self.assertIn("کد فعلی دست نخورد", str(caught.exception))
+
+    def test_the_operator_can_skip_the_backup(self) -> None:
+        with mock.patch.dict("os.environ", {update_runner.SKIP_BACKUP_ENV: "1"}), mock.patch.object(
+            update_runner, "run_command"
+        ) as run:
+            update_runner.backup_database(self.job)
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

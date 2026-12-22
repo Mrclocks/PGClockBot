@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.bot.handlers.quick_links_view import LINK_DETAILS, LINK_SEPARATOR, NO_BOT, quick_links_text
 from app.bot.hub_entries import QUICK_LINKS_CALLBACK
-from app.bot.nav_inline import admin_settings_hub_keyboard, reseller_group_hub_keyboard, reseller_manage_hub_keyboard
+from app.bot.nav_inline import admin_settings_group_keyboard, reseller_group_hub_keyboard, reseller_manage_hub_keyboard
 from app.db import Base
 from app.db.models import BotUser, ResellerProfile
+from app.bot.settings_groups import GROUPS
 from app.services.quick_links import (
     QuickLink,
     gift_code_link,
@@ -123,7 +124,7 @@ class BotScreenTests(unittest.TestCase):
         self.assertIn(NO_BOT, quick_links_text(None, []))
 
     def test_admin_settings_and_the_shop_account_offer_the_screen(self) -> None:
-        self.assertIn(QUICK_LINKS_CALLBACK, callbacks(admin_settings_hub_keyboard({})))
+        self.assertIn(QUICK_LINKS_CALLBACK, callbacks(admin_settings_group_keyboard(GROUPS[-1], {})))
         profile = SimpleNamespace(bot_permissions="", web_permissions="", is_active=True, bot_username=None)
         self.assertIn("nv:res:grp:account", callbacks(reseller_manage_hub_keyboard(profile, {})))
         self.assertIn(QUICK_LINKS_CALLBACK, callbacks(reseller_group_hub_keyboard("account", profile, {})))

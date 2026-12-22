@@ -211,7 +211,7 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .edit-section-head { display: flex; flex-direction: column; gap: var(--g1); margin: 0; }
 .ds .form-stack { display: flex; flex-direction: column; gap: var(--box-gap); }
 .ds .settings-grid { gap: var(--box-gap); }
-.ds .ds-body, .ds .settings-form, .ds .settings-main, .ds .edit-body { display: flex; flex-direction: column; gap: var(--sec-gap); }
+.ds .ds-body, .ds .settings-form, .ds .settings-main { display: flex; flex-direction: column; gap: var(--sec-gap); }
 .ds .ds-body > *, .ds .settings-form > *, .ds .settings-main > * { margin-block: 0; }
 /* Boxes inside a box (list rows, contacts): one level, same 16 inside. */
 .ds .pay-dest-row, .ds .ds-card .ds-card {
@@ -798,8 +798,7 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   margin: var(--sec-gap) 0 var(--g2) !important; padding: 0 var(--g1) !important; border: 0 !important;
   font-size: var(--fs-3) !important; font-weight: 600 !important; line-height: 1.25 !important; color: var(--muted-fg) !important;
 }
-.ui-modal.ds .plan-cat-list { gap: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
-.ui-modal.ds .ui-modal-scroll > .table-wrap, .ui-modal.ds .plan-cat-list > .table-wrap { margin: 0; border-radius: var(--inner-radius); }
+.ui-modal.ds .ui-modal-scroll > .table-wrap { margin: 0; border-radius: var(--inner-radius); }
 /* A segmented choice that fills its row (pack kinds) keeps equal options across the whole track. */
 .ds .sales-seg.ds-seg { display: flex; width: 100%; }
 .ds .sales-seg.ds-seg button { flex: 1 1 0; }

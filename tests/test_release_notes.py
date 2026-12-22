@@ -273,7 +273,7 @@ class ReleaseNotesTests(unittest.TestCase):
             any("فارسی" in n or "خطا" in n or "پاسارگارد" in n for n in parsed["0.1.14"])
         )
         self.assertTrue(
-            any("تکراری" in n or "تمپلیت" in n or "ساخت" in n for n in parsed["0.1.13"])
+            any("تکراری" in n or "قالب" in n or "ساخت" in n for n in parsed["0.1.13"])
         )
         self.assertTrue(
             any("گروه" in n or "اجازه" in n or "نماینده" in n for n in parsed["0.1.12"])

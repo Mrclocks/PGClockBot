@@ -45,7 +45,7 @@ PG_OWNER_ONLY_FEATURES = ("pg_admins",)
 PG_FEATURE_LABELS: dict[str, str] = {
     "pg_overview": "نمای کلی",
     "pg_users": "کاربران",
-    "pg_templates": "تمپلیت",
+    "pg_templates": "قالب",
     "pg_groups": "گروه",
     "pg_hosts": "هاست",
     "pg_inbounds": "اینباند",

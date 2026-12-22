@@ -127,7 +127,7 @@ class OtherCategoryRenewalTests(RenewalFixture):
         self.session.add_all([
             Plan(id=GROUP_PLAN, name="گروهی", price=300, data_limit_gb=50, duration_days=30, category_id=OTHER,
                  pg_group_ids="5,6", is_active=True),
-            Plan(id=TEMPLATE_PLAN, name="تمپلیتی", price=300, data_limit_gb=50, duration_days=30,
+            Plan(id=TEMPLATE_PLAN, name="قالبی", price=300, data_limit_gb=50, duration_days=30,
                  category_id=OTHER, pg_template_id=8, is_active=True),
             Plan(id=PANEL_GROUPS_PLAN, name="گروه پنل", price=300, data_limit_gb=50, duration_days=30,
                  category_id=OTHER, pg_panel_groups=True, is_active=True),

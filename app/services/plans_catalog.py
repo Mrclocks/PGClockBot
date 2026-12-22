@@ -24,6 +24,7 @@ from app.db.models import (
     UserService,
 )
 from app.services.custom_plans import exclude_custom_order_plans
+from app.services.numbers import parse_float
 from app.services.pasarguard import as_list, get_pg, is_pg_permission_denied
 from app.services.pg_quota import PgQuotaError, assert_plan_devices_within_limits, assert_user_plan_within_limits
 from app.services.plan_hwid import plan_device_limit
@@ -39,6 +40,10 @@ from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owne
 log = logging.getLogger(__name__)
 
 
+# Same limit as a plan imported from a shop bundle.
+MAX_PLAN_VOLUME_GB = 1_000_000
+
+
 def parse_user_plan_duration_days(raw: Any) -> int:
     """Parse panel duration field: blank → 0 (unlimited); reject negatives."""
     from app.services.numbers import normalize_number_text, parse_int
@@ -50,6 +55,20 @@ def parse_user_plan_duration_days(raw: Any) -> int:
     if days < 0:
         raise ValueError("مدت نمی‌تواند منفی باشد")
     return int(days)
+
+
+def parse_plan_volume_gb(raw: Any) -> float | None:
+    """Parse the panel volume field: blank → None (unlimited)."""
+    text = "" if raw is None else str(raw)
+    if not text.strip():
+        return None
+    try:
+        volume = parse_float(text)
+    except ValueError:
+        raise ValueError("حجم پلن باید عدد باشد") from None
+    if not 0 <= volume <= MAX_PLAN_VOLUME_GB:
+        raise ValueError("حجم پلن نامعتبر است")
+    return volume
 
 
 class PlanDeleteBlocked(Exception):
@@ -284,12 +303,12 @@ def groups_allowed_for_staff(staff: dict | None, group_ids: list[int]) -> bool:
 
 
 PLAN_GROUPS_DENIED_MESSAGE = "به یکی از گروه‌های انتخاب‌شده دسترسی ندارید"
-PLAN_TEMPLATE_DENIED_MESSAGE = "به این تمپلیت دسترسی ندارید"
+PLAN_TEMPLATE_DENIED_MESSAGE = "به این قالب دسترسی ندارید"
 ROLE_REQUIRES_TEMPLATE_MESSAGE = (
-    "نقش پاسارگارد این حساب ساخت سرویس بدون تمپلیت را اجازه نمی‌دهد؛ پلن را با تمپلیت بسازید."
+    "نقش پاسارگارد این حساب ساخت سرویس بدون قالب را اجازه نمی‌دهد؛ پلن را با قالب بسازید."
 )
 PG_ROLE_UNREAD_MESSAGE = (
-    "نقش پاسارگارد این حساب خوانده نشد، پس دسترسی تمپلیت و گروه معلوم نیست. "
+    "نقش پاسارگارد این حساب خوانده نشد، پس دسترسی قالب و گروه معلوم نیست. "
     "اتصال پاسارگارد را در تنظیمات آزمایش کنید و دوباره تلاش کنید."
 )
 
@@ -491,7 +510,7 @@ async def plan_limit_issue(staff: dict | None, plan: Plan | None, *, session=Non
     except ValueError as exc:
         return str(exc)
     if plan.pg_template_id and not template_allowed_for_staff(staff, int(plan.pg_template_id)):
-        return "تمپلیت انتخاب‌شده دیگر در دسترس این حساب نیست"
+        return "قالب انتخاب‌شده دیگر در دسترس این حساب نیست"
     if plan.pg_group_ids:
         try:
             gids = [

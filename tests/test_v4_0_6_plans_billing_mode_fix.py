@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -19,7 +21,7 @@ class BillingModeMigrateTests(unittest.TestCase):
 
 class ResellerPlansTabRemovedTests(unittest.TestCase):
     def test_tabs_no_longer_include_plans(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
+        src = family_source("reseller_pages")
         fn = src[src.find("def _tabs") : src.find("@app.get(\"/resellers\"")]
         self.assertNotIn("/plans#reseller-plans", fn)
         self.assertNotIn('"پلن‌ها"', fn)

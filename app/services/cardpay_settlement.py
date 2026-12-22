@@ -570,10 +570,12 @@ async def _send_to_review(
     await session.commit()
     await session.refresh(settlement)
     if claimed.rowcount == 1:
-        await _notify_staff(session, settlement, REVIEW_REASONS[reason], title=REVIEW_TITLE)
+        await _notify_staff(session, settlement, REVIEW_REASONS[reason], title=REVIEW_TITLE, can_recheck=keep_open)
 
 
-async def _notify_staff(session: AsyncSession, settlement: PaymentSettlement, text: str, *, title: str) -> None:
+async def _notify_staff(
+    session: AsyncSession, settlement: PaymentSettlement, text: str, *, title: str, can_recheck: bool = False
+) -> None:
     # Local import: notifications pulls in bot keyboards, which import payment modules.
     from app.services.notifications import notify_settlement_review
 
@@ -581,7 +583,10 @@ async def _notify_staff(session: AsyncSession, settlement: PaymentSettlement, te
     if payment is None:
         return
     try:
-        await notify_settlement_review(session, payment, shop_id=settlement.shop_owner_id, reason=text, title=title)
+        await notify_settlement_review(
+            session, payment, shop_id=settlement.shop_owner_id, reason=text, title=title,
+            recheck_settlement_id=int(settlement.id) if can_recheck else None,
+        )
     except Exception:
         # The marker is saved on the settlement; the staff queue still shows the payment.
         logger.warning("cardpay staff notice failed settlement=%s", settlement.id, exc_info=True)

@@ -23,7 +23,6 @@ from app.bot.admin_menu_entries import (
     PASARGUARD_DOOR,
     SALES_REPORT,
     SETTINGS_DOOR,
-    SETTINGS_HUB_CALLBACK,
     SUPPORT_DOOR,
     TICKETS,
     SupportExtras,
@@ -32,9 +31,11 @@ from app.bot.admin_menu_entries import (
 )
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import ADMIN_COMMAND_CENTER, ADMIN_SEARCH, ADMIN_STAFF_AUDIT, HubEntry
+from app.bot.inbox_entries import ADMIN_INBOX
 from app.bot.nav_inline import _hub_back_row, _hub_entry_button, _pack_hub_keyboard, _pairs, queue_shortcut_row
 from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
 from app.bot.row_layout import arrange_buttons
+from app.bot.settings_groups import back_from_section
 from app.bot.shop_marketing_entries import ADMIN_FUNNEL
 from app.services.admin_counters import PendingCounts
 
@@ -86,7 +87,10 @@ def admin_home_keyboard(ui: dict | None = None, *, queue: PendingCounts | None =
 @editable_screen("a.reports")
 def admin_reports_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
     """The dashboard, the financial report, customer behaviour and the staff record."""
-    buttons = [_hub_entry_button(ui, entry) for entry in (DASHBOARD, SALES_REPORT, ADMIN_FUNNEL, ADMIN_STAFF_AUDIT)]
+    buttons = [
+        _hub_entry_button(ui, entry)
+        for entry in (ADMIN_INBOX, DASHBOARD, SALES_REPORT, ADMIN_FUNNEL, ADMIN_STAFF_AUDIT)
+    ]
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK)
 
 
@@ -119,5 +123,5 @@ def admin_appearance_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         ],
         ui,
     )
-    rows.append(_hub_back_row(ui, callback_data=SETTINGS_HUB_CALLBACK))
+    rows.append(_hub_back_row(ui, callback_data=back_from_section("menu")))
     return InlineKeyboardMarkup(inline_keyboard=rows)

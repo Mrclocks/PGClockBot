@@ -576,12 +576,12 @@ def register_bulk_pages(
             str(form.get("return_to") or "/pg/templates"), default="/pg/templates"
         )
         if not ids:
-            return redirect_bulk(return_to, err="هیچ تمپلیتی انتخاب نشده")
+            return redirect_bulk(return_to, err="هیچ قالبی انتخاب نشده")
         if action != "delete":
             return redirect_bulk(return_to, err="عملیات نامعتبر")
         ok, fail = await bulk_pg_template_delete(session, staff, ids)
         return _bulk_result(
-            return_to, ok, fail, done="تمپلیت حذف شد", none="هیچ تمپلیتی حذف نشد"
+            return_to, ok, fail, done="قالب حذف شد", none="هیچ قالبی حذف نشد"
         )
 
     @app.post("/pg/groups/bulk-action")

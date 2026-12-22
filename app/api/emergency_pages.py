@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
 from app.services.emergency_notices import tell_customer
-from app.services.finance_tabs import emergency_scope, finance_tab_access
+from app.services.finance_desks import EMERGENCY, visible_finance_tabs
+from app.services.finance_tabs import emergency_scope
 from app.services.service_emergency import (
     STATUS_LABELS,
     EmergencyError,
@@ -51,7 +52,7 @@ def register_emergency_pages(app: FastAPI, *, render: Callable, require_staff: C
         services = {int(s.id): s for s in await session.scalars(
             select(UserService).where(UserService.id.in_({int(r.service_id) for r in rows})))} if rows else {}
         return render(request, "emergency.html", {
-            "staff": staff, "finance_access": finance_tab_access(staff),
+            "staff": staff, "finance_access": await visible_finance_tabs(session, staff, current=EMERGENCY),
             "rows": rows, "users": users, "services": services,
             "status_labels": STATUS_LABELS, "status_tones": STATUS_TONES,
             "next_before": rows[-1].id if len(rows) >= 50 else None,

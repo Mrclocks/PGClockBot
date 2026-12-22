@@ -7,6 +7,7 @@ from pathlib import Path
 from passlib.context import CryptContext
 
 from app.config import DATA_DIR
+from app.services.backup_env import write_private_file
 
 AUTH_FILE = DATA_DIR / "web_admin.json"
 
@@ -60,11 +61,8 @@ def save_web_admin(username: str, password: str) -> Path:
         "password": stored,
         "token": secrets.token_hex(16),
     }
-    AUTH_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    try:
-        AUTH_FILE.chmod(0o600)
-    except OSError:
-        pass
+    # Renamed into place: a full disk or a crash halfway must not leave the owner without a login.
+    write_private_file(AUTH_FILE, json.dumps(payload, ensure_ascii=False, indent=2))
     return AUTH_FILE
 
 

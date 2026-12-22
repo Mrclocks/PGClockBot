@@ -17,7 +17,7 @@ from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER
 from app.bot.handlers.plan_extra_offer_bot import open_offer_row
 from app.bot.handlers.plan_start_bot import open_start_row
 from app.bot.handlers.shop_plan_fields import basic_field_rows, shop_quota_staff
-from app.bot.tg_utils import safe_edit_text
+from app.bot.tg_utils import parse_bot_float, safe_edit_text
 from app.db.models import BotUser, Plan, ResellerProfile
 from app.services.catalog_descriptions import description_html
 from app.services.rich_text import premium_text_from_message
@@ -168,7 +168,7 @@ async def _list_plans(session: AsyncSession, owner_id: int) -> list[Plan]:
 def _plan_text(plan: Plan, *, category_name: str | None = None) -> str:
     gb = f"{plan.data_limit_gb:g} گیگابایت" if plan.data_limit_gb is not None else "نامحدود"
     src = (
-        f"تمپلیت #{plan.pg_template_id}"
+        f"قالب #{plan.pg_template_id}"
         if plan.pg_template_id
         else (f"گروه {plan.pg_group_ids}" if plan.pg_group_ids else (PANEL_GROUPS_LABEL if plan.pg_panel_groups else "—"))
     )
@@ -723,7 +723,7 @@ async def res_plan_gb(message: Message, state: FSMContext, session: AsyncSession
         return
     raw = (message.text or "").strip().replace(",", ".")
     try:
-        gb_val = float(raw)
+        gb_val = parse_bot_float(raw)
     except ValueError:
         await message.answer(feedback.ENTER_VALID_NUMBER_SHORT)
         return
@@ -782,7 +782,7 @@ async def _reseller_continue_pg_mode(
         )
     if templates:
         rows.append(
-            [InlineKeyboardButton(text="🧩 انتخاب تمپلیت", callback_data="res:plan:mode:tpl")]
+            [InlineKeyboardButton(text="🧩 انتخاب قالب", callback_data="res:plan:mode:tpl")]
         )
     rows.append([InlineKeyboardButton(text="❌ انصراف", callback_data="res:plans")])
     await state.set_state(ResellerPlanStates.mode)
@@ -796,7 +796,7 @@ async def _reseller_continue_pg_mode(
         await state.clear()
         if target_msg:
             await target_msg.answer(
-                "گروه یا تمپلیت مجازی در نقش پاسارگارد شما نیست.\n"
+                "گروه یا قالب مجازی در نقش پاسارگارد شما نیست.\n"
                 "از وب‌پنل → پاسارگارد دسترسی‌ها را بررسی کنید یا از ادمین بخواهید نقش را باز کند."
                 + note,
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, PLANS_SCREEN)]]),

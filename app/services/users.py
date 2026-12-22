@@ -6,6 +6,7 @@ import secrets
 import string
 import time
 from contextvars import ContextVar
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -107,6 +108,11 @@ from app.services.service_cancellation_settings import (
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, merge_submitted_psp_gateways
 from app.services.reject_reasons import REASON_DEFAULTS
 from app.services.retired_text_defaults import refresh_retired_defaults
+from app.services.renewal_suggestion_settings import SUGGESTION_DEFAULTS, WEB_FIELDS as SUGGESTION_FIELDS
+from app.services.unpaid_order_settings import (
+    REMINDER_DEFAULTS as UNPAID_REMINDER_DEFAULTS,
+    WEB_FIELDS as UNPAID_REMINDER_WEB_FIELDS,
+)
 from app.services.ticket_reminders import DEFAULT_HOURS as TICKET_REMINDER_DEFAULT, SETTING_KEY as TICKET_REMINDER_KEY
 from app.services.user_purge import purge_user_references
 
@@ -127,21 +133,6 @@ def clear_settings_cache(reseller_id: int | None = None) -> None:
         _SETTINGS_CACHE.clear()
         return
     _SETTINGS_CACHE.pop(int(reseller_id), None)
-
-
-def _split_channel_tokens(raw: str | None) -> list[str]:
-    out: list[str] = []
-    seen: set[str] = set()
-    for part in (raw or "").replace(",", "\n").splitlines():
-        ch, _required = _parse_channel_line(part)
-        if not ch:
-            continue
-        key = ch.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(ch)
-    return out
 
 
 def normalize_force_join_invite_link(raw: str | None) -> str:
@@ -679,6 +670,24 @@ async def get_setting(
     return default
 
 
+async def get_setting_values(
+    session: AsyncSession, defaults: Mapping[str, str], *, reseller_id: int | None = None
+) -> dict[str, str]:
+    """Several settings read fresh in one query, each with the value ``get_setting`` would give."""
+    rid = _effective_reseller_id(reseller_id)
+    if rid:
+        from app.db.models import ResellerSetting
+
+        rows = await session.execute(select(ResellerSetting.key, ResellerSetting.value).where(
+            ResellerSetting.reseller_user_id == rid, ResellerSetting.key.in_(defaults)
+        ))
+        fallback = {key: DEFAULT_SETTINGS.get(key, default) for key, default in defaults.items()}
+    else:
+        rows = await session.execute(select(Setting.key, Setting.value).where(Setting.key.in_(defaults)))
+        fallback = dict(defaults)
+    return {**fallback, **{key: value for key, value in rows.all()}}
+
+
 async def set_setting(
     session: AsyncSession,
     key: str,
@@ -943,9 +952,9 @@ DEFAULT_SETTINGS = {
     # Optional expiry of unpaid orders (pending_order_expiry); off until a shop switches it on.
     "pending_order_expiry_enabled": "0",
     "pending_order_expiry_hours": "48",
+    # One reminder for a purchase left unpaid (unpaid_order_reminder); 0 hours = off.
+    **UNPAID_REMINDER_DEFAULTS,
     "pending_order_ttl_hours": "48",
-    "pending_order_cleanup_awaiting_approval": "0",
-    "pending_order_approval_ttl_hours": "72",
     "pending_order_cleanup_last_run": "",
     "pending_order_cleanup_last_count": "0",
     # One-shot banner after soft-cancel is retired by the hourly purge job.
@@ -1070,6 +1079,8 @@ DEFAULT_SETTINGS = {
     "btn_adm_edit_mode": "✏️ حالت ویرایش منوها",
     "btn_adm_service_cleanup": "🗑 پاکسازی سرویس‌ها",
     "btn_adm_trust": "🛡 اعتماد مشتریان",
+    "btn_adm_inbox": "📥 مرکز اقدام",
+    "btn_res_inbox": "📥 مرکز اقدام",
     "btn_adm_server_tools": "🛠 سلامت و نگهداری سرور",
     "btn_adm_order_purge": "🧾 حذف سفارش‌های رهاشده",
     "btn_res_order_purge": "🧾 حذف سفارش‌های رهاشده",
@@ -1082,13 +1093,17 @@ DEFAULT_SETTINGS = {
     "btn_pg_search": "🔎 جستجوی کاربر",
     "btn_pg_nodes": "🕸 نودها",
     "btn_pg_group": "📁 گروه‌ها",
-    "btn_pg_template": "📋 تمپلیت‌ها",
+    "btn_pg_template": "📋 قالب‌ها",
     "btn_adm_users_list": "📋 لیست کاربران",
     "btn_adm_users_search": "🔎 جستجو",
     "btn_adm_res_list": "📋 لیست نمایندگان",
     "btn_adm_res_search": "🔎 جستجوی نماینده",
     "btn_adm_res_apps": "📋 درخواست‌های در انتظار",
     "btn_adm_res_add": "➕ افزودن نماینده",
+    "btn_adm_stg_bot": "🎨 ظاهر و متن‌ها",
+    "btn_adm_stg_sale": "💳 فروش و پرداخت",
+    "btn_adm_stg_customer": "👥 مشتری و سرویس",
+    "btn_adm_stg_system": "🖥 سیستم و نمایندگان",
     "btn_adm_st_shop": "🏪 فروشگاه و ربات",
     "btn_adm_st_texts": "💬 متن پیام‌ها",
     "btn_adm_st_menu": "🎨 ظاهر و دکمه‌ها",
@@ -1367,6 +1382,7 @@ DEFAULT_SETTINGS = {
     "billing_price_per_gb": "0",
     "billing_low_balance": "10000",
     "billing_on_empty": "block_provision",
+    "billing_usage_on_credit": "0",
     "billing_tick_minutes": "15",
     # Credit statements: days after month end, then days after due for each ladder step.
     "credit_due_days": "7",
@@ -1399,6 +1415,7 @@ DEFAULT_SETTINGS = {
     "backup_telegram_enabled": "0",
     "backup_telegram_allow_env": "0",
     "backup_telegram_custom_bot": "0",
+    "backup_passphrase": "",
     "backup_telegram_bot_token": "",
     "backup_telegram_chat_ids": "",
     "backup_telegram_last_status": "",
@@ -1437,7 +1454,7 @@ DEFAULT_SETTINGS["finance_monthly_report_enabled"] = "0"
 DEFAULT_SETTINGS.update(EMERGENCY_DEFAULTS)
 DEFAULT_SETTINGS.update(TRANSFER_DEFAULTS)
 DEFAULT_SETTINGS.update(RESERVATION_DEFAULTS)
-DEFAULT_SETTINGS.update(RENEWAL_CATEGORY_DEFAULTS)
+DEFAULT_SETTINGS.update({**RENEWAL_CATEGORY_DEFAULTS, **SUGGESTION_DEFAULTS})
 DEFAULT_SETTINGS.update(LINK_RESET_DEFAULTS)
 DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
@@ -1520,12 +1537,16 @@ SETTING_VISIBILITY: dict[str, tuple[str, tuple[str, ...]]] = {
     **entry_approval_visibility(),
 }
 
-# Switches whose "on" accepts a security risk: the warning is shown under the switch in danger tone.
+# Switches whose "on" accepts a security or money risk: the warning is shown under the switch in danger tone.
 SETTING_RISK_NOTES: dict[str, str] = {
     "backup_telegram_allow_env": (
         "با روشن کردن این گزینه، بکاپ‌هایی که .env دارند همراه توکن ربات، WEB_SECRET، رمز دیتابیس "
         "و دسترسی پاسارگارد در تلگرام نگه داشته می‌شوند. هر کس به این گفتگو یا حساب تلگرام گیرنده "
         "دسترسی پیدا کند، کنترل کامل پنل و ربات را به دست می‌گیرد. فقط برای گفتگوی خصوصی و امن روشن کنید."
+    ),
+    "billing_usage_on_credit": (
+        "با روشن کردن این گزینه، مصرف ثبت‌نشدهٔ قبلی هم از خط اعتبار کم می‌شود؛ نماینده‌ای که مصرفش "
+        "از اعتبارش بیشتر باشد همان لحظه تعلیق می‌شود."
     ),
 }
 
@@ -1759,6 +1780,12 @@ SETTING_GROUPS = {
             [("block_provision", "مسدود کردن ساخت و تمدید سرویس")],
         ),
         (
+            "billing_usage_on_credit",
+            "ثبت مصرف از خط اعتبار",
+            "toggle",
+            "با خالی شدن کیف پول، مصرف از خط اعتبار کم می‌شود",
+        ),
+        (
             "billing_tick_minutes",
             "بازه شارژ خودکار (دقیقه)",
             "number",
@@ -1846,6 +1873,7 @@ SETTING_GROUPS = {
             "textarea",
             "خالی = متن پیش‌فرض. متغیرها: {service_name} {shop_title}",
         ),
+        *UNPAID_REMINDER_WEB_FIELDS,
     ],
     "گزارش روزانه": [
         (
@@ -1946,6 +1974,15 @@ SETTING_GROUPS = {
             "select",
             "فقط همین تعداد آخرین بکاپ می‌ماند و قدیمی‌ترها از سرور پاک می‌شوند.",
             [("5", "۵ بکاپ"), ("10", "۱۰ بکاپ"), ("15", "۱۵ بکاپ")],
+        ),
+    ],
+    "رمز بکاپ": [
+        (
+            "backup_passphrase",
+            "رمز بکاپ",
+            "password",
+            "هر بکاپی که از سرور بیرون می‌رود (تلگرام یا دانلود) با این رمز بسته می‌شود؛ بدون آن فرستاده نمی‌شود. "
+            "حداقل ۱۰ کاراکتر؛ خالی = بدون تغییر. رمز را جایی بیرون از این سرور نگه دارید: بدون آن، بکاپ باز نمی‌شود.",
         ),
     ],
     "ارسال بکاپ به تلگرام": [
@@ -2394,7 +2431,7 @@ SETTING_GROUPS[SERVICE_EMERGENCY_GROUP] = list(SERVICE_EMERGENCY_FIELDS)
 SETTING_GROUPS[SERVICE_EMERGENCY_OWNER_GROUP] = list(SERVICE_EMERGENCY_OWNER_FIELDS)
 SETTING_GROUPS[SERVICE_TRANSFER_GROUP] = list(SERVICE_TRANSFER_FIELDS)
 SETTING_GROUPS[SERVICE_RESERVATION_GROUP] = list(SERVICE_RESERVATION_FIELDS)
-SETTING_GROUPS[RENEWAL_CATEGORY_GROUP] = list(RENEWAL_CATEGORY_FIELDS)
+SETTING_GROUPS[RENEWAL_CATEGORY_GROUP] = [*RENEWAL_CATEGORY_FIELDS, *SUGGESTION_FIELDS]
 SETTING_GROUPS[SERVICE_LINK_RESET_GROUP] = list(SERVICE_LINK_RESET_FIELDS)
 SETTING_GROUPS[SERVICE_CANCEL_GROUP] = list(SERVICE_CANCEL_FIELDS)
 SETTING_GROUPS[AUTO_RENEW_GROUP] = list(AUTO_RENEW_FIELDS)
@@ -2478,7 +2515,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
     "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],
     "daily_report": ["گزارش روزانه"],
-    "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
+    "backup": ["بکاپ زمان‌بندی", "رمز بکاپ", "ارسال بکاپ به تلگرام"],
     "pwa": [],
     "update": [],
     "ssl": [],

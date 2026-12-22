@@ -36,6 +36,7 @@ from uuid import uuid4
 from app.config import get_settings
 from app.db.alembic_runner import upgrade_head
 from app.services.backup_env import (
+    prune_env_copies,
     ADDRESS_KEYS,
     UNREADABLE_SECRETS_WARNING,
     env_value,
@@ -47,6 +48,7 @@ from app.services.backup_env import (
 from app.services.backup_postgres import (
     VERSION_MESSAGE,
     BackupDatabaseError,
+    RestoreOutcomeUnknown,
     check_dump_readable,
     restore_database,
 )
@@ -381,6 +383,7 @@ def _stage_env(env_text: str, current: str, paths: RestorePaths, restore_id: str
     if current:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         write_private_file(paths.root_dir / f".env.bak.restore.{stamp}", current)
+        prune_env_copies(paths.root_dir)
     return stage_bytes(env_text.encode("utf-8"), target, restore_id)
 
 
@@ -491,6 +494,14 @@ def _apply(
     )
 
 
+def _resolve_unknown_outcome(journal: RestoreJournal, paths: RestorePaths, exc: Exception, report: Report) -> None:
+    """The database may or may not be the backup's: go back to the safety backup; always raises."""
+    if journal.safety_path is None:
+        _abandon(journal, paths)
+        raise exc
+    _rollback_after_failure(journal, paths, str(exc), report)
+
+
 def _undo_without_safety(journal: RestoreJournal, paths: RestorePaths, reason: str) -> None:
     for swap in reversed(journal.swaps):
         undo_swap(swap)
@@ -554,6 +565,9 @@ def run_restore(
     try:
         extract_root, dump = _prepare(journal, req, paths, mark)
         _replace_database(journal, req, paths, dump, report=mark, safety_backup=safety_backup)
+    except RestoreOutcomeUnknown as exc:
+        _resolve_unknown_outcome(journal, paths, exc, report)
+        raise  # unreachable: the helper above always raises
     except Exception:
         # The database transaction never committed: nothing live changed.
         _abandon(journal, paths)

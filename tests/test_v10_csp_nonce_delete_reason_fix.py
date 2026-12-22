@@ -2,85 +2,76 @@
 
 from __future__ import annotations
 
+import re
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
+from jinja2 import DictLoader, Environment
+from markupsafe import Markup
 
-from app.services.csp_nonce import buffer_and_inject_nonce, inject_script_nonces
+from app.services.csp_nonce import ScriptNonceExtension, add_nonce_to_script_tags, set_request_nonce
 from app.services.delete_reason import delete_reason_too_short, extract_delete_reason
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+HOSTILE = "<script>steal()</script>"
+
+
+def panel_app(templates: dict[str, str]) -> FastAPI:
+    """A panel-like app whose templates nonce their own script tags."""
+    env = Environment(loader=DictLoader(templates), autoescape=True, extensions=[ScriptNonceExtension])
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def nonce(request: Request, call_next):
+        set_request_nonce(request.query_params.get("n", ""))
+        return await call_next(request)
+
+    @app.get("/page")
+    def page():
+        return HTMLResponse(env.get_template("page").render(raw=Markup(HOSTILE)))
+
+    return app
+
+
 class CspNonceInjectionTests(unittest.TestCase):
-    def test_injects_nonce_on_scripts_without_one(self):
-        html = (
-            '<html><script>var a=1</script>'
-            '<script src="/static/panel.js"></script>'
-            '<script nonce="keep">var b=2</script>'
-            '<script type="application/json">{"x":1}</script></html>'
-        )
-        out = inject_script_nonces(html, "abc123")
-        self.assertIn('<script nonce="abc123">var a=1</script>', out)
-        self.assertIn('src="/static/panel.js" nonce="abc123"', out)
-        self.assertIn('<script nonce="keep">', out)
-        self.assertIn('type="application/json" nonce="abc123"', out)
+    def get(self, templates: dict[str, str], nonce: str = "abc") -> str:
+        return TestClient(panel_app(templates)).get("/page", params={"n": nonce}).text
 
-    def test_middleware_streaming_response_gets_nonce(self):
-        app = FastAPI()
+    def test_template_scripts_get_the_nonce_and_injected_ones_do_not(self):
+        out = self.get({"page": "<script>var a=1</script><script src='/static/p.js' defer></script>{{ raw }}"})
+        self.assertIn('<script nonce="abc">var a=1</script>', out)
+        self.assertIn("defer nonce=\"abc\">", out)
+        self.assertIn(HOSTILE, out)
 
-        @app.middleware("http")
-        async def stamp(request: Request, call_next):
-            response = await call_next(request)
-            return await buffer_and_inject_nonce(response, "mid-nonce")
+    def test_a_tag_that_already_has_a_nonce_is_kept(self):
+        self.assertEqual(self.get({"page": '<script nonce="keep">1</script>'}), '<script nonce="keep">1</script>')
 
-        @app.get("/page")
-        async def page():
-            return HTMLResponse(
-                "<html><head></head><body><script>window.X=1</script></body></html>"
-            )
+    def test_includes_and_macros_without_page_context_get_the_nonce(self):
+        out = self.get({
+            "page": "{% import 'm' as m %}{{ m.box() }}{% include 'part' %}",
+            "m": "{% macro box() %}<script>1</script>{% endmacro %}",
+            "part": "<script>2</script>",
+        })
+        self.assertEqual(out.count('<script nonce="abc">'), 2)
 
-        client = TestClient(app)
-        r = client.get("/page")
-        self.assertEqual(r.status_code, 200)
-        self.assertIn('nonce="mid-nonce"', r.text)
-        self.assertIn("<script nonce=\"mid-nonce\">window.X=1</script>", r.text)
+    def test_concurrent_requests_keep_their_own_nonce(self):
+        client = TestClient(panel_app({"page": "<script>1</script>"}))
+        with ThreadPoolExecutor(8) as pool:
+            pages = list(pool.map(lambda i: client.get("/page", params={"n": f"n{i}"}).text, range(40)))
+        self.assertEqual(pages, [f'<script nonce="n{i}">1</script>' for i in range(40)])
 
-    def test_app_middleware_imports_buffer_helper(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
-        self.assertIn("buffer_and_inject_nonce", src)
-        self.assertIn("csp_nonce", src)
-
-    def test_buffer_preserves_multiple_set_cookie_headers(self):
-        """dict(headers) would keep only the first Set-Cookie — must not drop csrf/session."""
-        from starlette.responses import HTMLResponse
-
-        app = FastAPI()
-
-        @app.middleware("http")
-        async def stamp(request: Request, call_next):
-            response = await call_next(request)
-            return await buffer_and_inject_nonce(response, "cookie-nonce")
-
-        @app.get("/page")
-        async def page():
-            resp = HTMLResponse("<html><script>1</script></html>")
-            resp.set_cookie("csrf", "tok-a", path="/")
-            resp.set_cookie("setup_gate", "tok-b", path="/")
-            return resp
-
-        client = TestClient(app)
-        r = client.get("/page")
-        self.assertEqual(r.status_code, 200)
-        self.assertIn('nonce="cookie-nonce"', r.text)
-        # TestClient stores cookies; both must survive the rebuild.
-        self.assertIn("csrf", r.cookies)
-        self.assertIn("setup_gate", r.cookies)
-        self.assertEqual(r.cookies["csrf"], "tok-a")
-        self.assertEqual(r.cookies["setup_gate"], "tok-b")
+    def test_every_panel_template_script_is_nonced(self):
+        for path in sorted((ROOT / "app/web/templates").glob("*.html")):
+            source = add_nonce_to_script_tags(path.read_text(encoding="utf-8"))
+            for tag in re.findall(r"<script\b[^>]*>", source, re.I):
+                with self.subTest(template=path.name, tag=tag[:60]):
+                    self.assertIn("nonce", tag)
 
     def test_no_inline_onclick_in_resellers_template(self):
         html = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")

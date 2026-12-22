@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -53,6 +54,12 @@ PIP_NETWORK_ARGS = ("--timeout", "20", "--retries", "2")
 PACKAGES_FAILED_MESSAGE = (
     "پکیج‌های پایتون نسخهٔ جدید نصب نشد و کد فعلی دست نخورد؛ پنل با همین نسخه کار می‌کند. "
     "اگر سرور از سرویس پنل به PyPI دسترسی ندارد، آپدیت را از ترمینال سرور با «pgclock update» بزنید. ({detail})"
+)
+BACKUP_TIMEOUT_SEC = 20 * 60
+SKIP_BACKUP_ENV = "PGCLOCK_SKIP_BACKUP"
+BACKUP_FAILED_MESSAGE = (
+    "بکاپ دیتابیس پیش از آپدیت ساخته نشد و کد فعلی دست نخورد؛ پنل با همین نسخه کار می‌کند. "
+    "از تنظیمات ← بکاپ یک بکاپ دستی بسازید تا علت را ببینید، بعد دوباره آپدیت کنید. ({detail})"
 )
 # The restart replaces the running process, so a new version that cannot even be imported would leave the
 # panel down. This check runs in a child process before the restart.
@@ -206,6 +213,23 @@ def install_packages(job: UpdateJob) -> None:
     job.status.log(last_line(out) or "پکیج‌های نسخهٔ جدید نصب شد")
 
 
+def backup_database(job: UpdateJob) -> None:
+    """Back the database up with the installed version's own CLI, before anything changes.
+
+    The new version migrates the database when it starts; without this copy there would be no way back.
+    """
+    if os.environ.get(SKIP_BACKUP_ENV) == "1":
+        job.status.log("بکاپ دیتابیس به‌درخواست مدیر سرور رد شد")
+        return
+    job.status.step("backup", "بکاپ دیتابیس پیش از آپدیت…")
+    command = [python_bin(job.root), "-m", "app.cli", "--root", str(job.root), "backup", "--note", "pre-update"]
+    code, out = run_command(command, cwd=job.root, timeout=BACKUP_TIMEOUT_SEC,
+                            extra_env={"PYTHONPATH": str(job.root)})
+    if code != 0:
+        raise UpdateStepError(BACKUP_FAILED_MESSAGE.format(detail=last_line(out)))
+    job.status.log("بکاپ دیتابیس در data/backups ذخیره شد")
+
+
 def git_switch(job: UpdateJob) -> bool:
     """Check out the fetched channel tip; False to copy the unpacked files instead."""
     if not (job.git and job.git_ref):
@@ -297,7 +321,8 @@ def _failure_message(job: UpdateJob, exc: BaseException) -> str:
 
 
 def apply_update(job: UpdateJob) -> None:
-    """Packages first, then the code, then the checks; any failure after the switch restores the old commit."""
+    """Backup and packages first, then the code, then the checks; a failure after the switch restores the old commit."""
+    backup_database(job)
     install_packages(job)
     arm_boot_guard(job)
     job.code_switched = True

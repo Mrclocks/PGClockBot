@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -237,7 +239,7 @@ class PlanButtonStyleOverrideTests(unittest.TestCase):
         self.assertEqual(kb.inline_keyboard[0][0].style, "success")
 
     def test_reseller_api_persists_button_style(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
+        src = family_source("reseller_pages")
         self.assertIn("parse_plan_button_style_form", src)
         self.assertIn("plan.button_style = button_style", src)
 

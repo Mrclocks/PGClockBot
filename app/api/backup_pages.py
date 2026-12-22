@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from app.services.backup import (
     clear_idle_restore_status,
@@ -23,6 +25,7 @@ from app.services.backup import (
     save_uploaded_backup_file,
     start_restore_async,
 )
+from app.services.backup_export import PassphraseMissing, build_export, drop_export, saved_passphrase
 from app.services.backup_settings import prune_to_configured_retention
 from app.services.backup_telegram import BackupTelegramError, send_backup, send_test_message
 from app.services.numbers import to_fa_digits
@@ -99,8 +102,8 @@ async def _receive_upload(file: UploadFile, dest: Path) -> bool:
     return False
 
 
-async def store_backup_upload(file: UploadFile) -> dict:
-    """Receive an uploaded backup ZIP and keep it when it validates; ``{"ok", "error" | "id", "filename"}``."""
+async def store_backup_upload(file: UploadFile, *, passphrases: Sequence[str] = ()) -> dict:
+    """Receive an uploaded backup (plain or encrypted) and keep it when it validates; ``{"ok", "error" | "id", "filename"}``."""
     received = await asyncio.to_thread(new_upload_temp_path)
     try:
         too_large = await _receive_upload(file, received)
@@ -111,7 +114,7 @@ async def store_backup_upload(file: UploadFile) -> dict:
     if too_large:
         await asyncio.to_thread(received.unlink, missing_ok=True)
         return {"ok": False, "error": "حجم بکاپ بیش از ۵۰۰ مگابایت است"}
-    result = await asyncio.to_thread(save_uploaded_backup_file, received, filename=file.filename or "")
+    result = await asyncio.to_thread(save_uploaded_backup_file, received, filename=file.filename or "", passphrases=passphrases)
     if not result.get("ok"):
         return {"ok": False, "error": result.get("error") or "آپلود نامعتبر"}
     return result
@@ -191,6 +194,8 @@ def register_backup_pages(app, *, render, require_admin, get_db):
             else " — بدون .env"
         )
         sent_note = await _after_manual_backup(session, result)
+        if result.get("limit_warning"):
+            sent_note += f" — {result['limit_warning']}"
         return RedirectResponse(
             "/settings?tab=backup&ok="
             + quote(
@@ -201,17 +206,31 @@ def register_backup_pages(app, *, render, require_admin, get_db):
         )
 
     @app.get("/backup/download/{backup_id}")
-    async def backup_download(backup_id: str, staff: dict = Depends(require_admin)):
+    async def backup_download(
+        backup_id: str, staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)
+    ):
+        """The backup as it may leave the server: encrypted with the saved passphrase."""
         path = get_backup_path(backup_id)
         if not path:
             return RedirectResponse(
                 "/settings?tab=backup&err=" + quote("بکاپ یافت نشد"),
                 status_code=303,
             )
+        try:
+            sealed = await build_export(session, path)
+        except PassphraseMissing as exc:
+            return RedirectResponse("/settings?tab=backup&err=" + quote(str(exc)), status_code=303)
+        except OSError:
+            logger.warning("encrypting a backup for download failed", exc_info=True)
+            return RedirectResponse(
+                "/settings?tab=backup&err=" + quote("ساخت نسخهٔ رمزدار ممکن نشد؛ فضای دیسک را بررسی کنید."),
+                status_code=303,
+            )
         return FileResponse(
-            path,
-            filename=path.name,
-            media_type="application/zip",
+            sealed,
+            filename=sealed.name,
+            media_type="application/octet-stream",
+            background=BackgroundTask(drop_export, sealed),
         )
 
     @app.post("/backup/delete/{backup_id}")
@@ -303,9 +322,11 @@ def register_backup_pages(app, *, render, require_admin, get_db):
         staff: dict = Depends(require_admin),
         file: UploadFile = File(...),
         then: str = Form(""),
+        passphrase: str = Form(""),
+        session: AsyncSession = Depends(get_db),
     ):
         back = RESTORE_SECTION if then == "restore" else "/settings?tab=backup"
-        result = await store_backup_upload(file)
+        result = await store_backup_upload(file, passphrases=(passphrase, await saved_passphrase(session)))
         if not result.get("ok"):
             return RedirectResponse(back + "&err=" + quote(str(result.get("error"))), status_code=303)
         check = "&check=" + quote(str(result.get("id") or "")) if then == "restore" else ""

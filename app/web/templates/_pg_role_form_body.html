@@ -61,7 +61,7 @@
       {% endfor %}{% endfor %}
     </div>
   {% endcall %}
-  {% call ds_sec('گروه، تمپلیت و امکانات') %}
+  {% call ds_sec('گروه، قالب و امکانات') %}
     {% for noun, key, title in f.ALLOWED_LISTS %}
     {% set allowed = f.allowed_ids(role, key) %}
     <div class="form-field">

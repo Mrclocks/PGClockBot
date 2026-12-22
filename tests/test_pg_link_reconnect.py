@@ -272,9 +272,11 @@ class ReconnectServiceTests(unittest.IsolatedAsyncioTestCase):
 class CardButtonTests(unittest.TestCase):
     def _render(self, snap: dict, *, link_overrides: dict | None = None) -> str:
         from app.services.formatting import format_number
+        from app.services.numbers import to_fa_digits
 
         env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=True)
         env.filters["num"] = format_number
+        env.filters["fa"] = to_fa_digits
         ctx = {"pg_link_health": snap, "csrf_token": "csrf-test-token"}
         if link_overrides:
             ctx.update(link_overrides)

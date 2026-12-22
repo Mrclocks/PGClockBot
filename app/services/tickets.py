@@ -73,6 +73,8 @@ def attachment_columns(attachment: TicketAttachment | None) -> dict[str, object]
 
 
 STAFF_OUTBOUND_SUBJECT = "پیام پشتیبانی"
+# The bot shows a customer's own newest tickets.
+CUSTOMER_TICKETS = 50
 
 
 async def create_staff_outbound_ticket(
@@ -189,7 +191,7 @@ async def list_user_tickets(
         q = q.where(Ticket.reseller_id == int(rid))
     else:
         q = q.where(Ticket.reseller_id.is_(None))
-    result = await session.execute(q.order_by(Ticket.id.desc()))
+    result = await session.execute(q.order_by(Ticket.id.desc()).limit(CUSTOMER_TICKETS))
     return list(result.scalars().all())
 
 

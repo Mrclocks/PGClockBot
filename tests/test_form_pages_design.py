@@ -35,7 +35,6 @@ class FormPagesDesignTests(unittest.TestCase):
     def test_list_pages_for_resellers_and_services(self) -> None:
         for name, path in (
             ("reseller_applications.html", "/resellers/applications"),
-            ("reseller_plans.html", "/resellers/plans"),
             ("service_shop_review.html", "/services/shop-review"),
         ):
             with self.subTest(name):

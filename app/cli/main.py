@@ -61,6 +61,11 @@ def build_parser() -> argparse.ArgumentParser:
     chk = sub.add_parser("restore-check", help="Show what restoring a backup will do here")
     chk.add_argument("backup_id", help="Backup id or file name in data/backups/")
 
+    off = sub.add_parser("two-factor-off", help="Turn off the second login step (lost phone); default: the owner")
+    off.add_argument("username", nargs="?", default="", help="Web username of a shop owner or staff member")
+    opn = sub.add_parser("backup-open", help="Open an encrypted backup (.zip.enc) with its passphrase")
+    opn.add_argument("name", help="File name in data/backups/")
+
     ssl = sub.add_parser("ssl", help="Panel certificate: status, check, issue, renew, ip, disable")
     ssl_sub = ssl.add_subparsers(dest="ssl_action", required=True)
     ssl_sub.add_parser("status", help="Certificate, expiry and the paths in .env")
@@ -190,6 +195,14 @@ def main(argv: list[str] | None = None) -> int:
             from app.cli.backup_cmds import cmd_restore_check
 
             return cmd_restore_check(ctx, name=args.backup_id)
+        if cmd == "two-factor-off":
+            from app.cli.login_cmds import cmd_two_factor_off
+
+            return cmd_two_factor_off(ctx, username=args.username)
+        if cmd == "backup-open":
+            from app.cli.backup_cmds import cmd_backup_open
+
+            return cmd_backup_open(ctx, name=args.name)
         if cmd == "ssl":
             return _run_ssl(ctx, args)
         if cmd == "proxy":

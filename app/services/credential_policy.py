@@ -52,7 +52,7 @@ _PG_BUSINESS_MSG_MAP: list[tuple[re.Pattern[str], str]] = [
     ),
     (
         re.compile(r"template.{0,30}(not\s*found|invalid|required)|invalid\s*template", re.I),
-        "تمپلیت نامعتبر است یا در دسترس نیست.",
+        "قالب نامعتبر است یا در دسترس نیست.",
     ),
     (
         re.compile(r"group.{0,30}(not\s*found|invalid|required)|invalid\s*group", re.I),

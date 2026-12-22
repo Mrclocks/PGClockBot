@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -21,9 +23,11 @@ class HttpUntilSslTests(unittest.TestCase):
         self.assertIn("default_http_panel_url", src)
 
     def test_panel_redirect_in_app(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         self.assertIn("def _panel_redirect", src)
-        self.assertIn("_panel_redirect(request, home)", src)
+        self.assertIn("redirect=_panel_redirect", src)
+        finisher = (ROOT / "app/api/web_login.py").read_text(encoding="utf-8")
+        self.assertIn("self._redirect(request, home)", finisher)
 
     def test_ssl_template_success_modal(self):
         html = (ROOT / "app/web/templates/_settings_ssl.html").read_text(encoding="utf-8")

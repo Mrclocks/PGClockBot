@@ -23,6 +23,7 @@ from urllib.request import Request, urlopen
 
 from app.config import DATA_DIR, ROOT_DIR
 from app.services import update_runner
+from app.services.backup_env import prune_env_copies
 from app.services.update_channel import channel_branch, channel_label_fa, get_update_channel, set_deployed_channel
 from app.services.update_database_guard import (
     UNSUPPORTED_DATABASE_MESSAGE,
@@ -413,7 +414,9 @@ def _backup_env(root: Path) -> None:
     env_path = root / ".env"
     if env_path.exists():
         bak = root / f".env.bak.{datetime.now().astimezone().strftime('%Y%m%d%H%M%S')}"
-        shutil.copy2(env_path, bak)
+        shutil.copy(env_path, bak)
+        bak.chmod(0o600)
+        prune_env_copies(root)
         _append_log(f"پشتیبان env: {bak.name}")
 
 

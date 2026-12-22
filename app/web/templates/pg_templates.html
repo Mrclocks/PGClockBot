@@ -1,22 +1,24 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state %}
+{% from "macros.html" import switch_chip, row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, load_failed %}
 {% from "_ds.html" import ds_fragment_modal %}
-{% block title %}تمپلیت‌های پاسارگارد{% endblock %}
+{% block title %}قالب‌های پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('templates', 'تمپلیت‌های کاربر', 'pg', help='pg-templates') %}
+{% call(slot) page_header('templates', 'قالب‌های کاربر', 'pg', help='pg-templates') %}
   {%- if slot == 'primary' and can_create %}
-  <button type="button" class="btn" data-modal-open="modal-pg-template-create" data-modal-load="/pg/templates/new" data-modal-load-target="modal-pg-template-create-body">{{ act_label('ساخت تمپلیت', 'تمپلیت') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-pg-template-create" data-modal-load="/pg/templates/new" data-modal-load-target="modal-pg-template-create-body">{{ act_label('ساخت قالب', 'قالب') }}</button>
   {%- endif %}
 {% endcall %}
 <div class="card card-flush">
-  <h2>تمپلیت‌های موجود</h2>
-  {% if not templates %}
-  {{ empty_state('هنوز تمپلیتی نیست.', 'templates') }}
+  <h2>قالب‌های موجود</h2>
+  {% if load_err and not templates %}
+  {{ load_failed(load_err, '/pg/templates') }}
+  {% elif not templates %}
+  {{ empty_state('هنوز قالبی نیست.', 'templates') }}
   {% else %}
   {% if can_delete %}
   {{ table_bulk_bar('/pg/templates/bulk-action', [
-    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} تمپلیت حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
+    {'key': 'delete', 'label': 'حذف', 'class': 'btn-danger', 'confirm': '{n} قالب حذف شوند؟', 'confirm_title': 'حذف گروهی', 'confirm_label': 'حذف', 'danger': true},
   ]) }}
   {% endif %}
   <div class="table-wrap">
@@ -30,7 +32,7 @@
         <th class="col-hide-sm">مدت</th>
         <th class="col-hide-sm">گروه‌ها</th>
         <th class="col-actions"></th>
-        <th class="li-head" scope="col"><span class="li-count">{{ templates | length | num }} تمپلیت</span></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ templates | length | num }} قالب</span></th>
       </tr>
     </thead>
     <tbody>
@@ -61,7 +63,7 @@
               data-modal-load-target="modal-pg-template-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
             {% if can_delete %}
-            <form method="post" action="/pg/templates/{{ t.get('id') }}/delete" data-confirm="این تمپلیت حذف شود؟" data-confirm-title="تأیید حذف" data-confirm-danger="1" data-confirm-label="حذف">
+            <form method="post" action="/pg/templates/{{ t.get('id') }}/delete" data-confirm="این قالب حذف شود؟" data-confirm-title="تأیید حذف" data-confirm-danger="1" data-confirm-label="حذف">
               <button class="btn btn-sm btn-danger" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
             </form>
             {% endif %}
@@ -76,6 +78,6 @@
   {% endif %}
 </div>
 
-{% if can_create %}{{ ds_fragment_modal('modal-pg-template-create', 'templates', 'ساخت تمپلیت') }}{% endif %}
-{% if can_update %}{{ ds_fragment_modal('modal-pg-template-edit', 'templates', 'ویرایش تمپلیت') }}{% endif %}
+{% if can_create %}{{ ds_fragment_modal('modal-pg-template-create', 'templates', 'ساخت قالب') }}{% endif %}
+{% if can_update %}{{ ds_fragment_modal('modal-pg-template-edit', 'templates', 'ویرایش قالب') }}{% endif %}
 {% endblock %}

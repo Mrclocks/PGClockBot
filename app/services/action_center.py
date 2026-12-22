@@ -16,6 +16,7 @@ from app.db.models import (
     Ticket,
     UserService,
 )
+from app.services.numbers import to_fa_digits
 from app.services.operator_queues import count_pending_receipts
 from app.services.pasarguard import is_pg_permission_denied
 from app.services.pg_read_resilience import PG_READ_UNAVAILABLE_MESSAGE, PgReadUnavailable
@@ -204,7 +205,7 @@ async def build_action_center(
         items.append(
             {
                 "key": "pending",
-                "title": f"{pending} رسید در انتظار",
+                "title": f"{to_fa_digits(pending)} رسید در انتظار",
                 "detail": "تأیید یا رد پرداخت‌ها",
                 "href": "/finance?tab=payments",
                 "tone": "warn",
@@ -214,7 +215,7 @@ async def build_action_center(
         items.append(
             {
                 "key": "delivery",
-                "title": f"{failures} تحویل ناموفق",
+                "title": f"{to_fa_digits(failures)} تحویل ناموفق",
                 "detail": "صف تلاش مجدد",
                 "href": "/finance?tab=delivery",
                 "tone": "err",
@@ -224,7 +225,7 @@ async def build_action_center(
         items.append(
             {
                 "key": "tickets",
-                "title": f"{tickets} تیکت باز",
+                "title": f"{to_fa_digits(tickets)} تیکت باز",
                 "detail": "پشتیبانی کاربران",
                 "href": "/tickets",
                 "tone": "warn",
@@ -236,7 +237,7 @@ async def build_action_center(
         items.append(
             {
                 "key": "expiring",
-                "title": f"{expiring} سرویس نزدیک انقضا",
+                "title": f"{to_fa_digits(expiring)} سرویس نزدیک انقضا",
                 "detail": f"تا {expire_days} روز آینده",
                 "href": users_list_href(filter_key="expiring"),
                 "tone": "neutral",
@@ -251,7 +252,7 @@ async def build_action_center(
             items.append(
                 {
                     "key": "shop_review",
-                    "title": f"{waiting} سرویس در انتظار تعیین فروشگاه",
+                    "title": f"{to_fa_digits(waiting)} سرویس در انتظار تعیین فروشگاه",
                     "detail": "تا تعیین نشود برای هیچ فروشگاهی نمایش داده نمی‌شود",
                     "href": "/service-shop-review",
                     "tone": "warn",
@@ -275,7 +276,7 @@ async def build_action_center(
         items.append(
             {
                 "key": "low_volume",
-                "title": f"{low_volume} سرویس با حجم کم",
+                "title": f"{to_fa_digits(low_volume)} سرویس با حجم کم",
                 "detail": "اعلان حجم فعال",
                 "href": users_list_href(filter_key="low_volume"),
                 "tone": "warn",

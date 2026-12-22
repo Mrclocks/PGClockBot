@@ -17,7 +17,7 @@ class FriendlyPgErrorTests(unittest.TestCase):
     def test_duplicate_username_409(self):
         msg = friendly_pg_error("POST /api/user failed (409)", status_code=409)
         self.assertIn("قبلاً ثبت شده", msg)
-        self.assertNotIn("تمپلیت", msg)
+        self.assertNotIn("قالب", msg)
 
     def test_duplicate_body_text(self):
         msg = friendly_pg_error("User already exists")

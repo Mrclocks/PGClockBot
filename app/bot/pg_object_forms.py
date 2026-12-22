@@ -210,7 +210,7 @@ def _template_fields(groups: list[dict[str, Any]]) -> tuple[Section, ...]:
     return (
         Section("🏷 مشخصات", (
             Field("name", "نام"),
-            Field("is_enabled", "فعال", TOGGLE, hint="با تمپلیت غیرفعال کاربر تازه ساخته نمی‌شود"),
+            Field("is_enabled", "فعال", TOGGLE, hint="با قالب غیرفعال کاربر تازه ساخته نمی‌شود"),
             Field("groups", "گروه‌ها", MULTI, tuple(
                 Option(f"{GROUP_FIELD_PREFIX}{group['id']}", str(group.get("name") or group["id"]), on=str(group["id"]))
                 for group in groups
@@ -245,17 +245,17 @@ async def _load_template(ctx: PgContext, template_id: int) -> FormView:
     groups = await template_group_choices(actor.client, actor.staff)
     fields, values = _template_fields(groups), template_form_values(shown, {int(group["id"]) for group in groups})
     if template_id:
-        return FormView("ویرایش تمپلیت", values, fields, PG_TEMPLATES_CALLBACK)
-    return FormView("تمپلیت تازه", values, fields, PG_TEMPLATES_CALLBACK, save_label="✅ ساخت تمپلیت")
+        return FormView("ویرایش قالب", values, fields, PG_TEMPLATES_CALLBACK)
+    return FormView("قالب تازه", values, fields, PG_TEMPLATES_CALLBACK, save_label="✅ ساخت قالب")
 
 
 async def _save_template(ctx: PgContext, template_id: int, values: dict[str, str]) -> Saved:
     actor = await ctx.page("pg_templates")
     if template_id:
         saved = await edit_template(ctx.session, actor.client, actor.staff, template_id, values)
-        return Saved("تمپلیت ذخیره شد" if saved else NOTHING_CHANGED)
+        return Saved("قالب ذخیره شد" if saved else NOTHING_CHANGED)
     await create_template(ctx.session, actor.client, actor.staff, values)
-    return Saved("تمپلیت ساخته شد")
+    return Saved("قالب ساخته شد")
 
 
 async def _load_group(ctx: PgContext, group_id: int) -> FormView:

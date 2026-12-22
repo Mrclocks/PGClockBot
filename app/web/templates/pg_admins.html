@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import switch, oversell_create_switch, row_actions, modal_title, page_header, act_label %}
+{% from "macros.html" import switch, oversell_create_switch, row_actions, modal_title, page_header, act_label, load_failed %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% macro edit_opener(uname) -%}
 data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | urlencode }}/edit" data-modal-load-target="modal-pg-admin-edit-body"
@@ -14,7 +14,9 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
 {% endcall %}
 <div class="card card-flush">
   <h2>لیست ادمین‌ها</h2>
-  {% if not admins %}
+  {% if load_err and not admins %}
+  {{ load_failed(load_err, '/pg/admins') }}
+  {% elif not admins %}
   <p class="muted">ادمینی یافت نشد یا دسترسی کافی نیست.</p>
   {% else %}
   <div class="table-wrap">
@@ -450,41 +452,17 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
         <div>
           <label class="form-field">نقش پاسارگارد
             <select name="role_id">
-              <option value="">— بدون نقش (سازگاری قدیم) —</option>
+              <option value="">— انتخاب نقش —</option>
               {% for r in pg_roles or [] %}
               {% if not r.get('is_owner') %}
               <option value="{{ r.get('id') }}">{{ r.get('name') or r.get('id') }}</option>
               {% endif %}
               {% endfor %}
             </select>
-            <small class="muted">سطح دسترسی منو/عملیات از این نقش می‌آید</small>
+            <small class="muted">منوها و کارهای مجاز از این نقش می‌آید؛ فقط پاسارگاردهای قدیمی بدون نقش کار می‌کنند.</small>
           </label>
         </div>
       </div>
-      <div class="form-row">
-        <div>
-          <label class="form-field">سقف حجم ادمین (گیگ)
-            <input name="data_limit_gb" type="number" step="0.1" min="0" dir="ltr" placeholder="خالی = بدون سقف" />
-            <small class="muted">محدودیت ترافیک کل کاربران این ادمین</small>
-          </label>
-        </div>
-        <div>
-          <label class="form-field">سقف تعداد کاربر
-            <input name="max_users" type="number" min="0" dir="ltr" placeholder="خالی = از نقش" />
-            <small class="muted">بازنویسی محدودیت نقش (اختیاری)</small>
-          </label>
-        </div>
-        <div>
-          <label class="form-field">سقف HWID هر کاربر
-            <input name="max_hwid_per_user" type="number" min="0" dir="ltr" placeholder="خالی = از نقش" />
-            <small class="muted">بازنویسی محدودیت نقش (اختیاری)</small>
-          </label>
-        </div>
-      </div>
-      <label class="form-field">یادداشت
-        <input name="note" placeholder="نماینده فروش" />
-        <small class="muted">اختیاری — در پاسارگارد ذخیره می‌شود</small>
-      </label>
       <div class="ui-switch-list">
         {{ switch('as_reseller', 'این ادمین نماینده شود (ربات شخصی + پنل فروشگاه)', checked=false, help='با روشن کردن، پلن و دسترسی‌های پنل نماینده نمایش داده می‌شود', id='create-as-reseller') }}
       </div>
@@ -517,12 +495,39 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
           {% if owner_can_toggle_oversell %}{{ oversell_create_switch() }}{% endif %}
         </div>
       </div>
+      <details class="ds-acc" id="create-admin-more">
+        <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ icon('chev', 'ds-chev') }}</summary>
+      <div class="form-row">
+        <div>
+          <label class="form-field">سقف حجم ادمین (گیگ)
+            <input name="data_limit_gb" type="number" step="0.1" min="0" dir="ltr" placeholder="خالی = بدون سقف" />
+            <small class="muted">محدودیت ترافیک کل کاربران این ادمین</small>
+          </label>
+        </div>
+        <div>
+          <label class="form-field">سقف تعداد کاربر
+            <input name="max_users" type="number" min="0" dir="ltr" placeholder="خالی = از نقش" />
+            <small class="muted">بازنویسی محدودیت نقش (اختیاری)</small>
+          </label>
+        </div>
+        <div>
+          <label class="form-field">سقف HWID هر کاربر
+            <input name="max_hwid_per_user" type="number" min="0" dir="ltr" placeholder="خالی = از نقش" />
+            <small class="muted">بازنویسی محدودیت نقش (اختیاری)</small>
+          </label>
+        </div>
+      </div>
+      <label class="form-field">یادداشت
+        <input name="note" placeholder="نماینده فروش" />
+        <small class="muted">اختیاری — در پاسارگارد ذخیره می‌شود</small>
+      </label>
       <div class="ui-switch-list" id="create-staff-web-wrap">
         {{ switch('grant_web', 'دسترسی وب ادمین فرعی (فقط پاسارگارد)', checked=true, help='بدون فروشگاه/ربات — فقط منوی پاسارگارد مطابق نقش', id='create-grant-web') }}
       </div>
       <div class="ui-switch-list">
         {{ switch('is_sudo', 'دسترسی کامل (قدیمی)', help='فقط پنل‌های قدیمی؛ در نسخه‌های جدید از نقش استفاده کنید') }}
       </div>
+      </details>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
         <button class="btn" type="submit">{{ icon('plus', 'btn-ico') }}ساخت ادمین</button>

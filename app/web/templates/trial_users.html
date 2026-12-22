@@ -1,18 +1,18 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label, empty_state, stat_strip, search_submit %}
-{% from "_finance_tabs.html" import finance_tabs %}
+{% from "_settings_hub.html" import settings_menu %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% block title %}کاربران تست{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{% call(slot) page_header('orders', 'مالی', help='finance') %}
+{% call(slot) page_header('users', 'کاربران تست', back='/marketing', back_label='بازاریابی') %}
   {%- if slot == 'primary' and settings_href %}
   <a class="btn btn-ghost page-act-icon" href="{{ settings_href }}" aria-label="تنظیمات و محدودیت اکانت تست">{{ act_label('تنظیمات', icon_name='settings') }}</a>
   {%- endif %}
 {% endcall %}
-{{ finance_tabs('trial_users', finance_access) }}
+{% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), '/trial-users')) }}{% endif %}
 
 
 {% set q_suffix = ('q=' ~ (q | urlencode)) if q else '' %}
@@ -78,7 +78,6 @@
         <td class="mono col-hide-sm" data-sort-value="{{ row.trial_order_id }}"><bdi dir="ltr">{{ row.trial_order_id }}</bdi></td>
         <td class="li-title" data-sort-value="{{ row.name }}">
           {{ user_card_link(row.user_id, row.name, 'trials', context='کاربر تست') }}
-          <span class="li-only li-id" dir="ltr">({{ row.telegram_id }})</span>
         </td>
         <td class="mono col-tg col-hide-sm" data-sort-value="{{ row.telegram_id }}"><bdi dir="ltr">{{ row.telegram_id }}</bdi></td>
         <td class="li-sub" data-sort-value="{{ row.trial_state }}">
@@ -87,6 +86,7 @@
           {% if row.is_opted_out %}<span class="li-only badge neutral">انصراف از پیام</span>{% endif %}
           <span>{{ row.trial_state_label }}</span>
           <span class="li-only">· <bdi dir="ltr">{{ row.trial_at | date }}</bdi></span>
+          <span class="li-only">· <bdi dir="ltr">{{ row.telegram_id }}</bdi></span>
         </td>
         <td class="muted col-hide-sm" data-sort-value="{{ row.trial_at }}"><bdi dir="ltr">{{ row.trial_at | datetime }}</bdi></td>
         <td class="mono li-value" data-sort-value="{{ row.total_spent }}">{% if row.is_buyer %}{{ row.total_spent | money }}{% else %}—{% endif %}</td>

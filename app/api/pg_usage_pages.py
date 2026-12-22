@@ -9,17 +9,17 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, fragment_error, panel_error_text
 from app.services.pg_usage_chart import read_admin_usage, read_node_usage, usage_charts
 
 
 async def _node_usage(session: AsyncSession, staff: dict, node_id: int) -> tuple[str, Any]:
-    return await read_node_usage(await pg_pages.staff_pg_client(session, staff), staff, node_id)
+    return await read_node_usage(await pg_page_common.staff_pg_client(session, staff), staff, node_id)
 
 
 async def _admin_usage(session: AsyncSession, username: str) -> tuple[str, Any]:
-    return username, await read_admin_usage(session, pg_pages.get_pg(), username)
+    return username, await read_admin_usage(session, pg_page_common.get_pg(), username)
 
 
 def register_pg_usage_pages(app: FastAPI, *, render: Callable, require_pg_perm: Callable, get_db: Callable) -> None:

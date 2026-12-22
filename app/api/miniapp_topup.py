@@ -13,6 +13,7 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_pages import _no_store, _require_commerce_ready, _scope_ui
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
@@ -56,16 +57,6 @@ async def _read_capped(request: Request, limit: int) -> bytes:
     return b"".join(chunks)
 
 
-async def _json_object(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "درخواست نامعتبر است") from None
-    if not isinstance(body, dict):
-        raise HTTPException(400, "درخواست نامعتبر است")
-    return body
-
-
 def register_miniapp_topup(app: FastAPI, *, get_db) -> None:
     @app.get("/api/mini/topup")
     async def mini_topup_options(request: Request, session: AsyncSession = Depends(get_db)):
@@ -80,7 +71,7 @@ def register_miniapp_topup(app: FastAPI, *, get_db) -> None:
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
         user_id = int(user.id)
-        body = await _json_object(request)
+        body = await json_object(request)
         ui = await _scope_ui(session, request)
         try:
             start = await start_topup(
@@ -122,7 +113,7 @@ def register_miniapp_topup(app: FastAPI, *, get_db) -> None:
     async def mini_topup_check(request: Request, session: AsyncSession = Depends(get_db)):
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
-        settlement_id = _valid_id((await _json_object(request)).get("settlement_id"))
+        settlement_id = _valid_id((await json_object(request)).get("settlement_id"))
         if not claim_psp_check_slot(settlement_id):
             raise HTTPException(429, "چند ثانیه بعد دوباره بزنید")
         try:

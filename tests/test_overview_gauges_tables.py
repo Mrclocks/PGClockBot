@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from tests.api_sources import family_source
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,7 +57,7 @@ class OverviewSurfaceTests(unittest.TestCase):
         self.assertNotIn("metrics_task = asyncio.to_thread(host_metrics", src)
 
     def test_pg_metrics_route_owner_only(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         self.assertIn('@app.get("/pg/metrics")', src)
         self.assertIn("_is_pg_owner_principal(staff)", src)
         self.assertIn('status_code=403', src.split("async def pg_host_metrics_json")[1][:800])

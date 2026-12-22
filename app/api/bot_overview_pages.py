@@ -16,7 +16,6 @@ from app.services.host_gauges import empty_host_gauges, gauges_json, local_host_
 from app.services.job_metrics import job_metrics
 from app.services.resource_cost import HEAVY_LABEL, job_usage_rows
 from app.services.shop_scope import empty_shop_stats
-from app.services.delivery_failures import count_stuck_paid_orders
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +34,6 @@ async def _figures(session: AsyncSession, viewer: overview.Viewer, period: str) 
     totals = await overview.shop_totals(session, viewer)
     try:
         kpis = await overview.period_kpis(session, reseller_id=viewer.shop_id, period=period)
-        deliveries = await count_stuck_paid_orders(session, reseller_id=viewer.shop_id)
         trend = await sales_trend(session, reseller_id=viewer.shop_id, days=TREND_DAYS)
         payments, orders = await overview.recent_rows(session, viewer)
     except Exception:
@@ -43,16 +41,13 @@ async def _figures(session: AsyncSession, viewer: overview.Viewer, period: str) 
         await rollback_quiet(session)
         empty = overview.PeriodFigures(revenue=0, delivered=0, new_users=0)
         kpis = overview.PeriodKpis(period=period, current=empty, previous=empty)
-        deliveries, trend, payments, orders = 0, empty_trend(TREND_DAYS), [], []
-    bot = await overview.bot_status(await overview.shop_bot_token(session, viewer))
+        trend, payments, orders = empty_trend(TREND_DAYS), [], []
     return {
         "stats": totals,
         "kpis": kpis,
-        "deliveries": deliveries,
         "trend": trend,
         "recent_payments": payments,
         "recent_orders": orders,
-        "bot": bot,
     }
 
 

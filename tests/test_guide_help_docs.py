@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -122,7 +124,7 @@ class GuideCatalogTests(unittest.TestCase):
         self.assertNotIn("<details", html)
 
     def test_help_mounted_in_app_factory(self):
-        src = (ROOT / "app" / "api" / "app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         self.assertIn('"/help"', src)
         self.assertIn("help_docs", src)
         self.assertIn("path.startswith(\"/help\")", src)

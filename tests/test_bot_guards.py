@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import unittest
+from collections import OrderedDict
 from unittest.mock import MagicMock, patch
 
 from aiogram.methods import AnswerPreCheckoutQuery, SendInvoice
 from aiogram.types import PreCheckoutQuery, Update
 from sqlalchemy import select
 
-from app.bot.middlewares import RATE_LIMIT_TOAST
+from app.bot.middlewares import RATE_LIMIT_NOTICE, RATE_LIMIT_TOAST
 from app.db.models import BotUser, Order, OrderStatus, Payment, PaymentMethod, PaymentStatus, Setting
 from app.services.users import clear_settings_cache
 from tests.chat_sim import ChatSim, Shown
@@ -44,10 +45,13 @@ class RateLimitTests(GuardedChatCase, unittest.IsolatedAsyncioTestCase):
         await self.sim.type("/start")
         self.assertTrue(any(shown.from_bot for shown in self.sim.telegram.visible()))
 
-    async def test_a_flooding_message_is_dropped_without_a_reply(self) -> None:
+    async def test_a_flood_of_messages_is_dropped_with_one_notice(self) -> None:
+        self.enterContext(patch("app.bot.middlewares._last_notice", OrderedDict()))
         self.limited.return_value = True
-        await self.sim.type("/start")
-        self.assertFalse(any(shown.from_bot for shown in self.sim.telegram.visible()))
+        for _ in range(3):
+            await self.sim.type("/start")
+        answers = [shown.text for shown in self.sim.telegram.visible() if shown.from_bot]
+        self.assertEqual(answers, [RATE_LIMIT_NOTICE])
 
     async def test_a_flooding_tap_gets_only_a_short_toast(self) -> None:
         self.limited.return_value = True

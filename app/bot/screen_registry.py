@@ -30,6 +30,7 @@ from app.bot.reseller_hub_groups import RESELLER_GROUPS
 from app.bot.row_layout import MenuBody, recording_menu_bodies
 from app.db.models import Role
 from app.py_compat import StrEnum
+from app.bot.settings_groups import GROUPS as SETTINGS_GROUPS
 from app.services.button_styles import CATALOG_IDS, setting_key
 from app.services.lucky_wheel import parse_submenu_order
 from app.services.menu_rows import EXTERNAL_ORDER_SETTINGS
@@ -179,6 +180,15 @@ def _admin_screens() -> list[ScreenSpec]:
         admin("a.users", "کاربران", lambda ctx: hubs.admin_users_hub_keyboard(ctx.ui), "nv:adm:users"),
         admin("a.resellers", "نمایندگان", lambda ctx: hubs.admin_resellers_hub_keyboard(ctx.ui), "nv:adm:resellers"),
         admin("a.settings", "تنظیمات", lambda ctx: hubs.admin_settings_hub_keyboard(ctx.ui), "nv:adm:settings"),
+        *(
+            admin(
+                group.screen_id,
+                f"تنظیمات: {group.label.split(' ', 1)[-1]}",
+                lambda ctx, group=group: hubs.admin_settings_group_keyboard(group, ctx.ui),
+                group.callback,
+            )
+            for group in SETTINGS_GROUPS
+        ),
         admin("a.look", "ظاهر و دکمه‌ها", lambda ctx: admin_menu.admin_appearance_keyboard(ctx.ui), "adm:st:look"),
         admin("a.backup", "بکاپ", lambda ctx: hubs.admin_backup_hub_keyboard(ctx.ui), "nv:adm:backup"),
         admin(

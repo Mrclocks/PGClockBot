@@ -28,6 +28,7 @@ from aiogram.types import CallbackQuery, Message, TelegramObject, Update
 
 from app.bot.panel_back import BackPlan, Level, planning_back
 from app.bot.screen_replay import watching_replay
+from app.bot.settings_groups import GROUPS as SETTINGS_GROUPS
 from app.services.notice_links import NOTICE_CLOSE_CALLBACK, NOTICE_SCREEN_PREFIXES, NOTICE_SCREENS
 
 PANELS_TRACKED = 5000
@@ -38,7 +39,7 @@ HISTORY_DEPTH = 12
 VIEW_SCREENS: frozenset[str] = frozenset({
     "nv:adm:home", "nv:adm:ops", "nv:adm:people", "nv:adm:product", "nv:adm:marketing",
     "nv:adm:system", "nv:adm:reports", "adm:st:look", "adm:st:grp:buy", "adm:st:grp:help", "nv:adm:pg", "nv:adm:loy", "nv:adm:users", "nv:adm:resellers",
-    "nv:adm:settings", "nv:adm:backup", "nv:adm:broadcast", "nv:adm:bc:new", "nv:adm:plans",
+    "nv:adm:settings", *(group.callback for group in SETTINGS_GROUPS), "nv:adm:backup", "nv:adm:broadcast", "nv:adm:bc:new", "nv:adm:plans",
     "nv:res:home", "nv:w:home", "nv:s:home", "nv:loy:home",
     "res:plans", "res:st:hub", "shp:bc:hub", "svc:list",
     "adm:dash", "adm:orders", "adm:cancellations", "adm:resapp:list", "adm:tickets",
@@ -67,6 +68,8 @@ VIEW_FAMILIES: tuple[str, ...] = (
     "res:users:", "res:user:", "res:cancel:view:",
     "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "tru:l:", "saud:l:",
     "svc:auto:",
+    # The customer's own order: paying and cancelling are buttons of their own.
+    "myord:v:",
     # The reservation screen shows the open reservation or the plans; paying needs a confirm.
     "svc:rsv:",
     # Renewal and pack pickers only list choices until the customer confirms.

@@ -24,6 +24,7 @@ from app.services.plan_category_impact import category_delete_confirms, uncatego
 from app.services.plan_form_options import apply_plan_form_options, resolve_plan_form_options
 from app.services.plan_hwid import form_template_id
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
+from app.services.numbers import parse_int
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.renewal_carry import set_plan_carry_from_form
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
@@ -251,8 +252,6 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "trial_limit_issue": trial_limit_issue,
                 "trial_placement_labels": TRIAL_PLACEMENT_LABELS,
                 "custom_limit_issue": custom_limit_msg,
-                "open_categories": request.query_params.get("categories")
-                in {"1", "true", "yes"},
                 "open_addons": request.query_params.get("addons") in {"1", "true", "yes"},
                 "flash_err": request.query_params.get("err"),
                 "flash_ok": request.query_params.get("ok"),
@@ -288,6 +287,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
         from app.services.plans_catalog import (
             parse_group_ids_from_form,
+            parse_plan_volume_gb,
             parse_user_plan_duration_days,
             plan_template_denial,
             require_catalog_owner_id,
@@ -296,8 +296,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         from app.services.shop_scope import ShopScopeError
 
         form = await request.form()
-        gb = float(data_limit_gb) if str(data_limit_gb).strip() else None
         try:
+            gb = parse_plan_volume_gb(data_limit_gb)
             days = parse_user_plan_duration_days(duration_days)
         except ValueError as e:
             return RedirectResponse(f"/plans?err={quote(str(e))}", status_code=303)
@@ -331,7 +331,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             tpl = int(pg_template_id) if str(pg_template_id).strip() else None
             if not tpl:
                 return RedirectResponse(
-                    f"/plans?err={quote('تمپلیت پاسارگارد را انتخاب کنید')}",
+                    f"/plans?err={quote('قالب پاسارگارد را انتخاب کنید')}",
                     status_code=303,
                 )
             template_denial = plan_template_denial(staff, tpl)
@@ -352,12 +352,12 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             if also_create_template and ids:
                 if not staff_can_create_pg_template(staff):
                     return RedirectResponse(
-                        f"/plans?err={quote('اجازه ساخت تمپلیت در پاسارگارد را ندارید')}",
+                        f"/plans?err={quote('اجازه ساخت قالب در پاسارگارد را ندارید')}",
                         status_code=303,
                     )
                 try:
                     # Must use staff PG credentials — never owner token for non-admin
-                    from app.api.pg_pages import _staff_pg
+                    from app.api.pg_page_common import _staff_pg
 
                     pg_client, _as_owner = await _staff_pg(session, staff)
                     tpl_payload: dict = {
@@ -376,7 +376,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
 
                     logger.warning("PasarGuard template creation failed", exc_info=True)
                     return RedirectResponse(
-                        f"/plans?err={quote('ساخت تمپلیت در پاسارگارد ناموفق: ' + template_create_error_message(e))}",
+                        f"/plans?err={quote('ساخت قالب در پاسارگارد ناموفق: ' + template_create_error_message(e))}",
                         status_code=303,
                     )
 
@@ -499,7 +499,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             tpl = int(tpl_raw) if tpl_raw.isdigit() else None
             if enabled and not tpl:
                 return RedirectResponse(
-                    f"/plans?err={quote('برای پلن تست، تمپلیت را انتخاب کنید')}",
+                    f"/plans?err={quote('برای پلن تست، قالب را انتخاب کنید')}",
                     status_code=303,
                 )
             template_denial = plan_template_denial(staff, tpl) if tpl else None
@@ -602,11 +602,11 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             session, "wholesale_enabled", "1" if enabled else "0", reseller_id=owner_id
         )
         try:
-            mn = max(1, int(float(str(form.get("wholesale_min_qty") or "5"))))
+            mn = max(1, parse_int(str(form.get("wholesale_min_qty") or "5")))
         except (TypeError, ValueError):
             mn = 5
         try:
-            mx = max(mn, int(float(str(form.get("wholesale_max_qty") or "20"))))
+            mx = max(mn, parse_int(str(form.get("wholesale_max_qty") or "20")))
         except (TypeError, ValueError):
             mx = max(mn, 20)
         await set_setting(session, "wholesale_min_qty", str(mn), reseller_id=owner_id)
@@ -743,6 +743,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         from app.services.plans_catalog import (
             get_owned_plan,
             parse_group_ids_from_form,
+            parse_plan_volume_gb,
             parse_user_plan_duration_days,
             plan_template_denial,
         )
@@ -752,8 +753,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             return RedirectResponse("/plans?err=" + quote("پلن یافت نشد"), status_code=303)
 
         form = await request.form()
-        gb = float(data_limit_gb) if str(data_limit_gb).strip() else None
         try:
+            gb = parse_plan_volume_gb(data_limit_gb)
             days = parse_user_plan_duration_days(duration_days)
         except ValueError as e:
             return RedirectResponse(
@@ -781,7 +782,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             tpl = int(pg_template_id) if str(pg_template_id).strip() else None
             if not tpl:
                 return RedirectResponse(
-                    f"/plans/{plan_id}/edit?err={quote('تمپلیت پاسارگارد را انتخاب کنید')}",
+                    f"/plans/{plan_id}/edit?err={quote('قالب پاسارگارد را انتخاب کنید')}",
                     status_code=303,
                 )
             template_denial = plan_template_denial(staff, tpl)

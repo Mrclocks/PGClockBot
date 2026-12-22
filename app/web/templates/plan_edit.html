@@ -55,11 +55,11 @@
     <label class="form-field">حالت ساخت در پاسارگارد
       <select name="mode" id="plan-mode">
         {% if not pg_template_only %}<option value="custom" {% if not plan.pg_template_id %}selected{% endif %}>سفارشی (گروه + حجم + مدت)</option>{% endif %}
-        <option value="template" {% if plan.pg_template_id or pg_template_only %}selected{% endif %}>از تمپلیت آماده پاسارگارد</option>
+        <option value="template" {% if plan.pg_template_id or pg_template_only %}selected{% endif %}>از قالب آماده پاسارگارد</option>
       </select>
     </label>
     {% if pg_template_only %}
-    <small class="muted">نقش پاسارگارد این حساب فقط ساخت سرویس با تمپلیت را مجاز می‌داند؛ برای ذخیره، تمپلیت انتخاب کنید.</small>
+    <small class="muted">نقش پاسارگارد این حساب فقط ساخت سرویس با قالب را مجاز می‌داند؛ برای ذخیره، قالب انتخاب کنید.</small>
     {% endif %}
     {% set selected_groups = (plan.pg_group_ids or '').split(',') %}
     <div id="mode-custom" class="form-stack">
@@ -80,7 +80,7 @@
       </div>
     </div>
     <div id="mode-template" class="form-stack" hidden>
-      <label class="form-field">تمپلیت پاسارگارد
+      <label class="form-field">قالب پاسارگارد
         <select name="pg_template_id">
           <option value="">انتخاب کنید…</option>
           {% for t in templates %}

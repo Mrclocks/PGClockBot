@@ -136,14 +136,6 @@ def _login_lock_load() -> None:
         _sync_memory(data)
 
 
-def _login_lock_save() -> None:
-    """Persist current memory merged with disk (used by tests / legacy callers)."""
-    with _lock_file():
-        data = _merge_maps(_read_disk_unlocked(), dict(_LOGIN_FAILURES))
-        _sync_memory(data)
-        _write_disk_unlocked(data)
-
-
 _login_lock_load()
 
 

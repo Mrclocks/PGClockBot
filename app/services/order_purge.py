@@ -292,8 +292,8 @@ async def _purge_one_order(
     order = (await session.execute(select(Order).where(still))).scalar_one_or_none()
     if order is None:
         return None
-    if order.status in UNPAID_ORDER_STATUSES:
-        # Same claim as a cancel: only the run that moves it to cancelled releases its holds.
+    if order.status in UNPAID_ORDER_STATUSES or order.status == OrderStatus.REJECTED.value:
+        # A rejected order was payable until now, so it may still hold a rule's use and its custom plan. Same claim as a cancel: only the run that moves it to cancelled releases its holds.
         claimed = await session.execute(
             update(Order).where(still).values(status=OrderStatus.CANCELLED.value).execution_options(synchronize_session=False)
         )

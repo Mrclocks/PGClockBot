@@ -31,6 +31,7 @@ from app.db.models import (
     ShopPoints,
     UserService,
 )
+from app.services.db_safe import rollback_quiet
 from app.services.demo_users import non_demo_customer
 from app.services.formatting import bot_user_panel_label
 from app.services.gift_plans import not_gift_order
@@ -208,14 +209,15 @@ class TierInfo:
 
 async def ensure_loyalty_defaults(session: AsyncSession, *, reseller_id: int | None = None) -> None:
     """Seed default rules/tiers/rewards once (idempotent)."""
-    from app.services.users import get_setting, set_setting
+    from app.services.users import get_setting_values, set_setting
 
     scope = _settings_scope(reseller_id)
-    enabled = await get_setting(session, SETTING_LOYALTY_ENABLED, "1", reseller_id=scope)
-    if enabled == "":
+    saved = await get_setting_values(
+        session, {SETTING_LOYALTY_ENABLED: "1", SETTING_POINTS_TO_WALLET_RATE: ""}, reseller_id=scope
+    )
+    if saved[SETTING_LOYALTY_ENABLED] == "":
         await set_setting(session, SETTING_LOYALTY_ENABLED, "1", reseller_id=scope)
-    rate = await get_setting(session, SETTING_POINTS_TO_WALLET_RATE, "", reseller_id=scope)
-    if rate == "":
+    if saved[SETTING_POINTS_TO_WALLET_RATE] == "":
         await set_setting(session, SETTING_POINTS_TO_WALLET_RATE, "100", reseller_id=scope)
 
     q: Select = select(func.count()).select_from(PointsRule)
@@ -991,12 +993,13 @@ async def reverse_order_points(session: AsyncSession, order: Order, *, reason: s
     """Reverse the rule points one order earned (buyer and referrer) in its own shop. Returns count reversed.
 
     The reference alone is not enough: other entries (a lucky-wheel spin) also store a numeric id
-    there, so the match is narrowed to rule earnings in the order's shop.
+    there, so the match is narrowed to rule earnings in the order's shop. Raises after trying every entry
+    when one of them could not be reversed; repeating the call reverses only what is left.
     """
-    rows = list(
+    tx_ids = list(
         (
             await session.execute(
-                select(PointsTransaction).where(
+                select(PointsTransaction.id).where(
                     PointsTransaction.reference == str(order.id),
                     PointsTransaction.amount > 0,
                     PointsTransaction.tx_type == "earn",
@@ -1006,14 +1009,18 @@ async def reverse_order_points(session: AsyncSession, order: Order, *, reason: s
             )
         ).scalars().all()
     )
-    n = 0
-    for tx in rows:
+    reversed_count = 0
+    for tx_id in tx_ids:
         try:
+            tx = await session.get(PointsTransaction, int(tx_id))
             await reverse_points_tx(session, tx, reason=reason, commit=True)
-            n += 1
-        except Exception:
-            logger.exception("reverse points failed tx=%s", tx.id)
-    return n
+            reversed_count += 1
+        except Exception:  # noqa: BLE001 - the other entries are still tried; the failure is raised below
+            logger.exception("reverse points failed tx=%s", tx_id)
+            await rollback_quiet(session)
+    if reversed_count != len(tx_ids):
+        raise RuntimeError(f"{len(tx_ids) - reversed_count} points entries were not reversed")
+    return reversed_count
 
 
 async def list_points_history(
@@ -1184,6 +1191,8 @@ async def redeem_reward(
         reward = (
             await session.execute(
                 select(LoyaltyReward).where(LoyaltyReward.id == int(reward_id)).with_for_update()
+                # The caller has often read the reward already: count the redemptions committed since then.
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
     except Exception:

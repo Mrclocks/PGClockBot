@@ -769,26 +769,6 @@ def _staff_section(summary: str) -> RichSection:
     return RichSection(heading=STAFF_HEADING, rows=rows or [(NO_STAFF_ACTIONS, "—")])
 
 
-async def build_daily_report(
-    session: AsyncSession,
-    *,
-    reseller_id: int | None,
-    actor: str,
-    admin_name: str,
-    template: str | None,
-    metrics_raw: str | None,
-) -> str:
-    text, _kw = await build_daily_report_outbound(
-        session,
-        reseller_id=reseller_id,
-        actor=actor,
-        admin_name=admin_name,
-        template=template,
-        metrics_raw=metrics_raw,
-    )
-    return text
-
-
 async def build_daily_report_outbound(
     session: AsyncSession,
     *,
@@ -838,24 +818,3 @@ async def shop_daily_report_chat_ids(session: AsyncSession, reseller_id: int) ->
             seen.add(tid)
             ids.append(tid)
     return ids
-
-
-async def build_admin_daily_report(session: AsyncSession) -> str:
-    """Backward-compatible Owner report (platform shop only)."""
-    from app.services.daily_report import (
-        ACTOR_OWNER,
-        DEFAULT_REPORT_TEMPLATE,
-        build_daily_report,
-    )
-    from app.services.users import get_setting
-
-    template = await get_setting(session, "admin_daily_report_template", "")
-    metrics = await get_setting(session, "admin_daily_report_metrics", "")
-    return await build_daily_report(
-        session,
-        reseller_id=None,
-        actor=ACTOR_OWNER,
-        admin_name="مالک سیستم",
-        template=template or DEFAULT_REPORT_TEMPLATE,
-        metrics_raw=metrics,
-    )

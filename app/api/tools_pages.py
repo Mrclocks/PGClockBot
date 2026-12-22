@@ -30,7 +30,11 @@ def register_tools_pages(
     async def system_health_page(
         request: Request, staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)
     ) -> HTMLResponse:
-        groups = (*await collect_health(session), await stuck_group(session))
+        health = await collect_health(
+            session, peer=request.client.host if request.client else "",
+            forwarded_for=request.headers.get("x-forwarded-for") or "",
+        )
+        groups = (*health, await stuck_group(session))
         return render(request, "system_health.html", {"staff": staff, "groups": groups})
 
     @app.post(RERUN_PATH + "/{key}")

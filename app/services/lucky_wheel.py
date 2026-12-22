@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +35,7 @@ from app.services.loyalty import (
     points_balance,
 )
 from app.config import get_settings
+from app.services.db_safe import rollback_and_reload
 from app.services.formatting import format_toman, format_uptime
 from app.services.lucky_wheel_settings import (
     MAX_COOLDOWN,
@@ -187,63 +188,32 @@ def parse_submenu_order(raw: str | None, *, fill_missing: bool = True) -> list[s
     return out
 
 
+_WHEEL_SETTING_DEFAULTS = {
+    SETTING_WHEEL_ENABLED: "0", SETTING_SPIN_COST: "10", SETTING_DAILY_LIMIT: "3", SETTING_COOLDOWN: "0",
+    SETTING_INTERVAL_DAYS: "0", SETTING_FREE_SPINS_DAILY: "0", SETTING_MIN_WALLET: "0",
+    SETTING_SUBMENU_ORDER: ",".join(DEFAULT_SUBMENU_ORDER),
+}
+
+
 async def get_wheel_settings(
     session: AsyncSession, *, reseller_id: int | None
 ) -> dict[str, Any]:
-    from app.services.users import get_setting, on
+    from app.services.users import get_setting_values, on
 
-    enabled_raw = await get_setting(
-        session, SETTING_WHEEL_ENABLED, "0", reseller_id=reseller_id
-    )
+    raw = await get_setting_values(session, _WHEEL_SETTING_DEFAULTS, reseller_id=reseller_id)
+
+    def number(key: str, highest: int) -> int:
+        return clamp_int(raw[key], lo=0, hi=highest, default=int(_WHEEL_SETTING_DEFAULTS[key]))
+
     return {
-        "enabled": on(enabled_raw),
-        "spin_cost": clamp_int(
-            await get_setting(session, SETTING_SPIN_COST, "10", reseller_id=reseller_id),
-            lo=0,
-            hi=MAX_SPIN_COST,
-            default=10,
-        ),
-        "daily_limit": clamp_int(
-            await get_setting(session, SETTING_DAILY_LIMIT, "3", reseller_id=reseller_id),
-            lo=0,
-            hi=MAX_DAILY_LIMIT,
-            default=3,
-        ),
-        "cooldown_seconds": clamp_int(
-            await get_setting(session, SETTING_COOLDOWN, "0", reseller_id=reseller_id),
-            lo=0,
-            hi=MAX_COOLDOWN,
-            default=0,
-        ),
-        "interval_days": clamp_int(
-            await get_setting(session, SETTING_INTERVAL_DAYS, "0", reseller_id=reseller_id),
-            lo=0,
-            hi=MAX_INTERVAL_DAYS,
-            default=0,
-        ),
-        "free_spins_daily": clamp_int(
-            await get_setting(
-                session, SETTING_FREE_SPINS_DAILY, "0", reseller_id=reseller_id
-            ),
-            lo=0,
-            hi=MAX_FREE_SPINS_DAILY,
-            default=0,
-        ),
-        "min_wallet": clamp_int(
-            await get_setting(session, SETTING_MIN_WALLET, "0", reseller_id=reseller_id),
-            lo=0,
-            hi=MAX_MIN_WALLET,
-            default=0,
-        ),
-        "submenu_order": parse_submenu_order(
-            await get_setting(
-                session,
-                SETTING_SUBMENU_ORDER,
-                ",".join(DEFAULT_SUBMENU_ORDER),
-                reseller_id=reseller_id,
-            ),
-            fill_missing=False,
-        ),
+        "enabled": on(raw[SETTING_WHEEL_ENABLED]),
+        "spin_cost": number(SETTING_SPIN_COST, MAX_SPIN_COST),
+        "daily_limit": number(SETTING_DAILY_LIMIT, MAX_DAILY_LIMIT),
+        "cooldown_seconds": number(SETTING_COOLDOWN, MAX_COOLDOWN),
+        "interval_days": number(SETTING_INTERVAL_DAYS, MAX_INTERVAL_DAYS),
+        "free_spins_daily": number(SETTING_FREE_SPINS_DAILY, MAX_FREE_SPINS_DAILY),
+        "min_wallet": number(SETTING_MIN_WALLET, MAX_MIN_WALLET),
+        "submenu_order": parse_submenu_order(raw[SETTING_SUBMENU_ORDER], fill_missing=False),
     }
 
 
@@ -810,6 +780,33 @@ async def _award_prize(
     return award
 
 
+async def _claim_win(session: AsyncSession, prize: LuckyWheelPrize) -> bool:
+    """Count one win in the database unless the prize's total cap is reached; undone by a rollback."""
+    claimed = await session.execute(
+        update(LuckyWheelPrize)
+        .where(
+            LuckyWheelPrize.id == int(prize.id),
+            or_(LuckyWheelPrize.max_wins_global.is_(None), LuckyWheelPrize.win_count < LuckyWheelPrize.max_wins_global),
+        )
+        .values(win_count=LuckyWheelPrize.win_count + 1)
+        .execution_options(synchronize_session=False)
+    )
+    return claimed.rowcount == 1
+
+
+async def _draw_available_prize(
+    session: AsyncSession, eligible: list[LuckyWheelPrize], *, random_fn: RandomFn | None
+) -> LuckyWheelPrize:
+    """Draw until a prize can still be won: a customer who took the last one a moment ago removes it."""
+    pool = list(eligible)
+    while pool:
+        prize = weighted_draw(pool, random_fn=random_fn)
+        if await _claim_win(session, prize):
+            return prize
+        pool.remove(prize)
+    raise ValueError("سقف جایزه‌ها پر شده؛ بعداً دوباره تلاش کنید")
+
+
 def grant_bonus_spins(state: LuckyWheelUserState, won: int) -> int:
     """Add won spins to the customer's bonus spins, up to the cap; returns how many were added."""
     before = int(state.bonus_spins_balance or 0)
@@ -851,13 +848,11 @@ async def spin(
         await _assert_regular_spin_allowed(session, user, cfg, state, scope)
     eligible = await _eligible_prizes(session, user, scope, bonus_spin=bonus)
     payment = await _pay_for_spin(session, user, state, cfg, key=key, scope=scope)
-
-    prize = weighted_draw(eligible, random_fn=random_fn)
-
-    if prize.max_wins_global is not None and int(prize.win_count or 0) >= int(
-        prize.max_wins_global
-    ):
-        raise ValueError("سقف این جایزه پر شده؛ دوباره تلاش کنید")
+    try:
+        prize = await _draw_available_prize(session, eligible, random_fn=random_fn)
+    except ValueError:
+        await rollback_and_reload(session, user)  # the spin gives nothing, so it costs nothing
+        raise
 
     spin_row = LuckyWheelSpin(
         user_id=int(user.id),
@@ -887,7 +882,6 @@ async def spin(
 
     try:
         award = await _award_prize(session, user, state, prize, spin_row, key=key, scope=scope, meta=meta)
-        prize.win_count = int(prize.win_count or 0) + 1
         if not payment.bonus:
             state.spins_today = int(state.spins_today or 0) + 1
             state.last_spin_at = _utc_now()

@@ -279,17 +279,21 @@ async def cancel_order_grants(
     return int(result.rowcount or 0)
 
 
-async def cancel_after_void(session: AsyncSession, *, order_id: int, reason: str) -> None:
-    """Best effort after a committed payment void; logged, never raised."""
+async def cancel_after_void(session: AsyncSession, *, order_id: int, reason: str) -> bool:
+    """Best effort after a committed payment void; logged, never raised. False when it failed."""
     try:
         await cancel_order_grants(session, [int(order_id)], reason=reason)
     except Exception:  # noqa: BLE001 - the void already committed; a failed cancellation is logged
         logger.warning("reward grant cancellation failed order=%s", order_id, exc_info=True)
         await rollback_quiet(session)
+        return False
+    return True
 
 
-async def cancel_after_cancellation(session: AsyncSession, *, service_id: int, reason: str) -> None:
-    """Best effort after a committed service cancellation: the grants of its current period's orders."""
+async def cancel_after_cancellation(session: AsyncSession, *, service_id: int, reason: str) -> bool:
+    """Best effort after a committed service cancellation: the grants of its current period's orders.
+
+    False when it failed."""
     try:
         service = await session.get(UserService, int(service_id))
         if service is not None:
@@ -297,6 +301,8 @@ async def cancel_after_cancellation(session: AsyncSession, *, service_id: int, r
     except Exception:  # noqa: BLE001 - the cancellation already committed; a failed cancellation is logged
         logger.warning("reward grant cancellation failed service=%s", service_id, exc_info=True)
         await rollback_quiet(session)
+        return False
+    return True
 
 
 async def list_customer_grants(session: AsyncSession, *, user_id: int, shop_id: int | None) -> list[RewardGrant]:

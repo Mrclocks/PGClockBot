@@ -39,7 +39,7 @@ class SourceContractTests(unittest.TestCase):
         cancel_fn = src.split("async def cancel_order", 1)[1].split(
             "async def reject_order", 1
         )[0]
-        self.assertIn("cancel_application_for_order", cancel_fn)
+        self.assertIn("release_unpaid_order_holds", cancel_fn)
         holds = src.split("async def release_unpaid_order_holds", 1)[1].split("async def attach_receipt", 1)[0]
         self.assertIn("cancel_application_for_order", holds)
         purge = (ROOT / "app/services/order_purge.py").read_text(encoding="utf-8")
@@ -68,14 +68,16 @@ class ReleaseStaleAppsTests(unittest.IsolatedAsyncioTestCase):
         app.status = ResellerApplicationStatus.PENDING_PAYMENT.value
         app.admin_note = None
 
-        order = MagicMock()
+        order = MagicMock(id=9)
         order.status = OrderStatus.CANCELLED.value
 
         session = AsyncMock()
         result = MagicMock()
         result.scalars.return_value.all.return_value = [app]
         session.execute = AsyncMock(return_value=result)
-        session.get = AsyncMock(return_value=order)
+        orders = MagicMock()
+        orders.all.return_value = [order]
+        session.scalars = AsyncMock(return_value=orders)
         session.flush = AsyncMock()
 
         n = await release_stale_pending_payment_apps(session, user_id=1)
@@ -92,14 +94,16 @@ class ReleaseStaleAppsTests(unittest.IsolatedAsyncioTestCase):
         app.status = ResellerApplicationStatus.PENDING_PAYMENT.value
         app.admin_note = None
 
-        order = MagicMock()
+        order = MagicMock(id=9)
         order.status = OrderStatus.PENDING.value
 
         session = AsyncMock()
         result = MagicMock()
         result.scalars.return_value.all.return_value = [app]
         session.execute = AsyncMock(return_value=result)
-        session.get = AsyncMock(return_value=order)
+        orders = MagicMock()
+        orders.all.return_value = [order]
+        session.scalars = AsyncMock(return_value=orders)
         session.flush = AsyncMock()
 
         n = await release_stale_pending_payment_apps(session, user_id=1)

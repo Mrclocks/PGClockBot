@@ -136,9 +136,16 @@ class DashboardRenderTests(unittest.TestCase):
         self.assertIn("/users/7/edit#user-wallet", html)
         self.assertIn("۹ روز", html)
 
+    def test_the_dashboard_leaves_the_sales_chart_to_the_shop_overview(self) -> None:
+        html = render()
+        self.assertNotIn("data-sales-chart", html)
+        self.assertNotIn("فروش دوره‌ای", html)
+
     def test_chart_data_is_embedded_and_an_empty_trend_shows_the_empty_message(self) -> None:
-        self.assertIn("data-sales-chart", render())
-        self.assertIn("data-trend=", render())
-        empty = render(trend=empty_trend(7))
+        chart = templates.get_template("_home_sales_chart.html")
+        trend = dict(empty_trend(7), today=4820, total=9000, has_data=True)
+        self.assertIn("data-sales-chart", chart.render(trend=trend))
+        self.assertIn("data-trend=", chart.render(trend=trend))
+        empty = chart.render(trend=empty_trend(7))
         self.assertIn("هنوز فروشی", empty)
         self.assertIn("sales-empty", empty)

@@ -20,6 +20,13 @@
 {% call(slot) page_header('orders', 'مالی', help='finance') %}
   {%- if slot == 'primary' and has_finance_settings %}
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-finance-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
+  {%- elif slot == 'more' and finance_tab == 'payments' %}
+  {%- if can_receipt_reasons %}
+  <a class="btn btn-ghost" href="/receipt-reasons">{{ icon('receipt', 'more-ico') }}دلیل‌های رد رسید</a>
+  {%- endif %}
+  {%- if can_view_trust %}
+  <a class="btn btn-ghost" href="/trust">{{ icon('shield-check', 'more-ico') }}اعتماد مشتری</a>
+  {%- endif %}
   {%- endif %}
 {% endcall %}
 {% if export_datasets %}

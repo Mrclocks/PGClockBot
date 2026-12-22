@@ -34,10 +34,11 @@ from app.services.shop_scope import (
     shop_owner_id,
 )
 from tests.postgres_support import scoped_async_engine
+from tests.api_sources import family_source
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-APP_PY = (ROOT / "app" / "api" / "app.py").read_text(encoding="utf-8")
+APP_PY = family_source("app")
 _STAFF_FN = APP_PY[
     APP_PY.find("async def require_staff") : APP_PY.find("async def require_admin")
 ]
@@ -226,7 +227,7 @@ class Phase3F1ResellerAdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await bind_reseller_profile_principal(session, profile))
 
     async def test_e_f_no_owner_pg_uses_reseller_client(self) -> None:
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         async with self.Session() as session:
             await ensure_owner_principal(session)
@@ -239,9 +240,9 @@ class Phase3F1ResellerAdapterTests(unittest.IsolatedAsyncioTestCase):
             )
             fake = MagicMock()
             with (
-                patch("app.api.pg_pages.get_pg") as gp,
+                patch("app.api.pg_page_common.get_pg") as gp,
                 patch(
-                    "app.api.pg_pages.get_pg_for_reseller",
+                    "app.api.pg_page_common.get_pg_for_reseller",
                     new=AsyncMock(return_value=fake),
                 ) as gr,
             ):

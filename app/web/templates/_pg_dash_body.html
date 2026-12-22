@@ -8,28 +8,28 @@
 {% set uc = view.counts if view else none %}
 {% set can_users = 'pg_users' in (pg_perms or []) %}
 
-{% macro user_kpis(uc, mine, can_users) -%}
+{% macro user_kpis(uc, mine, can_users, known=true) -%}
 <div class="kpi-strip">
   {% set tag = 'a' if can_users else 'div' %}
   <{{ tag }} class="kpi{% if can_users %} kpi-link{% endif %}"{% if can_users %} href="/pg/users"{% endif %}>
     <small>{{ 'کاربران من' if mine else 'کل کاربران' }}</small>
-    <strong>{{ uc.total | num }}</strong>
-    <span class="kpi-d flat">{{ (uc.on_hold | num) ~ ' در انتظار شروع' if uc.on_hold else 'همهٔ وضعیت‌ها' }}</span>
+    <strong>{{ (uc.total | num) if known else '—' }}</strong>
+    <span class="kpi-d flat">{{ 'پاسارگارد پاسخ نداد' if not known else (uc.on_hold | num) ~ ' در انتظار شروع' if uc.on_hold else 'همهٔ وضعیت‌ها' }}</span>
   </{{ tag }}>
   <div class="kpi">
     <small>آنلاین</small>
-    <strong>{{ uc.online | num }}</strong>
+    <strong>{{ (uc.online | num) if known else '—' }}</strong>
     <span class="kpi-d flat">همین حالا متصل</span>
   </div>
   <div class="kpi">
     <small>فعال</small>
-    <strong>{{ uc.active | num }}</strong>
-    <span class="kpi-d flat">{{ (uc.disabled | num) ~ ' غیرفعال' if uc.disabled else 'بدون غیرفعال' }}</span>
+    <strong>{{ (uc.active | num) if known else '—' }}</strong>
+    <span class="kpi-d flat">{{ '' if not known else (uc.disabled | num) ~ ' غیرفعال' if uc.disabled else 'بدون غیرفعال' }}</span>
   </div>
   <div class="kpi{% if uc.expired or uc.limited %} is-warn{% endif %}">
     <small>منقضی یا اتمام حجم</small>
-    <strong>{{ (uc.expired + uc.limited) | num }}</strong>
-    <span class="kpi-d flat">{{ uc.expired | num }} منقضی · {{ uc.limited | num }} حجم</span>
+    <strong>{{ ((uc.expired + uc.limited) | num) if known else '—' }}</strong>
+    <span class="kpi-d flat">{% if known %}{{ uc.expired | num }} منقضی · {{ uc.limited | num }} حجم{% endif %}</span>
   </div>
 </div>
 {%- endmacro %}
@@ -45,7 +45,7 @@
   {% endfor %}
 </ul>
 {% else %}
-<p class="muted ov-empty">کاربری ثبت نشده.</p>
+<p class="muted ov-empty">{{ 'کاربری ثبت نشده.' if view.counts_known else 'تعداد کاربران معلوم نیست؛ پاسارگارد پاسخ نداد.' }}</p>
 {% endif %}
 {%- endmacro %}
 
@@ -55,7 +55,7 @@
   {% from "_pg_limit_cards.html" import pg_overview_limit_board %}
   {{ pg_overview_limit_board(ov) }}
   {% if uc %}
-  {{ user_kpis(uc, true, can_users) }}
+  {{ user_kpis(uc, true, can_users, view.counts_known) }}
   <section class="card" aria-label="وضعیت کاربران من">
     <header class="ov-head">{{ card_title('users', 'وضعیت کاربران من') }}</header>
     {{ share_bar(view) }}
@@ -111,20 +111,20 @@
 {% if view %}
 {{ status_tiles([
   {'name': 'پاسارگارد', 'detail': ('نسخهٔ ' ~ view.version) if view.version else ('متصل' if not flash_err else 'قطع'), 'state': 'err' if flash_err else 'ok', 'icon': 'pg'},
-  {'name': 'نودها', 'detail': ((view.nodes_connected | num) ~ ' از ' ~ (view.nodes_total | num) ~ ' متصل' if (view.nodes_total or not view.nodes_disabled) else 'همهٔ نودها غیرفعال') ~ ((' — ' ~ (view.nodes_disabled | num) ~ ' غیرفعال') if view.nodes_disabled else ''), 'state': view.nodes_state, 'icon': 'nodes', 'href': '/pg/nodes' if 'pg_nodes' in (pg_perms or []) else none},
-  {'name': 'کاربران آنلاین', 'detail': (uc.online | num) ~ ' نفر', 'state': 'ok' if uc.online else 'neutral', 'icon': 'users'},
+  {'name': 'نودها', 'detail': '—' if counts.nodes is none else ((view.nodes_connected | num) ~ ' از ' ~ (view.nodes_total | num) ~ ' متصل' if (view.nodes_total or not view.nodes_disabled) else 'همهٔ نودها غیرفعال') ~ ((' — ' ~ (view.nodes_disabled | num) ~ ' غیرفعال') if view.nodes_disabled else ''), 'state': view.nodes_state, 'icon': 'nodes', 'href': '/pg/nodes' if 'pg_nodes' in (pg_perms or []) else none},
+  {'name': 'کاربران آنلاین', 'detail': ((uc.online | num) ~ ' نفر') if view.counts_known else '—', 'state': 'ok' if uc.online else 'neutral', 'icon': 'users'},
 ], label='وضعیت پاسارگارد') }}
-{{ user_kpis(uc, false, can_users) }}
+{{ user_kpis(uc, false, can_users, view.counts_known) }}
 {% endif %}
 
 <section class="card" aria-label="کاربران و اجزای پنل">
   <header class="ov-head">{{ card_title('users', 'کاربران و اجزای پنل') }}</header>
   {% if view %}{{ share_bar(view) }}{% endif %}
   <dl class="ov-facts">
-    <div><dt>ادمین‌ها</dt><dd>{{ counts.admins | num }}</dd></div>
-    <div><dt>گروه‌ها</dt><dd>{{ counts.groups | num }}</dd></div>
-    <div><dt>هاست‌ها</dt><dd>{{ counts.hosts | num }}</dd></div>
-    <div><dt>نودها</dt><dd>{{ counts.nodes | num }}</dd></div>
+    <div><dt>ادمین‌ها</dt><dd>{{ '—' if counts.admins is none else counts.admins | num }}</dd></div>
+    <div><dt>گروه‌ها</dt><dd>{{ '—' if counts.groups is none else counts.groups | num }}</dd></div>
+    <div><dt>هاست‌ها</dt><dd>{{ '—' if counts.hosts is none else counts.hosts | num }}</dd></div>
+    <div><dt>نودها</dt><dd>{{ '—' if counts.nodes is none else counts.nodes | num }}</dd></div>
   </dl>
 </section>
 

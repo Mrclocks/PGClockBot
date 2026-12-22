@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.pg_actor import PgContext
-from app.bot.pg_entries import PG_ROLES_CALLBACK, PG_USERS_CALLBACK, user_card
+from app.bot.pg_entries import PG_ADMINS_CALLBACK, PG_ROLES_CALLBACK, PG_USERS_CALLBACK, user_card
 from app.bot.pg_forms import (
     CHOICE,
     MULTI,
@@ -33,6 +33,7 @@ from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_admin_edit import NOT_ALLOWED as ADMIN_NOT_ALLOWED
 from app.services.pg_admin_edit import NOT_FOUND as ADMIN_NOT_FOUND
 from app.services.pg_admin_edit import AdminEditForm, load_editable_admin, save_admin_edit
+from app.services.pg_admin_lifecycle import NewPlainAdmin, assert_may, create_plain_admin
 from app.services.pg_role_admin import create_role, edit_role, load_choices, load_editable_role, load_new_role
 from app.services.pg_role_ceiling import roles_within_creator
 from app.services.pg_user_filters import filter_admin_names, filter_groups
@@ -44,6 +45,7 @@ BULK_CALLBACK = "pgx:bulk"
 FILTER_KEY = "pg_list_filter"
 BULK_GROUP_PREFIX = "cg_"
 NO_CHOICE = Option("", "همه")
+PICK_ROLE = "نقش ادمین را انتخاب کنید"
 SHOP_ADMIN = "کاربرهای این ادمین متعلق به یک نماینده است و از ربات مدیریت نمی‌شود"
 PICK_ADMIN = "ادمین مالک را انتخاب کنید؛ کاربرهای نماینده‌ها از ربات تغییر نمی‌کنند"
 
@@ -57,16 +59,53 @@ async def admin_username(client: Any, admin_id: int) -> str:
     return str(name)
 
 
+def _role_field(offered: Collection[Mapping[str, Any]], *, empty: str) -> Field:
+    choices = options_of((str(role["id"]), str(role.get("name") or role["id"])) for role in offered)
+    return Field("role_id", "نقش", CHOICE, choices, empty=empty)
+
+
+async def _offered_roles(client: Any) -> list[Mapping[str, Any]]:
+    return [role for role in await roles_within_creator(client, await client.get_admin_roles()) if not role.get("is_owner")]
+
+
+async def _load_new_admin(ctx: PgContext) -> FormView:
+    actor = await ctx.page("pg_admins", owner_only=True)
+    assert_may(actor.staff, "create")
+    fields = (
+        Field("username", "نام کاربری", empty="وارد نشده"),
+        Field("password", "رمز", is_secret=True, empty="وارد نشده"),
+        _role_field(await _offered_roles(actor.client), empty="انتخاب نشده"),
+        Field("data_limit_gb", "سقف حجم", unit=GIGABYTES, quick=(UNLIMITED_ANSWER,)),
+        Field("note", "یادداشت", can_clear=True),
+    )
+    values = {"username": "", "password": "", "role_id": "", "data_limit_gb": "0", "note": ""}
+    return FormView("ادمین تازه", values, (Section("مشخصات", fields),), PG_ADMINS_CALLBACK, save_label="✅ ساخت ادمین",
+                    note="فقط ادمین پاسارگارد ساخته می‌شود؛ نماینده و دسترسی وب از وب‌پنل اضافه می‌شود.")
+
+
+async def _create_admin(ctx: PgContext, values: dict[str, str]) -> Saved:
+    actor = await ctx.page("pg_admins", owner_only=True)
+    if not values["role_id"]:
+        raise ValueError(PICK_ROLE)
+    username = await create_plain_admin(ctx.session, actor.client, actor.staff, NewPlainAdmin(
+        username=values["username"], password=values["password"], role_raw=values["role_id"],
+        data_limit_gb=values["data_limit_gb"], note=values["note"],
+    ))
+    await log_reasoned_action_as(
+        ctx.session, ctx.log_actor, action="pg_admin_create", target_type="pg_admin", target_id=None, reason=username
+    )
+    return Saved(f"ادمین «{username}» ساخته شد")
+
+
 async def _load_admin(ctx: PgContext, admin_id: int) -> FormView:
+    if not admin_id:
+        return await _load_new_admin(ctx)
     client = (await ctx.page("pg_admins", owner_only=True)).client
     target = await load_editable_admin(ctx.session, client, await admin_username(client, admin_id))
     if not target.can_update:
         raise ValueError(ADMIN_NOT_ALLOWED)
-    offered = [role for role in await roles_within_creator(client, await client.get_admin_roles())
-               if not role.get("is_owner")]
     fields = [
-        Field("role_id", "نقش", CHOICE, options_of((str(role["id"]), str(role.get("name") or role["id"])) for role in offered),
-              empty=KEEP_CURRENT),
+        _role_field(await _offered_roles(client), empty=KEEP_CURRENT),
         Field("data_limit_gb", "سقف حجم", unit=GIGABYTES, quick=(UNLIMITED_ANSWER,)),
         Field("enabled", "فعال", TOGGLE),
         Field("note", "یادداشت", can_clear=True),
@@ -79,6 +118,8 @@ async def _load_admin(ctx: PgContext, admin_id: int) -> FormView:
 
 
 async def _save_admin(ctx: PgContext, admin_id: int, values: dict[str, str]) -> Saved:
+    if not admin_id:
+        return await _create_admin(ctx, values)
     client = (await ctx.page("pg_admins", owner_only=True)).client
     username = await admin_username(client, admin_id)
     saved = await save_admin_edit(ctx.session, client, username, AdminEditForm(
@@ -144,7 +185,7 @@ def _role_sections(choices: Mapping[str, Mapping[int, str]]) -> tuple[Section, .
     )
     return (
         Section("🏷 نام", (Field("name", "نام"),)), *grants, Section("📏 سقف‌ها", limits),
-        Section("📁 گروه، تمپلیت و امکانات", (*_allowed_fields(choices), *_switch_fields(roles.SWITCHES))),
+        Section("📁 گروه، قالب و امکانات", (*_allowed_fields(choices), *_switch_fields(roles.SWITCHES))),
         Section("⛔ پر شدن حجم یا غیرفعال شدن", _switch_fields(roles.STATUS_SWITCHES)),
     )
 

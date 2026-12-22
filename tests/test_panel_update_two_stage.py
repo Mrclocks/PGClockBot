@@ -92,6 +92,10 @@ class SecondStageProcessTests(unittest.TestCase):
     """The runner really starts as its own process from a version's files and reports through the result file."""
 
     def setUp(self) -> None:
+        # These throwaway installs have no database to back up.
+        skip = mock.patch.dict("os.environ", {update_runner.SKIP_BACKUP_ENV: "1"})
+        skip.start()
+        self.addCleanup(skip.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)

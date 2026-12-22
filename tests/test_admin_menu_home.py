@@ -20,11 +20,13 @@ from app.bot.nav_inline import (
     admin_marketing_hub_keyboard,
     admin_plans_audience_hub_keyboard,
     admin_resellers_hub_keyboard,
+    admin_settings_group_keyboard,
     admin_settings_hub_keyboard,
     admin_users_hub_keyboard,
 )
 from app.bot.pg_hub import FULL_ACCESS, pg_hub_keyboard
 from app.bot.payg_review_entries import PAYG_REVIEW_CALLBACK
+from app.bot.settings_groups import GROUPS, back_from_section
 from app.services.admin_counters import PendingCounts, platform_pending_counts
 from app.services.admin_home_summary import PAYMENTS_OFF_LINE, admin_home_lines, payments_blocked, today_line
 from app.services.menu_appearance import customized_appearance_count, customized_appearance_line
@@ -118,13 +120,12 @@ class ScreenParentTests(unittest.TestCase):
             with self.subTest(door=name):
                 self.assertEqual(_rows(markup)[-1], ["nv:adm:home"])
 
-    def test_settings_screens_back_to_settings(self) -> None:
+    def test_settings_screens_back_to_their_group_and_groups_to_settings(self) -> None:
         ui = _ui()
-        for markup in (
-            admin_menu.admin_appearance_keyboard(ui),
-            admin_backup_hub_keyboard(ui),
-        ):
-            self.assertEqual(_rows(markup)[-1], ["nv:adm:settings"])
+        self.assertEqual(_rows(admin_menu.admin_appearance_keyboard(ui))[-1], ["adm:st:grp:bot"])
+        self.assertEqual(_rows(admin_backup_hub_keyboard(ui))[-1], ["adm:st:grp:system"])
+        for group in GROUPS:
+            self.assertEqual(_rows(admin_settings_group_keyboard(group, ui))[-1], ["nv:adm:settings"])
 
     def test_a_grouped_section_backs_to_its_group(self) -> None:
         expected = {"menu": "adm:st:look", "labels": "adm:st:look", "guides": "adm:st:sec:support"}
@@ -133,15 +134,28 @@ class ScreenParentTests(unittest.TestCase):
         for sec_id in ("shop", "texts", "pay", "buy", "trial", "access", "support", "limits", "notify"):
             self.assertNotIn("back", admin_settings.SECTIONS[sec_id])
 
-    def test_every_settings_section_is_one_tap_from_settings(self) -> None:
+    def test_every_settings_section_is_in_exactly_one_group_of_the_menu(self) -> None:
         ui = _ui()
-        hub = set(_callbacks(admin_settings_hub_keyboard(ui)))
+        hub = _callbacks(admin_settings_hub_keyboard(ui))
+        shown = list(hub)
+        for group in GROUPS:
+            self.assertIn(group.callback, hub)
+            shown += _callbacks(admin_settings_group_keyboard(group, ui))
         for sec_id in admin_settings.HUB_ORDER:
             target = "adm:st:look" if sec_id == "menu" else f"adm:st:sec:{sec_id}"
-            self.assertIn(target, hub)
-        self.assertIn("ed:a:h", hub)
-        self.assertIn("nv:adm:pg", hub)
-        self.assertNotIn("cmd:h", hub)
+            self.assertEqual(shown.count(target), 1, sec_id)
+        for door in ("ed:a:h", "nv:adm:pg", "nv:adm:backup", "qlk:v"):
+            self.assertEqual(shown.count(door), 1, door)
+        self.assertNotIn("cmd:h", shown)
+
+    def test_the_settings_menu_has_five_subjects(self) -> None:
+        hub = _callbacks(admin_settings_hub_keyboard(_ui()))
+        self.assertEqual(len([data for data in hub if data.startswith("adm:st:")]), 5)
+
+    def test_a_section_backs_to_the_group_that_lists_it(self) -> None:
+        self.assertEqual(back_from_section("pay"), "adm:st:grp:sale")
+        self.assertEqual(back_from_section("support"), "adm:st:grp:customer")
+        self.assertEqual(back_from_section("notify"), "nv:adm:settings")
 
     def test_moved_leaves_sit_in_their_new_screens(self) -> None:
         ui = _ui()
@@ -186,8 +200,13 @@ class BadgeTests(unittest.TestCase):
         self.assertNotIn("ogb:l", _callbacks(pg_hub_keyboard(_ui(), FULL_ACCESS, is_owner=True)))
 
     def test_payment_button_is_marked_only_while_nobody_can_pay(self) -> None:
-        self.assertIn("💳 پرداخت ⚠️", _texts(admin_settings_hub_keyboard(_ui(), payment_warning=True)))
-        self.assertIn("💳 پرداخت", _texts(admin_settings_hub_keyboard(_ui())))
+        sale = next(group for group in GROUPS if group.key == "sale")
+        for warning, mark in ((True, " ⚠️"), (False, "")):
+            with self.subTest(warning=warning):
+                hub = _texts(admin_settings_hub_keyboard(_ui(), payment_warning=warning))
+                group = _texts(admin_settings_group_keyboard(sale, _ui(), payment_warning=warning))
+                self.assertIn(f"💳 فروش و پرداخت{mark}", hub)
+                self.assertIn(f"💳 پرداخت{mark}", group)
 
 
 class HomeSummaryTests(unittest.IsolatedAsyncioTestCase):

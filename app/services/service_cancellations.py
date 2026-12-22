@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ from app.db.models import (
 )
 from app.services.cashback import reverse_after_refund
 from app.services.referral_rewards import reverse_after_cancellation
+from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.reward_grants import cancel_after_cancellation as cancel_gifts_after_cancellation
 from app.services.cancellation_customer_notice import notify_cancellation_decision
 from app.services.cancellation_refund import RefundQuote, outside_window, period_payment, quote_refund, remaining_share
@@ -48,6 +49,25 @@ from app.services.wallet import credit_wallet
 STATUS_LABELS = {"pending": "در انتظار بررسی", "processing": "در حال غیرفعال‌سازی", "review": "نیازمند بررسی و تلاش مجدد", "approved": "لغو شد؛ اعتبار به کیف پول همین فروشگاه برگشت", "rejected": "درخواست رد شد", "withdrawn": "درخواست پس گرفته شد"}
 # Operator-facing queue — badge + list filter for items needing human action.
 OPEN_OPERATOR_STATUSES = ("pending", "review")
+
+
+def waits_for_operator() -> ColumnElement[bool]:
+    """Requests an operator must act on, with those whose approval stopped halfway.
+
+    Approval holds a request in ``processing`` under a short lock. When the service dies in between, the
+    lock runs out and nobody is working on it any more: the customer's service stays blocked until an
+    operator approves again.
+    """
+    return or_(
+        ServiceCancellation.status.in_(OPEN_OPERATOR_STATUSES),
+        and_(
+            ServiceCancellation.status == "processing",
+            or_(ServiceCancellation.locked_until.is_(None),
+                ServiceCancellation.locked_until < datetime.now(timezone.utc)),
+        ),
+    )
+
+
 # A request in one of these blocks a new one for the same service.
 OPEN_REQUEST_STATUSES = frozenset({"pending", "processing", "review", "approved"})
 DISABLED_MESSAGE = "لغو سرویس برای این سرویس فعال نیست"
@@ -281,7 +301,7 @@ async def pending_cancellation_count(session, shop_id) -> int:
             .select_from(ServiceCancellation)
             .where(
                 ServiceCancellation.reseller_id == shop_id,
-                ServiceCancellation.status.in_(OPEN_OPERATOR_STATUSES),
+                waits_for_operator(),
             )
         )
         or 0
@@ -390,6 +410,7 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
         await session.execute(update(UserService).where(UserService.id == service.id).values(is_cancelled=True, cancellation_pending=False))
         await session.execute(update(ServiceAutomation).where(ServiceAutomation.service_id == service.id).values(
             renew_enabled=False, duration_enabled=False, volume_enabled=False))
+        await open_followup(session, FollowupKind.CANCELLATION, int(service.id), refunded=bool(amount))
         await session.commit()
         await session.refresh(row)
     except Exception:
@@ -400,10 +421,18 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
         await session.commit()
         raise ValueError("نتیجهٔ پنل نامشخص است؛ اعتبار واریز نشده و درخواست برای تلاش مجدد محفوظ است") from None
     # Reached only when this call moved the request to approved: the failure branch above raises.
-    if amount:
-        await reverse_after_refund(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}")
-    await reverse_after_cancellation(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}",
-                                     refunded=bool(amount))
-    await cancel_gifts_after_cancellation(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}")
+    service_id = int(service.id)
+    if await reverse_cancelled_service_rewards(session, service_id, refunded=bool(amount)):
+        await close_followup(session, FollowupKind.CANCELLATION, service_id)
     await notify_cancellation_decision(session, request_id)
+    await session.refresh(row)
     return row
+
+
+async def reverse_cancelled_service_rewards(session: AsyncSession, service_id: int, *, refunded: bool) -> bool:
+    """Take back the rewards of the cancelled service's current period; False when a step must run again."""
+    reason = f"لغو سرویس #{int(service_id)}"
+    steps = [await reverse_after_refund(session, service_id=service_id, reason=reason)] if refunded else []
+    steps.append(await reverse_after_cancellation(session, service_id=service_id, reason=reason, refunded=refunded))
+    steps.append(await cancel_gifts_after_cancellation(session, service_id=service_id, reason=reason))
+    return all(steps)

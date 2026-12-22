@@ -44,6 +44,10 @@ SCREEN_TITLE_DEFAULTS: dict[str, str] = {
     "a.users": "👥 کاربران ربات",
     "a.resellers": "🤝 نمایندگان",
     "a.settings": "⚙️ تنظیمات سریع",
+    "a.settings.bot": "🎨 ظاهر و متن‌ها",
+    "a.settings.sale": "💳 فروش و پرداخت",
+    "a.settings.customer": "👥 مشتری و سرویس",
+    "a.settings.system": "🖥 سیستم و نمایندگان",
     "a.look": "🎨 ظاهر و دکمه‌ها",
     "a.backup": "💾 بکاپ و نگهداری",
     "a.broadcast": "📢 پیام گروهی",
@@ -83,6 +87,10 @@ SCREEN_CAPTION_DEFAULTS: dict[str, str] = {
     "a.users": _PICK_OPTION,
     "a.resellers": _PICK_SECTION,
     "a.settings": _PICK_SECTION,
+    "a.settings.bot": "دکمه‌ها، رنگ‌ها و متن‌هایی که مشتری می‌بیند.",
+    "a.settings.sale": "فروشگاه، روش‌های پرداخت، خرید، تست و باشگاه.",
+    "a.settings.customer": "کارهایی که مشتری با سرویسش می‌کند، ورود و پشتیبانی.",
+    "a.settings.system": "نمایندگان، پاسارگارد، بکاپ و لینک‌ها.",
     "a.look": (
         "«✏️ حالت ویرایش منوها» هر منو را روی خودش عوض می‌کند: متن، رنگ، ترتیب، چیدمان و دکمه‌های نمایش‌داده‌شده.\n"
         "همین تغییرها به شکل فهرست هم زیر آن آمده‌اند."

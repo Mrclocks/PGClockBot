@@ -286,11 +286,6 @@ def _is_due(now: datetime) -> ColumnElement[bool]:
     return or_(BroadcastLog.send_after.is_(None), BroadcastLog.send_after <= now)
 
 
-async def active_broadcast_ids(session: AsyncSession, *, limit: int = 5) -> list[int]:
-    rows = await active_broadcast_jobs(session, limit=limit)
-    return [log_id for log_id, _shop_id in rows]
-
-
 async def active_broadcast_jobs(
     session: AsyncSession, *, limit: int = 5
 ) -> list[tuple[int, int | None]]:

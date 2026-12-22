@@ -18,7 +18,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.auth import require_bot_owner_handler, require_platform_rep_mgmt
+from app.bot.auth import is_platform_admin, require_bot_owner_handler, require_platform_rep_mgmt
 from app.bot.keyboards import back_button
 from app.bot.nav_input import ask_text, finish_text_step, try_legacy_cancel, zero_answer
 from app.bot.tg_utils import safe_edit_text
@@ -63,7 +63,7 @@ class ShopCreditStates(StatesGroup):
 
 
 def _is_admin(user: BotUser) -> bool:
-    return user.role == Role.ADMIN.value
+    return is_platform_admin(user)
 
 
 def credit_summary_lines(overview, *, currency: str, with_help: bool = False) -> list[str]:

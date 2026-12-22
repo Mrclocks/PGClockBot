@@ -140,6 +140,7 @@ ZERO_MEANINGS: dict[str, str] = {
     "ticket_reminder_hours": "خاموش",
     "ticket_reopen_days": "خاموش",
     "trial_min_account_minutes": "خاموش",
+    "unpaid_order_reminder_hours": "خاموش",
 }
 # Hour-of-day settings: picked from a grid of hours instead of typed.
 HOUR_KEYS = frozenset({"admin_daily_report_hour", "backup_schedule_hour"})

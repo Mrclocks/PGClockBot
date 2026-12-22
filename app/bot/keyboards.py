@@ -11,6 +11,7 @@ from aiogram.types import (
 )
 
 from app.bot.button_sources import is_recording, note_button_source
+from app.bot.demo_user_entries import demo_user_button
 from app.bot.edit_mode import editable_screen
 from app.bot.list_pages import page_of, pager_row
 from app.bot.panel_back import BACK_LABEL_KEY, back_callback
@@ -107,17 +108,6 @@ def normalize_reply_label(text: str | None) -> str:
     s = re.sub(r"^[^0-9A-Za-z\u0600-\u06FF]+", "", s)
     s = re.sub(r"[^0-9A-Za-z\u0600-\u06FF]+$", "", s)
     return s.strip()
-
-
-def register_reply_label(mapping: dict, label: str | None, action: str) -> None:
-    """Register both raw and normalized label keys for robust reply matching."""
-    raw = (label or "").strip()
-    if not raw:
-        return
-    mapping[raw] = action
-    norm = normalize_reply_label(raw)
-    if norm and norm not in mapping:
-        mapping[norm] = action
 
 
 def resolve_reply_mapping(mapping: dict, text: str | None) -> str | None:
@@ -2185,6 +2175,9 @@ def admin_reseller_risk_tag_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+CAPACITY_SYNC_PREFIX = "rcs:"
+
+
 def admin_reseller_capacity_adjust_keyboard(
     user_id: int,
     *,
@@ -2227,6 +2220,7 @@ def admin_reseller_capacity_adjust_keyboard(
                     callback_data=f"adm:resellers:capadj:{user_id}:confirm",
                 )
             ],
+            [InlineKeyboardButton(text="🔄 خواندن از پاسارگارد", callback_data=f"{CAPACITY_SYNC_PREFIX}{user_id}")],
             [
                 back_button(None, f"adm:resellers:view:{user_id}")
             ],
@@ -2339,6 +2333,8 @@ def admin_user_actions(
         ],
     ]
     rows.append([customer_trust_button(user_id)])
+    if role == "user" and account_actions:
+        rows.append([demo_user_button(user_id)])
     if role != "admin":
         rows.append([customer_hold_button(user_id)])
     if has_services:

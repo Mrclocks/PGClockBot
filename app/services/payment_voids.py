@@ -32,9 +32,11 @@ from app.services.formatting import format_toman
 from app.services.customer_trust import record_void
 from app.services.cashback import reverse_after_refund
 from app.services.referral_rewards import reverse_after_void
+from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.reward_grants import cancel_after_void as cancel_gifts_after_void
 from app.services.cashback_topup import reverse_after_topup_void
 from app.services.service_transfer_guard import order_service_was_transferred
+from app.services.db_safe import rollback_quiet
 from app.services.loyalty import reverse_order_points
 from app.services.orders import _order_note, _wallet_topup_already_credited, is_mutation_order_note
 from app.services.pasarguard import get_pg, get_pg_for_reseller, is_pg_not_found
@@ -213,9 +215,17 @@ async def _void_topup(session: AsyncSession, plan: VoidPlan, *, actor: str, reas
     except ValueError:
         await session.rollback()
         raise ValueError("موجودی کیف پول مشتری کمتر از مبلغ شارژ است؛ پیش از ابطال، اعتبار را دستی تعدیل کنید") from None
+    payment_id = int(payment.id)
+    await open_followup(session, FollowupKind.TOPUP_VOID, payment_id)
     await session.commit()
-    await reverse_after_topup_void(session, int(payment.id), reason=f"ابطال شارژ #{int(payment.id)}")
+    if await reverse_after_topup_void(session, payment_id, reason=topup_void_reason(payment_id)):
+        await close_followup(session, FollowupKind.TOPUP_VOID, payment_id)
+    await session.refresh(row)
     return row
+
+
+def topup_void_reason(payment_id: int) -> str:
+    return f"ابطال شارژ #{int(payment_id)}"
 
 
 async def _disable_panel_services(session: AsyncSession, void: PaymentVoid, order: Order) -> None:
@@ -294,6 +304,7 @@ async def _finish_order_void(session: AsyncSession, void: PaymentVoid, token: st
             session, user, int(void.refund_amount), f"بازگشت وجه ابطال پرداخت #{void.payment_id}",
             shop_id=void.shop_id, commit=False,
         )
+    await open_followup(session, FollowupKind.ORDER_VOID, int(void.payment_id))
     await session.commit()
 
 
@@ -312,18 +323,35 @@ async def _run_order_void(session: AsyncSession, void: PaymentVoid, token: str, 
         ) from exc
 
 
-async def _reverse_points(session: AsyncSession, order: Order | None, payment_id: int) -> None:
-    """Loyalty points commit on their own, so they run after the void is sealed."""
+async def reverse_voided_order_rewards(session: AsyncSession, payment_id: int) -> bool:
+    """Take back what the voided payment's order earned; False when a step failed and must run again.
+
+    Each step commits on its own, so they run after the void is sealed. Safe to repeat.
+    """
+    payment = await session.get(Payment, int(payment_id))
+    order = await session.get(Order, int(payment.order_id)) if payment is not None and payment.order_id else None
     if order is None:
-        return
+        return True
+    order_id, reason = int(order.id), f"ابطال پرداخت #{int(payment_id)}"
+    points_reversed = True
     try:
-        await reverse_order_points(session, order, reason=f"ابطال پرداخت #{payment_id}")
-    except Exception:
+        await reverse_order_points(session, order, reason=reason)
+    except Exception:  # noqa: BLE001 - the void already committed; the follow-up row repeats the step
         logger.warning("loyalty reversal failed for voided payment %s", payment_id, exc_info=True)
-        await session.rollback()
-    await reverse_after_refund(session, order_id=int(order.id), reason=f"ابطال پرداخت #{payment_id}")
-    await reverse_after_void(session, order_id=int(order.id), reason=f"ابطال پرداخت #{payment_id}")
-    await cancel_gifts_after_void(session, order_id=int(order.id), reason=f"ابطال پرداخت #{payment_id}")
+        await rollback_quiet(session)
+        points_reversed = False
+    steps = [
+        points_reversed,
+        await reverse_after_refund(session, order_id=order_id, reason=reason),
+        await reverse_after_void(session, order_id=order_id, reason=reason),
+        await cancel_gifts_after_void(session, order_id=order_id, reason=reason),
+    ]
+    return all(steps)
+
+
+async def _settle_void_rewards(session: AsyncSession, payment_id: int) -> None:
+    if await reverse_voided_order_rewards(session, payment_id):
+        await close_followup(session, FollowupKind.ORDER_VOID, payment_id)
 
 
 async def void_approved_payment(
@@ -354,7 +382,7 @@ async def void_approved_payment(
     )
     await session.commit()
     await _run_order_void(session, void, token, order)
-    await _reverse_points(session, order, payment.id)
+    await _settle_void_rewards(session, int(payment_id))
     await session.refresh(void)
     return void
 
@@ -372,8 +400,9 @@ async def _resume_void(
         await session.rollback()
         raise ValueError("این ابطال در حال پردازش است")
     await session.commit()
+    payment_id = int(void.payment_id)
     await _run_order_void(session, void, token, order)
-    await _reverse_points(session, order, void.payment_id)
+    await _settle_void_rewards(session, payment_id)
     await session.refresh(void)
     return void
 

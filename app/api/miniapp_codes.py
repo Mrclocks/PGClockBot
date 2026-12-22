@@ -12,6 +12,7 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_buy_extras import DISCOUNT_CODE_DISABLED, discount_codes_enabled, service_name_field
 from app.api.miniapp_pages import (
     _no_store,
@@ -41,16 +42,6 @@ logger = logging.getLogger(__name__)
 _ID_MAX = 2**31 - 1
 
 
-async def _json_object(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "درخواست نامعتبر است") from None
-    if not isinstance(body, dict):
-        raise HTTPException(400, "درخواست نامعتبر است")
-    return body
-
-
 def _valid_id(value: object) -> int:
     if type(value) is not int or not 0 < value <= _ID_MAX:
         raise HTTPException(400, "شناسه نامعتبر است")
@@ -71,7 +62,7 @@ async def _optional_json_object(request: Request) -> dict:
     """Paying a checkout historically sends no body; a body, when sent, must be a JSON object."""
     if not await request.body():
         return {}
-    return await _json_object(request)
+    return await json_object(request)
 
 
 async def _name_checkout_order(
@@ -93,7 +84,7 @@ def register_miniapp_codes(app: FastAPI, *, get_db) -> None:
         await _require_discount_codes(session, request)
         await _require_wallet_pay(session, request)
         user_id = int(user.id)
-        body = await _json_object(request)
+        body = await json_object(request)
         try:
             checkout = await start_discounted_checkout(
                 session, user_id=user_id, shop_id=mini_scope(request).shop_id, plan_id=_valid_id(body.get("plan_id")),
@@ -148,7 +139,7 @@ def register_miniapp_codes(app: FastAPI, *, get_db) -> None:
     async def mini_wallet_redeem(request: Request, session: AsyncSession = Depends(get_db)):
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
-        body = await _json_object(request)
+        body = await json_object(request)
         try:
             amount, balance = await redeem_wallet_code(session, user=user, code=body.get("code"))
         except CodeError as exc:

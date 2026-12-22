@@ -19,6 +19,7 @@ from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarku
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.services.backup_export import exported, saved_passphrase
 from app.services.backup_settings import CHAT_IDS_KEY, TOKEN_KEY, parse_chat_ids
 from app.services.formatting import format_bytes
 from app.services.notice_links import notice_markup
@@ -35,6 +36,11 @@ STATUS_KEY = "backup_telegram_last_status"
 TOO_LARGE_MESSAGE = (
     "💾 بکاپ تازه ساخته شد ولی حجم آن ({size}) از سقف ۵۰ مگابایت تلگرام بیشتر است و ارسال نشد. "
     "آن را از وب‌پنل ← تنظیمات ← بکاپ دانلود کنید و جای امن نگه دارید."
+)
+NO_PASSPHRASE_MESSAGE = (
+    "💾 بکاپ تازه روی سرور ساخته شد ولی اینجا فرستاده نشد، چون «رمز بکاپ» گذاشته نشده است. "
+    "بکاپ کلیدهای پنل را در خود دارد و فقط رمزدار از سرور بیرون می‌رود. "
+    "رمز را در وب‌پنل ← تنظیمات ← بکاپ بگذارید تا بکاپ بعدی ارسال شود."
 )
 STATUS_AT_KEY = "backup_telegram_last_at"
 ENABLED_KEY = "backup_telegram_enabled"
@@ -110,30 +116,40 @@ async def send_backup(session: AsyncSession, path: Path, *, include_env: bool, c
     except BackupTelegramError as exc:
         await _record(session, f"error: {exc}")
         return "error"
+    if not await saved_passphrase(session):
+        await _send_text(destination, NO_PASSPHRASE_MESSAGE)
+        await _record(session, "skipped: رمز بکاپ گذاشته نشده؛ بکاپ بدون رمز از سرور بیرون نمی‌رود")
+        return "skipped"
     if size > MAX_UPLOAD_BYTES:
         # Without this message the admin would believe an off-server copy exists.
         await _send_text(destination, TOO_LARGE_MESSAGE.format(size=format_bytes(size, precision=1)))
         await _record(session, "skipped: حجم بکاپ از ۵۰ مگابایت بیشتر است و تلگرام آن را نمی‌پذیرد")
         return "skipped"
-    bot = _open_bot(destination.token)
-    delivered = 0
-    try:
-        for chat_id in destination.chat_ids:
-            try:
-                await bot.send_document(
-                    chat_id, FSInputFile(path), caption=caption[:900], request_timeout=UPLOAD_TIMEOUT_SECONDS
-                )
-                delivered += 1
-            except TelegramAPIError:
-                logger.warning("backup delivery failed chat=%s", chat_id, exc_info=True)
-    finally:
-        await bot.session.close()
+    async with exported(session, path) as sealed:
+        delivered = await _send_file(destination, sealed, caption[:900])
     if delivered:
         env_note = " (شامل .env)" if include_env else ""
         await _record(session, f"ok: برای {delivered} گیرنده ارسال شد{env_note}")
         return "ok"
     await _record(session, "error: ارسال به هیچ گیرنده‌ای ممکن نشد؛ ربات را در چت گیرنده شروع کنید و شناسه را بررسی کنید")
     return "error"
+
+
+async def _send_file(destination: Destination, path: Path, caption: str) -> int:
+    bot = _open_bot(destination.token)
+    delivered = 0
+    try:
+        for chat_id in destination.chat_ids:
+            try:
+                await bot.send_document(
+                    chat_id, FSInputFile(path), caption=caption, request_timeout=UPLOAD_TIMEOUT_SECONDS
+                )
+                delivered += 1
+            except TelegramAPIError:
+                logger.warning("backup delivery failed chat=%s", chat_id, exc_info=True)
+    finally:
+        await bot.session.close()
+    return delivered
 
 
 async def _send_text(destination: Destination, text: str, *, markup: InlineKeyboardMarkup | None = None) -> int:

@@ -9,6 +9,7 @@ that admin once per episode.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage
@@ -39,6 +40,7 @@ class TickIssue(StrEnum):
     NO_TRAFFIC_FIELD = "no_traffic_field"
     RATE_ZERO = "rate_zero"
     WALLET_SHORT = "wallet_short"
+    USAGE_HELD = "usage_held"
 
 
 PANEL_TICK_ISSUES: tuple[TickIssue, ...] = (
@@ -253,6 +255,47 @@ async def announce_wallet_short(session: AsyncSession, profile: ResellerProfile)
         notes=["فروش و تحویل سرویس تازهٔ این نماینده تا شارژ کیف پول متوقف است."],
     )
     await _send_card(session, owner_shop_id, owner_chat_ids, owner_card, markup=_reseller_card_markup(profile, owner_shop_id))
+    return True
+
+
+@dataclass(frozen=True, slots=True)
+class HeldUsage:
+    """Usage of a credit shop that is not billed, in toman."""
+
+    owed: int
+    line: int
+    available: int
+
+
+def _usage_held_card(profile: ResellerProfile, held: HeldUsage) -> NoticeCard:
+    notes = [
+        "کیف پول این نماینده خالی است و مصرف او از خط اعتبار کم نمی‌شود.",
+        "با روشن کردن «ثبت مصرف از خط اعتبار» در تنظیمات «مدیریت PAYG»، این مبلغ هم از اعتبار کم می‌شود.",
+    ]
+    if held.owed >= held.available:
+        notes.append("این مبلغ از اعتبار باقی‌مانده کمتر نیست؛ با روشن کردن آن، سرویس‌های این نماینده قطع می‌شوند.")
+    return NoticeCard(
+        "⚠️ مصرف نماینده PAYG حساب نمی‌شود",
+        [
+            _reseller_row(profile),
+            NoticeRow("🧾", "مصرف ثبت‌نشده", format_toman(held.owed)),
+            NoticeRow("💳", "خط اعتبار", format_toman(held.line)),
+        ],
+        notes=notes,
+    )
+
+
+async def announce_usage_held(session: AsyncSession, profile: ResellerProfile, held: HeldUsage) -> bool:
+    """Tell the owner once per episode; a shop already announced as short of funds keeps that notice."""
+    if profile.billing_tick_issue == TickIssue.WALLET_SHORT.value:
+        return False
+    if not await _claim_issue(session, profile, TickIssue.USAGE_HELD):
+        return False
+    owner_shop_id, owner_chat_ids = await _owner_recipients(session, profile)
+    await _send_card(
+        session, owner_shop_id, owner_chat_ids, _usage_held_card(profile, held),
+        markup=_reseller_card_markup(profile, owner_shop_id),
+    )
     return True
 
 

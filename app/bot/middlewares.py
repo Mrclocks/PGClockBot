@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections import OrderedDict
 from typing import Any, Awaitable, Callable, Dict
 
 from aiogram import BaseMiddleware, Bot
@@ -384,8 +386,6 @@ _RATE_MAX_EVENTS = 25
 
 def _rate_limited(telegram_id: int) -> bool:
     """Return True when the user exceeds the soft flood limit."""
-    import time
-
     now = time.monotonic()
     bucket = _RATE_BUCKETS.get(telegram_id)
     if bucket is None:
@@ -406,6 +406,22 @@ def _rate_limited(telegram_id: int) -> bool:
 
 
 RATE_LIMIT_TOAST = "لطفاً کمی صبر کنید"
+RATE_LIMIT_NOTICE = "⏳ پیام‌ها پشت سر هم رسید؛ آخرین پیام پردازش نشد. چند ثانیه صبر کنید و دوباره بفرستید."
+_NOTICE_KEYS = 8000
+_last_notice: OrderedDict[int, float] = OrderedDict()
+
+
+def _notice_due(telegram_id: int) -> bool:
+    """True once per window for each person."""
+    now = time.monotonic()
+    last = _last_notice.get(telegram_id)
+    if last is not None and now - last < _RATE_WINDOW_SEC:
+        return False
+    _last_notice[telegram_id] = now
+    _last_notice.move_to_end(telegram_id)
+    if len(_last_notice) > _NOTICE_KEYS:
+        _last_notice.popitem(last=False)
+    return True
 
 
 class RateLimitMiddleware(BaseMiddleware):
@@ -419,13 +435,20 @@ class RateLimitMiddleware(BaseMiddleware):
     ) -> Any:
         tg_user = _extract_from_user(event)
         if tg_user and not is_replayed(event) and _rate_limited(int(tg_user.id)):
-            # A tap gets a short toast; flooding text is dropped without adding a chat message.
+            # A tap gets a short toast; text gets one notice per window, so a flood adds no flood of answers.
             callback = event.callback_query if isinstance(event, Update) else event
             if isinstance(callback, CallbackQuery):
                 try:
                     await callback.answer(RATE_LIMIT_TOAST, show_alert=False)
                 except TelegramAPIError:
                     logger.debug("rate limit toast failed", exc_info=True)
+                return None
+            message = event.message if isinstance(event, Update) else event
+            if isinstance(message, Message) and message.chat.type == "private" and _notice_due(int(tg_user.id)):
+                try:
+                    await message.answer(RATE_LIMIT_NOTICE)
+                except TelegramAPIError:
+                    logger.debug("rate limit notice failed", exc_info=True)
             return None
         return await handler(event, data)
 

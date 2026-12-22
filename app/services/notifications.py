@@ -736,48 +736,6 @@ async def _dispatch_dual_notify(
     return 0
 
 
-async def _ticket_reseller_chat_ids(session: AsyncSession, ticket_user_id: int) -> list[int]:
-    """Telegram ids of the customer's reseller shop (owner + bot admins) if tickets allowed."""
-    rid = await _resolve_shop_reseller_id(session, ticket_user_id=ticket_user_id)
-    if not rid:
-        return []
-    return await _shop_recipient_chat_ids(session, rid, "notify_new_ticket")
-
-
-async def _shop_owner_chat_ids(
-    session: AsyncSession,
-    *,
-    order: Order | None = None,
-    payment: Payment | None = None,
-) -> list[int]:
-    """Backward-compatible helper — prefer _dispatch_dual_notify for new code."""
-    rid = await _resolve_shop_reseller_id(session, order=order, payment=payment)
-    if not rid:
-        return []
-    # Generic recipients without a specific key filter beyond payments/orders presence
-    from app.db.models import ResellerProfile
-    from app.services.reseller_access import parse_telegram_ids
-
-    profile = (
-        await session.execute(select(ResellerProfile).where(ResellerProfile.user_id == rid))
-    ).scalar_one_or_none()
-    if profile is not None and not profile.is_active:
-        return []
-    ids: list[int] = []
-    seen: set[int] = set()
-    owner = await session.get(BotUser, rid)
-    if owner and owner.telegram_id:
-        tid = int(owner.telegram_id)
-        seen.add(tid)
-        ids.append(tid)
-    if profile is not None:
-        for tid in parse_telegram_ids(profile.bot_admin_ids):
-            if tid not in seen:
-                seen.add(tid)
-                ids.append(tid)
-    return ids
-
-
 def _approval_markup(
     *,
     order_id: int | None = None,
@@ -1584,15 +1542,18 @@ async def notify_settlement_review(
     shop_id: int | None,
     reason: str,
     title: str = "⚠️ پرداخت «بزن به کارت» نیاز به بررسی دارد",
+    recheck_settlement_id: int | None = None,
 ) -> int:
     """Tell staff an automatic settlement needs a person — never approve from this notice.
 
     ``payrev:ok`` on a still-pending payment would call ``execute_payment_approve`` and
     could credit a mismatched BBC/PSP amount. This notice only opens the customer card;
-    staff resolve the settlement from the finance review queue.
+    staff resolve the settlement from the finance review queue. ``recheck_settlement_id`` adds a button that
+    asks the gateway again, for a payment the gateway itself still reviews.
     """
     # Local import: app.bot imports the handler modules, which import this module.
     from app.bot import create_bot
+    from app.bot.settlement_recheck_entries import recheck_button
 
     user = await session.get(BotUser, payment.user_id) if payment.user_id else None
     rows = [
@@ -1603,6 +1564,9 @@ async def notify_settlement_review(
     card = NoticeCard(title, rows, notes=[reason])
     # No payment= : avoid remember_review_message / commit mid-notice for a non-receipt flow.
     markup = customer_markup(user_id=payment.user_id, service_id=None, shop_id=shop_id)
+    if recheck_settlement_id is not None:
+        customer_rows = markup.inline_keyboard if markup else []
+        markup = InlineKeyboardMarkup(inline_keyboard=[[recheck_button(recheck_settlement_id)], *customer_rows])
     bot = create_bot()
     try:
         # The settlement's shop is passed as the explicit scope, so shop events never reach platform admins.

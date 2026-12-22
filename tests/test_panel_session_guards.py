@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.requests import Request
 
 from app.api import app as app_module
+from app.api import login_pages
 from app.api.login_guard import client_ip
 from app.db.models import BotUser, Order, Payment, ResellerProfile
 from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarness
@@ -92,8 +93,8 @@ class SessionCookieTests(PanelSessionCase):
 class SignInOutTests(PanelSessionCase):
     async def test_the_session_cookie_is_http_only_and_same_site_lax(self) -> None:
         with (
-            patch.object(app_module, "verify_web_admin", return_value=True),
-            patch.object(app_module, "load_web_admin", return_value={"username": "owner"}),
+            patch.object(login_pages, "verify_web_admin", return_value=True),
+            patch.object(login_pages, "load_web_admin", return_value={"username": "owner"}),
         ):
             response = await self.client.post("/login", data={"username": "owner", "password": "a-password"},
                                               headers={"origin": "http://panel.test"})
@@ -109,8 +110,8 @@ class SignInOutTests(PanelSessionCase):
             return real_settings().model_copy(update={"trust_proxy": trust_proxy})
 
         with (
-            patch.object(app_module, "verify_web_admin", return_value=True),
-            patch.object(app_module, "load_web_admin", return_value={"username": "owner"}),
+            patch.object(login_pages, "verify_web_admin", return_value=True),
+            patch.object(login_pages, "load_web_admin", return_value={"username": "owner"}),
             patch.object(app_module, "get_settings", settings_with_proxy),
         ):
             response = await self.client.post("/login", data={"username": "owner", "password": "a-password"},
@@ -166,8 +167,8 @@ class CsrfTests(PanelSessionCase):
     async def test_signing_in_over_a_stale_session_needs_no_token(self) -> None:
         stale = URLSafeTimedSerializer("an-old-secret", salt="pgclock-session").dumps(OWNER_SESSION)
         with (
-            patch.object(app_module, "verify_web_admin", return_value=True),
-            patch.object(app_module, "load_web_admin", return_value={"username": "owner"}),
+            patch.object(login_pages, "verify_web_admin", return_value=True),
+            patch.object(login_pages, "load_web_admin", return_value={"username": "owner"}),
         ):
             response = await self.client.post("/login", data={"username": "owner", "password": "a-password"},
                                               headers={"cookie": f"session={stale}", "origin": "http://panel.test"})
@@ -182,6 +183,13 @@ class CspNonceTests(PanelSessionCase):
         scripts = re.findall(r"<script\b[^>]*>", response.text)
         self.assertTrue(scripts)
         for tag in scripts:
+            self.assertIn(f'nonce="{nonce}"', tag)
+
+    async def test_a_compressed_page_keeps_its_nonces(self) -> None:
+        response = await self.client.get("/login", headers={"accept-encoding": "gzip"})
+        nonce = re.search(r"'nonce-([^']+)'", response.headers["content-security-policy"]).group(1)
+        self.assertEqual(response.headers["content-encoding"], "gzip")
+        for tag in re.findall(r"<script\b[^>]*>", response.text):
             self.assertIn(f'nonce="{nonce}"', tag)
 
     async def test_each_response_gets_a_fresh_nonce(self) -> None:

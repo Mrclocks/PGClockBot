@@ -156,16 +156,24 @@ class WebRevokeKeepsTheCustomerLinkTests(CustomerServicesWebPermissionTests):
     async def test_staff_revoke_saves_the_new_link_on_the_customer_service(self) -> None:
         panel = FakePanel(answer={"id": SERVICE_ID, "subscription_url": NEW_URL})
         for target, value in (
-            ("app.api.pg_pages.staff_user_actions", ALL_ACTIONS),
+            ("app.api.pg_page_common.staff_user_actions", ALL_ACTIONS),
+            ("app.api.pg_user_pages.staff_user_actions", ALL_ACTIONS),
             ("app.services.authz.can_pg_page", True),
         ):
             patcher = patch(target, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
         for target, value in (
-            ("app.api.pg_pages._staff_pg", AsyncMock(return_value=(panel, True))),
+            ("app.api.pg_user_pages._staff_pg", AsyncMock(return_value=(panel, True))),
+            ("app.api.pg_catalog_pages._staff_pg", AsyncMock(return_value=(panel, True))),
+            ("app.api.pg_node_pages._staff_pg", AsyncMock(return_value=(panel, True))),
             ("app.api.pg_pages.get_pg", lambda: panel),
-            ("app.api.pg_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.api.pg_page_common.get_pg", lambda: panel),
+            ("app.api.pg_admin_pages.get_pg", lambda: panel),
+            ("app.api.pg_page_common.get_pg", lambda: panel),
+            ("app.api.pg_admin_pages.get_pg", lambda: panel),
+            ("app.api.pg_user_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.api.pg_catalog_pages.assert_can_mutate_owned_users", AsyncMock()),
             ("app.services.pg_user_scope.is_full_pg_owner", lambda _staff: True),
         ):
             patcher = patch(target, value)

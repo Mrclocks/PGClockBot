@@ -10,14 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class HomeRevenueAlignTests(unittest.TestCase):
     def test_revenue_uses_ltr_span_not_dd_dir(self):
-        home = (ROOT / "app/web/templates/_home_ops.html").read_text(encoding="utf-8")
         finance = (ROOT / "app/web/templates/_finance_reports.html").read_text(
             encoding="utf-8"
         )
-        for src in (home, finance):
-            self.assertIn("<dt>درآمد</dt>", src)
-            self.assertIn('<span dir="ltr">', src)
-            self.assertNotIn('<dd dir="ltr">', src)
+        self.assertIn("<small>درآمد</small>", finance)
+        self.assertIn('<span dir="ltr">{{ active.revenue | money }}</span>', finance)
+        self.assertNotIn('<dd dir="ltr">', finance)
 
     def test_metrics_css_keeps_start_alignment(self):
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")

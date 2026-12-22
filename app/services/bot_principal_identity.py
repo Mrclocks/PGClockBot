@@ -30,7 +30,6 @@ from app.services.org_principals import (
     ensure_owner_principal,
     get_principal,
     is_owner_principal,
-    list_principals_for_bot_user,
 )
 from app.services.org_scope import visible_principal_ids
 from app.services.pg_panel_access import apply_pg_panel_access
@@ -292,53 +291,6 @@ async def _active_shop_rep(
     return got
 
 
-async def _validate_active_l2(
-    session: AsyncSession,
-    principal: OrgPrincipal | None,
-    *,
-    expected_bot_user_id: int,
-    db_user: BotUser | None,
-    admin_ids: frozenset[int] | set[int] | None,
-) -> OrgPrincipal | None:
-    """Active depth-2 with unique bot_user bind and active L1 parent."""
-    if principal is None or is_owner_principal(principal):
-        return None
-    if str(principal.status) != STATUS_ACTIVE:
-        return None
-    try:
-        depth = int(principal.depth)
-    except (TypeError, ValueError):
-        return None
-    if depth != DEPTH_TWO:
-        return None
-    try:
-        got = int(principal.bot_user_id or 0)
-    except (TypeError, ValueError):
-        got = 0
-    if got != int(expected_bot_user_id) or got <= 0:
-        return None
-    parent_id = getattr(principal, "parent_id", None)
-    if parent_id is None:
-        return None
-    parent = await get_principal(session, int(parent_id))
-    if (
-        parent is None
-        or str(parent.status) != STATUS_ACTIVE
-        or int(getattr(parent, "depth", -1) or -1) != DEPTH_ONE
-    ):
-        return None
-    tid = _telegram_id(db_user)
-    if tid <= 0 or tid in _admin_ids_set(admin_ids):
-        return None
-    from app.services.resellers import get_reseller_profile
-
-    if db_user is not None:
-        profile = await get_reseller_profile(session, int(db_user.id))
-        if profile is not None and bool(profile.is_active):
-            return None
-    return principal
-
-
 async def _owner_bot_principal(
     session: AsyncSession,
     *,
@@ -425,32 +377,6 @@ async def _reseller_user_bot_principal(
     except (TypeError, ValueError):
         return None
     return validated
-
-
-async def _l2_user_bot_principal(
-    session: AsyncSession,
-    *,
-    db_user: BotUser | None,
-    admin_ids: frozenset[int] | set[int] | None,
-) -> OrgPrincipal | None:
-    if db_user is None:
-        return None
-    try:
-        uid = int(db_user.id)
-    except (TypeError, ValueError):
-        return None
-    if uid <= 0:
-        return None
-    rows = await list_principals_for_bot_user(session, uid)
-    if len(rows) != 1:
-        return None
-    return await _validate_active_l2(
-        session,
-        rows[0],
-        expected_bot_user_id=uid,
-        db_user=db_user,
-        admin_ids=admin_ids,
-    )
 
 
 async def resolve_bot_org_principal(
@@ -880,29 +806,3 @@ async def bot_pg_client_for_resolution(
     raise PasarGuardError(
         "کلاینت پاسارگارد برای این Principal Bot در دسترس نیست"
     )
-
-
-async def assert_l2_would_deny_if_disabled_parent(
-    session: AsyncSession,
-    principal_id: int,
-) -> bool:
-    """Future L2 guard: inactive L1 parent → deny (scope empty)."""
-    row = await get_principal(session, int(principal_id))
-    if row is None:
-        return True
-    try:
-        depth = int(row.depth)
-    except (TypeError, ValueError):
-        return True
-    if depth != 2:
-        return False
-    parent_id = getattr(row, "parent_id", None)
-    if parent_id is None:
-        return True
-    parent = await get_principal(session, int(parent_id))
-    if parent is None or str(parent.status) != STATUS_ACTIVE:
-        return True
-    if int(parent.depth) != DEPTH_ONE:
-        return True
-    visible = await visible_principal_ids(session, row)
-    return len(visible) == 0

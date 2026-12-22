@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, patch
 from app.api import app as app_module
 from tests.test_update_owner_only import SHOP_SESSION, RoutesHarness
 
+PG_WRITE_MODULES = ("app.api.pg_user_pages", "app.api.pg_catalog_pages", "app.api.pg_node_pages")
 READ_PREFIXES = ("get", "list", "fetch")
 FORM = {"csrf_token": "token", "name": "n1", "data_limit_gb": "1", "expire_days": "1", "remark": "r",
         "address": "a.example.com", "port": "443", "inbound_tag": "vless", "priority": "0", "username": "user1",
@@ -69,8 +70,13 @@ class PgWriteRouteCase(RoutesHarness):
         self.shop_panel = RecordingPanel()
         for target, value in (
             ("app.api.pg_pages.get_pg", lambda: self.platform_panel),
-            ("app.api.pg_pages.get_pg_for_reseller", AsyncMock(return_value=self.shop_panel)),
-            ("app.api.pg_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.api.pg_page_common.get_pg", lambda: self.platform_panel),
+            ("app.api.pg_admin_pages.get_pg", lambda: self.platform_panel),
+            ("app.api.pg_page_common.get_pg", lambda: self.platform_panel),
+            ("app.api.pg_admin_pages.get_pg", lambda: self.platform_panel),
+            ("app.api.pg_page_common.get_pg_for_reseller", AsyncMock(return_value=self.shop_panel)),
+            ("app.api.pg_user_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.api.pg_catalog_pages.assert_can_mutate_owned_users", AsyncMock()),
             ("app.services.pg_object_edit.assert_can_mutate_owned_users", AsyncMock()),
         ):
             self.start(target, value)
@@ -99,9 +105,9 @@ class PgWriteRouteCase(RoutesHarness):
 class PgWriteRouteTests(PgWriteRouteCase):
     async def test_without_the_action_permission_no_route_writes_to_any_panel(self) -> None:
         self.open_pg_pages()
-        for module in ("app.api.pg_pages", "app.services.pg_object_edit"):
+        for module in (*PG_WRITE_MODULES, "app.services.pg_object_edit"):
             self.start(f"{module}.staff_pg_action", lambda *_a, **_k: False)
-        self.start("app.api.pg_pages.staff_user_actions", lambda *_a, **_k: UserActions(False))
+        self.start("app.api.pg_user_pages.staff_user_actions", lambda *_a, **_k: UserActions(False))
         paths = pg_write_paths(admins=False)
         self.assertGreaterEqual(len(paths), 25)
         statuses = await self.post_each(paths)
@@ -110,9 +116,9 @@ class PgWriteRouteTests(PgWriteRouteCase):
 
     async def test_a_shop_writes_with_its_own_account_and_never_the_platforms(self) -> None:
         self.open_pg_pages()
-        for module in ("app.api.pg_pages", "app.services.pg_object_edit"):
+        for module in (*PG_WRITE_MODULES, "app.services.pg_object_edit"):
             self.start(f"{module}.staff_pg_action", lambda *_a, **_k: True)
-        self.start("app.api.pg_pages.staff_user_actions",
+        self.start("app.api.pg_user_pages.staff_user_actions",
                    lambda *_a, **_k: UserActions(True))
         await self.post_each(pg_write_paths(admins=False))
         self.assertEqual(self.platform_panel.writes, [])

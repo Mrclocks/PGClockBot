@@ -46,6 +46,12 @@ def is_platform_admin(user: BotUser | None) -> bool:
 
     return is_bot_platform_admin(user)
 
+def is_listed_operator(user: BotUser | None) -> bool:
+    """Whether the person is in ``ADMIN_IDS`` right now, whatever role their row carries."""
+    from app.config import get_settings
+
+    return user is not None and int(user.telegram_id or 0) in set(get_settings().admin_ids or ())
+
 async def is_bot_owner_principal(
     session: AsyncSession | None,
     user: BotUser | None,
@@ -123,9 +129,12 @@ async def bot_admin_settings_in_flow(event: Any, data: dict[str, Any]) -> bool:
     ``adm:st:*`` callback or ``SettingsStates`` message falsely denied the real
     operator with «دسترسی مالک سیستم لازم است» even though they were already
     inside Settings.
+
+    The stored level says how the person got here, not who they are now: the current ``ADMIN_IDS`` is
+    asked on every step, so an operator who was removed meanwhile cannot save anything.
     """
     state = data.get("state")
-    if state is None:
+    if state is None or not is_listed_operator(data.get("db_user")):
         return False
     from app.bot import menu_nav as nav
 
@@ -491,17 +500,6 @@ async def can_platform_pg_page(db_user: BotUser | None, key: str) -> bool:
     if not is_platform_admin(db_user):
         return False
     return key in await platform_pg_features()
-
-async def can_platform_pg_action(db_user: BotUser | None, resource: str, action: str) -> bool:
-    if not is_platform_admin(db_user):
-        return False
-    from app.services.authz import authz_from_staff, can_pg_action
-    from app.services.pg_access import resolve_platform_pg_capabilities, staff_from_platform_caps
-
-    caps = await resolve_platform_pg_capabilities()
-    if not caps.get("ok"):
-        return False
-    return can_pg_action(authz_from_staff(staff_from_platform_caps(caps)), resource, action)
 
 async def can_platform_pg_user_action(db_user: BotUser | None, action: str) -> bool:
     """PasarGuard user action for the platform account (``read``, ``create``, …)."""

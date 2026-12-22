@@ -11,6 +11,10 @@ assert.deepEqual(addPlanDefaults(true, "users", "#reseller-plans-payg"), { audie
 assert.deepEqual(addPlanDefaults(true, "resellers", "#reseller-plans-addons"), { audience: "resellers", kind: "addon_volume" });
 assert.deepEqual(addPlanDefaults(true, "resellers", "#user-service-addons"), { audience: "resellers", kind: "fixed" });
 
+// The packs tab starts a pack of extra volume, for the owner and for a shop.
+assert.deepEqual(addPlanDefaults(true, "packs", ""), { audience: "users", kind: "addon_volume" });
+assert.deepEqual(addPlanDefaults(false, "packs", ""), { audience: "users", kind: "addon_volume" });
+
 // Only a platform admin can add reseller plans.
 assert.deepEqual(addPlanDefaults(false, "resellers", "#reseller-plans"), { audience: "users", kind: "fixed" });
 

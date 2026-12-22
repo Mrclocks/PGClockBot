@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, PlanCategory, ResellerPlan, ServiceAddonPack
 from app.services.plans_catalog import (
-    catalog_owner_id,
     require_catalog_owner_id,
 )
 from app.services.shop_scope import ShopScopeError, is_platform_admin, shop_owner_id
@@ -591,14 +590,3 @@ async def category_plans_map(
             session, cat, limit=limit_per
         )
     return out
-
-
-def staff_shop_key(staff: dict | None) -> str:
-    """Stable key for tests / logging."""
-    rid = catalog_owner_id(staff)
-    return "platform" if rid is None else f"shop:{rid}"
-
-
-def audience_label_fa(audience: str | None) -> str:
-    aud = normalize_audience(audience)
-    return "نمایندگان" if aud == AUDIENCE_RESELLERS else "کاربران"

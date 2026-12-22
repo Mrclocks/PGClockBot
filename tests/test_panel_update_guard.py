@@ -21,6 +21,10 @@ def _write_app(root: Path, *, main_body: str) -> None:
 
 class VerifyNewCodeTests(unittest.TestCase):
     def setUp(self) -> None:
+        # These throwaway installs have no database to back up.
+        skip = mock.patch.dict("os.environ", {update_runner.SKIP_BACKUP_ENV: "1"})
+        skip.start()
+        self.addCleanup(skip.stop)
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name) / "install"
         self.source = Path(self._tmp.name) / "new"

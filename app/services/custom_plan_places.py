@@ -41,7 +41,7 @@ MAX_DAYS = 3650
 PLACE_TAKEN = "این جا از قبل پلن دلخواه دارد؛ همان را از فهرست پلن‌ها ویرایش کنید"
 PLACE_NOT_FOUND = "دستهٔ انتخاب‌شده پیدا نشد یا خاموش است"
 NOT_FOUND = "پلن دلخواه پیدا نشد"
-TEMPLATE_REQUIRED = "تمپلیت پاسارگارد را انتخاب کنید"
+TEMPLATE_REQUIRED = "قالب پاسارگارد را انتخاب کنید"
 GROUPS_REQUIRED = "حداقل یک گروه پاسارگارد انتخاب کنید"
 
 # Form field -> (CustomTerms field, label, minimum, maximum). The names are the shop settings' own.
@@ -157,7 +157,7 @@ def parse_custom_plan_form(
     if template_only or str(form.get("mode") or "") == "template":
         if not str(form.get("custom_plan_template_id") or "").strip():
             raise ValueError(TEMPLATE_REQUIRED)
-        template_id = _bounded(form.get("custom_plan_template_id"), label="تمپلیت", minimum=1, maximum=2**31 - 1)
+        template_id = _bounded(form.get("custom_plan_template_id"), label="قالب", minimum=1, maximum=2**31 - 1)
         return CustomPlanInput(category_id, position, terms, template_id=template_id)
     if not group_ids:
         raise ValueError(GROUPS_REQUIRED)

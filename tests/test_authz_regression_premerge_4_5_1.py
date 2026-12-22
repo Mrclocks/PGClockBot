@@ -86,10 +86,10 @@ class RoleMatrixAuthz(unittest.TestCase):
 
 class StaffPgCredentialMatrix(unittest.IsolatedAsyncioTestCase):
     async def test_admin_uses_owner_client(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         fake = MagicMock()
-        with patch("app.api.pg_pages.get_pg", return_value=fake):
+        with patch("app.api.pg_page_common.get_pg", return_value=fake):
             client, as_owner = await _staff_pg(
                 AsyncMock(),
                 {
@@ -106,13 +106,13 @@ class StaffPgCredentialMatrix(unittest.IsolatedAsyncioTestCase):
         self.assertIs(client, fake)
 
     async def test_reseller_never_gets_owner_client(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         fake = MagicMock()
         with (
-            patch("app.api.pg_pages.get_pg") as gp,
+            patch("app.api.pg_page_common.get_pg") as gp,
             patch(
-                "app.api.pg_pages.get_pg_for_reseller",
+                "app.api.pg_page_common.get_pg_for_reseller",
                 new=AsyncMock(return_value=fake),
             ),
         ):
@@ -125,11 +125,11 @@ class StaffPgCredentialMatrix(unittest.IsolatedAsyncioTestCase):
         gp.assert_not_called()
 
     async def test_pg_staff_never_gets_owner_client(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         fake = MagicMock()
         with (
-            patch("app.api.pg_pages.get_pg") as gp,
+            patch("app.api.pg_page_common.get_pg") as gp,
             patch(
                 "app.services.pasarguard.get_pg_for_staff",
                 new=AsyncMock(return_value=fake),
@@ -144,10 +144,10 @@ class StaffPgCredentialMatrix(unittest.IsolatedAsyncioTestCase):
         gp.assert_not_called()
 
     async def test_pg_staff_fail_closed_without_credentials(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         with (
-            patch("app.api.pg_pages.get_pg") as gp,
+            patch("app.api.pg_page_common.get_pg") as gp,
             patch(
                 "app.services.pasarguard.get_pg_for_staff",
                 new=AsyncMock(side_effect=PasarGuardError("رمز ذخیره نشده")),

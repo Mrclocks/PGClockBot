@@ -7,12 +7,12 @@ import unittest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.db.models import Base, BotUser, Order, OrderStatus, Payment, PaymentStatus, Plan
+from app.db.models import Base, BotUser, DiscountRule, Order, OrderDiscount, OrderStatus, Payment, PaymentStatus, Plan
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import update
 
-from app.services.orders import cancel_order, reject_payment
+from app.services.orders import cancel_order, reject_order, reject_payment
 from app.services.plans_catalog import list_catalog_plans
 from tests.postgres_support import scoped_async_engine
 
@@ -57,14 +57,35 @@ class CustomPlanCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self._plan_ids(), [1])
         self.assertEqual(order.status, OrderStatus.CANCELLED.value)
 
-    async def test_rejected_receipt_drops_the_custom_plan(self) -> None:
-        order = await self._custom_order(2, OrderStatus.AWAITING_APPROVAL.value)
-        payment = Payment(order_id=order.id, user_id=1, amount=5, method="card", status=PaymentStatus.PENDING.value)
+    async def test_a_rejected_order_keeps_its_plan_while_it_can_be_paid_again(self) -> None:
+        by_receipt = await self._custom_order(2, OrderStatus.AWAITING_APPROVAL.value)
+        payment = Payment(order_id=by_receipt.id, user_id=1, amount=5, method="card", status=PaymentStatus.PENDING.value)
         self.session.add(payment)
         await self.session.commit()
         await reject_payment(self.session, payment, reviewer_tg=7)
+        by_staff = await self._custom_order(3, OrderStatus.PENDING.value)
+        await reject_order(self.session, by_staff)
+        self.assertEqual(await self._plan_ids(), [1, 2, 3])
+        for order in (by_receipt, by_staff):
+            await self.session.refresh(order)
+            await cancel_order(self.session, order)
         self.assertEqual(await self._plan_ids(), [1])
-        self.assertEqual(await self.session.scalar(select(func.count(Order.id))), 1)
+
+    async def test_purging_a_rejected_order_drops_its_plan_and_gives_the_rule_use_back(self) -> None:
+        from app.services.order_purge import run_purge
+
+        order = await self._custom_order(2, OrderStatus.REJECTED.value)
+        rule = DiscountRule(name="r", percent_bps=1000, used_count=1)
+        self.session.add(rule)
+        await self.session.flush()
+        self.session.add(OrderDiscount(
+            order_id=order.id, shop_key=0, user_id=1, source="rule", source_ref=str(rule.id), amount=1))
+        await self.session.execute(update(Order).values(created_at=datetime.now(timezone.utc) - timedelta(days=60)))
+        await self.session.commit()
+        done = await run_purge(self.session, shop_id=None, tags=frozenset({"order:rejected"}), days=30)
+        self.assertEqual(done.orders, 1)
+        self.assertEqual(await self._plan_ids(), [1])
+        self.assertEqual(await self.session.scalar(select(DiscountRule.used_count)), 0)
 
     async def test_purging_a_stale_unpaid_custom_order_drops_its_plan(self) -> None:
         from app.services.order_purge import run_purge

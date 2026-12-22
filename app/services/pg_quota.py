@@ -268,7 +268,7 @@ def _check_max_users(admin: dict, limits: dict[str, Any], *, need: int = 1) -> N
 
 
 MANUAL_WRITE_DENIED_MSG = (
-    "نقش شما در پاسارگارد فقط ساخت و تغییر کاربر با تمپلیت را اجازه می‌دهد"
+    "نقش شما در پاسارگارد فقط ساخت و تغییر کاربر با قالب را اجازه می‌دهد"
 )
 
 
@@ -309,9 +309,9 @@ def _hwid_settings_value(admin: Mapping[str, Any], role: Mapping[str, Any] | Non
     return False, None
 
 
-TEMPLATE_DEVICES_UNREADABLE_MSG = "سقف دستگاه تمپلیت از پاسارگارد خوانده نشد؛ دوباره تلاش کنید"
+TEMPLATE_DEVICES_UNREADABLE_MSG = "سقف دستگاه قالب از پاسارگارد خوانده نشد؛ دوباره تلاش کنید"
 TEMPLATE_DEVICE_OVERRIDE_DENIED_MSG = (
-    "نقش شما فقط ساخت از تمپلیت را مجاز می‌داند؛ سقف دستگاه پلن تمپلیتی باید «پیش‌فرض پنل» باشد"
+    "نقش شما فقط ساخت از قالب را مجاز می‌داند؛ سقف دستگاه پلن قالبی باید «پیش‌فرض پنل» باشد"
 )
 
 

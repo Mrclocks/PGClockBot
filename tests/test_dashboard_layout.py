@@ -110,8 +110,8 @@ class DashboardOrderTests(unittest.TestCase):
 
     def test_figures_and_work_come_before_connection_tiles(self) -> None:
         html = self.dashboard(bot_ok=True)
-        self.assertLess(html.index("kpi-strip"), html.index("home-main-grid"))
-        self.assertLess(html.index("home-main-grid"), html.index("status-box"))
+        self.assertLess(html.index("kpi-strip"), html.index("home-work-grid"))
+        self.assertLess(html.index("home-work-grid"), html.index("status-box"))
         self.assertNotIn('role="alert"', html)
 
     def test_a_failing_link_is_announced_above_the_figures(self) -> None:

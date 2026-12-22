@@ -201,7 +201,7 @@ def plan_start_status(plan: Any) -> str:
     if not start.on_first_connect:
         return "از لحظهٔ خرید"
     if getattr(plan, "pg_template_id", None):
-        return "طبق تمپلیت (شروع از اولین اتصال فقط برای پلن گروهی است)"
+        return "طبق قالب (شروع از اولین اتصال فقط برای پلن گروهی است)"
     if int(getattr(plan, "duration_days", 0) or 0) <= 0:
         return "از لحظهٔ خرید (مدت نامحدود است)"
     return f"از اولین اتصال · حداکثر انتظار: {wait_label(start.wait_days)}"

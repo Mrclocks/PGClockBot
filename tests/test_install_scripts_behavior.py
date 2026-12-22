@@ -92,7 +92,7 @@ class PgclockShellHarness(_RepoFixture):
         )
         return subprocess.run(
             ["bash", "-c", script],
-            env=_env(PGCLOCK_REPO=str(self.origin), **env),
+            env=_env(**{"PGCLOCK_REPO": str(self.origin), **env}),
             capture_output=True,
             text=True,
             stdin=subprocess.DEVNULL,
@@ -155,6 +155,69 @@ class SyncCodeTests(PgclockShellHarness):
         self.assertEqual(_git(install, "remote", "get-url", "origin"), str(self.origin))
 
 
+    def test_a_failed_download_changes_nothing(self) -> None:
+        first = self.publish("one")
+        install = self.clone_install()
+        shutil.rmtree(self.origin)
+        res = self.run_pgclock(install, "sync_code_to_channel main && echo RC=0 || echo RC=1")
+        self.assertIn("RC=1", res.stdout)
+        self.assertEqual(_git(install, "rev-parse", "HEAD"), first)
+
+    def test_a_shallow_single_branch_install_can_move_to_dev(self) -> None:
+        self.publish("one")
+        install = self.tmp / "shallow"
+        _git(self.tmp, "clone", "-q", "-b", "main", "--single-branch", "--depth", "1",
+             f"file://{self.origin}", str(install))
+        (self.author / "dev.txt").write_text("x", encoding="utf-8")
+        _git(self.author, "add", "-A")
+        _git(self.author, "commit", "-q", "-m", "dev work")
+        _git(self.author, "push", "-q", "origin", "HEAD:refs/heads/dev")
+
+        res = self.run_pgclock(install, "sync_code_to_channel dev", PGCLOCK_REPO=f"file://{self.origin}")
+
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertTrue((install / "dev.txt").exists())
+        self.assertEqual(_git(install, "rev-parse", "--abbrev-ref", "HEAD"), "dev")
+        self.assertEqual(_git(install, "rev-list", "--count", "HEAD"), "1")
+
+
+class WebHostTests(PgclockShellHarness):
+    def setUp(self) -> None:
+        super().setUp()
+        self.publish("one")
+        self.install = self.clone_install()
+        (self.install / "data").mkdir()
+        (self.install / ".env").write_text('WEB_HOST="127.0.0.1"\n', encoding="utf-8")
+
+    def test_a_loopback_address_chosen_after_setup_is_kept(self) -> None:
+        (self.install / "data" / "setup_complete.flag").write_text("1", encoding="utf-8")
+        res = self.run_pgclock(self.install, "ensure_public_web_host")
+        self.assertEqual((self.install / ".env").read_text(encoding="utf-8"), 'WEB_HOST="127.0.0.1"\n')
+        self.assertIn("127.0.0.1 only", res.stdout)
+
+    def test_an_install_that_never_finished_is_made_reachable(self) -> None:
+        self.run_pgclock(self.install, "ensure_public_web_host")
+        self.assertIn('WEB_HOST="0.0.0.0"', (self.install / ".env").read_text(encoding="utf-8"))
+
+
+class VenvInstallTests(PgclockShellHarness):
+    def test_a_failed_package_install_is_reported_and_tried_again(self) -> None:
+        self.publish("one")
+        install = self.clone_install()
+        (install / "requirements.txt").write_text("nothing==0\n", encoding="utf-8")
+        venv_bin = install / ".venv" / "bin"
+        venv_bin.mkdir(parents=True)
+        (venv_bin / "activate").write_text("", encoding="utf-8")
+        (venv_bin / "python").symlink_to("/bin/true")
+        res = self.run_pgclock(
+            install,
+            "SYSTEM_PY=/bin/true; _python_is_supported() { return 0; }; pip() { return 1; }\n"
+            "ensure_venv && echo RC=0 || echo RC=1",
+        )
+        self.assertIn("RC=1", res.stdout, res.stdout + res.stderr)
+        self.assertFalse((install / ".venv" / ".requirements.sha256").exists())
+
+
 # Stubs for everything cmd_update touches outside git. Each records a call so the
 # test can see the order; the schema revision is read from a file the stubs move.
 UPDATE_STUBS = r"""
@@ -187,7 +250,7 @@ PY=/bin/true
 """
 
 
-class SafeUpdateTests(PgclockShellHarness):
+class _UpdateFixture(PgclockShellHarness):
     def setUp(self) -> None:
         super().setUp()
         self.old = self.publish("old")
@@ -214,6 +277,14 @@ class SafeUpdateTests(PgclockShellHarness):
     def head(self) -> str:
         return _git(self.install, "rev-parse", "HEAD")
 
+    def _publish_migration(self, revision: str) -> str:
+        versions = self.author / "alembic" / "versions"
+        versions.mkdir(parents=True, exist_ok=True)
+        (versions / f"{revision}.py").write_text(f'revision: str = "{revision}"\n', encoding="utf-8")
+        return self.publish(f"with {revision}")
+
+
+class SafeUpdateTests(_UpdateFixture):
     def test_successful_update_backs_up_first_and_starts_new_code(self) -> None:
         rc, calls = self.update(MIGRATE_TO="0101")
         self.assertEqual(rc, 0)
@@ -271,6 +342,26 @@ class SafeUpdateTests(PgclockShellHarness):
         self.assertEqual(self.head(), self.new)
         self.assertEqual([c for c in calls if c.startswith("restart")], [f"restart {self.new[:7]}"])
 
+    def test_an_unreachable_repository_costs_no_downtime(self) -> None:
+        shutil.rmtree(self.origin)
+        rc, calls = self.update()
+        self.assertEqual(rc, 1)
+        self.assertEqual(calls, [], "the service was never stopped")
+        self.assertEqual(self.head(), self.old)
+
+    def test_code_older_than_the_database_is_refused_before_the_service_stops(self) -> None:
+        self._publish_migration("0099")
+        rc, calls = self.update()
+        self.assertEqual(rc, 1)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.head(), self.old)
+
+    def test_code_that_knows_the_database_revision_is_installed(self) -> None:
+        tip = self._publish_migration("0100")
+        rc, _calls = self.update()
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.head(), tip)
+
     def test_hangup_during_update_restores_previous_version(self) -> None:
         # A dropped SSH session sends SIGHUP; the exit trap must bring the old version back.
         stubs = UPDATE_STUBS.replace(
@@ -327,6 +418,132 @@ class SafeUpdateTests(PgclockShellHarness):
         self.assertFalse((data / ".update-in-progress").exists())
         after = self.run_pgclock(self.install, "update_progress_state")
         self.assertEqual(after.stdout.strip().splitlines()[-1], "none")
+
+
+INSTALL_STUBS = UPDATE_STUBS + r"""
+require_ubuntu_22_plus() { :; }
+ensure_apt_packages() { :; }
+ensure_postgresql() { [[ "${FAIL_AT:-}" != postgres ]]; }
+install_systemd() { :; }
+service_installed() { return 0; }
+service_active() { return 0; }
+sudo_wrap() { echo "sudo $*" >> "$calls"; }
+wait_port_listen() { :; }
+probe_panel_health() { health_ok=1; }
+detect_server_ip() { echo 203.0.113.5; }
+systemctl() { :; }
+"""
+
+
+class InstallOnExistingServerTests(_UpdateFixture):
+    def setUp(self) -> None:
+        super().setUp()
+        (self.install / "data").mkdir()
+        (self.install / "data" / "setup_complete.flag").write_text("1", encoding="utf-8")
+
+    def install_run(self, snippet: str = "", **env: str) -> tuple[str, list[str]]:
+        res = self.run_pgclock(self.install, INSTALL_STUBS + snippet + "\ncmd_install main; echo RC=$?", **env)
+        calls_file = self.tmp / "calls.log"
+        calls = calls_file.read_text(encoding="utf-8").splitlines() if calls_file.exists() else []
+        return res.stdout + res.stderr, calls
+
+    def test_a_repair_backs_up_and_stops_before_it_changes_code(self) -> None:
+        out, calls = self.install_run()
+        self.assertIn("RC=0", out)
+        self.assertEqual(calls[:3], ["backup", "stop", f"venv {self.new[:7]}"])
+        self.assertEqual(self.head(), self.new)
+        self.assertEqual(len(list(self.install.glob(".env.bak.*"))), 1)
+
+    def test_a_repair_that_fails_halfway_puts_the_old_version_back(self) -> None:
+        out, calls = self.install_run(FAIL_AT="postgres")
+        self.assertNotIn("RC=0", out)
+        self.assertEqual(self.head(), self.old)
+        self.assertEqual(calls[-1], f"restart {self.old[:7]}")
+
+    def test_backing_out_changes_nothing(self) -> None:
+        out, calls = self.install_run("choose_existing_install_action() { echo cancel; }")
+        self.assertIn("RC=0", out)
+        self.assertEqual(calls, [])
+        self.assertEqual(self.head(), self.old)
+
+    def test_choosing_update_runs_the_normal_update(self) -> None:
+        out, calls = self.install_run(
+            "choose_existing_install_action() { echo update; }\ncmd_update() { echo \"update $*\" >> \"$calls\"; }"
+        )
+        self.assertIn("RC=0", out)
+        self.assertEqual(calls, ["update main"])
+
+    def test_an_older_version_is_not_installed_over_a_newer_database(self) -> None:
+        self._publish_migration("0099")
+        out, calls = self.install_run()
+        self.assertNotIn("RC=0", out)
+        self.assertEqual([c for c in calls if not c.startswith("sudo")], [])
+        self.assertEqual(self.head(), self.old)
+
+
+class MenuOptionTests(PgclockShellHarness):
+    def setUp(self) -> None:
+        super().setUp()
+        self.publish("one")
+        self.install = self.clone_install()
+
+    def test_a_failing_option_returns_to_the_menu(self) -> None:
+        res = self.run_pgclock(
+            self.install,
+            "broken() { echo start; false; echo AFTER-ERROR; }\nrun_option broken\necho MENU-STILL-OPEN",
+        )
+        self.assertIn("start", res.stdout)
+        self.assertNotIn("AFTER-ERROR", res.stdout)
+        self.assertIn("MENU-STILL-OPEN", res.stdout)
+
+    def test_an_option_that_exits_does_not_close_the_menu(self) -> None:
+        res = self.run_pgclock(self.install, "gone() { exit 3; }\nrun_option gone\necho MENU-STILL-OPEN")
+        self.assertIn("MENU-STILL-OPEN", res.stdout)
+        self.assertIn("code 3", res.stdout)
+
+
+class UninstallTests(PgclockShellHarness):
+    STUBS = r"""
+banner_small() { :; }
+service_installed() { return 1; }
+SERVICE_PATH=/nonexistent/unit
+sudo_wrap() { :; }
+pkill() { :; }
+fuser() { echo "FUSER $*"; }
+prompt_read() { printf -v "$1" '%s' "$WORD"; }
+ask_yn() { [[ "$KEEP" == yes ]]; }
+"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.publish("one")
+        self.install = self.clone_install()
+        backups = self.install / "data" / "backups"
+        backups.mkdir(parents=True)
+        (backups / "b.zip").write_text("backup", encoding="utf-8")
+        (self.install / ".env").write_text("WEB_PORT=9000\n", encoding="utf-8")
+
+    def kept(self) -> list[Path]:
+        return list(self.tmp.glob("PGClockBot-kept-*"))
+
+    def test_backups_and_env_are_kept_by_default(self) -> None:
+        res = self.run_pgclock(self.install, self.STUBS + "cmd_uninstall", WORD="uninstall", KEEP="yes")
+        self.assertFalse(self.install.exists(), res.stdout + res.stderr)
+        (kept,) = self.kept()
+        self.assertEqual((kept / "backups" / "b.zip").read_text(encoding="utf-8"), "backup")
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o700)
+        self.assertTrue((kept / ".env").exists())
+        self.assertNotIn("FUSER", res.stdout, "another program on the port is not ours to stop")
+
+    def test_a_wrong_word_changes_nothing(self) -> None:
+        self.run_pgclock(self.install, self.STUBS + "cmd_uninstall", WORD="y", KEEP="yes")
+        self.assertTrue((self.install / "data" / "backups" / "b.zip").exists())
+        self.assertEqual(self.kept(), [])
+
+    def test_the_folder_is_not_deleted_when_the_backups_cannot_be_moved(self) -> None:
+        self.run_pgclock(self.install, self.STUBS + "mv() { return 1; }\ncmd_uninstall || true",
+                         WORD="uninstall", KEEP="yes")
+        self.assertTrue((self.install / "data" / "backups" / "b.zip").exists())
 
 
 class BackupBeforeUpdateTests(PgclockShellHarness):
@@ -400,7 +617,7 @@ class GetShTests(_RepoFixture):
         self.tmpdir = self.tmp / "tmp"
         self.tmpdir.mkdir()
 
-    def run_get(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    def run_get(self, *args: str, expect: int = 0, **env: str) -> subprocess.CompletedProcess[str]:
         res = subprocess.run(
             ["bash", str(GET_SH), *args],
             cwd=self.tmp,
@@ -416,8 +633,48 @@ class GetShTests(_RepoFixture):
             start_new_session=True,
             timeout=120,
         )
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual(res.returncode, expect, res.stdout + res.stderr)
         return res
+
+    def _folder_without_git(self) -> Path:
+        install = self.clone_install()
+        shutil.rmtree(install / ".git")
+        (install / ".env").write_text("SECRET=1\n", encoding="utf-8")
+        (install / "data").mkdir()
+        (install / "data" / "db.txt").write_text("rows", encoding="utf-8")
+        return install
+
+    def test_a_folder_without_git_is_replaced_and_the_old_one_kept(self) -> None:
+        self.publish("one")
+        install = self._folder_without_git()
+        (install / "mine.txt").write_text("custom", encoding="utf-8")
+        tip = self.publish("two")
+        res = self.run_get()
+        self.assertIn(f"MANAGER head={tip}", res.stdout)
+        self.assertEqual((install / ".env").read_text(encoding="utf-8"), "SECRET=1\n")
+        self.assertEqual((install / "data" / "db.txt").read_text(encoding="utf-8"), "rows")
+        (previous,) = self.tmp.glob("PGClockBot.old.*")
+        self.assertTrue((previous / "mine.txt").exists())
+
+    def test_a_failed_clone_leaves_the_folder_as_it_was(self) -> None:
+        self.publish("one")
+        install = self._folder_without_git()
+        shutil.rmtree(self.origin)
+        self.run_get(expect=1)
+        self.assertEqual((install / "data" / "db.txt").read_text(encoding="utf-8"), "rows")
+        self.assertTrue((install / ".env").exists())
+        self.assertEqual([p.name for p in self.tmp.glob("PGClockBot*")], ["PGClockBot"])
+
+    def test_a_failed_runtime_copy_stops_before_any_change(self) -> None:
+        old = self.publish("one")
+        install = self.clone_install()
+        (install / ".env").write_text("SECRET=1\n", encoding="utf-8")
+        self.publish("two")
+        broken_cp = self.bin / "cp"
+        broken_cp.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+        broken_cp.chmod(0o755)
+        self.run_get(expect=1, PGCLOCK_CHANNEL="main")
+        self.assertEqual(_git(install, "rev-parse", "HEAD"), old)
 
     def test_fresh_server_clones_and_hands_off_to_manager(self) -> None:
         tip = self.publish("one")

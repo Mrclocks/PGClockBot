@@ -763,17 +763,24 @@
       </button>`;
   }
 
+  /** The plan that fits the customer's real usage, above the list; nothing when the server has no suggestion. */
+  function renewSuggestionHtml(suggestion, serviceId) {
+    if (!suggestion || !suggestion.plan) return "";
+    return `<p class="sm">${esc(suggestion.reason)}</p><div class="plan-list">${renewPlanButton(suggestion.plan, serviceId)}</div>`;
+  }
+
   /** The service's own plan first, then the shop's categories (and «سایر»), like the bot. */
   function renewChoicesHtml(data, serviceId) {
     const d = data || {};
     if (d.unavailable) return emptyHtml(d.unavailable);
-    if (!d.grouped) return renewPlansHtml(d.plans, serviceId);
+    const suggested = renewSuggestionHtml(d.suggestion, serviceId);
+    if (!d.grouped) return suggested + renewPlansHtml(d.plans, serviceId);
     const categories = (d.categories || []).filter((c) => (c.plans || []).length);
     const other = d.other || [];
     if (!d.current && !categories.length && !other.length) return emptyHtml("پلنی برای تمدید فعال نیست.");
     const buttons = categories.map((c) => renewCategoryButton(serviceId, String(Number(c.id) || 0), c.name, c.plans.length, c.description));
     if (other.length) buttons.push(renewCategoryButton(serviceId, OTHER_CATEGORY, "سایر", other.length));
-    return `<p class="muted sm">پلن فعلی را تمدید کنید یا از دسته‌ها پلن دیگری انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
+    return `${suggested}<p class="muted sm">پلن فعلی را تمدید کنید یا از دسته‌ها پلن دیگری انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
       ${d.current ? `<div class="plan-list">${renewPlanButton(d.current, serviceId)}</div>` : ""}
       <div class="plan-list">${buttons.join("")}</div>`;
   }

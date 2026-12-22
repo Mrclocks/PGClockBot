@@ -1,6 +1,8 @@
 """Normalize and parse numeric text across web + bot (EN / Persian / Arabic digits)."""
 from __future__ import annotations
 
+import math
+
 _FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
 _AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 _TO_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
@@ -40,8 +42,16 @@ def parse_int(text: str | None, *, default: int | None = None) -> int:
         raise ValueError("empty")
     # Allow "12.0" style from number inputs
     if "." in raw:
-        return int(float(raw))
+        return int(_finite(raw))
     return int(raw)
+
+
+def _finite(raw: str) -> float:
+    """``float`` accepts "nan" and "inf", and every later range check lets NaN through."""
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("not a finite number")
+    return value
 
 
 def parse_float(text: str | None, *, default: float | None = None) -> float:
@@ -50,7 +60,7 @@ def parse_float(text: str | None, *, default: float | None = None) -> float:
         if default is not None:
             return default
         raise ValueError("empty")
-    return float(raw)
+    return _finite(raw)
 
 
 def parse_optional_int(text: str | None) -> int | None:

@@ -31,7 +31,7 @@ from app.db.models import (
 from app.services.delivery_failures import missing_delivery_clause
 from app.services.demo_users import non_demo_customer
 from app.services.psp_settlement_review import REVIEW_PREFIX
-from app.services.service_cancellations import OPEN_OPERATOR_STATUSES
+from app.services.service_cancellations import waits_for_operator
 from app.services.ticket_scope import ticket_shop_clause
 from app.services.stale_receipts import decidable_receipt_clause, photo_receipt_clause
 
@@ -300,7 +300,7 @@ def _cancellation_filter(shop_id: int | None) -> tuple[ColumnElement[bool], ...]
         if shop_id is None
         else ServiceCancellation.reseller_id == int(shop_id)
     )
-    return (scope, ServiceCancellation.status.in_(OPEN_OPERATOR_STATUSES))
+    return (scope, waits_for_operator())
 
 
 async def count_open_cancellations(session: AsyncSession, *, shop_id: int | None) -> int:

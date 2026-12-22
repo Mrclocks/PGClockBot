@@ -223,7 +223,7 @@ class ApiKeyReportTests(_ProbeHarness):
         self.assertIs(caps["api_key_overrides_owner_role"], False)
         notes = public_pg_access_audit(caps)["notes"]
         self.assertEqual(len(notes), 1)
-        self.assertIn("«تمپلیت» و «گروه»", notes[0])
+        self.assertIn("«قالب» و «گروه»", notes[0])
 
     async def test_password_login_has_no_api_key_note(self) -> None:
         def panel(request: httpx.Request) -> httpx.Response:
@@ -237,7 +237,7 @@ class ApiKeyReportTests(_ProbeHarness):
         notes = public_pg_access_audit(caps)["notes"]
         self.assertEqual(len(notes), 1)
         self.assertIn("«گروه»", notes[0])
-        self.assertNotIn("«تمپلیت»", notes[0])
+        self.assertNotIn("«قالب»", notes[0])
 
     async def test_owner_report_has_no_notes(self) -> None:
         owner = {"id": 1, "username": "seller", "role": {"id": 1, "is_owner": True}}

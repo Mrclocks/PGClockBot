@@ -159,11 +159,11 @@ class StaffPgReadWriteWithCredentialsTests(unittest.IsolatedAsyncioTestCase):
                 )
 
     async def test_write_uses_staff_client_never_owner(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         fake = MagicMock()
         with (
-            patch("app.api.pg_pages.get_pg") as gp,
+            patch("app.api.pg_page_common.get_pg") as gp,
             patch(
                 "app.services.pasarguard.get_pg_for_staff",
                 new=AsyncMock(return_value=fake),
@@ -183,10 +183,10 @@ class StaffPgReadWriteWithCredentialsTests(unittest.IsolatedAsyncioTestCase):
         gp.assert_not_called()
 
     async def test_write_without_credentials_fail_closed(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         with (
-            patch("app.api.pg_pages.get_pg") as gp,
+            patch("app.api.pg_page_common.get_pg") as gp,
             patch(
                 "app.services.pasarguard.get_pg_for_staff",
                 new=AsyncMock(side_effect=PasarGuardError("رمز ذخیره نشده")),
@@ -200,7 +200,7 @@ class StaffPgReadWriteWithCredentialsTests(unittest.IsolatedAsyncioTestCase):
         gp.assert_not_called()
 
     async def test_assert_owned_user_uses_staff_client(self):
-        from app.api.pg_pages import _assert_owned_user
+        from app.api.pg_page_common import _assert_owned_user
 
         staff_pg = AsyncMock()
         staff_pg.get_user_by_id = AsyncMock(
@@ -209,7 +209,7 @@ class StaffPgReadWriteWithCredentialsTests(unittest.IsolatedAsyncioTestCase):
         owner = AsyncMock()
         owner.get_user_by_id = AsyncMock(return_value={"id": 5})
         with (
-            patch("app.api.pg_pages.get_pg", return_value=owner),
+            patch("app.api.pg_page_common.get_pg", return_value=owner),
             patch(
                 "app.services.pasarguard.get_pg_for_staff",
                 new=AsyncMock(return_value=staff_pg),
@@ -289,7 +289,7 @@ class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
     """
 
     async def test_pg_staff_never_gets_as_owner_true(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         with patch(
             "app.services.pasarguard.get_pg_for_staff",
@@ -309,9 +309,9 @@ class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(as_owner)
 
     async def test_full_owner_admin_gets_as_owner_true(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
-        with patch("app.api.pg_pages.get_pg", return_value=MagicMock()):
+        with patch("app.api.pg_page_common.get_pg", return_value=MagicMock()):
             _client, as_owner = await _staff_pg(
                 AsyncMock(),
                 {
@@ -327,9 +327,9 @@ class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(as_owner)
 
     async def test_hybrid_limited_admin_does_not_get_as_owner_true(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
-        with patch("app.api.pg_pages.get_pg", return_value=MagicMock()):
+        with patch("app.api.pg_page_common.get_pg", return_value=MagicMock()):
             _client, as_owner = await _staff_pg(
                 AsyncMock(),
                 {

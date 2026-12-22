@@ -42,7 +42,27 @@ def _cb(data: str = "adm:st:hub"):
     return cb
 
 
+OPERATOR = SimpleNamespace(role="admin", telegram_id=42)
+
+
 class InlineSettingsFlowTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        patcher = patch("app.config.get_settings", return_value=SimpleNamespace(admin_ids={42}))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def test_an_operator_removed_while_in_settings_is_refused_at_the_next_step(self):
+        async def nxt(event, data):
+            raise AssertionError("must not run")
+
+        removed = SimpleNamespace(role="admin", telegram_id=43)  # the row still says admin
+        for user in (removed, None):
+            cb = _cb("adm:st:sup:add")
+            await _RequireBotOwnerPrincipal()(
+                nxt, cb, {"session": None, "db_user": user, "state": _state(level="admin_settings"), "is_reseller_bot": False}
+            )
+            self.assertEqual(cb.answer.await_args.args[0], OWNER_REQUIRED_MESSAGE)
+
     def test_support_add_has_session_for_aiogram_di(self):
         co = CallableObject(callback=support_add_start)
         self.assertIn("session", co.params)
@@ -101,7 +121,7 @@ class InlineSettingsFlowTests(unittest.IsolatedAsyncioTestCase):
         out = await mw(
             nxt,
             cb,
-            {"session": None, "db_user": None, "state": state, "is_reseller_bot": False},
+            {"session": None, "db_user": OPERATOR, "state": state, "is_reseller_bot": False},
         )
         self.assertEqual(out, "add")
         self.assertTrue(ran.get("ok"))
@@ -152,7 +172,7 @@ class InlineSettingsFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(
             await bot_admin_settings_in_flow(
                 msg,
-                {"state": state},
+                {"state": state, "db_user": OPERATOR},
             )
         )
 

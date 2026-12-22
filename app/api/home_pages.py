@@ -16,7 +16,7 @@ from app.services.dashboard_trend import empty_trend, own_account_summary, sales
 from app.services.host_gauges import gauges_json, local_host_gauges
 from app.services.home_overview import build_home_overview, reseller_shop_summary
 from app.services.inbox_entries import inbox_entries
-from app.services.panel_inbox import build_inbox_context
+from app.services.panel_inbox import EMPTY_ACTION, build_inbox_context, safe_action_center
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services import pg_link_health
 from app.services.pg_read_cache import NODE_LIST_MAX_AGE_SEC
@@ -79,16 +79,6 @@ def _unchecked_overview():
     return ov
 
 
-_EMPTY_ACTION = {
-    "pending": 0,
-    "tickets": 0,
-    "failures": 0,
-    "expiring": 0,
-    "entries": [],
-    "has_items": False,
-}
-
-
 async def _safe_funnel(session: AsyncSession, *, reseller_id: int | None):
     from app.services.db_safe import rollback_quiet
     from app.services.funnel_metrics import funnel_summary
@@ -138,20 +128,6 @@ def kpi_links(staff: dict | None) -> dict[str, bool]:
     return {"payments": can_shop(authz, "payments"), "tickets": can_shop(authz, "tickets")}
 
 
-async def _safe_action_center(session: AsyncSession, *, reseller_id: int | None, expire_days: int = 3):
-    from app.services.db_safe import rollback_quiet
-    from app.services.action_center import build_action_center
-
-    try:
-        return await build_action_center(
-            session, reseller_id=reseller_id, expire_days=expire_days
-        )
-    except Exception:
-        logger.exception("action_center failed reseller_id=%s", reseller_id)
-        await rollback_quiet(session)
-        return dict(_EMPTY_ACTION)
-
-
 async def _parallel_home_ops(*, reseller_id: int | None, funnel_enabled: bool, expire_days: int):
     """Run funnel / periods / action-center on isolated sessions (safe gather)."""
     from app.services.home_overview import empty_period_stats
@@ -168,7 +144,7 @@ async def _parallel_home_ops(*, reseller_id: int | None, funnel_enabled: bool, e
 
     async def _action():
         async with SessionLocal() as s:
-            return await _safe_action_center(
+            return await safe_action_center(
                 s, reseller_id=reseller_id, expire_days=expire_days
             )
 
@@ -176,7 +152,7 @@ async def _parallel_home_ops(*, reseller_id: int | None, funnel_enabled: bool, e
     if not isinstance(periods, dict):
         periods = empty_period_stats()
     if not isinstance(action, dict):
-        action = dict(_EMPTY_ACTION)
+        action = dict(EMPTY_ACTION)
     if not isinstance(funnel, dict):
         funnel = dict(_EMPTY_FUNNEL)
     return funnel, periods, action
@@ -776,7 +752,7 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
             return RedirectResponse(dest_target, status_code=303)
 
         periods = empty_period_stats()
-        action = dict(_EMPTY_ACTION)
+        action = dict(EMPTY_ACTION)
         if dest_target == "home.html" or is_platform_admin(staff):
             return (
                 "home.html",
@@ -827,7 +803,7 @@ def register_home_pages(app, *, render, require_admin, require_staff, get_db):
             return RedirectResponse(dest_target, status_code=303)
 
         periods = empty_period_stats()
-        action = dict(_EMPTY_ACTION)
+        action = dict(EMPTY_ACTION)
         if dest_target == "home.html" or is_platform_admin(staff):
             show_pg_nodes = "pg_nodes" in (staff.get("pg_permissions") or [])
             return (

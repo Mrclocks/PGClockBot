@@ -88,7 +88,7 @@ class InstallMenuChannelTests(unittest.TestCase):
 
     def test_sync_uses_explicit_channel_refspec(self):
         src = SH.read_text(encoding="utf-8")
-        sync = src.split("sync_code_to_channel() {", 1)[1].split("panel_is_installed() {", 1)[0]
+        sync = src.split("fetch_channel_code() {", 1)[1].split("panel_is_installed() {", 1)[0]
         self.assertIn("+refs/heads/${ch}:refs/remotes/origin/${ch}", sync)
         self.assertIn("+refs/heads/*:refs/remotes/origin/*", sync)
         self.assertIn("git remote set-url origin", sync)

@@ -245,7 +245,7 @@
             
             <a class="guide-nav-link" href="../pg-templates/index.html">
               <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-              <span class="guide-nav-text">تمپلیت‌های کاربر</span>
+              <span class="guide-nav-text">قالب‌های کاربر</span>
             </a>
             
           </div>
@@ -314,13 +314,13 @@ curl http://127.0.0.1:9000/health</code></pre>
 <div class="guide-callout guide-callout--tip"><strong class="guide-callout-label">نکته</strong><p>از خود سرور <code>curl http://127.0.0.1:9000/health</code> بگیرید. اگر لوکال سالم است و از بیرون نه، مشکل شبکه/فایروال است نه اپ.</p></div>
 <h2 id="پاسارگارد-قطع-است">پاسارگارد قطع است</h2>
 <ul><li><code>PG_BASE_URL</code> را بدون مسیر اضافی اشتباه چک کنید</li><li>یوزر/رمز یا توکن را عوض کنید و ذخیره کنید</li><li>از سرور به آدرس پنل PG پینگ/curl بگیرید</li><li>منوی آبی PG را با اکانت مالک مقایسه کنید</li></ul>
-<p>علائم رایج در فروشگاه: تأیید رسید می‌شود ولی سرویس ساخته نمی‌شود؛ تمپلیت در پلن خالی است.</p>
+<p>علائم رایج در فروشگاه: تأیید رسید می‌شود ولی سرویس ساخته نمی‌شود؛ قالب در پلن خالی است.</p>
 <h2 id="منو-خالی--صفحه-با-لینک-مستقیم-باز-نمیشود">منو خالی / صفحه با لینک مستقیم باز نمی‌شود</h2>
 <p>بیشتر «باگ‌های عجیب منو» در واقع <a href="../roles/index.html">نقش و دسترسی</a> هستند:</p>
 <div class="guide-table-wrap" role="region" aria-label="جدول" tabindex="0"><table><thead><tr><th>علامت</th><th>احتمال</th></tr></thead><tbody><tr><td>بکاپ/آپدیت نیست</td><td>نقش غیرمالک است → <code>/security</code></td></tr><tr><td>پیام گروهی نیست</td><td>فقط <code>admin</code> دارد</td></tr><tr><td>تیکت نیست</td><td>نقش <code>principal</code> معمولاً تیکت ندارد</td></tr><tr><td>فروشگاه CRM نیست</td><td><code>principal</code>/<code>pg_staff</code> بدون <code>reseller</code></td></tr><tr><td>مشتریان خالی</td><td>ربات فروشگاه دیگری است</td></tr></tbody></table></div>
 <p>اول ببینید با اکانت مالک همان صفحه باز می‌شود یا نه؛ بعد از تغییر نقش یک‌بار <strong>خروج</strong> و ورود کنید.</p>
 <h2 id="صف-رسید-و-تحویل-سرویس">صف رسید و تحویل سرویس</h2>
-<ol><li>فیلتر مالی روی «منتظر تأیید»</li><li>پیام خطا روی سفارش را بخوانید</li><li>پلن → تمپلیت/گروه</li><li>اتصال <code>/pg</code></li><li>سقف نماینده/ادمین</li></ol>
+<ol><li>فیلتر مالی روی «منتظر تأیید»</li><li>پیام خطا روی سفارش را بخوانید</li><li>پلن → قالب/گروه</li><li>اتصال <code>/pg</code></li><li>سقف نماینده/ادمین</li></ol>
 <h2 id="نشان-صف-در-بات-ادمین--نماینده">نشان صف در بات (ادمین / نماینده)</h2>
 <p>در صفحهٔ اول پنل ادمین و پنل نماینده، کارهای منتظر (رسید، تیکت، تحویل) بالای صفحه دکمهٔ جدا دارند و یک خط خلاصه دیده می‌شود؛ همین عددها کنار «رسیدها» و «سفارش‌ها» در «فروش و پلن‌ها» و کنار «تیکت‌ها» در «کاربران» هم هست. شمارش <strong>لغو</strong> فقط خلاصه است؛ لیست لغو هنوز در <a href="../finance/index.html">مدیریت مالی</a> وب است.</p>
 <div class="guide-callout guide-callout--warn"><strong class="guide-callout-label">هشدار</strong><p>عددهای ربات فروشگاه فقط صف همان فروشگاه است. ادمین پلتفرم صف نماینده را در بات نمی‌بیند (و برعکس). اگر عدد بات با وب فرق دارد، اول فیلتر فروشگاه/دمو را در مالی چک کنید.</p></div>
@@ -344,7 +344,7 @@ curl http://127.0.0.1:9000/health</code></pre>
             
             <a class="guide-pager-btn guide-pager-prev" href="../pg-templates/index.html">
               <span class="guide-pager-dir">قبلی</span>
-              <span class="guide-pager-title">تمپلیت‌های کاربر</span>
+              <span class="guide-pager-title">قالب‌های کاربر</span>
             </a>
             
             

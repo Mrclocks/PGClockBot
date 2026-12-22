@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_pages import _no_store
 from app.db.models import BotUser
 from app.services.miniapp_auth import (
@@ -31,16 +32,6 @@ from app.services.miniapp_shop import mini_scope
 from app.services.referral_registration import ReferralRequired, normalize_referral_code
 
 REFERRAL_CODE_MAX_CHARS = 64
-
-
-async def _json_object(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "درخواست نامعتبر است") from None
-    if not isinstance(body, dict):
-        raise HTTPException(400, "درخواست نامعتبر است")
-    return body
 
 
 def _referral_code(body: dict) -> str:
@@ -72,7 +63,7 @@ def register_miniapp_onboarding(app: FastAPI, *, get_db) -> None:
     @app.post("/api/mini/onboarding/referral")
     async def mini_onboarding_referral(request: Request, session: AsyncSession = Depends(get_db)):
         """Register with a typed referral code; someone already registered just gets their next step."""
-        code = _referral_code(await _json_object(request))
+        code = _referral_code(await json_object(request))
         try:
             throttle_referral_try(await verified_telegram_id(session, request))
         except OnboardingThrottled as exc:

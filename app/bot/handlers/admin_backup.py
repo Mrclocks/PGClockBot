@@ -23,8 +23,9 @@ from aiogram.types import (
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner_handler
-from app.bot.admin_menu_entries import SETTINGS_HUB_CALLBACK
+from app.bot.admin_menu_entries import BACKUP
 from app.bot.nav_inline import admin_backup_hub_keyboard, with_inline_back
+from app.bot.settings_groups import back_from_door
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.chat_records import keep_sent
@@ -37,6 +38,7 @@ from app.services.backup import (
     restore_backup,
     save_uploaded_backup,
 )
+from app.services.backup_export import PassphraseMissing, exported, saved_passphrase
 from app.services.backup_settings import prune_to_configured_retention
 from app.services.updates import local_version
 from app.services import bot_feedback_texts as feedback
@@ -46,12 +48,17 @@ from app.services.users import get_all_settings
 
 # Bot API getFile refuses larger files.
 BOT_DOWNLOAD_LIMIT_BYTES = 20 * 1024 * 1024
+UPLOAD_PROMPT = (
+    "فایل بکاپ (.zip یا نسخهٔ رمزدار .zip.enc) را در همین گفتگو بفرستید (تا ۲۰ مگابایت).\n"
+    "بزرگ‌تر از آن: وب‌پنل ← تنظیمات ← بکاپ ← ریستور (تا ۵۰۰ مگابایت)، یا منوی سرور (pgclock.sh) بدون سقف."
+)
 
 router = Router(name="admin_backup")
 
 
 class BackupStates(StatesGroup):
     waiting_upload = State()
+    waiting_passphrase = State()
     confirm_restore = State()
 
 
@@ -63,7 +70,7 @@ def backup_hub_markup(backups: list[dict] | None, ui: dict | None) -> InlineKeyb
     """The backup panel: create / upload actions, the backup files, «بازگشت» to the settings hub."""
     hub = admin_backup_hub_keyboard(ui)
     actions = [list(row) for row in hub.inline_keyboard[:-1]]  # its own «بازگشت» comes after the files
-    files = with_inline_back(kb.backup_files_keyboard(backups), ui, SETTINGS_HUB_CALLBACK)
+    files = with_inline_back(kb.backup_files_keyboard(backups), ui, back_from_door(BACKUP.callback))
     return InlineKeyboardMarkup(inline_keyboard=actions + [list(row) for row in files.inline_keyboard])
 
 
@@ -203,16 +210,17 @@ async def backup_create(callback: CallbackQuery, db_user: BotUser, session: Asyn
         f"نسخه: <code>{result.get('app_version')}</code>\n"
         f".env: <b>{'شامل .env (اسرار)' if result.get('include_env') else 'بدون .env'}</b>"
     )
+    if result.get("limit_warning"):
+        caption += f"\n⚠️ {result['limit_warning']}"
     if callback.message:
         try:
-            with keep_sent():  # a backup file must stay downloadable
-                await callback.message.answer_document(
-                    FSInputFile(path, filename=path.name),
-                    caption=caption,
-                )
+            await _send_encrypted(callback.message, session, path, caption)
+        except PassphraseMissing as exc:
+            await callback.message.answer(f"{caption}\n\n🔐 {exc}")
         except Exception:
             await callback.message.answer(
-                caption + f"\n\nدانلود از وب‌پنل: تنظیمات ← بکاپ\nمسیر: <code>{path}</code>"
+                caption + f"\n\nفایل در تلگرام ارسال نشد (سقف ارسال ربات ۴۹ مگابایت است)."
+                f"\nدانلود از وب‌پنل: تنظیمات ← بکاپ\nمسیر: <code>{path}</code>"
             )
         backups = await asyncio.to_thread(list_backups)
         await callback.message.answer(
@@ -248,9 +256,15 @@ async def backup_item(callback: CallbackQuery, db_user: BotUser):
         await safe_edit_text(callback.message, text, reply_markup=_item_keyboard(backup_id))
 
 
+async def _send_encrypted(message: Message, session: AsyncSession, path: Path, caption: str) -> None:
+    async with exported(session, path) as sealed:
+        with keep_sent():  # a backup file must stay downloadable
+            await message.answer_document(FSInputFile(sealed, filename=sealed.name), caption=caption)
+
+
 @router.callback_query(F.data.startswith("adm:backup:dl:"))
 @require_bot_owner_handler
-async def backup_download(callback: CallbackQuery, db_user: BotUser):
+async def backup_download(callback: CallbackQuery, db_user: BotUser, session: AsyncSession):
     if not _is_admin(db_user):
         await callback.answer(feedback.NOT_ADMIN, show_alert=True)
         return
@@ -262,11 +276,9 @@ async def backup_download(callback: CallbackQuery, db_user: BotUser):
     await callback.answer("ارسال فایل…")
     if callback.message:
         try:
-            with keep_sent():  # a backup file must stay downloadable
-                await callback.message.answer_document(
-                    FSInputFile(path, filename=path.name),
-                    caption=f"⬇️ {path.name}",
-                )
+            await _send_encrypted(callback.message, session, path, f"⬇️ {path.name}")
+        except PassphraseMissing as exc:
+            await callback.message.answer(f"🔐 {exc}")
         except Exception as e:
             await callback.message.answer(
                 f"❌ ارسال ممکن نشد (حجم زیاد؟):\n{user_safe_error(e)}"
@@ -393,7 +405,7 @@ async def backup_upload_ask(callback: CallbackQuery, db_user: BotUser, state: FS
     await ask_text(
         callback,
         state,
-        prompt="فایل ZIP بکاپ را در همین گفتگو بفرستید.",
+        prompt=UPLOAD_PROMPT,
         cancel_code="adm_bak",
         return_to="adm:backup",
         fsm_state=BackupStates.waiting_upload,
@@ -421,7 +433,7 @@ def _new_temp_zip_path() -> str:
 
 @router.message(BackupStates.waiting_upload, F.document)
 @require_bot_owner_handler
-async def backup_upload_file(message: Message, db_user: BotUser, state: FSMContext):
+async def backup_upload_file(message: Message, db_user: BotUser, state: FSMContext, session: AsyncSession):
     if not _is_admin(db_user):
         await state.clear()
         return
@@ -429,15 +441,21 @@ async def backup_upload_file(message: Message, db_user: BotUser, state: FSMConte
     if not doc:
         return
     name = (doc.file_name or "").lower()
-    if not name.endswith(".zip"):
-        await message.answer("فقط فایل .zip بکاپ پذیرفته می‌شود.")
+    if not name.endswith((".zip", ".zip.enc")):
+        await message.answer("فقط فایل .zip یا .zip.enc بکاپ پذیرفته می‌شود.")
         return
     if (doc.file_size or 0) > BOT_DOWNLOAD_LIMIT_BYTES:
         await message.answer(
             "ربات تلگرام فایل بزرگ‌تر از ۲۰ مگابایت را دریافت نمی‌کند. "
-            "این بکاپ را از وب‌پنل ← بکاپ / ریستور ← ریستور ← «آپلود بکاپ» بارگذاری کنید."
+            "این بکاپ را از وب‌پنل ← بکاپ / ریستور ← ریستور ← «آپلود بکاپ» بارگذاری کنید (تا ۵۰۰ مگابایت)؛ "
+            "بزرگ‌تر از آن را از منوی سرور (pgclock.sh ← Backup & restore) ریستور کنید."
         )
         return
+    await _keep_upload(message, state, doc, passphrases=(await saved_passphrase(session),))
+
+
+async def _keep_upload(message: Message, state: FSMContext, doc: Document, *, passphrases: tuple[str, ...]) -> None:
+    """Download and check the file; an encrypted one that no passphrase opens asks for its passphrase."""
     await message.answer("⏳ در حال دریافت و بررسی…")
     try:
         content = await _download_upload_bytes(message.bot, doc)
@@ -445,10 +463,21 @@ async def backup_upload_file(message: Message, db_user: BotUser, state: FSMConte
             save_uploaded_backup,
             content,
             filename=doc.file_name or "",
+            passphrases=passphrases,
         )
     except Exception as e:
         await state.clear()
         await message.answer(f"❌ آپلود انجام نشد:\n{user_safe_error(e)}")
+        return
+    if result.get("needs_passphrase"):
+        from app.bot.nav_input import ask_text  # app.bot.nav_input imports the handlers
+
+        await state.update_data(upload_file_id=doc.file_id, upload_name=doc.file_name or "")
+        await ask_text(
+            message, state,
+            prompt=f"🔐 {result['error']}\nرمز را بفرستید؛ پیام شما بلافاصله از گفتگو پاک می‌شود.",
+            cancel_code="adm_bak", return_to="adm:backup", fsm_state=BackupStates.waiting_passphrase,
+        )
         return
     await state.clear()
     if not result.get("ok"):
@@ -459,6 +488,24 @@ async def backup_upload_file(message: Message, db_user: BotUser, state: FSMConte
         f"شناسه: <code>{result.get('id')}</code>",
         reply_markup=_item_keyboard(result["id"]),
     )
+
+
+@router.message(BackupStates.waiting_passphrase, F.text)
+@require_bot_owner_handler
+async def backup_upload_passphrase(message: Message, session: AsyncSession, db_user: BotUser, state: FSMContext):
+    if not _is_admin(db_user):
+        await state.clear()
+        return
+    text = (message.text or "").strip()
+    if kb.is_cancel_text(text):
+        await backup_upload_cancel(message, session, db_user, state)
+        return
+    from app.bot.nav_input import delete_user_message  # app.bot.nav_input imports the handlers
+
+    await delete_user_message(message)
+    data = await state.get_data()
+    doc = Document(file_id=str(data.get("upload_file_id") or ""), file_unique_id="upload", file_name=data.get("upload_name"))
+    await _keep_upload(message, state, doc, passphrases=(text,))
 
 
 @router.message(BackupStates.waiting_upload)

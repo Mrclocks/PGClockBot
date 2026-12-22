@@ -20,6 +20,7 @@ from app.services.alert_thresholds import (
 from app.services.auto_renew_settings import BOT_FIELDS as AUTO_RENEW_BOT_FIELDS
 from app.services.auto_renew_timing import TIMING_BOUNDS
 from app.services.trial_guard import MAX_WAIT_MINUTES
+from app.services.unpaid_order_settings import BOT_FIELDS as UNPAID_REMINDER_BOT_FIELDS, REMINDER_BOUNDS
 
 # (key, short label, kind) — the shape of every bot settings field.
 Field = tuple[str, str, str]
@@ -39,6 +40,7 @@ USAGE_ALERT_FIELDS: list[Field] = [
     ("first_use_nudge_enabled", "پیام کمکی سرویس بدون مصرف", "toggle"),
     ("first_connect_notice_enabled", "پیام تبریک اولین اتصال", "toggle"),
     ("first_connect_text", "متن تبریک اولین اتصال", "textarea"),
+    *UNPAID_REMINDER_BOT_FIELDS,
 ]
 
 # Same keys as the web «تمدید خودکار سرویس» group; a shop has its own copy.
@@ -116,6 +118,7 @@ OPERATION_NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     "receipt_match_window_minutes": (1, MAX_RECEIPT_MATCH_MINUTES),
     "trial_min_account_minutes": (0, MAX_WAIT_MINUTES),
     **TIMING_BOUNDS,
+    **REMINDER_BOUNDS,
 }
 
 # The unit of each alert threshold, with the web's labels; only the chosen unit is compared.
