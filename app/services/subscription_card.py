@@ -1,0 +1,77 @@
+"""What the status card of «اشتراک من» says: one headline, its colour, and the capacity bars.
+
+The same card serves a representative (its package) and a sub-representative (its share). It only
+reads what the page already loaded; prices and rules stay in ``reseller_package``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from app.services.billing import GB
+from app.services.formatting import format_number
+from app.services.pg_admin_subscription import STATUS_ACTIVE, WARN_DAYS_BEFORE
+from app.services.pg_overview import traffic_meter, users_meter
+from app.services.representative_desk import OwnShare
+from app.services.representative_shares import Share, total_of
+from app.services.reseller_package import PackageOverview
+from app.services.users_ops import days_until
+from app.services.web_numbers import persian_display
+
+_persian_number = persian_display(format_number)
+
+_BADGE_TONES = {"ok": "ok", "warn": "warn", "pending": "warn"}
+
+
+@dataclass(frozen=True, slots=True)
+class SubscriptionCard:
+    # ``tone`` is a colour of the status card (docs/DESIGN_SYSTEM.md §6-4): ok, warn or err.
+    tone: str
+    caption: str
+    headline: str
+    status: str
+    expires_at_iso: str | None = None
+    # Label and meter of each bar; empty when the live usage is unknown.
+    meters: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    # The capacity itself, shown in place of the bars while the panel does not answer.
+    total: Share | None = None
+
+
+def _period(overview: PackageOverview, now: datetime) -> tuple[str, str, str, str]:
+    """Tone, caption, headline and status word of the package's time."""
+    sub = overview.sub
+    expires = datetime.fromisoformat(overview.expires_at_iso) if overview.expires_at_iso else None
+    left = days_until(expires, now=now)
+    if left == 0 or (sub is not None and sub.access_status != STATUS_ACTIVE):
+        return "err", "وضعیت اشتراک", "تمام شده", "برای باز شدن فروش تمدید کنید"
+    if left is None:
+        return "ok", "مدت اشتراک", "بدون انقضا", "فعال"
+    tone, status = ("warn", "رو به پایان") if left <= WARN_DAYS_BEFORE else ("ok", "فعال")
+    return tone, "تا پایان اشتراک", f"{_persian_number(left)} روز", status
+
+
+def package_card(overview: PackageOverview, now: datetime) -> SubscriptionCard:
+    """The card of a representative that buys its own package."""
+    tone, caption, headline, status = _period(overview, now)
+    total, usage = total_of(overview.sub), overview.usage
+    meters = [
+        ("حجم", traffic_meter(usage.used_bytes, total.gb * GB)), ("کاربران", users_meter(usage.users, total.users)),
+    ] if usage is not None else []
+    return SubscriptionCard(tone, caption, headline, status, overview.expires_at_iso, meters, total)
+
+
+def share_card(share: OwnShare) -> SubscriptionCard:
+    """The card of a sub-representative: how much of its share is still to sell."""
+    card = share.card
+    badge, status = card.status
+    if card.share.gb:
+        caption, headline = "مانده برای فروش", f"{_persian_number(card.unsold_gb)} گیگ"
+    else:
+        caption, headline = "حجم شما", "به‌اندازهٔ مصرف" if card.is_payg else "تعیین نشده"
+    return SubscriptionCard(
+        tone=_BADGE_TONES.get(badge, "err"), caption=caption, headline=headline, status=status,
+        expires_at_iso=share.expires_at.isoformat() if share.expires_at else None,
+        meters=[("حجم فروخته‌شده", traffic_meter(card.sold_gb * GB, card.share.gb * GB))] if card.share.gb else [],
+    )

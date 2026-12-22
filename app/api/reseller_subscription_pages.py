@@ -9,6 +9,7 @@ owner's wallet.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 from fastapi import Depends, Form, HTTPException, Request
@@ -16,7 +17,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.db_safe import rollback_quiet
 from app.services.redact import user_safe_error
@@ -34,6 +34,7 @@ from app.services.reseller_plan_extra_packs import (
 )
 from app.services.representative_desk import own_share
 from app.services.reseller_package import package_overview, renew_package, renewal_effect
+from app.services.subscription_card import package_card, share_card
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,7 @@ def register_reseller_subscription_pages(app, *, render, require_staff, get_db) 
         request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db),
     ):
         if (share := await own_share(session, staff)) is not None:
-            return render(request, "my_share.html", {"staff": staff, "share": share})
+            return render(request, "my_share.html", {"staff": staff, "share": share, "card": share_card(share)})
         owner, profile = await shop_owner_context(session, staff)
         ctx: dict = {
             "staff": staff,
@@ -89,7 +90,6 @@ def register_reseller_subscription_pages(app, *, render, require_staff, get_db) 
             "overview": None,
             "unavailable": "",
             "extras": None,
-            "bot_username": (get_settings().bot_username or "").lstrip("@"),
             "flash_ok": request.query_params.get("ok"),
             "flash_err": request.query_params.get("err"),
         }
@@ -99,6 +99,7 @@ def register_reseller_subscription_pages(app, *, render, require_staff, get_db) 
             ctx["unavailable"] = user_safe_error(exc, fallback="اشتراک این فروشگاه در دسترس نیست")
             return render(request, "my_subscription.html", ctx)
         ctx["overview"] = overview
+        ctx["card"] = package_card(overview, datetime.now(timezone.utc))
         current = overview.current
         if plan_allows_buy_extra(current):
             ctx["extras"] = {

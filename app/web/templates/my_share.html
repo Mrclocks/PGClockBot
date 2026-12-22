@@ -1,27 +1,26 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header %}
+{% from "_subscription_card.html" import subscription_status %}
 {% block title %}اشتراک من{% endblock %}
 {% block content %}
-{{ page_header('card', 'اشتراک من') }}
-{% set badge, word = share.card.status %}
-{% if share.card.refusal %}<div class="flash warn">{{ share.card.refusal }}</div>{% endif %}
-<div class="card">
-  <h2>سهم شما</h2>
-  <ul class="bc-lines">
-    <li><span class="bc-line-copy"><strong>وضعیت</strong></span><span class="badge {{ badge }}">{{ word }}</span></li>
-    <li><span class="bc-line-copy"><strong>حجم</strong></span>
-      <span class="bc-line-value">{% if share.card.share.gb %}{{ share.card.share.gb | num }} گیگ{% elif share.card.is_payg %}پرداخت به‌اندازهٔ مصرف{% else %}تعیین نشده{% endif %}</span></li>
-    <li><span class="bc-line-copy"><strong>فروخته‌شده</strong><small>جمع حجم سرویس‌هایی که به مشتریان داده‌اید</small></span>
-      <span class="bc-line-value">{{ share.card.sold_gb | num }} گیگ</span></li>
-    {% if share.card.share.gb %}
-    <li><span class="bc-line-copy"><strong>باقی‌مانده برای فروش</strong></span>
-      <span class="bc-line-value">{{ share.card.unsold_gb | num }} گیگ</span></li>
-    {% endif %}
-    <li><span class="bc-line-copy"><strong>سقف کاربر</strong></span>
-      <span class="bc-line-value">{% if share.card.share.users %}{{ share.card.share.users | num }} کاربر{% else %}نامحدود{% endif %}</span></li>
-    <li><span class="bc-line-copy"><strong>اعتبار تا</strong></span>
-      <span class="bc-line-value">{% if share.expires_at %}{{ share.expires_at | datetime }}{% else %}نامحدود{% endif %}</span></li>
-  </ul>
-  <p class="muted">برای حجم یا کاربر بیشتر، با نماینده‌ای که این حساب را ساخته است هماهنگ کنید.</p>
+{{ page_header('payments', 'اشتراک من') }}
+{% set own = share.card %}
+{% if own.refusal %}<div class="flash warn">{{ own.refusal }}</div>{% endif %}
+<div class="sub-top">
+  <section class="card sub-stack" aria-labelledby="share-title">
+    <h2 id="share-title">سهم شما</h2>
+    {{ subscription_status(card) }}
+  </section>
+  <section class="card sub-stack" aria-labelledby="share-details-title">
+    <h2 id="share-details-title">جزئیات</h2>
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong>فروخته‌شده</strong><small>جمع حجم سرویس‌هایی که به مشتریان داده‌اید</small></span>
+        <span class="bc-line-value">{{ own.sold_gb | num }} گیگ</span></li>
+      <li><span class="bc-line-copy"><strong>سقف کاربر</strong></span>
+        <span class="bc-line-value">{% if own.share.users %}{{ own.share.users | num }} کاربر{% else %}نامحدود{% endif %}</span></li>
+      {% if not share.expires_at %}<li><span class="bc-line-copy"><strong>پایان اشتراک</strong></span><span class="bc-line-value">بدون انقضا</span></li>{% endif %}
+    </ul>
+    <small class="muted">برای حجم یا کاربر بیشتر، با نماینده‌ای که این حساب را ساخته است هماهنگ کنید.</small>
+  </section>
 </div>
 {% endblock %}
