@@ -9,11 +9,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import back_to, panel_error_text
+from app.api.pg_route_support import PANEL_FAILURES, back_to, panel_error_text
 from app.services import pg_bulk_jobs as jobs
-from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
+from app.services.action_reasons import log_reasoned_action, reason_from_form
 from app.services.formatting import PG_USER_STATUS_FA
-from app.services.pasarguard import PasarGuardError
 from app.services.pg_user_list import STATUS_TABS
 from app.services.pg_user_scope import is_full_pg_owner
 from app.services.pg_user_sort import PG_USERS_PATH
@@ -21,7 +20,6 @@ from app.services.shop_scope import is_platform_admin, resolve_shop_scope_id
 from app.services.staff_audit import actor_from_staff
 
 BULK_PATH = "/pg/users/bulk"
-FAILURES = (ReasonRequired, ValueError, PasarGuardError)
 
 
 def may_run_bulk_changes(staff: dict) -> bool:
@@ -48,7 +46,7 @@ async def _page_context(session: AsyncSession) -> dict:
     if job is None and draft is None:
         try:
             context["choices"] = await jobs.load_choices(pg_pages.get_pg())
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             context["flash_err"] = panel_error_text(exc)
     return context
 
@@ -86,7 +84,7 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
             return back_to(PG_USERS_PATH, err=jobs.OWNER_ONLY)
         try:
             await jobs.save_draft(session, pg_pages.get_pg(), await request.form(), actor=_actor(staff))
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(BULK_PATH, err=panel_error_text(exc))
         return back_to(BULK_PATH)
 
@@ -101,7 +99,7 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
             reason = reason_from_form(await request.form())
             job = await jobs.start_draft(session, pg_pages.get_pg(), job_id, reason=reason, actor=_actor(staff))
             summary, total = job.summary, job.total
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(BULK_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
             session, staff, action="pg_users_bulk_change", target_type="pg_user", target_id=None,

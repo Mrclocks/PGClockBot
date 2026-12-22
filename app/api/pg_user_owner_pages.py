@@ -9,9 +9,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import back_to, fragment_error, panel_error_text
-from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
-from app.services.pasarguard import PasarGuardError
+from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
+from app.services.action_reasons import log_reasoned_action, reason_from_form
 from app.services.pg_user_owner import NOT_ALLOWED, change_owner, load_owner_change
 from app.services.shop_scope import is_platform_admin
 
@@ -38,7 +37,7 @@ def register_pg_user_owner_pages(app: FastAPI, *, render: Callable, require_pg_p
         try:
             user = await pg_pages._assert_owned_user(staff, user_id, session=session)
             change = await load_owner_change(session, pg_pages.get_pg(), user)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return render(request, "_pg_user_owner_body.html", {"change": change})
 
@@ -56,7 +55,7 @@ def register_pg_user_owner_pages(app: FastAPI, *, render: Callable, require_pg_p
             reason = reason_from_form(form)
             user = await pg_pages._assert_owned_user(staff, user_id, session=session)
             owner = await change_owner(session, pg_pages.get_pg(), user, str(form.get("admin_username") or ""))
-        except (ReasonRequired, ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return back_to(USERS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
             session, staff, action="pg_owner_change", target_type="pg_user", target_id=user_id, reason=reason

@@ -10,10 +10,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import back_to, fragment_error, panel_error_text
-from app.services.pasarguard import PasarGuardError
+from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.pg_form_numbers import RESET_STRATEGIES
-from app.services.pg_quota import PgQuotaError, assert_template_within_limits, load_staff_limit_snapshot
+from app.services.pg_quota import assert_template_within_limits, load_staff_limit_snapshot
 from app.services.pg_template_form import (
     TemplateValues,
     checked_group_ids,
@@ -27,7 +26,6 @@ from app.services.plans_catalog import template_allowed_for_staff
 TEMPLATES_PATH = "/pg/templates"
 NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
 OUT_OF_SCOPE = "تمپلیت خارج از دسترسی شماست"
-FAILURES = (ValueError, PasarGuardError, PgQuotaError)
 
 
 async def _client_for(session: AsyncSession, staff: dict, action: str, template_id: int | None = None) -> Any:
@@ -90,7 +88,7 @@ def register_pg_template_form_pages(
         try:
             client = await _client_for(session, staff, "create")
             return await template_form(request, session, staff, client, None, TemplateValues())
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
 
     @app.get("/pg/templates/{template_id}/edit", response_class=HTMLResponse)
@@ -104,7 +102,7 @@ def register_pg_template_form_pages(
             client = await _client_for(session, staff, "update", template_id)
             values = template_values(await client.get_user_template(template_id))
             return await template_form(request, session, staff, client, template_id, values)
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
 
     @app.post("/pg/templates")
@@ -115,7 +113,7 @@ def register_pg_template_form_pages(
     ) -> RedirectResponse:
         try:
             await _create(session, staff, await request.form())
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(TEMPLATES_PATH, err=panel_error_text(exc))
         return back_to(TEMPLATES_PATH, ok="تمپلیت ساخته شد")
 
@@ -128,6 +126,6 @@ def register_pg_template_form_pages(
     ) -> RedirectResponse:
         try:
             saved = await _edit(session, staff, template_id, await request.form())
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(TEMPLATES_PATH, err=panel_error_text(exc))
         return back_to(TEMPLATES_PATH, ok="تمپلیت ذخیره شد" if saved else "چیزی تغییر نکرده بود")
