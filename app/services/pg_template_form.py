@@ -170,10 +170,11 @@ def template_edit_payload(
     shown = template_values(template)
     payload = _changed_terms(form, shown)
     group_ids = _group_ids(form)
-    if not group_ids:
+    offered, hidden = shown.group_ids & visible_group_ids, shown.group_ids - visible_group_ids
+    if not group_ids and (offered or not hidden):
         raise ValueError(GROUPS_MSG)
-    if group_ids != shown.group_ids & visible_group_ids:
-        payload["group_ids"] = sorted(group_ids | (shown.group_ids - visible_group_ids))
+    if group_ids != offered:
+        payload["group_ids"] = sorted(group_ids | hidden)
     starts_waiting = payload.get("status", ON_HOLD if shown.on_first_connect else ACTIVE) == ON_HOLD
     period = payload.get("expire_duration", int(template.get("expire_duration") or 0))
     if starts_waiting and not period:

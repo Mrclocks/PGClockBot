@@ -10,9 +10,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import back_to, fragment_error, panel_error_text
+from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.action_reasons import log_reasoned_action, reason_from_form
-from app.services.pasarguard import PasarGuardError
 from app.services.pg_quota import PgQuotaError, assert_can_mutate_owned_users
 from app.services.pg_user_devices import load_user_devices, remove_device
 from app.services.pg_user_list import PG_USERS_PATH
@@ -54,7 +53,7 @@ def register_pg_user_device_pages(app: FastAPI, *, render: Callable, require_pg_
         try:
             client, user = await _owned_user(session, staff, user_id, "read")
             listing = await load_user_devices(client, user)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         can_remove = pg_pages.staff_pg_action(staff, "hwids", "delete")
         return render(request, "_pg_user_devices_body.html", {"listing": listing, "can_remove": can_remove})
@@ -70,7 +69,7 @@ def register_pg_user_device_pages(app: FastAPI, *, render: Callable, require_pg_
         try:
             reason = reason_from_form(await request.form())
             device = await remove_device(await _removable(session, staff, user_id), user_id, device_id)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return back_to(PG_USERS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
             session, staff, action="pg_device_delete", target_type="pg_user", target_id=user_id, reason=reason
@@ -88,7 +87,7 @@ def register_pg_user_device_pages(app: FastAPI, *, render: Callable, require_pg_
             reason = reason_from_form(await request.form())
             client = await _removable(session, staff, user_id)
             await client.reset_user_hwids(user_id)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return back_to(PG_USERS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
             session, staff, action="pg_devices_reset", target_type="pg_user", target_id=user_id, reason=reason
