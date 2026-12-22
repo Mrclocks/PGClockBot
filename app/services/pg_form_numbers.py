@@ -1,15 +1,19 @@
-"""Volumes and reset periods as the PasarGuard forms take and show them."""
+"""The text, numbers, volumes and reset periods the PasarGuard forms take and show."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
-from app.services.numbers import parse_float
+from app.services.numbers import parse_float, parse_int
 
 BYTES_PER_GB = 1024**3
 MAX_BYTES = 2**63 - 1
 RESET_STRATEGY_MSG = "دورهٔ ریست نامعتبر است"
 NO_RESET = "no_reset"
+MAX_PORT = 65535
+PORT_MSG = "پورت باید بین ۱ تا ۶۵۵۳۵ باشد"
+GROUP_REQUIRED_MSG = "حداقل یک گروه انتخاب کنید"
 
 # PasarGuard's reset periods with the words the panel shows for them.
 RESET_STRATEGIES = {
@@ -19,6 +23,20 @@ RESET_STRATEGIES = {
     "month": "ماهانه",
     "year": "سالانه",
 }
+
+
+def form_text(form: Mapping[str, Any], key: str) -> str:
+    return str(form.get(key) or "").strip()
+
+
+def bounded_int(text: str, *, low: int, high: int, message: str) -> int:
+    try:
+        value = parse_int(text)
+    except (ValueError, OverflowError):
+        raise ValueError(message) from None
+    if not low <= value <= high:
+        raise ValueError(message)
+    return value
 
 
 def number_text(value: Any) -> str:

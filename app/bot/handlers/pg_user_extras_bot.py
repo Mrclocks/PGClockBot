@@ -13,7 +13,7 @@ from aiogram.types import CallbackQuery
 
 from app.bot.pg_actor import PgContext, PgContextMiddleware
 from app.bot.pg_forms import open_callback
-from app.bot.pg_people_forms import NOTE_FORM, OWNER_FORM, may_change_owner, user_extras
+from app.bot.pg_people_forms import NOTE_FORM, OWNER_FORM, user_extras
 from app.bot.pg_screens import ROOT, Screen, act_with_reason, button, line, show, titled
 from app.bot.pg_usage_text import usage_lines
 from app.services import bot_feedback_texts as feedback
@@ -24,6 +24,7 @@ from app.services.pg_access import staff_pg_action, staff_user_actions
 from app.services.pg_quota import assert_can_mutate_owned_users
 from app.services.pg_usage_chart import usage_query
 from app.services.pg_user_devices import load_user_devices, remove_device
+from app.services.pg_user_owner import may_change_owner
 from app.services.web_numbers import display_datetime
 
 router = Router(name="pg_user_extras_bot")

@@ -9,17 +9,25 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from app.services.numbers import normalize_number_text, parse_float, parse_int
-from app.services.pg_form_numbers import BYTES_PER_GB, NO_RESET, gigabytes_to_bytes, number_text, reset_strategy
+from app.services.numbers import parse_float
+from app.services.pg_form_numbers import (
+    BYTES_PER_GB,
+    MAX_PORT,
+    NO_RESET,
+    PORT_MSG,
+    bounded_int,
+    form_text,
+    gigabytes_to_bytes,
+    number_text,
+    reset_strategy,
+)
 
 CONNECTION_TYPES = ("grpc", "rest")
 # PasarGuard has no default for it; this is the value of its own form.
 DEFAULT_KEEP_ALIVE_SECONDS = 60
-MAX_PORT = 65535
 MAX_KEEP_ALIVE_SECONDS = 86400
 MAX_COEFFICIENT = 1000
 
-PORT_MSG = "پورت باید بین ۱ تا ۶۵۵۳۵ باشد"
 CORE_MSG = "شناسهٔ هسته نامعتبر است"
 CONNECTION_MSG = "نوع اتصال نود نامعتبر است"
 KEEP_ALIVE_MSG = "زمان زنده نگه‌داشتن باید بین ۰ تا ۸۶۴۰۰ ثانیه باشد"
@@ -35,23 +43,9 @@ _REQUIRED = (
 )
 
 
-def _text(values: Mapping[str, Any], key: str) -> str:
-    return str(values.get(key) or "").strip()
-
-
 def missing_node_fields(values: Mapping[str, Any]) -> list[str]:
     """Persian names of the required fields that are empty."""
-    return [label for key, label in _REQUIRED if not _text(values, key)]
-
-
-def _bounded_int(text: str, *, low: int, high: int, message: str) -> int:
-    try:
-        value = parse_int(normalize_number_text(text))
-    except (ValueError, OverflowError):
-        raise ValueError(message) from None
-    if not low <= value <= high:
-        raise ValueError(message)
-    return value
+    return [label for key, label in _REQUIRED if not form_text(values, key)]
 
 
 def _connection_type(text: str) -> str:
@@ -75,15 +69,15 @@ def _limit_bytes(text: str) -> int:
 
 
 def _port(text: str) -> int:
-    return _bounded_int(text, low=1, high=MAX_PORT, message=PORT_MSG)
+    return bounded_int(text, low=1, high=MAX_PORT, message=PORT_MSG)
 
 
 def _core_id(text: str) -> int:
-    return _bounded_int(text, low=1, high=2**31 - 1, message=CORE_MSG)
+    return bounded_int(text, low=1, high=2**31 - 1, message=CORE_MSG)
 
 
 def _keep_alive(text: str) -> int:
-    return _bounded_int(text, low=0, high=MAX_KEEP_ALIVE_SECONDS, message=KEEP_ALIVE_MSG)
+    return bounded_int(text, low=0, high=MAX_KEEP_ALIVE_SECONDS, message=KEEP_ALIVE_MSG)
 
 
 # Form field -> (PasarGuard field, reader). An empty field is never sent.
@@ -130,7 +124,7 @@ def node_create_payload(values: Mapping[str, Any]) -> dict[str, Any]:
     missing = missing_node_fields(values)
     if missing:
         raise ValueError(f"برای ساخت نود این موارد لازم است: {'، '.join(missing)}")
-    filled = {name: _text(values, name) for name in _FIELDS if _text(values, name)}
+    filled = {name: form_text(values, name) for name in _FIELDS if form_text(values, name)}
     filled.setdefault("connection_type", CONNECTION_TYPES[0])
     filled.setdefault("keep_alive", str(DEFAULT_KEEP_ALIVE_SECONDS))
     return {_FIELDS[name][0]: _FIELDS[name][1](text) for name, text in filled.items()}
@@ -139,12 +133,12 @@ def node_create_payload(values: Mapping[str, Any]) -> dict[str, Any]:
 def node_edit_payload(node: Mapping[str, Any], values: Mapping[str, Any]) -> dict[str, Any]:
     """Body for ``PUT /api/node/{id}`` with only the edited fields; ``{}`` when nothing changed."""
     for name, label in _REQUIRED:
-        if name in ("name", "address") and not _text(values, name):
+        if name in ("name", "address") and not form_text(values, name):
             raise ValueError(f"{label} نود نمی‌تواند خالی باشد")
     shown = node_form_values(node)
     payload: dict[str, Any] = {}
     for name, (field, read) in _FIELDS.items():
-        text = _text(values, name)
+        text = form_text(values, name)
         if text and text != shown.get(name):
             payload[field] = read(text)
     return {field: value for field, value in payload.items() if value != node.get(field)}

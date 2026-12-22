@@ -18,6 +18,7 @@ from app.services.pg_node_form import node_edit_payload
 from app.services.pg_object_scope import assert_owned_host, assert_owned_node, inbound_tag_allowed
 from app.services.pg_quota import assert_can_mutate_owned_users, assert_template_within_limits
 from app.services.pg_template_form import (
+    GROUP_OUT_OF_SCOPE,
     checked_group_ids,
     template_create_payload,
     template_edit_payload,
@@ -30,7 +31,6 @@ NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را 
 NODE_OUT_OF_SCOPE = "نود خارج از دسترسی شماست"
 HOST_OUT_OF_SCOPE = "هاست خارج از دسترسی شماست"
 TEMPLATE_OUT_OF_SCOPE = "تمپلیت خارج از دسترسی شماست"
-GROUP_OUT_OF_SCOPE = "گروه خارج از دسترسی شماست"
 BAD_INBOUND = "اینباند انتخاب‌شده نامعتبر است"
 GROUP_NAME_MSG = "نام گروه را وارد کنید"
 GROUP_INBOUND_MSG = "حداقل یک اینباند انتخاب کنید"
@@ -120,10 +120,14 @@ async def edit_template(
     return True
 
 
-async def load_group(client: Any, staff: dict, group_id: int) -> dict[str, Any]:
+def _require_group(staff: dict, group_id: int) -> None:
     require_pg_action(staff, "groups", "update")
     if not groups_allowed_for_staff(staff, [group_id]):
         raise ValueError(GROUP_OUT_OF_SCOPE)
+
+
+async def load_group(client: Any, staff: dict, group_id: int) -> dict[str, Any]:
+    _require_group(staff, group_id)
     return await client.get_group(group_id)
 
 
@@ -135,15 +139,18 @@ async def save_group(
     if group_id is None:
         require_pg_action(staff, "groups", "create")
     else:
-        await load_group(client, staff, group_id)
+        _require_group(staff, group_id)
     await assert_can_mutate_owned_users(staff, session=session)
     if not name.strip():
         raise ValueError(GROUP_NAME_MSG)
-    if not tags:
+    if not tags and group_id is None:
         raise ValueError(GROUP_INBOUND_MSG)
-    if set(tags) - set(await inbound_tags(client)):
+    known = set(await inbound_tags(client))
+    # A posted tag that is not one of this account's inbounds is never sent on.
+    kept = [tag for tag in tags if tag in known]
+    if tags and not kept:
         raise ValueError(BAD_INBOUND)
-    payload: dict[str, Any] = {"name": name.strip(), "inbound_tags": list(tags)}
+    payload: dict[str, Any] = {"name": name.strip(), "inbound_tags": kept}
     if group_id is None:
         await client.create_group(payload)
     else:

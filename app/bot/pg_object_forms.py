@@ -22,6 +22,7 @@ from app.bot.pg_forms import (
     register_form,
 )
 from app.services import pg_host_form as hosts
+from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_core_choices import core_choices
 from app.services.pg_form_numbers import RESET_STRATEGIES
 from app.services.pg_inbound_list import inbound_tags
@@ -41,7 +42,6 @@ from app.services.pg_object_edit import (
 )
 from app.services.pg_template_form import ENABLED_MARKER, GROUP_FIELD_PREFIX, TemplateValues, template_group_choices, template_values
 
-NOTHING_CHANGED = "چیزی تغییر نکرده بود"
 KEEP_CURRENT = "بدون تغییر"
 GIGABYTES, DAYS, SECONDS = "گیگ", "روز", "ثانیه"
 FROM_INBOUND = "مقدار اینباند"

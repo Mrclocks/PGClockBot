@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 PANEL_UNREACHABLE = "خطا در ارتباط با پاسارگارد"
 PANEL_SILENT = "پاسارگارد به‌موقع پاسخ نداد؛ اگر چیزی را تغییر می‌دادید، پیش از تکرار ببینید انجام شده است یا نه"
+NOTHING_CHANGED = "چیزی تغییر نکرده بود"
 # A refused value, a panel refusal, a quota, or a panel that does not answer.
 PANEL_FAILURES = (ValueError, PasarGuardError, PgQuotaError, httpx.HTTPError)
 

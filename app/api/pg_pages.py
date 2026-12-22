@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
@@ -13,6 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.pg_route_support import PANEL_FAILURES, back_to, panel_error_text
 from app.services.account_hold_guard import STAFF_HELD_REFUSAL, held_pg_user_ids
 from app.services.db_safe import rollback_quiet
 from app.services.service_freeze_guard import close_freezes_of_pg_user
@@ -43,6 +45,7 @@ from app.services.pg_admin_visibility import (
     visible_admins,
 )
 from app.services.pg_node_form import node_create_payload
+from app.services.pg_object_edit import save_group
 from app.services.pg_role_ceiling import roles_within_creator
 from app.services.pg_user_edit import (
     billed_user,
@@ -53,6 +56,7 @@ from app.services.pg_user_edit import (
     typed_note,
 )
 from app.services.pg_user_list import PgUserPage, empty_user_page, parse_pg_user_query, read_user_page, status_tabs
+from app.services.pg_user_owner import may_change_owner
 from app.services.pg_overview_view import overview_view, owner_user_counts
 from app.services.pg_access import (
     admins_page_hint,
@@ -63,7 +67,7 @@ from app.services.pg_access import (
     staff_user_actions,
 )
 from app.services.pg_read_cache import DASHBOARD_COUNT_MAX_AGE_SEC, NODE_LIST_MAX_AGE_SEC
-from app.services.pg_inbound_list import load_inbounds
+from app.services.pg_inbound_list import inbound_tags, load_inbounds
 from app.services.pg_quota import (
     PgQuotaError,
     assert_can_mutate_owned_users,
@@ -236,16 +240,6 @@ def _pg_err(exc: Exception) -> str:
     return _q(exc)
 
 
-def _inbound_tags(raw) -> list[str]:
-    tags = []
-    for item in raw or []:
-        if isinstance(item, str):
-            tags.append(item)
-        elif isinstance(item, dict):
-            tags.append(str(item.get("tag") or item.get("name") or item.get("id") or ""))
-    return [t for t in tags if t]
-
-
 def _is_admin(staff: dict) -> bool:
     return staff.get("role") == "admin"
 
@@ -253,6 +247,24 @@ def _is_admin(staff: dict) -> bool:
 def _is_pg_owner_principal(staff: dict) -> bool:
     """True PasarGuard owner (Hybrid) — not merely web Owner session."""
     return bool(staff.get("pg_is_owner"))
+
+
+async def staff_pg_client(session: AsyncSession, staff: dict) -> PasarGuardClient:
+    """The signed-in account's own PasarGuard client."""
+    client, _as_owner = await _staff_pg(session, staff)
+    return client
+
+
+async def _save_group_form(
+    session: AsyncSession, staff: dict, group_id: int | None, form: Mapping[str, Any], *, done: str
+) -> RedirectResponse:
+    tags = [str(value) for key, value in form.items() if str(key).startswith("tag_")]
+    try:
+        await save_group(session, await staff_pg_client(session, staff), staff, group_id, name=str(form.get("name") or ""),
+                         tags=tags, is_disabled=bool(form.get("is_disabled")))
+    except PANEL_FAILURES as exc:
+        return back_to("/pg/groups", err=panel_error_text(exc))
+    return back_to("/pg/groups", ok=done)
 
 
 async def _no_user_page(page: int) -> PgUserPage:
@@ -289,13 +301,6 @@ def _owner_of(user: dict) -> str:
     from app.services.pg_user_scope import pg_user_owner_username
 
     return pg_user_owner_username(user)
-
-
-def _filter_owned_users(users: list[dict], staff: dict) -> list[dict]:
-    """Scope PG user lists. Missing pg_username for non-owner → [] (M6)."""
-    from app.services.pg_user_scope import filter_pg_users_for_staff
-
-    return filter_pg_users_for_staff(users, staff)
 
 
 def _filter_templates(items: list[dict], staff: dict) -> list[dict]:
@@ -705,7 +710,7 @@ def register_pg_pages(
                 can_disable=actions["disable"],
                 can_enable=actions["enable"],
                 can_see_devices=staff_pg_action(staff, "hwids", "read"),
-                can_change_owner=is_platform_admin(staff) and staff_pg_action(staff, "users", "set_owner"),
+                can_change_owner=may_change_owner(staff),
                 can_run_bulk=is_platform_admin(staff) and is_full_pg_owner(staff),
                 active="pg_users",
             ),
@@ -1274,7 +1279,7 @@ def register_pg_pages(
 
         err = request.query_params.get("err")
         ok = request.query_params.get("ok")
-        groups, inbound_tags = [], []
+        groups, tags = [], []
         edit_id = request.query_params.get("edit")
         edit_group = None
         try:
@@ -1284,7 +1289,7 @@ def register_pg_pages(
             if not groups:
                 groups = await pg.get_groups_simple()
             groups = _filter_groups([g for g in groups if isinstance(g, dict)], staff)
-            inbound_tags = _inbound_tags(await pg.get_inbounds())
+            tags = await inbound_tags(pg)
             if edit_id and normalize_number_text(str(edit_id)).isdigit():
                 eid = parse_int(edit_id)
                 from app.services.plans_catalog import groups_allowed_for_staff
@@ -1303,7 +1308,7 @@ def register_pg_pages(
             _pg_ctx(
                 staff,
                 groups=groups,
-                inbound_tags=inbound_tags,
+                inbound_tags=tags,
                 edit_group=edit_group,
                 flash_err=err,
                 flash_ok=ok,
@@ -1317,67 +1322,19 @@ def register_pg_pages(
     @app.post("/pg/groups")
     async def pg_groups_create(
         request: Request,
-        name: str = Form(...),
         staff: dict = Depends(require_pg_perm("pg_groups")),
         session: AsyncSession = Depends(get_db),
     ):
-        if not staff_pg_action(staff, "groups", "create"):
-            return RedirectResponse(f"/pg/groups?err={_q('اجازه ساخت ندارید')}", status_code=303)
-        try:
-            await assert_can_mutate_owned_users(staff, session=session)
-        except PgQuotaError as qe:
-            return RedirectResponse(f"/pg/groups?err={_q(qe.message)}", status_code=303)
-        form = await request.form()
-        tags = [str(v) for k, v in form.items() if str(k).startswith("tag_")]
-        if not tags:
-            return RedirectResponse(f"/pg/groups?err={_q('حداقل یک اینباند انتخاب کنید')}", status_code=303)
-        try:
-            pg, _as_owner = await _staff_pg(session, staff)
-            # The form submits raw tag strings — never trust them as-is. Only
-            # accept tags that actually exist on this admin's own inbounds
-            # (see _inbound_tags docstring / audit item on inbound tag spoofing).
-            valid_tags = set(_inbound_tags(await pg.get_inbounds()))
-            tags = [t for t in tags if t in valid_tags]
-            if not tags:
-                return RedirectResponse(f"/pg/groups?err={_q('اینباند انتخاب‌شده نامعتبر است')}", status_code=303)
-            await pg.create_group({"name": name.strip(), "inbound_tags": tags})
-        except Exception as e:
-            return RedirectResponse(f"/pg/groups?err={_q(e)}", status_code=303)
-        return RedirectResponse(f"/pg/groups?ok={_q('گروه ساخته شد')}", status_code=303)
+        return await _save_group_form(session, staff, None, await request.form(), done="گروه ساخته شد")
 
     @app.post("/pg/groups/{group_id}/edit")
     async def pg_groups_edit(
         request: Request,
         group_id: int,
-        name: str = Form(...),
         staff: dict = Depends(require_pg_perm("pg_groups")),
         session: AsyncSession = Depends(get_db),
     ):
-        if not staff_pg_action(staff, "groups", "update"):
-            return RedirectResponse(f"/pg/groups?err={_q('اجازه ویرایش ندارید')}", status_code=303)
-        from app.services.plans_catalog import groups_allowed_for_staff
-
-        if not groups_allowed_for_staff(staff, [group_id]):
-            return RedirectResponse(f"/pg/groups?err={_q('گروه خارج از دسترسی شماست')}", status_code=303)
-        try:
-            await assert_can_mutate_owned_users(staff, session=session)
-        except PgQuotaError as qe:
-            return RedirectResponse(f"/pg/groups?err={_q(qe.message)}", status_code=303)
-        form = await request.form()
-        tags = [str(v) for k, v in form.items() if str(k).startswith("tag_")]
-        disabled = bool(form.get("is_disabled"))
-        try:
-            pg, _as_owner = await _staff_pg(session, staff)
-            # Same inbound-tag allow-list guard as group creation.
-            valid_tags = set(_inbound_tags(await pg.get_inbounds()))
-            tags = [t for t in tags if t in valid_tags]
-            await pg.modify_group(
-                group_id,
-                {"name": name.strip(), "inbound_tags": tags, "is_disabled": disabled},
-            )
-        except Exception as e:
-            return RedirectResponse(f"/pg/groups?err={_q(e)}", status_code=303)
-        return RedirectResponse(f"/pg/groups?ok={_q('گروه به‌روز شد')}", status_code=303)
+        return await _save_group_form(session, staff, group_id, await request.form(), done="گروه به‌روز شد")
 
     @app.post("/pg/groups/{group_id}/delete")
     async def pg_groups_delete(

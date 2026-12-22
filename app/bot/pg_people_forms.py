@@ -22,7 +22,7 @@ from app.bot.pg_forms import (
     Section,
     register_form,
 )
-from app.bot.pg_object_forms import DAYS, GIGABYTES, KEEP_CURRENT, NOTHING_CHANGED, checked, options_of, same_options
+from app.bot.pg_object_forms import DAYS, GIGABYTES, KEEP_CURRENT, checked, options_of, same_options
 from app.bot.nav_input import UNLIMITED_ANSWER
 from app.services import pg_bulk_jobs as jobs
 from app.services import pg_role_form as roles
@@ -30,7 +30,7 @@ from app.services.action_reasons import clean_reason, log_reasoned_action_as
 from app.services.bot_pg_user_authz import BotPgUserGate, shop_pg_admin_usernames
 from app.services.formatting import PG_USER_STATUS_FA
 from app.services.pasarguard import build_user_modify_payload
-from app.services.pg_access import staff_pg_action
+from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_admin_edit import NOT_ALLOWED as ADMIN_NOT_ALLOWED
 from app.services.pg_admin_edit import NOT_FOUND as ADMIN_NOT_FOUND
 from app.services.pg_admin_edit import AdminEditForm, load_editable_admin, save_admin_edit
@@ -40,8 +40,7 @@ from app.services.pg_user_edit import edited_note
 from app.services.pg_user_filters import filter_admin_names, filter_groups
 from app.services.pg_user_list import STATUS_TABS, parse_pg_user_query
 from app.services.pg_user_owner import NOT_ALLOWED as OWNER_NOT_ALLOWED
-from app.services.pg_user_owner import change_owner, load_owner_change
-from app.services.shop_scope import is_platform_admin
+from app.services.pg_user_owner import change_owner, load_owner_change, may_change_owner
 
 ROLES_CALLBACK = "pgx:roles"
 BULK_CALLBACK = "pgx:bulk"
@@ -205,10 +204,6 @@ async def _save_note(ctx: PgContext, user_id: int, values: dict[str, str]) -> Sa
     payload = build_user_modify_payload(username=None, status=str(user.get("status") or "") or None)
     await gate.pg_client.modify_user_by_id(user_id, {**payload, **change})
     return Saved("یادداشت ذخیره شد")
-
-
-def may_change_owner(staff: dict[str, Any] | None) -> bool:
-    return staff is not None and is_platform_admin(staff) and staff_pg_action(staff, "users", "set_owner")
 
 
 async def _owner_gate(ctx: PgContext, user_id: int) -> BotPgUserGate:

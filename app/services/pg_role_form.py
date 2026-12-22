@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.services.numbers import parse_float
-from app.services.pg_form_numbers import BYTES_PER_GB, MAX_BYTES
+from app.services.pg_form_numbers import BYTES_PER_GB, MAX_BYTES, form_text
 from app.services.pg_role_ceiling import SCOPE_ALL, SCOPE_NONE, permission_level
 
 NAME_MAX = 64
@@ -187,12 +187,8 @@ def role_stamp(role: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(role, sort_keys=True, default=str).encode()).hexdigest()[:32]
 
 
-def _text(form: Mapping[str, Any], key: str) -> str:
-    return str(form.get(key) or "").strip()
-
-
 def _posted_level(form: Mapping[str, Any], grant: Grant) -> int:
-    raw = _text(form, grant.field) or "0"
+    raw = form_text(form, grant.field) or "0"
     if raw not in (("0", "1", "2") if grant.is_scoped else ("0", "1")):
         raise ValueError(GRANT_MSG)
     return int(raw) if grant.is_scoped else SCOPE_ALL * int(raw)
@@ -217,7 +213,7 @@ def _limits(form: Mapping[str, Any], role: Mapping[str, Any]) -> dict[str, Any]:
     limits = _section(role, "limits")
     for row in LIMIT_ROWS:
         for limit in row:
-            text = _text(form, limit.key)
+            text = form_text(form, limit.key)
             if text != limit.text(limits):  # An unchanged one keeps the panel's exact value.
                 limits[limit.key] = limit.read(text)
         if len(row) == 2:
@@ -229,19 +225,19 @@ def _limits(form: Mapping[str, Any], role: Mapping[str, Any]) -> dict[str, Any]:
 
 def _posted_ids(form: Mapping[str, Any], noun: str, stored: list[int] | None, known: Mapping[int, str]) -> list[int] | None:
     """The chosen members; ones already allowed that the panel no longer lists stay as they are."""
-    choice = _text(form, f"{noun}_choice")
+    choice = form_text(form, f"{noun}_choice")
     if choice not in ("all", "only"):
         raise ValueError(LIST_MSG)
     if choice == "all":
         return None
-    chosen = {item for item in known if _text(form, f"{noun}_{item}")}
+    chosen = {item for item in known if form_text(form, f"{noun}_{item}")}
     result = chosen | {item for item in stored or [] if item not in known}
     return stored if stored is not None and result == set(stored) else sorted(result)
 
 
 def _apply_switches(form: Mapping[str, Any], role: Mapping[str, Any], sections: dict[str, dict[str, Any]]) -> None:
     for section, key, _label, _help, default in (*SWITCHES, *STATUS_SWITCHES):
-        is_on = _text(form, key) == "1"
+        is_on = form_text(form, key) == "1"
         if is_on != switch_value(role, section, key, default):
             sections[section or ""][key] = is_on
 
@@ -250,7 +246,7 @@ def role_change(
     form: Mapping[str, Any], role: Mapping[str, Any], choices: Mapping[str, Mapping[int, str]]
 ) -> dict[str, Any]:
     """The body that turns ``role`` into what was posted, empty when nothing changed; ``ValueError`` in Persian."""
-    name = _text(form, "name")
+    name = form_text(form, "name")
     if not name or len(name) > NAME_MAX:
         raise ValueError(NAME_MSG)
     sections: dict[str, dict[str, Any]] = {

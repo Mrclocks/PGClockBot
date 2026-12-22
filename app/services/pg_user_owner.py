@@ -15,9 +15,11 @@ from sqlalchemy import func, or_, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import OrgPrincipal, ResellerProfile, UserService
+from app.services.pg_access import staff_pg_action
 from app.services.pg_admin_visibility import AdminScope, visible_admins
 from app.services.pg_role_ceiling import load_creator_ceiling, permission_level
 from app.services.pg_user_scope import pg_user_owner_username
+from app.services.shop_scope import is_platform_admin
 
 NOT_ALLOWED = "حساب پاسارگاردی که پنل با آن وصل است اجازهٔ تغییر مالک کاربر را ندارد."
 NOT_FOUND = "این کاربر در پاسارگارد پیدا نشد یا خارج از دسترسی شماست."
@@ -25,6 +27,11 @@ LINKED_SERVICE = "این کاربر سرویس یک مشتری ربات است �
 SHOP_OWNER = "مالک این کاربر یک نماینده است؛ کاربرهای نماینده از اینجا جابه‌جا نمی‌شوند."
 BAD_TARGET = "ادمین انتخاب‌شده در فهرست ادمین‌های مجاز نیست."
 SAME_OWNER = "این کاربر همین حالا متعلق به همین ادمین است."
+
+
+def may_change_owner(staff: Mapping[str, Any] | None) -> bool:
+    """The platform's own account, with ``users.set_owner`` in its PasarGuard role."""
+    return is_platform_admin(staff) and staff_pg_action(staff, "users", "set_owner")
 
 
 class OwnerChangeRefused(ValueError):
