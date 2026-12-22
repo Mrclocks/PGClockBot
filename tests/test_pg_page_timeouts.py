@@ -14,12 +14,15 @@ MODALS = (
     "/pg/admins/ali/edit",
     "/pg/users/7/owner",
     "/pg/users/filter",
+    "/pg/users/7/devices",
 )
 ACTIONS = (
     "/pg/admins/ali/edit",
     "/pg/admins/ali/reset-usage",
     "/pg/users/7/owner",
     "/pg/nodes/3/edit",
+    "/pg/users/7/devices/2/delete",
+    "/pg/users/7/devices/reset",
 )
 FORM = {
     "reason": "cleanup", "name": "x", "address": "a.example", "remark": "h", "admin_username": "ali",
