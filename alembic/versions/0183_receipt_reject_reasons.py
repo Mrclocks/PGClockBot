@@ -6,8 +6,8 @@ Revises: 0182_plan_first_connect_start
 Creates ``receipt_reject_reasons`` (a shop's own reasons and its changes to the built-in ones) and adds
 ``payments.reject_reason_code``. The lines of each shop's old ``payment_reject_reasons`` text setting
 become reasons of that shop with no penalty; the four lines the old setting shipped with are left out,
-because the built-in reasons replace them. The old setting stays stored. Idempotent: a shop that already
-has rows is not converted again. The downgrade drops the table and the column and keeps every payment.
+because the built-in reasons replace them. The old setting stays stored. Idempotent: the lines are
+converted only by the run that creates the table. The downgrade drops the table and the column and keeps every payment.
 """
 
 from __future__ import annotations
