@@ -22,6 +22,8 @@ MODALS = (
     "/pg/users/7/usage",
     "/pg/nodes/3/usage",
     "/pg/admins/ali/usage",
+    "/pg/roles/new",
+    "/pg/roles/5/edit",
 )
 ACTIONS = (
     "/pg/admins/ali/edit",
@@ -33,6 +35,9 @@ ACTIONS = (
     "/pg/templates/4/edit",
     "/pg/hosts/5/edit",
     "/pg/users/bulk",
+    "/pg/roles",
+    "/pg/roles/5/edit",
+    "/pg/roles/5/delete",
 )
 FORM = {
     "reason": "cleanup", "name": "x", "address": "a.example", "remark": "h", "admin_username": "ali",

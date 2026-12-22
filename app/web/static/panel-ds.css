@@ -439,6 +439,10 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
 .ds .ds-acc-rows { display: flex; flex-direction: column; padding: 0 var(--g4); }
 .ds .ds-acc > .ds-acc-rows > .ui-switch-row.ds-switch { padding: var(--g2) 0 !important; min-height: 56px; border-top: 1px dashed var(--dash) !important; }
 .ds .ds-acc-rows .ui-switch-copy strong { font-size: var(--fs-3); font-weight: 400; }
+/* A permission with levels instead of on and off: the same row, with a select where the switch stands. */
+.ds .ds-acc-rows > .ds-grant { display: flex; align-items: center; justify-content: space-between; gap: var(--g3); min-height: 56px; padding: var(--g2) 0; border-top: 1px dashed var(--dash); }
+.ds .ds-grant-label { flex: 1 1 auto; min-width: 0; font-size: var(--fs-3); }
+.ds .ds-grant > .ui-select, .ds .ds-grant > select { flex: 0 0 148px; width: 148px; }
 
 /* Lucky wheel prizes: a compact row (position, title, one caption line, chance, «ویرایش»); the form opens below it. */
 .ds .wheel-prize summary { min-height: 64px; }

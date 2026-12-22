@@ -29,7 +29,8 @@ function el(tag, attrs, kids) {
         if (sel === "[data-ds-group-count]" && n.attributes && "data-ds-group-count" in n.attributes) out.push(n);
         if (sel === "[data-ds-total]" && n.attributes && "data-ds-total" in n.attributes) out.push(n);
         if (sel === "[data-ds-of]" && n.attributes && "data-ds-of" in n.attributes) out.push(n);
-        if (sel === 'input[type="checkbox"]' && n.matches && n.matches(sel)) out.push(n);
+        if (sel.startsWith('input[type="checkbox"]') && n.matches('input[type="checkbox"]')) out.push(n);
+        if (sel.includes("select[data-ds-grant]") && n.tagName === "SELECT" && "data-ds-grant" in n.attributes) out.push(n);
         (n.children || []).forEach(walk);
       };
       walk(this);
@@ -40,6 +41,7 @@ function el(tag, attrs, kids) {
     node.checked = Boolean(attrs && attrs.checked);
     node.type = (attrs && attrs.type) || "text";
   }
+  if (tag === "select") node.value = attrs.value;
   return node;
 }
 
@@ -66,5 +68,18 @@ assert.strictEqual(box.querySelector("[data-ds-of]").textContent, "۵");
 const metas = box.querySelectorAll("[data-ds-group-count]").map((n) => n.textContent);
 assert.deepStrictEqual(metas, ["۲ از ۳", "۰ از ۲"]);
 assert.ok(metas.every((t) => String(t).trim().length > 0), "group counters must not stay empty");
+
+// A permission with levels counts while its level is not «0».
+const levels = el("div", { "data-ds-perms": "" }, [
+  el("details", { "data-ds-group": "" }, [
+    el("span", { "data-ds-group-count": "" }),
+    el("select", { "data-ds-grant": "", value: "0" }),
+    el("select", { "data-ds-grant": "", value: "1" }),
+    el("select", { value: "2" }),
+    el("input", { type: "checkbox", checked: true }),
+  ]),
+]);
+ds.syncPerms(levels);
+assert.strictEqual(levels.querySelector("[data-ds-group-count]").textContent, "۲ از ۳");
 
 console.log("ds_perm_counters.test.cjs ok");

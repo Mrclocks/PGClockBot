@@ -1833,6 +1833,7 @@ def register_pg_pages(
                 reseller_plans=reseller_plans,
                 feature_perms=FEATURE_PERMS,
                 owner_can_toggle_oversell=is_explicit_owner_staff(staff),
+                can_manage_roles=is_platform_admin(staff) and is_full_pg_owner(staff),
                 can_edit_admins=staff_may_change_pg_admins(staff, "update"),
                 can_reset_admins=staff_may_change_pg_admins(staff, "reset_usage"),
                 viewer_admin=viewer_admin,

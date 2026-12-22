@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import row_actions, page_header, act_label, empty_state %}
+{% from "_ds.html" import ds_fragment_modal %}
+{% block title %}نقش‌های پاسارگارد{% endblock %}
+{% block content %}
+{% call(slot) page_header('shield', 'نقش‌های پاسارگارد', 'pg', back='/pg/admins', back_label='ادمین‌ها') %}
+  {%- if slot == 'primary' %}
+  <button type="button" class="btn" data-modal-open="modal-pg-role-create"
+    data-modal-load="/pg/roles/new" data-modal-load-target="modal-pg-role-create-body">{{ act_label('ساخت نقش', 'نقش') }}</button>
+  {%- endif %}
+{% endcall %}
+<div class="card card-flush">
+  <h2>لیست نقش‌ها</h2>
+  {% if not roles %}
+  {{ empty_state('نقشی برای نمایش نیست.', 'shield') }}
+  {% else %}
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm">
+    <thead>
+      <tr>
+        <th class="col-name">نام</th>
+        <th>دیدن کاربران</th>
+        <th>تعداد کاربر</th>
+        <th class="col-hide-sm">حجم هر کاربر</th>
+        <th class="col-hide-sm">مدت هر کاربر</th>
+        <th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ roles | length | num }} نقش</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for role in roles %}
+      <tr>
+        <td class="li-title"><bdi>{{ role.name }}</bdi></td>
+        <td class="li-badge"><span class="badge {{ 'approved' if role.is_owner else 'neutral' }}">{{ 'مالک' if role.is_owner else role.reach }}</span></td>
+        <td class="li-value">{{ role.users | fa }}</td>
+        <td class="muted col-hide-sm li-sub"><span class="li-only">حجم </span>{{ role.volume | fa }}<span class="li-only"> · مدت {{ role.period | fa }}</span></td>
+        <td class="muted col-hide-sm">{{ role.period | fa }}</td>
+        <td class="col-actions">
+          {% if not role.is_owner %}
+          {% call row_actions() %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-role-edit"
+              data-modal-load="/pg/roles/{{ role.id }}/edit" data-modal-load-target="modal-pg-role-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
+            {% if role.can_delete %}
+            <form method="post" action="/pg/roles/{{ role.id }}/delete" data-confirm-reason="1" data-confirm-reason-label="علت حذف" data-confirm-reason-name="reason"
+              data-confirm="نقش «{{ role.name }}» حذف شود؟ نقشی که ادمین یا پلن نمایندگی دارد حذف نمی‌شود." data-confirm-title="حذف نقش" data-confirm-danger="1" data-confirm-label="حذف">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="reason" value="" />
+              <button class="btn btn-danger btn-sm" type="submit">{{ icon('trash', 'btn-ico') }}حذف</button>
+            </form>
+            {% endif %}
+          {% endcall %}
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+
+{{ ds_fragment_modal('modal-pg-role-create', 'shield', 'ساخت نقش') }}
+{{ ds_fragment_modal('modal-pg-role-edit', 'edit', 'ویرایش نقش') }}
+{% endblock %}
