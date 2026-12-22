@@ -32,6 +32,10 @@ class TrustCase(PostgresTestCase):
         await super().asyncSetUp()
         await add_shop_users(self.Session, SHOP, OTHER, BUYER, STRANGER)
         self.next_id = 100
+        # For the whole test: patches opened by approvals running at once would be undone out of order.
+        cards = patch("app.services.orders._sync_payment_review_messages", AsyncMock())
+        cards.start()
+        self.addCleanup(cards.stop)
 
     async def topup(self, *, shop: int | None = SHOP, status: str = "pending", receipt: str | None = "photo") -> int:
         self.next_id += 1
@@ -51,8 +55,7 @@ class TrustCase(PostgresTestCase):
 
     async def approve(self, payment_id: int, actor: StaffActor | None = ACTOR) -> None:
         async with self.Session() as session:
-            with patch("app.services.orders._sync_payment_review_messages", AsyncMock()):
-                await approve_payment(session, await session.get(Payment, payment_id), 0, actor=actor)
+            await approve_payment(session, await session.get(Payment, payment_id), 0, actor=actor)
 
     async def standing(self, shop: int | None = SHOP, **kwargs) -> trust.Trust:
         async with self.Session() as session:
