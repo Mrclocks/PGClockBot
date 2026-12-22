@@ -1,6 +1,7 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import num_stepper %}
 {% from "_ds.html" import ds_switch %}
+{% from "_trust.html" import trust_badge %}
 {% from "_user_identity.html" import user_identity, role_tag, role_label, shows_bot_admin, bot_admin_role_lock %}
 {% set wallet_amt = display_wallet if display_wallet is defined else (user.wallet_balance or 0) %}
 {% set points_amt = display_points if display_points is defined else 0 %}
@@ -25,6 +26,12 @@
       <span class="user-edit-wallet-label muted">امتیاز</span>
       <strong class="user-edit-wallet-amt"><span dir="ltr">{{ points_amt | num }}</span></strong>
     </div>
+    {% if trust %}
+    <div class="user-edit-wallet-pill" dir="ltr">
+      <span class="user-edit-wallet-label muted">اعتماد رسید</span>
+      <strong class="user-edit-wallet-amt user-edit-trust">{{ trust.score | num }} {{ trust_badge(trust) }}</strong>
+    </div>
+    {% endif %}
     {%- endif -%}
   {% endcall %}
 </section>

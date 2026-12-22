@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from urllib.parse import quote, urlencode
 
 from fastapi import Depends, Query, Request
@@ -123,6 +124,22 @@ def _set_blupal_webhook(ctx: dict, *, tenant_key: int, for_platform: bool) -> No
     ctx["blupal_webhook_hint"] = address.missing_hint
 
 
+def _has_shop(staff: dict) -> bool:
+    """Whether this person works for the platform or one known shop; without it nothing below may be shown."""
+    return is_platform_admin(staff) or bool(shop_owner_id(staff))
+
+
+def _settings_section(params: Mapping[str, str], openable: frozenset[str]) -> str:
+    """The section of «تنظیمات مالی» the address opens; '' leaves the modal closed and «list» opens its list."""
+    # A refused export comes back with ``export=1`` and the form's own fields.
+    requested = "export" if params.get("export") == "1" else (params.get("settings") or "").strip()
+    if requested == "purge":
+        requested = "cleanup"  # the deletion rules moved into the cleanup tab
+    if requested == "billing" and requested not in openable:
+        requested = "payment"
+    return requested if requested in openable else ""
+
+
 async def _reject_reasons(session: AsyncSession, staff: dict, authz: dict, tab: str) -> list[dict]:
     """The reasons of the «رد رسید» dialog; none where this person cannot reject a receipt."""
     shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
@@ -183,17 +200,16 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             report_period = "week"
 
         search_q = normalize_search_q(request.query_params.get("q"))
-        open_settings = (request.query_params.get("settings") or "").strip()
-        if open_settings == "purge":
-            open_settings = "cleanup"  # the deletion rules moved into the cleanup tab
-        if open_settings not in {"payment", "billing", "cleanup"}:
-            open_settings = ""
-        if open_settings == "billing" and not can_billing_settings:
-            open_settings = "payment" if can_finance_settings else ""
-        if open_settings and not can_finance_settings:
-            open_settings = ""
-        if open_settings == "cleanup" and staff.get("role") != "admin" and not can_shop(authz, "orders_purge"):
-            open_settings = ""
+        export_ctx = export_context(staff, entered=request.query_params)
+        can_view_trust = _has_shop(staff) and can_shop(authz, trust.VIEW_PERMISSION)
+        can_purge = staff.get("role") == "admin" or can_shop(authz, "orders_purge")
+        open_settings = _settings_section(request.query_params, frozenset(key for key, allowed in {
+            "list": can_finance_settings or can_view_trust or export_ctx["export_datasets"],
+            "payment": can_finance_settings,
+            "billing": can_finance_settings and can_billing_settings,
+            "cleanup": can_finance_settings and can_purge,
+            "export": export_ctx["export_datasets"],
+        }.items() if allowed))
 
         ctx: dict = {
             "staff": staff,
@@ -202,6 +218,8 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "can_payments": can_payments,
             "can_finance_settings": can_finance_settings,
             "can_billing_settings": can_billing_settings and can_finance_settings,
+            "can_receipt_reasons": can_finance_settings and _has_shop(staff),
+            "can_view_trust": can_view_trust,
             "can_pending_orders": False,
             "open_finance_settings": open_settings,
             "q": search_q,
@@ -255,9 +273,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "cancel_flash_err": request.query_params.get("error"),
             "finance_access": finance_tab_access(staff),
         }
-        ctx.update(export_context(
-            staff, open_modal=request.query_params.get("export") == "1", entered=request.query_params,
-        ))
+        ctx.update(export_ctx)
 
         if can_finance_settings:
             # Owner/platform settings only for real Owner. Scoped staff without
