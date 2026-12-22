@@ -1020,3 +1020,6 @@ tests/test_pg_user_devices.py
 tests/test_pg_template_form.py
 # Hosts: only with the role's action, only hosts the account lists, and only on one of its inbounds
 tests/test_pg_host_form.py
+# Bulk changes of panel users: owner only, each user changed once also after a lost answer.
+tests/test_pg_bulk_runner.py
+tests/test_pg_user_bulk_pages.py

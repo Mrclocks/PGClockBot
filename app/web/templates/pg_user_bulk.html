@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import page_header, switch_chip, empty_state %}
+{% from "_ds.html" import ds_sec, ico %}
+{% block title %}عملیات گروهی کاربران{% endblock %}
+{% macro seg(name, id, label, options) -%}
+<div class="form-field">
+  <span id="{{ id }}-label">{{ label }}</span>
+  <select name="{{ name }}" id="{{ id }}" data-ui-select="1" hidden>
+    {% for value, text in options %}<option value="{{ value }}"{% if loop.first %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+  <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="{{ id }}-label" data-ds-choice data-ds-target="#{{ id }}">
+    {% for value, text in options %}<button type="button" role="radio" data-value="{{ value }}">{{ text }}</button>{% endfor %}
+  </div>
+</div>
+{%- endmacro %}
+{% block content %}
+{{ page_header('users', 'عملیات گروهی کاربران', 'pg', back='/pg/users', back_label='کاربران پاسارگارد') }}
+
+{% if job %}
+<div class="card ds" data-bulk-status="/pg/users/bulk/status">
+  <div class="form-stack">
+    <div class="upd-hero" data-bulk-hero data-tone="{{ 'warn' if progress.waiting else '' }}">
+      <div class="upd-versions"><div class="upd-ver"><small>کاربر بررسی‌شده</small>
+        <strong><span data-bulk-handled>{{ progress.handled | num }}</span> از <span data-bulk-total>{{ progress.total | num }}</span></strong></div></div>
+      <div class="upd-prog" role="progressbar" aria-labelledby="bulk-step" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}">
+        <div class="upd-bar"><div class="upd-fill" data-bulk-fill data-percent="{{ progress.percent }}"></div></div>
+        <div class="upd-progline" aria-live="polite"><b id="bulk-step" data-bulk-label>{{ progress.label }}</b><span data-bulk-percent>{{ progress.percent | fa }}٪</span></div>
+      </div>
+    </div>
+    <p class="ds-note">{{ ico('info') }}<span>{{ job.summary | fa }}. می‌توانید این صفحه را ببندید؛ کار در پس‌زمینه ادامه دارد.</span></p>
+    <form method="post" action="/pg/users/bulk/{{ job.id }}/stop" data-confirm="بقیهٔ کاربران تغییر نمی‌کنند و تغییرهای انجام‌شده برنمی‌گردند." data-confirm-title="توقف عملیات" data-confirm-danger="1" data-confirm-label="توقف">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="btn btn-danger btn-block">توقف عملیات</button>
+    </form>
+  </div>
+</div>
+<script src="/static/pg-bulk-progress.js?v={{ asset_v('pg-bulk-progress.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
+{% elif draft %}
+{% set reduces = draft.amount < 0 or draft.kind == 'groups_remove' %}
+<div class="card ds">
+  <div class="form-stack">
+    <h2 class="ds-sec-title">بررسی پیش از اجرا</h2>
+    <div class="upd-hero" data-tone="{{ 'warn' if reduces else '' }}">
+      <div class="upd-versions"><div class="upd-ver"><small>کاربر با این شرط‌ها</small><strong>{{ draft.total | num }}</strong></div></div>
+      <p class="upd-meta">{{ draft.summary | fa }}</p>
+    </div>
+    <p class="ds-note">{{ ico('info') }}<span>
+      {%- if draft.kind == 'expire' %}کاربرهای بدون تاریخ انقضا، در انتظار اتصال و سرویس‌های متوقف‌شده تغییر نمی‌کنند.{% if reduces %} کاربری که زمانش تمام شود همان لحظه منقضی می‌شود.{% endif %}
+      {%- elif draft.kind == 'data_limit' %}کاربرهای با حجم نامحدود و سرویس‌های متوقف‌شده تغییر نمی‌کنند.{% if reduces %} کاربری که حجمش به همین اندازه یا کمتر است هم تغییر نمی‌کند.{% endif %}
+      {%- elif reduces %}کاربری که گروه دیگری نداشته باشد، بعد از این کار به هیچ سروری وصل نمی‌شود.
+      {%- else %}کاربرهایی که همین حالا در این گروه‌ها هستند تغییر نمی‌کنند.{% endif -%}
+    </span></p>
+    <form method="post" action="/pg/users/bulk/{{ draft.id }}/start" data-confirm="{{ draft.summary | fa }} — برای {{ draft.total | num }} کاربر اجرا شود؟ این کار برگشت خودکار ندارد." data-confirm-title="اجرای عملیات گروهی" data-confirm-label="اجرا" data-confirm-warn data-confirm-reason="1" data-confirm-reason-label="علت" data-confirm-reason-name="reason">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="reason" value="" />
+      <button type="submit" class="btn btn-block">اجرا برای {{ draft.total | num }} کاربر</button>
+    </form>
+    <form method="post" action="/pg/users/bulk/{{ draft.id }}/discard">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="btn btn-ghost btn-block">تغییر انتخاب‌ها</button>
+    </form>
+  </div>
+</div>
+{% elif choices %}
+<div class="card ds">
+  <form method="post" action="/pg/users/bulk" class="form-stack" id="pg-bulk-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    {% call ds_sec('تغییر', extra_class='ds-sec-first') %}
+      {{ seg('what', 'bulk-what', 'چه چیزی', [('time', 'زمان'), ('volume', 'حجم'), ('groups', 'گروه')]) }}
+      {{ seg('direction', 'bulk-direction', 'جهت', [('add', 'افزودن'), ('remove', 'کم کردن')]) }}
+      <label class="form-field" data-ds-show-when="#bulk-what:time">تعداد روز
+        <input type="number" name="days" min="1" max="3650" step="1" inputmode="numeric" placeholder="روز" />
+      </label>
+      <label class="form-field" data-ds-show-when="#bulk-what:volume" hidden>حجم
+        <input type="number" name="gigabytes" min="0.01" max="100000" step="0.01" inputmode="decimal" placeholder="گیگ" />
+      </label>
+      <div class="form-field" data-ds-show-when="#bulk-what:groups" hidden>
+        <span>گروه‌ها</span>
+        <div class="checks ui-switch-grid">{% for id, name in choices.groups.items() %}{{ switch_chip('change_groups', name, value=id) }}{% endfor %}</div>
+      </div>
+    {% endcall %}
+    {% call ds_sec('کدام کاربران') %}
+      <label class="form-field">وضعیت
+        <select name="status"><option value="">همهٔ وضعیت‌ها</option>{% for key, label in statuses %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label class="form-field">عضو گروه
+        <select name="group"><option value="">همهٔ گروه‌ها</option>{% for id, name in choices.groups.items() %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select>
+      </label>
+      <label class="form-field">ادمین مالک
+        <select name="admin"><option value="">همهٔ ادمین‌ها</option>{% for name in choices.admins %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select>
+      </label>
+    {% endcall %}
+    <button type="submit" class="btn btn-block">بررسی تعداد کاربران</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card ds">
+  <div class="form-stack">
+    <h2 class="ds-sec-title">عملیات قبلی</h2>
+    {% if history %}
+    <ul class="bc-lines">
+      {% for row in history %}
+      <li>
+        <span class="bc-line-copy"><strong><bdi>{{ row.summary | fa }}</bdi></strong>
+          <small>{{ row.changed | num }} تغییر کرد{% if row.skipped %} · {{ row.skipped | num }} بدون تغییر{% endif %}{% if row.uncertain %} · {{ row.uncertain | num }} نامشخص{% endif %}{% if row.stop_reason %} · {{ row.stop_reason }}{% endif %}</small>
+          <small>{{ row.finished_at | datetime }} · <bdi>{{ row.reason or '—' }}</bdi></small></span>
+        <span class="bc-line-value"><span class="badge {{ 'approved' if row.status == 'finished' and not row.uncertain else 'pending' }}">{{ 'تمام شد' if row.status == 'finished' else 'متوقف شد' }}</span></span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if uncertain_ids %}
+    <p class="ds-note">{{ ico('info') }}<span>پاسخ پاسارگارد برای این کاربرها گم شد؛ مقدارشان را دستی ببینید:
+      {% for uid in uncertain_ids %}<a class="ds-link-btn" href="/pg/users?q={{ uid }}"><bdi dir="ltr">#{{ uid | fa }}</bdi></a>{% if not loop.last %} · {% endif %}{% endfor %}</span></p>
+    {% endif %}
+    {% else %}
+    {{ empty_state('هنوز عملیات گروهی اجرا نشده است.', 'users') }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

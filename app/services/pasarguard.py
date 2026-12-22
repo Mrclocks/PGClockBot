@@ -1007,6 +1007,19 @@ class PasarGuardClient:
         path = "/api/groups/bulk/disable" if disabled else "/api/groups/bulk/enable"
         return await self.request("POST", path, json={"ids": [group_id]})
 
+    async def bulk_change_users(self, field: str, user_ids: list[int], amount: int) -> Any:
+        """Add ``amount`` seconds (``expire``) or bytes (``data_limit``) to these users in one panel transaction."""
+        if not user_ids:
+            raise ValueError("a bulk change without users would reach every user")
+        return await self.request("POST", f"/api/users/bulk/{field}", json={"amount": amount, "users": user_ids})
+
+    async def bulk_change_groups(self, user_ids: list[int], group_ids: list[int], *, add: bool) -> Any:
+        """Add these users to the groups, or take them out, in one panel transaction."""
+        if not user_ids:
+            raise ValueError("a bulk change without users would reach every user")
+        path = "/api/groups/bulk/add" if add else "/api/groups/bulk/remove"
+        return await self.request("POST", path, json={"group_ids": group_ids, "users": user_ids})
+
     async def get_inbounds(self) -> list:
         data = await self.request("GET", "/api/inbounds")
         return as_any_list(data, "inbounds")
