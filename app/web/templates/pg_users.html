@@ -56,7 +56,6 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% set disabled = u.get('status') == 'disabled' or u.get('is_disabled') or u.get('disabled') %}
       {% set sub = u.get('_sub_url') or '' %}
       {% set days_left = u.get('_days_left') %}
-      {% set gb_left = u.get('_data_gb') %}
       {% set gids = u.get('_group_ids') or [] %}
       {% set ns = namespace(ops='') %}
       {% if uid %}
@@ -114,8 +113,9 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
               data-modal-open="modal-pg-user-edit"
               data-uid="{{ uid }}"
               data-username="{{ u.get('username') or '' }}"
-              data-gb="{{ gb_left if gb_left is not none else '' }}"
-              data-days="{{ days_left if days_left is not none else '' }}"
+              data-gb="{{ u.get('_edit_gb') or '' }}"
+              data-days="{{ u.get('_edit_days') or '' }}"
+              data-status="{{ u.get('status') or '' }}"
               data-hwid="{{ u.get('hwid_limit') if u.get('hwid_limit') is not none else '' }}"
               data-groups="{{ gids|join(',') }}">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
@@ -297,12 +297,14 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       </label>
       <div class="form-row">
         <label class="form-field">حجم (گیگابایت)
-          <input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="0.1" placeholder="مثلاً 50" inputmode="decimal" />
+          <input id="pg-edit-gb" name="data_limit_gb" type="number" min="0" step="any" placeholder="مثلاً 50" inputmode="decimal" />
+          <input type="hidden" name="data_limit_gb_was" id="pg-edit-gb-was" />
           <small class="muted">۰ یا خالی = نامحدود</small>
         </label>
         <label class="form-field">مدت (روز)
           <input id="pg-edit-days" name="duration_days" type="number" min="0" step="1" placeholder="مثلاً 30" inputmode="numeric" />
-          <small class="muted">از الان محاسبه می‌شود — خالی = بدون انقضا</small>
+          <input type="hidden" name="duration_days_was" id="pg-edit-days-was" />
+          <small class="muted" id="pg-edit-days-help">از الان محاسبه می‌شود — ۰ یا خالی = بدون انقضا. تا عدد را عوض نکنید، انقضا همان می‌ماند.</small>
         </label>
       </div>
       <label class="form-field">سقف دستگاه (HWID)
@@ -412,24 +414,34 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 
   const editForm = document.getElementById('pg-user-edit-form');
   const editErr = document.getElementById('pg-edit-form-err');
+  const DAYS_HELP = {
+    expired: 'این کاربر منقضی شده است. خالی بماند همان‌طور می‌ماند؛ عدد = تمدید از الان، ۰ = بدون انقضا.',
+    on_hold: 'این کاربر هنوز وصل نشده است؛ این مدت از اولین اتصال شمرده می‌شود.',
+    other: 'از الان محاسبه می‌شود — ۰ یا خالی = بدون انقضا. تا عدد را عوض نکنید، انقضا همان می‌ماند.',
+  };
+  function setEditValue(id, value) {
+    const input = document.getElementById(id);
+    if (input) input.value = value || '';
+  }
+  // The "-was" fields carry what the form was filled with, so the server writes only what changed.
+  function fillEditForm(btn) {
+    editForm.action = '/pg/users/' + (btn.getAttribute('data-uid') || '') + '/edit';
+    setEditValue('pg-edit-username', btn.getAttribute('data-username'));
+    ['pg-edit-gb', 'pg-edit-gb-was'].forEach((id) => setEditValue(id, btn.getAttribute('data-gb')));
+    ['pg-edit-days', 'pg-edit-days-was'].forEach((id) => setEditValue(id, btn.getAttribute('data-days')));
+    setEditValue('pg-edit-hwid', btn.getAttribute('data-hwid'));
+    const help = document.getElementById('pg-edit-days-help');
+    if (help) help.textContent = DAYS_HELP[btn.getAttribute('data-status')] || DAYS_HELP.other;
+    const gset = new Set((btn.getAttribute('data-groups') || '').split(',').filter(Boolean));
+    editForm.querySelectorAll('input[name^="edit_group_"]').forEach(function(inp){
+      inp.checked = gset.has(String(inp.value));
+    });
+  }
   if (editForm) {
     document.addEventListener('click', function(e){
       const btn = e.target.closest('[data-modal-open="modal-pg-user-edit"]');
       if (!btn) return;
-      const uid = btn.getAttribute('data-uid') || '';
-      editForm.action = '/pg/users/' + uid + '/edit';
-      const uname = document.getElementById('pg-edit-username');
-      const gb = document.getElementById('pg-edit-gb');
-      const days = document.getElementById('pg-edit-days');
-      const hwid = document.getElementById('pg-edit-hwid');
-      if (uname) uname.value = btn.getAttribute('data-username') || '';
-      if (gb) gb.value = btn.getAttribute('data-gb') || '';
-      if (days) days.value = btn.getAttribute('data-days') || '';
-      if (hwid) hwid.value = btn.getAttribute('data-hwid') || '';
-      const gset = new Set((btn.getAttribute('data-groups') || '').split(',').filter(Boolean));
-      editForm.querySelectorAll('input[name^="edit_group_"]').forEach(function(inp){
-        inp.checked = gset.has(String(inp.value));
-      });
+      fillEditForm(btn);
       if (editErr && !editErr.dataset.keep) {
         showFormErr(editErr, '');
       }
@@ -461,20 +473,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
     if (formUid) {
       editForm.action = '/pg/users/' + formUid + '/edit';
       const src = document.querySelector('[data-modal-open="modal-pg-user-edit"][data-uid="' + formUid + '"]');
-      if (src) {
-        const uname = document.getElementById('pg-edit-username');
-        const gb = document.getElementById('pg-edit-gb');
-        const days = document.getElementById('pg-edit-days');
-        const hwid = document.getElementById('pg-edit-hwid');
-        if (uname) uname.value = src.getAttribute('data-username') || '';
-        if (gb) gb.value = src.getAttribute('data-gb') || '';
-        if (days) days.value = src.getAttribute('data-days') || '';
-        if (hwid) hwid.value = src.getAttribute('data-hwid') || '';
-        const gset = new Set((src.getAttribute('data-groups') || '').split(',').filter(Boolean));
-        editForm.querySelectorAll('input[name^="edit_group_"]').forEach(function(inp){
-          inp.checked = gset.has(String(inp.value));
-        });
-      }
+      if (src) fillEditForm(src);
     }
     if (m) {
       m.hidden = false;

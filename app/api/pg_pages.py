@@ -21,7 +21,7 @@ from app.services.action_reasons import ReasonRequired, log_reasoned_action, rea
 from app.services.credential_policy import validate_pg_username
 from app.services.customer_action_notices import notify_customers, pg_user_targets
 from app.services.device_limit import device_limit_edit, parse_device_limit_text
-from app.services.formatting import data_limit_to_gb, pg_expire_fields
+from app.services.formatting import pg_expire_fields
 from app.services.numbers import normalize_number_text, parse_float, parse_int, parse_optional_float, parse_optional_int
 from app.services.pasarguard import (
     PasarGuardClient,
@@ -43,7 +43,17 @@ from app.services.pg_admin_visibility import (
     record_admin_creation,
     visible_admins,
 )
+from app.services.pg_host_form import host_edit_payload
+from app.services.pg_node_form import node_create_payload
 from app.services.pg_role_ceiling import roles_within_creator
+from app.services.pg_user_edit import (
+    billed_user,
+    days_prefill,
+    edited_group_ids,
+    edits_something,
+    read_quota_edit,
+    volume_prefill,
+)
 from app.services.pg_user_sort import column_sort_href, get_sorted_users, parse_pg_user_sort, pg_users_href
 from app.services.pg_overview_view import overview_view, owner_user_counts
 from app.services.pg_access import (
@@ -696,7 +706,8 @@ def register_pg_pages(
                 exp_fields = pg_expire_fields(u)
                 u["_days_left"] = exp_fields["days_left"]
                 u["_expire_text"] = exp_fields["expire_text"]
-                u["_data_gb"] = data_limit_to_gb(u.get("data_limit"))
+                u["_edit_gb"] = volume_prefill(u)
+                u["_edit_days"] = days_prefill(u)
                 u["_group_ids"] = user_group_ids(u)
 
             if isinstance(templates_raw, list):
@@ -982,8 +993,6 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_users")),
         session: AsyncSession = Depends(get_db),
     ):
-        import time
-
         from app.services.plans_catalog import (
             groups_allowed_for_staff,
             parse_group_ids_from_form,
@@ -995,36 +1004,17 @@ def register_pg_pages(
         form = await request.form()
         ids = parse_group_ids_from_form(form, prefix="edit_group_")
 
-        gb_raw = str(form.get("data_limit_gb") or "").strip()
-        days_raw = str(form.get("duration_days") or "").strip()
-        data_limit = 0  # 0 = unlimited
-        expire_ts = 0  # clear expire when empty
         device_text = str(form.get("hwid_limit") or "") if "hwid_limit" in form else None
-        if gb_raw:
-            try:
-                gb = parse_float(gb_raw)
-                if gb < 0:
-                    raise ValueError
-                data_limit = int(gb * (1024**3)) if gb > 0 else 0
-            except ValueError:
-                return _pg_form_err("حجم نامعتبر است", modal="edit", uid=user_id)
-        if days_raw:
-            try:
-                days = parse_int(days_raw)
-                if days < 0:
-                    raise ValueError
-                expire_ts = int(time.time()) + days * 86400 if days > 0 else 0
-            except ValueError:
-                return _pg_form_err("مدت نامعتبر است", modal="edit", uid=user_id)
-
         hold = None
         charges: list = []
         try:
             current = await _assert_owned_user(staff, user_id, session=session)
             if current is None:
                 return RedirectResponse(f"/pg/users?err={_q('دسترسی ندارید')}", status_code=303)
-            # Only a real change is sent, so saving the form never rewrites a device limit.
+            now_ts = int(time.time())
+            # Only a real change is sent, so saving the form never rewrites the volume, expiry or device limit.
             try:
+                quota = read_quota_edit(form, current, now_ts=now_ts)
                 device_write = (
                     device_limit_edit(device_text, current.get("hwid_limit")) if device_text is not None else None
                 )
@@ -1034,11 +1024,11 @@ def register_pg_pages(
                 await assert_provision_modify(
                     session,
                     staff,
-                    data_limit=data_limit,
-                    expire_ts=expire_ts,
+                    data_limit=quota.data_limit,
+                    expire_ts=quota.expire_ts,
                     hwid_limit=device_write.hwid_limit if device_write else None,
-                    data_limit_changed=True,
-                    expire_changed=True,
+                    data_limit_changed=quota.data_limit_changed,
+                    expire_changed=quota.expire_changed,
                     hwid_changed=device_write is not None,
                 )
             except (ProvisionError, PgQuotaError) as qe:
@@ -1061,27 +1051,33 @@ def register_pg_pages(
                 return _pg_form_err(
                     "یکی از گروه‌های انتخاب‌شده مجاز نیست", modal="edit", uid=user_id
                 )
+            resolved_ids = edited_group_ids(
+                resolved_ids, current=user_group_ids(current), visible={int(g["id"]) for g in visible if g.get("id")}
+            )
             # PasarGuard does not allow changing username after create
             payload = build_user_modify_payload(
                 username=None,
                 group_ids=resolved_ids,
-                data_limit=data_limit,
-                expire_ts=expire_ts,
+                data_limit=quota.data_limit,
+                expire_ts=quota.expire_ts,
                 hwid_limit=device_write.hwid_limit if device_write else None,
                 clear_hwid_limit=bool(device_write and device_write.clear_hwid_limit),
                 status=str(current.get("status") or "") or None,
             )
-            hold = await hold_staff_edit(
-                session, staff, current_limit=current.get("data_limit"), new_limit=data_limit
-            )
+            uname = str(current.get("username") or user_id)
+            if not edits_something(payload):
+                return RedirectResponse(f"/pg/users?ok={_q(f'{uname}: چیزی تغییر نکرد')}", status_code=303)
+            if quota.data_limit is not None:
+                hold = await hold_staff_edit(
+                    session, staff, current_limit=current.get("data_limit"), new_limit=quota.data_limit
+                )
             charges = await charge_staff_edit(
-                session, staff, hold=hold, current=current, data_limit=data_limit, expire_ts=expire_ts,
-                now_ts=int(time.time()),
+                session, staff, hold=hold, current=billed_user(current, now_ts=now_ts),
+                data_limit=quota.data_limit, expire_ts=quota.expire_ts, now_ts=now_ts,
             )
             await pg.modify_user_by_id(user_id, payload)
-            await finish_staff_edit(session, hold, pg_user_id=user_id, data_limit=data_limit)
+            await finish_staff_edit(session, hold, pg_user_id=user_id, data_limit=int(quota.data_limit or 0))
             await finish_charges(session, charges)
-            uname = str(current.get("username") or user_id)
         except Exception as e:
             await settle_failed_hold(session, hold, e, panel_touched=True)
             await settle_failed_charges(session, charges, e, panel_touched=True)
@@ -1683,30 +1679,32 @@ def register_pg_pages(
             prio = parse_int(priority or "0", default=0)
         except ValueError:
             return RedirectResponse(f"/pg/hosts?err={_q('اولویت نامعتبر است')}", status_code=303)
-        payload = {
-            "remark": remark.strip(),
-            "address": addrs,
-            "inbound_tag": inbound_tag.strip(),
-            "priority": prio,
-        }
-        port_n = parse_optional_int(port)
-        if port_n is not None:
-            payload["port"] = port_n
+        try:
+            changes = {
+                "remark": remark.strip(),
+                "address": addrs,
+                "inbound_tag": inbound_tag.strip(),
+                "priority": prio,
+                "port": parse_optional_int(port),
+            }
+        except ValueError:
+            return RedirectResponse(f"/pg/hosts?err={_q('پورت نامعتبر است')}", status_code=303)
         try:
             pg, _as_owner = await _staff_pg(session, staff)
             from app.services.pg_object_scope import assert_owned_host, inbound_tag_allowed
 
-            if await assert_owned_host(pg, staff, host_id) is None:
+            current = await assert_owned_host(pg, staff, host_id)
+            if current is None:
                 return RedirectResponse(
                     f"/pg/hosts?err={_q('هاست خارج از دسترسی شماست')}", status_code=303
                 )
             valid_tags = set(_inbound_tags(await pg.get_inbounds()))
-            if not inbound_tag_allowed(payload["inbound_tag"], valid_tags):
+            if not inbound_tag_allowed(changes["inbound_tag"], valid_tags):
                 return RedirectResponse(
                     f"/pg/hosts?err={_q('اینباند انتخاب‌شده نامعتبر است')}",
                     status_code=303,
                 )
-            await pg.modify_host(host_id, payload)
+            await pg.modify_host(host_id, host_edit_payload(current, changes))
         except Exception as e:
             return RedirectResponse(f"/pg/hosts?err={_q(e)}", status_code=303)
         return RedirectResponse(f"/pg/hosts?ok={_q('هاست به‌روز شد')}", status_code=303)
@@ -1953,31 +1951,10 @@ def register_pg_pages(
         if not staff_pg_action(staff, "nodes", "create"):
             return RedirectResponse(f"/pg/nodes?err={_q('اجازه ساخت نود ندارید')}", status_code=303)
         form = await request.form()
-        name = str(form.get("name") or "").strip()
-        address = str(form.get("address") or "").strip()
-        port_raw = str(form.get("port") or "").strip()
-        api_key = str(form.get("api_key") or "").strip()
-        server_ca = str(form.get("server_ca") or "").strip()
-        conn = str(form.get("connection_type") or "grpc").strip() or "grpc"
-        core_raw = str(form.get("core_config_id") or "").strip()
-        if not name or not address:
-            return RedirectResponse(
-                f"/pg/nodes?err={_q('نام و آدرس نود الزامی است')}",
-                status_code=303,
-            )
-        payload: dict = {
-            "name": name,
-            "address": address,
-            "connection_type": conn,
-        }
-        if port_raw.isdigit():
-            payload["port"] = int(port_raw)
-        if api_key:
-            payload["api_key"] = api_key
-        if server_ca:
-            payload["server_ca"] = server_ca
-        if core_raw.isdigit():
-            payload["core_config_id"] = int(core_raw)
+        try:
+            payload = node_create_payload(form)
+        except ValueError as exc:
+            return RedirectResponse(f"/pg/nodes?err={_q(str(exc))}", status_code=303)
         try:
             pg, _ = await _staff_pg(session, staff)
             await pg.create_node(payload)
