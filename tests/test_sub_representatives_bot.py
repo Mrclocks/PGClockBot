@@ -72,6 +72,15 @@ class CardTests(BotCase):
             self.assertIn("sub", self.text())
         self.assertEqual((self.panel.gb("sub"), self.panel.writes), (50, []))
 
+    async def test_the_question_before_turning_off_says_what_really_stops(self) -> None:
+        await self.tap(self.child_tap("ask_off"))
+        self.assertIn("فروش", self.text())
+        async with self.Session() as session:
+            (await session.get(ResellerProfile, self.child.profile_id)).shares_parent_package = False
+            await session.commit()
+        await self.tap(self.child_tap("ask_off"))
+        self.assertNotIn("فروش", self.text())
+
     async def test_a_new_password_is_shown_with_the_login(self) -> None:
         await self.tap(self.child_tap("login"))
         self.assertIn(html.escape(self.panel.admins["sub"]["password"]), self.text())

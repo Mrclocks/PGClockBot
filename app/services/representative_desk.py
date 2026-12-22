@@ -50,6 +50,9 @@ from app.services.representative_shares import Share, shares_passed_on, total_of
 
 LIST_LIMIT = 200
 
+TURN_OFF_EFFECT = "فروش و ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند و حجمش آزاد نمی‌شود."
+TURN_OFF_EFFECT_EARLIER = "ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند."
+
 LOGIN_CLOSED_LATER = "غیرفعال شد. پاسارگارد پاسخ نداد؛ بستن ورود او به پاسارگارد خودکار تکرار می‌شود"
 
 
@@ -76,6 +79,11 @@ class ChildCard:
     def unsold_gb(self) -> int:
         """Volume the parent could take back; none while it is not a share of the parent's package."""
         return max(0, self.share.gb - self.sold_gb) if self.in_family else 0
+
+    @property
+    def turn_off_effect(self) -> str:
+        """What turning it off does, for the question before it."""
+        return TURN_OFF_EFFECT if self.in_family else TURN_OFF_EFFECT_EARLIER
 
     @property
     def status(self) -> tuple[str, str]:

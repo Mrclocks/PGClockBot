@@ -56,6 +56,14 @@ class SubscriptionNoticeTests(PostgresTestCase):
         self.assertEqual((await self._tick())["warned"], 0)
         self.assertEqual(self._chats(), [101, 202, ADMIN_CHAT])
 
+    async def test_a_sub_shop_from_before_shares_is_not_told_it_will_stop(self) -> None:
+        async with self.Session() as session:
+            (await session.get(ResellerProfile, self.child.profile_id)).shares_parent_package = False
+            await session.commit()
+        await self._ends_in(self.parent, timedelta(days=2))
+        await self._tick()
+        self.assertEqual(self._chats(), [101, ADMIN_CHAT])
+
     async def test_nothing_is_sent_while_the_end_is_far_or_the_shop_pays_per_use(self) -> None:
         await self._ends_in(self.parent, timedelta(days=20))
         await self._tick()

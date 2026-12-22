@@ -47,7 +47,8 @@ CONFIRMATIONS = {
     "back": ("حجم و کاربری که این نماینده نفروخته و مصرف نکرده به بستهٔ شما برگردد؟ سرویس مشتریانش تغییر نمی‌کند.",
              "↩️ پس گرفتن حجم"),
     "login": ("رمز فعلی این نماینده از کار می‌افتد و رمز تازه همین‌جا نشان داده می‌شود.", "🔑 ساخت رمز تازه"),
-    "off": ("فروش و ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند و حجمش آزاد نمی‌شود.", "⛔ غیرفعال کردن"),
+    # Its effect depends on the sub-representative (``ChildCard.turn_off_effect``).
+    "off": (None, "⛔ غیرفعال کردن"),
 }
 
 
@@ -184,6 +185,7 @@ async def _on(callback: CallbackQuery, session: AsyncSession, staff: dict, pid: 
 async def _ask(callback: CallbackQuery, session: AsyncSession, staff: dict, pid: int, action: str) -> None:
     family = await desk.managed_family(session, staff, pid)
     question, yes = CONFIRMATIONS[action]
+    question = question or (await desk.child_card(session, family)).turn_off_effect
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [_button(yes, action, pid)], [kb.back_button(None, f"{CHILD_PREFIX}:view:{pid}")],
     ])

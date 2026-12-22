@@ -48,7 +48,10 @@ async def _profile_of(session: AsyncSession, sub: PgAdminSubscription) -> Resell
 
 
 async def child_shop_profiles(session: AsyncSession, parent_profile_id: int) -> Sequence[ResellerProfile]:
-    """Shops of the active sub-representatives of one representative."""
+    """Shops of the active sub-representatives that stop with this representative.
+
+    One from before shares existed keeps working without its parent, so it is not told otherwise.
+    """
     child, parent = aliased(OrgPrincipal), aliased(OrgPrincipal)
     return (
         await session.scalars(
@@ -59,6 +62,7 @@ async def child_shop_profiles(session: AsyncSession, parent_profile_id: int) -> 
                 parent.reseller_profile_id == int(parent_profile_id),
                 child.depth == DEPTH_TWO,
                 child.status == STATUS_ACTIVE,
+                ResellerProfile.shares_parent_package.is_(True),
             )
             .order_by(ResellerProfile.id)
             .limit(CHILD_SHOPS_LIMIT)
