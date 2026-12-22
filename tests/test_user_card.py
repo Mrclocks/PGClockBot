@@ -15,8 +15,9 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.user_pages import register_user_pages
-from app.db.models import Base, BotUser, BotUserShop, Order, Plan, ShopWallet, UserService
+from app.db.models import Base, BotUser, BotUserShop, CustomerTrustEvent, Order, Plan, ShopWallet, UserService
 from app.services.formatting import format_money, format_number
+from app.services.numbers import to_fa_digits
 from app.services.user_card import build_user_card
 from app.services.users_ops import expire_tone
 from tests.postgres_support import scoped_async_engine
@@ -79,6 +80,7 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         env = Environment(loader=FileSystemLoader(ROOT / "app/web/templates"), autoescape=select_autoescape())
         env.filters["num"] = format_number
         env.filters["money"] = format_money
+        env.filters["fa"] = to_fa_digits
 
         def render(request: Request, name: str, context: dict[str, Any]) -> HTMLResponse:
             return HTMLResponse(env.get_template(name).render(**context, csrf_token="fake-csrf"))
@@ -200,6 +202,25 @@ class UserCardTests(unittest.IsolatedAsyncioTestCase):
         stats = response.text.split('class="edit-section user-card-stats"')[1].split("</section>")[0]
         for label in ("کیف پول", "امتیاز", "خرید موفق", "عضویت"):
             self.assertIn(f"<dt>{label}</dt>", stats)
+
+    async def test_receipt_trust_of_this_shop_shows_in_the_card_and_the_edit_form(self) -> None:
+        self.session.add_all([
+            CustomerTrustEvent(user_id=11, shop_id=SHOP_A, kind="reject", delta=-30, title="t", actor="a"),
+            CustomerTrustEvent(user_id=11, shop_id=None, kind="reject", delta=-50, title="t", actor="a"),
+        ])
+        await self.session.commit()
+        self.staff = {**shop_staff(SHOP_A), "permissions": ["dashboard", "payments"]}
+        for address in ("/users/11/card", "/users/11/edit?fragment=1"):
+            page = (await self.client.get(address)).text
+            section = page.split("اعتماد رسید")[1][:300]
+            self.assertRegex(section, r">\s*40\b", address)
+            self.assertIn("مشکوک", section, address)
+
+    async def test_receipt_trust_needs_the_payments_permission(self) -> None:
+        for address in ("/users/11/card", "/users/11/edit?fragment=1"):
+            response = await self.client.get(address)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("اعتماد رسید", response.text)
 
     async def test_a_blocked_customer_gets_no_message_button(self) -> None:
         user = await self.session.get(BotUser, 11)

@@ -5,6 +5,7 @@
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% from "_user_identity.html" import role_tag, role_label %}
+{% from "_trust.html" import trust_badge %}
 {#- Declared at template top level (outside any block) so both {% block content %}
    and {% block page_scripts %} share the same values — {% set %} inside a block
    is local to that block only and would silently leave `manage` etc. undefined
@@ -225,11 +226,15 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         <td class="col-exp users-exp-cell li-value li-tone-{{ row.expire_tone or 'none' }}" data-sort-value="{{ row.days_left if row.days_left is not none else 9999 }}">{{ row.expire_text }}</td>
         <td class="mono col-wallet" data-sort-value="{{ row.wallet_balance }}">{{ row.wallet_balance | money }}</td>
         <td class="col-status li-badge" data-sort-value="{{ '1' if u.is_blocked else '0' }}">
-          {% if u.is_blocked %}
-          <span class="badge blocked">مسدود</span>
-          {% else %}
-          <span class="badge active">فعال</span>
-          {% endif %}
+          <div class="status-tags">
+            {% if u.is_blocked %}
+            <span class="badge blocked">مسدود</span>
+            {% else %}
+            <span class="badge active">فعال</span>
+            {% endif %}
+            {% set trust = (trust_by_uid or {}).get(u.id) %}
+            {% if trust %}{{ trust_badge(trust, 'اعتماد رسید') }}{% endif %}
+          </div>
         </td>
         {% if ops or manage or provision or edit_svc or can_hold_customers %}
         <td class="col-actions">

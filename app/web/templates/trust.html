@@ -4,7 +4,7 @@
 {% block title %}اعتماد مشتریان{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('payments', 'اعتماد مشتریان', back='/finance?tab=payments', back_label='مالی') %}{% endcall %}
+{% call(slot) page_header('payments', 'اعتماد مشتریان', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}{% endcall %}
 
 {% set q_suffix = ('&q=' ~ (q | urlencode)) if q else '' %}
 {{ stat_strip([

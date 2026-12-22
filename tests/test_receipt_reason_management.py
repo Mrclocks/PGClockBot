@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException
 from app.api.receipt_reason_pages import PAGE, register_receipt_reason_pages
 from app.bot.handlers import receipt_reason_editor as editor
 from app.services.authz import authz_from_staff, can_shop
+from app.services.customer_trust import score_explainer
 from app.services.receipt_reject_reasons import RejectReason, list_reasons
 from tests.postgres_support import PostgresTestCase, add_shop_users
 
@@ -63,7 +64,9 @@ class ReasonPageTests(ManagementCase):
 
     async def test_only_staff_who_manage_the_shops_settings_open_it(self) -> None:
         self.assertEqual((await self.call(OWNER, "GET")).status_code, 200)
-        self.assertEqual((await self.call(SHOP_STAFF, "GET")).status_code, 200)
+        page = await self.call(SHOP_STAFF, "GET")
+        self.assertEqual(page.status_code, 200)
+        self.assertTrue(all(paragraph in page.text for paragraph in score_explainer()))
         for staff in (NO_PERMISSION, BARE_ADMIN):
             self.assertEqual((await self.call(staff, "GET")).status_code, 403)
             self.assertEqual((await self.call(staff, "POST", "/new", title="a", customer_text="b")).status_code, 403)
@@ -144,6 +147,11 @@ class ReasonEditorBotTests(ManagementCase):
             async with self.Session() as session:
                 await editor.shop_reason_input(message, session, SimpleNamespace(id=1), self.state)
         return message
+
+    async def test_the_list_says_how_the_score_is_made(self) -> None:
+        await self.tap("rjr:r:l", SHOP)
+        shown = next(arg for arg in self.edit.await_args.args if isinstance(arg, str))
+        self.assertTrue(all(paragraph in shown for paragraph in score_explainer()))
 
     async def test_a_new_reason_takes_a_title_then_a_text(self) -> None:
         await self.tap("rjr:r:n", SHOP)

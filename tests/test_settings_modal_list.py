@@ -43,7 +43,7 @@ def back_is_shown(html: str) -> bool:
 
 class FinanceSettingsModalTests(unittest.TestCase):
     def finance(self, open_settings: str = "", **perms: bool) -> str:
-        ctx = {"can_billing_settings": False, "can_pending_orders": False, **perms}
+        ctx = {"can_finance_settings": True, "can_billing_settings": False, "can_pending_orders": False, **perms}
         return _render("_modal_finance_settings.html", open_finance_settings=open_settings, values={}, **ctx)
 
     def test_a_role_with_every_section_opens_on_the_list(self) -> None:
@@ -73,6 +73,18 @@ class FinanceSettingsModalTests(unittest.TestCase):
         self.assertEqual(shown(html), ["payment"])
         self.assertFalse(back_is_shown(html))
         self.assertEqual(heading(html, "finance-settings-title"), "تنظیمات مالی")
+
+    def test_a_section_with_its_own_page_is_a_link_in_the_list(self) -> None:
+        html = self.finance(can_receipt_reasons=True, can_view_trust=True)
+        self.assertEqual(rows(html), ["payment"])
+        self.assertIn('<a class="hub-row" href="/receipt-reasons">', html)
+        self.assertIn('<a class="hub-row" href="/trust">', html)
+
+    def test_a_role_with_only_a_linked_section_still_gets_the_list(self) -> None:
+        html = self.finance(can_finance_settings=False, can_view_trust=True)
+        self.assertIn('href="/trust"', html)
+        self.assertFalse(list_is_hidden(html))
+        self.assertNotIn('data-modal-tab-panel="payment"', html)
 
 
 class SupportSettingsModalTests(unittest.TestCase):

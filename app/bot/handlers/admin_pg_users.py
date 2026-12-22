@@ -41,8 +41,7 @@ from app.services.bot_pg_catalog_authz import BotPgCatalogKind, authorize_bot_pg
 from app.services.formatting import PG_USER_STATUS_FA, format_message, service_card
 from app.services.numbers import to_fa_digits
 from app.services.pg_access import staff_pg_action
-from app.services.pg_user_scope import is_full_pg_owner
-from app.services.shop_scope import is_platform_admin
+from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.service_card_rich import build_service_card_rich
 from app.services.pasarguard import (
     as_list,
@@ -407,7 +406,7 @@ def _filter_text(filters: dict[str, Any] | None) -> str:
 
 def _list_tools(staff: dict[str, Any] | None) -> list[InlineKeyboardButton]:
     tools = [InlineKeyboardButton(text="🔎 فیلتر", callback_data=open_callback(FILTER_FORM.key))]
-    if staff and is_platform_admin(staff) and is_full_pg_owner(staff):
+    if is_platform_pg_owner(staff):
         tools.append(InlineKeyboardButton(text="👥 عملیات گروهی", callback_data=BULK_CALLBACK))
     return tools
 
