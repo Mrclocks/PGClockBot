@@ -139,6 +139,7 @@ BOT_OTHER_EDITORS: dict[str, str] = {
 
 # Web settings that stay on the web for both bots, and why.
 WEB_ONLY_SETTINGS: dict[str, str] = {
+    "backup_passphrase": "امنیت: بکاپ‌های همین گفتگو را باز می‌کند؛ در تلگرام نوشته نمی‌شود",
     "admin_daily_report_template": "انتخاب‌گر متغیر و پیش‌نمایش گزارش",
     "service_import_paths": "مسیرهای پنل واحد؛ فقط مالک در وب",
     "service_import_admins": "ادمین‌های پنل واحد؛ فقط مالک در وب",
