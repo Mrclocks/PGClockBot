@@ -84,7 +84,8 @@
   }, true);
 
   doc.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape" || doc.querySelector(".ui-select.open")) return;
+    // Already handled: the confirm dialog (panel.js) closes itself on Escape.
+    if (event.key !== "Escape" || event.defaultPrevented || doc.querySelector(".ui-select.open")) return;
     var confirm = doc.getElementById(CONFIRM_ID);
     if (confirm && confirm.classList.contains("open")) return;
     var modal = doc.querySelector(".ui-modal.open.is-front") || doc.querySelector(".ui-modal.open");

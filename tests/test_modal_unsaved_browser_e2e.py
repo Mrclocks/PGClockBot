@@ -21,7 +21,7 @@ PAGE = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8" /
     <p id="confirm-message"></p><div id="confirm-reason-slot" hidden></div>
     <button type="submit" id="confirm-submit">تأیید</button>
   </form></div></div>
-<script src="/static/modal-unsaved.js"></script><script src="/static/panel.js"></script></body></html>"""
+<script src="/static/modal-unsaved.js" defer></script><script src="/static/panel.js"></script></body></html>"""
 
 
 class ModalUnsavedE2E(unittest.TestCase):
@@ -65,6 +65,11 @@ class ModalUnsavedE2E(unittest.TestCase):
                 self.page.click("#close") if how == "click" else self.page.keyboard.press("Escape")
                 self.page.wait_for_selector("#modal-confirm.open")
                 self.assertTrue(self.is_open("modal-x"))
+                self.page.keyboard.press("Escape")
+                self.assertFalse(self.is_open("modal-confirm"))
+                self.assertTrue(self.is_open("modal-x"))
+                self.page.click("#close")
+                self.page.wait_for_selector("#modal-confirm.open")
                 self.page.click("#confirm-submit")
                 self.page.wait_for_function("!document.getElementById('modal-x').classList.contains('open')")
                 self.page.click("#open")
