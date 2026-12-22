@@ -1,6 +1,7 @@
-{# A customer's trust level as a badge; ``t`` is ``customer_trust.Trust``. #}
-{% macro trust_badge(t) -%}
-<span class="badge {{ {'trusted': 'ok', 'normal': 'neutral', 'suspicious': 'pending', 'risky': 'rejected'}[t.level] }}">{{ t.label }}</span>
+{# A customer's trust level as a badge; ``t`` is ``customer_trust.Trust``. ``title`` says what the level is about where
+   no column or label does. #}
+{% macro trust_badge(t, title='') -%}
+<span{% if title %} title="{{ title }}"{% endif %} class="badge {{ {'trusted': 'ok', 'normal': 'neutral', 'suspicious': 'pending', 'risky': 'rejected'}[t.level] }}">{{ t.label }}</span>
 {%- endmacro %}
 
 {# A signed change in points, read as «+۲» or «−۴۰» in the page's direction. #}

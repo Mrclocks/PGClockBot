@@ -25,6 +25,7 @@ from app.api.user_pages import register_user_pages
 from app.db.models import Base, BotUser, ResellerProfile
 from app.services import user_photo
 from app.services.formatting import format_money, format_number
+from app.services.numbers import to_fa_digits
 from app.services.secret_box import seal_bot_token
 from tests.postgres_support import scoped_async_engine
 
@@ -81,6 +82,7 @@ class UserPhotoRouteTests(unittest.IsolatedAsyncioTestCase):
         env = Environment(loader=FileSystemLoader(ROOT / "app/web/templates"), autoescape=select_autoescape())
         env.filters["num"] = format_number
         env.filters["money"] = format_money
+        env.filters["fa"] = to_fa_digits
 
         def render(request: Request, name: str, context: dict[str, Any]) -> HTMLResponse:
             return HTMLResponse(env.get_template(name).render(**context, csrf_token="fake-csrf"))

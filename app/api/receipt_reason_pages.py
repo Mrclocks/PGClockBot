@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.db_safe import rollback_quiet
 from app.services.numbers import normalize_digits
+from app.services.customer_trust import score_explainer
 from app.services.receipt_reject_reasons import (
     CUSTOMER_TEXT_MAX,
     MAX_CUSTOM_REASONS,
@@ -103,7 +104,7 @@ def register_receipt_reason_pages(
         reasons = await list_reasons(session, shop_id, include_disabled=True)
         own = sum(not reason.is_system for reason in reasons)
         context = {
-            "staff": staff, "reasons": reasons, "can_add": own < MAX_CUSTOM_REASONS, "max_custom": MAX_CUSTOM_REASONS,
+            "staff": staff, "score_explainer": score_explainer(), "reasons": reasons, "can_add": own < MAX_CUSTOM_REASONS, "max_custom": MAX_CUSTOM_REASONS,
             "duration_choices": duration_choices, "penalty_max": PENALTY_MAX, "title_max": TITLE_MAX, "customer_text_max": CUSTOMER_TEXT_MAX,
             "reopen_key": reopen[0] if reopen else None, "reopen_draft": reopen[1] if reopen else None,
             "flash_ok": None if error else RESULTS.get(request.query_params.get("ok") or ""), "flash_err": error,

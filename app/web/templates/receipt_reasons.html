@@ -52,11 +52,17 @@
 {% block title %}دلیل‌های رد رسید{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('payments', 'دلیل‌های رد رسید', back='/finance?tab=payments', back_label='مالی') %}
+{% call(slot) page_header('payments', 'دلیل‌های رد رسید', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
   {%- if slot == 'primary' and can_add %}
   <button type="button" class="btn" data-modal-open="modal-reason-new">{{ act_label('دلیل تازه', 'دلیل') }}</button>
   {%- endif %}
 {% endcall %}
+
+<div class="card">
+  <h2>امتیاز اعتماد چطور حساب می‌شود؟</h2>
+  {% for paragraph in score_explainer %}<p class="muted">{{ paragraph }}</p>
+  {% endfor %}
+</div>
 
 <div class="card card-flush">
   <div class="card-flush-head"><h2>دلیل‌ها</h2></div>
