@@ -5,6 +5,9 @@ parent's panel admin gets its total minus what it passed on, so a family can nev
 the parent bought. The database is the source of truth for a family; the panel follows it
 (``representative_limits``). ``0`` means unlimited on that axis.
 
+A sub-representative made before shares existed is not part of a family here: its limits and its
+parent's stay apart, as they were, until somebody gives it a share (``shares_parent_package``).
+
 This module only reads and flags rows, so the subscription service can import it freely.
 """
 
@@ -73,7 +76,7 @@ def _family_rows(*columns: Any) -> tuple[Select[Any], Any, Any]:
         .join(child, child.id == child_principal.reseller_profile_id)
         .join(parent, parent.id == child_principal.parent_id)
         .outerjoin(parent_profile, parent_profile.id == parent.reseller_profile_id)
-        .where(child_principal.depth == DEPTH_TWO, parent.depth == DEPTH_ONE)
+        .where(child_principal.depth == DEPTH_TWO, parent.depth == DEPTH_ONE, child.shares_parent_package.is_(True))
     )
     return query, names["child"], names["parent"]
 

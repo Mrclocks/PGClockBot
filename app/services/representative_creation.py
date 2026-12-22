@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import httpx
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,12 +24,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import OrgPrincipal, OrgPrincipalProvision, PgAdminSubscription, ResellerProfile
 from app.services.admin_subscription_cleanup import delete_unheld_subscription
 from app.services.billing import GB
+from app.services.credential_policy import generate_compliant_password
 from app.services.db_safe import rollback_quiet
 from app.services.org_principals import DEPTH_TWO, create_principal
+from app.services.pasarguard import PasarGuardError
+from app.services.pg_role_admin import RoleRefused
 from app.services.pg_role_ceiling import RoleCeilingError, assert_role_within_creator
 from app.services.pg_role_safety import role_risks
 from app.services.representative_limits import limits_payload, push_family_limits
 from app.services.representative_rights import may_create_children
+from app.services.representative_role import safe_copy_of
 from app.services.representative_share_changes import (
     AdminUse,
     assert_fits_room,
@@ -43,6 +48,7 @@ from app.services.volume_allocation import is_hard_panel_rejection, lock_reselle
 logger = logging.getLogger(__name__)
 
 STATUS_PENDING = "pending"
+PANEL_PASSWORD_LENGTH = 20
 STATUS_COMPLETED = "completed"
 # A pending creation younger than this still belongs to the request that started it.
 RETRY_AFTER = timedelta(minutes=2)
@@ -53,9 +59,7 @@ PANEL_DOWN = "پاسارگارد پاسخ نداد؛ چیزی ساخته نشد.
 PANEL_REFUSED = "پاسارگارد ساخت این نماینده را نپذیرفت و چیزی ساخته نشد"
 NAME_TAKEN = "این نام کاربری از قبل وجود دارد؛ نام دیگری انتخاب کنید"
 ROLE_UNREADABLE = "نقش شما در پاسارگارد خوانده نشد؛ چیزی ساخته نشد. کمی بعد دوباره تلاش کنید"
-ROLE_NOT_SAFE = (
-    "نقش شما در پاسارگارد برای زیرمجموعه امن نیست ({risks}). از ادمین اصلی بخواهید در صفحهٔ نماینده‌ها نقش شما را اصلاح کند"
-)
+ROLE_NOT_SAFE = "نقش امن برای زیرمجموعه در پاسارگارد ساخته نشد؛ چیزی ساخته نشد. کمی بعد دوباره تلاش کنید"
 
 
 class ChildProvisionError(ValueError):
@@ -99,7 +103,7 @@ def _limit_pair(share: Share) -> dict[str, Any]:
 
 
 async def _safe_role_id(pg: Any, parent_admin: str) -> int:
-    """The parent's own role, which its sub-representatives get too; refused when it is not safe."""
+    """The parent's own role, or its safe copy while the parent's still holds a risky right."""
     try:
         admin = await pg.get_admin(parent_admin)
         role = admin.get("role") if isinstance(admin, dict) else None
@@ -110,12 +114,15 @@ async def _safe_role_id(pg: Any, parent_admin: str) -> int:
         raise ChildProvisionError(ROLE_UNREADABLE, code="role_unreadable") from exc
     if not isinstance(full, dict) or not full:
         raise ChildProvisionError(ROLE_UNREADABLE, code="role_unreadable")
-    if risks := role_risks(full):
-        raise ChildProvisionError(ROLE_NOT_SAFE.format(risks="، ".join(risks)), code="role_not_safe")
     try:
+        if role_risks(full):
+            role_id = await safe_copy_of(pg, full)
         await assert_role_within_creator(pg, role_id)
     except RoleCeilingError as exc:
         raise ChildProvisionError(str(exc), code="role_above_creator") from exc
+    except (RoleRefused, PasarGuardError, httpx.HTTPError, OSError) as exc:
+        logger.warning("safe role for a sub-representative of %s could not be made", parent_admin, exc_info=True)
+        raise ChildProvisionError(ROLE_NOT_SAFE, code="role_not_safe") from exc
     return role_id
 
 
@@ -148,7 +155,8 @@ async def _add_records(session: AsyncSession, new: NewChild, role_id: int) -> tu
     from app.services.principal_web_identity import PrincipalWebIdentityError, attach_level2_web_identity
     from app.services.representative_unification import attach_shop_package_to_principal
 
-    secret = encrypt_secret(new.password)
+    # Only the bot logs in to the panel with it; the owner may open that login later.
+    secret = encrypt_secret(generate_compliant_password(PANEL_PASSWORD_LENGTH))
     if not secret:
         raise ChildProvisionError("ذخیرهٔ امن رمز ناموفق بود", code="encrypt_failed")
     child = await create_principal(
@@ -167,6 +175,7 @@ async def _add_records(session: AsyncSession, new: NewChild, role_id: int) -> tu
     except PrincipalWebIdentityError as exc:
         raise ChildProvisionError(exc.message, code=exc.code) from exc
     profile = await attach_shop_package_to_principal(session, child, pg_username=new.username)
+    profile.pg_login_allowed = False
     await write_share(session, profile, new.parent_admin, new.share)
     return int(child.id), int(provision.id)
 

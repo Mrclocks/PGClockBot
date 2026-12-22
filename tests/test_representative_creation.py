@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import func, select, update
 
@@ -12,6 +12,8 @@ from app.db.models import OrgPrincipal, OrgPrincipalProvision, PgAdminSubscripti
 from app.services.org_principals import attach_org_principal_fields, ensure_owner_principal, get_principal
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_admin_subscription import get_subscription
+from app.services.pg_panel_access import pg_login_open, pg_panel_allowed
+from app.services.pg_role_safety import role_risks
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
@@ -26,6 +28,7 @@ from app.services.principal_provisioning import (
 from app.services.representative_creation import finish_pending_children
 from app.services.representative_rights import attach_family_rights
 from app.services.representative_shares import total_of
+from app.services.secret_box import decrypt_secret
 from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import PostgresTestCase
 from tests.representative_family import Member, add_member
@@ -94,12 +97,23 @@ class CreateTests(CreationCase):
         self.assertEqual((self.panel.gb("rep"), self.panel.gb("sub_one")), (150, 50))
         self.assertEqual((self.panel.users("rep"), self.panel.users("sub_one")), (90, 10))
         self.assertEqual(self.panel.admins["sub_one"]["role"]["id"], 5)
-        self.assertEqual(self.panel.admins["sub_one"]["password"], result.password)
         async with self.Session() as session:
             child = await session.get(OrgPrincipal, result.principal.id)
             profile = await session.get(ResellerProfile, child.reseller_profile_id)
             self.assertEqual((child.parent_id, child.depth), (self.parent.principal_id, 2))
             self.assertEqual((profile.billing_mode, profile.allow_volume_oversell), ("fixed", False))
+            self.assertTrue(profile.shares_parent_package)
+
+    async def test_the_panel_login_starts_closed_with_a_password_nobody_is_shown(self) -> None:
+        result = await self.create()
+        on_panel = self.panel.admins["sub_one"]["password"]
+        self.assertNotEqual(on_panel, result.password)
+        async with self.Session() as session:
+            child = await session.get(OrgPrincipal, result.principal.id)
+            profile = await session.get(ResellerProfile, child.reseller_profile_id)
+            self.assertFalse(pg_login_open(profile))
+            self.assertTrue(pg_panel_allowed(profile), "its users are still managed on the pages of this panel")
+            self.assertEqual(decrypt_secret(child.pg_password_enc), on_panel, "the bot itself still logs in")
 
     async def test_the_family_never_holds_more_than_was_bought_while_creating(self) -> None:
         self.panel.admins.pop("other")
@@ -233,15 +247,26 @@ class PermissionTests(CreationCase):
         await self.refused("not_allowed")
         await self.assert_nothing_made()
 
-    async def test_an_unsafe_role_is_not_handed_down(self) -> None:
-        for change in (
+    async def test_below_an_unsafe_role_the_child_gets_its_safe_copy(self) -> None:
+        for number, change in enumerate((
             {"permissions": {"admins": {"create": True}}},
             {"permissions": {"users": {"read": True}}},
             {"disconnect_users_when_limited": False},
-        ):
+        )):
             with self.subTest(change=change):
-                self.panel.roles[5].update({"permissions": {}, "disconnect_users_when_limited": True, **change})
-                await self.refused("role_not_safe")
+                self.panel.roles[5].update({
+                    "permissions": {}, "limits": {"max_users": 9}, "disconnect_users_when_limited": True, **change,
+                })
+                await self.create(name=f"sub_{number}", key=f"key-{number}", gb=5)
+                role = self.panel.admins[f"sub_{number}"]["role"]
+                self.assertNotEqual(role["id"], 5)
+                self.assertEqual((role_risks(role), role["limits"]), ([], {"max_users": 9}))
+        self.assertEqual(self.panel.admins["rep"]["role"]["id"], 5, "the representative itself keeps its role")
+
+    async def test_nothing_is_made_when_the_safe_copy_cannot_be(self) -> None:
+        self.panel.roles[5]["permissions"] = {"admins": {"create": True}}
+        with patch.object(self.panel, "create_admin_role", AsyncMock(side_effect=PasarGuardError("down"))):
+            await self.refused("role_not_safe")
         await self.assert_nothing_made()
 
     async def test_an_existing_admin_is_never_taken_over(self) -> None:
@@ -293,7 +318,9 @@ class PanelFailureTests(CreationCase):
         self.assertEqual(await finish_pending_children(self.Session, self.panel), 0)  # still the request's own
         await self.age_pending()
         self.assertEqual(await finish_pending_children(self.Session, self.panel), 1)
-        self.assertEqual(self.panel.admins["sub_one"]["password"], result.password)
+        async with self.Session() as session:
+            stored = (await session.get(OrgPrincipal, result.principal.id)).pg_password_enc
+        self.assertEqual(self.panel.admins["sub_one"]["password"], decrypt_secret(stored))
         self.assertEqual((self.panel.gb("rep"), self.panel.gb("sub_one")), (150, 50))
         self.assertEqual(await finish_pending_children(self.Session, self.panel), 0)
 

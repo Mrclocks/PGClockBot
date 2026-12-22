@@ -69,10 +69,13 @@ class ChildCard:
     is_payg: bool
     has_telegram: bool
     refusal: str | None
+    # False for one made before shares existed: it works as it did, outside its parent's package.
+    in_family: bool = True
 
     @property
     def unsold_gb(self) -> int:
-        return max(0, self.share.gb - self.sold_gb)
+        """Volume the parent could take back; none while it is not a share of the parent's package."""
+        return max(0, self.share.gb - self.sold_gb) if self.in_family else 0
 
     @property
     def status(self) -> tuple[str, str]:
@@ -81,7 +84,7 @@ class ChildCard:
             (self.is_pending, "pending", "در حال ساخت"),
             (not self.is_on, "neutral", "غیرفعال"),
             (self.is_cut, "rejected", "متوقف"),
-            (not self.share.gb and not self.is_payg, "rejected", "بدون حجم"),
+            (self.in_family and not self.share.gb and not self.is_payg, "rejected", "بدون حجم"),
             (self.refusal is not None, "warn", "فروش بسته"),
         )
         return next(((badge, word) for hit, badge, word in checks if hit), ("ok", "فعال"))
@@ -114,7 +117,7 @@ def _card(row: Any, state: ChildState, user: BotUser, sold: int, *, pending: boo
         name=str(user.full_name or user.username or child.pg_admin_username or ""), share=total_of(sub),
         sold_gb=-(-sold // int(GB)), is_on=state.child_on, is_cut=not child.is_active or state.cut_now(now),
         is_pending=pending, is_payg=is_payg(child), has_telegram=not needs_owner_link(user),
-        refusal=state.sale_refusal(),
+        refusal=state.sale_refusal(), in_family=state.in_family,
     )
 
 
@@ -194,13 +197,13 @@ class OwnShare:
 
 
 async def own_share(session: AsyncSession, staff: Mapping[str, Any]) -> OwnShare | None:
-    """The signed-in sub-representative's share; None for everyone else."""
+    """The signed-in sub-representative's share; None for everyone else, and for one without a share."""
     if staff.get("org_depth") != DEPTH_TWO or not staff.get("org_principal_id"):
         return None
     query, child = children_query()
     mine = select(OrgPrincipal.reseller_profile_id).where(OrgPrincipal.id == int(staff["org_principal_id"]))
     row = (await session.execute(query.where(child.id == mine.scalar_subquery()).limit(1))).first()
-    if row is None:
+    if row is None or not row[0].shares_parent_package:
         return None
     parent, parent_sub = row[4], row[5]
     bound = parent_sub is not None and not (parent is not None and is_payg(parent))

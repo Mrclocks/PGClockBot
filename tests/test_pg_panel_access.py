@@ -16,7 +16,7 @@ from alembic.operations import Operations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.api.pg_panel_access_pages import access_target_from_form, apply_access_before_save
+from app.api.pg_panel_access_pages import AccessTarget, access_target_from_form, apply_access_before_save
 from app.db import Base
 from app.db.models import BotUser, OrgPrincipal, ResellerPlan, ResellerProfile
 from app.services.authz import authz_from_staff, can_pg_page, can_pg_user_action
@@ -28,10 +28,15 @@ from app.services.pg_panel_access import (
     ROTATION_FAILED_MESSAGE,
     RotationOutcome,
     close_access_warning,
+    close_pg_login,
     apply_pg_panel_access,
     finish_pg_password_rotation,
     is_pg_panel_blocked,
     may_share_pg_credentials,
+    open_pg_login,
+    pg_login_open,
+    pg_panel_allowed,
+    pg_password_follows_web,
     set_pg_panel_access,
 )
 from app.services.principal_web_identity import _attach_linked_shop_package
@@ -41,6 +46,7 @@ from app.services.resellers import (
     provision_reseller,
 )
 from app.services.secret_box import decrypt_secret, encrypt_secret
+from tests.pg_role_fakes import as_owner_account, plain_role
 from tests.postgres_support import scoped_async_engine, scoped_sync_engine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,22 +123,36 @@ class SessionClampTests(unittest.TestCase):
 
 class EditFormTests(unittest.TestCase):
     def test_form_without_the_switch_keeps_the_current_access(self) -> None:
-        profile = SimpleNamespace(allow_pg_panel_access=True)
-        self.assertTrue(access_target_from_form({}, profile))
-        self.assertTrue(access_target_from_form({"pg_access_shown": "1", "allow_pg_panel_access": "1"}, profile))
-        self.assertFalse(access_target_from_form({"pg_access_shown": "1"}, profile))
+        profile = SimpleNamespace(allow_pg_panel_access=True, pg_login_allowed=True)
+        shown = {"pg_access_shown": "1", "pg_login_shown": "1"}
+        for form, pages, login in (
+            ({}, True, True),
+            ({"pg_access_shown": "1", "allow_pg_panel_access": "1"}, True, True),
+            ({"pg_access_shown": "1"}, False, True),
+            ({**shown, "allow_pg_panel_access": "1"}, True, False),
+            ({**shown, "allow_pg_panel_access": "1", "pg_login_allowed": "1"}, True, True),
+        ):
+            self.assertEqual(access_target_from_form(form, profile), AccessTarget(pages=pages, login=login), form)
 
     def test_closing_access_turns_off_link_sharing(self) -> None:
-        profile = SimpleNamespace(allow_pg_panel_access=True, share_pg_panel_url=True, pg_password_rotation_enc=None)
-        apply_access_before_save(profile, target=False, share_panel_url=True)
-        self.assertFalse(profile.share_pg_panel_url)
+        profile = SimpleNamespace(
+            allow_pg_panel_access=True, pg_login_allowed=True, share_pg_panel_url=True, pg_password_rotation_enc=None
+        )
+        for target in (AccessTarget(pages=False, login=True), AccessTarget(pages=True, login=False)):
+            profile.share_pg_panel_url = True
+            apply_access_before_save(profile, target=target, share_panel_url=True)
+            self.assertFalse(profile.share_pg_panel_url)
         # Closing itself (with the password change) runs only after the edit commits.
         self.assertTrue(profile.allow_pg_panel_access)
 
     def test_reopening_happens_inside_the_edit_and_drops_a_pending_change(self) -> None:
-        profile = SimpleNamespace(allow_pg_panel_access=False, share_pg_panel_url=False, pg_password_rotation_enc="x")
-        apply_access_before_save(profile, target=True, share_panel_url=True)
-        self.assertTrue(profile.allow_pg_panel_access)
+        profile = SimpleNamespace(
+            allow_pg_panel_access=False, pg_login_allowed=False, share_pg_panel_url=False, pg_password_rotation_enc="x"
+        )
+        apply_access_before_save(profile, target=AccessTarget(pages=True, login=False), share_panel_url=True)
+        self.assertEqual((profile.allow_pg_panel_access, profile.pg_password_rotation_enc), (True, "x"))
+        apply_access_before_save(profile, target=AccessTarget(pages=True, login=True), share_panel_url=True)
+        self.assertTrue(profile.pg_login_allowed)
         self.assertIsNone(profile.pg_password_rotation_enc)
         self.assertTrue(profile.share_pg_panel_url)
 
@@ -179,6 +199,44 @@ class DbCase(unittest.IsolatedAsyncioTestCase):
 
     async def profile(self, session, pid: int = 1) -> ResellerProfile:
         return await session.get(ResellerProfile, pid)
+
+
+class LoginTests(DbCase):
+    """The PasarGuard login on its own; the pages of this panel stay."""
+
+    async def test_closing_only_the_login_hides_the_password_and_keeps_the_pages(self) -> None:
+        panel = FakeOwnerPanel()
+        async with self.Session() as session:
+            with patch("app.services.pg_panel_access.get_pg", return_value=panel):
+                first = await close_pg_login(session, await self.profile(session))
+                again = await close_pg_login(session, await self.profile(session))
+        self.assertEqual((first.rotation, again.rotation), (RotationOutcome.DONE, RotationOutcome.NOT_NEEDED))
+        self.assertEqual(len(panel.passwords), 1)
+        async with self.Session() as session:
+            row, other = await self.profile(session), await self.profile(session, 2)
+            self.assertEqual(decrypt_secret(row.pg_admin_password_enc), panel.passwords[0])
+            self.assertEqual((pg_panel_allowed(row), pg_login_open(row)), (True, False))
+            self.assertTrue(pg_login_open(other))
+
+    async def test_a_new_web_password_stays_out_of_the_panel_until_the_login_is_opened(self) -> None:
+        panel = FakeOwnerPanel()
+        async with self.Session() as session:
+            row = await self.profile(session)
+            with patch("app.services.pg_panel_access.get_pg", return_value=panel):
+                await close_pg_login(session, row)
+            self.assertFalse(pg_password_follows_web(row))
+            open_pg_login(row)
+            await session.commit()
+            self.assertTrue(pg_password_follows_web(row))
+
+    async def test_closing_the_pages_after_the_login_does_not_change_the_password_again(self) -> None:
+        panel = FakeOwnerPanel()
+        async with self.Session() as session:
+            row = await self.profile(session)
+            with patch("app.services.pg_panel_access.get_pg", return_value=panel):
+                await close_pg_login(session, row)
+                await set_pg_panel_access(session, row, False)
+        self.assertEqual(len(panel.passwords), 1)
 
 
 class RotationTests(DbCase):
@@ -316,6 +374,15 @@ class PrincipalSessionTests(DbCase):
         self.assertIn("pg_users", staff["pg_permissions"])
 
 
+def panel_with_role() -> SimpleNamespace:
+    """The owner's connection to a panel with one plain role."""
+    roles = AsyncMock(return_value=[plain_role(4)])
+    return as_owner_account(SimpleNamespace(
+        create_admin=AsyncMock(return_value={"id": 2}), get_admin_roles=roles,
+        get_admin_roles_with_limits=roles, get_admin_role=AsyncMock(return_value=plain_role(4)),
+    ))
+
+
 class ProvisionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.engine = scoped_async_engine()
@@ -334,7 +401,7 @@ class ProvisionTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
 
     async def test_closed_plan_creates_a_private_panel_password(self) -> None:
-        pg = SimpleNamespace(create_admin=AsyncMock(return_value={"id": 2}))
+        pg = panel_with_role()
         async with self.Session() as session:
             user = await session.get(BotUser, 5)
             plan = await session.get(ResellerPlan, 1)
@@ -351,6 +418,30 @@ class ProvisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(profile.allow_pg_panel_access)
         self.assertFalse(profile.share_pg_panel_url)
         self.assertEqual(decrypt_secret(profile.pg_admin_password_enc), sent)
+
+    async def test_an_earlier_package_still_opens_the_login_and_a_new_one_only_the_pages(self) -> None:
+        for number, login in ((1, True), (2, False)):
+            with self.subTest(login=login):
+                pg = panel_with_role()
+                async with self.Session() as session:
+                    session.add(BotUser(id=10 + number, telegram_id=10 + number, referral_code=f"n{number}", role="user"))
+                    plan = ResellerPlan(
+                        id=10 + number, name="p", price=0, plan_kind="subscription", billing_mode="fixed",
+                        pg_role_id=4, share_pg_panel_url=True, **({} if login else {"pg_login_allowed": False}),
+                    )
+                    session.add(plan)
+                    await session.commit()
+                    with patch("app.services.pasarguard.get_pg", return_value=pg):
+                        creds = await provision_reseller(
+                            session, user=await session.get(BotUser, 10 + number), plan=plan, panel_base_url="https://panel"
+                        )
+                    profile = creds["profile"]
+                sent = pg.create_admin.await_args.args[0]
+                self.assertEqual(sent["role_id"], 4)
+                self.assertEqual(sent["password"] == creds["web_password"], login)
+                self.assertEqual((creds["pg_password"] is not None, creds["share_pg_panel_url"]), (login, login))
+                self.assertEqual((pg_panel_allowed(profile), pg_login_open(profile)), (True, login))
+                self.assertEqual(sent["password"] in format_credentials_message(creds), login)
 
 
 def _load_migration():

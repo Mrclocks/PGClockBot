@@ -109,6 +109,7 @@ class CascadeHarness(unittest.IsolatedAsyncioTestCase):
             )
             session.add(child)
             await session.flush()
+            child_prof.shares_parent_package = True
             await session.commit()
             return 10, 20, int(parent.id), int(child.id)
 

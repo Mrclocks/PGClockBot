@@ -545,6 +545,7 @@ tests/test_sub_representative_pages.py
 tests/test_representative_warnings.py
 tests/test_representative_access.py
 tests/test_representative_creation.py
+tests/test_earlier_sub_representatives.py
 tests/test_reseller_plan_payg.py
 tests/test_billing_pages_design.py
 # Action reasons: staff must give a reason for service and panel-user operations.

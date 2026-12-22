@@ -13,7 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.pasarguard import get_pg
 from app.services.pg_role_admin import RoleRefused
 from app.services.pg_role_ceiling import RoleCeilingError
-from app.services.representative_warnings import add_safe_role, make_role_safe
+from app.services.representative_role import add_safe_role
+from app.services.representative_warnings import make_role_safe
 
 logger = logging.getLogger(__name__)
 

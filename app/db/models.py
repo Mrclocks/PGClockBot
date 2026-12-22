@@ -1701,10 +1701,12 @@ class ResellerProfile(Base):
     pg_api_key_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     pg_role_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     share_pg_panel_url: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Off: no PasarGuard pages, actions or direct panel password for this shop (see pg_panel_access).
+    # Off: no PasarGuard pages, actions or login for this shop (see pg_panel_access).
     allow_pg_panel_access: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true")
     )
+    # Off: the shop never gets its PasarGuard password; it works through this panel and the bot only.
+    pg_login_allowed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     # New PasarGuard password saved before the panel call that sets it, so a retry
     # after an unknown outcome sends the same secret (Fernet ciphertext).
     pg_password_rotation_enc: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -1760,8 +1762,16 @@ class ResellerProfile(Base):
     allow_volume_oversell: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("true")
     )
-    # The owner lets this level-1 shop create its own sub-representatives.
-    can_create_children: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # The owner lets this level-1 shop create its own sub-representatives. NULL: made before the switch
+    # existed and not decided yet (``representative_creation_rights``); it counts as off.
+    can_create_children: Mapped[Optional[bool]] = mapped_column(
+        Boolean, nullable=True, default=False, server_default=text("false")
+    )
+    # A sub-representative whose volume is a share of its parent's package, so it also stops with the
+    # parent. Off for the ones made before shares existed; they keep working as they did.
+    shares_parent_package: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # The panel login was closed together with the shop or its parent, not by the owner's own switch.
+    panel_login_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # Volume of PasarGuard users not present in UserService (refreshed by sync job).
     external_allocated_bytes: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default=text("0")
@@ -2248,10 +2258,12 @@ class ResellerPlan(Base):
     create_pg_admin: Mapped[bool] = mapped_column(Boolean, default=True)
     create_web_access: Mapped[bool] = mapped_column(Boolean, default=True)
     share_pg_panel_url: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Default «دسترسی به پاسارگارد» for resellers granted this package.
+    # Defaults of the PasarGuard pages and login for resellers granted this package.
     allow_pg_panel_access: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true")
     )
+    # Whether they may also sign in to PasarGuard itself; new packages turn it off.
+    pg_login_allowed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     pg_role_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Default billing for new resellers on this package: fixed | payg
     billing_mode: Mapped[str] = mapped_column(String(16), default="fixed")

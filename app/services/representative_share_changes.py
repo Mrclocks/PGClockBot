@@ -25,6 +25,7 @@ from app.services.pg_quota import extract_admin_capacity
 from app.services.representative_limits import push_family_limits
 from app.services.representative_shares import (
     KEPT_BY_PARENT,
+    NOTHING,
     Share,
     ShareError,
     mark_limits_changed,
@@ -205,6 +206,7 @@ async def write_share(session: AsyncSession, child: ResellerProfile, parent_admi
         session.add(sub)
     sub.base_gb, sub.base_users = share.gb, share.users
     sub.extra_gb_purchased = sub.extra_users_purchased = 0
+    child.shares_parent_package = True
     if is_payg(child):
         # A sub-representative with a share is not billed per use any more.
         apply_mode_fields(child, BILLING_MODE_FIXED)
@@ -229,9 +231,11 @@ async def _change(session: AsyncSession, family: Family, choose: ShareChoice, pg
         needed = await needed_by(session, child, child_use)
         share = choose(current, needed)
         _assert_child_keeps_enough(share, needed, current)
-        if share.gb > current.gb or share.users > current.users or not current.users:
+        # A volume from before shares existed was never taken out of the parent's package.
+        carved = current if child.shares_parent_package else NOTHING
+        if share.gb > carved.gb or share.users > carved.users or not carved.users:
             assert_fits_room(share, await parent_room(session, parent, parent_use, except_child=family.child_admin))
-        if share != current or is_payg(child):
+        if share != carved or is_payg(child):
             await write_share(session, child, family.parent_admin, share)
         await session.commit()
     except ShareError:

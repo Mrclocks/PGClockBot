@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
+import html
+import re
 from unittest.mock import AsyncMock, patch
 from urllib.parse import unquote
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy import func, select
 
 from app.api.representative_role_pages import register_representative_role_pages
 from app.api.reseller_pages import register_reseller_pages
 from app.api.reseller_subscription_pages import register_reseller_subscription_pages
 from app.api.sub_representative_pages import register_sub_representative_pages
-from app.db.models import BotUser, OrgPrincipal, PgAdminSubscription, ResellerProfile
+from app.db.models import BotUser, OrgPrincipal, OrgPrincipalWebIdentity, PgAdminSubscription, ResellerProfile
 from app.services.org_principals import attach_org_principal_fields, ensure_owner_principal, get_principal
 from app.services.representative_rights import attach_family_rights
-from sqlalchemy import func, select
+from app.services.web_auth import verify_password_hash
 from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import PostgresTestCase
 from tests.representative_family import Member, add_member
@@ -110,9 +113,15 @@ class RepresentativeTests(PagesCase):
         response = await self.call(self.parent, "POST", "/resellers/children", **form)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["cache-control"], "no-store")
-        password = self.panel.admins["new_shop"]["password"]
-        for text in ("new_shop", password, "https://t.me/main_bot?start="):
-            self.assertIn(text, response.text)
+        password = html.unescape(re.search(r'value="([^"]*)" id="rep-pass"', response.text).group(1))
+        async with self.Session() as session:
+            identity = await session.scalar(
+                select(OrgPrincipalWebIdentity).where(OrgPrincipalWebIdentity.web_username == "new_shop")
+            )
+        self.assertTrue(verify_password_hash(password, identity.web_password_hash))
+        self.assertIn("https://t.me/main_bot?start=", response.text)
+        self.assertNotIn('id="rep-pg"', response.text, "the panel login is closed, so its address is not given")
+        self.assertNotIn(html.escape(self.panel.admins["new_shop"]["password"]), response.text)
         again = await self.call(self.parent, "POST", "/resellers/children", **form)
         self.assertEqual(again.status_code, 303)
         self.assertNotIn(password, unquote(again.headers["location"]))

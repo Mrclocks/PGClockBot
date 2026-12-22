@@ -158,7 +158,8 @@ class FormTests(BotCase):
 
     async def test_creating_asks_three_things_and_shows_the_login(self) -> None:
         shown = await self.send(reseller_reps.CREATE_WIZARD, "new_shop", "۲۰", "0")
-        self.assertIn(html.escape(self.panel.admins["new_shop"]["password"]), shown)
+        self.assertIn("رمز: <code>", shown)
+        self.assertNotIn(html.escape(self.panel.admins["new_shop"]["password"]), shown, "the panel login is closed")
         self.assertEqual((self.panel.gb("new_shop"), self.panel.gb("rep")), (20, 130))
 
     async def test_a_refusal_is_a_message_and_makes_nothing(self) -> None:

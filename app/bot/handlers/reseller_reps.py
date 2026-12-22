@@ -23,7 +23,7 @@ from app.services.bot_links import bot_deep_link
 from app.services.formatting import format_number
 from app.services.miniapp_main_app import platform_bot_username
 from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
-from app.services.pg_panel_access import pg_panel_allowed
+from app.services.pg_panel_access import pg_login_open
 from app.services.principal_child_provisioning import Level2ProvisionRequest, provision_level2_child
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_creation import SWITCH_OFF
@@ -72,7 +72,7 @@ async def login_text(session: AsyncSession, staff: Mapping[str, Any], principal_
     principal = await session.get(OrgPrincipal, int(principal_id))
     profile = await session.get(ResellerProfile, int(principal.reseller_profile_id or 0)) if principal else None
     web_url = await get_reseller_panel_base_url(session)
-    pg_url = await get_reseller_pg_panel_base_url(session) if pg_panel_allowed(profile) else ""
+    pg_url = await get_reseller_pg_panel_base_url(session) if pg_login_open(profile) else ""
     lines = ["🔑 <b>اطلاعات ورود</b>", ""]
     lines += [f"وب‌پنل: {html.escape(web_url)}"] if web_url else []
     lines += [f"پاسارگارد: {html.escape(pg_url)}"] if pg_url else []

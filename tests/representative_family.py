@@ -47,8 +47,12 @@ async def add_member(
     users: int = 0,
     billing_mode: str = "fixed",
     can_create_children: bool | None = None,
+    in_family: bool = True,
 ) -> Member:
-    """Seed a representative; ``parent_id`` makes it a sub-representative, ``gb`` None leaves no subscription."""
+    """Seed a representative; ``parent_id`` makes it a sub-representative, ``gb`` None leaves no subscription.
+
+    ``in_family`` False makes a sub-representative from before shares existed.
+    """
     owner = await ensure_owner_principal(session)
     user = BotUser(
         telegram_id=-(crc32(pg_username.encode()) + 1), role=Role.RESELLER.value, full_name=f"نماینده {pg_username}",
@@ -58,7 +62,7 @@ async def add_member(
     await session.flush()
     profile = ResellerProfile(
         user_id=user.id, pg_admin_username=pg_username, is_active=True, allow_volume_oversell=False,
-        billing_mode=billing_mode,
+        billing_mode=billing_mode, shares_parent_package=bool(parent_id) and in_family,
     )
     if can_create_children is not None:
         profile.can_create_children = can_create_children

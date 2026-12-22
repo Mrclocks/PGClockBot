@@ -9,6 +9,7 @@ from app.services.pasarguard import get_pg
 from app.services.representative_access import settle_logins
 from app.services.representative_cascade import settle_children
 from app.services.representative_creation import finish_pending_children
+from app.services.representative_creation_rights import settle_creation_rights
 from app.services.representative_limits import push_pending_limits
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,10 @@ async def run_representative_families() -> None:
         await finish_pending_children(SessionLocal, get_pg())
     except Exception:
         logger.exception("pending sub-representatives pass failed")
+    try:
+        await settle_creation_rights(SessionLocal, get_pg())
+    except Exception:
+        logger.exception("representative creation rights pass failed")
     try:
         await push_pending_limits(SessionLocal, get_pg())
     except Exception:

@@ -18,7 +18,8 @@ from app.services.pg_role_safety import (
     safe_role,
     safe_role_change,
 )
-from app.services.representative_warnings import add_safe_role, make_role_safe, risky_roles, uncapped_children
+from app.services.representative_role import add_safe_role
+from app.services.representative_warnings import make_role_safe, risky_roles, uncapped_children
 from tests.fake_family_panel import FakeFamilyPanel
 from tests.postgres_support import PostgresTestCase
 from tests.representative_family import add_member

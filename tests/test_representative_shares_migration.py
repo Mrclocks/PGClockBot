@@ -1,4 +1,4 @@
-"""Migration 0191 keeps rows, runs twice, and turns the switch on for representatives with children."""
+"""Migration 0191 keeps rows, runs twice, and leaves every existing representative as it was."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from tests.postgres_support import scoped_sync_engine
 
 SEED = """
 CREATE TABLE reseller_profiles (id integer primary key);
+CREATE TABLE reseller_plans (id integer primary key);
+INSERT INTO reseller_plans VALUES (1);
 CREATE TABLE pg_admin_subscriptions (id integer primary key);
 CREATE TABLE org_principals (id integer primary key, parent_id integer, depth integer, reseller_profile_id integer);
 INSERT INTO reseller_profiles VALUES (1), (2), (3);
@@ -44,6 +46,17 @@ class RepresentativeSharesMigrationTests(unittest.TestCase):
                     migration.upgrade()
                     rows = conn.execute(text("SELECT id FROM reseller_profiles WHERE can_create_children")).scalars().all()
                     self.assertEqual(rows, [1])
+                    rows = conn.execute(text(
+                        "SELECT id FROM reseller_profiles WHERE shares_parent_package OR panel_login_paused"
+                    )).scalars().all()
+                    self.assertEqual(rows, [], "existing sub-representatives keep working as they did")
+                    for table, count in (("reseller_profiles", 3), ("reseller_plans", 1)):
+                        opened = conn.execute(text(f"SELECT count(*) FROM {table} WHERE pg_login_allowed")).scalar_one()
+                        self.assertEqual(opened, count, table)
+                    undecided = text("SELECT id FROM reseller_profiles WHERE can_create_children IS NULL ORDER BY id")
+                    self.assertEqual(conn.execute(undecided).scalars().all(), [2, 3])
+                    conn.execute(text("INSERT INTO reseller_profiles (id) VALUES (4)"))
+                    self.assertEqual(conn.execute(undecided).scalars().all(), [2, 3], "a new one starts off")
         finally:
             engine.dispose()
 

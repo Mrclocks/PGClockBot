@@ -4,6 +4,8 @@ New sales of a sub-representative stop as soon as its parent expired, was turned
 PAYG credit, or when it has no share of its own. Its customers are cut later: with the parent's own
 hold or PAYG suspension at once, and ``GRACE`` after the parent's subscription ended. Everything is
 derived from the parent's records, so nothing here needs to be undone when the parent renews.
+
+None of it reaches a sub-representative from before shares existed; it keeps selling as it did.
 """
 
 from __future__ import annotations
@@ -40,9 +42,13 @@ class ChildState:
     parent_on: bool
     # From this moment the customers of the sub-representative are cut too; None: not at all.
     cut_from: datetime | None
+    # False for one made before shares existed: the state of its parent does not touch it.
+    in_family: bool = True
 
     def sale_refusal(self) -> str | None:
         """Why this shop may not sell new volume now (for staff), or None."""
+        if not self.in_family:
+            return None
         if not self.child_on:
             return CHILD_OFF
         if not self.parent_on:
@@ -50,7 +56,7 @@ class ChildState:
         return None if self.has_share or self.billed_per_use else NO_SHARE
 
     def cut_now(self, now: datetime) -> bool:
-        return self.cut_from is not None and self.cut_from <= now
+        return self.in_family and self.cut_from is not None and self.cut_from <= now
 
 
 def _aware(moment: datetime | None) -> datetime | None:
@@ -81,6 +87,7 @@ def child_state(row: Any, now: datetime) -> ChildState:
             and (parent is None or bool(parent.is_active))
         ),
         cut_from=now if held else (ended + GRACE if ended is not None else None),
+        in_family=bool(child.shares_parent_package),
     )
 
 

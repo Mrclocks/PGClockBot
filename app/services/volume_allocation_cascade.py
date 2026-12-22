@@ -17,13 +17,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.billing import GB
-from app.services.org_principals import DEPTH_ONE, DEPTH_TWO
+from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.formatting import format_bytes
 from app.services.representative_shares import (
     KEPT_BY_PARENT,
@@ -62,6 +62,7 @@ async def parent_shop_of(session: AsyncSession, pg_username: str) -> int | None:
         .where(
             child_profile.pg_admin_username == (pg_username or "").strip(),
             child.depth == DEPTH_TWO,
+            or_(child.status == STATUS_ACTIVE, child_profile.shares_parent_package.is_(True)),
             parent.depth == DEPTH_ONE,
         )
         .limit(1)
@@ -93,7 +94,9 @@ async def assert_parent_has_room(session: AsyncSession, *, pg_username: str, pre
     if parent_shop is None:
         return
     if new_total_gb != max(0, int(previous_total_gb or 0)):
-        await mark_limits_changed(session, pg_username, await parent_admin_of(session, pg_username))
+        parent_admin = await parent_admin_of(session, pg_username)
+        if parent_admin is not None:
+            await mark_limits_changed(session, pg_username, parent_admin)
     if new_total_gb <= max(0, int(previous_total_gb or 0)):
         return
     # The lock makes a parent's own sales and its children's raises take turns.

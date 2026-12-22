@@ -24,7 +24,7 @@ from app.services.bot_setting_values import parse_bounded_int
 from app.services.db_safe import rollback_quiet
 from app.services.miniapp_main_app import platform_bot_username
 from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
-from app.services.pg_panel_access import pg_panel_allowed
+from app.services.pg_panel_access import pg_login_open
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
@@ -123,7 +123,7 @@ async def _login_page(
         "username": login[0],
         "password": login[1],
         "web_url": await get_reseller_panel_base_url(session),
-        "pg_url": await get_reseller_pg_panel_base_url(session) if pg_panel_allowed(profile) else "",
+        "pg_url": await get_reseller_pg_panel_base_url(session) if pg_login_open(profile) else "",
         "telegram_url": bot_deep_link(platform_bot_username(), issued.start_payload) if issued else "",
         "link_minutes": int(LINK_TTL.total_seconds() // 60),
         "note": note,

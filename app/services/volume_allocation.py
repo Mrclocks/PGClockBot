@@ -33,7 +33,7 @@ from app.services.formatting import format_bytes
 from app.services.numbers import to_fa_digits
 from app.services.representative_parent_state import sale_refusal
 from app.services.rich_report import RichSection, build_rich_report
-from app.services.org_principals import DEPTH_TWO
+from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
 
 logger = logging.getLogger(__name__)
 
@@ -240,7 +240,8 @@ async def sum_external_bytes(session: AsyncSession, shop_id: int) -> int:
 def child_ceilings_query(parent_shop_ids: list[int]) -> Select[Any]:
     """``(parent_shop_id, child_shop_id, child_ceiling_gb)`` of the level-2 children in any status.
 
-    A disabled child still counts: its customers stay connected and use the volume it sold.
+    A disabled child with a share still counts: its customers stay connected and use the volume it
+    sold. One from before shares existed counts only while it is active, as it always did.
 
     A child's ceiling is its own subscription total; a child without one (or with 0) is
     uncapped: it adds nothing to the parent and is listed as a warning instead.
@@ -269,6 +270,7 @@ def child_ceilings_query(parent_shop_ids: list[int]) -> Select[Any]:
         .outerjoin(profile_plan, profile_plan.id == child_profile.plan_id)
         .where(
             child.depth == DEPTH_TWO,
+            or_(child.status == STATUS_ACTIVE, child_profile.shares_parent_package.is_(True)),
             parent_profile.user_id.in_([int(x) for x in parent_shop_ids]),
         )
     )

@@ -20,7 +20,8 @@
   <form method="post" action="{{ base }}/share" class="form-stack" id="sub-rep-share-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     {% call ds_sec('حجم و کاربر') %}
-      {% if child.is_payg %}<div class="ds-note">این نماینده از قبل با پرداخت به‌اندازهٔ مصرف کار می‌کند. با ذخیرهٔ حجم، برای همیشه به حجم ثابت می‌رود.</div>{% endif %}
+      {% if child.is_payg %}<div class="ds-note">این نماینده از قبل با پرداخت به‌اندازهٔ مصرف کار می‌کند. با ذخیرهٔ حجم، برای همیشه به حجم ثابت می‌رود.</div>
+      {% elif not child.in_family %}<div class="ds-note">این نماینده از قبل ساخته شده و مثل گذشته کار می‌کند؛ حجمش از بستهٔ بالادست کم نمی‌شود. با ذخیرهٔ حجم، از این پس سهمی از بستهٔ بالادست می‌شود.</div>{% endif %}
       <div class="ds-grid-2">
         <label class="form-field">حجم
           <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" value="{{ child.share.gb or '' }}" /><span class="ds-unit-label">گیگ</span></span>

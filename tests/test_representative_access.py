@@ -10,7 +10,7 @@ from app.services import representative_desk as desk
 from app.services.org_principals import attach_org_principal_fields, get_principal
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_admin_subscription import get_subscription
-from app.services.pg_panel_access import pg_panel_allowed, set_pg_panel_access
+from app.services.pg_panel_access import close_pg_login, pg_login_open, pg_panel_allowed, set_pg_panel_access
 from app.services.principal_lifecycle import PrincipalLifecycleError
 from app.services.representative_access import close_logins_below, settle_logins
 from app.services.representative_rights import (
@@ -160,6 +160,8 @@ class LoginTests(DeskCase):
         self.assertIsNone(await self.switch(False))
         closed = self.panel.admins["sub"]["password"]
         self.assertNotEqual(closed, PASSWORD)
+        self.assertFalse(pg_login_open(await self.profile(self.child)))
+        self.assertTrue(pg_panel_allowed(await self.profile(self.child)), "its pages come back with the account")
         async with self.Session() as session:
             self.assertEqual((await session.get(OrgPrincipal, self.child.principal_id)).status, "disabled")
         self.assertIsNone(await self.switch(True))
@@ -168,7 +170,7 @@ class LoginTests(DeskCase):
         async with self.Session() as session:
             _name, password = await desk.new_login(session, staff, self.child.principal_id)
         self.assertEqual(self.panel.admins["sub"]["password"], password)
-        self.assertTrue(pg_panel_allowed(await self.profile(self.child)))
+        self.assertTrue(pg_login_open(await self.profile(self.child)))
 
     async def test_turning_off_leaves_customers_and_the_share_alone(self) -> None:
         await self.switch(False)
@@ -201,7 +203,7 @@ class LoginTests(DeskCase):
         self.assertEqual(self.panel.admins["sub"]["password"], closed)
         self.assertTrue(await self.web_password_works(password))
 
-    async def test_the_scheduler_closes_what_was_turned_off_before_the_update(self) -> None:
+    async def test_the_scheduler_closes_a_login_left_open_below_a_turned_off_account(self) -> None:
         async with self.Session() as session:
             (await session.get(OrgPrincipal, self.child.principal_id)).status = "disabled"
             await session.commit()
@@ -209,3 +211,39 @@ class LoginTests(DeskCase):
         self.assertNotEqual(self.panel.admins["sub"]["password"], PASSWORD)
         self.assertEqual(self.panel.admins["rep"]["password"], PASSWORD)
         self.assertEqual(await settle_logins(self.Session), 0)
+
+    async def test_a_login_the_owner_closed_stays_closed_with_a_new_password(self) -> None:
+        async with self.Session() as session:
+            await set_pg_panel_access(session, await session.get(ResellerProfile, self.child.profile_id), False)
+        closed = self.panel.admins["sub"]["password"]
+        await self.switch(False)
+        await self.switch(True)
+        staff = await self.staff(self.parent)
+        async with self.Session() as session:
+            _name, password = await desk.new_login(session, staff, self.child.principal_id)
+        self.assertEqual(self.panel.admins["sub"]["password"], closed)
+        self.assertFalse(pg_panel_allowed(await self.profile(self.child)))
+        self.assertTrue(await self.web_password_works(password))
+
+    async def test_a_login_closed_from_the_start_never_opens_by_a_new_password(self) -> None:
+        async with self.Session() as session:
+            await close_pg_login(session, await session.get(ResellerProfile, self.child.profile_id))
+        closed = self.panel.admins["sub"]["password"]
+        await self.switch(False)
+        await self.switch(True)
+        staff = await self.staff(self.parent)
+        async with self.Session() as session:
+            _name, password = await desk.new_login(session, staff, self.child.principal_id)
+        self.assertEqual(self.panel.admins["sub"]["password"], closed)
+        profile = await self.profile(self.child)
+        self.assertEqual((pg_login_open(profile), pg_panel_allowed(profile)), (False, True))
+        self.assertTrue(await self.web_password_works(password))
+
+    async def test_the_owner_may_open_one_login_below_a_closed_parent(self) -> None:
+        async with self.Session() as session:
+            await set_pg_panel_access(session, await session.get(ResellerProfile, self.parent.profile_id), False)
+        self.assertEqual(await settle_logins(self.Session), 0)
+        staff = await self.staff(self.parent)
+        async with self.Session() as session:
+            _name, password = await desk.new_login(session, staff, self.child.principal_id)
+        self.assertEqual(self.panel.admins["sub"]["password"], password)

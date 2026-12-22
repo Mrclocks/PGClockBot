@@ -2,7 +2,8 @@
 
 A sub-representative has its own PasarGuard admin, so turning it off here alone would leave that
 login open. Closing replaces the panel password with a hidden one (``pg_panel_access``); its
-customers keep their service, and a new password is given when it may log in again.
+customers keep their service. A login that was open before comes back with the next new password;
+one the owner never opened stays closed.
 """
 
 from __future__ import annotations
@@ -22,9 +23,10 @@ from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
 from app.services.pg_panel_access import (
     RotationOutcome,
     finish_pg_password_rotation,
-    open_pg_panel_access,
+    open_pg_login,
+    pause_pg_login,
+    pg_login_open,
     pg_panel_allowed,
-    set_pg_panel_access,
 )
 from app.services.secret_box import encrypt_secret
 from app.services.web_auth import hash_password
@@ -47,10 +49,18 @@ async def _profile_of(session: AsyncSession, principal_id: int) -> tuple[OrgPrin
     return principal, profile
 
 
+async def _may_have_panel_login(session: AsyncSession, principal: OrgPrincipal, profile: ResellerProfile) -> bool:
+    """Open now, or only closed together with the shop or a parent that may log in again."""
+    if pg_login_open(profile):
+        return True
+    allowed = pg_panel_allowed(profile) and profile.pg_login_allowed is not False
+    return allowed and await _parent_login_is_open(session, principal)
+
+
 async def _parent_login_is_open(session: AsyncSession, principal: OrgPrincipal) -> bool:
     parent = await session.get(OrgPrincipal, int(principal.parent_id or 0))
     above = await session.get(ResellerProfile, int(parent.reseller_profile_id or 0)) if parent is not None else None
-    return pg_panel_allowed(above)
+    return pg_login_open(above)
 
 
 async def _identity_of(session: AsyncSession, principal_id: int) -> OrgPrincipalWebIdentity | None:
@@ -63,8 +73,8 @@ async def _renew_panel_password(session: AsyncSession, profile: ResellerProfile,
     secret = encrypt_secret(password)
     if not secret:
         raise ValueError(ENCRYPT_FAILED)
-    if not pg_panel_allowed(profile):
-        open_pg_panel_access(profile)
+    if not pg_login_open(profile):
+        open_pg_login(profile)
     profile.pg_password_rotation_enc = secret
     await session.commit()
     if await finish_pg_password_rotation(session, profile) == RotationOutcome.PENDING:
@@ -72,10 +82,9 @@ async def _renew_panel_password(session: AsyncSession, profile: ResellerProfile,
 
 
 async def renew_password(session: AsyncSession, principal_id: int) -> tuple[str, str]:
-    """Give an active sub-representative one new password for the web panel and PasarGuard; commits.
+    """Give an active sub-representative a new web password, also for PasarGuard if it may log in there; commits.
 
-    Returns the username and the password, which is not shown again. The caller authorizes. While the
-    parent's own PasarGuard access is closed, only the web password changes.
+    Returns the username and the password, which is not shown again. The caller authorizes.
     """
     principal, profile = await _profile_of(session, principal_id)
     identity = await _identity_of(session, principal_id)
@@ -84,30 +93,29 @@ async def renew_password(session: AsyncSession, principal_id: int) -> tuple[str,
     if str(principal.status) != STATUS_ACTIVE or not profile.is_active:
         raise ValueError(TURNED_OFF)
     username, password = str(identity.web_username), generate_compliant_password()
-    if await _parent_login_is_open(session, principal):
+    if await _may_have_panel_login(session, principal, profile):
         await _renew_panel_password(session, profile, password)
     identity.web_password_hash = await asyncio.to_thread(hash_password, password)
     await session.commit()
     return username, password
 
 
-def _login_must_close() -> tuple[Any, Any]:
-    """Sub-representatives with an open panel login that are turned off, or below a parent without one."""
-    child, parent, above = aliased(OrgPrincipal), aliased(OrgPrincipal), aliased(ResellerProfile)
-    query = (
+def _open_logins(child: Any, parent: Any) -> Any:
+    """Sub-representatives with an open panel login; the ones from before shares existed are left alone."""
+    return (
         select(ResellerProfile.id)
         .join(child, child.reseller_profile_id == ResellerProfile.id)
         .join(parent, parent.id == child.parent_id)
-        .outerjoin(above, above.id == parent.reseller_profile_id)
         .where(
             child.depth == DEPTH_TWO,
-            or_(ResellerProfile.allow_pg_panel_access.is_(None), ResellerProfile.allow_pg_panel_access.is_(True)),
-            or_(child.status != STATUS_ACTIVE, parent.status != STATUS_ACTIVE, above.allow_pg_panel_access.is_(False)),
+            ResellerProfile.shares_parent_package.is_(True),
+            ResellerProfile.allow_pg_panel_access.is_not(False),
+            ResellerProfile.pg_login_allowed.is_not(False),
+            ResellerProfile.panel_login_paused.is_(False),
         )
         .order_by(ResellerProfile.id)
         .limit(BATCH)
     )
-    return query, parent
 
 
 async def _close(session: AsyncSession, profile_ids: list[int]) -> bool:
@@ -116,8 +124,7 @@ async def _close(session: AsyncSession, profile_ids: list[int]) -> bool:
     for profile_id in profile_ids:
         profile = await session.get(ResellerProfile, profile_id)
         if profile is not None:
-            change = await set_pg_panel_access(session, profile, False)
-            confirmed = confirmed and change.rotation != RotationOutcome.PENDING
+            confirmed = await pause_pg_login(session, profile) != RotationOutcome.PENDING and confirmed
     return confirmed
 
 
@@ -128,9 +135,9 @@ async def close_login(session: AsyncSession, principal_id: int) -> bool:
 
 
 async def close_logins_below(session: AsyncSession, parent_shop_id: int) -> bool:
-    """Close at once what must be closed below one representative; the caller has committed its change."""
-    query, parent = _login_must_close()
-    owner = aliased(ResellerProfile)
+    """Close the logins below a representative whose own was just closed; the caller has committed that."""
+    parent, owner = aliased(OrgPrincipal), aliased(ResellerProfile)
+    query = _open_logins(aliased(OrgPrincipal), parent)
     ids = (await session.scalars(
         query.join(owner, owner.id == parent.reseller_profile_id).where(owner.user_id == int(parent_shop_id))
     )).all()
@@ -138,8 +145,9 @@ async def close_logins_below(session: AsyncSession, parent_shop_id: int) -> bool
 
 
 async def settle_logins(session_factory: Callable[[], Any]) -> int:
-    """Scheduler pass: close logins that must be closed, and finish password changes left unconfirmed."""
-    query, _parent = _login_must_close()
+    """Scheduler pass: close logins below a turned-off account, and finish password changes left unconfirmed."""
+    child, parent = aliased(OrgPrincipal), aliased(OrgPrincipal)
+    query = _open_logins(child, parent).where(or_(child.status != STATUS_ACTIVE, parent.status != STATUS_ACTIVE))
     async with session_factory() as session:
         closing = [int(i) for i in (await session.scalars(query)).all()]
         waiting = [int(i) for i in (await session.scalars(
