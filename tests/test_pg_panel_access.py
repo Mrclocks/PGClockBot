@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import importlib.util
 import unittest
 from pathlib import Path
@@ -414,7 +415,7 @@ class ProvisionTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(creds["unified_credentials"])
         self.assertFalse(creds["share_pg_panel_url"])
         self.assertEqual(creds["pg_panel_url"], "")
-        self.assertNotIn(sent, format_credentials_message(creds))
+        self.assertNotIn(html.escape(sent), format_credentials_message(creds))
         self.assertFalse(profile.allow_pg_panel_access)
         self.assertFalse(profile.share_pg_panel_url)
         self.assertEqual(decrypt_secret(profile.pg_admin_password_enc), sent)
@@ -441,7 +442,7 @@ class ProvisionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(sent["password"] == creds["web_password"], login)
                 self.assertEqual((creds["pg_password"] is not None, creds["share_pg_panel_url"]), (login, login))
                 self.assertEqual((pg_panel_allowed(profile), pg_login_open(profile)), (True, login))
-                self.assertEqual(sent["password"] in format_credentials_message(creds), login)
+                self.assertEqual(html.escape(sent["password"]) in format_credentials_message(creds), login)
 
 
 def _load_migration():
