@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.db.models import OrgPrincipal, OrgPrincipalProvision, ResellerProfile
 from app.services.authz import authz_from_staff, has_active_org_principal
 from app.services.credential_policy import generate_compliant_password, validate_credentials
+from app.services.db_safe import rollback_quiet
 from app.services.org_principals import DEPTH_ONE, STATUS_ACTIVE, get_principal
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.representative_creation import (
@@ -134,6 +135,12 @@ async def _earlier_result(session: AsyncSession, scoped_key: str, parent: OrgPri
     )
 
 
+async def _made_meanwhile(session: AsyncSession, scoped_key: str, staff: Mapping[str, Any]) -> Level2ProvisionResult | None:
+    await rollback_quiet(session)
+    parent = await get_principal(session, int(staff["org_principal_id"]))
+    return await _earlier_result(session, scoped_key, parent) if parent is not None else None
+
+
 async def _assert_name_is_free(session: AsyncSession, username: str) -> None:
     """No admin this platform knows, and not the bot's own panel account, may be taken over."""
     name = username.lower()
@@ -183,8 +190,15 @@ async def provision_level2_child(
     earlier = await _earlier_result(session, key, parent)
     if earlier is not None:
         return earlier
-    new = await _checked_child(session, request, parent, profile, key)
-    principal_id, confirmed = await create_child(session, new, get_pg())
+    try:
+        new = await _checked_child(session, request, parent, profile, key)
+        principal_id, confirmed = await create_child(session, new, get_pg())
+    except ChildProvisionError:
+        # A double tap sends the same form twice at once; the slower one finds what the first just made.
+        twin = await _made_meanwhile(session, key, staff or {})
+        if twin is None:
+            raise
+        return twin
     child = await get_principal(session, principal_id)
     if child is None:
         raise ChildProvisionError(NAME_TAKEN, code="provision_failed")

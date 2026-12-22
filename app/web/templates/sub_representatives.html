@@ -25,7 +25,7 @@
       <span class="bc-line-value">{{ package.passed_on.gb | num }} گیگ · {{ package.passed_on.users | num }} کاربر</span></li>
     {% if package.total.gb %}
     <li><span class="bc-line-copy"><strong>سقف خود شما</strong></span>
-      <span class="bc-line-value">{{ (package.total.gb - package.passed_on.gb) | num }} گیگ</span></li>
+      <span class="bc-line-value">{{ (package.total.gb - package.passed_on.gb) | num }} گیگ{% if package.total.users %} · {{ (package.total.users - package.passed_on.users) | num }} کاربر{% endif %}</span></li>
     {% endif %}
   </ul>
 </div>

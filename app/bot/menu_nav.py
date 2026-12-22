@@ -203,7 +203,6 @@ async def build_main_reply_keyboard(
                 db_user,
                 is_reseller_bot=True,
                 reseller_owner_id=reseller_owner_id,
-                reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
             )
         markup = kb.reseller_hub_main_keyboard(
             profile, ui, can_add_representative=can_add

@@ -160,6 +160,12 @@ class CreateTests(CreationCase):
         self.assertEqual(await self.children(), 1)
         self.assertEqual(self.panel.gb("rep"), 50)
 
+    async def test_a_double_tap_makes_one_and_both_answers_name_it(self) -> None:
+        results = await asyncio.gather(*(self.create() for _ in range(3)))
+        self.assertEqual(sum(result.created for result in results), 1)
+        self.assertEqual(len({int(result.principal.id) for result in results}), 1)
+        self.assertEqual((await self.children(), self.panel.gb("rep")), (1, 150))
+
     async def test_more_than_the_free_volume_is_refused(self) -> None:
         await self.refused("no_room", gb=201)
         await self.refused("no_room", users=101)

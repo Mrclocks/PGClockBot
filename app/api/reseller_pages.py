@@ -41,7 +41,7 @@ from app.services.resellers import (
 from app.services.shop_identity import list_shop_identity_issues
 from app.services.telegram_target import find_target_user
 from app.services.representative_warnings import risky_roles, uncapped_children
-from app.services.representative_desk import sub_representative_principals
+from app.services.representative_desk import sub_representative_links
 from app.services.volume_allocation import apply_create_form_oversell, list_oversold_shop_ids
 
 logger = logging.getLogger(__name__)
@@ -243,7 +243,7 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "oversold_shop_ids": oversold_shop_ids,
                 "roles_at_risk": roles_at_risk,
                 "uncapped_children": await uncapped_children(session),
-                "child_principals": await sub_representative_principals(session, [int(u.id) for u, _p in rows]),
+                "child_links": await sub_representative_links(session, [int(u.id) for u, _p in rows]),
                 "identity_issues": await list_shop_identity_issues(session),
                 "tabs": _tabs("list"),
                 "tab": "list",

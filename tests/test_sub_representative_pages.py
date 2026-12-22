@@ -12,7 +12,7 @@ from app.api.representative_role_pages import register_representative_role_pages
 from app.api.reseller_pages import register_reseller_pages
 from app.api.reseller_subscription_pages import register_reseller_subscription_pages
 from app.api.sub_representative_pages import register_sub_representative_pages
-from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
+from app.db.models import BotUser, OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.org_principals import attach_org_principal_fields, ensure_owner_principal, get_principal
 from app.services.representative_rights import attach_family_rights
 from sqlalchemy import func, select
@@ -208,6 +208,17 @@ class OwnerTests(PagesCase):
         self.assertIn("/resellers/roles/5/make-safe", page.text)
         self.assertIn(self.card(self.foreign), page.text)
         self.assertNotIn('id="modal-sub-rep-create"', page.text)
+
+    async def test_the_list_shows_a_turned_off_child_and_no_made_up_telegram_id(self) -> None:
+        async with self.Session() as session:
+            (await session.get(OrgPrincipal, self.foreign.principal_id)).status = "disabled"
+            await session.commit()
+            telegram_id = (await session.get(BotUser, self.foreign.shop_id)).telegram_id
+        with patch("app.api.reseller_pages.get_pg", return_value=self.panel, create=True):
+            page = await self.call(None, "GET", "/resellers")
+        self.assertEqual(page.text.count('<span class="badge warn">غیرفعال</span>'), 1)
+        self.assertNotIn(f">{telegram_id}<", page.text)
+        self.assertIn("بدون تلگرام", page.text)
 
     async def test_the_owner_sets_the_volume_of_any_sub_representative(self) -> None:
         self.assertIn("ok=", self.said(await self.call(None, "POST", self.card(self.foreign) + "/share", gb="9")))

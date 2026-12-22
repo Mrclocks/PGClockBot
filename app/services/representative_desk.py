@@ -23,7 +23,7 @@ from app.db.models import (
     UserService,
 )
 from app.services.billing import GB, is_payg
-from app.services.org_principals import DEPTH_ONE, DEPTH_TWO
+from app.services.org_principals import DEPTH_ONE, DEPTH_TWO, STATUS_ACTIVE
 from app.services.owner_telegram_link import IssuedLink, issue_owner_link, needs_owner_link
 from app.services.pasarguard import get_pg
 from app.services.principal_l2_lifecycle import (
@@ -136,14 +136,22 @@ async def _cards(session: AsyncSession, rows: list[Any]) -> list[ChildCard]:
     ]
 
 
-async def sub_representative_principals(session: AsyncSession, shop_ids: list[int]) -> dict[int, int]:
-    """Principal id of every shop in ``shop_ids`` that is a sub-representative, for the owner's list."""
+@dataclass(frozen=True, slots=True)
+class ChildLink:
+    """What the owner's list needs about a shop that is a sub-representative."""
+
+    principal_id: int
+    is_on: bool
+
+
+async def sub_representative_links(session: AsyncSession, shop_ids: list[int]) -> dict[int, ChildLink]:
+    """Every shop in ``shop_ids`` that is a sub-representative, for the owner's list."""
     rows = await session.execute(
-        select(ResellerProfile.user_id, OrgPrincipal.id)
+        select(ResellerProfile.user_id, OrgPrincipal.id, OrgPrincipal.status)
         .join(OrgPrincipal, OrgPrincipal.reseller_profile_id == ResellerProfile.id)
         .where(OrgPrincipal.depth == DEPTH_TWO, ResellerProfile.user_id.in_(shop_ids))
     )
-    return {int(shop_id): int(principal_id) for shop_id, principal_id in rows}
+    return {int(shop): ChildLink(int(principal_id), str(status) == STATUS_ACTIVE) for shop, principal_id, status in rows}
 
 
 async def list_children(session: AsyncSession, staff: Mapping[str, Any] | None) -> list[ChildCard]:

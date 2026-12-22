@@ -22,6 +22,8 @@ from app.api.payg_charge_pages import REVIEW_PATH, register_payg_charge_pages
 from app.db.models import Base
 from app.services.cashback_rules import CashbackSettings
 from app.services.finance_tabs import finance_tab_access
+from app.services.representative_desk import ChildCard
+from app.services.representative_shares import Share
 from tests.postgres_support import scoped_async_engine
 
 NOW = datetime(2026, 11, 8, 12, tzinfo=timezone.utc)
@@ -96,8 +98,8 @@ def _pages(filled: bool) -> dict[str, str]:
                              amount=20_000, status="settled")
     row = SimpleNamespace(shop_id=5, label="alpha", balance=-1, credit_limit=1, credit_status="overdue",
                           month_charges=1, open_debt=1, month_cashback=1, debt=1)
-    plan = SimpleNamespace(id=4, name="p", payg_basis="traffic", price_per_gb=1500, payg_user_price=0,
-                           payg_user_price_per_30d=False, payg_unlimited_price=None)
+    child = ChildCard(principal_id=6, shop_id=6, username="c", name="c", share=Share(gb=5), sold_gb=1, is_on=True,
+                      is_cut=False, is_pending=False, is_payg=False, has_telegram=False, refusal=None)
     money = dict(owner=SimpleNamespace(wallet_balance=0), credit=credit, options={"methods": []},
                  recent=[{"id": 1, "amount": 1, "status": "pending", "status_fa": "x"}] if filled else [],
                  statements=[statement] if filled else [], charges=[charge] if filled else [], next_before=None,
@@ -112,9 +114,8 @@ def _pages(filled: bool) -> dict[str, str]:
         "charges": page("my_finance.html", "/my-subscription/charges", SHOP, tab="charges", **money),
         "report": page("payg_report.html", "/finance/payg", OWNER, rows=[row] if filled else [],
                        finance_access=finance_tab_access(OWNER)),
-        "children": page("children_pricing.html", "/resellers/children-pricing", L1, plans=[plan] if filled else [],
-                         children=[{"shop_id": 6, "label": "c", "plan_id": 4, "credit_limit": 1}] if filled else [],
-                         free_credit=0),
+        "children": page("sub_representatives.html", "/resellers", L1, children=[child] if filled else [], q="",
+                         may_create=True, package=None, shop_holds={}, can_hold_shops=False, idempotency_key="k"),
     }
 
 

@@ -135,6 +135,8 @@
     <tbody>
     {% for u, p in rows %}
       {% set usage = (reseller_usage or {}).get(u.id) or {} %}
+      {% set turned_off = u.id in child_links and not child_links[u.id].is_on %}
+      {% set telegram_text = u.telegram_id if u.telegram_id > 0 else 'بدون تلگرام' %}
       <tr data-bulk-ops="grant_miniapp,delete_reseller,delete_user">
         {{ table_select_cell(u.id) }}
         <td class="li-title" data-sort-value="{{ u.full_name or u.username or '' }}">
@@ -150,12 +152,12 @@
             </span>
           </div>
         </td>
-        <td class="mono col-hide-sm" data-sort-value="{{ u.telegram_id }}"><bdi dir="ltr">{{ u.telegram_id }}</bdi></td>
+        <td class="mono col-hide-sm" data-sort-value="{{ u.telegram_id }}"><bdi>{{ telegram_text }}</bdi></td>
         <td class="col-hide-sm" data-sort-value="{{ u.role }}">
           {{ role_tag(u) }}
         </td>
         <td class="li-sub" data-sort-value="{{ p.billing_mode or 'fixed' }}">
-          <bdi class="li-only" dir="ltr">{{ u.telegram_id }}</bdi>
+          <bdi class="li-only">{{ telegram_text }}</bdi>
           {#- On phones line two: the Telegram id, billing mode, the tags that matter, the bot and the users used. -#}
           {% if (p.billing_mode or 'fixed') == 'payg' %}
           <span class="badge info">PAYG</span>
@@ -167,12 +169,12 @@
           {% if p.bot_username %}<span class="li-only"><bdi dir="ltr">@{{ p.bot_username }}</bdi></span>{% endif %}
           <span class="li-only">· کاربران <bdi dir="ltr">{{ usage.get('users_text') or '—' }}</bdi></span>
         </td>
-        <td class="li-badge" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active %}1{% else %}0{% endif %}">
+        <td class="li-badge" data-sort-value="{% if p.billing_suspended_at %}2{% elif p.is_active and not turned_off %}1{% else %}0{% endif %}">
           {% if shop_holds.get(u.id) %}
           <span class="badge blocked">غیرفعال کامل</span>
           {% elif p.billing_suspended_at %}
           <span class="badge rejected">مسدود</span>
-          {% elif p.is_active %}
+          {% elif p.is_active and not turned_off %}
           <span class="badge approved">فعال</span>
           {% else %}
           <span class="badge warn">غیرفعال</span>
@@ -221,9 +223,9 @@
               <input type="hidden" name="reason" value="" />
               <button class="btn btn-sm btn-danger" type="submit">{{ icon('trash', 'btn-ico') }}حذف کاربر</button>
             </form>
-          {% if u.id in child_principals %}
+          {% if u.id in child_links %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-sub-rep-card"
-                    data-modal-load="/resellers/children/{{ child_principals[u.id] }}"
+                    data-modal-load="/resellers/children/{{ child_links[u.id].principal_id }}"
                     data-modal-load-target="modal-sub-rep-card-body">{{ icon('resellers', 'btn-ico') }}حجم زیرنماینده</button>
           {% endif %}
           {% if can_hold_shops %}
