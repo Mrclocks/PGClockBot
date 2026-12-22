@@ -33,7 +33,7 @@ PAGE = """<!doctype html><html lang="fa" dir="rtl" data-theme="dark"><head><meta
 <div class="ui-select"><button type="button" class="ui-select-toggle"><span class="ui-select-label" dir="ltr" id="value">grpc</span></button></div>
 <label class="ui-switch-chip"><span class="ui-switch-copy"><strong dir="auto" id="latin">VLESS TCP 443</strong></span></label>
 <label class="ui-switch-chip"><span class="ui-switch-copy"><strong dir="auto" id="persian">پیش‌فرض</strong></span></label>
-<div style="position:relative;height:100px;overflow:hidden"><div id="scroller" style="height:100px;overflow:auto">
+<div style="position:relative;height:100px;overflow:hidden"><div id="scroller" style="height:100px;padding:16px;box-sizing:border-box;overflow:auto">
   <div style="height:400px"></div><div class="list-editor"><button type="button" class="list-editor-toggle">ب</button><span class="sr-only">الف</span></div>
 </div></div>
 </div></main></body></html>"""
