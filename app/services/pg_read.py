@@ -12,7 +12,6 @@ Does not change mutation client selection beyond using the same credential rules
 
 from __future__ import annotations
 
-from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -146,21 +145,6 @@ def effective_pg_menu_keys(staff: dict | None) -> list[str]:
     if staff_has_own_pg_read(staff):
         return raw
     return [k for k in raw if k == "pg_overview"]
-
-
-def empty_pg_read_payload() -> dict[str, Any]:
-    return {
-        "users": [],
-        "templates": [],
-        "groups": [],
-        "hosts": [],
-        "nodes": [],
-        "inbounds": [],
-        "inbound_tags": [],
-        "details": None,
-        "read_denied": True,
-        "read_denied_msg": PG_READ_ISOLATION_MSG,
-    }
 
 
 async def fetch_own_admin_meta(username: str) -> dict | None:

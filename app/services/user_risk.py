@@ -37,13 +37,6 @@ def serialize_risk_flags(flags: list[str] | None) -> str | None:
     return ",".join(cleaned) if cleaned else None
 
 
-def risk_badge_label(flags: list[str] | None) -> str | None:
-    if not flags:
-        return None
-    labels = [RISK_FLAG_LABELS.get(f, f) for f in flags]
-    return " · ".join(labels)
-
-
 def compute_user_risk_flags(
     *,
     trial_count: int = 0,

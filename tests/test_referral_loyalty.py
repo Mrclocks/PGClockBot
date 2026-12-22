@@ -6,6 +6,7 @@ import asyncio
 import tempfile
 import unittest
 from tests.postgres_support import scoped_async_engine
+from tests.api_sources import family_source
 
 
 def _run(coro):
@@ -661,7 +662,7 @@ class LoyaltyStaticContractTests(unittest.TestCase):
 
         bot_init = Path("app/bot/__init__.py").read_text()
         self.assertIn("loyalty", bot_init)
-        app_py = Path("app/api/app.py").read_text()
+        app_py = family_source("app")
         self.assertIn("register_loyalty_pages", app_py)
         from app.services.marketing_nav import marketing_sections
 

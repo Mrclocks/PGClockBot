@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.api_sources import family_source
+
 
 class SslDomainTests(unittest.TestCase):
     def test_normalize_and_validate(self):
@@ -89,7 +91,7 @@ class SslUiWiredTests(unittest.TestCase):
         self.assertEqual(TAB_SETTING_GROUPS.get("ssl"), [])
         self.assertTrue(Path("app/web/templates/_settings_ssl.html").is_file())
         self.assertTrue(Path("app/services/ssl_certs.py").is_file())
-        src = Path("app/api/app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         self.assertIn("/settings/ssl/progress", src)
         self.assertIn("PANEL_SETTINGS", src)
         self.assertIn("start_issue_job", src)
@@ -142,7 +144,7 @@ class SslDomainSwitchSafetyTests(unittest.TestCase):
     """Domain switch must not blame/activate the wrong hostname."""
 
     def test_settings_ssl_does_not_commit_domain_before_issue(self):
-        src = Path("app/api/app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         ssl_start = src.find('if tab == "ssl":')
         self.assertGreater(ssl_start, 0)
         ssl_end = src.find('if tab == "bot":', ssl_start)

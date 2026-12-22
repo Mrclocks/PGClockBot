@@ -81,14 +81,6 @@ async def _panel(session: AsyncSession, shop_id: int | None):
     return await get_pg_for_reseller(session, shop_id) if shop_id else get_pg()
 
 
-async def open_emergency(session: AsyncSession, service_id: int) -> ServiceEmergency | None:
-    return await session.scalar(
-        select(ServiceEmergency).where(
-            ServiceEmergency.service_id == int(service_id), ServiceEmergency.status.in_(OPEN_STATUSES)
-        )
-    )
-
-
 async def shows_button(session: AsyncSession, service: UserService, policy: EmergencyPolicy) -> bool:
     """Whether the service's «⚙️ بیشتر» offers «سرویس اضطراری»; the request checks the panel itself."""
     # Cheap checks first: an off desk or a service it cannot serve needs no plan lookup.

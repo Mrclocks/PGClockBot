@@ -112,7 +112,7 @@ class CreatePlanTests(PlanPagesHarness):
     async def test_a_template_made_with_the_plan_uses_the_staff_members_panel_client(self) -> None:
         staff_panel = MagicMock()
         staff_panel.create_user_template = AsyncMock(return_value={"id": 41})
-        with patch("app.api.pg_pages._staff_pg", AsyncMock(return_value=(staff_panel, False))):
+        with patch("app.api.pg_page_common._staff_pg", AsyncMock(return_value=(staff_panel, False))):
             response = await self.post("/plans", {"name": "با تمپلیت", "price": "50000", "duration_days": "30",
                                                   "data_limit_gb": "5", "mode": "group", "group_ids": "3",
                                                   "also_create_template": "1"})

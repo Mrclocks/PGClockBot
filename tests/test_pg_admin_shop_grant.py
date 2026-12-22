@@ -46,7 +46,7 @@ class ShopGrantCase(RoutesHarness):
                     action: str = "web-access/reseller") -> dict[str, list[str]]:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
         self.panel = OwnerPanel(admin)
-        with patch("app.api.pg_pages.get_pg", return_value=self.panel), \
+        with patch("app.api.pg_admin_pages.get_pg", return_value=self.panel), \
                 patch("app.services.pasarguard.get_pg", return_value=self.panel):
             response = await self.client.post(
                 f"/pg/admins/{PANEL_ADMIN}/{action}",
@@ -140,7 +140,7 @@ class ShopGrantFormTests(ShopGrantCase):
     async def test_the_shop_grant_form_asks_for_a_shop_plan(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
         panel = ListedAdminPanel({"username": PANEL_ADMIN, "is_sudo": False})
-        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+        with patch("app.api.pg_admin_pages.get_pg", return_value=panel), \
                 patch("app.services.pasarguard.get_pg", return_value=panel):
             page = await self.client.get("/pg/admins", headers={"cookie": cookie})
         self.assertEqual(page.status_code, 200)
@@ -150,7 +150,7 @@ class ShopGrantFormTests(ShopGrantCase):
     async def test_the_owners_own_panel_admin_has_no_row_actions(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
         panel = ListedAdminPanel({"username": "owner", "is_sudo": True})
-        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+        with patch("app.api.pg_admin_pages.get_pg", return_value=panel), \
                 patch("app.services.pasarguard.get_pg", return_value=panel), \
                 patch("app.services.pg_staff_access.load_web_admin", return_value={"username": "Owner"}):
             page = await self.client.get("/pg/admins", headers={"cookie": cookie})
@@ -165,7 +165,7 @@ class ShopGrantFormTests(ShopGrantCase):
                 pg_username=PANEL_ADMIN, web_password_hash="x", is_active=True, **staff))
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
         panel = ListedAdminPanel({"username": PANEL_ADMIN, "is_sudo": False})
-        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+        with patch("app.api.pg_admin_pages.get_pg", return_value=panel), \
                 patch("app.services.pasarguard.get_pg", return_value=panel):
             return (await self.client.get("/pg/admins", headers={"cookie": cookie})).text
 
@@ -195,7 +195,7 @@ class AdminCreateTests(ShopGrantCase):
     async def create(self, form: dict[str, str]) -> tuple[dict[str, list[str]], RolesPanel]:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
         panel = RolesPanel({"username": PANEL_ADMIN})
-        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+        with patch("app.api.pg_admin_pages.get_pg", return_value=panel), \
                 patch("app.services.pasarguard.get_pg", return_value=panel):
             response = await self.client.post(
                 "/pg/admins",
@@ -226,7 +226,7 @@ class AdminCreateTests(ShopGrantCase):
     async def test_the_create_form_does_not_offer_owner_roles(self) -> None:
         cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
         panel = RolesPanel({"username": PANEL_ADMIN})
-        with patch("app.api.pg_pages.get_pg", return_value=panel), \
+        with patch("app.api.pg_admin_pages.get_pg", return_value=panel), \
                 patch("app.services.pasarguard.get_pg", return_value=panel):
             page = await self.client.get("/pg/admins", headers={"cookie": cookie})
         roles = page.text.split('<select name="role_id">', 1)[1].split("</select>", 1)[0]

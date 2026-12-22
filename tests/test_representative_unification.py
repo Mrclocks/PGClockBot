@@ -35,6 +35,7 @@ from app.services.representative_unification import (
 from app.services.secret_box import decrypt_secret, encrypt_secret
 from tests.postgres_support import scoped_async_engine
 from tests.pg_role_fakes import as_owner_account, as_parent_account
+from tests.api_sources import family_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -671,7 +672,7 @@ class RepresentativeUnificationSourceContracts(unittest.TestCase):
         pages = (ROOT / "app/api/principal_pages.py").read_text(encoding="utf-8")
         self.assertIn('dest = "/resellers"', pages)
         self.assertIn("assert_live_parent_for_child", pages)
-        resellers = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
+        resellers = family_source("reseller_pages")
         self.assertIn("provision_level2_child", resellers)
         self.assertIn("/resellers/create-child", resellers)
         tpl = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")

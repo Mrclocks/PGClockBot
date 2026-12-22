@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -58,7 +60,7 @@ class NumStepperUiTests(unittest.TestCase):
         self.assertIn("/subscription/adjust", body)
         self.assertIn("تغییر ظرفیت", body)
         self.assertIn("num_stepper", body)
-        pages = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
+        pages = family_source("reseller_pages")
         self.assertIn("/resellers/{user_id}/subscription/adjust", pages)
         self.assertIn("admin_adjust_reseller_subscription", pages)
 

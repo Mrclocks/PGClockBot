@@ -51,23 +51,6 @@ def validate_card_number(raw: str) -> str | None:
     return None
 
 
-def validate_gateway_link(raw: str) -> str | None:
-    s = (raw or "").strip()
-    if not s:
-        return "لینک درگاه الزامی است"
-    if "{" in s:
-        return None
-    if not s.startswith(("http://", "https://")):
-        return "لینک باید با http:// یا https:// شروع شود"
-    return None
-
-
-def validate_crypto_address(raw: str) -> str | None:
-    if not (raw or "").strip():
-        return "آدرس ولت الزامی است"
-    return None
-
-
 def _normalize_card(entry: dict[str, Any]) -> dict[str, Any] | None:
     number = normalize_card_number(str(entry.get("number") or entry.get("card_number") or ""))
     if not number:

@@ -13,6 +13,7 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_pages import _no_store, _owned_service_or_404, _require_commerce, _scope_ui
 from app.db.models import BotUser, UserService
 from app.services.miniapp_auth import load_mini_user
@@ -51,16 +52,6 @@ IMPORT_MESSAGES = {
     ImportOutcome.ALREADY_YOURS: "این سرویس از قبل در فهرست شماست",
     ImportOutcome.PENDING_APPROVAL: PENDING_NOTICE,
 }
-
-
-async def _json_object(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "درخواست نامعتبر است") from None
-    if not isinstance(body, dict):
-        raise HTTPException(400, "درخواست نامعتبر است")
-    return body
 
 
 async def _customer(session: AsyncSession, request: Request) -> BotUser:
@@ -142,7 +133,7 @@ def register_miniapp_service_controls(app: FastAPI, *, get_db) -> None:
     @app.post("/api/mini/service/{service_id}/freeze")
     async def mini_freeze(service_id: int, request: Request, session: AsyncSession = Depends(get_db)):
         user, sid = await _own_service(session, request, service_id)
-        days = _freeze_days(await _json_object(request))
+        days = _freeze_days(await json_object(request))
         try:
             row = await start_freeze(
                 session, user, sid, shop_id=mini_scope(request).shop_id, days=days, ui=await _scope_ui(session, request),
@@ -169,7 +160,7 @@ def register_miniapp_service_controls(app: FastAPI, *, get_db) -> None:
         if not import_enabled(await _scope_ui(session, request)):
             raise HTTPException(403, NOT_ENABLED)
         # The link is a bearer secret: it is never logged, echoed or returned.
-        link = _import_link(await _json_object(request))
+        link = _import_link(await json_object(request))
         try:
             result = await import_existing_service(session, user=user, raw_link=link, shop_id=shop_id)
         except ServiceImportError as exc:

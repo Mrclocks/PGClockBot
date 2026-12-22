@@ -27,11 +27,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser
 from app.services.authz import AuthDecision
+from app.services.bot_pg_authz_core import (
+    id_of,
+    prepare_staff,
+    resolve_identity,
+    unwrap_list,
+)
 from app.services.bot_principal_identity import (
     BotPrincipalResolution,
     bot_pg_client_for_resolution,
-    callback_carries_principal_tamper,
-    resolve_bot_pg_family_identity,
 )
 from app.services.plans_catalog import (
     filter_groups_for_staff,
@@ -40,11 +44,8 @@ from app.services.plans_catalog import (
     template_allowed_for_staff,
 )
 from app.services.principal_pg_authz import (
-    apply_level1_pg_local_safety,
     authorize_pg_action,
     authorize_pg_page,
-    is_level1_principal_staff,
-    principal_pg_authz_ready,
 )
 from app.services import bot_feedback_texts as feedback
 
@@ -65,20 +66,6 @@ _ACTION_ID_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "read": (_SETTPL_RE,),
     "update": (_TOGGRP_RE, _EDGRP_RE),
 }
-
-_TAMPER_NEEDLES = (
-    "pg_username",
-    "pg_admin",
-    "parent_id",
-    "org_scope",
-    "org_visible",
-    "web_owner",
-    "org_depth",
-    "org_principal",
-    "org_parent",
-    "principal_id",
-    "depth=",
-)
 
 _CLIENT_OWNER_KEYS = (
     "admin",
@@ -141,15 +128,6 @@ def _deny(
     )
 
 
-def callback_carries_identity_tamper(callback_data: str | None) -> bool:
-    if callback_carries_principal_tamper(callback_data):
-        return True
-    if not callback_data:
-        return False
-    lowered = str(callback_data).lower()
-    return any(needle in lowered for needle in _TAMPER_NEEDLES)
-
-
 def parse_pg_catalog_callback_id(
     callback_data: str | None, *, action: BotPgCatalogAction
 ) -> int | None:
@@ -197,15 +175,6 @@ def catalog_groups_allowed(staff: Mapping[str, Any] | None, group_ids: list[int]
     return bool(groups_allowed_for_staff(staff, ids))
 
 
-def _prepare_staff(resolution: BotPrincipalResolution) -> dict[str, Any] | None:
-    staff = dict(resolution.staff)
-    if is_level1_principal_staff(staff):
-        staff = apply_level1_pg_local_safety(staff)
-    if not principal_pg_authz_ready(staff):
-        return None
-    return staff
-
-
 def _capability_decision(
     staff: dict[str, Any],
     *,
@@ -219,52 +188,6 @@ def _capability_decision(
     if action in {"list", "read"}:
         return authorize_pg_page(staff, page_key)
     return authorize_pg_action(staff, resource, str(action))
-
-
-async def _resolve_identity(
-    session: AsyncSession | None,
-    *,
-    db_user: BotUser | None,
-    is_reseller_bot: bool,
-    reseller_profile_id: int | None,
-    reseller_owner_id: int | None,
-    callback_data: str | None,
-) -> BotPgCatalogGate | BotPrincipalResolution:
-    if session is None or db_user is None:
-        return _deny("unauthenticated")
-    got = await resolve_bot_pg_family_identity(
-        session,
-        db_user=db_user,
-        is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
-        identity_tamper=callback_carries_identity_tamper(callback_data),
-    )
-    if isinstance(got, str):
-        return _deny(got)
-    return got
-
-
-def _unwrap_list(raw: Any, kind: str) -> list[dict[str, Any]]:
-    if isinstance(raw, list):
-        return [x for x in raw if isinstance(x, dict)]
-    if not isinstance(raw, dict):
-        return []
-    keys = ("templates", "items", "data") if kind == "templates" else ("groups", "items", "data")
-    for key in keys:
-        inner = raw.get(key)
-        if isinstance(inner, list):
-            return [x for x in inner if isinstance(x, dict)]
-    return []
-
-
-def _id_of(obj: Mapping[str, Any] | None) -> int:
-    if not isinstance(obj, Mapping):
-        return 0
-    try:
-        return int(obj.get("id") or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 def _object_in_scope(staff: Mapping[str, Any], *, kind: str, object_id: int) -> bool:
@@ -290,7 +213,7 @@ async def authorize_bot_pg_catalog_op(
     if kind not in {"templates", "groups"}:
         return _deny("unsupported_kind")
 
-    ident = await _resolve_identity(
+    ident = await resolve_identity(
         session,
         db_user=db_user,
         is_reseller_bot=is_reseller_bot,
@@ -298,11 +221,11 @@ async def authorize_bot_pg_catalog_op(
         reseller_owner_id=reseller_owner_id,
         callback_data=callback_data,
     )
-    if isinstance(ident, BotPgCatalogGate):
-        return ident
+    if isinstance(ident, str):
+        return _deny(ident)
     resolution = ident
 
-    staff = _prepare_staff(resolution)
+    staff = prepare_staff(resolution)
     if staff is None:
         return _deny("pg_capabilities_unavailable", resolution=resolution, kind=kind)
 
@@ -371,7 +294,7 @@ async def authorize_bot_pg_catalog_op(
         raw = await getter(oid_i)
     except Exception:
         return _deny("pg_outage", resolution=resolution, kind=kind)
-    if not isinstance(raw, dict) or _id_of(raw) != oid_i:
+    if not isinstance(raw, dict) or id_of(raw) != oid_i:
         return _deny("resource_not_found", resolution=resolution, kind=kind)
 
     if not _object_in_scope(staff, kind=kind, object_id=oid_i):
@@ -424,11 +347,11 @@ async def list_scoped_pg_catalog(
     if primary is None and fallback is None:
         return []
     raw = await primary() if primary is not None else await fallback()
-    items = _unwrap_list(raw, use_kind)
+    items = unwrap_list(raw, use_kind)
     # Match web panel: empty full list → try simple endpoint.
     if not items and primary is not None and fallback is not None and fallback is not primary:
         raw = await fallback()
-        items = _unwrap_list(raw, use_kind)
+        items = unwrap_list(raw, use_kind)
     # Same trust rule as web ``filter_*_for_staff`` default (own-client keep;
     # no credentials → fail closed). Never hardcode False — that emptied
     # reseller bot lists when PasarGuard role has no explicit allow-list.

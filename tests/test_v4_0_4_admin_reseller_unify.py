@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -47,7 +49,7 @@ class DeleteCascadeSourceTests(unittest.TestCase):
 
 class AdminResellerUnifySourceTests(unittest.TestCase):
     def test_create_admin_as_reseller_path(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         fn = src[
             src.find("async def pg_admins_create") : src.find(
                 "async def pg_admins_web_access_legacy"
@@ -58,14 +60,14 @@ class AdminResellerUnifySourceTests(unittest.TestCase):
         self.assertIn("grant_web_access", fn)
 
     def test_convert_route_and_service(self):
-        pages = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        pages = family_source("pg_pages")
         self.assertIn("async def pg_admins_convert_to_reseller", pages)
         self.assertIn("convert_staff_to_reseller", pages)
         res = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
         self.assertIn("async def convert_staff_to_reseller", res)
 
     def test_delete_admin_cascades_reseller(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         fn = src[src.find("async def pg_admins_delete") :]
         self.assertIn("reseller_by_pg_username", fn)
         self.assertIn("revoke_reseller", fn)

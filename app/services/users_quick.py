@@ -23,7 +23,6 @@ from app.services.message_buttons import (
 )
 from app.services.service_scope import list_customer_services
 from app.services.users_ops import (
-    UserOpsRow,
     approx_expire_at,
     load_services_by_user_ids,
 )
@@ -271,7 +270,3 @@ async def bulk_staff_dm(
             fail += 1
         await asyncio.sleep(_BULK_SEND_DELAY)
     return {"ok": ok, "fail": fail, "total": len(targets)}
-
-
-def bulk_targets_from_rows(rows: list[UserOpsRow]) -> list[BotUser]:
-    return [r.user for r in rows if r.user and not r.user.is_blocked]

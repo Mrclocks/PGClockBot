@@ -81,16 +81,7 @@ def test_refund_display_and_retry_form_preserve_the_same_amount(template_env: En
     assert amount["max"] == "2147483647"
 
 
-def test_plan_prices_use_grouping_while_price_inputs_keep_numeric_defaults(template_env: Environment) -> None:
-    plan = SimpleNamespace(id=1, name="<svg>", description="", price=1250000, is_active=True)
-    html = template_env.get_template("reseller_plans.html").render(plans=[plan])
-    rendered = RenderedHtml(html)
-    assert "1,250,000" in "".join(rendered.text)
-    assert "&lt;svg&gt;" in html
-    price = next(field for field in rendered.inputs if field.get("name") == "price")
-    assert price["value"] == "0"
-    assert "data-money" in price
-
+def test_gift_code_amount_example_is_grouped(template_env: Environment) -> None:
     gift_fields = template_env.get_template("_gift_code_fields.html").module.gift_code_fields()
     gift_amount = next(field for field in RenderedHtml(str(gift_fields)).inputs if field.get("name") == "amount")
     assert gift_amount["placeholder"] == "50,000"

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import secrets
-from typing import Optional
 
 from fastapi import Request
 from starlette.datastructures import UploadFile
@@ -33,19 +32,6 @@ def ensure_csrf_token(request: Request) -> str:
     request.state.csrf_token = token
     request.state.csrf_token_set = True
     return token
-
-
-def read_submitted_csrf(request: Request, form: Optional[dict] = None) -> str:
-    header = (request.headers.get(CSRF_HEADER) or "").strip()
-    if header:
-        return header
-    if form is not None:
-        raw = form.get(CSRF_FORM_FIELD)
-        if isinstance(raw, UploadFile):
-            return ""
-        if raw is not None:
-            return str(raw).strip()
-    return ""
 
 
 def csrf_tokens_match(cookie_token: str, submitted: str) -> bool:

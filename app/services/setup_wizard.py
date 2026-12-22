@@ -799,11 +799,6 @@ def trusted_finish_next(next_url: str, *, request_host: str) -> str:
     return raw if target in own_hosts else ""
 
 
-def panel_url_hint(public_base: str = "", web_port: str = "9000") -> str:
-    base = default_panel_base_url(public_base=public_base, web_port=web_port)
-    return base.rstrip("/") + "/"
-
-
 def wizard_panel_url_hint(web_port: str = "9000") -> str:
     """Panel URL shown during setup — HTTPS when TLS is live, else HTTP+IP."""
     try:

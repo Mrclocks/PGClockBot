@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services import pg_role_form as role_form
 from app.services.action_reasons import log_reasoned_action, reason_from_form
@@ -39,7 +39,7 @@ def register_pg_role_pages(app: FastAPI, *, render: Callable, require_pg_perm: C
 
 def _register_views(app: FastAPI, *, render: Callable, require_owner_page: Callable) -> None:
     async def show_form(request: Request, role_id: int | None) -> HTMLResponse:
-        client = pg_pages.get_pg()
+        client = pg_page_common.get_pg()
         try:
             role = await load_editable_role(client, role_id) if role_id is not None else await load_new_role(client)
             choices = await load_choices(client)
@@ -58,7 +58,7 @@ def _register_views(app: FastAPI, *, render: Callable, require_owner_page: Calla
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         roles: list[dict[str, Any]] = []
         try:
-            roles = await list_roles(pg_pages.get_pg())
+            roles = await list_roles(pg_page_common.get_pg())
         except PANEL_FAILURES as exc:
             err = err or panel_error_text(exc)
         return render(request, "pg_roles.html", {
@@ -83,7 +83,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         form = await request.form()
         try:
-            created = await create_role(pg_pages.get_pg(), form)
+            created = await create_role(pg_page_common.get_pg(), form)
         except PANEL_FAILURES as exc:
             return back_to(ROLES_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
@@ -101,7 +101,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         form = await request.form()
         try:
-            change = await edit_role(pg_pages.get_pg(), role_id, form)
+            change = await edit_role(pg_page_common.get_pg(), role_id, form)
         except PANEL_FAILURES as exc:
             return back_to(ROLES_PATH, err=panel_error_text(exc))
         if not change:
@@ -121,7 +121,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         try:
             reason = reason_from_form(await request.form())
-            name = await delete_role(session, pg_pages.get_pg(), role_id)
+            name = await delete_role(session, pg_page_common.get_pg(), role_id)
         except PANEL_FAILURES as exc:
             return back_to(ROLES_PATH, err=panel_error_text(exc))
         await log_reasoned_action(

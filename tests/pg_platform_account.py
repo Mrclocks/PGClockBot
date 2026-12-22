@@ -32,7 +32,10 @@ class PlatformAccountCase(RoutesHarness):
 
     def use_platform_account(self, panel: Any, account: dict[str, Any]) -> None:
         self.panel = panel
-        for target in ("app.api.pg_pages.get_pg", "app.services.pasarguard.get_pg", "app.services.pg_read.get_pg"):
+        for target in (
+            "app.api.pg_pages.get_pg", "app.api.pg_page_common.get_pg", "app.api.pg_admin_pages.get_pg",
+            "app.services.pasarguard.get_pg", "app.services.pg_read.get_pg",
+        ):
             self.start(target, lambda: self.panel)
         self.start("app.services.pg_access.resolve_platform_pg_capabilities",
                    AsyncMock(return_value=capabilities_of(account)))

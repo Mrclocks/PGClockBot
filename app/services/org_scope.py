@@ -131,13 +131,3 @@ async def visible_principal_ids(
         return frozenset()
     rows = await load_all_principals(session)
     return scope_ids_for_principal(principal, all_principals=rows)
-
-
-async def assert_principal_in_scope(
-    session: AsyncSession,
-    actor: OrgPrincipal | None,
-    target_principal_id: int | None,
-) -> bool:
-    """True iff target is in actor's visible set (fail-closed)."""
-    visible = await visible_principal_ids(session, actor)
-    return principal_in_scope(visible, target_principal_id)

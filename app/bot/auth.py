@@ -501,17 +501,6 @@ async def can_platform_pg_page(db_user: BotUser | None, key: str) -> bool:
         return False
     return key in await platform_pg_features()
 
-async def can_platform_pg_action(db_user: BotUser | None, resource: str, action: str) -> bool:
-    if not is_platform_admin(db_user):
-        return False
-    from app.services.authz import authz_from_staff, can_pg_action
-    from app.services.pg_access import resolve_platform_pg_capabilities, staff_from_platform_caps
-
-    caps = await resolve_platform_pg_capabilities()
-    if not caps.get("ok"):
-        return False
-    return can_pg_action(authz_from_staff(staff_from_platform_caps(caps)), resource, action)
-
 async def can_platform_pg_user_action(db_user: BotUser | None, action: str) -> bool:
     """PasarGuard user action for the platform account (``read``, ``create``, …)."""
     if not is_platform_admin(db_user):

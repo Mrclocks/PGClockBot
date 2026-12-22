@@ -61,10 +61,6 @@ class CapacityNote:
     users: int
 
 
-def is_capacity_order_note(note: str | None) -> bool:
-    return (note or "").strip().startswith(NOTE_PREFIX)
-
-
 def format_note(kind: str, ref: int, *, gb: int = 0, users: int = 0) -> str:
     base = f"{NOTE_PREFIX}{kind}:{int(ref)}"
     return f"{base}:{int(gb)}:{int(users)}" if kind == KIND_PACK else base

@@ -490,24 +490,6 @@ class Product4SourceContracts(unittest.TestCase):
         self.assertNotIn("resolve_principal_web_session(", pages)
         self.assertNotIn("bind_telegram", pages)
         self.assertNotIn("can_shop", pages)
-        tpl = (ROOT / "app/web/templates/principals.html").read_text(encoding="utf-8")
-        self.assertIn("فعال‌سازی ورود وب", tpl)
-        self.assertIn('name="username"', tpl)
-        self.assertIn('name="password"', tpl)
-        self.assertNotIn('name="principal_id"', tpl)
-        self.assertNotIn('name="parent_id"', tpl)
-        self.assertNotIn('name="depth"', tpl)
-        start = tpl.find('id="modal-principal-web-identity"')
-        self.assertGreater(start, 0)
-        chunk = tpl[start : tpl.find("{% endif %}", start)]
-        self.assertIn('name="username"', chunk)
-        self.assertIn('name="password"', chunk)
-        self.assertIn("readonly", chunk)
-        self.assertIn("detail.pg_username", chunk)
-        self.assertNotIn('name="pg_username"', chunk)
-        self.assertNotIn('name="pg_password"', chunk)
-        self.assertNotIn("web_password_hash", chunk)
-        self.assertNotIn("pg_password_enc", tpl)
 
 
 if __name__ == "__main__":

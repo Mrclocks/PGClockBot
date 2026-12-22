@@ -431,13 +431,6 @@ def parse_plan_button_style_form(form, field: str = "button_style") -> str | Non
     return normalize_style(raw)
 
 
-def plan_button_style_form_value(stored: str | None) -> str:
-    """Map DB value → form select value."""
-    if stored is None:
-        return "inherit"
-    return normalize_style(stored)
-
-
 def parse_custom_plan_button_style_form(form) -> str | None:
     """Persist custom-plan kind color override (setting key, not btn_style catalog)."""
     if "custom_plan_button_style" not in form:
@@ -479,15 +472,6 @@ def parse_item_button_style_form(form, field: str = "button_style") -> str | Non
     if field not in form:
         return None
     return parse_item_button_style_raw(form.get(field))
-
-
-def item_button_style_form_value(stored: object) -> str:
-    parsed = parse_item_button_style_raw(stored)
-    if parsed is None and stored is not None and str(stored).strip() == "":
-        return ""
-    if parsed is None:
-        return "inherit"
-    return parsed
 
 
 def serialize_item_button_style(raw: object) -> dict[str, str]:
@@ -882,12 +866,6 @@ COLORS_PAGE_TABS: list[tuple[str, str, list[str]]] = [
     # posts each colour twice, so the copy on the other tab silently wins on save.
     ("reseller", "نماینده", ["منوی نماینده", "تنظیمات نماینده"]),
 ]
-
-
-def colors_page_tabs(*, for_reseller: bool = False) -> list[tuple[str, str, list[str]]]:
-    if for_reseller:
-        return [("shop", "فروشگاه", [])]
-    return list(COLORS_PAGE_TABS)
 
 
 def colors_page_grouped_sections(

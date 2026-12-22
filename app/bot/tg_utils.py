@@ -13,12 +13,7 @@ from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger("pgclock.bot")
 
-from app.services.numbers import normalize_number_text, parse_float, parse_int
-
-
-def normalize_bot_number_text(text: str | None) -> str:
-    """Normalize Persian/Arabic digits and separators for int/float parsing."""
-    return normalize_number_text(text)
+from app.services.numbers import parse_float, parse_int
 
 
 def parse_bot_int(text: str | None, *, default: int | None = None) -> int:
@@ -175,29 +170,6 @@ async def send_reply_keyboard_last(
         return None
 
 
-async def present_inline_with_reply_chrome(
-    message: Message,
-    *,
-    text: str,
-    inline: InlineKeyboardMarkup,
-    reply: ReplyKeyboardMarkup,
-    chrome_text: str,
-    **send_kw: Any,
-) -> None:
-    """Dual-keyboard contract for choice screens.
-
-    1. Content bubble carries the **inline** keyboard (Telegram forbids Reply+Inline
-       on the same message; never convert Reply→Inline via ``edit_reply_markup``).
-    2. A **lasting** follow-up carries the reply chrome (back/home or submenu).
-       Never delete that follow-up — deletion clears the custom keyboard and the
-       4-square menu icon on iOS.
-    3. The reply chrome must match the screen (shop chrome in shop, apply chrome
-       in reseller-apply, …) — never force the main menu unless the user is home.
-    """
-    await message.answer(text, reply_markup=inline, **send_kw)
-    await attach_reply_keyboard(message, reply, text=chrome_text)
-
-
 async def seed_reply_keyboard(
     message: Message,
     reply_markup,
@@ -236,16 +208,6 @@ async def seed_persistent_reply_kb(message: Message) -> None:
     await replace_home(
         await attach_reply_keyboard(message, kb.persistent_reply_keyboard(), text="🏠 منوی اصلی")
     )
-
-
-async def finish_text_input(
-    message: Message,
-    reply_markup: ReplyKeyboardMarkup,
-    *,
-    note: str,
-) -> None:
-    """End an FSM prompt that used ``cancel_reply`` — restore lasting reply KB."""
-    await message.answer(note, reply_markup=reply_markup)
 
 
 async def clear_fsm_with_reply(

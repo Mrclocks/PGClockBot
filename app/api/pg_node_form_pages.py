@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_core_choices import core_choices
@@ -36,7 +36,7 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
     ) -> HTMLResponse:
         try:
             require_pg_action(staff, "nodes", "create")
-            client = await pg_pages.staff_pg_client(session, staff)
+            client = await pg_page_common.staff_pg_client(session, staff)
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return await node_form(request, client, staff, None, new_node_values())
@@ -49,7 +49,7 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
         session: AsyncSession = Depends(get_db),
     ) -> HTMLResponse:
         try:
-            client = await pg_pages.staff_pg_client(session, staff)
+            client = await pg_page_common.staff_pg_client(session, staff)
             node = await load_node(client, staff, node_id)
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
@@ -64,7 +64,7 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
     ) -> RedirectResponse:
         form = await request.form()
         try:
-            client = await pg_pages.staff_pg_client(session, staff)
+            client = await pg_page_common.staff_pg_client(session, staff)
             saved = await edit_node(client, staff, node_id, form)
         except PANEL_FAILURES as exc:
             return back_to(NODES_PATH, err=panel_error_text(exc))

@@ -191,11 +191,6 @@ async def _resapply_home_keyboard(session: AsyncSession, ui: dict) -> InlineKeyb
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-# Back-compat alias for tests / older call sites.
-async def _resapply_mode_keyboard(session: AsyncSession, ui: dict) -> InlineKeyboardMarkup:
-    return await _resapply_home_keyboard(session, ui)
-
-
 async def _resapply_plan_list_keyboard(
     plans: list,
     *,

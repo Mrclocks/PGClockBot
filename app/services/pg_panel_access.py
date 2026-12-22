@@ -260,7 +260,3 @@ async def set_pg_panel_access(
     await _claim_rotation_secret(session, profile)
     outcome = await finish_pg_password_rotation(session, profile)
     return AccessChange(previous, target, outcome)
-
-
-def has_pending_rotation(profile: ResellerProfile | None) -> bool:
-    return bool(profile is not None and (profile.pg_password_rotation_enc or "").strip())

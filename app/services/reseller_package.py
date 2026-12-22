@@ -143,19 +143,6 @@ def renew_confirm_warnings_from_invoice(plan: ResellerPlan, invoice: dict) -> li
     return warnings
 
 
-def renew_confirm_warnings(plan: ResellerPlan, sub: PgAdminSubscription | None) -> list[str]:
-    """Warnings shown before the owner pays for a renew into ``plan``."""
-    return renew_confirm_warnings_from_invoice(plan, compute_renew_invoice(plan, sub))
-
-
-def renew_confirm_text(plan: ResellerPlan, invoice: dict, *, base: str) -> str:
-    """``base`` plus any renew-policy warnings for web confirm dialogs."""
-    extra = renew_confirm_warnings_from_invoice(plan, invoice)
-    if not extra:
-        return base
-    return base + " " + " ".join(extra)
-
-
 def _rank(value: int) -> float:
     return float("inf") if value <= 0 else float(value)
 

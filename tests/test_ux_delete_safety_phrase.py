@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -23,7 +25,7 @@ class VpnDeleteSimpleConfirmTests(unittest.TestCase):
         self.assertNotIn("data-confirm-phrase", html)
 
     def test_server_does_not_enforce_vpn_phrase(self):
-        pg = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        pg = family_source("pg_pages")
         users = (ROOT / "app/api/user_pages.py").read_text(encoding="utf-8")
         bulk = (ROOT / "app/api/bulk_pages.py").read_text(encoding="utf-8")
         self.assertNotIn("confirm_phrase", pg)

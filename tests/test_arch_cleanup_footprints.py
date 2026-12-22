@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.api_sources import family_source
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,7 +44,7 @@ def test_login_guard_extracted_from_app():
     assert callable(login_fail)
     assert callable(login_success)
 
-    app_src = (ROOT / "app" / "api" / "app.py").read_text(encoding="utf-8")
+    app_src = family_source("app")
     assert "from app.api.login_guard import" in app_src
     assert "def _client_ip(" not in app_src
     assert "def _login_blocked(" not in app_src

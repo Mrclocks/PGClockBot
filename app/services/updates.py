@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from app.services.update_channel import github_headers
 from app.version import (
     GITHUB_RELEASES_API,
     GITHUB_REPO_URL,
@@ -92,7 +93,7 @@ async def _fetch_version_via_contents_api(
     url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/VERSION"
     try:
         resp = await client.get(
-            url, headers=_github_headers(), params={"ref": channel}
+            url, headers=github_headers(), params={"ref": channel}
         )
         if resp.status_code != 200:
             return None
@@ -147,7 +148,7 @@ async def _fetch_remote_version_candidates(
     if ch == "main":
         try:
             resp = await client.get(
-                GITHUB_RELEASES_API + "/latest", headers=_github_headers()
+                GITHUB_RELEASES_API + "/latest", headers=github_headers()
             )
             if resp.status_code == 200:
                 payload = resp.json()
@@ -163,7 +164,7 @@ async def _fetch_remote_version_candidates(
         try:
             resp = await client.get(
                 GITHUB_RELEASES_API,
-                headers=_github_headers(),
+                headers=github_headers(),
                 params={"per_page": 20},
             )
             if resp.status_code == 200:
@@ -270,12 +271,3 @@ def normalize_version_tag(value: str | None) -> str | None:
     if not _valid_version(raw):
         return None
     return raw.lstrip("vV")
-
-
-def _github_headers() -> dict[str, str]:
-    return {
-        "User-Agent": "PGClockBot-Panel",
-        "Accept": "application/vnd.github+json",
-        "Cache-Control": "no-cache",
-        "Pragma": "no-cache",
-    }

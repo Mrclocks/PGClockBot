@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.api.reseller_pages import MINIAPP_STATUS_TEXT, _shop_miniapp_may_open
+from app.api.reseller_page_forms import MINIAPP_STATUS_TEXT, _shop_miniapp_may_open
 from app.db.models import ResellerProfile
 from app.services.miniapp_shop import (
     PLATFORM_SWITCH,

@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -136,7 +138,7 @@ class PgOverviewSurfaceTests(unittest.TestCase):
         self.assertIn(".pg-node-meter-pct-on-fill", css)
 
     def test_metrics_route_fetches_nodes_and_owner_guard(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         chunk = src.split("async def pg_host_metrics_json")[1][:1200]
         self.assertIn("_is_pg_owner_principal(staff)", chunk)
         self.assertIn("status_code=403", chunk)

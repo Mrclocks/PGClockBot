@@ -51,15 +51,6 @@ class ApplicationNotice:
     creds: dict | None = None
 
 
-def application_id_of(order: Order) -> int | None:
-    """The application a ``reseller_app:<id>`` order pays for."""
-    note = (order.note or "").strip()
-    if not note.startswith("reseller_app:"):
-        return None
-    raw_id = note.split(":", 1)[1]
-    return int(raw_id) if raw_id.isdigit() else None
-
-
 def _account_rows(creds: dict | None) -> list[NoticeRow]:
     """The new shop's logins (never its passwords), so staff can find it in the panel."""
     creds = creds or {}

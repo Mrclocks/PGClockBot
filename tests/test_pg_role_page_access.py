@@ -57,7 +57,7 @@ class PgRoleCase(RoutesHarness):
 
     def use_role(self, permissions: dict[str, Any], access: dict[str, Any] | None = None) -> RolePanel:
         self.panel = RolePanel(permissions, access)
-        for target in ("app.services.pasarguard.get_pg_for_reseller", "app.api.pg_pages.get_pg_for_reseller",
+        for target in ("app.services.pasarguard.get_pg_for_reseller", "app.api.pg_page_common.get_pg_for_reseller",
                        "app.services.pg_read.get_pg_for_reseller"):
             patcher = patch(target, AsyncMock(return_value=self.panel))
             patcher.start()
@@ -66,9 +66,10 @@ class PgRoleCase(RoutesHarness):
         for target, value in (
             ("app.services.pg_staff_access.fetch_pg_admin_gate", gate),
             ("app.services.pg_staff_access._PG_GATE_CACHE", {}),
-            ("app.api.pg_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.api.pg_user_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.api.pg_catalog_pages.assert_can_mutate_owned_users", AsyncMock()),
             ("app.services.pg_object_edit.assert_can_mutate_owned_users", AsyncMock()),
-            ("app.api.pg_pages.notify_customers", AsyncMock()),
+            ("app.api.pg_user_pages.notify_customers", AsyncMock()),
         ):
             patcher = patch(target, value)
             patcher.start()
@@ -162,6 +163,10 @@ class CreateUserTests(PgRoleCase):
         platform = RecordingPanel()
         for target, value in (
             ("app.api.pg_pages.get_pg", lambda: platform),
+            ("app.api.pg_page_common.get_pg", lambda: platform),
+            ("app.api.pg_admin_pages.get_pg", lambda: platform),
+            ("app.api.pg_page_common.get_pg", lambda: platform),
+            ("app.api.pg_admin_pages.get_pg", lambda: platform),
             ("app.services.pg_user_write.assert_provision_create", AsyncMock()),
         ):
             patcher = patch(target, value)
@@ -365,7 +370,8 @@ class QuotaRefusalTests(PgRoleCase):
                       {"allowed_template_ids": [1], "allowed_group_ids": [1, ALLOWED_GROUP]})
         self.panel.__class__ = ListingPanel
         quota, provision = PgQuotaError("quota closed"), ProvisionError("quota closed")
-        for target, error in (("app.api.pg_pages.assert_can_mutate_owned_users", quota),
+        for target, error in (("app.api.pg_user_pages.assert_can_mutate_owned_users", quota),
+                              ("app.api.pg_catalog_pages.assert_can_mutate_owned_users", quota),
                               ("app.services.pg_quota.assert_can_mutate_owned_users", quota),
                               ("app.services.pg_object_edit.assert_can_mutate_owned_users", quota),
                               ("app.services.pg_user_write.assert_provision_create", provision),
@@ -407,9 +413,8 @@ class ShopReadClientTests(PgRoleCase):
         self.use_role({kind: {"read": True} for kind in ("nodes", "system")})
         self.panel.__class__ = NodePanel
         platform = CallLog()
-        patcher = patch("app.api.pg_pages.get_pg", lambda: platform)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for module in ("pg_pages", "pg_page_common", "pg_admin_pages"):
+            self.enterContext(patch(f"app.api.{module}.get_pg", lambda: platform))
         for path in ("/pg/nodes", "/pg/inbounds"):
             with self.subTest(path=path):
                 self.assertEqual((await self.get(path)).status_code, 200)

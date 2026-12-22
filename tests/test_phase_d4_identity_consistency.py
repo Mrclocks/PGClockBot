@@ -153,7 +153,7 @@ class StaffPgAsOwnerContractTests(unittest.IsolatedAsyncioTestCase):
     """
 
     async def test_pg_staff_never_gets_as_owner_true(self):
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
 
         with patch(
             "app.services.pasarguard.get_pg_for_staff",

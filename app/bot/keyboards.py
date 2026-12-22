@@ -109,17 +109,6 @@ def normalize_reply_label(text: str | None) -> str:
     return s.strip()
 
 
-def register_reply_label(mapping: dict, label: str | None, action: str) -> None:
-    """Register both raw and normalized label keys for robust reply matching."""
-    raw = (label or "").strip()
-    if not raw:
-        return
-    mapping[raw] = action
-    norm = normalize_reply_label(raw)
-    if norm and norm not in mapping:
-        mapping[norm] = action
-
-
 def resolve_reply_mapping(mapping: dict, text: str | None) -> str | None:
     raw = (text or "").strip()
     if not raw:

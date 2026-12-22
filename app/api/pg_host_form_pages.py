@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services import pg_host_form
 from app.services.pg_inbound_list import inbound_tags
@@ -36,7 +36,7 @@ def register_pg_host_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
     ) -> HTMLResponse:
         try:
             require_pg_action(staff, "hosts", "create")
-            client = await pg_pages.staff_pg_client(session, staff)
+            client = await pg_page_common.staff_pg_client(session, staff)
             return await host_form(request, client, None, pg_host_form.HostValues())
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
@@ -49,7 +49,7 @@ def register_pg_host_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
         session: AsyncSession = Depends(get_db),
     ) -> HTMLResponse:
         try:
-            client = await pg_pages.staff_pg_client(session, staff)
+            client = await pg_page_common.staff_pg_client(session, staff)
             host = await load_host(client, staff, host_id)
             return await host_form(request, client, host_id, pg_host_form.host_values(host))
         except PANEL_FAILURES as exc:
@@ -62,7 +62,7 @@ def register_pg_host_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
         try:
-            await create_host(session, await pg_pages.staff_pg_client(session, staff), staff, await request.form())
+            await create_host(session, await pg_page_common.staff_pg_client(session, staff), staff, await request.form())
         except PANEL_FAILURES as exc:
             return back_to(HOSTS_PATH, err=panel_error_text(exc))
         return back_to(HOSTS_PATH, ok="هاست ساخته شد")
@@ -75,7 +75,7 @@ def register_pg_host_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
         try:
-            await edit_host(session, await pg_pages.staff_pg_client(session, staff), staff, host_id, await request.form())
+            await edit_host(session, await pg_page_common.staff_pg_client(session, staff), staff, host_id, await request.form())
         except PANEL_FAILURES as exc:
             return back_to(HOSTS_PATH, err=panel_error_text(exc))
         return back_to(HOSTS_PATH, ok="هاست ذخیره شد")

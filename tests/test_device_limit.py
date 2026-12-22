@@ -174,11 +174,15 @@ class PanelUserEditDeviceLimitTests(RoutesHarness):
         self.current = {"id": 9, "username": "u9", "status": "active", "hwid_limit": 0, "data_limit": 0}
         self.gate = AsyncMock()
         for target, value in (
-            ("app.api.pg_pages.staff_user_actions", lambda _staff: ALL_ACTIONS),
+            ("app.api.pg_page_common.staff_user_actions", lambda _staff: ALL_ACTIONS),
+            ("app.api.pg_user_pages.staff_user_actions", lambda _staff: ALL_ACTIONS),
             ("app.services.pg_user_write.staff_user_actions", lambda _staff: ALL_ACTIONS),
             ("app.services.authz.can_pg_page", lambda *_a, **_k: True),
-            ("app.api.pg_pages._assert_owned_user", AsyncMock(side_effect=lambda *_a, **_k: dict(self.current))),
-            ("app.api.pg_pages._staff_pg", AsyncMock(return_value=(self.pg, True))),
+            ("app.api.pg_user_pages._assert_owned_user", AsyncMock(side_effect=lambda *_a, **_k: dict(self.current))),
+            ("app.api.pg_page_common._staff_pg", AsyncMock(return_value=(self.pg, True))),
+            ("app.api.pg_user_pages._staff_pg", AsyncMock(return_value=(self.pg, True))),
+            ("app.api.pg_catalog_pages._staff_pg", AsyncMock(return_value=(self.pg, True))),
+            ("app.api.pg_node_pages._staff_pg", AsyncMock(return_value=(self.pg, True))),
             ("app.services.pg_user_write.filter_groups", AsyncMock(return_value=[])),
             ("app.services.pg_user_write.assert_provision_modify", self.gate),
         ):

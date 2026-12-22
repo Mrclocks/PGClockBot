@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.services.resellers import make_reseller, setup_is_complete
+from tests.api_sources import family_source
 
 
 class OptionalPasswordUiTests(unittest.TestCase):
@@ -26,12 +27,12 @@ class OptionalPasswordUiTests(unittest.TestCase):
         self.assertNotIn("required", block)
 
     def test_reseller_edit_save_handles_password(self):
-        src = Path("app/api/reseller_pages.py").read_text(encoding="utf-8")
+        src = family_source("reseller_pages")
         self.assertIn('form.get("web_password")', src)
         self.assertIn("validate_password_strength", src)
 
     def test_unauth_clears_session_cookie(self):
-        src = Path("app/api/app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         self.assertIn('resp.delete_cookie("session", path="/")', src)
         self.assertIn("login.html", src)
         # Login with err must not blind-redirect

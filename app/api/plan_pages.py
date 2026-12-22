@@ -359,7 +359,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                     )
                 try:
                     # Must use staff PG credentials — never owner token for non-admin
-                    from app.api.pg_pages import _staff_pg
+                    from app.api.pg_page_common import _staff_pg
 
                     pg_client, _as_owner = await _staff_pg(session, staff)
                     tpl_payload: dict = {

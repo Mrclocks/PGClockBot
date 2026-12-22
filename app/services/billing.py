@@ -129,12 +129,6 @@ def get_traffic_source() -> TrafficSource:
     return _DEFAULT_TRAFFIC_SOURCE
 
 
-def set_traffic_source(source: TrafficSource) -> None:
-    """Tests / future adapters may replace the default source."""
-    global _DEFAULT_TRAFFIC_SOURCE
-    _DEFAULT_TRAFFIC_SOURCE = source
-
-
 def _as_nonneg_int(value: Any) -> int | None:
     if value is None or value == "":
         return None

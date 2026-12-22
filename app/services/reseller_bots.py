@@ -220,15 +220,6 @@ class ResellerBotManager:
                     log.warning("shop bot %s webhook not removed", reseller_profile_id, exc_info=True)
             await self._stop_locked(reseller_profile_id)
 
-    async def stop_by_user_id(self, reseller_user_id: int) -> None:
-        async with SessionLocal() as session:
-            result = await session.execute(
-                select(ResellerProfile.id).where(ResellerProfile.user_id == reseller_user_id)
-            )
-            pid = result.scalar_one_or_none()
-        if pid is not None:
-            await self.stop_reseller(int(pid))
-
     def running_count(self) -> int:
         """Shop bots this process is running now (polling or on a webhook)."""
         return len(self._bots)
@@ -286,24 +277,11 @@ class ResellerBotManager:
             except Exception:
                 log.debug("_poll_loop: ignored failure", exc_info=True)
 
-    def bot_for_token(self, token: str) -> Bot | None:
-        token = (token or "").strip()
-        for b in self._bots.values():
-            if getattr(b, "token", None) == token:
-                return b
-        return None
-
     def bot_for_profile_id(self, reseller_profile_id: int) -> Bot | None:
         return self._bots.get(int(reseller_profile_id))
 
     def running(self) -> list[tuple[int, Bot]]:
         return list(self._bots.items())
-
-    def profile_id_for_bot(self, bot: Bot) -> int | None:
-        for rid, b in self._bots.items():
-            if b is bot or b.token == bot.token:
-                return rid
-        return None
 
 
 def get_reseller_bot_manager() -> ResellerBotManager | None:

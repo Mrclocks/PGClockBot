@@ -17,6 +17,7 @@ from starlette.testclient import TestClient
 
 from app.services.csrf import CSRF_FORM_FIELD, CSRF_HEADER, extract_csrf_from_request
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
+from tests.api_sources import family_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -201,12 +202,12 @@ class CsrfBodyReplayTests(unittest.TestCase):
 
     def test_panel_save_routes_use_shared_csrf_guard(self):
         """All panel mutations share csrf_origin_guard → extract_csrf_from_request."""
-        app_src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
+        app_src = family_source("app")
         self.assertIn("extract_csrf_from_request", app_src)
         self.assertIn("csrf_origin_guard", app_src)
         # Representative save entrypoints stay form-backed (not JSON-only).
         user_src = (ROOT / "app/api/user_pages.py").read_text(encoding="utf-8")
-        reseller_src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
+        reseller_src = family_source("reseller_pages")
         self.assertIn("await request.form()", user_src)
         self.assertIn("await request.form()", reseller_src)
 

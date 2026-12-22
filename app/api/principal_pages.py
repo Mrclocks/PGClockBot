@@ -42,7 +42,6 @@ from app.services.principal_lifecycle import (
 from app.services.principal_child_provisioning import (
     ChildProvisionError,
     Level2ProvisionRequest,
-    level2_role_choices,
     provision_level2_child,
 )
 from app.services.principal_provisioning import (
@@ -68,63 +67,10 @@ def _q(msg: str) -> str:
     return quote(str(msg), safe="")
 
 
-def _web_status_label(raw: str | None) -> str:
-    key = str(raw or "").strip().lower()
-    if key == "active":
-        return "فعال"
-    if key == "inactive":
-        return "غیرفعال"
-    return "بدون هویت وب"
-
-
 def _status_label(raw: str | None) -> str:
     if str(raw or "").strip() == "active":
         return "فعال"
     return "غیرفعال"
-
-
-def _bot_label(raw: str | None) -> str:
-    if str(raw or "").strip() == "bound":
-        return "متصل"
-    return "بدون اتصال"
-
-
-def _hierarchy_label(depth: int) -> str:
-    if int(depth) == DEPTH_TWO:
-        return "زیرمجموعه"
-    return "نماینده"
-
-
-def _detail_depth(detail: dict | None) -> int:
-    if not detail:
-        return 0
-    try:
-        return int(detail.get("depth") or 0)
-    except (TypeError, ValueError):
-        return 0
-
-
-def _safe_public(view, *, hierarchy_label: str) -> dict:
-    data = view.to_public_dict()
-    data["status_label"] = _status_label(getattr(view, "status", None))
-    data["web_identity_label"] = _web_status_label(getattr(view, "web_identity_status", None))
-    data["hierarchy_label"] = hierarchy_label
-    data["bot_binding_label"] = _bot_label(data.get("bot_binding_status"))
-    if "can_manage" not in data:
-        data["can_manage"] = True
-    return data
-
-
-def _html_contains_secret(html: str) -> bool:
-    blob = html or ""
-    lower = blob.lower()
-    if "pg_password_enc" in lower or "web_secret" in lower or "web_password_hash" in lower:
-        return True
-    if "gAAAAA" in blob:
-        return True
-    if "$2a$" in blob or "$2b$" in blob or "$2y$" in blob:
-        return True
-    return False
 
 
 def _raise_if_forbidden(exc: PrincipalLifecycleError) -> None:
@@ -195,40 +141,6 @@ def _raise_if_web_attach_denied(exc: PrincipalWebIdentityError) -> None:
         raise HTTPException(status_code=403, detail="forbidden") from exc
 
 
-def _can_attach_web(detail: dict | None) -> bool:
-    if not detail:
-        return False
-    depth = _detail_depth(detail)
-    return (
-        depth in (DEPTH_ONE, DEPTH_TWO)
-        and str(detail.get("web_identity_status") or "") == "none"
-        and bool(detail.get("can_manage"))
-        and str(detail.get("status") or "") == "active"
-    )
-
-
-def _can_attach_l2_telegram(detail: dict | None) -> bool:
-    if not detail:
-        return False
-    return (
-        _detail_depth(detail) == DEPTH_TWO
-        and str(detail.get("bot_binding_status") or "") == "unbound"
-        and bool(detail.get("can_manage"))
-        and str(detail.get("status") or "") == "active"
-    )
-
-
-def _can_detach_l2_telegram(detail: dict | None) -> bool:
-    if not detail:
-        return False
-    return (
-        _detail_depth(detail) == DEPTH_TWO
-        and str(detail.get("bot_binding_status") or "") == "bound"
-        and bool(detail.get("can_manage"))
-        and str(detail.get("status") or "") == "active"
-    )
-
-
 def _raise_if_l2_bind_denied(exc: L2BotBindError) -> None:
     if exc.code in {
         "unauthenticated",
@@ -248,22 +160,6 @@ def _raise_if_l2_bind_denied(exc: L2BotBindError) -> None:
         "duplicate_bot_user_id",
     }:
         raise HTTPException(status_code=403, detail="forbidden") from exc
-
-
-async def _l1_pg_client(session: AsyncSession, staff: dict) -> Any | None:
-    """L1/L2 Principal PG client — never Owner ``get_pg()``."""
-    try:
-        pid = int(staff.get("org_principal_id") or 0)
-    except (TypeError, ValueError):
-        return None
-    if pid <= 0:
-        return None
-    try:
-        from app.services.pasarguard import get_pg_for_principal
-
-        return await get_pg_for_principal(session, principal_id=pid)
-    except Exception:
-        return None
 
 
 async def _chips_for_role_id(
@@ -322,46 +218,6 @@ async def _enable_managed(session, staff, principal_id: int):
 
 def register_principal_pages(app, *, render, require_admin, get_db, require_staff=None):
     staff_dep = require_staff or require_admin
-
-    def _filter_picker_roles(roles) -> list[dict]:
-        """Live PG roles for a create form. Owner-equivalent PG roles omitted."""
-        out: list[dict] = []
-        for role in roles or []:
-            if not isinstance(role, dict):
-                continue
-            if role.get("is_owner"):
-                continue
-            rid = role.get("id")
-            try:
-                rid_i = int(rid)
-            except (TypeError, ValueError):
-                continue
-            name = role.get("name")
-            out.append(
-                {
-                    "id": rid_i,
-                    "name": str(name).strip() if name else str(rid_i),
-                }
-            )
-        return out
-
-    async def _pg_roles_for_picker() -> list[dict]:
-        """Live PasarGuard roles for Owner L1 create. Owner-equivalent roles omitted."""
-        try:
-            from app.services.pasarguard import get_pg
-
-            roles = await get_pg().get_admin_roles()
-        except Exception:
-            log.debug("principal create: admin roles unavailable", exc_info=True)
-            return []
-        return _filter_picker_roles(roles)
-
-    async def _l2_pg_roles_for_picker(session: AsyncSession, staff: dict) -> list[dict]:
-        """Live PG roles from the authenticated L1's own PG client, capped at its own role."""
-        return await level2_role_choices(session, staff)
-
-    def _role_name_map(roles: list[dict]) -> dict[int, str]:
-        return {int(r["id"]): str(r["name"]) for r in roles if r.get("id") is not None}
 
     @app.get("/principals", response_class=HTMLResponse)
     async def principals_page(

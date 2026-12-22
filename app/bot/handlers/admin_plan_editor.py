@@ -31,7 +31,7 @@ from app.services.pasarguard import get_pg
 from app.services.plans_catalog import plan_groups_denial, plan_template_denial, role_requires_template
 from app.services.plan_hwid import BOT_DEVICE_PROMPT, device_limit_from_bot_text, plan_device_status, set_plan_device_limit
 from app.services.plan_start import plan_start_status
-from app.services.plan_panel_groups import PANEL_GROUPS_LABEL, plan_has_pg_link, plan_uses_panel_groups
+from app.services.plan_panel_groups import PANEL_GROUPS_LABEL, plan_uses_panel_groups
 from app.services.redact import user_safe_error
 from app.services.renewal_carry import carry_button_text, CARRY_CODES, carry_status_text, toggle_plan_carry
 from app.services.users import get_all_settings, get_setting, on, set_setting
@@ -53,10 +53,6 @@ def _plan_line(p: Plan) -> str:
         f"{flag} <b>#{p.id} {html.escape(p.name)}</b>\n"
         f"💰 {format_toman(p.price, get_settings().currency)} · {link}"
     )
-
-
-def _plan_needs_link(p: Plan) -> bool:
-    return not plan_has_pg_link(p)
 
 
 async def _render_plans_list(callback: CallbackQuery, session: AsyncSession) -> None:

@@ -12,6 +12,7 @@ from aiogram.exceptions import TelegramAPIError
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_pages import _no_store, _require_commerce_ready
 from app.config import get_settings
 from app.services.customer_loyalty import ClubError, club_summary, points_history_page, redeem_club_reward
@@ -62,16 +63,6 @@ async def _club_bot_username(session: AsyncSession, user, scope: MiniScope) -> s
     return str(profile.bot_username or "").strip().lstrip("@") if profile is not None else ""
 
 
-async def _json_object(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "درخواست نامعتبر است") from None
-    if not isinstance(body, dict):
-        raise HTTPException(400, "درخواست نامعتبر است")
-    return body
-
-
 def register_miniapp_loyalty(app: FastAPI, *, get_db) -> None:
     @app.get("/api/mini/club")
     async def mini_club(request: Request, session: AsyncSession = Depends(get_db)):
@@ -97,7 +88,7 @@ def register_miniapp_loyalty(app: FastAPI, *, get_db) -> None:
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
         user_id = int(user.id)
-        body = await _json_object(request)
+        body = await json_object(request)
         raw_service_id = body.get("service_id")
         reward_id = _valid_id(reward_id)
         service_id = None if raw_service_id is None else _valid_id(raw_service_id)

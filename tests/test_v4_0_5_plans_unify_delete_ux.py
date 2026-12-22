@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from tests.template_source import template_with_includes
+from tests.api_sources import family_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,7 +49,7 @@ class PlansUnifyTests(unittest.TestCase):
         self.assertNotIn('data-modal-open="modal-trial"', html)
 
     def test_reseller_plans_redirects(self):
-        src = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
+        src = family_source("reseller_pages")
         fn = src[
             src.find("async def reseller_plans_page") : src.find(
                 "async def reseller_plan_create"

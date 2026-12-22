@@ -102,19 +102,8 @@ class WiringTests(unittest.TestCase):
         # Field hints under the audience filters are small muted text, like every other form.
         self.assertIn('<small class="muted">خالی بماند: بدون این شرط</small>', src)
 
-    def test_ram_percent_in_ring_amount_under_title(self):
+    def test_panel_counts_stay_off_the_home_page(self):
         home = Path("app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
-        gauges = Path("app/web/templates/_host_resource_gauges.html").read_text(
-            encoding="utf-8"
-        )
-        # Percent lives in the ring center (like CPU); used/total muted like cores.
-        self.assertIn('data-host-mem-val', gauges)
-        self.assertIn('data-host-mem-hint', gauges)
-        self.assertIn("num-ratio", gauges)
-        hint_at = gauges.find("data-host-mem-hint")
-        self.assertIn("muted", gauges[hint_at - 80 : hint_at])
-        self.assertNotIn("home-gauge-amount", gauges)
-        self.assertNotIn("home-gauge-center-quiet", gauges)
         # PG admin counts live on /pg overview, not the slim home dash
         self.assertIn("_home_ops.html", home)
         self.assertNotIn(">تمپلیت‌ها</span>", home)

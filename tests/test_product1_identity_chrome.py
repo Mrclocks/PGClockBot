@@ -30,6 +30,7 @@ from app.services.principal_lifecycle import (
 )
 from app.services.secret_box import encrypt_secret
 from tests.postgres_support import scoped_async_engine
+from tests.api_sources import family_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -253,7 +254,7 @@ class PrincipalPageSourceContracts(unittest.TestCase):
         self.assertNotIn("can_shop", pages)
 
     def test_app_registers_with_same_require_admin(self) -> None:
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         self.assertIn("register_principal_pages", src)
         self.assertIn(
             "require_staff=require_staff",

@@ -13,7 +13,8 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.miniapp_loyalty import _json_object, _valid_id
+from app.api.json_body import json_object
+from app.api.miniapp_loyalty import _valid_id
 from app.api.miniapp_pages import _no_store, _require_commerce_ready
 from app.db.models import RewardGrant
 from app.services.db_safe import rollback_quiet
@@ -87,7 +88,7 @@ def register_miniapp_gifts(app: FastAPI, *, get_db) -> None:
         user = await load_mini_user(session, request)
         await _require_commerce_ready(session, user)
         user_id = int(user.id)
-        body = await _json_object(request)
+        body = await json_object(request)
         service_id = _valid_id(body.get("service_id"))
         try:
             grant = await apply_grant(session, user_id=user_id, shop_id=mini_scope(request).shop_id,

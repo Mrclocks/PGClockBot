@@ -5,11 +5,13 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 RESELLERS_HTML = (ROOT / "app/web/templates/resellers.html").read_text(encoding="utf-8")
 PG_ADMINS_HTML = (ROOT / "app/web/templates/pg_admins.html").read_text(encoding="utf-8")
-RESELLER_API = (ROOT / "app/api/reseller_pages.py").read_text(encoding="utf-8")
-PG_API = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+RESELLER_API = family_source("reseller_pages")
+PG_API = family_source("pg_pages")
 RESELLERS_SVC = (ROOT / "app/services/resellers.py").read_text(encoding="utf-8")
 CSS = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
 

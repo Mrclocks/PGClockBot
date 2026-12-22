@@ -479,11 +479,6 @@ def _admin_plans_add_type_entries(audience: str, ui: dict | None = None) -> list
     ]
 
 
-def _admin_plans_kind_entries(audience: str, ui: dict | None = None) -> list[tuple[str, str]]:
-    """Alias kept for nav restore — the list screen's reply keyboard."""
-    return _admin_plans_list_entries(ui, audience)
-
-
 REPLY_ACTION_ADM_PLANS_AUD_USERS = "adm_plans_aud_users"
 REPLY_ACTION_ADM_PLANS_AUD_RESELLERS = "adm_plans_aud_resellers"
 REPLY_ACTION_ADM_PLANS_ADD = "adm_plans_add"

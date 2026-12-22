@@ -211,7 +211,7 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .edit-section-head { display: flex; flex-direction: column; gap: var(--g1); margin: 0; }
 .ds .form-stack { display: flex; flex-direction: column; gap: var(--box-gap); }
 .ds .settings-grid { gap: var(--box-gap); }
-.ds .ds-body, .ds .settings-form, .ds .settings-main, .ds .edit-body { display: flex; flex-direction: column; gap: var(--sec-gap); }
+.ds .ds-body, .ds .settings-form, .ds .settings-main { display: flex; flex-direction: column; gap: var(--sec-gap); }
 .ds .ds-body > *, .ds .settings-form > *, .ds .settings-main > * { margin-block: 0; }
 /* Boxes inside a box (list rows, contacts): one level, same 16 inside. */
 .ds .pay-dest-row, .ds .ds-card .ds-card {

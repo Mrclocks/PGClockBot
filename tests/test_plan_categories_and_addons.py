@@ -29,6 +29,7 @@ from app.services.orders import (
     is_mutation_order_note,
 )
 from tests.template_source import template_with_includes
+from tests.api_sources import family_source
 
 
 def _staff(*, role: str, bot_user_id: int | None = None) -> dict:
@@ -250,7 +251,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn('/plans/addons', extras)
         self.assertIn("/edit", extras)
         self.assertIn("audience", extras)
-        app = Path("app/api/app.py").read_text(encoding="utf-8")
+        app = family_source("app")
         self.assertIn("register_plan_catalog_extras", app)
         order_review = Path("app/api/order_review_pages.py").read_text(encoding="utf-8")
         self.assertIn("is_mutation_order_note", order_review)

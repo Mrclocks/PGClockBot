@@ -13,6 +13,7 @@ from __future__ import annotations
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_buy_extras import (
     DISCOUNT_CODE_DISABLED,
     check_buy_extras,
@@ -20,7 +21,7 @@ from app.api.miniapp_buy_extras import (
     discount_codes_enabled,
     service_name_field,
 )
-from app.api.miniapp_codes import _ID_MAX, _json_object, _require_wallet_pay, _valid_id
+from app.api.miniapp_codes import _ID_MAX, _require_wallet_pay, _valid_id
 from app.api.miniapp_pages import _no_store, _require_commerce_ready, _require_shop_open, _scope_ui, _scope_wallet
 from app.services.bot_setting_values import CUSTOM_PLAN_MAX_DAYS, CUSTOM_PLAN_MAX_GB
 from app.services.catalog_pricing import MAX_PRICE
@@ -90,7 +91,7 @@ def register_miniapp_custom_plan(app: FastAPI, *, get_db) -> None:
         await _require_shop_open(session, request)
         await _require_wallet_pay(session, request)
         ui = await _scope_ui(session, request)
-        body = await _json_object(request)
+        body = await json_object(request)
         choice = _choice(body, shop_id=mini_scope(request).shop_id)
         expected_price = _expected_price(body)
         code = body.get("code") or None
@@ -114,7 +115,7 @@ def register_miniapp_custom_plan(app: FastAPI, *, get_db) -> None:
         await _require_shop_open(session, request)
         scope = mini_scope(request)
         user_id = int(user.id)
-        service_name = service_name_field(await _json_object(request))
+        service_name = service_name_field(await json_object(request))
         await check_buy_extras(session, user, scope, staff_free=True, service_name=service_name)
         try:
             order = await own_open_order(session, user_id, scope.shop_id, _valid_id(order_id))

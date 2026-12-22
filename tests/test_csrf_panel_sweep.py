@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -21,7 +23,7 @@ def test_panel_js_stamps_csrf_before_programmatic_submit():
 
 
 def test_csrf_reject_json_covers_backup_and_ajax():
-    src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
+    src = family_source("app")
     assert 'path_now.startswith("/backup/")' in src
     assert 'path_now.startswith("/api/")' in src
     assert "x-requested-with" in src

@@ -680,8 +680,6 @@
   "payment_gateways": "[]",
   "payment_ok_title": "✅ پرداخت تأیید شد",
   "payment_reject_text": "پرداخت شما تأیید نشد. اگر فکر می‌کنید اشتباهی رخ داده، لطفاً با پشتیبانی تماس بگیرید.",
-  "pending_order_approval_ttl_hours": "72",
-  "pending_order_cleanup_awaiting_approval": "0",
   "pending_order_cleanup_enabled": "0",
   "pending_order_cleanup_last_count": "0",
   "pending_order_cleanup_last_run": "",

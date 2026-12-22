@@ -5,6 +5,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from tests.api_sources import family_source
+
 
 class LoginAutofillTests(unittest.TestCase):
     def test_login_fields_allow_password_managers(self):
@@ -17,7 +19,7 @@ class LoginAutofillTests(unittest.TestCase):
         self.assertNotIn("readonly", login_form)
 
     def test_login_submit_accepts_missing_form_fields(self):
-        src = Path("app/api/app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         start = src.find("async def login_submit(")
         end = src.find("\n    @app.", start + 1)
         chunk = src[start:end]

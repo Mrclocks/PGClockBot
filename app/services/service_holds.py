@@ -41,7 +41,6 @@ from app.services.service_hold_guard import (
     STATUS_HELD,
     STATUS_RELEASED,
     STATUS_RELEASING,
-    hold_marks,
     open_hold,
 )
 from app.services.service_hold_runner import RELEASED_ACTION, advance_quietly, notify_released
@@ -271,9 +270,3 @@ async def list_held_services(
                            await _may_release_quietly(session, staff, hold))
         lines.append(HeldServiceLine(int(hold.id), int(hold.service_id), int(hold.user_id), str(name or ""), row))
     return lines, len(found) > limit
-
-
-async def customer_hold_reasons(session: AsyncSession, service_ids: list[int]) -> dict[int, str]:
-    """Reason of each open hold, for the customer's own screens."""
-    return {sid: mark.reason for sid, mark in (await hold_marks(session, service_ids)).items()}
-

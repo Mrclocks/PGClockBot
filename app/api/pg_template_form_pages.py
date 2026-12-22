@@ -9,7 +9,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_form_numbers import RESET_STRATEGIES
@@ -45,7 +45,7 @@ def register_pg_template_form_pages(
     ) -> HTMLResponse:
         try:
             require_pg_action(staff, "templates", "create")
-            client = await pg_pages.staff_pg_client(session, staff)
+            client = await pg_page_common.staff_pg_client(session, staff)
             return await template_form(request, session, staff, client, None, TemplateValues())
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
@@ -58,7 +58,7 @@ def register_pg_template_form_pages(
         session: AsyncSession = Depends(get_db),
     ) -> HTMLResponse:
         try:
-            client = await pg_pages.staff_pg_client(session, staff)
+            client = await pg_page_common.staff_pg_client(session, staff)
             values = template_values(await load_template(client, staff, template_id))
             return await template_form(request, session, staff, client, template_id, values)
         except PANEL_FAILURES as exc:
@@ -71,7 +71,7 @@ def register_pg_template_form_pages(
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
         try:
-            await create_template(session, await pg_pages.staff_pg_client(session, staff), staff, await request.form())
+            await create_template(session, await pg_page_common.staff_pg_client(session, staff), staff, await request.form())
         except PANEL_FAILURES as exc:
             return back_to(TEMPLATES_PATH, err=panel_error_text(exc))
         return back_to(TEMPLATES_PATH, ok="تمپلیت ساخته شد")
@@ -85,7 +85,7 @@ def register_pg_template_form_pages(
     ) -> RedirectResponse:
         try:
             form = await request.form()
-            saved = await edit_template(session, await pg_pages.staff_pg_client(session, staff), staff, template_id, form)
+            saved = await edit_template(session, await pg_page_common.staff_pg_client(session, staff), staff, template_id, form)
         except PANEL_FAILURES as exc:
             return back_to(TEMPLATES_PATH, err=panel_error_text(exc))
         return back_to(TEMPLATES_PATH, ok="تمپلیت ذخیره شد" if saved else NOTHING_CHANGED)

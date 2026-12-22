@@ -621,10 +621,6 @@ async def open_loyalty_history_message(
     )
     return
 
-async def open_referral_message(message: Message, session: AsyncSession, db_user: BotUser) -> None:
-    """Legacy reply entry — invite is a subset of customer club."""
-    await open_loyalty_referral_message(message, session, db_user, state=None, push=True)
-
 # ---------------------------------------------------------------------------
 # Staff reply-keyboard openers
 # ---------------------------------------------------------------------------

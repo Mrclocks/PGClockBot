@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
+from tests.api_sources import family_source
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -90,7 +92,7 @@ class ServiceDeleteTests(unittest.TestCase):
         self.assertIn("REPLY_ACTION_SVC_DELETE", reply)
 
     def test_pg_delete_detaches_local_services(self):
-        pg = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        pg = family_source("pg_pages")
         bot_pg = (ROOT / "app/bot/handlers/admin_pg_users.py").read_text(
             encoding="utf-8"
         )

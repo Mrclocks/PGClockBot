@@ -12,6 +12,7 @@ import logging
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.json_body import json_object
 from app.api.miniapp_pages import _no_store, _require_commerce, _scope_ui
 from app.db.models import BotUser, Ticket
 from app.services.customer_support import (
@@ -37,16 +38,6 @@ from app.services.ticket_rules import TicketRules, ticket_rules
 logger = logging.getLogger(__name__)
 
 _ID_MAX = 2**31 - 1
-
-
-async def _json_object(request: Request) -> dict:
-    try:
-        body = await request.json()
-    except ValueError:
-        raise HTTPException(400, "درخواست نامعتبر است") from None
-    if not isinstance(body, dict):
-        raise HTTPException(400, "درخواست نامعتبر است")
-    return body
 
 
 def _ticket_id(value: int) -> int:
@@ -105,7 +96,7 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         user = await load_mini_user(session, request)
         _require_commerce(user)
         actor = SupportActor.of(user, shop_id=mini_scope(request).shop_id)
-        body = await _json_object(request)
+        body = await json_object(request)
         try:
             ticket = await open_customer_ticket(
                 session, actor, subject=body.get("subject"), body=body.get("body"),
@@ -121,7 +112,7 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
         user = await load_mini_user(session, request)
         _require_commerce(user)
         actor = SupportActor.of(user, shop_id=mini_scope(request).shop_id)
-        payload = await _json_object(request)
+        payload = await json_object(request)
         try:
             ticket = await reply_customer_ticket(
                 session, actor, _ticket_id(ticket_id), body=payload.get("body"),

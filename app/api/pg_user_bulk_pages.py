@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, back_to, panel_error_text
 from app.services import pg_bulk_jobs as jobs
 from app.services.action_reasons import log_reasoned_action, reason_from_form
@@ -40,7 +40,7 @@ async def _page_context(session: AsyncSession) -> dict:
     await session.commit()  # The panel is read next; no transaction stays open meanwhile.
     if job is None and draft is None:
         try:
-            context["choices"] = await jobs.load_choices(pg_pages.get_pg())
+            context["choices"] = await jobs.load_choices(pg_page_common.get_pg())
         except PANEL_FAILURES as exc:
             context["flash_err"] = panel_error_text(exc)
     return context
@@ -78,7 +78,7 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
         if not is_platform_pg_owner(staff):
             return back_to(PG_USERS_PATH, err=jobs.OWNER_ONLY)
         try:
-            await jobs.save_draft(session, pg_pages.get_pg(), await request.form(), actor=_actor(staff))
+            await jobs.save_draft(session, pg_page_common.get_pg(), await request.form(), actor=_actor(staff))
         except PANEL_FAILURES as exc:
             return back_to(BULK_PATH, err=panel_error_text(exc))
         return back_to(BULK_PATH)
@@ -92,7 +92,7 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
             return back_to(PG_USERS_PATH, err=jobs.OWNER_ONLY)
         try:
             reason = reason_from_form(await request.form())
-            job = await jobs.start_draft(session, pg_pages.get_pg(), job_id, reason=reason, actor=_actor(staff))
+            job = await jobs.start_draft(session, pg_page_common.get_pg(), job_id, reason=reason, actor=_actor(staff))
             summary, total = job.summary, job.total
         except PANEL_FAILURES as exc:
             return back_to(BULK_PATH, err=panel_error_text(exc))

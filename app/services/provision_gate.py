@@ -231,19 +231,6 @@ async def assert_provision_modify(
         raise _wrap(e) from e
 
 
-async def assert_provision_mutate(session: AsyncSession, staff: dict) -> None:
-    """Gate for generic owned-user mutations that still commit resources (reset, etc.)."""
-    rid = reseller_id_from_staff(staff)
-    try:
-        await assert_billing_allows_provision(session, reseller_user_id=rid)
-    except BillingError as e:
-        raise _wrap(e) from e
-    try:
-        await assert_can_mutate_owned_users(staff, session=session)
-    except PgQuotaError as e:
-        raise _wrap(e) from e
-
-
 def new_hold_key(prefix: str) -> str:
     """A one-off hold key for a create or change that has no order id to key it by."""
     return f"{prefix}:{uuid4().hex}"

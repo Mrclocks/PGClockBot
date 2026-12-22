@@ -130,21 +130,6 @@ def clear_settings_cache(reseller_id: int | None = None) -> None:
     _SETTINGS_CACHE.pop(int(reseller_id), None)
 
 
-def _split_channel_tokens(raw: str | None) -> list[str]:
-    out: list[str] = []
-    seen: set[str] = set()
-    for part in (raw or "").replace(",", "\n").splitlines():
-        ch, _required = _parse_channel_line(part)
-        if not ch:
-            continue
-        key = ch.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(ch)
-    return out
-
-
 def normalize_force_join_invite_link(raw: str | None) -> str:
     """Normalize a public t.me / telegram.me invite or channel URL for inline buttons."""
     link = (raw or "").strip()
@@ -963,8 +948,6 @@ DEFAULT_SETTINGS = {
     "pending_order_expiry_enabled": "0",
     "pending_order_expiry_hours": "48",
     "pending_order_ttl_hours": "48",
-    "pending_order_cleanup_awaiting_approval": "0",
-    "pending_order_approval_ttl_hours": "72",
     "pending_order_cleanup_last_run": "",
     "pending_order_cleanup_last_count": "0",
     # One-shot banner after soft-cancel is retired by the hourly purge job.

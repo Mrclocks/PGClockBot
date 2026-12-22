@@ -345,15 +345,3 @@ def format_finance_report_telegram(
         ]
     )
     return "\n".join(lines)
-
-
-def finance_report_period_keyboard_rows(period: str) -> list[list[dict[str, str]]]:
-    """Lightweight row descriptors for bot inline keyboards."""
-    cur = normalize_report_period(period)
-    out = []
-    row = []
-    for key, fa in PERIOD_LABELS_FA.items():
-        mark = "· " if key == cur else ""
-        row.append({"text": f"{mark}{fa}", "period": key})
-    out.append(row)
-    return out

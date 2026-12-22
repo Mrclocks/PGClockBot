@@ -29,7 +29,7 @@ class PanelOutagePageTests(RoutesHarness):
         self.enterContext(patch("app.api.app.is_pg_panel_blocked", return_value=False))
         self.enterContext(patch("app.services.authz.can_pg_page", return_value=True))
         actions = dict.fromkeys(("read", "create", "update", "delete", "reset_usage", "revoke_sub", "disable", "enable"), True)
-        self.enterContext(patch("app.api.pg_pages.staff_user_actions", return_value=actions))
+        self.enterContext(patch("app.api.pg_user_pages.staff_user_actions", return_value=actions))
 
     async def test_lists_say_the_panel_did_not_answer_and_offer_a_retry(self) -> None:
         panel = AsyncMock(return_value=BrokenPanel())

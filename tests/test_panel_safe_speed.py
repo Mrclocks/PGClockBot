@@ -10,13 +10,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 from app.services.list_query import DEFAULT_LIST_PAGE_SIZE
 from app.services.pg_user_list import PgUserQuery, read_user_page
+from tests.api_sources import family_source
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def render_dashboard_shell(template: str) -> str:
     from app.api.app import templates
-    from app.api.home_pages import _EMPTY_ACTION, _EMPTY_FUNNEL, _unchecked_overview
+    from app.api.home_pages import EMPTY_ACTION, _EMPTY_FUNNEL, _unchecked_overview
     from app.services.home_overview import empty_period_stats
     from app.services.shop_scope import empty_shop_stats
 
@@ -26,7 +27,7 @@ def render_dashboard_shell(template: str) -> str:
         "overview": _unchecked_overview(), "pg_health": {"unchecked": True},
         "bot": {"unchecked": True}, "stats": empty_shop_stats(),
         "funnel": dict(_EMPTY_FUNNEL), "periods": empty_period_stats(),
-        "action_center": dict(_EMPTY_ACTION), "widgets_deferred": True,
+        "action_center": dict(EMPTY_ACTION), "widgets_deferred": True,
         "widgets_body_url": "/pg/body" if template == "pg_home.html" else "/home/body",
         "view": None, "nodes": [], "counts": {}, "reseller_overview": None,
     }
@@ -125,7 +126,7 @@ class PanelShellFirstContractTests(unittest.TestCase):
         self.assertFalse(should_skip_unread_count("/home", "GET"))
 
     def test_pg_keeps_require_pg_perm_and_display_timeout(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         pg = src[src.find("async def pg_home") : src.find("async def pg_home_body")]
         self.assertIn('Depends(require_pg_perm("pg_overview"))', pg)
         self.assertIn("_pg_chrome_context", src)
@@ -168,14 +169,14 @@ class PanelShellFirstContractTests(unittest.TestCase):
             self.assertNotIn("_panel_widgets_loading.html", src)
 
     def test_pg_body_skips_ticket_chrome(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         body = src[src.find("async def pg_home_body") : src.find("async def pg_host_metrics_json")]
         self.assertIn("resolve_pg_open_url", body)
         self.assertIn("_pg_display_widgets", body)
         self.assertNotIn("_pg_chrome_context", body)
 
     def test_pg_users_paginated(self):
-        src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
+        src = family_source("pg_pages")
         users_fn = src[src.find("async def pg_users") : src.find("async def pg_users_create")]
         panel = AsyncMock()
         panel.get_users.return_value = {"users": [{"id": i} for i in range(DEFAULT_LIST_PAGE_SIZE)], "total": 1000}
@@ -198,7 +199,7 @@ class PanelShellFirstContractTests(unittest.TestCase):
         self.assertFalse(should_skip_unread_count("/pg", "GET"))
 
     def test_middleware_registered_observation_only(self):
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         self.assertIn("panel_timing_middleware", src)
         self.assertIn("Observation-only timing", src)
 
@@ -206,7 +207,7 @@ class PanelShellFirstContractTests(unittest.TestCase):
         """Hard security surfaces must not be edited by this speed work."""
         # Spot-check: require_staff definition still present; this file is huge —
         # we only assert timing middleware does not wrap/replace require_staff.
-        src = (ROOT / "app/api/app.py").read_text(encoding="utf-8")
+        src = family_source("app")
         self.assertIn("async def require_staff(", src)
         timing = src[src.find("panel_timing_middleware") : src.find("async def security_headers")]
         self.assertNotIn("require_staff", timing)
@@ -226,8 +227,6 @@ class PanelShellFirstContractTests(unittest.TestCase):
         """Clock spinner remains for optional in-page widget placeholder only."""
         base = (ROOT / "app/web/templates/base.html").read_text(encoding="utf-8")
         self.assertNotIn("page-load-veil", base)
-        loading = (ROOT / "app/web/templates/_panel_widgets_loading.html").read_text(encoding="utf-8")
-        self.assertIn("panel-load-clock", loading)
         css = (ROOT / "app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn(".panel-load-clock-face", css)
         self.assertNotIn("html.page-loading", css)

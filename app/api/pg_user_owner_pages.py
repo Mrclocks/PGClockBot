@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import pg_pages
+from app.api import pg_page_common
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.action_reasons import log_reasoned_action, reason_from_form
 from app.services.pg_user_owner import NOT_ALLOWED, change_owner, load_owner_change, may_change_owner
@@ -28,8 +28,8 @@ def register_pg_user_owner_pages(app: FastAPI, *, render: Callable, require_pg_p
         if not may_change_owner(staff):
             return fragment_error(NOT_ALLOWED)
         try:
-            user = await pg_pages._assert_owned_user(staff, user_id, session=session)
-            change = await load_owner_change(session, pg_pages.get_pg(), user)
+            user = await pg_page_common._assert_owned_user(staff, user_id, session=session)
+            change = await load_owner_change(session, pg_page_common.get_pg(), user)
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return render(request, "_pg_user_owner_body.html", {"change": change})
@@ -46,8 +46,8 @@ def register_pg_user_owner_pages(app: FastAPI, *, render: Callable, require_pg_p
         form = await request.form()
         try:
             reason = reason_from_form(form)
-            user = await pg_pages._assert_owned_user(staff, user_id, session=session)
-            owner = await change_owner(session, pg_pages.get_pg(), user, str(form.get("admin_username") or ""))
+            user = await pg_page_common._assert_owned_user(staff, user_id, session=session)
+            owner = await change_owner(session, pg_page_common.get_pg(), user, str(form.get("admin_username") or ""))
         except PANEL_FAILURES as exc:
             return back_to(PG_USERS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(

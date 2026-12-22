@@ -53,14 +53,6 @@ _SERVER_STAT_KEYS = {
 }
 
 
-def is_server_stat_key(key: str) -> bool:
-    k = (key or "").strip().lower()
-    if k in _SERVER_STAT_KEYS:
-        return True
-    hints = ("mem_", "memory", "disk", "cpu", "uptime", "bandwidth", "load_avg", "ram")
-    return any(h in k for h in hints)
-
-
 def _as_int(value: Any) -> int | None:
     if value is None or value == "":
         return None

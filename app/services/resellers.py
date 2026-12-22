@@ -282,11 +282,6 @@ def setup_is_complete(profile: ResellerProfile | None) -> bool:
     return bool(profile.setup_completed_at and profile.web_username and profile.web_password_hash)
 
 
-async def reseller_owns_user(session: AsyncSession, reseller_user_id: int, customer_user_id: int) -> bool:
-    customer = await session.get(BotUser, customer_user_id)
-    return bool(customer and customer.reseller_id == reseller_user_id)
-
-
 async def reseller_can_review_payment(
     session: AsyncSession,
     reviewer: BotUser,
@@ -775,10 +770,6 @@ async def ensure_current_capacity_reseller_plan(session: AsyncSession) -> Resell
     session.add(plan)
     await session.flush()
     return plan
-
-
-def is_system_reseller_plan(plan: ResellerPlan | None) -> bool:
-    return bool(plan is not None and getattr(plan, "is_system", False))
 
 
 async def make_reseller(

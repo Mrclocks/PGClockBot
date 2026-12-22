@@ -192,13 +192,13 @@ class CredentialIsolationTests(unittest.IsolatedAsyncioTestCase):
                 await get_pg_for_staff(session, staff_id=1)
 
     async def test_f_staff_pg_no_owner_fallback(self) -> None:
-        from app.api.pg_pages import _staff_pg
+        from app.api.pg_page_common import _staff_pg
         from app.services.pasarguard import PasarGuardError
 
         staff = {"role": "pg_staff", "pg_admin_username": "s1", "pg_staff_id": 1}
         owner = MagicMock()
         with (
-            patch("app.api.pg_pages.get_pg", return_value=owner),
+            patch("app.api.pg_page_common.get_pg", return_value=owner),
             patch(
                 "app.services.pasarguard.get_pg_for_staff",
                 new=AsyncMock(side_effect=PasarGuardError("no creds")),

@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "app/web/templates/base.html"
 CSS = ROOT / "app/web/static/panel-nav-modes.css"
 JS = ROOT / "app/web/static/panel.js"
-PRINCIPALS = ROOT / "app/web/templates/principals.html"
 
 
 def rendered_owner_page() -> str:
@@ -84,9 +83,6 @@ class Phase2NavAccordionTests(unittest.TestCase):
         html = BASE.read_text(encoding="utf-8")
         self.assertNotIn("PG Role:", html)
         self.assertIn("نقش پاسارگارد:", html)
-        principals = PRINCIPALS.read_text(encoding="utf-8")
-        self.assertNotIn("PG Role:", principals)
-        self.assertIn("نقش پاسارگارد:", principals)
 
     def test_owner_gates_remain(self):
         from tests.sidebar_view import labels, sidebar
