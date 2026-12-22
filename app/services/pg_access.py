@@ -794,6 +794,7 @@ def map_pg_role_actions(role: dict | None) -> dict[str, dict[str, bool]]:
         "groups": ("create", "update", "delete"),
         "hosts": ("create", "update", "delete"),
         "nodes": ("create", "update", "delete", "reconnect", "stats"),
+        "cores": ("read_simple",),
     }
     empty = {res: {act: False for act in acts} for res, acts in resources.items()}
     if not role:

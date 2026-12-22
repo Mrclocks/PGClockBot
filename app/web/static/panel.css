@@ -1685,6 +1685,7 @@ html { -webkit-tap-highlight-color: transparent; }
   align-self: center;
   text-align: right;
   text-box: trim-both cap alphabetic;
+  overflow: clip visible; /* the trimmed box ends at the baseline; «p» and «g» reach below it */
 }
 button { font-family: inherit; }
 input, select, textarea {

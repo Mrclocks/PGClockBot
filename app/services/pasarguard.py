@@ -1316,6 +1316,10 @@ class PasarGuardClient:
     async def get_nodes_realtime(self) -> Any:
         return await self.request("GET", "/api/nodes/realtime_stats")
 
+    async def get_cores_simple(self) -> list[dict]:
+        """Id, name and type of every core; needs ``cores.read_simple``."""
+        return as_list(await self.request("GET", "/api/cores/simple"), "cores")
+
     async def get_node(self, node_id: int) -> dict:
         data = await self.request("GET", f"/api/node/{int(node_id)}")
         return data if isinstance(data, dict) else {}

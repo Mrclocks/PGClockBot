@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label %}
+{% from "macros.html" import row_actions, table_select_head, table_select_cell, table_bulk_bar, page_header, act_label %}
+{% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نودهای پاسارگارد{% endblock %}
 {% block content %}
 {% call(slot) page_header('nodes', 'نودها', 'pg', help='pg-nodes') %}
   {%- if slot == 'primary' and can_create %}
-  <button type="button" class="btn" data-modal-open="modal-node-create">{{ act_label('ساخت نود', 'نود') }}</button>
+  <button type="button" class="btn" data-modal-open="modal-node-create" data-modal-load="/pg/nodes/new" data-modal-load-target="modal-node-create-body">{{ act_label('ساخت نود', 'نود') }}</button>
   {%- elif slot == 'more' and can_reconnect %}
   <form method="post" action="/pg/nodes/reconnect-all" class="js-busy-form" data-busy-label="در حال اتصال…">
     <button class="btn btn-ghost" type="submit">{{ icon('refresh', 'more-ico') }}اتصال مجدد همه</button>
@@ -76,6 +77,7 @@
             </form>
             {% endif %}
             {% if can_update %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-node-edit" data-modal-load="/pg/nodes/{{ n.get('id') }}/edit" data-modal-load-target="modal-node-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             <form method="post" action="/pg/nodes/{{ n.get('id') }}/sync" class="js-busy-form" data-busy-label="همگام‌سازی…">
               <button class="btn btn-ghost btn-sm" type="submit">{{ icon('refresh', 'btn-ico') }}همگام‌سازی</button>
             </form>
@@ -84,7 +86,7 @@
               <button class="btn btn-ghost btn-sm" type="submit">{{ icon('refresh', 'btn-ico') }}ریست مصرف</button>
             </form>
             <form method="post" action="/pg/nodes/{{ n.get('id') }}/toggle" class="js-busy-form" data-busy-label="…">
-              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('edit', 'btn-ico') }}تغییر وضعیت</button>
+              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}تغییر وضعیت</button>
             </form>
             {% endif %}
             {% if can_delete %}
@@ -104,52 +106,8 @@
   {% endif %}
 </div>
 
-{% if can_create %}
-<div class="ui-modal ds" id="modal-node-create" hidden>
-  <div class="ui-modal-backdrop" data-modal-close></div>
-  <div class="ui-modal-panel" role="dialog" aria-modal="true">
-    <div class="ui-modal-head ds-head">
-      <div class="ds-head-row">
-        {{ modal_title('nodes', 'ساخت نود', tone='pg') }}
-        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
-      </div>
-    </div>
-    <form method="post" action="/pg/nodes" class="form-stack ds-body js-busy-form" data-busy-label="در حال ساخت…">
-      <section class="ds-sec ds-sec-first"><div class="ds-card">
-      <p class="muted">فیلدهای گواهی و کلید API را از پنل پاسارگارد / نود کپی کنید.</p>
-      <label class="form-field">نام
-        <input name="name" required autocomplete="off" placeholder="DE node" />
-      </label>
-      <label class="form-field">آدرس
-        <input name="address" required autocomplete="off" dir="ltr" placeholder="192.168.1.1" />
-      </label>
-      <label class="form-field">پورت
-        <input name="port" type="number" min="1" max="65535" dir="ltr" placeholder="62050" inputmode="numeric" />
-      </label>
-      <label class="form-field">نوع اتصال
-        <select name="connection_type">
-          <option value="grpc">grpc</option>
-          <option value="rest">rest</option>
-        </select>
-      </label>
-      <label class="form-field">شناسه هسته (core_config_id)
-        <input name="core_config_id" type="number" min="1" required dir="ltr" placeholder="1" inputmode="numeric" />
-      </label>
-      <label class="form-field">API Key
-        <input name="api_key" required autocomplete="off" dir="ltr" />
-      </label>
-      <label class="form-field">Server CA
-        <textarea name="server_ca" rows="4" required dir="ltr" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
-      </label>
-      </div></section>
-      <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-        <button class="btn" type="submit">{{ icon('plus', 'btn-ico') }}ساخت نود</button>
-
-      </div></div>
-    </form>
-  </div>
-</div>
-{% endif %}
+{% if can_create %}{{ ds_fragment_modal('modal-node-create', 'nodes', 'ساخت نود') }}{% endif %}
+{% if can_update %}{{ ds_fragment_modal('modal-node-edit', 'edit', 'ویرایش نود') }}{% endif %}
 <script>
 (function () {
   document.querySelectorAll('form.js-busy-form').forEach(function (form) {
