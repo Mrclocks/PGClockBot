@@ -49,3 +49,17 @@
   </div>
 </article>
 {%- endmacro %}
+
+{# One quota as a bar, the same meter as the server card: share used on top, amount and remainder under the track. #}
+{% macro quota_bar(meter, label) -%}
+<div class="ov-meter" data-tone="{{ meter.tone or 'neutral' }}">
+  <div class="ov-meter-top"><small>{{ label }}</small><strong>{% if meter.has_limit %}{{ '%.0f'|format(meter.pct or 0) | fa }}٪{% else %}نامحدود{% endif %}</strong></div>
+  {% if meter.has_limit %}
+  <div class="ov-track" role="meter" aria-label="مصرف {{ label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (meter.pct or 0)|round|int }}"><i class="ov-fill" style="--p: {{ '%.1f'|format(meter.pct or 0) }}"></i></div>
+  {% endif %}
+  <p class="muted quota-bar-foot">
+    <span class="num-ratio">{{ (meter.ratio_text or meter.used_text) | fa }}{% if not meter.has_limit %} مصرف{% endif %}</span>
+    {% if meter.has_limit %}<span>مانده <bdi>{{ meter.remain_text | fa }}</bdi></span>{% endif %}
+  </p>
+</div>
+{%- endmacro %}

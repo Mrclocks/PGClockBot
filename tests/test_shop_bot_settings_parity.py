@@ -58,6 +58,7 @@ OWNER_ONLY_KEYS = (
     "funnel_tracking_enabled",
     "pg_link_watchdog_enabled",
     "pg_link_alerts_enabled",
+    "pg_node_alerts_enabled",
     "service_import_paths",
     "service_import_admins",
     "screen_editor_enabled",

@@ -24,7 +24,7 @@ TIMED_JOBS = (
     "psp_settlement_poll", "paid_order_recovery",
     "volume_external_sync", "service_freezes", "service_transfers", "switch_reverts", "cancellation_notifications",
     "customer_notices", "targeted_campaigns", "broadcast", "service_automation", "expiry", "admin_daily_report",
-    "connection_status", "pg_link_watchdog",
+    "connection_status", "pg_link_watchdog", "pg_node_alerts",
 )
 
 

@@ -299,6 +299,7 @@ class BackgroundJobCardTests(DashboardRenderTests):
         self.assertLess(card.index('class="muted card-flush-note"'), card.index('class="table-wrap"'))
         self.assertNotIn("ov-empty", card, "the empty-state style is only for a card without rows")
         self.assertGreater(html.index("کارهای پس‌زمینه"), html.index("آخرین سفارش‌ها"), "the jobs table is last")
+        self.assertLess(html.index("سرور ربات"), html.index("عملکرد فروشگاه"), "the server card opens the page")
 
     def test_shop_staff_never_see_the_server_jobs(self):
         viewer = Viewer(shop_id=SHOP, has_shop=True, can_payments=True, can_orders=True, can_tickets=True,

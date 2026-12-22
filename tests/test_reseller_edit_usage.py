@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 from app.api.app import templates
-from app.services.pg_overview import _meter
+from app.services.pg_overview import _meter, traffic_meter
 
 GB = 1024**3
 
@@ -54,6 +54,21 @@ class ResellerEditUsageTests(unittest.TestCase):
         self.assertNotIn("<b>shop</b>", html)
         self.assertIn("مبنای صورتحساب", html)
         self.assertNotIn("مبنای صورتحساب", _render(payg=False, pg_limits=_limits()))
+
+    def test_quota_shows_the_used_share_amount_and_remainder(self) -> None:
+        usage = _render(payg=False, pg_limits=_limits(users_used=5)).split("reseller-usage")[1].split("</section>")[0]
+        self.assertIn('aria-label="مصرف کاربران"', usage)
+        self.assertIn('aria-valuenow="25"', usage)
+        self.assertIn("۲۵٪", usage)
+        self.assertIn("مانده <bdi>۱۵</bdi>", usage)
+
+    def test_unlimited_quota_has_no_bar(self) -> None:
+        limits = _limits()
+        limits["users"] = None
+        limits["traffic"] = traffic_meter(3 * GB, None)
+        usage = _render(payg=False, pg_limits=limits).split("reseller-usage")[1].split("</section>")[0]
+        self.assertIn("نامحدود", usage)
+        self.assertNotIn('role="meter"', usage)
 
     def test_exhausted_quota_is_called_out(self) -> None:
         self.assertIn("سقف تعداد کاربران پر شده است", _render(payg=False, pg_limits=_limits(users_used=20)))

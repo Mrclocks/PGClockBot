@@ -64,6 +64,7 @@ JOB_LABELS: dict[str, str] = {
     "scheduled_backup": "بکاپ زمان‌بندی‌شده",
     "connection_status": "تست اتصال سرویس",
     "pg_link_watchdog": "پایش ارتباط با پنل",
+    "pg_node_alerts": "اعلان قطع نودهای پنل",
     "bbc_settlement_poll": "پیگیری پرداخت «بزن به کارت»",
     "cardpay_settlement_poll": "پیگیری پرداخت CardPay",
     "psp_settlement_poll": "پیگیری پرداخت درگاه",

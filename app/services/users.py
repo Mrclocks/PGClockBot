@@ -1399,6 +1399,7 @@ DEFAULT_SETTINGS = {
     "admin_daily_report_enabled": "1",
     "pg_link_watchdog_enabled": "1",
     "pg_link_alerts_enabled": "1",
+    "pg_node_alerts_enabled": "1",
     "admin_daily_report_hour": "4",
     "admin_daily_report_last": "",
     "admin_daily_report_template": "",
@@ -1920,6 +1921,12 @@ SETTING_GROUPS = {
             "اعلان قطع و برقراری ارتباط پاسارگارد",
             "toggle",
             "به مالک تلگرام اطلاع می‌دهد وقتی لینک حدود یک دقیقه قطع بماند و بعد از بازیابی پایدار دوباره برقرار شود. قطع لحظه‌ای پیام نمی‌دهد؛ حداکثر یک پیام قطع در ۳۰ دقیقه. پیش‌فرض روشن است.",
+        ),
+        (
+            "pg_node_alerts_enabled",
+            "اعلان قطع و وصل نودهای پاسارگارد",
+            "toggle",
+            "به مالک تلگرام اطلاع می‌دهد وقتی نودی حدود ۲ دقیقه قطع بماند و وقتی دوباره وصل شود. نودی که خودتان غیرفعال کرده‌اید اعلان ندارد؛ برای هر نود حداکثر یک پیام قطع در ۳۰ دقیقه. پیش‌فرض روشن است.",
         ),
     ],
     OPERATIONS_GROUP: [

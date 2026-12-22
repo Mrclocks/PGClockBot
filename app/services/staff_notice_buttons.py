@@ -14,6 +14,7 @@ PLATFORM_DASHBOARD = ("📊 داشبورد", "adm:dash")
 SHOP_PANEL = ("🤝 پنل نماینده", "nv:res:home")
 RESELLERS_HUB = ("🤝 نمایندگان", "nv:adm:resellers")
 PASARGUARD_HUB = ("🖥 پاسارگارد", "nv:adm:pg")
+PASARGUARD_NODES = ("🖥 نودها", "adm:pg:nodes")
 RESELLER_CARD_LABEL = "🤝 نماینده"
 # The «panel is down» scenario's confirmation, and the scenario list where it is ended.
 OUTAGE_SCENARIO = ("🚨 سناریوی «پنل قطع است»", "cmd:sc:down")
@@ -41,6 +42,11 @@ def subordinate_report_markup(*, shop: bool) -> InlineKeyboardMarkup:
 
 def pasarguard_markup() -> InlineKeyboardMarkup:
     return _one(PASARGUARD_HUB)
+
+
+def nodes_markup() -> InlineKeyboardMarkup:
+    """Under a node alert: the nodes list, where each node can be reconnected."""
+    return _one(PASARGUARD_NODES)
 
 
 def link_alert_markup(*, is_down: bool) -> InlineKeyboardMarkup:

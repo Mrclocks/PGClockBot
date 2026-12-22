@@ -322,6 +322,10 @@ async def _send_alert(
 
 
 async def _send_to_owners(text: str, *, is_down: bool, rich: InputRichMessage | None = None) -> int:
+    return await send_to_owners(text, rich=rich, markup=link_alert_markup(is_down=is_down))
+
+
+async def send_to_owners(text: str, *, rich: InputRichMessage | None, markup: InlineKeyboardMarkup) -> int:
     """Best-effort message to ADMIN_IDS, rich where Telegram takes it; honours TelegramRetryAfter."""
     from app.bot import create_bot
 
@@ -335,7 +339,7 @@ async def _send_to_owners(text: str, *, is_down: bool, rich: InputRichMessage | 
             for attempt in range(2):
                 try:
                     await asyncio.wait_for(
-                        _send_alert(bot, chat_id, text, rich, link_alert_markup(is_down=is_down)),
+                        _send_alert(bot, chat_id, text, rich, markup),
                         timeout=20,
                     )
                     delivered += 1
@@ -346,14 +350,14 @@ async def _send_to_owners(text: str, *, is_down: bool, rich: InputRichMessage | 
                         await asyncio.sleep(wait)
                         continue
                     logger.warning(
-                        "PasarGuard link alert rate limited chat=%s",
+                        "PasarGuard alert rate limited chat=%s",
                         chat_id,
                         exc_info=True,
                     )
                     break
                 except (TelegramAPIError, OSError, TimeoutError, asyncio.TimeoutError):
                     logger.warning(
-                        "PasarGuard link alert delivery failed chat=%s",
+                        "PasarGuard alert delivery failed chat=%s",
                         chat_id,
                         exc_info=True,
                     )

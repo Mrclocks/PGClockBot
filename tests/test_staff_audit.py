@@ -260,6 +260,19 @@ class StaffAuditPageTests(AuditDbHarness):
         self.assertNotIn("<b>ali</b>", response.text)
         self.assertIn("&lt;b&gt;ali&lt;/b&gt;", response.text)
 
+    async def test_phone_list_rows_carry_the_action_actor_target_and_amount(self):
+        async with self.Session() as session:
+            actor = StaffActor(shop_id=SHOP_A, kind="staff", user_id=None, label="sara")
+            add_staff_action(session, actor, action="wallet_credit", target_type="customer", target_id=9, amount=50_000, reason="جبران")
+            await session.commit()
+        page = (await self.client.get("/staff-actions")).text
+        cells = {name: page.split(f'<td class="{name}">')[1].split("</td>")[0] for name in ("li-title", "li-sub", "li-value")}
+        self.assertIn("افزایش دستی کیف پول", cells["li-title"])
+        for part in ("sara", "مشتری #9", "جبران"):
+            self.assertIn(part, cells["li-sub"])
+        self.assertIn("۵۰", cells["li-value"])
+        self.assertIn("۱ کار", page)
+
     async def test_a_shop_with_no_records_sees_the_table_empty_state(self):
         async with self.Session() as session:
             other = StaffActor(shop_id=SHOP_B, kind="shop_owner", user_id=SHOP_B, label="OTHERSHOP")

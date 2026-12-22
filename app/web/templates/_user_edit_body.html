@@ -328,6 +328,7 @@
 {% endif %}
 {% if can_view_services|default(false) %}
 {% from "_service_hold_actions.html" import service_hold_state, service_hold_button %}
+{% from "_pg_quota_gauges.html" import quota_bar %}
 <section class="edit-section" id="user-services">
   <header class="edit-section-head">
     <h3>سرویس‌ها</h3>
@@ -350,37 +351,35 @@
         </p>
         {% if s.error %}<p class="muted svc-item-err">{{ s.error }}</p>{% endif %}
         {{ service_hold_state(hold) }}
-        <div class="svc-stat-row">
-          <div class="user-edit-wallet-pill svc-stat-pill">
-            <span class="muted">حجم / مانده</span>
-            <strong class="num-ratio" dir="ltr"><span class="svc-stat-part">{{ s.volume_text }}</span> · <span class="svc-stat-part">{{ s.remain_gb_text }}</span></strong>
-          </div>
-          <div class="user-edit-wallet-pill svc-stat-pill">
-            <span class="muted">مانده زمان</span>
-            <strong>{{ s.time_label }}</strong>
-          </div>
+        {% if s.usage %}{{ quota_bar(s.usage, 'حجم') }}{% endif %}
+        <ul class="payg-meta">
+          <li>
+            <span class="payg-meta-label">مانده زمان</span>
+            <span class="payg-meta-value">{{ s.time_label | fa }}</span>
+          </li>
           {% for row in s.connection %}
-          <div class="user-edit-wallet-pill svc-stat-pill">
-            <span class="muted">{{ row.label }}</span>
-            <strong{% if row.verbatim %} dir="ltr"{% endif %}>{{ row.value }}</strong>
-          </div>
+          <li>
+            <span class="payg-meta-label">{{ row.label }}</span>
+            <span class="payg-meta-value"><bdi{% if row.verbatim %} dir="ltr"{% endif %}>{{ row.value }}</bdi></span>
+          </li>
           {% endfor %}
-        </div>
+        </ul>
         {% set renew_link = (renew_links or {}).get(s.service.id) %}
         {% if s.subscription_url or renew_link %}
         <div class="svc-item-links">
           {% if s.subscription_url %}
-          <button type="button" class="btn btn-sm btn-ghost" data-copy="{{ s.subscription_url }}">{{ btn_icon('copy', 'btn-ico') }}کپی لینک</button>
-          <a class="btn btn-sm btn-ghost" href="{{ s.subscription_url }}" target="_blank" rel="noopener">{{ btn_icon('external', 'btn-ico') }}باز کردن</a>
+          <button type="button" class="btn btn-ghost" data-copy="{{ s.subscription_url }}">{{ btn_icon('copy', 'btn-ico') }}کپی لینک</button>
+          <a class="btn btn-ghost" href="{{ s.subscription_url }}" target="_blank" rel="noopener">{{ btn_icon('external', 'btn-ico') }}باز کردن</a>
           {% endif %}
           {% if renew_link %}
-          <button type="button" class="btn btn-sm btn-ghost" data-copy="{{ renew_link }}" aria-label="کپی لینک تمدید همین سرویس در ربات برای فرستادن به مشتری">{{ btn_icon('copy', 'btn-ico') }}کپی لینک تمدید</button>
+          <button type="button" class="btn btn-ghost svc-item-link-wide" data-copy="{{ renew_link }}" aria-label="کپی لینک تمدید همین سرویس در ربات برای فرستادن به مشتری">{{ btn_icon('copy', 'btn-ico') }}کپی لینک تمدید</button>
           {% endif %}
         </div>
         {% endif %}
       </div>
+      {% set hold_button = service_hold_button('/users/' ~ user.id ~ '/services/' ~ s.service.id ~ '/hold', s.service, hold, can_hold_services|default(false)) %}
+      {% if can_pg_delete or (can_pg_update and not hold) or hold_button|trim %}
       <div class="svc-item-ops">
-        {{ service_hold_button('/users/' ~ user.id ~ '/services/' ~ s.service.id ~ '/hold', s.service, hold, can_hold_services|default(false)) }}
 {% if can_pg_update and not hold %}
         <form method="post" action="/users/{{ user.id }}/services/{{ s.service.id }}/renew" class="form-stack"
               data-confirm="سرویس با پلن انتخابی تمدید شود؟ تمدید دستی ادمین همیشه از الان شروع می‌شود و مصرف ریست می‌شود (سوییچ انتقال مانده فقط برای تمدید مشتری است)."
@@ -471,18 +470,22 @@
         </form>
         {% endif %}
 {% endif %}
-        {#- The delete actions: one row of equal, full-width buttons, each submitting its own form above (form attribute). -#}
-        {% if can_pg_delete %}
+        {#- Switching off and deleting: one row of equal, full-width buttons; a delete button submits its own form above (form attribute). -#}
+        {% if can_pg_delete or hold_button|trim %}
         <div class="svc-item-actions">
+          {{ hold_button }}
+          {% if can_pg_delete %}
           {% if s.service.remark in ['linked', 'imported'] %}
           <button class="btn btn-ghost" type="submit" form="svc-{{ s.service.id }}-detach">{{ btn_icon('close', 'btn-ico') }}جدا کردن از مشتری</button>
           <button class="btn btn-danger" type="submit" form="svc-{{ s.service.id }}-delete-pg">{{ btn_icon('trash', 'btn-ico') }}حذف همراه حساب پاسارگارد</button>
           {% else %}
           <button class="btn btn-danger" type="submit" form="svc-{{ s.service.id }}-delete">{{ btn_icon('trash', 'btn-ico') }}حذف سرویس</button>
           {% endif %}
+          {% endif %}
         </div>
         {% endif %}
       </div>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
