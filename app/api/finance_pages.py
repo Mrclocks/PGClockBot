@@ -29,8 +29,10 @@ from app.services.list_query import (
     normalize_search_q,
     parse_list_page,
 )
+from app.services import customer_trust as trust
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, extra_receipt_counts, receipt_file_id
+from app.services.receipt_reject_reasons import list_reasons, picker_items
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.shop_scope import is_platform_admin, payment_shop_id, shop_owner_id
 from app.services.order_target_service import renewal_service_labels
@@ -119,6 +121,26 @@ def _set_blupal_webhook(ctx: dict, *, tenant_key: int, for_platform: bool) -> No
     address = blupal_webhook_address(tenant_key, for_platform=for_platform)
     ctx["blupal_webhook_url"] = address.url
     ctx["blupal_webhook_hint"] = address.missing_hint
+
+
+async def _reject_reasons(session: AsyncSession, staff: dict, authz: dict, tab: str) -> list[dict]:
+    """The reasons of the «رد رسید» dialog; none where this person cannot reject a receipt."""
+    shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
+    if tab not in {"orders", "payments"} or not can_shop(authz, "payments") or not (is_platform_admin(staff) or shop_id):
+        return []
+    return picker_items(await list_reasons(session, shop_id))
+
+
+async def _trust_context(session: AsyncSession, staff: dict, authz: dict, payments: list[Payment]) -> dict[str, object]:
+    """Each payer's trust and the receipts already recorded as fake, for the shown payments."""
+    shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
+    if not can_shop(authz, trust.VIEW_PERMISSION) or not (is_platform_admin(staff) or shop_id):
+        return {}
+    return {
+        "payer_trust": await trust.trust_of_many(session, shop_id, {int(p.user_id) for p in payments}),
+        "fake_payments": await trust.flagged_payment_ids(session, [int(p.id) for p in payments]),
+        "can_flag_fake": can_shop(authz, trust.ADJUST_PERMISSION),
+    }
 
 
 def register_finance_pages(app, *, render, require_staff, get_db):
@@ -223,6 +245,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "can_approve_cancel": False,
             "can_void_payment": False,
             "payment_voids": {},
+            "reject_reasons": await _reject_reasons(session, staff, authz, tab),
             "automation_items": [],
             "automation_next": None,
             "automation_labels": {},
@@ -487,6 +510,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 is_platform_admin(staff) or bool(shop_owner_id(staff))
             )
             ctx["payment_voids"] = await list_voids(session, [int(p.id) for p in payments])
+            ctx.update(await _trust_context(session, staff, authz, payments))
             # Soft receipt match suggestions for pending payments
             from app.services.users import on as _on
             from app.services.receipt_matching import suggest_receipt_matches
