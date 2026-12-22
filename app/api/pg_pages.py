@@ -21,7 +21,7 @@ from app.services.credential_policy import validate_pg_username
 from app.services.customer_action_notices import notify_customers, pg_user_targets
 from app.services.device_limit import device_limit_edit, parse_device_limit_text
 from app.services.list_query import parse_list_page
-from app.services.numbers import normalize_number_text, parse_float, parse_int, parse_optional_int
+from app.services.numbers import normalize_number_text, parse_float, parse_int
 from app.services.pasarguard import (
     PasarGuardClient,
     PasarGuardError,
@@ -42,7 +42,6 @@ from app.services.pg_admin_visibility import (
     record_admin_creation,
     visible_admins,
 )
-from app.services.pg_host_form import host_edit_payload
 from app.services.pg_node_form import node_create_payload
 from app.services.pg_role_ceiling import roles_within_creator
 from app.services.pg_user_edit import (
@@ -64,6 +63,7 @@ from app.services.pg_access import (
     staff_user_actions,
 )
 from app.services.pg_read_cache import DASHBOARD_COUNT_MAX_AGE_SEC, NODE_LIST_MAX_AGE_SEC
+from app.services.pg_inbound_list import load_inbounds
 from app.services.pg_quota import (
     PgQuotaError,
     assert_can_mutate_owned_users,
@@ -243,10 +243,6 @@ def _inbound_tags(raw) -> list[str]:
         elif isinstance(item, dict):
             tags.append(str(item.get("tag") or item.get("name") or item.get("id") or ""))
     return [t for t in tags if t]
-
-
-def _addr_set(raw: str) -> list[str]:
-    return [p.strip() for p in (raw or "").replace("؛", ",").split(",") if p.strip()]
 
 
 def _is_admin(staff: dict) -> bool:
@@ -1415,11 +1411,10 @@ def register_pg_pages(
 
         err = request.query_params.get("err")
         ok = request.query_params.get("ok")
-        hosts, inbound_tags = [], []
+        hosts = []
         try:
             pg = await staff_pg_read_client(session, staff)
             hosts = await pg.get_hosts()
-            inbound_tags = _inbound_tags(await pg.get_inbounds())
         except PgReadDenied as e:
             err = e.message
         except Exception as e:
@@ -1430,7 +1425,6 @@ def register_pg_pages(
             _pg_ctx(
                 staff,
                 hosts=hosts,
-                inbound_tags=inbound_tags,
                 flash_err=err,
                 flash_ok=ok,
                 can_create=staff_pg_action(staff, "hosts", "create"),
@@ -1439,108 +1433,6 @@ def register_pg_pages(
                 active="pg_hosts",
             ),
         )
-
-    @app.post("/pg/hosts")
-    async def pg_hosts_create(
-        remark: str = Form(...),
-        address: str = Form(...),
-        port: str = Form(""),
-        inbound_tag: str = Form(...),
-        priority: str = Form("0"),
-        staff: dict = Depends(require_pg_perm("pg_hosts")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        if not staff_pg_action(staff, "hosts", "create"):
-            return RedirectResponse(f"/pg/hosts?err={_q('اجازه ساخت ندارید')}", status_code=303)
-        try:
-            await assert_can_mutate_owned_users(staff, session=session)
-        except PgQuotaError as qe:
-            return RedirectResponse(f"/pg/hosts?err={_q(qe.message)}", status_code=303)
-        addrs = _addr_set(address)
-        if not addrs:
-            return RedirectResponse(f"/pg/hosts?err={_q('آدرس هاست الزامی است')}", status_code=303)
-        try:
-            prio = parse_int(priority or "0", default=0)
-        except ValueError:
-            return RedirectResponse(f"/pg/hosts?err={_q('اولویت نامعتبر است')}", status_code=303)
-        payload = {
-            "remark": remark.strip(),
-            "address": addrs,
-            "inbound_tag": inbound_tag.strip(),
-            "priority": prio,
-            "is_disabled": False,
-        }
-        port_n = parse_optional_int(port)
-        if port_n is not None:
-            payload["port"] = port_n
-        try:
-            pg, _as_owner = await _staff_pg(session, staff)
-            from app.services.pg_object_scope import inbound_tag_allowed
-
-            valid_tags = set(_inbound_tags(await pg.get_inbounds()))
-            if not inbound_tag_allowed(payload["inbound_tag"], valid_tags):
-                return RedirectResponse(
-                    f"/pg/hosts?err={_q('اینباند انتخاب‌شده نامعتبر است')}",
-                    status_code=303,
-                )
-            await pg.create_host(payload)
-        except Exception as e:
-            return RedirectResponse(f"/pg/hosts?err={_q(e)}", status_code=303)
-        return RedirectResponse(f"/pg/hosts?ok={_q('هاست ساخته شد')}", status_code=303)
-
-    @app.post("/pg/hosts/{host_id}/edit")
-    async def pg_hosts_edit(
-        host_id: int,
-        remark: str = Form(...),
-        address: str = Form(...),
-        port: str = Form(""),
-        inbound_tag: str = Form(...),
-        priority: str = Form("0"),
-        staff: dict = Depends(require_pg_perm("pg_hosts")),
-        session: AsyncSession = Depends(get_db),
-    ):
-        if not staff_pg_action(staff, "hosts", "update"):
-            return RedirectResponse(f"/pg/hosts?err={_q('اجازه ویرایش ندارید')}", status_code=303)
-        try:
-            await assert_can_mutate_owned_users(staff, session=session)
-        except PgQuotaError as qe:
-            return RedirectResponse(f"/pg/hosts?err={_q(qe.message)}", status_code=303)
-        addrs = _addr_set(address)
-        if not addrs:
-            return RedirectResponse(f"/pg/hosts?err={_q('آدرس هاست الزامی است')}", status_code=303)
-        try:
-            prio = parse_int(priority or "0", default=0)
-        except ValueError:
-            return RedirectResponse(f"/pg/hosts?err={_q('اولویت نامعتبر است')}", status_code=303)
-        try:
-            changes = {
-                "remark": remark.strip(),
-                "address": addrs,
-                "inbound_tag": inbound_tag.strip(),
-                "priority": prio,
-                "port": parse_optional_int(port),
-            }
-        except ValueError:
-            return RedirectResponse(f"/pg/hosts?err={_q('پورت نامعتبر است')}", status_code=303)
-        try:
-            pg, _as_owner = await _staff_pg(session, staff)
-            from app.services.pg_object_scope import assert_owned_host, inbound_tag_allowed
-
-            current = await assert_owned_host(pg, staff, host_id)
-            if current is None:
-                return RedirectResponse(
-                    f"/pg/hosts?err={_q('هاست خارج از دسترسی شماست')}", status_code=303
-                )
-            valid_tags = set(_inbound_tags(await pg.get_inbounds()))
-            if not inbound_tag_allowed(changes["inbound_tag"], valid_tags):
-                return RedirectResponse(
-                    f"/pg/hosts?err={_q('اینباند انتخاب‌شده نامعتبر است')}",
-                    status_code=303,
-                )
-            await pg.modify_host(host_id, host_edit_payload(current, changes))
-        except Exception as e:
-            return RedirectResponse(f"/pg/hosts?err={_q(e)}", status_code=303)
-        return RedirectResponse(f"/pg/hosts?ok={_q('هاست به‌روز شد')}", status_code=303)
 
     @app.post("/pg/hosts/{host_id}/toggle")
     async def pg_hosts_toggle(
@@ -1808,19 +1700,19 @@ def register_pg_pages(
         from app.services.pg_read import PgReadDenied, staff_pg_read_client
 
         err = request.query_params.get("err")
-        inbounds, details = [], None
+        inbounds = []
         try:
             pg = await staff_pg_read_client(session, staff)
-            inbounds = await pg.get_inbounds()
-            details = await pg.get_inbounds_details()
+            inbounds = await load_inbounds(pg)
         except PgReadDenied as e:
             err = e.message
         except Exception as e:
-            err = str(e)
+            logger.warning("pg inbounds page failed", exc_info=True)
+            err = user_safe_error(e, fallback="خطا در خواندن اینباندها")
         return render(
             request,
             "pg_inbounds.html",
-            _pg_ctx(staff, inbounds=inbounds, details=details, flash_err=err, active="pg_inbounds"),
+            _pg_ctx(staff, inbounds=inbounds, flash_err=err, active="pg_inbounds"),
         )
 
     @app.get("/pg/admins", response_class=HTMLResponse)
