@@ -11,7 +11,6 @@ import logging
 from collections.abc import Callable
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import BaseFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -26,6 +25,7 @@ from app.bot.handlers.shop_marketing_bot import SHOP_LEAF_OPENERS
 from app.bot.menu_nav import restore_main_reply
 from app.bot.reseller_hub_groups import back_callback_for
 from app.bot.reply_keyboards import _reply_admin_marketing_entries
+from app.bot.soft_callback import SoftCallback as _SoftCallback
 from app.bot.verbatim_input import is_verbatim_text_input
 from app.db.models import BotUser, Order, ResellerProfile, Role
 from app.services.button_icons import icon_kwargs
@@ -98,33 +98,6 @@ FREE_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "ResellerPlanStates:edit_description",
     }
 )
-
-
-class _SoftCallback:
-    """Duck-typed CallbackQuery so admin handlers can edit a bot-owned message."""
-
-    def __init__(self, message: Message, data: str, *, back_callback: str | None = None):
-        self.id = "reply"
-        self.from_user = message.from_user
-        self.message = message
-        self.data = data
-        self.bot = message.bot
-        # A denial replaces the «⏳» bubble, so it always keeps a way out.
-        self._denial_markup = InlineKeyboardMarkup(
-            inline_keyboard=[[kb.back_button(None, back_callback)] if back_callback else [kb.home_button(None)]]
-        )
-
-    async def answer(self, *args, **kwargs):
-        # Show denial / alert text on the ⏳ bubble (no-op answer would leave it stuck)
-        text = args[0] if args else kwargs.get("text")
-        if text:
-            try:
-                await self.message.edit_text(
-                    str(text)[:500], reply_markup=self._denial_markup
-                )
-            except TelegramAPIError:
-                logger.debug("soft callback denial edit failed", exc_info=True)
-        return True
 
 
 def _admin_back(callback_data: str) -> InlineKeyboardMarkup:

@@ -21,6 +21,7 @@ from app.bot.handlers.admin_states import AdminStates
 from app.bot.handlers.plan_extra_offer_bot import open_offer_row
 from app.bot.handlers.plan_start_bot import open_start_row
 from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER, QuickAnswer, finish_text_step, form_origin
+from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.config import get_settings
 from app.db.models import BotUser, Plan
@@ -256,7 +257,7 @@ async def _show_user_plan_color_picker(
         ui=ui,
     )
     text = "🎨 <b>رنگ دکمه این پلن در ربات</b>\n\n«ارث از دسته» یعنی رنگ دسته؛ اگر دسته نداشت، رنگ نوع پلن در تنظیمات رنگبندی."
-    if isinstance(target, CallbackQuery):
+    if is_tap(target):
         if target.message:
             await safe_edit_text(target.message, text, reply_markup=markup)
     else:

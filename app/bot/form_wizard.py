@@ -31,6 +31,7 @@ from app.bot.nav_input import (
     form_origin,
     register_cancel_code,
 )
+from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -208,7 +209,7 @@ async def _ask(
         cancel_code=CANCEL_CODE,
         fsm_state=WizardInput.value,
         extra_inline=extra,
-        edit=isinstance(target, CallbackQuery),
+        edit=is_tap(target),
         return_to=origin,
         quick=() if step.is_choice else step.quick,
     )
@@ -231,7 +232,7 @@ async def _advance(
     await state.set_state(None)
     await state.update_data({STATE_KEY: {"key": wizard.key, "step": len(wizard.steps), "values": values}})
     text, markup = summary_text(wizard, values), _confirm_markup(wizard, actor)
-    if isinstance(target, CallbackQuery):
+    if is_tap(target):
         if target.message:
             await safe_edit_text(target.message, text, reply_markup=markup)
         return

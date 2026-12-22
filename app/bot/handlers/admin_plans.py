@@ -41,6 +41,7 @@ from app.bot.list_pages import page_line, page_number, page_of, pager_row
 from app.bot.plans_audience_tabs import plans_overview_rich, plans_overview_text_keyboard
 from app.bot.nav_inline import present_inline_only
 from app.bot.nav_input import CLEAR_ANSWER, PROMPT_MSG_ID, UNLIMITED_ANSWER, form_origin
+from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.services.users import get_all_settings, get_setting, on, set_setting
 from app.services.trial_offer import (
@@ -1500,7 +1501,7 @@ async def _show_resplan_color_picker(
         ui=ui,
     )
     text = "🎨 <b>رنگ دکمه این پلن در ربات</b>\n\n«ارث از دسته» یعنی رنگ دسته؛ اگر دسته نداشت، رنگ نوع پلن در تنظیمات رنگبندی."
-    if isinstance(target, CallbackQuery):
+    if is_tap(target):
         if target.message:
             await safe_edit_text(target.message, text, reply_markup=markup)
     else:
