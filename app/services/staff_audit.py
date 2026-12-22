@@ -55,7 +55,7 @@ ACTION_LABELS = {
     "pg_user_reset_usage": "ریست مصرف کاربر پاسارگارد",
     "pg_user_revoke_sub": "ابطال اشتراک کاربر پاسارگارد",
     "pg_user_delete": "حذف کاربر پاسارگارد",
-    "pg_user_set_owner": "تغییر مالک کاربر پاسارگارد",
+    "pg_owner_change": "تغییر مالک کاربر پاسارگارد",
     "pg_admin_edit": "ویرایش ادمین پاسارگارد",
     "pg_admin_reset_usage": "ریست مصرف ادمین پاسارگارد",
     "service_renew": "تمدید دستی سرویس",
