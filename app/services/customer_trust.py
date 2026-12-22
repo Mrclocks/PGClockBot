@@ -302,7 +302,9 @@ async def record_void(
         await _add_judgement(session, payment, shop_id, reason, actor=actor, note=note[:NOTE_MAX])
 
 
-async def flag_fake(session: AsyncSession, shop_id: int | None, payment_id: int, actor: StaffActor) -> int:
+async def flag_fake(
+    session: AsyncSession, shop_id: int | None, payment_id: int, actor: StaffActor, *, note: str | None = None
+) -> int:
     """Record a receipt found to be fake after it was decided; returns the customer's id. The caller commits.
 
     For an approved payment that can no longer be voided, or one rejected for a milder reason. Money and
@@ -315,14 +317,14 @@ async def flag_fake(session: AsyncSession, shop_id: int | None, payment_id: int,
     if payment.status not in _JUDGED_STATUSES or not _has_photo(payment):
         raise TrustError(NOT_JUDGED)
     reason = await _fake_reason(session, shop_id)
-    if not await _add_judgement(session, payment, shop_id, reason, actor=actor.label, note=None):
+    if not await _add_judgement(session, payment, shop_id, reason, actor=actor.label, note=note):
         raise TrustError(ALREADY_FAKE)
     await _undo_payment_events(
         session, int(payment.id), (KIND_BONUS, KIND_REJECT), actor=actor.label, note=REPLACED_NOTE
     )
     add_staff_action(
         session, actor, action="trust_fake", target_type="payment", target_id=int(payment.id),
-        amount=int(payment.amount or 0),
+        amount=int(payment.amount or 0), reason=note,
     )
     return int(payment.user_id)
 
@@ -395,7 +397,8 @@ async def adjust(
 
 
 async def list_customers(
-    session: AsyncSession, shop_id: int | None, *, level: str = "", query: str = "", page: int = 1
+    session: AsyncSession, shop_id: int | None, *, level: str = "", query: str = "", page: int = 1,
+    page_size: int = PAGE_SIZE,
 ) -> tuple[list[TrustRow], int]:
     """Customers with events in the shop, least trusted first: one page and the total."""
     standing = _standing(shop_id, datetime.now(timezone.utc)).subquery()
@@ -411,7 +414,7 @@ async def list_customers(
     total = await session.scalar(select(func.count()).select_from(chosen.with_only_columns(BotUser.id).subquery()))
     rows = await session.execute(
         chosen.order_by(standing.c.score, standing.c.user_id.desc())
-        .limit(PAGE_SIZE).offset((max(1, page) - 1) * PAGE_SIZE)
+        .limit(page_size).offset((max(1, page) - 1) * page_size)
     )
     found = [
         TrustRow(row.BotUser, _trust_from(row), row.last_event_at)
