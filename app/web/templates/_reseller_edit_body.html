@@ -137,7 +137,7 @@
     {% if profile.web_username %}
     <label class="form-field">رمز عبور (وب‌پنل{% if profile.pg_admin_username %} + پاسارگارد{% endif %})
       <input name="web_password" type="password" autocomplete="new-password" dir="ltr" placeholder="خالی = حفظ رمز فعلی" />
-      <small class="muted">اختیاری — با وارد کردن رمز جدید،{% if profile.pg_admin_username %} رمز پاسارگارد هم{% endif %} هم‌زمان عوض می‌شود</small>
+      <small class="muted">{% if not profile.pg_admin_username %}اختیاری{% elif profile.allow_pg_panel_access and profile.pg_login_allowed %}اختیاری — با وارد کردن رمز جدید، رمز پاسارگارد هم هم‌زمان عوض می‌شود{% else %}اختیاری — فقط رمز وب‌پنل عوض می‌شود، چون ورود به خود پاسارگارد بسته است{% endif %}</small>
     </label>
     {% endif %}
 
@@ -163,8 +163,8 @@
     <div class="ui-switch-list">
       {{ switch('is_active', 'نماینده فعال', checked=profile.is_active, help=('با «غیرفعال‌سازی کامل» خاموش است و تا «فعال‌سازی دوباره» از فهرست نمایندگان روشن نمی‌شود' if shop_held else none)) }}
       <input type="hidden" name="pg_access_shown" value="1" />
-      {{ switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', checked=profile.allow_pg_panel_access, help='نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته می‌شود') }}
       <input type="hidden" name="pg_login_shown" value="1" />
+      {{ switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', checked=profile.allow_pg_panel_access, help='نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته می‌شود') }}
       {{ switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', checked=profile.pg_login_allowed, help='با خاموش کردن، رمز پاسارگارد با یک رمز پنهان عوض می‌شود. بعد از روشن کردن، یک رمز تازه هم تعیین کنید تا نماینده بتواند وارد شود') }}
       {{ switch('share_pg_panel_url', 'ارسال لینک پنل پاسارگارد', checked=profile.share_pg_panel_url, help='فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود') }}
       {% if children_switch is not none %}

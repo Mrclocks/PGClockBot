@@ -121,6 +121,7 @@
       </div>
       <details class="ds-acc" id="reseller-pg-more">
         <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ btn_icon('chev', 'ds-chev') }}</summary>
+        <div class="form-stack">
         <label class="form-field" id="reseller-role-field"><span class="ds-label-text">نقش ادمین</span>
           <select name="pg_role_id" id="reseller-pg-role">
             <option value="ready" selected>نقش آمادهٔ نماینده (پیشنهادی)</option>
@@ -136,6 +137,7 @@
           {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته است', true) }}
           {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'خاموش (پیشنهادی): نماینده فقط از وب‌پنل و ربات کار می‌کند و رمز پاسارگارد را نمی‌گیرد', false) }}
           {{ ds_switch('share_pg_panel_url', 'ارسال آدرس و رمز پنل', 'فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود', false) }}
+        </div>
         </div>
       </details>
     {% endcall %}

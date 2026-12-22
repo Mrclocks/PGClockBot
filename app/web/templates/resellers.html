@@ -297,6 +297,7 @@
         </div>
         <details class="ds-acc" id="create-reseller-more">
           <summary><span class="ds-acc-title">تنظیمات بیشتر</span><span class="ds-meta">اختیاری</span>{{ icon('chev', 'ds-chev') }}</summary>
+          <div class="form-stack">
           <label class="form-field">نقش پاسارگارد
             <select name="pg_role_id">
               <option value="">طبق پلن (پیشنهادی)</option>
@@ -308,6 +309,7 @@
           </label>
           <div class="ui-switch-list">
             {{ switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', checked=false, help='فقط برای پلنی که ورود به خود پاسارگارد در آن روشن است') }}
+          </div>
           </div>
         </details></div>
       </section>

@@ -168,9 +168,9 @@
       {% if is_system_plan %}
       <p class="muted">نقش پاسارگارد از خود ادمین موجود می‌آید — این پلن نقش جدید نمی‌سازد.</p>
       {% endif %}
+      <input type="hidden" name="pg_login_shown" value="1" />
       <div class="ds-rows" id="edit-provision-switches">
         {{ ds_switch('allow_pg_panel_access', 'صفحه‌های پاسارگارد در وب‌پنل و ربات', 'نماینده کاربران پاسارگارد را از همین‌جا می‌سازد و مدیریت می‌کند. خاموش: این صفحه‌ها پنهان می‌شوند و ورود به خود پاسارگارد هم بسته است', plan.allow_pg_panel_access) }}
-        <input type="hidden" name="pg_login_shown" value="1" />
         {{ ds_switch('pg_login_allowed', 'ورود به خود پنل پاسارگارد', 'خاموش (پیشنهادی): نماینده فقط از وب‌پنل و ربات کار می‌کند و رمز پاسارگارد را نمی‌گیرد', plan.pg_login_allowed) }}
         {{ ds_switch('share_pg_panel_url', 'ارسال لینک و یوزر/رمز پنل پاسارگارد', 'فقط وقتی ورود به خود پاسارگارد روشن است ارسال می‌شود', plan.share_pg_panel_url) }}
       </div>
@@ -231,7 +231,6 @@
   const rateField = document.getElementById('edit-price-per-gb-field');
   const billingWrap = document.getElementById('edit-billing-wrap');
   const planKind = document.getElementById('edit-plan-kind');
-  const roleSel = document.getElementById('edit-pg-role');
   const priceLabel = document.getElementById('edit-price-label');
   const priceHint = document.getElementById('edit-price-hint');
 
@@ -306,13 +305,6 @@
     setHidden(document.getElementById('edit-renew-carry-block'), isAddon || payg);
     setHidden(document.getElementById('edit-groups'), isAddon || isCurrent);
     setHidden(document.getElementById('edit-role-field'), isAddon || isCurrent);
-    if (roleSel) {
-      if (isAddon || isCurrent) {
-        roleSel.removeAttribute('required');
-      } else {
-        roleSel.setAttribute('required', 'required');
-      }
-    }
     if (priceLabel) priceLabel.textContent = isAddon ? 'قیمت بسته (تومان)' : 'قیمت (تومان)';
     if (priceHint) {
       priceHint.textContent = isAddon
