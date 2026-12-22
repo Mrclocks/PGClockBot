@@ -29,6 +29,7 @@ ACTIONS = (
     "/pg/users/7/devices/reset",
     "/pg/templates/4/edit",
     "/pg/hosts/5/edit",
+    "/pg/users/bulk",
 )
 FORM = {
     "reason": "cleanup", "name": "x", "address": "a.example", "remark": "h", "admin_username": "ali",
