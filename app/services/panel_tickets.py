@@ -1,4 +1,4 @@
-"""Internal web-panel tickets: reseller / pg_staff ↔ platform admin."""
+"""Internal web-panel tickets: representatives / pg_staff ↔ platform admin."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from app.db.models import (
     PanelTicketPriority,
     PanelTicketStatus,
 )
+from app.services.shop_scope import runs_a_shop
 from app.services.ticket_rules import SUBJECT_MAX, SUBJECT_TOO_LONG
 
 STATUS_LABELS = {
@@ -131,7 +132,8 @@ def actor_from_staff(staff: dict) -> dict[str, Any]:
             "is_owner": True,
             "is_opener": False,
         }
-    if role == "reseller":
+    if role == "reseller" or (role == "principal" and runs_a_shop(staff)):
+        # Both logins of a shop share its tickets: they are stored under the shop, not the login.
         rid = staff.get("bot_user_id")
         return {
             "role": "reseller",
@@ -155,7 +157,7 @@ def actor_from_staff(staff: dict) -> dict[str, Any]:
 
 
 def can_access_panel_tickets(staff: dict) -> bool:
-    return staff.get("role") in {"admin", "reseller", "pg_staff"}
+    return staff.get("role") in {"admin", "reseller", "pg_staff"} or runs_a_shop(staff)
 
 
 def _scope_query(actor: dict) -> Select[tuple[PanelTicket]]:

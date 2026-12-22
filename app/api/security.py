@@ -174,26 +174,30 @@ def register_security_pages(app, *, render, require_staff, get_db, get_signer, c
                 pv=(updated.web_password_hash or "")[:24],
             )
 
-        if role == "principal":
-            try:
-                identity = await change_principal_password(
-                    session,
-                    identity_id=int(staff.get("web_identity_id") or 0),
-                    old_username=old_u,
-                    current_password=cur_pass,
-                    new_password=new_pass,
-                )
-            except ValueError as e:
-                return _err(str(e))
-            return _refresh_session(
-                request, staff, username=identity.web_username, pv=password_version(identity.web_password_hash)
-            )
-
-        if role != "reseller":
+        change = {"principal": _change_principal_credentials, "reseller": _change_shop_credentials}.get(str(role))
+        if change is None:
             return RedirectResponse("/logout", status_code=303)
-
-        return await _change_shop_credentials(
+        return await change(
             request, staff, session, old_u=old_u, cur_pass=cur_pass, new_u=new_u, new_pass=new_pass
+        )
+
+    async def _change_principal_credentials(
+        request: Request, staff: dict, session: AsyncSession, *,
+        old_u: str, cur_pass: str, new_u: str, new_pass: str,
+    ) -> RedirectResponse:
+        _ = new_u  # the login keeps the panel admin's name
+        try:
+            identity = await change_principal_password(
+                session,
+                identity_id=int(staff.get("web_identity_id") or 0),
+                old_username=old_u,
+                current_password=cur_pass,
+                new_password=new_pass,
+            )
+        except ValueError as e:
+            return _err(str(e))
+        return _refresh_session(
+            request, staff, username=identity.web_username, pv=password_version(identity.web_password_hash)
         )
 
     async def _new_shop_login(session: AsyncSession, profile: ResellerProfile, new_u: str) -> str:
