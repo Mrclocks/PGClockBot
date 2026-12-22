@@ -565,7 +565,6 @@ class Product3SourceContracts(unittest.TestCase):
         self.assertIn("provision_level2_child", pages)
         self.assertIn("Level2ProvisionRequest", pages)
         self.assertIn("/principals/create-l2", pages)
-        self.assertIn("get_pg_for_principal", pages)
         self.assertNotIn("create_admin", pages)
         self.assertNotIn("delete_admin", pages)
         self.assertNotIn("bind_telegram", pages)

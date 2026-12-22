@@ -387,6 +387,7 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_authenticated_owner_can_use_local_home_during_outage_and_pg_body_stays_denied(self) -> None:
         from app.api import app as api
+        from app.api import login_pages
         from app.services.org_principals import ensure_owner_principal
         from app.services.pg_access import clear_platform_pg_capability_cache
 
@@ -414,6 +415,8 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(api, "DATA_DIR", Path(directory)),
                 patch.object(api, "SessionLocal", sessions),
                 patch.object(api, "is_setup_complete", return_value=True),
+                patch.object(login_pages, "is_setup_complete", return_value=True),
+                patch.object(login_pages, "admin_session_version", return_value="test-version"),
                 patch.object(api, "ensure_web_secret", return_value="test-web-secret"),
                 patch.object(api, "admin_session_version", return_value="test-version"),
                 patch("app.config.get_settings", return_value=self.settings),
@@ -442,8 +445,8 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
                         return True
 
                     with (
-                        patch.object(api, "verify_web_admin", side_effect=verify),
-                        patch.object(api, "load_web_admin", return_value={"username": "owner"}),
+                        patch.object(login_pages, "verify_web_admin", side_effect=verify),
+                        patch.object(login_pages, "load_web_admin", return_value={"username": "owner"}),
                     ):
                         login = await browser.post("/login", data={"username": "owner", "password": "fake-password"})
                     self.assertEqual(login.status_code, 303)
@@ -453,11 +456,12 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
 
                     def rotated_verify(username: str, password: str) -> bool:
                         api.admin_session_version.return_value = "rotated-version"
+                        login_pages.admin_session_version.return_value = "rotated-version"
                         return True
 
                     with (
-                        patch.object(api, "verify_web_admin", side_effect=rotated_verify),
-                        patch.object(api, "load_web_admin", return_value={"username": "owner"}),
+                        patch.object(login_pages, "verify_web_admin", side_effect=rotated_verify),
+                        patch.object(login_pages, "load_web_admin", return_value={"username": "owner"}),
                     ):
                         rotated = await browser.post("/login", data={"username": "owner", "password": "old-password"})
                     self.assertEqual(rotated.status_code, 303)

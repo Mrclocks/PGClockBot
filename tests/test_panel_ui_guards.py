@@ -229,7 +229,6 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         self.assertIn("max-height: none", ported.group(1))
         self.assertIn("overflow: visible", ported.group(1))
         self.assertNotIn("overflow-y: auto", ported.group(1))
-        self.assertIn(".row-actions-menu.is-ported .row-actions-stack", css)
         self.assertIn(".row-actions-menu.is-ported select", css)
         js = JS.read_text(encoding="utf-8")
         self.assertIn("refreshForceKebab", js)

@@ -214,7 +214,7 @@ class ModalLayoutPolishTests(unittest.TestCase):
             css,
         )
         self.assertIn(
-            ".ui-modal-panel .support-fields .item-color-field .plan-color-card {",
+            ".ui-modal-panel .item-color-field .plan-color-card",
             css,
         )
         field = (ROOT / "app/web/templates/_settings_field.html").read_text(

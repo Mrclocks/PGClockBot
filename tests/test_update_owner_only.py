@@ -64,11 +64,13 @@ class RoutesHarness(unittest.IsolatedAsyncioTestCase):
             ])
             await session.commit()
         for target, value in (
-            ("SessionLocal", Session),
-            ("admin_session_version", lambda: SESSION_VERSION),
-            ("is_setup_complete", lambda: True),
+            ("app.SessionLocal", Session),
+            ("app.admin_session_version", lambda: SESSION_VERSION),
+            ("app.is_setup_complete", lambda: True),
+            ("login_pages.admin_session_version", lambda: SESSION_VERSION),
+            ("login_pages.is_setup_complete", lambda: True),
         ):
-            patcher = patch.object(app_module, target, value)
+            patcher = patch(f"app.api.{target}", value)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.start_update = MagicMock(return_value={"ok": True})

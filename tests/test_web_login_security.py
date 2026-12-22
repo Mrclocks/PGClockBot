@@ -20,6 +20,7 @@ from alembic.operations import Operations
 from sqlalchemy import select
 
 from app.api import app as app_module
+from app.api import login_pages
 from app.db.models import ResellerProfile, WebAccountSecurity, WebSession
 from app.services import two_factor, web_sessions
 from tests.postgres_support import scoped_sync_engine
@@ -111,9 +112,9 @@ class LoginFlowTests(_Case):
         def verify(user: str, password: str) -> bool:
             return (user, password) == ("admin", "right-password")
 
-        with patch.object(app_module, "verify_web_admin", verify), patch.object(
-            app_module, "load_web_admin", lambda: {"username": "admin", "password": "h", "token": "t"}
-        ), patch.object(app_module, "_login_blocked", lambda key: False):
+        with patch.object(login_pages, "verify_web_admin", verify), patch.object(
+            login_pages, "load_web_admin", lambda: {"username": "admin", "password": "h", "token": "t"}
+        ), patch.object(login_pages, "_login_blocked", lambda key: False):
             return await self.client.post(
                 "/login", data={"username": "admin", "password": "right-password"}, headers={"origin": "http://panel.test"}
             )
