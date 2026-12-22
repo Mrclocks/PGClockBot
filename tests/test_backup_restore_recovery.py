@@ -6,6 +6,7 @@ isolated data, backup and .env paths from the shared ``pg_install`` fixture.
 
 from __future__ import annotations
 
+import os
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -421,3 +422,104 @@ def test_customers_are_not_held_when_no_restart_can_be_scheduled():
     assert result["restart_required"] is True
     assert not gate_closed()
     assert _journal().phase == restore_journal.PHASE_COMMITTED
+
+
+def _cut_off_after_commit(monkeypatch, *, timed_out: bool) -> None:
+    """psql finishes its work, but the panel only sees a timeout or a lost connection."""
+    real_popen = pg_backup.subprocess.Popen
+    done = []
+
+    class CutOff(real_popen):
+        def wait(self, timeout=None):
+            code = super().wait(timeout)
+            if "ON_ERROR_STOP=1" in self.args and not done:
+                done.append(True)
+                if timed_out:
+                    raise pg_backup.subprocess.TimeoutExpired(self.args, timeout)
+                self.returncode = 2
+                return 2
+            return code
+
+    monkeypatch.setattr(pg_backup.subprocess, "Popen", CutOff)
+
+
+@pytest.mark.usefixtures("pg_install")
+@pytest.mark.parametrize("timed_out", [True, False])
+def test_a_restore_cut_off_after_its_commit_is_recognised_as_done(monkeypatch, timed_out):
+    created = backup_mod.create_backup(note="t", created_by="test")
+    _execute("UPDATE settings SET value = 'live' WHERE key = 'backup_probe'")
+    _cut_off_after_commit(monkeypatch, timed_out=timed_out)
+
+    result = _restore(Path(created["path"]), safety_backup=False)
+
+    assert result["ok"] is True, result
+    assert _probe() == "snapshot"
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_an_unknown_outcome_is_brought_back_to_the_safety_backup(monkeypatch):
+    created = backup_mod.create_backup(note="t", created_by="test")
+    _execute("UPDATE settings SET value = 'live' WHERE key = 'backup_probe'")
+    _cut_off_after_commit(monkeypatch, timed_out=True)
+    monkeypatch.setattr(pg_backup, "COMMIT_CHECK_SEC", 0)
+    monkeypatch.setattr(pg_backup, "_transaction_state", lambda txid: None)
+
+    result = _restore(Path(created["path"]))
+
+    assert result["ok"] is False
+    assert "به حالت قبل" in result["error"]
+    assert _probe() == "live"
+    assert _journal() is None
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_an_unknown_outcome_without_a_safety_backup_never_claims_nothing_changed(monkeypatch):
+    created = backup_mod.create_backup(note="t", created_by="test")
+    _cut_off_after_commit(monkeypatch, timed_out=True)
+    monkeypatch.setattr(pg_backup, "COMMIT_CHECK_SEC", 0)
+    monkeypatch.setattr(pg_backup, "_transaction_state", lambda txid: None)
+
+    result = _restore(Path(created["path"]), safety_backup=False)
+
+    assert result["ok"] is False
+    assert result["error"] == pg_backup.UNKNOWN_OUTCOME_MESSAGE
+    assert not gate_closed()
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_a_backup_a_restore_would_refuse_is_not_kept(monkeypatch):
+    monkeypatch.setattr(backup_mod, "MAX_EXPANDED_BYTES", 10)
+    with pytest.raises(pg_backup.BackupDatabaseError, match="حجم بازشده"):
+        backup_mod.create_backup(note="t", created_by="test")
+    assert list(backup_mod.BACKUP_DIR.iterdir()) == []
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_a_backup_near_the_limits_says_so(monkeypatch):
+    assert backup_mod.create_backup(note="t", created_by="test")["limit_warning"] == ""
+    _upload(backup_mod.DATA_DIR, "x")
+    for number in range(10):
+        (backup_mod.DATA_DIR / "uploads" / f"{number}.txt").write_text("x", encoding="utf-8")
+    members = backup_mod.create_backup(note="t", created_by="test")["file_count"]
+    monkeypatch.setattr(backup_mod, "MAX_ARCHIVE_MEMBERS", members + 1)
+    assert "نزدیک است" in backup_mod.create_backup(note="t", created_by="test")["limit_warning"]
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_a_full_disk_is_refused_before_the_database_is_dumped(monkeypatch):
+    usage = type("Usage", (), {"free": 1024})()
+    monkeypatch.setattr(backup_mod.shutil, "disk_usage", lambda _path: usage)
+    with patch.object(backup_mod, "dump_database") as dump, pytest.raises(pg_backup.BackupDatabaseError, match="فضای خالی"):
+        backup_mod.create_backup(note="t", created_by="test")
+    dump.assert_not_called()
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_folders_of_killed_builds_are_cleared_but_a_running_one_is_kept():
+    old, running = backup_mod.BACKUP_DIR / ".build-old", backup_mod.BACKUP_DIR / ".build-new"
+    old.mkdir()
+    running.mkdir()
+    os.utime(old, (1_000_000, 1_000_000))
+    backup_mod.create_backup(note="t", created_by="test")
+    assert not old.exists()
+    assert running.exists()

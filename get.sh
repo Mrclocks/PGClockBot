@@ -58,18 +58,21 @@ backup_runtime() {
   # Preserve config + DB outside of git reset
   RUNTIME_BAK="$(mktemp -d "${TMPDIR:-/tmp}/pgclock-runtime.XXXXXX")"
   # Never copy .venv — it can be hundreds of MB and slows force-sync badly.
-  for item in .env data; do
-    if [[ -e "$item" ]]; then
-      cp -a "$item" "$RUNTIME_BAK/" 2>/dev/null || true
+  local item copied=1
+  shopt -s nullglob
+  for item in .env data .env.bak.*; do
+    if [[ -e "$item" ]] && ! cp -a "$item" "$RUNTIME_BAK/"; then
+      copied=0
+      break
     fi
   done
-  # Keep recent .env backups too
-  shopt -s nullglob
-  local bak
-  for bak in .env.bak.*; do
-    cp -a "$bak" "$RUNTIME_BAK/" 2>/dev/null || true
-  done
   shopt -u nullglob
+  # A partial copy must never be restored over the real files later.
+  if [[ "$copied" -eq 0 ]]; then
+    rm -rf "$RUNTIME_BAK"
+    err "Could not copy .env and data/ aside (is the disk full?) — nothing was changed"
+    return 1
+  fi
   ok "Runtime backup → ${RUNTIME_BAK}"
 }
 
@@ -106,7 +109,7 @@ restore_runtime() {
 force_sync_to_remote() {
   local target="${REMOTE_REF:-origin/${REMOTE_BRANCH}}"
   info "Syncing hard to ${target} (keeps .env + data)..."
-  backup_runtime
+  backup_runtime || return 1
   local bak="$RUNTIME_BAK"
 
   git remote set-url origin "$REPO_URL" 2>/dev/null || git remote add origin "$REPO_URL" 2>/dev/null || true
@@ -212,6 +215,60 @@ refresh_manager_script() {
   rm -f "$fresh" pgclock.sh.new
 }
 
+clone_repo() {
+  # One commit is enough to run and to update from; the history only costs time.
+  git clone -b "$REMOTE_BRANCH" --single-branch --depth 1 "$REPO_URL" "$1"
+}
+
+# Runtime files keep their place on disk (a rename, not a copy), so nothing is
+# lost when the disk is full or the terminal closes.
+move_runtime_files() {
+  local from="$1" to="$2" item
+  shopt -s nullglob dotglob
+  for item in "$from"/.env "$from"/data "$from"/.venv "$from"/.env.bak.* "$from"/.env.restored.*; do
+    [[ -e "$item" || -L "$item" ]] || continue
+    if [[ "${item##*/}" == "data" && -d "$to/data" ]]; then
+      # The repository may ship an empty data/ placeholder.
+      rm -rf "$to/data"
+    fi
+    if ! mv "$item" "$to/"; then
+      shopt -u nullglob dotglob
+      return 1
+    fi
+  done
+  shopt -u nullglob dotglob
+}
+
+# A folder without .git cannot be updated in place. The new clone is made and
+# checked next to it first; the old folder is renamed, never deleted.
+replace_folder_with_clone() {
+  local fresh="${ROOT}.new.$$" previous
+  previous="${ROOT}.old.$(date +%Y%m%d%H%M%S)"
+  if ! clone_repo "$fresh" || [[ ! -f "$fresh/pgclock.sh" || ! -f "$fresh/run.py" ]]; then
+    rm -rf "$fresh"
+    err "Could not download the code — ${ROOT} was not changed"
+    return 1
+  fi
+  cd ..
+  if ! mv "$ROOT" "$previous"; then
+    rm -rf "$fresh"
+    err "Could not rename ${ROOT} — it was not changed"
+    return 1
+  fi
+  if ! mv "$fresh" "$ROOT"; then
+    mv "$previous" "$ROOT"
+    err "Could not put the new code in place — ${ROOT} was put back"
+    return 1
+  fi
+  if ! move_runtime_files "$previous" "$ROOT"; then
+    err "Could not move .env and data/ into the new folder. Your files are in:"
+    err "  ${previous}  and  ${ROOT}"
+    return 1
+  fi
+  cd "$ROOT"
+  ok "Previous folder kept at ${previous}"
+}
+
 ensure_repo() {
   if [[ -d "$ROOT" ]]; then
     cd "$ROOT"
@@ -232,20 +289,14 @@ ensure_repo() {
       exit 1
     else
       warn "Folder exists without .git — re-cloning into place"
-      backup_runtime
-      local bak="$RUNTIME_BAK"
-      cd ..
-      rm -rf "$ROOT"
-      git clone -b "$REMOTE_BRANCH" --single-branch "$REPO_URL" "$ROOT"
-      cd "$ROOT"
-      restore_runtime "$bak"
-      ok "Re-cloned and restored runtime files (branch: ${REMOTE_BRANCH})"
+      replace_folder_with_clone || exit 1
+      ok "Re-cloned; .env and data/ kept (branch: ${REMOTE_BRANCH})"
     fi
     return 0
   fi
 
   info "Cloning ${REPO_URL} (${REMOTE_BRANCH}) → ${ROOT}"
-  git clone -b "$REMOTE_BRANCH" --single-branch "$REPO_URL" "$ROOT"
+  clone_repo "$ROOT"
   cd "$ROOT"
   ok "Clone complete (branch: ${REMOTE_BRANCH})"
   if [[ -n "$REMOTE_REF" ]]; then

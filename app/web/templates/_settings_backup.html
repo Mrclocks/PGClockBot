@@ -65,6 +65,7 @@
   {% else %}
   <p class="muted update-card-caption">هنوز بکاپی به تلگرام ارسال نشده است. بعد از ذخیرهٔ تنظیمات، با دکمهٔ زیر اتصال را بسنجید.</p>
   {% endif %}
+  <p class="muted update-card-caption">تلگرام فایل بزرگ‌تر از ۴۹ مگابایت را از ربات نمی‌پذیرد؛ بکاپ بزرگ‌تر فقط روی سرور می‌ماند و ربات خبر می‌دهد.</p>
   <form method="post" action="/backup/telegram-test" class="actions">
     <button class="btn btn-ghost" type="submit">{{ icon('send', 'btn-ico') }}ارسال پیام آزمایشی</button>
   </form>
@@ -193,6 +194,7 @@
   <h2>نکات مهم</h2>
   <ol class="update-steps">
     <li class="done"><span class="step-dot"></span><span>بکاپ روی دیسک سرور در <code dir="ltr">data/backups/</code> ذخیره می‌شود (حداکثر ۲۰ مورد).</span></li>
+    <li class="done"><span class="step-dot"></span><span>سقف حجم هر روش: ارسال به تلگرام ۴۹ مگابایت، ریستور از ربات ۲۰ مگابایت، آپلود در وب‌پنل ۵۰۰ مگابایت. ریستور از منوی سرور (<code dir="ltr">pgclock.sh</code>) این سقف‌ها را ندارد.</span></li>
     <li class="done"><span class="step-dot"></span><span>پیش‌فرض بدون <code dir="ltr">.env</code> است؛ بکاپ با اسرار فقط با تأیید دو مرحله‌ای.</span></li>
     <li class="done"><span class="step-dot"></span><span>حتی بدون .env، رمز ورود وب‌پنل (<code dir="ltr">web_admin.json</code>) داخل آرشیو است — دانلود را جای امن نگه دارید.</span></li>
     <li class="done"><span class="step-dot"></span><span>هر بکاپ کلید رمزگذاری پنل (<code dir="ltr">WEB_SECRET</code>) را دارد تا ریستور روی سرور جدید رمزهای پاسارگارد را بخواند؛ فایل بکاپ را مثل رمز عبور نگه دارید.</span></li>
@@ -310,7 +312,7 @@
   <input type="hidden" name="then" value="restore" />
   <div class="card settings-card">
     <h2>آپلود بکاپ</h2>
-    <p class="muted update-card-caption">فایل ZIP بکاپ (حداکثر ۵۰۰ مگابایت) را آپلود کنید؛ بعد از آپلود، بررسی ریستور همان بکاپ خودکار باز می‌شود. برای فایل بزرگ‌تر، فایل را با گزینهٔ ریستور در منوی اسکریپت سرور بازیابی کنید.</p>
+    <p class="muted update-card-caption">فایل ZIP بکاپ (حداکثر ۵۰۰ مگابایت) را آپلود کنید؛ بعد از آپلود، بررسی ریستور همان بکاپ خودکار باز می‌شود. فایل بزرگ‌تر را روی سرور در <code dir="ltr">data/backups/</code> بگذارید و از منوی <code dir="ltr">pgclock.sh</code> ← Backup &amp; restore ریستور کنید.</p>
     <label class="upload-box">
       <input type="file" name="file" accept=".zip,application/zip" required />
       <span class="upload-box-plus" aria-hidden="true">+</span>

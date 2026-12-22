@@ -47,6 +47,7 @@ from app.services.backup_env import (
 from app.services.backup_postgres import (
     VERSION_MESSAGE,
     BackupDatabaseError,
+    RestoreOutcomeUnknown,
     check_dump_readable,
     restore_database,
 )
@@ -491,6 +492,14 @@ def _apply(
     )
 
 
+def _resolve_unknown_outcome(journal: RestoreJournal, paths: RestorePaths, exc: Exception, report: Report) -> None:
+    """The database may or may not be the backup's: go back to the safety backup; always raises."""
+    if journal.safety_path is None:
+        _abandon(journal, paths)
+        raise exc
+    _rollback_after_failure(journal, paths, str(exc), report)
+
+
 def _undo_without_safety(journal: RestoreJournal, paths: RestorePaths, reason: str) -> None:
     for swap in reversed(journal.swaps):
         undo_swap(swap)
@@ -554,6 +563,9 @@ def run_restore(
     try:
         extract_root, dump = _prepare(journal, req, paths, mark)
         _replace_database(journal, req, paths, dump, report=mark, safety_backup=safety_backup)
+    except RestoreOutcomeUnknown as exc:
+        _resolve_unknown_outcome(journal, paths, exc, report)
+        raise  # unreachable: the helper above always raises
     except Exception:
         # The database transaction never committed: nothing live changed.
         _abandon(journal, paths)

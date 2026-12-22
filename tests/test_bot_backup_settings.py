@@ -11,9 +11,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.backup_entry import BACKUP_PANEL_CALLBACK, BACKUP_SETTINGS_CALLBACK
 from app.bot.handlers import admin_backup, admin_settings, reseller_settings
+from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.backup_settings import KEEP_CHOICES
 from app.services.bot_setting_values import SELECT_OPTIONS, parse_number_setting
@@ -63,6 +65,23 @@ class PanelTests(unittest.TestCase):
         markup = admin_backup.backup_hub_markup([], {})
         callbacks = [b.callback_data for row in markup.inline_keyboard for b in row]
         self.assertIn(BACKUP_SETTINGS_CALLBACK, callbacks)
+
+
+class UploadPromptTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_upload_prompt_names_the_size_limit_of_each_way(self) -> None:
+        ask = AsyncMock()
+        callback = MagicMock(data="adm:backup:upload", answer=AsyncMock(), message=MagicMock())
+        with (
+            patch.object(admin_backup, "_is_admin", return_value=True),
+            patch("app.bot.auth.require_bot_owner", AsyncMock(return_value=True)),
+            patch("app.bot.nav_input.ask_text", ask),
+        ):
+            await admin_backup.backup_upload_ask(
+                callback, db_user=BotUser(telegram_id=1), state=AsyncMock(), session=MagicMock(spec=AsyncSession)
+            )
+        prompt = ask.await_args.kwargs["prompt"]
+        self.assertIn("۲۰ مگابایت", prompt)
+        self.assertIn("۵۰۰ مگابایت", prompt)
 
 
 class SettingsActionTests(unittest.IsolatedAsyncioTestCase):

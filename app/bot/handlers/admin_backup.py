@@ -46,6 +46,10 @@ from app.services.users import get_all_settings
 
 # Bot API getFile refuses larger files.
 BOT_DOWNLOAD_LIMIT_BYTES = 20 * 1024 * 1024
+UPLOAD_PROMPT = (
+    "فایل ZIP بکاپ را در همین گفتگو بفرستید (تا ۲۰ مگابایت).\n"
+    "بزرگ‌تر از آن: وب‌پنل ← تنظیمات ← بکاپ ← ریستور (تا ۵۰۰ مگابایت)، یا منوی سرور (pgclock.sh) بدون سقف."
+)
 
 router = Router(name="admin_backup")
 
@@ -203,6 +207,8 @@ async def backup_create(callback: CallbackQuery, db_user: BotUser, session: Asyn
         f"نسخه: <code>{result.get('app_version')}</code>\n"
         f".env: <b>{'شامل .env (اسرار)' if result.get('include_env') else 'بدون .env'}</b>"
     )
+    if result.get("limit_warning"):
+        caption += f"\n⚠️ {result['limit_warning']}"
     if callback.message:
         try:
             with keep_sent():  # a backup file must stay downloadable
@@ -212,7 +218,8 @@ async def backup_create(callback: CallbackQuery, db_user: BotUser, session: Asyn
                 )
         except Exception:
             await callback.message.answer(
-                caption + f"\n\nدانلود از وب‌پنل: تنظیمات ← بکاپ\nمسیر: <code>{path}</code>"
+                caption + f"\n\nفایل در تلگرام ارسال نشد (سقف ارسال ربات ۴۹ مگابایت است)."
+                f"\nدانلود از وب‌پنل: تنظیمات ← بکاپ\nمسیر: <code>{path}</code>"
             )
         backups = await asyncio.to_thread(list_backups)
         await callback.message.answer(
@@ -393,7 +400,7 @@ async def backup_upload_ask(callback: CallbackQuery, db_user: BotUser, state: FS
     await ask_text(
         callback,
         state,
-        prompt="فایل ZIP بکاپ را در همین گفتگو بفرستید.",
+        prompt=UPLOAD_PROMPT,
         cancel_code="adm_bak",
         return_to="adm:backup",
         fsm_state=BackupStates.waiting_upload,
@@ -435,7 +442,8 @@ async def backup_upload_file(message: Message, db_user: BotUser, state: FSMConte
     if (doc.file_size or 0) > BOT_DOWNLOAD_LIMIT_BYTES:
         await message.answer(
             "ربات تلگرام فایل بزرگ‌تر از ۲۰ مگابایت را دریافت نمی‌کند. "
-            "این بکاپ را از وب‌پنل ← بکاپ / ریستور ← ریستور ← «آپلود بکاپ» بارگذاری کنید."
+            "این بکاپ را از وب‌پنل ← بکاپ / ریستور ← ریستور ← «آپلود بکاپ» بارگذاری کنید (تا ۵۰۰ مگابایت)؛ "
+            "بزرگ‌تر از آن را از منوی سرور (pgclock.sh ← Backup & restore) ریستور کنید."
         )
         return
     await message.answer("⏳ در حال دریافت و بررسی…")

@@ -6,7 +6,7 @@ import os
 import tempfile
 import threading
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -85,11 +85,33 @@ class NightlyBackupTests(_Case):
         self.assertEqual(await self.run_at(AT_THREE.replace(hour=4)), "skipped")
         self.assertEqual(self.build_threads, [])
 
-    async def test_only_one_attempt_per_day_even_after_a_failure(self) -> None:
+    async def test_a_failed_backup_is_tried_again_an_hour_later_and_reported_once(self) -> None:
         with patch.object(schedule, "create_backup", side_effect=OSError("disk full")):
             self.assertEqual(await self.run_at(AT_THREE), "failed")
-        self.assertEqual(await self.run_at(AT_THREE.replace(minute=35)), "skipped")
+            self.assertEqual(await self.run_at(AT_THREE.replace(minute=35)), "skipped")
+            self.assertEqual(await self.run_at(AT_THREE + timedelta(hours=1)), "failed")
         self.bot.send_message.assert_awaited_once()
+        self.assertEqual(await self.run_at(AT_THREE + timedelta(hours=2)), "ok")
+        self.assertEqual(await self.run_at(AT_THREE + timedelta(hours=3)), "skipped")
+
+    async def test_retries_go_on_after_midnight_until_one_works(self) -> None:
+        async with self.Session() as session:
+            await set_setting(session, schedule.HOUR_KEY, "23")
+            await session.commit()
+        late = AT_THREE.replace(hour=23)
+        with patch.object(schedule, "create_backup", side_effect=OSError("disk full")):
+            self.assertEqual(await self.run_at(late), "failed")
+        self.assertEqual(await self.run_at(late + timedelta(hours=2)), "ok")
+
+    async def test_a_night_missed_while_the_server_was_off_is_caught_up(self) -> None:
+        self.assertEqual(await self.run_at(AT_THREE), "ok")
+        self.assertEqual(await self.run_at(AT_THREE + timedelta(days=1, hours=9)), "ok")
+
+    async def test_the_failure_of_the_next_night_is_reported_again(self) -> None:
+        with patch.object(schedule, "create_backup", side_effect=OSError("disk full")):
+            await self.run_at(AT_THREE)
+            await self.run_at(AT_THREE + timedelta(days=1))
+        self.assertEqual(self.bot.send_message.await_count, 2)
 
     async def test_failed_backup_is_reported_and_not_marked_ok(self) -> None:
         with patch.object(schedule, "create_backup", side_effect=OSError("/srv/data: disk full")):

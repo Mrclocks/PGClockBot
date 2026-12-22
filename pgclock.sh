@@ -82,6 +82,8 @@ UPDATE_STOPPED=0
 UPDATE_SCHEMA_ATTEMPTED=0
 UPDATE_SIGNALLED=""
 UPDATE_LOCK_FD=""
+# Commit downloaded by fetch_channel_code and not put in place yet.
+FETCHED_COMMIT=""
 SERVICE_PATH="/etc/systemd/system/${SERVICE_NAME}.service"
 PY="${SCRIPT_DIR}/.venv/bin/python"
 PIP="${SCRIPT_DIR}/.venv/bin/pip"
@@ -224,8 +226,9 @@ detect_server_ip() {
   printf '%s\n' "$ip"
 }
 
-# Existing .env from failed installs often has WEB_HOST=127.0.0.1 — panel then
-# answers only on loopback and every public Setup URL looks "dead".
+# A first install that never finished may have left WEB_HOST=127.0.0.1, and then
+# every public Setup URL looks dead. Once setup is done the address is the
+# operator's choice (a panel behind nginx listens on loopback): keep it and say so.
 ensure_public_web_host() {
   [[ -f .env ]] || return 0
   local host
@@ -233,6 +236,11 @@ ensure_public_web_host() {
   case "$host" in
     0.0.0.0|"::"|'*') return 0 ;;
   esac
+  if [[ -f data/setup_complete.flag ]]; then
+    warn "The panel listens on ${host} only (WEB_HOST in .env). Kept: right for a panel behind a reverse proxy."
+    warn "To open it to the internet directly, set WEB_HOST=\"0.0.0.0\" in .env and restart."
+    return 0
+  fi
   python3 - <<'PY'
 from pathlib import Path
 import re
@@ -1223,7 +1231,10 @@ ensure_venv() {
   fi
   if [[ ! -d .venv ]]; then
     info "Creating virtualenv with $SYSTEM_PY…"
-    "$SYSTEM_PY" -m venv .venv
+    if ! "$SYSTEM_PY" -m venv .venv; then
+      err "Could not create the Python virtualenv"
+      return 1
+    fi
     ok "venv created"
   else
     ok "venv exists"
@@ -1240,12 +1251,13 @@ ensure_venv() {
   if [[ -n "$new_hash" && -f "$hash_file" && "$(cat "$hash_file" 2>/dev/null)" == "$new_hash" && -x .venv/bin/python ]]; then
     ok "Python dependencies unchanged (skip pip)"
   else
-    if [[ ! -f "$hash_file" ]]; then
-      pip install -U pip wheel -q --disable-pip-version-check --no-input || true
-    fi
     # No -q: weak VPS look "stuck" after venv; show pip progress.
     info "Installing Python packages (first run can take several minutes)…"
-    pip install -r requirements.txt --disable-pip-version-check --no-input
+    # The hash is stored only after success, so a failed install is tried again.
+    if ! pip install -r requirements.txt --disable-pip-version-check --no-input; then
+      err "Python packages could not be installed. Check network access to PyPI, then retry."
+      return 1
+    fi
     if [[ -n "$new_hash" ]]; then
       printf '%s\n' "$new_hash" > "$hash_file"
     fi
@@ -1373,19 +1385,33 @@ git_clean_keep_runtime() {
     --exclude='.env.restored.*' >/dev/null 2>&1 || true
 }
 
-sync_code_to_channel() {
+# A shallow install stays shallow: only the newest commit is downloaded.
+fetch_from_origin() {
+  local limit="$1"
+  shift
+  if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" == "true" ]]; then
+    timeout "$limit" git fetch --no-tags --depth 1 origin "$@"
+  else
+    timeout "$limit" git fetch --no-tags origin "$@"
+  fi
+}
+
+# Download the channel tip (or PGCLOCK_REF) without changing any file on disk.
+# Sets FETCHED_COMMIT.
+fetch_channel_code() {
   local ch fetch_err
   ch="$(normalize_channel "${1:-${INSTALL_CHANNEL:-main}}")"
+  FETCHED_COMMIT=""
   if [[ ! -d .git ]]; then
     warn "Not a git repo — skipped channel sync (using files on disk)."
     return 0
   fi
   point_origin_at_repo
   if [[ -n "${PGCLOCK_REF:-}" ]]; then
-    sync_code_to_ref "$PGCLOCK_REF"
+    fetch_pinned_code "$PGCLOCK_REF"
     return
   fi
-  info "Syncing code to origin/${ch}…"
+  info "Downloading origin/${ch}…"
   # A single-branch clone only has +refs/heads/main:… in remote.origin.fetch.
   # Plain `git fetch origin dev` then lands on FETCH_HEAD and never creates
   # refs/remotes/origin/dev — Update then dies with "origin/dev not found".
@@ -1396,11 +1422,9 @@ sync_code_to_channel() {
       "+refs/heads/${ch}:refs/remotes/origin/${ch}" 2>/dev/null || true
   fi
   fetch_err="$(mktemp)"
-  if ! timeout 120 git fetch --no-tags origin \
-      "+refs/heads/${ch}:refs/remotes/origin/${ch}" 2>"$fetch_err"; then
+  if ! fetch_from_origin 120 "+refs/heads/${ch}:refs/remotes/origin/${ch}" 2>"$fetch_err"; then
     # Last resort: full heads fetch (still no tags).
-    if ! timeout 180 git fetch --no-tags origin \
-        '+refs/heads/*:refs/remotes/origin/*' 2>>"$fetch_err"; then
+    if ! fetch_from_origin 180 '+refs/heads/*:refs/remotes/origin/*' 2>>"$fetch_err"; then
       err "Could not fetch origin/${ch}. Check network / GitHub access."
       [[ -s "$fetch_err" ]] && warn "git: $(tr '\n' ' ' <"$fetch_err" | head -c 300)"
       rm -f "$fetch_err"
@@ -1408,16 +1432,50 @@ sync_code_to_channel() {
     fi
   fi
   rm -f "$fetch_err"
-  if ! git rev-parse --verify "origin/${ch}" >/dev/null 2>&1; then
+  if ! FETCHED_COMMIT="$(git rev-parse --verify -q "origin/${ch}^{commit}")"; then
+    FETCHED_COMMIT=""
     err "Remote branch origin/${ch} not found after fetch."
     warn "Try: git fetch origin '+refs/heads/${ch}:refs/remotes/origin/${ch}'"
     return 1
   fi
-  # Keep runtime files; hard-sync tree to the channel tip.
-  git checkout -f -B "$ch" "origin/${ch}"
-  git reset --hard "origin/${ch}"
+}
+
+# Put the downloaded code in place; downloads it first when that was not done yet.
+sync_code_to_channel() {
+  local ch
+  ch="$(normalize_channel "${1:-${INSTALL_CHANNEL:-main}}")"
+  if [[ -z "$FETCHED_COMMIT" ]]; then
+    fetch_channel_code "$ch" || return 1
+    [[ -n "$FETCHED_COMMIT" ]] || return 0
+  fi
+  local commit="$FETCHED_COMMIT" label="origin/${ch}"
+  FETCHED_COMMIT=""
+  # Keep runtime files; hard-sync the tree to the downloaded commit.
+  if [[ -n "${PGCLOCK_REF:-}" ]]; then
+    label="$PGCLOCK_REF"
+    git checkout -f -q --detach "$commit" || return 1
+  else
+    git checkout -f -q -B "$ch" "$commit" || return 1
+  fi
+  git reset --hard -q "$commit" || return 1
   git_clean_keep_runtime
-  ok "Code synced to origin/${ch}"
+  ok "Code synced to ${label} (${commit:0:12})"
+}
+
+# Code that does not know the database's migration cannot run on it: refuse
+# before anything stops or changes.
+ensure_code_not_older_than_schema() {
+  [[ -n "$FETCHED_COMMIT" ]] || return 0
+  local revision
+  revision="$(db_schema_revision)"
+  [[ "$revision" =~ ^[A-Za-z0-9_]+$ ]] || return 0
+  git cat-file -e "${FETCHED_COMMIT}:alembic/versions" 2>/dev/null || return 0
+  if git grep -q -E "^revision(: *str)? *= *[\"']${revision}[\"']" "$FETCHED_COMMIT" -- alembic/versions; then
+    return 0
+  fi
+  err "The database is newer (${revision}) than the version you chose — nothing was changed."
+  warn "Choose the channel this server runs on (dev), or wait until that version reaches main."
+  return 1
 }
 
 point_origin_at_repo() {
@@ -1429,31 +1487,28 @@ point_origin_at_repo() {
 }
 
 # PGCLOCK_REF pins a tag or full commit SHA instead of the channel tip.
-sync_code_to_ref() {
-  local ref="$1" commit fetch_err
+fetch_pinned_code() {
+  local ref="$1" fetch_err
   if [[ "$ref" == -* || "$ref" =~ [[:space:]] ]]; then
     err "PGCLOCK_REF is not a valid tag or commit: ${ref}"
     return 1
   fi
-  info "Syncing code to pinned ref ${ref}…"
+  info "Downloading pinned ref ${ref}…"
   fetch_err="$(mktemp)"
   # A plain fetch lands the ref (branch, tag or SHA) on FETCH_HEAD without
   # needing a matching local ref, which a --no-tags clone never has.
-  if ! timeout 120 git fetch --no-tags origin "$ref" 2>"$fetch_err"; then
+  if ! fetch_from_origin 120 "$ref" 2>"$fetch_err"; then
     err "Could not fetch ${ref}. Use an existing tag or a full commit SHA."
     [[ -s "$fetch_err" ]] && warn "git: $(tr '\n' ' ' <"$fetch_err" | head -c 300)"
     rm -f "$fetch_err"
     return 1
   fi
   rm -f "$fetch_err"
-  if ! commit="$(git rev-parse --verify -q 'FETCH_HEAD^{commit}')"; then
+  if ! FETCHED_COMMIT="$(git rev-parse --verify -q 'FETCH_HEAD^{commit}')"; then
+    FETCHED_COMMIT=""
     err "${ref} does not point at a commit."
     return 1
   fi
-  git checkout -f -q --detach "$commit"
-  git reset --hard -q "$commit"
-  git_clean_keep_runtime
-  ok "Code pinned to ${ref} (${commit:0:12})"
 }
 
 panel_is_installed() {
@@ -1705,7 +1760,83 @@ cmd_xray() {
   restart_service_if_any
 }
 
+has_terminal() { { : </dev/tty; } 2>/dev/null; }
+
+# Install on a server whose panel is already set up. Prints update, repair or
+# cancel; scripts without a terminal keep the old meaning: repair.
+choose_existing_install_action() {
+  local choice=""
+  if ! has_terminal; then
+    echo repair
+    return 0
+  fi
+  _menu_line "  ${Y}!${N} PGClockBot is already installed in ${SCRIPT_DIR}."
+  _menu_line "  ${B}1)${N} Update   New version, with a backup and automatic rollback (recommended)"
+  _menu_line "  ${B}2)${N} Repair   Reinstall packages, database access and the service; data is kept"
+  _menu_line "  ${B}0)${N} Back     Change nothing"
+  prompt_read choice "  ${B}Select${N}: "
+  case "$choice" in
+    1) echo update ;;
+    2) echo repair ;;
+    *) echo cancel ;;
+  esac
+}
+
+# A repair may be the cure for a database that does not answer, so a missing
+# backup asks the operator instead of ending the repair.
+backup_before_repair() {
+  cp -a .env ".env.bak.$(date +%Y%m%d%H%M%S)" || return 1
+  if [[ -z "$(db_schema_revision)" ]]; then
+    warn "The database cannot be read — repairing without a database backup"
+    return 0
+  fi
+  backup_before_update && return 0
+  has_terminal && ask_yn "Continue the repair without a backup?" N
+}
+
 cmd_install() {
+  local rc=0
+  acquire_update_lock || return 1
+  if ! panel_is_installed || [[ ! -f data/setup_complete.flag ]]; then
+    run_install "$@"
+    rc=$?
+    release_update_lock
+    return "$rc"
+  fi
+  case "$(choose_existing_install_action)" in
+    update)
+      release_update_lock
+      cmd_update "$@"
+      return
+      ;;
+    cancel)
+      info "Cancelled; nothing was changed."
+      release_update_lock
+      return 0
+      ;;
+  esac
+  # Same guard as an update: a repair that stops halfway puts the old version back.
+  # Called plainly, so `set -e` still ends the repair at the first error.
+  update_guard_begin
+  run_install "$@"
+  rc=$?
+  update_guard_end
+  return "$rc"
+}
+
+# Everything a repair must do before it touches the running panel.
+prepare_repair() {
+  fetch_channel_code "$INSTALL_CHANNEL" || return 1
+  ensure_code_not_older_than_schema || return 1
+  backup_before_repair || return 1
+  UPDATE_PREV_COMMIT="$(git rev-parse -q --verify HEAD 2>/dev/null || true)"
+  UPDATE_PREV_BRANCH="$(git symbolic-ref -q --short HEAD 2>/dev/null || true)"
+  UPDATE_PREV_SCHEMA="$(db_schema_revision)"
+  UPDATE_STOPPED=1
+  stop_service_if_any
+}
+
+run_install() {
   # Optional $1 = main|dev (menu passes this; env PGCLOCK_CHANNEL is fallback).
   set_install_channel "${1:-}"
   banner_small "Install (${INSTALL_CHANNEL})"
@@ -1730,6 +1861,9 @@ cmd_install() {
   INSTALL_SSL_DOMAIN=""
   INSTALL_SSL_EMAIL=""
 
+  if [[ -f .env && -f data/setup_complete.flag ]]; then
+    prepare_repair || return 1
+  fi
   sync_code_to_channel "$INSTALL_CHANNEL" || return 1
   # Re-resolve interpreter after possible channel sync (venv may need recreate).
   ensure_python || return 1
@@ -1806,6 +1940,7 @@ PY
   fi
 
   # Migrate schema BEFORE systemd — otherwise uvicorn never binds while init_db hangs.
+  UPDATE_SCHEMA_ATTEMPTED=1
   ensure_db_schema || return 1
 
   step "systemd service"
@@ -1823,10 +1958,15 @@ PY
     fi
   else
     warn "systemd unit missing — starting panel in background"
+    # The background process would inherit the lock and hold it for good.
+    release_update_lock
     nohup "${SCRIPT_DIR}/.venv/bin/python" "${SCRIPT_DIR}/run.py" \
       >/tmp/pgclock-panel.log 2>&1 &
     ok "Panel started (pid $!) · log: /tmp/pgclock-panel.log"
   fi
+
+  # From here on the new version runs; a failed health check is reported, not rolled back.
+  UPDATE_STOPPED=0
 
   step "Panel health"
   local health_ok=0
@@ -2183,6 +2323,10 @@ run_update() {
   cp -a .env ".env.bak.$(date +%Y%m%d%H%M%S)"
   ok ".env backup created"
 
+  # Download while the old version still serves, so a network problem costs no downtime.
+  fetch_channel_code "$INSTALL_CHANNEL" || return 1
+  ensure_code_not_older_than_schema || return 1
+
   # Backup tools + systemd PATH (pg_dump must be visible to the backup and the service).
   ensure_pg_client_tools || true
   # While the old version still runs: a failed backup leaves the panel untouched.
@@ -2232,7 +2376,7 @@ run_update() {
   ensure_monitor_xray || true
 
   print_success "Update complete" \
-    "Config:     .env kept (WEB_HOST forced public if it was loopback)" \
+    "Config:     .env kept" \
     "Backup:     data/backups/ (pre-update)" \
     "Schema:     migrated before restart" \
     "Logs:       journalctl -u ${SERVICE_NAME} -f"
@@ -2273,17 +2417,17 @@ cmd_edit_env() {
 cmd_web_panel() {
   while true; do
     banner_small "Web panel"
-    local port user ip
+    local port user
     port="$(env_get WEB_PORT 9000)"
     user="$(web_username)"
-    ip="$(detect_server_ip)"
-    echo -e "  Login URL : ${B}http://${ip}:${port}/login${N}"
+    echo -e "  Login URL : ${B}$(panel_public_base_url)/login${N}"
     echo -e "  Health    : ${B}http://127.0.0.1:${port}/health${N}"
     echo -e "  Username  : ${B}${user}${N}"
     echo ""
     echo -e "  ${B}1)${N} Reset web password"
     echo -e "  ${B}2)${N} Check /health"
     echo -e "  ${B}3)${N} Allow firewall port ${port}/tcp"
+    echo -e "  ${B}4)${N} SSL certificate"
     echo -e "  ${B}0)${N} Back"
     echo ""
     local choice=""
@@ -2320,6 +2464,7 @@ cmd_web_panel() {
         fi
         pause
         ;;
+      4) cmd_ssl ;;
       0) return 0 ;;
       "") ;;
       *) err "Invalid option." ; pause ;;
@@ -2407,16 +2552,37 @@ cmd_service() {
   done
 }
 
+# Move the backups and .env next to the project folder; prints where they are.
+# .env holds the password of the database, which an uninstall leaves in place.
+keep_backups_outside() {
+  local kept item
+  kept="${SCRIPT_DIR}-kept-$(date +%Y%m%d%H%M%S)"
+  mkdir -m 700 "$kept" || return 1
+  for item in data/backups .env; do
+    [[ -e "$item" ]] || continue
+    mv "$item" "$kept/" || return 1
+  done
+  printf '%s\n' "$kept"
+}
+
 cmd_uninstall() {
   banner_small "Uninstall"
-  warn "FULL uninstall removes EVERYTHING for this bot:"
-  warn "  systemd service, running processes, .venv, data, .env, backups,"
-  warn "  and the entire project folder: ${SCRIPT_DIR}"
-  warn "PostgreSQL system packages and the 'pgclock' database are NOT dropped"
-  warn "(safe default — remove manually if you want a full DB wipe)."
-  if ! ask_yn "Continue full uninstall?" "N"; then
-    info "Cancelled."
+  warn "This removes the panel from this server: ${SCRIPT_DIR}"
+  warn "  systemd service, running processes, .venv, data and .env"
+  warn "PostgreSQL and the 'pgclock' database are NOT dropped (remove them manually for a full wipe)."
+  local keep=1 kept="" word=""
+  if ! ask_yn "Keep the backups and .env in a folder next to it?" "Y"; then
+    keep=0
+    warn "The backups in data/backups will be deleted too. There is no way back."
+  fi
+  prompt_read word "  ${B}Type uninstall to continue${N}: "
+  if [[ "${word,,}" != "uninstall" ]]; then
+    info "Cancelled; nothing was changed."
     return 0
+  fi
+  if [[ "$SCRIPT_DIR" == "/" || "$SCRIPT_DIR" == "$HOME" || ! -f "$SCRIPT_DIR/pgclock.sh" ]]; then
+    err "${SCRIPT_DIR} is not a project folder that can be deleted."
+    return 1
   fi
 
   # Stop & remove systemd
@@ -2428,6 +2594,14 @@ cmd_uninstall() {
     ok "systemd unit removed"
   else
     info "No systemd unit found."
+  fi
+
+  if [[ "$keep" -eq 1 ]]; then
+    if ! kept="$(keep_backups_outside)"; then
+      err "The backups could not be moved out — the project folder was not deleted."
+      return 1
+    fi
+    ok "Backups and .env kept in ${kept}"
   fi
 
   # Remove global CLI marker/binary when it points at this install
@@ -2447,12 +2621,6 @@ cmd_uninstall() {
   info "Stopping leftover processes..."
   pkill -f "${SCRIPT_DIR}/.venv/bin/python .*run.py" 2>/dev/null || true
   pkill -f "python .*${SCRIPT_DIR}/run.py" 2>/dev/null || true
-  # free web port if still held
-  local port
-  port="$(env_get WEB_PORT 9000)"
-  if command -v fuser >/dev/null 2>&1; then
-    fuser -k "${port}/tcp" 2>/dev/null || true
-  fi
 
   local root="$SCRIPT_DIR"
   info "Deleting project folder: ${root}"
@@ -2464,6 +2632,9 @@ cmd_uninstall() {
   printf '%s  SUCCESS · Full uninstall complete%s\n' "$G" "$N" > /dev/tty
   printf '%s==========================================%s\n' "$G" "$N" > /dev/tty
   printf '  Removed: %s\n' "$root" > /dev/tty
+  if [[ -n "$kept" ]]; then
+    printf '  Kept:    %s\n' "$kept" > /dev/tty
+  fi
   printf '  Reinstall:\n' > /dev/tty
   printf '    bash <(curl -fsSL https://raw.githubusercontent.com/Mrclocks/PGClockBot/main/get.sh)\n' > /dev/tty
   printf '%s==========================================%s\n\n' "$G" "$N" > /dev/tty
@@ -2994,6 +3165,15 @@ print_status_box() {
   fi
 }
 
+cmd_backup_now() {
+  banner_small "Backup"
+  if ask_yn "Include .env (tokens and passwords), needed to move to a new server?" Y; then
+    run_cli backup --note menu --with-env
+  else
+    run_cli backup --note menu
+  fi
+}
+
 show_menu() {
   clear > /dev/tty 2>/dev/null || printf '\033c' > /dev/tty
   banner
@@ -3001,23 +3181,94 @@ show_menu() {
   {
     printf '  %sMenu%s\n' "$O" "$N"
     printf '  %s────%s\n' "$DIM_LINE" "$N"
-    printf '  %s1)%s  Install main   Stable channel (recommended)\n' "$O" "$N"
-    printf '  %s2)%s  Install dev    Development channel\n' "$O" "$N"
-    printf '  %s3)%s  Update main    Pull origin/main (keep .env)\n' "$O" "$N"
-    printf '  %s4)%s  Update dev     Pull origin/dev (keep .env)\n' "$O" "$N"
-    printf '  %s5)%s  Edit .env      Tokens, panel URL, ports\n' "$O" "$N"
-    printf '  %s6)%s  Web panel      URL, password reset, health\n' "$O" "$N"
-    printf '  %s7)%s  Service        Status / restart / logs\n' "$O" "$N"
-    printf '  %s8)%s  Status         Quick health overview\n' "$O" "$N"
-    printf '  %s9)%s  Doctor         Read-only diagnostics (OK/WARN/FAIL)\n' "$O" "$N"
-    printf '  %s10)%s Uninstall      Remove EVERYTHING (full wipe)\n' "$O" "$N"
-    printf '  %s11)%s Setup Xray     Install/repair the connection-test core\n' "$O" "$N"
-    printf '  %s12)%s SSL            Certificate status, issue, renew\n' "$O" "$N"
-    printf '  %s13)%s Restore        Restore a backup file on this server\n' "$O" "$N"
-    printf '  %s14)%s Proxy          Telegram / panel / payment through a proxy\n' "$O" "$N"
+    printf '  %s1)%s  Install & update   Install main/dev, Update main/dev, uninstall\n' "$O" "$N"
+    printf '  %s2)%s  Backup & restore   Create a backup, restore one\n' "$O" "$N"
+    printf '  %s3)%s  Panel access       URL, password reset, firewall, SSL\n' "$O" "$N"
+    printf '  %s4)%s  Service            Start, stop, restart, logs\n' "$O" "$N"
+    printf '  %s5)%s  Settings           .env, proxy, connection-test core\n' "$O" "$N"
+    printf '  %s6)%s  Diagnose           Status overview, doctor\n' "$O" "$N"
     printf '  %s0)%s  Exit\n' "$O" "$N"
     echo ""
   } > /dev/tty
+}
+
+# Run one menu option in its own subshell: with `set -e`, a failing option would
+# otherwise close the whole menu. Not called from a condition, so errexit still
+# stops the option at its first error.
+run_option() {
+  local rc
+  trap : INT
+  set +e
+  ( trap - INT; set -e; "$@" )
+  rc=$?
+  set -e
+  trap - INT
+  if [[ ! -f "${SCRIPT_DIR}/pgclock.sh" ]]; then
+    exit 0  # uninstalled
+  fi
+  if [[ "$rc" -ne 0 ]]; then
+    err "This option did not finish (code ${rc}); see the messages above."
+  fi
+  return 0
+}
+
+# menu_group "Title" "Label|Description|command args"…
+menu_group() {
+  local title="$1" choice i label about action
+  shift
+  while true; do
+    banner_small "$title"
+    {
+      for (( i = 1; i <= $#; i++ )); do
+        IFS='|' read -r label about action <<<"${!i}"
+        printf '  %s%d)%s %-15s %s\n' "$B" "$i" "$N" "$label" "$about"
+      done
+      printf '  %s0)%s Back\n\n' "$B" "$N"
+    } > /dev/tty
+    choice=""
+    prompt_read choice "  ${B}Select${N}: "
+    case "$choice" in
+      0) return 0 ;;
+      "") continue ;;
+    esac
+    if [[ ! "$choice" =~ ^[0-9]{1,2}$ ]] || (( choice < 1 || choice > $# )); then
+      err "Invalid option."
+      pause
+      continue
+    fi
+    IFS='|' read -r label about action <<<"${!choice}"
+    # shellcheck disable=SC2086 # the action is a fixed command with its arguments
+    run_option $action
+    pause
+  done
+}
+
+menu_install() {
+  menu_group "Install & update" \
+    "Update main|Newest stable version, with backup and rollback|cmd_update main" \
+    "Update dev|Newest development version|cmd_update dev" \
+    "Install main|First install, or repair this one (stable)|cmd_install main" \
+    "Install dev|First install, or repair (development)|cmd_install dev" \
+    "Uninstall|Remove the panel; backups are kept by default|cmd_uninstall"
+}
+
+menu_backup() {
+  menu_group "Backup & restore" \
+    "Backup now|Save a backup in data/backups|cmd_backup_now" \
+    "Restore|Restore a backup file on this server|cmd_restore_server"
+}
+
+menu_settings() {
+  menu_group "Settings" \
+    "Edit .env|Tokens, panel URL, ports|cmd_edit_env" \
+    "Proxy|Telegram / panel / payment through a proxy|cmd_proxy" \
+    "Setup Xray|Install or repair the connection-test core|cmd_xray"
+}
+
+menu_diagnose() {
+  menu_group "Diagnose" \
+    "Status|Quick health overview|cmd_status" \
+    "Doctor|Read-only diagnostics (OK/WARN/FAIL)|cmd_doctor"
 }
 
 run_menu() {
@@ -3026,23 +3277,28 @@ run_menu() {
     local choice=""
     prompt_read choice "  ${B}Select option${N}: "
     case "${choice}" in
-      1|install-main|install_main) cmd_install main ; pause ;;
-      2|install-dev|install_dev)   cmd_install dev  ; pause ;;
-      3|update-main|update_main)   cmd_update main  ; pause ;;
-      4|update-dev|update_dev)     cmd_update dev   ; pause ;;
-      5|env|edit)  cmd_edit_env ; pause ;;
-      6|web)       cmd_web_panel ;;
-      7|service)   cmd_service ;;
-      8|status)    cmd_status ; pause ;;
-      9|doctor)    cmd_doctor ; pause ;;
-      10|uninstall) cmd_uninstall ; pause ;;
-      11|xray) cmd_xray ; pause ;;
-      12|ssl) cmd_ssl ;;
-      13|restore) cmd_restore_server || true ; pause ;;
-      14|proxy) cmd_proxy ;;
-      # Back-compat shortcuts — honor .env / PGCLOCK_CHANNEL when set
-      install|i) cmd_install "" ; pause ;;
-      update|u)  cmd_update ""  ; pause ;;
+      1) menu_install ;;
+      2|backup)    menu_backup ;;
+      3|web|panel) run_option cmd_web_panel ;;
+      4|service)   run_option cmd_service ;;
+      5|settings)  menu_settings ;;
+      6|diagnose)  menu_diagnose ;;
+      # Words typed instead of numbers, and the numbers 7-14 of the previous menu.
+      install-main|install_main) run_option cmd_install main ; pause ;;
+      install-dev|install_dev)   run_option cmd_install dev  ; pause ;;
+      update-main|update_main)   run_option cmd_update main  ; pause ;;
+      update-dev|update_dev)     run_option cmd_update dev   ; pause ;;
+      install|i)      run_option cmd_install "" ; pause ;;
+      update|u)       run_option cmd_update ""  ; pause ;;
+      env|edit)       run_option cmd_edit_env ; pause ;;
+      7)              run_option cmd_service ;;
+      8|status)       run_option cmd_status ; pause ;;
+      9|doctor)       run_option cmd_doctor ; pause ;;
+      10|uninstall)   run_option cmd_uninstall ; pause ;;
+      11|xray)        run_option cmd_xray ; pause ;;
+      12|ssl)         run_option cmd_ssl ;;
+      13|restore)     run_option cmd_restore_server ; pause ;;
+      14|proxy)       run_option cmd_proxy ;;
       0|exit|q|quit)
         echo ""
         ok "Bye."

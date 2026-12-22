@@ -191,6 +191,8 @@ def register_backup_pages(app, *, render, require_admin, get_db):
             else " — بدون .env"
         )
         sent_note = await _after_manual_backup(session, result)
+        if result.get("limit_warning"):
+            sent_note += f" — {result['limit_warning']}"
         return RedirectResponse(
             "/settings?tab=backup&ok="
             + quote(

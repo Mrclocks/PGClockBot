@@ -22,6 +22,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import zipfile
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -34,7 +35,7 @@ from sqlalchemy import make_url
 from app.config import DATA_DIR, ROOT_DIR, get_settings
 from app.db.alembic_runner import alembic_config, current_revision
 from app.services.backup_env import env_value, write_private_bytes, write_private_file
-from app.services.backup_postgres import BackupDatabaseError, dump_database
+from app.services.backup_postgres import BackupDatabaseError, database_size, dump_database
 from app.services.backup_restore import (
     DATA_TREES,
     NOT_POSTGRES_BACKUP_MESSAGE,
@@ -67,8 +68,25 @@ RESTORE_STATUS_FILE = DATA_DIR / "backup_restore.json"
 RESTORE_NOTICE_FILE = DATA_DIR / "backup_restore_notice.json"
 RESTORE_NOTICE_MAX_AGE_SEC = 7 * 24 * 3600
 MAGIC = "pgclock-backup-v1"
-# Uploads, receipts and guide files of a large shop; the 2 GiB expanded-size limit still applies.
-MAX_ARCHIVE_MEMBERS = 20000
+# Limits against a hostile upload. A backup this panel makes is checked against them right away, so
+# the admin never keeps an archive that a restore would refuse.
+MAX_ARCHIVE_MEMBERS = 200_000
+MAX_EXPANDED_BYTES = 20 * 1024 * 1024 * 1024
+LIMIT_WARNING_SHARE = 0.8
+LIMIT_WARNING_MESSAGE = (
+    "حجم داده‌های بکاپ به سقف مجاز نزدیک است ({files} فایل، {size})؛ "
+    "فایل‌های قدیمی و بی‌استفاده را پاک کنید تا بکاپ بعدی رد نشود."
+)
+INVALID_BUILD_MESSAGE = "بکاپ ساخته‌شده از بررسی سلامت رد شد و نگه داشته نشد. علت: {reason}"
+NO_SPACE_MESSAGE = (
+    "فضای خالی دیسک برای ساخت بکاپ کافی نیست (لازم: حدود {need}، آزاد: {free}). "
+    "بکاپ‌های قدیمی را پاک کنید یا فضای دیسک را بیشتر کنید."
+)
+BUILD_DIR_PREFIX = ".build-"
+BUILD_DIR_MAX_AGE_SEC = 24 * 3600
+BUILD_MARGIN_BYTES = 64 * 1024 * 1024
+# A compressed dump next to the live database, which also holds indexes and free space.
+DUMP_SHARE_OF_DATABASE = 0.5
 
 # The word an admin types in the web panel to confirm a restore; the route checks it again.
 RESTORE_CONFIRM_PHRASE = "ریستور"
@@ -249,14 +267,12 @@ def read_manifest(zip_path: Path) -> dict[str, Any] | None:
 def validate_backup_archive(zip_path: Path) -> tuple[bool, str, dict[str, Any] | None]:
     if not zip_path.is_file():
         return False, "فایل بکاپ یافت نشد", None
-    max_members = MAX_ARCHIVE_MEMBERS
-    max_uncompressed = 2 * 1024 * 1024 * 1024  # 2 GiB expanded
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
             if zf.testzip() is not None:
                 return False, "آرشیو آسیب دیده است", None
             infos = zf.infolist()
-            if len(infos) > max_members:
+            if len(infos) > MAX_ARCHIVE_MEMBERS:
                 return False, "تعداد فایل‌های بکاپ بیش از حد مجاز است", None
             total_uncompressed = 0
             for info in infos:
@@ -264,8 +280,8 @@ def validate_backup_archive(zip_path: Path) -> tuple[bool, str, dict[str, Any] |
                 if name.startswith("/") or ".." in name.split("/"):
                     return False, "مسیر ناامن داخل بکاپ", None
                 total_uncompressed += max(0, int(info.file_size or 0))
-                if total_uncompressed > max_uncompressed:
-                    return False, "حجم uncompressed بکاپ بیش از حد مجاز است", None
+                if total_uncompressed > MAX_EXPANDED_BYTES:
+                    return False, "حجم بازشدهٔ بکاپ بیش از حد مجاز است", None
             names = set(zf.namelist())
             if MANIFEST_NAME not in names:
                 return False, "manifest.json موجود نیست", None
@@ -325,6 +341,53 @@ def _copy_data_files(data_tmp: Path, *, with_secrets: bool) -> list[dict[str, An
     return members
 
 
+def _data_files_size() -> int:
+    total = 0
+    for tree_name in DATA_TREES + SECRET_TREES:
+        for path in (DATA_DIR / tree_name).rglob("*"):
+            try:
+                if path.is_file() and not path.is_symlink():
+                    total += path.stat().st_size
+            except OSError:
+                log.debug("could not size %s for the backup", path, exc_info=True)
+    return total
+
+
+def _ensure_room_for_build() -> None:
+    """Refuse before the long work when the disk cannot hold the copy and the archive made from it."""
+    dump = int(database_size() * DUMP_SHARE_OF_DATABASE)
+    need = 2 * (_data_files_size() + dump) + BUILD_MARGIN_BYTES
+    free = shutil.disk_usage(BACKUP_DIR).free
+    if free < need:
+        raise BackupDatabaseError(NO_SPACE_MESSAGE.format(need=_human_size(need), free=_human_size(free)))
+
+
+def _clear_abandoned_builds() -> None:
+    """Remove build folders of runs that were killed; a fresh one may belong to another process."""
+    for folder in BACKUP_DIR.glob(f"{BUILD_DIR_PREFIX}*"):
+        try:
+            if time.time() - folder.stat().st_mtime > BUILD_DIR_MAX_AGE_SEC:
+                shutil.rmtree(folder)
+        except OSError:
+            log.warning("could not remove abandoned backup build %s", folder.name, exc_info=True)
+
+
+def _limit_warning(files: list[dict[str, Any]]) -> str:
+    size = sum(int(item["size"]) for item in files)
+    share = max(len(files) / MAX_ARCHIVE_MEMBERS, size / MAX_EXPANDED_BYTES)
+    if share < LIMIT_WARNING_SHARE:
+        return ""
+    return LIMIT_WARNING_MESSAGE.format(files=len(files), size=_human_size(size))
+
+
+def _ensure_restorable(out_path: Path) -> None:
+    """Check the archive the way a restore will; one that fails is deleted and reported."""
+    valid, reason, _manifest = validate_backup_archive(out_path)
+    if not valid:
+        out_path.unlink(missing_ok=True)
+        raise BackupDatabaseError(INVALID_BUILD_MESSAGE.format(reason=reason))
+
+
 def _current_web_secret() -> str:
     env_path = ROOT_DIR / ".env"
     try:
@@ -364,8 +427,11 @@ def create_backup(
         backup_id = f"{stamp}-{uuid4().hex[:8]}"
         out_path = BACKUP_DIR / f"{BACKUP_PREFIX}{backup_id}.zip"
         db_engine = DB_ENGINE
+        _clear_abandoned_builds()
+        _ensure_room_for_build()
 
-        with tempfile.TemporaryDirectory(prefix="pgclock-bak-") as tmp:
+        # Built on the data disk: /tmp is often a small partition or memory.
+        with tempfile.TemporaryDirectory(prefix=BUILD_DIR_PREFIX, dir=BACKUP_DIR) as tmp:
             tmp_root = Path(tmp)
             data_tmp = tmp_root / "data"
             data_tmp.mkdir(parents=True, exist_ok=True)
@@ -467,6 +533,7 @@ def create_backup(
                     for item in files_meta:
                         zf.write(tmp_root / item["path"], item["path"])
 
+        _ensure_restorable(out_path)
         archive_sha = _sha256_file(out_path)
         sidecar = out_path.with_suffix(".json")
         manifest["archive_sha256"] = archive_sha
@@ -505,6 +572,7 @@ def create_backup(
             "file_count": manifest["file_count"],
             "note": manifest["note"],
             "db_engine": db_engine,
+            "limit_warning": _limit_warning(files_meta),
         }
 
 
