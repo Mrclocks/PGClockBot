@@ -56,7 +56,7 @@ class SidebarPerRoleTests(unittest.TestCase):
                                        "پیام گروهی", "بازاریابی", "مشتری و سرویس", "تنظیمات ربات"])
         self.assertLessEqual(len(nav["shop"]), 10)
         self.assertEqual(nav["pg"][0], "نمای کلی پاسارگارد")
-        self.assertEqual(nav["pg"][-1], "تست اتصال سرویس")
+        self.assertEqual(nav["pg"][-1], "اینباندها")
 
     def test_reseller_gets_an_account_section_and_only_shop_items(self) -> None:
         sections = build_sidebar(RESELLER, path="/home")

@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.billing_reports import rows_csv, shop_finance_rows
-from app.services.finance_tabs import finance_tab_access
+from app.services.finance_desks import visible_finance_tabs
 
 PAGE = "/finance/payg"
 
@@ -26,7 +26,7 @@ def register_billing_report_pages(app: FastAPI, *, render: Callable, require_adm
                           session: AsyncSession = Depends(get_db)) -> Any:
         rows = await shop_finance_rows(session, month_start=_month_start())
         return render(request, "payg_report.html",
-                      {"staff": staff, "rows": rows, "finance_access": finance_tab_access(staff)})
+                      {"staff": staff, "rows": rows, "finance_access": await visible_finance_tabs(session, staff)})
 
     @app.get(f"{PAGE}.csv")
     async def payg_report_csv(staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)) -> Response:

@@ -30,6 +30,8 @@ HEALTH = "health"
 HEALTH_HREF = TOOLS_LIST_HREF + "/health"
 RETRIAL = "retrial"
 RETRIAL_HREF = TOOLS_LIST_HREF + "/retrial"
+CONNECTION_TEST = "connection_test"
+CONNECTION_TEST_HREF = "/connection-status"
 MAINTENANCE = "maintenance"
 MAINTENANCE_HREF = TOOLS_LIST_HREF + "/maintenance"
 
@@ -60,6 +62,10 @@ _MAINTENANCE = ToolSection(
     MAINTENANCE, "نگهداری سرور", MAINTENANCE_HREF,
     "ربات‌ها، کش، همگام‌سازی، راه‌اندازی مجدد و تعمیر نصب", "sliders",
 )
+_CONNECTION_TEST = ToolSection(
+    CONNECTION_TEST, "تست اتصال سرویس", CONNECTION_TEST_HREF,
+    "پیشرفته و آزمایشی؛ تا خودتان راه‌اندازی نکنید خاموش است", "nodes",
+)
 _RETRIAL = ToolSection(
     RETRIAL, "ریست کاربران تست", RETRIAL_HREF,
     "تست دوباره برای همه، خریدارها یا کاربران بدون خرید", "trial",
@@ -74,6 +80,7 @@ _GROUP_LAYOUT: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("پاکسازی", (SERVICE_CLEANUP, ORDER_CLEANUP)),
     ("کاربران تست", (RETRIAL,)),
     ("نگهداری", (HEALTH, MAINTENANCE, BACKUP)),
+    ("پیشرفته", (CONNECTION_TEST,)),
 )
 
 
@@ -129,8 +136,10 @@ def tool_sections(staff: Mapping[str, Any] | None) -> tuple[ToolSection, ...]:
         HEALTH: is_owner_staff(staff),
         MAINTENANCE: is_owner_staff(staff),
         BACKUP: is_owner_staff(staff),
+        CONNECTION_TEST: is_owner_staff(staff),
     }
-    by_key = {s.key: s for s in (_SERVICE_CLEANUP, _ORDER_CLEANUP, _RETRIAL, _HEALTH, _MAINTENANCE, _BACKUP)}
+    tools = (_SERVICE_CLEANUP, _ORDER_CLEANUP, _RETRIAL, _HEALTH, _MAINTENANCE, _BACKUP, _CONNECTION_TEST)
+    by_key = {s.key: s for s in tools}
     return tuple(by_key[key] for _label, keys in _GROUP_LAYOUT for key in keys if allowed[key])
 
 

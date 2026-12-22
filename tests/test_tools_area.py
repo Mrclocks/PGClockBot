@@ -14,7 +14,8 @@ from tests.test_update_owner_only import OWNER_SESSION, SHOP_SESSION, RoutesHarn
 
 ROW_HREF = re.compile(r'<a class="hub-row" href="([^"]+)"')
 ROW_LINK = re.compile(r'<a class="settings-nav-item" href="([^"]+)"')
-OWNER_TOOLS = ["/service-cleanup", "/finance?tab=orders&amp;settings=cleanup", "/tools/retrial", "/tools/health", "/tools/maintenance", "/settings?tab=backup"]
+OWNER_TOOLS = ["/service-cleanup", "/finance?tab=orders&amp;settings=cleanup", "/tools/retrial", "/tools/health", "/tools/maintenance", "/settings?tab=backup",
+               "/connection-status"]
 
 
 class ToolsAreaHarness(RoutesHarness):
@@ -99,7 +100,7 @@ class ToolsMenuTests(ToolsAreaHarness):
         return html.split('<nav class="settings-nav', 1)[1].split("</nav>", 1)[0]
 
     async def test_a_tool_page_has_the_menu_after_its_header_with_the_page_marked(self) -> None:
-        for path in ("/service-cleanup", "/tools/retrial", "/tools/health", "/tools/maintenance"):
+        for path in ("/service-cleanup", "/tools/retrial", "/tools/health", "/tools/maintenance", "/connection-status"):
             with self.subTest(path=path):
                 html = (await self.get(OWNER_SESSION, path)).text
                 self.assertLess(html.index('class="page-head'), html.index('<nav class="settings-nav'))

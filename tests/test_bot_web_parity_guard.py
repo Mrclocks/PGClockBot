@@ -46,7 +46,6 @@ NAV_IN_BOT: dict[str, str] = {
     "pg_hosts": "پاسارگارد › هاست‌ها",
     "pg_inbounds": "پاسارگارد › اینباندها (فقط خواندنی، مانند وب)",
     "pg_roles": "پاسارگارد › نقش‌ها",
-    "connection_test": "پنل ادمین › وضعیت اتصال",
 }
 # Sidebar item -> what the bot has and what it lacks.
 NAV_PARTLY_IN_BOT: dict[str, str] = {

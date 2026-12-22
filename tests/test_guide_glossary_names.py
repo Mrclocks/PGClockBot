@@ -9,6 +9,8 @@ from app.services.guide_catalog import TOPICS
 from app.services.panel_alert_notifications import failures_text
 from app.services.panel_nav import NavViewer, build_sidebar
 from app.services.resellers import FEATURE_PERMS
+from app.services.tools_nav import tool_sections
+from tests.test_finance_tabs import OWNER as OWNER_STAFF
 
 # Guide topic -> (title, old name kept as a search alias)
 RENAMED = {
@@ -32,6 +34,8 @@ class GuideGlossaryTests(unittest.TestCase):
 
     def test_topic_titles_match_the_owner_sidebar(self) -> None:
         labels = {item.label for section in build_sidebar(OWNER, path="/") for item in section.items}
+        # The connection test sits in the tools list, not in the sidebar.
+        labels |= {tool.label for tool in tool_sections(OWNER_STAFF)}
         for topic_id in ("home", "inbox", "settings-panel", "bot-dashboard", "finance", "connection-status"):
             self.assertIn(TOPICS[topic_id]["title"], labels, topic_id)
 

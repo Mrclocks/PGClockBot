@@ -50,9 +50,9 @@ CAMPAIGNS_HREF = "/campaigns"
 TOOLS_KEY = "tools"
 # The tools entry opens the list of the «ابزار و پاکسازی» area (app/api/tools_pages.py); its pages light it too.
 TOOLS_LIST_HREF = "/tools"
-TOOLS_ACTIVE_PREFIXES: tuple[str, ...] = (TOOLS_LIST_HREF, "/service-cleanup")
+TOOLS_ACTIVE_PREFIXES: tuple[str, ...] = (TOOLS_LIST_HREF, "/service-cleanup", "/connection-status")
 # Bar keys saved by an older release, read as the entry that replaced them.
-LEGACY_DOCK_KEYS: dict[str, str] = {"service_cleanup": TOOLS_KEY}
+LEGACY_DOCK_KEYS: dict[str, str] = {"service_cleanup": TOOLS_KEY, "connection_test": TOOLS_KEY}
 
 # Phone bottom bar: dashboard and plans, then the most used pages the viewer may open. The action center
 # is not here: it has its own button with a count in the phone header.
@@ -307,7 +307,6 @@ _PG_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("pg_hosts", "هاست‌ها", "/pg/hosts", "globe", _pg("pg_hosts"), _starts("/pg/hosts")),
     _ItemSpec("pg_templates", "قالب‌ها", "/pg/templates", "template", _pg("pg_templates"), _starts("/pg/templates")),
     _ItemSpec("pg_inbounds", "اینباندها", "/pg/inbounds", "inbound", _pg("pg_inbounds"), _starts("/pg/inbounds")),
-    _ItemSpec("connection_test", "تست اتصال سرویس", "/connection-status", "pulse", _owner, _starts("/connection-status")),
 )
 
 def _items(specs: Iterable[_ItemSpec], viewer: NavViewer, loc: NavLocation) -> list[NavItem]:

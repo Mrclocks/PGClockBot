@@ -21,7 +21,7 @@ from app.services.authz import authz_from_staff, can_shop
 from app.services.blupal_webhook import webhook_address as blupal_webhook_address
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.finance_charts import finance_charts, method_segments
-from app.services.finance_tabs import finance_tab_access
+from app.services.finance_desks import visible_finance_tabs
 from app.services.list_query import (
     DEFAULT_LIST_PAGE_SIZE,
     build_list_pager,
@@ -271,7 +271,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "automation_missing_bots": [],
             "automation_flash_err": request.query_params.get("error"),
             "cancel_flash_err": request.query_params.get("error"),
-            "finance_access": finance_tab_access(staff),
+            "finance_access": await visible_finance_tabs(session, staff),
         }
         ctx.update(export_ctx)
 
