@@ -125,6 +125,8 @@ class RoleUsageTests(PgRoleCase):
         self.assertNotIn("/pg/nodes/3/usage", (await self.get("/pg/nodes")).text)
         self.assertEqual((await self.get("/pg/nodes/3/usage")).status_code, 403)
         self.use_usage({"nodes": {"read": True, "stats": True}})
+        self.panel.get_nodes = AsyncMock(return_value=[{"id": 3, "name": "n3"}])
+        self.assertIn("/pg/nodes/3/usage", (await self.get("/pg/nodes")).text)
         self.assertEqual((await self.get("/pg/nodes/3/usage")).status_code, 200)
 
     async def test_a_shop_never_sees_the_usage_of_an_admin(self) -> None:

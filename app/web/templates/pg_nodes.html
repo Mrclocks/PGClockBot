@@ -69,7 +69,7 @@
           <span class="byte-size reseller-quota-line">{{ n.get('_traffic_total_text') or '—' }}</span>
         </td>
         <td class="col-actions">
-          {% if n.get('id') and (can_reconnect or can_update or can_delete) %}
+          {% if n.get('id') and (can_see_usage or can_reconnect or can_update or can_delete) %}
           {% call row_actions() %}
             {% if can_see_usage %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-node-usage"
