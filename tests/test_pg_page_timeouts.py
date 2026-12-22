@@ -18,6 +18,7 @@ ACTIONS = (
     "/pg/admins/ali/edit",
     "/pg/admins/ali/reset-usage",
     "/pg/users/7/owner",
+    "/pg/nodes/3/edit",
 )
 FORM = {
     "reason": "cleanup", "name": "x", "address": "a.example", "remark": "h", "admin_username": "ali",
