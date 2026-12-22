@@ -54,6 +54,7 @@ from app.bot.list_pages import Page, page_of, pager_row
 from app.bot.payg_review_entries import PAYG_REVIEW
 from app.bot.plan_catalog_entries import OPEN_ADDONS_CALLBACK, OPEN_CATEGORIES_PREFIX
 from app.bot.service_cleanup_entries import ADMIN_SERVICE_CLEANUP, SHOP_SERVICE_CLEANUP
+from app.bot.trust_entries import ADMIN_TRUST, SHOP_TRUST
 from app.bot.upkeep_entries import ADMIN_ORDER_PURGE, ADMIN_SERVER_TOOLS, SHOP_ORDER_PURGE
 from app.bot.shop_marketing_entries import (
     ADMIN_DISCOUNT_RULES,
@@ -970,6 +971,8 @@ def _reseller_group_extras(group_id: str, profile, ui: dict | None) -> list[Inli
             extras.append(_hub_entry_button(ui, SHOP_TRIAL_USERS))
         if has_bot_perm(profile, "service_cleanup"):
             extras.append(_hub_entry_button(ui, SHOP_SERVICE_CLEANUP))
+        if has_bot_perm(profile, "payments"):
+            extras.append(_hub_entry_button(ui, SHOP_TRUST))
     elif group_id == "sales" and has_bot_perm(profile, "orders_purge"):
         extras.append(_hub_entry_button(ui, SHOP_ORDER_PURGE))
     elif group_id == "reports":
@@ -1179,7 +1182,7 @@ def admin_users_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
     ]
     # Search leads: finding one customer is what the owner opens this screen for most.
     lead = _take_lead(buttons, "adm:users:search")
-    buttons[1:1] = [_hub_entry_button(ui, ADMIN_TRIAL_USERS)]
+    buttons[1:1] = [_hub_entry_button(ui, ADMIN_TRUST), _hub_entry_button(ui, ADMIN_TRIAL_USERS)]
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK, lead=lead)
 
 

@@ -17,7 +17,7 @@ from app.services.action_center import check_pg_connection
 from app.services.authz import authz_from_staff, can_shop
 from app.services.customer_marks import has_customer_notes_permission, save_marks
 from app.services.db_safe import rollback_quiet
-from app.services.gift_codes import delete_gift_code, gift_code_scope, parse_expiry_days
+from app.services.gift_codes import delete_gift_code, gift_code_scope, parse_expiry
 from app.services.pg_panel_access import is_pg_panel_blocked
 from app.services.staff_audit import actor_from_staff, add_staff_action
 from app.services.shop_scope import is_platform_admin, shop_owner_id, ShopScopeError, assert_order_retry_in_scope
@@ -45,10 +45,11 @@ def _gift_rules(form, *, current_expiry: datetime | None = None) -> dict:
         percent=number("percent", 0), max_discount_toman=number("max_discount_toman"),
         max_uses=number("max_uses", 1 if "max_uses" not in form else None),
         max_uses_per_user=number("max_uses_per_user"),
-        expires_at=parse_expiry_days(
-            str(form.get("expires_in_days") or ""),
+        expires_at=parse_expiry(
+            str(form.get("expires_date") or ""),
+            str(form.get("expires_time") or ""),
             current=current_expiry,
-            shown=str(form.get("expires_in_days_shown") or ""),
+            shown=str(form.get("expires_shown") or ""),
         ),
         first_purchase_only=str(form.get("first_purchase_only") or "") in {"1", "on", "true"},
         purchase_types=form.getlist("purchase_types"),
