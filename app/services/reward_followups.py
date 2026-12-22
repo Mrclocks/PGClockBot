@@ -9,13 +9,13 @@ of the rows that stay. Every step is idempotent, so running one twice changes no
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from enum import StrEnum
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import RewardFollowup
+from app.py_compat import StrEnum
 
 # Long enough for the request that opened the row to finish its own steps.
 FIRST_RETRY = timedelta(minutes=5)
