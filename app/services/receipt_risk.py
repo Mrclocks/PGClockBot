@@ -5,30 +5,41 @@ receipt now gets a level and the reasons behind it, from one aggregate query ove
 customer's payments in the payment's own shop:
 
 - the same image was sent for another payment (``receipt_fingerprints``);
-- a payment of this customer was rejected in the last ``REJECTION_WINDOW``;
+- staff rejected a receipt of this customer in the last ``REJECTION_WINDOW`` (a payment the shop's own
+  flow closed, such as a changed payment method or a failed delivery, says nothing about the customer);
 - several receipts arrived within ``BURST_WINDOW``;
 - the customer has no approved payment in this shop yet (shown, but not enough alone).
 
 The label is advice for a person. Only when the shop turns on ``HOLD_KEY`` does a «بررسی دقیق»
-receipt skip automatic approval and wait for a reviewer instead. A check that fails is
+receipt skip automatic approval, at once or scheduled, and wait for a reviewer instead. A check that fails is
 labelled «بررسی دقیق» too, so the hold never turns into an approval by accident.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import Order, Payment, PaymentStatus
+from app.services.receipt_clear_texts import CLEAR_NOTE
+from app.services.stale_receipts import STALE_RECEIPT_NOTE
 
 ENABLED_KEY = "receipt_risk_enabled"
 HOLD_KEY = "receipt_risk_hold_auto_approve"
 RISK_DEFAULTS = {ENABLED_KEY: "1", HOLD_KEY: "0"}
 LEVEL_LOW = "low"
 LEVEL_REVIEW = "review"
+TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+# Notes of payments closed without anyone judging the receipt: staff emptying the queue, or an approval
+# undone because the order was already settled.
+NEUTRAL_REJECT_NOTES = (CLEAR_NOTE, STALE_RECEIPT_NOTE, "order already delivered", "order already paid")
+# An approved payment put back after its delivery failed («delivery_failed», «delivery_failed_refunded»).
+DELIVERY_FAILED_PREFIX = "delivery_failed"
 BURST_WINDOW = timedelta(minutes=15)
 BURST_RECEIPTS = 3
 REJECTION_WINDOW = timedelta(days=30)
@@ -74,6 +85,31 @@ def classify(reasons: list[str]) -> ReceiptRisk:
     return ReceiptRisk(level=level, reasons=tuple(reasons))
 
 
+def holds_auto_approval(settings: Mapping[str, str]) -> bool:
+    """Whether the shop keeps «بررسی دقیق» receipts away from automatic approval."""
+    return all(
+        str(settings.get(key, RISK_DEFAULTS[key])).strip().lower() in TRUE_VALUES for key in (ENABLED_KEY, HOLD_KEY)
+    )
+
+
+def _rejected_by_staff() -> ColumnElement[bool]:
+    """Staff looked at the receipt and refused it; every other closing leaves no reviewer or a neutral note."""
+    note = func.coalesce(Payment.review_note, "")
+    return and_(
+        Payment.status == PaymentStatus.REJECTED.value,
+        Payment.reviewed_by.is_not(None),
+        not_(or_(note.in_(NEUTRAL_REJECT_NOTES), note.startswith(DELIVERY_FAILED_PREFIX, autoescape=True))),
+    )
+
+
+def _arrived_since(since: datetime) -> ColumnElement[bool]:
+    """A receipt left for a person loses ``receipt_at``; its payment's own time still counts for a burst."""
+    return or_(
+        Payment.receipt_at >= since,
+        and_(Payment.receipt_at.is_(None), Payment.receipt_file_id.is_not(None), Payment.created_at >= since),
+    )
+
+
 def _flag(condition):
     return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
 
@@ -92,8 +128,8 @@ async def assess_receipt(
     prior_approved, rejections, recent = (await session.execute(
         select(
             _flag(and_(Payment.status == PaymentStatus.APPROVED.value, Payment.id < int(payment.id))),
-            _flag(and_(Payment.status == PaymentStatus.REJECTED.value, Payment.created_at >= now - REJECTION_WINDOW)),
-            _flag(Payment.receipt_at >= now - BURST_WINDOW),
+            _flag(and_(_rejected_by_staff(), Payment.created_at >= now - REJECTION_WINDOW)),
+            _flag(_arrived_since(now - BURST_WINDOW)),
         )
         .select_from(Payment)
         .outerjoin(Order, Order.id == Payment.order_id)

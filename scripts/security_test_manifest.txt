@@ -640,6 +640,8 @@ tests/test_update_database_guard.py
 tests/test_command_center_navigation.py
 tests/test_cli_english_output.py
 tests/test_receipt_risk.py
+# An old «رد» button never rejects an order that is paid or delivered.
+tests/test_order_reject_button.py
 tests/test_receipt_auto_approval_policy.py
 tests/test_auto_renew_offer.py
 tests/test_cashback_topup.py
