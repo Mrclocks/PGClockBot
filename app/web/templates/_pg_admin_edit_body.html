@@ -1,0 +1,47 @@
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_sec, ds_switch, ds_unlimited, ds_foot %}
+{#- Body of «ویرایش ادمین» (pg_admin_edit_pages.py). ``target`` is an EditableAdmin, ``roles`` what may be handed on. -#}
+{% if target.can_update %}
+<form method="post" action="/pg/admins/{{ target.username | urlencode }}/edit" class="form-stack ds-body" id="pg-admin-edit-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  {% call ds_sec('دسترسی', extra_class='ds-sec-first') %}
+    <label class="form-field">نام کاربری
+      <input value="{{ target.username }}" dir="ltr" readonly />
+    </label>
+    <label class="form-field">نقش
+      <select name="role_id">
+        {% set role_ids = roles | map(attribute='id') | list %}
+        {% if target.role_id not in role_ids %}
+        <option value="" selected>{{ (target.raw.get('role') or {}).get('name') or 'نقش فعلی' }}</option>
+        {% endif %}
+        {% for role in roles %}
+        <option value="{{ role.id }}"{% if role.id == target.role_id %} selected{% endif %}>{{ role.name }}</option>
+        {% endfor %}
+      </select>
+      <small class="muted">فقط نقش‌هایی که از حساب متصل پنل بالاتر نیستند</small>
+    </label>
+    <div class="ds-rows">
+      {{ ds_switch('enabled', 'فعال', 'با خاموش شدن، این ادمین دیگر وارد پاسارگارد نمی‌شود', checked=target.is_enabled) }}
+    </div>
+  {% endcall %}
+  {% call ds_sec('سقف حجم') %}
+    {{ ds_unlimited('سقف حجم کل', 'data_limit_gb', 'pg-admin-edit-gb', 'گیگ', value=target.data_limit_text, step='any') }}
+  {% endcall %}
+  {% call ds_sec('رمز و یادداشت') %}
+    {% if target.password_editable %}
+    <label class="form-field">رمز تازه
+      <input name="password" type="password" autocomplete="new-password" dir="ltr" />
+      <small class="muted">خالی: رمز عوض نمی‌شود. حداقل ۱۲ نویسه با دو رقم، دو حرف بزرگ، دو حرف کوچک و یک نماد</small>
+    </label>
+    {% else %}
+    <div class="ds-note">{{ icon('info') }}<span>رمز این ادمین همان رمز ورودش به وب‌پنل است و از «ویرایش دسترسی ادمین فرعی» عوض می‌شود.</span></div>
+    {% endif %}
+    <label class="form-field">یادداشت
+      <textarea name="note" rows="2" maxlength="500">{{ target.note }}</textarea>
+    </label>
+  {% endcall %}
+  {{ ds_foot('ذخیره') }}
+</form>
+{% else %}
+<div class="ds-note">{{ icon('info') }}<span>حساب متصل پنل فقط می‌تواند مصرف این ادمین را ریست کند.</span></div>
+{% endif %}

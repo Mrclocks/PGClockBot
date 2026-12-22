@@ -46,11 +46,11 @@
 {%- endmacro %}
 
 {# Number field where 0 means «no limit»: the «نامحدود» toggle sets 0 and locks the field. #}
-{% macro ds_unlimited(label, name, id, unit, value=0) -%}
+{% macro ds_unlimited(label, name, id, unit, value=0, step=none) -%}
 <div class="form-field">
   <span class="ds-label-row"><span class="ds-label-text">{{ label }}</span>
     <button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#{{ id }}" aria-label="{{ label }} نامحدود">نامحدود</button></span>
-  <span class="ds-unit" data-unlimited-label="نامحدود"><input name="{{ name }}" id="{{ id }}" type="number" min="0" value="{{ value }}" inputmode="numeric" dir="ltr" aria-label="{{ label }}" /><span class="ds-unit-label">{{ unit }}</span></span>
+  <span class="ds-unit" data-unlimited-label="نامحدود"><input name="{{ name }}" id="{{ id }}" type="number" min="0"{% if step %} step="{{ step }}"{% endif %} value="{{ value }}" inputmode="{{ 'decimal' if step else 'numeric' }}" dir="ltr" aria-label="{{ label }}" /><span class="ds-unit-label">{{ unit }}</span></span>
 </div>
 {%- endmacro %}
 
@@ -93,6 +93,19 @@
   <div class="ds-foot-btns">
     <button type="submit" class="{{ primary_class }}"{% if primary_id %} id="{{ primary_id }}"{% endif %}>{{ label_icon(label) }}{{ label }}</button>
     {% if cancel %}<button type="button" class="btn btn-ghost" data-modal-close>{{ icon_svg('close', 'btn-ico') }}انصراف</button>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{# A modal whose body is loaded from the server each time it opens (table-list.js, fragment-form.js). The opener is a
+   button with data-modal-open="<id>", data-modal-load="<url>" and data-modal-load-target="<id>-body". The fragment is
+   a form.form-stack.ds-body with its own ds_foot, or read-only ds_sec blocks inside div.ds-stack. #}
+{% macro ds_fragment_modal(id, icon, title, tone='pg') -%}
+<div class="ui-modal ds" id="{{ id }}" hidden data-fragment-modal>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="{{ id }}-title">
+    {{ ds_modal_head(icon, title, id ~ '-title', tone=tone) }}
+    <div id="{{ id }}-body" class="fragment-body" data-load-fragment aria-live="polite"></div>
   </div>
 </div>
 {%- endmacro %}

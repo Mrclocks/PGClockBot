@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit %}
+{% from "_ds.html" import ds_fragment_modal %}
 {% block title %}کاربران پاسارگارد{% endblock %}
 {#- A column the panel sorts across every user, not just this page; a second click returns to the newest first.
    ``aria-sort`` marks the order in effect; panel.js follows ``data-sort-href`` on a click. -#}
@@ -119,6 +120,10 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
               data-hwid="{{ u.get('hwid_limit') if u.get('hwid_limit') is not none else '' }}"
               data-groups="{{ gids|join(',') }}">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
+            {% if can_change_owner and uid %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-owner"
+              data-modal-load="/pg/users/{{ uid }}/owner" data-modal-load-target="modal-pg-user-owner-body">{{ icon('reseller', 'btn-ico') }}تغییر مالک</button>
+            {% endif %}
             {% if can_disable and not disabled and uid %}
             <form method="post" action="/pg/users/{{ uid }}/disable" data-confirm-reason="1" data-confirm-reason-label="علت غیرفعال‌سازی" data-confirm-reason-name="reason" data-confirm="این کاربر غیرفعال شود؟" data-confirm-title="غیرفعال‌سازی" data-confirm-warn="1" data-confirm-label="غیرفعال"><input type="hidden" name="reason" value="" /><button class="btn btn-ghost btn-sm" type="submit">{{ icon('power', 'btn-ico') }}غیرفعال</button></form>
             {% endif %}
@@ -170,6 +175,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   {% endif %}
   {% endif %}
 </div>
+
+{% if can_change_owner %}{{ ds_fragment_modal('modal-pg-user-owner', 'reseller', 'تغییر مالک کاربر') }}{% endif %}
 
 {% if can_create %}
 {% set default_mode = 'template' if require_template or (can_template_create and not can_custom_create) else 'custom' %}

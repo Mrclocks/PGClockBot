@@ -1,0 +1,17 @@
+"""Registers the focused PasarGuard page modules that live outside ``pg_pages``."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from fastapi import FastAPI
+
+from app.api.pg_admin_edit_pages import register_pg_admin_edit_pages
+from app.api.pg_user_owner_pages import register_pg_user_owner_pages
+
+REGISTRARS = (register_pg_admin_edit_pages, register_pg_user_owner_pages)
+
+
+def register_pg_extra_pages(app: FastAPI, *, render: Callable, require_pg_perm: Callable, get_db: Callable) -> None:
+    for register in REGISTRARS:
+        register(app, render=render, require_pg_perm=require_pg_perm, get_db=get_db)

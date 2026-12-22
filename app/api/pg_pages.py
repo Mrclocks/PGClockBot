@@ -58,6 +58,7 @@ from app.services.pg_user_sort import column_sort_href, get_sorted_users, parse_
 from app.services.pg_overview_view import overview_view, owner_user_counts
 from app.services.pg_access import (
     admins_page_hint,
+    staff_may_change_pg_admins,
     staff_may_delete_pg_admin,
     staff_pg_action,
     staff_pg_writes,
@@ -787,6 +788,7 @@ def register_pg_pages(
                 can_revoke=actions["revoke_sub"],
                 can_disable=actions["disable"],
                 can_enable=actions["enable"],
+                can_change_owner=is_platform_admin(staff) and staff_pg_action(staff, "users", "set_owner"),
                 active="pg_users",
             ),
         )
@@ -2012,6 +2014,7 @@ def register_pg_pages(
         admins = []
         roles = []
         web_status: dict = {}
+        viewer_admin = ""
         reseller_plans = []
         admin_usage: dict = {}
         try:
@@ -2039,6 +2042,7 @@ def register_pg_pages(
                 admins = await pg.get_admins_simple()
             # PasarGuard lists every admin to any account that may read admins; keep this account's own.
             scope = await load_admin_scope(pg)
+            viewer_admin = (scope.viewer_username or "").strip().lower()
             admins = await visible_admins(session, scope, [a for a in admins or [] if isinstance(a, dict)])
             roles = await pg.get_admin_roles()
             roles_by_id = {
@@ -2103,6 +2107,9 @@ def register_pg_pages(
                 reseller_plans=reseller_plans,
                 feature_perms=FEATURE_PERMS,
                 owner_can_toggle_oversell=is_explicit_owner_staff(staff),
+                can_edit_admins=staff_may_change_pg_admins(staff, "update"),
+                can_reset_admins=staff_may_change_pg_admins(staff, "reset_usage"),
+                viewer_admin=viewer_admin,
                 flash_err=err,
                 flash_ok=ok,
                 active="pg_admins",

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import switch, oversell_create_switch, row_actions, modal_title, page_header, act_label %}
+{% from "_ds.html" import ds_fragment_modal %}
 {% block title %}ادمین‌های پاسارگارد{% endblock %}
 {% block content %}
 {% call(slot) page_header('admins', 'ادمین‌های پاسارگارد', 'pg', help='pg-admins') %}
@@ -133,6 +134,19 @@
             <button type="button" class="btn btn-sm btn-ghost"
               data-modal-open="modal-reseller-{{ loop.index }}">{{ icon('plus', 'btn-ico') }}اعطای نماینده</button>
             {% endif %}
+            {% if uname and src != 'reseller' and key != viewer_admin and (can_edit_admins or can_reset_admins) and not (a.get('role') or {}).get('is_owner') %}
+            {% if can_edit_admins %}
+            <button type="button" class="btn btn-sm btn-ghost" data-modal-open="modal-pg-admin-edit"
+              data-modal-load="/pg/admins/{{ uname | urlencode }}/edit" data-modal-load-target="modal-pg-admin-edit-body">{{ icon('edit', 'btn-ico') }}ویرایش ادمین</button>
+            {% endif %}
+            {% if can_reset_admins %}
+            <form method="post" action="/pg/admins/{{ uname | urlencode }}/reset-usage" data-confirm-reason="1" data-confirm-reason-label="علت ریست مصرف" data-confirm-reason-name="reason"
+              data-confirm="مصرف ثبت‌شدهٔ ادمین «{{ uname }}» صفر شود؟ مصرف کاربرهایش تغییر نمی‌کند." data-confirm-title="ریست مصرف ادمین" data-confirm-warn="1" data-confirm-label="ریست">
+              <input type="hidden" name="reason" value="" />
+              <button class="btn btn-sm btn-ghost" type="submit">{{ icon('refresh', 'btn-ico') }}ریست مصرف</button>
+            </form>
+            {% endif %}
+            {% endif %}
             {% if uname %}
             <form method="post" action="/pg/admins/{{ uname }}/delete"
               {% if src == 'reseller' %}
@@ -170,6 +184,8 @@
   </div>
   {% endif %}
 </div>
+
+{% if can_edit_admins %}{{ ds_fragment_modal('modal-pg-admin-edit', 'edit', 'ویرایش ادمین') }}{% endif %}
 
 {% for a in admins or [] %}
 {% set uname = (a.get('username') or '')|string %}

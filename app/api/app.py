@@ -195,6 +195,7 @@ from app.services.gateway_enable_checks import payment_tab_error
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
 from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.api.home_pages import register_home_pages
+from app.api.pg_extra_pages import register_pg_extra_pages
 from app.api.pg_pages import register_pg_pages
 from app.api.service_import_assign_pages import register_service_import_assign_pages
 from app.api.service_import_pages import register_service_import_pages
@@ -1586,6 +1587,7 @@ def create_api_app(lifespan=None) -> FastAPI:
         require_pg_perm=require_pg_perm,
         get_db=get_db,
     )
+    register_pg_extra_pages(app, render=render, require_pg_perm=require_pg_perm, get_db=get_db)
     from app.api.reseller_pages import register_reseller_pages
     from app.api.security import register_security_pages
     from app.api.shop_settings import register_shop_settings

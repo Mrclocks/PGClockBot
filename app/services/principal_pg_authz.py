@@ -171,7 +171,7 @@ def local_safety_allows_pg_action(
         "org_principals",
     }:
         return False
-    if res == "users" and act in {"sudo", "transfer_owner"}:
+    if res == "users" and act in {"sudo", "transfer_owner", "set_owner"}:
         return False
     return True
 
