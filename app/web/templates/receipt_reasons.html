@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
-{% from "macros.html" import row_actions, page_header, act_label %}
+{% from "macros.html" import row_actions, page_header, act_label, num_stepper %}
 {% from "_ds.html" import ico, ds_switch, ds_sec, ds_modal_head, ds_foot %}
 
 {# Add / edit form of one reason. ``key`` is its reference or 'new'; ``d`` the values to show (the stored reason,
@@ -26,6 +26,20 @@
           <small class="muted">زیر متن «رد پرداخت» برای مشتری فرستاده می‌شود؛ محترمانه و بدون اتهام بنویسید.</small>
         </label>
       {% endcall %}
+      {% call ds_sec('امتیاز اعتماد') %}
+        <div class="form-field"><span>کسر امتیاز</span>
+          {{ num_stepper('penalty', d.penalty if d else 0, 5, 0, penalty_max, aria_label='کسر امتیاز') }}
+          <small class="muted">با این دلیل، این مقدار از امتیاز اعتماد مشتری کم می‌شود. صفر یعنی بی‌اثر.</small>
+        </div>
+        {% set days = d.duration_days if d and d.duration_days is integer else none %}
+        <label class="form-field">مدت اثر
+          <select name="duration" class="select-block">
+            {% for choice in duration_choices(days) %}
+            <option value="{{ choice or 0 }}"{% if choice == (days if d else 90) %} selected{% endif %}>{{ (choice | num) ~ ' روز' if choice else 'همیشگی' }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      {% endcall %}
       {% call ds_sec('نمایش') %}
         <div class="ds-rows">{{ ds_switch('is_enabled', 'نمایش در فهرست رد', 'خاموش: دلیل می‌ماند ولی موقع رد رسید دیده نمی‌شود.', d.is_enabled if d else true, id=mid ~ '-enabled') }}</div>
       {% endcall %}
@@ -49,7 +63,7 @@
   <p class="muted card-flush-note">موقع رد رسید یکی از این‌ها انتخاب می‌شود و متنش برای مشتری می‌رود. تا {{ max_custom | num }} دلیل اختصاصی می‌توانید اضافه کنید.</p>
   <div class="table-wrap"><table class="table-compact table-list-sm">
     <thead><tr>
-      <th>دلیل</th><th class="col-hide-sm">پیام مشتری</th><th class="col-status">وضعیت</th>
+      <th>دلیل</th><th class="col-hide-sm">پیام مشتری</th><th>کسر امتیاز</th><th class="col-status">وضعیت</th>
       <th class="col-actions"><span class="sr-only">اقدام</span></th>
       <th class="li-head" scope="col"><span class="li-count">{{ reasons | length | num }} دلیل</span></th>
     </tr></thead>
@@ -59,6 +73,7 @@
       <tr>
         <td class="li-title cell-wrap"><span dir="auto">{{ r.title }}</span></td>
         <td class="col-hide-sm li-sub cell-wrap"><span dir="auto">{{ r.customer_text }}</span></td>
+        <td class="li-value">{{ r.penalty | num }}</td>
         <td class="cell-tight li-badge"><span class="badge {{ 'ok' if r.is_enabled else 'neutral' }}">{{ 'نمایش' if r.is_enabled else 'پنهان' }}</span></td>
         <td class="col-actions">
           {% call row_actions() %}

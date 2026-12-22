@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header, act_label, empty_state, stat_strip, search_submit %}
+{% from "_trust.html" import trust_badge %}
+{% block title %}اعتماد مشتریان{% endblock %}
+{% block content %}
+<div class="ds">
+{% call(slot) page_header('payments', 'اعتماد مشتریان', back='/finance?tab=payments', back_label='مالی') %}{% endcall %}
+
+{% set q_suffix = ('&q=' ~ (q | urlencode)) if q else '' %}
+{{ stat_strip([
+  {'label': levels.risky, 'value': counts.risky | num, 'icon': 'shield-alert', 'href': '/trust?level=risky' ~ q_suffix, 'active': level == 'risky'},
+  {'label': levels.suspicious, 'value': counts.suspicious | num, 'icon': 'warn', 'href': '/trust?level=suspicious' ~ q_suffix, 'active': level == 'suspicious'},
+  {'label': levels.trusted, 'value': counts.trusted | num, 'icon': 'shield-check', 'href': '/trust?level=trusted' ~ q_suffix, 'active': level == 'trusted'},
+], 'فیلتر سطح اعتماد') }}
+
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>مشتری‌ها</h2>{% if level %}<a class="btn btn-ghost btn-sm" href="/trust{% if q %}?q={{ q | urlencode }}{% endif %}">همهٔ سطح‌ها</a>{% endif %}</div>
+  <p class="muted card-flush-note">هر مشتری با ۷۰ امتیاز شروع می‌کند. رد رسید امتیاز را کم و تأیید رسید کمی زیاد می‌کند. مشتری این امتیاز را نمی‌بیند.</p>
+  <form method="get" action="/trust" class="search-bar">
+    {% if level %}<input type="hidden" name="level" value="{{ level }}" />{% endif %}
+    <label class="search-bar-field">
+      <input name="q" value="{{ q }}" placeholder="نام، یوزرنیم یا شناسهٔ تلگرام…" maxlength="64" autocomplete="off" aria-label="جستجوی مشتری" />
+    </label>
+    {{ search_submit() }}
+  </form>
+  <div class="table-wrap"><table class="table-compact table-list-sm">
+    <thead><tr>
+      <th>مشتری</th><th>امتیاز</th><th>سابقه</th><th class="col-status">سطح</th>
+      <th class="li-head" scope="col"><span class="li-count">{{ (pager.total or 0) | num }} مشتری</span></th>
+    </tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td class="li-title"><a class="cell-name-link" href="/trust/{{ row.user.id }}" dir="auto">{{ row.user.full_name or row.user.username or row.user.telegram_id }}</a></td>
+        <td class="li-value">{{ row.trust.score | num }}</td>
+        <td class="li-sub">{{ row.trust.rejections | num }} رد{% if row.trust.fakes %}، {{ row.trust.fakes | num }} جعلی{% endif %}</td>
+        <td class="cell-tight li-badge">{{ trust_badge(row.trust) }}</td>
+      </tr>
+    {% else %}
+      {{ empty_state('با این جستجو مشتری‌ای پیدا نشد' if (q or level) else 'هنوز رسیدی رد یا تأیید نشده است', 'shield', colspan=4) }}
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if pager.has_prev or pager.has_next %}
+  {% set keep = ('&level=' ~ level if level else '') ~ q_suffix %}
+  <nav class="list-pager" aria-label="صفحه‌بندی مشتریان">
+    <p class="list-pager-meta">صفحه {{ pager.page | fa }} از {{ pager.pages | fa }}</p>
+    <div class="list-pager-actions">
+      {% if pager.has_prev %}<a class="btn btn-ghost btn-sm" href="/trust?page={{ pager.page - 1 }}{{ keep }}">قبلی</a>{% endif %}
+      {% if pager.has_next %}<a class="btn btn-ghost btn-sm" href="/trust?page={{ pager.page + 1 }}{{ keep }}">بعدی</a>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
+</div>
+
+{% if report %}
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>دلیل‌های رد در {{ report_days | num }} روز گذشته</h2></div>
+  <div class="table-wrap"><table class="table-compact">
+    <thead><tr><th>دلیل</th><th>تعداد</th></tr></thead>
+    <tbody>{% for title, count in report %}<tr><td class="cell-wrap"><span dir="auto">{{ title }}</span></td><td>{{ count | num }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+</div>
+{% endblock %}

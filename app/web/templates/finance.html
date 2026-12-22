@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_trust.html" import trust_badge %}
 {% from "_icons.html" import icon, label_icon %}
 {% from "macros.html" import ord_status, pay_status, row_actions, page_header, act_label, table_select_head, table_select_cell, table_bulk_bar, modal_title, empty_state, search_submit %}
 {% from "_stuck_order_actions.html" import stuck_close_actions %}
@@ -21,6 +22,9 @@
   {%- elif slot == 'more' %}
   {%- if can_finance_settings %}
   <a class="btn btn-ghost" href="/receipt-reasons">{{ act_label('دلیل‌های رد رسید', icon_name='edit') }}</a>
+  {%- endif %}
+  {%- if reject_reasons %}
+  <a class="btn btn-ghost" href="/trust">{{ act_label('اعتماد مشتریان', icon_name='shield-check') }}</a>
   {%- endif %}
   {%- if export_datasets %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-finance-export">{{ act_label('خروجی اکسل', icon_name='download') }}</button>
@@ -261,6 +265,8 @@
           {% else %}
           <span dir="auto">{{ uname }}</span>
           {% endif %}
+          {% set standing = (payer_trust or {}).get(p.user_id) %}
+          {% if standing and standing.is_low %}{{ trust_badge(standing) }}{% endif %}
           <span class="li-only li-id" dir="ltr">(#{{ p.id }})</span>
         </td>
         <td class="mono li-value" data-sort-value="{{ p.amount }}">{{ p.amount | money }}</td>
@@ -290,10 +296,19 @@
                     data-reject-label="پرداخت {{ p.id | num }}، {{ p.amount | money }} تومان">{{ icon('close', 'btn-ico') }}رد</button>
             {% endif %}
             {% endif %}
+            {# A gateway or Stars payment keeps a «channel:reference» here, not a photo. #}
+            {% set has_photo = p.receipt_file_id and ':' not in (p.receipt_file_id|string) %}
             {% if can_void_row %}
             <button type="button" class="btn btn-danger btn-sm" data-payment-void-open="{{ p.id }}"
+                    data-void-photo="{{ '1' if has_photo else '' }}"
                     data-void-topup="{{ '1' if p.is_wallet_topup else '' }}"
                     data-void-amount="{{ p.amount | money }}">{{ icon('close', 'btn-ico') }}ابطال</button>
+            {% endif %}
+            {% if can_flag_fake and p.status in ['approved', 'rejected', 'voided'] and has_photo and p.id not in fake_payments %}
+            <form method="post" action="/payments/{{ p.id }}/fake" data-confirm="رسید این پرداخت جعلی ثبت شود؟ امتیاز اعتماد مشتری کم می‌شود؛ مبلغ و سرویس تغییری نمی‌کند." data-confirm-title="ثبت رسید جعلی" data-confirm-danger="1" data-confirm-label="ثبت شود">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ icon('shield-alert', 'btn-ico') }}ثبت رسید جعلی</button>
+            </form>
             {% endif %}
             {% if can_retry_void %}
             <form method="post" action="/payments/{{ p.id }}/void" data-confirm="بررسی پنل و ادامهٔ ابطال انجام شود؟" data-confirm-title="ادامهٔ ابطال" data-confirm-label="ادامه">
@@ -520,6 +535,9 @@
         </label>
         <div class="ds-rows" id="payment-void-refund-field">
           {{ ds_switch('refund_to_wallet', 'مبلغ به کیف پول مشتری برگردد') }}
+        </div>
+        <div class="ds-rows" id="payment-void-fake-field">
+          {{ ds_switch('is_fake', 'رسید جعلی بود', 'امتیاز اعتماد مشتری در این فروشگاه کم می‌شود. مشتری این را نمی‌بیند.') }}
         </div>
         <p class="ds-desc" id="payment-void-topup-note" hidden>مبلغ شارژ از کیف پول مشتری کم می‌شود؛ اگر مشتری آن را خرج کرده باشد ابطال انجام نمی‌شود.</p>
       {% endcall %}

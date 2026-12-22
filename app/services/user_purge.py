@@ -30,6 +30,7 @@ SHOP_OWNED_TABLES: frozenset[str] = frozenset(
     {
         "catalog_discounts",
         "charge_codes",
+        "customer_trust_events",
         "loyalty_discount_entitlements",
         "loyalty_rewards",
         "lucky_wheel_prizes",

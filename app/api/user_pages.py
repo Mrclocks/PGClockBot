@@ -22,6 +22,7 @@ from app.services.bot_user_admin import (
     may_manage_customer_services,
 )
 from app.services.customer_marks import marks_for_staff, may_edit_private_marks
+from app.services.customer_trust import VIEW_PERMISSION, trust_of
 from app.services.account_hold_actions import customer_hold_form_context
 from app.services.service_hold_access import may_hold_services
 from app.services.service_holds import staff_hold_rows
@@ -416,6 +417,10 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
             "_user_card_body.html",
             {
                 "card": card,
+                "trust": (
+                    await trust_of(session, shop_scope, int(loaded.id))
+                    if can_shop(authz_from_staff(staff), VIEW_PERMISSION) else None
+                ),
                 **user_card_actions(staff, loaded, shop_scope=shop_scope, opened_from=request.query_params.get("from")),
             },
         )

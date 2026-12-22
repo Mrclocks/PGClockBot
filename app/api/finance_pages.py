@@ -29,6 +29,7 @@ from app.services.list_query import (
     normalize_search_q,
     parse_list_page,
 )
+from app.services import customer_trust as trust
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, extra_receipt_counts, receipt_file_id
 from app.services.receipt_reject_reasons import list_reasons, picker_items
@@ -128,6 +129,18 @@ async def _reject_reasons(session: AsyncSession, staff: dict, authz: dict, tab: 
     if tab not in {"orders", "payments"} or not can_shop(authz, "payments") or not (is_platform_admin(staff) or shop_id):
         return []
     return picker_items(await list_reasons(session, shop_id))
+
+
+async def _trust_context(session: AsyncSession, staff: dict, authz: dict, payments: list[Payment]) -> dict[str, object]:
+    """Each payer's trust and the receipts already recorded as fake, for the shown payments."""
+    shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
+    if not can_shop(authz, trust.VIEW_PERMISSION) or not (is_platform_admin(staff) or shop_id):
+        return {}
+    return {
+        "payer_trust": await trust.trust_of_many(session, shop_id, {int(p.user_id) for p in payments}),
+        "fake_payments": await trust.flagged_payment_ids(session, [int(p.id) for p in payments]),
+        "can_flag_fake": can_shop(authz, trust.ADJUST_PERMISSION),
+    }
 
 
 def register_finance_pages(app, *, render, require_staff, get_db):
@@ -497,6 +510,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 is_platform_admin(staff) or bool(shop_owner_id(staff))
             )
             ctx["payment_voids"] = await list_voids(session, [int(p.id) for p in payments])
+            ctx.update(await _trust_context(session, staff, authz, payments))
             # Soft receipt match suggestions for pending payments
             from app.services.users import on as _on
             from app.services.receipt_matching import suggest_receipt_matches

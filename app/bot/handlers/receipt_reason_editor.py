@@ -4,7 +4,7 @@
 ``shop_router`` serves whoever holds ``shop_settings`` for their own shop. The rules live in
 ``app.services.receipt_reject_reasons``; these handlers resolve the actor, call it and render.
 
-Callback data: ``rjr:<a|r>:<view>[:<reason reference>]``.
+Callback data: ``rjr:<a|r>:<view>[:<reason reference>[:<chosen number>]]``.
 """
 
 from __future__ import annotations
@@ -46,8 +46,10 @@ from app.services.receipt_reject_reasons import (
     button_label,
     create_reason,
     draft_of,
+    duration_choices,
     get_reason,
     list_reasons,
+    penalty_choices,
     remove_reason,
     set_enabled,
     update_reason,
@@ -64,6 +66,8 @@ _SETTINGS_SECTION, _SETTINGS_SUB = "texts", "texts"
 _BACK = {"a": f"adm:st:sub:{_SETTINGS_SECTION}:{_SETTINGS_SUB}", "r": f"res:st:sub:{_SETTINGS_SECTION}:{_SETTINGS_SUB}"}
 _CANCEL_CODES = {"a": "rjr_a", "r": "rjr_r"}
 _STATE_KEY = "rjr_target"
+# A new reason starts without a penalty; this is how long one lasts once it is set.
+NEW_DURATION_DAYS = 90
 
 LIST_TITLE = (
     "🚫 <b>دلیل‌های رد رسید</b>\nموقع رد رسید یکی از این‌ها را می‌زنید و متنش برای مشتری می‌رود. "
@@ -130,13 +134,15 @@ def list_view(actor: Actor, reasons: list[RejectReason]) -> View:
 def card_view(actor: Actor, reason: RejectReason) -> View:
     text = (
         f"🚫 <b>{html.escape(reason.title)}</b>\n"
-        f"وضعیت: {'نمایش در فهرست رد ✅' if reason.is_enabled else 'پنهان ⏸'}\n\n"
+        f"وضعیت: {'نمایش در فهرست رد ✅' if reason.is_enabled else 'پنهان ⏸'}\n"
+        f"کسر امتیاز اعتماد: {to_fa_digits(reason.penalty)}، {_duration_label(reason.duration_days)}\n\n"
         f"پیام مشتری:\n<blockquote>{html.escape(reason.customer_text)}</blockquote>"
     )
     edit = [_button("✏️ پیام مشتری", actor.data("t", reason.ref))]
     if not reason.is_system:
         edit.insert(0, _button("✏️ عنوان", actor.data("i", reason.ref)))
-    rows = [edit, [_button("⏸ پنهان کن" if reason.is_enabled else "▶️ نشان بده", actor.data("e", reason.ref))]]
+    numbers = [_button("📉 کسر امتیاز", actor.data("p", reason.ref)), _button("⏳ مدت اثر", actor.data("d", reason.ref))]
+    rows = [edit, numbers, [_button("⏸ پنهان کن" if reason.is_enabled else "▶️ نشان بده", actor.data("e", reason.ref))]]
     if not reason.is_system:
         rows.append([_button("🗑 حذف دلیل", actor.data("x", reason.ref))])
     elif reason.is_changed:
@@ -156,6 +162,34 @@ def _remove_view(actor: Actor, reason: RejectReason) -> View:
     return text, _markup(
         [[_button(action, actor.data("X", reason.ref))], [kb.back_button(None, actor.data("g", reason.ref))]]
     )
+
+
+def _duration_label(days: int | None) -> str:
+    return f"{to_fa_digits(days)} روز" if days else "همیشگی"
+
+
+def _choices_view(actor: Actor, reason: RejectReason, view: str) -> View:
+    """The picker of one number: a tap saves it and returns to the reason."""
+    if view == "p":
+        prompt, current = "چند امتیاز از اعتماد مشتری کم شود؟", reason.penalty
+        options = [(value, to_fa_digits(value) if value else "بی‌اثر") for value in penalty_choices(current)]
+    else:
+        prompt, current = "این کسر تا چه مدت حساب شود؟", reason.duration_days
+        options = [(value, _duration_label(value)) for value in duration_choices(current)]
+    buttons = [
+        _button(f"{'✅ ' if value == current else ''}{label}", f"{actor.data(view.upper(), reason.ref)}:{value or 0}")
+        for value, label in options
+    ]
+    rows = [buttons[start:start + 3] for start in range(0, len(buttons), 3)]
+    rows.append([kb.back_button(None, actor.data("g", reason.ref))])
+    return f"🚫 <b>{html.escape(reason.title)}</b>\n{prompt}", _markup(rows)
+
+
+async def _save_choice(session: AsyncSession, actor: Actor, ref: str, view: str, raw: str) -> View:
+    draft = draft_of(await _one(session, actor, ref))
+    value = int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 4 else -1
+    changed = replace(draft, penalty=value) if view == "P" else replace(draft, duration_days=value or None)
+    return card_view(actor, await update_reason(session, actor.shop_id, ref, changed))
 
 
 async def _all(session: AsyncSession, actor: Actor) -> list[RejectReason]:
@@ -179,6 +213,14 @@ async def _view_toggle(session: AsyncSession, actor: Actor, ref: str) -> View:
     return card_view(actor, await set_enabled(session, actor.shop_id, ref, not reason.is_enabled))
 
 
+async def _view_penalty(session: AsyncSession, actor: Actor, ref: str) -> View:
+    return _choices_view(actor, await _one(session, actor, ref), "p")
+
+
+async def _view_duration(session: AsyncSession, actor: Actor, ref: str) -> View:
+    return _choices_view(actor, await _one(session, actor, ref), "d")
+
+
 async def _view_remove_ask(session: AsyncSession, actor: Actor, ref: str) -> View:
     return _remove_view(actor, await _one(session, actor, ref))
 
@@ -192,9 +234,13 @@ _VIEWS: dict[str, Callable[[AsyncSession, Actor, str], Awaitable[View]]] = {
     "l": _view_list,
     "g": _view_card,
     "e": _view_toggle,
+    "p": _view_penalty,
+    "d": _view_duration,
     "x": _view_remove_ask,
     "X": _view_remove,
 }
+# Views that save the number at the end of the callback: penalty and duration (0 = for good).
+_SAVED_CHOICES = frozenset({"P", "D"})
 # Views that wait for typed text: (prompt, state name, whether it edits a stored reason).
 _PROMPTS: dict[str, tuple[str, str, bool]] = {
     "n": (ASK_TITLE, "title", False),
@@ -220,8 +266,11 @@ async def handle_callback(callback: CallbackQuery, session: AsyncSession, state:
             stored = (await _one(session, actor, ref)).ref if edits_stored else ""
             await state.update_data({_STATE_KEY: {"ref": stored}})
             await _ask(callback, state, actor, prompt, step)
-        elif view in _VIEWS:
-            text, markup = await _VIEWS[view](session, actor, ref)
+        elif view in _VIEWS or (view in _SAVED_CHOICES and len(parts) == 5):
+            text, markup = await (
+                _VIEWS[view](session, actor, ref) if view in _VIEWS
+                else _save_choice(session, actor, ref, view, parts[4])
+            )
             await session.commit()
             if callback.message:
                 await safe_edit_text(callback.message, text, reply_markup=markup)
@@ -241,7 +290,7 @@ async def _save(session: AsyncSession, actor: Actor, target: dict[str, Any], ste
         draft = draft_of(await _one(session, actor, ref))
         changed = replace(draft, title=typed) if step == "title" else replace(draft, customer_text=typed)
         return await update_reason(session, actor.shop_id, ref, changed)
-    return await create_reason(session, actor.shop_id, ReasonDraft(str(target.get("title") or ""), typed))
+    return await create_reason(session, actor.shop_id, ReasonDraft(str(target.get("title") or ""), typed, duration_days=NEW_DURATION_DAYS))
 
 
 async def handle_message(message: Message, session: AsyncSession, state: FSMContext, actor: Actor) -> None:
