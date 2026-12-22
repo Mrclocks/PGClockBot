@@ -20,11 +20,11 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.feature_staff import shop_bot_staff
 from app.bot.nav_input import CLEAR_ANSWER, quick_answer_rows, remember_quick_answers
 from app.db.models import BotUser, ResellerProfile
 from app.services import bot_feedback_texts as feedback
 from app.services.account_hold_actions import customer_hold_scope
-from app.services.authz import resolve_shop_permissions_from_profile
 from app.services.color_tags import COLOR_TAGS, bot_tag_button_label
 from app.services.customer_marks import has_customer_notes_permission, may_edit_private_marks, save_marks
 from app.services.reseller_access import load_reseller_actor
@@ -48,22 +48,6 @@ class CustomerToolStates(StatesGroup):
     amount = State()
     reason = State()
     block_reason = State()
-
-
-def shop_bot_staff(profile: ResellerProfile, db_user: BotUser) -> dict:
-    """The acting person as the services expect a shop staff member, scoped to this shop.
-
-    The permissions are the shop's own; the label names who acted (owner or bot admin) for
-    the staff action log.
-    """
-    handle = f"@{db_user.username}" if db_user.username else str(db_user.telegram_id)
-    return {
-        "role": "reseller",
-        "bot_user_id": int(profile.user_id),
-        "reseller_profile_id": int(profile.id),
-        "permissions": list(resolve_shop_permissions_from_profile(profile) or []),
-        "username": f"ربات: {handle}"[:64],
-    }
 
 
 def _allowed(check, staff: dict) -> bool:
