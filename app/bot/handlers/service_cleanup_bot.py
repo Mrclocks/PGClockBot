@@ -1,6 +1,6 @@
 """Service cleanup in the bot (web «پاکسازی سرویس‌ها»): the rule, the services near deletion, holds and exemptions.
 
-The rule itself (switches, days, warnings) stays on the web form; the bot shows it and links there.
+The rule itself (switches, days, warnings) is changed in ``service_cleanup_rule_bot``.
 Each service card offers «مهلت بیشتر» and «معاف از پاکسازی». Both ask for a reason and then go through
 ``service_cleanup_manage``, which re-checks the service belongs to the actor's scope in the same UPDATE
 and writes the staff log in that transaction. The platform owner works on platform services from the
@@ -21,7 +21,7 @@ from app.bot.admin_menu_entries import BACKUP_HUB_CALLBACK
 from app.bot.feature_staff import resolve_feature_staff
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.bot.nav_inline import with_inline_back
-from app.bot.service_cleanup_entries import SERVICE_CLEANUP_CALLBACK
+from app.bot.service_cleanup_entries import CLEANUP_RULE_CALLBACK, SERVICE_CLEANUP_CALLBACK
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
@@ -138,6 +138,7 @@ async def _render_summary(callback: CallbackQuery, session: AsyncSession, actor:
     policy = await load_policy(session, shop_id=actor.shop_id)
     preview = await build_preview(session, shop_id=actor.shop_id, policy=policy)
     rows = [_row_button(row) for row in preview.rows]
+    rows.append([InlineKeyboardButton(text="⚙️ قانون پاکسازی", callback_data=CLEANUP_RULE_CALLBACK)])
     rows.append([InlineKeyboardButton(text="🛡 سرویس‌های معاف", callback_data=EXEMPT_CALLBACK)])
     await _edit(callback, session, _summary_text(policy, preview), rows, actor.back)
 
