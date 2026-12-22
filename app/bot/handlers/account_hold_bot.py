@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import hold_buttons
 from app.bot import keyboards as kb
 from app.bot.auth import is_bot_owner_principal
-from app.bot.handlers.reseller_customer_tools import shop_bot_staff
+from app.bot.feature_staff import shop_bot_staff
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
 from app.services.account_hold_actions import (
