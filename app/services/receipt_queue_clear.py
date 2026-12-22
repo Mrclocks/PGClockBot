@@ -34,7 +34,7 @@ from app.services.operator_queues import receipt_queue_clause
 from app.services.order_purge import money_may_still_move
 from app.services.orders import reject_payment
 from app.services.payment_review_messages import sync_review_messages
-from app.services.receipt_clear_texts import REJECTED_ACTION
+from app.services.receipt_clear_texts import CLEAR_NOTE, REJECTED_ACTION
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,6 @@ logger = logging.getLogger(__name__)
 AGE_CHOICES: dict[str, int | None] = {"1": 1, "7": 7, "30": 30, "all": None}
 # Receipts rejected per run; a larger queue is finished by running the clear again.
 CLEAR_BATCH = 200
-CLEAR_NOTE = "پاکسازی گروهی صف رسید"
 CARD_SYNC_PAUSE_SECONDS = 0.05  # about 20 cards per second, below Telegram's overall limit
 AGE_ERROR = "بازهٔ پاکسازی نامعتبر است"
 

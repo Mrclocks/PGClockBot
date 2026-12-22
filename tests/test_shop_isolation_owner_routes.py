@@ -73,7 +73,7 @@ class OwnerShopBoundaryTests(RoutesHarness):
         await self.add_orders()
         for action in ("approve", "reject"):
             with self.subTest(action=action):
-                response = await self.post(f"/orders/71/{action}", reason="checked")
+                response = await self.post(f"/orders/71/{action}", reason="s.unreadable")
                 self.assertIn("err", parse_qs(urlsplit(response.headers["location"]).query))
                 self.assertEqual(await self.order_status(71), "awaiting_receipt")
 
@@ -106,7 +106,7 @@ class OwnerShopBoundaryTests(RoutesHarness):
                 status=PaymentStatus.PENDING.value,
             ))
             await session.commit()
-        response = await self.post("/payments/32/reject")
+        response = await self.post("/payments/32/reject", reason="s.unreadable")
         self.assertIn("err", parse_qs(urlsplit(response.headers["location"]).query))
         async with AsyncSession(bind=self.engine) as session:
             self.assertEqual((await session.get(Payment, 32)).status, PaymentStatus.PENDING.value)
@@ -114,8 +114,8 @@ class OwnerShopBoundaryTests(RoutesHarness):
     async def reject_as(self, session_cookie: dict, payment_id: int) -> AsyncMock:
         cookie = f"session={self.signer.dumps(session_cookie)}; csrf=token"
         headers = {"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test"}
-        with patch("app.api.order_review_pages.notify_payer", AsyncMock(return_value=True)) as notify:
-            response = await self.client.post(f"/payments/{payment_id}/reject", headers=headers)
+        with patch("app.services.receipt_rejection.notify_payer", AsyncMock(return_value=True)) as notify:
+            response = await self.client.post(f"/payments/{payment_id}/reject", headers=headers, data={"reason": "s.unreadable"})
         self.assertEqual(response.status_code, 303)
         return notify
 

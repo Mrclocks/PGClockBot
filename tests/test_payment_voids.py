@@ -375,3 +375,17 @@ class PaymentVoidMigrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_only_a_customers_photo_can_be_recorded_as_fake(self):
+        from types import SimpleNamespace as NS
+
+        def payment(pid, receipt):
+            return NS(id=pid, user_id=1, amount=1000, method="card", status="approved",
+                      is_wallet_topup=False, order_id=pid, receipt_file_id=receipt)
+
+        html = self.render(can_flag_fake=True, fake_payments=set(), payments=[
+            payment(21, "AgACphoto"), payment(22, "card_auto:cardpay:55"), payment(23, None),
+        ])
+        self.assertIn('action="/payments/21/fake"', html)
+        self.assertNotIn('action="/payments/22/fake"', html)
+        self.assertNotIn('action="/payments/23/fake"', html)

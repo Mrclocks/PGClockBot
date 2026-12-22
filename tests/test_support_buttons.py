@@ -70,22 +70,19 @@ class VoidNoticeTests(unittest.IsolatedAsyncioTestCase):
 
 class BotRejectionTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_rejected_buyer_gets_the_notice_with_the_support_button(self) -> None:
-        from app.bot.handlers import payments
+        from app.services import receipt_rejection
+        from app.services.receipt_reject_reasons import SYSTEM_REASONS
 
         payment = Payment(id=9, user_id=7, amount=10)
         buyer = BotUser(id=7, telegram_id=777, referral_code="b", role="user")
         session = MagicMock()
         session.get = AsyncMock(return_value=buyer)
-        callback = AsyncMock()
-        callback.data = "payrev:no:9"
-        callback.bot = MagicMock()
-        callback.bot.send_message = AsyncMock()
-        with patch.object(payments, "_payrev_load", AsyncMock(return_value=payment)), \
-                patch.object(payments, "reject_payment", AsyncMock()), \
-                patch.object(payments, "get_all_settings", AsyncMock(return_value={})):
-            await payments.pay_reject(callback, session=session, db_user=SimpleNamespace(telegram_id=1))
-        callback.bot.send_message.assert_awaited_once()
-        sent = callback.bot.send_message.await_args
+        bot = MagicMock()
+        bot.send_message = AsyncMock()
+        with patch.object(receipt_rejection, "get_all_settings", AsyncMock(return_value={})):
+            await receipt_rejection.tell_payer_rejected(session, payment, SYSTEM_REASONS[0], platform_bot=bot)
+        bot.send_message.assert_awaited_once()
+        sent = bot.send_message.await_args
         self.assertEqual(sent.args[0], 777)
         self.assertEqual(callbacks(sent.kwargs["reply_markup"]), [SUPPORT_NOTICE_CALLBACK])
         self.assertIn("پشتیبانی", sent.args[1])
