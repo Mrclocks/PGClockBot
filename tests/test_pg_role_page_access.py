@@ -299,7 +299,8 @@ class CreateAndNodePermissionTests(PgRoleCase):
     """Creating a template, group or node, and switching or deleting a node, each need their own role action."""
 
     FORM = {"name": "n1", "expire_days": "30", "data_limit_gb": "1", f"g_{ALLOWED_GROUP}": str(ALLOWED_GROUP),
-            "tag_vless": "vless", "address": "node.example.com", "port": "62050", "reason": "checked by staff"}
+            "tag_vless": "vless", "address": "node.example.com", "port": "62050", "core_config_id": "1", "api_key": "k",
+            "server_ca": "cert", "reason": "checked by staff"}
     POSTS = {
         "/pg/templates": ("templates", "create", "create_user_template"),
         "/pg/groups": ("groups", "create", "create_group"),

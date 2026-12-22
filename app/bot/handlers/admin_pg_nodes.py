@@ -21,6 +21,7 @@ from app.services.formatting import node_status_fa
 from app.services.report_rich_screens import pg_nodes_rich
 from app.services.redact import user_safe_error
 from app.services.pasarguard import get_pg
+from app.services.pg_node_form import node_create_payload
 from app.services import bot_feedback_texts as feedback
 import logging
 
@@ -99,6 +100,9 @@ async def _pg_object_gate(
 def _unused_owner_client_import_anchor():
     """Source contract: this module still references get_pg(); live Owner client is the Principal bridge."""
     return get_pg()
+
+
+NO_VALUE_TEXTS = frozenset({"-", "—"})
 
 
 class PgNodeStates(StatesGroup):
@@ -826,12 +830,11 @@ async def pg_node_create_conn(
         await ask_text(
             callback,
             state,
-            prompt="شناسهٔ هسته را بفرستید، یا «⏭ رد کردن» را بزنید:",
+            prompt="شناسهٔ هسته (عدد) را بفرستید:",
             cancel_code="adm_pg_n",
             return_to=await form_origin(state),
             fsm_state=PgNodeStates.create_core,
             edit=False,
-            quick=(SKIP_ANSWER,),
         )
 
 
@@ -867,12 +870,11 @@ async def pg_node_create_core(
         return
     raw = (message.text or "").strip()
     data = (await state.get_data()).get("node_create") or {}
-    if raw not in {"-", "—", ""}:
-        try:
-            data["core_config_id"] = parse_bot_int(raw)
-        except ValueError:
-            await message.answer("عدد معتبر بفرستید، یا «⏭ رد کردن» را بزنید.")
-            return
+    try:
+        data["core_config_id"] = parse_bot_int(raw)
+    except ValueError:
+        await message.answer("شناسهٔ هسته باید عدد باشد؛ دوباره بفرستید.")
+        return
     await state.update_data(node_create=data)
     await state.set_state(PgNodeStates.create_api_key)
     from app.bot.nav_input import ask_text
@@ -880,12 +882,11 @@ async def pg_node_create_core(
     await ask_text(
         message,
         state,
-        prompt="API Key را بفرستید، یا «⏭ رد کردن» را بزنید:",
+        prompt="API Key نود را بفرستید:",
         cancel_code="adm_pg_n",
         return_to=await form_origin(state),
         fsm_state=PgNodeStates.create_api_key,
         edit=False,
-        quick=(SKIP_ANSWER,),
     )
 
 
@@ -921,8 +922,10 @@ async def pg_node_create_api_key(
         return
     raw = (message.text or "").strip()
     data = (await state.get_data()).get("node_create") or {}
-    if raw not in {"-", "—", ""}:
-        data["api_key"] = raw
+    if not raw or raw in NO_VALUE_TEXTS:
+        await message.answer("نود بدون API Key ساخته نمی‌شود؛ آن را از پنل نود کپی کنید و بفرستید.")
+        return
+    data["api_key"] = raw
     await state.update_data(node_create=data)
     await state.set_state(PgNodeStates.create_server_ca)
     from app.bot.nav_input import ask_text
@@ -930,12 +933,11 @@ async def pg_node_create_api_key(
     await ask_text(
         message,
         state,
-        prompt="Server CA (گواهی، چندخطی مجاز) را بفرستید، یا «⏭ رد کردن» را بزنید:",
+        prompt="Server CA (گواهی، چندخطی مجاز) را بفرستید:",
         cancel_code="adm_pg_n",
         return_to=await form_origin(state),
         fsm_state=PgNodeStates.create_server_ca,
         edit=False,
-        quick=(SKIP_ANSWER,),
     )
 
 
@@ -976,27 +978,16 @@ async def pg_node_create_server_ca(
         return
     raw = (message.text or "").strip()
     data = dict((await state.get_data()).get("node_create") or {})
-    if raw not in {"-", "—", ""}:
-        data["server_ca"] = raw
-    name = str(data.get("name") or "").strip()
-    address = str(data.get("address") or "").strip()
-    if not name or not address:
-        await state.set_state(None)
-        await finish_text_step(message, state, text="اطلاعات این مرحله کامل نیست. از ابتدا شروع کنید.", inline=_nodes_back_kb())
+    if not raw or raw in NO_VALUE_TEXTS:
+        await message.answer("نود بدون گواهی سرور ساخته نمی‌شود؛ متن گواهی را کامل بفرستید.")
         return
-    payload: dict = {
-        "name": name,
-        "address": address,
-        "connection_type": data.get("connection_type") or "grpc",
-    }
-    if data.get("port") is not None:
-        payload["port"] = int(data["port"])
-    if data.get("api_key"):
-        payload["api_key"] = data["api_key"]
-    if data.get("server_ca"):
-        payload["server_ca"] = data["server_ca"]
-    if data.get("core_config_id") is not None:
-        payload["core_config_id"] = int(data["core_config_id"])
+    data["server_ca"] = raw
+    try:
+        payload = node_create_payload(data)
+    except ValueError as exc:
+        await state.set_state(None)
+        await finish_text_step(message, state, text=f"{exc}\nاز ابتدا شروع کنید.", inline=_nodes_back_kb())
+        return
     payload = sanitize_pg_object_write_payload(payload)
     await state.set_state(None)
     try:

@@ -17,7 +17,8 @@ READ_PREFIXES = ("get", "list", "fetch")
 FORM = {"csrf_token": "token", "name": "n1", "data_limit_gb": "1", "expire_days": "1", "remark": "r",
         "address": "a.example.com", "port": "443", "inbound_tag": "vless", "priority": "0", "username": "user1",
         "password": "Pass-12345", "action": "delete", "ids": "1", "reason": "checked by staff", "note": "x",
-        "group_ids": "1", "template_id": "1", "data_limit": "1", "expire": "1", "status": "active"}
+        "group_ids": "1", "template_id": "1", "data_limit": "1", "expire": "1", "status": "active",
+        "core_config_id": "1", "api_key": "k", "server_ca": "cert"}
 
 
 class UserActions(dict):

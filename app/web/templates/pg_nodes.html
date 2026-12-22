@@ -124,7 +124,7 @@
         <input name="address" required autocomplete="off" dir="ltr" placeholder="192.168.1.1" />
       </label>
       <label class="form-field">پورت
-        <input name="port" type="number" dir="ltr" placeholder="62050" />
+        <input name="port" type="number" min="1" max="65535" dir="ltr" placeholder="62050" inputmode="numeric" />
       </label>
       <label class="form-field">نوع اتصال
         <select name="connection_type">
@@ -133,13 +133,13 @@
         </select>
       </label>
       <label class="form-field">شناسه هسته (core_config_id)
-        <input name="core_config_id" type="number" dir="ltr" placeholder="1" />
+        <input name="core_config_id" type="number" min="1" required dir="ltr" placeholder="1" inputmode="numeric" />
       </label>
       <label class="form-field">API Key
-        <input name="api_key" autocomplete="off" dir="ltr" />
+        <input name="api_key" required autocomplete="off" dir="ltr" />
       </label>
       <label class="form-field">Server CA
-        <textarea name="server_ca" rows="4" dir="ltr" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+        <textarea name="server_ca" rows="4" required dir="ltr" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
       </label>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">

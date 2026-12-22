@@ -438,7 +438,7 @@ def writable_user_status(status: str | None, *, quota_changed: bool) -> str | No
     """The status to send back on a modify request, given the user's current status.
 
     A panel-computed status (``expired``, ``limited``) is never written back: when the edit
-    changes the volume or the expiry the user is re-activated, otherwise the field is left out
+    changes the quota that ran out the user is re-activated, otherwise the field is left out
     so the panel keeps its own value.
     """
     normalized = str(status or "").strip().lower()
@@ -464,6 +464,10 @@ def build_user_modify_payload(
     ``hwid_limit`` is sent when given (``0`` turns the HWID check off). ``clear_hwid_limit``
     sends an explicit ``null``, which PasarGuard reads as "inherit the role/global fallback";
     leaving both out keeps the user's current value.
+
+    A user waiting «on hold» has a period instead of an end date: a new ``expire_ts`` becomes the
+    period counted from the first connection. PasarGuard refuses the status without a period, so it
+    is left out of an edit that does not change the time.
     """
     payload: dict[str, Any] = {}
     if username is not None:
@@ -480,10 +484,24 @@ def build_user_modify_payload(
         payload["hwid_limit"] = _checked_hwid_limit(hwid_limit)
     elif clear_hwid_limit:
         payload["hwid_limit"] = None
-    status = writable_user_status(status, quota_changed=data_limit is not None or expire_ts is not None)
-    if status:
+    # A new volume cannot revive a user whose time ran out, nor new time one whose volume ran out.
+    ran_out = expire_ts if str(status or "").strip().lower() == "expired" else data_limit
+    status = writable_user_status(status, quota_changed=ran_out is not None)
+    if status == "on_hold":
+        payload.update(_on_hold_time_change(expire_ts))
+    elif status:
         payload["status"] = status
     return payload
+
+
+def _on_hold_time_change(expire_ts: int | None) -> dict[str, Any]:
+    if expire_ts is None:
+        return {}
+    # Whole minutes: the end date was computed from a clock that has moved on since.
+    seconds = round((int(expire_ts) - time.time()) / 60) * 60 if expire_ts > 0 else 0
+    if seconds <= 0:
+        raise ValueError("کاربر در انتظار اتصال بدون مدت پذیرفته نمی‌شود؛ مدت را بیشتر از صفر وارد کنید.")
+    return on_hold_payload(OnHoldStart(seconds))
 
 
 class PasarGuardClient:
