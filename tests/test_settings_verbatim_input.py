@@ -20,6 +20,7 @@ from app.bot.handlers.guide_editor import OwnerGuideInput, ShopGuideInput
 from app.bot.handlers.loyalty import LoyaltyManageStates
 from app.bot.handlers.payment_destinations_editor import OwnerDestinationInput, ShopDestinationInput
 from app.bot.handlers.plan_catalog_manage import PlanCatalogStates
+from app.bot.handlers.receipt_reason_editor import OwnerReasonInput, ShopReasonInput
 from app.bot.handlers.reseller_settings import ResellerSettingsStates
 from app.bot.verbatim_input import VERBATIM_TEXT_INPUT_STATES
 from tests.test_bot_ui_keyboard_snapshots import default_ui
@@ -111,6 +112,8 @@ class VerbatimStateNamesTests(unittest.TestCase):
             ResellerSettingsStates,
             OwnerGuideInput,
             ShopGuideInput,
+            OwnerReasonInput,
+            ShopReasonInput,
             LoyaltyManageStates,
             PlanCatalogStates,
             OwnerDestinationInput,
