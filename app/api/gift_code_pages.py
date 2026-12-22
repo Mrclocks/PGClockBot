@@ -10,8 +10,8 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.gift_codes import (
-    MAX_EXPIRY_DAYS,
     describe_code,
+    expiry_date_bounds,
     gift_code_plan_options,
     gift_code_scope,
     list_gift_codes,
@@ -57,7 +57,7 @@ def register_gift_code_pages(
                 "gift_code_details": {code.id: describe_code(code, plan_names) for code in codes},
                 "gift_code_links": {code.id: gift_code_link(bot_username, code.code) for code in codes},
                 "gift_code_plans": plans,
-                "gift_code_max_days": MAX_EXPIRY_DAYS,
+                "gift_code_expiry_bounds": expiry_date_bounds(),
                 "flash_ok": DONE_MESSAGE if flash_ok == "1" else flash_ok,
                 "flash_err": request.query_params.get("err"),
             },
