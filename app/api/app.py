@@ -25,6 +25,7 @@ from app.db.models import (
     Role,
 )
 from app.db.session import SessionLocal
+from app.api.account_security_pages import register_account_security_pages
 from app.api.error_pages import ErrorAudience, render_customer_error, request_error_audience
 from app.api.fastapi_telemetry import telemetry_options
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
@@ -59,7 +60,6 @@ from app.services.setup_wizard import (
     normalize_webhook_base_url,
     normalize_webhook_path,
     resolve_bot_update_mode,
-    revoke_setup_gate,
     rotate_setup_gate_token,
     setup_gate_cookie_max_age,
     setup_gate_ok,
@@ -134,12 +134,14 @@ from app.services.users import (
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
 from app.services.service_actions_page import SERVICE_ACTION_TABS, normalize_service_action_values, service_actions_context
 from app.services.crypto_rate_rules import normalize_rules_form, web_view as crypto_rate_web_view
+from app.services.web_sessions import session_counts
 from app.services.web_auth import (
     admin_session_version,
     load_web_admin,
     verify_password_hash,
     verify_web_admin,
 )
+from app.api.web_login import LoginFinisher, register_login_step_pages
 from app.api.catalog_discounts import register_catalog_discounts
 from app.api.random_discounts import register_random_discounts
 from app.api.connection_status_pages import register_connection_status_pages
@@ -708,6 +710,9 @@ def create_api_app(lifespan=None) -> FastAPI:
             "principal",
         }:
             raise NotAuthenticated()
+        if not await session_counts(session, user):
+            raise NotAuthenticated(login_error="این نشست بسته شده است؛ دوباره وارد شوید.")
+        request.state.session_payload = dict(user)
         if user.get("role") == "reseller":
             from sqlalchemy import select
 
@@ -727,7 +732,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                 raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
             # Password change invalidates older cookies
             pwd = (profile.web_password_hash or "")[:24]
-            if pwd and user.get("pv") != pwd:
+            if not pwd or user.get("pv") != pwd:
                 raise NotAuthenticated()
             # Live PasarGuard gate when linked to a PG admin
             if profile.pg_admin_username:
@@ -809,7 +814,7 @@ def create_api_app(lifespan=None) -> FastAPI:
             if not row or not row.is_active:
                 raise NotAuthenticated(login_error=PG_ACCESS_DENIED_MSG)
             pwd = (row.web_password_hash or "")[:24]
-            if pwd and user.get("pv") != pwd:
+            if not pwd or user.get("pv") != pwd:
                 raise NotAuthenticated()
             allowed, deny_msg = await enforce_pg_admin_web_gate(
                 session, row.pg_username, revoke_if_missing=True
@@ -1695,6 +1700,10 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.backup_pages import register_backup_pages
 
     register_backup_pages(app, render=render, require_admin=require_admin, get_db=get_db)
+    register_account_security_pages(
+        app, render=render, require_staff=require_staff, get_db=get_db, get_signer=get_signer,
+        cookie_secure=_cookie_secure,
+    )
     register_security_pages(
         app,
         render=render,
@@ -1965,6 +1974,11 @@ def create_api_app(lifespan=None) -> FastAPI:
             # Belt-and-suspenders: drop leftover session when showing the login form.
             page.delete_cookie("session", path="/")
         return page
+
+    login_finisher = LoginFinisher(
+        render=render, get_signer=get_signer, cookie_secure=_cookie_secure, redirect=_panel_redirect
+    )
+
     @app.post("/login")
     async def login_submit(
         request: Request,
@@ -2300,35 +2314,7 @@ def create_api_app(lifespan=None) -> FastAPI:
                         pg_role_id=pg_role_id,
                     )
                     home = "/pg" if pg_permissions else "/home"
-                    resp = _panel_redirect(request, home)
-                    try:
-                        cookie_val = get_signer().dumps(payload)
-                    except Exception:
-                        logging.getLogger(__name__).exception("session cookie sign failed")
-                        return render(
-                            request,
-                            "login.html",
-                            {
-                                "error": "خطای داخلی نشست — دوباره تلاش کنید",
-                                "username": typed_user,
-                            },
-                            status_code=500,
-                        )
-                    resp.set_cookie(
-                        "session",
-                        cookie_val,
-                        httponly=True,
-                        samesite="lax",
-                        max_age=SESSION_MAX_AGE,
-                        secure=_cookie_secure(request),
-                        path="/",
-                    )
-                    try:
-                        revoke_setup_gate()
-                    except Exception:
-                        logging.getLogger(__name__).exception("revoke_setup_gate failed")
-                    resp.delete_cookie("setup_gate", path="/")
-                    return resp
+                    return await login_finisher.password_accepted(request, session, payload, home)
 
         if not role:
             for k in limit_keys:
@@ -2397,48 +2383,9 @@ def create_api_app(lifespan=None) -> FastAPI:
                     home = "/pg"
                 else:
                     home = "/logout"
-        resp = _panel_redirect(request, home)
-        try:
-            cookie_val = get_signer().dumps(payload)
-        except Exception:
-            logging.getLogger(__name__).exception("session cookie sign failed")
-            return render(
-                request,
-                "login.html",
-                {
-                    "error": "ورود انجام شد ولی ذخیره نشست ناموفق بود. WEB_SECRET یا دسترسی نوشتن .env را بررسی کنید.",
-                    "username": typed_user,
-                },
-                status_code=500,
-            )
-        resp.set_cookie(
-            "session",
-            cookie_val,
-            httponly=True,
-            samesite="lax",
-            secure=_cookie_secure(request),
-            max_age=60 * 60 * 24 * 7,
-            path="/",
-        )
-        try:
-            revoke_setup_gate()
-        except Exception:
-            logging.getLogger(__name__).exception("revoke_setup_gate failed")
-        resp.delete_cookie("setup_gate", path="/")
-        return resp
+        return await login_finisher.password_accepted(request, session, payload, home)
 
-    @app.post("/logout")
-    async def logout_post():
-        resp = RedirectResponse("/login", status_code=303)
-        resp.delete_cookie("session", path="/")
-        return resp
-
-    @app.get("/logout")
-    async def logout():
-        # GET kept for bookmark/back-compat; prefer POST from the panel UI.
-        resp = RedirectResponse("/login", status_code=303)
-        resp.delete_cookie("session", path="/")
-        return resp
+    register_login_step_pages(app, finisher=login_finisher, get_db=get_db, get_session_user=get_session_user)
 
     register_plan_pages(
         app, render=render, redirect_msg=_redirect_msg, require_perm=require_perm, get_db=get_db

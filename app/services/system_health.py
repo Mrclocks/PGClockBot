@@ -45,6 +45,7 @@ CERT_WARN = timedelta(days=14)
 LINK_STALE_SECONDS = 300
 NAMED_FAILING_JOBS = 2
 NOT_CHECKED = "بررسی نشد"
+LOOPBACK = frozenset({"127.0.0.1", "::1"})
 
 # key -> (label, icon from _icons.html), in page order.
 CHECKS: dict[str, tuple[str, str]] = {
@@ -54,6 +55,7 @@ CHECKS: dict[str, tuple[str, str]] = {
     "pasarguard": ("اتصال پاسارگارد", "connection"),
     "bot": ("ربات تلگرام", "bot"),
     "ssl": ("گواهی SSL", "lock"),
+    "visitor_address": ("نشانی بازدیدکننده", "users"),
     "backup": ("آخرین بکاپ", "download"),
     "jobs": ("کارهای پس‌زمینه", "pulse"),
 }
@@ -207,6 +209,20 @@ def _last_run_failed(view: JobStatsView) -> bool:
     return view.last_success_at is None or view.last_failure_at >= view.last_success_at
 
 
+def check_visitor_address(peer: str, forwarded_for: str) -> HealthItem:
+    """Whether the login limits can tell visitors apart; behind a silent proxy everyone is one address."""
+    key = "visitor_address"
+    if get_settings().trust_proxy:
+        if forwarded_for.strip():
+            return _item(key, OK, "پراکسی نشانی هر بازدیدکننده را می‌فرستد")
+        return _item(
+            key, WARN, "پراکسی هدر X-Forwarded-For نمی‌فرستد؛ تلاش ناموفق یک نفر می‌تواند ورود همه را ۱۵ دقیقه ببندد"
+        )
+    if forwarded_for.strip() or peer in LOOPBACK:
+        return _item(key, WARN, "پنل پشت پراکسی است ولی TRUST_PROXY در ‎.env‎ خاموش است؛ همه با یک نشانی دیده می‌شوند")
+    return _item(key, OK, "نشانی هر بازدیدکننده مستقیم دیده می‌شود")
+
+
 def _parse_iso(raw: object) -> datetime | None:
     if not raw:
         return None
@@ -234,8 +250,10 @@ async def _database(session: AsyncSession) -> HealthItem:
         return _item("database", ERR, "دیتابیس پاسخ نداد")
 
 
-async def collect_health(session: AsyncSession) -> tuple[HealthGroup, ...]:
-    """All status lines, grouped as the page shows them."""
+async def collect_health(
+    session: AsyncSession, *, peer: str = "", forwarded_for: str = ""
+) -> tuple[HealthGroup, ...]:
+    """All status lines, grouped as the page shows them; ``peer`` and ``forwarded_for`` come from the request."""
     database = await _database(session)
     disk, version, pasarguard, bot, ssl, backup, jobs = await asyncio.gather(
         _guarded("disk", check_disk),
@@ -248,6 +266,6 @@ async def collect_health(session: AsyncSession) -> tuple[HealthGroup, ...]:
     )
     return (
         HealthGroup("سرور", (database, disk, version)),
-        HealthGroup("اتصال‌ها", (pasarguard, bot, ssl)),
+        HealthGroup("اتصال‌ها", (pasarguard, bot, ssl, check_visitor_address(peer, forwarded_for))),
         HealthGroup("نگهداری", (backup, jobs)),
     )

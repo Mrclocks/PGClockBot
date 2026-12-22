@@ -16,8 +16,10 @@ os.environ.setdefault("WEB_SECRET", "x" * 48)
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db import Base
+from app.services import backup as backup_mod
 from app.services import backup_schedule as schedule
 from app.services import backup_telegram as tg
+from app.services.backup_settings import PASSPHRASE_KEY, normalize_backup_setting
 from app.services.users import get_setting, set_setting
 from tests.postgres_support import scoped_async_engine
 
@@ -42,6 +44,7 @@ class _Case(unittest.IsolatedAsyncioTestCase):
         self.verified = True
         for patcher in (
             patch.object(tg, "_open_bot", return_value=self.bot),
+            patch.object(backup_mod, "BACKUP_DIR", Path(self._tmp.name)),
             patch.object(tg, "get_settings", return_value=SimpleNamespace(bot_token="999:PANEL", admin_ids=[11])),
             patch.object(schedule, "create_backup", side_effect=self._build),
             patch.object(schedule, "validate_backup_archive", side_effect=lambda path: (self.verified, "bad", {})),
@@ -70,6 +73,7 @@ class _Case(unittest.IsolatedAsyncioTestCase):
     async def enable_delivery(self) -> None:
         async with self.Session() as session:
             await set_setting(session, "backup_telegram_enabled", "1")
+            await set_setting(session, PASSPHRASE_KEY, normalize_backup_setting(PASSPHRASE_KEY, "a long passphrase"))
             await session.commit()
 
 
@@ -194,8 +198,8 @@ class BotUploadLimitTests(unittest.IsolatedAsyncioTestCase):
         message.document = SimpleNamespace(file_name="b.zip", file_size=admin_backup.BOT_DOWNLOAD_LIMIT_BYTES + 1)
         with patch("app.bot.auth.require_bot_owner", new=AsyncMock(return_value=True)), patch.object(
             admin_backup, "_is_admin", return_value=True
-        ), patch.object(admin_backup, "_download_upload_bytes", new=AsyncMock()) as download:
-            await handler(message, db_user=SimpleNamespace(id=1), state=AsyncMock())
+        ), patch.object(admin_backup, "saved_passphrase", new=AsyncMock(return_value="")), patch.object(admin_backup, "_download_upload_bytes", new=AsyncMock()) as download:
+            await handler(message, db_user=SimpleNamespace(id=1), state=AsyncMock(), session=AsyncMock())
         download.assert_not_awaited()
         self.assertIn("وب‌پنل", message.answer.await_args.args[0])
 
@@ -208,10 +212,10 @@ class BotUploadLimitTests(unittest.IsolatedAsyncioTestCase):
         refused = {"ok": False, "error": "فایل اعلام‌شده در بکاپ نیست: data/<b>x</b>"}
         with patch("app.bot.auth.require_bot_owner", new=AsyncMock(return_value=True)), patch.object(
             admin_backup, "_is_admin", return_value=True
-        ), patch.object(admin_backup, "_download_upload_bytes", new=AsyncMock(return_value=b"z")), patch.object(
+        ), patch.object(admin_backup, "saved_passphrase", new=AsyncMock(return_value="")), patch.object(admin_backup, "_download_upload_bytes", new=AsyncMock(return_value=b"z")), patch.object(
             admin_backup, "save_uploaded_backup", return_value=refused
         ):
-            await admin_backup.backup_upload_file(message, db_user=SimpleNamespace(id=1), state=AsyncMock())
+            await admin_backup.backup_upload_file(message, db_user=SimpleNamespace(id=1), state=AsyncMock(), session=AsyncMock())
         text = message.answer.await_args.args[0]
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", text)
         self.assertNotIn("<b>", text)

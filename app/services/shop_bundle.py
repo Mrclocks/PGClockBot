@@ -18,7 +18,7 @@ from app.services.plan_start import check_start_for_staff, set_plan_start, start
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, psp_gateways_without_credentials
 
 # Credentials never leave the server in a downloadable settings file.
-_SECRET_SETTING_KEYS = frozenset({"bot_token", "webhook_secret", "backup_telegram_bot_token", "psp_merchant_id"})
+_SECRET_SETTING_KEYS = frozenset({"bot_token", "webhook_secret", "backup_telegram_bot_token", "backup_passphrase", "psp_merchant_id"})
 
 
 _SECRET_SETTING_SUFFIXES = ("_token", "_secret", "_api_key", "_password")

@@ -99,11 +99,15 @@
         <li>برای فایل بزرگ‌تر از ۵۰۰ مگابایت، از گزینهٔ ریستور در منوی <code dir="ltr">pgclock.sh</code> روی سرور استفاده کنید.</li>
       </ul>
       <label class="upload-box">
-        <input type="file" name="file" accept=".zip,application/zip" required />
+        <input type="file" name="file" accept=".zip,.enc,application/zip" required />
         <span class="upload-box-plus" aria-hidden="true">+</span>
         <span class="upload-box-title">انتخاب فایل بکاپ</span>
-        <span class="upload-box-hint muted">فایل ZIP بکاپ را انتخاب کنید</span>
+        <span class="upload-box-hint muted">فایل بکاپ (‎.zip یا ‎.zip.enc) را انتخاب کنید</span>
         <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
+      </label>
+      <label>رمز بکاپ
+        <input name="passphrase" type="password" dir="ltr" maxlength="200" autocomplete="off" />
+        <small class="muted">فقط برای فایل رمزدار (‎.zip.enc)؛ همان رمزی که در پنل قبلی گذاشته‌اید.</small>
       </label>
       <div class="setup-actions">
         <a class="btn btn-ghost" href="/setup">{{ icon('back', 'btn-ico') }}قبلی</a>

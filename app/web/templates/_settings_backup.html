@@ -112,7 +112,7 @@
         <div class="flash err" role="alert">
           <strong>هشدار امنیتی:</strong>
           با روشن کردن این گزینه، توکن ربات تلگرام، رمزها، اسرار سرور و کلید خصوصی گواهی SSL داخل ZIP می‌روند.
-          حتی بدون .env، فایل <code dir="ltr">web_admin.json</code> (ورود وب‌پنل) همچنان در بکاپ هست — فایل را جای امن نگه دارید.
+          حتی بدون .env، کلید پنل و ورود وب‌پنل در بکاپ هست؛ برای همین هر نسخه‌ای که از سرور بیرون می‌رود با «رمز بکاپ» بسته می‌شود.
           {% set on_values = ['1', 'true', 'yes', 'on'] %}
           {% if values.get('backup_telegram_enabled') in on_values %}
             {% if values.get('backup_telegram_allow_env') in on_values %}
@@ -140,6 +140,9 @@
 
 <div class="card settings-card">
   <h2>بکاپ‌های ذخیره‌شده</h2>
+  {% if not values.get('backup_passphrase') %}
+  <div class="flash warn">{{ flash_warn_icon() }}«رمز بکاپ» گذاشته نشده است؛ تا آن را در تنظیمات همین صفحه نگذارید، بکاپ دانلود یا به تلگرام فرستاده نمی‌شود.</div>
+  {% endif %}
   {% if not backups %}
   <p class="muted">هنوز بکاپی ساخته نشده.</p>
   {% else %}
@@ -312,15 +315,23 @@
   <input type="hidden" name="then" value="restore" />
   <div class="card settings-card">
     <h2>آپلود بکاپ</h2>
-    <p class="muted update-card-caption">فایل ZIP بکاپ (حداکثر ۵۰۰ مگابایت) را آپلود کنید؛ بعد از آپلود، بررسی ریستور همان بکاپ خودکار باز می‌شود. فایل بزرگ‌تر را روی سرور در <code dir="ltr">data/backups/</code> بگذارید و از منوی <code dir="ltr">pgclock.sh</code> ← Backup &amp; restore ریستور کنید.</p>
+    <p class="muted update-card-caption">فایل بکاپ (‎.zip یا نسخهٔ رمزدار ‎.zip.enc، حداکثر ۵۰۰ مگابایت) را آپلود کنید؛ بعد از آپلود، بررسی ریستور همان بکاپ خودکار باز می‌شود. فایل بزرگ‌تر را روی سرور در <code dir="ltr">data/backups/</code> بگذارید و از منوی <code dir="ltr">pgclock.sh</code> ← Backup &amp; restore ریستور کنید.</p>
     <label class="upload-box">
-      <input type="file" name="file" accept=".zip,application/zip" required />
+      <input type="file" name="file" accept=".zip,.enc,application/zip" required />
       <span class="upload-box-plus" aria-hidden="true">+</span>
       <span class="upload-box-title">انتخاب فایل بکاپ</span>
-      <span class="upload-box-hint muted">فایل ZIP را انتخاب کنید یا اینجا رها کنید</span>
+      <span class="upload-box-hint muted">فایل بکاپ را انتخاب کنید یا اینجا رها کنید</span>
       <span class="upload-box-name muted" data-upload-name>فایلی انتخاب نشده</span>
       <span class="upload-box-progress" hidden aria-hidden="true"><i class="upload-box-progress-bar"></i></span>
     </label>
+    <div class="settings-grid">
+      <div class="setting-item full">
+        <label>رمز بکاپ (برای فایل رمزدار)
+          <input name="passphrase" type="password" dir="ltr" maxlength="200" autocomplete="off" />
+          <small class="muted">اگر با «رمز بکاپ» همین پنل بسته شده، خالی بگذارید.</small>
+        </label>
+      </div>
+    </div>
   </div>
   <div class="actions sticky-actions">
     <button class="btn" type="submit" id="backup-upload-btn">{{ icon('upload', 'btn-ico') }}آپلود و بررسی</button>

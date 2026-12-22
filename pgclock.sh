@@ -1782,10 +1782,20 @@ choose_existing_install_action() {
   esac
 }
 
+# Each copy holds every secret of the server, so only the newest three stay.
+copy_env_aside() {
+  cp .env ".env.bak.$(date +%Y%m%d%H%M%S)" || return 1
+  chmod 600 .env.bak.* 2>/dev/null || true
+  local old
+  while IFS= read -r old; do
+    rm -f -- "$old"
+  done < <(ls -1t .env.bak.* 2>/dev/null | tail -n +4)
+}
+
 # A repair may be the cure for a database that does not answer, so a missing
 # backup asks the operator instead of ending the repair.
 backup_before_repair() {
-  cp -a .env ".env.bak.$(date +%Y%m%d%H%M%S)" || return 1
+  copy_env_aside || return 1
   if [[ -z "$(db_schema_revision)" ]]; then
     warn "The database cannot be read — repairing without a database backup"
     return 0
@@ -2320,7 +2330,7 @@ run_update() {
   # The new code runs on PostgreSQL only: refuse before backup, stop or download.
   require_postgres_database_url || return 1
   ok "Keeping existing .env"
-  cp -a .env ".env.bak.$(date +%Y%m%d%H%M%S)"
+  copy_env_aside
   ok ".env backup created"
 
   # Download while the old version still serves, so a network problem costs no downtime.
@@ -2394,7 +2404,7 @@ cmd_edit_env() {
       return 1
     fi
   fi
-  cp -a .env ".env.bak.$(date +%Y%m%d%H%M%S)"
+  copy_env_aside
   ok "Backup created"
   local editor="${EDITOR:-nano}"
   if ! command -v "$editor" >/dev/null 2>&1; then
@@ -2428,6 +2438,7 @@ cmd_web_panel() {
     echo -e "  ${B}2)${N} Check /health"
     echo -e "  ${B}3)${N} Allow firewall port ${port}/tcp"
     echo -e "  ${B}4)${N} SSL certificate"
+    echo -e "  ${B}5)${N} Turn off two-step login (lost phone)"
     echo -e "  ${B}0)${N} Back"
     echo ""
     local choice=""
@@ -2465,6 +2476,12 @@ cmd_web_panel() {
         pause
         ;;
       4) cmd_ssl ;;
+      5)
+        local login=""
+        prompt_read login "  Web username (empty = the owner): "
+        run_cli two-factor-off ${login:+"$login"} || true
+        pause
+        ;;
       0) return 0 ;;
       "") ;;
       *) err "Invalid option." ; pause ;;
@@ -3006,10 +3023,10 @@ cmd_proxy() {
 backup_inbox() { printf '%s\n' "${SCRIPT_DIR}/data/backups"; }
 
 list_server_backups() {
-  # Newest first; every .zip in the folder, whatever its name.
+  # Newest first; every .zip or encrypted .zip.enc in the folder, whatever its name.
   local dir
   dir="$(backup_inbox)"
-  find "$dir" -maxdepth 1 -type f -name '*.zip' -printf '%T@ %f\n' 2>/dev/null | sort -rn | head -n 20 | cut -d' ' -f2-
+  find "$dir" -maxdepth 1 -type f \( -name '*.zip' -o -name '*.zip.enc' \) -printf '%T@ %f\n' 2>/dev/null | sort -rn | head -n 20 | cut -d' ' -f2-
 }
 
 hand_backup_to_service() {
@@ -3058,6 +3075,11 @@ cmd_restore_server() {
   local name rc word
   name="$(choose_server_backup)" || return 0
   hand_backup_to_service "$(backup_inbox)/${name}"
+  if [[ "$name" == *.enc ]]; then
+    run_cli backup-open "$name" || return 1
+    name="${name%.enc}"
+    hand_backup_to_service "$(backup_inbox)/${name}"
+  fi
   rc=0
   run_cli restore-check "$name" || rc=$?
   if [[ "$rc" -eq 3 ]]; then

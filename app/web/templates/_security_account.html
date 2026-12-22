@@ -1,0 +1,65 @@
+{# «حساب و امنیت»: ورود دومرحله‌ای و دستگاه‌های واردشده. #}
+{% from "_icons.html" import icon %}
+<div class="card settings-card" id="two-factor">
+  <h2>ورود دومرحله‌ای <span class="badge {{ 'ok' if two_factor_on else 'neutral' }}">{{ 'روشن' if two_factor_on else 'خاموش' }}</span></h2>
+  {% if two_factor_on %}
+  <p class="muted">بعد از رمز، کد ۶ رقمی برنامهٔ Authenticator هم پرسیده می‌شود. کد بازیابی باقی‌مانده: {{ recovery_left | fa }}.</p>
+  <form method="post" action="/security/two-factor/off" class="form-stack" data-confirm="ورود دومرحله‌ای خاموش شود؟ از این پس فقط رمز برای ورود کافی است." data-confirm-danger="1">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="form-field">کد فعلی برنامه یا یک کد بازیابی
+      <input name="code" dir="ltr" required maxlength="16" autocomplete="one-time-code">
+    </label>
+    <div class="actions"><button class="btn btn-danger" type="submit">{{ icon('close', 'btn-ico') }}خاموش کردن</button></div>
+  </form>
+  {% elif setup_secret %}
+  <p class="muted">این کد را با Google Authenticator، Aegis یا برنامهٔ مشابه اسکن کنید، بعد کد ۶ رقمی آن را بنویسید. تا کد درست را ننویسید چیزی روشن نمی‌شود.</p>
+  <p><img src="{{ setup_qr }}" alt="کد QR ورود دومرحله‌ای" width="222" height="222"></p>
+  <p>کلید برای ورود دستی: <code dir="ltr">{{ setup_secret }}</code></p>
+  <form method="post" action="/security/two-factor/enable" class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="form-field">کد ۶ رقمی برنامه
+      <input name="code" dir="ltr" required maxlength="10" inputmode="numeric" autocomplete="one-time-code">
+    </label>
+    <div class="actions"><button class="btn" type="submit">{{ icon('check', 'btn-ico') }}تأیید و روشن کردن</button></div>
+  </form>
+  {% else %}
+  <p class="muted">با روشن کردن، برای ورود به پنل علاوه بر رمز، کد ۶ رقمی گوشی شما هم لازم است؛ لو رفتن رمز به‌تنهایی کافی نیست.</p>
+  <form method="post" action="/security/two-factor/start" class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="form-field">رمز فعلی پنل
+      <input name="password" type="password" dir="ltr" required autocomplete="current-password">
+    </label>
+    <div class="actions"><button class="btn" type="submit">{{ icon('login', 'btn-ico') }}روشن کردن</button></div>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card settings-card" id="web-sessions">
+  <h2>دستگاه‌های واردشده</h2>
+  {% if web_sessions %}
+  <div class="snap-list">
+    {% for row in web_sessions %}
+    <div class="snap-row snap-row-wrap">
+      <div class="snap-main">
+        <strong dir="ltr">{{ row.device }}</strong>
+        {% if row.is_current %}<span class="badge ok">همین دستگاه</span>{% endif %}
+        <small class="muted text-block">آخرین بازدید {{ row.last_seen_at | datetime }} · ورود {{ row.created_at | datetime }} · <span dir="ltr">{{ row.ip }}</span></small>
+      </div>
+      {% if not row.is_current %}
+      <form method="post" action="/security/sessions/end" data-confirm="این دستگاه از پنل خارج شود؟">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="sid" value="{{ row.sid }}">
+        <button class="btn btn-ghost btn-sm" type="submit">{{ icon('logout', 'btn-ico') }}خروج</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">هنوز ورودی ثبت نشده است؛ ورودهای پیش از این نسخه در فهرست نیستند.</p>
+  {% endif %}
+  <form method="post" action="/security/sessions/end-others" data-confirm="همهٔ دستگاه‌های دیگر از پنل خارج شوند؟ این دستگاه می‌ماند.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="actions"><button class="btn btn-ghost" type="submit">{{ icon('logout', 'btn-ico') }}خروج از همهٔ دستگاه‌های دیگر</button></div>
+  </form>
+</div>

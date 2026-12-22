@@ -1991,6 +1991,38 @@ class JobLastRun(Base):
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class WebSession(Base):
+    """One signed-in browser of the web panel; the signed cookie carries ``sid``."""
+
+    __tablename__ = "web_sessions"
+    __table_args__ = (Index("ix_web_sessions_account", "account", "last_seen_at"),)
+
+    sid: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # Which login: "admin", "reseller:<user id>", "pg_staff:<id>" or "principal:<web identity id>".
+    account: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    ip: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    user_agent: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WebAccountSecurity(Base):
+    """A web login's second step and the moment before which its sessions no longer count."""
+
+    __tablename__ = "web_account_security"
+
+    account: Mapped[str] = mapped_column(String(64), primary_key=True)
+    valid_after: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Encrypted. Set while the owner is still confirming the first code; it counts once enabled.
+    totp_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    totp_enabled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The newest 30-second step a code was accepted for; a code works once.
+    totp_last_step: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    # SHA-256 of each unused recovery code, space separated.
+    recovery_hashes: Mapped[str] = mapped_column(Text, default="", server_default="")
+
+
 class CashbackBudget(Base):
     """Cashback a shop granted in one calendar month, checked atomically against its budget."""
 

@@ -1400,6 +1400,7 @@ DEFAULT_SETTINGS = {
     "backup_telegram_enabled": "0",
     "backup_telegram_allow_env": "0",
     "backup_telegram_custom_bot": "0",
+    "backup_passphrase": "",
     "backup_telegram_bot_token": "",
     "backup_telegram_chat_ids": "",
     "backup_telegram_last_status": "",
@@ -1959,6 +1960,15 @@ SETTING_GROUPS = {
             [("5", "۵ بکاپ"), ("10", "۱۰ بکاپ"), ("15", "۱۵ بکاپ")],
         ),
     ],
+    "رمز بکاپ": [
+        (
+            "backup_passphrase",
+            "رمز بکاپ",
+            "password",
+            "هر بکاپی که از سرور بیرون می‌رود (تلگرام یا دانلود) با این رمز بسته می‌شود؛ بدون آن فرستاده نمی‌شود. "
+            "حداقل ۱۰ کاراکتر؛ خالی = بدون تغییر. رمز را جایی بیرون از این سرور نگه دارید: بدون آن، بکاپ باز نمی‌شود.",
+        ),
+    ],
     "ارسال بکاپ به تلگرام": [
         (
             "backup_telegram_enabled",
@@ -2489,7 +2499,7 @@ TAB_SETTING_GROUPS: dict[str, list[str]] = {
     CUSTOMER_ALERTS_TAB: [USAGE_ALERT_GROUP, NOTICE_STAFF_ACTION_GROUP, NOTICE_CLEANUP_GROUP],
     "notifications": [OPERATIONS_GROUP, PG_LINK_HEALTH_GROUP],
     "daily_report": ["گزارش روزانه"],
-    "backup": ["بکاپ زمان‌بندی", "ارسال بکاپ به تلگرام"],
+    "backup": ["بکاپ زمان‌بندی", "رمز بکاپ", "ارسال بکاپ به تلگرام"],
     "pwa": [],
     "update": [],
     "ssl": [],

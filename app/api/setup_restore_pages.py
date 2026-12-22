@@ -63,10 +63,10 @@ def register_setup_restore_pages(app: FastAPI, *, render: Callable) -> None:
         })
 
     @app.post(RESTORE_PAGE + "/upload")
-    async def setup_restore_upload(file: UploadFile = File(...)) -> Response:
+    async def setup_restore_upload(file: UploadFile = File(...), passphrase: str = Form("")) -> Response:
         if await asyncio.to_thread(restore_in_progress):
             return _back(err="یک ریستور در حال اجراست؛ تا پایان آن صبر کنید.")
-        result = await store_backup_upload(file)
+        result = await store_backup_upload(file, passphrases=(passphrase,))
         if not result.get("ok"):
             return _back(err=str(result.get("error")))
         return _back(check=str(result.get("id") or ""), ok="بکاپ آپلود شد؛ نتیجهٔ بررسی را ببینید.")

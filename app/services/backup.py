@@ -24,7 +24,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,7 @@ from sqlalchemy import make_url
 
 from app.config import DATA_DIR, ROOT_DIR, get_settings
 from app.db.alembic_runner import alembic_config, current_revision
+from app.services.backup_crypto import BackupPassphraseError, open_received
 from app.services.backup_env import env_value, write_private_bytes, write_private_file
 from app.services.backup_postgres import BackupDatabaseError, database_size, dump_database
 from app.services.backup_restore import (
@@ -1091,12 +1092,22 @@ def new_upload_temp_path() -> Path:
     return BACKUP_DIR / f".upload-{uuid4().hex}.part"
 
 
-def save_uploaded_backup_file(received: Path, *, filename: str = "") -> dict[str, Any]:
-    """Validate a received archive and keep it among the backups; ``received`` is moved or deleted."""
+def save_uploaded_backup_file(
+    received: Path, *, filename: str = "", passphrases: Sequence[str] = ()
+) -> dict[str, Any]:
+    """Validate a received archive and keep it among the backups; ``received`` is moved or deleted.
+
+    An encrypted archive is opened with the first of ``passphrases`` that fits; ``needs_passphrase`` in the
+    answer says that none did.
+    """
     try:
         size = received.stat().st_size
         if size < MIN_UPLOAD_BYTES or size > MAX_UPLOAD_BYTES:
             return {"ok": False, "error": UPLOAD_TOO_SMALL_MESSAGE if size < MIN_UPLOAD_BYTES else UPLOAD_TOO_LARGE_MESSAGE}
+        try:
+            open_received(received, passphrases)
+        except BackupPassphraseError as exc:
+            return {"ok": False, "error": str(exc), "needs_passphrase": True}
         ensure_backup_dir()
         backup_id = f"upload-{_utcnow_stamp()}-{uuid4().hex[:8]}"
         dest = BACKUP_DIR / f"{BACKUP_PREFIX}{backup_id}.zip"
@@ -1131,7 +1142,9 @@ def save_uploaded_backup_file(received: Path, *, filename: str = "") -> dict[str
     }
 
 
-def save_uploaded_backup(content: bytes, *, filename: str = "") -> dict[str, Any]:
+def save_uploaded_backup(
+    content: bytes, *, filename: str = "", passphrases: Sequence[str] = ()
+) -> dict[str, Any]:
     """Store an uploaded zip held in memory (bot uploads are small) after validation."""
     if not content or len(content) < MIN_UPLOAD_BYTES:
         return {"ok": False, "error": UPLOAD_TOO_SMALL_MESSAGE}
@@ -1139,7 +1152,7 @@ def save_uploaded_backup(content: bytes, *, filename: str = "") -> dict[str, Any
         return {"ok": False, "error": UPLOAD_TOO_LARGE_MESSAGE}
     received = new_upload_temp_path()
     write_private_bytes(received, content)
-    return save_uploaded_backup_file(received, filename=filename)
+    return save_uploaded_backup_file(received, filename=filename, passphrases=passphrases)
 
 
 def _human_size(n: int) -> str:

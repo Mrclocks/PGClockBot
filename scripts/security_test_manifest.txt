@@ -1054,3 +1054,6 @@ tests/test_v10_csp_nonce_delete_reason_fix.py
 tests/test_reward_caps_concurrency.py
 tests/test_reward_followups.py
 tests/test_interrupted_cancellations.py
+tests/test_backup_encryption.py
+tests/test_web_login_security.py
+tests/test_public_endpoint_guards.py

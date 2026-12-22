@@ -222,7 +222,7 @@ async def _ensure_settings_actor(
     if (
         event is not None
         and state is not None
-        and await bot_admin_settings_in_flow(event, {"state": state})
+        and await bot_admin_settings_in_flow(event, {"state": state, "db_user": db_user})
     ):
         if not _is_admin(db_user):
             text = feedback.NOT_ADMIN

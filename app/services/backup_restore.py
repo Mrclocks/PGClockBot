@@ -36,6 +36,7 @@ from uuid import uuid4
 from app.config import get_settings
 from app.db.alembic_runner import upgrade_head
 from app.services.backup_env import (
+    prune_env_copies,
     ADDRESS_KEYS,
     UNREADABLE_SECRETS_WARNING,
     env_value,
@@ -382,6 +383,7 @@ def _stage_env(env_text: str, current: str, paths: RestorePaths, restore_id: str
     if current:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         write_private_file(paths.root_dir / f".env.bak.restore.{stamp}", current)
+        prune_env_copies(paths.root_dir)
     return stage_bytes(env_text.encode("utf-8"), target, restore_id)
 
 

@@ -19,7 +19,7 @@ from app.db import Base
 from app.services import backup as backup_mod
 from app.services import backup_telegram as tg
 from app.services.backup_settings import (
-    CHAT_IDS_KEY, DEFAULT_KEEP, TOKEN_KEY, keep_count, normalize_backup_setting, parse_chat_ids,
+    CHAT_IDS_KEY, DEFAULT_KEEP, PASSPHRASE_KEY, TOKEN_KEY, keep_count, normalize_backup_setting, parse_chat_ids,
 )
 from app.services.secret_box import reveal_bot_token
 from app.services.users import DEFAULT_SETTINGS, SETTING_GROUPS, TOGGLE_KEYS, get_setting, set_setting
@@ -128,6 +128,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
 
         for patcher in (
             patch.object(tg, "_open_bot", side_effect=open_bot),
+            patch.object(backup_mod, "BACKUP_DIR", Path(self._tmp.name)),
             patch.object(tg, "get_settings", return_value=SimpleNamespace(bot_token="999:PANELTOKEN", admin_ids=[11, 22])),
         ):
             patcher.start()
@@ -148,6 +149,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
     async def enable(self, **extra: str) -> None:
         async with self.Session() as session:
             await set_setting(session, "backup_telegram_enabled", "1")
+            await set_setting(session, PASSPHRASE_KEY, normalize_backup_setting(PASSPHRASE_KEY, "a long passphrase"))
             for key, value in extra.items():
                 await set_setting(session, key, value)
             await session.commit()

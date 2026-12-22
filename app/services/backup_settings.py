@@ -8,7 +8,8 @@ import re
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.backup import prune_backups
-from app.services.secret_box import seal_bot_token
+from app.services.backup_crypto import normalize_passphrase
+from app.services.secret_box import encrypt_secret, seal_bot_token
 from app.services.users import get_setting
 
 KEEP_CHOICES = (5, 10, 15)
@@ -16,6 +17,7 @@ DEFAULT_KEEP = 10
 KEEP_KEY = "backup_keep_count"
 TOKEN_KEY = "backup_telegram_bot_token"
 CHAT_IDS_KEY = "backup_telegram_chat_ids"
+PASSPHRASE_KEY = "backup_passphrase"
 MAX_RECIPIENTS = 10
 
 _TOKEN_RE = re.compile(r"^\d{5,12}:[A-Za-z0-9_-]{30,60}$")
@@ -52,6 +54,8 @@ def normalize_backup_setting(key: str, value: str) -> str:
         if not _TOKEN_RE.match(cleaned):
             raise ValueError("توکن ربات بکاپ معتبر نیست؛ آن را از BotFather کپی کنید.")
         return seal_bot_token(cleaned) or ""
+    if key == PASSPHRASE_KEY:
+        return encrypt_secret(normalize_passphrase(cleaned)) or ""
     if key == CHAT_IDS_KEY:
         ids = parse_chat_ids(cleaned)
         if cleaned and not ids:
@@ -65,7 +69,7 @@ def normalize_backup_payload(payload: dict[str, str]) -> str | None:
 
     Returns a message for the admin when a value is refused, otherwise ``None``.
     """
-    for key in (KEEP_KEY, TOKEN_KEY, CHAT_IDS_KEY):
+    for key in (KEEP_KEY, TOKEN_KEY, PASSPHRASE_KEY, CHAT_IDS_KEY):
         if key in payload:
             try:
                 payload[key] = normalize_backup_setting(key, payload[key])

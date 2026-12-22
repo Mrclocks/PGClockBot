@@ -95,6 +95,7 @@
     <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تغییرات</button>
   </div>
 </form>
+{% include "_security_account.html" %}
 <script>
 (function(){
   document.querySelectorAll('.pw-toggle[data-pw-for]').forEach((btn) => {

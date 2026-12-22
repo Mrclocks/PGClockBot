@@ -91,6 +91,29 @@ def cmd_restore(
     return 0
 
 
+def cmd_backup_open(ctx: CliContext, *, name: str) -> int:
+    """Open an encrypted backup in data/backups/ next to it, so it can be checked and restored."""
+    import getpass
+
+    header("open encrypted backup")
+    _bind_paths(ctx)
+    from app.services.backup_crypto import SUFFIX, BackupPassphraseError, decrypt_file
+
+    sealed = ctx.data_dir / "backups" / Path(name).name
+    if not name.endswith(SUFFIX) or not sealed.is_file():
+        raise CliError(f"No encrypted backup named {name!r} in {sealed.parent}")
+    opened = sealed.with_name(sealed.name.removesuffix(SUFFIX))
+    if opened.exists():
+        info(f"{opened.name} is already there; using it")
+        return 0
+    try:
+        decrypt_file(sealed, opened, getpass.getpass("  Backup passphrase: "))
+    except BackupPassphraseError:
+        raise CliError("The passphrase is wrong, or the file is incomplete or was changed.") from None
+    ok(f"opened {opened.name}")
+    return 0
+
+
 def cmd_backup_list(ctx: CliContext) -> int:
     header("backups")
     _bind_paths(ctx)
