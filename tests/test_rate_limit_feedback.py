@@ -1,14 +1,15 @@
-"""A flooded tap gets a toast and flooded text is dropped; the chat never gets a notice message."""
+"""A flooded tap gets a toast; flooded text is dropped with one notice per window, so nobody waits for an answer."""
 
 from __future__ import annotations
 
 import unittest
+from collections import OrderedDict
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
 from aiogram.types import CallbackQuery, Chat, Message, Update, User
 
-from app.bot.middlewares import RATE_LIMIT_TOAST, RateLimitMiddleware
+from app.bot.middlewares import RATE_LIMIT_NOTICE, RATE_LIMIT_TOAST, RateLimitMiddleware
 
 PERSON = User(id=7, is_bot=False, first_name="a")
 
@@ -38,11 +39,14 @@ class RateLimitTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(toast.await_args.args[0], RATE_LIMIT_TOAST)
         reply.assert_not_awaited()
 
-    async def test_flooded_text_is_dropped_quietly(self) -> None:
-        handler, toast, reply = await self.run_limited(_text_update())
+    async def test_flooded_text_is_dropped_with_one_notice(self) -> None:
+        with patch("app.bot.middlewares._last_notice", OrderedDict()):
+            handler, toast, reply = await self.run_limited(_text_update())
+            _handler, _toast, second_reply = await self.run_limited(_text_update())
         handler.assert_not_awaited()
         toast.assert_not_awaited()
-        reply.assert_not_awaited()
+        reply.assert_awaited_once_with(RATE_LIMIT_NOTICE)
+        second_reply.assert_not_awaited()
 
 
 if __name__ == "__main__":
