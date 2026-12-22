@@ -75,11 +75,11 @@ class BotPanel(RoleAdminPanel):
     async def reset_user_hwids(self, user_id: int) -> dict[str, Any]:
         return self._write("reset_devices", user_id)
 
-    async def get_user_usage(self, _user_id: int, **_query: Any) -> dict[str, Any]:
-        self._asked("get_user_usage")
+    async def get_node_usage(self, _target: int | str, **_query: Any) -> dict[str, Any]:
+        self._asked("get_usage")
         return {"stats": {"-1": [{"period_start": DAY_START, "total_traffic": 3 * GB}]}}
 
-    get_node_usage = get_admin_usage = get_user_usage
+    get_admin_usage = get_node_usage
 
     async def get_nodes(self, **_kwargs: Any) -> list[dict[str, Any]]:
         return [dict(NODE)]

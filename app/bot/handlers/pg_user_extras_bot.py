@@ -1,4 +1,4 @@
-"""«امکانات بیشتر» of a PasarGuard user in the bot: devices, traffic, note and owner.
+"""«امکانات بیشتر» of a PasarGuard user in the bot: devices, note and owner.
 
 Each button shows only while the person's own role allows it, and every tap checks the role and the user again.
 """
@@ -15,14 +15,12 @@ from app.bot.pg_actor import PgContext, PgContextMiddleware
 from app.bot.pg_forms import open_callback
 from app.bot.pg_people_forms import NOTE_FORM, OWNER_FORM, user_extras
 from app.bot.pg_screens import ROOT, Screen, act_with_reason, button, line, show, titled
-from app.bot.pg_usage_text import usage_lines
 from app.services import bot_feedback_texts as feedback
 from app.services.action_reasons import log_reasoned_action_as
 from app.services.bot_pg_user_authz import BotPgUserGate
 from app.services.numbers import to_fa_digits
 from app.services.pg_access import staff_pg_action, staff_user_actions
 from app.services.pg_quota import assert_can_mutate_owned_users
-from app.services.pg_usage_chart import usage_query
 from app.services.pg_user_devices import load_user_devices, remove_device
 from app.services.pg_user_owner import may_change_owner
 from app.services.web_numbers import display_datetime
@@ -47,19 +45,12 @@ async def extras_screen(ctx: PgContext, user_id: int) -> Screen:
     staff = gate.staff or {}
     entries = [
         (staff_pg_action(staff, "hwids", "read"), "📱 دستگاه‌ها", devices_callback(user_id)),
-        (True, "📊 مصرف روزانه", f"{ROOT}:uu:{user_id}"),
         (staff_user_actions(staff)["update"], "📝 یادداشت", open_callback(NOTE_FORM.key, user_id)),
         (may_change_owner(staff), "🔀 تغییر مالک", open_callback(OWNER_FORM.key, user_id)),
     ]
     rows = [[button(label, data)] for allowed, label, data in entries if allowed]
     note = str((gate.pg_user or {}).get("note") or "").strip()
     return Screen(titled(f"⚙️ {_name(gate, user_id)}", [line("یادداشت", note or "—")]), rows, f"adm:pg:u:{user_id}")
-
-
-async def usage_screen(ctx: PgContext, user_id: int) -> Screen:
-    gate = await ctx.user_gate("read", user_id)
-    answer = await gate.pg_client.get_user_usage(user_id, **usage_query())
-    return Screen(titled(f"📊 مصرف {_name(gate, user_id)}", usage_lines(answer)), [], user_extras(user_id))
 
 
 async def _device_gate(ctx: PgContext, user_id: int, action: str) -> BotPgUserGate:
@@ -122,11 +113,6 @@ async def _remove_all(ctx: PgContext, user_id: int, reason: str) -> str:
 @router.callback_query(F.data.startswith(f"{ROOT}:u:"))
 async def user_extras_open(callback: CallbackQuery, ctx: PgContext) -> None:
     await show(callback, ctx, 1, extras_screen)
-
-
-@router.callback_query(F.data.startswith(f"{ROOT}:uu:"))
-async def user_usage_open(callback: CallbackQuery, ctx: PgContext) -> None:
-    await show(callback, ctx, 1, usage_screen)
 
 
 @router.callback_query(F.data.startswith(f"{ROOT}:d:"))
