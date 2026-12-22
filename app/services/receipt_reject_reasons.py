@@ -28,6 +28,8 @@ TITLE_MAX = 60
 CUSTOMER_TEXT_MAX = 300
 PENALTY_MAX = 50
 DURATION_MAX_DAYS = 730
+PENALTY_CHOICES = (0, 2, 5, 10, 15, 20, 30, 40, 50)
+DURATION_CHOICES = (30, 60, 90, 180, 365)
 # Own reasons per shop, so the bot's picker stays a usable keyboard.
 MAX_CUSTOM_REASONS = 12
 BUTTON_LABEL_LENGTH = 40
@@ -209,6 +211,17 @@ def _checked(draft: ReasonDraft) -> dict[str, object]:
         ),
         "is_enabled": bool(draft.is_enabled),
     }
+
+
+def penalty_choices(current: int) -> list[int]:
+    """The penalties offered as buttons, with the stored one always among them."""
+    return sorted({*PENALTY_CHOICES, current})
+
+
+def duration_choices(current: int | None) -> list[int | None]:
+    """The durations offered as buttons, shortest first, «for good» last."""
+    days = {*DURATION_CHOICES, *([current] if current else [])}
+    return [*sorted(days), None]
 
 
 def draft_of(reason: RejectReason) -> ReasonDraft:

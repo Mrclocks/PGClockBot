@@ -54,6 +54,7 @@ from app.db.models import (
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
 from app.services.payment_limits import assert_open_topup_room
 from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision
+from app.services.customer_trust import record_approval, record_rejection
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
 from app.services.pg_read_resilience import outside_web_read_budget
 from app.services.pasarguard import (
@@ -2242,7 +2243,10 @@ async def approve_payment(
             )
             await session.commit()
             raise
-        await record_payment_decision(session, payment, None, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor)
+        decided_by = await record_payment_decision(
+            session, payment, None, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor
+        )
+        await record_approval(session, payment, None, decided_by)
         await session.commit()
         await grant_after_topup(session, payment_id)
         await _sync_payment_review_messages(session, payment_id, bot=bot)
@@ -2318,7 +2322,10 @@ async def approve_payment(
         await session.commit()
         await _sync_payment_review_messages(session, payment_id, bot=bot)
         raise ValueError(ORDER_CLOSED_TEXT)
-    await record_payment_decision(session, payment, order, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor)
+    decided_by = await record_payment_decision(
+        session, payment, order, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor
+    )
+    await record_approval(session, payment, order, decided_by)
     await session.commit()
     await session.refresh(order)
     await _sync_payment_review_messages(session, payment_id, bot=bot)
@@ -2386,7 +2393,10 @@ async def reject_payment(
             await _release_trial_claim_for_order(session, rejected_order)
             await discard_unsold_custom_plan(session, rejected_order)
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
-    await record_payment_decision(session, payment, order, action=ACTION_REJECT, reviewer_tg=reviewer_tg, actor=actor)
+    decided_by = await record_payment_decision(
+        session, payment, order, action=ACTION_REJECT, reviewer_tg=reviewer_tg, actor=actor
+    )
+    await record_rejection(session, payment, order, reason, decided_by)
     await session.commit()
     if sync_review_cards:
         await _sync_payment_review_messages(session, payment_id, bot=bot)

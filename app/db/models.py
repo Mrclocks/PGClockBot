@@ -516,6 +516,46 @@ class ReceiptRejectReason(Base):
     )
 
 
+class CustomerTrustEvent(Base):
+    """One reason a customer's receipts are trusted more or less in one shop (shop_id NULL = platform).
+
+    The score is the sum of the rows that still count, so nothing is ever recomputed or overwritten: an
+    undone event keeps its row and gets ``reversed_at``.
+    """
+
+    __tablename__ = "customer_trust_events"
+    __table_args__ = (
+        # One judgement of each kind counts per payment; an undone one makes room for a new one.
+        Index(
+            "uq_customer_trust_events_payment_kind", "payment_id", "kind", unique=True,
+            postgresql_where=text("payment_id IS NOT NULL AND reversed_at IS NULL"),
+        ),
+        Index("uq_customer_trust_events_request", "request_key", unique=True,
+              postgresql_where=text("request_key IS NOT NULL")),
+        Index("ix_customer_trust_events_user", "user_id", "shop_id", "id"),
+        Index("ix_customer_trust_events_shop", "shop_id", "created_at"),
+        CheckConstraint("delta BETWEEN -50 AND 50", name="ck_customer_trust_events_delta"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"))
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    delta: Mapped[int] = mapped_column(Integer)
+    reason_code: Mapped[Optional[str]] = mapped_column(String(48), nullable=True)
+    title: Mapped[str] = mapped_column(String(120))
+    payment_id: Mapped[Optional[int]] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"), nullable=True)
+    actor: Mapped[str] = mapped_column(String(128))
+    note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # When the event stops counting; NULL = never.
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reversed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reversed_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    reversal_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class PaymentReviewMessage(Base):
     """Every staff copy of a payment review card, including photo captions."""
 

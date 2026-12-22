@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Order, Payment, Plan
 from app.services.delivery import send_delivery_to_user
+from app.services.customer_trust import trust_note, trust_of
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_message
 from app.services.notifications import (
@@ -140,7 +141,9 @@ async def submit_receipt(
 
     dup_note = format_dup_warning(matches) if matches else None
     risk = await _assess_risk(session, payment, shop_id=shop_rid, duplicates=len(matches or []))
-    notes = [note for note in (dup_note, risk_note(risk) if risk else None) if note]
+    notes = [note for note in (
+        dup_note, risk_note(risk) if risk else None, await _trust_line(session, payment, shop_id=shop_rid),
+    ) if note]
     answer = await process_receipt(
         session,
         payment,
@@ -197,6 +200,17 @@ async def _forward_extras(session: AsyncSession, payment_id: int, *, bot: Bot) -
         # The photos stay on the payment (web panel); the receipt itself is already accepted.
         logger.warning("extra receipt forward failed payment=%s", payment_id, exc_info=True)
         await rollback_quiet(session)
+
+
+async def _trust_line(session: AsyncSession, payment: Payment, *, shop_id: int | None) -> str | None:
+    """The customer's trust in this shop for the reviewer; a receipt never waits for it."""
+    try:
+        return trust_note(await trust_of(session, shop_id, int(payment.user_id)))
+    except SQLAlchemyError:
+        logger.warning("customer trust not read payment=%s", payment.id, exc_info=True)
+        await rollback_quiet(session)
+        await session.refresh(payment)
+        return None
 
 
 async def _assess_risk(

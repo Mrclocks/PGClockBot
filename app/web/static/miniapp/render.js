@@ -1878,6 +1878,7 @@
         <p><span class="muted">نوع</span> ${esc(reviewKindText(item))}</p>
         <p><span class="muted">پرداخت‌کننده</span> <bdi>${esc(item.payer || "—")}</bdi></p>
         <p><span class="muted">زمان</span> ${esc(core.formatDateTime(item.created_at))}</p>
+        ${item.trust ? `<p><span class="muted">اعتماد مشتری</span> ${esc(num(item.trust.score))} از ${esc(num(100))}، ${esc(item.trust.label)}</p>` : ""}
       </div>
       <div class="btn-row">
         <button type="button" class="btn" data-action="review-approve" data-id="${id}">تأیید پرداخت</button>

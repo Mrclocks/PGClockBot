@@ -99,6 +99,16 @@ class ReasonPageTests(ManagementCase):
         after = next(r for r in await self.reasons(SHOP) if r.code == "fake")
         self.assertEqual((after.customer_text, after.penalty, after.duration_days), ("متن ما", before.penalty, before.duration_days))
 
+    async def test_the_penalty_and_duration_are_saved_and_checked(self) -> None:
+        await self.call(SHOP_STAFF, "POST", "/s.fake", customer_text="متن", is_enabled="1", penalty="۲۵", duration="0")
+        saved = next(r for r in await self.reasons(SHOP) if r.code == "fake")
+        self.assertEqual((saved.penalty, saved.duration_days), (25, None))
+        for bad in ({"penalty": "51"}, {"penalty": "-1"}, {"penalty": "x"}, {"duration": "731"}, {"duration": "nan"}):
+            with self.subTest(bad=bad):
+                response = await self.call(SHOP_STAFF, "POST", "/s.fake", customer_text="متن", is_enabled="1", **bad)
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(next(r for r in await self.reasons(SHOP) if r.code == "fake"), saved)
+
 
 class ReasonEditorBotTests(ManagementCase):
     def setUp(self) -> None:
@@ -154,6 +164,18 @@ class ReasonEditorBotTests(ManagementCase):
         hidden = [reason.code for reason in await self.reasons(SHOP) if not reason.is_enabled]
         self.assertEqual(hidden, ["fake"])
         self.assertTrue(all(reason.is_enabled for reason in await self.reasons(OTHER)))
+
+    async def test_penalty_and_duration_are_one_tap(self) -> None:
+        await self.tap("rjr:r:p:s.fake", SHOP)
+        offered = [b.callback_data for row in self.edit.await_args.kwargs["reply_markup"].inline_keyboard for b in row]
+        self.assertIn("rjr:r:P:s.fake:50", offered)
+        self.assertTrue(all(len(data.encode()) <= 64 for data in offered))
+        await self.tap("rjr:r:P:s.fake:50", SHOP)
+        await self.tap("rjr:r:D:s.fake:0", SHOP)
+        await self.tap("rjr:r:P:s.fake:900", SHOP)
+        await self.tap("rjr:r:P:s.fake:x", SHOP)
+        fake = next(r for r in await self.reasons(SHOP) if r.code == "fake")
+        self.assertEqual((fake.penalty, fake.duration_days), (50, None))
 
     async def test_a_refused_text_keeps_the_prompt_open(self) -> None:
         await self.tap("rjr:r:t:s.fake", SHOP)

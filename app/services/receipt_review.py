@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, Payment, Plan, Role
+from app.services.customer_trust import Trust, trust_of_many
 from app.services.miniapp_auth import resolve_mini_persona
 from app.services.orders import reject_payment
 from app.services.payment_review_actions import execute_payment_approve
@@ -109,6 +110,10 @@ def _payer_label(user: BotUser | None) -> str:
     return f"@{user.username}" if user.username else str(user.telegram_id or "")
 
 
+def _trust_item(trust: Trust) -> dict[str, object]:
+    return {"score": trust.score, "label": trust.label, "low": trust.is_low}
+
+
 def _queue_scope(shop_id: int | None):
     return (
         select(Payment)
@@ -130,6 +135,7 @@ async def review_queue(session: AsyncSession, reviewer: Reviewer, *, limit: int 
             .limit(limit)
         )
     ).all()
+    standing = await trust_of_many(session, reviewer.shop_id, {int(payment.user_id) for payment, _payer, _plan in rows})
     items = [
         {
             "id": int(payment.id),
@@ -139,6 +145,7 @@ async def review_queue(session: AsyncSession, reviewer: Reviewer, *, limit: int 
             "plan_name": plan_name or "",
             "payer": _payer_label(payer),
             "created_at": _iso(payment.created_at),
+            "trust": _trust_item(standing[int(payment.user_id)]),
         }
         for payment, payer, plan_name in rows
     ]

@@ -8,21 +8,25 @@ with ``shop_settings`` edit their own shop's, and anyone else is refused. Rules 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.db_safe import rollback_quiet
+from app.services.numbers import normalize_digits
 from app.services.receipt_reject_reasons import (
     CUSTOMER_TEXT_MAX,
     MAX_CUSTOM_REASONS,
+    PENALTY_MAX,
     PERMISSION,
     TITLE_MAX,
     ReasonDraft,
     RejectReasonError,
     create_reason,
     draft_of,
+    duration_choices,
     get_reason,
     list_reasons,
     reasons_shop,
@@ -48,14 +52,23 @@ def _done(code: str) -> RedirectResponse:
     return RedirectResponse(f"{PAGE}?ok={code}", status_code=303)
 
 
+def _number(raw: str) -> int | str:
+    digits = normalize_digits(raw).strip()
+    return int(digits) if digits.isascii() and digits.isdigit() and len(digits) <= 4 else raw
+
+
 async def _saved_draft(
-    session: AsyncSession, shop_id: int | None, ref: str, title: str, customer_text: str, is_enabled: str
+    session: AsyncSession, shop_id: int | None, ref: str, typed: ReasonDraft, penalty: str, duration: str
 ) -> ReasonDraft:
-    """The submitted fields over the stored reason, so what the form does not show stays as it was."""
+    """The submitted fields over the stored reason, so what the form does not send stays as it was."""
     base = ReasonDraft("", "") if ref == NEW_KEY else draft_of(
         await get_reason(session, shop_id, ref, include_disabled=True)
     )
-    return ReasonDraft(title or base.title, customer_text, base.penalty, base.duration_days, is_enabled == "1")
+    return replace(
+        typed, title=typed.title or base.title, penalty=_number(penalty) if penalty else base.penalty,
+        # «0» is the form's «for good».
+        duration_days=(_number(duration) or None) if duration else base.duration_days,
+    )
 
 
 async def _run_action(session: AsyncSession, shop_id: int | None, ref: str, action: str) -> str:
@@ -91,7 +104,7 @@ def register_receipt_reason_pages(
         own = sum(not reason.is_system for reason in reasons)
         context = {
             "staff": staff, "reasons": reasons, "can_add": own < MAX_CUSTOM_REASONS, "max_custom": MAX_CUSTOM_REASONS,
-            "title_max": TITLE_MAX, "customer_text_max": CUSTOMER_TEXT_MAX,
+            "duration_choices": duration_choices, "penalty_max": PENALTY_MAX, "title_max": TITLE_MAX, "customer_text_max": CUSTOMER_TEXT_MAX,
             "reopen_key": reopen[0] if reopen else None, "reopen_draft": reopen[1] if reopen else None,
             "flash_ok": None if error else RESULTS.get(request.query_params.get("ok") or ""), "flash_err": error,
         }
@@ -107,11 +120,13 @@ def register_receipt_reason_pages(
     @app.post(PAGE + "/{ref}")
     async def reason_save(
         ref: str, request: Request, title: str = Form(""), customer_text: str = Form(""), is_enabled: str = Form(""),
+        penalty: str = Form(""), duration: str = Form(""),
         staff: dict = Depends(require_shop), shop_id: int | None = Depends(shop_of),
         session: AsyncSession = Depends(get_db),
     ):
+        typed = ReasonDraft(title, customer_text, _number(penalty), _number(duration) or None, is_enabled == "1")
         try:
-            draft = await _saved_draft(session, shop_id, ref, title, customer_text, is_enabled)
+            draft = await _saved_draft(session, shop_id, ref, typed, penalty, duration)
             if ref == NEW_KEY:
                 await create_reason(session, shop_id, draft)
             else:
@@ -119,7 +134,6 @@ def register_receipt_reason_pages(
             await session.commit()
         except RejectReasonError as exc:
             await rollback_quiet(session)
-            typed = ReasonDraft(title, customer_text, is_enabled=is_enabled == "1")
             return await page(request, session, staff, shop_id, error=str(exc), reopen=(ref, typed))
         return _done("created" if ref == NEW_KEY else "saved")
 

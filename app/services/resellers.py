@@ -91,6 +91,7 @@ FEATURE_PERMS: list[tuple[str, str]] = [
     ("discount_rules", "تخفیف خودکار فروشگاه"),
     ("wallet_adjust", "تنظیم دستی کیف پول مشتری"),
     ("loyalty_adjust", "تغییر دستی امتیاز مشتری"),
+    ("trust_adjust", "امتیاز اعتماد: ثبت رسید جعلی، برگرداندن و تغییر دستی"),
     ("customers_block", "مسدودسازی مشتری در فروشگاه"),
     ("accounts_disable", "غیرفعال‌سازی مشتری یا زیرنماینده با همهٔ سرویس‌ها"),
     ("services_disable", "غیرفعال‌سازی تک‌سرویس مشتری با حفظ زمان"),
@@ -139,7 +140,7 @@ FEATURE_PERM_LAYOUT: tuple[tuple[str, bool, tuple[str, ...]], ...] = (
                                    "referral_gifts", "discount_rules", "loyalty")),
     ("فروشگاه و فنی", False, ("shop_settings", "miniapp", "service_import", "connection_status",
                              "connection_status_manage")),
-    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "orders_purge", "finance_export", "emergency_service", "reservations", "service_cleanup", "free_checkout",
+    ("عملیات حساس مالی", True, ("payment_void", "wallet_adjust", "loyalty_adjust", "trust_adjust", "orders_purge", "finance_export", "emergency_service", "reservations", "service_cleanup", "free_checkout",
                             "accounts_disable", "services_disable")),
 )
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import or_, select, update
@@ -29,6 +29,7 @@ from app.db.models import (
     UserService,
 )
 from app.services.formatting import format_toman
+from app.services.customer_trust import record_void
 from app.services.cashback import reverse_after_refund
 from app.services.referral_rewards import reverse_after_void
 from app.services.reward_grants import cancel_after_void as cancel_gifts_after_void
@@ -61,11 +62,12 @@ STATUS_LABELS = {
 NOT_FOUND = "پرداخت یافت نشد"
 # Fixed reasons for the bot, which has no free-text step here; the key fits a callback payload.
 BOT_REASONS = {
-    "1": "رسید جعلی یا نامعتبر",
+    "1": "رسید جعلی",
     "2": "مبلغ پرداخت اشتباه بود",
     "3": "پرداخت تکراری",
     "4": "پرداخت به‌اشتباه تأیید شد",
 }
+BOT_FAKE_REASON = "1"
 CANDIDATE_LIMIT = 10
 
 
@@ -77,6 +79,7 @@ class VoidPlan:
     order: Order | None
     service_ids: list[int]
     refund_amount: int
+    is_fake: bool = False
 
 
 def _clean_reason(reason: str) -> str:
@@ -188,6 +191,7 @@ async def _claim_void(
     if claim.rowcount != 1:
         await session.rollback()
         raise ValueError("فقط پرداخت تأییدشده قابل ابطال است")
+    await record_void(session, payment, shop_id=shop_id, actor=actor, note=reason, is_fake=plan.is_fake)
     return row
 
 
@@ -327,14 +331,18 @@ async def void_approved_payment(
     actor: str,
     reason: str,
     refund_to_wallet: bool = False,
+    is_fake: bool = False,
 ) -> PaymentVoid:
-    """Void an approved payment of ``shop_id`` (None = platform). Safe to call again after a failure."""
+    """Void an approved payment of ``shop_id`` (None = platform). Safe to call again after a failure.
+
+    ``is_fake`` also records a fake receipt against the customer's trust score.
+    """
     payment, order = await _load_payment(session, payment_id, shop_id)
     existing = await _find_void(session, payment.id)
     if existing is not None:
         return await _resume_void(session, existing, order, refund_to_wallet)
     reason = _clean_reason(reason)
-    plan = await _resolve_plan(session, payment, order, refund_to_wallet)
+    plan = replace(await _resolve_plan(session, payment, order, refund_to_wallet), is_fake=is_fake)
     if payment.is_wallet_topup:
         return await _void_topup(session, plan, actor=actor[:128], reason=reason)
     token = secrets.token_hex(16)
@@ -430,11 +438,13 @@ async def void_and_notify(
     actor: str,
     reason: str,
     refund_to_wallet: bool = False,
+    is_fake: bool = False,
 ) -> PaymentVoid:
     """Void the payment, then tell the customer once (not again when the void was already done)."""
     previous = (await list_voids(session, [int(payment_id)])).get(int(payment_id))
     void = await void_approved_payment(
-        session, payment_id, shop_id=shop_id, actor=actor, reason=reason, refund_to_wallet=refund_to_wallet
+        session, payment_id, shop_id=shop_id, actor=actor, reason=reason, refund_to_wallet=refund_to_wallet,
+        is_fake=is_fake,
     )
     if previous is None or previous.status != STATUS_DONE:
         payment = await session.get(Payment, int(payment_id))
