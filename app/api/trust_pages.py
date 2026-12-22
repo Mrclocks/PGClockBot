@@ -31,6 +31,8 @@ from app.services.staff_audit import actor_from_staff
 
 PAGE = "/trust"
 SEARCH_MAX = 64
+# Far past any real list; a larger number would not fit the query's offset.
+PAGE_MAX = 100_000
 # Fixed result messages; the address carries only the code, never text to show.
 RESULTS = {
     "reversed": "اثر این مورد برگردانده شد.",
@@ -61,7 +63,7 @@ async def _list_context(request: Request, session: AsyncSession, shop_id: int | 
     params = request.query_params
     level = params.get("level") if params.get("level") in trust.LEVEL_LABELS else ""
     query = normalize_search_q(params.get("q"))[:SEARCH_MAX]
-    page = parse_list_page(params.get("page"))
+    page = min(parse_list_page(params.get("page")), PAGE_MAX)
     rows, total = await trust.list_customers(session, shop_id, level=level or "", query=query, page=page)
     return {
         "rows": rows, "level": level, "q": query, "levels": trust.LEVEL_LABELS,
