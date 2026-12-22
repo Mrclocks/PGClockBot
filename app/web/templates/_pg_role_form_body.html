@@ -1,0 +1,93 @@
+{% from "_ds.html" import ds_sec, ds_switch, ds_foot, ico %}
+{% from "_icons.html" import icon %}
+{% from "macros.html" import switch_chip %}
+{#- Body of «ساخت نقش» and «ویرایش نقش» (pg_role_pages.py). ``f`` is the pg_role_form module, ``role`` the panel's own role. -#}
+{% set editing = role_id is not none %}
+{% macro switches(rows) -%}
+{% for section, key, label, help, default in rows %}
+{{ ds_switch(key, label, help=help, checked=f.switch_value(role, section, key, default)) }}
+{% endfor %}
+{%- endmacro %}
+{% macro limit_field(limit, hint='') -%}
+<label class="form-field"><span class="ds-label-text">{{ limit.label }}</span>
+  <span class="ds-unit"><input name="{{ limit.key }}" type="number" min="0" step="{{ '1' if limit.is_whole else 'any' }}" inputmode="{{ 'numeric' if limit.is_whole else 'decimal' }}"
+    value="{{ limit.text(role.get('limits') or {}) }}" dir="ltr" /><span class="ds-unit-label">{{ limit.unit }}</span></span>
+  {% if hint %}<small class="muted">{{ hint }}</small>{% endif %}
+</label>
+{%- endmacro %}
+<form method="post" action="{{ '/pg/roles/%d/edit' | format(role_id) if editing else '/pg/roles' }}" class="form-stack ds-body" id="pg-role-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  {% if editing %}<input type="hidden" name="stamp" value="{{ stamp }}" />{% endif %}
+  {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
+    <label class="form-field">نام
+      <input name="name" required maxlength="{{ f.NAME_MAX }}" autocomplete="off" dir="auto" value="{{ role.get('name') or '' }}" />
+    </label>
+    {% if editing %}
+    <div class="ds-note">{{ ico('info') }}<span>تغییر نقش بلافاصله برای همهٔ ادمین‌هایی که این نقش را دارند اعمال می‌شود.</span></div>
+    {% endif %}
+  {% endcall %}
+  {% call ds_sec('دسترسی‌ها', flush=true) %}
+    <div data-ds-perms>
+    {% for group in f.GRANT_GROUPS %}
+    <details class="ds-acc{% if group.is_risky %} is-risk{% endif %}" data-ds-group{% if loop.first %} open{% endif %}>
+      <summary>{% if group.is_risky %}{{ ico('shield') }}{% endif %}<span class="ds-acc-title">{{ group.title }}</span>
+        <span class="ds-meta" data-ds-group-count></span>{{ icon('chev', 'ds-chev') }}</summary>
+      {% if group.is_risky %}<p class="ds-acc-note">هر کدام فقط برای ادمین مورد اعتماد روشن شود.</p>{% endif %}
+      <div class="ds-acc-rows">
+        {% for grant in group.grants %}
+        {% set level = f.grant_level(role, grant) %}
+        {% if grant.is_scoped %}
+        <div class="ds-grant"><span class="ds-grant-label">{{ grant.label }}</span>
+          <select name="{{ grant.field }}" data-ds-grant aria-label="{{ grant.label }}">
+            {% for value, text in f.SCOPE_LABELS %}
+            <option value="{{ value }}"{% if value == level %} selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% else %}
+        {{ ds_switch(grant.field, grant.label, checked=level > 0) }}
+        {% endif %}
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+    </div>
+  {% endcall %}
+  {% call ds_sec('سقف‌ها') %}
+    {{ limit_field(f.LIMIT_ROWS[0][0], 'هر سقفی که خالی بماند، محدودیتی ندارد') }}
+    <div class="ds-grid-2">
+      {% for row in f.LIMIT_ROWS[1:] %}{% for limit in row %}
+      {{ limit_field(limit) }}
+      {% endfor %}{% endfor %}
+    </div>
+  {% endcall %}
+  {% call ds_sec('گروه، تمپلیت و امکانات') %}
+    {% for noun, key, title in f.ALLOWED_LISTS %}
+    {% set allowed = f.allowed_ids(role, key) %}
+    <div class="form-field">
+      <span class="ds-label-text" id="pg-role-{{ noun }}-label">{{ title }}</span>
+      <select name="{{ noun }}_choice" id="pg-role-{{ noun }}" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+        <option value="all"{% if allowed is none %} selected{% endif %}>همه</option>
+        <option value="only"{% if allowed is not none %} selected{% endif %}>فقط انتخاب‌شده‌ها</option>
+      </select>
+      <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="pg-role-{{ noun }}-label" data-ds-choice data-ds-target="#pg-role-{{ noun }}">
+        <button type="button" role="radio" data-value="all">همه</button>
+        <button type="button" role="radio" data-value="only">فقط انتخاب‌شده‌ها</button>
+      </div>
+    </div>
+    <div class="form-stack" data-ds-show-when="#pg-role-{{ noun }}:only"{% if allowed is none %} hidden{% endif %}>
+      <div class="ui-switch-grid">
+        {% for id, name in choices[noun].items() %}
+        {{ switch_chip('%s_%d' | format(noun, id), name, checked=id in (allowed or [])) }}
+        {% endfor %}
+      </div>
+      <small class="muted">اگر چیزی انتخاب نشود، هیچ‌کدام مجاز نیست</small>
+    </div>
+    {% endfor %}
+    <div class="ds-rows">{{ switches(f.SWITCHES) }}</div>
+  {% endcall %}
+  {% call ds_sec('پر شدن حجم یا غیرفعال شدن ادمین') %}
+    <div class="ds-rows">{{ switches(f.STATUS_SWITCHES) }}</div>
+  {% endcall %}
+  {{ ds_foot('ذخیره' if editing else 'ساخت نقش') }}
+</form>

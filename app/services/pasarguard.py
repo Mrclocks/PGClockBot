@@ -1206,6 +1206,15 @@ class PasarGuardClient:
         data = await self.request("GET", f"/api/admin-role/{int(role_id)}")
         return data if isinstance(data, dict) else {}
 
+    async def create_admin_role(self, payload: dict[str, Any]) -> Any:
+        return await self.request("POST", "/api/admin-role", json=payload)
+
+    async def modify_admin_role(self, role_id: int, payload: dict[str, Any]) -> Any:
+        return await self.request("PUT", f"/api/admin-role/{int(role_id)}", json=payload)
+
+    async def delete_admin_role(self, role_id: int) -> None:
+        await self.request("DELETE", f"/api/admin-role/{int(role_id)}")
+
     async def create_admin(self, payload: dict) -> dict:
         return await self.request("POST", "/api/admin", json=payload)
 

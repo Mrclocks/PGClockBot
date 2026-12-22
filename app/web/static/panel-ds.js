@@ -135,12 +135,17 @@
   var numbers = root.PanelNumbers || (typeof require === "function" ? require("./fa-number.js") : null);
   const faDigits = numbers.faDigits;
 
+  // A grant with levels is a select; its «0» is the level that allows nothing.
+  function isGranted(field) {
+    return field.type === "checkbox" ? field.checked : field.value !== "0";
+  }
+
   function syncPerms(box) {
     let on = 0;
     let all = 0;
     box.querySelectorAll("[data-ds-group]").forEach((group) => {
-      const inputs = group.querySelectorAll('input[type="checkbox"]');
-      const checked = Array.from(inputs).filter((i) => i.checked).length;
+      const inputs = group.querySelectorAll('input[type="checkbox"], select[data-ds-grant]');
+      const checked = Array.from(inputs).filter(isGranted).length;
       on += checked;
       all += inputs.length;
       const meta = group.querySelector("[data-ds-group-count]");
