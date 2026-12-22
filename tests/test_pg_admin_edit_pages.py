@@ -3,6 +3,7 @@ role, and never an admin or user that belongs to a shop."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from unittest.mock import patch
 
@@ -101,10 +102,23 @@ class AdminEditCase(PlatformAccountCase):
 
 
 class AdminEditTests(AdminEditCase):
+    @staticmethod
+    def name_opens(page: str, name: str) -> str:
+        """The attributes of the control that is the admin's name in the list; empty when it is plain text."""
+        control = re.search(rf"<(?:button|a) ([^>]*)>{name}</(?:button|a)>", page)
+        return control.group(1) if control else ""
+
     async def test_the_list_offers_editing_except_for_the_owner_and_its_own_account(self) -> None:
         page = (await self.get_page("/pg/admins")).text
         offered = {name for name in self.panel.admins if f"/pg/admins/{name}/edit" in page}
         self.assertEqual(offered, {"helper", "senior", "shopadmin"})
+        self.assertEqual({name for name in self.panel.admins if self.name_opens(page, name)}, offered)
+
+    async def test_the_name_of_a_shops_admin_opens_the_representatives_page(self) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(update(ResellerProfile).where(ResellerProfile.user_id == 5)
+                               .values(pg_admin_username="shopadmin"))
+        self.assertIn('href="/resellers/5/edit"', self.name_opens((await self.get_page("/pg/admins")).text, "shopadmin"))
 
     async def test_saving_the_untouched_form_sends_nothing(self) -> None:
         self.panel.admins["helper"]["data_limit"] = 1610612735

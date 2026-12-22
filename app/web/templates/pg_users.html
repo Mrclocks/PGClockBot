@@ -2,6 +2,18 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state %}
 {% from "_ds.html" import ds_fragment_modal %}
+{#- Opens the edit form filled with this user; the name and the «ویرایش» row action share it. -#}
+{% macro edit_opener(u, uid, gids) -%}
+data-modal-open="modal-pg-user-edit"
+  data-uid="{{ uid }}"
+  data-username="{{ u.get('username') or '' }}"
+  data-gb="{{ u.get('_edit_gb') or '' }}"
+  data-days="{{ u.get('_edit_days') or '' }}"
+  data-status="{{ u.get('status') or '' }}"
+  data-note="{{ u.get('note') or '' }}"
+  data-hwid="{{ u.get('hwid_limit') if u.get('hwid_limit') is not none else '' }}"
+  data-groups="{{ gids|join(',') }}"
+{%- endmacro %}
 {% block title %}کاربران پاسارگارد{% endblock %}
 {#- A column the panel sorts across every user, not just this page; a second click returns to the newest first.
    ``aria-sort`` marks the order in effect; panel.js follows ``data-sort-href`` on a click. -#}
@@ -87,7 +99,13 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% endif %}
       <tr data-bulk-ops="{{ ns.ops.rstrip(',') }}">
         {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}{% if uid %}{{ table_select_cell(uid) }}{% else %}<td class="col-select"></td>{% endif %}{% endif %}
-        <td class="mono li-title" data-sort-value="{{ u.get('username') or '' }}"><bdi dir="ltr">{{ u.get('username') or '—' }}</bdi></td>
+        <td class="mono li-title" data-sort-value="{{ u.get('username') or '' }}">
+          {%- if can_modify and uid -%}
+          <button type="button" class="cell-name-text cell-name-link" dir="ltr" aria-label="ویرایش {{ u.get('username') or uid }}" {{ edit_opener(u, uid, gids) }}>{{ u.get('username') or '—' }}</button>
+          {%- else -%}
+          <bdi dir="ltr">{{ u.get('username') or '—' }}</bdi>
+          {%- endif -%}
+        </td>
         <td class="li-badge" data-sort-value="{{ '0' if disabled else '1' }}">
           {% if disabled %}
           <span class="badge warn">غیرفعال</span>
@@ -129,16 +147,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
               data-sub="{{ sub }}">{{ icon('external', 'btn-ico') }}لینک</button>
             {% endif %}
             {% if can_modify and uid %}
-            <button type="button" class="btn btn-ghost btn-sm"
-              data-modal-open="modal-pg-user-edit"
-              data-uid="{{ uid }}"
-              data-username="{{ u.get('username') or '' }}"
-              data-gb="{{ u.get('_edit_gb') or '' }}"
-              data-days="{{ u.get('_edit_days') or '' }}"
-              data-status="{{ u.get('status') or '' }}"
-              data-note="{{ u.get('note') or '' }}"
-              data-hwid="{{ u.get('hwid_limit') if u.get('hwid_limit') is not none else '' }}"
-              data-groups="{{ gids|join(',') }}">{{ icon('edit', 'btn-ico') }}ویرایش</button>
+            <button type="button" class="btn btn-ghost btn-sm" {{ edit_opener(u, uid, gids) }}>{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
             {% if uid %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-usage"
