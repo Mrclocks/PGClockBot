@@ -1,0 +1,27 @@
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_sec, ds_foot %}
+{#- Body of «تغییر مالک» (pg_user_owner_pages.py). ``change`` is an OwnerChange. -#}
+{% if change.candidates %}
+<form method="post" action="/pg/users/{{ change.user_id }}/owner" class="form-stack ds-body" id="pg-user-owner-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  {% call ds_sec('مالک', extra_class='ds-sec-first') %}
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong>کاربر</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ change.username }}</bdi></span></li>
+      <li><span class="bc-line-copy"><strong>مالک فعلی</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ change.owner or '—' }}</bdi></span></li>
+    </ul>
+    <label class="form-field">مالک تازه
+      <select name="admin_username" required>
+        <option value="">— انتخاب ادمین —</option>
+        {% for name in change.candidates %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+      </select>
+      <small class="muted">نماینده‌ها در این فهرست نیستند، چون ظرفیتشان از پلن نمایندگی می‌آید</small>
+    </label>
+    <label class="form-field">علت
+      <input name="reason" required minlength="3" maxlength="200" autocomplete="off" />
+    </label>
+  {% endcall %}
+  {{ ds_foot('تغییر مالک') }}
+</form>
+{% else %}
+<div class="flash warn">ادمین دیگری نیست که این کاربر به او منتقل شود.</div>
+{% endif %}

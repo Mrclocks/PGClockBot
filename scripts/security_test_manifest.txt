@@ -1023,3 +1023,6 @@ tests/test_customer_trust.py
 tests/test_trust_pages.py
 tests/test_trust_limits.py
 tests/test_trust_bot.py
+
+# Editing a PasarGuard admin or moving a user stays within the panel account's own role and off every shop
+tests/test_pg_admin_edit_pages.py

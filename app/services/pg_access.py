@@ -789,7 +789,7 @@ PG_ACTION_SOURCE: dict[tuple[str, str], str] = {("hosts", "delete"): "update"}
 def map_pg_role_actions(role: dict | None) -> dict[str, dict[str, bool]]:
     """Exact PasarGuard action matrix per resource (create/update/delete/reconnect/…)."""
     resources = {
-        "users": ("create", "update", "delete"),
+        "users": ("create", "update", "delete", "set_owner"),
         "templates": ("create", "update", "delete"),
         "groups": ("create", "update", "delete"),
         "hosts": ("create", "update", "delete"),
@@ -1096,9 +1096,14 @@ def staff_may_delete_pg_admin(staff: Mapping[str, Any] | None) -> bool:
     Deleting an admin also revokes its shop here, so it is checked before anything changes
     rather than left for PasarGuard to refuse after the shop is gone.
     """
+    return staff_may_change_pg_admins(staff, "delete")
+
+
+def staff_may_change_pg_admins(staff: Mapping[str, Any] | None, action: str) -> bool:
+    """PasarGuard owner, or a role with ``admins.<action>``; decides which buttons the admins page shows."""
     if not staff:
         return False
-    return bool(staff.get("pg_is_owner")) or _staff_has_pg_admins_action(staff, "delete")
+    return bool(staff.get("pg_is_owner")) or _staff_has_pg_admins_action(staff, action)
 
 
 def enrich_staff_pg_from_role(user: dict, features: list[str], role: dict | None) -> dict:
