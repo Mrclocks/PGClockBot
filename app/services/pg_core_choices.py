@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
+
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_access import staff_pg_action
 
@@ -29,7 +31,7 @@ async def core_choices(client: Any, staff: dict[str, Any]) -> list[CoreChoice] |
         return None
     try:
         rows = await client.get_cores_simple()
-    except PasarGuardError:
+    except (PasarGuardError, httpx.HTTPError):
         logger.warning("core list for the node form is not available", exc_info=True)
         return None
     return [
