@@ -21,7 +21,8 @@ from app.bot.keyboards import (
     wallet_reply_keyboard,
 )
 from app.bot.admin_menu import admin_home_keyboard, admin_reports_hub_keyboard
-from app.bot.nav_inline import admin_plans_audience_hub_keyboard, admin_settings_hub_keyboard
+from app.bot.nav_inline import admin_plans_audience_hub_keyboard, admin_settings_group_keyboard
+from app.bot.settings_groups import GROUPS
 
 
 class ReplyKeyboard360Tests(unittest.TestCase):
@@ -131,7 +132,7 @@ class ReplyKeyboard360Tests(unittest.TestCase):
 
         reports = [b.text for row in admin_reports_hub_keyboard(ui).inline_keyboard for b in row]
         sales = [b.text for row in admin_plans_audience_hub_keyboard(ui).inline_keyboard for b in row]
-        settings = [b.text for row in admin_settings_hub_keyboard(ui).inline_keyboard for b in row]
+        settings = [b.text for row in admin_settings_group_keyboard(GROUPS[-1], ui).inline_keyboard for b in row]
         self.assertIn("📊 داشبورد", reports)
         self.assertIn("🛒 سفارش‌ها", sales)
         self.assertIn("💾 بکاپ و نگهداری", settings)

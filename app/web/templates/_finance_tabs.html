@@ -1,24 +1,26 @@
 {# «مالی» tab strip, shared by the finance page and the finance pages that live on their own route
-   (PAYG report, emergency and reservation desks, trial users). ``access`` is a ``FinanceTabAccess``. #}
-{% macro _tab(current, key, href, label) -%}
-<a class="{% if current==key %}active{% endif %}" href="{{ href }}"{% if current==key %} aria-current="page"{% endif %}>{{ label }}</a>
+   (PAYG report, emergency and reservation desks). ``access`` is a ``FinanceTabAccess``. The pages where someone
+   waits for a decision share the «نیازمند اقدام» tab and get a second row of their own. #}
+{% macro _tab(current, key, href, label, dot='') -%}
+<a class="{% if current==key %}active{% endif %}{% if dot %} finance-tab-cancel{% endif %}" href="{{ href }}"{% if current==key %} aria-current="page"{% endif %}>
+  {%- if dot %}<span class="nav-item-label"><span>{{ label }}</span><i class="nav-dot" aria-label="{{ dot }}"></i></span>{% else %}{{ label }}{% endif -%}
+</a>
 {%- endmacro %}
 
 {% macro finance_tabs(finance_tab, access, cancel_alert=false) -%}
-<nav class="section-tabs" role="tablist" aria-label="مالی">
+{%- set action_tabs = access.action_tabs() -%}
+{%- set in_action = finance_tab in action_tabs | map(attribute='key') | list -%}
+{%- set cancel_dot = 'درخواست لغو در انتظار' if cancel_alert else '' -%}
+<nav class="section-tabs" aria-label="مالی">
   {% if access.orders or access.payments %}{{ _tab(finance_tab, 'reports', '/finance?tab=reports', 'گزارشات') }}{% endif %}
   {% if access.orders %}{{ _tab(finance_tab, 'orders', '/finance?tab=orders', 'سفارشات') }}{% endif %}
   {% if access.payments %}{{ _tab(finance_tab, 'payments', '/finance?tab=payments', 'پرداخت‌ها') }}{% endif %}
-  {% if access.orders %}
-  {{ _tab(finance_tab, 'delivery', '/finance?tab=delivery', 'تحویل ناموفق') }}
-  <a class="finance-tab-cancel {% if finance_tab=='cancellations' %}active{% endif %}" href="/finance?tab=cancellations"{% if finance_tab=='cancellations' %} aria-current="page"{% endif %}>
-    <span class="nav-item-label"><span>درخواست‌های لغو</span>{% if cancel_alert %}<i class="nav-dot" aria-label="درخواست لغو در انتظار"></i>{% endif %}</span>
-  </a>
-  {{ _tab(finance_tab, 'automation', '/finance?tab=automation', 'تمدید خودکار') }}
-  {% endif %}
-  {% if access.emergency %}{{ _tab(finance_tab, 'emergency', '/emergency', 'سرویس اضطراری') }}{% endif %}
-  {% if access.reservations %}{{ _tab(finance_tab, 'reservations', '/reservations', 'رزرو بسته') }}{% endif %}
-  {% if access.trial_users %}{{ _tab(finance_tab, 'trial_users', '/trial-users', 'کاربران تست') }}{% endif %}
+  {% if action_tabs %}{{ _tab('action' if in_action else '', 'action', action_tabs[0].href, 'نیازمند اقدام', cancel_dot if not in_action else '') }}{% endif %}
   {% if access.orders and access.payg %}{{ _tab(finance_tab, 'payg', '/finance/payg', 'نمایندگان PAYG') }}{% endif %}
 </nav>
+{% if in_action and action_tabs | length > 1 %}
+<nav class="section-tabs settings-subtabs" aria-label="نیازمند اقدام">
+  {% for tab in action_tabs %}{{ _tab(finance_tab, tab.key, tab.href, tab.label, cancel_dot if tab.key == 'cancellations' else '') }}{% endfor %}
+</nav>
+{% endif %}
 {%- endmacro %}

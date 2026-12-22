@@ -233,9 +233,8 @@ class DashboardRenderTests(unittest.TestCase):
             "period_labels": bot_overview.PERIOD_LABELS, "compare_label": "نسبت به ۷ روز قبل",
             "host_gauges": None, "bot_setup_needed": False,
             "stats": {"pending": 2, "tickets": 1, "services": 0, "users": 0, "orders": 0, "revenue": 0},
-            "kpis": PeriodKpis(period="week", current=empty, previous=empty), "deliveries": 0,
+            "kpis": PeriodKpis(period="week", current=empty, previous=empty),
             "trend": {"days": [], "has_data": False}, "recent_payments": [], "recent_orders": [],
-            "bot": {"state": "ok", "username": "shopbot", "detail": "آنلاین"},
         }
 
     def test_shop_staff_without_finance_permissions_get_no_rows_links_or_server(self):
@@ -245,7 +244,15 @@ class DashboardRenderTests(unittest.TestCase):
         for hidden in ("آخرین پرداخت‌ها", "آخرین سفارش‌ها", 'href="/finance', 'href="/tickets"', "سرور ربات",
                        "/shop-settings"):
             self.assertNotIn(hidden, html)
-        self.assertIn("رسید منتظر تأیید", html)
+        self.assertIn("عملکرد فروشگاه", html)
+
+    def test_the_overview_leaves_todays_work_to_the_dashboard(self):
+        viewer = Viewer(shop_id=SHOP, has_shop=True, can_payments=True, can_orders=True, can_tickets=True,
+                        can_settings=True)
+        html = _render("dashboard.html", **self.context(viewer))
+        for elsewhere in ("رسید منتظر تأیید", "تیکت باز", "تحویل ناموفق"):
+            self.assertNotIn(elsewhere, html)
+        self.assertIn("data-sales-chart", html)
 
     def test_waiting_order_is_tagged_waiting(self):
         viewer = Viewer(shop_id=SHOP, has_shop=True, can_payments=True, can_orders=True, can_tickets=True,

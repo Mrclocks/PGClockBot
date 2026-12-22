@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="راهنمای PGClockBot" />
-  <title>تمپلیت‌های کاربر · راهنمای PGClockBot</title>
-  <meta name="description" content="تمپلیت‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند." />
+  <title>قالب‌های کاربر · راهنمای PGClockBot</title>
+  <meta name="description" content="قالب‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند." />
   <link rel="stylesheet" href="../fonts.css" />
   <link rel="stylesheet" href="../guide.css" />
   <link rel="icon" href="../logo-64.png" type="image/png" />
@@ -245,7 +245,7 @@
             
             <a class="guide-nav-link is-active" href="../pg-templates/index.html">
               <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-              <span class="guide-nav-text">تمپلیت‌های کاربر</span>
+              <span class="guide-nav-text">قالب‌های کاربر</span>
             </a>
             
           </div>
@@ -276,14 +276,14 @@
           <nav class="guide-breadcrumb" aria-label="مسیر">
             <a href="../index.html">راهنما</a>
             <span class="guide-crumb-sep" aria-hidden="true">/</span>
-            <span>تمپلیت‌های کاربر</span>
+            <span>قالب‌های کاربر</span>
           </nav>
 
           <header class="guide-hero guide-hero--pg">
             <div class="guide-hero-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></div>
             <p class="guide-kicker">آموزش گام‌به‌گام</p>
-            <h1 class="guide-title">تمپلیت‌های کاربر</h1>
-            <p class="guide-lead">تمپلیت‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند.</p>
+            <h1 class="guide-title">قالب‌های کاربر</h1>
+            <p class="guide-lead">قالب‌های آماده پاسارگارد که پلن‌های فروشگاه به آن‌ها وصل می‌شوند.</p>
             <div class="guide-meta">
               
               <span class="guide-chip">در پنل: <a href="/pg/templates" data-panel-path="/pg/templates">/pg/templates</a></span>
@@ -295,25 +295,25 @@
           </header>
 
           <div class="guide-content">
-            <h2 id="تمپلیتهای-کاربر-چیستند؟">تمپلیت‌های کاربر چیستند؟</h2>
-<p>تمپلیت، الگوی ساخت یوزر در پاسارگارد است: پیش‌فرض حجم، مدت، و اتصال به زیرساخت. پلن فروشگاه معمولاً به یک تمپلیت وصل می‌شود تا بعد از تأیید پرداخت، یوزر یک‌شکل ساخته شود.</p>
+            <h2 id="قالبهای-کاربر-چیستند؟">قالب‌های کاربر چیستند؟</h2>
+<p>قالب، الگوی ساخت یوزر در پاسارگارد است: پیش‌فرض حجم، مدت، و اتصال به زیرساخت. پلن فروشگاه معمولاً به یک قالب وصل می‌شود تا بعد از تأیید پرداخت، یوزر یک‌شکل ساخته شود.</p>
 <p>صفحه: <code>/pg/templates</code></p>
 <h2 id="چه-کسی-میبیند؟">چه کسی می‌بیند؟</h2>
-<p>مالک، <code>pg_staff</code> و در صورت داشتن مجوز PG نماینده/<code>principal</code>. برای فروش پایدار، تمپلیت را قبل از ساخت پلن آماده کنید. دسترسی از نقش پاسارگارد می‌آید، نه از تیک فروشگاه.</p>
+<p>مالک، <code>pg_staff</code> و در صورت داشتن مجوز PG نماینده/<code>principal</code>. برای فروش پایدار، قالب را قبل از ساخت پلن آماده کنید. دسترسی از نقش پاسارگارد می‌آید، نه از تیک فروشگاه.</p>
 <h2 id="جریان-پیشنهادی">جریان پیشنهادی</h2>
-<ol><li>در پاسارگارد/همین صفحه تمپلیت بسازید؛ مثلاً «۳۰گیگ-۳۰روز».</li><li>گروه و تنظیمات لازم را درست کنید.</li><li>در <code>/plans</code> همان تمپلیت را برای پلن فروشگاهی انتخاب کنید.</li><li>خرید آزمایشی بگیرید و یوزر ساخته‌شده را در <code>/pg/users</code> ببینید.</li></ol>
+<ol><li>در پاسارگارد/همین صفحه قالب بسازید؛ مثلاً «۳۰گیگ-۳۰روز».</li><li>گروه و تنظیمات لازم را درست کنید.</li><li>در <code>/plans</code> همان قالب را برای پلن فروشگاهی انتخاب کنید.</li><li>خرید آزمایشی بگیرید و یوزر ساخته‌شده را در <code>/pg/users</code> ببینید.</li></ol>
 <h3 id="مثال-نامگذاری-واضح">مثال نام‌گذاری واضح</h3>
-<p>نام تمپلیت را طوری بگذارید که در لیست پلن گیج نشوید:</p>
+<p>نام قالب را طوری بگذارید که در لیست پلن گیج نشوید:</p>
 <ul><li><code>shop-30g-30d</code></li><li><code>reseller-50g-30d</code></li></ul>
 <p>نه فقط «تست۱» که بعد از چند ماه کسی یادش نیاید.</p>
-<div class="guide-callout guide-callout--error"><strong class="guide-callout-label">خطای رایج</strong><p><strong>مشکل:</strong> در فرم پلن، تمپلیت در لیست نیست.</p>
-<p><strong>علت رایج:</strong> تمپلیت در PG نیست، یا ادمین فعلی به آن دسترسی ندارد.</p>
-<p><strong>راه حل:</strong> با اکانت مالک تمپلیت بسازید؛ دسترسی ادمین را چک کنید؛ صفحه را رفرش کنید.</p></div>
-<div class="guide-callout guide-callout--error"><strong class="guide-callout-label">خطای رایج</strong><p><strong>مشکل:</strong> پلن تمپلیت دارد ولی سرویس با حجم/مدت اشتباه ساخته می‌شود.</p>
-<p><strong>علت رایج:</strong> تمپلیت اشتباه انتخاب شده، یا بعداً در PG عوض شده و پلن هنوز به همان id وصل است.</p>
-<p><strong>راه حل:</strong> تمپلیت را بازبینی کنید؛ پلن را ذخیره مجدد کنید؛ یک خرید تست جدید بگیرید (سرویس‌های قدیمی ممکن است با الگوی قدیم مانده باشند).</p></div>
-<div class="guide-callout guide-callout--tip"><strong class="guide-callout-label">نکته</strong><p>تمپلیت را «منبع حقیقت» زیرساخت فروش بگذارید و عددهای پلن فروشگاه را با آن هم‌خوان نگه دارید تا پشتیبانی گیج نشود.</p></div>
-<div class="guide-callout guide-callout--warn"><strong class="guide-callout-label">هشدار</strong><p>حذف تمپلیتی که پلن فعال به آن وصل است، خریدهای بعدی را می‌شکند. اول پلن‌ها را جابه‌جا کنید، بعد تمپلیت قدیمی را پاک کنید.</p></div>
+<div class="guide-callout guide-callout--error"><strong class="guide-callout-label">خطای رایج</strong><p><strong>مشکل:</strong> در فرم پلن، قالب در لیست نیست.</p>
+<p><strong>علت رایج:</strong> قالب در PG نیست، یا ادمین فعلی به آن دسترسی ندارد.</p>
+<p><strong>راه حل:</strong> با اکانت مالک قالب بسازید؛ دسترسی ادمین را چک کنید؛ صفحه را رفرش کنید.</p></div>
+<div class="guide-callout guide-callout--error"><strong class="guide-callout-label">خطای رایج</strong><p><strong>مشکل:</strong> پلن قالب دارد ولی سرویس با حجم/مدت اشتباه ساخته می‌شود.</p>
+<p><strong>علت رایج:</strong> قالب اشتباه انتخاب شده، یا بعداً در PG عوض شده و پلن هنوز به همان id وصل است.</p>
+<p><strong>راه حل:</strong> قالب را بازبینی کنید؛ پلن را ذخیره مجدد کنید؛ یک خرید تست جدید بگیرید (سرویس‌های قدیمی ممکن است با الگوی قدیم مانده باشند).</p></div>
+<div class="guide-callout guide-callout--tip"><strong class="guide-callout-label">نکته</strong><p>قالب را «منبع حقیقت» زیرساخت فروش بگذارید و عددهای پلن فروشگاه را با آن هم‌خوان نگه دارید تا پشتیبانی گیج نشود.</p></div>
+<div class="guide-callout guide-callout--warn"><strong class="guide-callout-label">هشدار</strong><p>حذف قالبی که پلن فعال به آن وصل است، خریدهای بعدی را می‌شکند. اول پلن‌ها را جابه‌جا کنید، بعد قالب قدیمی را پاک کنید.</p></div>
           </div>
 
           <nav class="guide-pager" aria-label="صفحه قبل و بعد">

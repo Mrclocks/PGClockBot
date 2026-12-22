@@ -51,7 +51,7 @@ async def seed_demo_plan() -> None:
             session.add(
                 Plan(
                     name="ماهانه ۳۰ گیگ",
-                    description="پلن شروع — تمپلیت را از وب‌پنل تنظیم کنید",
+                    description="پلن شروع — قالب را از وب‌پنل تنظیم کنید",
                     price=150000,
                     duration_days=30,
                     data_limit_gb=30,

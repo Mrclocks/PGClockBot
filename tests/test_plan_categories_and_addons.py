@@ -203,13 +203,8 @@ class WiringTests(unittest.TestCase):
         self.assertIn("modal-plan-categories", plans)
         self.assertIn("modal-service-addons", plans)
         self.assertIn("برچسب دسته", plans)
-        # Category success/error flash renders inside the modal, not page chrome.
-        self.assertIn('id="plan-categories-flash"', plans)
-        self.assertIn("settings-modal-flash", plans)
-        self.assertIn('data-modal-strip-keys="categories,ok,err,_"', plans)
-        base = Path("app/web/templates/base.html").read_text(encoding="utf-8")
-        self.assertIn("open_categories", base)
-        self.assertIn("_catalog_modal_open", base)
+        self.assertIn('data-plans-panel="categories"', plans)
+        self.assertIn('data-plans-panel="packs"', plans)
         css = Path("app/web/static/panel.css").read_text(encoding="utf-8")
         self.assertIn(
             "#modal-plan-unified .plan-panel > .update-card-caption",
@@ -220,7 +215,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("plan-category-audience", plans)
         self.assertIn('name="category_id"', plans)
         self.assertIn("category_linked_plans", plans)
-        self.assertIn("plan-pg-warn-dot", plans)
+        self.assertIn("منبع ناقص", plans)
         self.assertIn("خالی", plans)
         self.assertIn("pg_live_template_ids", plans)
         self.assertIn("unified-addon-category", plans)

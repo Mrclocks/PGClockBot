@@ -300,25 +300,81 @@ SECTION_ICONS: dict[str, str] = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class MergedRow:
+    """Several pages of one subject: one row in the list, and a tab strip on each of the pages.
+
+    The pages keep their own addresses, permissions, forms and rules; ``tabs`` names each inside the strip.
+    """
+
+    label: str
+    description: str
+    icon: str
+    tabs: tuple[tuple[str, str], ...]
+
+
+_MERGED_ROWS: tuple[MergedRow, ...] = (
+    MergedRow("دعوت دوستان", "پاداش امتیازی معرف، هدیهٔ دو طرف و متن پیام دعوت", "users-pair",
+              ((CLUB_REFERRAL, "پاداش و متن"), (REFERRAL_GIFTS, "هدیهٔ دعوت"))),
+    MergedRow("تخفیف‌ها", "تخفیف پلن‌ها، تخفیف خودکار و تصادفی، و کد هدیه", "discounts",
+              ((DISCOUNTS, "پلن‌ها"), (DISCOUNT_RULES, "خودکار"), (RANDOM_DISCOUNTS, "تصادفی"),
+               (GIFT_CODES, "کد هدیه"))),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class MarketingTab:
+    label: str
+    href: str
+    is_active: bool
+
+
+def _merged_tabs(row: MergedRow, sections: tuple[MarketingSection, ...]) -> tuple[tuple[str, MarketingSection], ...]:
+    """The pages of ``row`` the viewer may open; fewer than two are not worth a strip and stay ordinary rows."""
+    by_key = {section.key: section for section in sections}
+    held = tuple((label, by_key[key]) for key, label in row.tabs if key in by_key)
+    return held if len(held) > 1 else ()
+
+
+def marketing_tabs(sections: tuple[MarketingSection, ...], active_href: str) -> tuple[MarketingTab, ...]:
+    """The strip above a page that shares its list row with others; empty for a page with a row of its own."""
+    for row in _MERGED_ROWS:
+        held = _merged_tabs(row, sections)
+        if any(section.href == active_href for _label, section in held):
+            return tuple(MarketingTab(label, section.href, section.href == active_href) for label, section in held)
+    return ()
+
+
+def _list_href(sections: tuple[MarketingSection, ...], href: str) -> str:
+    """The list row of the page at ``href``: its own, or the first page of the row it shares."""
+    tabs = marketing_tabs(sections, href)
+    return tabs[0].href if tabs else href
+
+
+def _hub_rows(group: MarketingGroup, sections: tuple[MarketingSection, ...]) -> tuple[HubRow, ...]:
+    merged = {section.key: row for row in _MERGED_ROWS for _label, section in _merged_tabs(row, sections)}
+    rows: list[HubRow] = []
+    shown: set[str] = set()
+    for section in group.sections:
+        row = merged.get(section.key)
+        if row is None:
+            rows.append(HubRow(label=section.label, href=section.href,
+                               description=SECTION_DESCRIPTIONS.get(section.key, ""),
+                               icon=SECTION_ICONS.get(section.key, "megaphone")))
+        elif row.label not in shown:
+            shown.add(row.label)
+            rows.append(HubRow(label=row.label, href=_list_href(sections, section.href),
+                               description=row.description, icon=row.icon))
+    return tuple(rows)
+
+
 def marketing_hub_sections(sections: tuple[MarketingSection, ...]) -> tuple[HubSection, ...]:
     """The list of the marketing area for the sections ``marketing_sections`` allowed."""
     return tuple(
-        HubSection(
-            label=group.label,
-            rows=tuple(
-                HubRow(
-                    label=section.label,
-                    href=section.href,
-                    description=SECTION_DESCRIPTIONS.get(section.key, ""),
-                    icon=SECTION_ICONS.get(section.key, "megaphone"),
-                )
-                for section in group.sections
-            ),
-        )
-        for group in marketing_groups(sections)
+        HubSection(label=group.label, rows=_hub_rows(group, sections)) for group in marketing_groups(sections)
     )
 
 
 def marketing_area_nav(sections: tuple[MarketingSection, ...], active_href: str) -> SettingsNav:
     """The marketing list as the menu beside each marketing page on a desktop (DESIGN_SYSTEM.md §6-2)."""
-    return area_nav(marketing_hub_sections(sections), active_href)
+    return area_nav(marketing_hub_sections(sections), _list_href(sections, active_href))

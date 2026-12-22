@@ -259,9 +259,8 @@
            is reopening, the same message is shown inside the modal instead. #}
         {% set _domain_modal_open = open_supports_modal or open_loyalty_settings or (open_finance_settings|default('')|string|length > 0) %}
         {% set _principal_modal_open = open_detail|default(false) %}
-        {% set _catalog_modal_open = open_categories|default(false) %}
-        {% if flash_ok and not open_edit and not _domain_modal_open and not _principal_modal_open and not _catalog_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
-        {% if flash_err and not open_edit and not _domain_modal_open and not _principal_modal_open and not _catalog_modal_open %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+        {% if flash_ok and not open_edit and not _domain_modal_open and not _principal_modal_open %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
+        {% if flash_err and not open_edit and not _domain_modal_open and not _principal_modal_open %}<div class="flash err">{{ flash_err }}</div>{% endif %}
         {% include "_pg_connection_notice.html" %}
         {% block content %}{% endblock %}
       </div>
@@ -367,6 +366,7 @@
   <script src="/static/list-inputs.js?v={{ list_inputs_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/table-list.js?v={{ asset_v('table-list.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/fragment-form.js?v={{ asset_v('fragment-form.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/modal-unsaved.js?v={{ asset_v('modal-unsaved.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/inbox-badge.js?v={{ asset_v('inbox-badge.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/header-motion.js?v={{ asset_v('header-motion.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel-ds.js?v={{ asset_v('panel-ds.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

@@ -17,11 +17,11 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 
+from app.bot import settings_groups
 from app.bot.chat_cleanup import chat_key, note_throwaway, panel_from_edit, retire_panel, sweep_above
 from app.bot.edit_mode import editable_screen
 from app.bot.hub_entries import (
     ADMIN_CHANNELS,
-    ADMIN_QUICK_LINKS,
     ADMIN_TRIAL_USERS,
     COMMAND_CENTER_SETTINGS_CALLBACK,
     SERVICE_SHOP_REVIEW,
@@ -34,7 +34,6 @@ from app.bot.hub_entries import (
 )
 from app.bot.admin_menu_entries import (
     ADMIN_HOME_CALLBACK,
-    APPEARANCE_CALLBACK,
     BACKUP,
     BACKUP_SETTINGS,
     BROADCAST_HUB_CALLBACK,
@@ -42,7 +41,6 @@ from app.bot.admin_menu_entries import (
     NEW_BROADCAST,
     ORDERS,
     RECEIPTS,
-    PASARGUARD_DOOR,
     SETTINGS_HUB_CALLBACK,
 )
 from app.bot.broadcast_entries import BROADCAST_HISTORY
@@ -1162,49 +1160,56 @@ def admin_resellers_hub_keyboard(ui: dict | None = None, *, pending_payg_review:
     return _pack_hub_keyboard(buttons, ui, back_callback=ADMIN_HOME_CALLBACK, lead=lead)
 
 
+def _settings_button(ui: dict | None, label_key: str, callback: str, *, warn: bool = False) -> InlineKeyboardButton:
+    """A settings menu button; ``warn`` marks the way to the payment settings while customers cannot pay at all."""
+    text = _t(ui, label_key)
+    return _ikb(
+        f"{text} ⚠️" if warn else text,
+        callback_data=callback,
+        ui=ui,
+        label_key=label_key,
+        style_id=label_key.removeprefix("btn_"),
+    )
+
+
 @editable_screen("a.settings")
 def admin_settings_hub_keyboard(ui: dict | None = None, *, payment_warning: bool = False) -> InlineKeyboardMarkup:
-    """One button per subject; «⚠️» marks the payment button while customers cannot pay at all."""
-
-    def section(label_key: str, callback: str, *, warn: bool = False) -> InlineKeyboardButton:
-        text = _t(ui, label_key)
-        return _ikb(
-            f"{text} ⚠️" if warn else text,
-            callback_data=callback,
-            ui=ui,
-            label_key=label_key,
-            style_id=label_key.removeprefix("btn_"),
+    """Search, the menu editor and one button per subject of ``settings_groups``."""
+    groups = [
+        _settings_button(
+            ui,
+            group.label_key,
+            group.callback,
+            warn=payment_warning and settings_groups.PAYMENT_SECTION in group.sections,
         )
-
-    search = _ikb(
-        _t(ui, "btn_adm_st_find"),
-        callback_data=COMMAND_CENTER_SETTINGS_CALLBACK,
-        ui=ui,
-        label_key="btn_adm_st_find",
-        style_id="adm_st_find",
-    )
-    sections = [
-        section("btn_adm_st_menu", APPEARANCE_CALLBACK),
-        section("btn_adm_st_shop", "adm:st:sec:shop"),
-        section("btn_adm_st_texts", "adm:st:sec:texts"),
-        section("btn_adm_st_pay", "adm:st:sec:pay", warn=payment_warning),
-        section("btn_adm_st_buy", "adm:st:sec:buy"),
-        section("btn_adm_st_trial", "adm:st:sec:trial"),
-        section("btn_adm_st_access", "adm:st:sec:access"),
-        section("btn_adm_st_loyalty", "adm:st:sec:loyalty"),
-        section("btn_adm_st_limits", "adm:st:sec:limits"),
-        section("btn_adm_st_support", "adm:st:sec:support"),
-        section("btn_adm_st_notify", "adm:st:sec:notify"),
-        section("btn_adm_st_resellers", "adm:st:sec:resellers"),
-        _hub_entry_button(ui, PASARGUARD_DOOR),
-        _hub_entry_button(ui, BACKUP),
-        _hub_entry_button(ui, ADMIN_QUICK_LINKS),
+        for group in settings_groups.GROUPS
     ]
-    # Search and the menu editor stay first, alone, whatever row layout the owner saved for the sections.
+    alerts = settings_groups.ALERTS
+    groups.insert(-1, _settings_button(ui, alerts.label_key, alerts.callback))
+    # Search and the menu editor stay first, alone, whatever row layout the owner saved for the subjects.
     # The command center is on the admin home, so it is not repeated here.
-    rows = [[search], [_hub_entry_button(ui, EDIT_MODE)], *arrange_buttons(_pairs(sections), ui)]
+    search = _settings_button(ui, "btn_adm_st_find", COMMAND_CENTER_SETTINGS_CALLBACK)
+    rows = [[search], [_hub_entry_button(ui, EDIT_MODE)], *arrange_buttons(_pairs(groups), ui)]
     rows.append(_hub_back_row(ui, callback_data=ADMIN_HOME_CALLBACK))
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@editable_screen(lambda group, *_args, **_kwargs: group.screen_id)
+def admin_settings_group_keyboard(
+    group: settings_groups.SettingsGroup, ui: dict | None = None, *, payment_warning: bool = False
+) -> InlineKeyboardMarkup:
+    """The sections of one settings subject, then the screens that belong beside them."""
+    buttons = [
+        _settings_button(
+            ui,
+            f"btn_adm_st_{sec_id}",
+            settings_groups.section_callback(sec_id),
+            warn=payment_warning and sec_id == settings_groups.PAYMENT_SECTION,
+        )
+        for sec_id in group.sections
+    ]
+    buttons.extend(_hub_entry_button(ui, door) for door in group.doors)
+    return _pack_hub_keyboard(buttons, ui, back_callback=SETTINGS_HUB_CALLBACK)
 
 
 @editable_screen("a.backup")
@@ -1239,7 +1244,7 @@ def admin_backup_hub_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         ]
     )
     lead = _take_lead(buttons, cb_map["backup_create"])
-    return _pack_hub_keyboard(buttons, ui, back_callback=SETTINGS_HUB_CALLBACK, lead=lead)
+    return _pack_hub_keyboard(buttons, ui, back_callback=settings_groups.back_from_door(BACKUP.callback), lead=lead)
 
 
 @editable_screen("a.broadcast")

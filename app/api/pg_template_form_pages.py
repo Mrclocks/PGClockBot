@@ -74,7 +74,7 @@ def register_pg_template_form_pages(
             await create_template(session, await pg_page_common.staff_pg_client(session, staff), staff, await request.form())
         except PANEL_FAILURES as exc:
             return back_to(TEMPLATES_PATH, err=panel_error_text(exc))
-        return back_to(TEMPLATES_PATH, ok="تمپلیت ساخته شد")
+        return back_to(TEMPLATES_PATH, ok="قالب ساخته شد")
 
     @app.post("/pg/templates/{template_id}/edit")
     async def pg_template_edit_save(
@@ -88,4 +88,4 @@ def register_pg_template_form_pages(
             saved = await edit_template(session, await pg_page_common.staff_pg_client(session, staff), staff, template_id, form)
         except PANEL_FAILURES as exc:
             return back_to(TEMPLATES_PATH, err=panel_error_text(exc))
-        return back_to(TEMPLATES_PATH, ok="تمپلیت ذخیره شد" if saved else NOTHING_CHANGED)
+        return back_to(TEMPLATES_PATH, ok="قالب ذخیره شد" if saved else NOTHING_CHANGED)

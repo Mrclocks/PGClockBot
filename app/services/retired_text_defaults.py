@@ -46,7 +46,7 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_adm_hub_server": ("🖥 سرور و اتصال",),
     "btn_pg_search": ("🔎 جستجوی یوزر",),
     "btn_pg_group": ("📁 ساخت گروه",),
-    "btn_pg_template": ("📋 ساخت تمپلیت",),
+    "btn_pg_template": ("📋 ساخت تمپلیت", "📋 تمپلیت‌ها"),
     "btn_pg_admins": ("🛡 ادمین‌های پنل",),
     "screen_caption_a_home": ("یک گروه را از دکمه‌های زیر انتخاب کنید.",),
     "screen_caption_a_backup": (

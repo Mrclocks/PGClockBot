@@ -91,7 +91,7 @@
   function applyServer(card, d) {
     if (!card) return;
     applyMeter(card.querySelector('[data-meter="cpu"]'), d.cpu_percent, fmtPct(d.cpu_percent), d.cpu_tone,
-      d.cpu_cores ? d.cpu_cores + ' هسته' : null);
+      d.cpu_cores ? numbers.faNumber(d.cpu_cores) + ' هسته' : null);
     applyMeter(card.querySelector('[data-meter="mem"]'), d.memory_percent, fmtPct(d.memory_percent), d.mem_tone, memHint(d));
   }
 

@@ -83,6 +83,16 @@ class AdminResellerUnifySourceTests(unittest.TestCase):
         self.assertIn("checked=false", create)
         self.assertIn('id="create-reseller-fields"', create)
 
+    def test_creating_an_admin_asks_only_for_name_password_and_role_first(self):
+        html = (ROOT / "app/web/templates/pg_admins.html").read_text(encoding="utf-8")
+        create = html[html.find('id="modal-pg-admin-create"') : html.find("syncCreateAdminMode")]
+        first, more = create.split('id="create-admin-more"', 1)
+        for name in ('name="username"', 'name="password"', 'name="role_id"'):
+            self.assertIn(name, first)
+        for name in ('name="data_limit_gb"', 'name="max_users"', 'name="note"', "'grant_web'", "'is_sudo'"):
+            self.assertNotIn(name, first)
+            self.assertIn(name, more)
+
 
 class ConvertStaffTests(unittest.IsolatedAsyncioTestCase):
     async def test_convert_requires_staff(self):

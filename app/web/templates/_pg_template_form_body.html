@@ -2,7 +2,7 @@
 {% from "_device_limit_field.html" import device_limit_field %}
 {% from "_plan_start_field.html" import plan_start_field %}
 {% from "macros.html" import switch_chip %}
-{#- Body of «ساخت تمپلیت» and «ویرایش تمپلیت» (pg_template_form_pages.py). ``values`` is a TemplateValues. -#}
+{#- Body of «ساخت قالب» and «ویرایش قالب» (pg_template_form_pages.py). ``values`` is a TemplateValues. -#}
 {% set editing = template_id is not none %}
 <form method="post" action="{{ '/pg/templates/%d/edit' | format(template_id) if editing else '/pg/templates' }}" class="form-stack ds-body" id="pg-template-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -11,7 +11,7 @@
     <label class="form-field">نام
       <input name="name" required maxlength="64" autocomplete="off" value="{{ values.name }}" />
     </label>
-    {{ ds_switch('is_enabled', 'فعال', help='با تمپلیت غیرفعال کاربر تازه ساخته نمی‌شود', checked=values.is_enabled) }}
+    {{ ds_switch('is_enabled', 'فعال', help='با قالب غیرفعال کاربر تازه ساخته نمی‌شود', checked=values.is_enabled) }}
   {% endcall %}
   {% call ds_sec('حجم و مدت') %}
     <div class="ds-grid-2">
@@ -51,5 +51,5 @@
     <p class="muted">گروهی در دسترس نیست؛ ابتدا در صفحهٔ گروه‌ها بسازید.</p>
     {% endif %}
   {% endcall %}
-  {{ ds_foot('ذخیره' if editing else 'ساخت تمپلیت') }}
+  {{ ds_foot('ذخیره' if editing else 'ساخت قالب') }}
 </form>

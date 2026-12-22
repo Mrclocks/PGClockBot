@@ -141,7 +141,7 @@
       }, 0);
       return;
     }
-    // Opened from the plans list, the categories modal returns there after saving; from anywhere else it stays open.
+    // Opened from the plans list, the category form returns there after saving; from the categories tab, to that tab.
     var opener = event.target.closest('[data-modal-open="modal-plan-categories"]');
     var back = doc.getElementById('plan-category-back');
     if (opener && back) back.value = opener.getAttribute('data-category-back') === 'list' ? 'list' : '';

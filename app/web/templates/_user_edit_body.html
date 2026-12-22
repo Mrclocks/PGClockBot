@@ -331,7 +331,7 @@
 <section class="edit-section" id="user-services">
   <header class="edit-section-head">
     <h3>سرویس‌ها</h3>
-    {% if services %}<p class="muted">{{ services|length }} سرویس</p>{% endif %}
+    {% if services %}<p class="muted">{{ services|length | num }} سرویس</p>{% endif %}
   </header>
   {% if not services %}
   <p class="muted user-edit-empty">سرویسی برای این کاربر ثبت نشده است.</p>

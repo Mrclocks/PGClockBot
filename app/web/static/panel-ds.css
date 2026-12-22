@@ -798,8 +798,7 @@ html[data-theme="dark"] .ds .ds-badge[data-tone="warn"] { color: #fbbf24; }
   margin: var(--sec-gap) 0 var(--g2) !important; padding: 0 var(--g1) !important; border: 0 !important;
   font-size: var(--fs-3) !important; font-weight: 600 !important; line-height: 1.25 !important; color: var(--muted-fg) !important;
 }
-.ui-modal.ds .plan-cat-list { gap: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
-.ui-modal.ds .ui-modal-scroll > .table-wrap, .ui-modal.ds .plan-cat-list > .table-wrap { margin: 0; border-radius: var(--inner-radius); }
+.ui-modal.ds .ui-modal-scroll > .table-wrap { margin: 0; border-radius: var(--inner-radius); }
 /* A segmented choice that fills its row (pack kinds) keeps equal options across the whole track. */
 .ds .sales-seg.ds-seg { display: flex; width: 100%; }
 .ds .sales-seg.ds-seg button { flex: 1 1 0; }

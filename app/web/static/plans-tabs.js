@@ -1,5 +1,5 @@
-/* Switches between the user-plan and reseller-plan panels without a reload, and tells the add-plan button which
-   audience a new plan starts with. The tab links are real (?tab=resellers), so the page also works without this
+/* Switches between the panels of the plans page (user plans, reseller plans, categories, packs) without a reload,
+   and tells the add-plan button what a new plan starts as. The tab links are real (?tab=resellers), so the page also works without this
    script. */
 (function (root) {
   'use strict';
@@ -12,8 +12,10 @@
   };
 
   /* Audience and kind the add-plan form opens with: the reseller tab (or a redirect anchor inside it) starts a
-     reseller plan, everything else a user plan. Only a platform admin can add reseller plans. */
+     reseller plan, the packs tab a volume pack, everything else a user plan. Only a platform admin can add reseller
+     plans. */
   function addPlanDefaults(isPlatformAdmin, activeTab, hash) {
+    if (activeTab === 'packs') return { audience: 'users', kind: 'addon_volume' };
     if (!isPlatformAdmin) return { audience: 'users', kind: 'fixed' };
     if (Object.prototype.hasOwnProperty.call(RESELLER_HASH_KINDS, hash || '')) {
       return { audience: 'resellers', kind: RESELLER_HASH_KINDS[hash] };
@@ -50,8 +52,9 @@
     });
     if (updateUrl && root.history && root.history.replaceState) {
       var url = new URL(root.location.href);
-      if (name === 'resellers') url.searchParams.set('tab', 'resellers');
-      else url.searchParams.delete('tab');
+      url.searchParams.delete('categories');
+      if (name === 'users') url.searchParams.delete('tab');
+      else url.searchParams.set('tab', name);
       url.hash = '';
       root.history.replaceState(null, '', url.pathname + url.search);
     }

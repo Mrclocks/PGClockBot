@@ -46,14 +46,20 @@ class BackButtonTests(_AdminFlow):
     async def test_the_command_center_returns_to_the_admin_home(self) -> None:
         await self.assert_back_to(("cmd:h",), "پنل ادمین")
 
-    async def test_the_server_screen_returns_to_settings(self) -> None:
-        await self.assert_back_to(("nv:adm:settings", "nv:adm:pg"), "تنظیمات")
+    async def test_the_server_screen_returns_to_its_settings_group(self) -> None:
+        await self.assert_back_to(("nv:adm:settings", "adm:st:grp:system", "nv:adm:pg"), "سیستم و نمایندگان")
 
     async def test_button_texts_return_to_the_appearance_screen(self) -> None:
-        await self.assert_back_to(("nv:adm:settings", "adm:st:look", "adm:st:sec:labels"), "ظاهر و دکمه‌ها")
+        await self.assert_back_to(("nv:adm:settings", "adm:st:grp:bot", "adm:st:look", "adm:st:sec:labels"), "ظاهر و دکمه‌ها")
 
     async def test_grouped_sections_return_to_their_group(self) -> None:
-        await self.assert_back_to(("nv:adm:settings", "adm:st:look", "adm:st:sub:menu:layout"), "ظاهر و دکمه‌ها")
+        look = ("nv:adm:settings", "adm:st:grp:bot", "adm:st:look")
+        await self.assert_back_to((*look, "adm:st:sub:menu:layout"), "ظاهر و دکمه‌ها")
+        await self.assert_back_to(look, "ظاهر و متن‌ها")
+        for group, section, title in (("sale", "pay", "فروش و پرداخت"), ("customer", "support", "مشتری و سرویس")):
+            path = ("nv:adm:settings", f"adm:st:grp:{group}", f"adm:st:sec:{section}")
+            await self.assert_back_to(path, title)
+            await self.assert_back_to(path[:2], "تنظیمات")
 
     async def test_every_door_returns_to_the_admin_home(self) -> None:
         await self.sim.type(ADMIN_PANEL)
@@ -77,13 +83,13 @@ class ScreenTextTests(_AdminFlow):
         self.assertIn("🧭 رفتار کاربران", self.title())
 
     async def test_the_backup_screen_is_titled_like_its_button_and_has_no_empty_placeholder(self) -> None:
-        await self.open("nv:adm:settings", "nv:adm:backup")
+        await self.open("nv:adm:settings", "adm:st:grp:system", "nv:adm:backup")
         self.assertIn("بکاپ و نگهداری", self.title())
         self.assertIn("هنوز بکاپی ساخته نشده", self.panel().text)
         self.assertNotIn("adm:backup", self.callbacks())
 
     async def test_the_pasarguard_door_opens_without_pasarguard_access(self) -> None:
-        await self.open("nv:adm:settings", "nv:adm:pg")
+        await self.open("nv:adm:settings", "adm:st:grp:system", "nv:adm:pg")
         self.assert_one_screen()
         self.assertIn("پاسارگارد", self.title())
         self.assertIn("پاسارگارد در دسترس نیست", self.panel().text)

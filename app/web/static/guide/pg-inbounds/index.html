@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="راهنمای PGClockBot" />
   <title>اینباندها · راهنمای PGClockBot</title>
-  <meta name="description" content="فهرست اینباندها و ارتباطشان با گروه‌ها و تمپلیت‌ها." />
+  <meta name="description" content="فهرست اینباندها و ارتباطشان با گروه‌ها و قالب‌ها." />
   <link rel="stylesheet" href="../fonts.css" />
   <link rel="stylesheet" href="../guide.css" />
   <link rel="icon" href="../logo-64.png" type="image/png" />
@@ -245,7 +245,7 @@
             
             <a class="guide-nav-link" href="../pg-templates/index.html">
               <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-              <span class="guide-nav-text">تمپلیت‌های کاربر</span>
+              <span class="guide-nav-text">قالب‌های کاربر</span>
             </a>
             
           </div>
@@ -283,7 +283,7 @@
             <div class="guide-hero-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="3"/></svg></div>
             <p class="guide-kicker">آموزش گام‌به‌گام</p>
             <h1 class="guide-title">اینباندها</h1>
-            <p class="guide-lead">فهرست اینباندها و ارتباطشان با گروه‌ها و تمپلیت‌ها.</p>
+            <p class="guide-lead">فهرست اینباندها و ارتباطشان با گروه‌ها و قالب‌ها.</p>
             <div class="guide-meta">
               
               <span class="guide-chip">در پنل: <a href="/pg/inbounds" data-panel-path="/pg/inbounds">/pg/inbounds</a></span>
@@ -296,22 +296,22 @@
 
           <div class="guide-content">
             <h2 id="اینباندها-چیستند؟">اینباندها چیستند؟</h2>
-<p>اینباندها ورودی‌های پروتکل/پیکربندی در پاسارگارد هستند که با گروه‌ها و تمپلیت‌ها هماهنگ می‌شوند. صفحهٔ <code>/pg/inbounds</code> برای مشاهده و هماهنگی همین فهرست از داخل وب‌پنل ربات است.</p>
+<p>اینباندها ورودی‌های پروتکل/پیکربندی در پاسارگارد هستند که با گروه‌ها و قالب‌ها هماهنگ می‌شوند. صفحهٔ <code>/pg/inbounds</code> برای مشاهده و هماهنگی همین فهرست از داخل وب‌پنل ربات است.</p>
 <h2 id="چه-کسی-میبیند؟">چه کسی می‌بیند؟</h2>
 <p>مالک و کسانی که در <code>pg_permissions</code> مجوز اینباند دارند (معمولاً <code>pg_staff</code>). نماینده فروشگاه معمولاً اینجا کار روزمره ندارد مگر نقش PG‌اش اجازه بدهد.</p>
 <h2 id="چه-زمانی-به-این-صفحه-سر-بزنید؟">چه زمانی به این صفحه سر بزنید؟</h2>
 <ul><li>پلن جدید می‌سازید و می‌خواهید بدانید زیرساخت به چه ورودی‌هایی وصل است</li><li>کاربر کانفیگ می‌گیرد ولی وصل نمی‌شود و مشکوک به اینباند/گروه هستید</li><li>بعد از تغییر در پنل اصلی پاسارگارد، می‌خواهید ببینید پنل ربات همان چیز را می‌بیند</li></ul>
 <h2 id="رابطه-با-بقیه-بخشها">رابطه با بقیه بخش‌ها</h2>
-<pre><code class="language-text">اینباند ←→ گروه ←→ تمپلیت ←→ پلن فروشگاه ←→ خرید کاربر</code></pre>
+<pre><code class="language-text">اینباند ←→ گروه ←→ قالب ←→ پلن فروشگاه ←→ خرید کاربر</code></pre>
 <p>اگر یکی از حلقه‌ها قطع باشد، علائم معمولاً در خرید یا در کیفیت اتصال دیده می‌شود — نه لزوماً با پیام فارسی واضح.</p>
 <h3 id="قدمهای-عیبیابی-کوتاه">قدم‌های عیب‌یابی کوتاه</h3>
-<ol><li><a href="../pg-overview/index.html">نمای کلی</a> اتصال را چک کنید.</li><li>گروه و تمپلیت همان پلن را باز کنید.</li><li>یک کاربر تست در <code>/pg/users</code> بسازید/باز کنید و اتصال را امتحان کنید.</li><li>اگر فقط یک نود مشکل دارد، <a href="../pg-nodes/index.html">نودها</a> را ببینید.</li></ol>
+<ol><li><a href="../pg-overview/index.html">نمای کلی</a> اتصال را چک کنید.</li><li>گروه و قالب همان پلن را باز کنید.</li><li>یک کاربر تست در <code>/pg/users</code> بسازید/باز کنید و اتصال را امتحان کنید.</li><li>اگر فقط یک نود مشکل دارد، <a href="../pg-nodes/index.html">نودها</a> را ببینید.</li></ol>
 <div class="guide-callout guide-callout--info"><strong class="guide-callout-label">راهنما</strong><p>تغییرهای حساس اینباند را ترجیحاً با آگاهی از پنل اصلی پاسارگارد انجام دهید. این صفحه بیشتر برای مشاهده و هماهنگی است تا آزمایش پرریسک.</p></div>
 <div class="guide-callout guide-callout--error"><strong class="guide-callout-label">خطای رایج</strong><p><strong>مشکل:</strong> لیست اینباند خالی یا خطا.</p>
 <p><strong>علت رایج:</strong> قطعی API یا کمبود دسترسی.</p>
 <p><strong>راه حل:</strong> <a href="../pg-overview/index.html">نمای کلی پاسارگارد</a> را چک کنید؛ با اکانت مالک مقایسه کنید.</p></div>
 <div class="guide-callout guide-callout--tip"><strong class="guide-callout-label">نکته</strong><p>قبل از دست زدن به اینباند تولیدی، از وضعیت نودها و یک کاربر تست مطمئن شوید تا تشخیص علت ساده‌تر باشد.</p></div>
-<div class="guide-callout guide-callout--warn"><strong class="guide-callout-label">هشدار</strong><p>حذف یا ویرایش عجولانه اینباند می‌تواند همه سرویس‌های وابسته را از کار بیندازد. اول وابستگی گروه/تمپلیت را پیدا کنید.</p></div>
+<div class="guide-callout guide-callout--warn"><strong class="guide-callout-label">هشدار</strong><p>حذف یا ویرایش عجولانه اینباند می‌تواند همه سرویس‌های وابسته را از کار بیندازد. اول وابستگی گروه/قالب را پیدا کنید.</p></div>
           </div>
 
           <nav class="guide-pager" aria-label="صفحه قبل و بعد">

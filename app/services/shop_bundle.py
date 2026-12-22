@@ -131,7 +131,7 @@ async def _validate_import_plan(
         try:
             tpl_id = int(tpl_raw)
         except (TypeError, ValueError) as exc:
-            raise ValueError("تمپلیت پلن نامعتبر است") from exc
+            raise ValueError("قالب پلن نامعتبر است") from exc
         template_denial = plan_template_denial(staff, tpl_id)
         if template_denial:
             raise ValueError(template_denial)
@@ -266,7 +266,7 @@ def _import_flag(raw: Any, *, default: bool) -> bool:
 def _plan_from_import(raw: dict[str, Any], *, reseller_id: int | None) -> Plan:
     gids = _parse_import_group_ids(raw.get("pg_group_ids"))
     tpl_raw = raw.get("pg_template_id")
-    tpl_id = None if tpl_raw is None or str(tpl_raw).strip() == "" else _import_int(tpl_raw, "تمپلیت", default=0)
+    tpl_id = None if tpl_raw is None or str(tpl_raw).strip() == "" else _import_int(tpl_raw, "قالب", default=0)
 
     def text(key: str, limit: int) -> str | None:
         value = raw.get(key)

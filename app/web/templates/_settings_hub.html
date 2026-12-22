@@ -96,6 +96,17 @@
 {%- endif %}
 {%- endmacro %}
 
+{# The strip above pages that share one list row (marketing_nav.marketing_tabs); nothing for a page of its own. #}
+{% macro area_tabs(tabs, label) -%}
+{%- if tabs %}
+<nav class="section-tabs" aria-label="{{ label }}">
+  {%- for tab in tabs %}
+  <a class="{% if tab.is_active %}active{% endif %}" href="{{ tab.href }}"{% if tab.is_active %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+  {%- endfor %}
+</nav>
+{%- endif %}
+{%- endmacro %}
+
 {# On a wide screen the list is the menu beside each page, so the list page opens its first page instead
    (settings-nav.js). It runs before the list is drawn; a page that carries a message (ok/err) stays. ``first``
    names that page when it is not the first row (an area whose first row opens another area's page). #}

@@ -7,22 +7,23 @@
 {% call(slot) page_header('plans', 'پلن‌ها', help='plans') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" id="btn-add-plan" data-modal-open="modal-plan-unified">{{ act_label('افزودن پلن', 'پلن') }}</button>
-  {%- elif slot == 'more' %}
-  <button type="button" class="btn btn-ghost" data-modal-open="modal-plan-categories">{{ icon('tag', 'more-ico') }}برچسب دسته</button>
   {%- endif %}
 {% endcall %}
 
-{% set plans_tab = 'resellers' if (is_platform_admin and request.query_params.get('tab') == 'resellers') else 'users' %}
-{% if is_platform_admin %}
-<nav class="section-tabs" role="tablist" aria-label="نوع پلن" data-plans-tabs>
-  <a href="/plans" role="tab" data-plans-tab="users" class="{% if plans_tab == 'users' %}active{% endif %}" aria-selected="{{ 'true' if plans_tab == 'users' else 'false' }}">پلن کاربر</a>
-  <a href="/plans?tab=resellers" role="tab" data-plans-tab="resellers" class="{% if plans_tab == 'resellers' %}active{% endif %}" aria-selected="{{ 'true' if plans_tab == 'resellers' else 'false' }}">پلن نماینده</a>
+{% set plan_tabs = [('users', 'پلن کاربر', '/plans')] + ([('resellers', 'پلن نماینده', '/plans?tab=resellers')] if is_platform_admin else [])
+  + [('categories', 'دسته‌ها', '/plans?tab=categories'), ('packs', 'بسته‌ها', '/plans?tab=packs')] %}
+{#- ?categories=1 is the address of the days when the categories were a modal; the help and old messages still use it. #}
+{% set asked_tab = 'categories' if request.query_params.get('categories') else request.query_params.get('tab') %}
+{% set plans_tab = asked_tab if asked_tab in (plan_tabs | map(attribute=0) | list) else 'users' %}
+<nav class="section-tabs" role="tablist" aria-label="بخش‌های پلن‌ها" data-plans-tabs>
+  {%- for key, label, href in plan_tabs %}
+  <a href="{{ href }}" role="tab" data-plans-tab="{{ key }}" class="{% if plans_tab == key %}active{% endif %}" aria-selected="{{ 'true' if plans_tab == key else 'false' }}">{{ label }}</a>
+  {%- endfor %}
 </nav>
-{% endif %}
 
 {# flash_ok / flash_err rendered once in base.html #}
 {% if pg_error %}<div class="flash warn">پاسارگارد: {{ pg_error }} — پلن‌ها را می‌توانید ذخیره کنید ولی تحویل نیاز به اتصال دارد.</div>{% endif %}
-{% if role_blocked_plans %}<div class="flash warn">نقش پاسارگارد این حساب فقط ساخت سرویس با تمپلیت را مجاز می‌داند، پس این پلن‌های گروهی تحویل داده نمی‌شوند تا روی تمپلیت تنظیم شوند: {{ role_blocked_plans | join('، ') }}</div>{% endif %}
+{% if role_blocked_plans %}<div class="flash warn">نقش پاسارگارد این حساب فقط ساخت سرویس با قالب را مجاز می‌داند، پس این پلن‌های گروهی تحویل داده نمی‌شوند تا روی قالب تنظیم شوند: {{ role_blocked_plans | join('، ') }}</div>{% endif %}
 {% if uncategorized_notice is defined and uncategorized_notice %}<div class="flash warn" role="status">{{ uncategorized_notice.text }} <a href="#plan-cat-other">دیدن پلن‌های بدون دسته</a></div>{% endif %}
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
 {{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف حساب پاسارگارد', caption='', box_captions=false) }}
@@ -98,7 +99,7 @@
           {% if trial %}<span class="li-only">· {{ (trial.duration_days) | fa }} روز</span>{% endif %}
         </td>
         <td class="mono col-hide-sm">
-          {% if trial and trial.pg_template_id %}تمپلیت #{{ trial.pg_template_id }}
+          {% if trial and trial.pg_template_id %}قالب #{{ trial.pg_template_id }}
           {% elif trial and trial.pg_group_ids %}گروه {{ trial.pg_group_ids }}
           {% else %}—{% endif %}
         </td>
@@ -123,7 +124,7 @@
         <td class="li-title">فروش عمده</td>
         <td class="mono li-value">تخفیف پلکانی</td>
         <td class="col-hide-sm">—</td>
-        <td class="li-sub"><span>{{ (values.get('wholesale_min_qty','5')) | fa }}–{{ values.get('wholesale_max_qty','20') }} عدد</span></td>
+        <td class="li-sub"><span>{{ (values.get('wholesale_min_qty','5')) | fa }}–{{ values.get('wholesale_max_qty','20') | fa }} عدد</span></td>
         <td class="mono col-hide-sm">—</td>
         <td class="li-badge">{% if wholesale_on %}<span class="badge active">فعال</span>{% else %}<span class="badge warn">خاموش</span>{% endif %}</td>
         <td class="col-actions">
@@ -139,7 +140,105 @@
   </table>
   </div>
 
-  <h3 id="user-service-addons" class="card-subhead">⏱ بسته‌های حجم / زمان</h3>
+</div>
+
+</div>
+
+<div data-plans-panel="categories" role="tabpanel"{% if plans_tab != 'categories' %} hidden{% endif %}>
+<div class="card card-flush" id="plan-categories">
+  <div class="card-flush-head">
+    <h2>دسته‌ها</h2>
+    <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-plan-categories" data-category-new>{{ btn_icon('plus', 'btn-ico') }}دستهٔ جدید</button>
+  </div>
+  <p class="muted update-card-caption">دسته در ربات یک دکمه است که پلن‌هایش را باز می‌کند. ترتیب دسته‌ها و پلن‌های هر دسته در زبانهٔ «پلن کاربر» است.</p>
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm">
+    <thead>
+      <tr>
+        <th>نام</th>
+        <th>مخاطب</th>
+        <th class="col-hide-sm">رنگ دکمه</th>
+        <th class="col-hide-sm">پلن‌ها</th>
+        <th>وضعیت</th>
+        <th class="col-actions"></th>
+        <th class="li-head" scope="col"><span class="li-count">{{ (plan_categories or []) | length | num }} دسته</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in plan_categories or [] %}
+      {% set linked = (category_linked_plans or {}).get(c.id) or [] %}
+      {% set linked_packs = service_addon_packs | default([]) | selectattr('category_id', 'equalto', c.id) | list %}
+      {% if c.button_style is none %}
+        {% set cat_style_label = 'ارث' %}
+      {% elif c.button_style == '' %}
+        {% set cat_style_label = 'سفید' %}
+      {% elif c.button_style == 'primary' %}
+        {% set cat_style_label = 'آبی' %}
+      {% elif c.button_style == 'success' %}
+        {% set cat_style_label = 'سبز' %}
+      {% elif c.button_style == 'danger' %}
+        {% set cat_style_label = 'قرمز' %}
+      {% else %}
+        {% set cat_style_label = c.button_style %}
+      {% endif %}
+      <tr>
+        <td class="li-title">
+          <span dir="auto">{{ c.name }}</span>
+          {% if c.description %}<br class="li-hide"><small class="muted li-hide">{{ c.description }}</small>{% endif %}
+        </td>
+        <td class="li-sub"><span>{% if (c.audience or 'users') == 'resellers' %}نمایندگان{% else %}کاربران{% endif %}</span> <span class="li-only">· {{ linked | length | num }} پلن{% if linked_packs %} · {{ linked_packs | length | num }} بسته{% endif %}</span></td>
+        <td class="col-hide-sm muted">{{ cat_style_label }}</td>
+        <td class="col-hide-sm">
+          {% if linked %}
+            <span class="muted">{{ linked | join('، ') }}</span>
+          {% elif not linked_packs %}
+            <span class="muted">—</span>
+          {% endif %}
+          {% if linked_packs %}
+            <div class="muted">بسته‌ها: {{ linked_packs | map(attribute='name') | join('، ') }}</div>
+          {% endif %}
+        </td>
+        <td class="li-badge">{% if c.is_active %}<span class="badge active">فعال</span>{% else %}<span class="badge warn">خاموش</span>{% endif %}</td>
+        <td class="col-actions">
+          {% call row_actions() %}
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-category-edit
+                    data-modal-open="modal-plan-categories"
+                    data-id="{{ c.id }}"
+                    data-name="{{ c.name }}"
+                    data-audience="{{ c.audience or 'users' }}"
+                    data-description="{{ c.description or '' }}"
+                    data-button-style="{% if c.button_style is none %}inherit{% else %}{{ c.button_style }}{% endif %}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
+            <form method="post" action="/plans/categories/{{ c.id }}/toggle">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if c.is_active %}خاموش{% else %}روشن{% endif %}</button>
+            </form>
+            {% if linked_packs %}
+            <button class="btn btn-danger btn-sm" type="button" disabled
+                    title="ابتدا بسته‌های این برچسب را به «عمومی» منتقل یا حذف کنید">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
+            {% else %}
+            <form method="post" action="/plans/categories/{{ c.id }}/delete"
+                  data-confirm="{{ (category_delete_texts if category_delete_texts is defined else {}).get(c.id) or 'این برچسب حذف شود؟ پلن‌هایش بدون برچسب می‌مانند.' }}"
+                  data-confirm-title="حذف برچسب دسته"
+                  data-confirm-danger="1"
+                  data-confirm-label="حذف">
+              <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
+            </form>
+            {% endif %}
+          {% endcall %}
+        </td>
+      </tr>
+    {% else %}
+      {{ empty_state('هنوز دسته‌ای نساخته‌اید.', 'plans', colspan=7, action_label='دستهٔ جدید', action_modal='modal-plan-categories') }}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+</div>
+
+<div data-plans-panel="packs" role="tabpanel"{% if plans_tab != 'packs' %} hidden{% endif %}>
+<div class="card card-flush" id="user-service-addons">
+  <h2>بسته‌های حجم و زمان</h2>
   <p class="muted update-card-caption">فقط از کارت سرویس در ربات یا مینی‌اپ خریداری می‌شود. برای قیمت جدا، برچسب دسته را با پلن همان سرویس یکی بگذارید.</p>
   <div class="table-wrap">
   <table class="table-compact table-list-sm">
@@ -204,7 +303,6 @@
   </table>
   </div>
 </div>
-
 </div>
 
 {% if is_platform_admin %}
@@ -489,22 +587,15 @@
 </div>
 
 {# —— Plan category labels modal —— #}
-<div class="ui-modal ds{% if open_categories %} open{% endif %}" id="modal-plan-categories" {% if not open_categories %}hidden{% endif %}
-     data-modal-strip-keys="categories,ok,err,_">
-  <div class="ui-modal-backdrop" data-modal-close-strip></div>
+<div class="ui-modal ds" id="modal-plan-categories" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel ui-modal-panel-lg" role="dialog" aria-modal="true" aria-labelledby="plan-categories-title">
     <div class="ui-modal-head ds-head">
       <div class="ds-head-row">
         {{ modal_title('plans', 'برچسب دسته', tone='brand', heading_id='plan-categories-title') }}
-        <button type="button" class="icon-btn" data-modal-close-strip aria-label="بستن">{{ icon('close', 'ico') }}</button>
+        <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
       </div>
     </div>
-    {% if open_categories and (flash_ok or flash_err) %}
-    <div class="settings-modal-flash" id="plan-categories-flash">
-      {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
-      {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
-    </div>
-    {% endif %}
     <form method="post" action="/plans/categories" class="form-stack ds-body plan-cat-form" id="plan-category-form" data-create-action="/plans/categories">
       {# "list" when opened from the plans list, so saving goes back there (plan-categories.js). #}
       <input type="hidden" name="back" id="plan-category-back" value="" />
@@ -540,89 +631,6 @@
 
       </div></div>
     </form>
-    <div class="plan-cat-list">
-      <h3 class="gift-codes-recent-title">برچسب‌های فعلی</h3>
-      <div class="table-wrap">
-        <table class="table-compact">
-          <thead>
-            <tr>
-              <th>نام</th>
-              <th>مخاطب</th>
-              <th class="col-hide-sm">رنگ دکمه</th>
-              <th class="col-hide-sm">پلن‌ها</th>
-              <th>وضعیت</th>
-              <th class="col-actions"></th>
-            </tr>
-          </thead>
-          <tbody>
-          {% for c in plan_categories or [] %}
-            {% set linked = (category_linked_plans or {}).get(c.id) or [] %}
-            {% set linked_packs = service_addon_packs | default([]) | selectattr('category_id', 'equalto', c.id) | list %}
-            {% if c.button_style is none %}
-              {% set cat_style_label = 'ارث' %}
-            {% elif c.button_style == '' %}
-              {% set cat_style_label = 'سفید' %}
-            {% elif c.button_style == 'primary' %}
-              {% set cat_style_label = 'آبی' %}
-            {% elif c.button_style == 'success' %}
-              {% set cat_style_label = 'سبز' %}
-            {% elif c.button_style == 'danger' %}
-              {% set cat_style_label = 'قرمز' %}
-            {% else %}
-              {% set cat_style_label = c.button_style %}
-            {% endif %}
-            <tr>
-              <td>
-                {{ c.name }}
-                {% if c.description %}<br><small class="muted">{{ c.description }}</small>{% endif %}
-              </td>
-              <td>{% if (c.audience or 'users') == 'resellers' %}نمایندگان{% else %}کاربران{% endif %}</td>
-              <td class="col-hide-sm muted">{{ cat_style_label }}</td>
-              <td class="col-hide-sm">
-                {% if linked %}
-                  <span class="muted">{{ linked | join('، ') }}</span>
-                {% elif not linked_packs %}
-                  <span class="muted">—</span>
-                {% endif %}
-                {% if linked_packs %}
-                  <div class="muted">بسته‌ها: {{ linked_packs | map(attribute='name') | join('، ') }}</div>
-                {% endif %}
-              </td>
-              <td>{% if c.is_active %}<span class="badge active">فعال</span>{% else %}<span class="badge warn">خاموش</span>{% endif %}</td>
-              <td class="col-actions">
-                {% call row_actions() %}
-                  <button type="button" class="btn btn-ghost btn-sm"
-                          data-category-edit
-                          data-id="{{ c.id }}"
-                          data-name="{{ c.name }}"
-                          data-audience="{{ c.audience or 'users' }}"
-                          data-description="{{ c.description or '' }}"
-                          data-button-style="{% if c.button_style is none %}inherit{% else %}{{ c.button_style }}{% endif %}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
-                  <form method="post" action="/plans/categories/{{ c.id }}/toggle">
-                    <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if c.is_active %}خاموش{% else %}روشن{% endif %}</button>
-                  </form>
-                  {% if linked_packs %}
-                  <button class="btn btn-danger btn-sm" type="button" disabled
-                          title="ابتدا بسته‌های این برچسب را به «عمومی» منتقل یا حذف کنید">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
-                  {% else %}
-                  <form method="post" action="/plans/categories/{{ c.id }}/delete"
-                        data-confirm="{{ (category_delete_texts if category_delete_texts is defined else {}).get(c.id) or 'این برچسب حذف شود؟ پلن‌هایش بدون برچسب می‌مانند.' }}"
-                        data-confirm-title="حذف برچسب دسته"
-                        data-confirm-danger="1"
-                        data-confirm-label="حذف">
-                    <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
-                  </form>
-                  {% endif %}
-                {% endcall %}
-              </td>
-            </tr>
-          {% else %}
-            {{ empty_state('هنوز برچسبی نیست — از فرم بالا بسازید.', 'plans', colspan=6) }}
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -720,64 +728,6 @@
 
       </div></div>
     </form>
-    <h3 class="gift-codes-recent-title">بسته‌های فعلی</h3>
-    <div class="table-wrap">
-      <table class="table-compact">
-        <thead>
-          <tr>
-            <th>نام</th>
-            <th class="col-hide-sm">برچسب</th>
-            <th>نوع</th>
-            <th>مقدار</th>
-            <th>قیمت</th>
-            <th>وضعیت</th>
-            <th class="col-actions"></th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for a in service_addon_packs or [] %}
-          <tr>
-            <td>
-              {{ a.name }}
-              {% if a.description %}<br><small class="muted">{{ a.description }}</small>{% endif %}
-            </td>
-            <td class="col-hide-sm muted">{% if a.is_general or not a.category_id %}عمومی{% elif plan_category_map and plan_category_map.get(a.category_id) %}{{ plan_category_map.get(a.category_id).name }}{% else %}—{% endif %}</td>
-            <td>{% if a.kind == 'duration' %}زمان{% else %}حجم{% endif %}</td>
-            <td class="mono">{% if a.kind == 'duration' %}{{ a.amount | int }} روز{% else %}{{ a.amount | gb }}{% endif %}</td>
-            <td class="mono">{{ a.price | money }}</td>
-            <td>{% if a.is_active %}<span class="badge active">فعال</span>{% else %}<span class="badge warn">خاموش</span>{% endif %}</td>
-            <td class="col-actions">
-              {% call row_actions() %}
-                <button type="button" class="btn btn-ghost btn-sm"
-                        data-addon-edit
-                        data-id="{{ a.id }}"
-                        data-name="{{ a.name }}"
-                        data-kind="{{ a.kind }}"
-                        data-amount="{{ a.amount }}"
-                        data-price="{{ a.price }}"
-                        data-sort="{{ a.sort_order }}"
-                        data-category="{{ a.category_id or '' }}"
-                        data-description="{{ a.description or '' }}"
-                    data-style="{{ a.button_style or 'inherit' }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
-                <form method="post" action="/plans/addons/{{ a.id }}/toggle">
-                  <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('power', 'btn-ico') }}{% if a.is_active %}خاموش{% else %}روشن{% endif %}</button>
-                </form>
-                <form method="post" action="/plans/addons/{{ a.id }}/delete"
-                      data-confirm="این بسته حذف شود؟"
-                      data-confirm-title="حذف بسته افزونه"
-                      data-confirm-danger="1"
-                      data-confirm-label="حذف">
-                  <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
-                </form>
-              {% endcall %}
-            </td>
-          </tr>
-        {% else %}
-          {{ empty_state('هنوز بسته‌ای نیست — از فرم بالا بسازید.', 'plans', colspan=7) }}
-        {% endfor %}
-        </tbody>
-      </table>
-    </div>
   </div>
 </div>
 
@@ -1055,11 +1005,10 @@
     return Number(String(raw == null ? '' : raw).replace(/[^\d.]/g, '')) || 0;
   }
   function faCount(raw){
-    const fa = window.PanelDs ? window.PanelDs.faDigits : String;
-    return fa(toNumber(raw));
+    return window.PanelNumbers.faDigits(toNumber(raw));
   }
   function money(raw){
-    return toNumber(raw).toLocaleString('en-US');
+    return window.PanelNumbers.formatInt(toNumber(raw));
   }
 
   /* Footer line: what the reseller plan will be, in one sentence. */
@@ -1403,7 +1352,7 @@
           <span class="li-only">· {{ t.min_days | fa }}–{{ t.max_days | fa }} روز</span>
         </td>
         <td class="mono col-hide-sm">
-          {% if view.link.template_id %}تمپلیت #{{ view.link.template_id }}
+          {% if view.link.template_id %}قالب #{{ view.link.template_id }}
           {% elif view.link.group_ids %}گروه {{ view.link.group_ids }}
           {% else %}<span class="badge warn">بدون اتصال</span>{% endif %}
         </td>
@@ -1436,8 +1385,8 @@
         {{ table_select_cell(p.id) }}
         <td class="li-title">
           <span class="plan-name-cell">
-            {% if tpl_missing or pg_empty %}<span class="plan-pg-warn-dot" title="منبع پاسارگارد ناقص یا تمپلیت حذف‌شده" aria-label="هشدار"></span>{% endif %}
             <span dir="auto">{{ p.name }}</span>
+            {% if tpl_missing or pg_empty %}<span class="badge warn li-hide" title="این پلن قالب یا گروه پاسارگارد ندارد">منبع ناقص</span>{% endif %}
           </span>
         </td>
         <td class="mono li-value"><bdi dir="ltr">{{ p.price | money }}</bdi></td>
@@ -1451,8 +1400,8 @@
         </td>
         <td class="mono col-hide-sm">
           {% if p.pg_template_id %}
-            تمپلیت #{{ p.pg_template_id }}
-            {% if tpl_missing %}<span class="badge warn" title="این تمپلیت در پاسارگارد پیدا نشد">خالی</span>{% endif %}
+            قالب #{{ p.pg_template_id }}
+            {% if tpl_missing %}<span class="badge warn" title="این قالب در پاسارگارد پیدا نشد">خالی</span>{% endif %}
           {% elif p.pg_group_ids %}گروه {{ p.pg_group_ids }}
           {% elif p.pg_panel_groups %}گروه‌های پیش‌فرض پنل
           {% else %}—{% endif %}

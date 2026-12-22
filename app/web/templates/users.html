@@ -172,7 +172,6 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
             <span class="cell-name-primary">
               {% set tag = color_tag_meta((marks_by_uid or {}).get(u.id).tag if (marks_by_uid or {}).get(u.id) else none) if color_tag_meta is defined else none %}
               {{ user_card_link(u.id, u.full_name or u.username or "—", 'users', title=true, context='این کاربر') }}
-              <span class="li-only li-id" dir="ltr">({{ u.telegram_id }})</span>
               {% if row.has_alert %}<span class="alert-dot" title="اعلان سرویس" aria-label="اعلان سرویس"></span>{% endif %}
             </span>
             <span class="cell-name-tags li-hide">
@@ -184,7 +183,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         </td>
         <td class="col-svc li-sub" data-sort-value="{{ row.services[0].label if row.service_count > 0 else '' }}">
           {#- On phones the second line leads with «N سرویس» (always reachable), then the tags
-              that set this person apart. -#}
+              that set this person apart, then the Telegram id. -#}
           {% if row.service_count > 1 %}
           <button type="button" class="li-only li-expand" aria-expanded="false"
                   aria-controls="user-{{ u.id }}-services">{{ row.service_count | num }} سرویس{{ icon('chev-down') }}</button>
@@ -192,12 +191,13 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           {% if u.is_demo %}<span class="li-only badge neutral">دمو</span>{% endif %}
           {% if role_label(u) | trim != 'کاربر' %}{{ role_tag(u, 'li-only') }}{% endif %}
           {% if tag and tag.key != color_tag_meta(none).key %}<span class="li-only badge badge-risk-tag" style="--tag-color: {{ tag.hex }}">{{ tag.title_fa }}</span>{% endif %}
+          <bdi class="li-only" dir="ltr">{{ u.telegram_id }}</bdi>
           {% if row.service_count == 0 %}
           <span class="muted">بدون سرویس</span>
           {% elif row.service_count == 1 %}
           <span class="users-svc-name" title="{{ row.services[0].label }}">
             <span class="users-svc-name-text li-hide">{{ row.services[0].label }}</span>
-            <span class="li-only">{{ row.services[0].plan_name or row.services[0].label }} · {{ row.services[0].volume_text }}</span>
+            <span class="li-only">{{ row.services[0].plan_name or row.services[0].label }} · {{ row.services[0].volume_text | fa }}</span>
             {% if row.services[0].has_alert %}<span class="alert-dot" title="اعلان سرویس" aria-label="اعلان سرویس"></span>{% endif %}
           </span>
           {% else %}
@@ -211,8 +211,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
             <select class="select-sm users-svc-select" data-uid="{{ u.id }}" aria-label="سرویس‌های کاربر">
               {% for s in row.services %}
               <option value="{{ s.id }}"
-                      data-volume="{{ s.volume_text }}"
-                      data-expire="{{ s.expire_text }}"
+                      data-volume="{{ s.volume_text | fa }}"
+                      data-expire="{{ s.expire_text | fa }}"
                       data-days="{{ s.days_left if s.days_left is not none else 9999 }}"
                       data-alert="{{ '1' if s.has_alert else '0' }}"
                       data-name="{{ s.plan_name or s.label }}"
@@ -222,8 +222,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           </label>
           {% endif %}
         </td>
-        <td class="col-vol users-vol-cell" data-sort-value="{{ row.volume_text }}">{{ row.volume_text }}</td>
-        <td class="col-exp users-exp-cell li-value li-tone-{{ row.expire_tone or 'none' }}" data-sort-value="{{ row.days_left if row.days_left is not none else 9999 }}">{{ row.expire_text }}</td>
+        <td class="col-vol users-vol-cell" data-sort-value="{{ row.volume_text }}">{{ row.volume_text | fa }}</td>
+        <td class="col-exp users-exp-cell li-value li-tone-{{ row.expire_tone or 'none' }}" data-sort-value="{{ row.days_left if row.days_left is not none else 9999 }}">{{ row.expire_text | fa }}</td>
         <td class="mono col-wallet" data-sort-value="{{ row.wallet_balance }}">{{ row.wallet_balance | money }}</td>
         <td class="col-status li-badge" data-sort-value="{{ '1' if u.is_blocked else '0' }}">
           <div class="status-tags">
@@ -298,8 +298,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
             {% for s in row.services %}
             <div class="li-child">
               <span class="li-title" dir="auto">{{ s.plan_name or s.label }}</span>
-              <span class="li-value li-tone-{{ s.expire_tone or 'none' }}">{{ s.expire_text }}</span>
-              <span class="li-sub">{% if s.pg_username %}<bdi dir="ltr">{{ s.pg_username }}</bdi> · {% endif %}{{ s.volume_text }}</span>
+              <span class="li-value li-tone-{{ s.expire_tone or 'none' }}">{{ s.expire_text | fa }}</span>
+              <span class="li-sub">{% if s.pg_username %}<bdi dir="ltr">{{ s.pg_username }}</bdi> · {% endif %}{{ s.volume_text | fa }}</span>
               <span class="li-badge">{% if s.has_alert %}<span class="badge warn">هشدار</span>{% endif %}</span>
               {% if ops and pg_update %}
               {% call row_actions() %}{{ quick_renew_form(u, s) }}{% endcall %}

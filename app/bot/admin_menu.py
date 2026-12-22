@@ -23,7 +23,6 @@ from app.bot.admin_menu_entries import (
     PASARGUARD_DOOR,
     SALES_REPORT,
     SETTINGS_DOOR,
-    SETTINGS_HUB_CALLBACK,
     SUPPORT_DOOR,
     TICKETS,
     SupportExtras,
@@ -35,6 +34,7 @@ from app.bot.hub_entries import ADMIN_COMMAND_CENTER, ADMIN_SEARCH, ADMIN_STAFF_
 from app.bot.nav_inline import _hub_back_row, _hub_entry_button, _pack_hub_keyboard, _pairs, queue_shortcut_row
 from app.bot.outage_board_entries import ADMIN_OUTAGE_BOARD
 from app.bot.row_layout import arrange_buttons
+from app.bot.settings_groups import back_from_section
 from app.bot.shop_marketing_entries import ADMIN_FUNNEL
 from app.services.admin_counters import PendingCounts
 
@@ -119,5 +119,5 @@ def admin_appearance_keyboard(ui: dict | None = None) -> InlineKeyboardMarkup:
         ],
         ui,
     )
-    rows.append(_hub_back_row(ui, callback_data=SETTINGS_HUB_CALLBACK))
+    rows.append(_hub_back_row(ui, callback_data=back_from_section("menu")))
     return InlineKeyboardMarkup(inline_keyboard=rows)

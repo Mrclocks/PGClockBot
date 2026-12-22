@@ -36,12 +36,12 @@ GROUP_FIELD_PREFIX = "g_"
 # Posted by the form that has the switch, so an unticked box is told apart from a form without one.
 ENABLED_MARKER = "has_enabled"
 
-NAME_MSG = "نام تمپلیت را وارد کنید"
-VOLUME_MSG = "حجم تمپلیت نامعتبر است"
-PERIOD_MSG = "مدت تمپلیت نامعتبر است"
+NAME_MSG = "نام قالب را وارد کنید"
+VOLUME_MSG = "حجم قالب نامعتبر است"
+PERIOD_MSG = "مدت قالب نامعتبر است"
 AFFIX_MSG = "پیشوند و پسوند فقط حرف انگلیسی، عدد و - _ @ . می‌پذیرند؛ حداکثر ۲۰ نویسه و بدون دو علامت پشت هم"
 GROUP_OUT_OF_SCOPE = "گروه خارج از دسترسی شماست"
-ON_HOLD_PERIOD_MSG = "برای شروع از اولین اتصال، مدت تمپلیت نمی‌تواند نامحدود باشد"
+ON_HOLD_PERIOD_MSG = "برای شروع از اولین اتصال، مدت قالب نمی‌تواند نامحدود باشد"
 
 _AFFIX = re.compile(r"[A-Za-z0-9\-_@.]+")
 _DOUBLE_SIGN = re.compile(r"[-_@.]{2,}")
@@ -83,7 +83,7 @@ def template_values(template: Mapping[str, Any]) -> TemplateValues:
 
 def _name(text: str) -> str:
     if not text or len(text) > NAME_MAX:
-        raise ValueError(NAME_MSG if not text else f"نام تمپلیت حداکثر {NAME_MAX} نویسه است")
+        raise ValueError(NAME_MSG if not text else f"نام قالب حداکثر {NAME_MAX} نویسه است")
     return text
 
 

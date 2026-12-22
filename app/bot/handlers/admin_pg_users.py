@@ -296,7 +296,7 @@ class _CatalogTexts:
 
 _GROUPS = _CatalogTexts("groups", "📁 گروه‌های پاسارگارد", "گروهی در محدوده شما یافت نشد.", "➕ ساخت گروه", GROUP_FORM.key)
 _TEMPLATES = _CatalogTexts(
-    "templates", "📋 تمپلیت‌های پاسارگارد", "تمپلیتی در محدوده شما یافت نشد.", "➕ ساخت تمپلیت", TEMPLATE_FORM.key
+    "templates", "📋 قالب‌های پاسارگارد", "قالبی در محدوده شما یافت نشد.", "➕ ساخت قالب", TEMPLATE_FORM.key
 )
 _CATALOG_LIMIT = 60
 # Sixty names of this length stay inside one Telegram message.

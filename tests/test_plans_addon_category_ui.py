@@ -32,7 +32,7 @@ class PlansAddonCategoryUiTests(unittest.TestCase):
     def test_template_missing_warn_wiring(self):
         html = template_with_includes("plans.html")
         self.assertIn("tpl_missing", html)
-        self.assertIn("plan-pg-warn-dot", html)
+        self.assertIn("منبع ناقص", html)
         self.assertIn('badge warn', html)
         self.assertIn("خالی", html)
 

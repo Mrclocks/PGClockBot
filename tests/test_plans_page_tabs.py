@@ -1,4 +1,4 @@
-"""The plans page shows user plans and reseller plans in two tabs under the page header."""
+"""The plans page shows user plans, reseller plans, categories and packs in tabs under the page header."""
 import re
 import unittest
 from types import SimpleNamespace as NS
@@ -7,8 +7,8 @@ from app.api.app import templates
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 
 
-def render(*, admin: bool, tab: str | None = None) -> str:
-    request = NS(url=NS(path="/plans"), query_params={"tab": tab} if tab else {}, state=NS(), cookies={}, headers={})
+def render(*, admin: bool, tab: str | None = None, **params: str) -> str:
+    request = NS(url=NS(path="/plans"), query_params=({"tab": tab} if tab else {}) | params, state=NS(), cookies={}, headers={})
     return templates.env.get_template("plans.html").render(
         request=request, staff={"role": "admin"}, is_platform_admin=admin, values={}, plans=[], reseller_plans=[],
         csp_nonce="n", csrf_token="T", pg_limit_cards=[], service_addon_packs=[],
@@ -22,7 +22,7 @@ def panel_tag(html: str, name: str) -> str | None:
 
 
 class PlansPageTabsTests(unittest.TestCase):
-    def test_owner_sees_two_tabs_right_after_the_header_with_users_first(self):
+    def test_owner_sees_the_tabs_right_after_the_header_with_users_first(self):
         html = render(admin=True)
         self.assertLess(html.index('class="page-head"'), html.index("data-plans-tabs"))
         self.assertLess(html.index("data-plans-tabs"), html.index('data-plans-panel="users"'))
@@ -45,13 +45,29 @@ class PlansPageTabsTests(unittest.TestCase):
         self.assertGreater(html.index('id="reseller-plans"'), resellers_panel)
         self.assertEqual(html.count("<div"), html.count("</div>"))
 
-    def test_a_shop_without_reseller_plans_gets_no_tabs_and_no_reseller_panel(self):
+    def test_a_shop_gets_no_reseller_tab_and_no_reseller_panel(self):
         for tab in (None, "resellers"):
             html = render(admin=False, tab=tab)
-            self.assertNotIn("data-plans-tabs", html)
+            self.assertEqual(re.findall(r'data-plans-tab="(\w+)"', html), ["users", "categories", "packs"])
             self.assertIsNone(panel_tag(html, "resellers"))
             self.assertNotIn("hidden", panel_tag(html, "users"))
             self.assertNotIn('id="reseller-plans"', html)
+
+    def test_categories_and_packs_are_tabs_of_their_own(self):
+        for admin in (True, False):
+            for tab in ("categories", "packs"):
+                html = render(admin=admin, tab=tab)
+                self.assertNotIn("hidden", panel_tag(html, tab))
+                self.assertIn("hidden", panel_tag(html, "users"))
+        html = render(admin=True)
+        users = html.index('data-plans-panel="users"')
+        self.assertGreater(html.index('id="plan-categories"'), html.index('data-plans-panel="categories"'))
+        self.assertGreater(html.index('id="user-service-addons"'), html.index('data-plans-panel="packs"'))
+        self.assertGreater(html.index('id="plan-categories"'), users)
+
+    def test_the_old_categories_address_opens_the_categories_tab(self):
+        html = render(admin=True, categories="1")
+        self.assertNotIn("hidden", panel_tag(html, "categories"))
 
     def test_the_tab_script_is_loaded_with_the_csp_nonce(self):
         self.assertIn('plans-tabs.js?v=', render(admin=True))

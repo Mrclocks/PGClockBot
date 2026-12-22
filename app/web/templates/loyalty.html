@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "macros.html" import page_header, empty_state %}
-{% from "_settings_hub.html" import settings_menu %}
+{% from "_settings_hub.html" import area_tabs, settings_menu %}
 {% from "_user_card_modals.html" import user_card_link, user_card_hint, user_card_modals with context %}
 {% block title %}باشگاه مشتریان{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
@@ -12,6 +12,7 @@
 {% set page_href = page.href if page else '/loyalty?tab=' ~ tab %}
 {{ page_header(page.icon if page else 'loyalty', page.title if page else 'باشگاه مشتریان', help='loyalty', back='/marketing', back_label='بازاریابی') }}
 {% if marketing_area_nav is defined %}{{ settings_menu(marketing_area_nav(marketing_sections|default(()), page_href)) }}{% endif %}
+{% if marketing_tabs is defined %}{{ area_tabs(marketing_tabs(marketing_sections|default(()), page_href), 'دعوت دوستان') }}{% endif %}
 
 {% if tab == 'overview' %}
 <div class="home-panels loyalty-overview">

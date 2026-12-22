@@ -115,7 +115,7 @@ def _screen(plan: Plan) -> tuple[str, InlineKeyboardMarkup]:
     lines = [f"▶️ <b>{html.escape(plan.name or '')}</b>", "", f"شروع زمان سرویس: {plan_start_status(plan)}"]
     rows: list[list[InlineKeyboardButton]] = []
     if plan.pg_template_id:
-        lines.append("این پلن از تمپلیت ساخته می‌شود و زمان شروع را تمپلیت تعیین می‌کند.")
+        lines.append("این پلن از قالب ساخته می‌شود و زمان شروع را قالب تعیین می‌کند.")
     else:
         lines.append("از اولین اتصال: مدت پلن از اولین اتصال مشتری شمرده می‌شود.")
         rows.append([

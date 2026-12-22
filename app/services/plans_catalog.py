@@ -303,12 +303,12 @@ def groups_allowed_for_staff(staff: dict | None, group_ids: list[int]) -> bool:
 
 
 PLAN_GROUPS_DENIED_MESSAGE = "به یکی از گروه‌های انتخاب‌شده دسترسی ندارید"
-PLAN_TEMPLATE_DENIED_MESSAGE = "به این تمپلیت دسترسی ندارید"
+PLAN_TEMPLATE_DENIED_MESSAGE = "به این قالب دسترسی ندارید"
 ROLE_REQUIRES_TEMPLATE_MESSAGE = (
-    "نقش پاسارگارد این حساب ساخت سرویس بدون تمپلیت را اجازه نمی‌دهد؛ پلن را با تمپلیت بسازید."
+    "نقش پاسارگارد این حساب ساخت سرویس بدون قالب را اجازه نمی‌دهد؛ پلن را با قالب بسازید."
 )
 PG_ROLE_UNREAD_MESSAGE = (
-    "نقش پاسارگارد این حساب خوانده نشد، پس دسترسی تمپلیت و گروه معلوم نیست. "
+    "نقش پاسارگارد این حساب خوانده نشد، پس دسترسی قالب و گروه معلوم نیست. "
     "اتصال پاسارگارد را در تنظیمات آزمایش کنید و دوباره تلاش کنید."
 )
 
@@ -510,7 +510,7 @@ async def plan_limit_issue(staff: dict | None, plan: Plan | None, *, session=Non
     except ValueError as exc:
         return str(exc)
     if plan.pg_template_id and not template_allowed_for_staff(staff, int(plan.pg_template_id)):
-        return "تمپلیت انتخاب‌شده دیگر در دسترس این حساب نیست"
+        return "قالب انتخاب‌شده دیگر در دسترس این حساب نیست"
     if plan.pg_group_ids:
         try:
             gids = [

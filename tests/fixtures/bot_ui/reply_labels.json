@@ -82,6 +82,7 @@
     "📁 گروه‌ها": "pg_group",
     "📋 تمپلیت‌ها": "pg_template",
     "📋 ساخت تمپلیت": "pg_template",
+    "📋 قالب‌ها": "pg_template",
     "🔎 جستجوی کاربر": "pg_search",
     "🔎 جستجوی یوزر": "pg_search",
     "🕸 نودها": "pg_nodes"

@@ -216,12 +216,12 @@ class RealMenuTests(unittest.TestCase):
         self.assertEqual(rows, [["x"], ["y", "z"]])
 
     def test_saved_rows_change_only_the_menu_own_buttons(self) -> None:
-        ui = _with_layout("a.settings", [["adm:st:look", "adm:st:sec:shop", "adm:st:sec:texts"]])
+        ui = _with_layout("a.settings", [["adm:st:grp:sale", "adm:st:grp:bot", "adm:st:sec:notify"], ["adm:st:grp:customer", "adm:st:grp:system"]])
         rows = _keys(hubs.admin_settings_hub_keyboard(ui))
         default = _keys(hubs.admin_settings_hub_keyboard(default_ui()))
         self.assertEqual(rows[:2], default[:2])  # the search and menu-editor rows stay first
         self.assertEqual(rows[-1], default[-1])  # «بازگشت» stays last
-        self.assertEqual(rows[2], ["adm:st:look", "adm:st:sec:shop", "adm:st:sec:texts"])
+        self.assertEqual(rows[2], ["adm:st:grp:sale", "adm:st:grp:bot", "adm:st:sec:notify"])
         self.assertEqual(sorted(k for row in rows for k in row), sorted(k for row in default for k in row))
 
     def test_a_layout_belongs_to_one_menu(self) -> None:
@@ -550,11 +550,11 @@ class EditorFlowTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_moves_keep_the_saved_row_shapes(self) -> None:
         await self._start_editing()
-        await self._owner("edl:a:s:a.settings:33333")
+        await self._owner("edl:a:s:a.settings:32")
         await self._owner(self._move_data(await self._panel_markup("a.settings"), 0, 1))
         rows = parse_layout(await self._platform(setting_key("a.settings")))
         assert rows is not None
-        self.assertEqual([len(row) for row in rows], [3, 3, 3, 3, 3])
+        self.assertEqual([len(row) for row in rows], [3, 2])
 
     async def test_main_menu_order_is_the_web_panel_menu_order(self) -> None:
         await self._start_editing()

@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from app.services.numbers import normalize_digits
+from app.services.numbers import normalize_digits, to_fa_digits
 
 KEY_ENABLED = "entry_approval_enabled"
 KEY_SINCE = "entry_approval_since"
@@ -94,14 +94,14 @@ def entry_approval_setting_fields() -> list[tuple[str, str, str, str]]:
             KEY_RETRY_HOURS,
             "درخواست دوباره بعد از رد (ساعت)",
             "number",
-            f"کاربر ردشده بعد از این مدت می‌تواند دوباره درخواست بدهد. ۰ یعنی هرگز. حداکثر {RETRY_HOURS_MAX}. "
+            f"کاربر ردشده بعد از این مدت می‌تواند دوباره درخواست بدهد. ۰ یعنی هرگز. حداکثر {to_fa_digits(RETRY_HOURS_MAX)}. "
             "«مسدود» هیچ‌وقت دوباره باز نمی‌شود.",
         ),
         (
             KEY_EXPIRE_DAYS,
             "رد خودکار درخواست بی‌پاسخ (روز)",
             "number",
-            f"درخواستی که این‌قدر بی‌جواب بماند خودکار رد می‌شود. ۰ یعنی خاموش. حداکثر {EXPIRE_DAYS_MAX}.",
+            f"درخواستی که این‌قدر بی‌جواب بماند خودکار رد می‌شود. ۰ یعنی خاموش. حداکثر {to_fa_digits(EXPIRE_DAYS_MAX)}.",
         ),
         (KEY_PHONE_TEXT, "پیام دریافت شماره", "textarea", "بالای دکمهٔ «ارسال شماره تماس»"),
         (KEY_PENDING_TEXT, "پیام در انتظار تأیید", "textarea", "به کاربری که هنوز تأیید نشده نشان داده می‌شود"),

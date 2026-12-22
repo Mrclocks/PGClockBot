@@ -106,7 +106,7 @@ class WiringTests(unittest.TestCase):
         home = Path("app/web/templates/_home_dash_body.html").read_text(encoding="utf-8")
         # PG admin counts live on /pg overview, not the slim home dash
         self.assertIn("_home_ops.html", home)
-        self.assertNotIn(">تمپلیت‌ها</span>", home)
+        self.assertNotIn(">قالب‌ها</span>", home)
 
     def test_base_nav_web_panel_for_all(self):
         from tests.sidebar_view import owner_sidebar, sidebar

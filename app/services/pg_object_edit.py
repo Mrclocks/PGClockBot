@@ -30,7 +30,7 @@ from app.services.plans_catalog import groups_allowed_for_staff, template_allowe
 NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
 NODE_OUT_OF_SCOPE = "نود خارج از دسترسی شماست"
 HOST_OUT_OF_SCOPE = "هاست خارج از دسترسی شماست"
-TEMPLATE_OUT_OF_SCOPE = "تمپلیت خارج از دسترسی شماست"
+TEMPLATE_OUT_OF_SCOPE = "قالب خارج از دسترسی شماست"
 BAD_INBOUND = "اینباند انتخاب‌شده نامعتبر است"
 GROUP_NAME_MSG = "نام گروه را وارد کنید"
 GROUP_INBOUND_MSG = "حداقل یک اینباند انتخاب کنید"

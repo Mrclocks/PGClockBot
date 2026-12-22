@@ -144,7 +144,7 @@ def _role_sections(choices: Mapping[str, Mapping[int, str]]) -> tuple[Section, .
     )
     return (
         Section("🏷 نام", (Field("name", "نام"),)), *grants, Section("📏 سقف‌ها", limits),
-        Section("📁 گروه، تمپلیت و امکانات", (*_allowed_fields(choices), *_switch_fields(roles.SWITCHES))),
+        Section("📁 گروه، قالب و امکانات", (*_allowed_fields(choices), *_switch_fields(roles.SWITCHES))),
         Section("⛔ پر شدن حجم یا غیرفعال شدن", _switch_fields(roles.STATUS_SWITCHES)),
     )
 

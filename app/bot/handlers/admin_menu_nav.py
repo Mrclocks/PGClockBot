@@ -1,13 +1,14 @@
 """Screens of the owner's admin panel added with the eight-door home.
 
-«📊 گزارش‌ها» and «🎧 پشتیبانی» under the home, the audience step of «✍️ پیام جدید», and «🎨 ظاهر و دکمه‌ها», the
-settings screen about how the bot looks. They only list buttons whose own handlers keep their
+«📊 گزارش‌ها» and «🎧 پشتیبانی» under the home, the audience step of «✍️ پیام جدید», «🎨 ظاهر و دکمه‌ها» about how
+the bot looks, and the group screens of the settings menu. They only list buttons whose own handlers keep their
 guards; nothing here changes a setting.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
@@ -28,7 +29,9 @@ from app.bot.admin_menu_entries import (
     SupportExtras,
 )
 from app.bot.outage_board_entries import OPEN_OUTAGES_LINE, platform_open_outages
+from app.bot.settings_groups import GROUPS, SettingsGroup
 from app.db.models import BotUser
+from app.services.admin_home_summary import payments_blocked
 from app.services.admin_counters import platform_pending_counts
 from app.services.numbers import to_fa_digits
 from app.services.outage_settings import outage_policy
@@ -38,9 +41,17 @@ from app.services.users import DEFAULT_SETTINGS, get_all_settings
 
 router = Router(name="admin_menu_nav")
 
+def _group_keyboard(group: SettingsGroup, ui: dict) -> InlineKeyboardMarkup:
+    # Local import: nav_inline imports this package's helpers.
+    from app.bot.nav_inline import admin_settings_group_keyboard
+
+    return admin_settings_group_keyboard(group, ui, payment_warning=payments_blocked(ui))
+
+
 # Settings screen → its keyboard; each callback opens the screen of the same id.
 SETTINGS_GROUPS: dict[str, tuple[str, Callable[[dict], InlineKeyboardMarkup]]] = {
     APPEARANCE_CALLBACK: ("a.look", admin_appearance_keyboard),
+    **{group.callback: (group.screen_id, partial(_group_keyboard, group)) for group in GROUPS},
 }
 
 

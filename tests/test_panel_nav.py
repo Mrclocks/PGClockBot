@@ -51,9 +51,10 @@ def active(v: NavViewer, path: str, tab: str = "") -> list[str]:
 class SidebarPerRoleTests(unittest.TestCase):
     def test_owner_sees_system_shop_and_pasarguard_sections_in_order(self) -> None:
         nav = labels(OWNER)
-        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "تنظیمات سیستم"])
+        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "تنظیمات سیستم", "ابزار و پاکسازی", "گزارش کارکنان"])
         self.assertEqual(nav["shop"], ["نمای کلی فروشگاه", "کاربران ربات", "نمایندگان", "مالی", "پلن‌ها", "پشتیبانی",
-                                       "پیام گروهی", "بازاریابی", "ابزار و پاکسازی", "گزارش کارکنان", "مشتری و سرویس", "تنظیمات ربات"])
+                                       "پیام گروهی", "بازاریابی", "مشتری و سرویس", "تنظیمات ربات"])
+        self.assertLessEqual(len(nav["shop"]), 10)
         self.assertEqual(nav["pg"][0], "نمای کلی پاسارگارد")
         self.assertEqual(nav["pg"][-1], "تست اتصال سرویس")
 
@@ -61,7 +62,7 @@ class SidebarPerRoleTests(unittest.TestCase):
         sections = build_sidebar(RESELLER, path="/home")
         self.assertEqual([s.label for s in sections], ["حساب", "فروشگاه"])
         nav = labels(RESELLER)
-        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "حساب و امنیت"])
+        self.assertEqual(nav["system"], ["داشبورد", "مرکز اقدام", "حساب و امنیت", "گزارش کارکنان"])
         self.assertEqual(nav["shop"][:4], ["نمای کلی فروشگاه", "اشتراک من", "مشتریان", "نمایندگان من"])
         self.assertEqual(nav["shop"][-1], "تنظیمات فروشگاه")
         for owner_only in ("تنظیمات سیستم", "کاربران ربات", "نمایندگان", "تنظیمات ربات", "تست اتصال سرویس"):

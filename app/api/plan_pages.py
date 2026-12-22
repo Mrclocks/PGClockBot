@@ -252,8 +252,6 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
                 "trial_limit_issue": trial_limit_issue,
                 "trial_placement_labels": TRIAL_PLACEMENT_LABELS,
                 "custom_limit_issue": custom_limit_msg,
-                "open_categories": request.query_params.get("categories")
-                in {"1", "true", "yes"},
                 "open_addons": request.query_params.get("addons") in {"1", "true", "yes"},
                 "flash_err": request.query_params.get("err"),
                 "flash_ok": request.query_params.get("ok"),
@@ -333,7 +331,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             tpl = int(pg_template_id) if str(pg_template_id).strip() else None
             if not tpl:
                 return RedirectResponse(
-                    f"/plans?err={quote('تمپلیت پاسارگارد را انتخاب کنید')}",
+                    f"/plans?err={quote('قالب پاسارگارد را انتخاب کنید')}",
                     status_code=303,
                 )
             template_denial = plan_template_denial(staff, tpl)
@@ -354,7 +352,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             if also_create_template and ids:
                 if not staff_can_create_pg_template(staff):
                     return RedirectResponse(
-                        f"/plans?err={quote('اجازه ساخت تمپلیت در پاسارگارد را ندارید')}",
+                        f"/plans?err={quote('اجازه ساخت قالب در پاسارگارد را ندارید')}",
                         status_code=303,
                     )
                 try:
@@ -378,7 +376,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
 
                     logger.warning("PasarGuard template creation failed", exc_info=True)
                     return RedirectResponse(
-                        f"/plans?err={quote('ساخت تمپلیت در پاسارگارد ناموفق: ' + template_create_error_message(e))}",
+                        f"/plans?err={quote('ساخت قالب در پاسارگارد ناموفق: ' + template_create_error_message(e))}",
                         status_code=303,
                     )
 
@@ -501,7 +499,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             tpl = int(tpl_raw) if tpl_raw.isdigit() else None
             if enabled and not tpl:
                 return RedirectResponse(
-                    f"/plans?err={quote('برای پلن تست، تمپلیت را انتخاب کنید')}",
+                    f"/plans?err={quote('برای پلن تست، قالب را انتخاب کنید')}",
                     status_code=303,
                 )
             template_denial = plan_template_denial(staff, tpl) if tpl else None
@@ -784,7 +782,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             tpl = int(pg_template_id) if str(pg_template_id).strip() else None
             if not tpl:
                 return RedirectResponse(
-                    f"/plans/{plan_id}/edit?err={quote('تمپلیت پاسارگارد را انتخاب کنید')}",
+                    f"/plans/{plan_id}/edit?err={quote('قالب پاسارگارد را انتخاب کنید')}",
                     status_code=303,
                 )
             template_denial = plan_template_denial(staff, tpl)

@@ -168,7 +168,7 @@ async def _list_plans(session: AsyncSession, owner_id: int) -> list[Plan]:
 def _plan_text(plan: Plan, *, category_name: str | None = None) -> str:
     gb = f"{plan.data_limit_gb:g} گیگابایت" if plan.data_limit_gb is not None else "نامحدود"
     src = (
-        f"تمپلیت #{plan.pg_template_id}"
+        f"قالب #{plan.pg_template_id}"
         if plan.pg_template_id
         else (f"گروه {plan.pg_group_ids}" if plan.pg_group_ids else (PANEL_GROUPS_LABEL if plan.pg_panel_groups else "—"))
     )
@@ -782,7 +782,7 @@ async def _reseller_continue_pg_mode(
         )
     if templates:
         rows.append(
-            [InlineKeyboardButton(text="🧩 انتخاب تمپلیت", callback_data="res:plan:mode:tpl")]
+            [InlineKeyboardButton(text="🧩 انتخاب قالب", callback_data="res:plan:mode:tpl")]
         )
     rows.append([InlineKeyboardButton(text="❌ انصراف", callback_data="res:plans")])
     await state.set_state(ResellerPlanStates.mode)
@@ -796,7 +796,7 @@ async def _reseller_continue_pg_mode(
         await state.clear()
         if target_msg:
             await target_msg.answer(
-                "گروه یا تمپلیت مجازی در نقش پاسارگارد شما نیست.\n"
+                "گروه یا قالب مجازی در نقش پاسارگارد شما نیست.\n"
                 "از وب‌پنل → پاسارگارد دسترسی‌ها را بررسی کنید یا از ادمین بخواهید نقش را باز کند."
                 + note,
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, PLANS_SCREEN)]]),

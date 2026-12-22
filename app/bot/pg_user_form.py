@@ -28,7 +28,7 @@ from app.services.pg_user_write import (
 from app.services.plans_catalog import filter_templates_for_staff
 
 GROUP_PREFIX = "group_"
-NO_WAY_TO_CREATE = "نقش شما فقط ساخت از تمپلیت را مجاز می‌داند و تمپلیتی در دسترس شما نیست"
+NO_WAY_TO_CREATE = "نقش شما فقط ساخت از قالب را مجاز می‌داند و قالبی در دسترس شما نیست"
 _CUSTOM_ONLY = ("mode", (CUSTOM_MODE,))
 _TEMPLATE_ONLY = ("mode", (TEMPLATE_MODE,))
 
@@ -66,7 +66,7 @@ async def _templates(client: Any, staff: dict) -> list[dict[str, Any]]:
 
 
 def _mode_field(modes: Collection[str]) -> list[Field]:
-    labels = ((TEMPLATE_MODE, "از تمپلیت"), (CUSTOM_MODE, "سفارشی"))
+    labels = ((TEMPLATE_MODE, "از قالب"), (CUSTOM_MODE, "سفارشی"))
     return [Field("mode", "نوع ساخت", CHOICE, options_of(labels))] if len(modes) > 1 else []
 
 
@@ -82,7 +82,7 @@ async def _load_new(ctx: PgContext) -> FormView:
     fields = (
         Field("username", "نام کاربری", hint="۳ تا ۳۲ حرف انگلیسی، عدد یا _"),
         *_mode_field(modes),
-        Field("template_id", "تمپلیت", CHOICE, choices, empty="انتخاب نشده", when=_TEMPLATE_ONLY),
+        Field("template_id", "قالب", CHOICE, choices, empty="انتخاب نشده", when=_TEMPLATE_ONLY),
         *_group_field(groups, _CUSTOM_ONLY), *_limit_fields(_CUSTOM_ONLY), _NOTE,
     )
     values = {"mode": modes[0], "template_id": choices[0].value if len(choices) == 1 else ""}

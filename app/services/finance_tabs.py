@@ -1,8 +1,8 @@
 """Which tabs of the «مالی» strip a signed-in staff member may open.
 
 Each tab's rule here is the same rule its route checks, so the strip never offers a link that ends in a
-redirect or a 403. The emergency and reservation desks and the trial-users list are pages of their own that
-show this strip, like the PAYG report.
+redirect or a 403. The emergency and reservation desks are pages of their own that show this strip, like the
+PAYG report. ``trial_users_shop_scope`` is the rule of the trial-users page, which lives under «بازاریابی».
 """
 
 from __future__ import annotations
@@ -19,13 +19,34 @@ TRIAL_USERS_PERMISSION = "trial_users"
 
 
 @dataclass(frozen=True, slots=True)
+class FinanceTab:
+    key: str
+    label: str
+    href: str
+
+
+# (the access it needs, the page), in display order.
+_ACTION_TABS: tuple[tuple[str, FinanceTab], ...] = (
+    ("orders", FinanceTab("delivery", "تحویل ناموفق", "/finance?tab=delivery")),
+    ("orders", FinanceTab("cancellations", "درخواست‌های لغو", "/finance?tab=cancellations")),
+    ("orders", FinanceTab("automation", "تمدید خودکار", "/finance?tab=automation")),
+    ("emergency", FinanceTab("emergency", "سرویس اضطراری", "/emergency")),
+    ("reservations", FinanceTab("reservations", "رزرو بسته", "/reservations")),
+)
+
+
+@dataclass(frozen=True, slots=True)
 class FinanceTabAccess:
     orders: bool
     payments: bool
     payg: bool
     emergency: bool
     reservations: bool
-    trial_users: bool
+
+    def action_tabs(self) -> tuple[FinanceTab, ...]:
+        """The pages under «نیازمند اقدام» the caller may open: work that waits for a decision."""
+        allowed = {"orders": self.orders, "emergency": self.emergency, "reservations": self.reservations}
+        return tuple(tab for need, tab in _ACTION_TABS if allowed[need])
 
 
 def _desk_scope(staff: dict, permission: str, denied: str) -> int | None:
@@ -76,10 +97,6 @@ def can_manage_reservations(staff: dict) -> bool:
     return _allows(reservation_scope, staff)
 
 
-def can_view_trial_users(staff: dict) -> bool:
-    return _allows(trial_users_shop_scope, staff)
-
-
 def finance_tab_access(staff: dict) -> FinanceTabAccess:
     authz = authz_from_staff(staff)
     return FinanceTabAccess(
@@ -88,5 +105,4 @@ def finance_tab_access(staff: dict) -> FinanceTabAccess:
         payg=bool(staff.get("web_owner")),
         emergency=can_manage_emergencies(staff),
         reservations=can_manage_reservations(staff),
-        trial_users=can_view_trial_users(staff),
     )

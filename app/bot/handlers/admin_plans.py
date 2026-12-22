@@ -395,7 +395,7 @@ async def _build_custom_screen(session: AsyncSession) -> tuple[str, InlineKeyboa
     rows.append(_back_row(BACK_USERS_KIND, ui))
     tpl = (ui.get("custom_plan_template_id") or "").strip()
     groups = (ui.get("custom_plan_group_ids") or "").strip()
-    link = f"تمپلیت #{tpl}" if tpl else (f"گروه {groups}" if groups else "بدون اتصال")
+    link = f"قالب #{tpl}" if tpl else (f"گروه {groups}" if groups else "بدون اتصال")
     text = (
         "✨ <b>پلن دلخواه</b>\n"
         f"فروش: {'فعال' if on(ui.get('custom_plan_enabled')) else 'خاموش'}\n"
@@ -419,7 +419,7 @@ async def _build_trial_screen(session: AsyncSession) -> tuple[str, InlineKeyboar
             else "نامحدود"
         )
         if trial.pg_template_id:
-            link = f"تمپلیت #{trial.pg_template_id}"
+            link = f"قالب #{trial.pg_template_id}"
         elif trial.pg_group_ids:
             link = f"گروه {trial.pg_group_ids}"
         else:
@@ -459,7 +459,7 @@ async def _build_trial_screen(session: AsyncSession) -> tuple[str, InlineKeyboar
         [_ib("نام", "adm:plans:trial:name", st)],
         [_ib("مدت (روز)", "adm:plans:trial:days", st)],
         [_ib("حجم (گیگ)", "adm:plans:trial:gb", st)],
-        [_ib("تمپلیت پاسارگارد", "adm:plans:trial:tpl", st)],
+        [_ib("قالب پاسارگارد", "adm:plans:trial:tpl", st)],
         [_ib("گروه پاسارگارد", "adm:plans:trial:grp", st)],
         *([open_start_row(trial)] if trial else []),
         _back_row(BACK_USERS_KIND, ui),
@@ -1285,7 +1285,7 @@ async def _custom_pg_summary(session: AsyncSession) -> tuple[str, InlineKeyboard
     tpl = (ui.get("custom_plan_template_id") or "").strip()
     groups = (ui.get("custom_plan_group_ids") or "").strip()
     if tpl:
-        link = f"تمپلیت #{tpl}"
+        link = f"قالب #{tpl}"
     elif groups:
         link = f"گروه‌ها: {groups}"
     else:
@@ -1302,7 +1302,7 @@ async def _custom_pg_summary(session: AsyncSession) -> tuple[str, InlineKeyboard
                 callback_data="adm:plans:custom:toggle",
             )
         ],
-        [InlineKeyboardButton(text="تمپلیت", callback_data="adm:plans:custom:picktpl")],
+        [InlineKeyboardButton(text="قالب", callback_data="adm:plans:custom:picktpl")],
         [InlineKeyboardButton(text="گروه", callback_data="adm:plans:custom:pickgrp")],
     ]
     if tpl or groups:
@@ -1377,7 +1377,7 @@ async def custom_pick_tpl(callback: CallbackQuery, db_user: BotUser):
     rows.append(_back_row("adm:plans:custom:pg"))
     await callback.answer()
     if callback.message:
-        await callback.message.edit_text("تمپلیت:", reply_markup=_kb(rows))
+        await callback.message.edit_text("قالب:", reply_markup=_kb(rows))
 
 @router.callback_query(F.data.startswith("adm:plans:custom:settpl:"))
 @require_bot_owner_handler

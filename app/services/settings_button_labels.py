@@ -183,7 +183,7 @@ BTN_ADMIN_PG: list[Field] = [
     ("btn_pg_search", "جستجوی کاربر", "text"),
     ("btn_pg_nodes", "نودها", "text"),
     ("btn_pg_group", "گروه‌ها", "text"),
-    ("btn_pg_template", "تمپلیت‌ها", "text"),
+    ("btn_pg_template", "قالب‌ها", "text"),
 ]
 
 BTN_ADMIN_PG_MORE: list[Field] = [
@@ -203,6 +203,10 @@ BTN_ADMIN_PEOPLE_SUB: list[Field] = [
 ]
 
 BTN_ADMIN_SETTINGS_SUB: list[Field] = [
+    ("btn_adm_stg_bot", "تنظیمات: گروه ظاهر و متن‌ها", "text"),
+    ("btn_adm_stg_sale", "تنظیمات: گروه فروش و پرداخت", "text"),
+    ("btn_adm_stg_customer", "تنظیمات: گروه مشتری و سرویس", "text"),
+    ("btn_adm_stg_system", "تنظیمات: گروه سیستم و نمایندگان", "text"),
     ("btn_adm_st_menu", "تنظیمات: ظاهر و دکمه‌ها", "text"),
     ("btn_adm_st_shop", "تنظیمات: فروشگاه و ربات", "text"),
     ("btn_adm_st_texts", "تنظیمات: متن پیام‌ها", "text"),

@@ -77,17 +77,17 @@
 {% endcall %}
 
 {% call ds_sec('اتصال پاسارگارد', sid=p ~ '-sec-pg') %}
-  <p class="ds-desc">سرویس‌های این پلن دلخواه با همین گروه‌ها یا تمپلیت ساخته می‌شوند.</p>
+  <p class="ds-desc">سرویس‌های این پلن دلخواه با همین گروه‌ها یا قالب ساخته می‌شوند.</p>
   <select name="mode" id="{{ p }}-mode" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
     {% if not pg_template_only %}<option value="custom"{% if not link_template %} selected{% endif %}>custom</option>{% endif %}
     <option value="template"{% if link_template %} selected{% endif %}>template</option>
   </select>
   {% if pg_template_only %}
-  <small class="muted">نقش پاسارگارد این حساب فقط ساخت سرویس با تمپلیت را مجاز می‌داند.</small>
+  <small class="muted">نقش پاسارگارد این حساب فقط ساخت سرویس با قالب را مجاز می‌داند.</small>
   {% else %}
   <div class="sales-seg ds-seg" role="radiogroup" aria-label="روش ساخت در پاسارگارد" data-ds-choice data-ds-target="#{{ p }}-mode">
     <button type="button" role="radio" data-value="custom">گروه اینباند</button>
-    <button type="button" role="radio" data-value="template">تمپلیت</button>
+    <button type="button" role="radio" data-value="template">قالب</button>
   </div>
   {% endif %}
   <div class="form-field" data-ds-show-when="#{{ p }}-mode:custom"{% if link_template %} hidden{% endif %}>
@@ -100,7 +100,7 @@
       {% endfor %}
     </div>
   </div>
-  <label class="form-field" data-ds-show-when="#{{ p }}-mode:template"{% if not link_template %} hidden{% endif %}>تمپلیت
+  <label class="form-field" data-ds-show-when="#{{ p }}-mode:template"{% if not link_template %} hidden{% endif %}>قالب
     <select name="custom_plan_template_id">
       <option value="">انتخاب کنید…</option>
       {% for t in templates %}

@@ -27,9 +27,9 @@ def pack_rows_from_form(amounts: list[float], prices: list[int], styles: list[st
     return [PackRow(amount=a, price=p, button_style=c) for a, p, c in zip(amounts, prices, colours, strict=True)]
 
 
-# Where a category action returns: the grouped plans list, or the categories modal it came from.
+# Where a category action returns: the grouped plans list, or the categories tab it came from.
 CATEGORY_BOARD_URL = "/plans"
-CATEGORY_MODAL_URL = "/plans?categories=1"
+CATEGORY_TAB_URL = "/plans?tab=categories"
 CATEGORY_BOARD_ANCHOR = "#plan-category-board"
 
 
@@ -42,7 +42,7 @@ def category_redirect(
     highlights it), else on the list.
     """
     to_board = str(back or "").strip() == "list"
-    url = CATEGORY_BOARD_URL if to_board else CATEGORY_MODAL_URL
+    url = CATEGORY_BOARD_URL if to_board else CATEGORY_TAB_URL
     params = [f"{key}={quote(value)}" for key, value in (("ok", ok), ("err", err)) if value]
     if params:
         url += ("&" if "?" in url else "?") + "&".join(params)

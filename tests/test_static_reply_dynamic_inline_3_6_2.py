@@ -13,7 +13,8 @@ from app.bot.keyboards import (
     reseller_settings_reply_keyboard,
 )
 from app.bot.admin_menu import admin_home_keyboard, admin_reports_hub_keyboard
-from app.bot.nav_inline import admin_backup_hub_keyboard, admin_settings_hub_keyboard
+from app.bot.nav_inline import admin_backup_hub_keyboard, admin_settings_group_keyboard
+from app.bot.settings_groups import GROUPS
 
 
 class StaticReplyDynamicInline362Tests(unittest.TestCase):
@@ -176,7 +177,7 @@ class StaticReplyDynamicInline362Tests(unittest.TestCase):
         self.assertIn("⚙️ تنظیمات", flat)
         self.assertNotIn("📊 داشبورد", flat)
         reports = [b.text for row in admin_reports_hub_keyboard(ui).inline_keyboard for b in row]
-        settings = [b.text for row in admin_settings_hub_keyboard(ui).inline_keyboard for b in row]
+        settings = [b.text for row in admin_settings_group_keyboard(GROUPS[-1], ui).inline_keyboard for b in row]
         self.assertIn("📊 داشبورد", reports)
         self.assertIn("💾 بکاپ و نگهداری", settings)
 

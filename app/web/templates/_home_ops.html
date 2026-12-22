@@ -1,17 +1,14 @@
 {% from "_icons.html" import icon %}
-{# Shared home ops block: work queue and sales chart → period sales
-   Expects: periods, action_center (optional)
+{# Shared home block: the work waiting for the viewer, beside their own account card when they have one. How sales
+   went is «نمای کلی فروشگاه» and the finance report, not here.
+   Expects: action_center (optional), wallet_card (optional)
 #}
 {% from "macros.html" import action_center_icon, inbox_dismiss_btn, card_title %}
 {% from "_home_widgets.html" import account_card %}
 {% set ac = action_center or {} %}
-{% set periods = periods or {} %}
-{% set day = periods.day or {} %}
-{% set week = periods.week or {} %}
-{% set month = periods.month or {} %}
+{% set has_account = wallet_card is defined and wallet_card %}
 
-<div class="home-main-grid">
-{% include "_home_sales_chart.html" %}
+<div class="home-work-grid{% if has_account %} has-account{% endif %}">
 <section class="card home-action-card" aria-label="صف کار">
   {{ card_title('queue', 'صف کار') }}
   {% if ac.has_items and ac.entries %}
@@ -40,43 +37,5 @@
   </div>
   {% endif %}
 </section>
-</div>
-
-<div class="home-bottom-grid{% if wallet_card is defined and wallet_card %} has-account{% endif %}">
-{% if wallet_card is defined and wallet_card %}{{ account_card(wallet_card) }}{% endif %}
-<section class="card home-periods-card" aria-label="فروش دوره‌ای">
-  <header class="home-periods-head">
-    {{ card_title('sales', 'فروش دوره‌ای') }}
-    <p class="muted">امروز · ۷ روز · ۳۰ روز</p>
-  </header>
-  <div class="home-period-grid">
-    <article class="home-period">
-      <h3 class="home-period-label">امروز</h3>
-      <dl class="home-period-metrics">
-        <div><dt>سفارش</dt><dd>{{ day.orders | num }}</dd></div>
-        <div><dt>خرید موفق</dt><dd>{{ day.delivered | num }}</dd></div>
-        <div><dt>درآمد</dt><dd><span dir="ltr">{{ day.revenue | money }}</span></dd></div>
-        <div><dt>کاربر جدید</dt><dd>{{ day.new_users | num }}</dd></div>
-      </dl>
-    </article>
-    <article class="home-period">
-      <h3 class="home-period-label">۷ روز</h3>
-      <dl class="home-period-metrics">
-        <div><dt>سفارش</dt><dd>{{ week.orders | num }}</dd></div>
-        <div><dt>خرید موفق</dt><dd>{{ week.delivered | num }}</dd></div>
-        <div><dt>درآمد</dt><dd><span dir="ltr">{{ week.revenue | money }}</span></dd></div>
-        <div><dt>کاربر جدید</dt><dd>{{ week.new_users | num }}</dd></div>
-      </dl>
-    </article>
-    <article class="home-period">
-      <h3 class="home-period-label">۳۰ روز</h3>
-      <dl class="home-period-metrics">
-        <div><dt>سفارش</dt><dd>{{ month.orders | num }}</dd></div>
-        <div><dt>خرید موفق</dt><dd>{{ month.delivered | num }}</dd></div>
-        <div><dt>درآمد</dt><dd><span dir="ltr">{{ month.revenue | money }}</span></dd></div>
-        <div><dt>کاربر جدید</dt><dd>{{ month.new_users | num }}</dd></div>
-      </dl>
-    </article>
-  </div>
-</section>
+{% if has_account %}{{ account_card(wallet_card) }}{% endif %}
 </div>

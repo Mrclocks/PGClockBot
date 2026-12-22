@@ -926,7 +926,7 @@ def _checked_custom_size(terms: CustomTerms, data_limit_gb: float, duration_days
 def _assert_custom_link(link: CustomLink, shop_rid: int | None) -> None:
     """Delivery needs a template or groups; refuse before payment, not after it."""
     if shop_rid and not link.is_set:
-        raise ValueError("برای پلن دلخواه، تمپلیت یا گروه پاسارگارد اختصاصی فروشگاه را در تنظیمات مشخص کنید")
+        raise ValueError("برای پلن دلخواه، قالب یا گروه پاسارگارد اختصاصی فروشگاه را در تنظیمات مشخص کنید")
     if not link.template_id and not parse_group_ids(link.group_ids):
         raise ValueError(CUSTOM_PLAN_UNCONFIGURED)
 

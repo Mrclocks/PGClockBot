@@ -95,8 +95,8 @@ class PlansPageTests(PlanPagesHarness):
         return response.text
 
     async def test_a_plan_whose_template_is_gone_from_the_panel_is_marked(self) -> None:
-        self.assertIn("plan-pg-warn-dot", await self.plans_page_with_live_templates([2]))
-        self.assertNotIn("plan-pg-warn-dot", await self.plans_page_with_live_templates([1]))
+        self.assertIn("منبع ناقص", await self.plans_page_with_live_templates([2]))
+        self.assertNotIn("منبع ناقص", await self.plans_page_with_live_templates([1]))
 
 
 class CreatePlanTests(PlanPagesHarness):
@@ -113,14 +113,14 @@ class CreatePlanTests(PlanPagesHarness):
         staff_panel = MagicMock()
         staff_panel.create_user_template = AsyncMock(return_value={"id": 41})
         with patch("app.api.pg_page_common._staff_pg", AsyncMock(return_value=(staff_panel, False))):
-            response = await self.post("/plans", {"name": "با تمپلیت", "price": "50000", "duration_days": "30",
+            response = await self.post("/plans", {"name": "با قالب", "price": "50000", "duration_days": "30",
                                                   "data_limit_gb": "5", "mode": "group", "group_ids": "3",
                                                   "also_create_template": "1"})
         self.assertEqual(response.status_code, 303, response.text[:300])
         staff_panel.create_user_template.assert_awaited_once()
         self.panel.create_user_template.assert_not_awaited()
         async with self.Session() as session:
-            plan = await session.scalar(select(Plan).where(Plan.name == "با تمپلیت"))
+            plan = await session.scalar(select(Plan).where(Plan.name == "با قالب"))
         self.assertIsNotNone(plan, self.flash(response, "err"))
         self.assertEqual(plan.pg_template_id, 41)
 

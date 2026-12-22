@@ -245,7 +245,7 @@
             
             <a class="guide-nav-link" href="../pg-templates/index.html">
               <span class="guide-nav-icon" aria-hidden="true"><svg class="guide-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v4M16 17h4"/></svg></span>
-              <span class="guide-nav-text">تمپلیت‌های کاربر</span>
+              <span class="guide-nav-text">قالب‌های کاربر</span>
             </a>
             
           </div>
@@ -296,14 +296,14 @@
 
           <div class="guide-content">
             <h2 id="پنل-پاسارگارد-داخل-ربات">پنل پاسارگارد داخل ربات</h2>
-<p>اگر اتصال پاسارگارد درست باشد، منوی آبی <strong>پنل پاسارگارد</strong> را می‌بینید. صفحهٔ <code>/pg</code> نمای کلی اتصال و میانبر بخش‌های زیرمجموعه است: کاربران، ادمین، نود، گروه، اینباند، هاست، تمپلیت.</p>
+<p>اگر اتصال پاسارگارد درست باشد، منوی آبی <strong>پنل پاسارگارد</strong> را می‌بینید. صفحهٔ <code>/pg</code> نمای کلی اتصال و میانبر بخش‌های زیرمجموعه است: کاربران، ادمین، نود، گروه، اینباند، هاست، قالب.</p>
 <h2 id="چه-کسی-میبیند؟">چه کسی می‌بیند؟</h2>
 <p>مالک/ادمین، ادمین پاسارگارد (<code>pg_staff</code>)، نماینده با ادمین PG متصل، و <code>principal</code> با دسترسی PG — هرکدام فقط آیتم‌هایی را می‌بینند که در <code>pg_permissions</code> برایشان روشن است.</p>
 <div class="guide-callout guide-callout--info"><strong class="guide-callout-label">راهنما</strong><p><code>pg_permissions</code> از <strong>نقش ادمین در خودِ پاسارگارد</strong> می‌آید؛ معمولاً در فرم فروشگاه چک‌باکس تک‌تک صفحات PG نیست. تیک‌های <code>perm_*</code> فقط منوی فروشگاه/ربات را کنترل می‌کنند.</p></div>
 <h2 id="کار-اول-بعد-از-نصب-یا-قطعی">کار اول بعد از نصب یا قطعی</h2>
-<ol><li><code>/pg</code> را باز کنید.</li><li>وضعیت اتصال را بخوانید (خطای احراز هویت، Timeout، …).</li><li>اگر خطا بود، <code>PG_BASE_URL</code> و یوزر/رمز یا توکن را در تنظیمات درست کنید و ذخیره کنید.</li><li>سرویس را در صورت نیاز ری‌استارت کنید.</li><li>دوباره <code>/pg</code> را رفرش کنید؛ بعد سراغ کاربران یا تمپلیت بروید.</li></ol>
+<ol><li><code>/pg</code> را باز کنید.</li><li>وضعیت اتصال را بخوانید (خطای احراز هویت، Timeout، …).</li><li>اگر خطا بود، <code>PG_BASE_URL</code> و یوزر/رمز یا توکن را در تنظیمات درست کنید و ذخیره کنید.</li><li>سرویس را در صورت نیاز ری‌استارت کنید.</li><li>دوباره <code>/pg</code> را رفرش کنید؛ بعد سراغ کاربران یا قالب بروید.</li></ol>
 <h3 id="میانبر-ذهنی">میانبر ذهنی</h3>
-<div class="guide-table-wrap" role="region" aria-label="جدول" tabindex="0"><table><thead><tr><th>بخش</th><th>کی لازم است؟</th></tr></thead><tbody><tr><td>کاربران</td><td>حجم/انقضا/یوزر VPN</td></tr><tr><td>تمپلیت</td><td>قبل از ساخت پلن فروش</td></tr><tr><td>گروه / اینباند</td><td>اتصال پلن و دسترسی</td></tr><tr><td>نود</td><td>سلامت سرورهای خروجی</td></tr><tr><td>هاست</td><td>نمایش لینک اشتراک</td></tr><tr><td>ادمین</td><td>ساخت همکار PG (معمولاً فقط مالک)</td></tr></tbody></table></div>
+<div class="guide-table-wrap" role="region" aria-label="جدول" tabindex="0"><table><thead><tr><th>بخش</th><th>کی لازم است؟</th></tr></thead><tbody><tr><td>کاربران</td><td>حجم/انقضا/یوزر VPN</td></tr><tr><td>قالب</td><td>قبل از ساخت پلن فروش</td></tr><tr><td>گروه / اینباند</td><td>اتصال پلن و دسترسی</td></tr><tr><td>نود</td><td>سلامت سرورهای خروجی</td></tr><tr><td>هاست</td><td>نمایش لینک اشتراک</td></tr><tr><td>ادمین</td><td>ساخت همکار PG (معمولاً فقط مالک)</td></tr></tbody></table></div>
 <div class="guide-callout guide-callout--error"><strong class="guide-callout-label">خطای رایج</strong><p><strong>مشکل:</strong> منوی پاسارگارد نیست.</p>
 <p><strong>علت رایج:</strong> <code>PG_BASE_URL</code> خالی/غلط است، یا نقش شما دسترسی PG ندارد.</p>
 <p><strong>راه حل:</strong> تب «اتصال ربات و پاسارگارد» در تنظیمات سیستم را ذخیره کنید؛ سرویس را ری‌استارت کنید؛ با اکانت مالک تست کنید. جزئیات نقش در <a href="../roles/index.html">نقش‌ها</a>.</p></div>

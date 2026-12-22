@@ -23,7 +23,7 @@ GRANT_PREFIX = "grant_"
 
 NAME_MSG = "نام نقش را وارد کنید؛ حداکثر ۶۴ نویسه"
 GRANT_MSG = "یکی از دسترسی‌ها نامعتبر است"
-LIST_MSG = "فهرست گروه‌ها یا تمپلیت‌های مجاز نامعتبر است"
+LIST_MSG = "فهرست گروه‌ها یا قالب‌های مجاز نامعتبر است"
 
 SCOPE_LABELS = ((0, "ندارد"), (1, "مال خودش"), (2, "همه"))
 
@@ -73,8 +73,8 @@ GRANT_GROUPS = (
     GrantGroup("دستگاه‌ها", False, (
         Grant("hwids", "read", "دیدن دستگاه‌های کاربر"), Grant("hwids", "delete", "حذف دستگاه کاربر"),
     )),
-    GrantGroup("گروه‌ها و تمپلیت‌ها", False, (
-        *_crud("groups", "گروه"), *_crud("templates", "تمپلیت"), *_crud("client_templates", "قالب کلاینت"),
+    GrantGroup("گروه‌ها و قالب‌ها", False, (
+        *_crud("groups", "گروه"), *_crud("templates", "قالب"), *_crud("client_templates", "قالب کلاینت"),
     )),
     GrantGroup("نودها", False, (
         *_crud("nodes", "نود"), Grant("nodes", "reconnect", "اتصال مجدد نود"),
@@ -146,7 +146,7 @@ LIMIT_ROWS = (
 
 # (section or None for the role itself, key, label, help, value of a new role)
 SWITCHES = (
-    ("access", "require_template", "ساخت کاربر فقط با تمپلیت", "بدون تمپلیت کاربر تازه‌ای ساخته نمی‌شود", False),
+    ("access", "require_template", "ساخت کاربر فقط با قالب", "بدون قالب کاربر تازه‌ای ساخته نمی‌شود", False),
     ("features", "can_use_reset_strategy", "ریست دوره‌ای مصرف", "بتواند برای کاربر دورهٔ ریست بگذارد", True),
     ("features", "can_use_next_plan", "پلن بعدی", "بتواند برای کاربر پلن بعدی بگذارد", True),
 )
@@ -156,9 +156,9 @@ STATUS_SWITCHES = (
     (None, "disconnect_users_when_limited", "قطع کاربرها پس از پر شدن حجم", "", True),
     (None, "disconnect_users_when_disabled", "قطع کاربرها با غیرفعال شدن ادمین", "", True),
 )
-ALLOWED_LISTS = (("groups", "allowed_group_ids", "گروه‌های مجاز"), ("templates", "allowed_template_ids", "تمپلیت‌های مجاز"))
+ALLOWED_LISTS = (("groups", "allowed_group_ids", "گروه‌های مجاز"), ("templates", "allowed_template_ids", "قالب‌های مجاز"))
 SECTION_LABELS = {
-    "name": "نام", "permissions": "دسترسی‌ها", "limits": "سقف‌ها", "features": "امکانات", "access": "گروه و تمپلیت",
+    "name": "نام", "permissions": "دسترسی‌ها", "limits": "سقف‌ها", "features": "امکانات", "access": "گروه و قالب",
 }
 
 

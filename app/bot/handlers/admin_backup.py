@@ -23,8 +23,9 @@ from aiogram.types import (
 from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner_handler
-from app.bot.admin_menu_entries import SETTINGS_HUB_CALLBACK
+from app.bot.admin_menu_entries import BACKUP
 from app.bot.nav_inline import admin_backup_hub_keyboard, with_inline_back
+from app.bot.settings_groups import back_from_door
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.chat_records import keep_sent
@@ -69,7 +70,7 @@ def backup_hub_markup(backups: list[dict] | None, ui: dict | None) -> InlineKeyb
     """The backup panel: create / upload actions, the backup files, «بازگشت» to the settings hub."""
     hub = admin_backup_hub_keyboard(ui)
     actions = [list(row) for row in hub.inline_keyboard[:-1]]  # its own «بازگشت» comes after the files
-    files = with_inline_back(kb.backup_files_keyboard(backups), ui, SETTINGS_HUB_CALLBACK)
+    files = with_inline_back(kb.backup_files_keyboard(backups), ui, back_from_door(BACKUP.callback))
     return InlineKeyboardMarkup(inline_keyboard=actions + [list(row) for row in files.inline_keyboard])
 
 

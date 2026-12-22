@@ -118,7 +118,7 @@ def register_pg_catalog_pages(app: FastAPI, *, render, require_pg_perm, get_db) 
         from app.services.plans_catalog import template_allowed_for_staff
 
         if not template_allowed_for_staff(staff, template_id):
-            return RedirectResponse(f"/pg/templates?err={_q('تمپلیت خارج از دسترسی شماست')}", status_code=303)
+            return RedirectResponse(f"/pg/templates?err={_q('قالب خارج از دسترسی شماست')}", status_code=303)
         try:
             await assert_can_mutate_owned_users(staff, session=session)
         except PgQuotaError as qe:
@@ -128,7 +128,7 @@ def register_pg_catalog_pages(app: FastAPI, *, render, require_pg_perm, get_db) 
             await pg.delete_user_template(template_id)
         except Exception as e:
             return RedirectResponse(f"/pg/templates?err={_q(e)}", status_code=303)
-        return RedirectResponse(f"/pg/templates?ok={_q('تمپلیت حذف شد')}", status_code=303)
+        return RedirectResponse(f"/pg/templates?ok={_q('قالب حذف شد')}", status_code=303)
 
     # ---- groups ----
     @app.get("/pg/groups", response_class=HTMLResponse)

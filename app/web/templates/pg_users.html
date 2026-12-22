@@ -246,16 +246,16 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       <label class="form-field">حالت ساخت
         {% if require_template %}
         <select id="pg-user-mode" disabled>
-          <option value="template" selected>از تمپلیت آماده</option>
+          <option value="template" selected>از قالب آماده</option>
         </select>
-        <small class="muted">نقش شما فقط ساخت از تمپلیت را مجاز می‌داند.</small>
+        <small class="muted">نقش شما فقط ساخت از قالب را مجاز می‌داند.</small>
         {% else %}
         <select name="mode" id="pg-user-mode">
           {% if can_custom_create or groups %}
           <option value="custom" {% if default_mode == 'custom' %}selected{% endif %}>سفارشی (گروه + حجم + مدت)</option>
           {% endif %}
           {% if can_template_create or templates %}
-          <option value="template" {% if default_mode == 'template' %}selected{% endif %}>از تمپلیت آماده</option>
+          <option value="template" {% if default_mode == 'template' %}selected{% endif %}>از قالب آماده</option>
           {% endif %}
         </select>
         {% endif %}
@@ -289,7 +289,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       </div>
 
       <div id="pg-user-mode-template" class="form-stack"{% if default_mode != 'template' %} hidden{% endif %}>
-        <label class="form-field">تمپلیت پاسارگارد
+        <label class="form-field">قالب پاسارگارد
           <select name="template_id" id="pg-user-template">
             <option value="">— انتخاب —</option>
             {% for t in templates %}
@@ -298,7 +298,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
           </select>
         </label>
         {% if not templates %}
-        <p class="muted">تمپلیتی در دسترس نیست.</p>
+        <p class="muted">قالبی در دسترس نیست.</p>
         {% endif %}
       </div>
       <label class="form-field">یادداشت

@@ -91,7 +91,7 @@ from app.services.bot_admins import (
 from app.services.button_styles import STYLE_OPTIONS
 from app.services.crypto_rate_rules import web_view as crypto_rate_web_view
 from app.services.csp_nonce import ScriptNonceExtension, set_request_nonce
-from app.services.marketing_nav import marketing_area_nav
+from app.services.marketing_nav import marketing_area_nav, marketing_tabs
 from app.services.message_buttons import target_groups as message_button_target_groups
 from app.services.message_variables import template_variable_specs
 from app.services.miniapp_branding import ACCENT_PRESETS
@@ -205,6 +205,7 @@ templates.env.globals["first_settings_href"] = first_settings_href
 templates.env.globals["system_settings_groups"] = system_settings_groups
 templates.env.globals["system_hub_sections"] = system_hub_sections
 templates.env.globals["marketing_area_nav"] = marketing_area_nav
+templates.env.globals["marketing_tabs"] = marketing_tabs
 templates.env.globals["tools_area_nav"] = tools_area_nav
 templates.env.globals["tools_first_page"] = tools_first_page
 # Request context overrides these; they keep templates that render without a signed-in person working.

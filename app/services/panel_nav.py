@@ -241,11 +241,18 @@ def _shop_settings_rule(v: NavViewer) -> bool:
 _DASHBOARD = _ItemSpec("home", "داشبورد", "/home", "home", lambda v: True, _exact("/home"))
 _INBOX = _ItemSpec("inbox", "مرکز اقدام", "/inbox", "inbox", lambda v: True, _starts("/inbox"), DOT_INBOX)
 
+# Placeholder: visibility comes from tools_nav (see _tools_item).
+_TOOLS = _ItemSpec(TOOLS_KEY, "ابزار و پاکسازی", TOOLS_LIST_HREF, "tools", lambda v: False, lambda loc: False, short="ابزار")
+_STAFF_ACTIONS = _ItemSpec("staff_actions", "گزارش کارکنان", "/staff-actions", "receipt",
+                           lambda v: v.is_owner or v.role in ("reseller", "principal"), _starts("/staff-actions"))
+
 _SYSTEM_OWNER: tuple[_ItemSpec, ...] = (
     _DASHBOARD,
     _INBOX,
     _ItemSpec("system_settings", "تنظیمات سیستم", "/settings?tab=system", "gear", _owner,
               lambda loc: loc.is_panel_settings() or loc.path.startswith("/security")),
+    _TOOLS,
+    _STAFF_ACTIONS,
 )
 
 _SYSTEM_STAFF: tuple[_ItemSpec, ...] = (
@@ -253,6 +260,8 @@ _SYSTEM_STAFF: tuple[_ItemSpec, ...] = (
     _INBOX,
     _ItemSpec("account", "حساب و امنیت", "/security", "sliders", lambda v: True, _starts("/security")),
     _ItemSpec("pg_tickets", "پشتیبانی", "/tickets", "ticket", lambda v: v.is_pg_staff, _starts("/tickets"), DOT_TICKETS),
+    _TOOLS,
+    _STAFF_ACTIONS,
 )
 
 _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
@@ -280,10 +289,6 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
     # Placeholders: href and visibility come from marketing_nav (see _broadcast_item and _marketing_item).
     _ItemSpec(BROADCAST_KEY, "پیام گروهی", "", "broadcast", lambda v: False, lambda loc: False),
     _ItemSpec(MARKETING_KEY, "بازاریابی", "", "megaphone", lambda v: False, lambda loc: False),
-    # Placeholder: visibility comes from tools_nav (see _tools_item).
-    _ItemSpec(TOOLS_KEY, "ابزار و پاکسازی", TOOLS_LIST_HREF, "tools", lambda v: False, lambda loc: False, short="ابزار"),
-    _ItemSpec("staff_actions", "گزارش کارکنان", "/staff-actions", "receipt",
-              lambda v: v.is_owner or v.role in ("reseller", "principal"), _starts("/staff-actions")),
     _ItemSpec("customer_settings", CUSTOMER_AREA_TITLE, f"/settings?tab={CUSTOMER_LIST_TAB}", CUSTOMER_AREA_ICON,
               _owner, _customer_settings_active),
     _ItemSpec("shop_customer_settings", CUSTOMER_AREA_TITLE, f"/shop-settings?tab={CUSTOMER_LIST_TAB}",
@@ -300,7 +305,7 @@ _PG_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("pg_nodes", "نودها", "/pg/nodes", "nodes", _pg("pg_nodes"), _starts("/pg/nodes")),
     _ItemSpec("pg_groups", "گروه‌ها", "/pg/groups", "group", _pg("pg_groups"), _starts("/pg/groups")),
     _ItemSpec("pg_hosts", "هاست‌ها", "/pg/hosts", "globe", _pg("pg_hosts"), _starts("/pg/hosts")),
-    _ItemSpec("pg_templates", "تمپلیت‌ها", "/pg/templates", "template", _pg("pg_templates"), _starts("/pg/templates")),
+    _ItemSpec("pg_templates", "قالب‌ها", "/pg/templates", "template", _pg("pg_templates"), _starts("/pg/templates")),
     _ItemSpec("pg_inbounds", "اینباندها", "/pg/inbounds", "inbound", _pg("pg_inbounds"), _starts("/pg/inbounds")),
     _ItemSpec("connection_test", "تست اتصال سرویس", "/connection-status", "pulse", _owner, _starts("/connection-status")),
 )

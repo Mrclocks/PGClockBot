@@ -50,18 +50,19 @@ class SidebarMenuOrderTests(unittest.TestCase):
         self.assertEqual(
             labels(nav["shop"]),
             ["نمای کلی فروشگاه", "کاربران ربات", "نمایندگان", "مالی", "پلن‌ها", "پشتیبانی", "بازاریابی",
-             "ابزار و پاکسازی", "گزارش کارکنان", "مشتری و سرویس", "تنظیمات ربات"],
+             "مشتری و سرویس", "تنظیمات ربات"],
         )
         self.assertEqual(nav["shop"][0][1], "/dashboard")
         self.assertNotIn("تیکت‌ها", labels(nav["shop"]))
-        self.assertEqual(labels(nav["system"]), ["داشبورد", "مرکز اقدام", "تنظیمات سیستم"])
+        self.assertEqual(labels(nav["system"]),
+                         ["داشبورد", "مرکز اقدام", "تنظیمات سیستم", "ابزار و پاکسازی", "گزارش کارکنان"])
 
     def test_pg_sidebar_order_and_labels(self):
         from tests.sidebar_view import labels, owner_sidebar
 
         self.assertEqual(
             labels(owner_sidebar()["pg"])[:8],
-            ["نمای کلی پاسارگارد", "کاربران", "ادمین‌ها", "نودها", "گروه‌ها", "هاست‌ها", "تمپلیت‌ها", "اینباندها"],
+            ["نمای کلی پاسارگارد", "کاربران", "ادمین‌ها", "نودها", "گروه‌ها", "هاست‌ها", "قالب‌ها", "اینباندها"],
         )
 
     def test_pg_tabs_macro_order(self):
@@ -69,7 +70,7 @@ class SidebarMenuOrderTests(unittest.TestCase):
         start = src.find("macro pg_tabs")
         end = src.find("endmacro", start)
         chunk = src[start:end] if end > start else src[start:]
-        labels = ["نمای کلی", "کاربران", "ادمین", "نود", "گروه", "هاست", "تمپلیت", "اینباند"]
+        labels = ["نمای کلی", "کاربران", "ادمین", "نود", "گروه", "هاست", "قالب", "اینباند"]
         positions = [chunk.find(f">{l}</a>") for l in labels]
         self.assertTrue(all(p >= 0 for p in positions), positions)
         self.assertEqual(positions, sorted(positions))
