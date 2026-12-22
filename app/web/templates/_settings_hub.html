@@ -118,21 +118,23 @@
 
 {# A settings modal as list → section (DESIGN_SYSTEM.md §3): the rows open their section inside the modal and the
    header's back button returns to the list (modal-list.js). ``rows`` holds only the sections the role may open, as
-   dicts with key, label, desc, icon and url (the query kept on reload). ``shown`` is the open section, or '' for the
-   list. A modal with a single section has no list and shows that section directly. #}
+   dicts with key, label, desc, icon and url (the query kept on reload); a section with its own page has an href
+   instead and its row is a link there. ``shown`` is the open section, or '' for the
+   list. A modal with a single section has no list and shows that section directly, unless that section is a link. #}
 {% macro modal_settings_list(rows, shown) -%}
-{%- if rows|length > 1 %}
+{%- if rows|length > 1 or (rows and rows[0].href) %}
 <div class="settings-hub modal-list" data-modal-list-rows{% if shown %} hidden{% endif %}>
   <div class="hub-list">
     {%- for row in rows %}
-    <button type="button" class="hub-row" data-modal-list-open="{{ row.key }}" data-modal-list-url="{{ row.url }}">
+    {%- set tag = 'a' if row.href else 'button' %}
+    <{{ tag }} class="hub-row"{% if row.href %} href="{{ row.href }}"{% else %} type="button" data-modal-list-open="{{ row.key }}" data-modal-list-url="{{ row.url }}"{% endif %}>
       <span class="hub-ico" aria-hidden="true">{{ icon(row.icon) }}</span>
       <span class="hub-text">
         <span class="hub-label">{{ row.label }}</span>
         {%- if row.desc %}<span class="hub-desc">{{ row.desc }}</span>{% endif %}
       </span>
       <span class="hub-chev" aria-hidden="true">{{ icon('chev') }}</span>
-    </button>
+    </{{ tag }}>
     {%- endfor %}
   </div>
 </div>
@@ -141,7 +143,7 @@
 
 {# The section a settings modal opens on: the requested one if the role has it, the only one, or '' for the list. #}
 {% macro modal_shown_section(rows, requested) -%}
-{%- if rows|length == 1 %}{{ rows[0].key }}
+{%- if rows|length == 1 and not rows[0].href %}{{ rows[0].key }}
 {%- else %}{% for row in rows if row.key == requested %}{{ row.key }}{% endfor %}{% endif -%}
 {%- endmacro %}
 

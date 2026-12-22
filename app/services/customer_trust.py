@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, CustomerTrustEvent, Order, Payment, PaymentStatus
+from app.services.authz import authz_from_staff, can_shop
 from app.services.list_query import ilike_pattern
 from app.services.numbers import to_fa_digits
 from app.services.receipt_reject_reasons import (
@@ -180,6 +181,29 @@ async def trust_of(
     session: AsyncSession, shop_id: int | None, user_id: int, *, now: datetime | None = None
 ) -> Trust:
     return (await trust_of_many(session, shop_id, [user_id], now=now))[int(user_id)]
+
+
+async def trust_for_staff(
+    session: AsyncSession, staff: dict, shop_id: int | None, user_ids: Iterable[int]
+) -> dict[int, Trust]:
+    """The standing of customers this person already sees in the shop; empty without the right to see it."""
+    if not can_shop(authz_from_staff(staff), VIEW_PERMISSION):
+        return {}
+    return await trust_of_many(session, shop_id, user_ids)
+
+
+def score_explainer() -> tuple[str, str]:
+    """How the score is made, in two short paragraphs for the staff who edit the rejection reasons."""
+    fa = to_fa_digits
+    return (
+        f"هر مشتری با {fa(START_SCORE)} امتیاز از ۱۰۰ شروع می‌کند. هر رد رسید به اندازهٔ «کسر امتیاز» دلیلش کم می‌کند و بعد از "
+        f"«مدت اثر» همان دلیل برمی‌گردد. هر رسید تأییدشده {fa(BONUS_POINTS)} امتیاز اضافه می‌کند، حداکثر "
+        f"{fa(BONUS_WINDOW_CAP)} امتیاز در {fa(BONUS_WINDOW.days)} روز.",
+        f"{fa(TRUSTED_FROM)} به بالا «{LEVEL_LABELS[LEVEL_TRUSTED]}»، {fa(NORMAL_FROM)} به بالا «{LEVEL_LABELS[LEVEL_NORMAL]}»، "
+        f"{fa(SUSPICIOUS_FROM)} به بالا «{LEVEL_LABELS[LEVEL_SUSPICIOUS]}» و کمتر از آن «{LEVEL_LABELS[LEVEL_RISKY]}» است. "
+        f"{fa(FAKES_FOR_RISKY)} رسید جعلی در {fa(FAKE_WINDOW.days)} روز هم مشتری را «{LEVEL_LABELS[LEVEL_RISKY]}» می‌کند. "
+        "مشتری امتیازش را نمی‌بیند.",
+    )
 
 
 def trust_note(trust: Trust) -> str:
