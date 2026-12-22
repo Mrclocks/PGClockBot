@@ -15,12 +15,16 @@ from app.bot import keyboards as kb
 from app.bot.auth import can_platform_pg_action, can_platform_pg_page
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.nav_input import form_origin
+from app.bot.pg_forms import open_callback
+from app.bot.pg_object_forms import NODE_FORM
+from app.bot.pg_screens import ROOT
 from app.bot.tg_utils import parse_bot_int, safe_edit_text
 from app.db.models import BotUser
 from app.services.formatting import node_status_fa
 from app.services.report_rich_screens import pg_nodes_rich
 from app.services.redact import user_safe_error
 from app.services.pasarguard import get_pg
+from app.services.pg_access import staff_pg_action
 from app.services.pg_node_form import node_create_payload
 from app.services import bot_feedback_texts as feedback
 import logging
@@ -150,9 +154,17 @@ def _nodes_list_kb(items: list) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _node_detail_kb(nid: int) -> InlineKeyboardMarkup:
+def _node_detail_kb(nid: int, staff: dict | None = None) -> InlineKeyboardMarkup:
+    more = [
+        InlineKeyboardButton(text=label, callback_data=data)
+        for action, label, data in (
+            ("update", "✏️ ویرایش", open_callback(NODE_FORM.key, nid)), ("stats", "📊 مصرف روزانه", f"{ROOT}:nu:{nid}"),
+        )
+        if staff_pg_action(staff or {}, "nodes", action)
+    ]
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            *([more] if more else []),
             [
                 InlineKeyboardButton(text="♻️ اتصال مجدد", callback_data=f"adm:pg:recon:{nid}"),
                 InlineKeyboardButton(text="🔄 همگام‌سازی", callback_data=f"adm:pg:nsync:{nid}"),
@@ -287,7 +299,7 @@ async def pg_node_detail(
         await safe_edit_text(
             callback.message,
             _node_detail_text(n),
-            reply_markup=_node_detail_kb(nid),
+            reply_markup=_node_detail_kb(nid, gate.staff),
         )
 
 
@@ -447,7 +459,7 @@ async def pg_node_reset(
             await safe_edit_text(
                 callback.message,
                 _node_detail_text(n) if isinstance(n, dict) else f"نود #{node_id}",
-                reply_markup=_node_detail_kb(node_id),
+                reply_markup=_node_detail_kb(node_id, gate.staff),
             )
         except Exception:
             logger.debug("pg_node_reset: ignored failure", exc_info=True)
@@ -489,7 +501,7 @@ async def pg_node_toggle(
             await safe_edit_text(
                 callback.message,
                 _node_detail_text(n) if isinstance(n, dict) else f"نود #{node_id}",
-                reply_markup=_node_detail_kb(node_id),
+                reply_markup=_node_detail_kb(node_id, gate.staff),
             )
     except Exception as e:
         await callback.answer(_err_msg(e), show_alert=True)

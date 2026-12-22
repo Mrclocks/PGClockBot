@@ -1,20 +1,25 @@
-"""PasarGuard inbounds and panel admins in the bot (read-only; changes stay in the web panel)."""
+"""PasarGuard inbounds and panel admins in the bot, read-only; ``pg_admin_roles_bot`` changes admins and roles."""
 from __future__ import annotations
 
 import html
 import logging
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.pg_entries import PG_ADMINS_CALLBACK, PG_INBOUNDS_CALLBACK
+from app.bot.pg_people_forms import ROLES_CALLBACK
+from app.bot.pg_screens import ROOT, button
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.bot_pg_page_authz import authorize_bot_pg_page
 from app.services.formatting import format_message
 from app.services.pg_admin_visibility import admins_visible_to_client
+from app.services.pg_inbound_list import InboundRow, load_inbounds
+from app.services.pg_user_scope import is_full_pg_owner
+from app.services.shop_scope import is_platform_admin
 from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
@@ -24,15 +29,17 @@ BACK_CALLBACK = "adm:pg"
 LIST_LIMIT = 40
 
 
-def inbound_tags(raw: object) -> list[str]:
-    """Tag of every inbound, whether the panel lists names or objects."""
-    tags: list[str] = []
-    for item in raw if isinstance(raw, list) else []:
-        if isinstance(item, str):
-            tags.append(item)
-        elif isinstance(item, dict):
-            tags.append(str(item.get("tag") or item.get("name") or item.get("id") or ""))
-    return [t for t in tags if t]
+def inbound_line(row: InboundRow) -> str:
+    parts = [part for part in (row.protocol, row.network, row.security) if part]
+    detail = f" — {html.escape(' · '.join(parts))}" if parts else ""
+    return f"• <code>{html.escape(row.tag)}</code>{detail}"
+
+
+def _admin_rows(staff: dict | None) -> list[list[InlineKeyboardButton]]:
+    rows = [[button("🛠 مدیریت ادمین‌ها", f"{ROOT}:as:0")]]
+    if staff and is_platform_admin(staff) and is_full_pg_owner(staff):
+        rows.append([button("🔐 نقش‌ها", ROLES_CALLBACK)])
+    return rows
 
 
 def admin_line(admin: dict) -> str:
@@ -60,7 +67,7 @@ async def _show(
         return
     try:
         if page == "pg_inbounds":
-            lines = [f"• <code>{html.escape(tag)}</code>" for tag in inbound_tags(await gate.pg_client.get_inbounds())]
+            lines = [inbound_line(row) for row in await load_inbounds(gate.pg_client)]
         else:
             listed = [a for a in await gate.pg_client.get_admins() if isinstance(a, dict)]
             lines = [admin_line(a) for a in await admins_visible_to_client(session, gate.pg_client, listed)]
@@ -73,7 +80,8 @@ async def _show(
     if len(lines) > LIST_LIMIT:
         body += f"\n… و {len(lines) - LIST_LIMIT} مورد دیگر (در وب‌پنل)"
     if callback.message:
-        markup = InlineKeyboardMarkup(inline_keyboard=[[kb.back_button(None, BACK_CALLBACK)]])
+        rows = _admin_rows(gate.staff) if page == "pg_admins" else []
+        markup = InlineKeyboardMarkup(inline_keyboard=[*rows, [kb.back_button(None, BACK_CALLBACK)]])
         await safe_edit_text(callback.message, format_message(title, body), reply_markup=markup)
 
 

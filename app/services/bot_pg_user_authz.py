@@ -367,12 +367,13 @@ async def list_scoped_pg_users(
     username: str | None = None,
     page_size: int = 10,
     sort: str = DEFAULT_PG_USER_SORT,
+    filters: Mapping[str, Any] | None = None,
 ) -> tuple[list[dict], int | None]:
     """Fetch a page in ``sort`` order, then clamp to Principal PG scope (unknown ownership dropped)."""
     if not gate.allowed or gate.pg_client is None or gate.staff is None:
         return [], None
     page = max(0, int(page))
-    params: dict[str, Any] = {"offset": page * int(page_size), "limit": int(page_size)}
+    params: dict[str, Any] = {**(filters or {}), "offset": page * int(page_size), "limit": int(page_size)}
     q = (username or "").strip()
     if q:
         params["username"] = q

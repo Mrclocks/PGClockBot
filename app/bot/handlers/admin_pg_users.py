@@ -6,6 +6,7 @@ import html
 import logging
 import re
 import time
+from dataclasses import dataclass
 from typing import Any
 
 from aiogram import F, Router
@@ -23,6 +24,10 @@ from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.bot.nav_input import UNLIMITED_ANSWER, form_origin, zero_answer
 from app.bot.tg_utils import answer_rich_or_text, safe_edit_text
+from app.bot.pg_entries import PG_GROUPS_CALLBACK, PG_TEMPLATES_CALLBACK
+from app.bot.pg_forms import open_callback
+from app.bot.pg_object_forms import GROUP_FORM, TEMPLATE_FORM
+from app.bot.pg_people_forms import BULK_CALLBACK, FILTER_FORM, FILTER_KEY, user_extras
 from app.bot.pg_users_list_screen import PgUsersPage, parse_page_callback, pg_users_screen
 from app.services.pg_user_sort import DEFAULT_SORT as DEFAULT_PG_USER_SORT, parse_pg_user_sort
 from app.services.account_hold_guard import STAFF_HELD_REFUSAL, held_pg_user_ids
@@ -32,7 +37,11 @@ from app.db.models import BotUser
 from app.services.action_reasons import bot_actor
 from app.services.chat_records import keep_sent
 from app.services.customer_action_notices import NoticeTarget, log_and_notify, pg_user_targets_for_shop
-from app.services.formatting import format_message, service_card
+from app.services.bot_pg_catalog_authz import BotPgCatalogKind, authorize_bot_pg_catalog_op, list_scoped_pg_catalog
+from app.services.formatting import PG_USER_STATUS_FA, format_message, service_card
+from app.services.pg_access import staff_pg_action
+from app.services.pg_user_scope import is_full_pg_owner
+from app.services.shop_scope import is_platform_admin
 from app.services.service_card_rich import build_service_card_rich
 from app.services.pasarguard import (
     as_list,
@@ -341,6 +350,7 @@ def _user_actions_kb(uid: int, *, back: str = "adm:pg:users") -> InlineKeyboardM
             [
                 InlineKeyboardButton(text="🗑 حذف", callback_data=f"adm:pg:u:{uid}:delask"),
             ],
+            [InlineKeyboardButton(text="⚙️ امکانات بیشتر", callback_data=user_extras(uid))],
             [kb.back_button(None, back)],
         ]
     )
@@ -386,6 +396,21 @@ async def _fetch_users_page(
                         pass
     return users, total
 
+def _filter_text(filters: dict[str, Any] | None) -> str:
+    chosen = filters or {}
+    parts = [PG_USER_STATUS_FA.get(str(chosen["status"]), "")] if chosen.get("status") else []
+    parts += [f"گروه #{chosen['group']}"] if chosen.get("group") else []
+    parts += [f"ادمین {chosen['admin']}"] if chosen.get("admin") else []
+    return "، ".join(parts)
+
+
+def _list_tools(staff: dict[str, Any] | None) -> list[InlineKeyboardButton]:
+    tools = [InlineKeyboardButton(text="🔎 فیلتر", callback_data=open_callback(FILTER_FORM.key))]
+    if staff and is_platform_admin(staff) and is_full_pg_owner(staff):
+        tools.append(InlineKeyboardButton(text="👥 عملیات گروهی", callback_data=BULK_CALLBACK))
+    return tools
+
+
 async def _render_users_list(
     target: Message,
     *,
@@ -394,13 +419,14 @@ async def _render_users_list(
     edit: bool = True,
     gate,
     sort: str = DEFAULT_PG_USER_SORT,
+    filters: dict[str, Any] | None = None,
 ) -> None:
     from app.services.bot_pg_user_authz import list_scoped_pg_users
 
     query = (query or "").strip() or None
     try:
         users, total = await list_scoped_pg_users(
-            gate, page=page, username=query, page_size=PAGE_SIZE, sort=sort
+            gate, page=page, username=query, page_size=PAGE_SIZE, sort=sort, filters=filters
         )
     except Exception as e:
         text = format_message("❌ خطا", _err_msg(e))
@@ -417,9 +443,12 @@ async def _render_users_list(
         if u.get("id") is not None
     ]
     listed = PgUsersPage(
-        page=page, page_size=PAGE_SIZE, count_on_page=len(users), total=total, query=query, sort=sort
+        page=page, page_size=PAGE_SIZE, count_on_page=len(users), total=total, query=query, sort=sort,
+        filter_text=_filter_text(filters),
     )
-    screen = pg_users_screen(listed, buttons, back=kb.back_button(None, PG_HUB_CALLBACK))
+    screen = pg_users_screen(
+        listed, buttons, back=kb.back_button(None, PG_HUB_CALLBACK), tools=_list_tools(gate.staff)
+    )
     if edit:
         await safe_edit_text(
             target, screen.text, reply_markup=screen.markup, rich_message=screen.rich,
@@ -517,126 +546,81 @@ async def adm_pg(
     )
     return
 
-@router.callback_query(F.data == "adm:pg:group")
+@dataclass(frozen=True, slots=True)
+class _CatalogTexts:
+    kind: BotPgCatalogKind
+    title: str
+    empty: str
+    create_label: str
+    form_key: str
+
+
+_GROUPS = _CatalogTexts("groups", "📁 گروه‌های پاسارگارد", "گروهی در محدوده شما یافت نشد.", "➕ ساخت گروه", GROUP_FORM.key)
+_TEMPLATES = _CatalogTexts(
+    "templates", "📋 تمپلیت‌های پاسارگارد", "تمپلیتی در محدوده شما یافت نشد.", "➕ ساخت تمپلیت", TEMPLATE_FORM.key
+)
+_CATALOG_LIMIT = 60
+
+
+def _catalog_rows(texts: _CatalogTexts, items: list[dict[str, Any]], staff: dict[str, Any]) -> list[list[InlineKeyboardButton]]:
+    """A button per item for a role that may edit it, and the create button for one that may create."""
+    rows = []
+    if staff_pg_action(staff, texts.kind, "create"):
+        rows.append([InlineKeyboardButton(text=texts.create_label, callback_data=open_callback(texts.form_key))])
+    if staff_pg_action(staff, texts.kind, "update"):
+        rows += [
+            [InlineKeyboardButton(
+                text=f"✏️ {item.get('name') or item['id']}"[:64], callback_data=open_callback(texts.form_key, item["id"])
+            )]
+            for item in items if item.get("id")
+        ]
+    return rows
+
+
+async def _show_catalog(
+    callback: CallbackQuery, session: AsyncSession | None, db_user: BotUser, texts: _CatalogTexts, **identity: Any
+) -> None:
+    gate = await authorize_bot_pg_catalog_op(
+        session, db_user=db_user, kind=texts.kind, action="list", callback_data=callback.data, **identity
+    )
+    if not gate.allowed:
+        await callback.answer(gate.user_message, show_alert=True)
+        return
+    await callback.answer()
+    lines, items = [f"<b>{texts.title}</b>", ""], []
+    try:
+        listed = await list_scoped_pg_catalog(gate, kind=texts.kind)
+        items = [item for item in listed if isinstance(item, dict)][:_CATALOG_LIMIT]
+        lines += [f"#{item.get('id')} <b>{html.escape(str(item.get('name') or item.get('id')))}</b>" for item in items]
+        lines += [] if items else [texts.empty]
+    except Exception as exc:  # noqa: BLE001 - the panel may be down; staff gets a safe message
+        logger.warning("bot pg %s list failed", texts.kind, exc_info=True)
+        lines.append(f"خطا: {_err_msg(exc)}")
+    if callback.message:
+        rows = [*_catalog_rows(texts, items, gate.staff or {}), [kb.back_button(None, PG_HUB_CALLBACK)]]
+        await callback.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+
+@router.callback_query(F.data == PG_GROUPS_CALLBACK)
 async def adm_pg_group_hint(
-    callback: CallbackQuery,
-    db_user: BotUser,
-    session: AsyncSession | None = None,
-    is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
-):
-    """Principal-gated groups hint (not ``_is_admin``)."""
-    from app.services.bot_pg_catalog_authz import (
-        authorize_bot_pg_catalog_op,
-        list_scoped_pg_catalog,
+    callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
+    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+) -> None:
+    await _show_catalog(
+        callback, session, db_user, _GROUPS, is_reseller_bot=is_reseller_bot,
+        reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
     )
 
-    gate = await authorize_bot_pg_catalog_op(
-        session,
-        db_user=db_user,
-        kind="groups",
-        action="list",
-        callback_data=getattr(callback, "data", None),
-        is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
-    )
-    if not gate.allowed:
-        await callback.answer(gate.user_message, show_alert=True)
-        return
-    await callback.answer()
-    lines = ["📁 <b>گروه‌های پاسارگارد</b>\n"]
-    try:
-        groups = await list_scoped_pg_catalog(gate, kind="groups")
-    except Exception as e:
-        groups = []
-        lines.append(f"خطا: {_err_msg(e)}")
-    if groups:
-        for g in groups[:15]:
-            if not isinstance(g, dict):
-                continue
-            gid = g.get("id")
-            name = html.escape(str(g.get("name") or gid))
-            lines.append(f"#{gid} <b>{name}</b>")
-    else:
-        lines.append("گروهی در محدوده شما یافت نشد.")
-    lines.extend(
-        [
-            "",
-            "ساخت/ویرایش گروه نیاز به انتخاب اینباند دارد.",
-            "از وب‌پنل مسیر <code>/pg/groups</code> استفاده کنید.",
-            "",
-            "مدیریت کاربران از همین ربات: «کاربران».",
-        ]
-    )
-    if callback.message:
-        await callback.message.edit_text(
-            "\n".join(lines)[:3900],
-            reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[[kb.back_button(None, "nv:adm:pg")]]
-            ),
-        )
 
-@router.callback_query(F.data == "adm:pg:template")
+@router.callback_query(F.data == PG_TEMPLATES_CALLBACK)
 async def adm_pg_template_hint(
-    callback: CallbackQuery,
-    db_user: BotUser,
-    session: AsyncSession | None = None,
-    is_reseller_bot: bool = False,
-    reseller_profile_id: int | None = None,
-    reseller_owner_id: int | None = None,
-):
-    """Principal-gated templates hint (not ``_is_admin``)."""
-    from app.services.bot_pg_catalog_authz import (
-        authorize_bot_pg_catalog_op,
-        list_scoped_pg_catalog,
+    callback: CallbackQuery, db_user: BotUser, session: AsyncSession | None = None,
+    is_reseller_bot: bool = False, reseller_profile_id: int | None = None, reseller_owner_id: int | None = None,
+) -> None:
+    await _show_catalog(
+        callback, session, db_user, _TEMPLATES, is_reseller_bot=is_reseller_bot,
+        reseller_profile_id=reseller_profile_id, reseller_owner_id=reseller_owner_id,
     )
-
-    gate = await authorize_bot_pg_catalog_op(
-        session,
-        db_user=db_user,
-        kind="templates",
-        action="list",
-        callback_data=getattr(callback, "data", None),
-        is_reseller_bot=is_reseller_bot,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
-    )
-    if not gate.allowed:
-        await callback.answer(gate.user_message, show_alert=True)
-        return
-    await callback.answer()
-    lines = ["📋 <b>تمپلیت‌های پاسارگارد</b>\n"]
-    try:
-        templates = await list_scoped_pg_catalog(gate, kind="templates")
-    except Exception as e:
-        templates = []
-        lines.append(f"خطا: {_err_msg(e)}")
-    if templates:
-        for t in templates[:15]:
-            if not isinstance(t, dict):
-                continue
-            tid = t.get("id")
-            name = html.escape(str(t.get("name") or tid))
-            lines.append(f"#{tid} <b>{name}</b>")
-    else:
-        lines.append("تمپلیتی در محدوده شما یافت نشد.")
-    lines.extend(
-        [
-            "",
-            "ساخت تمپلیت از وب‌پنل مسیر <code>/pg/templates</code>.",
-            "",
-            "ساخت کاربر از تمپلیت در ربات: پاسارگارد ← ساخت کاربر.",
-        ]
-    )
-    if callback.message:
-        await callback.message.edit_text(
-            "\n".join(lines)[:3900],
-            reply_markup=InlineKeyboardMarkup(
-                inline_keyboard=[[kb.back_button(None, "nv:adm:pg")]]
-            ),
-        )
 
 # ----- list / search -----
 
@@ -663,7 +647,7 @@ async def pg_users_list(
     if not gate.allowed:
         return
     await callback.answer()
-    await state.update_data(pg_list_q=None, pg_list_page=0, pg_list_sort=None)
+    await state.update_data({"pg_list_q": None, "pg_list_page": 0, "pg_list_sort": None, FILTER_KEY: None})
     if callback.message:
         await _render_users_list(callback.message, page=0, query=None, gate=gate)
 
@@ -698,7 +682,9 @@ async def pg_users_page(
     query = data.get("pg_list_q")
     await state.update_data(pg_list_page=page, pg_list_sort=sort)
     if callback.message:
-        await _render_users_list(callback.message, page=page, query=query, gate=gate, sort=sort)
+        await _render_users_list(
+            callback.message, page=page, query=query, gate=gate, sort=sort, filters=data.get(FILTER_KEY)
+        )
 
 @router.callback_query(F.data == "adm:pg:search")
 async def pg_search_start(
@@ -787,8 +773,9 @@ async def pg_search_query(
         await state.clear()
         await _show_user_card(message, int(exact["id"]), edit=False, user=exact)
         return
-    sort = parse_pg_user_sort((await state.get_data()).get("pg_list_sort"))
-    await _render_users_list(message, page=0, query=q, edit=False, gate=gate, sort=sort)
+    data = await state.get_data()
+    sort = parse_pg_user_sort(data.get("pg_list_sort"))
+    await _render_users_list(message, page=0, query=q, edit=False, gate=gate, sort=sort, filters=data.get(FILTER_KEY))
 
 # ----- user detail + actions -----
 
@@ -1176,6 +1163,7 @@ async def pg_user_del(
                 query=data.get("pg_list_q"),
                 gate=list_gate,
                 sort=parse_pg_user_sort(data.get("pg_list_sort")),
+                filters=data.get(FILTER_KEY),
             )
     except Exception as e:
         await callback.answer(_err_msg(e), show_alert=True)
