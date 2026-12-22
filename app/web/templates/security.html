@@ -26,14 +26,14 @@
 
 <form method="post" action="/security/credentials" class="settings-form" autocomplete="off" id="security-credentials-form">
   <div class="card settings-card">
-    {% set login_fixed = shop_login and shop_login.has_pg_admin %}
+    {% set login_fixed = principal_login or (shop_login and shop_login.has_pg_admin) %}
     {% if login_fixed %}
     <h2>تغییر رمز</h2>
     <p class="muted update-card-caption">
       یوزر ورود شما همان یوزر ادمین پاسارگارد است:
-      <strong dir="ltr">{{ shop_login.pg_username }}</strong>.
+      <strong dir="ltr">{{ principal_login or shop_login.pg_username }}</strong>.
       این یوزر بعد از ساخت فروشگاه عوض نمی‌شود؛ رمز جدید هم‌زمان در وب‌پنل و پاسارگارد اعمال می‌شود.
-      {% if shop_login.is_split %}یوزر فعلی ورود وب شما <strong dir="ltr">{{ shop_login.web_username }}</strong> است و با ذخیره به یوزر پاسارگارد تغییر می‌کند.{% endif %}
+      {% if shop_login and shop_login.is_split %}یوزر فعلی ورود وب شما <strong dir="ltr">{{ shop_login.web_username }}</strong> است و با ذخیره به یوزر پاسارگارد تغییر می‌کند.{% endif %}
       برای تغییر، یوزر و رمز فعلی را وارد کنید.
       رمز جدید طبق پاسارگارد: حداقل ۱۲ کاراکتر، دو رقم، دو حرف بزرگ، دو حرف کوچک و یک کاراکتر خاص.
     </p>

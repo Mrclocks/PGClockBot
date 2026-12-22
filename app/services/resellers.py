@@ -373,6 +373,8 @@ async def apply_reseller_panel_password(
     """Set web panel password and optionally the linked Pasarguard admin password (same secret)."""
     from app.services.credential_policy import validate_password_strength
     from app.services.pasarguard import get_pg, reset_pg
+    # Import cycle: that module needs the panel access switch, which needs this one.
+    from app.services.representative_passwords import set_own_admin_password
     from app.services.secret_box import encrypt_secret
     from app.services.web_auth import hash_password
 
@@ -404,7 +406,7 @@ async def apply_reseller_panel_password(
 
         try:
             client = await get_pg_for_principal(session, principal_id=int(linked.id))
-            await client.modify_admin(profile.pg_admin_username, {"password": pwd})
+            await set_own_admin_password(client, profile.pg_admin_username, pwd)
         except Exception as e:
             raise ValueError(f"به‌روزرسانی رمز پاسارگارد ناموفق: {user_safe_error(e)}") from e
         linked.pg_password_enc = enc
@@ -421,7 +423,7 @@ async def apply_reseller_panel_password(
 
         try:
             client = await get_pg_for_reseller(session, int(profile.user_id))
-            await client.modify_admin(profile.pg_admin_username, {"password": pwd})
+            await set_own_admin_password(client, profile.pg_admin_username, pwd)
         except Exception as e:
             raise ValueError(f"به‌روزرسانی رمز پاسارگارد ناموفق: {user_safe_error(e)}") from e
         profile.pg_admin_password_enc = enc
