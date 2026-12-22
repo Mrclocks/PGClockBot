@@ -309,6 +309,13 @@ def plan_keeps_extra(plan: ResellerPlan | None, kind: str) -> bool:
     return bool(True if value is None else value)
 
 
+def lifts_limit(plan: ResellerPlan | None, kind: str) -> bool:
+    """Whether the package sells this kind without a limit (0), so moving to it removes the old one."""
+    if plan is None or is_current_capacity_plan(plan):
+        return False
+    return int(getattr(plan, f"included_{kind}", 0) or 0) <= 0
+
+
 def set_plan_keeps_extra(plan: ResellerPlan, kind: str, keep: bool) -> None:
     """Set one kind's «keep on renew» switch.
 
@@ -329,6 +336,8 @@ def set_plan_keeps_extras_from_form(plan: ResellerPlan, form: Any) -> None:
 def compute_renew_invoice(
     plan: ResellerPlan | None,
     sub: PgAdminSubscription | None,
+    *,
+    moving: bool = False,
 ) -> dict[str, Any]:
     """Server-side renew quote. Never trust client amounts.
 
@@ -340,13 +349,18 @@ def compute_renew_invoice(
     cannot undercharge after capacity purchases.
 
     Extras the package does not keep (``keep_extra_gb_on_renew`` / ``keep_extra_users_on_renew``
-    off) are not billed, because renew clears them before the next period starts.
+    off) are not billed, because renew clears them before the next period starts. Neither are extras
+    of a kind the package being moved to does not limit.
     """
     base = renew_base_amount(plan)
     keep_gb = plan_keeps_extra(plan, EXTRA_GB)
     keep_users = plan_keeps_extra(plan, EXTRA_USERS)
     raw_extra_gb = int(getattr(sub, "extra_gb_purchased", 0) or 0) if sub else 0
     raw_extra_users = int(getattr(sub, "extra_users_purchased", 0) or 0) if sub else 0
+    if moving and lifts_limit(plan, EXTRA_GB):
+        raw_extra_gb = 0
+    if moving and lifts_limit(plan, EXTRA_USERS):
+        raw_extra_users = 0
     extra_gb = raw_extra_gb if keep_gb else 0
     extra_users = raw_extra_users if keep_users else 0
     gb_unit = max(0, int(getattr(plan, "extra_gb_price", 0) or 0)) if plan else 0
@@ -441,17 +455,28 @@ async def _apply_pg_capacity(
     *,
     total_gb: int,
     total_users: int,
+    lifted: frozenset[str] = frozenset(),
 ) -> None:
-    """Set admin data_limit / max_users from local SoT totals; 0 leaves that limit as it is."""
+    """Set admin data_limit / max_users from local SoT totals.
+
+    0 leaves that limit as it is, unless its kind is in ``lifted``: then the limit is removed.
+    """
     uname = normalize_pg_username(username)
     if not uname:
         return
     current: dict[str, Any] | None = None
-    if total_users > 0:
+    lift_users = EXTRA_USERS in lifted and total_users <= 0
+    if total_users > 0 or lift_users:
         admin = await pg.get_admin(uname)
         if isinstance(admin, dict) and isinstance(admin.get("permission_overrides"), dict):
             current = admin["permission_overrides"]
     payload = _capacity_payload(total_gb, total_users, current)
+    if EXTRA_GB in lifted and total_gb <= 0:
+        payload["data_limit"] = 0
+    if lift_users and (current or {}).get("max_users") is not None:
+        payload["permission_overrides"] = {
+            key: value for key, value in (current or {}).items() if key != "max_users" and value is not None
+        }
     if not payload:
         return
     await pg.modify_admin(uname, payload)
@@ -582,18 +607,31 @@ async def _assert_owner_capacity_budget(
         )
 
 
-async def sync_pg_capacity_from_sub(session: AsyncSession, sub: PgAdminSubscription) -> None:
+async def sync_pg_capacity_from_sub(
+    session: AsyncSession, sub: PgAdminSubscription, *, lifted: frozenset[str] = frozenset()
+) -> None:
     from app.services.pasarguard import get_pg
 
     # Sub-representatives have their share on their own admins, so this admin gets only the rest.
     limits = own_limits(total_of(sub), await shares_passed_on(session, sub.pg_username))
     try:
         await _apply_pg_capacity(
-            get_pg(), sub.pg_username, total_gb=limits.gb, total_users=limits.users
+            get_pg(), sub.pg_username, total_gb=limits.gb, total_users=limits.users, lifted=lifted,
         )
     except Exception:
         logger.exception("sync PG capacity failed admin=%s", sub.pg_username)
         raise
+
+
+def _limits_lifted_by_change(sub: PgAdminSubscription, plan: ResellerPlan) -> frozenset[str]:
+    """Limits an earlier package set that the owner's change to another package removes.
+
+    An admin that never had a recorded limit of the kind keeps whatever the panel says.
+    """
+    if not sub.plan_id or int(sub.plan_id) == int(plan.id):
+        return frozenset()
+    recorded = {EXTRA_GB: _total_gb(sub), EXTRA_USERS: _total_users(sub)}
+    return frozenset(kind for kind in EXTRA_KINDS if recorded[kind] > 0 and lifts_limit(plan, kind))
 
 
 async def start_or_refresh_subscription(
@@ -655,6 +693,7 @@ async def start_or_refresh_subscription(
     sub = await get_or_create_subscription(session, pg_username)
     previous_gb = _total_gb(sub)
     previous_users = _total_users(sub)
+    lifted = _limits_lifted_by_change(sub, plan)
     now = _utcnow()
     days = max(0, int(getattr(plan, "duration_days", 0) or 0))
     sub.plan_id = int(plan.id)
@@ -662,9 +701,10 @@ async def start_or_refresh_subscription(
     sub.started_at = sub.started_at or now
     sub.base_gb = base_gb
     sub.base_users = base_users
-    if reset_extras:
-        sub.extra_gb_purchased = 0
-        sub.extra_users_purchased = 0
+    for kind in EXTRA_KINDS:
+        # An extra on top of "unlimited" would become the whole limit.
+        if reset_extras or kind in lifted:
+            setattr(sub, f"extra_{kind}_purchased", 0)
     if days > 0:
         sub.expires_at = now + timedelta(days=days)
     else:
@@ -691,8 +731,9 @@ async def start_or_refresh_subscription(
         sub.extra_gb_purchased
         or sub.extra_users_purchased
         or (not preserve and (sub.base_gb or sub.base_users))
+        or lifted
     ):
-        await sync_pg_capacity_from_sub(session, sub)
+        await sync_pg_capacity_from_sub(session, sub, lifted=lifted)
     return sub
 
 
@@ -1003,17 +1044,27 @@ class _RenewRefused(Exception):
     """The panel definitely refused a renewal step, so nothing it sold was applied."""
 
 
-def _total_after_renewal(sub: PgAdminSubscription, plan: ResellerPlan) -> Share:
+def _base_and_extra(sub: PgAdminSubscription, plan: ResellerPlan, kind: str, *, moving: bool) -> tuple[int, int]:
+    """One kind's recorded base and extra after renewing onto ``plan``.
+
+    A package that sets no limit of this kind keeps what the admin already has when it is renewed
+    (a limit from the panel or bought extras), and removes it when the owner moves to it.
+    """
+    base = int(getattr(sub, f"base_{kind}") or 0)
+    extra = int(getattr(sub, f"extra_{kind}_purchased") or 0) if plan_keeps_extra(plan, kind) else 0
+    if is_current_capacity_plan(plan):
+        return base, extra
+    if lifts_limit(plan, kind):
+        return (0, 0) if moving else (base, extra)
+    return int(getattr(plan, f"included_{kind}")), extra
+
+
+def _total_after_renewal(sub: PgAdminSubscription, plan: ResellerPlan, *, moving: bool) -> Share:
     """The total ``_extend_period`` will leave, so it can be checked before the charge."""
-    keeps_base = is_current_capacity_plan(plan)
-    base_gb = int(sub.base_gb or 0) if keeps_base else max(0, int(getattr(plan, "included_gb", 0) or 0))
-    base_users = int(sub.base_users or 0) if keeps_base else max(0, int(getattr(plan, "included_users", 0) or 0))
-    extra_gb = int(sub.extra_gb_purchased or 0) if plan_keeps_extra(plan, EXTRA_GB) else 0
-    extra_users = int(sub.extra_users_purchased or 0) if plan_keeps_extra(plan, EXTRA_USERS) else 0
-    return Share(gb=base_gb + extra_gb, users=base_users + extra_users)
+    return Share(**{kind: sum(_base_and_extra(sub, plan, kind, moving=moving)) for kind in EXTRA_KINDS})
 
 
-def _extend_period(sub: PgAdminSubscription, plan: ResellerPlan, now: datetime) -> None:
+def _extend_period(sub: PgAdminSubscription, plan: ResellerPlan, now: datetime, *, moving: bool = False) -> None:
     days = max(0, int(getattr(plan, "duration_days", 0) or 0))
     if days > 0:
         anchor = _as_aware(sub.expires_at) or now
@@ -1025,13 +1076,10 @@ def _extend_period(sub: PgAdminSubscription, plan: ResellerPlan, now: datetime) 
         sub.expires_at = None
     sub.plan_id = int(plan.id)
     # current_capacity keeps the snapshot of the admin's live limits; its zero included_* never overwrite it.
-    if not is_current_capacity_plan(plan):
-        sub.base_gb = max(0, int(getattr(plan, "included_gb", 0) or 0))
-        sub.base_users = max(0, int(getattr(plan, "included_users", 0) or 0))
-    if not plan_keeps_extra(plan, EXTRA_GB):
-        sub.extra_gb_purchased = 0
-    if not plan_keeps_extra(plan, EXTRA_USERS):
-        sub.extra_users_purchased = 0
+    for kind in EXTRA_KINDS:
+        base, extra = _base_and_extra(sub, plan, kind, moving=moving)
+        setattr(sub, f"base_{kind}", base)
+        setattr(sub, f"extra_{kind}_purchased", extra)
     sub.last_renewed_at = now
     sub.warn_sent_at = None
     # Paid means active; the panel is reopened right after, and the scheduler repeats what fails there.
@@ -1083,6 +1131,7 @@ async def _refill_children(session: AsyncSession, uname: str, warnings: list[str
 
 async def _apply_renewal_on_panel(
     session: AsyncSession, sub: PgAdminSubscription, warnings: list[str], *, refills_volume: bool,
+    lifted: frozenset[str],
 ) -> _PanelOutcome:
     """Refill the admin's volume (a new period only), push its limits and reopen access.
 
@@ -1096,8 +1145,8 @@ async def _apply_renewal_on_panel(
     )
     if refills_volume:
         await _refill_children(session, uname, warnings)
-    if _has_capacity_totals(sub):
-        await _panel_step("capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub), warnings)
+    if lifted or _has_capacity_totals(sub):
+        await _panel_step("capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub, lifted=lifted), warnings)
     restored = await restore_subscription_access(session, sub, commit=False)
     if restored["errors"]:
         warnings.append("بازگرداندن دسترسی ادمین یا کاربران کامل انجام نشد؛ خودکار دوباره انجام می‌شود.")
@@ -1122,6 +1171,18 @@ async def _undo_refused_renewal(
 
         await credit_wallet(session, payer, amount, reason=f"reseller_renew_refund:{sub.pg_username}", commit=False)
     await session.commit()
+
+
+async def _move_profile_to_plan(session: AsyncSession, pg_username: str, plan_id: int) -> int | None:
+    """Point the shop at the package its subscription moved to; returns the package it had."""
+    profile = await session.scalar(
+        select(ResellerProfile).where(ResellerProfile.pg_admin_username == normalize_pg_username(pg_username))
+        .order_by(ResellerProfile.id).limit(1)
+    )
+    if profile is None or is_payg(profile):
+        return None
+    previous, profile.plan_id = profile.plan_id, int(plan_id)
+    return int(previous) if previous else None
 
 
 async def _claim_renewal(session: AsyncSession, sub: PgAdminSubscription) -> None:
@@ -1180,21 +1241,25 @@ async def renew_subscription(
             session, pg_username=sub.pg_username,
             add_gb=max(0, int(getattr(plan, "included_gb", 0) or 0)) - int(sub.base_gb or 0),
         )
-    await assert_total_covers_shares(session, sub.pg_username, _total_after_renewal(sub, plan))
-    invoice = compute_renew_invoice(plan, sub)
+    await assert_total_covers_shares(session, sub.pg_username, _total_after_renewal(sub, plan, moving=moving))
+    invoice = compute_renew_invoice(plan, sub, moving=moving)
     amount = int(invoice["total"]) if charge_wallet else 0
-    if charge_wallet:
+    if amount > 0:
         await debit_wallet(
             session, payer, amount, reason=f"reseller_renew:{sub.pg_username}:g{sub.renew_generation}", commit=False,
         )
     snapshot = _RenewSnapshot.of(sub)
-    _extend_period(sub, plan, _utcnow())
+    _extend_period(sub, plan, _utcnow(), moving=moving)
+    old_profile_plan = await _move_profile_to_plan(session, sub.pg_username, int(plan.id)) if moving else None
     await session.commit()
 
     warnings: list[str] = []
     try:
-        outcome = await _apply_renewal_on_panel(session, sub, warnings, refills_volume=timed)
+        lifted = frozenset(kind for kind in EXTRA_KINDS if moving and lifts_limit(plan, kind))
+        outcome = await _apply_renewal_on_panel(session, sub, warnings, refills_volume=timed, lifted=lifted)
     except _RenewRefused:
+        if old_profile_plan is not None:
+            await _move_profile_to_plan(session, sub.pg_username, old_profile_plan)
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)
         raise ValueError(RENEW_REFUSED) from None
     await session.commit()
@@ -1406,6 +1471,8 @@ async def list_addon_plans(
 # Same caps as user-service extend (admin free adjust).
 MAX_ADJUST_DAYS = 3650
 MAX_ADJUST_GB = 10_000
+VOLUME_IS_UNLIMITED = "حجم این نماینده نامحدود است و کم یا زیاد نمی‌شود؛ برای محدود کردن، پلن او را عوض کنید"
+VOLUME_WOULD_BE_ZERO = "با این کاهش حجم نماینده صفر می‌شود و صفر یعنی نامحدود؛ مقدار کمتری وارد کنید"
 
 
 def _adjusted(sub: PgAdminSubscription) -> dict[str, Any]:
@@ -1416,6 +1483,20 @@ def _adjusted(sub: PgAdminSubscription) -> dict[str, Any]:
         "total_gb": int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0),
         "pg_username": sub.pg_username,
     }
+
+
+async def _assert_adjustable_volume(session: AsyncSession, sub: PgAdminSubscription, gb: int) -> None:
+    """Refuse a change that would turn "unlimited" into a small limit, or a limit into "unlimited" (0).
+
+    An old row without a recorded volume first takes the limit the panel already has.
+    """
+    if _total_gb(sub) <= 0:
+        live_gb, _users = await read_whole_capacity(session, sub.pg_username)
+        if live_gb <= 0:
+            raise ValueError(VOLUME_IS_UNLIMITED)
+        sub.base_gb = live_gb
+    if _total_gb(sub) + gb <= 0:
+        raise ValueError(VOLUME_WOULD_BE_ZERO)
 
 
 async def admin_adjust_reseller_subscription(
@@ -1456,6 +1537,8 @@ async def admin_adjust_reseller_subscription(
         else:
             sub.expires_at = cur_exp + timedelta(days=days_n)
 
+    if gb_n != 0:
+        await _assert_adjustable_volume(session, sub, gb_n)
     previous_gb = _total_gb(sub)
     previous_users = _total_users(sub)
     if gb_n != 0:
