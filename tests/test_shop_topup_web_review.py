@@ -38,7 +38,7 @@ class ShopTopupWebReviewTests(RoutesHarness):
             await session.commit()
 
     async def post(self, path: str):
-        return await self.call(SHOP_SESSION, "POST", path)
+        return await self.call(SHOP_SESSION, "POST", path, data={"reason": "s.unreadable"})
 
     async def status_of(self, payment_id: int) -> str:
         async with AsyncSession(bind=self.engine) as session:

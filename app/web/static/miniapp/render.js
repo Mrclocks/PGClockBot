@@ -1885,6 +1885,15 @@
       </div>`;
   }
 
+  /** The reasons a reviewer can reject receipt ``id`` with; the customer reads the second line. */
+  function rejectReasonsHtml(id, reasons) {
+    if (!reasons || !reasons.length) return emptyHtml("دلیلی برای رد تعریف نشده است.");
+    return `<p class="muted sm">دلیل را انتخاب کنید؛ خط دوم هر دلیل برای مشتری فرستاده می‌شود.</p>
+      <div class="plan-list">${reasons.map((r) => `<button type="button" class="plan-option" data-action="review-reject-with" data-id="${Number(id) || 0}" data-ref="${esc(r.ref)}">
+        <span class="plan-meta"><strong dir="auto">${esc(r.title)}</strong><span class="muted sm" dir="auto">${esc(r.customer_text)}</span></span>${icon("chevron", 16)}
+      </button>`).join("")}</div>`;
+  }
+
   function loadingHtml(rows) {
     return `<div class="loading" aria-busy="true" aria-label="در حال بارگذاری">${'<div class="skeleton"></div>'.repeat(Number(rows) || 3)}</div>`;
   }
@@ -1969,7 +1978,7 @@
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
+    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, rejectReasonsHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);

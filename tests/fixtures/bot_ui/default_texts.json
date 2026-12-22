@@ -674,7 +674,6 @@
   "payment_crypto_wallets": "[]",
   "payment_gateways": "[]",
   "payment_ok_title": "✅ پرداخت تأیید شد",
-  "payment_reject_reasons": "مبلغ رسید با مبلغ سفارش یکی نیست.\nرسید ناخوانا است؛ لطفاً تصویر واضح‌تری بفرستید.\nواریزی با این مشخصات به حساب ما نرسیده است.\nاین رسید قبلاً برای پرداخت دیگری ثبت شده است.",
   "payment_reject_text": "پرداخت شما تأیید نشد. اگر فکر می‌کنید اشتباهی رخ داده، لطفاً با پشتیبانی تماس بگیرید.",
   "pending_order_approval_ttl_hours": "72",
   "pending_order_cleanup_awaiting_approval": "0",

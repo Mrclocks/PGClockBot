@@ -2483,21 +2483,38 @@
     setSheetBody(seq, R.reviewSheetHtml(item, url, error));
   }
 
-  const REVIEW_ACTIONS = {
-    approve: { confirm: "این پرداخت تأیید شود؟ مبلغ به حساب مشتری منظور یا سفارش تحویل داده می‌شود.", done: "پرداخت تأیید شد" },
-    reject: { confirm: "این پرداخت رد شود؟ به مشتری اطلاع داده می‌شود و سفارش لغو می‌شود.", done: "پرداخت رد شد" },
-  };
+  function approveReview(id, trigger) {
+    const confirm = "این پرداخت تأیید شود؟ مبلغ به حساب مشتری منظور یا سفارش تحویل داده می‌شود.";
+    return reviewAction({ kind: "approve", id, trigger, confirm, done: "پرداخت تأیید شد", body: {} });
+  }
+
+  function reviewReasons() {
+    const r = state.resources.review;
+    return (r && r.status === "ready" && r.data.reasons) || [];
+  }
+
+  function pickRejectReason(id) {
+    if (!findReviewItem(id)) return;
+    openSheet("review-reject", `رد رسید #${core.num(id)}`, R.rejectReasonsHtml(id, reviewReasons()), { paymentId: id });
+  }
+
+  function rejectReview(id, ref, trigger) {
+    const reason = reviewReasons().find((r) => r.ref === ref);
+    if (!reason) return undefined;
+    const warning = reason.confirm ? " این دلیل در سابقهٔ مشتری می‌ماند." : "";
+    const confirm = `پرداخت با دلیل «${reason.title}» رد شود؟${warning}`;
+    return reviewAction({ kind: "reject", id, trigger, confirm, done: "پرداخت رد شد", body: { reason: ref } });
+  }
 
   /** One request per tap and no automatic retry: the queue is read again either way. */
-  async function reviewAction(kind, id, trigger) {
-    const spec = REVIEW_ACTIONS[kind];
-    if (!spec || !findReviewItem(id)) return;
-    if (!(await core.confirmAction(spec.confirm))) return;
+  async function reviewAction({ kind, id, trigger, confirm, done, body }) {
+    if (!findReviewItem(id)) return;
+    if (!(await core.confirmAction(confirm))) return;
     await guarded("review:" + id, trigger, async () => {
       try {
-        const res = await core.api(`/api/mini/review/${id}/${kind}`, { method: "POST", body: {} });
+        const res = await core.api(`/api/mini/review/${id}/${kind}`, { method: "POST", body });
         core.haptic("ok");
-        core.toast(res.message || spec.done);
+        core.toast(res.message || done);
       } catch (err) {
         core.toast(err.status === 0 ? "نتیجه مشخص نشد؛ فهرست رسیدها دوباره خوانده شد." : err.message, "err");
       }
@@ -2734,8 +2751,9 @@
     "send-guide": (el) => sendGuide(el.getAttribute("data-guide"), el),
     "share-invite": () => shareInvite(),
     "open-review": (el) => openReview(intAttr(el, "data-id")),
-    "review-approve": (el) => reviewAction("approve", intAttr(el, "data-id"), el),
-    "review-reject": (el) => reviewAction("reject", intAttr(el, "data-id"), el),
+    "review-approve": (el) => approveReview(intAttr(el, "data-id"), el),
+    "review-reject": (el) => pickRejectReason(intAttr(el, "data-id")),
+    "review-reject-with": (el) => rejectReview(intAttr(el, "data-id"), el.getAttribute("data-ref"), el),
     "redeem-reward": (el) => chooseReward(intAttr(el, "data-id"), el),
     "redeem-reward-service": (el) => {
       const reward = findReward(intAttr(el, "data-id"));

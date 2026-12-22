@@ -18,8 +18,13 @@
 {% call(slot) page_header('orders', 'مالی', help='finance') %}
   {%- if slot == 'primary' and can_finance_settings %}
   <button type="button" class="btn btn-ghost page-act-icon" data-modal-open="modal-finance-settings">{{ act_label('تنظیمات', icon_name='settings') }}</button>
-  {%- elif slot == 'more' and export_datasets %}
+  {%- elif slot == 'more' %}
+  {%- if can_finance_settings %}
+  <a class="btn btn-ghost" href="/receipt-reasons">{{ act_label('دلیل‌های رد رسید', icon_name='edit') }}</a>
+  {%- endif %}
+  {%- if export_datasets %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-finance-export">{{ act_label('خروجی اکسل', icon_name='download') }}</button>
+  {%- endif %}
   {%- endif %}
 {% endcall %}
 {% if export_datasets %}{% include "_modal_finance_export.html" %}
@@ -127,9 +132,10 @@
               <form method="post" action="/orders/{{ o.id }}/approve" data-confirm="این سفارش تأیید و محصول ارسال شود؟" data-confirm-title="تأیید سفارش" data-confirm-label="تأیید">
                 <button class="btn btn-ok btn-sm" type="submit">{{ icon('check', 'btn-ico') }}تأیید</button>
               </form>
-              <form method="post" action="/orders/{{ o.id }}/reject" data-confirm="این سفارش رد شود؟" data-confirm-title="رد سفارش" data-confirm-danger="1" data-confirm-label="رد">
-                <button class="btn btn-danger btn-sm" type="submit">{{ icon('close', 'btn-ico') }}رد</button>
-              </form>
+              {% if reject_reasons %}
+              <button type="button" class="btn btn-danger btn-sm" data-receipt-reject-open="/orders/{{ o.id }}/reject"
+                      data-reject-label="سفارش {{ o.id | num }}، {{ o.amount | money }} تومان">{{ icon('close', 'btn-ico') }}رد</button>
+              {% endif %}
               <form method="post" action="/orders/{{ o.id }}/cancel" data-confirm="این سفارش لغو شود؟" data-confirm-title="لغو سفارش" data-confirm-warn="1" data-confirm-label="لغو">
                 <button class="btn btn-ghost btn-sm" type="submit">{{ icon('close', 'btn-ico') }}لغو</button>
               </form>
@@ -279,7 +285,10 @@
             {% endif %}
             {% if p.status == 'pending' %}
             <form method="post" action="/payments/{{ p.id }}/approve" data-confirm="این پرداخت تأیید شود؟ در صورت خرید، محصول هم ارسال می‌شود." data-confirm-title="تأیید پرداخت" data-confirm-label="تأیید"><button class="btn btn-ok btn-sm" type="submit">{{ icon('check', 'btn-ico') }}تأیید</button></form>
-            <form method="post" action="/payments/{{ p.id }}/reject" data-confirm="این پرداخت رد شود؟" data-confirm-title="رد پرداخت" data-confirm-danger="1" data-confirm-label="رد"><button class="btn btn-danger btn-sm" type="submit">{{ icon('close', 'btn-ico') }}رد</button></form>
+            {% if reject_reasons %}
+            <button type="button" class="btn btn-danger btn-sm" data-receipt-reject-open="/payments/{{ p.id }}/reject"
+                    data-reject-label="پرداخت {{ p.id | num }}، {{ p.amount | money }} تومان">{{ icon('close', 'btn-ico') }}رد</button>
+            {% endif %}
             {% endif %}
             {% if can_void_row %}
             <button type="button" class="btn btn-danger btn-sm" data-payment-void-open="{{ p.id }}"
@@ -494,6 +503,7 @@
   </div>
 </div>
 <script src="/static/receipt-viewer.js?v={{ asset_v('receipt-viewer.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{% if reject_reasons %}{% include "_modal_receipt_reject.html" %}{% endif %}
 {% if finance_tab == 'payments' and can_void_payment %}
 <div class="ui-modal ds ds-dialog" id="modal-payment-void" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>

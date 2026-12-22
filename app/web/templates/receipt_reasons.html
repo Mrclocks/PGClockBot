@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import row_actions, page_header, act_label %}
+{% from "_ds.html" import ico, ds_switch, ds_sec, ds_modal_head, ds_foot %}
+
+{# Add / edit form of one reason. ``key`` is its reference or 'new'; ``d`` the values to show (the stored reason,
+   or what was typed when the save was refused). A built-in reason keeps its title. #}
+{% macro reason_modal(key, d, is_open, is_system=false, title='') %}
+{% set mid = 'modal-reason-' ~ key | replace('.', '-') %}
+<div class="ui-modal ds{% if is_open %} open{% endif %}" id="{{ mid }}"{% if not is_open %} hidden{% endif %}>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="{{ mid }}-title">
+    {{ ds_modal_head('message', 'دلیل تازه' if key == 'new' else (title if is_system else 'ویرایش دلیل'), mid ~ '-title') }}
+    <form method="post" action="/receipt-reasons/{{ key }}" class="form-stack ds-body">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if is_open and flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+      {% call ds_sec('متن‌ها', extra_class='ds-sec-first') %}
+        {% if not is_system %}
+        <label class="form-field">عنوان
+          <input name="title" required maxlength="{{ title_max }}" value="{{ d.title if d else '' }}" placeholder="مثلاً: واریز از کارت شخص دیگر" />
+          <small class="muted">فقط شما و همکارانتان این را روی دکمهٔ دلیل می‌بینید.</small>
+        </label>
+        {% endif %}
+        <label class="form-field">پیام مشتری
+          <textarea name="customer_text" required maxlength="{{ customer_text_max }}" rows="3">{{ d.customer_text if d else '' }}</textarea>
+          <small class="muted">زیر متن «رد پرداخت» برای مشتری فرستاده می‌شود؛ محترمانه و بدون اتهام بنویسید.</small>
+        </label>
+      {% endcall %}
+      {% call ds_sec('نمایش') %}
+        <div class="ds-rows">{{ ds_switch('is_enabled', 'نمایش در فهرست رد', 'خاموش: دلیل می‌ماند ولی موقع رد رسید دیده نمی‌شود.', d.is_enabled if d else true, id=mid ~ '-enabled') }}</div>
+      {% endcall %}
+      {{ ds_foot('افزودن دلیل' if key == 'new' else 'ذخیرهٔ دلیل') }}
+    </form>
+  </div>
+</div>
+{% endmacro %}
+
+{% block title %}دلیل‌های رد رسید{% endblock %}
+{% block content %}
+<div class="ds">
+{% call(slot) page_header('payments', 'دلیل‌های رد رسید', back='/finance?tab=payments', back_label='مالی') %}
+  {%- if slot == 'primary' and can_add %}
+  <button type="button" class="btn" data-modal-open="modal-reason-new">{{ act_label('دلیل تازه', 'دلیل') }}</button>
+  {%- endif %}
+{% endcall %}
+
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>دلیل‌ها</h2></div>
+  <p class="muted card-flush-note">موقع رد رسید یکی از این‌ها انتخاب می‌شود و متنش برای مشتری می‌رود. تا {{ max_custom | num }} دلیل اختصاصی می‌توانید اضافه کنید.</p>
+  <div class="table-wrap"><table class="table-compact table-list-sm">
+    <thead><tr>
+      <th>دلیل</th><th class="col-hide-sm">پیام مشتری</th><th class="col-status">وضعیت</th>
+      <th class="col-actions"><span class="sr-only">اقدام</span></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ reasons | length | num }} دلیل</span></th>
+    </tr></thead>
+    <tbody>
+    {% for r in reasons %}
+      {% set mid = 'modal-reason-' ~ r.ref | replace('.', '-') %}
+      <tr>
+        <td class="li-title cell-wrap"><span dir="auto">{{ r.title }}</span></td>
+        <td class="col-hide-sm li-sub cell-wrap"><span dir="auto">{{ r.customer_text }}</span></td>
+        <td class="cell-tight li-badge"><span class="badge {{ 'ok' if r.is_enabled else 'neutral' }}">{{ 'نمایش' if r.is_enabled else 'پنهان' }}</span></td>
+        <td class="col-actions">
+          {% call row_actions() %}
+          <button type="button" class="btn btn-sm" data-modal-open="{{ mid }}">{{ btn_icon('edit', 'btn-ico') }}ویرایش</button>
+          <form method="post" action="/receipt-reasons/{{ r.ref }}/{{ 'hide' if r.is_enabled else 'show' }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('pause' if r.is_enabled else 'play', 'btn-ico') }}{{ 'پنهان کردن' if r.is_enabled else 'نمایش دادن' }}</button>
+          </form>
+          {% if not r.is_system %}
+          <form method="post" action="/receipt-reasons/{{ r.ref }}/remove" data-confirm="دلیل «{{ r.title }}» حذف شود؟ رسیدهایی که با آن رد شده‌اند تغییری نمی‌کنند." data-confirm-title="حذف دلیل" data-confirm-danger="1" data-confirm-label="حذف">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-danger btn-sm" type="submit">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
+          </form>
+          {% elif r.is_changed %}
+          <form method="post" action="/receipt-reasons/{{ r.ref }}/remove" data-confirm="دلیل «{{ r.title }}» به تنظیم پیش‌فرض برگردد؟ تغییرهای شما پاک می‌شود." data-confirm-title="برگشت به پیش‌فرض" data-confirm-label="برگردد">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('refresh', 'btn-ico') }}برگشت به پیش‌فرض</button>
+          </form>
+          {% endif %}
+          {% endcall %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+</div>
+
+{% if can_add %}{{ reason_modal('new', reopen_draft if reopen_key == 'new' else none, reopen_key == 'new') }}{% endif %}
+{% for r in reasons %}
+{{ reason_modal(r.ref, reopen_draft if reopen_key == r.ref else r, reopen_key == r.ref, r.is_system, r.title) }}
+{% endfor %}
+{% endblock %}

@@ -31,6 +31,7 @@ from app.services.list_query import (
 )
 from app.services.payment_voids import list_voids
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, extra_receipt_counts, receipt_file_id
+from app.services.receipt_reject_reasons import list_reasons, picker_items
 from app.services.receipt_files import fetch_telegram_file, payment_bot_token
 from app.services.shop_scope import is_platform_admin, payment_shop_id, shop_owner_id
 from app.services.order_target_service import renewal_service_labels
@@ -119,6 +120,14 @@ def _set_blupal_webhook(ctx: dict, *, tenant_key: int, for_platform: bool) -> No
     address = blupal_webhook_address(tenant_key, for_platform=for_platform)
     ctx["blupal_webhook_url"] = address.url
     ctx["blupal_webhook_hint"] = address.missing_hint
+
+
+async def _reject_reasons(session: AsyncSession, staff: dict, authz: dict, tab: str) -> list[dict]:
+    """The reasons of the «رد رسید» dialog; none where this person cannot reject a receipt."""
+    shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
+    if tab not in {"orders", "payments"} or not can_shop(authz, "payments") or not (is_platform_admin(staff) or shop_id):
+        return []
+    return picker_items(await list_reasons(session, shop_id))
 
 
 def register_finance_pages(app, *, render, require_staff, get_db):
@@ -223,6 +232,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "can_approve_cancel": False,
             "can_void_payment": False,
             "payment_voids": {},
+            "reject_reasons": await _reject_reasons(session, staff, authz, tab),
             "automation_items": [],
             "automation_next": None,
             "automation_labels": {},
