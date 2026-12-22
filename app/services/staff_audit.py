@@ -57,7 +57,7 @@ ACTION_LABELS = {
     "pg_user_delete": "حذف کاربر پاسارگارد",
     "pg_user_device_delete": "حذف دستگاه کاربر پاسارگارد",
     "pg_user_devices_reset": "حذف همهٔ دستگاه‌های کاربر پاسارگارد",
-    "pg_user_set_owner": "تغییر مالک کاربر پاسارگارد",
+    "pg_owner_change": "تغییر مالک کاربر پاسارگارد",
     "pg_admin_edit": "ویرایش ادمین پاسارگارد",
     "pg_admin_reset_usage": "ریست مصرف ادمین پاسارگارد",
     "service_renew": "تمدید دستی سرویس",
