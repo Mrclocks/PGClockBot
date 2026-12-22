@@ -169,7 +169,12 @@ async def build_main_reply_keyboard(
     as_user: bool = False,
     ui: dict | None = None,
 ) -> tuple[ReplyKeyboardMarkup, dict, str]:
-    from app.services.reseller_access import effective_menu_role, is_shop_owner_on_main_bot, load_reseller_actor
+    from app.services.reseller_access import (
+        effective_menu_role,
+        is_representative,
+        is_shop_owner_on_main_bot,
+        load_reseller_actor,
+    )
 
     if ui is None:
         ui = await get_all_settings(session)
@@ -233,7 +238,7 @@ async def build_main_reply_keyboard(
         not is_reseller_bot
         and _setting_on(ui.get("show_reseller_apply"))
         and "reseller_apply" in set(kb._menu_order(ui))
-        and (as_user or role == "user")
+        and (as_user or (role == "user" and not await is_representative(session, db_user)))
     )
     # Like the home offer: a customer menu only, never the admin's own keyboard.
     show_trial = (as_user or role != "admin") and await keyboard_shows_trial(session, ui, int(db_user.id))

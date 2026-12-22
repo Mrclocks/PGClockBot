@@ -342,7 +342,7 @@ class ApplyButtonOpensNameStepTests(unittest.IsolatedAsyncioTestCase):
             ask_requested_username=ask,
             create_application=create,
         ), patch("app.bot.handlers.terms.prompt_terms_if_needed", AsyncMock(return_value=False)):
-            await reseller.resapply_buy(callback, AsyncMock(), SimpleNamespace(), AsyncMock())
+            await reseller.resapply_buy(callback, AsyncMock(), SimpleNamespace(id=7, role="user"), AsyncMock())
         self.assertEqual(ask.await_args.kwargs["plan_id"], 3)
         create.assert_not_awaited()
 

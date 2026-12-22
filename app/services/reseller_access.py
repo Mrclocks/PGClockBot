@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, ResellerProfile, Role
+from app.db.models import BotUser, OrgPrincipal, ResellerProfile, Role
+from app.services.org_principals import DEPTH_OWNER
 from app.services.resellers import get_reseller_profile
 
 
@@ -183,6 +185,19 @@ async def effective_menu_role(
     if db_user.role == Role.ADMIN.value:
         return Role.USER.value
     return db_user.role
+
+
+async def is_representative(session: AsyncSession, db_user: BotUser) -> bool:
+    """Whether this person already has a shop: by role, as its owner, or as the Telegram of a representative.
+
+    A linked sub-representative may keep the customer role on the platform bot, so the role alone misses it.
+    """
+    if db_user.role == Role.RESELLER.value:
+        return True
+    user_id = int(db_user.id)
+    linked = select(OrgPrincipal.id).where(OrgPrincipal.bot_user_id == user_id, OrgPrincipal.depth != DEPTH_OWNER)
+    owned = select(ResellerProfile.id).where(ResellerProfile.user_id == user_id, ResellerProfile.is_active.is_(True))
+    return bool(await session.scalar(select(or_(linked.exists(), owned.exists()))))
 
 
 def is_shop_owner_on_main_bot(

@@ -50,7 +50,7 @@ class ResellerApplyMessageTests(unittest.IsolatedAsyncioTestCase):
     async def test_plan_screen_escapes_the_plan_name(self) -> None:
         edit = AsyncMock()
         with self._patches(self._plan(), edit):
-            await reseller.resapply_plan(self._callback("resapply:plan:3"), AsyncMock(), SimpleNamespace(wallet_balance=0))
+            await reseller.resapply_plan(self._callback("resapply:plan:3"), AsyncMock(), SimpleNamespace(id=7, role=Role.USER.value, wallet_balance=0))
         _assert_escaped(self, edit.await_args.args[1], ESCAPED_PLAN)
 
     async def _buy(self, *, order) -> tuple[AsyncMock, MagicMock]:

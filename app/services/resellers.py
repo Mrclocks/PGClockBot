@@ -1028,7 +1028,9 @@ async def create_application(
     requested_username: str | None = None,
 ) -> tuple[ResellerApplication, Order | None]:
     """Open an application; ``requested_username`` is the final shop name the applicant chose."""
-    if user.role == Role.RESELLER.value:
+    from app.services.reseller_access import is_representative  # import cycle: it reads profiles from here
+
+    if await is_representative(session, user):
         raise ValueError("شما هم‌اکنون نماینده هستید")
     if user.role == Role.ADMIN.value:
         raise ValueError("ادمین نیاز به درخواست نمایندگی ندارد")
