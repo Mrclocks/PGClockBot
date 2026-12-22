@@ -9,9 +9,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import back_to, fragment_error, panel_error_text
-from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
-from app.services.pasarguard import PasarGuardError
+from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
+from app.services.action_reasons import log_reasoned_action, reason_from_form
 from app.services.pg_admin_edit import AdminEditForm, load_editable_admin, reset_admin_traffic, save_admin_edit
 from app.services.pg_role_ceiling import roles_within_creator
 
@@ -32,7 +31,7 @@ def register_pg_admin_edit_pages(app: FastAPI, *, render: Callable, require_pg_p
         try:
             target = await load_editable_admin(session, client, username)
             roles = await roles_within_creator(client, await client.get_admin_roles()) if target.can_update else []
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         roles = [role for role in roles if not role.get("is_owner")]
         return render(request, "_pg_admin_edit_body.html", {"target": target, "roles": roles})
@@ -54,7 +53,7 @@ def register_pg_admin_edit_pages(app: FastAPI, *, render: Callable, require_pg_p
         )
         try:
             saved = await save_admin_edit(session, pg_pages.get_pg(), username, fields)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return back_to(ADMINS_PATH, err=panel_error_text(exc))
         if not saved.changed:
             return back_to(ADMINS_PATH, ok="چیزی تغییر نکرده بود")
@@ -74,7 +73,7 @@ def register_pg_admin_edit_pages(app: FastAPI, *, render: Callable, require_pg_p
         try:
             reason = reason_from_form(await request.form())
             admin_id = await reset_admin_traffic(session, pg_pages.get_pg(), username)
-        except (ReasonRequired, ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return back_to(ADMINS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
             session, staff, action="pg_admin_reset_usage", target_type="pg_admin", target_id=admin_id, reason=reason
