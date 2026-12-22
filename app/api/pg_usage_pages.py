@@ -10,8 +10,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import fragment_error, panel_error_text
-from app.services.pasarguard import PasarGuardError
+from app.api.pg_route_support import PANEL_FAILURES, fragment_error, panel_error_text
 from app.services.pg_admin_visibility import AdminScope, admin_in_scope
 from app.services.pg_role_ceiling import load_creator_ceiling
 from app.services.pg_usage_chart import usage_charts, usage_query
@@ -49,7 +48,7 @@ def register_pg_usage_pages(app: FastAPI, *, render: Callable, require_pg_perm: 
     async def show(request: Request, reading: Any) -> HTMLResponse:
         try:
             name, answer = await reading
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return render(request, "_pg_usage_body.html", {"name": name, "charts": usage_charts(answer)})
 
