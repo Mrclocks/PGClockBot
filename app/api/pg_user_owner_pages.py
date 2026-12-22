@@ -11,15 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api import pg_pages
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.action_reasons import log_reasoned_action, reason_from_form
-from app.services.pg_user_owner import NOT_ALLOWED, change_owner, load_owner_change
-from app.services.shop_scope import is_platform_admin
-
-USERS_PATH = "/pg/users"
-
-
-def may_change_owner(staff: dict) -> bool:
-    """The platform's own account, with ``users.set_owner`` in its PasarGuard role."""
-    return is_platform_admin(staff) and pg_pages.staff_pg_action(staff, "users", "set_owner")
+from app.services.pg_user_owner import NOT_ALLOWED, change_owner, load_owner_change, may_change_owner
+from app.services.pg_user_sort import PG_USERS_PATH
 
 
 def register_pg_user_owner_pages(app: FastAPI, *, render: Callable, require_pg_perm: Callable, get_db: Callable) -> None:
@@ -49,15 +42,15 @@ def register_pg_user_owner_pages(app: FastAPI, *, render: Callable, require_pg_p
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
         if not may_change_owner(staff):
-            return back_to(USERS_PATH, err=NOT_ALLOWED)
+            return back_to(PG_USERS_PATH, err=NOT_ALLOWED)
         form = await request.form()
         try:
             reason = reason_from_form(form)
             user = await pg_pages._assert_owned_user(staff, user_id, session=session)
             owner = await change_owner(session, pg_pages.get_pg(), user, str(form.get("admin_username") or ""))
         except PANEL_FAILURES as exc:
-            return back_to(USERS_PATH, err=panel_error_text(exc))
+            return back_to(PG_USERS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
             session, staff, action="pg_owner_change", target_type="pg_user", target_id=user_id, reason=reason
         )
-        return back_to(USERS_PATH, ok=f"مالک کاربر به «{owner}» تغییر کرد")
+        return back_to(PG_USERS_PATH, ok=f"مالک کاربر به «{owner}» تغییر کرد")

@@ -10,9 +10,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.services.numbers import parse_int, parse_optional_int
+from app.services.numbers import parse_int
+from app.services.pg_form_numbers import MAX_PORT, PORT_MSG, bounded_int, form_text
 
-MAX_PORT = 65535
 MAX_INT = 2**31 - 1
 TEXT_MAX = 256
 LIST_TEXT_MAX = 1000
@@ -29,7 +29,6 @@ USER_STATUSES = {"active": "فعال", "on_hold": "در انتظار اتصال"
 
 ADDRESS_MSG = "آدرس هاست الزامی است"
 REMARK_MSG = "عنوان هاست را وارد کنید"
-PORT_MSG = "پورت باید بین ۱ تا ۶۵۵۳۵ باشد"
 PRIORITY_MSG = "اولویت نامعتبر است"
 HEARTBEAT_MSG = "فاصلهٔ ضربان وب‌سوکت نامعتبر است"
 CHOICE_MSG = "یکی از گزینه‌های انتخاب‌شده نامعتبر است"
@@ -125,20 +124,14 @@ def host_values(host: Mapping[str, Any]) -> HostValues:
 
 
 def _text(form: Mapping[str, Any], key: str, limit: int = TEXT_MAX) -> str:
-    text = str(form.get(key) or "").strip()
+    text = form_text(form, key)
     if len(text) > limit:
         raise ValueError(LENGTH_MSG)
     return text
 
 
-def _bounded(text: str, *, low: int, high: int, message: str) -> int | None:
-    try:
-        value = parse_optional_int(text)
-    except (ValueError, OverflowError):
-        raise ValueError(message) from None
-    if value is not None and not low <= value <= high:
-        raise ValueError(message)
-    return value
+def _optional_int(text: str, *, low: int, high: int, message: str) -> int | None:
+    return bounded_int(text, low=low, high=high, message=message) if text else None
 
 
 def _choice(text: str, choices: Iterable[str]) -> str:
@@ -168,7 +161,7 @@ def _basic_terms(form: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError(PRIORITY_MSG)
     return {
         "remark": remark, "address": addresses, "inbound_tag": _text(form, "inbound_tag"), "priority": priority,
-        "port": _bounded(_text(form, "port"), low=1, high=MAX_PORT, message=PORT_MSG),
+        "port": _optional_int(_text(form, "port"), low=1, high=MAX_PORT, message=PORT_MSG),
     }
 
 
@@ -210,7 +203,7 @@ def _transport_changes(form: Mapping[str, Any], shown: HostValues) -> dict[str, 
     heartbeat = _text(form, "websocket_heartbeat")
     if heartbeat != shown.websocket_heartbeat:
         changes["websocket_settings"] = {
-            "heartbeatPeriod": _bounded(heartbeat, low=0, high=MAX_INT, message=HEARTBEAT_MSG)
+            "heartbeatPeriod": _optional_int(heartbeat, low=0, high=MAX_INT, message=HEARTBEAT_MSG)
         }
     header = "http" if form.get("tcp_http_header") else "none"
     if header != shown.tcp_header:

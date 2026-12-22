@@ -13,6 +13,7 @@ from app.api import pg_pages
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services import pg_role_form as role_form
 from app.services.action_reasons import log_reasoned_action, reason_from_form
+from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_role_admin import (
     OWNER_ONLY,
     create_role,
@@ -104,7 +105,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
         except PANEL_FAILURES as exc:
             return back_to(ROLES_PATH, err=panel_error_text(exc))
         if not change:
-            return back_to(ROLES_PATH, ok="چیزی تغییر نکرده بود")
+            return back_to(ROLES_PATH, ok=NOTHING_CHANGED)
         await log_reasoned_action(
             session, staff, action="pg_role_edit", target_type="pg_role", target_id=role_id,
             reason=role_form.changes_text(str(form.get("name") or "").strip(), change),

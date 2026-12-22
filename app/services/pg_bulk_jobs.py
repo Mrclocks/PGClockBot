@@ -20,7 +20,7 @@ from app.services.formatting import PG_USER_STATUS_FA
 from app.services.list_query import extract_list_total
 from app.services.numbers import parse_float, parse_int
 from app.services.pasarguard import as_list
-from app.services.pg_form_numbers import BYTES_PER_GB, number_text
+from app.services.pg_form_numbers import BYTES_PER_GB, GROUP_REQUIRED_MSG, number_text
 from app.services.pg_role_ceiling import load_creator_ceiling
 from app.services.pg_user_list import STATUS_TABS
 
@@ -50,7 +50,6 @@ OWNER_ONLY = "عملیات گروهی فقط با حساب مالک پاسارگ
 BAD_CHOICE = "نوع تغییر نامعتبر است"
 BAD_DAYS = "تعداد روز باید عددی درست بین ۱ تا ۳۶۵۰ باشد"
 BAD_VOLUME = "حجم باید بیشتر از صفر و حداکثر ۱۰۰٬۰۰۰ گیگ باشد"
-NO_GROUP = "حداقل یک گروه انتخاب کنید"
 BAD_FILTER = "گروه یا ادمین انتخاب‌شده در پاسارگارد پیدا نشد"
 NO_USERS = "کاربری با این شرط‌ها پیدا نشد"
 BUSY = "یک عملیات گروهی در حال اجراست؛ تا پایان آن عملیات تازه‌ای شروع نمی‌شود"
@@ -150,7 +149,7 @@ def parse_change(form: Any, choices: BulkChoices) -> BulkChange:
     except ValueError:
         raise ValueError(BAD_FILTER) from None
     if not ids:
-        raise ValueError(NO_GROUP)
+        raise ValueError(GROUP_REQUIRED_MSG)
     if any(i not in choices.groups for i in ids):
         raise ValueError(BAD_FILTER)
     names = "، ".join(choices.groups[i] for i in ids)

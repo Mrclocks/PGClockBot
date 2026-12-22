@@ -12,31 +12,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api import pg_pages
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.action_reasons import log_reasoned_action, reason_from_form
-from app.services.pg_quota import PgQuotaError, assert_can_mutate_owned_users
+from app.services.pg_object_edit import require_pg_action
+from app.services.pg_quota import assert_can_mutate_owned_users
 from app.services.pg_user_devices import load_user_devices, remove_device
 from app.services.pg_user_list import PG_USERS_PATH
 
-NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
 OUT_OF_SCOPE = "این کاربر خارج از دسترسی شماست"
 
 
 async def _owned_user(session: AsyncSession, staff: dict, user_id: int, action: str) -> tuple[Any, dict[str, Any]]:
     """The actor's own client and the user; ``ValueError`` when the role or the user is not theirs."""
-    if not pg_pages.staff_pg_action(staff, "hwids", action):
-        raise ValueError(NOT_ALLOWED)
+    require_pg_action(staff, "hwids", action)
     user = await pg_pages._assert_owned_user(staff, user_id, session=session)
     if user is None:
         raise ValueError(OUT_OF_SCOPE)
-    client, _as_owner = await pg_pages._staff_pg(session, staff)
-    return client, user
+    return await pg_pages.staff_pg_client(session, staff), user
 
 
 async def _removable(session: AsyncSession, staff: dict, user_id: int) -> Any:
     client, _user = await _owned_user(session, staff, user_id, "delete")
-    try:
-        await assert_can_mutate_owned_users(staff, session=session)
-    except PgQuotaError as exc:
-        raise ValueError(exc.message) from exc
+    await assert_can_mutate_owned_users(staff, session=session)
     return client
 
 

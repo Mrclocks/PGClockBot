@@ -56,9 +56,9 @@ class PgGroupsInboundTagAllowlistTests(unittest.IsolatedAsyncioTestCase):
         self.fake_pg.modify_group = AsyncMock(return_value={"id": 1})
 
         self._patches = [
-            unittest.mock.patch("app.api.pg_pages.staff_pg_action", return_value=True),
+            unittest.mock.patch("app.services.pg_object_edit.staff_pg_action", return_value=True),
             unittest.mock.patch(
-                "app.api.pg_pages.assert_can_mutate_owned_users", new=AsyncMock()
+                "app.services.pg_object_edit.assert_can_mutate_owned_users", new=AsyncMock()
             ),
             unittest.mock.patch(
                 "app.api.pg_pages._staff_pg",
@@ -70,9 +70,9 @@ class PgGroupsInboundTagAllowlistTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(lambda: [p.stop() for p in self._patches])
 
     async def test_create_group_drops_unknown_tags(self):
-        request = _FakeRequest({"tag_0": "vless-real", "tag_1": "spoofed-tag"})
+        request = _FakeRequest({"name": "Team", "tag_0": "vless-real", "tag_1": "spoofed-tag"})
         resp = await self.create_route.endpoint(
-            request=request, name="Team", staff=self.staff, session=None
+            request=request, staff=self.staff, session=None
         )
         self.assertEqual(resp.status_code, 303)
         self.fake_pg.create_group.assert_awaited_once()
@@ -81,26 +81,26 @@ class PgGroupsInboundTagAllowlistTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("spoofed-tag", payload["inbound_tags"])
 
     async def test_create_group_rejects_when_all_tags_unknown(self):
-        request = _FakeRequest({"tag_0": "totally-fake"})
+        request = _FakeRequest({"name": "Team", "tag_0": "totally-fake"})
         resp = await self.create_route.endpoint(
-            request=request, name="Team", staff=self.staff, session=None
+            request=request, staff=self.staff, session=None
         )
         self.assertEqual(resp.status_code, 303)
         self.assertIn("err=", resp.headers["location"])
         self.fake_pg.create_group.assert_not_awaited()
 
     async def test_create_group_keeps_all_valid_tags(self):
-        request = _FakeRequest({"tag_0": "vless-real", "tag_1": "vmess-real"})
+        request = _FakeRequest({"name": "Team", "tag_0": "vless-real", "tag_1": "vmess-real"})
         await self.create_route.endpoint(
-            request=request, name="Team", staff=self.staff, session=None
+            request=request, staff=self.staff, session=None
         )
         payload = self.fake_pg.create_group.await_args.args[0]
         self.assertCountEqual(payload["inbound_tags"], ["vless-real", "vmess-real"])
 
     async def test_edit_group_drops_unknown_tags(self):
-        request = _FakeRequest({"tag_0": "vmess-real", "tag_1": "spoofed-tag"})
+        request = _FakeRequest({"name": "Team", "tag_0": "vmess-real", "tag_1": "spoofed-tag"})
         resp = await self.edit_route.endpoint(
-            request=request, group_id=1, name="Team", staff=self.staff, session=None
+            request=request, group_id=1, staff=self.staff, session=None
         )
         self.assertEqual(resp.status_code, 303)
         self.fake_pg.modify_group.assert_awaited_once()
