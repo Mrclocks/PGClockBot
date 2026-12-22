@@ -61,6 +61,12 @@ class TemplatePayloadTests(TestCase):
         self.assertEqual(edited(**{f"g_{OTHER_GROUP}": str(OTHER_GROUP)}),
                          {"group_ids": sorted([ALLOWED_GROUP, OTHER_GROUP, 9])})
 
+    def test_a_template_with_only_groups_the_form_did_not_offer_can_be_edited(self) -> None:
+        template = {**TEMPLATE, "group_ids": [9]}
+        form = {key: value for key, value in UNCHANGED.items() if not key.startswith("g_")}
+        self.assertEqual(template_edit_payload(template, {**form, "name": "سالانه"}, {ALLOWED_GROUP}),
+                         {"name": "سالانه"})
+
     def test_a_form_without_the_new_fields_leaves_them_alone(self) -> None:
         form = {"name": "سالانه", "data_limit_gb": "30", "expire_days": "30", f"g_{ALLOWED_GROUP}": str(ALLOWED_GROUP)}
         self.assertEqual(template_edit_payload(TEMPLATE, form, {ALLOWED_GROUP}), {"name": "سالانه"})
