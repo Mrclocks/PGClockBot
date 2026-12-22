@@ -59,6 +59,6 @@ def register_pg_user_owner_pages(app: FastAPI, *, render: Callable, require_pg_p
         except (ReasonRequired, ValueError, PasarGuardError) as exc:
             return back_to(USERS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
-            session, staff, action="pg_user_set_owner", target_type="pg_user", target_id=user_id, reason=reason
+            session, staff, action="pg_owner_change", target_type="pg_user", target_id=user_id, reason=reason
         )
         return back_to(USERS_PATH, ok=f"مالک کاربر به «{owner}» تغییر کرد")

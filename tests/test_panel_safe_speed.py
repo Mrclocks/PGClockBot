@@ -6,7 +6,10 @@ import asyncio
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
+
+from app.services.list_query import DEFAULT_LIST_PAGE_SIZE
+from app.services.pg_user_list import PgUserQuery, read_user_page
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -174,9 +177,12 @@ class PanelShellFirstContractTests(unittest.TestCase):
     def test_pg_users_paginated(self):
         src = (ROOT / "app/api/pg_pages.py").read_text(encoding="utf-8")
         users_fn = src[src.find("async def pg_users") : src.find("async def pg_users_create")]
-        self.assertIn("parse_list_page", users_fn)
-        self.assertIn("DEFAULT_LIST_PAGE_SIZE", users_fn)
-        self.assertIn("build_list_pager", users_fn)
+        panel = AsyncMock()
+        panel.get_users.return_value = {"users": [{"id": i} for i in range(DEFAULT_LIST_PAGE_SIZE)], "total": 1000}
+        shown = asyncio.run(read_user_page(panel, {"role": "admin", "pg_is_owner": True}, PgUserQuery(), 3))
+        asked = panel.get_users.await_args.kwargs
+        self.assertEqual((asked["limit"], asked["offset"]), (DEFAULT_LIST_PAGE_SIZE, 2 * DEFAULT_LIST_PAGE_SIZE))
+        self.assertTrue(shown.pager["has_next"])
         self.assertNotIn('"limit": 200', users_fn)
         self.assertIn('Depends(require_pg_perm("pg_users"))', users_fn)
         tmpl = (ROOT / "app/web/templates/pg_users.html").read_text(encoding="utf-8")
