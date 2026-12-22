@@ -14,6 +14,7 @@ from app.services.pasarguard import failure_text
 from app.services.trial_offer import has_claimed_trial, may_offer_trial, trial_shown_to_claimed
 from app.services.catalog_descriptions import description_html, with_category_intro, with_descriptions
 from app.services.plan_hwid import plan_device_label
+from app.services.plan_start import customer_start_label
 from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id
 from app.services.category_sales import (
@@ -1452,6 +1453,7 @@ async def shop_plan(
             kv_line("⏱", "مدت", f"<b>{format_plan_duration_days(plan.duration_days)}</b>"),
             kv_line("📦", "حجم", f"<b>{limit}</b>"),
             *([kv_line("📱", "دستگاه", f"<b>{devices}</b>")] if devices else []),
+            *([kv_line("▶️", "شروع", f"<b>{start}</b>")] if (start := customer_start_label(plan)) else []),
             kv_line("💰", "قیمت", price_html(displayed_quote(plan), get_settings().currency)),
         ]
     )

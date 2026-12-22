@@ -1,0 +1,32 @@
+{# When a group plan's service period starts: two choices on a hidden select, and the longest wait as a
+   dependent field. The whole block follows the plan's PasarGuard mode: a template plan takes its start from
+   the template, so the block is hidden for it. Hidden fields still post, so a choice survives switching back.
+   snap: the live PasarGuard limit snapshot; a role maximum for on-hold timeout takes «بدون سقف» away. #}
+{% macro plan_start_field(id_prefix, mode_select_id, on_first_connect=false, wait_days=none, snap=none) -%}
+{% set timeout_min = snap.on_hold_timeout_min if snap and snap.restricted else none %}
+{% set timeout_max = snap.on_hold_timeout_max if snap and snap.restricted else none %}
+{% set wait_min = [((timeout_min + 86399) // 86400) if timeout_min else 1, 1] | max %}
+{% set wait_max = [(timeout_max // 86400) if timeout_max else 365, 365] | min %}
+{% set select_id = id_prefix ~ '-start-policy' %}
+{% set wait_id = id_prefix ~ '-start-wait' %}
+<div class="form-field" data-ds-show-when="#{{ mode_select_id }}:custom">
+  <span class="ds-label-text" id="{{ id_prefix }}-start-label">شروع زمان سرویس</span>
+  <select name="start_policy" id="{{ select_id }}" data-ui-select="1" hidden aria-hidden="true" tabindex="-1">
+    <option value="purchase"{% if not on_first_connect %} selected{% endif %}>از لحظهٔ خرید</option>
+    <option value="first_connect"{% if on_first_connect %} selected{% endif %}>از اولین اتصال</option>
+  </select>
+  <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="{{ id_prefix }}-start-label" data-ds-choice data-ds-target="#{{ select_id }}">
+    <button type="button" role="radio" data-value="purchase">از لحظهٔ خرید</button>
+    <button type="button" role="radio" data-value="first_connect">از اولین اتصال</button>
+  </div>
+  <small class="muted">از اولین اتصال: سرویس «در انتظار اتصال» ساخته می‌شود و مدت پلن از اولین اتصال مشتری شمرده می‌شود.</small>
+</div>
+<div class="form-field" data-ds-show-when="#{{ select_id }}:first_connect"{% if not on_first_connect %} hidden{% endif %}>
+  <span class="ds-label-row"><span class="ds-label-text">حداکثر انتظار برای اتصال</span>
+    {% if timeout_max is none %}<button type="button" class="ds-mini" aria-pressed="false" data-ds-unlimited="#{{ wait_id }}" data-ds-empty-is-unlimited data-ds-default="{{ [[30, wait_min] | max, wait_max] | min }}">بدون سقف</button>{% endif %}</span>
+  <span class="ds-unit" data-unlimited-label="بدون سقف"><input name="first_connect_wait_days" id="{{ wait_id }}" type="number" min="{{ wait_min }}" max="{{ wait_max }}" step="1" value="{{ wait_days if wait_days is not none else '' }}" inputmode="numeric" dir="ltr" aria-label="حداکثر انتظار (روز)" /><span class="ds-unit-label">روز</span></span>
+  <small class="muted">پس از این مهلت، پاسارگارد طبق تنظیم «on-hold timeout» خودش سرویس را شروع، غیرفعال یا حذف می‌کند.</small>
+  <div class="ds-note">مهم: در پاسارگارد، بخش Status هر هاستی که مشتری از آن وصل می‌شود باید «On Hold» را هم داشته باشد. وگرنه لینک اشتراکِ سرویس در انتظار هیچ کانفیگی ندارد، مشتری نمی‌تواند وصل شود و زمان سرویس هیچ‌وقت شروع نمی‌شود.</div>
+  {% if timeout_min or timeout_max %}<small class="muted">بازهٔ نقش شما: {{ wait_min | fa }} تا {{ wait_max | fa }} روز</small>{% endif %}
+</div>
+{%- endmacro %}

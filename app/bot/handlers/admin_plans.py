@@ -18,6 +18,7 @@ from app.bot import keyboards as kb
 from app.bot.auth import is_platform_admin as _is_admin
 from app.bot.auth import require_bot_owner_handler
 from app.bot.handlers.admin_settings import CUSTOM_PRICE
+from app.bot.handlers.plan_start_bot import open_start_row
 from app.bot.handlers.reseller_plan_capacity_admin import capacity_rows
 from app.config import get_settings
 from app.db.models import BotUser, Plan, ResellerPlan
@@ -26,6 +27,7 @@ from app.services.custom_plans import exclude_custom_order_plans
 from app.services.orders import parse_wholesale_tiers, wholesale_description
 from app.services.pasarguard import get_pg
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
+from app.services.plan_start import plan_start_status
 from app.services.resellers import (
     DEFAULT_FEATURE_PERMS,
     FEATURE_PERMS,
@@ -425,6 +427,7 @@ async def _build_trial_screen(session: AsyncSession) -> tuple[str, InlineKeyboar
         body = (
             f"نام: <b>{trial.name}</b>\n"
             f"مدت: {trial.duration_days} روز · حجم: {gb}\n"
+            f"شروع زمان سرویس: {plan_start_status(trial)}\n"
             f"اتصال: {link}"
         )
     else:
@@ -458,6 +461,7 @@ async def _build_trial_screen(session: AsyncSession) -> tuple[str, InlineKeyboar
         [_ib("حجم (گیگ)", "adm:plans:trial:gb", st)],
         [_ib("تمپلیت پاسارگارد", "adm:plans:trial:tpl", st)],
         [_ib("گروه پاسارگارد", "adm:plans:trial:grp", st)],
+        *([open_start_row(trial)] if trial else []),
         _back_row(BACK_USERS_KIND, ui),
     ]
     return f"🧪 <b>پلن تست</b>\n\n{body}", _kb(rows)

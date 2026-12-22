@@ -493,7 +493,7 @@
   function planMetaText(p) {
     const days = p.days ? `${num(p.days)} روز` : "نامحدود";
     const gb = p.gb == null || p.gb === "" ? "حجم نامحدود" : `${num(p.gb)} گیگ`;
-    return `${days}، ${gb}${deviceMetaText(p.devices)}`;
+    return `${days}، ${gb}${deviceMetaText(p.devices)}${p.starts_on_connect === true ? "، شروع از اولین اتصال" : ""}`;
   }
 
   /** The plan's device limit: null leaves it to the panel (nothing shown), 0 is unlimited. */
@@ -1878,11 +1878,21 @@
         <p><span class="muted">نوع</span> ${esc(reviewKindText(item))}</p>
         <p><span class="muted">پرداخت‌کننده</span> <bdi>${esc(item.payer || "—")}</bdi></p>
         <p><span class="muted">زمان</span> ${esc(core.formatDateTime(item.created_at))}</p>
+        ${item.trust ? `<p><span class="muted">اعتماد مشتری</span> ${esc(num(item.trust.score))} از ${esc(num(100))}، ${esc(item.trust.label)}</p>` : ""}
       </div>
       <div class="btn-row">
         <button type="button" class="btn" data-action="review-approve" data-id="${id}">تأیید پرداخت</button>
         <button type="button" class="btn ghost danger" data-action="review-reject" data-id="${id}">رد پرداخت</button>
       </div>`;
+  }
+
+  /** The reasons a reviewer can reject receipt ``id`` with; the customer reads the second line. */
+  function rejectReasonsHtml(id, reasons) {
+    if (!reasons || !reasons.length) return emptyHtml("دلیلی برای رد تعریف نشده است.");
+    return `<p class="muted sm">دلیل را انتخاب کنید؛ خط دوم هر دلیل برای مشتری فرستاده می‌شود.</p>
+      <div class="plan-list">${reasons.map((r) => `<button type="button" class="plan-option" data-action="review-reject-with" data-id="${Number(id) || 0}" data-ref="${esc(r.ref)}">
+        <span class="plan-meta"><strong dir="auto">${esc(r.title)}</strong><span class="muted sm" dir="auto">${esc(r.customer_text)}</span></span>${icon("chevron", 16)}
+      </button>`).join("")}</div>`;
   }
 
   function loadingHtml(rows) {
@@ -1969,7 +1979,7 @@
     customKey, isCustomKey, customFieldRange, customRangeError, customSizeValue, stepCustomSize, customPlanFormHtml, customQuoteHtml, customPayState, customLowBalanceHtml, customCheckoutHtml,
     validServiceName, randomServiceName, giftFormHtml, renewPlansHtml, renewChoicesHtml, renewCategoryHtml,
     renewPreviewHtml, addonPacksHtml, addonPreviewHtml, automationHtml, reservationHtml, reservationConfirmHtml, cancellationHtml, linkResetHtml, linkResetResultHtml, emergencyHtml, emergencyResultHtml, qrHtml, activityHtml,
-    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
+    backBarHtml, guideListHtml, guideHtml, rewardValueText, clubHtml, rewardCodeHtml, rewardServicePickerHtml, reviewQueueHtml, reviewSheetHtml, rejectReasonsHtml, walletCardHtml, supportHtml, wheelCardHtml, wheelResultHtml, wheelTurnFor, cashbackCardHtml, giftsCardHtml, giftServicePickerHtml, serversHtml, ticketNewFormHtml, ticketThreadHtml, todayCardHtml, deskListHtml, deskThreadHtml, topupFormHtml, topupPayHtml, receiptFormHtml, recentTopupsHtml, statsHtml, attentionListHtml, navHtml, loadingHtml, emptyHtml,
     errorHtml, resellerSubscriptionHtml,
   });
 })(typeof window === "object" ? window : globalThis);

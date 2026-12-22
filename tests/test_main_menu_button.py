@@ -19,9 +19,11 @@ from aiogram.types import (
 
 from app.bot import chat_cleanup, chat_screen, keyboards as kb
 from app.bot.chat_cleanup import ThrowawayLog
-from app.bot.handlers import main_menu, payments
+from app.bot.handlers import main_menu
 from app.bot.panel_back import BACK_LABEL_KEY
 from app.bot.screen_settings import using_screen_settings
+from app.services import receipt_rejection
+from app.services.receipt_reject_reasons import SYSTEM_REASONS
 from app.services import main_menu_button as mmb
 from app.services import payer_notify, table_bulk_ext
 from app.services import reseller_application_notify as applicant_notify
@@ -268,14 +270,12 @@ class DecisionNotificationReliabilityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(applicant_notify.credentials_delivery_note(False), applicant_notify.CREDENTIALS_NOT_SENT_NOTE)
 
     async def _reject(self, payment: SimpleNamespace, bot: MagicMock, order: SimpleNamespace | None = None) -> AsyncMock:
-        callback = SimpleNamespace(bot=bot, answer=AsyncMock())
         session = SimpleNamespace(get=AsyncMock(return_value=order))
         with (
-            patch.object(payments, "reject_payment", AsyncMock()),
-            patch.object(payments, "get_all_settings", AsyncMock(return_value={})),
-            patch.object(payments, "notify_payer", AsyncMock(return_value=True)) as notify,
+            patch.object(receipt_rejection, "get_all_settings", AsyncMock(return_value={})),
+            patch.object(receipt_rejection, "notify_payer", AsyncMock(return_value=True)) as notify,
         ):
-            ok = await payments._reject_with_reason(callback, session, SimpleNamespace(telegram_id=1), payment, "رسید ناخوانا")
+            ok = await receipt_rejection.tell_payer_rejected(session, payment, SYSTEM_REASONS[0], platform_bot=bot)
         self.assertTrue(ok)
         notify.assert_awaited_once()
         self.assertIsNotNone(notify.await_args.kwargs["reply_markup"])

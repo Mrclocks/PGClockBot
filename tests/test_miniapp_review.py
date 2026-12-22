@@ -65,7 +65,7 @@ class MiniAppReviewTestCase(unittest.IsolatedAsyncioTestCase):
             patch("app.api.miniapp_review.load_mini_user", AsyncMock(side_effect=load_user)),
             patch("app.services.miniapp_auth.is_bot_platform_admin", side_effect=lambda u: u.role == "admin"),
             patch("app.services.receipt_review.open_notify_bot_for_user", self.open_bot),
-            patch("app.services.receipt_review.notify_payer", self.notify_payer),
+            patch("app.services.receipt_rejection.notify_payer", self.notify_payer),
             patch("app.services.receipt_review.fetch_telegram_file", self.fetch),
             patch("app.services.receipt_files.get_settings", return_value=SimpleNamespace(bot_token="PLATFORM_TOKEN")),
             # Telegram is not under test: delivery and review-card edits are recorded only.
@@ -97,8 +97,8 @@ class MiniAppReviewTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return [item["id"] for item in response.json()["items"]]
 
-    async def act(self, payment_id: int, action: str):
-        return await self.client.post(f"/api/mini/review/{payment_id}/{action}")
+    async def act(self, payment_id: int, action: str, reason: str = "s.unreadable"):
+        return await self.client.post(f"/api/mini/review/{payment_id}/{action}", json={"reason": reason})
 
     async def payment(self, payment_id: int) -> Payment:
         self.session.expire_all()
@@ -197,8 +197,20 @@ class ReviewActionTests(MiniAppReviewTestCase):
         self.assertEqual((await self.act(11, "reject")).status_code, 400)
         self.notify_payer.assert_awaited_once()
         self.assertEqual(self.notify_payer.await_args.kwargs["shop_id"], OWNER)
+        self.assertIn("ناخوانا", self.notify_payer.await_args.kwargs["body"])
+        self.assertEqual((await self.payment(11)).reject_reason_code, "unreadable")
         markup = self.notify_payer.await_args.kwargs["reply_markup"]
         self.assertEqual([b.callback_data for row in markup.inline_keyboard for b in row], ["nto:nv:s:home"])
+
+    async def test_reject_needs_one_of_the_queues_reasons(self) -> None:
+        self.caller_id = OWNER
+        queue = (await self.client.get("/api/mini/review")).json()
+        self.assertIn("s.unreadable", [reason["ref"] for reason in queue["reasons"]])
+        for ref in ("", "s.staff_cleanup", "c.1", "s.unreadable; drop"):
+            with self.subTest(ref=ref):
+                self.assertEqual((await self.act(11, "reject", ref)).status_code, 400)
+        self.assertEqual((await self.payment(11)).status, "pending")
+        self.notify_payer.assert_not_awaited()
 
     async def test_receipt_photo_is_read_with_the_receiving_bots_token(self) -> None:
         response = await self.client.get("/api/mini/review/10/receipt")

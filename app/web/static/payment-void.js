@@ -6,6 +6,7 @@
   if (!modal || !form) return;
   var summary = document.getElementById('payment-void-summary');
   var refundField = document.getElementById('payment-void-refund-field');
+  var fakeField = document.getElementById('payment-void-fake-field');
   var topupNote = document.getElementById('payment-void-topup-note');
 
   function open(button) {
@@ -16,6 +17,8 @@
     summary.textContent = 'پرداخت #' + paymentId + ' — ' + button.getAttribute('data-void-amount') + ' تومان';
     refundField.hidden = isTopup;
     topupNote.hidden = !isTopup;
+    // Only a photo the customer sent can be fake, not a gateway's own record.
+    fakeField.hidden = !button.getAttribute('data-void-photo');
     if (window.openModal) {
       window.openModal('modal-payment-void');
     } else {

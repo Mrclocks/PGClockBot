@@ -25,6 +25,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.discount_rules import rule_name_for_order
 from app.services.orders import CUSTOM_ORDER_NOTE
 from app.services.plan_hwid import plan_device_label
+from app.services.plan_start import customer_start_label
 from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,9 @@ async def _plan_lines(
     devices = plan_device_label(plan)
     if devices:
         lines.append(label_row(ui, "checkout_label_devices", f"<b>{devices}</b>", suffix=each))
+    start = customer_start_label(plan)
+    if start:
+        lines.append(label_row(ui, "checkout_label_start", f"<b>{start}</b>"))
     if quantity > 1:
         lines.append(label_row(ui, "checkout_label_quantity", f"<b>{quantity}</b>"))
     if not custom:

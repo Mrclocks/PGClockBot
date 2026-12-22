@@ -208,11 +208,16 @@ PLAN_HWID_CHECK = (
     "(hwid_policy = 'limit' AND hwid_limit IS NOT NULL AND hwid_limit BETWEEN 1 AND 100)"
     " OR (hwid_policy IN ('panel', 'unlimited') AND hwid_limit IS NULL)"
 )
+# PasarGuard's on_hold_timeout is sent as a date; a year keeps it inside every role's sane range.
+PLAN_FIRST_CONNECT_WAIT_CHECK = "first_connect_wait_days IS NULL OR first_connect_wait_days BETWEEN 1 AND 365"
 
 
 class Plan(Base):
     __tablename__ = "plans"
-    __table_args__ = (CheckConstraint(PLAN_HWID_CHECK, name="ck_plans_hwid"),)
+    __table_args__ = (
+        CheckConstraint(PLAN_HWID_CHECK, name="ck_plans_hwid"),
+        CheckConstraint(PLAN_FIRST_CONNECT_WAIT_CHECK, name="ck_plans_first_connect_wait"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(128))
@@ -267,6 +272,13 @@ class Plan(Base):
         String(16), default="panel", server_default=text("'panel'")
     )
     hwid_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # A group plan's service waits «on hold» and its period starts at the first connection;
+    # see app/services/plan_start.py. Ignored for template plans and unlimited periods.
+    start_on_first_connect: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    # Longest wait for that first connection (PasarGuard on_hold_timeout); NULL = no cap.
+    first_connect_wait_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Plan-scoped customer extra stairs (volume GB / duration months), like reseller fixed.
     allow_buy_extra: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
@@ -447,6 +459,9 @@ class Payment(Base):
     crypto_address: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     reviewed_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     review_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Why staff rejected it: a system code or «custom:<id>» (receipt_reject_reasons); NULL = not a staff
+    # decision, or rejected before reasons had codes. The reason's title stays in ``review_note``.
+    reject_reason_code: Mapped[Optional[str]] = mapped_column(String(48), nullable=True)
     is_wallet_topup: Mapped[bool] = mapped_column(Boolean, default=False)
     # Shop scope for wallet top-ups (None = platform / main-bot purse).
     # Set at top-up creation from the bot context — never inferred from sticky
@@ -458,6 +473,87 @@ class Payment(Base):
 
     order: Mapped[Optional["Order"]] = relationship(back_populates="payments")
     settlements: Mapped[list["PaymentSettlement"]] = relationship(back_populates="payment")
+
+
+class ReceiptRejectReason(Base):
+    """A shop's own receipt rejection reason, or its changes to a system one (shop_id NULL = platform).
+
+    System reasons live in code (``receipt_reject_reasons.SYSTEM_REASONS``); a row with
+    ``system_code`` overrides one of them for its shop.
+    """
+
+    __tablename__ = "receipt_reject_reasons"
+    __table_args__ = (
+        Index(
+            "uq_receipt_reject_reasons_shop_code", "shop_id", "system_code", unique=True,
+            postgresql_where=text("shop_id IS NOT NULL AND system_code IS NOT NULL"),
+        ),
+        Index(
+            "uq_receipt_reject_reasons_platform_code", "system_code", unique=True,
+            postgresql_where=text("shop_id IS NULL AND system_code IS NOT NULL"),
+        ),
+        Index("ix_receipt_reject_reasons_shop", "shop_id", "id"),
+        CheckConstraint("penalty BETWEEN 0 AND 50", name="ck_receipt_reject_reasons_penalty"),
+        CheckConstraint(
+            "duration_days IS NULL OR duration_days BETWEEN 1 AND 730", name="ck_receipt_reject_reasons_duration"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True)
+    system_code: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    title: Mapped[str] = mapped_column(String(60))
+    # Shown to the customer under the shop's rejection text.
+    customer_text: Mapped[str] = mapped_column(String(300))
+    penalty: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # How long the penalty counts; NULL = for good.
+    duration_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    needs_confirmation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class CustomerTrustEvent(Base):
+    """One reason a customer's receipts are trusted more or less in one shop (shop_id NULL = platform).
+
+    The score is the sum of the rows that still count, so nothing is ever recomputed or overwritten: an
+    undone event keeps its row and gets ``reversed_at``.
+    """
+
+    __tablename__ = "customer_trust_events"
+    __table_args__ = (
+        # One judgement of each kind counts per payment; an undone one makes room for a new one.
+        Index(
+            "uq_customer_trust_events_payment_kind", "payment_id", "kind", unique=True,
+            postgresql_where=text("payment_id IS NOT NULL AND reversed_at IS NULL"),
+        ),
+        Index("uq_customer_trust_events_request", "request_key", unique=True,
+              postgresql_where=text("request_key IS NOT NULL")),
+        Index("ix_customer_trust_events_user", "user_id", "shop_id", "id"),
+        Index("ix_customer_trust_events_shop", "shop_id", "created_at"),
+        CheckConstraint("delta BETWEEN -50 AND 50", name="ck_customer_trust_events_delta"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"))
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    delta: Mapped[int] = mapped_column(Integer)
+    reason_code: Mapped[Optional[str]] = mapped_column(String(48), nullable=True)
+    title: Mapped[str] = mapped_column(String(120))
+    payment_id: Mapped[Optional[int]] = mapped_column(ForeignKey("payments.id", ondelete="SET NULL"), nullable=True)
+    actor: Mapped[str] = mapped_column(String(128))
+    note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    request_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # When the event stops counting; NULL = never.
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reversed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reversed_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    reversal_note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class PaymentReviewMessage(Base):

@@ -113,7 +113,7 @@ class ShopOwnerMiniAppTests(unittest.IsolatedAsyncioTestCase):
             patch("app.services.receipt_review.fetch_telegram_file", AsyncMock(return_value=(b"\xff\xd8", "image/jpeg"))),
             patch("app.services.receipt_files.get_settings", return_value=SimpleNamespace(bot_token=MAIN_TOKEN)),
             patch("app.services.receipt_review.open_notify_bot_for_user", AsyncMock(return_value=(SimpleNamespace(session=SimpleNamespace(close=AsyncMock())), True))),
-            patch("app.services.receipt_review.notify_payer", AsyncMock(return_value=True)),
+            patch("app.services.receipt_rejection.notify_payer", AsyncMock(return_value=True)),
             patch("app.services.payment_review_actions.send_delivery_to_user", AsyncMock(return_value="ok")),
             patch("app.services.notifications.notify_wallet_topup_ok", AsyncMock()),
             patch("app.services.orders._sync_payment_review_messages", AsyncMock()),
