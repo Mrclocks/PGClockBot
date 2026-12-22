@@ -10,10 +10,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
-from app.api.pg_route_support import back_to, fragment_error, panel_error_text
+from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services import pg_role_form as role_form
-from app.services.action_reasons import ReasonRequired, log_reasoned_action, reason_from_form
-from app.services.pasarguard import PasarGuardError
+from app.services.action_reasons import log_reasoned_action, reason_from_form
 from app.services.pg_role_admin import (
     OWNER_ONLY,
     create_role,
@@ -29,7 +28,6 @@ from app.services.shop_scope import is_platform_admin
 
 ADMINS_PATH = "/pg/admins"
 ROLES_PATH = "/pg/roles"
-FAILURES = (ReasonRequired, ValueError, PasarGuardError)
 
 
 def may_manage_roles(staff: dict) -> bool:
@@ -55,7 +53,7 @@ def _register_views(app: FastAPI, *, render: Callable, require_owner_page: Calla
         try:
             role = await load_editable_role(client, role_id) if role_id is not None else await load_new_role(client)
             choices = await load_choices(client)
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return render(request, "_pg_role_form_body.html", {
             "role": role, "role_id": role_id, "choices": choices, "f": role_form,
@@ -71,7 +69,7 @@ def _register_views(app: FastAPI, *, render: Callable, require_owner_page: Calla
         roles: list[dict[str, Any]] = []
         try:
             roles = await list_roles(pg_pages.get_pg())
-        except (ValueError, PasarGuardError) as exc:
+        except PANEL_FAILURES as exc:
             err = err or panel_error_text(exc)
         return render(request, "pg_roles.html", {
             "roles": roles, "staff": staff, "flash_ok": ok, "flash_err": err, "active": "pg_admins",
@@ -96,7 +94,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
         form = await request.form()
         try:
             created = await create_role(pg_pages.get_pg(), form)
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(ROLES_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
             session, staff, action="pg_role_create", target_type="pg_role", target_id=created.get("id"),
@@ -114,7 +112,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
         form = await request.form()
         try:
             change = await edit_role(pg_pages.get_pg(), role_id, form)
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(ROLES_PATH, err=panel_error_text(exc))
         if not change:
             return back_to(ROLES_PATH, ok="چیزی تغییر نکرده بود")
@@ -134,7 +132,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
         try:
             reason = reason_from_form(await request.form())
             name = await delete_role(session, pg_pages.get_pg(), role_id)
-        except FAILURES as exc:
+        except PANEL_FAILURES as exc:
             return back_to(ROLES_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
             session, staff, action="pg_role_delete", target_type="pg_role", target_id=role_id,
