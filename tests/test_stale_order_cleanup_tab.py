@@ -94,6 +94,7 @@ class CleanupTabRenderTests(unittest.TestCase):
         }
         ctx = {
             "open_finance_settings": "cleanup",
+            "can_finance_settings": True,
             "can_pending_orders": True,
             "can_billing_settings": False,
             "values": dict(DEFAULT_SETTINGS),
