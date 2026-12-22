@@ -1521,12 +1521,16 @@ SETTING_VISIBILITY: dict[str, tuple[str, tuple[str, ...]]] = {
     **entry_approval_visibility(),
 }
 
-# Switches whose "on" accepts a security risk: the warning is shown under the switch in danger tone.
+# Switches whose "on" accepts a security or money risk: the warning is shown under the switch in danger tone.
 SETTING_RISK_NOTES: dict[str, str] = {
     "backup_telegram_allow_env": (
         "با روشن کردن این گزینه، بکاپ‌هایی که .env دارند همراه توکن ربات، WEB_SECRET، رمز دیتابیس "
         "و دسترسی پاسارگارد در تلگرام نگه داشته می‌شوند. هر کس به این گفتگو یا حساب تلگرام گیرنده "
         "دسترسی پیدا کند، کنترل کامل پنل و ربات را به دست می‌گیرد. فقط برای گفتگوی خصوصی و امن روشن کنید."
+    ),
+    "billing_usage_on_credit": (
+        "با روشن کردن این گزینه، مصرف ثبت‌نشدهٔ قبلی هم از خط اعتبار کم می‌شود؛ نماینده‌ای که مصرفش "
+        "از اعتبارش بیشتر باشد همان لحظه تعلیق می‌شود."
     ),
 }
 
@@ -1763,7 +1767,7 @@ SETTING_GROUPS = {
             "billing_usage_on_credit",
             "ثبت مصرف از خط اعتبار",
             "toggle",
-            "وقتی کیف پول خالی است، مصرف ترافیک از خط اعتبار نماینده کم می‌شود و با پر شدن خط، حساب تعلیق می‌شود. با روشن کردن آن، مصرف ثبت‌نشدهٔ قبلی هم کم می‌شود",
+            "با خالی شدن کیف پول، مصرف از خط اعتبار کم می‌شود",
         ),
         (
             "billing_tick_minutes",
