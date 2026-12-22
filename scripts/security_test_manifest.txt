@@ -1028,3 +1028,5 @@ tests/test_trust_bot.py
 tests/test_pg_admin_edit_pages.py
 # Editing a PasarGuard node follows the role's own node permissions; its API key is never sent to a browser
 tests/test_pg_node_edit_pages.py
+# User list filters: a shop never lists another admin's users, whatever the address says
+tests/test_pg_user_filters.py

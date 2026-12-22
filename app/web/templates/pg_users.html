@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit %}
+{% from "macros.html" import row_actions, switch_chip, table_select_head, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}کاربران پاسارگارد{% endblock %}
 {#- A column the panel sorts across every user, not just this page; a second click returns to the newest first.
@@ -17,16 +17,33 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   <button type="button" class="btn" data-modal-open="modal-pg-user-create">{{ act_label('ساخت کاربر', 'کاربر') }}</button>
   {%- endif %}
 {% endcall %}
+<nav class="section-tabs" aria-label="وضعیت کاربران">
+  {% for tab in status_tabs %}
+  <a class="{% if tab.active %}active{% endif %}" href="{{ tab.href }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+  {% endfor %}
+</nav>
 <div class="card card-flush">
   <form method="get" action="/pg/users" class="search-bar">
+    {% for name, value in [('status', query.status), ('group', query.group), ('admin', query.admin), ('sort', query.sort if query.sort != 'n' else '')] if value %}
+    <input type="hidden" name="{{ name }}" value="{{ value }}" />
+    {% endfor %}
     <label class="search-bar-field">
       <input name="q" value="{{ q or '' }}" placeholder="نام کاربری یا بخشی از آن…" autocomplete="off" />
     </label>
     {{ search_submit() }}
+    <button type="button" class="search-submit" aria-label="فیلتر" title="فیلتر" data-modal-open="modal-pg-user-filter"
+      data-modal-load="{{ query.href() | replace('/pg/users', '/pg/users/filter', 1) }}" data-modal-load-target="modal-pg-user-filter-body">{{ icon('sliders') }}</button>
   </form>
+  {% if query.is_narrowed %}
+  {% set picked_group = groups | selectattr('id', 'equalto', query.group) | first %}
+  <p class="muted card-flush-note">
+    {%- if query.group %}گروه: <bdi>{{ picked_group.name if picked_group else query.group | fa }}</bdi> · {% endif %}
+    {%- if query.admin %}ادمین مالک: <bdi>{{ query.admin }}</bdi> · {% endif -%}
+    <a class="ds-link-btn" href="{{ query.href(group=none, admin='') }}">حذف فیلتر</a></p>
+  {% endif %}
 
   {% if not users %}
-  <p class="muted">کاربری یافت نشد.</p>
+  {{ empty_state('کاربری با این جستجو و فیلتر پیدا نشد.' if (query.q or query.status or query.is_narrowed) else 'هنوز کاربری نیست.', 'users') }}
   {% else %}
   {% if can_disable or can_enable or can_reset or can_revoke or can_delete %}
   {{ table_bulk_bar('/pg/users/bulk-action', [
@@ -117,6 +134,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
               data-gb="{{ u.get('_edit_gb') or '' }}"
               data-days="{{ u.get('_edit_days') or '' }}"
               data-status="{{ u.get('status') or '' }}"
+              data-note="{{ u.get('note') or '' }}"
               data-hwid="{{ u.get('hwid_limit') if u.get('hwid_limit') is not none else '' }}"
               data-groups="{{ gids|join(',') }}">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
@@ -266,6 +284,9 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
         <p class="muted">تمپلیتی در دسترس نیست.</p>
         {% endif %}
       </div>
+      <label class="form-field">یادداشت
+        <textarea name="note" rows="2" maxlength="500"></textarea>
+      </label>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
         <button class="btn" type="submit" id="pg-user-create-btn"
@@ -277,6 +298,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 </div>
 {% endif %}
 
+{{ ds_fragment_modal('modal-pg-user-filter', 'sliders', 'فیلتر کاربران') }}
 {% if can_modify %}
 <div class="ui-modal ds" id="modal-pg-user-edit" hidden>
   <div class="ui-modal-backdrop" data-modal-close></div>
@@ -317,6 +339,9 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       <label class="form-field">سقف دستگاه (HWID)
         <input id="pg-edit-hwid" name="hwid_limit" type="number" min="0" step="1" dir="ltr" placeholder="مثلاً 2" inputmode="numeric" />
         <small class="muted">خالی = پیش‌فرض پنل (قالب، نقش یا تنظیمات) · ۰ = بدون محدودیت دستگاه</small>
+      </label>
+      <label class="form-field">یادداشت
+        <textarea name="note" id="pg-edit-note" rows="2" maxlength="500"></textarea>
       </label>
       {% if groups %}
       <div class="form-field">
@@ -437,6 +462,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
     ['pg-edit-gb', 'pg-edit-gb-was'].forEach((id) => setEditValue(id, btn.getAttribute('data-gb')));
     ['pg-edit-days', 'pg-edit-days-was'].forEach((id) => setEditValue(id, btn.getAttribute('data-days')));
     setEditValue('pg-edit-hwid', btn.getAttribute('data-hwid'));
+    setEditValue('pg-edit-note', btn.getAttribute('data-note'));
     const help = document.getElementById('pg-edit-days-help');
     if (help) help.textContent = DAYS_HELP[btn.getAttribute('data-status')] || DAYS_HELP.other;
     const gset = new Set((btn.getAttribute('data-groups') || '').split(',').filter(Boolean));

@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from functools import partial
 from typing import Any
 from urllib.parse import quote
 
@@ -21,7 +20,7 @@ from app.services.action_reasons import ReasonRequired, log_reasoned_action, rea
 from app.services.credential_policy import validate_pg_username
 from app.services.customer_action_notices import notify_customers, pg_user_targets
 from app.services.device_limit import device_limit_edit, parse_device_limit_text
-from app.services.formatting import pg_expire_fields
+from app.services.list_query import parse_list_page
 from app.services.numbers import normalize_number_text, parse_float, parse_int, parse_optional_float, parse_optional_int
 from app.services.pasarguard import (
     PasarGuardClient,
@@ -48,13 +47,13 @@ from app.services.pg_node_form import node_create_payload
 from app.services.pg_role_ceiling import roles_within_creator
 from app.services.pg_user_edit import (
     billed_user,
-    days_prefill,
     edited_group_ids,
+    edited_note,
     edits_something,
     read_quota_edit,
-    volume_prefill,
+    typed_note,
 )
-from app.services.pg_user_sort import column_sort_href, get_sorted_users, parse_pg_user_sort, pg_users_href
+from app.services.pg_user_list import PgUserPage, empty_user_page, parse_pg_user_query, read_user_page, status_tabs
 from app.services.pg_overview_view import overview_view, owner_user_counts
 from app.services.pg_access import (
     admins_page_hint,
@@ -259,9 +258,9 @@ def _is_pg_owner_principal(staff: dict) -> bool:
     return bool(staff.get("pg_is_owner"))
 
 
-async def _no_user_list() -> dict:
+async def _no_user_page(page: int) -> PgUserPage:
     """Stands in for the user list when the role may create users but not read them."""
-    return {"users": [], "total": 0}
+    return empty_user_page(page)
 
 
 def _is_permission_refusal(result: object) -> bool:
@@ -597,15 +596,6 @@ def register_pg_pages(
         staff: dict = Depends(require_pg_perm("pg_users")),
         session: AsyncSession = Depends(get_db),
     ):
-        from app.services.list_query import (
-            DEFAULT_LIST_PAGE_SIZE,
-            build_list_pager,
-            extract_list_total,
-            filter_by_search,
-            list_offset,
-            normalize_search_q,
-            parse_list_page,
-        )
         from app.services.pg_read import PgReadDenied, staff_pg_read_client
 
         err = request.query_params.get("err")
@@ -613,38 +603,21 @@ def register_pg_pages(
         form_err = request.query_params.get("form_err")
         form_modal = (request.query_params.get("modal") or "").strip()
         form_uid = (request.query_params.get("uid") or "").strip()
-        q = (request.query_params.get("q") or "").strip()
+        query = parse_pg_user_query(request.query_params, staff)
         page = parse_list_page(request.query_params.get("page"))
-        sort = parse_pg_user_sort(request.query_params.get("sort"))
-        page_size = DEFAULT_LIST_PAGE_SIZE
-        users: list[dict] = []
-        users_total: int | None = None
-        pager: dict = build_list_pager(
-            page=page, page_size=page_size, fetched=0, total=None
-        )
+        shown = empty_user_page(page)
         templates: list[dict] = []
         groups: list[dict] = []
         groups_fetch_failed = False
         access = staff.get("pg_access") or {}
         require_template = bool(access.get("require_template")) and not _is_pg_owner_principal(staff)
         try:
-            search_q = normalize_search_q(q)
             pg = await staff_pg_read_client(session, staff)
-            params: dict = {
-                "offset": list_offset(page, page_size),
-                "limit": page_size,
-            }
-            if search_q:
-                # Remote API may be exact/prefix; keep hint + local casefold substring
-                params["username"] = search_q
-            owner = _pg_owner(staff)
-            if not _is_admin(staff) and owner:
-                params["admin"] = owner
             can_list_users = staff_user_actions(staff)["read"]
             # PasarGuard's own user form fills its pickers from the simple lists
             # (templates.read_simple, groups.read_simple), not the full pages.
             data, templates_raw, groups_raw = await asyncio.gather(
-                get_sorted_users(pg, params, sort) if can_list_users else _no_user_list(),
+                read_user_page(pg, staff, query, page) if can_list_users else _no_user_page(page),
                 pg.get_user_templates_simple(),
                 pg.get_groups_simple(),
                 return_exceptions=True,
@@ -653,63 +626,7 @@ def register_pg_pages(
                 err = err or USERS_LIST_DENIED_MSG
             if isinstance(data, Exception):
                 raise data
-            if isinstance(data, dict):
-                users = as_list(data, "users") or []
-                users_total = extract_list_total(data)
-            elif isinstance(data, list):
-                users = data
-            fetched = len(users)
-            users = _filter_owned_users(users, staff)
-            if search_q:
-
-                def _user_search_parts(u: dict):
-                    return (
-                        u.get("username"),
-                        u.get("note"),
-                        u.get("id"),
-                        u.get("status"),
-                        (u.get("admin") or {}).get("username")
-                        if isinstance(u.get("admin"), dict)
-                        else u.get("admin"),
-                        u.get("owner_username"),
-                    )
-
-                filtered = filter_by_search(users, search_q, _user_search_parts)
-                if not filtered:
-                    # Remote may be exact-only or case-sensitive — widen then filter locally
-                    params_wide = {k: v for k, v in params.items() if k != "username"}
-                    try:
-                        data_wide = await get_sorted_users(pg, params_wide, sort)
-                        if isinstance(data_wide, dict):
-                            users = as_list(data_wide, "users") or []
-                            users_total = extract_list_total(data_wide)
-                        elif isinstance(data_wide, list):
-                            users = data_wide
-                            users_total = None
-                        fetched = len(users)
-                        users = _filter_owned_users(users, staff)
-                        filtered = filter_by_search(users, search_q, _user_search_parts)
-                    except Exception:
-                        filtered = []
-                        fetched = 0
-                users = filtered
-            pager = build_list_pager(
-                page=page,
-                page_size=page_size,
-                fetched=fetched,
-                total=users_total,
-                scoped_len=len(users),
-            )
-            for u in users:
-                if not isinstance(u, dict):
-                    continue
-                u["_sub_url"] = user_subscription_url(u)
-                exp_fields = pg_expire_fields(u)
-                u["_days_left"] = exp_fields["days_left"]
-                u["_expire_text"] = exp_fields["expire_text"]
-                u["_edit_gb"] = volume_prefill(u)
-                u["_edit_days"] = days_prefill(u)
-                u["_group_ids"] = user_group_ids(u)
+            shown = data
 
             if isinstance(templates_raw, list):
                 templates = templates_raw
@@ -764,15 +681,17 @@ def register_pg_pages(
             _pg_ctx(
                 staff,
                 payg_rates=payg_rates,
-                users=users,
+                users=shown.users,
                 templates=templates,
                 groups=groups,
                 groups_required=groups_required,
-                q=q,
-                pager=pager,
-                sort=sort,
-                sort_href=partial(column_sort_href, current=sort, q=q),
-                page_href=partial(pg_users_href, q=q, sort=sort),
+                query=query,
+                status_tabs=status_tabs(query),
+                q=query.q,
+                pager=shown.pager,
+                sort=query.sort,
+                sort_href=query.sort_href,
+                page_href=query.href,
                 flash_err=err,
                 flash_ok=ok,
                 form_err=form_err,
@@ -827,7 +746,6 @@ def register_pg_pages(
             # Back-compat: old forms only sent template_id
             mode = "template" if str(form.get("template_id") or "").strip() else "custom"
 
-        note = f"web panel · {staff.get('username') or 'staff'}"
         uname, uname_error = validate_pg_username(uname)
         if uname_error:
             return _pg_form_err(uname_error, modal="create")
@@ -841,6 +759,7 @@ def register_pg_pages(
         hold = None
         charge = None
         try:
+            note = typed_note(form) or f"web panel · {staff.get('username') or 'staff'}"
             if mode == "template":
                 raw_tid = str(form.get("template_id") or form.get("pg_template_id") or "").strip()
                 if not raw_tid.isdigit():
@@ -1020,6 +939,7 @@ def register_pg_pages(
                 device_write = (
                     device_limit_edit(device_text, current.get("hwid_limit")) if device_text is not None else None
                 )
+                note_change = edited_note(form, current)
             except ValueError as ve:
                 return _pg_form_err(str(ve), modal="edit", uid=user_id)
             try:
@@ -1066,6 +986,7 @@ def register_pg_pages(
                 clear_hwid_limit=bool(device_write and device_write.clear_hwid_limit),
                 status=str(current.get("status") or "") or None,
             )
+            payload.update(note_change)
             uname = str(current.get("username") or user_id)
             if not edits_something(payload):
                 return RedirectResponse(f"/pg/users?ok={_q(f'{uname}: چیزی تغییر نکرد')}", status_code=303)

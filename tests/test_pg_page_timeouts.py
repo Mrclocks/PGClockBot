@@ -13,6 +13,7 @@ from tests.pg_platform_account import OWNER_ROLE, PlatformAccountCase
 MODALS = (
     "/pg/admins/ali/edit",
     "/pg/users/7/owner",
+    "/pg/users/filter",
 )
 ACTIONS = (
     "/pg/admins/ali/edit",

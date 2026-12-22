@@ -17,6 +17,9 @@ from app.services.numbers import normalize_number_text, parse_float, parse_int
 SECONDS_PER_DAY = 86400
 BYTES_PER_GB = 1024**3
 
+NOTE_MAX = 500  # PasarGuard's own bound
+NOTE_TOO_LONG_MSG = "یادداشت باید حداکثر ۵۰۰ نویسه باشد"
+
 MAX_DAYS = 36500
 MAX_GB = 8_000_000_000  # the panel stores bytes in 64 bits
 
@@ -117,6 +120,22 @@ def edited_group_ids(chosen: list[int] | None, *, current: list[int], visible: s
     if chosen is None or set(chosen) == set(current) & visible:
         return None
     return chosen
+
+
+def typed_note(form: Mapping[str, Any]) -> str:
+    """The note as typed; a line break of a browser form counts as one character, as in the panel."""
+    note = str(form.get("note") or "").replace("\r\n", "\n").strip()
+    if len(note) > NOTE_MAX:
+        raise ValueError(NOTE_TOO_LONG_MSG)
+    return note
+
+
+def edited_note(form: Mapping[str, Any], user: Mapping[str, Any]) -> dict[str, str]:
+    """The part of a modify body for the note; empty when the form has no note or it did not change."""
+    if "note" not in form:
+        return {}
+    note = typed_note(form)
+    return {} if note == str(user.get("note") or "").strip() else {"note": note}
 
 
 def edits_something(payload: Mapping[str, Any]) -> bool:

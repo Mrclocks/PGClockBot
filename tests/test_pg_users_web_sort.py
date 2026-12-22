@@ -7,7 +7,7 @@ import unittest
 from typing import Any
 from unittest.mock import patch
 
-from app.services.pg_user_sort import column_sort_href, pg_users_href
+from app.services.pg_user_list import PgUserQuery, parse_pg_user_query
 from tests.test_pg_role_page_access import SHOP_ADMIN, SHOP_USER, PgRoleCase, RolePanel
 
 READ_USERS = {"users": {"read": True}}
@@ -37,15 +37,15 @@ def _header(page: str, label: str) -> str:
 
 class HrefTests(unittest.TestCase):
     def test_the_default_order_and_first_page_stay_out_of_the_link(self) -> None:
-        self.assertEqual(pg_users_href(), "/pg/users")
-        self.assertEqual(pg_users_href(q="ali & co", sort="e", page=3), "/pg/users?q=ali+%26+co&sort=e&page=3")
+        self.assertEqual(PgUserQuery().href(), "/pg/users")
+        self.assertEqual(PgUserQuery(q="ali & co", sort="e").href(3), "/pg/users?q=ali+%26+co&sort=e&page=3")
 
     def test_a_tampered_order_links_to_the_default(self) -> None:
-        self.assertEqual(pg_users_href(sort="x';drop", page=2), "/pg/users?page=2")
+        self.assertEqual(parse_pg_user_query({"sort": "x';drop"}, {}).href(2), "/pg/users?page=2")
 
     def test_a_sorted_column_links_back_to_the_newest_first(self) -> None:
-        self.assertEqual(column_sort_href("e", current="n"), "/pg/users?sort=e")
-        self.assertEqual(column_sort_href("e", current="e", q="bob"), "/pg/users?q=bob")
+        self.assertEqual(PgUserQuery().sort_href("e"), "/pg/users?sort=e")
+        self.assertEqual(PgUserQuery(q="bob", sort="e").sort_href("e"), "/pg/users?q=bob")
 
 
 class PageTests(PgRoleCase):
