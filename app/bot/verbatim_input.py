@@ -27,6 +27,11 @@ VERBATIM_TEXT_INPUT_STATES: frozenset[str] = frozenset(
         "ResellerSettingsStates:support_title",
         "ResellerSettingsStates:support_telegram",
         "ResellerSettingsStates:bot_token",
+        # Receipt rejection reasons: their titles and customer texts.
+        "OwnerReasonInput:title",
+        "OwnerReasonInput:text",
+        "ShopReasonInput:title",
+        "ShopReasonInput:text",
         # Guide editors: titles, bodies and link labels.
         "OwnerGuideInput:title",
         "OwnerGuideInput:body",

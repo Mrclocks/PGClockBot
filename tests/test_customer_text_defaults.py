@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.services.receipt_review import DEFAULT_REJECT_TEXT
+from app.services.receipt_rejection import DEFAULT_REJECT_TEXT
 from app.services.retired_text_defaults import RETIRED_TEXT_DEFAULTS, refresh_retired_defaults
 from app.services.users import DEFAULT_SETTINGS
 
