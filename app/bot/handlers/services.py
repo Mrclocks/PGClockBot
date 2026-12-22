@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+from functools import partial
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError
@@ -66,6 +67,7 @@ from app.services.redact import user_safe_error
 from app.services.service_live_info import fetch_live_service_info, with_stored_quota
 from app.services.catalog_descriptions import with_descriptions
 from app.services.plan_categories import shop_category_map
+from app.services.renewal_suggestion import renewal_suggestion
 from app.services.service_renewals import RenewalChoices, load_renewal_choices
 from app.services.wireguard_delivery import REASON_DISABLED, REASON_UNAVAILABLE, fetch_wireguard, service_has_wireguard
 from app.services.wireguard_send import send_wireguard_files
@@ -873,11 +875,16 @@ async def svc_renew(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     await callback.answer()
     hint = RENEWAL_GROUPED_HINT if choices.categories and choices.current else RENEWAL_HINT
     described = [*choices.categories, choices.current] if choices.categories and choices.current else (choices.categories or choices.options)
+    suggestion = await renewal_suggestion(
+        session, svc, choices, ui, read_info=partial(fetch_live_service_info, client_factory=get_pg)
+    )
+    if suggestion is not None:
+        hint = f"{suggestion.reason}\n\n{hint}"
     if callback.message:
         await safe_edit_text(
             callback.message,
             with_descriptions(html.escape(hint), described),
-            reply_markup=renewal_keyboard(svc_id, choices, ui, categories)
+            reply_markup=renewal_keyboard(svc_id, choices, ui, categories, suggested=suggestion.plan if suggestion else None),
         )
 
 

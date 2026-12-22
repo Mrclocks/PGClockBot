@@ -25,6 +25,7 @@ from app.services.demo_users import non_demo_customer
 from app.services.formatting import format_toman
 from app.services.home_overview import _period_since_utc, shop_period_stats
 from app.services.operator_queues import count_pending_receipts
+from app.services.retention_report import retention_lines, retention_report
 from app.services.users_ops import DEFAULT_EXPIRE_DAYS
 from app.services.service_scope import shop_services_clause
 from app.services.shop_membership import shop_member_clause
@@ -279,6 +280,7 @@ async def build_finance_report(
         "active": active,
         "ops": ops,
         "payment_methods": methods,
+        "retention": await retention_report(session, shop_id=reseller_id),
         "generated_at": format_date(now_local, with_time=True),
         "scope": "platform" if reseller_id is None else "shop",
     }
@@ -330,6 +332,7 @@ def format_finance_report_telegram(
                 f"{int(m.get('count') or 0)} · "
                 f"{format_toman(int(m.get('amount') or 0), currency)}"
             )
+    lines.extend(["", *(f"{label}: <b>{value}</b>" for label, value in retention_lines(report.get("retention"), currency))])
     # Compact comparison footer
     periods = report.get("periods") or {}
     day = periods.get("day") or {}

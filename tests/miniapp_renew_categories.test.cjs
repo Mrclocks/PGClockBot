@@ -53,6 +53,13 @@ test("the current plan comes first, then the categories and «سایر»", async
   assert.ok(!html.includes('data-plan="3"'), "other plans are reached through their category");
 });
 
+test("the suggested plan and its reason come above the list, escaped", async () => {
+  const { sheet } = await boot({ ...GROUPED, suggestion: { reason: HOSTILE, plan: plan(9, "پیشنهادی", "upgrade") } });
+  const at = sheet().indexOf('data-plan="9"');
+  assert.ok(at >= 0 && at < sheet().indexOf('data-plan="1"'));
+  assert.ok(sheet().includes("&lt;img") && !sheet().includes("<img src=x"));
+});
+
 test("a category lists its plans with their relation, and back returns to the categories", async () => {
   const { env, sheet, calls } = await boot(GROUPED);
   env.mini.app.ACTIONS["renew-category"](trigger({ "data-id": 7, "data-cat": "10" }));

@@ -14,6 +14,7 @@ from aiogram.types import InputRichBlockButtons, InputRichMessage
 from app.services.finance_reports import PERIOD_LABELS_FA
 from app.services.formatting import format_number, format_toman
 from app.services.numbers import to_fa_digits
+from app.services.retention_report import retention_lines
 from app.services.rich_report import RichGrid, RichSection, build_rich_report
 
 PAYMENT_METHOD_LIMIT = 5
@@ -50,10 +51,16 @@ def finance_report_rich(
             ("نزدیک انقضا", _count(ops.get("expiring_services"))),
             ("حجم کم", _count(ops.get("low_volume_services"))),
         ]),
+        *_retention_sections(report, currency),
         RichSection(heading="💳 روش پرداخت (فروش موفق)", grid=_methods_grid(report.get("payment_methods"), currency)),
         RichSection(heading="📈 مقایسهٔ دوره‌ها", grid=_periods_grid(report.get("periods") or {}, currency)),
     ]
     return build_rich_report(f"📈 گزارش مالی — {label}", sections, controls=controls)
+
+
+def _retention_sections(report: Mapping[str, Any], currency: str) -> list[RichSection]:
+    rows = retention_lines(report.get("retention"), currency)
+    return [RichSection(heading="🔁 ماندگاری مشتری", rows=rows)] if rows else []
 
 
 def admin_dashboard_rich(summary: Mapping[str, Any], *, version: str) -> InputRichMessage:

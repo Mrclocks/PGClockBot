@@ -1,4 +1,5 @@
 {% from "_icons.html" import icon %}
+{% from "_home_widgets.html" import delta %}
 {# Finance reports tab — expects: report (build_finance_report), report_period #}
 {% set report = report or {} %}
 {% set active = report.active or {} %}
@@ -39,6 +40,37 @@
 
 {% include "_home_sales_chart.html" %}
 {% include "_finance_charts.html" %}
+
+{% set stay = report.retention %}
+{% if stay %}
+<section class="ov-section" aria-labelledby="finance-retention-title">
+  <header class="ov-section-head">
+    <h2 class="ov-section-title" id="finance-retention-title">ماندگاری مشتری · ۳۰ روز</h2>
+  </header>
+  <div class="kpi-strip">
+    <div class="kpi">
+      <small>درآمد تمدید</small>
+      <strong><span dir="ltr">{{ stay.renewal_amount | money }}</span> <i>تومان</i></strong>
+      {{ delta(stay.renewal_change_pct, 'نسبت به ۳۰ روز قبل', 'از ' ~ (stay.renewal_count | num) ~ ' تمدید') }}
+    </div>
+    <div class="kpi">
+      <small>سهم تمدید از فروش</small>
+      <strong>{{ stay.renewal_share_pct | num }}٪</strong>
+      <span class="kpi-d flat">بقیه خرید تازه است</span>
+    </div>
+    <div class="kpi">
+      <small>مشتری ازدست‌رفته</small>
+      <strong>{{ stay.lost_customers | num }}</strong>
+      <span class="kpi-d flat">از {{ stay.due_customers | num }} مشتری که سرویسشان تمام شد</span>
+    </div>
+    <div class="kpi">
+      <small>نرخ ریزش</small>
+      <strong>{% if stay.churn_pct is none %}—{% else %}{{ stay.churn_pct | num }}٪{% endif %}</strong>
+      <span class="kpi-d flat">{% if stay.churn_pct is none %}هنوز سرویسی تمام نشده{% else %}تا ۷ روز پس از پایان تمدید نکردند{% endif %}</span>
+    </div>
+  </div>
+</section>
+{% endif %}
 
 <div class="home-panels finance-report-panels">
   <section class="home-panel home-panel-neutral">
@@ -131,11 +163,11 @@
       {% for m in methods %}
         <tr>
           <td class="li-title">{{ m.label }}</td>
-          <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">· سهم <bdi dir="ltr">{{ m.share_pct }}%</bdi></span></td>
+          <td class="mono li-sub"><span>{{ m.count | num }} پرداخت</span> <span class="li-only">· سهم <bdi dir="ltr">{{ m.share_pct | fa }}٪</bdi></span></td>
           <td class="mono li-value">{{ m.amount | money }}</td>
           <td class="finance-method-share">
             <div class="ov-meter" data-tone="neutral" role="img" aria-label="{{ m.label }}: {{ (m.share_pct) | fa }}٪ از فروش">
-              <div class="ov-meter-top"><small dir="ltr">{{ m.share_pct }}%</small></div>
+              <div class="ov-meter-top"><small dir="ltr">{{ m.share_pct | fa }}٪</small></div>
               <div class="ov-track" aria-hidden="true"><i class="ov-fill" style="--p: {{ m.share_pct }}"></i></div>
             </div>
           </td>

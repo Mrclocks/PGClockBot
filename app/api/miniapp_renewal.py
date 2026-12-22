@@ -16,6 +16,8 @@ from app.db.models import UserService
 from app.services.miniapp_auth import load_mini_user
 from app.services.miniapp_shop import mini_scope
 from app.services.renewal_category import renewal_unavailable_text
+from app.services.renewal_suggestion import PlanSuggestion, renewal_suggestion
+from app.services.service_live_info import fetch_live_service_info
 from app.services.service_renewals import RenewalChoices, load_renewal_choices
 from app.services.users import on
 
@@ -26,13 +28,18 @@ def _plan_row(choices: RenewalChoices, plan: object) -> dict:
     return {**catalog_plan_row(plan), "relation": choices.relations.get(int(plan.id))}
 
 
-def renewal_options_payload(choices: RenewalChoices, *, ui: dict) -> dict:
+def _suggestion_row(choices: RenewalChoices, suggestion: PlanSuggestion | None) -> dict | None:
+    return {"reason": suggestion.reason, "plan": _plan_row(choices, suggestion.plan)} if suggestion else None
+
+
+def renewal_options_payload(choices: RenewalChoices, *, ui: dict, suggestion: PlanSuggestion | None = None) -> dict:
     """Grouped when the shop has categories (current plan, categories, «سایر»); otherwise one list."""
     grouped = bool(choices.categories)
     return {
         "wallet_pay_enabled": on(ui.get("pay_wallet_enabled")),
         "unavailable": "" if choices.options else renewal_unavailable_text(ui),
         "grouped": grouped,
+        "suggestion": _suggestion_row(choices, suggestion),
         "current": _plan_row(choices, choices.current) if choices.current else None,
         "categories": [
             {"id": int(c.id), "name": c.name, "description": c.description or "", "plans": [_plan_row(choices, p) for p in choices.in_category(int(c.id))]}
@@ -54,4 +61,5 @@ def register_miniapp_renewal(app: FastAPI, *, get_db) -> None:
             raise HTTPException(400, LINKED_NOT_RENEWABLE)
         choices = await load_renewal_choices(session, svc, shop_id=shop_id)
         ui = await _scope_ui(session, request)
-        return _no_store(renewal_options_payload(choices, ui=ui))
+        suggestion = await renewal_suggestion(session, svc, choices, ui, read_info=fetch_live_service_info)
+        return _no_store(renewal_options_payload(choices, ui=ui, suggestion=suggestion))
