@@ -71,6 +71,10 @@
         <td class="col-actions">
           {% if n.get('id') and (can_reconnect or can_update or can_delete) %}
           {% call row_actions() %}
+            {% if can_see_usage %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-node-usage"
+              data-modal-load="/pg/nodes/{{ n.get('id') }}/usage" data-modal-load-target="modal-pg-node-usage-body">{{ icon('sales', 'btn-ico') }}نمودار مصرف</button>
+            {% endif %}
             {% if can_reconnect %}
             <form method="post" action="/pg/nodes/{{ n.get('id') }}/reconnect" class="js-busy-form" data-busy-label="در حال اتصال…">
               <button class="btn btn-ghost btn-sm" type="submit">{{ icon('refresh', 'btn-ico') }}اتصال مجدد</button>
@@ -107,6 +111,8 @@
 </div>
 
 {% if can_create %}{{ ds_fragment_modal('modal-node-create', 'nodes', 'ساخت نود') }}{% endif %}
+{{ ds_fragment_modal('modal-pg-node-usage', 'sales', 'مصرف نود') }}
+<script src="/static/sales-chart.js?v={{ asset_v('sales-chart.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {% if can_update %}{{ ds_fragment_modal('modal-node-edit', 'edit', 'ویرایش نود') }}{% endif %}
 <script>
 (function () {

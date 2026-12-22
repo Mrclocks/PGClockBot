@@ -1023,3 +1023,5 @@ tests/test_pg_host_form.py
 # Bulk changes of panel users: owner only, each user changed once also after a lost answer.
 tests/test_pg_bulk_runner.py
 tests/test_pg_user_bulk_pages.py
+# Traffic charts: a shop sees only its own users, and nodes only with the role's stats permission
+tests/test_pg_usage_charts.py

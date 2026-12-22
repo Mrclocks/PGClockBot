@@ -140,6 +140,10 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
               data-hwid="{{ u.get('hwid_limit') if u.get('hwid_limit') is not none else '' }}"
               data-groups="{{ gids|join(',') }}">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
+            {% if uid %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-usage"
+              data-modal-load="/pg/users/{{ uid }}/usage" data-modal-load-target="modal-pg-user-usage-body">{{ icon('sales', 'btn-ico') }}نمودار مصرف</button>
+            {% endif %}
             {% if can_see_devices and uid %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-devices"
               data-modal-load="/pg/users/{{ uid }}/devices" data-modal-load-target="modal-pg-user-devices-body">{{ icon('device', 'btn-ico') }}دستگاه‌ها</button>
@@ -200,6 +204,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
   {% endif %}
 </div>
 
+{{ ds_fragment_modal('modal-pg-user-usage', 'sales', 'مصرف کاربر') }}
+<script src="/static/sales-chart.js?v={{ asset_v('sales-chart.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {% if can_change_owner %}{{ ds_fragment_modal('modal-pg-user-owner', 'reseller', 'تغییر مالک کاربر') }}{% endif %}
 
 {% if can_create %}

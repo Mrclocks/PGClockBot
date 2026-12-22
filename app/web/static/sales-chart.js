@@ -48,6 +48,24 @@
     return { step: step, max: step * SCALE_STEPS };
   }
 
+  var BYTE_UNITS = [[Math.pow(1024, 4), 'ترابایت'], [Math.pow(1024, 3), 'گیگابایت'], [Math.pow(1024, 2), 'مگابایت'], [1024, 'کیلوبایت']];
+  function byteUnit(value) {
+    for (var i = 0; i < BYTE_UNITS.length; i++) if (value >= BYTE_UNITS[i][0]) return BYTE_UNITS[i];
+    return [1, 'بایت'];
+  }
+
+  // Traffic in the largest unit that keeps it at one or more: «12.5 گیگابایت».
+  function formatBytes(value) {
+    var n = Math.max(0, Number(value) || 0), unit = byteUnit(n);
+    return fa(trimNumber(n / unit[0], unit[0] === 1 ? 0 : 2)) + ' ' + unit[1];
+  }
+
+  // Round steps in the unit of the peak, so the ticks read 2, 4, 6 rather than 2.15, 4.29.
+  function niceByteScale(peak) {
+    var unit = byteUnit(peak)[0], scale = niceScale(peak / unit);
+    return { step: scale.step * unit, max: scale.max * unit };
+  }
+
   // Horizontal position of day ``index`` measured from the plot's left edge: the oldest day sits at
   // the right edge and today at the left, as Persian text reads. Points, labels, guide and pointer
   // all use this one measure.
@@ -91,7 +109,7 @@
 
   var api = {
     fa: fa, fullToman: fullToman, compactToman: compactToman, niceScale: niceScale, niceCountScale: niceCountScale,
-    dayX: dayX, monotonePath: monotonePath,
+    formatBytes: formatBytes, niceByteScale: niceByteScale, dayX: dayX, monotonePath: monotonePath,
   };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (!root.document) return;
@@ -125,6 +143,7 @@
     // Revenue in Toman unless the card names another daily figure, counted in its noun.
     this.metric = card.getAttribute('data-metric') || 'revenue';
     this.isCount = card.getAttribute('data-unit') === 'count';
+    this.isBytes = card.getAttribute('data-unit') === 'bytes';
     this.noun = card.getAttribute('data-noun') || '';
     this.extraKey = card.getAttribute('data-extra');
     this.extraNoun = card.getAttribute('data-extra-noun') || '';
@@ -145,7 +164,13 @@
   }
 
   Chart.prototype.amount = function (value) {
+    if (this.isBytes) return formatBytes(value);
     return fullToman(value) + ' ' + (this.isCount ? this.noun : 'تومان');
+  };
+
+  Chart.prototype.tickText = function (value) {
+    if (this.isBytes) return formatBytes(value);
+    return this.isCount ? fullToman(value) : compactToman(value);
   };
 
   Chart.prototype.bind = function () {
@@ -206,7 +231,7 @@
   Chart.prototype.geometry = function (data, width, height) {
     var peak = 0, metric = this.metric;
     data.days.forEach(function (d) { peak = Math.max(peak, d[metric]); });
-    var scale = this.isCount ? niceCountScale(peak) : niceScale(peak);
+    var scale = this.isBytes ? niceByteScale(peak) : this.isCount ? niceCountScale(peak) : niceScale(peak);
     var count = data.days.length;
     var xs = function (i) { return dayX(i, count, width); };
     var ys = function (v) { return height - PAD - (v / scale.max) * (height - PAD * 2); };
@@ -225,7 +250,7 @@
     for (i = 0; i <= SCALE_STEPS; i++) {
       var value = g.scale.step * i, top = g.y(value) + 'px';
       var line = el('div', 'sc-grid'); line.style.top = top; this.plot.appendChild(line);
-      var tick = el('span', 'sc-ytick', value ? (this.isCount ? fullToman(value) : compactToman(value)) : '0'); tick.style.top = top; this.plot.appendChild(tick);
+      var tick = el('span', 'sc-ytick', value ? this.tickText(value) : '0'); tick.style.top = top; this.plot.appendChild(tick);
     }
     var metric = this.metric;
     var points = data.days.map(function (d, index) { return [g.x(index), g.y(d[metric])]; });
@@ -275,7 +300,7 @@
     this.guide.style.left = p[0] + 'px';
     this.tip.textContent = '';
     var when = this.days <= 7 ? day.weekday : dayLabel(day, this.days);
-    var detail = this.isCount
+    var detail = this.isBytes ? '' : this.isCount
       ? (this.extraKey ? ' · ' + fa(day[this.extraKey]) + ' ' + this.extraNoun : '')
       : ' · ' + fa(day.orders) + ' سفارش';
     this.tip.appendChild(el('span', null, when + detail));
@@ -320,5 +345,6 @@
   }
   document.addEventListener('DOMContentLoaded', init);
   document.addEventListener('panel-widgets-ready', init);
+  document.addEventListener('panel:dom-ready', init);
   if (document.readyState !== 'loading') init();
 })(typeof window !== 'undefined' ? window : globalThis);

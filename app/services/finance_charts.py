@@ -96,7 +96,7 @@ async def _daily_counts(
     return values[:days], values[days:], [int(v or 0) for v in users_row]
 
 
-def _series(values: list[int], extras: list[int], days: int, labels: list[tuple[str, str]]) -> Series:
+def day_series(values: list[int], extras: list[int], days: int, labels: list[tuple[str, str]]) -> Series:
     """The last ``days`` of ``values`` (oldest first), compared with the ``days`` before them."""
     current, previous = values[-days:], values[-2 * days:-days]
     extra = extras[-days:]
@@ -115,8 +115,8 @@ def _series(values: list[int], extras: list[int], days: int, labels: list[tuple[
 
 def _build(orders: list[int], delivered: list[int], users: list[int], labels: list[tuple[str, str]]) -> FinanceCharts:
     return {
-        "orders": {days: _series(orders, delivered, days, labels) for days in CHART_RANGES},
-        "new_users": {days: _series(users, [0] * len(users), days, labels) for days in CHART_RANGES},
+        "orders": {days: day_series(orders, delivered, days, labels) for days in CHART_RANGES},
+        "new_users": {days: day_series(users, [0] * len(users), days, labels) for days in CHART_RANGES},
     }
 
 
