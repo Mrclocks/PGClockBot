@@ -21,7 +21,7 @@ from app.services.credential_policy import validate_pg_username
 from app.services.customer_action_notices import notify_customers, pg_user_targets
 from app.services.device_limit import device_limit_edit, parse_device_limit_text
 from app.services.list_query import parse_list_page
-from app.services.numbers import normalize_number_text, parse_float, parse_int, parse_optional_float, parse_optional_int
+from app.services.numbers import normalize_number_text, parse_float, parse_int, parse_optional_int
 from app.services.pasarguard import (
     PasarGuardClient,
     PasarGuardError,
