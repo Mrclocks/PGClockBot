@@ -70,7 +70,7 @@ class StuckHarness(RoutesHarness):
                 ServiceLinkReset(service_id=10, user_id=1, pg_user_id=500, old_token_hash="c" * 64, status="done",
                                  created_at=OLD),
                 RewardFollowup(kind="delivery", target_id=20, next_at=NOW, created_at=OLD),
-                RewardFollowup(kind="topup", target_id=30, next_at=NOW, created_at=NOW),
+                RewardFollowup(kind="topup", target_id=30, next_at=NOW),
             ])
             await session.flush()
             # Only the first settlement was claimed long ago.
