@@ -1693,6 +1693,12 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.faq_pages import register_faq_pages
 
     register_faq_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    from app.api.receipt_reason_pages import register_receipt_reason_pages
+
+    register_receipt_reason_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    from app.api.trust_pages import register_trust_pages
+
+    register_trust_pages(app, render=render, require_perm=require_perm, get_db=get_db)
     from app.api.outage_pages import register_outage_pages
 
     register_outage_pages(app, render=render, require_perm=require_perm, get_db=get_db)

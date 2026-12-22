@@ -4,7 +4,7 @@ import logging
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, PreCheckoutQuery
+from aiogram.types import CallbackQuery, Message, PreCheckoutQuery
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pasarguard import failure_text
@@ -17,25 +17,12 @@ from app.services.orders import (
     DeliveryAttempt,
     approve_payment,
     hold_unknown_delivery_for_review,
-    reject_payment,
     stars_amount_for_toman,
 )
-from app.services.payer_notify import notify_payer
 from app.services.payment_review_messages import append_to_rich_review_card
 from app.services.resellers import reseller_can_review_payment
-from app.services.receipt_review import DEFAULT_REJECT_TEXT
-from app.services.rich_text import outbound_setting_text
-from app.services.shop_scope import payment_shop_id
-from app.services.reject_reasons import (
-    NO_REASON_NOTE,
-    PAYMENT_REASONS_KEY,
-    button_label,
-    parse_reasons,
-    reason_at,
-    with_reason,
-)
 from app.services.support_button import support_markup
-from app.services.users import get_all_settings, get_setting
+from app.services.users import get_setting
 from app.services import bot_feedback_texts as feedback
 
 logger = logging.getLogger(__name__)
@@ -309,7 +296,7 @@ async def stars_successful_payment(message: Message, session: AsyncSession, db_u
         logger.debug("stars_successful_payment: ignored failure", exc_info=True)
 
 
-async def _payrev_load(
+async def load_reviewable_payment(
     callback: CallbackQuery, session: AsyncSession, db_user: BotUser, *, payment_id: int | None = None
 ) -> Payment | None:
     if payment_id is None:
@@ -366,7 +353,7 @@ async def _payrev_finish(callback: CallbackQuery, session: AsyncSession, result)
 @router.callback_query(F.data.startswith("payrev:ok:"))
 async def pay_approve(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     """Legacy + pending approve. Routes by diagnosis for old inline buttons."""
-    payment = await _payrev_load(callback, session, db_user)
+    payment = await load_reviewable_payment(callback, session, db_user)
     if not payment:
         return
     from app.services.payment_review_actions import execute_payment_legacy_ok
@@ -383,7 +370,7 @@ async def pay_approve(callback: CallbackQuery, session: AsyncSession, db_user: B
 @router.callback_query(F.data.startswith("payrev:go:"))
 async def pay_resume(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     """Phase 1: resume incomplete APPROVED fulfill/credit only."""
-    payment = await _payrev_load(callback, session, db_user)
+    payment = await load_reviewable_payment(callback, session, db_user)
     if not payment:
         return
     from app.services.payment_review_actions import execute_payment_resume
@@ -400,7 +387,7 @@ async def pay_resume(callback: CallbackQuery, session: AsyncSession, db_user: Bo
 @router.callback_query(F.data.startswith("payrev:send:"))
 async def pay_resend(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
     """Phase 1: Telegram re-send only (no mint / no wallet credit)."""
-    payment = await _payrev_load(callback, session, db_user)
+    payment = await load_reviewable_payment(callback, session, db_user)
     if not payment:
         return
     from app.services.payment_review_actions import execute_payment_resend
@@ -412,100 +399,3 @@ async def pay_resend(callback: CallbackQuery, session: AsyncSession, db_user: Bo
         bot=callback.bot,
     )
     await _payrev_finish(callback, session, result)
-
-
-@router.callback_query(F.data.startswith("payrev:no:"))
-async def pay_reject(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
-    """Offer the shop's ready-made reasons; without any, reject at once as before."""
-    payment = await _payrev_load(callback, session, db_user)
-    if not payment:
-        return
-    reasons = parse_reasons((await get_all_settings(session)).get(PAYMENT_REASONS_KEY))
-    if not reasons or not callback.message:
-        await _reject_with_reason(callback, session, db_user, payment, None)
-        return
-    await callback.answer()
-    with keep_sent():  # the picker is removed by its own buttons, not by chat cleanup
-        await callback.message.answer(
-            f"دلیل رد پرداخت #{int(payment.id)} را انتخاب کنید (برای مشتری فرستاده می‌شود):",
-            reply_markup=_reject_reason_markup(int(payment.id), reasons),
-        )
-
-
-def _reject_reason_markup(payment_id: int, reasons: list[str]) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(text=button_label(reason), callback_data=f"payrev:nr:{payment_id}:{number}")]
-        for number, reason in enumerate(reasons, start=1)
-    ]
-    rows.append([InlineKeyboardButton(text="رد بدون دلیل", callback_data=f"payrev:nr:{payment_id}:0")])
-    rows.append([InlineKeyboardButton(text="↩️ رد نکن", callback_data=f"payrev:nx:{payment_id}")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-@router.callback_query(F.data.regexp(r"^payrev:nr:(\d{1,12}):([0-8])$"))
-async def pay_reject_with_reason(callback: CallbackQuery, session: AsyncSession, db_user: BotUser):
-    _, _, raw_id, raw_number = callback.data.split(":")
-    payment = await _payrev_load(callback, session, db_user, payment_id=int(raw_id))
-    if not payment:
-        return
-    number = int(raw_number)
-    reason: str | None = None
-    if number:
-        reasons = parse_reasons((await get_all_settings(session)).get(PAYMENT_REASONS_KEY))
-        try:
-            reason = reason_at(reasons, number)
-        except ValueError as exc:
-            await callback.answer(str(exc), show_alert=True)
-            return
-    if await _reject_with_reason(callback, session, db_user, payment, reason):
-        await _drop_picker(callback)
-
-
-@router.callback_query(F.data.regexp(r"^payrev:nx:\d{1,12}$"))
-async def pay_reject_dismiss(callback: CallbackQuery):
-    await callback.answer()
-    await _drop_picker(callback)
-
-
-async def _drop_picker(callback: CallbackQuery) -> None:
-    if not callback.message:
-        return
-    try:
-        await callback.message.delete()
-    except TelegramAPIError:
-        logger.debug("reject reason picker: delete failed", exc_info=True)
-
-
-async def _reject_with_reason(
-    callback: CallbackQuery, session: AsyncSession, db_user: BotUser, payment: Payment, reason: str | None
-) -> bool:
-    """Reject once (the claim in ``reject_payment``) and tell the payer, with the reason when one was chosen."""
-    try:
-        await reject_payment(
-            session, payment, db_user.telegram_id, reason or NO_REASON_NOTE, bot=callback.bot
-        )
-    except ValueError as exc:
-        from app.services.redact import user_safe_error
-
-        await callback.answer(user_safe_error(exc), show_alert=True)
-        return False
-    await callback.answer(feedback.REJECTED)
-    order = await session.get(Order, payment.order_id) if payment.order_id else None
-    shop_rid = payment_shop_id(payment, order)
-    ui = await get_all_settings(session, reseller_id=shop_rid)
-    reject_body = ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT
-    text, send_kw = outbound_setting_text(reject_body, title=PAYMENT_REJECTED_TITLE)
-    text = with_reason(text, send_kw, reason)
-    # A shop's notice must go through that shop's bot, which notify_payer finds already running; the bot the
-    # reviewer tapped in is reused only for a platform payment, where it is the platform bot.
-    await notify_payer(
-        session,
-        payment.user_id,
-        title=PAYMENT_REJECTED_TITLE,
-        body=text,
-        send_kw=send_kw,
-        shop_id=shop_rid,
-        reply_markup=support_markup(),
-        bot=callback.bot if shop_rid is None else None,
-    )
-    return True

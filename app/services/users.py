@@ -43,6 +43,7 @@ from app.services.entry_approval_config import (
     prepare_saved_values as prepare_entry_approval_values,
     touches_entry_approval,
 )
+from app.services.trust_settings import TRUST_DEFAULTS, WEB_FIELDS as TRUST_FIELDS
 from app.services.receipt_risk import RISK_DEFAULTS as RECEIPT_RISK_DEFAULTS, WEB_FIELDS as RECEIPT_RISK_FIELDS
 from app.services.auto_renew_settings import (
     AUTO_RENEW_DEFAULTS,
@@ -104,7 +105,7 @@ from app.services.service_cancellation_settings import (
     WEB_FIELDS as SERVICE_CANCEL_FIELDS,
 )
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, merge_submitted_psp_gateways
-from app.services.reject_reasons import PAYMENT_REASONS_KEY, REASON_DEFAULTS
+from app.services.reject_reasons import REASON_DEFAULTS
 from app.services.retired_text_defaults import refresh_retired_defaults
 from app.services.ticket_reminders import DEFAULT_HOURS as TICKET_REMINDER_DEFAULT, SETTING_KEY as TICKET_REMINDER_KEY
 from app.services.user_purge import purge_user_references
@@ -1439,6 +1440,7 @@ DEFAULT_SETTINGS.update(CANCEL_DEFAULTS)
 DEFAULT_SETTINGS.update(REFERRAL_REWARD_DEFAULTS)
 DEFAULT_SETTINGS.update(REASON_DEFAULTS)
 DEFAULT_SETTINGS.update(RECEIPT_RISK_DEFAULTS)
+DEFAULT_SETTINGS.update(TRUST_DEFAULTS)
 DEFAULT_SETTINGS.update(AUTO_RENEW_DEFAULTS)
 DEFAULT_SETTINGS.update(notice_text_defaults())
 DEFAULT_SETTINGS.update(BOT_TEXT_DEFAULTS)
@@ -1632,6 +1634,7 @@ SETTING_GROUPS = {
             [("warn", "هشدار به بررسی‌کننده"), ("block", "رد کردن آپلود")],
         ),
         *RECEIPT_RISK_FIELDS,
+        *TRUST_FIELDS,
     ],
     "آموزش اتصال": [
         (
@@ -2024,13 +2027,7 @@ SETTING_GROUPS = {
             "number",
             "مثلاً ۱۲۰",
         ),
-        ("payment_reject_text", "متن رد پرداخت", "textarea", "وقتی ادمین رسید را رد می‌کند"),
-        (
-            PAYMENT_REASONS_KEY,
-            "دلایل آمادهٔ رد رسید",
-            "textarea",
-            "هر خط یک دلیل، حداکثر ۸ دلیل. دلیل انتخاب‌شده زیر متن رد برای مشتری فرستاده می‌شود. خالی = رد بدون پرسیدن دلیل.",
-        ),
+        ("payment_reject_text", "متن رد پرداخت", "textarea", "وقتی رسید رد می‌شود. دلیل زیر همین متن می‌آید؛ دلیل‌ها در «مالی» ← «⋯» ← «دلیل‌های رد رسید» است."),
     ],
     "کد تخفیف": [
         ("pay_discount_enabled", "کد تخفیف", "toggle", "نمایش دکمه کد تخفیف هنگام پرداخت"),

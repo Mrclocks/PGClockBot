@@ -339,7 +339,7 @@ async def _notify_bulk_rejected(
     """Tell each customer whose order or payment was rejected in bulk (best-effort, throttled)."""
     # Local imports: payer_notify pulls in bot modules.
     from app.services.payer_notify import notify_payer
-    from app.services.receipt_review import DEFAULT_REJECT_TEXT
+    from app.services.receipt_rejection import DEFAULT_REJECT_TEXT
     from app.services.rich_text import outbound_setting_text
     from app.services.support_button import support_markup
     from app.services.users import get_all_settings
