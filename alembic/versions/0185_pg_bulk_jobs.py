@@ -1,7 +1,7 @@
 """Bulk changes of time, volume and groups for panel users, run step by step in the background.
 
-Revision ID: 0183_pg_bulk_jobs
-Revises: 0182_plan_first_connect_start
+Revision ID: 0185_pg_bulk_jobs
+Revises: 0184_customer_trust_events
 
 Adds ``pg_bulk_jobs`` (the change, its filters and its progress; a partial unique index allows one open job) and
 ``pg_bulk_steps`` (the users of one panel call and their values before it). Existing tables are not touched.
@@ -15,8 +15,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0183_pg_bulk_jobs"
-down_revision: Union[str, None] = "0182_plan_first_connect_start"
+revision: str = "0185_pg_bulk_jobs"
+down_revision: Union[str, None] = "0184_customer_trust_events"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

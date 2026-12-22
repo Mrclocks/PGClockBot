@@ -199,7 +199,7 @@ class BulkRunnerTests(PostgresTestCase):
 
 class PgBulkMigrationTests(unittest.TestCase):
     def test_upgrades_twice_and_downgrades_keeping_other_tables(self) -> None:
-        path = ROOT / "alembic/versions/0183_pg_bulk_jobs.py"
+        path = ROOT / "alembic/versions/0185_pg_bulk_jobs.py"
         spec = importlib.util.spec_from_file_location("pg_bulk_jobs_migration", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
