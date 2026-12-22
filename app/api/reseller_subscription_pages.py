@@ -32,6 +32,7 @@ from app.services.reseller_plan_extra_packs import (
     KIND_USERS,
     active_amounts_for_plan,
 )
+from app.services.representative_desk import own_share
 from app.services.reseller_package import package_overview, renew_package, renewal_effect
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,8 @@ def register_reseller_subscription_pages(app, *, render, require_staff, get_db) 
     async def my_subscription(
         request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db),
     ):
+        if (share := await own_share(session, staff)) is not None:
+            return render(request, "my_share.html", {"staff": staff, "share": share})
         owner, profile = await shop_owner_context(session, staff)
         ctx: dict = {
             "staff": staff,

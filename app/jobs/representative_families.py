@@ -1,4 +1,4 @@
-"""Scheduler job: panel limits of families still unconfirmed, and children of stopped representatives."""
+"""Scheduler job: whatever a representative family still waits for, and children of stopped representatives."""
 
 from __future__ import annotations
 
@@ -6,18 +6,28 @@ import logging
 
 from app.db.session import SessionLocal
 from app.services.pasarguard import get_pg
+from app.services.representative_access import settle_logins
 from app.services.representative_cascade import settle_children
+from app.services.representative_creation import finish_pending_children
 from app.services.representative_limits import push_pending_limits
 
 logger = logging.getLogger(__name__)
 
 
 async def run_representative_families() -> None:
-    """One pass; each half is independent and every row keeps its state for the next run."""
+    """One pass; each part is independent and every row keeps its state for the next run."""
+    try:
+        await finish_pending_children(SessionLocal, get_pg())
+    except Exception:
+        logger.exception("pending sub-representatives pass failed")
     try:
         await push_pending_limits(SessionLocal, get_pg())
     except Exception:
         logger.exception("representative limits pass failed")
+    try:
+        await settle_logins(SessionLocal)
+    except Exception:
+        logger.exception("representative login pass failed")
     try:
         changed = await settle_children(SessionLocal)
     except Exception:

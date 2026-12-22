@@ -58,6 +58,7 @@ from app.services.db_safe import rollback_quiet
 from app.services.broadcast_audience import describe as describe_audience, make_spec as make_audience
 from app.services.redact import user_safe_error
 from app.services.subscription_lookup import link_token
+from app.services.representative_rights import children_switch_state
 from app.services.reseller_wallet import load_reseller_profile
 from app.services.pasarguard import get_pg
 from app.services.tickets import get_ticket, reply_ticket, staff_side_label
@@ -2388,6 +2389,7 @@ async def _reseller_card(session: AsyncSession, user: BotUser) -> tuple[str, Inl
         has_shop_services=int(shop_svc_count) > 0,
         color_tag=effective_color_tag(user),
         oversell=_oversell_button_state(profile),
+        children=await children_switch_state(session, profile),
     )
     return text, markup
 

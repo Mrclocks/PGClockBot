@@ -19,6 +19,8 @@ class FakeFamilyPanel:
         self.lose_answer: dict[str, Exception] = {}
         self.unreadable: set[str] = set()
         self.highest_family_gb = 0
+        # The bot's own panel account.
+        self.account: dict[str, Any] = {"username": "root", "role": {"id": 1, "name": "owner", "is_owner": True}}
         self.writes: list[tuple[str, dict[str, Any]]] = []
 
     def add(self, username: str, *, gb: int = 0, users: int = 0, used_gb: int = 0, user_count: int = 0) -> None:
@@ -58,12 +60,35 @@ class FakeFamilyPanel:
     async def get_admin_roles(self) -> list[dict[str, Any]]:
         return [dict(role) for role in self.roles.values()]
 
+    async def get_admin_roles_with_limits(self) -> list[dict[str, Any]]:
+        return await self.get_admin_roles()
+
+    async def get_admins(self) -> list[dict[str, Any]]:
+        return [dict(admin) for admin in self.admins.values()]
+
+    async def get_current_admin(self) -> dict[str, Any]:
+        return dict(self.account)
+
+    async def create_admin_role(self, payload: dict[str, Any]) -> dict[str, Any]:
+        role = {"id": max(self.roles) + 1, "is_owner": False, "limits": {}, **payload}
+        self.roles[role["id"]] = role
+        return dict(role)
+
+    async def modify_admin_role(self, role_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+        self.roles[int(role_id)].update(payload)
+        for admin in self.admins.values():
+            if admin["role"]["id"] == int(role_id):
+                admin["role"] = dict(self.roles[int(role_id)])
+        return dict(self.roles[int(role_id)])
+
     async def modify_admin(self, username: str, payload: dict[str, Any]) -> dict[str, Any]:
         if username in self.refuse:
             raise self.refuse[username]
         self.writes.append((username, dict(payload)))
         fields = ("data_limit", "permission_overrides", "status", "password")
         self.admins[username].update({key: value for key, value in payload.items() if key in fields})
+        if payload.get("role_id"):
+            self.admins[username]["role"] = dict(self.roles[int(payload["role_id"])])
         self._measure()
         if username in self.lose_answer:
             raise self.lose_answer.pop(username)

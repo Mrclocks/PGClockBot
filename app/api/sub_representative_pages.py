@@ -1,0 +1,258 @@
+"""«نمایندگان من»: a representative's sub-representatives, their volume, login and Telegram link.
+
+The owner opens the same card for any sub-representative from «نمایندگان». Scope is checked in
+``representative_desk`` for every action; the forms carry no parent, level or shop.
+"""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, HTTPException, Path, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import OrgPrincipal, ResellerProfile
+from app.services import representative_desk as desk
+from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
+from app.services.bot_links import bot_deep_link
+from app.services.bot_setting_values import parse_bounded_int
+from app.services.db_safe import rollback_quiet
+from app.services.miniapp_main_app import platform_bot_username
+from app.services.owner_telegram_link import LINK_TTL, OwnerLinkError
+from app.services.pg_panel_access import pg_panel_allowed
+from app.services.principal_child_provisioning import (
+    ChildProvisionError,
+    Level2ProvisionRequest,
+    provision_level2_child,
+)
+from app.services.principal_l2_lifecycle import PrincipalLifecycleError
+from app.services.representative_rights import staff_may_create_children
+from app.services.representative_shares import ShareError
+from app.services.resellers import get_reseller_panel_base_url, get_reseller_pg_panel_base_url
+
+logger = logging.getLogger(__name__)
+
+LIST_URL = "/resellers"
+BASE_URL = "/resellers/children"
+CARD_URL = BASE_URL + "/{principal_id}"
+ID_MAX = 2**31 - 1
+# The service sets the real ceilings; this only keeps absurd input away from it.
+NUMBER_MAX = 10**9
+
+BAD_NUMBER = "حجم و تعداد کاربر باید عدد صحیح باشند"
+FAILED = "انجام نشد؛ چند لحظه بعد دوباره تلاش کنید"
+SAVED = "حجم و تعداد کاربر ذخیره شد"
+TAKEN_BACK = "حجم فروخته‌نشده به شما برگشت"
+APPLYING = "؛ پاسارگارد هنوز تأیید نکرده و خودکار تکرار می‌شود"
+PENDING = "پاسخ پاسارگارد نرسید؛ ساخت خودکار کامل می‌شود و تا آن زمان ورود کار نمی‌کند"
+TURNED_ON = "نماینده فعال شد؛ اگر رمز پاسارگارد لازم دارد «رمز تازه» بسازید"
+TURNED_OFF = "نماینده غیرفعال شد و ورودش بسته شد؛ سرویس مشتریانش وصل می‌ماند"
+
+_EXPECTED = (ChildProvisionError, PrincipalLifecycleError, ShareError, OwnerLinkError, ValueError)
+_FORBIDDEN_CODES = frozenset({
+    "unauthenticated", "forbidden", "not_level1", "owner_creates_l1_only", "inactive_or_missing_principal",
+    "not_found", "out_of_scope", "cannot_manage_self", "cannot_manage_owner", "not_level2", "invalid_id",
+    "pg_capability_denied",
+})
+
+
+def _back(*, ok: str = "", err: str = "") -> RedirectResponse:
+    return RedirectResponse(f"{LIST_URL}?{'err' if err else 'ok'}={quote(err or ok, safe='')}", status_code=303)
+
+
+def _message(exc: Exception) -> str:
+    """The safe text of an expected refusal; a refusal about scope is a plain 403."""
+    if getattr(exc, "code", None) in _FORBIDDEN_CODES:
+        raise HTTPException(status_code=403, detail="forbidden") from exc
+    return str(getattr(exc, "message", "") or exc)
+
+
+def _number(form: Mapping[str, Any], name: str) -> int:
+    raw = str(form.get(name) or "").strip()
+    if not raw:
+        return 0
+    try:
+        return parse_bounded_int(raw, 0, NUMBER_MAX)
+    except ValueError:
+        raise ShareError(BAD_NUMBER) from None
+
+
+async def children_page(request: Request, session: AsyncSession, staff: dict[str, Any], *, render: Callable) -> Response:
+    """The list for a level-1 representative (``GET /resellers``)."""
+    children = await desk.list_children(session, staff)
+    query = str(request.query_params.get("q") or "").strip()[:64]
+    wanted = query.lower()
+    shown = [c for c in children if wanted in f"{c.username} {c.name}".lower()] if wanted else children
+    return render(request, "sub_representatives.html", {
+        "staff": staff,
+        "children": shown,
+        "q": query,
+        "package": await _own_package(session, staff),
+        "may_create": staff_may_create_children(staff),
+        "idempotency_key": secrets.token_hex(16),
+        "can_hold_shops": may_hold_shops(staff),
+        "shop_holds": await shop_hold_rows(session, staff, [c.shop_id for c in shown]),
+        "flash_ok": request.query_params.get("ok"),
+        "flash_err": request.query_params.get("err"),
+    })
+
+
+async def _own_package(session: AsyncSession, staff: Mapping[str, Any]) -> desk.OwnPackage | None:
+    principal = await session.get(OrgPrincipal, int(staff["org_principal_id"]))
+    profile = await session.get(ResellerProfile, int(principal.reseller_profile_id or 0)) if principal else None
+    return await desk.own_package(session, str(profile.pg_admin_username)) if profile and profile.pg_admin_username else None
+
+
+async def _login_page(
+    request: Request, session: AsyncSession, staff: dict[str, Any], principal_id: int, login: tuple[str, str],
+    *, render: Callable, note: str = "",
+) -> Response:
+    """Show the new login once; nothing here is stored in the browser or a proxy."""
+    family = await desk.managed_family(session, staff, principal_id)
+    card = await desk.child_card(session, family)
+    principal = await session.get(OrgPrincipal, principal_id)
+    profile = await session.get(ResellerProfile, int(principal.reseller_profile_id or 0)) if principal else None
+    issued = None if card.has_telegram else await desk.telegram_link(session, staff, principal_id)
+    response = render(request, "sub_representative_login.html", {
+        "staff": staff,
+        "username": login[0],
+        "password": login[1],
+        "web_url": await get_reseller_panel_base_url(session),
+        "pg_url": await get_reseller_pg_panel_base_url(session) if pg_panel_allowed(profile) else "",
+        "telegram_url": bot_deep_link(platform_bot_username(), issued.start_payload) if issued else "",
+        "link_minutes": int(LINK_TTL.total_seconds() // 60),
+        "note": note,
+    })
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def _guarded(session: AsyncSession, work: Awaitable[Response], *, what: str) -> Response:
+    try:
+        return await work
+    except _EXPECTED as exc:
+        await rollback_quiet(session)
+        return _back(err=_message(exc))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("sub-representative %s failed", what)
+        await rollback_quiet(session)
+        return _back(err=FAILED)
+
+
+async def _room_text(session: AsyncSession, card: desk.ChildCard, family: Any) -> tuple[Any, str]:
+    """What could be given at most, or why it is not known now; the form works without it."""
+    try:
+        return await desk.room_for(session, family.parent_shop_id, except_child=family.child_admin), ""
+    except (ShareError, PrincipalLifecycleError) as exc:
+        logger.info("room of sub-representative shop=%s unknown", card.shop_id, exc_info=True)
+        return None, str(exc)
+
+
+def register_sub_representative_pages(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
+    _register_creation(app, render=render, require_staff=require_staff, get_db=get_db)
+    _register_card(app, render=render, require_staff=require_staff, get_db=get_db)
+    _register_actions(app, render=render, require_staff=require_staff, get_db=get_db)
+
+
+def _register_creation(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
+    @app.get("/resellers/children-pricing")
+    async def retired_child_pricing(_staff: dict = Depends(require_staff)) -> RedirectResponse:
+        """Price lists for sub-representatives are gone; old bookmarks land on the list."""
+        return RedirectResponse(LIST_URL, status_code=303)
+
+    @app.post(BASE_URL)
+    async def create_sub_representative(
+        request: Request, staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)
+    ) -> Response:
+        form = await request.form()
+
+        async def create() -> Response:
+            result = await provision_level2_child(session, staff, Level2ProvisionRequest(
+                pg_username=str(form.get("username") or ""), idempotency_key=str(form.get("idempotency_key") or ""),
+                gb=_number(form, "gb"), users=_number(form, "users"), pg_password=str(form.get("password") or ""),
+            ))
+            if not result.created:
+                return _back(ok="این نماینده قبلاً ساخته شده است؛ برای دیدن رمز، «رمز تازه» بسازید")
+            return await _login_page(
+                request, session, staff, int(result.principal.id), (result.pg_username, result.password),
+                render=render, note=PENDING if result.pending else "",
+            )
+
+        return await _guarded(session, create(), what="creation")
+
+
+def _register_card(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
+    @app.get(CARD_URL, response_class=HTMLResponse)
+    async def sub_representative_card(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        try:
+            family = await desk.managed_family(session, staff, principal_id)
+            card = await desk.child_card(session, family)
+        except (PrincipalLifecycleError, ShareError) as exc:
+            raise HTTPException(status_code=404, detail=_message(exc)) from exc
+        room, room_error = await _room_text(session, card, family)
+        return render(request, "_sub_representative_card.html", {
+            "staff": staff, "child": card, "room": room, "room_error": room_error,
+        })
+
+
+def _register_actions(app: FastAPI, *, render: Callable, require_staff: Callable, get_db: Callable) -> None:
+    @app.post(CARD_URL + "/share")
+    async def save_share(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        form = await request.form()
+
+        async def save() -> Response:
+            result = await desk.change_share(
+                session, staff, principal_id, gb=_number(form, "gb"), users=_number(form, "users")
+            )
+            return _back(ok=SAVED if result.applied else SAVED + APPLYING)
+
+        return await _guarded(session, save(), what="share")
+
+    @app.post(CARD_URL + "/take-back")
+    async def take_back(
+        principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        async def take() -> Response:
+            result = await desk.take_back(session, staff, principal_id)
+            return _back(ok=TAKEN_BACK if result.applied else TAKEN_BACK + APPLYING)
+
+        return await _guarded(session, take(), what="take-back")
+
+    @app.post(CARD_URL + "/login")
+    async def new_login(
+        request: Request, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        async def renew() -> Response:
+            login = await desk.new_login(session, staff, principal_id)
+            return await _login_page(request, session, staff, principal_id, login, render=render)
+
+        return await _guarded(session, renew(), what="login")
+
+    @app.post(CARD_URL + "/{state}")
+    async def switch(
+        state: str, principal_id: int = Path(gt=0, le=ID_MAX), staff: dict = Depends(require_staff),
+        session: AsyncSession = Depends(get_db),
+    ) -> Response:
+        if state not in ("enable", "disable"):
+            raise HTTPException(status_code=404)
+
+        async def turn() -> Response:
+            later = await desk.switch_child(session, staff, principal_id, on=state == "enable")
+            return _back(ok=TURNED_ON if state == "enable" else later or TURNED_OFF)
+
+        return await _guarded(session, turn(), what="switch")

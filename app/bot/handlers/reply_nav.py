@@ -242,7 +242,6 @@ class ReplyMenuTextFilter(BaseFilter):
                 db_user,
                 is_reseller_bot=True,
                 reseller_owner_id=reseller_owner_id,
-                reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
             )
         mapping = kb.reply_action_map(
             role,
@@ -2234,9 +2233,9 @@ async def _soft_reseller(
         )
         return
     if action == "res_child_pricing":
-        from app.bot.handlers.child_pricing_bot import open_child_pricing_panel
+        from app.bot.handlers.sub_representatives_bot import open_sub_representatives
 
-        await open_child_pricing_panel(
+        await open_sub_representatives(
             message,
             session,
             db_user,

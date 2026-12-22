@@ -2069,10 +2069,12 @@ def admin_reseller_actions(
     has_shop_services: bool = False,
     color_tag: str | None = None,
     oversell: bool | None = None,
+    children: bool | None = None,
 ) -> InlineKeyboardMarkup:
     """Reseller card actions — PG-owned services are primary; optional shop UserServices link.
 
     ``oversell`` is the volume-oversell switch; None hides it (PAYG shops have no ceiling).
+    ``children`` is the switch for creating sub-representatives; None hides it as well.
     """
     from app.services.color_tags import bot_tag_button_label
 
@@ -2121,6 +2123,11 @@ def admin_reseller_actions(
                 )
             ]
         )
+    if children is not None:
+        rows.append([InlineKeyboardButton(
+            text=f"👥 ساخت زیرنماینده: {'روشن' if children else 'خاموش'}",
+            callback_data=f"adm:resellers:kids:{user_id}",
+        )])
     if has_shop_services:
         rows.append(
             [

@@ -3,7 +3,6 @@ from __future__ import annotations
 """Reseller plans, applications, and staff management pages."""
 
 import logging
-import uuid
 
 from fastapi import Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -14,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.reseller_edit_pages import register_reseller_edit_pages
 from app.api.reseller_page_forms import _feature_perms_from_form, _q
 from app.api.reseller_plan_pages import register_reseller_plan_pages
+from app.api.sub_representative_pages import children_page
 from app.config import get_settings, normalize_pg_base_url
 from app.db.models import BotUser, ResellerPlan, ResellerProfile
 from app.services.account_hold_actions import may_hold_shops, shop_hold_rows
@@ -21,7 +21,6 @@ from app.services.db_safe import rollback_quiet
 from app.services.list_query import parse_record_id
 from app.services.pasarguard import get_pg
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.principal_child_provisioning import level2_role_choices
 from app.services.reseller_application_notify import (
     credentials_delivery_note,
     tell_applicant_approved,
@@ -41,6 +40,8 @@ from app.services.resellers import (
 )
 from app.services.shop_identity import list_shop_identity_issues
 from app.services.telegram_target import find_target_user
+from app.services.representative_warnings import risky_roles, uncapped_children
+from app.services.representative_desk import sub_representative_principals
 from app.services.volume_allocation import apply_create_form_oversell, list_oversold_shop_ids
 
 logger = logging.getLogger(__name__)
@@ -84,7 +85,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         from app.services.representative_unification import (
             RepresentativeUnifyError,
             assert_live_parent_for_child,
-            descendant_shop_profile_ids,
         )
         from app.services.setup_wizard import default_panel_base_url
         from app.services.users import get_setting
@@ -94,8 +94,8 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         except RepresentativeUnifyError:
             raise HTTPException(status_code=403, detail="forbidden") from None
 
-        owner_view = is_explicit_owner_staff(staff)
-        l2_pg_roles = [] if owner_view else await level2_role_choices(session, staff)
+        if not is_explicit_owner_staff(staff):
+            return await children_page(request, session, staff, render=render)
 
         result = await session.execute(
             select(BotUser, ResellerProfile)
@@ -103,9 +103,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             .order_by(ResellerProfile.id.desc())
         )
         rows = result.all()
-        if not owner_view:
-            allowed = await descendant_shop_profile_ids(session, staff)
-            rows = [pair for pair in rows if int(pair[1].id) in allowed]
         from app.services.color_tags import (
             color_tag_meta,
             color_tags_for_ui,
@@ -177,43 +174,47 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 logger.debug("resellers_page: ignored failure", exc_info=True)
         roles = []
         reseller_usage: dict = {}
-        if owner_view:
-            try:
-                roles = await get_pg().get_admin_roles()
-            except Exception:
-                roles = []
-            try:
-                pg = get_pg()
-                admins = await pg.get_admins()
-                if not admins:
-                    admins = await pg.get_admins_simple()
-                roles_by_id = {
-                    int(r.get("id")): r
-                    for r in (roles or [])
-                    if isinstance(r, dict) and r.get("id") is not None
-                }
-                by_name = {
-                    str(a.get("username") or "").strip().lower(): a
-                    for a in (admins or [])
-                    if isinstance(a, dict) and a.get("username")
-                }
-                for _user, profile in rows:
-                    uname = str(profile.pg_admin_username or "").strip().lower()
-                    if not uname:
-                        continue
-                    admin = by_name.get(uname)
-                    if not isinstance(admin, dict):
-                        continue
-                    role = admin.get("role") if isinstance(admin.get("role"), dict) else None
-                    if role is None:
-                        rid = admin.get("role_id") or profile.pg_role_id
-                        try:
-                            role = roles_by_id.get(int(rid)) if rid is not None else None
-                        except (TypeError, ValueError):
-                            role = None
-                    reseller_usage[int(profile.user_id)] = admin_usage_snapshot(admin, role)
-            except Exception:
-                reseller_usage = {}
+        roles_at_risk: list = []
+        try:
+            roles = await get_pg().get_admin_roles_with_limits()
+        except Exception:
+            roles = []
+        try:
+            pg = get_pg()
+            admins = await pg.get_admins()
+            if not admins:
+                admins = await pg.get_admins_simple()
+            roles_by_id = {
+                int(r.get("id")): r
+                for r in (roles or [])
+                if isinstance(r, dict) and r.get("id") is not None
+            }
+            by_name = {
+                str(a.get("username") or "").strip().lower(): a
+                for a in (admins or [])
+                if isinstance(a, dict) and a.get("username")
+            }
+            for _user, profile in rows:
+                uname = str(profile.pg_admin_username or "").strip().lower()
+                if not uname:
+                    continue
+                admin = by_name.get(uname)
+                if not isinstance(admin, dict):
+                    continue
+                role = admin.get("role") if isinstance(admin.get("role"), dict) else None
+                if role is None:
+                    rid = admin.get("role_id") or profile.pg_role_id
+                    try:
+                        role = roles_by_id.get(int(rid)) if rid is not None else None
+                    except (TypeError, ValueError):
+                        role = None
+                reseller_usage[int(profile.user_id)] = admin_usage_snapshot(admin, role)
+            roles_at_risk = await risky_roles(session, admins or [], roles)
+        except Exception:
+            # The list still renders without live usage and role warnings.
+            logger.warning("live usage of representatives unavailable", exc_info=True)
+            await rollback_quiet(session)
+            reseller_usage = {}
         panel_url = await get_reseller_panel_base_url(session)
         custom_url = (await get_setting(session, "reseller_panel_base_url") or "").strip()
         default_url = default_panel_base_url()
@@ -226,13 +227,12 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
         except Exception:
             reseller_plans = []
         oversold_shop_ids: list[int] = []
-        if owner_view:
-            try:
-                oversold_shop_ids = await list_oversold_shop_ids(session)
-            except SQLAlchemyError:
-                # The warning is optional; the list page still renders without it.
-                logging.getLogger(__name__).warning("oversold shop list failed", exc_info=True)
-                await rollback_quiet(session)
+        try:
+            oversold_shop_ids = await list_oversold_shop_ids(session)
+        except SQLAlchemyError:
+            # The warning is optional; the list page still renders without it.
+            logging.getLogger(__name__).warning("oversold shop list failed", exc_info=True)
+            await rollback_quiet(session)
         return render(
             request,
             "resellers.html",
@@ -241,7 +241,10 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "rows": rows,
                 "reseller_usage": reseller_usage,
                 "oversold_shop_ids": oversold_shop_ids,
-                "identity_issues": await list_shop_identity_issues(session) if owner_view else [],
+                "roles_at_risk": roles_at_risk,
+                "uncapped_children": await uncapped_children(session),
+                "child_principals": await sub_representative_principals(session, [int(u.id) for u, _p in rows]),
+                "identity_issues": await list_shop_identity_issues(session),
                 "tabs": _tabs("list"),
                 "tab": "list",
                 "feature_perms": FEATURE_PERMS,
@@ -260,9 +263,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                 "flash_err": request.query_params.get("err"),
                 "open_edit": parse_record_id(request.query_params.get("edit")),
                 "q": search_q,
-                "owner_view": owner_view,
-                "can_create_l2": not owner_view,
-                "l2_pg_roles": l2_pg_roles,
                 "color_filter": color_filter,
                 "color_tags": color_tags_for_ui(),
                 "color_tag_meta": color_tag_meta,
@@ -370,69 +370,6 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
             logger.debug("reseller_create: ignored failure", exc_info=True)
         return RedirectResponse(
             f"/resellers?ok={_q('نماینده فعال شد — اطلاعات ورود (پاسارگارد + وب‌پنل) ارسال شد')}",
-            status_code=303,
-        )
-
-    @app.post("/resellers/create-child")
-    async def reseller_create_child(
-        request: Request,
-        staff: dict = Depends(staff_dep),
-        session: AsyncSession = Depends(get_db),
-    ):
-        from fastapi import HTTPException
-
-        from app.services.platform_identity import is_explicit_owner_staff
-        from app.services.principal_child_provisioning import (
-            ChildProvisionError,
-            Level2ProvisionRequest,
-            provision_level2_child,
-        )
-        from app.services.representative_unification import (
-            RepresentativeUnifyError,
-            assert_live_parent_for_child,
-        )
-
-        if is_explicit_owner_staff(staff):
-            raise HTTPException(status_code=403, detail="forbidden")
-        try:
-            await assert_live_parent_for_child(session, staff)
-        except RepresentativeUnifyError:
-            raise HTTPException(status_code=403, detail="forbidden") from None
-        form = await request.form()
-        _ = form.get("parent_id")
-        _ = form.get("depth")
-        _ = form.get("principal_id")
-        _ = form.get("reseller_profile_id")
-        try:
-            role_raw = str(form.get("pg_role_id") or "").strip()
-            await provision_level2_child(
-                session,
-                staff,
-                Level2ProvisionRequest(
-                    pg_username=str(form.get("pg_username") or ""),
-                    pg_password=str(form.get("pg_password") or ""),
-                    pg_role_id=int(role_raw) if role_raw.isdigit() else None,
-                    idempotency_key=str(form.get("idempotency_key") or "")
-                    or f"web-child-{uuid.uuid4()}",
-                    note=str(form.get("note") or "") or None,
-                    parent_id=form.get("parent_id"),
-                    depth=form.get("depth"),
-                ),
-            )
-            # The panel admin already exists; without this the new principal was rolled back.
-            await session.commit()
-        except ChildProvisionError as exc:
-            await rollback_quiet(session)
-            return RedirectResponse(f"/resellers?err={_q(exc.message)}", status_code=303)
-        except Exception:
-            logger.exception("reseller create-child failed")
-            await rollback_quiet(session)
-            return RedirectResponse(
-                f"/resellers?err={_q('ساخت نماینده ناموفق بود')}",
-                status_code=303,
-            )
-        return RedirectResponse(
-            f"/resellers?ok={_q('نماینده ساخته شد')}",
             status_code=303,
         )
 

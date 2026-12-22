@@ -22,6 +22,7 @@ from app.services.pg_panel_access import (
     pg_panel_allowed,
     set_pg_panel_access,
 )
+from app.services.representative_access import close_logins_below
 
 ROTATION_RETRY_PATH = "/resellers/{user_id}/pg-password-rotation"
 # Hidden marker: an unchecked switch is not posted, so its absence alone must not close access.
@@ -54,6 +55,8 @@ async def apply_access_after_save(
     if target or not pg_panel_allowed(profile):
         return None
     change = await set_pg_panel_access(session, profile, False)
+    # The sub-representatives' own panel logins close with it; what is not confirmed is repeated by the scheduler.
+    await close_logins_below(session, int(profile.user_id))
     return await close_access_warning(session, profile, change)
 
 

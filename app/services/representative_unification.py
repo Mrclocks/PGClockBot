@@ -1,7 +1,8 @@
 """Representative product: OrgPrincipal identity + ResellerProfile shop package.
 
 Not a second hierarchy or permission engine. Parent/depth/ids from the
-authenticated Principal only. PG ``admins.create`` is the sub-rep switch.
+authenticated Principal only. The owner's switch on the representative
+(``representative_rights``) decides who may have sub-representatives.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from typing import Any, Mapping
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import OrgPrincipal, ResellerProfile, Role
+from app.db.models import BotUser, OrgPrincipal, ResellerProfile, Role
 from app.services.org_principals import (
     DEPTH_ONE,
     DEPTH_TWO,
@@ -21,10 +22,8 @@ from app.services.org_principals import (
 )
 from app.services.org_scope import visible_principal_ids
 from app.services.platform_identity import is_explicit_owner_staff
-from app.services.principal_child_provisioning import (
-    ChildProvisionError,
-    has_pg_admin_create_capability,
-)
+from app.services.representative_creation import ChildProvisionError
+from app.services.representative_rights import staff_may_manage_children
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 
 
@@ -52,7 +51,7 @@ def staff_is_sub_representative(staff: Mapping[str, Any] | None) -> bool:
 
 
 def staff_can_manage_representatives(staff: Mapping[str, Any] | None) -> bool:
-    """Owner with PG admin-create, or active Representative with real ``admins.create``."""
+    """Owner with PG admin-create, or an active representative the owner allowed to have sub-representatives."""
     if not staff:
         return False
     if staff_is_sub_representative(staff):
@@ -61,17 +60,7 @@ def staff_can_manage_representatives(staff: Mapping[str, Any] | None) -> bool:
         from app.services.principal_provisioning import owner_has_pg_admin_create_capability
 
         return owner_has_pg_admin_create_capability(staff)
-    try:
-        depth = int(staff.get("org_depth")) if staff.get("org_depth") is not None else None
-    except (TypeError, ValueError):
-        depth = None
-    if depth != DEPTH_ONE:
-        return False
-    if str(staff.get("org_status") or "") != STATUS_ACTIVE:
-        return False
-    if _positive_id(staff.get("org_principal_id")) <= 0:
-        return False
-    return has_pg_admin_create_capability(staff)
+    return staff_may_manage_children(staff)
 
 
 def assert_staff_can_manage_representatives(staff: Mapping[str, Any] | None) -> None:
@@ -226,30 +215,38 @@ async def descendant_shop_profile_ids(
     )
 
 
-async def shop_bot_can_manage_representatives(
+async def shop_owner_staff(
     session: AsyncSession,
-    db_user,
+    db_user: BotUser | None,
     *,
     is_reseller_bot: bool = False,
     reseller_owner_id: int | None = None,
-    reseller_profile_id: int | None = None,
+) -> dict[str, Any] | None:
+    """The representative who owns this shop bot, as panel staff; None for everybody else.
+
+    Customers and the shop's bot assistants use the same bot, so the person tapping is checked too:
+    these screens hand out logins and move volume, which is the shop owner's alone.
+    """
+    if not is_reseller_bot or db_user is None or not reseller_owner_id or int(db_user.id) != int(reseller_owner_id):
+        return None
+    from app.services.bot_principal_identity import shop_bot_panel_staff  # import cycle
+    from app.services.resellers import get_reseller_profile  # import cycle
+
+    profile = await get_reseller_profile(session, int(reseller_owner_id))
+    if profile is None or not profile.is_active:
+        return None
+    return await shop_bot_panel_staff(session, profile=profile, db_user=db_user)
+
+
+async def shop_bot_can_manage_representatives(
+    session: AsyncSession,
+    db_user: BotUser | None,
+    *,
+    is_reseller_bot: bool = False,
+    reseller_owner_id: int | None = None,
 ) -> bool:
-    """Shop-bot actor may add a Sub-Representative only with real PG capability."""
-    if not is_reseller_bot:
-        return False
-    from app.services.bot_principal_identity import resolve_bot_principal_bridge
-
-    resolution = await resolve_bot_principal_bridge(
-        session,
-        db_user=db_user,
-        is_reseller_bot=True,
-        reseller_profile_id=reseller_profile_id,
-        reseller_owner_id=reseller_owner_id,
+    """The shop's owner, in its own bot, with the platform owner's permission to have sub-representatives."""
+    staff = await shop_owner_staff(
+        session, db_user, is_reseller_bot=is_reseller_bot, reseller_owner_id=reseller_owner_id
     )
-    if resolution is None:
-        return False
-    return staff_can_manage_representatives(resolution.staff)
-
-
-# Backward-compatible alias used by L2 provision.
-attach_shop_package_to_child_principal = attach_shop_package_to_principal
+    return staff is not None and staff_can_manage_representatives(staff)

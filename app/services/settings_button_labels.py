@@ -361,7 +361,7 @@ BTN_RESELLER_HUB_MORE: list[Field] = [
 
 # Kept separate so hub / hub_more stay within the Telegram 8-field screen budget.
 BTN_RESELLER_HUB_EXTRA: list[Field] = [
-    ("btn_res_child_pricing", "قیمت زیرمجموعه", "text"),
+    ("btn_res_child_pricing", "زیرمجموعه‌های من", "text"),
     ("btn_res_cashback", "کش‌بک", "text"),
     ("btn_res_trial_users", "کاربران تست", "text"),
     ("btn_res_staff_audit", "گزارش کارکنان", "text"),

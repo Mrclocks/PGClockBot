@@ -539,6 +539,11 @@ tests/test_billing_finishing.py
 tests/test_billing_reports.py
 # Level-1/level-2: two-step charges, reserved credit, parent-only scope.
 tests/test_child_pricing.py
+tests/test_sub_representatives_bot.py
+tests/test_sub_representative_pages.py
+tests/test_representative_warnings.py
+tests/test_representative_access.py
+tests/test_representative_creation.py
 tests/test_reseller_plan_payg.py
 tests/test_billing_pages_design.py
 # Action reasons: staff must give a reason for service and panel-user operations.

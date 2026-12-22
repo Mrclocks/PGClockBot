@@ -106,6 +106,16 @@ def children_query() -> tuple[Select[Any], Any]:
     return query, child
 
 
+async def subscription_stopped(session: AsyncSession, profile: ResellerProfile) -> bool:
+    """Whether this representative's own subscription ended, or its PAYG credit ran out."""
+    sub = await session.scalar(
+        select(PgAdminSubscription).where(PgAdminSubscription.pg_username == profile.pg_admin_username)
+    )
+    return profile.billing_suspended_at is not None or not profile.is_active or (
+        _ended_at(profile, sub, datetime.now(timezone.utc)) is not None
+    )
+
+
 async def sale_refusal(session: AsyncSession, shop_id: int) -> str | None:
     """Why this shop may not commit new volume now; None for every shop that is not a sub-representative."""
     query, child = children_query()

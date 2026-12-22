@@ -31,13 +31,13 @@ class RoleRefused(ValueError):
     """The change was refused; the message is safe to show."""
 
 
-async def _assert_live_owner(client: Any) -> None:
+async def assert_live_owner(client: Any) -> None:
     if not (await load_creator_ceiling(client)).is_owner:
         raise RoleRefused(OWNER_ONLY)
 
 
 async def list_roles(client: Any) -> list[dict[str, Any]]:
-    await _assert_live_owner(client)
+    await assert_live_owner(client)
     return [role_row(role, BUILT_IN_ROLE_IDS) for role in await client.get_admin_roles_with_limits() if role.get("id")]
 
 
@@ -51,13 +51,13 @@ async def load_choices(client: Any) -> dict[str, dict[int, str]]:
 
 async def load_new_role(client: Any) -> dict[str, Any]:
     """What a new role starts from: nothing allowed, no limits."""
-    await _assert_live_owner(client)
+    await assert_live_owner(client)
     return {}
 
 
 async def load_editable_role(client: Any, role_id: int) -> dict[str, Any]:
     """The role as the panel has it; refuses the owner role and an account that is not the owner."""
-    await _assert_live_owner(client)
+    await assert_live_owner(client)
     role = await client.get_admin_role(role_id)
     if not isinstance(role, Mapping) or role.get("id") != role_id:
         raise RoleRefused(NOT_FOUND)
@@ -67,7 +67,7 @@ async def load_editable_role(client: Any, role_id: int) -> dict[str, Any]:
 
 
 async def create_role(client: Any, form: Mapping[str, Any]) -> dict[str, Any]:
-    await _assert_live_owner(client)
+    await assert_live_owner(client)
     change = role_change(form, {}, await load_choices(client))
     try:
         created = await client.create_admin_role(change)

@@ -1,0 +1,49 @@
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_sec, ds_foot %}
+{#- Body of «مدیریت نماینده» (sub_representative_pages.py). ``child`` is a ChildCard, ``room`` a Room or none. -#}
+{% set base = '/resellers/children/' ~ child.principal_id %}
+{% set badge, word = child.status %}
+{% macro action(path, label, icon_name, title, message, danger=false) -%}
+<form method="post" action="{{ base }}/{{ path }}" data-confirm="{{ message }}" data-confirm-title="{{ title }}" data-confirm-label="{{ label }}"{% if danger %} data-confirm-danger="1"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <button type="submit" class="btn {{ 'btn-danger' if danger else 'btn-ghost' }}">{{ icon(icon_name, 'btn-ico') }}{{ label }}</button>
+</form>
+{%- endmacro %}
+<div class="ds-stack">
+  {% call ds_sec('وضعیت', extra_class='ds-sec-first') %}
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong><bdi dir="ltr">{{ child.username }}</bdi></strong>{% if child.refusal %}<small>{{ child.refusal }}</small>{% endif %}</span><span class="badge {{ badge }}">{{ word }}</span></li>
+      <li><span class="bc-line-copy"><strong>فروخته‌شده</strong></span><span class="bc-line-value">{{ child.sold_gb | num }}{% if child.share.gb %} از {{ child.share.gb | num }}{% endif %} گیگ</span></li>
+      <li><span class="bc-line-copy"><strong>تلگرام</strong></span><span class="bc-line-value">{{ 'وصل است' if child.has_telegram else 'وصل نیست' }}</span></li>
+    </ul>
+  {% endcall %}
+  <form method="post" action="{{ base }}/share" class="form-stack" id="sub-rep-share-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    {% call ds_sec('حجم و کاربر') %}
+      {% if child.is_payg %}<div class="ds-note">این نماینده از قبل با پرداخت به‌اندازهٔ مصرف کار می‌کند. با ذخیرهٔ حجم، برای همیشه به حجم ثابت می‌رود.</div>{% endif %}
+      <div class="ds-grid-2">
+        <label class="form-field">حجم
+          <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" value="{{ child.share.gb or '' }}" /><span class="ds-unit-label">گیگ</span></span>
+          {% if room and room.gb is not none %}<small class="muted">حداکثر {{ room.gb | num }}</small>{% endif %}
+        </label>
+        <label class="form-field">تعداد کاربر
+          <span class="ds-unit"><input name="users" type="number" {% if room and room.users is not none %}required min="1"{% else %}min="0" placeholder="نامحدود"{% endif %} inputmode="numeric" dir="ltr" value="{{ child.share.users or '' }}" /><span class="ds-unit-label">کاربر</span></span>
+          {% if room and room.users is not none %}<small class="muted">حداکثر {{ room.users | num }}</small>{% endif %}
+        </label>
+      </div>
+      {% if room_error %}<small class="muted">{{ room_error }}</small>{% endif %}
+    {% endcall %}
+    {{ ds_foot('ذخیره') }}
+  </form>
+  {% call ds_sec('کارهای دیگر') %}
+    <div class="actions">
+      {% if child.unsold_gb %}{{ action('take-back', 'پس گرفتن حجم', 'refresh', 'پس گرفتن حجم فروخته‌نشده', 'حجم و کاربری که این نماینده نفروخته و مصرف نکرده به بستهٔ بالادست برگردد؟ سرویس مشتریانش تغییر نمی‌کند.') }}{% endif %}
+      {% if child.is_on %}
+      {{ action('login', 'رمز تازه', 'key', 'ساخت رمز تازه', 'رمز فعلی از کار می‌افتد و رمز تازه یک بار نشان داده می‌شود. ادامه می‌دهید؟') }}
+      {{ action('disable', 'غیرفعال کردن', 'lock', 'غیرفعال کردن نماینده', 'فروش و ورود این نماینده بسته می‌شود. سرویس مشتریانش وصل می‌ماند و حجمش آزاد نمی‌شود.', danger=true) }}
+      {% else %}
+      {{ action('enable', 'فعال کردن', 'check', 'فعال کردن نماینده', 'فروش و ورود این نماینده دوباره باز شود؟') }}
+      {% endif %}
+    </div>
+  {% endcall %}
+</div>

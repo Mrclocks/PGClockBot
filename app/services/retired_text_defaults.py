@@ -27,6 +27,8 @@ RETIRED_TEXT_DEFAULTS: dict[str, tuple[str, ...]] = {
     "btn_res_st_bot": ("ربات",),
     "faq_text": ("❓ حجم تمام شد چه کنم؟\nاز بخش سرویس‌ها → تمدید.\n\n❓ لینک کار نمی‌کند؟\nQR یا لینک را دوباره از سرویس‌های من بگیرید.",),
     "payment_reject_text": ("پرداخت شما رد شد. اگر اشتباهی رخ داده با پشتیبانی در تماس باشید.",),
+    # The price lists for sub-representatives gave way to the screen that manages them.
+    "btn_res_child_pricing": ("🏷 قیمت زیرمجموعه",),
     "btn_adm_users_search": ("🔎 جستجو با آیدی تلگرام",),
     # The audience always included resellers; «عادی» suggested it did not.
     "btn_bc_aud_users": ("👥 کاربران عادی",),

@@ -129,8 +129,8 @@ async def _password_holder(
     """Row whose ``*_password_enc`` shop operations log in with (mirrors ``get_pg_for_reseller``)."""
     linked = await get_principal_by_reseller_profile(session, int(profile.id))
     if (
+        # In any status: a principal turned off meanwhile must still find its new password when it returns.
         linked is not None
-        and str(getattr(linked, "status", "") or "") == "active"
         and int(getattr(linked, "depth", -1) or -1) in (1, 2)
         and (linked.pg_password_enc or "").strip()
     ):

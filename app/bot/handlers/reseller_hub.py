@@ -55,7 +55,6 @@ async def load_reseller_hub(
             db_user,
             is_reseller_bot=True,
             reseller_owner_id=reseller_owner_id,
-            reseller_profile_id=int(getattr(profile, "id", 0) or 0) or None,
         )
     except Exception:  # an unknown answer hides the entry; the panel still opens
         logger.warning("representative check failed shop_id=%s", owner_id, exc_info=True)

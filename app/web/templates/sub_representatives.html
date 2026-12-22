@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_account_hold_actions.html" import shop_hold_actions %}
+{% from "macros.html" import row_actions, page_header, act_label, empty_state, search_submit %}
+{% from "_ds.html" import ds_modal_head, ds_sec, ds_foot, ds_fragment_modal %}
+{% block title %}نمایندگان من{% endblock %}
+{% block content %}
+{% call(slot) page_header('users', 'نمایندگان من', help='resellers') %}
+  {%- if slot == 'primary' and may_create %}
+  <button type="button" class="btn" data-modal-open="modal-sub-rep-create">{{ act_label('افزودن نماینده', 'نماینده') }}</button>
+  {%- endif %}
+{% endcall %}
+
+{% if not may_create %}
+<div class="flash warn">اجازهٔ ساخت نمایندهٔ تازه برای شما روشن نیست؛ نمایندگان فعلی را می‌توانید مدیریت کنید.</div>
+{% endif %}
+
+{% if package %}
+<div class="card">
+  <h2>سهم نمایندگان از بستهٔ شما</h2>
+  <ul class="bc-lines">
+    <li><span class="bc-line-copy"><strong>کل بستهٔ شما</strong></span>
+      <span class="bc-line-value">{% if package.total.gb %}{{ package.total.gb | num }} گیگ{% else %}حجم نامحدود{% endif %} · {% if package.total.users %}{{ package.total.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></li>
+    <li><span class="bc-line-copy"><strong>داده‌شده به نمایندگان</strong><small>این مقدار از سقف خود شما کم شده است</small></span>
+      <span class="bc-line-value">{{ package.passed_on.gb | num }} گیگ · {{ package.passed_on.users | num }} کاربر</span></li>
+    {% if package.total.gb %}
+    <li><span class="bc-line-copy"><strong>سقف خود شما</strong></span>
+      <span class="bc-line-value">{{ (package.total.gb - package.passed_on.gb) | num }} گیگ</span></li>
+    {% endif %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card card-flush">
+  <h2>لیست نمایندگان</h2>
+  <form method="get" action="/resellers" class="search-bar">
+    <label class="search-bar-field">
+      <input name="q" value="{{ q }}" placeholder="نام یا نام کاربری…" autocomplete="off" />
+    </label>
+    {{ search_submit() }}
+  </form>
+  <div class="table-wrap">
+  <table class="table-compact table-list-sm" data-sortable>
+    <thead>
+      <tr>
+        <th data-sort-type="text" data-list-sort-label="نام" data-list-sort-dir="ascending" data-list-sort-order="2">نماینده</th>
+        <th data-sort-type="num" data-list-sort-label="بیشترین حجم" data-list-sort-dir="descending" data-list-sort-order="1">حجم</th>
+        <th data-sort-type="num">فروخته‌شده</th>
+        <th data-sort-type="num">کاربر</th>
+        <th data-sort-type="text">وضعیت</th>
+        <th class="col-actions"></th>
+        <th class="li-head" scope="col">
+          <span class="li-count">{{ children | length | num }} نماینده</span>
+          <select class="select-sm li-sort" data-list-sort aria-label="مرتب‌سازی" hidden></select>
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in children %}
+      {% set badge, word = c.status %}
+      {% macro opener(classes, text) -%}
+      <button type="button" class="{{ classes }}" aria-label="مدیریت {{ c.username }}"
+              data-modal-open="modal-sub-rep-card" data-modal-load="/resellers/children/{{ c.principal_id }}"
+              data-modal-load-target="modal-sub-rep-card-body">{{ text }}</button>
+      {%- endmacro %}
+      <tr>
+        <td class="li-title" data-sort-value="{{ c.username }}">
+          <div class="cell-name"><span class="cell-name-primary"><bdi dir="ltr">{{ opener('cell-name-text cell-name-link', c.username) }}</bdi></span></div>
+        </td>
+        <td class="li-value" data-sort-value="{{ c.share.gb }}">{% if c.share.gb %}{{ c.share.gb | num }} گیگ{% elif c.is_payg %}<span class="badge info">PAYG</span>{% else %}—{% endif %}</td>
+        <td class="li-sub" data-sort-value="{{ c.sold_gb }}"><span class="li-only">فروخته‌شده</span> {{ c.sold_gb | num }} گیگ
+          <span class="li-only">· {% if c.share.users %}{{ c.share.users | num }} کاربر{% else %}کاربر نامحدود{% endif %}</span></td>
+        <td class="li-hide" data-sort-value="{{ c.share.users }}">{% if c.share.users %}{{ c.share.users | num }}{% else %}نامحدود{% endif %}</td>
+        <td class="li-badge" data-sort-value="{{ word }}"><span class="badge {{ badge }}"{% if c.refusal %} title="{{ c.refusal }}"{% endif %}>{{ word }}</span></td>
+        <td class="col-actions">
+          {% call row_actions() %}
+            {{ opener('btn btn-ghost btn-sm', 'حجم، کاربر و ورود') }}
+            {% if can_hold_shops %}{{ shop_hold_actions(c.shop_id, shop_holds.get(c.shop_id)) }}{% endif %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-sub-rep-tag"
+                    data-modal-load="/resellers/{{ c.shop_id }}/color-tag?fragment=1"
+                    data-modal-load-target="modal-sub-rep-tag-body">{{ icon('tag', 'btn-ico') }}تگ ریسک</button>
+          {% endcall %}
+        </td>
+      </tr>
+    {% else %}
+      {{ empty_state('نماینده‌ای با این نام نیست' if q else 'هنوز نماینده‌ای نساخته‌اید', 'resellers', colspan=6) }}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% if may_create %}
+<div class="ui-modal ds" id="modal-sub-rep-create" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-sub-rep-create-title">
+    {{ ds_modal_head('resellers', 'افزودن نماینده', 'modal-sub-rep-create-title') }}
+    <form method="post" action="/resellers/children" class="form-stack ds-body" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}" />
+      {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
+        <label class="form-field">نام کاربری
+          <input name="username" required dir="ltr" minlength="3" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="my_shop" />
+          <small class="muted">حروف انگلیسی و عدد؛ برای وب‌پنل و پاسارگارد یکی است و بعداً تغییر نمی‌کند</small>
+        </label>
+        <div class="ds-grid-2">
+          <label class="form-field">حجم
+            <span class="ds-unit"><input name="gb" type="number" required min="1" inputmode="numeric" dir="ltr" /><span class="ds-unit-label">گیگ</span></span>
+          </label>
+          <label class="form-field">تعداد کاربر
+            <span class="ds-unit"><input name="users" type="number" {% if package and package.total.users %}required min="1"{% else %}min="0" placeholder="نامحدود"{% endif %} inputmode="numeric" dir="ltr" /><span class="ds-unit-label">کاربر</span></span>
+          </label>
+        </div>
+        <small class="muted">حجم و کاربر از بستهٔ خود شما کم می‌شود. رمز خودکار ساخته و بعد از ساخت نشان داده می‌شود.</small>
+      {% endcall %}
+      {{ ds_foot('ساخت نماینده') }}
+    </form>
+  </div>
+</div>
+{% endif %}
+{{ ds_fragment_modal('modal-sub-rep-card', 'resellers', 'مدیریت نماینده', tone='brand') }}
+{{ ds_fragment_modal('modal-sub-rep-tag', 'reseller-color', 'تگ ریسک', tone='brand') }}
+{% endblock %}

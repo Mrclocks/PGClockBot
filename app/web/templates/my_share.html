@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros.html" import page_header %}
+{% block title %}اشتراک من{% endblock %}
+{% block content %}
+{{ page_header('card', 'اشتراک من') }}
+{% set badge, word = share.card.status %}
+{% if share.card.refusal %}<div class="flash warn">{{ share.card.refusal }}</div>{% endif %}
+<div class="card">
+  <h2>سهم شما</h2>
+  <ul class="bc-lines">
+    <li><span class="bc-line-copy"><strong>وضعیت</strong></span><span class="badge {{ badge }}">{{ word }}</span></li>
+    <li><span class="bc-line-copy"><strong>حجم</strong></span>
+      <span class="bc-line-value">{% if share.card.share.gb %}{{ share.card.share.gb | num }} گیگ{% elif share.card.is_payg %}پرداخت به‌اندازهٔ مصرف{% else %}تعیین نشده{% endif %}</span></li>
+    <li><span class="bc-line-copy"><strong>فروخته‌شده</strong><small>جمع حجم سرویس‌هایی که به مشتریان داده‌اید</small></span>
+      <span class="bc-line-value">{{ share.card.sold_gb | num }} گیگ</span></li>
+    {% if share.card.share.gb %}
+    <li><span class="bc-line-copy"><strong>باقی‌مانده برای فروش</strong></span>
+      <span class="bc-line-value">{{ share.card.unsold_gb | num }} گیگ</span></li>
+    {% endif %}
+    <li><span class="bc-line-copy"><strong>سقف کاربر</strong></span>
+      <span class="bc-line-value">{% if share.card.share.users %}{{ share.card.share.users | num }} کاربر{% else %}نامحدود{% endif %}</span></li>
+    <li><span class="bc-line-copy"><strong>اعتبار تا</strong></span>
+      <span class="bc-line-value">{% if share.expires_at %}{{ share.expires_at | datetime }}{% else %}نامحدود{% endif %}</span></li>
+  </ul>
+  <p class="muted">برای حجم یا کاربر بیشتر، با نماینده‌ای که این حساب را ساخته است هماهنگ کنید.</p>
+</div>
+{% endblock %}

@@ -26,6 +26,7 @@ from app.services.owner_telegram_link import needs_owner_link
 from app.services.pasarguard import get_pg
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import operator_error
+from app.services.representative_rights import children_switch_state, set_may_create_children
 from app.services.reseller_bots import schedule_shop_menu_sync
 from app.services.reseller_capacity_view import allocation_view_for_shop
 from app.services.resellers import (
@@ -193,6 +194,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             "needs_owner_link": needs_owner_link(user),
             "pg_api_key_ready": False,
             "owner_can_toggle_oversell": is_explicit_owner_staff(staff),
+            "children_switch": await children_switch_state(session, profile) if is_explicit_owner_staff(staff) else None,
             "credit": await credit_overview(session, int(user.id), balance=int(user.wallet_balance or 0))
             if is_payg(profile)
             else None,
@@ -427,6 +429,11 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
 
             await sync_reseller_bot_runtime(profile)
         _resync_menu_if_miniapp_changed(profile, miniapp_before)
+        if form.get("children_switch_shown") and await children_switch_state(session, profile) is not None:
+            await set_may_create_children(
+                session, int(profile.id), allow=bool(form.get("can_create_children")),
+                actor_is_owner=is_explicit_owner_staff(staff),
+            )
         access_warning = await apply_access_after_save(session, profile, target=pg_access_target)
         if access_warning:
             return _redirect_reseller_edit(user_id, err=access_warning)
