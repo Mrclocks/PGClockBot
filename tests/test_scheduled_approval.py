@@ -295,6 +295,39 @@ class RunnerTests(ApprovalTestCase):
         for payment_id in (broken_id, raising_id):
             self.assertEqual(rows[payment_id], ("pending", None))
 
+    async def test_a_held_receipt_waits_for_a_person_in_scheduled_approval_too(self) -> None:
+        async with self.Session() as session:
+            burst_user = await self._user(session)
+            burst = [await self._receipt(session, user=burst_user, minutes_ago=60 + n) for n in range(3)]
+            calm = await self._receipt(session, minutes_ago=60)
+            await session.commit()
+            _bot, _opened, _closed, open_bot = self._bots()
+            rule = {"auto_approve_payments": "1", "auto_approve_after_minutes": "5", "auto_approve_after_returning_only": "0"}
+            approve = AsyncMock(side_effect=self._decide(session))
+            with patch.object(sa_mod, "auto_approve_receipt", approve):
+                held = await approve_due_receipts(
+                    session, settings_for=self._settings({None: {**rule, "receipt_risk_hold_auto_approve": "1"}}),
+                    open_bot=open_bot, now=NOW,
+                )
+            self.assertEqual(held, 1)
+            self.assertEqual([c.args[1].id for c in approve.await_args_list], [calm.id])
+            for payment in burst:
+                self.assertEqual((await session.get(Payment, payment.id, populate_existing=True)).status, "pending")
+
+    async def test_without_the_hold_the_risk_label_does_not_stop_scheduled_approval(self) -> None:
+        async with self.Session() as session:
+            user = await self._user(session)
+            for n in range(3):
+                await self._receipt(session, user=user, minutes_ago=60 + n)
+            await session.commit()
+            _bot, _opened, _closed, open_bot = self._bots()
+            rule = {"auto_approve_payments": "1", "auto_approve_after_minutes": "5", "auto_approve_after_returning_only": "0"}
+            for extra in ({}, {"receipt_risk_enabled": "0", "receipt_risk_hold_auto_approve": "1"}):
+                self.assertFalse(sa_mod.holds_auto_approval({**rule, **extra}))
+            with patch.object(sa_mod, "auto_approve_receipt", AsyncMock(side_effect=self._decide(session))):
+                total = await approve_due_receipts(session, settings_for=self._settings({None: rule}), open_bot=open_bot, now=NOW)
+            self.assertEqual(total, 3)
+
     async def test_a_shop_without_a_bot_is_skipped_and_its_receipts_stay_due(self) -> None:
         async with self.Session() as session:
             payment = await self._receipt(session)

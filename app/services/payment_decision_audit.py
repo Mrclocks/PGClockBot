@@ -68,8 +68,10 @@ async def record_payment_decision(
     action: str,
     reviewer_tg: int | None,
     actor: StaffActor | None = None,
-) -> None:
+) -> StaffActor | None:
     """Add the decision to the staff log of the payment's shop; the caller's commit writes it.
+
+    Returns who decided, or None for an automatic approval.
 
     ``actor`` comes from a web session; without it the bot reviewer's Telegram id identifies them.
     """
@@ -78,7 +80,7 @@ async def record_payment_decision(
         session, reviewer_tg, shop_id=shop_id
     )
     if resolved is None:
-        return
+        return None
     add_staff_action(
         session,
         resolved,
@@ -87,6 +89,7 @@ async def record_payment_decision(
         target_id=int(payment.id),
         amount=int(payment.amount or 0),
     )
+    return resolved
 
 
 async def record_free_checkout(session: AsyncSession, order: Order, *, actor_id: int) -> None:

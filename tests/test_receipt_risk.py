@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Base, BotUser, Order, Payment, PaymentStatus, Plan
 from app.services import receipt_risk as risk
+from app.services.receipt_clear_texts import CLEAR_NOTE
+from app.services.stale_receipts import STALE_RECEIPT_NOTE
 from app.services.receipts import process_receipt, submit_receipt
 from app.services.users import clear_settings_cache, set_setting
 from tests.postgres_support import scoped_async_engine
@@ -53,7 +55,8 @@ class AssessTests(unittest.IsolatedAsyncioTestCase):
         await self.engine.dispose()
 
     async def payment(self, *, shop: int | None = SHOP_A, status: str = PaymentStatus.PENDING.value,
-                      receipt_at: datetime | None = None, topup: bool = False) -> Payment:
+                      receipt_at: datetime | None = None, topup: bool = False, note: str | None = None,
+                      by_staff: bool = True) -> Payment:
         async with self.Session() as session:
             order_id = None
             if not topup:
@@ -62,7 +65,9 @@ class AssessTests(unittest.IsolatedAsyncioTestCase):
                 await session.flush()
                 order_id = order.id
             payment = Payment(user_id=BUYER, order_id=order_id, amount=100_000, method="card", status=status,
-                              receipt_at=receipt_at, is_wallet_topup=topup, wallet_shop_id=shop if topup else None)
+                              receipt_at=receipt_at, is_wallet_topup=topup, wallet_shop_id=shop if topup else None,
+                              reviewed_by=77 if by_staff and status != PaymentStatus.PENDING.value else None,
+                              review_note=note)
             session.add(payment)
             await session.commit()
             return payment
@@ -86,6 +91,17 @@ class AssessTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.assess(current)).needs_review)
         await self.payment(status=PaymentStatus.REJECTED.value)
         self.assertEqual((await self.assess(current)).reasons, (risk.REASON_REJECTED,))
+
+    async def test_a_payment_the_shops_own_flow_closed_is_not_a_rejection(self) -> None:
+        rejected = PaymentStatus.REJECTED.value
+        await self.payment(status=PaymentStatus.APPROVED.value)
+        await self.payment(status=rejected, by_staff=False, note="replaced by new payment method")
+        await self.payment(status=rejected, by_staff=False, note="cancelled by the customer")
+        for note in ("delivery_failed", "delivery_failed_refunded", "order already delivered", CLEAR_NOTE, STALE_RECEIPT_NOTE):
+            await self.payment(status=rejected, note=note)
+        self.assertEqual((await self.assess(await self.payment())).reasons, ())
+        await self.payment(status=rejected, note="رسید ناخوانا است")
+        self.assertEqual((await self.assess(await self.payment())).reasons, (risk.REASON_REJECTED,))
 
     async def test_a_burst_of_receipts_and_a_reused_image_need_review(self) -> None:
         await self.payment(status=PaymentStatus.APPROVED.value)
