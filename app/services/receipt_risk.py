@@ -27,6 +27,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import Order, Payment, PaymentStatus
 from app.services.receipt_clear_texts import CLEAR_NOTE
+from app.services.receipt_reject_reasons import NEUTRAL_CODES
 from app.services.stale_receipts import STALE_RECEIPT_NOTE
 
 ENABLED_KEY = "receipt_risk_enabled"
@@ -93,12 +94,19 @@ def holds_auto_approval(settings: Mapping[str, str]) -> bool:
 
 
 def _rejected_by_staff() -> ColumnElement[bool]:
-    """Staff looked at the receipt and refused it; every other closing leaves no reviewer or a neutral note."""
+    """Staff looked at the receipt and refused it; every other closing leaves no reviewer or is neutral.
+
+    A rejection from before reasons had codes is judged by its note.
+    """
     note = func.coalesce(Payment.review_note, "")
+    old_and_judged = and_(
+        Payment.reject_reason_code.is_(None),
+        not_(or_(note.in_(NEUTRAL_REJECT_NOTES), note.startswith(DELIVERY_FAILED_PREFIX, autoescape=True))),
+    )
     return and_(
         Payment.status == PaymentStatus.REJECTED.value,
         Payment.reviewed_by.is_not(None),
-        not_(or_(note.in_(NEUTRAL_REJECT_NOTES), note.startswith(DELIVERY_FAILED_PREFIX, autoescape=True))),
+        or_(Payment.reject_reason_code.not_in(NEUTRAL_CODES), old_and_judged),
     )
 
 

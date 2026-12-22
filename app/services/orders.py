@@ -107,6 +107,7 @@ from app.services.volume_allocation import (
     is_hard_panel_rejection,
     release_volume_hold,
 )
+from app.services.receipt_reject_reasons import STAFF_CLEANUP, RejectReason
 from app.services.staff_audit import StaffActor
 from app.services.service_period import clear_period_start, record_period_start
 from app.services.wallet import credit_wallet, debit_wallet
@@ -2330,11 +2331,15 @@ async def reject_payment(
     reviewer_tg: int,
     note: str = "",
     *,
+    reason: RejectReason = STAFF_CLEANUP,
     bot=None,
     actor: StaffActor | None = None,
     sync_review_cards: bool = True,
 ) -> None:
     """Reject a pending payment; ``actor`` (web) or ``reviewer_tg`` (bot) is written to the staff log.
+
+    ``reason`` is why a person refused this receipt; without one the rejection says nothing about the
+    customer. The reason's title is stored as the note, for staff only.
 
     ``sync_review_cards=False`` leaves the staff review cards to the caller, which a bulk rejection
     updates after all its rows are committed instead of making Telegram calls per row.
@@ -2350,7 +2355,8 @@ async def reject_payment(
             .values(
                 status=PaymentStatus.REJECTED.value,
                 reviewed_by=reviewer_tg,
-                review_note=note,
+                review_note=note or reason.title,
+                reject_reason_code=reason.code,
             )
             .execution_options(synchronize_session=False)
         )

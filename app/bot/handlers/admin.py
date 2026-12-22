@@ -51,11 +51,9 @@ from app.services.orders import (
     approve_payment,
     fulfill_paid_order,
     reject_order,
-    reject_payment,
 )
 from app.services.automation_review import count_review_queue
 from app.services.payment_voids import offers_void
-from app.services.chat_records import keep_sent
 from app.services.db_safe import rollback_quiet
 from app.services.broadcast_audience import describe as describe_audience, make_spec as make_audience
 from app.services.redact import user_safe_error
@@ -84,9 +82,9 @@ from app.services.reseller_application_notify import (
     tell_applicant_approved,
     tell_applicant_rejected,
 )
-from app.services.support_button import support_markup
 from app.services.service_hold_guard import held_service_ids
 from app.services.volume_allocation import set_shop_oversell
+from app.bot.handlers.receipt_reject import offer_reasons
 from app.bot.handlers.action_reason import ask_reason, take_reason
 from app.services.action_reasons import bot_actor
 from app.services.customer_action_notices import NoticeTarget, log_and_notify
@@ -611,34 +609,17 @@ async def order_reject_cb(callback: CallbackQuery, session: AsyncSession, db_use
             select(Payment).where(Payment.order_id == order_id).order_by(Payment.id.desc()).limit(1)
         )
     ).scalar_one_or_none()
-    has_pending_payment = bool(pay and pay.status == PaymentStatus.PENDING.value)
+    if pay and pay.status == PaymentStatus.PENDING.value:
+        # A receipt is refused with a reason, wherever the button was tapped.
+        await offer_reasons(callback, session, pay)
+        return
     try:
-        if has_pending_payment:
-            await reject_payment(
-                session, pay, reviewer_tg=db_user.telegram_id, note="bot reject", bot=callback.bot
-            )
-        else:
-            # An old card may still carry this button: only an order nobody has paid can be rejected.
-            await reject_order(session, order, note="bot reject")
+        # An old card may still carry this button: only an order nobody has paid can be rejected.
+        await reject_order(session, order, note="bot reject")
     except ValueError as exc:
         await rollback_quiet(session)
         await callback.answer(user_safe_error(exc), show_alert=True)
         return
-    if has_pending_payment:
-        user = await session.get(BotUser, pay.user_id)
-        if user:
-            try:
-                from app.services.formatting import format_message
-
-                with keep_sent():  # a notice or review item, never a temporary panel
-                    await callback.bot.send_message(
-                        user.telegram_id,
-                        format_message("❌ سفارش رد شد", f"سفارش #{order_id} رد شد."),
-                        parse_mode="HTML",
-                        reply_markup=support_markup(),
-                    )
-            except Exception:
-                logger.debug("order_reject_cb: ignored failure", exc_info=True)
     await callback.answer(feedback.REJECTED, show_alert=True)
     if callback.message:
         try:

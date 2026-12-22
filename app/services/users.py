@@ -104,7 +104,7 @@ from app.services.service_cancellation_settings import (
     WEB_FIELDS as SERVICE_CANCEL_FIELDS,
 )
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, merge_submitted_psp_gateways
-from app.services.reject_reasons import PAYMENT_REASONS_KEY, REASON_DEFAULTS
+from app.services.reject_reasons import REASON_DEFAULTS
 from app.services.retired_text_defaults import refresh_retired_defaults
 from app.services.ticket_reminders import DEFAULT_HOURS as TICKET_REMINDER_DEFAULT, SETTING_KEY as TICKET_REMINDER_KEY
 from app.services.user_purge import purge_user_references
@@ -2024,13 +2024,7 @@ SETTING_GROUPS = {
             "number",
             "مثلاً ۱۲۰",
         ),
-        ("payment_reject_text", "متن رد پرداخت", "textarea", "وقتی ادمین رسید را رد می‌کند"),
-        (
-            PAYMENT_REASONS_KEY,
-            "دلایل آمادهٔ رد رسید",
-            "textarea",
-            "هر خط یک دلیل، حداکثر ۸ دلیل. دلیل انتخاب‌شده زیر متن رد برای مشتری فرستاده می‌شود. خالی = رد بدون پرسیدن دلیل.",
-        ),
+        ("payment_reject_text", "متن رد پرداخت", "textarea", "وقتی رسید رد می‌شود. دلیل زیر همین متن می‌آید؛ دلیل‌ها در «مالی» ← «⋯» ← «دلیل‌های رد رسید» است."),
     ],
     "کد تخفیف": [
         ("pay_discount_enabled", "کد تخفیف", "toggle", "نمایش دکمه کد تخفیف هنگام پرداخت"),

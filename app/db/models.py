@@ -459,6 +459,9 @@ class Payment(Base):
     crypto_address: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     reviewed_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     review_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Why staff rejected it: a system code or «custom:<id>» (receipt_reject_reasons); NULL = not a staff
+    # decision, or rejected before reasons had codes. The reason's title stays in ``review_note``.
+    reject_reason_code: Mapped[Optional[str]] = mapped_column(String(48), nullable=True)
     is_wallet_topup: Mapped[bool] = mapped_column(Boolean, default=False)
     # Shop scope for wallet top-ups (None = platform / main-bot purse).
     # Set at top-up creation from the bot context — never inferred from sticky
@@ -470,6 +473,47 @@ class Payment(Base):
 
     order: Mapped[Optional["Order"]] = relationship(back_populates="payments")
     settlements: Mapped[list["PaymentSettlement"]] = relationship(back_populates="payment")
+
+
+class ReceiptRejectReason(Base):
+    """A shop's own receipt rejection reason, or its changes to a system one (shop_id NULL = platform).
+
+    System reasons live in code (``receipt_reject_reasons.SYSTEM_REASONS``); a row with
+    ``system_code`` overrides one of them for its shop.
+    """
+
+    __tablename__ = "receipt_reject_reasons"
+    __table_args__ = (
+        Index(
+            "uq_receipt_reject_reasons_shop_code", "shop_id", "system_code", unique=True,
+            postgresql_where=text("shop_id IS NOT NULL AND system_code IS NOT NULL"),
+        ),
+        Index(
+            "uq_receipt_reject_reasons_platform_code", "system_code", unique=True,
+            postgresql_where=text("shop_id IS NULL AND system_code IS NOT NULL"),
+        ),
+        Index("ix_receipt_reject_reasons_shop", "shop_id", "id"),
+        CheckConstraint("penalty BETWEEN 0 AND 50", name="ck_receipt_reject_reasons_penalty"),
+        CheckConstraint(
+            "duration_days IS NULL OR duration_days BETWEEN 1 AND 730", name="ck_receipt_reject_reasons_duration"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True)
+    system_code: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    title: Mapped[str] = mapped_column(String(60))
+    # Shown to the customer under the shop's rejection text.
+    customer_text: Mapped[str] = mapped_column(String(300))
+    penalty: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # How long the penalty counts; NULL = for good.
+    duration_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    needs_confirmation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class PaymentReviewMessage(Base):

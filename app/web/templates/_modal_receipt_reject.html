@@ -1,0 +1,31 @@
+{# Reject one receipt with a reason (receipt-reject.js fills it from the row's button). The chips drive a hidden
+   select (panel-ds.js data-ds-choice, DESIGN_SYSTEM.md §5: single choice from a list staff can grow). #}
+<div class="ui-modal ds" id="modal-receipt-reject" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="receipt-reject-title">
+    {{ ds_modal_head('payments', 'رد رسید', 'receipt-reject-title') }}
+    <form method="post" id="receipt-reject-form" class="form-stack ds-body" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% call ds_sec('دلیل رد', extra_class='ds-sec-first') %}
+        <p class="ds-desc" data-reject-summary></p>
+        <select name="reason" id="receipt-reject-reason" hidden aria-hidden="true" tabindex="-1" data-ui-select="1">
+          <option value="" selected>انتخاب نشده</option>
+          {% for r in reject_reasons %}
+          <option value="{{ r.ref }}" data-customer-text="{{ r.customer_text }}"{% if r.confirm %} data-serious="1"{% endif %}>{{ r.title }}</option>
+          {% endfor %}
+        </select>
+        <div class="ds-chips reject-chips" role="radiogroup" aria-labelledby="receipt-reject-title" data-ds-choice data-ds-target="#receipt-reject-reason">
+          {% for r in reject_reasons %}<button type="button" role="radio" data-value="{{ r.ref }}" title="{{ r.title }}"><span dir="auto">{{ r.title }}</span></button>{% endfor %}
+        </div>
+        <div class="ds-note" data-tone="danger" role="note" data-reject-serious hidden>{{ ico('info') }}<span>این دلیل در سابقهٔ مشتری می‌ماند. فقط وقتی انتخابش کنید که مطمئن هستید.</span></div>
+        <div class="form-field" data-reject-preview hidden>
+          <span class="ds-label-text">پیام مشتری</span>
+          <p class="ds-desc" dir="auto" data-reject-text aria-live="polite"></p>
+        </div>
+        <p class="ds-desc" role="alert" data-reject-missing hidden>اول دلیل رد را انتخاب کنید.</p>
+      {% endcall %}
+      {{ ds_foot('رد رسید', primary_class="btn btn-danger") }}
+    </form>
+  </div>
+</div>
+<script src="/static/receipt-reject.js?v={{ asset_v('receipt-reject.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

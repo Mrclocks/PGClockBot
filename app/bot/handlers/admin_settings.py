@@ -133,6 +133,7 @@ from app.bot.handlers.guide_editor import GUIDES_SECTION
 from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.force_join_editor import channel_list_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
+from app.bot.handlers.receipt_reason_editor import reason_list_rows
 from app.bot.payment_list_entries import sub_entry_callback
 from app.bot.plan_scope_picker import (
     FIELD_KIND as PLAN_SCOPE_KIND,
@@ -306,7 +307,6 @@ SECTIONS: dict[str, dict] = {
             ("texts", "متن‌های ضروری", [
                 ("purchase_success_text", "موفقیت خرید", "textarea"),
                 ("payment_reject_text", "رد پرداخت", "textarea"),
-                ("payment_reject_reasons", "دلایل رد رسید", "textarea"),
             ]),
             # The same place as on the web: the table look sits with the message texts.
             ("rich", RICH_SCREENS_GROUP, RICH_SCREENS_BOT_FIELDS),
@@ -856,6 +856,7 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
             back_cb=back,
             extra_rows=[
                 *destination_list_rows(sec_id, sub_id, for_reseller=False),
+                *reason_list_rows(sec_id, sub_id, for_reseller=False),
                 *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
             ],
@@ -1149,6 +1150,7 @@ async def _settings_location_panel(
             back_cb=back,
             extra_rows=[
                 *destination_list_rows(sec_id, sub_id, for_reseller=False),
+                *reason_list_rows(sec_id, sub_id, for_reseller=False),
                 *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
             ],

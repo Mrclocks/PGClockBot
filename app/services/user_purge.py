@@ -40,6 +40,7 @@ SHOP_OWNED_TABLES: frozenset[str] = frozenset(
         "points_rules",
         "random_discounts",
         "random_discount_draws",
+        "receipt_reject_reasons",
         "service_addon_packs",
         "service_automations",
         "targeted_campaigns",
