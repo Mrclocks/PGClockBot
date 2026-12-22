@@ -50,6 +50,7 @@ from app.services.staff_cards import (
 from app.services.orders import (
     approve_payment,
     fulfill_paid_order,
+    reject_order,
     reject_payment,
 )
 from app.services.automation_review import count_review_queue
@@ -326,20 +327,23 @@ def _order_actions(
     elif order.status in {OrderStatus.PAID.value, OrderStatus.AWAITING_APPROVAL.value}:
         can_decide = True
     if can_decide and order.status not in {OrderStatus.DELIVERED.value, OrderStatus.REJECTED.value}:
-        rows.append(
-            [
-                kb._ikb(
-                    "✅ تأیید",
-                    callback_data=f"ordrev:ok:{order.id}",
-                    style=kb._style(ui, "confirm", fallback="success"),
-                ),
+        row = [
+            kb._ikb(
+                "✅ تأیید",
+                callback_data=f"ordrev:ok:{order.id}",
+                style=kb._style(ui, "confirm", fallback="success"),
+            )
+        ]
+        # A paid order is delivered or refunded, never rejected: its money would be lost.
+        if order.status != OrderStatus.PAID.value:
+            row.append(
                 kb._ikb(
                     "❌ رد",
                     callback_data=f"ordrev:no:{order.id}",
                     style=kb._style(ui, "reject", fallback="danger"),
-                ),
-            ]
-        )
+                )
+            )
+        rows.append(row)
     return rows
 
 @router.callback_query(F.data.startswith("adm:reports"))
@@ -607,10 +611,20 @@ async def order_reject_cb(callback: CallbackQuery, session: AsyncSession, db_use
             select(Payment).where(Payment.order_id == order_id).order_by(Payment.id.desc()).limit(1)
         )
     ).scalar_one_or_none()
-    if pay and pay.status == PaymentStatus.PENDING.value:
-        await reject_payment(
-            session, pay, reviewer_tg=db_user.telegram_id, note="bot reject", bot=callback.bot
-        )
+    has_pending_payment = bool(pay and pay.status == PaymentStatus.PENDING.value)
+    try:
+        if has_pending_payment:
+            await reject_payment(
+                session, pay, reviewer_tg=db_user.telegram_id, note="bot reject", bot=callback.bot
+            )
+        else:
+            # An old card may still carry this button: only an order nobody has paid can be rejected.
+            await reject_order(session, order, note="bot reject")
+    except ValueError as exc:
+        await rollback_quiet(session)
+        await callback.answer(user_safe_error(exc), show_alert=True)
+        return
+    if has_pending_payment:
         user = await session.get(BotUser, pay.user_id)
         if user:
             try:
@@ -625,9 +639,6 @@ async def order_reject_cb(callback: CallbackQuery, session: AsyncSession, db_use
                     )
             except Exception:
                 logger.debug("order_reject_cb: ignored failure", exc_info=True)
-    else:
-        order.status = OrderStatus.REJECTED.value
-        await session.commit()
     await callback.answer(feedback.REJECTED, show_alert=True)
     if callback.message:
         try:
