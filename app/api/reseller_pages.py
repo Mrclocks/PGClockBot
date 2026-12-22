@@ -209,12 +209,12 @@ def register_reseller_pages(app, *, render, require_admin, get_db, require_staff
                     except (TypeError, ValueError):
                         role = None
                 reseller_usage[int(profile.user_id)] = admin_usage_snapshot(admin, role)
-            roles_at_risk = await risky_roles(session, admins or [], roles)
+            # A savepoint: a full rollback would expire the rows this page still renders.
+            async with session.begin_nested():
+                roles_at_risk = await risky_roles(session, admins or [], roles)
         except Exception:
             # The list still renders without live usage and role warnings.
             logger.warning("live usage of representatives unavailable", exc_info=True)
-            await rollback_quiet(session)
-            reseller_usage = {}
         panel_url = await get_reseller_panel_base_url(session)
         custom_url = (await get_setting(session, "reseller_panel_base_url") or "").strip()
         default_url = default_panel_base_url()

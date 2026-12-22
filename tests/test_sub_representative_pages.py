@@ -9,7 +9,8 @@ from urllib.parse import unquote
 
 import httpx
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.representative_role_pages import register_representative_role_pages
 from app.api.reseller_pages import register_reseller_pages
@@ -17,6 +18,7 @@ from app.api.reseller_subscription_pages import register_reseller_subscription_p
 from app.api.sub_representative_pages import register_sub_representative_pages
 from app.db.models import BotUser, OrgPrincipal, OrgPrincipalWebIdentity, PgAdminSubscription, ResellerProfile
 from app.services.org_principals import attach_org_principal_fields, ensure_owner_principal, get_principal
+from app.services.pasarguard import PasarGuardError
 from app.services.representative_rights import attach_family_rights
 from app.services.web_auth import verify_password_hash
 from tests.fake_family_panel import FakeFamilyPanel
@@ -228,6 +230,21 @@ class OwnerTests(PagesCase):
         self.assertEqual(page.text.count('<span class="badge warn">غیرفعال</span>'), 1)
         self.assertNotIn(f">{telegram_id}<", page.text)
         self.assertIn("بدون تلگرام", page.text)
+
+    async def test_the_owner_list_still_renders_while_the_panel_or_a_warning_fails(self) -> None:
+        async def database_error(session: AsyncSession, *_args: object) -> list:
+            await session.execute(text("SELECT * FROM no_such_table"))
+            return []
+
+        silent = AsyncMock(side_effect=PasarGuardError("timeout"))
+        for name, broken in (
+            ("panel", patch.object(self.panel, "get_admins", silent)),
+            ("warning", patch("app.api.reseller_pages.risky_roles", database_error)),
+        ):
+            with self.subTest(name), broken, patch("app.api.reseller_pages.get_pg", return_value=self.panel):
+                page = await self.call(None, "GET", "/resellers")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("stranger", page.text)
 
     async def test_the_owner_sets_the_volume_of_any_sub_representative(self) -> None:
         self.assertIn("ok=", self.said(await self.call(None, "POST", self.card(self.foreign) + "/share", gb="9")))
