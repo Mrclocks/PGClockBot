@@ -138,6 +138,10 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
               data-hwid="{{ u.get('hwid_limit') if u.get('hwid_limit') is not none else '' }}"
               data-groups="{{ gids|join(',') }}">{{ icon('edit', 'btn-ico') }}ویرایش</button>
             {% endif %}
+            {% if can_see_devices and uid %}
+            <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-devices"
+              data-modal-load="/pg/users/{{ uid }}/devices" data-modal-load-target="modal-pg-user-devices-body">{{ icon('device', 'btn-ico') }}دستگاه‌ها</button>
+            {% endif %}
             {% if can_change_owner and uid %}
             <button type="button" class="btn btn-ghost btn-sm" data-modal-open="modal-pg-user-owner"
               data-modal-load="/pg/users/{{ uid }}/owner" data-modal-load-target="modal-pg-user-owner-body">{{ icon('reseller', 'btn-ico') }}تغییر مالک</button>
@@ -298,6 +302,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 </div>
 {% endif %}
 
+{% if can_see_devices %}{{ ds_fragment_modal('modal-pg-user-devices', 'device', 'دستگاه‌های کاربر') }}{% endif %}
 {{ ds_fragment_modal('modal-pg-user-filter', 'sliders', 'فیلتر کاربران') }}
 {% if can_modify %}
 <div class="ui-modal ds" id="modal-pg-user-edit" hidden>
