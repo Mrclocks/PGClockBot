@@ -640,6 +640,8 @@ tests/test_update_database_guard.py
 tests/test_command_center_navigation.py
 tests/test_cli_english_output.py
 tests/test_receipt_risk.py
+# An old «رد» button never rejects an order that is paid or delivered.
+tests/test_order_reject_button.py
 tests/test_receipt_auto_approval_policy.py
 tests/test_auto_renew_offer.py
 tests/test_cashback_topup.py
@@ -1008,6 +1010,17 @@ tests/test_channel_post_tools.py
 tests/test_ticket_customer_read.py
 # Plan start at the first connection: only this shop's plans change, its PasarGuard role's on-hold timeout bounds hold.
 tests/test_plan_first_connect_start.py
+
+# Receipt rejection reasons: shop isolation, forged references, reviewer access, one rejection per receipt.
+tests/test_receipt_reject_reasons.py
+tests/test_receipt_reject_bot.py
+tests/test_receipt_reason_management.py
+
+# Customer trust: one shop at a time, one event per decision, changes only with their own permission.
+tests/test_customer_trust.py
+tests/test_trust_pages.py
+tests/test_trust_limits.py
+
 # Editing a PasarGuard admin or moving a user stays within the panel account's own role and off every shop
 tests/test_pg_admin_edit_pages.py
 # Editing a PasarGuard node follows the role's own node permissions; its API key is never sent to a browser

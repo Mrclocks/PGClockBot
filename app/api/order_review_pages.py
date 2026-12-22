@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from fastapi import Depends
+from fastapi import Depends, Form
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,12 +23,12 @@ from app.services.orders import (
     reject_payment,
 )
 from app.services.payer_notify import notify_payer
-from app.services.receipt_review import DEFAULT_REJECT_TEXT
+from app.services.receipt_reject_reasons import RejectReasonError, get_reason
+from app.services.receipt_rejection import tell_payer_rejected
 from app.services.redact import operator_error
 from app.services.shop_scope import payment_shop_id
 from app.services.staff_audit import actor_from_staff
 from app.services.support_button import support_markup
-from app.services.users import get_all_settings
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,25 @@ async def _notify_approved_payment(
         logger.warning(
             "payment_approve: post-approve notify failed payment=%s", payment.id, exc_info=True
         )
+
+
+async def _reject_with_reason(
+    session: AsyncSession, staff: dict, payment: Payment, order: Order | None, ref: str
+) -> str | None:
+    """Reject a pending payment the caller already authorized and tell the payer why; the error to show, or None.
+
+    The reason is looked up in the payment's own shop, never in one the form names.
+    """
+    try:
+        reason = await get_reason(session, payment_shop_id(payment, order), ref)
+        await reject_payment(session, payment, reviewer_tg=0, reason=reason, actor=actor_from_staff(staff, shop_id=None))
+    except RejectReasonError as exc:
+        return str(exc)
+    except Exception as exc:
+        logger.warning("web receipt rejection failed payment=%s", payment.id, exc_info=True)
+        return operator_error(exc)
+    await tell_payer_rejected(session, payment, reason)
+    return None
 
 
 def register_order_review_pages(  # noqa: C901 - counts the nested routes; each is listed on its own
@@ -147,6 +166,7 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
     @app.post("/orders/{order_id}/reject")
     async def order_reject(
         order_id: int,
+        reason: str = Form("", max_length=48),
         staff: dict = Depends(require_perm("orders")),
         session: AsyncSession = Depends(get_db),
     ):
@@ -181,13 +201,13 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
                 "/finance?tab=orders",
                     err="رد رسید نیاز به دسترسی «پرداخت‌ها» دارد",
                 )
+        if pending_pay:
+            error = await _reject_with_reason(session, staff, pending_pay, order, reason)
+            if error:
+                return redirect_msg("/finance?tab=orders", err=error)
+            return redirect_msg("/finance?tab=orders", ok="سفارش رد شد")
         try:
-            if pending_pay:
-                await reject_payment(
-                    session, pending_pay, reviewer_tg=0, note="web order reject", actor=actor_from_staff(staff, shop_id=None)
-                )
-            else:
-                await reject_order(session, order, note="web order reject")
+            await reject_order(session, order, note="web order reject")
         except Exception as e:
             return redirect_msg("/finance?tab=orders", err=operator_error(e))
         await notify_payer(
@@ -287,6 +307,7 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
     @app.post("/payments/{payment_id}/reject")
     async def payment_reject(
         payment_id: int,
+        reason: str = Form("", max_length=48),
         staff: dict = Depends(require_perm("payments")),
         session: AsyncSession = Depends(get_db),
     ):
@@ -316,21 +337,7 @@ def register_order_review_pages(  # noqa: C901 - counts the nested routes; each 
                         else "پرداخت‌های فروشگاه فقط توسط نماینده همان فروشگاه رد می‌شود"
                     ),
                 )
-        try:
-            await reject_payment(session, payment, reviewer_tg=0, note="web reject", actor=actor_from_staff(staff, shop_id=None))
-        except Exception as e:
-            return redirect_msg("/finance?tab=payments", err=operator_error(e))
-        reject_order = await session.get(Order, payment.order_id) if payment.order_id else None
-        shop_rid = payment_shop_id(payment, reject_order)
-        ui = await get_all_settings(session, reseller_id=shop_rid)
-        # The shop's own (possibly rich-text) rejection text, built the same way as the bot's reject handler.
-        from app.services.rich_text import outbound_setting_text
-
-        text, send_kw = outbound_setting_text(
-            ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT, title="❌ پرداخت رد شد"
-        )
-        await notify_payer(
-            session, payment.user_id, title="❌ پرداخت رد شد", body=text, send_kw=send_kw, shop_id=shop_rid,
-            reply_markup=support_markup(),
-        )
+        error = await _reject_with_reason(session, staff, payment, order_row, reason)
+        if error:
+            return redirect_msg("/finance?tab=payments", err=error)
         return redirect_msg("/finance?tab=payments", ok="پرداخت رد شد")
