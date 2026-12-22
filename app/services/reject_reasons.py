@@ -1,8 +1,8 @@
-"""Ready-made reasons a reviewer taps when rejecting a receipt or a cancellation request.
+"""Ready-made reasons a reviewer taps when rejecting a cancellation request.
 
-Each shop edits its own lists in settings, one reason per line. The chosen text is stored on
-the record (``Payment.review_note`` / the cancellation's operator note) and shown to the
-customer, so a reviewer explains a rejection with one tap instead of typing.
+Each shop edits its list in settings, one reason per line. The chosen text is stored as the
+cancellation's operator note and shown to the customer. Receipts have reasons of their own
+(``receipt_reject_reasons``); ``with_reason`` puts either kind under a notice.
 """
 
 from __future__ import annotations
@@ -10,28 +10,18 @@ from __future__ import annotations
 import html
 from typing import Any
 
-PAYMENT_REASONS_KEY = "payment_reject_reasons"
 CANCELLATION_REASONS_KEY = "service_cancel_reject_reasons"
 # Bot callbacks carry one digit (1-9) for the chosen reason.
 MAX_REASONS = 8
 MAX_REASON_LENGTH = 120
 BUTTON_LABEL_LENGTH = 40
-# Stored on a payment rejected without a reason, as before reasons existed.
-NO_REASON_NOTE = "rejected"
 
-DEFAULT_PAYMENT_REASONS = "\n".join((
-    "مبلغ رسید با مبلغ سفارش یکی نیست.",
-    "رسید ناخوانا است؛ لطفاً تصویر واضح‌تری بفرستید.",
-    "واریزی با این مشخصات به حساب ما نرسیده است.",
-    "این رسید قبلاً برای پرداخت دیگری ثبت شده است.",
-))
 DEFAULT_CANCELLATION_REASONS = "\n".join((
     "درخواست با شرایط لغو فروشگاه مطابقت ندارد.",
     "سرویس هنوز قابل استفاده است؛ در صورت نیاز با پشتیبانی تماس بگیرید.",
     "این درخواست تکراری است.",
 ))
 REASON_DEFAULTS = {
-    PAYMENT_REASONS_KEY: DEFAULT_PAYMENT_REASONS,
     CANCELLATION_REASONS_KEY: DEFAULT_CANCELLATION_REASONS,
 }
 

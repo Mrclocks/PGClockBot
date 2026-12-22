@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import row_actions, page_header, act_label, empty_state, num_stepper %}
+{% from "_ds.html" import ico, ds_sec, ds_modal_head, ds_foot %}
+{% from "_trust.html" import trust_badge, trust_delta %}
+{% set name = customer.full_name or customer.username or customer.telegram_id %}
+{% block title %}اعتماد مشتری{% endblock %}
+{% block content %}
+<div class="ds">
+{% call(slot) page_header('payments', 'اعتماد مشتری', back='/trust', back_label='اعتماد مشتریان') %}
+  {%- if slot == 'primary' and can_change %}
+  <button type="button" class="btn" data-modal-open="modal-trust-adjust">{{ act_label('تغییر امتیاز', 'امتیاز', icon_name='edit') }}</button>
+  {%- endif %}
+{% endcall %}
+{% if flash_ok %}<div class="flash ok" role="status">{{ flash_ok }}</div>{% endif %}
+{% if flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+
+<div class="card">
+  <div class="card-flush-head"><h2 dir="auto">{{ name }}</h2>{{ trust_badge(trust) }}</div>
+  <div class="user-card"><section class="edit-section user-card-stats" aria-label="خلاصهٔ اعتماد"><dl>
+    <div><dt>امتیاز</dt><dd>{{ trust.score | num }} <small>از ۱۰۰</small></dd></div>
+    <div><dt>رسید ردشده</dt><dd>{{ trust.rejections | num }}</dd></div>
+    <div><dt>رسید جعلی</dt><dd>{{ trust.fakes | num }}</dd></div>
+    <div><dt>شناسهٔ تلگرام</dt><dd><small><bdi dir="ltr">{{ customer.telegram_id or '—' }}</bdi></small></dd></div>
+  </dl></section></div>
+  {% if fakes_elsewhere %}
+  <div class="ds-note" data-tone="danger" role="note">{{ ico('info') }}<span>فروشگاه‌های دیگر هم {{ fakes_elsewhere | num }} رسید جعلی از این مشتری ثبت کرده‌اند. فقط مدیر پلتفرم این را می‌بیند و در امتیاز حساب نمی‌شود.</span></div>
+  {% endif %}
+</div>
+
+<div class="card card-flush">
+  <div class="card-flush-head"><h2>سابقه</h2></div>
+  <p class="muted card-flush-note">موردی که مهلتش تمام یا برگردانده شده باشد در امتیاز حساب نمی‌شود.</p>
+  <div class="table-wrap"><table class="table-compact table-list-sm">
+    <thead><tr>
+      <th>مورد</th><th>اثر</th><th>ثبت</th><th class="col-hide-sm">توضیح</th><th class="col-status">وضعیت</th>
+      <th class="col-actions"><span class="sr-only">اقدام</span></th>
+      <th class="li-head" scope="col"><span class="li-count">{{ events | length | num }} مورد</span></th>
+    </tr></thead>
+    <tbody>
+    {% for e in events %}
+      {% set state = 'reversed' if e.reversed_at else ('expired' if e.expires_at and e.expires_at <= now else 'counts') %}
+      <tr>
+        <td class="li-title"><span dir="auto">{{ e.title }}</span>{% if e.payment_id %} <span class="muted">پرداخت {{ e.payment_id | num }}</span>{% endif %}</td>
+        <td class="li-value">{{ trust_delta(e.delta) }}</td>
+        <td class="li-sub"><span><bdi>{{ e.actor }}</bdi>، <bdi dir="ltr">{{ e.created_at | date }}</bdi></span></td>
+        <td class="col-hide-sm cell-wrap"><span dir="auto">{{ e.reversal_note or e.note or '—' }}</span></td>
+        <td class="cell-tight li-badge">
+          {%- if state == 'reversed' %}<span class="badge neutral">برگردانده شد</span>
+          {%- elif state == 'expired' %}<span class="badge neutral">مهلت تمام</span>
+          {%- else %}<span class="badge ok">{% if e.expires_at %}تا <bdi dir="ltr">{{ e.expires_at | date }}</bdi>{% else %}همیشگی{% endif %}</span>{% endif -%}
+        </td>
+        <td class="col-actions">
+          {% if can_change and state == 'counts' %}
+          {% call row_actions() %}
+          <button type="button" class="btn btn-ghost btn-sm" data-trust-reverse-open="/trust/{{ customer.id }}/events/{{ e.id }}/reverse"
+                  data-trust-summary="{{ e.title }}">{{ btn_icon('refresh', 'btn-ico') }}برگرداندن اثر</button>
+          {% endcall %}
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      {{ empty_state('هنوز موردی ثبت نشده است', 'shield', colspan=6) }}
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+</div>
+
+{% if can_change %}
+<div class="ui-modal ds" id="modal-trust-adjust" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="trust-adjust-title">
+    {{ ds_modal_head('payments', 'تغییر امتیاز اعتماد', 'trust-adjust-title') }}
+    <form method="post" action="/trust/{{ customer.id }}/adjust" class="form-stack ds-body">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="nonce" value="{{ nonce }}">
+      {% call ds_sec('تغییر', extra_class='ds-sec-first') %}
+        <div class="form-field"><span>نوع</span>
+          <select name="direction" id="trust-direction" data-ui-select="1" hidden><option value="up" selected>افزایش</option><option value="down">کاهش</option></select>
+          <div class="sales-seg ds-seg" role="radiogroup" aria-label="نوع تغییر" data-ds-choice data-ds-target="#trust-direction">
+            <button type="button" role="radio" data-value="up" aria-checked="true">افزایش</button>
+            <button type="button" role="radio" data-value="down" aria-checked="false">کاهش</button>
+          </div>
+        </div>
+        <div class="form-field"><span>امتیاز</span>
+          {{ num_stepper('points', 10, 5, 1, adjust_max, aria_label='امتیاز') }}
+          <small class="muted">هر بار حداکثر {{ adjust_max | num }} امتیاز. این تغییر تا وقتی برگردانده نشود می‌ماند.</small>
+        </div>
+        <label class="form-field">علت
+          <input name="note" required minlength="3" maxlength="200" placeholder="مثلاً: مشتری قدیمی و شناخته‌شده" />
+          <small class="muted">فقط همکاران می‌بینند و در گزارش کارکنان ثبت می‌شود.</small>
+        </label>
+      {% endcall %}
+      {{ ds_foot('ذخیرهٔ تغییر') }}
+    </form>
+  </div>
+</div>
+
+<div class="ui-modal ds" id="modal-trust-reverse" hidden>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="trust-reverse-title">
+    {{ ds_modal_head('payments', 'برگرداندن اثر', 'trust-reverse-title') }}
+    <form method="post" id="trust-reverse-form" class="form-stack ds-body" action="">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% call ds_sec('مورد', extra_class='ds-sec-first') %}
+        <p class="ds-desc" data-trust-reverse-summary dir="auto"></p>
+        <label class="form-field">علت
+          <input name="note" required minlength="3" maxlength="200" placeholder="مثلاً: اشتباه ثبت شده بود" />
+          <small class="muted">مورد در سابقه می‌ماند ولی دیگر در امتیاز حساب نمی‌شود.</small>
+        </label>
+      {% endcall %}
+      {{ ds_foot('برگرداندن اثر', primary_class='btn btn-warn') }}
+    </form>
+  </div>
+</div>
+<script src="/static/trust.js?v={{ asset_v('trust.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+{% endif %}
+{% endblock %}
