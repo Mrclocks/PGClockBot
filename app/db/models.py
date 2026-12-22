@@ -1948,6 +1948,28 @@ class CashbackGrant(Base):
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class RewardFollowup(Base):
+    """An event (sale, top-up, void, cancellation) whose reward steps have not all finished yet.
+
+    Written in the event's own transaction and deleted when every step succeeded.
+    """
+
+    __tablename__ = "reward_followups"
+    __table_args__ = (
+        UniqueConstraint("kind", "target_id", name="uq_reward_followups_target"),
+        Index("ix_reward_followups_next_at", "next_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    # Order, payment or service id, depending on ``kind``.
+    target_id: Mapped[int] = mapped_column(Integer)
+    refunded: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    next_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class CashbackBudget(Base):
     """Cashback a shop granted in one calendar month, checked atomically against its budget."""
 

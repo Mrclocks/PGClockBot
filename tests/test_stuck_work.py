@@ -17,6 +17,7 @@ from app.db.models import (
     Order,
     Payment,
     PaymentSettlement,
+    RewardFollowup,
     Plan,
     ServiceFreeze,
     ServiceLinkReset,
@@ -68,6 +69,8 @@ class StuckHarness(RoutesHarness):
                                  created_at=OLD),
                 ServiceLinkReset(service_id=10, user_id=1, pg_user_id=500, old_token_hash="c" * 64, status="done",
                                  created_at=OLD),
+                RewardFollowup(kind="delivery", target_id=20, next_at=NOW, created_at=OLD),
+                RewardFollowup(kind="topup", target_id=30, next_at=NOW, created_at=NOW),
             ])
             await session.flush()
             # Only the first settlement was claimed long ago.
@@ -88,7 +91,7 @@ class StuckCountTests(StuckHarness):
         async with self.Session() as session:
             counts = await stuck_counts(session)
         self.assertEqual(counts, {
-            "settlements": 1, "deliveries": 1, "freezes": 1, "cashback": 1, "transfers": 1, "link_resets": 1,
+            "settlements": 1, "deliveries": 1, "freezes": 1, "cashback": 1, "rewards": 1, "transfers": 1, "link_resets": 1,
         })
 
     async def test_nothing_is_stuck_on_a_clean_database(self) -> None:

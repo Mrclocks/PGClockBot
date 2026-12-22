@@ -118,11 +118,13 @@ async def gift_for_order(session: AsyncSession, order: Order, *, now: datetime |
     return grant
 
 
-async def gift_after_delivery(session: AsyncSession, order: Order) -> None:
-    """Best effort after a committed delivery: a failed gift never undoes the sale."""
+async def gift_after_delivery(session: AsyncSession, order: Order) -> bool:
+    """Best effort after a committed delivery: a failed gift never undoes the sale. False when it failed."""
     order_id = int(order.id)
     try:
         await gift_for_order(session, order)
     except Exception:  # noqa: BLE001 - optional reward after a committed delivery; logged
         logger.warning("cashback gift failed order=%s", order_id, exc_info=True)
         await rollback_and_reload(session, order)
+        return False
+    return True

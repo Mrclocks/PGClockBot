@@ -30,6 +30,7 @@ from app.jobs.customer_notices import run_customer_notices
 from app.jobs.outage_alerts import run_outage_alerts
 from app.jobs.service_freezes import run_service_freezes
 from app.jobs.service_holds import run_service_holds
+from app.jobs.reward_followups import run_reward_followups
 from app.jobs.service_transfers import run_service_transfers
 from app.jobs.service_link_resets import run_service_link_resets
 from app.jobs.service_activity import SWEEP_MINUTES as ACTIVITY_SWEEP_MINUTES, run_service_activity
@@ -802,6 +803,8 @@ def start_background_scheduler() -> None:
         ("cashback_mature", run_cashback_mature_job, {"minutes": 5}, 300),
         ("referral_reward_mature", run_referral_reward_job, {"minutes": 5}, 300),
         ("reward_grants", run_reward_grant_job, {"minutes": 5}, 300),
+        # Finishes rewards and reversals that failed right after their sale; one indexed query when none is due.
+        ("reward_followups", run_reward_followups, {"minutes": 5}, 300),
         # Idempotent per lapse and bounded per shop, so a restart that runs it again is harmless.
         ("coupon_win_back", run_coupon_winback_job, {"hours": 6}, 3600),
         ("pg_admin_subscription", run_pg_admin_subscription_tick, {"minutes": 5}, 300),

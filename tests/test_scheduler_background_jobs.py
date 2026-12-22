@@ -67,6 +67,8 @@ OPERATIONS = {
     "service_freezes",
     # Watches on-hold services for their first connection; queues the notice, so it needs no running bot.
     "first_connect",
+    # Finishes rewards and reversals that failed right after their sale; needs no running bot.
+    "reward_followups",
     # Retries the subscription link rotation of transferred services; needs no running bot.
     "service_transfers",
     # Reads the panel for customer link changes whose answer was lost; needs no running bot.

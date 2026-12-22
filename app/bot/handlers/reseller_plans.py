@@ -17,7 +17,7 @@ from app.bot.nav_input import CLEAR_ANSWER, UNLIMITED_ANSWER
 from app.bot.handlers.plan_extra_offer_bot import open_offer_row
 from app.bot.handlers.plan_start_bot import open_start_row
 from app.bot.handlers.shop_plan_fields import basic_field_rows, shop_quota_staff
-from app.bot.tg_utils import safe_edit_text
+from app.bot.tg_utils import parse_bot_float, safe_edit_text
 from app.db.models import BotUser, Plan, ResellerProfile
 from app.services.catalog_descriptions import description_html
 from app.services.rich_text import premium_text_from_message
@@ -723,7 +723,7 @@ async def res_plan_gb(message: Message, state: FSMContext, session: AsyncSession
         return
     raw = (message.text or "").strip().replace(",", ".")
     try:
-        gb_val = float(raw)
+        gb_val = parse_bot_float(raw)
     except ValueError:
         await message.answer(feedback.ENTER_VALID_NUMBER_SHORT)
         return

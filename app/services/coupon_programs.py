@@ -185,8 +185,10 @@ async def notify_coupon(session: AsyncSession, user: BotUser, coupon: LoyaltyDis
 
 
 async def _issue_and_notify(session: AsyncSession, *, shop_id: int | None, trigger: str, user: BotUser,
-                            issue_key: str, keep: tuple[object, ...]) -> None:
+                            issue_key: str, keep: tuple[object, ...]) -> bool:
     """Best effort: the event already committed, so a failure is logged and the session rolled back.
+
+    False when the coupon could not be stored; a failed notice still counts as issued.
 
     ``keep`` are the caller's objects to reload after a rollback, so it can go on reading them.
     """
@@ -196,29 +198,30 @@ async def _issue_and_notify(session: AsyncSession, *, shop_id: int | None, trigg
     except Exception:  # noqa: BLE001 - optional reward after a committed event; logged and rolled back
         logger.warning("coupon issue failed trigger=%s user=%s", trigger, user_id, exc_info=True)
         await rollback_and_reload(session, *keep)
-        return
+        return False
     if coupon is None:
-        return
+        return True
     try:
         await notify_coupon(session, user, coupon, trigger=trigger, shop_id=shop_id)
     except Exception:  # noqa: BLE001 - the coupon is stored and shown at checkout; the notice is optional
         logger.warning("coupon notice failed trigger=%s user=%s", trigger, user_id, exc_info=True)
+    return True
 
 
-async def issue_after_delivery(session: AsyncSession, order: Order) -> None:
-    """Next-purchase coupon for a delivered, paid new purchase or renewal (not an add-on)."""
+async def issue_after_delivery(session: AsyncSession, order: Order) -> bool:
+    """Next-purchase coupon for a delivered, paid new purchase or renewal (not an add-on). False when it failed."""
     if int(order.amount or 0) <= 0 or order_event(order) == EVENT_ADDON:
-        return
+        return True
     shop_id = int(order.reseller_id) if order.reseller_id else None
     try:
         buyer = await session.get(BotUser, int(order.user_id))
     except Exception:  # noqa: BLE001 - optional reward after a committed delivery; logged and rolled back
         logger.warning("coupon buyer lookup failed order=%s", order.id, exc_info=True)
         await rollback_and_reload(session, order)
-        return
+        return False
     if buyer is None:
-        return
-    await _issue_and_notify(session, shop_id=shop_id, trigger=TRIGGER_NEXT_PURCHASE, user=buyer,
+        return True
+    return await _issue_and_notify(session, shop_id=shop_id, trigger=TRIGGER_NEXT_PURCHASE, user=buyer,
                             issue_key=f"{TRIGGER_NEXT_PURCHASE}:{shop_key(shop_id)}:{int(order.id)}", keep=(order,))
 
 
@@ -232,8 +235,8 @@ async def issue_referral_welcome(session: AsyncSession, user: BotUser) -> None:
 
 
 async def issue_referral_reward(session: AsyncSession, *, referrer: BotUser, buyer: BotUser,
-                                shop_id: int | None, keep: tuple[object, ...] = ()) -> None:
-    """Coupon for the referrer once the friend's first purchase in the shop is delivered."""
-    await _issue_and_notify(session, shop_id=shop_id, trigger=TRIGGER_REFERRAL_REWARD, user=referrer,
+                                shop_id: int | None, keep: tuple[object, ...] = ()) -> bool:
+    """Coupon for the referrer once the friend's first purchase in the shop is delivered. False when it failed."""
+    return await _issue_and_notify(session, shop_id=shop_id, trigger=TRIGGER_REFERRAL_REWARD, user=referrer,
                             issue_key=f"{TRIGGER_REFERRAL_REWARD}:{shop_key(shop_id)}:{int(buyer.id)}", keep=keep)
 

@@ -37,7 +37,7 @@ from app.services.coupon_programs import (
 )
 from app.services.discount_rules import AUDIENCES, EVENTS, MAX_REDUCTION_BPS
 from app.services.gift_codes import gift_code_plan_options
-from app.services.numbers import parse_int
+from app.services.numbers import parse_float, parse_int
 
 PAGE = "/discount-rules"
 
@@ -62,11 +62,11 @@ def _int(form: Mapping[str, Any], key: str, *, label: str, upper: int = MAX_MONE
 
 def _percent_bps(form: Mapping[str, Any]) -> int:
     """Percent typed with up to two decimals («2.5») → basis points."""
-    raw = str(form.get("percent") or "").strip().replace("٫", ".")
-    if not raw:
-        return 0
+    raw = str(form.get("percent") or "")
     try:
-        bps = round(float(raw) * 100)
+        if "," in raw:  # parse_float drops it as a thousands separator, which would read «2,5» as 25
+            raise ValueError(raw)
+        bps = round(parse_float(raw, default=0) * 100)
     except ValueError:
         raise ValueError("«درصد» باید عدد باشد") from None
     if not 0 <= bps <= MAX_REDUCTION_BPS:

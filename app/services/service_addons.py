@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 import secrets
 import string
@@ -39,6 +40,7 @@ from app.services.service_freeze_guard import assert_not_frozen
 from app.services.plans_catalog import require_catalog_owner_id
 from app.services.cashback import grant_after_delivery
 from app.services.referral_rewards import reward_after_delivery
+from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.payg_charges import new_request_key
 from app.services.payg_gate import (
     SHORTFALL_FOR_CUSTOMER,
@@ -494,6 +496,8 @@ def _validate_pack_fields(
         amt = float(amount)
     except (TypeError, ValueError) as e:
         raise ValueError("مقدار بسته نامعتبر است") from e
+    if not math.isfinite(amt):
+        raise ValueError("مقدار بسته نامعتبر است")
     if amt <= 0:
         raise ValueError("مقدار باید بزرگ‌تر از صفر باشد")
     if k == KIND_VOLUME and amt > MAX_VOLUME_GB:
@@ -1361,10 +1365,12 @@ async def apply_service_addon(
         from app.services.loyalty import consume_loyalty_discount_for_order
 
         await consume_loyalty_discount_for_order(session, order)
+        await open_followup(session, FollowupKind.DELIVERY, order_id)
         await session.commit()
         await session.refresh(order)
-        await grant_after_delivery(session, order)
-        await reward_after_delivery(session, order)
+        if await reward_addon_sale(session, order):
+            await close_followup(session, FollowupKind.DELIVERY, order_id)
+            await session.refresh(order)
         return order
     except RenewalPendingReview:
         raise
@@ -1390,6 +1396,8 @@ async def apply_service_addon(
                 from app.services.loyalty import consume_loyalty_discount_for_order
 
                 await consume_loyalty_discount_for_order(session, order)
+                # This path runs no reward step itself; the follow-up job does.
+                await open_followup(session, FollowupKind.DELIVERY, order_id)
                 await session.commit()
             except Exception:
                 log.exception(
@@ -1397,6 +1405,11 @@ async def apply_service_addon(
                     order_id,
                 )
         raise
+
+
+async def reward_addon_sale(session: AsyncSession, order: Order) -> bool:
+    """The rewards of a delivered add-on; False when one failed and must run again."""
+    return all([await grant_after_delivery(session, order), await reward_after_delivery(session, order)])
 
 
 async def _on_hold_activation_expire_ts(

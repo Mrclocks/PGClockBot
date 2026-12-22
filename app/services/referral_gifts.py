@@ -181,11 +181,13 @@ async def gift_after_signup(session: AsyncSession, friend: BotUser) -> None:
         await rollback_and_reload(session, friend)  # the caller still reads the registered user
 
 
-async def gift_after_delivery(session: AsyncSession, order: Order) -> None:
-    """Best effort after a committed delivery: a gift failure never undoes the sale."""
+async def gift_after_delivery(session: AsyncSession, order: Order) -> bool:
+    """Best effort after a committed delivery: a gift failure never undoes the sale. False when it failed."""
     order_id = int(order.id)
     try:
         await gift_for_order(session, order)
     except Exception:  # noqa: BLE001 - optional reward after a committed delivery; logged and rolled back
         logger.warning("referral gift failed order=%s", order_id, exc_info=True)
         await rollback_and_reload(session, order)  # the caller still reads the delivered order
+        return False
+    return True

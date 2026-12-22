@@ -400,19 +400,21 @@ async def reverse_service_cashback(session: AsyncSession, service_id: int, *, re
     return reversed_count
 
 
-async def grant_after_delivery(session: AsyncSession, order: Order) -> None:
-    """Best effort after a committed delivery: a cashback failure never undoes the sale."""
+async def grant_after_delivery(session: AsyncSession, order: Order) -> bool:
+    """Best effort after a committed delivery: a cashback failure never undoes the sale. False when it failed."""
     order_id = int(order.id)
     try:
         await grant_for_order(session, order)
     except Exception:  # noqa: BLE001 - optional reward after a committed delivery; logged
         logger.warning("cashback grant failed order=%s", order_id, exc_info=True)
         await rollback_and_reload(session, order)  # the caller still reads the delivered order
+        return False
+    return True
 
 
 async def reverse_after_refund(session: AsyncSession, *, service_id: int | None = None,
-                               order_id: int | None = None, reason: str) -> None:
-    """Best effort after a committed void or refunded cancellation; logged, never raised."""
+                               order_id: int | None = None, reason: str) -> bool:
+    """Best effort after a committed void or refunded cancellation; logged, never raised. False when it failed."""
     try:
         if order_id is not None:
             await reverse_order_cashback(session, int(order_id), reason=reason)
@@ -421,3 +423,5 @@ async def reverse_after_refund(session: AsyncSession, *, service_id: int | None 
     except Exception:  # noqa: BLE001 - the refund already committed; a failed reversal is logged
         logger.warning("cashback reversal failed order=%s service=%s", order_id, service_id, exc_info=True)
         await rollback_quiet(session)
+        return False
+    return True

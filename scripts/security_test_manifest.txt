@@ -1051,3 +1051,5 @@ tests/test_bot_pg_user_form.py
 tests/test_bot_pg_screens.py
 # Only scripts written in the templates carry the CSP nonce; injected ones do not.
 tests/test_v10_csp_nonce_delete_reason_fix.py
+tests/test_reward_caps_concurrency.py
+tests/test_reward_followups.py

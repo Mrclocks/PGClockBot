@@ -82,6 +82,7 @@ from app.services.gift_plans import is_gift_order
 from app.services.referral_rewards import reward_after_delivery
 from app.services.coupon_programs import issue_after_delivery, issue_referral_reward
 from app.services.cashback_topup import grant_after_topup
+from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.payg_gate import (
     SHORTFALL_FOR_CUSTOMER,
     assert_shop_can_afford,
@@ -218,18 +219,19 @@ async def _referred_buyer(session: AsyncSession, order: Order) -> BotUser | None
     return buyer
 
 
-async def _issue_referrer_coupon(session: AsyncSession, order: Order) -> None:
-    """Best effort after delivery: the referrer's coupon for the friend's first purchase."""
+async def _issue_referrer_coupon(session: AsyncSession, order: Order) -> bool:
+    """Best effort after delivery: the referrer's coupon for the friend's first purchase. False when it failed."""
     try:
         buyer = await _referred_buyer(session, order)
         referrer = await session.get(BotUser, int(buyer.referred_by_id)) if buyer is not None else None
     except Exception:  # noqa: BLE001 - optional reward after a committed delivery; logged and rolled back
         logger.warning("referrer coupon lookup failed order=%s", order.id, exc_info=True)
         await rollback_and_reload(session, order)
-        return
-    if buyer is not None and referrer is not None:
-        shop_id = int(order.reseller_id) if order.reseller_id else None
-        await issue_referral_reward(session, referrer=referrer, buyer=buyer, shop_id=shop_id, keep=(order,))
+        return False
+    if buyer is None or referrer is None:
+        return True
+    shop_id = int(order.reseller_id) if order.reseller_id else None
+    return await issue_referral_reward(session, referrer=referrer, buyer=buyer, shop_id=shop_id, keep=(order,))
 
 
 def _referral_bonus_idempotency_key(buyer_id: int) -> str:
@@ -237,17 +239,17 @@ def _referral_bonus_idempotency_key(buyer_id: int) -> str:
     return f"referral_bonus:{int(buyer_id)}"
 
 
-async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None:
+async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> bool:
     """Credit referrer wallet once after invitee's first successful purchase delivery.
 
     Reads ``referral_bonus`` from the same shop scope as the order. Credits the
     matching purse (shop wallet or platform) so shop bonuses cannot mint
     spendable platform balance. Skips renewals, reseller fees, trials, and
-    zero-amount orders. Idempotent via wallet reason.
+    zero-amount orders. Idempotent via wallet reason. False when the credit failed.
     """
     buyer = await _referred_buyer(session, order)
     if buyer is None:
-        return
+        return True
     shop_id = int(order.reseller_id) if order.reseller_id else None
     from app.services.users import get_setting
 
@@ -260,7 +262,7 @@ async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None
     except ValueError:
         bonus = 0
     if bonus <= 0:
-        return
+        return True
     reason = f"referral:{int(buyer.id)}"
     existing = (
         await session.execute(
@@ -273,10 +275,10 @@ async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None
         )
     ).scalar_one_or_none()
     if existing is not None:
-        return
+        return True
     referrer = await session.get(BotUser, int(buyer.referred_by_id))
     if not referrer:
-        return
+        return True
     buyer_id, referrer_id = int(buyer.id), int(referrer.id)  # readable after a rollback below
     try:
         # The key makes a concurrent delivery of the buyer's second order lose at the unique index
@@ -293,6 +295,8 @@ async def _maybe_pay_referral_bonus(session: AsyncSession, order: Order) -> None
         # loyalty and cashback steps of the same order: roll back and reload the order for them.
         logger.warning("referral bonus failed buyer=%s referrer=%s", buyer_id, referrer_id, exc_info=True)
         await rollback_and_reload(session, order)
+        return False
+    return True
 
 
 async def _reseller_pg_link(
@@ -2019,6 +2023,11 @@ async def _wallet_topup_already_credited(
     return row is not None
 
 
+async def _settle_topup_bonus(session: AsyncSession, payment_id: int) -> None:
+    if await grant_after_topup(session, payment_id):
+        await close_followup(session, FollowupKind.TOPUP, payment_id)
+
+
 async def _resume_approved_payment(
     session: AsyncSession, payment: Payment, *, attempt: DeliveryAttempt | None = None
 ) -> Order | None:
@@ -2033,7 +2042,7 @@ async def _resume_approved_payment(
         topup_payment_id = int(payment.id)
         if await _wallet_topup_already_credited(session, payment):
             # A crash may have come between the credit and its bonus; granting is idempotent.
-            await grant_after_topup(session, topup_payment_id)
+            await _settle_topup_bonus(session, topup_payment_id)
             return None
         user = await session.get(BotUser, payment.user_id)
         if not user:
@@ -2068,7 +2077,9 @@ async def _resume_approved_payment(
             )
             await session.commit()
             raise
-        await grant_after_topup(session, topup_payment_id)
+        await open_followup(session, FollowupKind.TOPUP, topup_payment_id)
+        await session.commit()
+        await _settle_topup_bonus(session, topup_payment_id)
         return None
 
     if not payment.order_id:
@@ -2250,8 +2261,9 @@ async def approve_payment(
             session, payment, None, action=ACTION_APPROVE, reviewer_tg=reviewer_tg, actor=actor
         )
         await record_approval(session, payment, None, decided_by)
+        await open_followup(session, FollowupKind.TOPUP, payment_id)
         await session.commit()
-        await grant_after_topup(session, payment_id)
+        await _settle_topup_bonus(session, payment_id)
         await _sync_payment_review_messages(session, payment_id, bot=bot)
         return None
     order = await session.get(Order, payment.order_id)
@@ -2534,15 +2546,33 @@ async def reject_order(session: AsyncSession, order: Order, *, note: str = "") -
 
 
 @outside_web_read_budget
-async def _reward_new_sale(session: AsyncSession, order: Order) -> None:
+async def _reward_new_sale(session: AsyncSession, order: Order) -> bool:
     """The rewards of a committed new sale. Each is best effort, and a failed one rolls the shared
-    session back so the next one (cashback last) still runs."""
+    session back so the next one (cashback last) still runs. False when one must run again."""
     order_id = int(order.id)
     try:
-        await _maybe_pay_referral_bonus(session, order)
+        bonus_paid = await _maybe_pay_referral_bonus(session, order)
     except Exception:
         logger.warning("referral bonus step failed order=%s", order_id, exc_info=True)
         await rollback_and_reload(session, order)
+        bonus_paid = False
+    steps = [
+        bonus_paid,
+        await _loyalty_after_delivery(session, order),
+        await grant_after_delivery(session, order),
+        await cashback_gift_after_delivery(session, order),
+        await reward_after_delivery(session, order),
+        await gift_after_delivery(session, order),
+        await issue_after_delivery(session, order),
+        await _issue_referrer_coupon(session, order),
+    ]
+    await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")
+    return all(steps)
+
+
+async def _loyalty_after_delivery(session: AsyncSession, order: Order) -> bool:
+    """Use up the order's loyalty discount and give its points; False when it failed."""
+    order_id = int(order.id)
     try:
         from app.services.loyalty import consume_loyalty_discount_for_order, on_order_delivered
 
@@ -2552,13 +2582,52 @@ async def _reward_new_sale(session: AsyncSession, order: Order) -> None:
     except Exception:
         logger.warning("loyalty on_order_delivered failed order=%s", order_id, exc_info=True)
         await rollback_and_reload(session, order)
-    await grant_after_delivery(session, order)
-    await cashback_gift_after_delivery(session, order)
-    await reward_after_delivery(session, order)
-    await gift_after_delivery(session, order)
-    await issue_after_delivery(session, order)
-    await _issue_referrer_coupon(session, order)
-    await record_order_funnel(session, order, STEP_DELIVERED, key=f"delivered:order:{order.id}")
+        return False
+    return True
+
+
+async def _reward_renewal(session: AsyncSession, order: Order) -> bool:
+    """The rewards of a committed renewal; False when one must run again."""
+    return all([
+        await _loyalty_after_delivery(session, order),
+        await grant_after_delivery(session, order),
+        await cashback_gift_after_delivery(session, order),
+        await reward_after_delivery(session, order),
+        await issue_after_delivery(session, order),
+    ])
+
+
+async def _settle_delivery_rewards(
+    session: AsyncSession, order: Order, reward: Callable[[AsyncSession, Order], Awaitable[bool]]
+) -> None:
+    """Run the reward steps; the follow-up row written with the delivery goes only when all succeeded."""
+    if await reward(session, order):
+        await close_followup(session, FollowupKind.DELIVERY, int(order.id))
+        await session.refresh(order)
+
+
+async def replay_delivery_rewards(session: AsyncSession, order_id: int) -> bool:
+    """Repeat the reward steps of a delivered order; True when nothing is left to do.
+
+    A sale that was voided or cancelled in the meantime earns nothing any more.
+    """
+    order = await session.scalar(
+        select(Order).where(Order.id == int(order_id))
+        .options(selectinload(Order.user), selectinload(Order.plan)).execution_options(populate_existing=True)
+    )
+    if order is None or order.status != OrderStatus.DELIVERED.value or is_gift_order(order):
+        return True
+    service = await session.get(UserService, int(order.service_id)) if order.service_id else None
+    if service is not None and (service.is_cancelled or service.cancellation_pending):
+        return bool(service.is_cancelled)
+    note = _order_note(order)
+    if note.startswith("renew:"):
+        return await _reward_renewal(session, order)
+    if is_mutation_order_note(note):
+        from app.services.service_addons import reward_addon_sale  # service_addons imports orders
+
+        return await reward_addon_sale(session, order)
+    return await _reward_new_sale(session, order)
 
 
 async def deliver_order(
@@ -2860,11 +2929,14 @@ async def deliver_order(
         # The services now carry the volume; drop the hold and settle the charge in the same commit.
         await release_volume_hold(session, volume_hold)
         await finish_charge(session, payg_charge, commit=False)
+        # A gift service is not a sale: it earns no points, cashback, invite gift or coupon.
+        is_sale = not is_gift_order(order)
+        if is_sale:
+            await open_followup(session, FollowupKind.DELIVERY, order_id)
         await session.commit()
         await session.refresh(order)
-        # A gift service is not a sale: it earns no points, cashback, invite gift or coupon.
-        if not is_gift_order(order):
-            await _reward_new_sale(session, order)
+        if is_sale:
+            await _settle_delivery_rewards(session, order, _reward_new_sale)
         return order
     except Exception as exc:
         if attempt is not None:
@@ -3233,18 +3305,7 @@ def _record_period_start(service: UserService, snapshot: dict | None, *, data_li
 
 
 async def _notify_renewal_delivered(session: AsyncSession, order: Order) -> None:
-    try:
-        from app.services.loyalty import consume_loyalty_discount_for_order, on_order_delivered
-
-        await consume_loyalty_discount_for_order(session, order)
-        await session.commit()
-        await on_order_delivered(session, order)
-    except Exception:
-        logger.warning("loyalty on_order_delivered renew failed order=%s", order.id, exc_info=True)
-    await grant_after_delivery(session, order)
-    await cashback_gift_after_delivery(session, order)
-    await reward_after_delivery(session, order)
-    await issue_after_delivery(session, order)
+    await _settle_delivery_rewards(session, order, _reward_renewal)
     await queue_auto_renew_offer(session, order)
 
 
@@ -3358,6 +3419,7 @@ async def apply_renewal(
         order.service_mutation_pending = False
         await release_volume_hold(session, volume_hold)
         await finish_charge(session, payg_charge, commit=False)
+        await open_followup(session, FollowupKind.DELIVERY, int(order.id))
         await session.commit()
         await session.refresh(order)
         await _notify_renewal_delivered(session, order)

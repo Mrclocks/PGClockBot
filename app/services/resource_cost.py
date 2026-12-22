@@ -92,6 +92,7 @@ JOB_LABELS: dict[str, str] = {
     "service_automation": "تمدید و افزایش خودکار",
     "service_reservations": "فعال‌سازی و برگشت رزرو بسته",
     "service_freezes": "پایان توقف سرویس‌ها",
+    "reward_followups": "تکمیل پاداش و برگشت ناتمام",
     "service_transfers": "تغییر لینک سرویس‌های منتقل‌شده",
     "service_link_resets": "پیگیری تغییر لینک مشتری",
     "expiry": "هشدار کمبود حجم و زمان",

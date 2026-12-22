@@ -24,6 +24,7 @@ from app.services.plan_category_impact import category_delete_confirms, uncatego
 from app.services.plan_form_options import apply_plan_form_options, resolve_plan_form_options
 from app.services.plan_hwid import form_template_id
 from app.services.plan_panel_groups import panel_groups_offered, resolve_plan_group_target
+from app.services.numbers import parse_int
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.renewal_carry import set_plan_carry_from_form
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
@@ -288,6 +289,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         from app.services.pg_quota import PgQuotaError, assert_user_plan_within_limits
         from app.services.plans_catalog import (
             parse_group_ids_from_form,
+            parse_plan_volume_gb,
             parse_user_plan_duration_days,
             plan_template_denial,
             require_catalog_owner_id,
@@ -296,8 +298,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         from app.services.shop_scope import ShopScopeError
 
         form = await request.form()
-        gb = float(data_limit_gb) if str(data_limit_gb).strip() else None
         try:
+            gb = parse_plan_volume_gb(data_limit_gb)
             days = parse_user_plan_duration_days(duration_days)
         except ValueError as e:
             return RedirectResponse(f"/plans?err={quote(str(e))}", status_code=303)
@@ -602,11 +604,11 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             session, "wholesale_enabled", "1" if enabled else "0", reseller_id=owner_id
         )
         try:
-            mn = max(1, int(float(str(form.get("wholesale_min_qty") or "5"))))
+            mn = max(1, parse_int(str(form.get("wholesale_min_qty") or "5")))
         except (TypeError, ValueError):
             mn = 5
         try:
-            mx = max(mn, int(float(str(form.get("wholesale_max_qty") or "20"))))
+            mx = max(mn, parse_int(str(form.get("wholesale_max_qty") or "20")))
         except (TypeError, ValueError):
             mx = max(mn, 20)
         await set_setting(session, "wholesale_min_qty", str(mn), reseller_id=owner_id)
@@ -743,6 +745,7 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
         from app.services.plans_catalog import (
             get_owned_plan,
             parse_group_ids_from_form,
+            parse_plan_volume_gb,
             parse_user_plan_duration_days,
             plan_template_denial,
         )
@@ -752,8 +755,8 @@ def register_plan_pages(  # noqa: C901 - counts the nested routes; each is liste
             return RedirectResponse("/plans?err=" + quote("پلن یافت نشد"), status_code=303)
 
         form = await request.form()
-        gb = float(data_limit_gb) if str(data_limit_gb).strip() else None
         try:
+            gb = parse_plan_volume_gb(data_limit_gb)
             days = parse_user_plan_duration_days(duration_days)
         except ValueError as e:
             return RedirectResponse(

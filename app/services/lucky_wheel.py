@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +35,7 @@ from app.services.loyalty import (
     points_balance,
 )
 from app.config import get_settings
+from app.services.db_safe import rollback_and_reload
 from app.services.formatting import format_toman, format_uptime
 from app.services.lucky_wheel_settings import (
     MAX_COOLDOWN,
@@ -810,6 +811,33 @@ async def _award_prize(
     return award
 
 
+async def _claim_win(session: AsyncSession, prize: LuckyWheelPrize) -> bool:
+    """Count one win in the database unless the prize's total cap is reached; undone by a rollback."""
+    claimed = await session.execute(
+        update(LuckyWheelPrize)
+        .where(
+            LuckyWheelPrize.id == int(prize.id),
+            or_(LuckyWheelPrize.max_wins_global.is_(None), LuckyWheelPrize.win_count < LuckyWheelPrize.max_wins_global),
+        )
+        .values(win_count=LuckyWheelPrize.win_count + 1)
+        .execution_options(synchronize_session=False)
+    )
+    return claimed.rowcount == 1
+
+
+async def _draw_available_prize(
+    session: AsyncSession, eligible: list[LuckyWheelPrize], *, random_fn: RandomFn | None
+) -> LuckyWheelPrize:
+    """Draw until a prize can still be won: a customer who took the last one a moment ago removes it."""
+    pool = list(eligible)
+    while pool:
+        prize = weighted_draw(pool, random_fn=random_fn)
+        if await _claim_win(session, prize):
+            return prize
+        pool.remove(prize)
+    raise ValueError("سقف جایزه‌ها پر شده؛ بعداً دوباره تلاش کنید")
+
+
 def grant_bonus_spins(state: LuckyWheelUserState, won: int) -> int:
     """Add won spins to the customer's bonus spins, up to the cap; returns how many were added."""
     before = int(state.bonus_spins_balance or 0)
@@ -851,13 +879,11 @@ async def spin(
         await _assert_regular_spin_allowed(session, user, cfg, state, scope)
     eligible = await _eligible_prizes(session, user, scope, bonus_spin=bonus)
     payment = await _pay_for_spin(session, user, state, cfg, key=key, scope=scope)
-
-    prize = weighted_draw(eligible, random_fn=random_fn)
-
-    if prize.max_wins_global is not None and int(prize.win_count or 0) >= int(
-        prize.max_wins_global
-    ):
-        raise ValueError("سقف این جایزه پر شده؛ دوباره تلاش کنید")
+    try:
+        prize = await _draw_available_prize(session, eligible, random_fn=random_fn)
+    except ValueError:
+        await rollback_and_reload(session, user)  # the spin gives nothing, so it costs nothing
+        raise
 
     spin_row = LuckyWheelSpin(
         user_id=int(user.id),
@@ -887,7 +913,6 @@ async def spin(
 
     try:
         award = await _award_prize(session, user, state, prize, spin_row, key=key, scope=scope, meta=meta)
-        prize.win_count = int(prize.win_count or 0) + 1
         if not payment.bonus:
             state.spins_today = int(state.spins_today or 0) + 1
             state.last_spin_at = _utc_now()

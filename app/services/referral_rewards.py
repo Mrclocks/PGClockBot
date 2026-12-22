@@ -162,14 +162,16 @@ async def reward_for_order(session: AsyncSession, order: Order, *,
     return reward
 
 
-async def reward_after_delivery(session: AsyncSession, order: Order) -> None:
-    """Best effort after a committed delivery: a reward failure never undoes the sale."""
+async def reward_after_delivery(session: AsyncSession, order: Order) -> bool:
+    """Best effort after a committed delivery: a reward failure never undoes the sale. False when it failed."""
     order_id = int(order.id)
     try:
         await reward_for_order(session, order)
     except Exception:  # noqa: BLE001 - optional reward after a committed delivery; logged
         logger.warning("referral reward failed order=%s", order_id, exc_info=True)
         await rollback_and_reload(session, order)  # the caller still reads the delivered order
+        return False
+    return True
 
 
 async def _claim_status(session: AsyncSession, reward_id: int, *, frm: RewardStatus, to: RewardStatus,
@@ -309,19 +311,23 @@ async def reverse_service_rewards(session: AsyncSession, service_id: int, *, rea
     return touched
 
 
-async def reverse_after_void(session: AsyncSession, *, order_id: int, reason: str) -> None:
-    """Best effort after a committed payment void; logged, never raised."""
+async def reverse_after_void(session: AsyncSession, *, order_id: int, reason: str) -> bool:
+    """Best effort after a committed payment void; logged, never raised. False when it failed."""
     try:
         await reverse_order_reward(session, int(order_id), reason=reason, refunded=True)
     except Exception:  # noqa: BLE001 - the void already committed; a failed reversal is logged
         logger.warning("referral reward reversal failed order=%s", order_id, exc_info=True)
         await rollback_quiet(session)
+        return False
+    return True
 
 
-async def reverse_after_cancellation(session: AsyncSession, *, service_id: int, reason: str, refunded: bool) -> None:
-    """Best effort after a committed service cancellation; logged, never raised."""
+async def reverse_after_cancellation(session: AsyncSession, *, service_id: int, reason: str, refunded: bool) -> bool:
+    """Best effort after a committed service cancellation; logged, never raised. False when it failed."""
     try:
         await reverse_service_rewards(session, int(service_id), reason=reason, refunded=refunded)
     except Exception:  # noqa: BLE001 - the cancellation already committed; a failed reversal is logged
         logger.warning("referral reward reversal failed service=%s", service_id, exc_info=True)
         await rollback_quiet(session)
+        return False
+    return True

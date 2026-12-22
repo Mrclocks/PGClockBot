@@ -31,6 +31,7 @@ from app.db.models import (
 )
 from app.services.cashback import reverse_after_refund
 from app.services.referral_rewards import reverse_after_cancellation
+from app.services.reward_followups import FollowupKind, close_followup, open_followup
 from app.services.reward_grants import cancel_after_cancellation as cancel_gifts_after_cancellation
 from app.services.cancellation_customer_notice import notify_cancellation_decision
 from app.services.cancellation_refund import RefundQuote, outside_window, period_payment, quote_refund, remaining_share
@@ -390,6 +391,7 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
         await session.execute(update(UserService).where(UserService.id == service.id).values(is_cancelled=True, cancellation_pending=False))
         await session.execute(update(ServiceAutomation).where(ServiceAutomation.service_id == service.id).values(
             renew_enabled=False, duration_enabled=False, volume_enabled=False))
+        await open_followup(session, FollowupKind.CANCELLATION, int(service.id), refunded=bool(amount))
         await session.commit()
         await session.refresh(row)
     except Exception:
@@ -400,10 +402,18 @@ async def approve_cancellation(session, request_id, *, shop_id, amount, actor, n
         await session.commit()
         raise ValueError("نتیجهٔ پنل نامشخص است؛ اعتبار واریز نشده و درخواست برای تلاش مجدد محفوظ است") from None
     # Reached only when this call moved the request to approved: the failure branch above raises.
-    if amount:
-        await reverse_after_refund(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}")
-    await reverse_after_cancellation(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}",
-                                     refunded=bool(amount))
-    await cancel_gifts_after_cancellation(session, service_id=int(service.id), reason=f"لغو سرویس #{int(service.id)}")
+    service_id = int(service.id)
+    if await reverse_cancelled_service_rewards(session, service_id, refunded=bool(amount)):
+        await close_followup(session, FollowupKind.CANCELLATION, service_id)
     await notify_cancellation_decision(session, request_id)
+    await session.refresh(row)
     return row
+
+
+async def reverse_cancelled_service_rewards(session: AsyncSession, service_id: int, *, refunded: bool) -> bool:
+    """Take back the rewards of the cancelled service's current period; False when a step must run again."""
+    reason = f"لغو سرویس #{int(service_id)}"
+    steps = [await reverse_after_refund(session, service_id=service_id, reason=reason)] if refunded else []
+    steps.append(await reverse_after_cancellation(session, service_id=service_id, reason=reason, refunded=refunded))
+    steps.append(await cancel_gifts_after_cancellation(session, service_id=service_id, reason=reason))
+    return all(steps)
