@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
+
 from app.services.pasarguard import PasarGuardError, as_any_list, as_list
 
 logger = logging.getLogger(__name__)
@@ -36,7 +38,7 @@ async def load_inbounds(client: Any) -> list[InboundRow]:
     tags = [tag for tag in map(_tag, as_any_list(await client.get_inbounds(), "inbounds")) if tag]
     try:
         details = {_tag(item): item for item in as_list(await client.get_inbounds_details(), "inbounds")}
-    except PasarGuardError:
+    except (PasarGuardError, httpx.HTTPError):
         logger.warning("PasarGuard inbound details are not available", exc_info=True)
         details = {}
     return [

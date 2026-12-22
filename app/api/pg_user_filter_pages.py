@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.pg_route_support import fragment_error, panel_error_text
+from app.api.pg_route_support import PANEL_FAILURES, fragment_error, panel_error_text
 from app.services.pasarguard import PasarGuardClient, PasarGuardError
 from app.services.pg_read import PgReadDenied, staff_pg_read_client
 from app.services.pg_user_list import may_filter_by_admin, parse_pg_user_query
@@ -45,7 +45,7 @@ def register_pg_user_filter_pages(app: FastAPI, *, render: Callable, require_pg_
             groups, admins = await asyncio.gather(_groups(client, staff), _admin_names(client, staff))
         except PgReadDenied as exc:
             return fragment_error(exc.message)
-        except PasarGuardError as exc:
+        except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         context = {
             "query": parse_pg_user_query(request.query_params, staff),
