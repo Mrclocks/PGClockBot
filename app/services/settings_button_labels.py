@@ -168,6 +168,7 @@ BTN_ADMIN_HUB_ITEMS: list[Field] = [
 ]
 
 BTN_ADMIN_SERVICE_CARE: list[Field] = [
+    ("btn_adm_trust", "اعتماد مشتریان", "text"),
     ("btn_adm_service_cleanup", "پاکسازی سرویس‌ها", "text"),
     ("btn_adm_server_tools", "سلامت و نگهداری سرور", "text"),
     ("btn_adm_order_purge", "حذف سفارش‌های رهاشده", "text"),
@@ -355,6 +356,7 @@ BTN_RESELLER_HUB_EXTRA: list[Field] = [
     ("btn_res_trial_users", "کاربران تست", "text"),
     ("btn_res_staff_audit", "گزارش کارکنان", "text"),
     ("btn_res_service_cleanup", "پاکسازی سرویس‌ها", "text"),
+    ("btn_res_trust", "اعتماد مشتریان", "text"),
     ("btn_res_order_purge", "حذف سفارش‌های رهاشده", "text"),
 ]
 
