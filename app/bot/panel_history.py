@@ -68,6 +68,8 @@ VIEW_FAMILIES: tuple[str, ...] = (
     "res:users:", "res:user:", "res:cancel:view:",
     "cnrv:v:", "payvoid:v:", "autorv:v:", "stk:l:", "stk:v:", "tru:l:", "saud:l:",
     "svc:auto:",
+    # The customer's own order: paying and cancelling are buttons of their own.
+    "myord:v:",
     # The reservation screen shows the open reservation or the plans; paying needs a confirm.
     "svc:rsv:",
     # Renewal and pack pickers only list choices until the customer confirms.
