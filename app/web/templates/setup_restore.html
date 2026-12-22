@@ -120,5 +120,6 @@
     <div class="auth-foot">© ۲۰۲۶ MrClockBot</div>
   </div>
 </div>
+<script src="/static/flash-icons.js?v={{ asset_v('flash-icons.js') if asset_v is defined else app_version }}"></script>
 <script src="/static/setup-restore.js?v={{ asset_v('setup-restore.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {% endblock %}

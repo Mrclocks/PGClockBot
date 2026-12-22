@@ -209,6 +209,8 @@ html[data-theme="light"] .btn-warn { color: var(--btn-fg, var(--brand-fg)) !impo
 .ds .settings-card > h2, .ds .edit-section-head h3, .ds .edit-section > h3 { margin: 0; font-size: var(--fs-3); font-weight: 700; line-height: 1.4; }
 .ds .settings-card > h2 + p.muted { margin-top: calc(var(--g2) - var(--box-gap)); }
 .ds .edit-section-head { display: flex; flex-direction: column; gap: var(--g1); margin: 0; }
+/* A section title with its status badge at the far end of the same line. */
+.ds .edit-section-title { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
 .ds .form-stack { display: flex; flex-direction: column; gap: var(--box-gap); }
 .ds .settings-grid { gap: var(--box-gap); }
 .ds .ds-body, .ds .settings-form, .ds .settings-main { display: flex; flex-direction: column; gap: var(--sec-gap); }

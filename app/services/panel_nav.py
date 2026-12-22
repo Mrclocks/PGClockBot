@@ -249,10 +249,11 @@ _STAFF_ACTIONS = _ItemSpec("staff_actions", "گزارش کارکنان", "/staff
 _SYSTEM_OWNER: tuple[_ItemSpec, ...] = (
     _DASHBOARD,
     _INBOX,
-    _ItemSpec("system_settings", "تنظیمات سیستم", "/settings?tab=system", "gear", _owner,
-              lambda loc: loc.is_panel_settings() or loc.path.startswith("/security")),
     _TOOLS,
     _STAFF_ACTIONS,
+    # Settings close the section, as in the shop section.
+    _ItemSpec("system_settings", "تنظیمات سیستم", "/settings?tab=system", "gear", _owner,
+              lambda loc: loc.is_panel_settings() or loc.path.startswith("/security")),
 )
 
 _SYSTEM_STAFF: tuple[_ItemSpec, ...] = (

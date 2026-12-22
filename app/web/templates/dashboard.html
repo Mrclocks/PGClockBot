@@ -10,6 +10,13 @@
   {%- endif %}
 {% endcall %}
 
+{#- First on the page (owner only): the bot server's CPU and memory, before the shop's numbers. #}
+{% if host_gauges %}
+{% set host = host_gauges %}
+{% set title = 'سرور ربات' %}
+{% set metrics_url = '/dashboard/metrics' %}
+{% include "_server_meters.html" %}
+{% endif %}
 {% if bot_setup_needed %}
 <div class="flash err dash-bot-setup">
   <div class="dash-bot-setup-inner">
@@ -141,10 +148,6 @@
 </div>
 {% endif %}
 {% if host_gauges %}
-{% set host = host_gauges %}
-{% set title = 'سرور ربات' %}
-{% set metrics_url = '/dashboard/metrics' %}
-{% include "_server_meters.html" %}
 {#- Last on the page: how the bot's own background work has run since it started (owner only). Same card as the
    other tables here: flush card, card title, compact table, one muted note. #}
 <section class="card card-flush" aria-label="کارهای پس‌زمینه">

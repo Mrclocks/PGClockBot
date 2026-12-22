@@ -193,6 +193,14 @@ def _meter(
     }
 
 
+def traffic_meter(used: int | None, limit: int | None) -> dict[str, Any]:
+    """A volume quota as a meter: share used, tone, and the used, limit and remaining amounts as text."""
+    return _meter(
+        label="حجم", used=used, limit=limit, used_label="مصرف‌شده", remain_label="باقی‌مانده",
+        format_value=format_bytes, kind="bytes",
+    )
+
+
 def _format_duration(seconds: float | int | None) -> str:
     if seconds is None:
         return "—"
@@ -426,15 +434,7 @@ async def build_reseller_pg_overview(
             format_value=lambda v: format_number(v) if v is not None else "—",
             kind="count",
         )
-        out["traffic"] = _meter(
-            label="حجم",
-            used=used_traffic,
-            limit=data_limit,
-            used_label="مصرف‌شده",
-            remain_label="باقی‌مانده",
-            format_value=format_bytes,
-            kind="bytes",
-        )
+        out["traffic"] = traffic_meter(used_traffic, data_limit)
         if lifetime is not None:
             out["lifetime_text"] = format_bytes(lifetime)
 
