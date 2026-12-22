@@ -18,8 +18,7 @@ from app.services.bot_pg_page_authz import authorize_bot_pg_page
 from app.services.formatting import format_message
 from app.services.pg_admin_visibility import admins_visible_to_client
 from app.services.pg_inbound_list import InboundRow, load_inbounds
-from app.services.pg_user_scope import is_full_pg_owner
-from app.services.shop_scope import is_platform_admin
+from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
@@ -37,7 +36,7 @@ def inbound_line(row: InboundRow) -> str:
 
 def _admin_rows(staff: dict | None) -> list[list[InlineKeyboardButton]]:
     rows = [[button("🛠 مدیریت ادمین‌ها", f"{ROOT}:as:0")]]
-    if staff and is_platform_admin(staff) and is_full_pg_owner(staff):
+    if is_platform_pg_owner(staff):
         rows.append([button("🔐 نقش‌ها", ROLES_CALLBACK)])
     return rows
 

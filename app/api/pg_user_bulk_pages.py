@@ -14,17 +14,12 @@ from app.services import pg_bulk_jobs as jobs
 from app.services.action_reasons import log_reasoned_action, reason_from_form
 from app.services.formatting import PG_USER_STATUS_FA
 from app.services.pg_user_list import STATUS_TABS
-from app.services.pg_user_scope import is_full_pg_owner
+from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.pg_user_sort import PG_USERS_PATH
-from app.services.shop_scope import is_platform_admin, resolve_shop_scope_id
+from app.services.shop_scope import resolve_shop_scope_id
 from app.services.staff_audit import actor_from_staff
 
 BULK_PATH = "/pg/users/bulk"
-
-
-def may_run_bulk_changes(staff: dict) -> bool:
-    """Only the platform's own account, and only while it is the PasarGuard owner."""
-    return is_platform_admin(staff) and is_full_pg_owner(staff)
 
 
 def _actor(staff: dict) -> str:
@@ -63,7 +58,7 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
         staff: dict = Depends(require_owner_page),
         session: AsyncSession = Depends(get_db),
     ):
-        if not may_run_bulk_changes(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(PG_USERS_PATH, err=jobs.OWNER_ONLY)
         context = await _page_context(session)
         context["flash_err"] = err or context["flash_err"]
@@ -73,14 +68,14 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
     async def pg_user_bulk_status(
         staff: dict = Depends(require_owner_page), session: AsyncSession = Depends(get_db)
     ) -> JSONResponse:
-        job = await jobs.open_job(session) if may_run_bulk_changes(staff) else None
+        job = await jobs.open_job(session) if is_platform_pg_owner(staff) else None
         return JSONResponse(jobs.progress(job) if job else {"open": False}, headers={"Cache-Control": "no-store"})
 
     @app.post(BULK_PATH)
     async def pg_user_bulk_review(
         request: Request, staff: dict = Depends(require_owner_page), session: AsyncSession = Depends(get_db)
     ) -> RedirectResponse:
-        if not may_run_bulk_changes(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(PG_USERS_PATH, err=jobs.OWNER_ONLY)
         try:
             await jobs.save_draft(session, pg_pages.get_pg(), await request.form(), actor=_actor(staff))
@@ -93,7 +88,7 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
         job_id: int, request: Request, staff: dict = Depends(require_owner_page),
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
-        if not may_run_bulk_changes(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(PG_USERS_PATH, err=jobs.OWNER_ONLY)
         try:
             reason = reason_from_form(await request.form())
@@ -111,7 +106,7 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
     async def pg_user_bulk_discard(
         job_id: int, staff: dict = Depends(require_owner_page), session: AsyncSession = Depends(get_db)
     ) -> RedirectResponse:
-        if not may_run_bulk_changes(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(PG_USERS_PATH, err=jobs.OWNER_ONLY)
         await jobs.discard_draft(session, job_id)
         return back_to(BULK_PATH)
@@ -120,7 +115,7 @@ def register_pg_user_bulk_pages(app: FastAPI, *, render: Callable, require_pg_pe
     async def pg_user_bulk_stop(
         job_id: int, staff: dict = Depends(require_owner_page), session: AsyncSession = Depends(get_db)
     ) -> RedirectResponse:
-        if not may_run_bulk_changes(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(PG_USERS_PATH, err=jobs.OWNER_ONLY)
         try:
             await jobs.stop_job(session, job_id)

@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.settings_tab_groups import (
     BOT_AREA,
     CUSTOMER_AREA,
@@ -90,6 +91,7 @@ class NavViewer:
     marketing_hrefs: tuple[str, ...] = ()
     # (label, href) of each tool the viewer may open; the sidebar entry and the panel search read it.
     tool_links: tuple[tuple[str, str], ...] = ()
+    can_manage_pg_roles: bool = False
 
     @property
     def is_admin(self) -> bool:
@@ -131,6 +133,7 @@ def viewer_from_context(
         can_manage_representatives=bool(identity.get("can_manage_representatives")),
         marketing_hrefs=tuple(str(s.href) for s in marketing_sections),
         tool_links=tuple((str(s.label), str(s.href)) for s in tool_sections),
+        can_manage_pg_roles=is_platform_pg_owner(staff),
     )
 
 
@@ -206,6 +209,11 @@ def _perm(*keys: str) -> Rule:
 
 def _pg(key: str) -> Rule:
     return lambda v: key in v.pg_perms
+
+
+def _pg_roles_rule(v: NavViewer) -> bool:
+    """The roles page opens with the admins page key and then asks for the PasarGuard owner."""
+    return "pg_admins" in v.pg_perms and v.can_manage_pg_roles
 
 
 def _owner(v: NavViewer) -> bool:
@@ -288,6 +296,7 @@ _PG_ITEMS: tuple[_ItemSpec, ...] = (
     _ItemSpec("pg_overview", "نمای کلی پاسارگارد", "/pg", "shield-check", _pg("pg_overview"), _exact("/pg")),
     _ItemSpec("pg_users", "کاربران", "/pg/users", "user", _pg("pg_users"), _starts("/pg/users")),
     _ItemSpec("pg_admins", "ادمین‌ها", "/pg/admins", "shield", _pg("pg_admins"), _starts("/pg/admins")),
+    _ItemSpec("pg_roles", "نقش ادمین‌ها", "/pg/roles", "key", _pg_roles_rule, _starts("/pg/roles")),
     _ItemSpec("pg_nodes", "نودها", "/pg/nodes", "nodes", _pg("pg_nodes"), _starts("/pg/nodes")),
     _ItemSpec("pg_groups", "گروه‌ها", "/pg/groups", "group", _pg("pg_groups"), _starts("/pg/groups")),
     _ItemSpec("pg_hosts", "هاست‌ها", "/pg/hosts", "globe", _pg("pg_hosts"), _starts("/pg/hosts")),

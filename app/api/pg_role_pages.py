@@ -1,4 +1,4 @@
-"""«نقش‌ها»: PasarGuard roles with their permissions and limits, for the panel's owner only."""
+"""«نقش ادمین‌ها»: PasarGuard roles with their permissions and limits, for the panel's owner only."""
 
 from __future__ import annotations
 
@@ -24,16 +24,10 @@ from app.services.pg_role_admin import (
     load_editable_role,
     load_new_role,
 )
-from app.services.pg_user_scope import is_full_pg_owner
-from app.services.shop_scope import is_platform_admin
+from app.services.pg_user_scope import is_platform_pg_owner
 
 ADMINS_PATH = "/pg/admins"
 ROLES_PATH = "/pg/roles"
-
-
-def may_manage_roles(staff: dict) -> bool:
-    """Only the platform's own account, and only while it is the PasarGuard owner."""
-    return is_platform_admin(staff) and is_full_pg_owner(staff)
 
 
 def register_pg_role_pages(app: FastAPI, *, render: Callable, require_pg_perm: Callable, get_db: Callable) -> None:
@@ -60,7 +54,7 @@ def _register_views(app: FastAPI, *, render: Callable, require_owner_page: Calla
     async def pg_roles_page(
         request: Request, ok: str = "", err: str = "", staff: dict = Depends(require_owner_page)
     ):
-        if not may_manage_roles(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         roles: list[dict[str, Any]] = []
         try:
@@ -68,16 +62,16 @@ def _register_views(app: FastAPI, *, render: Callable, require_owner_page: Calla
         except PANEL_FAILURES as exc:
             err = err or panel_error_text(exc)
         return render(request, "pg_roles.html", {
-            "roles": roles, "staff": staff, "flash_ok": ok, "flash_err": err, "active": "pg_admins",
+            "roles": roles, "staff": staff, "flash_ok": ok, "flash_err": err, "active": "pg_roles",
         })
 
     @app.get(ROLES_PATH + "/new", response_class=HTMLResponse)
     async def pg_role_new(request: Request, staff: dict = Depends(require_owner_page)) -> HTMLResponse:
-        return await show_form(request, None) if may_manage_roles(staff) else fragment_error(OWNER_ONLY)
+        return await show_form(request, None) if is_platform_pg_owner(staff) else fragment_error(OWNER_ONLY)
 
     @app.get(ROLES_PATH + "/{role_id:int}/edit", response_class=HTMLResponse)
     async def pg_role_edit(role_id: int, request: Request, staff: dict = Depends(require_owner_page)) -> HTMLResponse:
-        return await show_form(request, role_id) if may_manage_roles(staff) else fragment_error(OWNER_ONLY)
+        return await show_form(request, role_id) if is_platform_pg_owner(staff) else fragment_error(OWNER_ONLY)
 
 
 def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Callable) -> None:
@@ -85,7 +79,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
     async def pg_role_create(
         request: Request, staff: dict = Depends(require_owner_page), session: AsyncSession = Depends(get_db)
     ) -> RedirectResponse:
-        if not may_manage_roles(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         form = await request.form()
         try:
@@ -103,7 +97,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
         role_id: int, request: Request, staff: dict = Depends(require_owner_page),
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
-        if not may_manage_roles(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         form = await request.form()
         try:
@@ -123,7 +117,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
         role_id: int, request: Request, staff: dict = Depends(require_owner_page),
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
-        if not may_manage_roles(staff):
+        if not is_platform_pg_owner(staff):
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         try:
             reason = reason_from_form(await request.form())

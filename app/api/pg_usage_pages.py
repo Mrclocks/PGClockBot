@@ -15,8 +15,7 @@ from app.services.pg_usage_chart import read_admin_usage, read_node_usage, usage
 
 
 async def _node_usage(session: AsyncSession, staff: dict, node_id: int) -> tuple[str, Any]:
-    client, _as_owner = await pg_pages._staff_pg(session, staff)
-    return await read_node_usage(client, staff, node_id)
+    return await read_node_usage(await pg_pages.staff_pg_client(session, staff), staff, node_id)
 
 
 async def _admin_usage(session: AsyncSession, username: str) -> tuple[str, Any]:

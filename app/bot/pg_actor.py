@@ -20,8 +20,7 @@ from app.services import bot_feedback_texts as feedback
 from app.services.action_reasons import bot_actor
 from app.services.bot_pg_page_authz import authorize_bot_pg_page
 from app.services.bot_pg_user_authz import BotPgUserAction, BotPgUserGate, authorize_bot_pg_user_op
-from app.services.pg_user_scope import is_full_pg_owner
-from app.services.shop_scope import is_platform_admin
+from app.services.pg_user_scope import is_platform_pg_owner
 from app.services.staff_audit import StaffActor
 
 
@@ -56,7 +55,7 @@ class PgContext:
     async def panel_owner(self) -> PgActor:
         """The platform account while it is the PasarGuard owner: roles and bulk changes."""
         actor = await self.page("pg_admins", owner_only=True)
-        if not (is_platform_admin(actor.staff) and is_full_pg_owner(actor.staff)):
+        if not is_platform_pg_owner(actor.staff):
             raise ValueError(feedback.SYSTEM_OWNER_REQUIRED)
         return actor
 

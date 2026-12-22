@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from html.parser import HTMLParser
+import re
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -166,6 +167,12 @@ class RoleCreateAndDeleteTests(RolePageCase):
 
 
 class RoleAccessTests(RolePageCase):
+    @staticmethod
+    def open_items(page: str) -> set[str]:
+        """The links the menus mark as the open page."""
+        links = re.findall(r"<a [^>]*>", page)
+        return {re.search(r'href="([^"]*)"', link).group(1) for link in links if 'aria-current="page"' in link}
+
     async def assert_refused(self) -> None:
         self.assertEqual((await self.get_page(EDIT)).status_code, 403)
         self.assertEqual((await self.get_page(f"{ROLES}/new")).status_code, 403)
@@ -173,8 +180,9 @@ class RoleAccessTests(RolePageCase):
             self.assertIn("err", await self.post(path, {"name": "x", "reason": "cleanup"}))
         self.assertEqual(self.panel.writes, [])
 
-    async def test_the_owner_finds_the_page_from_the_admins(self) -> None:
+    async def test_the_owner_finds_the_page_in_the_menu_which_marks_it_as_open(self) -> None:
         self.assertIn(f'"{ROLES}"', (await self.get_page("/pg/admins")).text)
+        self.assertEqual(self.open_items((await self.get_page(ROLES)).text), {ROLES})
         page = (await self.get_page(ROLES)).text
         self.assertIn(EDIT, page)
         self.assertNotIn(f"{ROLES}/1/", page)
