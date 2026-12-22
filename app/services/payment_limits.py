@@ -27,6 +27,7 @@ OPEN_TOPUP_LIMIT_TEXT = "چند شارژ پرداخت‌نشده دارید؛ ا
 PENDING_REVIEW_LIMIT_TEXT = (
     "چند رسید شما هنوز در انتظار بررسی است؛ پس از بررسی آن‌ها رسید این پرداخت را دوباره بفرستید."
 )
+ONE_REVIEW_TEXT = "رسید قبلی شما هنوز در انتظار بررسی است؛ پس از بررسی آن، رسید این پرداخت را دوباره بفرستید."
 
 
 class PaymentLimitError(ValueError):
@@ -64,9 +65,9 @@ async def assert_open_topup_room(
 
 
 async def assert_review_room(
-    session: AsyncSession, *, user_id: int, shop_id: int | None, payment_id: int
+    session: AsyncSession, *, user_id: int, shop_id: int | None, payment_id: int, limit: int = PENDING_REVIEW_LIMIT
 ) -> None:
-    """Refuse a receipt that would open a new review while ``PENDING_REVIEW_LIMIT`` others wait.
+    """Refuse a receipt that would open a new review while ``limit`` others wait.
 
     Only photos the customer sent count: gateway and settlement records keep a
     ``channel:reference`` marker in ``receipt_file_id``, and a Telegram file id never
@@ -85,5 +86,5 @@ async def assert_review_room(
             ~Payment.receipt_file_id.contains(":"),
         )
     )
-    if int(waiting or 0) >= PENDING_REVIEW_LIMIT:
-        raise PaymentLimitError(PENDING_REVIEW_LIMIT_TEXT)
+    if int(waiting or 0) >= limit:
+        raise PaymentLimitError(PENDING_REVIEW_LIMIT_TEXT if limit > 1 else ONE_REVIEW_TEXT)
