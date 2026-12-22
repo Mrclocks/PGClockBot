@@ -74,8 +74,9 @@ EVENT_GONE = "این مورد پیدا نشد یا قبلاً برگردانده
 PAYMENT_NOT_FOUND = "پرداخت پیدا نشد"
 NOT_JUDGED = "فقط برای رسید تأییدشده، ردشده یا ابطال‌شده می‌شود رسید جعلی ثبت کرد"
 ALREADY_FAKE = "این رسید قبلاً جعلی ثبت شده است"
-# Receipts of a Stars payment are references, not photos a customer sent.
-_STARS_PREFIX = "stars:"
+# A gateway or Stars payment keeps a «channel:reference» here; the file id of a customer's photo has no colon.
+_REFERENCE_MARK = ":"
+ROW_ID_MAX = 2**31 - 1
 # Namespace for ``pg_advisory_xact_lock(namespace, user)``; any constant unique to this module.
 _LOCK_NAMESPACE = 7_301_184
 _JUDGED_STATUSES = frozenset(
@@ -184,9 +185,14 @@ def trust_note(trust: Trust) -> str:
     return "، ".join(parts)
 
 
+def _is_row_id(value: int) -> bool:
+    """Whether an id from the address can name a row; a larger one would fail in the database."""
+    return 1 <= int(value) <= ROW_ID_MAX
+
+
 def _has_photo(payment: Payment) -> bool:
     receipt = (payment.receipt_file_id or "").strip()
-    return bool(receipt) and not receipt.startswith(_STARS_PREFIX)
+    return bool(receipt) and _REFERENCE_MARK not in receipt
 
 
 async def _add_event(session: AsyncSession, payment: Payment, shop_id: int | None, **values: object) -> bool:
@@ -295,7 +301,7 @@ async def flag_fake(session: AsyncSession, shop_id: int | None, payment_id: int,
     For an approved payment that can no longer be voided, or one rejected for a milder reason. Money and
     services do not change.
     """
-    payment = await session.get(Payment, int(payment_id))
+    payment = await session.get(Payment, int(payment_id)) if _is_row_id(payment_id) else None
     order = await session.get(Order, int(payment.order_id)) if payment and payment.order_id else None
     if payment is None or payment_shop_id(payment, order) != shop_id:
         raise TrustError(PAYMENT_NOT_FOUND)
@@ -318,6 +324,8 @@ async def reverse_event(
     session: AsyncSession, shop_id: int | None, user_id: int, event_id: int, *, note: str, actor: StaffActor
 ) -> None:
     """Undo one event of the shop's customer, once; the caller commits."""
+    if not (_is_row_id(user_id) and _is_row_id(event_id)):
+        raise TrustError(EVENT_GONE)
     undone = await session.execute(
         update(CustomerTrustEvent)
         .where(
@@ -336,7 +344,7 @@ async def reverse_event(
 
 async def viewable_customer(session: AsyncSession, shop_id: int | None, user_id: int) -> BotUser:
     """A customer whose standing staff of ``shop_id`` may read; anyone else reads as missing."""
-    user = await session.get(BotUser, int(user_id))
+    user = await session.get(BotUser, int(user_id)) if _is_row_id(user_id) else None
     if user is None or not (shop_id is None or await is_shop_customer(session, user, shop_id)):
         raise TrustError(NOT_FOUND)
     return user
@@ -344,6 +352,8 @@ async def viewable_customer(session: AsyncSession, shop_id: int | None, user_id:
 
 async def trust_customer(session: AsyncSession, shop_id: int | None, user_id: int) -> BotUser:
     """The customer whose score staff of ``shop_id`` may change; never the shop itself or its staff."""
+    if not _is_row_id(user_id):
+        raise TrustError(NOT_FOUND)
     if shop_id is not None:
         try:
             return await adjustable_customer(session, shop_id, user_id)

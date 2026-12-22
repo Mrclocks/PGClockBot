@@ -77,6 +77,16 @@ class TrustCase(PostgresTestCase):
 
 
 class ScoreTests(TrustCase):
+    async def test_a_gateway_record_is_not_a_receipt_a_customer_sent(self) -> None:
+        for reference in ("psp:zarinpal:123", "card_auto:awaiting:9", "stars:abc"):
+            with self.subTest(reference=reference):
+                await self.approve(await self.topup(receipt=reference))
+                await self.reject(await self.topup(receipt=reference), "fake")
+                paid = await self.topup(status="approved", receipt=reference)
+                with self.assertRaisesRegex(trust.TrustError, trust.NOT_JUDGED):
+                    await self.run_with(trust.flag_fake, SHOP, paid, ACTOR)
+        self.assertEqual(await self.standing(), trust.Trust())
+
     async def test_a_customer_without_events_starts_normal(self) -> None:
         self.assertEqual(await self.standing(), trust.Trust(70, "normal", 0, 0))
 

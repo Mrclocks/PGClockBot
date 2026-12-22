@@ -82,6 +82,14 @@ class TrustPageTests(PostgresTestCase):
         self.assertEqual((await self.call(MANAGER, "GET", f"{PAGE}/{STRANGER}")).status_code, 404)
         self.assertEqual((await self.call(OTHER_SHOP, "GET", f"{PAGE}/{BUYER}")).status_code, 404)
 
+    async def test_numbers_beyond_the_column_read_as_missing(self) -> None:
+        huge = 10**20
+        self.assertEqual((await self.call(OWNER, "GET", f"{PAGE}/{huge}")).status_code, 404)
+        self.assertEqual((await self.call(MANAGER, "GET", f"{PAGE}?page={huge}")).status_code, 200)
+        response = await self.call(MANAGER, "POST", f"{PAGE}/{BUYER}/events/{huge}/reverse", note="اشتباه بود")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("err=", (await self.call(MANAGER, "POST", f"/payments/{huge}/fake")).headers["location"])
+
     async def test_without_the_payments_permission_nothing_opens(self) -> None:
         self.assertEqual((await self.call(NO_ACCESS, "GET", PAGE)).status_code, 403)
 

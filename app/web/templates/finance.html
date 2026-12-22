@@ -296,12 +296,15 @@
                     data-reject-label="پرداخت {{ p.id | num }}، {{ p.amount | money }} تومان">{{ icon('close', 'btn-ico') }}رد</button>
             {% endif %}
             {% endif %}
+            {# A gateway or Stars payment keeps a «channel:reference» here, not a photo. #}
+            {% set has_photo = p.receipt_file_id and ':' not in (p.receipt_file_id|string) %}
             {% if can_void_row %}
             <button type="button" class="btn btn-danger btn-sm" data-payment-void-open="{{ p.id }}"
+                    data-void-photo="{{ '1' if has_photo else '' }}"
                     data-void-topup="{{ '1' if p.is_wallet_topup else '' }}"
                     data-void-amount="{{ p.amount | money }}">{{ icon('close', 'btn-ico') }}ابطال</button>
             {% endif %}
-            {% if can_flag_fake and p.status in ['approved', 'rejected', 'voided'] and p.receipt_file_id and not (p.receipt_file_id|string).startswith('stars:') and p.id not in fake_payments %}
+            {% if can_flag_fake and p.status in ['approved', 'rejected', 'voided'] and has_photo and p.id not in fake_payments %}
             <form method="post" action="/payments/{{ p.id }}/fake" data-confirm="رسید این پرداخت جعلی ثبت شود؟ امتیاز اعتماد مشتری کم می‌شود؛ مبلغ و سرویس تغییری نمی‌کند." data-confirm-title="ثبت رسید جعلی" data-confirm-danger="1" data-confirm-label="ثبت شود">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button class="btn btn-ghost btn-sm" type="submit">{{ icon('shield-alert', 'btn-ico') }}ثبت رسید جعلی</button>
@@ -533,7 +536,7 @@
         <div class="ds-rows" id="payment-void-refund-field">
           {{ ds_switch('refund_to_wallet', 'مبلغ به کیف پول مشتری برگردد') }}
         </div>
-        <div class="ds-rows">
+        <div class="ds-rows" id="payment-void-fake-field">
           {{ ds_switch('is_fake', 'رسید جعلی بود', 'امتیاز اعتماد مشتری در این فروشگاه کم می‌شود. مشتری این را نمی‌بیند.') }}
         </div>
         <p class="ds-desc" id="payment-void-topup-note" hidden>مبلغ شارژ از کیف پول مشتری کم می‌شود؛ اگر مشتری آن را خرج کرده باشد ابطال انجام نمی‌شود.</p>
