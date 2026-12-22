@@ -27,6 +27,8 @@ class HostCreateClientTests(RoutesHarness):
             ("app.services.principal_pg_authz.staff_may_pg_page", lambda *_a, **_k: True),
             ("app.api.pg_pages.staff_pg_action", lambda *_a, **_k: True),
             ("app.api.pg_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.services.pg_object_edit.staff_pg_action", lambda *_a, **_k: True),
+            ("app.services.pg_object_edit.assert_can_mutate_owned_users", AsyncMock()),
             ("app.api.pg_pages.get_pg", lambda: self.platform_panel),
             ("app.api.pg_pages.get_pg_for_reseller", self.shop_lookup),
         ):

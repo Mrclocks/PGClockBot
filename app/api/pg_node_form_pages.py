@@ -13,23 +13,10 @@ from app.api import pg_pages
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.pg_core_choices import core_choices
 from app.services.pg_form_numbers import RESET_STRATEGIES
-from app.services.pg_node_form import new_node_values, node_edit_payload, node_form_values
-from app.services.pg_object_scope import assert_owned_node
+from app.services.pg_node_form import new_node_values, node_form_values
+from app.services.pg_object_edit import NOT_ALLOWED, edit_node, load_node
 
 NODES_PATH = "/pg/nodes"
-NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
-OUT_OF_SCOPE = "نود خارج از دسترسی شماست"
-
-
-async def _owned_node(session: AsyncSession, staff: dict, node_id: int) -> tuple[Any, dict[str, Any]]:
-    """The actor's own client and the node; ``ValueError`` when the node may not be edited."""
-    if not pg_pages.staff_pg_action(staff, "nodes", "update"):
-        raise ValueError(NOT_ALLOWED)
-    client, _as_owner = await pg_pages._staff_pg(session, staff)
-    node = await assert_owned_node(client, staff, node_id)
-    if node is None:
-        raise ValueError(OUT_OF_SCOPE)
-    return client, node
 
 
 def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_perm: Callable, get_db: Callable) -> None:
@@ -62,7 +49,8 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
         session: AsyncSession = Depends(get_db),
     ) -> HTMLResponse:
         try:
-            client, node = await _owned_node(session, staff, node_id)
+            client, _as_owner = await pg_pages._staff_pg(session, staff)
+            node = await load_node(client, staff, node_id)
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return await node_form(request, client, staff, node_id, node_form_values(node))
@@ -76,10 +64,8 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
     ) -> RedirectResponse:
         form = await request.form()
         try:
-            client, node = await _owned_node(session, staff, node_id)
-            payload = node_edit_payload(node, form)
-            if payload:
-                await client.modify_node(node_id, payload)
+            client, _as_owner = await pg_pages._staff_pg(session, staff)
+            saved = await edit_node(client, staff, node_id, form)
         except PANEL_FAILURES as exc:
             return back_to(NODES_PATH, err=panel_error_text(exc))
-        return back_to(NODES_PATH, ok="نود ذخیره شد" if payload else "چیزی تغییر نکرده بود")
+        return back_to(NODES_PATH, ok="نود ذخیره شد" if saved else "چیزی تغییر نکرده بود")

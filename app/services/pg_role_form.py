@@ -267,6 +267,12 @@ def role_change(
     return {**top, **{key: value for key, value in sections.items() if value != _section(role, key)}}
 
 
+def changes_text(name: str, change: Mapping[str, Any]) -> str:
+    """Which parts of the role changed, for the staff log."""
+    labels = dict.fromkeys(SECTION_LABELS.get(key, "رفتار با حجم پر یا غیرفعال") for key in change)
+    return f"{name}: {'، '.join(labels)}"
+
+
 def _bounds(limits: Mapping[str, Any], row: tuple[LimitField, ...]) -> str:
     low, high = (limit.text(limits) for limit in row)
     low, unit = low if low != "0" else "", row[0].unit

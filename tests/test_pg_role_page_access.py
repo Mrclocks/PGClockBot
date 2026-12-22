@@ -67,6 +67,7 @@ class PgRoleCase(RoutesHarness):
             ("app.services.pg_staff_access.fetch_pg_admin_gate", gate),
             ("app.services.pg_staff_access._PG_GATE_CACHE", {}),
             ("app.api.pg_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.services.pg_object_edit.assert_can_mutate_owned_users", AsyncMock()),
             ("app.api.pg_pages.notify_customers", AsyncMock()),
         ):
             patcher = patch(target, value)
@@ -357,6 +358,7 @@ class QuotaRefusalTests(PgRoleCase):
         quota, provision = PgQuotaError("quota closed"), ProvisionError("quota closed")
         for target, error in (("app.api.pg_pages.assert_can_mutate_owned_users", quota),
                               ("app.services.pg_quota.assert_can_mutate_owned_users", quota),
+                              ("app.services.pg_object_edit.assert_can_mutate_owned_users", quota),
                               ("app.api.pg_pages.assert_provision_create", provision),
                               ("app.api.pg_pages.assert_provision_modify", provision)):
             patcher = patch(target, AsyncMock(side_effect=error))
