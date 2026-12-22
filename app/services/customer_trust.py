@@ -203,6 +203,13 @@ async def _add_event(session: AsyncSession, payment: Payment, shop_id: int | Non
     return added is not None
 
 
+async def lock_trust(session: AsyncSession, user_id: int) -> None:
+    """Hold this customer's trust until the caller commits, so the next decision sees this one."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(:namespace, :user)"), {"namespace": _LOCK_NAMESPACE, "user": int(user_id)}
+    )
+
+
 async def _undo_payment_events(
     session: AsyncSession, payment_id: int, kinds: tuple[str, ...], *, actor: str, note: str
 ) -> None:
@@ -251,9 +258,7 @@ async def record_approval(
     shop_id = payment_shop_id(payment, order)
     user_id = int(payment.user_id)
     # Two receipts approved at the same moment must not both see room under the cap.
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(:namespace, :user)"), {"namespace": _LOCK_NAMESPACE, "user": user_id}
-    )
+    await lock_trust(session, user_id)
     now = datetime.now(timezone.utc)
     earned = await session.scalar(
         select(func.coalesce(func.sum(CustomerTrustEvent.delta), 0)).where(

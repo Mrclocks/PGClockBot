@@ -55,6 +55,7 @@ from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_pay
 from app.services.payment_limits import assert_open_topup_room
 from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision
 from app.services.customer_trust import record_approval, record_rejection
+from app.services.trust_limits import assert_method_open, block_after_fakes
 from app.services.delivery_recovery_policy import DELIVERING_STALE_AFTER, DELIVERY_IN_PROGRESS
 from app.services.pg_read_resilience import outside_web_read_budget
 from app.services.pasarguard import (
@@ -108,7 +109,8 @@ from app.services.volume_allocation import (
     is_hard_panel_rejection,
     release_volume_hold,
 )
-from app.services.receipt_reject_reasons import STAFF_CLEANUP, RejectReason
+from app.services.receipt_reject_reasons import CODE_FAKE, STAFF_CLEANUP, RejectReason
+from app.services.shop_scope import payment_shop_id
 from app.services.staff_audit import StaffActor
 from app.services.service_period import clear_period_start, record_period_start
 from app.services.wallet import credit_wallet, debit_wallet
@@ -1852,6 +1854,7 @@ async def start_method_payment(
 ) -> Payment:
     """Atomically claim a payable order → AWAITING_RECEIPT (blocks wallet race)."""
     await _require_checkout_contact(session, order)
+    await assert_method_open(session, int(order.reseller_id) if order.reseller_id else None, int(user_id), method)
     order_id = int(order.id)
     with session.no_autoflush:
         claim = await session.execute(
@@ -2397,6 +2400,8 @@ async def reject_payment(
         session, payment, order, action=ACTION_REJECT, reviewer_tg=reviewer_tg, actor=actor
     )
     await record_rejection(session, payment, order, reason, decided_by)
+    if reason.code == CODE_FAKE:
+        await block_after_fakes(session, payment_shop_id(payment, order), int(payment.user_id))
     await session.commit()
     if sync_review_cards:
         await _sync_payment_review_messages(session, payment_id, bot=bot)
@@ -2922,6 +2927,7 @@ async def create_wallet_topup(
     if wallet_shop_id is None:
         wallet_shop_id = current_shop_reseller_id()
     shop_id = int(wallet_shop_id) if wallet_shop_id else None
+    await assert_method_open(session, shop_id, int(user_id), method)
     await assert_open_topup_room(session, user_id=int(user_id), shop_id=shop_id)
     payment = Payment(
         user_id=user_id,

@@ -1744,6 +1744,8 @@ async def seed_reseller_shop_settings(session: AsyncSession, reseller_user_id: i
         "service_freeze_plans",
         "receipt_risk_enabled",
         "receipt_risk_hold_auto_approve",
+        "trust_enforcement_enabled",
+        "trust_auto_block_enabled",
         "connection_guides",
         "btn_guides",
         "btn_guide_open_link",

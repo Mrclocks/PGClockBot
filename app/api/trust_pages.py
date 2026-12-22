@@ -28,6 +28,7 @@ from app.services.shop_manual_adjust import (
     parse_whole_number,
 )
 from app.services.staff_audit import actor_from_staff
+from app.services.trust_limits import block_after_fakes
 
 PAGE = "/trust"
 SEARCH_MAX = 64
@@ -167,6 +168,7 @@ def register_trust_pages(
         shop_id = _shop_of(staff)
         try:
             user_id = await trust.flag_fake(session, shop_id, payment_id, actor_from_staff(staff, shop_id=shop_id))
+            await block_after_fakes(session, shop_id, user_id)
             await session.commit()
         except trust.TrustError as exc:
             await rollback_quiet(session)

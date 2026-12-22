@@ -900,6 +900,8 @@
   "trial_require_contact": "0",
   "trial_require_iran_phone": "0",
   "trial_show_claimed": "1",
+  "trust_auto_block_enabled": "0",
+  "trust_enforcement_enabled": "0",
   "user_alert_low_days": "0",
   "user_alert_low_enabled": "0",
   "user_alert_low_time_pct": "20",

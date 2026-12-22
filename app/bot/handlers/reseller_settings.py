@@ -70,6 +70,7 @@ from app.services.settings_message_texts import (
     MESSAGE_TEXT_SUBS,
     PROFILE_BOT_FIELDS,
 )
+from app.services.trust_settings import BOT_FIELDS as TRUST_BOT_FIELDS
 from app.services.receipt_risk import BOT_FIELDS as RECEIPT_RISK_BOT_FIELDS
 from app.services.service_cancellation_settings import BOT_FIELDS as SERVICE_CANCEL_BOT_FIELDS, GROUP_TITLE as SERVICE_CANCEL_GROUP
 from app.services.lucky_wheel_settings import BOT_FIELDS as WHEEL_BOT_FIELDS, GROUP_TITLE as WHEEL_GROUP
@@ -264,6 +265,7 @@ SECTIONS: dict[str, dict] = {
             ("receipt_dup", "بررسی رسید", [
                 ("receipt_dup_policy", "رسید تکراری", "select"),
                 *RECEIPT_RISK_BOT_FIELDS,
+                *TRUST_BOT_FIELDS,
                 *RECEIPT_MATCH_FIELDS,
             ]),
             ("naming", "نام در پاسارگارد", [
