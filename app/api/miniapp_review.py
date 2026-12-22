@@ -11,6 +11,7 @@ import logging
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.miniapp_pages import _no_store
@@ -33,6 +34,12 @@ from app.services.redact import user_safe_error
 logger = logging.getLogger(__name__)
 
 _ID_MAX = 2**31 - 1
+
+
+class RejectBody(BaseModel):
+    """``reason`` is the reference of one of the queue's reasons."""
+
+    reason: str = Field("", max_length=48)
 
 
 def _review_http_error(exc: ReviewError) -> HTTPException:
@@ -94,10 +101,12 @@ def register_miniapp_review(app: FastAPI, *, get_db) -> None:
         return _no_store({"ok": True, "message": message})
 
     @app.post("/api/mini/review/{payment_id}/reject")
-    async def mini_review_reject(payment_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+    async def mini_review_reject(
+        payment_id: int, body: RejectBody, request: Request, session: AsyncSession = Depends(get_db)
+    ):
         reviewer = await _reviewer(session, request)
         try:
-            await reject_receipt(session, reviewer, _valid_id(payment_id))
+            await reject_receipt(session, reviewer, _valid_id(payment_id), body.reason)
         except ReviewError as exc:
             await rollback_quiet(session)
             raise _review_http_error(exc) from None

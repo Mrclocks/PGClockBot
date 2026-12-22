@@ -28,7 +28,7 @@ class FinanceFlashErrorTests(RoutesHarness):
     async def _flash(self, action: str, failure: Exception) -> str:
         target = "approve_payment" if action == "approve" else "reject_payment"
         with patch(f"app.api.order_review_pages.{target}", AsyncMock(side_effect=failure)):
-            response = await self.call(OWNER_SESSION, "POST", f"/payments/51/{action}")
+            response = await self.call(OWNER_SESSION, "POST", f"/payments/51/{action}", data={"reason": "s.unreadable"})
         return parse_qs(urlsplit(response.headers["location"]).query).get("err", [""])[0]
 
     async def test_internal_error_text_is_not_flashed_to_the_operator(self):
