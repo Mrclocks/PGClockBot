@@ -593,9 +593,11 @@ async def run_pg_admin_subscription_tick() -> None:
     """Expire due PG-admin subscriptions (reseller + pg_staff shared clock)."""
     try:
         async with SessionLocal() as session:
+            from app.services.billing_suspend import finish_pending_suspensions
             from app.services.pg_admin_subscription import run_subscription_expiry_tick
 
             stats = await run_subscription_expiry_tick(session)
+            await finish_pending_suspensions(session)
             if stats.get("expired") or stats.get("warned") or stats.get("errors"):
                 logger.info("pg admin subscription tick: %s", stats)
     except Exception:

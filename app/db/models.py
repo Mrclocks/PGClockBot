@@ -1690,6 +1690,9 @@ class BroadcastUnreachable(Base):
 
 class ResellerProfile(Base):
     __tablename__ = "reseller_profiles"
+    __table_args__ = (
+        Index("ix_reseller_profiles_access_pending", "id", postgresql_where=text("billing_access_pending")),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id"), unique=True)
@@ -1752,6 +1755,8 @@ class ResellerProfile(Base):
     billing_suspended_user_ids: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True
     )  # JSON list of PG user ids disabled by suspend
+    # The panel has not confirmed every step of the last suspension or of its end.
+    billing_access_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # After True: shop wallet is SoT; billing_balance is kept as a mirror
     payg_wallet_linked: Mapped[bool] = mapped_column(Boolean, default=False)
     capacity_warned_at: Mapped[Optional[datetime]] = mapped_column(
@@ -2375,6 +2380,7 @@ class PgAdminSubscription(Base):
 
     __tablename__ = "pg_admin_subscriptions"
     __table_args__ = (
+        Index("ix_pg_admin_subscriptions_access_pending", "id", postgresql_where=text("access_pending")),
         Index(
             "ix_pg_admin_subscriptions_limits_pending",
             "id",
@@ -2399,6 +2405,8 @@ class PgAdminSubscription(Base):
     extra_users_purchased: Mapped[int] = mapped_column(Integer, default=0)
     expired_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     expiry_disabled_user_ids: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # The panel has not confirmed every step of the last expiry or of the return after it.
+    access_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     last_renewed_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

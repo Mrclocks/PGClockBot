@@ -6,7 +6,6 @@ PAYG profiles are skipped (no time gate). Mid-period add-ons do not extend expir
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
@@ -25,8 +24,15 @@ from app.db.models import (
 )
 from app.services.billing import BILLING_MODE_PAYG, GB, is_payg
 from app.services.db_safe import rollback_quiet
-from app.services.account_hold_guard import defer_reenable_to_holds, defer_shop_reenable_to_hold
-from app.services.service_freeze_guard import frozen_pg_user_ids
+from app.services.account_hold_guard import defer_shop_reenable_to_hold
+from app.services.shop_access_cut import (
+    PanelUsersUnreadable,
+    bring_users_back,
+    dump_id_list,
+    parse_id_list,
+    switch_user,
+    users_to_cut,
+)
 from app.services.formatting import format_toman
 from app.services.org_principals import DEPTH_TWO
 from app.services.representative_limits import push_family_limits
@@ -139,27 +145,6 @@ async def read_live_pg_admin_capacity(pg_username: str) -> tuple[int, int]:
     data_limit_bytes, users = extract_admin_capacity(admin, role)
     gb = -(-data_limit_bytes // GB) if data_limit_bytes > 0 else 0
     return gb, users
-
-
-def _parse_id_list(raw: str | None) -> list[int]:
-    if not raw:
-        return []
-    try:
-        data = json.loads(raw)
-    except (TypeError, ValueError, json.JSONDecodeError):
-        return []
-    out: list[int] = []
-    if isinstance(data, list):
-        for x in data:
-            try:
-                out.append(int(x))
-            except (TypeError, ValueError):
-                continue
-    return out
-
-
-def _dump_id_list(ids: list[int]) -> str:
-    return json.dumps([int(x) for x in ids], separators=(",", ":"))
 
 
 def _total_gb(sub: PgAdminSubscription | None) -> int:
@@ -734,12 +719,107 @@ async def _set_web_active_for_pg_admin(
 
 async def _expire_claim_still_held(session: AsyncSession, sub_id: int, claimed_expired_at: datetime) -> bool:
     """True when this expire claim still owns the row (a concurrent renew clears ``expired_at``)."""
-    row = await session.get(PgAdminSubscription, int(sub_id))
-    if row is None or row.access_status != STATUS_EXPIRED or row.expired_at is None:
+    row = (await session.execute(
+        select(PgAdminSubscription.access_status, PgAdminSubscription.expired_at)
+        .where(PgAdminSubscription.id == int(sub_id))
+    )).one_or_none()
+    if row is None or row.access_status != STATUS_EXPIRED:
         return False
-    left = _as_aware(row.expired_at)
-    right = _as_aware(claimed_expired_at)
-    return left is not None and right is not None and left == right
+    return row.expired_at is not None and _as_aware(row.expired_at) == _as_aware(claimed_expired_at)
+
+
+async def _claim_expiry(session: AsyncSession, sub_id: int, now: datetime) -> bool:
+    """Atomically end a due subscription; ``access_pending`` stays on until the panel confirmed the cut."""
+    claimed = await session.execute(
+        update(PgAdminSubscription)
+        .where(
+            PgAdminSubscription.id == sub_id,
+            PgAdminSubscription.access_status == STATUS_ACTIVE,
+            PgAdminSubscription.expires_at.is_not(None),
+            PgAdminSubscription.expires_at <= now,
+        )
+        .values(access_status=STATUS_EXPIRED, expired_at=now, access_pending=True)
+        .execution_options(synchronize_session=False)
+    )
+    return claimed.rowcount == 1
+
+
+async def _update_held_claim(session: AsyncSession, sub_id: int, claimed_at: datetime, **values: Any) -> bool:
+    """Write ``values`` while the expiry still owns the row; a renewal in between keeps its own."""
+    result = await session.execute(
+        update(PgAdminSubscription)
+        .where(
+            PgAdminSubscription.id == sub_id,
+            PgAdminSubscription.access_status == STATUS_EXPIRED,
+            PgAdminSubscription.expired_at == claimed_at,
+        )
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    return result.rowcount == 1
+
+
+async def _give_back_after_renewal(
+    session: AsyncSession, sub: PgAdminSubscription, cut_ids: list[int], stats: dict[str, int]
+) -> None:
+    """A renewal won while the cut was running: turn on again what this run turned off."""
+    stats["aborted"] = 1
+    try:
+        await session.refresh(sub)
+        await restore_subscription_access(session, sub, commit=False, also_enable_user_ids=cut_ids)
+        await session.commit()
+    except Exception:
+        logger.exception("expire: restore after renew race failed admin=%s", sub.pg_username)
+        stats["errors"] += 1
+
+
+async def _cut_access(
+    session: AsyncSession, sub: PgAdminSubscription, claimed_at: datetime, stats: dict[str, int]
+) -> None:
+    """Turn off the admin and its users on the panel for an expiry this caller claimed.
+
+    Whatever the panel does not confirm leaves ``access_pending`` on, and the scheduler repeats it.
+    """
+    from app.services.billing_suspend import _set_admin_enabled
+    from app.services.pasarguard import get_pg
+
+    sub_id, uname, pg = int(sub.id), normalize_pg_username(sub.pg_username), get_pg()
+    cut_ids: list[int] = []
+
+    async def renewed() -> bool:
+        if await _expire_claim_still_held(session, sub_id, claimed_at):
+            return False
+        await _give_back_after_renewal(session, sub, cut_ids, stats)
+        return True
+
+    if await renewed():
+        return
+    if not await _set_admin_enabled(pg, uname, enabled=False):
+        stats["errors"] += 1
+    if await renewed():
+        return
+    try:
+        owned = await users_to_cut(session, pg, uname)
+    except PanelUsersUnreadable:
+        logger.warning("expire: users of admin %s unreadable; will retry", uname, exc_info=True)
+        stats["errors"] += 1
+        return
+    # Saved before the first user goes off, so a crash half-way cannot forget who must come back.
+    recorded = dump_id_list([*parse_id_list(sub.expiry_disabled_user_ids), *owned])
+    await _update_held_claim(session, sub_id, claimed_at, expiry_disabled_user_ids=recorded)
+    for uid in owned:
+        if await renewed():
+            return
+        if await switch_user(pg, uid, enabled=False):
+            cut_ids.append(uid)
+            stats["users_cut"] += 1
+        else:
+            stats["errors"] += 1
+    if await renewed():
+        return
+    if not stats["errors"]:
+        await _update_held_claim(session, sub_id, claimed_at, access_pending=False)
 
 
 async def expire_subscription(
@@ -755,9 +835,6 @@ async def expire_subscription(
     ``expires_at`` wins the race. If renew takes the row back mid-panel, expiry aborts and
     restores access instead of leaving a paid period cut.
     """
-    from app.services.billing_suspend import _set_admin_enabled, list_owned_user_ids
-    from app.services.pasarguard import get_pg
-
     stats = {"users_cut": 0, "already": 0, "errors": 0, "skipped": 0, "aborted": 0}
     if sub.access_status == STATUS_REVOKED:
         return stats
@@ -768,20 +845,7 @@ async def expire_subscription(
             await session.commit()
         return stats
 
-    now = _utcnow()
-    sub_id = int(sub.id)
-    claimed = await session.execute(
-        update(PgAdminSubscription)
-        .where(
-            PgAdminSubscription.id == sub_id,
-            PgAdminSubscription.access_status == STATUS_ACTIVE,
-            PgAdminSubscription.expires_at.is_not(None),
-            PgAdminSubscription.expires_at <= now,
-        )
-        .values(access_status=STATUS_EXPIRED, expired_at=now)
-        .execution_options(synchronize_session=False)
-    )
-    if claimed.rowcount != 1:
+    if not await _claim_expiry(session, int(sub.id), _utcnow()):
         # Renew extended the clock, or another worker claimed first.
         await session.refresh(sub)
         stats["skipped"] = 1
@@ -789,83 +853,15 @@ async def expire_subscription(
             await session.commit()
         return stats
 
-    # Publish the claim before any network call (renew reads the same row).
+    # The shop closes with the claim itself, before any network call (renew reads the same row).
+    await _set_web_active_for_pg_admin(session, sub.pg_username, active=False)
     await session.commit()
     await session.refresh(sub)
-    claimed_at = sub.expired_at
-    if claimed_at is None:
+    if sub.expired_at is None:
         stats["skipped"] = 1
         return stats
-
-    uname = normalize_pg_username(sub.pg_username)
-    pg = get_pg()
-    cut_ids: list[int] = []
-
-    async def _abort_if_renewed() -> bool:
-        if await _expire_claim_still_held(session, sub_id, claimed_at):
-            return False
-        stats["aborted"] = 1
-        try:
-            # Include users cut in this run: they are not yet on expiry_disabled_user_ids.
-            await restore_subscription_access(
-                session, sub, commit=False, also_enable_user_ids=cut_ids,
-            )
-            await session.commit()
-        except Exception:
-            logger.exception("expire: restore after renew race failed admin=%s", uname)
-            stats["errors"] += 1
-        return True
-
-    if await _abort_if_renewed():
-        return stats
-
-    try:
-        await _set_admin_enabled(pg, uname, enabled=False)
-    except Exception:
-        logger.exception("expire: disable admin failed %s", uname)
-        stats["errors"] += 1
-
-    if await _abort_if_renewed():
-        return stats
-
-    try:
-        owned = await list_owned_user_ids(pg, uname)
-    except Exception:
-        logger.exception("expire: list users failed %s", uname)
-        owned = []
-        stats["errors"] += 1
-
-    for uid in owned:
-        if not await _expire_claim_still_held(session, sub_id, claimed_at):
-            stats["aborted"] = 1
-            try:
-                await restore_subscription_access(
-                    session, sub, commit=False, also_enable_user_ids=cut_ids,
-                )
-                await session.commit()
-            except Exception:
-                logger.exception("expire: restore after renew race failed admin=%s", uname)
-                stats["errors"] += 1
-            return stats
-        try:
-            await pg.set_disabled_by_id(uid, True)
-            cut_ids.append(uid)
-            stats["users_cut"] += 1
-        except Exception:
-            stats["errors"] += 1
-            logger.debug("expire cut user %s failed", uid, exc_info=True)
-
-    if await _abort_if_renewed():
-        return stats
-
+    await _cut_access(session, sub, sub.expired_at, stats)
     await session.refresh(sub)
-    existing = _parse_id_list(sub.expiry_disabled_user_ids)
-    merged = sorted(set(existing) | set(cut_ids))
-    sub.expiry_disabled_user_ids = _dump_id_list(merged) if merged else None
-    await _set_web_active_for_pg_admin(session, uname, active=False)
-    await session.flush()
-    if commit:
-        await session.commit()
     return stats
 
 
@@ -878,13 +874,13 @@ async def restore_subscription_access(
 ) -> dict[str, int]:
     """Re-enable PG admin + previously cut users + web logins.
 
-    ``also_enable_user_ids`` covers users disabled in the current expire pass before they
-    were written to ``expiry_disabled_user_ids`` (renew race mid-cut).
+    ``also_enable_user_ids`` covers users disabled in the current expire pass, which a renewal that
+    won in the meantime has already taken off ``expiry_disabled_user_ids``. What the panel does not
+    confirm stays listed and ``access_pending`` on, so the scheduler asks again.
     """
     from app.services.billing_suspend import _set_admin_enabled
     from app.services.pasarguard import get_pg
 
-    stats = {"users_restored": 0, "errors": 0}
     if sub.access_status == STATUS_REVOKED:
         raise ValueError("این اشتراک لغو شده و با تمدید باز نمی‌شود")
 
@@ -892,39 +888,57 @@ async def restore_subscription_access(
     pg = get_pg()
     # An owner's hold keeps the shop off; its release turns the admin and the shop back on.
     shop_held = await defer_shop_reenable_to_hold(session, uname, include_shop=True)
-    if not shop_held:
-        try:
-            await _set_admin_enabled(pg, uname, enabled=True)
-        except Exception:
-            logger.exception("restore: enable admin failed %s", uname)
-            stats["errors"] += 1
-
-    restore_ids = set(_parse_id_list(sub.expiry_disabled_user_ids))
-    for uid in also_enable_user_ids or []:
-        try:
-            restore_ids.add(int(uid))
-        except (TypeError, ValueError):
-            continue
-    # A service the customer froze stays off; its own resume brings it back with its days.
-    frozen = await frozen_pg_user_ids(session, restore_ids)
-    frozen |= await defer_reenable_to_holds(session, restore_ids)
-    for uid in sorted(restore_ids - frozen):
-        try:
-            await pg.set_disabled_by_id(uid, False)
-            stats["users_restored"] += 1
-        except Exception:
-            stats["errors"] += 1
-            logger.debug("restore user %s failed", uid, exc_info=True)
+    admin_done = shop_held or await _set_admin_enabled(pg, uname, enabled=True)
+    restore_ids = {*parse_id_list(sub.expiry_disabled_user_ids), *(also_enable_user_ids or [])}
+    restored, failed, _kept = await bring_users_back(session, pg, restore_ids)
+    stats = {"users_restored": restored, "errors": len(failed) + int(not admin_done)}
 
     sub.access_status = STATUS_ACTIVE
     sub.expired_at = None
-    sub.expiry_disabled_user_ids = None
+    sub.expiry_disabled_user_ids = dump_id_list(failed) if failed else None
+    sub.access_pending = bool(stats["errors"])
     if not shop_held:
         await _set_web_active_for_pg_admin(session, uname, active=True)
     await session.flush()
     if commit:
         await session.commit()
     return stats
+
+
+async def finish_pending_access(session: AsyncSession) -> int:
+    """Scheduler pass: repeat the panel steps an ended or renewed subscription still waits for."""
+    ids = (await session.scalars(
+        select(PgAdminSubscription.id).where(PgAdminSubscription.access_pending.is_(True))
+        .order_by(PgAdminSubscription.id).limit(EXPIRY_TICK_LIMIT)
+    )).all()
+    for sub_id in ids:
+        sub = await session.get(PgAdminSubscription, int(sub_id), populate_existing=True)
+        try:
+            if sub.access_status == STATUS_EXPIRED and sub.expired_at is not None:
+                await _cut_access(session, sub, sub.expired_at, {"users_cut": 0, "errors": 0, "aborted": 0})
+            elif sub.access_status == STATUS_ACTIVE:
+                await _finish_return(session, sub)
+            else:
+                sub.access_pending = False
+                await session.commit()
+        except Exception:
+            logger.exception("subscription access retry failed id=%s", sub_id)
+            await rollback_quiet(session)
+    return len(ids)
+
+
+async def _finish_return(session: AsyncSession, sub: PgAdminSubscription) -> None:
+    """Repeat the panel side of a renewal's return; the shop switch is left as staff may have set it since."""
+    from app.services.billing_suspend import _set_admin_enabled
+    from app.services.pasarguard import get_pg
+
+    uname, pg = normalize_pg_username(sub.pg_username), get_pg()
+    held = await defer_shop_reenable_to_hold(session, uname, include_shop=False)
+    admin_done = held or await _set_admin_enabled(pg, uname, enabled=True)
+    _back, failed, _kept = await bring_users_back(session, pg, parse_id_list(sub.expiry_disabled_user_ids))
+    sub.expiry_disabled_user_ids = dump_id_list(failed) if failed else None
+    sub.access_pending = bool(failed) or not admin_done
+    await session.commit()
 
 
 RENEW_REFUSED = "پاسارگارد تمدید را نپذیرفت — مبلغ بازگردانده شد و چیزی تغییر نکرد"
@@ -954,6 +968,7 @@ class _RenewSnapshot:
     warn_sent_at: datetime | None
     access_status: str
     expired_at: datetime | None
+    access_pending: bool
 
     @classmethod
     def of(cls, sub: PgAdminSubscription) -> _RenewSnapshot:
@@ -968,6 +983,7 @@ class _RenewSnapshot:
             sub.warn_sent_at,
             sub.access_status,
             sub.expired_at,
+            bool(sub.access_pending),
         )
 
     def restore(self, sub: PgAdminSubscription) -> None:
@@ -1010,7 +1026,8 @@ def _extend_period(sub: PgAdminSubscription, plan: ResellerPlan, now: datetime) 
         sub.extra_users_purchased = 0
     sub.last_renewed_at = now
     sub.warn_sent_at = None
-    # Paid means active; the panel is reopened right after, and a failure there only warns.
+    # Paid means active; the panel is reopened right after, and the scheduler repeats what fails there.
+    sub.access_pending = sub.access_pending or sub.access_status == STATUS_EXPIRED
     sub.access_status = STATUS_ACTIVE
     sub.expired_at = None
 
@@ -1075,7 +1092,7 @@ async def _apply_renewal_on_panel(
         await _panel_step("capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub), warnings)
     restored = await restore_subscription_access(session, sub, commit=False)
     if restored["errors"]:
-        warnings.append("بازگرداندن دسترسی ادمین یا کاربران کامل انجام نشد؛ در صورت مشکل با پشتیبانی تماس بگیرید.")
+        warnings.append("بازگرداندن دسترسی ادمین یا کاربران کامل انجام نشد؛ خودکار دوباره انجام می‌شود.")
     return _PanelOutcome(restored=restored, usage_reset=usage_reset)
 
 
@@ -1272,6 +1289,7 @@ async def run_subscription_expiry_tick(session: AsyncSession) -> dict[str, int]:
     """
     from app.services.subscription_notices import notify_subscription_ended  # aiogram stack, only when due
 
+    await finish_pending_access(session)
     now = _utcnow()
     result = await session.execute(
         select(PgAdminSubscription.id)
