@@ -10,18 +10,32 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.services.dashboard_trend import TEHRAN, _day_starts, _labels
 from app.services.finance_charts import CHART_RANGES, LONGEST, Series, day_series
 from app.services.formatting import parse_expire
+from app.services.pg_admin_visibility import AdminScope, admin_in_scope
+from app.services.pg_role_ceiling import load_creator_ceiling
 
 HISTORY_DAYS = LONGEST * 2
 TRAFFIC_FIELDS = ("total_traffic", "uplink", "downlink")
+ADMIN_OUT_OF_SCOPE = "این ادمین خارج از دسترسی شماست"
 
 
 def usage_query(now: datetime | None = None) -> dict[str, str]:
     """Daily sums since Tehran midnight 60 days back; PasarGuard cuts its days in the zone of ``start``."""
     start = _day_starts(HISTORY_DAYS, now=now)[0].astimezone(TEHRAN)
     return {"period": "day", "start": start.isoformat()}
+
+
+async def read_admin_usage(session: AsyncSession, client: Any, username: str) -> Any:
+    """The answer for one admin the connected account may see; ``ValueError`` for any other."""
+    ceiling = await load_creator_ceiling(client)
+    scope = AdminScope(sees_every_admin=ceiling.is_owner, viewer_username=ceiling.username)
+    if not await admin_in_scope(session, scope, username.strip().lower()):
+        raise ValueError(ADMIN_OUT_OF_SCOPE)
+    return await client.get_admin_usage(username, **usage_query())
 
 
 def _points(answer: Any) -> list[Mapping[str, Any]]:

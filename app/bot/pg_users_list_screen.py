@@ -27,7 +27,7 @@ from app.services.rich_report import TITLE_SIZE
 PAGE_PREFIX = "adm:pg:users:p:"
 PAGE_PATTERN = re.compile(r"^adm:pg:users:p:(\d{1,6})(?::([a-z]))?$")
 TITLE = "👥 کاربران پاسارگارد"
-CLEAR_SEARCH = InlineKeyboardButton(text="🧹 پاک کردن جستجو", callback_data="adm:pg:users:clear")
+CLEAR_SEARCH = InlineKeyboardButton(text="🧹 پاک کردن جستجو و فیلتر", callback_data="adm:pg:users:clear")
 ROW_COLUMNS = 2
 
 
@@ -41,6 +41,8 @@ class PgUsersPage:
     total: int | None
     query: str | None
     sort: str
+    # What the list is filtered by, in words.
+    filter_text: str = ""
 
     @property
     def has_next(self) -> bool:
@@ -90,6 +92,8 @@ def _summary(page: PgUsersPage, *, html_text: bool) -> str:
         bits.append(f"جمع: {page.total}")
     if page.query:
         bits.append(f"جستجو: <code>{html.escape(page.query)}</code>" if html_text else f"جستجو: {page.query}")
+    if page.filter_text:
+        bits.append(f"فیلتر: {html.escape(page.filter_text) if html_text else page.filter_text}")
     return " · ".join(bits)
 
 
@@ -100,7 +104,8 @@ def _note(page: PgUsersPage) -> str:
 
 
 def _keyboard(
-    page: PgUsersPage, buttons: Sequence[InlineKeyboardButton], back: InlineKeyboardButton
+    page: PgUsersPage, buttons: Sequence[InlineKeyboardButton], back: InlineKeyboardButton,
+    tools: Sequence[InlineKeyboardButton],
 ) -> InlineKeyboardMarkup:
     rows = [list(buttons[i : i + ROW_COLUMNS]) for i in range(0, len(buttons), ROW_COLUMNS)]
     pager: list[InlineKeyboardButton] = []
@@ -110,18 +115,21 @@ def _keyboard(
         pager.append(InlineKeyboardButton(text="بعد ▶️", callback_data=page_callback(page.page + 1, page.sort)))
     if pager:
         rows.append(pager)
-    if page.query:
+    if page.query or page.filter_text:
         rows.append([CLEAR_SEARCH])
+    if tools:
+        rows.append(list(tools))
     rows.append([back])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def pg_users_screen(
-    page: PgUsersPage, buttons: Sequence[InlineKeyboardButton], *, back: InlineKeyboardButton
+    page: PgUsersPage, buttons: Sequence[InlineKeyboardButton], *, back: InlineKeyboardButton,
+    tools: Sequence[InlineKeyboardButton] = (),
 ) -> PgUsersScreen:
     """The page as a rich message with its sort buttons inside, and as text with them on the keyboard."""
     options = sort_options(page.sort)
-    markup = _keyboard(page, buttons, back)
+    markup = _keyboard(page, buttons, back, tools)
     rich = InputRichMessage(
         blocks=[
             InputRichBlockSectionHeading(text=TITLE, size=TITLE_SIZE),

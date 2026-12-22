@@ -92,10 +92,12 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_inbound_tags_accept_names_and_objects_and_are_escaped(self) -> None:
         pg = MagicMock()
-        pg.get_inbounds = AsyncMock(return_value=["vless-tcp", {"tag": "<x>"}, {"name": "ws"}, {}])
+        pg.get_inbounds = AsyncMock(return_value=["vless-tcp", {"tag": "<x>"}, {}])
+        pg.get_inbounds_details = AsyncMock(return_value=[{"tag": "vless-tcp", "protocol": "vless", "network": "<ws>"}])
         _, edit = await self.press(view.show_inbounds, "adm:pg:inbounds", BotPgPageGate(allowed=True, pg_client=pg))
         text = edit.await_args.args[1]
         self.assertIn("vless-tcp", text)
+        self.assertIn("vless · &lt;ws&gt;", text)
         self.assertIn("&lt;x&gt;", text)
         self.assertNotIn("<x>", text)
 

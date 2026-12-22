@@ -33,9 +33,14 @@ def _tag(item: Any) -> str:
     return str(item.get("tag") or "") if isinstance(item, Mapping) else str(item or "")
 
 
+async def inbound_tags(client: Any) -> list[str]:
+    """Every inbound's tag this account may use."""
+    return [tag for tag in map(_tag, as_any_list(await client.get_inbounds(), "inbounds")) if tag]
+
+
 async def load_inbounds(client: Any) -> list[InboundRow]:
     """Every inbound by tag; without the details, which older panels do not have, only the tags."""
-    tags = [tag for tag in map(_tag, as_any_list(await client.get_inbounds(), "inbounds")) if tag]
+    tags = await inbound_tags(client)
     try:
         details = {_tag(item): item for item in as_list(await client.get_inbounds_details(), "inbounds")}
     except (PasarGuardError, httpx.HTTPError):

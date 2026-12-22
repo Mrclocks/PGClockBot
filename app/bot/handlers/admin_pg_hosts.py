@@ -1,4 +1,4 @@
-"""PasarGuard hosts in the bot: list, card, enable/disable and delete (web /pg/hosts, without the forms).
+"""PasarGuard hosts in the bot: list, card, enable/disable and delete; ``pg_object_forms`` holds the form.
 
 Every step goes through the shared PG object gate (Principal -> capability -> object scope), which
 fails closed on a shop bot, a missing capability or an object outside the actor's own list.
@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.pg_entries import PG_HOSTS_CALLBACK
+from app.bot.pg_forms import open_callback
+from app.bot.pg_object_forms import HOST_FORM
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services.bot_pg_object_authz import (
@@ -23,6 +25,7 @@ from app.services.bot_pg_object_authz import (
     list_scoped_pg_objects,
 )
 from app.services.formatting import format_message, info_block, kv_line
+from app.services.pg_access import staff_pg_action
 from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
@@ -75,19 +78,21 @@ def _card_text(host: dict) -> str:
     return format_message("🌐 هاست", info_block(lines))
 
 
-def _card_markup(host: dict) -> InlineKeyboardMarkup:
+def _card_markup(host: dict, *, can_edit: bool = False) -> InlineKeyboardMarkup:
     host_id = int(host.get("id") or 0)
     toggle = "▶️ فعال‌سازی" if host.get("is_disabled") else "⏸ غیرفعال‌سازی"
+    edit = [[InlineKeyboardButton(text="✏️ ویرایش", callback_data=open_callback(HOST_FORM.key, host_id))]] if can_edit else []
     return InlineKeyboardMarkup(inline_keyboard=[
+        *edit,
         [InlineKeyboardButton(text=toggle, callback_data=f"adm:pg:htog:{host_id}")],
         [InlineKeyboardButton(text="🗑 حذف", callback_data=f"adm:pg:hdelask:{host_id}")],
         [kb.back_button(None, LIST_CALLBACK)],
     ])
 
 
-async def _show_card(callback: CallbackQuery, host: dict) -> None:
+async def _show_card(callback: CallbackQuery, host: dict, gate: BotPgObjectGate) -> None:
     if callback.message:
-        await safe_edit_text(callback.message, _card_text(host), reply_markup=_card_markup(host))
+        await safe_edit_text(callback.message, _card_text(host), reply_markup=_card_markup(host, can_edit=staff_pg_action(gate.staff or {}, "hosts", "update")))
 
 
 async def _render_hosts(callback: CallbackQuery, gate: BotPgObjectGate) -> None:
@@ -100,6 +105,8 @@ async def _render_hosts(callback: CallbackQuery, gate: BotPgObjectGate) -> None:
         for h in hosts[:LIST_LIMIT]
         if int(h.get("id") or 0) > 0
     ]
+    if staff_pg_action(gate.staff or {}, "hosts", "create"):
+        rows.insert(0, [InlineKeyboardButton(text="➕ ساخت هاست", callback_data=open_callback(HOST_FORM.key))])
     rows.append([kb.back_button(None, BACK_CALLBACK)])
     body = f"{len(hosts)} هاست" if hosts else "هاستی پیدا نشد."
     if callback.message:
@@ -138,7 +145,7 @@ async def show_host(
     if not gate.allowed or gate.pg_object is None:
         return
     await callback.answer()
-    await _show_card(callback, gate.pg_object)
+    await _show_card(callback, gate.pg_object, gate)
 
 
 @router.callback_query(F.data.regexp(rf"^adm:pg:htog:{ID}$"))
@@ -162,7 +169,7 @@ async def toggle_host(
         return
     await callback.answer("وضعیت هاست تغییر کرد ✅", show_alert=True)
     if isinstance(host, dict):
-        await _show_card(callback, {**host, "id": host.get("id", host_id)})
+        await _show_card(callback, {**host, "id": host.get("id", host_id)}, gate)
 
 
 @router.callback_query(F.data.regexp(rf"^adm:pg:hdelask:{ID}$"))

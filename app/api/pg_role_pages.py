@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import Depends, FastAPI, Request
@@ -33,11 +33,6 @@ ROLES_PATH = "/pg/roles"
 def may_manage_roles(staff: dict) -> bool:
     """Only the platform's own account, and only while it is the PasarGuard owner."""
     return is_platform_admin(staff) and is_full_pg_owner(staff)
-
-
-def _changes_text(name: str, change: Mapping[str, Any]) -> str:
-    labels = dict.fromkeys(role_form.SECTION_LABELS.get(key, "رفتار با حجم پر یا غیرفعال") for key in change)
-    return f"{name}: {'، '.join(labels)}"
 
 
 def register_pg_role_pages(app: FastAPI, *, render: Callable, require_pg_perm: Callable, get_db: Callable) -> None:
@@ -118,7 +113,7 @@ def _register_actions(app: FastAPI, *, require_owner_page: Callable, get_db: Cal
             return back_to(ROLES_PATH, ok="چیزی تغییر نکرده بود")
         await log_reasoned_action(
             session, staff, action="pg_role_edit", target_type="pg_role", target_id=role_id,
-            reason=_changes_text(str(form.get("name") or "").strip(), change),
+            reason=role_form.changes_text(str(form.get("name") or "").strip(), change),
         )
         return back_to(ROLES_PATH, ok="نقش ذخیره شد و برای همهٔ ادمین‌هایش اعمال می‌شود")
 

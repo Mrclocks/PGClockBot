@@ -71,6 +71,7 @@ class PgWriteRouteCase(RoutesHarness):
             ("app.api.pg_pages.get_pg", lambda: self.platform_panel),
             ("app.api.pg_pages.get_pg_for_reseller", AsyncMock(return_value=self.shop_panel)),
             ("app.api.pg_pages.assert_can_mutate_owned_users", AsyncMock()),
+            ("app.services.pg_object_edit.assert_can_mutate_owned_users", AsyncMock()),
         ):
             self.start(target, value)
 
@@ -98,7 +99,8 @@ class PgWriteRouteCase(RoutesHarness):
 class PgWriteRouteTests(PgWriteRouteCase):
     async def test_without_the_action_permission_no_route_writes_to_any_panel(self) -> None:
         self.open_pg_pages()
-        self.start("app.api.pg_pages.staff_pg_action", lambda *_a, **_k: False)
+        for module in ("app.api.pg_pages", "app.services.pg_object_edit"):
+            self.start(f"{module}.staff_pg_action", lambda *_a, **_k: False)
         self.start("app.api.pg_pages.staff_user_actions", lambda *_a, **_k: UserActions(False))
         paths = pg_write_paths(admins=False)
         self.assertGreaterEqual(len(paths), 25)
@@ -108,7 +110,8 @@ class PgWriteRouteTests(PgWriteRouteCase):
 
     async def test_a_shop_writes_with_its_own_account_and_never_the_platforms(self) -> None:
         self.open_pg_pages()
-        self.start("app.api.pg_pages.staff_pg_action", lambda *_a, **_k: True)
+        for module in ("app.api.pg_pages", "app.services.pg_object_edit"):
+            self.start(f"{module}.staff_pg_action", lambda *_a, **_k: True)
         self.start("app.api.pg_pages.staff_user_actions",
                    lambda *_a, **_k: UserActions(True))
         await self.post_each(pg_write_paths(admins=False))

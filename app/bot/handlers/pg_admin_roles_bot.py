@@ -1,0 +1,193 @@
+"""PasarGuard admins and roles in the platform owner's bot: cards, traffic, reset, and a role's delete."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from aiogram import F, Router
+from aiogram.types import CallbackQuery
+
+from app.bot.pg_actor import PgContext, PgContextMiddleware
+from app.bot.pg_entries import PG_ADMINS_CALLBACK
+from app.bot.pg_forms import open_callback
+from app.bot.pg_people_forms import ADMIN_FORM, ROLE_FORM, ROLES_CALLBACK, admin_username
+from app.bot.pg_screens import ROOT, Screen, act_with_reason, button, line, show, titled
+from app.bot.pg_usage_text import traffic, usage_lines
+from app.services.action_reasons import REASON_MAX, log_reasoned_action_as
+from app.services.formatting import pg_user_status_fa
+from app.services.numbers import to_fa_digits
+from app.services.pg_admin_edit import (
+    NOT_ALLOWED,
+    NOT_FOUND,
+    AdminEditRefused,
+    EditableAdmin,
+    load_editable_admin,
+    reset_admin_traffic,
+)
+from app.services.pg_admin_visibility import admins_visible_to_client
+from app.services.pg_role_admin import NOT_FOUND as ROLE_NOT_FOUND
+from app.services.pg_role_admin import delete_role, list_roles
+from app.services.pg_usage_chart import read_admin_usage
+
+router = Router(name="pg_admin_roles_bot")
+router.callback_query.middleware(PgContextMiddleware())
+
+ADMINS_PAGE = 30
+
+
+async def _admins(ctx: PgContext) -> tuple[Any, list[Mapping[str, Any]]]:
+    client = (await ctx.page("pg_admins", owner_only=True)).client
+    listed = [row for row in await client.get_admins() if isinstance(row, Mapping) and row.get("id")]
+    return client, await admins_visible_to_client(ctx.session, client, listed)
+
+
+async def admins_screen(ctx: PgContext, page: int) -> Screen:
+    _client, admins = await _admins(ctx)
+    last = max(0, len(admins) - 1) // ADMINS_PAGE
+    page = min(page, last)
+    shown = admins[page * ADMINS_PAGE:(page + 1) * ADMINS_PAGE]
+    rows = [[button(str(row.get("username") or row["id"]), f"{ROOT}:a:{row['id']}")] for row in shown]
+    pager = [
+        button(label, f"{ROOT}:as:{target}")
+        for label, target, exists in (("◀️ قبل", page - 1, page > 0), ("بعد ▶️", page + 1, page < last)) if exists
+    ]
+    count = to_fa_digits(f"{len(admins)} ادمین · صفحهٔ {page + 1} از {last + 1}")
+    return Screen(titled("🛡 مدیریت ادمین‌ها", [count]), [*rows, pager] if pager else rows, PG_ADMINS_CALLBACK)
+
+
+async def _editable(ctx: PgContext, client: Any, username: str) -> tuple[EditableAdmin | None, str]:
+    """The admin when it may be changed here, else why not."""
+    try:
+        return await load_editable_admin(ctx.session, client, username), ""
+    except AdminEditRefused as exc:
+        return None, str(exc)
+
+
+async def admin_screen(ctx: PgContext, admin_id: int) -> Screen:
+    client, admins = await _admins(ctx)
+    admin = next((row for row in admins if row["id"] == admin_id), None)
+    if admin is None:
+        raise ValueError(NOT_FOUND)
+    username = str(admin.get("username") or "")
+    role = admin.get("role") if isinstance(admin.get("role"), Mapping) else {}
+    limit = int(admin.get("data_limit") or 0)
+    lines = [
+        line("نقش", role.get("name") or "—"), line("وضعیت", pg_user_status_fa(admin.get("status"))),
+        line("مصرف", f"{traffic(int(admin.get('used_traffic') or 0))} از {traffic(limit) if limit else 'نامحدود'}"),
+        line("یادداشت", admin.get("note") or "—"),
+    ]
+    target, refusal = await _editable(ctx, client, username)
+    entries = [
+        (target is not None and target.can_update, "✏️ ویرایش", open_callback(ADMIN_FORM.key, admin_id)),
+        (target is not None and target.can_reset, "🧹 ریست مصرف", f"{ROOT}:ar:{admin_id}"),
+        (True, "📊 مصرف روزانه", f"{ROOT}:au:{admin_id}"),
+    ]
+    rows = [[button(label, data)] for allowed, label, data in entries if allowed]
+    return Screen(titled(f"🛡 {username}", [*lines, *(["", refusal] if refusal else [])]), rows, f"{ROOT}:as:0")
+
+
+def admin_card(admin_id: int) -> str:
+    return f"{ROOT}:a:{admin_id}"
+
+
+async def admin_usage_screen(ctx: PgContext, admin_id: int) -> Screen:
+    client = (await ctx.page("pg_admins", owner_only=True)).client
+    username = await admin_username(client, admin_id)
+    answer = await read_admin_usage(ctx.session, client, username)
+    return Screen(titled(f"📊 مصرف {username}", usage_lines(answer)), [], admin_card(admin_id))
+
+
+async def _may_reset(ctx: PgContext, admin_id: int) -> None:
+    client = (await ctx.page("pg_admins", owner_only=True)).client
+    if not (await load_editable_admin(ctx.session, client, await admin_username(client, admin_id))).can_reset:
+        raise ValueError(NOT_ALLOWED)
+
+
+async def _reset(ctx: PgContext, admin_id: int, reason: str) -> str:
+    client = (await ctx.page("pg_admins", owner_only=True)).client
+    await reset_admin_traffic(ctx.session, client, await admin_username(client, admin_id))
+    await log_reasoned_action_as(
+        ctx.session, ctx.log_actor, action="pg_admin_reset_usage", target_type="pg_admin", target_id=admin_id,
+        reason=reason,
+    )
+    return "مصرف ادمین ریست شد"
+
+
+async def roles_screen(ctx: PgContext) -> Screen:
+    listed = await list_roles((await ctx.panel_owner()).client)
+    rows = [[button("➕ ساخت نقش", open_callback(ROLE_FORM.key))]]
+    rows += [[button(role["name"], role_card(role["id"]))] for role in listed]
+    return Screen(titled("🔐 نقش‌های پاسارگارد", [to_fa_digits(f"{len(listed)} نقش")]), rows, PG_ADMINS_CALLBACK)
+
+
+def role_card(role_id: int) -> str:
+    return f"{ROOT}:r:{role_id}"
+
+
+async def _role(ctx: PgContext, role_id: int) -> dict[str, Any]:
+    listed = await list_roles((await ctx.panel_owner()).client)
+    role = next((role for role in listed if role["id"] == role_id), None)
+    if role is None:
+        raise ValueError(ROLE_NOT_FOUND)
+    return role
+
+
+async def role_screen(ctx: PgContext, role_id: int) -> Screen:
+    role = await _role(ctx, role_id)
+    lines = [
+        line("دیدن کاربران", role["reach"]), line("تعداد کاربر", to_fa_digits(role["users"])),
+        line("حجم هر کاربر", to_fa_digits(role["volume"])), line("مدت هر کاربر", to_fa_digits(role["period"])),
+    ]
+    rows = [] if role["is_owner"] else [[button("✏️ ویرایش", open_callback(ROLE_FORM.key, role_id))]]
+    if role["can_delete"]:
+        rows.append([button("🗑 حذف نقش", f"{ROOT}:rd:{role_id}")])
+    if role["is_owner"]:
+        lines += ["", "نقش مالک تغییر نمی‌کند."]
+    return Screen(titled(f"🔐 {role['name']}", lines), rows, ROLES_CALLBACK)
+
+
+async def _delete_role(ctx: PgContext, role_id: int, reason: str) -> str:
+    name = await delete_role(ctx.session, (await ctx.panel_owner()).client, role_id)
+    await log_reasoned_action_as(
+        ctx.session, ctx.log_actor, action="pg_role_delete", target_type="pg_role", target_id=role_id,
+        reason=f"{name}: {reason}"[:REASON_MAX],
+    )
+    return f"نقش «{name}» حذف شد"
+
+
+@router.callback_query(F.data.startswith(f"{ROOT}:as:"))
+async def admins_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await show(callback, ctx, 1, admins_screen)
+
+
+@router.callback_query(F.data.startswith(f"{ROOT}:a:"))
+async def admin_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await show(callback, ctx, 1, admin_screen)
+
+
+@router.callback_query(F.data.startswith(f"{ROOT}:au:"))
+async def admin_usage_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await show(callback, ctx, 1, admin_usage_screen)
+
+
+@router.callback_query(F.data.startswith(f"{ROOT}:ar:"))
+async def admin_reset(callback: CallbackQuery, ctx: PgContext) -> None:
+    await act_with_reason(callback, ctx, 1, label="علت ریست مصرف ادمین", back=admin_card, check=_may_reset, act=_reset)
+
+
+@router.callback_query(F.data == ROLES_CALLBACK)
+async def roles_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await show(callback, ctx, 0, roles_screen)
+
+
+@router.callback_query(F.data.startswith(f"{ROOT}:r:"))
+async def role_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await show(callback, ctx, 1, role_screen)
+
+
+@router.callback_query(F.data.startswith(f"{ROOT}:rd:"))
+async def role_delete(callback: CallbackQuery, ctx: PgContext) -> None:
+    await act_with_reason(
+        callback, ctx, 1, label="علت حذف نقش", back=lambda _role_id: ROLES_CALLBACK, check=_role, act=_delete_role
+    )

@@ -12,54 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api import pg_pages
 from app.api.pg_route_support import PANEL_FAILURES, back_to, fragment_error, panel_error_text
 from app.services.pg_form_numbers import RESET_STRATEGIES
-from app.services.pg_quota import assert_template_within_limits, load_staff_limit_snapshot
-from app.services.pg_template_form import (
-    TemplateValues,
-    checked_group_ids,
-    template_create_payload,
-    template_edit_payload,
-    template_group_choices,
-    template_values,
-)
-from app.services.plans_catalog import template_allowed_for_staff
+from app.services.pg_object_edit import create_template, edit_template, load_template, require_pg_action
+from app.services.pg_quota import load_staff_limit_snapshot
+from app.services.pg_template_form import TemplateValues, template_group_choices, template_values
 
 TEMPLATES_PATH = "/pg/templates"
-NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
-OUT_OF_SCOPE = "تمپلیت خارج از دسترسی شماست"
 
 
-async def _client_for(session: AsyncSession, staff: dict, action: str, template_id: int | None = None) -> Any:
-    """The actor's own client; ``ValueError`` when the role or its template list does not allow this."""
-    if not pg_pages.staff_pg_action(staff, "templates", action):
-        raise ValueError(NOT_ALLOWED)
-    if template_id is not None and not template_allowed_for_staff(staff, template_id):
-        raise ValueError(OUT_OF_SCOPE)
+async def _client(session: AsyncSession, staff: dict) -> Any:
     client, _as_owner = await pg_pages._staff_pg(session, staff)
     return client
-
-
-async def _create(session: AsyncSession, staff: dict, form: Any) -> None:
-    client = await _client_for(session, staff, "create")
-    await pg_pages.assert_can_mutate_owned_users(staff, session=session)
-    payload = template_create_payload(form)
-    checked_group_ids(payload, {int(group["id"]) for group in await template_group_choices(client, staff)})
-    await assert_template_within_limits(staff, payload, session=session, client=client)
-    await client.create_user_template(payload)
-
-
-async def _edit(session: AsyncSession, staff: dict, template_id: int, form: Any) -> bool:
-    """Save the changes; ``False`` when there were none."""
-    client = await _client_for(session, staff, "update", template_id)
-    await pg_pages.assert_can_mutate_owned_users(staff, session=session)
-    template = await client.get_user_template(template_id)
-    offered = {int(group["id"]) for group in await template_group_choices(client, staff)}
-    payload = template_edit_payload(template, form, offered)
-    if not payload:
-        return False
-    checked_group_ids(payload, offered, template_values(template).group_ids)
-    await assert_template_within_limits(staff, payload, session=session, client=client)
-    await client.modify_user_template(template_id, payload)
-    return True
 
 
 def register_pg_template_form_pages(
@@ -86,7 +48,8 @@ def register_pg_template_form_pages(
         session: AsyncSession = Depends(get_db),
     ) -> HTMLResponse:
         try:
-            client = await _client_for(session, staff, "create")
+            require_pg_action(staff, "templates", "create")
+            client = await _client(session, staff)
             return await template_form(request, session, staff, client, None, TemplateValues())
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
@@ -99,8 +62,8 @@ def register_pg_template_form_pages(
         session: AsyncSession = Depends(get_db),
     ) -> HTMLResponse:
         try:
-            client = await _client_for(session, staff, "update", template_id)
-            values = template_values(await client.get_user_template(template_id))
+            client = await _client(session, staff)
+            values = template_values(await load_template(client, staff, template_id))
             return await template_form(request, session, staff, client, template_id, values)
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
@@ -112,7 +75,7 @@ def register_pg_template_form_pages(
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
         try:
-            await _create(session, staff, await request.form())
+            await create_template(session, await _client(session, staff), staff, await request.form())
         except PANEL_FAILURES as exc:
             return back_to(TEMPLATES_PATH, err=panel_error_text(exc))
         return back_to(TEMPLATES_PATH, ok="تمپلیت ساخته شد")
@@ -125,7 +88,8 @@ def register_pg_template_form_pages(
         session: AsyncSession = Depends(get_db),
     ) -> RedirectResponse:
         try:
-            saved = await _edit(session, staff, template_id, await request.form())
+            form = await request.form()
+            saved = await edit_template(session, await _client(session, staff), staff, template_id, form)
         except PANEL_FAILURES as exc:
             return back_to(TEMPLATES_PATH, err=panel_error_text(exc))
         return back_to(TEMPLATES_PATH, ok="تمپلیت ذخیره شد" if saved else "چیزی تغییر نکرده بود")

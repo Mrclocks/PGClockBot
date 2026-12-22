@@ -11,13 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
 from app.api.pg_route_support import PANEL_FAILURES, fragment_error, panel_error_text
-from app.services.pg_admin_visibility import AdminScope, admin_in_scope
-from app.services.pg_role_ceiling import load_creator_ceiling
-from app.services.pg_usage_chart import usage_charts, usage_query
+from app.services.pg_usage_chart import read_admin_usage, usage_charts, usage_query
 
 NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
 OUT_OF_SCOPE = "این کاربر خارج از دسترسی شماست"
-ADMIN_OUT_OF_SCOPE = "این ادمین خارج از دسترسی شماست"
 
 
 async def _user_usage(session: AsyncSession, staff: dict, user_id: int) -> tuple[str, Any]:
@@ -36,12 +33,7 @@ async def _node_usage(session: AsyncSession, staff: dict, node_id: int) -> tuple
 
 
 async def _admin_usage(session: AsyncSession, username: str) -> tuple[str, Any]:
-    client = pg_pages.get_pg()
-    ceiling = await load_creator_ceiling(client)
-    scope = AdminScope(sees_every_admin=ceiling.is_owner, viewer_username=ceiling.username)
-    if not await admin_in_scope(session, scope, username.strip().lower()):
-        raise ValueError(ADMIN_OUT_OF_SCOPE)
-    return username, await client.get_admin_usage(username, **usage_query())
+    return username, await read_admin_usage(session, pg_pages.get_pg(), username)
 
 
 def register_pg_usage_pages(app: FastAPI, *, render: Callable, require_pg_perm: Callable, get_db: Callable) -> None:
