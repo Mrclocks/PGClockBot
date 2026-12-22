@@ -28,7 +28,7 @@ async def _until(ready, seconds: float = 2) -> None:
 
 
 def _message(age: timedelta, **fields) -> Message:
-    return Message(message_id=1, date=NOW - age, chat=Chat(id=5, type="private"), from_user=PERSON, **fields)
+    return Message(message_id=1, date=datetime.now(timezone.utc) - age, chat=Chat(id=5, type="private"), from_user=PERSON, **fields)
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
