@@ -706,17 +706,6 @@ async def open_support_list(
     )
     return
 
-async def open_referral(
-    message: Message,
-    session: AsyncSession,
-    db_user: BotUser,
-    state: FSMContext | None = None,
-) -> None:
-    """Legacy label — invite lives under باشگاه مشتریان."""
-    from app.bot.handlers.loyalty import open_loyalty_referral_message
-
-    await open_loyalty_referral_message(message, session, db_user, state, push=True)
-
 async def open_loyalty_home(
     message: Message,
     session: AsyncSession,
@@ -1591,6 +1580,7 @@ async def _soft_admin(
     from app.bot.auth import is_migrated_pg_soft_callback
     from app.bot.handlers import admin as admin_h
     from app.bot.handlers import admin_backup as backup_h
+    from app.bot.handlers import admin_plan_editor as plan_editor_h
     from app.bot.handlers import admin_plans as plans_h
     from app.bot.handlers import admin_settings as settings_h
 
@@ -1639,7 +1629,7 @@ async def _soft_admin(
         elif data.startswith("adm:plans:kind:"):
             await plans_h.plans_kind_cb(cb, session, db_user, state)
         elif data == "adm:plan:add":
-            await admin_h.adm_plan_add(cb, state, db_user, session=session)
+            await plan_editor_h.adm_plan_add(cb, state, db_user, session=session)
         elif data == "adm:st:sub:service:custom":
             await settings_h.settings_sub(cb, session, db_user)
         elif data == "adm:st:sub:service:trial":

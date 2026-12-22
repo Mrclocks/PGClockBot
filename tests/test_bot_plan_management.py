@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from sqlalchemy import func, select
 
-from app.bot.handlers import admin_pg_nodes
+from app.bot.handlers import admin_pg_nodes, reply_nav
 from app.db.models import Plan, ResellerPlan
 from tests.chat_sim import ChatSim, Shown
 
@@ -108,6 +108,18 @@ class PlansHubTests(PlansChatCase):
         self.assertFalse([data for data in self.callbacks() if data.startswith("adm:st:")])
         await self.sim.tap("بازگشت")
         self.assertIn("پلن‌های کاربران", self.latest().text)
+
+
+class ReplyKeyboardPlanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_add_plan_on_the_reply_keyboard_starts_the_plan_form(self) -> None:
+        message = MagicMock(answer=AsyncMock())
+        session, owner, state = MagicMock(), MagicMock(), MagicMock()
+        with patch.object(reply_nav, "_deny_unless_owner", AsyncMock(return_value=True)), \
+                patch("app.bot.handlers.admin_plan_editor.adm_plan_add", AsyncMock()) as form:
+            await reply_nav._soft_admin(message, session, owner, "adm:plan:add", state)
+        form.assert_awaited_once()
+        self.assertEqual(form.await_args.args[1:], (state, owner))
+        self.assertIs(form.await_args.kwargs["session"], session)
 
 
 class CustomerPlanTests(PlansChatCase):
