@@ -22,6 +22,7 @@ RENEW_LABEL = "🔄 تمدید سرویس"
 VOLUME_PACK_LABEL = "📦 خرید بستهٔ حجم"
 AUTO_RENEW_LABEL = "⚙️ روشن کردن تمدید خودکار"
 RESERVATION_LABEL = "📌 بستهٔ رزروشده"
+UNPAID_ORDER_LABEL = "💳 ادامهٔ پرداخت"
 # Style id of the renew button in «رنگ دکمه‌ها»; the id stays so saved colours keep working.
 RENEW_STYLE_ID = "one_tap_renew"
 
@@ -51,6 +52,11 @@ def reservation_button(service_id: int) -> InlineKeyboardButton:
 
 def volume_pack_button(service_id: int) -> InlineKeyboardButton:
     return _open(VOLUME_PACK_LABEL, f"svc:addon:{int(service_id)}:volume")
+
+
+def unpaid_order_button(order_id: int) -> InlineKeyboardButton:
+    """Opens the customer's order under the notice, where it can be paid or cancelled."""
+    return _open(UNPAID_ORDER_LABEL, f"myord:v:{int(order_id)}")
 
 
 def services_button() -> InlineKeyboardButton:

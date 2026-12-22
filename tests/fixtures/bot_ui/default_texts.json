@@ -922,6 +922,8 @@
   "trial_show_claimed": "1",
   "trust_auto_block_enabled": "0",
   "trust_enforcement_enabled": "0",
+  "unpaid_order_reminder_hours": "0",
+  "unpaid_order_reminder_weekly_max": "2",
   "user_alert_low_days": "0",
   "user_alert_low_enabled": "0",
   "user_alert_low_time_pct": "20",

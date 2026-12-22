@@ -39,6 +39,7 @@ from app.services.service_reservation_settings import (
     NOTICE_TEXTS as RESERVATION_NOTICE_TEXTS,
 )
 from app.services.order_expiry_texts import EXPIRED_ACTION as ORDER_EXPIRED, EXPIRED_TEXT as ORDER_EXPIRED_TEXT
+from app.services.unpaid_order_texts import UNPAID_ACTION, UNPAID_TEXT, order_id_of
 from app.services.receipt_clear_texts import REJECTED_ACTION as RECEIPT_CLEARED, REJECTED_TEXT as RECEIPT_CLEARED_TEXT
 from app.services.outage_settings import RESOLVED_ACTION as OUTAGE_RESOLVED, RESOLVED_TEXT as OUTAGE_RESOLVED_TEXT
 from app.services.first_connect_texts import (
@@ -53,6 +54,7 @@ from app.services.customer_notice_buttons import (
     renew_button,
     reservation_button,
     services_button,
+    unpaid_order_button,
     support_button,
     volume_pack_button,
 )
@@ -154,7 +156,7 @@ def notice_text(action: str, *, service_name: str, reason: str) -> str:
     fixed = {
         AUTO_RENEW_OFFER: AUTO_RENEW_OFFER_TEXT, FREEZE_RESUMED: FREEZE_RESUMED_TEXT, TRANSFER_DONE: TRANSFER_DONE_TEXT,
         ORDER_EXPIRED: ORDER_EXPIRED_TEXT, OUTAGE_RESOLVED: OUTAGE_RESOLVED_TEXT, FIRST_CONNECT: FIRST_CONNECT_TEXT,
-        RECEIPT_CLEARED: RECEIPT_CLEARED_TEXT,
+        RECEIPT_CLEARED: RECEIPT_CLEARED_TEXT, UNPAID_ACTION: UNPAID_TEXT,
     }.get(action)
     if fixed is not None:
         return fixed.format(name=html.escape(service_name or "—"))
@@ -285,6 +287,8 @@ def _way_out_rows(notice: CustomerNotice, *, sells_volume_packs: bool) -> list[l
     """What the customer can do about the service: a pack, a renewal, or a new service."""
     if notice.action in SERVICE_GONE_ACTIONS:
         return [[buy_new_button()]]
+    if notice.action == UNPAID_ACTION and (order_id := order_id_of(notice.service_name)):
+        return [[unpaid_order_button(order_id)]]
     if not notice.service_id:
         return []
     if notice.action == AUTO_RENEW_OFFER:

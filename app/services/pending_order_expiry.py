@@ -19,12 +19,13 @@ from sqlalchemy import and_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, Order, ResellerSetting
+from app.db.models import BotUser, Order
 from app.services.checkout_cancel import CUSTOMER_CANCEL_STATUSES, customer_cancellable_clause
 from app.services.customer_notice_queue import add_notice
 from app.services.db_safe import rollback_quiet
 from app.services.order_expiry_texts import EXPIRED_ACTION
 from app.services.orders import cancel_order
+from app.services.shop_setting_scan import ON_VALUES, shops_with_setting
 from app.services.users import get_all_settings, on, set_settings_bulk
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,6 @@ DEFAULT_HOURS = 48
 MIN_HOURS = 1
 MAX_HOURS = 720
 ORDERS_PER_SHOP = 100
-SHOP_SCAN_PAGE = 2000
 EXPIRY_NOTE = "unpaid order expired"
 HOURS_ERROR = f"مهلت لغو خودکار باید عدد صحیح بین {MIN_HOURS} و {MAX_HOURS} ساعت باشد"
 
@@ -137,30 +137,9 @@ async def expire_shop_orders(
     return expired
 
 
-async def _shops_with_expiry(session: AsyncSession) -> list[int]:
-    """Every shop that switched expiry on, keyset-paged so the scan is not capped at one page."""
-    shops: list[int] = []
-    after_id = 0
-    while True:
-        page = list((await session.scalars(
-            select(ResellerSetting.reseller_user_id)
-            .where(
-                ResellerSetting.key == KEY_ENABLED,
-                ResellerSetting.value.in_(("1", "true", "yes", "on")),
-                ResellerSetting.reseller_user_id > after_id,
-            )
-            .order_by(ResellerSetting.reseller_user_id)
-            .limit(SHOP_SCAN_PAGE)
-        )).all())
-        shops.extend(int(shop_id) for shop_id in page)
-        if len(page) < SHOP_SCAN_PAGE:
-            return shops
-        after_id = int(page[-1])
-
-
 async def expire_all_shops(session: AsyncSession, *, now: datetime | None = None) -> int:
     """One run for the platform and every shop with expiry on; one failing shop does not stop the others."""
-    tenants: list[int | None] = [None, *await _shops_with_expiry(session)]
+    tenants: list[int | None] = [None, *await shops_with_setting(session, KEY_ENABLED, only=ON_VALUES)]
     total = 0
     for shop_id in tenants:
         try:

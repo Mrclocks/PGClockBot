@@ -34,6 +34,8 @@ NOTICE_SCREEN_PREFIXES: tuple[str, ...] = (
     "svc:rsv:",
     "svc:renew:",
     "svc:addon:",
+    # The customer's own order card; the handler checks the customer and the shop.
+    "myord:v:",
 )
 
 

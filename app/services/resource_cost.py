@@ -58,6 +58,7 @@ JOB_LABELS: dict[str, str] = {
     "pg_admin_subscription": "اشتراک ادمین‌های پنل",
     "order_purge": "پاکسازی سفارش‌های قدیمی",
     "pending_order_expiry": "لغو خودکار خرید نیمه‌تمام",
+    "unpaid_order_reminder": "یادآوری خرید پرداخت‌نشده",
     "scheduled_receipt_approval": "تأیید زمان‌دار رسید",
     "crypto_rate_refresh": "نرخ رمزارز",
     "scheduled_backup": "بکاپ زمان‌بندی‌شده",

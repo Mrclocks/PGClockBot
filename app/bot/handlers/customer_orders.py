@@ -12,6 +12,7 @@ from aiogram import F, Router
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot import keyboards as kb
 from app.bot.nav_inline import with_inline_back
 from app.bot.tg_utils import safe_edit_text
 from app.config import get_settings
@@ -28,6 +29,7 @@ from app.services.date_display import format_date
 router = Router(name="customer_orders")
 
 LIST_CALLBACK = "myord:l"
+PAY_LABEL = "💳 ادامهٔ پرداخت"
 BACK_CALLBACK = "nv:w:tx"
 SUPPORT_CALLBACK = "nv:s:new"
 ID = r"(\d{1,12})"
@@ -115,6 +117,9 @@ async def order_card(callback: CallbackQuery, session: AsyncSession, db_user: Bo
     if hint:
         lines.append(f"\n{hint}")
     rows = []
+    if item.status == OrderStatus.PENDING.value:
+        # handlers/pay_picker_back shows the payment methods of the same order.
+        rows.append([InlineKeyboardButton(text=PAY_LABEL, callback_data=f"{kb.PICKER_BACK_PREFIX}{item.order_id}")])
     if await is_customer_cancellable(session, item.order_id):
         # handlers/checkout_cancel asks for a confirmation, then cancels.
         rows.append([InlineKeyboardButton(text=CANCEL_LABEL, callback_data=f"myord:x:{item.order_id}")])

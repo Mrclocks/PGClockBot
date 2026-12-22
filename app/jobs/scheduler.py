@@ -498,6 +498,19 @@ async def run_pending_order_expiry() -> None:
             logger.exception("pending order expiry failed")
 
 
+async def run_unpaid_order_reminder() -> None:
+    """Every 15 minutes: queue one reminder for purchases left unpaid in the shops that switched it on."""
+    async with SessionLocal() as session:
+        try:
+            from app.services.unpaid_order_reminder import remind_all_shops
+
+            total = await remind_all_shops(session)
+            if total:
+                logger.info("unpaid order reminders queued=%s", total)
+        except Exception:
+            logger.exception("unpaid order reminder failed")
+
+
 async def run_scheduled_receipt_approvals() -> None:
     """Every minute: approve card receipts nobody reviewed within their shop's chosen time."""
     async with SessionLocal() as session:
@@ -815,6 +828,8 @@ def start_background_scheduler() -> None:
         ("order_purge", run_auto_order_purge, {"hours": 1}, 3600),
         # Off by default; one query per shop that switched it on.
         ("pending_order_expiry", run_pending_order_expiry, {"minutes": 30}, 1800),
+        # Off until a shop sets its hours; one query per shop that did.
+        ("unpaid_order_reminder", run_unpaid_order_reminder, {"minutes": 15}, 900),
         ("scheduled_receipt_approval", run_scheduled_receipt_approvals, {"seconds": 60}, 90),
         ("crypto_rate_refresh", run_crypto_rate_refresh, {"seconds": 60}, 90),
         ("scheduled_backup", run_scheduled_backup, {"minutes": 30}, 3600),

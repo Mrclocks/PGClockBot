@@ -108,6 +108,10 @@ from app.services.service_cancellation_settings import (
 from app.services.psp_gateways import KEY_PSP_GATEWAYS, merge_submitted_psp_gateways
 from app.services.reject_reasons import REASON_DEFAULTS
 from app.services.retired_text_defaults import refresh_retired_defaults
+from app.services.unpaid_order_settings import (
+    REMINDER_DEFAULTS as UNPAID_REMINDER_DEFAULTS,
+    WEB_FIELDS as UNPAID_REMINDER_WEB_FIELDS,
+)
 from app.services.ticket_reminders import DEFAULT_HOURS as TICKET_REMINDER_DEFAULT, SETTING_KEY as TICKET_REMINDER_KEY
 from app.services.user_purge import purge_user_references
 
@@ -947,6 +951,8 @@ DEFAULT_SETTINGS = {
     # Optional expiry of unpaid orders (pending_order_expiry); off until a shop switches it on.
     "pending_order_expiry_enabled": "0",
     "pending_order_expiry_hours": "48",
+    # One reminder for a purchase left unpaid (unpaid_order_reminder); 0 hours = off.
+    **UNPAID_REMINDER_DEFAULTS,
     "pending_order_ttl_hours": "48",
     "pending_order_cleanup_last_run": "",
     "pending_order_cleanup_last_count": "0",
@@ -1864,6 +1870,7 @@ SETTING_GROUPS = {
             "textarea",
             "خالی = متن پیش‌فرض. متغیرها: {service_name} {shop_title}",
         ),
+        *UNPAID_REMINDER_WEB_FIELDS,
     ],
     "گزارش روزانه": [
         (

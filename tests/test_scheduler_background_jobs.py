@@ -31,6 +31,8 @@ OPERATIONS = {
     "order_purge",
     # Cancels unpaid orders past the expiry a shop switched on (off by default); needs no running bot.
     "pending_order_expiry",
+    # Queues one reminder for purchases left unpaid (off by default); needs no running bot.
+    "unpaid_order_reminder",
     "scheduled_backup",
     "connection_status",
     # Cheap authenticated probe that heals/rebuilds the PasarGuard link; needs no bot.
