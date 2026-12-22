@@ -73,7 +73,7 @@ def register_pg_user_device_pages(app: FastAPI, *, render: Callable, require_pg_
         except (ValueError, PasarGuardError) as exc:
             return back_to(PG_USERS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
-            session, staff, action="pg_user_device_delete", target_type="pg_user", target_id=user_id, reason=reason
+            session, staff, action="pg_device_delete", target_type="pg_user", target_id=user_id, reason=reason
         )
         return back_to(PG_USERS_PATH, ok=f"دستگاه «{device.name}» حذف شد")
 
@@ -91,6 +91,6 @@ def register_pg_user_device_pages(app: FastAPI, *, render: Callable, require_pg_
         except (ValueError, PasarGuardError) as exc:
             return back_to(PG_USERS_PATH, err=panel_error_text(exc))
         await log_reasoned_action(
-            session, staff, action="pg_user_devices_reset", target_type="pg_user", target_id=user_id, reason=reason
+            session, staff, action="pg_devices_reset", target_type="pg_user", target_id=user_id, reason=reason
         )
         return back_to(PG_USERS_PATH, ok="همهٔ دستگاه‌های کاربر حذف شد")
