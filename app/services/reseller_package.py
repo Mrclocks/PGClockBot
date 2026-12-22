@@ -36,7 +36,7 @@ from app.services.pg_admin_subscription import (
     renew_subscription,
 )
 from app.services.pg_quota import _as_int
-from app.services.reseller_shop_gates import assert_shop_allows_renew
+from app.services.reseller_shop_gates import assert_buys_from_the_platform, assert_shop_allows_renew
 from app.services.resellers import normalize_feature_perms, parse_perms
 
 logger = logging.getLogger(__name__)
@@ -235,6 +235,7 @@ async def _subscription_plans(session: AsyncSession) -> list[ResellerPlan]:
 
 async def package_overview(session: AsyncSession, profile: ResellerProfile) -> PackageOverview:
     """The current package first, then every package the owner could renew into."""
+    await assert_buys_from_the_platform(session, profile)
     if is_payg(profile):
         raise ValueError("پلن PAYG تمدید زمانی ندارد — از شارژ کیف پول استفاده کنید")
     uname = _pg_username(profile)

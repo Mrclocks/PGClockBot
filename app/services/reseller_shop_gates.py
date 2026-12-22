@@ -21,7 +21,9 @@ from app.services.pg_admin_subscription import (
     STATUS_EXPIRED,
     get_or_create_subscription,
 )
+from app.services.representative_shares import parent_admin_of
 
+FROM_PARENT = "حجم و کاربر این نمایندگی را نماینده‌ای تعیین می‌کند که آن را ساخته است؛ برای افزایش یا تمدید با او هماهنگ کنید"
 SHOP_INACTIVE = "فروشگاه نمایندگی غیرفعال است"
 SUB_NEEDS_ACTIVE = "فقط اشتراک فعال می‌تواند بسته اضافه بخرد — ابتدا تمدید کنید"
 SUB_EXPIRED = "اشتراک منقضی است — ابتدا تمدید کنید"
@@ -43,6 +45,16 @@ def _clock_is_due(sub) -> bool:
     return expires is not None and expires <= datetime.now(timezone.utc)
 
 
+async def assert_buys_from_the_platform(session: AsyncSession, profile: ResellerProfile) -> None:
+    """A sub-representative's volume, users and end date come out of its parent's package only.
+
+    Buying from the platform would grow its share, and so shrink the parent's own limit, without
+    the parent.
+    """
+    if await parent_admin_of(session, _pg_username(profile)) is not None:
+        raise ValueError(FROM_PARENT)
+
+
 async def assert_subscription_open(session: AsyncSession, uname: str) -> None:
     """Only an active, unexpired subscription can take more capacity."""
     sub = await get_or_create_subscription(session, uname)
@@ -62,6 +74,7 @@ async def assert_shop_allows_capacity(session: AsyncSession, profile: ResellerPr
     uname = _pg_username(profile)
     if not uname:
         raise ValueError("ادمین پاسارگارد برای این نماینده تنظیم نشده است")
+    await assert_buys_from_the_platform(session, profile)
     await assert_subscription_open(session, uname)
     if bool(getattr(profile, "is_active", False)):
         return
@@ -74,6 +87,7 @@ async def assert_shop_allows_renew(session: AsyncSession, profile: ResellerProfi
 
     Expired (or due) shops must renew even though the expiry tick flipped ``is_active`` off.
     """
+    await assert_buys_from_the_platform(session, profile)
     if bool(getattr(profile, "is_active", False)):
         return
     uname = _pg_username(profile)
