@@ -1064,3 +1064,7 @@ tests/test_settlement_recheck.py
 tests/test_inbox_bot.py
 tests/test_bot_pg_admin_lifecycle.py
 tests/test_finance_desks.py
+tests/test_representative_cascade.py
+tests/test_representative_passwords.py
+tests/test_representative_shares.py
+tests/test_representative_tickets.py

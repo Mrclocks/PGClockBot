@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from unittest.mock import AsyncMock, patch
 from zlib import crc32
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +19,7 @@ from app.db.models import (
     Role,
 )
 from app.services.org_principals import create_principal, ensure_owner_principal
+from app.services.representative_shares import Share
 from app.services.secret_box import encrypt_secret
 from app.services.web_auth import hash_password
 
@@ -72,3 +76,18 @@ async def add_member(
         session.add(PgAdminSubscription(pg_username=pg_username, base_gb=gb, base_users=users))
     await session.flush()
     return Member(principal.id, profile.id, user.id, pg_username, identity.id)
+
+
+@contextmanager
+def outside_any_family() -> Iterator[None]:
+    """For tests with a mocked session: the admin has no parent, no sub-representatives and nothing pending."""
+    subscription, shares = "app.services.pg_admin_subscription", "app.services.representative_shares"
+    nothing = AsyncMock(return_value=Share())
+    with (
+        patch(f"{subscription}.shares_passed_on", nothing),
+        patch(f"{shares}.shares_passed_on", nothing),
+        patch(f"{subscription}.limits_are_pending", AsyncMock(return_value=False)),
+        patch(f"{subscription}.parent_admin_of", AsyncMock(return_value=None)),
+        patch(f"{subscription}.child_admins_of", AsyncMock(return_value=[])),
+    ):
+        yield

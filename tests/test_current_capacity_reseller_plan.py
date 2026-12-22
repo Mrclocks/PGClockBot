@@ -8,6 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from tests.representative_family import outside_any_family
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -163,6 +165,7 @@ class StartOrRefreshCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
         session.flush = AsyncMock()
 
         with (
+            outside_any_family(),
             patch(
                 "app.services.pg_admin_subscription.get_or_create_subscription",
                 AsyncMock(return_value=sub),
@@ -246,6 +249,7 @@ class RenewCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
         session.commit = AsyncMock()
 
         with (
+            outside_any_family(),
             patch(
                 "app.services.pg_admin_subscription.restore_subscription_access",
                 AsyncMock(return_value={"users_restored": 0, "errors": 0}),

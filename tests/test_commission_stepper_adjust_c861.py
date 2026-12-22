@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from tests.api_sources import family_source
+from tests.representative_family import outside_any_family
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -170,6 +171,7 @@ class ResellerAdjustTests(unittest.IsolatedAsyncioTestCase):
         profile = MagicMock(pg_admin_username="r1")
         session = AsyncMock()
         with (
+            outside_any_family(),
             patch(
                 "app.services.pg_admin_subscription.get_subscription",
                 AsyncMock(return_value=sub),

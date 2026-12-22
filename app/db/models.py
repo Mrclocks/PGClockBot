@@ -1760,6 +1760,8 @@ class ResellerProfile(Base):
     allow_volume_oversell: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("true")
     )
+    # The owner lets this level-1 shop create its own sub-representatives.
+    can_create_children: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # Volume of PasarGuard users not present in UserService (refreshed by sync job).
     external_allocated_bytes: Mapped[int] = mapped_column(
         BigInteger, default=0, server_default=text("0")
@@ -2360,6 +2362,13 @@ class PgAdminSubscription(Base):
     """Shared time+capacity clock for a PasarGuard admin (reseller and/or pg_staff)."""
 
     __tablename__ = "pg_admin_subscriptions"
+    __table_args__ = (
+        Index(
+            "ix_pg_admin_subscriptions_limits_pending",
+            "id",
+            postgresql_where=text("limits_version <> limits_applied_version"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     pg_username: Mapped[str] = mapped_column(String(128), unique=True, index=True)
@@ -2383,6 +2392,9 @@ class PgAdminSubscription(Base):
     )
     renew_generation: Mapped[int] = mapped_column(Integer, default=0)
     warn_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Raised with every change of the limits the panel must get; they differ until the panel confirms.
+    limits_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    limits_applied_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

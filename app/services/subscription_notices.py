@@ -14,7 +14,9 @@ from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerProfile
 from app.services.billing_alerts import notify_shop, notify_shop_owner, reseller_row
 from app.services.date_display import format_date
 from app.services.db_safe import rollback_quiet
+from app.services.numbers import to_fa_digits
 from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
+from app.services.representative_parent_state import GRACE
 from app.services.staff_notice_card import NoticeCard, NoticeRow
 
 logger = logging.getLogger(__name__)
@@ -86,7 +88,9 @@ async def notify_subscription_ending(session: AsyncSession, sub: PgAdminSubscrip
     )
     await _tell_children(session, profile, NoticeCard(
         "⏰ اشتراک نمایندهٔ بالادست شما رو به پایان است", rows,
-        notes=["اگر تمدید نشود، فروش شما هم از این تاریخ متوقف می‌شود."],
+        notes=[to_fa_digits(
+            f"اگر تمدید نشود، فروش جدید شما از این تاریخ بسته می‌شود و {GRACE.days} روز بعد سرویس مشتریان شما قطع می‌شود."
+        )],
     ))
 
 
@@ -100,3 +104,9 @@ async def notify_subscription_ended(session: AsyncSession, sub: PgAdminSubscript
     await notify_shop_owner(
         session, profile, NoticeCard("⛔ اشتراک یک نماینده تمام شد", [reseller_row(profile), *rows])
     )
+    await _tell_children(session, profile, NoticeCard(
+        "⛔ اشتراک نمایندهٔ بالادست شما تمام شد", rows,
+        notes=[to_fa_digits(
+            f"فروش جدید شما تا تمدید آن بسته است. اگر تا {GRACE.days} روز تمدید نشود، سرویس مشتریان شما هم قطع می‌شود."
+        )],
+    ))

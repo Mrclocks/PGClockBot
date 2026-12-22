@@ -175,11 +175,11 @@ async def apply_capacity_order(session: AsyncSession, order: Order) -> Order:
         raise CapacityPendingReview from exc
     if offer.gb and new_limit:
         from app.services.billing import GB
-        from app.services.pg_admin_subscription import get_subscription, raise_subscription_total_to_live
+        from app.services.pg_admin_subscription import get_subscription, heal_total_from_live
 
         sub = await get_subscription(session, offer.uname)
         if sub is not None:
-            raise_subscription_total_to_live(sub, int(new_limit) // int(GB))
+            await heal_total_from_live(session, sub, int(new_limit) // int(GB))
     await _set_state(session, order_id, expected=OrderStatus.DELIVERING.value, status=OrderStatus.DELIVERED.value, pending=False)
     await session.commit()
     await session.refresh(order)

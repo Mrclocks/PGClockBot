@@ -23,6 +23,7 @@ from app.services.pg_admin_subscription import (
     PgCapacityUnreadable,
     read_live_pg_admin_capacity,
 )
+from app.services.representative_shares import in_a_family
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +106,8 @@ async def repair_current_capacity_snapshots(session: AsyncSession) -> RepairRepo
             .limit(REPAIR_BATCH)
         )
     ).all()
+    # In a family the panel shows only a part of the capacity, so its number is not the total.
+    rows = [row for row in rows if not await in_a_family(session, row[1])]
     gate = asyncio.Semaphore(READ_CONCURRENCY)
     live = await asyncio.gather(*(_read(name, gate) for _id, name, _extra, _users in rows))
     fixed = unreadable = unlimited = 0

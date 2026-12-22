@@ -218,7 +218,7 @@ async def ensure_base_gb_before_extra(session: AsyncSession, purchase: ExtraPurc
     """
     from app.services.pg_admin_subscription import (
         get_or_create_subscription,
-        raise_subscription_total_to_live,
+        heal_total_from_live,
         resolve_subscription_plan_id,
     )
     from app.services.pasarguard import get_pg
@@ -239,7 +239,7 @@ async def ensure_base_gb_before_extra(session: AsyncSession, purchase: ExtraPurc
         if live_bytes > 0:
             live_gb = live_bytes // int(GB)
     if live_gb > 0:
-        raise_subscription_total_to_live(sub, live_gb)
+        await heal_total_from_live(session, sub, live_gb)
         return
     if int(sub.base_gb or 0) > 0:
         return
@@ -267,7 +267,7 @@ async def apply_paid_extra(
     """
     from app.services.pg_admin_subscription import (
         get_subscription,
-        raise_subscription_total_to_live,
+        heal_total_from_live,
         record_unit_extra,
     )
     from app.services.wallet import debit_wallet
@@ -287,7 +287,7 @@ async def apply_paid_extra(
         raise ValueError(EXTRA_OUTCOME_UNKNOWN) from exc
     if purchase.gb and new_limit:
         sub = await get_subscription(session, purchase.uname)
-        if sub is not None and raise_subscription_total_to_live(sub, int(new_limit) // int(GB)):
+        if sub is not None and await heal_total_from_live(session, sub, int(new_limit) // int(GB)):
             await session.commit()
     return new_limit
 

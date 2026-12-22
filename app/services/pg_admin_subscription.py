@@ -29,6 +29,19 @@ from app.services.account_hold_guard import defer_reenable_to_holds, defer_shop_
 from app.services.service_freeze_guard import frozen_pg_user_ids
 from app.services.formatting import format_toman
 from app.services.org_principals import DEPTH_TWO
+from app.services.representative_limits import push_family_limits
+from app.services.representative_shares import (
+    Share,
+    assert_total_covers_shares,
+    child_admins_of,
+    family_total,
+    in_a_family,
+    limits_are_pending,
+    own_limits,
+    parent_admin_of,
+    shares_passed_on,
+    total_of,
+)
 from app.services.volume_allocation import is_hard_panel_rejection
 from app.services.volume_allocation_cascade import assert_child_growth_fits, assert_parent_has_room
 
@@ -177,6 +190,33 @@ def raise_subscription_total_to_live(sub: PgAdminSubscription, live_gb: int) -> 
     else:
         sub.extra_gb_purchased = live - base
     return True
+
+
+LIMITS_NOT_CONFIRMED = "سقف تازهٔ این نماینده هنوز در پاسارگارد تأیید نشده است؛ چند دقیقه بعد دوباره تلاش کنید"
+
+
+async def read_whole_capacity(session: AsyncSession, pg_username: str) -> tuple[int, int]:
+    """The admin's live limits plus what it passed on to its sub-representatives, as ``(gb, users)``.
+
+    While the panel has not confirmed a new split the sum would count a share twice, so it is refused.
+    """
+    if await limits_are_pending(session, pg_username):
+        raise PgCapacityUnreadable(LIMITS_NOT_CONFIRMED)
+    live = Share(*await read_live_pg_admin_capacity(pg_username))
+    whole = family_total(live, await shares_passed_on(session, pg_username))
+    return whole.gb, whole.users
+
+
+async def heal_total_from_live(session: AsyncSession, sub: PgAdminSubscription, live_gb: int) -> bool:
+    """``raise_subscription_total_to_live`` for an admin whose limits are its own.
+
+    In a family the database decides the split and the panel follows, so nothing is healed there.
+    """
+    if live_gb <= int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0):
+        return False
+    if await in_a_family(session, sub.pg_username):
+        return False
+    return raise_subscription_total_to_live(sub, live_gb)
 
 
 def _utcnow() -> datetime:
@@ -459,7 +499,7 @@ def _sub_shop_principal(pg_username: Any) -> Any:
 async def _sold_capacity_of_others(session: AsyncSession, *, owner_username: str, target: str) -> tuple[int, int]:
     """GB and user slots sold to every other panel admin, summed in SQL.
 
-    Sub-shop volume is left out of the GB sum because the parent's own total already covers it.
+    Sub-shops are left out because their parent's own total already covers them.
     """
     total_gb = func.coalesce(PgAdminSubscription.base_gb, 0) + func.coalesce(
         PgAdminSubscription.extra_gb_purchased, 0
@@ -470,7 +510,9 @@ async def _sold_capacity_of_others(session: AsyncSession, *, owner_username: str
     sold_gb = func.coalesce(
         func.sum(case((_sub_shop_principal(PgAdminSubscription.pg_username).exists(), 0), else_=func.greatest(total_gb, 0))), 0
     )
-    sold_users = func.coalesce(func.sum(func.greatest(total_users, 0)), 0)
+    sold_users = func.coalesce(
+        func.sum(case((_sub_shop_principal(PgAdminSubscription.pg_username).exists(), 0), else_=func.greatest(total_users, 0))), 0
+    )
     row = (
         await session.execute(
             select(sold_gb, sold_users).where(
@@ -541,10 +583,10 @@ async def _assert_owner_capacity_budget(
 
     target = normalize_pg_username(target_pg_username)
     sold_gb, sold_users = await _sold_capacity_of_others(session, owner_username=owner_username, target=target)
-    sold_users += max(0, int(next_total_users))
-    # A sub-shop's volume is carved out of its parent's total, which is already counted.
+    # A sub-shop's volume and users are carved out of its parent's total, which is already counted.
     if not await _is_sub_shop_admin(session, target):
         sold_gb += max(0, int(next_total_gb))
+        sold_users += max(0, int(next_total_users))
 
     if gb_grows and owner_gb_limit > 0 and sold_gb > owner_gb_limit:
         raise ValueError(
@@ -559,11 +601,11 @@ async def _assert_owner_capacity_budget(
 async def sync_pg_capacity_from_sub(session: AsyncSession, sub: PgAdminSubscription) -> None:
     from app.services.pasarguard import get_pg
 
-    total_gb = max(0, int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0))
-    total_users = max(0, int(sub.base_users or 0) + int(sub.extra_users_purchased or 0))
+    # Sub-representatives have their share on their own admins, so this admin gets only the rest.
+    limits = own_limits(total_of(sub), await shares_passed_on(session, sub.pg_username))
     try:
         await _apply_pg_capacity(
-            get_pg(), sub.pg_username, total_gb=total_gb, total_users=total_users
+            get_pg(), sub.pg_username, total_gb=limits.gb, total_users=limits.users
         )
     except Exception:
         logger.exception("sync PG capacity failed admin=%s", sub.pg_username)
@@ -594,7 +636,7 @@ async def start_or_refresh_subscription(
                 max(0, int(getattr(plan, "included_users", 0) or 0)),
             )
         try:
-            return await read_live_pg_admin_capacity(pg_username)
+            return await read_whole_capacity(session, pg_username)
         except PgCapacityUnreadable:
             # A refresh may keep what is already recorded; a first grant must not guess.
             existing = await get_subscription(session, pg_username)
@@ -647,6 +689,7 @@ async def start_or_refresh_subscription(
     sub.expiry_disabled_user_ids = None
     sub.warn_sent_at = None
     await session.flush()
+    await assert_total_covers_shares(session, sub.pg_username, total_of(sub))
     # A current_capacity grant records what the admin already has; it does not sell anything new.
     if not preserve:
         await assert_parent_has_room(session, pg_username=sub.pg_username, previous_total_gb=previous_gb)
@@ -936,6 +979,16 @@ class _RenewRefused(Exception):
     """The panel definitely refused a renewal step, so nothing it sold was applied."""
 
 
+def _total_after_renewal(sub: PgAdminSubscription, plan: ResellerPlan) -> Share:
+    """The total ``_extend_period`` will leave, so it can be checked before the charge."""
+    keeps_base = is_current_capacity_plan(plan)
+    base_gb = int(sub.base_gb or 0) if keeps_base else max(0, int(getattr(plan, "included_gb", 0) or 0))
+    base_users = int(sub.base_users or 0) if keeps_base else max(0, int(getattr(plan, "included_users", 0) or 0))
+    extra_gb = int(sub.extra_gb_purchased or 0) if plan_keeps_extra(plan, EXTRA_GB) else 0
+    extra_users = int(sub.extra_users_purchased or 0) if plan_keeps_extra(plan, EXTRA_USERS) else 0
+    return Share(gb=base_gb + extra_gb, users=base_users + extra_users)
+
+
 def _extend_period(sub: PgAdminSubscription, plan: ResellerPlan, now: datetime) -> None:
     days = max(0, int(getattr(plan, "duration_days", 0) or 0))
     if days > 0:
@@ -991,6 +1044,18 @@ class _PanelOutcome:
     usage_reset: bool
 
 
+async def _refill_children(session: AsyncSession, uname: str, warnings: list[str]) -> None:
+    """A new period refills the shares too: they are part of the volume the parent renewed."""
+    from app.services.pasarguard import get_pg
+
+    for child in await child_admins_of(session, uname):
+        try:
+            await get_pg().reset_admin_usage(child)
+        except Exception:
+            logger.warning("renewal: refilling sub-representative %s failed", child, exc_info=True)
+            warnings.append(f"حجم زیرمجموعهٔ «{child}» برای دورهٔ تازه صفر نشد؛ با پشتیبانی تماس بگیرید.")
+
+
 async def _apply_renewal_on_panel(
     session: AsyncSession, sub: PgAdminSubscription, warnings: list[str], *, refills_volume: bool,
 ) -> _PanelOutcome:
@@ -1004,6 +1069,8 @@ async def _apply_renewal_on_panel(
     usage_reset = refills_volume and await _panel_step(
         "reset_usage", uname, lambda: get_pg().reset_admin_usage(uname), warnings,
     )
+    if refills_volume:
+        await _refill_children(session, uname, warnings)
     if _has_capacity_totals(sub):
         await _panel_step("capacity", uname, lambda: sync_pg_capacity_from_sub(session, sub), warnings)
     restored = await restore_subscription_access(session, sub, commit=False)
@@ -1021,7 +1088,7 @@ async def _undo_refused_renewal(
     amount: int,
 ) -> None:
     """Put the subscription back and return the money; the generation stays spent so the old page is stale."""
-    await rollback_quiet(session)
+    # Only reads happened since the renewal was committed; a rollback would expire the caller's objects.
     fresh = await session.get(PgAdminSubscription, int(sub.id))
     if fresh is not None:
         snapshot.restore(fresh)
@@ -1088,6 +1155,7 @@ async def renew_subscription(
             session, pg_username=sub.pg_username,
             add_gb=max(0, int(getattr(plan, "included_gb", 0) or 0)) - int(sub.base_gb or 0),
         )
+    await assert_total_covers_shares(session, sub.pg_username, _total_after_renewal(sub, plan))
     invoice = compute_renew_invoice(plan, sub)
     amount = int(invoice["total"]) if charge_wallet else 0
     if charge_wallet:
@@ -1312,6 +1380,16 @@ MAX_ADJUST_DAYS = 3650
 MAX_ADJUST_GB = 10_000
 
 
+def _adjusted(sub: PgAdminSubscription) -> dict[str, Any]:
+    return {
+        "expires_at": sub.expires_at,
+        "base_gb": int(sub.base_gb or 0),
+        "extra_gb": int(sub.extra_gb_purchased or 0),
+        "total_gb": int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0),
+        "pg_username": sub.pg_username,
+    }
+
+
 async def admin_adjust_reseller_subscription(
     session: AsyncSession,
     profile: ResellerProfile,
@@ -1366,6 +1444,7 @@ async def admin_adjust_reseller_subscription(
                 sub.base_gb = max(0, base - remain)
 
     await session.flush()
+    await assert_total_covers_shares(session, sub.pg_username, total_of(sub))
     await assert_parent_has_room(session, pg_username=sub.pg_username, previous_total_gb=previous_gb)
     await _assert_owner_capacity_budget(
         session,
@@ -1375,6 +1454,13 @@ async def admin_adjust_reseller_subscription(
         previous_total_gb=previous_gb,
         previous_total_users=previous_users,
     )
+    parent = await parent_admin_of(session, sub.pg_username)
+    if parent is not None:
+        # Both limits are flagged: the parent's is lowered before this one is raised.
+        await session.commit()
+        await push_family_limits(session, parent)
+        await session.refresh(sub)
+        return _adjusted(sub)
     try:
         await sync_pg_capacity_from_sub(session, sub)
     except Exception:
@@ -1382,10 +1468,4 @@ async def admin_adjust_reseller_subscription(
         raise ValueError("همگام‌سازی ظرفیت پاسارگارد ناموفق بود") from None
 
     await session.commit()
-    return {
-        "expires_at": sub.expires_at,
-        "base_gb": int(sub.base_gb or 0),
-        "extra_gb": int(sub.extra_gb_purchased or 0),
-        "total_gb": int(sub.base_gb or 0) + int(sub.extra_gb_purchased or 0),
-        "pg_username": sub.pg_username,
-    }
+    return _adjusted(sub)

@@ -147,6 +147,7 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
             from app.db.models import ResellerPlan
             from app.services.formatting import format_expire_short
             from app.services.pg_admin_subscription import get_subscription, is_current_capacity_plan
+            from app.services.representative_shares import shares_passed_on
             from app.services.reseller_capacity_view import build_capacity_view, live_capacity_from_overview
 
             sub = await get_subscription(session, profile.pg_admin_username)
@@ -159,7 +160,9 @@ def register_reseller_edit_pages(app: FastAPI, *, staff_dep, render, require_adm
                     **build_capacity_view(
                         sub,
                         current_capacity=is_current_capacity_plan(plan),
-                        live=live_capacity_from_overview(pg_limits),
+                        live=live_capacity_from_overview(
+                            pg_limits, await shares_passed_on(session, profile.pg_admin_username)
+                        ),
                         allocation=alloc,
                     ),
                 }

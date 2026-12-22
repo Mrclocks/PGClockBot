@@ -6,7 +6,8 @@ sum of non-cancelled ``UserService.quota_data_limit_bytes`` of the shop, its liv
 local row, counted by ``volume_allocation_external``) and, for a level-1 shop, the ceilings of
 its active level-2 child shops (their subscription totals; see ``volume_allocation_cascade``). Unlimited (0) and unsynced (NULL) services count as zero and are listed as
 warnings. PAYG shops, shops with ``allow_volume_oversell`` and shops without a ceiling (no
-subscription, or an unlimited one) are not gated.
+subscription, or an unlimited one) are not gated. A sub-representative without a share, or below a
+stopped representative, may not commit new volume at all (``representative_parent_state``).
 
 A sale that is about to call the panel takes a hold first (``hold_volume``): lock, insert the
 hold, check the total including it, commit. The hold is released in the same commit that writes
@@ -30,8 +31,9 @@ from app.db.models import OrgPrincipal, PgAdminSubscription, ResellerPlan, Resel
 from app.services.billing import BILLING_MODE_PAYG, GB, is_payg
 from app.services.formatting import format_bytes
 from app.services.numbers import to_fa_digits
+from app.services.representative_parent_state import sale_refusal
 from app.services.rich_report import RichSection, build_rich_report
-from app.services.org_principals import DEPTH_TWO, STATUS_ACTIVE
+from app.services.org_principals import DEPTH_TWO
 
 logger = logging.getLogger(__name__)
 
@@ -153,13 +155,13 @@ async def ceiling_bytes_for_profile(session: AsyncSession, profile: ResellerProf
     # Deferred: pg_admin_subscription imports is_hard_panel_rejection from this module.
     from app.services.pg_admin_subscription import (
         PgCapacityUnreadable,
-        raise_subscription_total_to_live,
+        heal_total_from_live,
         read_live_pg_admin_capacity,
     )
 
     try:
         live_gb, _live_users = await read_live_pg_admin_capacity(uname)
-        if raise_subscription_total_to_live(sub, live_gb):
+        if await heal_total_from_live(session, sub, live_gb):
             await session.flush()
     except PgCapacityUnreadable:
         pass
@@ -182,6 +184,18 @@ async def _gated_ceiling(session: AsyncSession, shop_id: int, *, lock: bool) -> 
     if profile is None or is_payg(profile) or bool(profile.allow_volume_oversell):
         return None
     return await ceiling_bytes_for_profile(session, profile)
+
+
+async def assert_shop_may_sell(session: AsyncSession, shop_id: int | None, audience: Audience = "admin") -> None:
+    """Refuse new volume of a sub-representative without a share or below a stopped representative."""
+    refusal = await sale_refusal(session, int(shop_id)) if shop_id is not None else None
+    if refusal is not None:
+        raise _rejection(refusal, audience)
+
+
+def _commits_new_volume(delta_bytes: int | None, *, allow_unlimited: bool) -> bool:
+    """False only for a change that adds nothing: a shrink, or a kept unlimited service."""
+    return delta_bytes is None or delta_bytes > 0 or (delta_bytes == 0 and not allow_unlimited)
 
 
 async def shop_is_gated(session: AsyncSession, shop_id: int) -> bool:
@@ -224,7 +238,9 @@ async def sum_external_bytes(session: AsyncSession, shop_id: int) -> int:
 
 
 def child_ceilings_query(parent_shop_ids: list[int]) -> Select[Any]:
-    """``(parent_shop_id, child_shop_id, child_ceiling_gb)`` of the active level-2 children.
+    """``(parent_shop_id, child_shop_id, child_ceiling_gb)`` of the level-2 children in any status.
+
+    A disabled child still counts: its customers stay connected and use the volume it sold.
 
     A child's ceiling is its own subscription total; a child without one (or with 0) is
     uncapped: it adds nothing to the parent and is listed as a warning instead.
@@ -253,7 +269,6 @@ def child_ceilings_query(parent_shop_ids: list[int]) -> Select[Any]:
         .outerjoin(profile_plan, profile_plan.id == child_profile.plan_id)
         .where(
             child.depth == DEPTH_TWO,
-            child.status == STATUS_ACTIVE,
             parent_profile.user_id.in_([int(x) for x in parent_shop_ids]),
         )
     )
@@ -359,6 +374,8 @@ async def assert_volume_delta_allowed(
     """
     if shop_id is None:
         return
+    if _commits_new_volume(delta_bytes, allow_unlimited=allow_unlimited):
+        await assert_shop_may_sell(session, shop_id, audience)
     ceiling = await _gated_ceiling(session, int(shop_id), lock=lock)
     if ceiling is None:
         return
@@ -387,6 +404,8 @@ async def hold_volume(
     if shop_id is None:
         return None
     sid = int(shop_id)
+    if _commits_new_volume(delta_bytes, allow_unlimited=allow_unlimited):
+        await assert_shop_may_sell(session, sid, audience)
     ceiling = await _gated_ceiling(session, sid, lock=True)
     if ceiling is None:
         return None

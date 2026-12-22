@@ -106,6 +106,7 @@ from app.services.referral_scope import is_referral_of_shop
 from app.services.volume_allocation import (
     HeldVolume,
     VolumeAllocationError,
+    assert_shop_may_sell,
     assert_volume_delta_allowed,
     is_hard_panel_rejection,
     release_volume_hold,
@@ -1123,12 +1124,14 @@ async def _assert_plan_volume_available(
 ) -> None:
     """Refuse an order the shop cannot deliver within its volume ceiling; delivery holds it again.
 
-    A template plan's volume lives in the panel and is read at delivery, so it is not checked here.
+    A template plan's volume lives in the panel and is read at delivery, so only the shop itself is checked.
     """
-    if shop_rid is None or plan.pg_template_id:
+    if shop_rid is None:
         return
     per_user = plan_limit_bytes(plan)
     try:
+        if plan.pg_template_id:
+            return await assert_shop_may_sell(session, int(shop_rid), "customer")
         await assert_volume_delta_allowed(
             session, shop_id=int(shop_rid), delta_bytes=per_user * max(1, int(quantity)), audience="customer",
         )
