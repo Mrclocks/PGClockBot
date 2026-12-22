@@ -707,6 +707,7 @@ def register_pg_pages(
                 can_revoke=actions["revoke_sub"],
                 can_disable=actions["disable"],
                 can_enable=actions["enable"],
+                can_see_devices=staff_pg_action(staff, "hwids", "read"),
                 can_change_owner=is_platform_admin(staff) and staff_pg_action(staff, "users", "set_owner"),
                 active="pg_users",
             ),

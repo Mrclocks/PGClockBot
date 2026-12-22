@@ -1,0 +1,43 @@
+{% from "_icons.html" import icon %}
+{% from "_ds.html" import ds_sec, ds_foot %}
+{% from "macros.html" import empty_state %}
+{#- Body of «دستگاه‌ها» (pg_user_device_pages.py). ``listing`` is a UserDevices. -#}
+{% macro confirm_attrs(title, text, label) -%}
+data-confirm="{{ text }}" data-confirm-title="{{ title }}" data-confirm-danger="1" data-confirm-label="{{ label }}" data-confirm-reason="1" data-confirm-reason-label="علت حذف" data-confirm-reason-name="reason"
+{%- endmacro %}
+<div class="form-stack ds-body">
+  {% call ds_sec('کاربر', extra_class='ds-sec-first') %}
+  <ul class="bc-lines">
+    <li><span class="bc-line-copy"><strong>نام کاربری</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ listing.username }}</bdi></span></li>
+    <li><span class="bc-line-copy"><strong>سقف دستگاه</strong></span><span class="bc-line-value">{{ listing.limit_label }}</span></li>
+    <li><span class="bc-line-copy"><strong>ثبت‌شده</strong></span><span class="bc-line-value">{{ listing.count | num }} دستگاه</span></li>
+  </ul>
+  {% endcall %}
+  {% call ds_sec('دستگاه‌ها') %}
+  {% if listing.devices %}
+  <ul class="bc-lines">
+    {% for device in listing.devices %}
+    <li>
+      <span class="bc-line-copy"><strong><bdi>{{ device.name }}</bdi></strong>
+        <small>{% if device.system %}<bdi>{{ device.system }}</bdi> · {% endif %}<bdi dir="ltr">{{ device.short_hwid }}</bdi> · آخرین استفاده {{ device.last_used_at | datetime }}</small></span>
+      {% if can_remove %}
+      <form method="post" action="/pg/users/{{ listing.user_id }}/devices/{{ device.id }}/delete" {{ confirm_attrs('حذف دستگاه', 'این دستگاه حذف شود؟ اگر جا باشد با اتصال بعدی دوباره ثبت می‌شود.', 'حذف') }}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="reason" value="" />
+        <button class="ds-del" type="submit" aria-label="حذف دستگاه {{ device.name }}">{{ icon('trash') }}</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if listing.count > listing.devices | length %}<small class="muted">فقط {{ listing.devices | length | num }} دستگاه تازه‌تر نشان داده شده است</small>{% endif %}
+  {% else %}
+  {{ empty_state('هنوز دستگاهی ثبت نشده است.', 'device') }}
+  {% endif %}
+  {% endcall %}
+</div>
+{% if can_remove and listing.devices %}
+<form method="post" action="/pg/users/{{ listing.user_id }}/devices/reset" id="pg-user-devices-reset" {{ confirm_attrs('حذف همهٔ دستگاه‌ها', 'همهٔ دستگاه‌های این کاربر حذف شوند؟ هر دستگاه با اتصال بعدی دوباره ثبت می‌شود.', 'حذف همه') }}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="reason" value="" />
+  {{ ds_foot('حذف همهٔ دستگاه‌ها', primary_class='btn btn-danger') }}
+</form>
+{% endif %}

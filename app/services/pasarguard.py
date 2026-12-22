@@ -937,6 +937,10 @@ class PasarGuardClient:
         """The user's registered devices: ``{"hwids": [...], "count": n}`` (``hwids.read``)."""
         return await self.request("GET", f"/api/user/{user_id}/hwids", use_cache=False)
 
+    async def delete_user_hwid(self, user_id: int, hwid: str) -> None:
+        """Remove one registered device (``hwids.delete``); 404 when it is already gone."""
+        await self.request("DELETE", f"/api/user/{int(user_id)}/hwids/{quote(hwid, safe='')}")
+
     async def reset_user_hwids(self, user_id: int) -> dict:
         """Remove every registered device of the user (``hwids.delete``)."""
         return await self.request("POST", f"/api/user/{user_id}/hwids/reset")

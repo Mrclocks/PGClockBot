@@ -1014,3 +1014,5 @@ tests/test_pg_admin_edit_pages.py
 tests/test_pg_node_edit_pages.py
 # User list filters: a shop never lists another admin's users, whatever the address says
 tests/test_pg_user_filters.py
+# Registered devices of a PasarGuard user: only with the role's hwids permission and only for the shop's own users
+tests/test_pg_user_devices.py
