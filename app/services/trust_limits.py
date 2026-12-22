@@ -3,7 +3,7 @@
 With ``ENFORCE_KEY`` a «مشکوک» customer's receipts always wait for a person and only one may wait at a
 time, and a «پرریسک» customer cannot start a payment that is proved with a receipt (card, crypto address,
 payment link). Gateways and the wallet stay open, so a wrong score never locks anyone out of paying.
-With ``AUTO_BLOCK_KEY`` two fake receipts block the customer, which staff undo as any other block.
+With ``AUTO_BLOCK_KEY`` two fake receipts within ``FAKE_WINDOW`` block the customer, which staff undo as any other block.
 
 The customer only reads a neutral text; the score is never mentioned.
 """
@@ -22,7 +22,7 @@ from app.services.payment_limits import PaymentLimitError
 from app.services.shop_membership import ensure_member
 from app.services.staff_audit import ACTOR_LABELS, ACTOR_SYSTEM, StaffActor, add_staff_action
 from app.services.trust_settings import AUTO_BLOCK_KEY, ENFORCE_KEY
-from app.services.users import get_setting, on
+from app.services.users import get_setting, is_protected_admin, on
 
 logger = logging.getLogger(__name__)
 
@@ -59,14 +59,15 @@ async def block_after_fakes(session: AsyncSession, shop_id: int | None, user_id:
         return False
     # Two fakes decided at the same moment would each see only their own.
     await lock_trust(session, user_id)
-    if (await trust_of(session, shop_id, user_id)).fakes < FAKES_FOR_RISKY:
+    if (await trust_of(session, shop_id, user_id)).recent_fakes < FAKES_FOR_RISKY:
         return False
     try:
         customer = await trust_customer(session, shop_id, user_id)
     except TrustError:
         logger.info("automatic block skipped user=%s shop=%s", user_id, shop_id, exc_info=True)
         return False
-    if (customer.role or Role.USER.value) != Role.USER.value or not await _block(session, shop_id, user_id):
+    is_customer = (customer.role or Role.USER.value) == Role.USER.value and not is_protected_admin(customer)
+    if not is_customer or not await _block(session, shop_id, user_id):
         return False
     actor = StaffActor(shop_id=shop_id, kind=ACTOR_SYSTEM, user_id=None, label=ACTOR_LABELS[ACTOR_SYSTEM])
     add_staff_action(

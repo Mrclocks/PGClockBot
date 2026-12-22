@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
 import sqlalchemy as sa
 
+from app.config import get_settings
 from app.db.models import BotUser, BotUserShop, CustomerTrustEvent, Order, Payment, PaymentReceiptFingerprint, ResellerSetting, Setting
 from app.services import receipts
 from app.services.orders import create_wallet_topup, reject_payment, start_method_payment
@@ -137,6 +139,24 @@ class TrustLimitTests(PostgresTestCase):
         await self.turn_on(AUTO_BLOCK_KEY)
         await self.reject_as_fake()
         self.assertEqual(await self.blocked(), (False, [SHOP]))
+
+    async def test_fakes_far_apart_do_not_block(self) -> None:
+        await self.turn_on(AUTO_BLOCK_KEY)
+        async with self.Session() as session:
+            session.add(CustomerTrustEvent(user_id=BUYER, shop_id=SHOP, kind="fake", delta=-1, title="t", actor="a",
+                                           created_at=datetime.now(timezone.utc) - timedelta(days=91)))
+            await session.commit()
+        await self.reject_as_fake()
+        self.assertEqual(await self.blocked(), (False, []))
+        await self.reject_as_fake()
+        self.assertEqual(await self.blocked(), (False, [SHOP]))
+
+    async def test_an_admin_whose_role_is_not_stored_yet_is_never_blocked(self) -> None:
+        await self.turn_on(AUTO_BLOCK_KEY, None)
+        with patch.object(get_settings(), "admin_ids", [107]):
+            await self.reject_as_fake(None)
+            await self.reject_as_fake(None)
+        self.assertEqual(await self.blocked(), (False, []))
 
     async def test_two_fakes_at_the_same_moment_still_block(self) -> None:
         await self.turn_on(AUTO_BLOCK_KEY)
