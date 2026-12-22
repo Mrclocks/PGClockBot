@@ -20,6 +20,7 @@ from app.services.service_hold_access import may_hold_services
 from app.services.account_hold_actions import customer_hold_rows, customer_hold_scope
 from app.services.account_hold_guard import UNBLOCK_REFUSAL, customer_hold_open
 from app.services.bot_admins import assert_role_change_allowed, BotAdminRoleLocked, WEB_ASSIGNABLE_ROLES
+from app.services.customer_trust import trust_for_staff
 from app.services.list_query import normalize_search_q, parse_record_id
 from app.services.resellers import DEFAULT_FEATURE_PERMS
 from app.services.redact import user_safe_error
@@ -121,6 +122,7 @@ def register_user_list_pages(  # noqa: C901 - counts the nested routes; each is 
                 "color_tags": color_tags_for_ui(),
                 "color_tag_meta": color_tag_meta,
                 "marks_by_uid": await marks_for(session, scope, [int(r.user.id) for r in rows]),
+                "trust_by_uid": await trust_for_staff(session, staff, scope, [int(r.user.id) for r in rows]),
                 "flash_ok": request.query_params.get("ok"),
                 "flash_err": request.query_params.get("err"),
                 "open_edit": parse_record_id(request.query_params.get("edit")),

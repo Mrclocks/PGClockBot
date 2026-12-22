@@ -1,14 +1,19 @@
 {% from "_icons.html" import icon %}
-{# Finance settings modal: a list of پرداخت | PAYG | پاکسازی, each opening its section (DESIGN_SYSTEM.md §3). #}
+{# Finance settings modal: a list of the sections the role may open; a section opens in the modal, or on its own page
+   when it has one (DESIGN_SYSTEM.md §3). #}
 {% from "macros.html" import modal_title %}
 {% from "_settings_hub.html" import modal_settings_list, modal_shown_section, modal_list_heading, modal_list_back %}
 
 {% set open_settings = (open_finance_settings or '')|string %}
-{% set rows = [{'key': 'payment', 'label': 'پرداخت', 'desc': 'درگاه‌ها، کارت به کارت و تأیید پرداخت', 'icon': 'card', 'url': 'settings=payment'}] %}
+{% set rows = [] %}
+{% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'desc': 'درگاه‌ها، کارت به کارت و تأیید پرداخت', 'icon': 'card', 'url': 'settings=payment'}] %}{% endif %}
 {% if can_billing_settings %}{% set rows = rows + [{'key': 'billing', 'label': 'مدیریت PAYG', 'desc': 'صورتحساب و حداقل موجودی نمایندگان', 'icon': 'payg', 'url': 'settings=billing'}] %}{% endif %}
+{% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'label': 'دلیل‌های رد رسید', 'desc': 'متن مشتری و کسر امتیاز هر دلیل', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
+{% if can_view_trust %}{% set rows = rows + [{'key': 'trust', 'label': 'اعتماد مشتریان', 'desc': 'امتیاز رسید و سابقهٔ هر مشتری', 'icon': 'shield-check', 'href': '/trust'}] %}{% endif %}
+{% if export_datasets %}{% set rows = rows + [{'key': 'export', 'label': 'خروجی اکسل', 'desc': 'سفارش‌ها، پرداخت‌ها و کیف پول در یک بازه', 'icon': 'download', 'url': 'settings=export'}] %}{% endif %}
 {% if can_pending_orders %}{% set rows = rows + [{'key': 'cleanup', 'label': 'پاکسازی', 'desc': 'سفارش‌های رهاشده و قوانین حذف', 'icon': 'trash', 'url': 'settings=cleanup'}] %}{% endif %}
 {% set shown = modal_shown_section(rows, open_settings) %}
-{% set strip_keys = 'settings,supports,stab,saved,ok,err,msg,_' %}
+{% set strip_keys = 'settings,supports,stab,saved,ok,err,msg,export,dataset,from,to,format,_' %}
 <div class="ui-modal ds ds-settings{% if open_settings %} open{% endif %}" id="modal-finance-settings"
      {% if not open_settings %}hidden{% endif %}
      data-modal-strip-keys="{{ strip_keys }}" data-modal-list data-modal-list-title="تنظیمات مالی" data-modal-list-url="">
@@ -46,18 +51,25 @@
     {% endif %}
     {{ modal_settings_list(rows, shown) }}
     <div class="settings-modal-body">
+      {% if can_finance_settings %}
       <div class="modal-tab-panel" data-modal-tab-panel="payment" {% if shown != 'payment' %}hidden{% endif %}>
         {% set settings_form_action = payment_settings_action %}
         {% set tab_groups = payment_tab_groups %}
         {% set groups = payment_groups %}
         {% include "_domain_settings_form.html" %}
       </div>
+      {% endif %}
       {% if can_billing_settings %}
       <div class="modal-tab-panel" data-modal-tab-panel="billing" {% if shown != 'billing' %}hidden{% endif %}>
         {% set settings_form_action = billing_settings_action %}
         {% set tab_groups = billing_tab_groups %}
         {% set groups = billing_groups %}
         {% include "_domain_settings_form.html" %}
+      </div>
+      {% endif %}
+      {% if export_datasets %}
+      <div class="modal-tab-panel" data-modal-tab-panel="export" {% if shown != 'export' %}hidden{% endif %}>
+        {% include "_finance_export_form.html" %}
       </div>
       {% endif %}
       {% if can_pending_orders %}

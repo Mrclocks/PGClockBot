@@ -34,6 +34,7 @@ from app.bot.nav_input import (
 from app.bot.tg_utils import safe_edit_text
 from app.db.models import BotUser
 from app.services import bot_feedback_texts as feedback
+from app.services.customer_trust import score_explainer
 from app.services.db_safe import rollback_quiet
 from app.services.numbers import to_fa_digits
 from app.services.receipt_reject_reasons import (
@@ -128,7 +129,7 @@ def list_view(actor: Actor, reasons: list[RejectReason]) -> View:
     if sum(not reason.is_system for reason in reasons) < MAX_CUSTOM_REASONS:
         rows.append([_button("➕ دلیل تازه", actor.data("n"))])
     rows.append([kb.back_button(None, _BACK[actor.audience])])
-    return LIST_TITLE, _markup(rows)
+    return "\n\n".join((LIST_TITLE, *score_explainer())), _markup(rows)
 
 
 def card_view(actor: Actor, reason: RejectReason) -> View:
