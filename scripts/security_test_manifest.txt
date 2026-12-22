@@ -550,6 +550,8 @@ tests/test_service_cleanup_notices.py
 tests/test_service_cleanup_delete.py
 tests/test_service_cleanup_manage.py
 tests/test_service_cleanup_bot.py
+tests/test_service_cleanup_rule_bot.py
+tests/test_shop_bot_feature_staff.py
 tests/test_service_cleanup_report.py
 tests/test_miniapp_purchase_notices.py
 tests/test_gift_code_plan_limit.py
@@ -1020,6 +1022,7 @@ tests/test_receipt_reason_management.py
 tests/test_customer_trust.py
 tests/test_trust_pages.py
 tests/test_trust_limits.py
+tests/test_trust_bot.py
 
 # Editing a PasarGuard admin or moving a user stays within the panel account's own role and off every shop
 tests/test_pg_admin_edit_pages.py
