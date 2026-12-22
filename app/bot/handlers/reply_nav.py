@@ -38,6 +38,8 @@ from app.services.faq import current_shop_has_faq
 from app.services.home_overview import admin_customer_counts
 from app.services.numbers import to_fa_digits
 from app.services.payg_charges import count_review_charges
+from app.services.shop_ended import SHOP_ENDED, may_open_subscription, shop_has_ended
+from app.services.subscription_notices import renew_markup
 from app.services.service_list_status import load_service_list
 from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.users import current_shop_reseller_id, get_all_settings
@@ -193,7 +195,7 @@ async def _menu_profile(
         from app.services.resellers import get_reseller_profile
 
         profile = await get_reseller_profile(session, int(db_user.id))
-        if profile is not None and not profile.is_active:
+        if profile is not None and not await may_open_subscription(session, profile):
             profile = None
     return profile
 
@@ -879,6 +881,9 @@ async def open_reseller_creds(
         await message.answer("فقط نمایندگان.", reply_markup=main_kb)
         return
     profile = await get_reseller_profile(session, db_user.id)
+    if profile and await shop_has_ended(session, profile):
+        await message.answer(SHOP_ENDED, reply_markup=renew_markup())
+        return
     if not profile or not profile.is_active:
         await message.answer("پروفایل نماینده یافت نشد.", reply_markup=main_kb)
         return

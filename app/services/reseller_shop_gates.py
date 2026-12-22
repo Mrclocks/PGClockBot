@@ -18,10 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import ResellerProfile
 from app.services.pg_admin_subscription import (
     STATUS_ACTIVE,
-    STATUS_EXPIRED,
     get_or_create_subscription,
 )
 from app.services.representative_shares import parent_admin_of
+from app.services.shop_ended import may_open_subscription
 
 FROM_PARENT = "حجم و کاربر این نمایندگی را نماینده‌ای تعیین می‌کند که آن را ساخته است؛ برای افزایش یا تمدید با او هماهنگ کنید"
 SHOP_INACTIVE = "فروشگاه نمایندگی غیرفعال است"
@@ -36,13 +36,6 @@ def _aware(value: datetime | None) -> datetime | None:
 
 def _pg_username(profile: ResellerProfile) -> str:
     return (getattr(profile, "pg_admin_username", None) or "").strip()
-
-
-def _clock_is_due(sub) -> bool:
-    if getattr(sub, "access_status", None) == STATUS_EXPIRED:
-        return True
-    expires = _aware(getattr(sub, "expires_at", None))
-    return expires is not None and expires <= datetime.now(timezone.utc)
 
 
 async def assert_buys_from_the_platform(session: AsyncSession, profile: ResellerProfile) -> None:
@@ -88,12 +81,5 @@ async def assert_shop_allows_renew(session: AsyncSession, profile: ResellerProfi
     Expired (or due) shops must renew even though the expiry tick flipped ``is_active`` off.
     """
     await assert_buys_from_the_platform(session, profile)
-    if bool(getattr(profile, "is_active", False)):
-        return
-    uname = _pg_username(profile)
-    if not uname:
+    if not await may_open_subscription(session, profile):
         raise ValueError(SHOP_INACTIVE)
-    sub = await get_or_create_subscription(session, uname)
-    if _clock_is_due(sub):
-        return
-    raise ValueError(SHOP_INACTIVE)

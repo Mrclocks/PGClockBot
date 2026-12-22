@@ -25,6 +25,7 @@ from app.db.models import (
 from app.services.billing import BILLING_MODE_PAYG, GB, is_payg
 from app.services.db_safe import rollback_quiet
 from app.services.account_hold_guard import defer_shop_reenable_to_hold
+from app.services.account_holds import sync_shop_bots
 from app.services.shop_access_cut import (
     PanelUsersUnreadable,
     bring_users_back,
@@ -33,6 +34,7 @@ from app.services.shop_access_cut import (
     switch_user,
     users_to_cut,
 )
+from app.services.shop_ended import STATUS_ACTIVE, STATUS_EXPIRED, STATUS_REVOKED
 from app.services.formatting import format_toman
 from app.services.org_principals import DEPTH_TWO
 from app.services.representative_limits import push_family_limits
@@ -53,9 +55,6 @@ from app.services.volume_allocation_cascade import assert_child_growth_fits, ass
 
 logger = logging.getLogger(__name__)
 
-STATUS_ACTIVE = "active"
-STATUS_EXPIRED = "expired"
-STATUS_REVOKED = "revoked"
 
 OWNER_BUDGET_UNREADABLE = "سقف ظرفیت ادمین اصلی خوانده نشد؛ کمی بعد دوباره تلاش کنید"
 
@@ -717,6 +716,14 @@ async def _set_web_active_for_pg_admin(
     )
 
 
+async def _sync_shop_bot(session: AsyncSession, pg_username: str) -> None:
+    """Stop or start the shop's own bot after its subscription ended or came back (once committed)."""
+    shop_ids = await session.scalars(
+        select(ResellerProfile.user_id).where(ResellerProfile.pg_admin_username == normalize_pg_username(pg_username))
+    )
+    await sync_shop_bots(session, [int(i) for i in shop_ids])
+
+
 async def _expire_claim_still_held(session: AsyncSession, sub_id: int, claimed_expired_at: datetime) -> bool:
     """True when this expire claim still owns the row (a concurrent renew clears ``expired_at``)."""
     row = (await session.execute(
@@ -860,6 +867,7 @@ async def expire_subscription(
     if sub.expired_at is None:
         stats["skipped"] = 1
         return stats
+    await _sync_shop_bot(session, sub.pg_username)
     await _cut_access(session, sub, sub.expired_at, stats)
     await session.refresh(sub)
     return stats
@@ -1190,6 +1198,8 @@ async def renew_subscription(
         await _undo_refused_renewal(session, sub, snapshot, payer=payer, amount=amount)
         raise ValueError(RENEW_REFUSED) from None
     await session.commit()
+    if snapshot.access_status == STATUS_EXPIRED:
+        await _sync_shop_bot(session, sub.pg_username)
     return {
         "amount": amount, "invoice": invoice, "expires_at": sub.expires_at, "restore": outcome.restored,
         "timed": timed, "usage_reset": outcome.usage_reset, "warnings": warnings,

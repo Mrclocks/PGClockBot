@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, OrgPrincipal, ResellerProfile, Role
 from app.services.org_principals import DEPTH_OWNER
+from app.services.shop_ended import may_open_subscription
 from app.services.resellers import get_reseller_profile
 
 
@@ -106,7 +107,7 @@ async def load_reseller_capacity_actor(
 
     Shop-bot: same as the full panel actor (owner or bot_admin).
     Main (platform) bot: shop owner only — renew their subscription with the
-    platform without opening the full shop panel.
+    platform without opening the full shop panel, also after it ended.
     """
     if is_reseller_bot:
         return await load_reseller_actor(
@@ -118,7 +119,7 @@ async def load_reseller_capacity_actor(
     if db_user.role != Role.RESELLER.value:
         return None, None
     profile = await get_reseller_profile(session, int(db_user.id))
-    if not profile or not profile.is_active:
+    if not profile or not await may_open_subscription(session, profile):
         return None, None
     return int(db_user.id), profile
 

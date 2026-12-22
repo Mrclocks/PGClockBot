@@ -31,7 +31,7 @@ EXPIRED_TITLE = "⛔ اشتراک نمایندگی شما تمام شد"
 EXPIRED_NOTE = "سرویس مشتریان و پنل شما بسته شد. با تمدید، همه‌چیز خودکار برمی‌گردد."
 
 
-def _renew_markup() -> InlineKeyboardMarkup:
+def renew_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text="🔄 تمدید اشتراک", callback_data=RENEW_SCREEN_CALLBACK)]]
     )
@@ -86,7 +86,7 @@ async def notify_subscription_ending(session: AsyncSession, sub: PgAdminSubscrip
     if profile is None:
         return
     rows = _end_rows(sub)
-    await notify_shop(session, profile, NoticeCard(WARNING_TITLE, rows, notes=[WARNING_NOTE]), markup=_renew_markup())
+    await notify_shop(session, profile, NoticeCard(WARNING_TITLE, rows, notes=[WARNING_NOTE]), markup=renew_markup())
     await notify_shop_owner(
         session, profile, NoticeCard("⏰ اشتراک یک نماینده رو به پایان است", [reseller_row(profile), *rows])
     )
@@ -104,7 +104,7 @@ async def notify_subscription_ended(session: AsyncSession, sub: PgAdminSubscript
     if profile is None:
         return
     rows = _end_rows(sub)
-    await notify_shop(session, profile, NoticeCard(EXPIRED_TITLE, rows, notes=[EXPIRED_NOTE]), markup=_renew_markup())
+    await notify_shop(session, profile, NoticeCard(EXPIRED_TITLE, rows, notes=[EXPIRED_NOTE]), markup=renew_markup())
     await notify_shop_owner(
         session, profile, NoticeCard("⛔ اشتراک یک نماینده تمام شد", [reseller_row(profile), *rows])
     )

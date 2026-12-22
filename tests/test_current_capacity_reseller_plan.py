@@ -230,6 +230,7 @@ class RenewCurrentCapacityTests(unittest.IsolatedAsyncioTestCase):
             pg_username="shop1",
             plan_id=7,
             access_status="active",
+            access_pending=False,
             renew_generation=0,
             expires_at=now + timedelta(days=5),
             base_gb=120,

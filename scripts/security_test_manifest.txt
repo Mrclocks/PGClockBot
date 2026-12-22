@@ -1076,3 +1076,4 @@ tests/test_representative_passwords.py
 tests/test_representative_shares.py
 tests/test_representative_tickets.py
 tests/test_shop_access_retry.py
+tests/test_ended_shop_renews.py

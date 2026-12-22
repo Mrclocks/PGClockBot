@@ -146,6 +146,7 @@ from app.services.setup_wizard import (
     setup_gate_ok,
 )
 from app.services.shop_scope import is_platform_admin
+from app.services.shop_ended import SHOP_ENDED_WEB, shop_has_ended
 from app.services.tools_nav import tool_sections, tools_area_nav, tools_first_page
 from app.services.updates import local_version
 from app.services.user_card import can_open_user_card
@@ -665,6 +666,8 @@ def create_api_app(lifespan=None) -> FastAPI:
                 select(ResellerProfile).where(ResellerProfile.user_id == int(bot_user_id))
             )
             profile = result.scalar_one_or_none()
+            if profile and await shop_has_ended(session, profile):
+                raise NotAuthenticated(login_error=SHOP_ENDED_WEB)
             if not profile or not profile.is_active or not setup_is_complete(profile):
                 from app.services.pg_staff_access import PG_ACCESS_DENIED_MSG
 

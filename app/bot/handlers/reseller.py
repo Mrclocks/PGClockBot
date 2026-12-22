@@ -35,7 +35,9 @@ from app.services.formatting import (
     order_status_fa,
 )
 from app.services.reseller_access import is_representative, load_reseller_actor
+from app.services.shop_ended import SHOP_ENDED, shop_has_ended
 from app.services.shop_membership import is_shop_customer
+from app.services.subscription_notices import renew_markup
 from app.services.resellers import (
     create_application,
     format_reseller_plan_apply_detail,
@@ -278,6 +280,11 @@ async def res_creds(
         await callback.answer(feedback.RESELLERS_ONLY, show_alert=True)
         return
     profile = await get_reseller_profile(session, db_user.id)
+    if profile and await shop_has_ended(session, profile):
+        await callback.answer()
+        if callback.message:
+            await safe_edit_text(callback.message, SHOP_ENDED, reply_markup=renew_markup())
+        return
     if not profile or not profile.is_active:
         await callback.answer("حساب نمایندگی شما پیدا نشد؛ با پشتیبانی تماس بگیرید", show_alert=True)
         return

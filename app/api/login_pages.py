@@ -25,6 +25,7 @@ from app.services.resellers import (
 from app.services.setup_wizard import (
     is_setup_complete,
 )
+from app.services.shop_ended import SHOP_ENDED_WEB, shop_has_ended
 from app.services.web_auth import (
     admin_session_version,
     load_web_admin,
@@ -151,10 +152,11 @@ def register_login_pages(app: FastAPI, *, render, get_db, get_session_user, logi
                     if not profile.is_active:
                         for k in limit_keys:
                             _login_fail(k)
+                        ended = await shop_has_ended(session, profile)
                         return render(
                             request,
                             "login.html",
-                            {"error": PG_ACCESS_DENIED_MSG, "username": typed_user},
+                            {"error": SHOP_ENDED_WEB if ended else PG_ACCESS_DENIED_MSG, "username": typed_user},
                             status_code=403,
                         )
                     if not setup_is_complete(profile):

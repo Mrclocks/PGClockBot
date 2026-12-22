@@ -13,6 +13,7 @@ from app.bot.service_name_step import show_service_name_step
 from app.db.models import BotUser, Order, UserService
 from app.services.bot_texts import INVOICE
 from app.services.custom_service_name import needs_service_name
+from app.services.shop_ended import may_open_subscription
 from app.services.service_scope import shop_services_clause
 from app.services.staff_free_checkout import may_take_order_free
 from app.services.trial_offer import TRIAL_MENU_KEY, customer_trial_plans, shows_trial_on_keyboard
@@ -221,7 +222,7 @@ async def build_main_reply_keyboard(
         from app.services.resellers import get_reseller_profile
 
         owner_profile = await get_reseller_profile(session, int(db_user.id))
-        if owner_profile is not None and not owner_profile.is_active:
+        if owner_profile is not None and not await may_open_subscription(session, owner_profile):
             owner_profile = None
     pg_feats: frozenset[str] | set[str] | None = None
     can_reps = True

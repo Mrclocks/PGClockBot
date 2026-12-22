@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, ResellerProfile, delivered_stamp
 from app.services.db_safe import rollback_quiet
+from app.services.reseller_shop_gates import assert_shop_allows_renew
 from app.services.reseller_package import (
     RELATION_CURRENT,
     STALE_PAGE,
@@ -61,8 +62,7 @@ async def create_package_order(
     """A pending platform order to renew/upgrade into ``plan_id`` for the generation the page showed."""
     from app.services.pg_admin_subscription import NO_TIME_RENEWAL, plan_has_time
 
-    if not profile.is_active:
-        raise ValueError(INVALID_ORDER)
+    await assert_shop_allows_renew(session, profile)
     overview = await package_overview(session, profile)
     if int(overview.generation) != int(generation):
         raise ValueError(STALE_PAGE)
@@ -135,7 +135,8 @@ async def apply_package_order(session: AsyncSession, order: Order) -> Order:
 
     try:
         profile = await get_reseller_profile(session, int(order.user_id))
-        if profile is None or not profile.is_active:
+        # ``renew_package`` checks the shop itself: one that ended while the payment waited still renews.
+        if profile is None:
             raise ValueError(INVALID_ORDER)
         owner = await session.get(BotUser, int(order.user_id))
         if owner is None:
