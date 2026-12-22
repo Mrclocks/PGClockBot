@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -187,7 +187,9 @@ class SecurityPageTests(ShopIdentityCase):
 
         app = FastAPI()
 
-        async def require_staff() -> dict:
+        async def require_staff(request: Request) -> dict:
+            # The panel's own dependency also leaves the signed session payload on the request.
+            request.state.session_payload = dict(staff)
             return staff
 
         async def get_db():

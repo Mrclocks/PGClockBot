@@ -83,7 +83,7 @@ class SettingsAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         event.answer = AsyncMock()
         data = {
             "session": MagicMock(),
-            "db_user": SimpleNamespace(role="user"),
+            "db_user": SimpleNamespace(role="user", telegram_id=404),
             "state": await _state(),
         }
         with patch("app.bot.auth.is_bot_owner_principal", AsyncMock(return_value=False)):
