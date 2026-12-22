@@ -1,4 +1,4 @@
-"""Traffic charts: the last days in Tehran time, only for users, nodes and admins the account may see."""
+"""Traffic charts: the last days in Tehran time, only for nodes and admins the account may see."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock
 from app.services.pasarguard import PasarGuardClient, PasarGuardError
 from app.services.pg_usage_chart import usage_charts, usage_query
 from tests.pg_platform_account import OWNER_ROLE, PlatformAccountCase
-from tests.test_pg_role_page_access import SHOP_USER, PgRoleCase, RolePanel
+from tests.test_pg_role_page_access import PgRoleCase, RolePanel
 from tests.test_pg_write_routes_authz import RecordingPanel
 
 NOW = datetime(2026, 12, 21, 21, 0, tzinfo=timezone.utc)  # 22 December, 00:30 in Tehran.
@@ -47,33 +47,37 @@ class UsageSeriesTests(unittest.TestCase):
         for answer in (None, {}, {"stats": None}, {"stats": {"-1": [{"period_start": None, "total_traffic": 3}]}}):
             self.assertFalse(usage_charts(answer, NOW)[30]["has_data"])
 
-    def test_one_bounded_daily_read_starts_at_tehran_midnight(self) -> None:
-        self.assertEqual(usage_query(NOW), {"period": "day", "start": "2026-10-24T00:00:00+03:30"})
+    def test_one_bounded_daily_read_covers_whole_tehran_days(self) -> None:
+        self.assertEqual(
+            usage_query(NOW),
+            {"period": "day", "start": "2026-10-24T00:00:00+03:30", "end": "2026-12-23T00:00:00+03:30"},
+        )
 
 
 class UsageCalls:
     def usage_calls(self) -> list[tuple[Any, ...]]:
         return self.__dict__.setdefault("usage", [])
 
-    def _usage(self, *call: Any) -> dict[str, Any]:
+    def _usage(self, *call: Any, start: str, end: str | None = None, **_query: Any) -> dict[str, Any]:
+        # PasarGuard fills a missing end in UTC and refuses two zones.
+        until = datetime.fromisoformat(end) if end else datetime.now(timezone.utc)
+        if until.utcoffset() != datetime.fromisoformat(start).utcoffset():
+            raise PasarGuardError("Start and end dates must have the same timezone", status_code=400)
         self.usage_calls().append(call)
         stamp = datetime.now(timezone.utc).isoformat()
         return {"stats": {"-1": [{"period_start": stamp, "total_traffic": 2 * GB, "uplink": 0, "downlink": 0}]}}
 
-    async def get_user_usage(self, user_id: int, **_query: Any) -> Any:
-        return self._usage("user", user_id)
+    async def get_node(self, node_id: int) -> dict[str, Any]:
+        return {"id": node_id, "name": "<b>n3"}
 
-    async def get_node_usage(self, node_id: int, **_query: Any) -> Any:
-        return self._usage("node", node_id)
+    async def get_node_usage(self, node_id: int, **query: Any) -> Any:
+        return self._usage("node", node_id, **query)
 
-    async def get_admin_usage(self, username: str, **_query: Any) -> Any:
-        return self._usage("admin", username)
+    async def get_admin_usage(self, username: str, **query: Any) -> Any:
+        return self._usage("admin", username, **query)
 
 
 class OwnerUsagePanel(UsageCalls, RecordingPanel):
-    async def get_user_by_id(self, user_id: int, **_kwargs: Any) -> dict[str, Any]:
-        return {"id": user_id, "username": "<b>u7</b>", "admin": {"username": "root"}}
-
     async def get_current_admin(self) -> dict[str, Any]:
         return {"id": 1, "username": "root", "role": OWNER_ROLE}
 
@@ -84,16 +88,16 @@ class OwnerUsageTests(PlatformAccountCase):
         self.use_platform_account(OwnerUsagePanel(), {"id": 1, "username": "root", "role": OWNER_ROLE})
 
     async def test_each_chart_opens_with_its_figures(self) -> None:
-        for path in ("/pg/users/7/usage", "/pg/nodes/3/usage", "/pg/admins/ali/usage"):
+        for path in ("/pg/nodes/3/usage", "/pg/admins/ali/usage"):
             with self.subTest(path=path):
                 page = await self.get_page(path)
                 self.assertEqual(page.status_code, 200)
                 self.assertEqual(today_series(page.text)["total"], 2 * GB)
-                self.assertNotIn("<b>u7", page.text)
-        self.assertEqual(self.panel.usage_calls(), [("user", 7), ("node", 3), ("admin", "ali")])
+                self.assertNotIn("<b>n3", page.text)
+        self.assertEqual(self.panel.usage_calls(), [("node", 3), ("admin", "ali")])
 
     async def test_the_lists_read_no_usage(self) -> None:
-        for path in ("/pg/users", "/pg/nodes", "/pg/admins"):
+        for path in ("/pg/nodes", "/pg/admins"):
             self.assertEqual((await self.get_page(path)).status_code, 200)
         self.assertEqual(self.panel.usage_calls(), [])
 
@@ -105,20 +109,13 @@ class OwnerUsageTests(PlatformAccountCase):
 
 
 class RoleUsagePanel(UsageCalls, RolePanel):
-    async def get_user_by_id(self, user_id: int, **_kwargs: Any) -> dict[str, Any]:
-        return SHOP_USER if user_id == SHOP_USER["id"] else {**SHOP_USER, "id": user_id, "admin": {"username": "rival"}}
+    """A shop's panel account that answers for usage."""
 
 
 class RoleUsageTests(PgRoleCase):
     def use_usage(self, permissions: dict[str, Any]) -> None:
         self.use_role(permissions)
         self.panel.__class__ = RoleUsagePanel
-
-    async def test_a_shop_sees_the_usage_of_its_own_users_only(self) -> None:
-        self.use_usage({"users": {"read": True}})
-        self.assertEqual((await self.get("/pg/users/1/usage")).status_code, 200)
-        self.assertEqual((await self.get("/pg/users/2/usage")).status_code, 403)
-        self.assertEqual(self.panel.usage_calls(), [("user", 1)])
 
     async def test_node_usage_needs_the_stats_permission(self) -> None:
         self.use_usage({"nodes": {"read": True}})

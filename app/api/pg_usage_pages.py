@@ -1,4 +1,4 @@
-"""Traffic charts of a PasarGuard user, node or admin, loaded when opened from their lists."""
+"""Traffic charts of a PasarGuard node or admin, loaded when opened from their lists."""
 
 from __future__ import annotations
 
@@ -11,25 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import pg_pages
 from app.api.pg_route_support import PANEL_FAILURES, fragment_error, panel_error_text
-from app.services.pg_usage_chart import read_admin_usage, usage_charts, usage_query
-
-NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
-OUT_OF_SCOPE = "این کاربر خارج از دسترسی شماست"
-
-
-async def _user_usage(session: AsyncSession, staff: dict, user_id: int) -> tuple[str, Any]:
-    user = await pg_pages._assert_owned_user(staff, user_id, session=session)
-    if user is None:
-        raise ValueError(OUT_OF_SCOPE)
-    client, _as_owner = await pg_pages._staff_pg(session, staff)
-    return str(user.get("username") or user_id), await client.get_user_usage(user_id, **usage_query())
+from app.services.pg_usage_chart import read_admin_usage, read_node_usage, usage_charts
 
 
 async def _node_usage(session: AsyncSession, staff: dict, node_id: int) -> tuple[str, Any]:
-    if not pg_pages.staff_pg_action(staff, "nodes", "stats"):
-        raise ValueError(NOT_ALLOWED)
     client, _as_owner = await pg_pages._staff_pg(session, staff)
-    return "", await client.get_node_usage(node_id, **usage_query())
+    return await read_node_usage(client, staff, node_id)
 
 
 async def _admin_usage(session: AsyncSession, username: str) -> tuple[str, Any]:
@@ -43,13 +30,6 @@ def register_pg_usage_pages(app: FastAPI, *, render: Callable, require_pg_perm: 
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
         return render(request, "_pg_usage_body.html", {"name": name, "charts": usage_charts(answer)})
-
-    @app.get("/pg/users/{user_id}/usage", response_class=HTMLResponse)
-    async def pg_user_usage(
-        user_id: int, request: Request, staff: dict = Depends(require_pg_perm("pg_users")),
-        session: AsyncSession = Depends(get_db),
-    ) -> HTMLResponse:
-        return await show(request, _user_usage(session, staff, user_id))
 
     @app.get("/pg/nodes/{node_id}/usage", response_class=HTMLResponse)
     async def pg_node_usage(

@@ -250,7 +250,7 @@
     for (i = 0; i <= SCALE_STEPS; i++) {
       var value = g.scale.step * i, top = g.y(value) + 'px';
       var line = el('div', 'sc-grid'); line.style.top = top; this.plot.appendChild(line);
-      var tick = el('span', 'sc-ytick', value ? this.tickText(value) : '0'); tick.style.top = top; this.plot.appendChild(tick);
+      var tick = el('span', 'sc-ytick', value ? this.tickText(value) : '۰'); tick.style.top = top; this.plot.appendChild(tick);
     }
     var metric = this.metric;
     var points = data.days.map(function (d, index) { return [g.x(index), g.y(d[metric])]; });

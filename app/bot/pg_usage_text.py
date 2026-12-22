@@ -1,4 +1,4 @@
-"""The traffic of a user, node or admin as bot text: the totals and the last seven days."""
+"""The traffic of a node or admin as bot text: the totals and the last seven days."""
 
 from __future__ import annotations
 
