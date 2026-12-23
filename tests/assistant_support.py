@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import httpx
 
-from app.db.models import AssistantModel, BotUser, Order, Payment, Role, Ticket, UserService
+from app.db.models import AssistantModel, BotUser, Order, Payment, Plan, Role, Ticket, UserService
 from app.services import assistant_chat, assistant_providers, assistant_settings
 from app.services.assistant_chat import Asker
 from app.services.assistant_queries import Place, ToolScope
@@ -22,6 +22,10 @@ API_KEY = "sk-test-SECRET-0001"
 BACKUP_KEY = "sk-test-SECRET-0002"
 TOKEN = "PlatformTokenAbcdef0123456789ABCDEF-_xyz"
 PLACES = [Place("کارت بانکی", "تنظیمات مالی", "/finance?tab=settings")]
+OWNER_STAFF = {
+    "role": "admin", "id": 1, "bot_user_id": 1, "username": "owner", "org_principal_id": 1, "org_depth": 0,
+    "org_parent_id": None, "org_status": "active",
+}
 Reply = dict | int | Callable[[dict], dict]
 
 
@@ -82,6 +86,7 @@ class AssistantCase(PostgresTestCase):
         clear_settings_cache()
         assistant_settings.invalidate_cache()
         self.addCleanup(assistant_settings.invalidate_cache)
+        self.addCleanup(assistant_providers._no_effort.clear)
         self.addCleanup(assistant_chat._in_work.clear)
         self.addCleanup(clear_settings_cache)
         now = datetime.now(timezone.utc)
@@ -105,9 +110,12 @@ class AssistantCase(PostgresTestCase):
                 Payment(id=82, user_id=3, order_id=72, amount=99000, receipt_at=now),
                 Ticket(id=90, user_id=1, subject="کندی سرعت"),
                 Ticket(id=91, user_id=3, subject="کندی در آریا", reseller_id=SHOP),
+                Plan(id=50, name="یک ماهه ۳۰ گیگ", price=150000, duration_days=30, data_limit_gb=30),
+                Plan(id=51, name="پلن قدیمی", price=90000, duration_days=30, data_limit_gb=0, is_active=False),
+                Plan(id=52, name="پلن آریا", price=70000, duration_days=30, data_limit_gb=10, owner_reseller_id=SHOP),
             ])
             await session.commit()
-        self.asker = Asker("bot:100001", ToolScope(None, lambda _query: PLACES))
+        self.asker = Asker("bot:100001", ToolScope(None, lambda _query: PLACES, dict(OWNER_STAFF)))
         self.shop_asker = Asker("bot:100002", ToolScope(SHOP, lambda _query: []))
 
     async def switch(self, enabled: bool) -> None:

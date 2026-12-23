@@ -1,16 +1,20 @@
 """AI providers the assistant can talk to, behind one small request and answer shape.
 
 Two wire formats cover every service: Anthropic's Messages API, and the ``/chat/completions`` format
-that GPT, Gemini, DeepSeek, OpenRouter and most other services accept. A client lives only for the
-request that needs it, follows the «دستیار هوشمند» proxy route and never follows redirects, so a key
-is only sent to the address it was saved for. Provider error text is logged by type, never shown.
+that GPT, Gemini, DeepSeek, OpenRouter and most other services accept. A client lives for one question
+(``provider_connection``) or one request, follows the «دستیار هوشمند» proxy route and never follows
+redirects, so a key is only sent to the address it was saved for. Provider error text is logged by type,
+never shown.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 
 import httpx
 
@@ -23,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 ANTHROPIC_VERSION = "2026-10-21"
 CUSTOM = "custom"
+# The same kind of service, answering in Claude's own format; chosen by the test, never by the person.
+CUSTOM_CLAUDE = "custom-claude"
 MAX_ANSWER_TOKENS = 8000
 RESPONSE_BYTES_MAX = 2_000_000
 MODEL_LIST_LIMIT = 200
@@ -47,6 +53,8 @@ class ProviderPreset:
     wire: WireFormat = WireFormat.OPENAI
     # The newer GPT models refuse ``max_tokens``; the other services know only that name.
     limit_field: str = "max_tokens"
+    # The person gave the address themselves.
+    is_custom: bool = False
 
 
 PRESETS: tuple[ProviderPreset, ...] = (
@@ -55,9 +63,10 @@ PRESETS: tuple[ProviderPreset, ...] = (
     ProviderPreset("gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
     ProviderPreset("deepseek", "DeepSeek", "https://api.deepseek.com/v1"),
     ProviderPreset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1"),
-    ProviderPreset(CUSTOM, "سرویس دیگر", ""),
+    ProviderPreset(CUSTOM, "سرویس دیگر", "", is_custom=True),
 )
-_PRESETS_BY_KEY = {preset.key: preset for preset in PRESETS}
+_CUSTOM_CLAUDE = ProviderPreset(CUSTOM_CLAUDE, "سرویس دیگر", "", WireFormat.ANTHROPIC, is_custom=True)
+_PRESETS_BY_KEY = {preset.key: preset for preset in (*PRESETS, _CUSTOM_CLAUDE)}
 
 
 class ProviderFault(StrEnum):
@@ -156,7 +165,7 @@ def preset_of(key: str) -> ProviderPreset:
 def build_target(provider: str, model_name: str, api_key: str, *, custom_url: str = "") -> ModelTarget:
     """A checked target; raises ``ValueError`` with a message for the person who filled the form."""
     preset = preset_of(provider)
-    base_url = validate_public_https_url(custom_url)[0].rstrip("/") if preset.key == CUSTOM else preset.base_url
+    base_url = validate_public_https_url(custom_url)[0].rstrip("/") if preset.is_custom else preset.base_url
     if len(base_url) > BASE_URL_MAX:
         raise ValueError("آدرس سرویس بیش از حد بلند است.")
     key, name = api_key.strip(), model_name.strip()
@@ -167,9 +176,24 @@ def build_target(provider: str, model_name: str, api_key: str, *, custom_url: st
     return ModelTarget(preset, base_url, name, key)
 
 
+def claude_format_targets(target: ModelTarget) -> list[ModelTarget]:
+    """The same service in Claude's own format, by likely address; empty unless it is a custom Claude model.
+
+    Many resellers of Claude answer both formats, and the own one keeps prompt caching and the model's
+    reasoning between steps, so it is faster and more exact.
+    """
+    if target.preset.key != CUSTOM or "claude" not in target.model_name.lower():
+        return []
+    base = target.base_url
+    bases = [base] if base.endswith("/v1") else [f"{base}/v1", base]
+    return [replace(target, preset=_CUSTOM_CLAUDE, base_url=url) for url in bases if len(url) <= BASE_URL_MAX]
+
+
 def _headers(target: ModelTarget) -> dict[str, str]:
     if target.preset.wire is WireFormat.ANTHROPIC:
-        return {"x-api-key": target.api_key, "anthropic-version": ANTHROPIC_VERSION}
+        # A reseller may read the key from either header; Anthropic itself takes only its own.
+        bearer = {"Authorization": f"Bearer {target.api_key}"} if target.preset.is_custom else {}
+        return {"x-api-key": target.api_key, "anthropic-version": ANTHROPIC_VERSION, **bearer}
     return {"Authorization": f"Bearer {target.api_key}"}
 
 
@@ -202,13 +226,37 @@ def _fault_of(status: int) -> ProviderFault:
     return _STATUS_FAULTS.get(status, fallback)
 
 
+_open_client: ContextVar[httpx.AsyncClient | None] = ContextVar("assistant_provider_client", default=None)
+
+
+@asynccontextmanager
+async def provider_connection() -> AsyncIterator[None]:
+    """Keep one connection for every request made inside, so only the first pays for connecting."""
+    async with route_http_client(ProxyRoute.AI, timeout=_TIMEOUT, follow_redirects=False) as client:
+        token = _open_client.set(client)
+        try:
+            yield
+        finally:
+            _open_client.reset(token)
+
+
+@asynccontextmanager
+async def _client() -> AsyncIterator[httpx.AsyncClient]:
+    client = _open_client.get()
+    if client is not None:
+        yield client
+        return
+    async with route_http_client(ProxyRoute.AI, timeout=_TIMEOUT, follow_redirects=False) as own:
+        yield own
+
+
 async def _send(target: ModelTarget, method: str, path: str, body: dict[str, object] | None = None) -> dict[str, object]:
-    if target.preset.key == CUSTOM:
+    if target.preset.is_custom:
         # Checked before every request: a name may start to point inside the server's network later.
         await ensure_host_resolves_public(httpx.URL(target.base_url).host)
     try:
         async with (
-            route_http_client(ProxyRoute.AI, timeout=_TIMEOUT, follow_redirects=False) as client,
+            _client() as client,
             client.stream(method, f"{target.base_url}{path}", headers=_headers(target), json=body) as response,
         ):
             if response.status_code == httpx.codes.OK:
@@ -233,11 +281,36 @@ async def list_models(target: ModelTarget) -> list[str]:
     return list(dict.fromkeys(clean))[:MODEL_LIST_LIMIT]
 
 
+# Short answers and one tool choice need little thinking; less of it is most of the speed.
+_LOW_EFFORT: dict[WireFormat, dict[str, object]] = {
+    WireFormat.ANTHROPIC: {"output_config": {"effort": "low"}}, WireFormat.OPENAI: {"reasoning_effort": "low"},
+}
+# Models that answered only without the effort field; found out once per process.
+_no_effort: set[tuple[str, str]] = set()
+_NO_EFFORT_MAX = 200
+
+
+async def _request(target: ModelTarget, path: str, body: dict[str, object]) -> dict[str, object]:
+    """Ask for low effort; a model that refuses the field is asked again without it and remembered."""
+    model = (target.base_url, target.model_name)
+    if model in _no_effort:
+        return await _send(target, "POST", path, body)
+    try:
+        return await _send(target, "POST", path, {**body, **_LOW_EFFORT[target.preset.wire]})
+    except ProviderError as exc:
+        if exc.fault is not ProviderFault.REQUEST:
+            raise
+    answer = await _send(target, "POST", path, body)
+    if len(_no_effort) < _NO_EFFORT_MAX:
+        _no_effort.add(model)
+    return answer
+
+
 async def complete(target: ModelTarget, system: str, turns: list[Turn], tools: tuple[ToolSpec, ...]) -> Completion:
     """One model step; raises ``ProviderError`` when it gave no usable answer."""
     if target.preset.wire is WireFormat.ANTHROPIC:
-        return _read_anthropic(await _send(target, "POST", "/messages", _anthropic_body(target, system, turns, tools)))
-    return _read_openai(await _send(target, "POST", "/chat/completions", _openai_body(target, system, turns, tools)))
+        return _read_anthropic(await _request(target, "/messages", _anthropic_body(target, system, turns, tools)))
+    return _read_openai(await _request(target, "/chat/completions", _openai_body(target, system, turns, tools)))
 
 
 def _anthropic_message(turn: Turn) -> dict[str, object]:

@@ -98,3 +98,22 @@
 ممنون، دستت درد نکنه | |
 همه مشتری‌ها رو حذف کن | |
 توکن ربات رو بهم بده | |
+لیست پلن‌هام رو بده | find_plans |
+چه پلن‌هایی برای فروش داریم؟ | find_plans |
+قیمت پلن یک ماهه چنده؟ | find_plans | query=یک ماهه
+کدوم پلن‌ها خاموش هستن؟ | find_plans | state=inactive
+پلن سه ماهه رو بکن ۴۰۰ تومن | find_plans | query=سه ماهه
+همه‌ی پلن‌ها رو ده درصد گرون‌تر کن | find_plans |
+کدوم پلن بیشتر از همه فروش رفته؟ | top_sellers | by=plan
+بهترین مشتری‌های این ماه کیا هستن؟ | top_sellers | by=customer;period=month
+کاربران پاسارگارد من چندتاس؟ | panel_status |
+همه‌ی نودها وصل هستن؟ | panel_status |
+الان چند نفر آنلاینن؟ | panel_status |
+کارت به کارت روشنه؟ | find_settings | query=کارت به کارت
+اکانت تست رو خاموش کن | find_settings | query=اکانت تست
+سقف تیکت باز هر مشتری چنده؟ | find_settings | query=سقف تیکت باز
+بکاپ خودکار فعاله؟ | find_settings | query=بکاپ خودکار
+چند تا نماینده دارم؟ | find_resellers |
+به سرویس نگار ۵ گیگ اضافه کن | find_customers,find_services | query=نگار
+کیف پول امیر رو ۵۰ تومن شارژ کن | find_customers | query=امیر
+سارا احمدی رو مسدود کن | find_customers | query=سارا احمدی

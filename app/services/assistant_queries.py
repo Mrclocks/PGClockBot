@@ -9,8 +9,9 @@ PasarGuard.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
+from typing import Any
 
 from sqlalchemy import Select, and_, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,16 +59,21 @@ class Place:
 
 @dataclass(frozen=True, slots=True)
 class ToolScope:
-    """What one conversation may read: ``shop_id`` None is the platform's own shop."""
+    """What one conversation may reach: ``shop_id`` None is the platform's own shop."""
 
     shop_id: int | None
     find_places: Callable[[str], list[Place]]
+    # The signed-in person's own record, for preparing changes; without it the conversation only reads.
+    staff: dict[str, Any] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
 class Found:
     data: dict[str, object]
     cards: tuple[Card, ...] = ()
+
+
+Runner = Callable[..., Awaitable[Found]]
 
 
 def person_name(user: BotUser) -> str:
@@ -78,7 +84,7 @@ def _handle(user: BotUser) -> str:
     return f"@{user.username}" if user.username else ""
 
 
-def _card_toman(amount: int | None) -> str:
+def card_toman(amount: int | None) -> str:
     return to_fa_digits(format_toman(int(amount or 0)))
 
 
@@ -101,7 +107,7 @@ def period_clause(column: ColumnElement[datetime], period: str, now: datetime) -
     return and_(since, column < today.astimezone(timezone.utc)) if period == "yesterday" else since
 
 
-async def _count(session: AsyncSession, query: Select) -> int:
+async def count_rows(session: AsyncSession, query: Select) -> int:
     return int(await session.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0)
 
 
@@ -123,7 +129,7 @@ async def find_customers(session: AsyncSession, scope: ToolScope, *, query: str,
         clauses.append(~owns.exists())
     rows = select(BotUser).where(*clauses).order_by(BotUser.id.desc())
     users = list(await session.scalars(rows.limit(ROWS_MAX)))
-    total = await _count(session, select(BotUser.id).where(*clauses))
+    total = await count_rows(session, select(BotUser.id).where(*clauses))
     data = [
         {"customer_id": int(u.id), "name": person_name(u), "username": _handle(u), "blocked": bool(u.is_blocked)}
         for u in users
@@ -131,7 +137,7 @@ async def find_customers(session: AsyncSession, scope: ToolScope, *, query: str,
     return Found({"total": total, "customers": data}, tuple(customer_card(u) for u in users))
 
 
-async def _customer(session: AsyncSession, scope: ToolScope, customer_id: int) -> BotUser:
+async def load_customer(session: AsyncSession, scope: ToolScope, customer_id: int) -> BotUser:
     user = await session.scalar(select(BotUser).where(BotUser.id == customer_id, scoped_users_where(scope.shop_id)))
     if user is None:
         raise ValueError(CUSTOMER_NOT_FOUND)
@@ -172,7 +178,7 @@ def _service_card(service: UserService, owner: BotUser, now: datetime) -> Card:
     )
 
 
-def _service_state_clause(state: str, days: int, now: datetime) -> ColumnElement[bool] | None:
+def service_state_clause(state: str, days: int, now: datetime) -> ColumnElement[bool] | None:
     ended = or_(UserService.quota_expire_at <= now, UserService.quota_status == "expired")
     running = or_(UserService.quota_status.is_(None), UserService.quota_status.not_in(ENDED_STATUSES))
     not_over = or_(UserService.quota_expire_at.is_(None), UserService.quota_expire_at > now)
@@ -205,7 +211,7 @@ async def find_services(
 ) -> Found:
     now = datetime.now(timezone.utc)
     clauses: list[ColumnElement[bool]] = [BotUser.is_demo.is_(False)]
-    chosen = _service_state_clause(state, days, now)
+    chosen = service_state_clause(state, days, now)
     if chosen is not None:
         clauses.append(chosen)
     if query:
@@ -215,7 +221,7 @@ async def find_services(
     order = (UserService.quota_expire_at.asc(),) if state == "expiring" else (UserService.id.desc(),)
     rows = _services_query(scope, clauses)
     found = (await session.execute(rows.order_by(*order).limit(ROWS_MAX))).all()
-    total = await _count(session, rows.with_only_columns(UserService.id))
+    total = await count_rows(session, rows.with_only_columns(UserService.id))
     return Found(
         {"total": total, "services": [_service_data(s, owner, plan, now) for s, owner, plan in found]},
         tuple(_service_card(s, owner, now) for s, owner, _plan in found),
@@ -223,7 +229,7 @@ async def find_services(
 
 
 async def customer_details(session: AsyncSession, scope: ToolScope, *, customer_id: int) -> Found:
-    user = await _customer(session, scope, customer_id)
+    user = await load_customer(session, scope, customer_id)
     now = datetime.now(timezone.utc)
     services = (await session.execute(
         _services_query(scope, [UserService.bot_user_id == user.id]).order_by(UserService.id.desc()).limit(ROWS_MAX)
@@ -236,7 +242,7 @@ async def customer_details(session: AsyncSession, scope: ToolScope, *, customer_
         "services": [_service_data(s, owner, plan, now) for s, owner, plan in services],
         "orders_total": orders.data["total"], "recent_orders": orders.data["orders"],
     }
-    subtitle = f"{to_fa_digits(len(services))} سرویس، کیف پول {_card_toman(balance)}"
+    subtitle = f"{to_fa_digits(len(services))} سرویس، کیف پول {card_toman(balance)}"
     return Found(data, (customer_card(user, subtitle=subtitle), *(_service_card(s, o, now) for s, o, _p in services)))
 
 
@@ -267,7 +273,7 @@ async def find_orders(
         "amount": format_toman(int(o.amount or 0)), "status": order_status_fa(o.status), "date": _date(o.created_at),
     } for o, u, plan in found]
     cards = tuple(Card(
-        CardKind.ORDER, f"سفارش {to_fa_digits(o.id)}", f"{person_name(u)}، {_card_toman(o.amount)}",
+        CardKind.ORDER, f"سفارش {to_fa_digits(o.id)}", f"{person_name(u)}، {card_toman(o.amount)}",
         order_status_fa(o.status), int(o.id),
     ) for o, u, _plan in found)
     return Found({"total": int(total), "total_amount": format_toman(int(amount)), "orders": data}, cards)
@@ -302,7 +308,7 @@ async def find_payments(
         "date": _date(p.created_at),
     } for p, u in found]
     cards = tuple(Card(
-        CardKind.PAYMENT, f"پرداخت {to_fa_digits(p.id)}", f"{person_name(u)}، {_card_toman(p.amount)}",
+        CardKind.PAYMENT, f"پرداخت {to_fa_digits(p.id)}", f"{person_name(u)}، {card_toman(p.amount)}",
         PAYMENT_STATUS_FA.get(p.status, p.status), int(p.id),
     ) for p, u in found)
     return Found({"total": int(total), "total_amount": format_toman(int(amount)), "payments": data}, cards)
@@ -321,7 +327,7 @@ async def find_tickets(
         clauses.append(folded_column(Ticket.subject).like(ilike_pattern(fold_search_text(query)), escape="\\"))
     base = select(Ticket, BotUser).join(BotUser, BotUser.id == Ticket.user_id).where(*clauses)
     found = (await session.execute(base.order_by(Ticket.id.desc()).limit(ROWS_MAX))).all()
-    total = await _count(session, base.with_only_columns(Ticket.id))
+    total = await count_rows(session, base.with_only_columns(Ticket.id))
     data = [{
         "ticket_id": int(t.id), "customer_id": int(u.id), "customer": person_name(u), "subject": t.subject,
         "status": ticket_status_fa(t.status), "date": _date(t.updated_at),
@@ -345,7 +351,7 @@ async def sales_report(session: AsyncSession, scope: ToolScope, *, period: str) 
     }
     card = Card(
         CardKind.REPORT, f"گزارش فروش، {report['period_label']}",
-        f"{_card_toman(active['revenue'])} از {to_fa_digits(active['delivered'])} فروش", target=str(report["period"]),
+        f"{card_toman(active['revenue'])} از {to_fa_digits(active['delivered'])} فروش", target=str(report["period"]),
     )
     return Found(data, (card,))
 
@@ -356,6 +362,3 @@ async def find_places(_session: AsyncSession, scope: ToolScope, *, query: str) -
         {"places": [{"label": place.label, "where": place.where} for place in places]},
         tuple(Card(CardKind.PLACE, place.label, place.where, target=place.target) for place in places),
     )
-
-
-Runner = Callable[..., Awaitable[Found]]

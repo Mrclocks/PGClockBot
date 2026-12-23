@@ -1,10 +1,11 @@
-/* The assistant's window: opening and closing, sending a message, a new chat. Answers arrive as HTML the server
+/* The assistant's window: opening and closing, sending a message, confirming a prepared change, a new chat. Answers arrive as HTML the server
    rendered and escaped; what the person typed is inserted as text. */
 (function (root) {
   "use strict";
 
   const OPEN_CLASS = "asst-open";
   const PHONE = "(max-width: 900px)";
+  const UNSURE = "ارتباط با پنل قطع شد؛ صفحه را تازه کنید تا ببینید انجام شده یا نه.";
   const FAILED = "ارتباط با پنل قطع شد؛ دوباره بفرستید.";
 
   /** Height of the part of the page frame the keyboard covers, from the visible area's size and place. */
@@ -18,13 +19,14 @@
     return busy ? "" : clean;
   }
 
-  function mount({ button, html, customer }) {
+  function mount({ button, html, customer, section }) {
     const doc = root.document;
     const page = doc.documentElement;
     button.insertAdjacentHTML("beforebegin", html);
     const win = doc.getElementById("assistant-window");
     const find = (name) => win.querySelector(`[data-assistant-${name}]`);
     const [log, lines, hello, input, send, status] = ["log", "lines", "hello", "input", "send", "status"].map(find);
+    const chips = find("chips");
     let chatKey = win.dataset.chatKey;
     let busy = false;
 
@@ -59,15 +61,47 @@
       return el;
     }
 
-    async function request(text) {
+    async function post(path, body) {
       const token = doc.querySelector('meta[name="csrf-token"]');
-      const response = await fetch("/assistant/ask", {
+      const response = await fetch(path, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": token ? token.content : "" },
-        body: JSON.stringify({ text, chat_key: chatKey, customer }),
+        body: JSON.stringify(body),
       });
-      if (!response.ok || response.redirected) throw new Error("ask");
+      if (!response.ok || response.redirected) throw new Error(path);
       return response.json();
+    }
+
+    /** New suggestions fit the answer that just arrived; an answer without any keeps the old ones. */
+    function showSuggestions(items) {
+      if (!items || !items.length) return;
+      chips.replaceChildren(...items.map((item) => {
+        const chip = doc.createElement("button");
+        chip.type = "button";
+        chip.className = "asst-chip";
+        chip.dataset.ask = item.text;
+        chip.textContent = item.label;
+        return chip;
+      }));
+      chips.scrollLeft = 0;
+    }
+
+    /** Apply or drop a prepared change; the server answers with its card as it is now. */
+    async function decide(row, approve) {
+      const buttons = row.querySelectorAll("button");
+      buttons.forEach((el) => { el.disabled = true; });
+      row.setAttribute("aria-busy", "true");
+      try {
+        const result = await post("/assistant/change", { id: Number(row.dataset.assistantChange), approve });
+        row.insertAdjacentHTML("afterend", result.html);
+        row.remove();
+        if (result.error) bubble("asst-ai asst-problem", result.error);
+      } catch (error) {
+        // The change may have gone through; reopening the window shows its real state, a second tap is refused.
+        row.removeAttribute("aria-busy");
+        buttons.forEach((el) => { el.disabled = false; });
+        bubble("asst-ai asst-problem", UNSURE);
+      }
     }
 
     async function ask(raw) {
@@ -81,9 +115,10 @@
       waiting.setAttribute("aria-label", "در حال فکر کردن");
       showBusy();
       try {
-        const answer = await request(text);
+        const answer = await post("/assistant/ask", { text, chat_key: chatKey, customer, page: section });
         chatKey = answer.chat_key;
         waiting.insertAdjacentHTML("beforebegin", answer.html);
+        showSuggestions(answer.suggestions);
       } catch (error) {
         bubble("asst-ai asst-problem", FAILED);
         if (!input.value) input.value = text;
@@ -107,9 +142,13 @@
     doc.querySelector(".asst-dim").addEventListener("click", () => setOpen(false));
     find("new").addEventListener("click", newChat);
     send.addEventListener("click", () => ask(input.value));
-    find("chips").addEventListener("click", (event) => {
+    chips.addEventListener("click", (event) => {
       const chip = event.target.closest(".asst-chip");
-      if (chip) ask(chip.textContent);
+      if (chip) ask(chip.dataset.ask);
+    });
+    lines.addEventListener("click", (event) => {
+      const choice = event.target.closest("[data-assistant-decide]");
+      if (choice) decide(choice.closest("[data-assistant-change]"), choice.dataset.assistantDecide === "yes");
     });
     input.addEventListener("keydown", (event) => {
       // While an input method is composing, Enter picks a word.

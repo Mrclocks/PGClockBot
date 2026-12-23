@@ -1,51 +1,50 @@
-"""One question to the assistant: exact finds without AI, else a short loop of model and tools.
+"""One question to the assistant: exact finds and known requests without AI, else the model with its tools.
 
 Nothing runs between questions. A person has one question in work at a time, the whole process at most
 ``PARALLEL_ANSWERS``, and every answer ends within ``ANSWER_SECONDS``. No database session is open while
-a provider is working. When the main model fails, the question starts again on the backup: the tools
-only read, so repeating them is harmless.
+a provider is working. A prepared change is applied by a tap or by a typed «تأیید», never by a model.
 """
 
 from __future__ import annotations
 
 import asyncio
-import logging
 import re
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app import py_compat
-from app.db.models import AssistantMessage, BotUser
+from app.db.models import BotUser
 from app.py_compat import StrEnum
-from app.services.assistant_cards import Card, CardKind, dump_cards, load_cards, unique_cards
+from app.services.assistant_actions import ActionStatus, Asker, decide
+from app.services.assistant_cards import Card, CardKind, unique_cards
+from app.services.assistant_history import ChatLine, as_turns, keep_lines, load_chat
+from app.services.assistant_loop import FOUND_ONE, Spent, ask_models
 from app.services.assistant_models import load_targets
-from app.services.assistant_privacy import LINK_MARK, latin_digits, without_secrets
-from app.services.assistant_prompt import SYSTEM_PROMPT, page_note
-from app.services.assistant_providers import Completion, ModelTarget, ProviderError, ProviderFault, Turn, complete
+from app.services.assistant_privacy import latin_digits, without_secrets
+from app.services.assistant_prompt import page_note, time_note
+from app.services.assistant_providers import ProviderError, Turn
 from app.services.assistant_queries import ToolScope, person_name
 from app.services.assistant_settings import load_config
-from app.services.assistant_tools import TOOL_SPECS, run_call
+from app.services.assistant_shortcuts import find_shortcut
+from app.services.assistant_suggestions import Suggestion, focused_customer, suggest
+from app.services.assistant_tools import run_directly
 from app.services.assistant_usage import MonthUsage, add_usage, load_usage
 from app.services.command_data_search import DataKind, DataScope, is_subscription_link, search_data
+from app.services.list_query import fold_search_text
 from app.services.numbers import to_fa_digits
 from app.services.url_safety import UnsafeUrlError
 from app.services.users_ops import scoped_users_where
 
-logger = logging.getLogger(__name__)
-
 QUESTION_MAX = 1000
-ANSWER_MAX = 3000
-ROUNDS_MAX = 6
-CALLS_PER_ROUND = 4
 HISTORY_MESSAGES = 8
-SHOWN_MESSAGES = 30
-KEEP_DAYS = 30
+# How far back a question counts as just asked, so it is not suggested again.
+ASKED_LINES = 6
 PARALLEL_ANSWERS = 4
 # Below the usual 60 seconds after which a web server in front of the panel gives up.
 ANSWER_SECONDS = 55
@@ -56,9 +55,7 @@ CROWDED = "الان چند درخواست هم‌زمان در کار است؛ �
 NEEDS_MODEL = "هنوز مدلی وصل نشده است؛ از «تنظیمات دستیار» یک مدل اضافه کنید."
 LIMIT_REACHED = "سقف مصرف این ماه پر شده است؛ از «تنظیمات دستیار» می‌شود آن را بالا برد."
 TOO_LATE = "جواب خیلی طول کشید؛ کوتاه‌تر بپرسید یا دوباره امتحان کنید."
-NO_ANSWER = "به نتیجه نرسیدم؛ لطفاً دقیق‌تر بنویسید."
 EMPTY = "چیزی بنویسید تا پیدا کنم."
-FOUND_ONE = "پیدا شد:"
 FOUND_MANY = "{} مورد پیدا شد؛ کدام؟"
 FOUND_NONE = "چیزی با این مشخصات پیدا نشد."
 TOO_LONG = f"پیام بلند است؛ حداکثر {to_fa_digits(QUESTION_MAX)} حرف."
@@ -67,6 +64,9 @@ TOO_LONG = f"پیام بلند است؛ حداکثر {to_fa_digits(QUESTION_MAX)
 _ORDER_RE = re.compile(r"(?:#|سفارش\s*(?:شماره\s*|شمارهٔ\s*)?#?)\s*(\d{1,9})")
 _NUMBER_RE = re.compile(r"\+?\d{5,15}")
 _HANDLE_RE = re.compile(r"@\w{4,32}")
+_PUNCTUATION_RE = re.compile(r"[^\w\s]")
+_YES = frozenset({"تایید", "تأیید", "تایید کن", "تأیید کن", "بله", "اره", "آره", "انجام بده", "انجامش بده", "ok", "yes"})
+_NO = frozenset({"نه", "لغو", "لغو کن", "نمیخوام", "نمی خوام", "انصراف", "no"})
 _CARD_KINDS: dict[DataKind, CardKind] = {
     DataKind.CUSTOMER: CardKind.CUSTOMER, DataKind.LINK_OWNER: CardKind.CUSTOMER,
     DataKind.RESELLER: CardKind.RESELLER, DataKind.ORDER: CardKind.ORDER,
@@ -91,33 +91,20 @@ class AssistantProblem(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class Asker:
-    """Who asks and for which shop; ``actor_key`` separates one person's chats from everyone else's."""
-
-    actor_key: str
-    scope: ToolScope
-
-
-@dataclass(frozen=True, slots=True)
 class Answer:
     text: str
     cards: tuple[Card, ...]
-    chat_key: str
+    chat_key: str = ""
     # Shown once under the answer: the backup answered, or the month's limit is near.
     notice: str = ""
 
 
 @dataclass(frozen=True, slots=True)
-class ChatLine:
-    is_answer: bool
+class _Question:
     text: str
-    cards: tuple[Card, ...]
-
-
-@dataclass(slots=True)
-class _Spent:
-    tokens: int = 0
-    requests: int = 0
+    customer_id: int
+    # This chat's last lines, oldest first.
+    history: list[ChatLine]
 
 
 _in_work: set[str] = set()
@@ -157,45 +144,8 @@ async def _find_exactly(session: AsyncSession, scope: ToolScope, query: str) -> 
     hits = await search_data(session, query, DataScope(scope.shop_id, customers=True, resellers=platform, orders=True))
     cards = unique_cards(Card(_CARD_KINDS[hit.kind], hit.label, hit.detail, entity_id=hit.entity_id) for hit in hits)
     if not cards:
-        return Answer(FOUND_NONE, (), "")
-    return Answer(FOUND_ONE if len(cards) == 1 else FOUND_MANY.format(to_fa_digits(len(cards))), cards, "")
-
-
-def _mine(asker: Asker, chat_key: str) -> tuple:
-    shop_id = asker.scope.shop_id
-    return (
-        AssistantMessage.actor_key == asker.actor_key,
-        AssistantMessage.chat_key == chat_key,
-        AssistantMessage.shop_id.is_(None) if shop_id is None else AssistantMessage.shop_id == int(shop_id),
-    )
-
-
-async def load_chat(session: AsyncSession, asker: Asker, chat_key: str, *, limit: int = SHOWN_MESSAGES) -> list[ChatLine]:
-    """The last lines of one of this person's chats, oldest first."""
-    rows = list(await session.scalars(
-        select(AssistantMessage).where(*_mine(asker, chat_key)).order_by(AssistantMessage.id.desc()).limit(limit)
-    ))
-    return [ChatLine(bool(row.is_answer), row.body, load_cards(row.cards)) for row in reversed(rows)]
-
-
-async def last_chat_key(session: AsyncSession, asker: Asker) -> str:
-    key = await session.scalar(
-        select(AssistantMessage.chat_key).where(AssistantMessage.actor_key == asker.actor_key)
-        .order_by(AssistantMessage.id.desc()).limit(1)
-    )
-    return str(key or "")
-
-
-async def _keep(session: AsyncSession, asker: Asker, question: str, answer: Answer) -> None:
-    """Store both lines and drop lines past ``KEEP_DAYS``; a subscription link is stored as a mark only."""
-    shown = LINK_MARK if is_subscription_link(question) else question
-    common = {"shop_id": asker.scope.shop_id, "actor_key": asker.actor_key, "chat_key": answer.chat_key}
-    session.add(AssistantMessage(**common, is_answer=False, body=shown))
-    await session.flush()
-    session.add(AssistantMessage(**common, is_answer=True, body=answer.text, cards=dump_cards(answer.cards)))
-    old = datetime.now(timezone.utc) - timedelta(days=KEEP_DAYS)
-    await session.execute(delete(AssistantMessage).where(AssistantMessage.created_at < old))
-    await session.commit()
+        return Answer(FOUND_NONE, ())
+    return Answer(FOUND_ONE if len(cards) == 1 else FOUND_MANY.format(to_fa_digits(len(cards))), cards)
 
 
 async def _page_context(session: AsyncSession, scope: ToolScope, customer_id: int) -> str:
@@ -204,90 +154,114 @@ async def _page_context(session: AsyncSession, scope: ToolScope, customer_id: in
     return page_note(int(user.id), person_name(user)) if user else ""
 
 
-def _history(lines: list[ChatLine]) -> list[Turn]:
-    """Earlier lines as text; what an answer listed is added so «دومی» or «همین» can be understood."""
-    turns = []
-    for line in lines:
-        text = without_secrets(line.text)
-        if line.is_answer:
-            listed = "; ".join(f"{c.title} ({c.kind} {c.entity_id})" for c in line.cards if c.entity_id)
-            turns.append(Turn(answer_text=without_secrets(f"{text}\n[{listed}]" if listed else text)))
-        else:
-            turns.append(Turn(user_text=text))
-    return turns
-
-
-async def _run_model(
-    sessions: async_sessionmaker[AsyncSession], target: ModelTarget, scope: ToolScope, turns: list[Turn], spent: _Spent
-) -> tuple[str, tuple[Card, ...]]:
-    """Let one model use the tools until it answers; the last cards it looked at are the ones shown."""
-    steps, shown = list(turns), ()
-    for _round in range(ROUNDS_MAX):
-        step: Completion = await complete(target, SYSTEM_PROMPT, steps, TOOL_SPECS)
-        spent.tokens += step.tokens
-        spent.requests += 1
-        if not step.calls:
-            return step.text[:ANSWER_MAX], shown
-        results = []
-        cards: list[Card] = []
-        for index, call in enumerate(step.calls):
-            if index >= CALLS_PER_ROUND:
-                raise ProviderError(ProviderFault.ANSWER)
-            result, found = await run_call(sessions, scope, call)
-            results.append(result)
-            cards += found
-        shown = unique_cards(cards) or shown
-        steps += [Turn(raw=step.raw), Turn(results=tuple(results))]
-    return NO_ANSWER, shown
-
-
-async def _ask_models(
-    sessions: async_sessionmaker[AsyncSession], targets: list[ModelTarget], scope: ToolScope, turns: list[Turn], spent: _Spent
-) -> tuple[str, tuple[Card, ...], str]:
-    """The first model that answers; the notice says when it was the backup."""
-    problem = ""
-    for index, target in enumerate(targets):
-        try:
-            text, cards = await _run_model(sessions, target, scope, turns, spent)
-        except (ProviderError, UnsafeUrlError) as exc:
-            problem = problem or str(exc)
-            continue
-        if text or cards:
-            notice = f"مدل اصلی جواب نداد و بکاپ جواب داد. {problem}" if index and problem else ""
-            return text or FOUND_ONE, cards, notice
-    raise AssistantProblem(Problem.PROVIDER, problem or NO_ANSWER)
-
-
 def _limit_notice(usage: MonthUsage) -> str:
     return f"{to_fa_digits(usage.percent)}٪ از سقف مصرف این ماه استفاده شده است." if usage.is_near_full else ""
 
 
 async def _answer_with_ai(
-    sessions: async_sessionmaker[AsyncSession], asker: Asker, question: str, chat_key: str, customer_id: int, limit: int
+    sessions: async_sessionmaker[AsyncSession], asker: Asker, question: _Question, limit: int
 ) -> Answer:
     shop_id = asker.scope.shop_id
     async with sessions() as session:
         targets = await load_targets(session, shop_id=shop_id)
         usage = await load_usage(session, shop_id=shop_id, limit=limit)
-        history = await load_chat(session, asker, chat_key, limit=HISTORY_MESSAGES)
-        note = await _page_context(session, asker.scope, customer_id) if customer_id else ""
+        note = await _page_context(session, asker.scope, question.customer_id) if question.customer_id else ""
     if not targets:
         raise AssistantProblem(Problem.SETUP, NEEDS_MODEL)
     if usage.is_full:
         raise AssistantProblem(Problem.LIMIT, LIMIT_REACHED)
-    turns = [*_history(history), Turn(user_text=without_secrets(f"{note}{question}"))]
-    spent = _Spent()
+    note = time_note(datetime.now(timezone.utc)) + note
+    turns = [*as_turns(question.history), Turn(user_text=note + without_secrets(question.text))]
+    spent = Spent()
     try:
         async with py_compat.timeout(ANSWER_SECONDS):
-            text, cards, notice = await _ask_models(sessions, targets, asker.scope, turns, spent)
+            answer = await ask_models(sessions, targets, asker, turns, spent)
     except (TimeoutError, asyncio.TimeoutError):
         raise AssistantProblem(Problem.PROVIDER, TOO_LATE) from None
+    except (ProviderError, UnsafeUrlError) as exc:
+        raise AssistantProblem(Problem.PROVIDER, str(exc)) from None
     finally:
         if spent.requests:
             async with sessions() as session:
                 await add_usage(session, shop_id=shop_id, tokens=spent.tokens, requests=spent.requests)
                 usage = await load_usage(session, shop_id=shop_id, limit=limit)
-    return Answer(text, cards, chat_key, notice or _limit_notice(usage))
+    backup = f"مدل اصلی جواب نداد و بکاپ جواب داد. {answer.main_problem}" if answer.main_problem else ""
+    return Answer(answer.text, answer.cards, notice=backup or _limit_notice(usage))
+
+
+def _customer_in_view(question: _Question) -> int:
+    """The customer «این مشتری» means: the open page's, else the one the last answer was about."""
+    return question.customer_id or (focused_customer(question.history[-1].cards) if question.history else 0)
+
+
+async def _answer_known(sessions: async_sessionmaker[AsyncSession], asker: Asker, question: _Question) -> Answer | None:
+    """A common request answered by its tool directly; None when the message is not one."""
+    shortcut = find_shortcut(question.text)
+    if shortcut is None:
+        return None
+    arguments = dict(shortcut.arguments)
+    if shortcut.for_customer:
+        arguments["customer_id"] = _customer_in_view(question)
+        if not arguments["customer_id"]:
+            return None
+    try:
+        text, cards = await run_directly(sessions, asker, shortcut.tool, arguments)
+    except ValueError as exc:
+        raise AssistantProblem(Problem.PROVIDER, str(exc)) from None
+    return Answer(text, cards)
+
+
+async def decide_change(
+    sessions: async_sessionmaker[AsyncSession], asker: Asker, action_id: int, *, approve: bool
+) -> Card:
+    """Apply or drop one prepared change; raises ``ValueError`` with why it cannot be decided any more."""
+    async with sessions() as session:
+        if not (await load_config(session)).enabled:
+            raise AssistantProblem(Problem.OFF, OFF)
+    return await decide(sessions, asker, action_id, approve=approve)
+
+
+async def _answer_decision(sessions: async_sessionmaker[AsyncSession], asker: Asker, question: _Question) -> Answer | None:
+    """A typed «تأیید» or «لغو» for the one change the last answer prepared; None when it is not that."""
+    word = " ".join(_PUNCTUATION_RE.sub(" ", fold_search_text(question.text)).split())
+    if word not in _YES | _NO or not question.history:
+        return None
+    waiting = [
+        card.entity_id for card in question.history[-1].cards
+        if card.kind is CardKind.ACTION and card.target == ActionStatus.PENDING.value
+    ]
+    if len(waiting) != 1:
+        return None
+    try:
+        card = await decide(sessions, asker, waiting[0], approve=word in _YES)
+    except ValueError as exc:
+        raise AssistantProblem(Problem.INPUT, str(exc)) from None
+    return Answer(f"{card.badge}.", (card,))
+
+
+async def suggestions_for(
+    session: AsyncSession, asker: Asker, *, chat_key: str, page: str, customer_id: int
+) -> list[Suggestion]:
+    """What to offer next to someone looking at ``page`` after this chat's last lines."""
+    lines = await load_chat(session, asker, chat_key, limit=ASKED_LINES) if chat_key else []
+    cards = lines[-1].cards if lines else ()
+    return await suggest(
+        session, asker.scope, page=page, has_customer=bool(customer_id or focused_customer(cards)), cards=cards,
+        asked=[line.text for line in lines if not line.is_answer],
+    )
+
+
+async def _answer(
+    sessions: async_sessionmaker[AsyncSession], asker: Asker, question: _Question, limit: int
+) -> Answer:
+    exact = _exact_query(question.text)
+    if exact:
+        async with sessions() as session:
+            return await _find_exactly(session, asker.scope, exact)
+    return (
+        await _answer_decision(sessions, asker, question) or await _answer_known(sessions, asker, question)
+        or await _answer_with_ai(sessions, asker, question, limit)
+    )
 
 
 async def ask(
@@ -303,19 +277,15 @@ async def ask(
     if len(text) > QUESTION_MAX:
         raise AssistantProblem(Problem.INPUT, TOO_LONG)
     key = chat_key or new_chat_key()
-    exact = _exact_query(text)
     async with _one_at_a_time(asker.actor_key):
         async with sessions() as session:
             config = await load_config(session)
             if not config.enabled:
                 raise AssistantProblem(Problem.OFF, OFF)
-            found = await _find_exactly(session, asker.scope, exact) if exact else None
-        if found is not None:
-            answer = Answer(found.text, found.cards, key)
-        else:
-            answer = await _answer_with_ai(sessions, asker, text, key, customer_id, config.monthly_tokens)
+            history = await load_chat(session, asker, key, limit=HISTORY_MESSAGES)
+        answer = await _answer(sessions, asker, _Question(text, customer_id, history), config.monthly_tokens)
         async with sessions() as session:
             # Switched off or erased while the answer was on its way: nothing of it is stored.
             if (await load_config(session)).enabled:
-                await _keep(session, asker, text, answer)
-    return answer
+                await keep_lines(session, asker, key, question=text, answer=answer.text, cards=answer.cards)
+    return replace(answer, chat_key=key)

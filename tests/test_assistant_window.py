@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from unittest.mock import AsyncMock, patch
 
 from app.api.assistant_chat_pages import card_href
 from app.db.models import AssistantModel, BotUser
 from app.services import assistant_chat, assistant_settings
+from app.services.assistant_actions import ALREADY_DECIDED
 from app.services.assistant_cards import Card, CardKind
 from app.services.secret_box import encrypt_secret
 from app.services.users import clear_settings_cache
@@ -17,6 +19,7 @@ from tests.test_update_owner_only import (
 
 WINDOW = "/assistant/window"
 ASK = "/assistant/ask"
+CHANGE = "/assistant/change"
 CUSTOMER = 501
 HOSTILE = "<img src=x onerror=alert(1)>"
 
@@ -47,11 +50,11 @@ class AssistantWindowTests(RoutesHarness):
             await assistant_settings.set_enabled(session, enabled)
             await session.commit()
 
-    async def ask(self, provider: FakeProvider, body: object, session: dict = OWNER_SESSION, csrf: str = "token"):
+    async def ask(self, provider: FakeProvider, body: object, session: dict = OWNER_SESSION, csrf: str = "token", path: str = ASK):
         cookie = f"session={self.signer.dumps(session)}; csrf=token"
         headers = {"cookie": cookie, "x-csrf-token": csrf, "origin": "http://panel.test"}
         with provider.patch():
-            return await self.client.post(ASK, json=body, headers=headers)
+            return await self.client.post(path, json=body, headers=headers)
 
     async def test_while_off_a_page_has_no_trace_of_it_and_both_routes_refuse(self) -> None:
         page = await self.call(OWNER_SESSION, "GET", "/users")
@@ -109,6 +112,60 @@ class AssistantWindowTests(RoutesHarness):
             self.assertNotIn("<script>x", page)
             self.assertNotIn(HOSTILE, page)
 
+    async def prepare_block(self) -> int:
+        """A prepared block of the hostile customer; the number is the change's own."""
+        await self.switch(True)
+        provider = FakeProvider(use("change_customer_block", {"customer_id": CUSTOMER, "state": "blocked"}))
+        page = (await self.ask(provider, {"text": "این مشتری را مسدود کن"})).json()["html"]
+        self.assertIn("&lt;img", page)
+        self.assertNotIn(HOSTILE, page)
+        self.assertEqual(page.count("data-assistant-decide"), 2)
+        return int(re.search(r'data-assistant-change="(\d+)"', page).group(1))
+
+    async def is_blocked(self) -> bool:
+        async with self.sessions() as session:
+            return bool((await session.get(BotUser, CUSTOMER)).is_blocked)
+
+    async def test_a_prepared_change_is_applied_by_its_button_once(self) -> None:
+        number = await self.prepare_block()
+        self.assertFalse(await self.is_blocked())
+        with patch("app.services.assistant_changes.notify_account_edit", AsyncMock()) as notified:
+            done, again = [
+                (await self.ask(FakeProvider(), {"id": number, "approve": True}, path=CHANGE)).json() for _ in range(2)
+            ]
+        self.assertTrue(await self.is_blocked())
+        notified.assert_awaited_once()
+        self.assertEqual((done["error"], "انجام شد" in done["html"], "data-assistant-decide" in done["html"]), ("", True, False))
+        self.assertEqual((again["error"], "انجام شد" in again["html"]), (ALREADY_DECIDED, True))
+        # The chat shows what became of it, not the old buttons.
+        window = (await self.call(OWNER_SESSION, "GET", WINDOW)).text
+        self.assertIn("انجام شد", window)
+        self.assertNotIn("data-assistant-decide", window)
+
+    async def test_the_change_route_is_the_owners_and_checks_its_input(self) -> None:
+        number = await self.prepare_block()
+        body = {"id": number, "approve": True}
+        self.assertEqual((await self.ask(FakeProvider(), body, csrf="wrong", path=CHANGE)).status_code, 403)
+        for session in (SHOP_SESSION, PRINCIPAL_SESSION, PG_STAFF_SESSION):
+            self.assertEqual((await self.ask(FakeProvider(), body, session, path=CHANGE)).status_code, 303)
+        for wrong, status in (
+            ({"id": number}, 400), ({"id": number, "approve": "yes"}, 400), ({"id": True, "approve": True}, 400),
+            ({"id": number + 1, "approve": True}, 404), ([1], 400),
+        ):
+            self.assertEqual((await self.ask(FakeProvider(), wrong, path=CHANGE)).status_code, status)
+        await self.switch(False, model=False)
+        self.assertEqual((await self.ask(FakeProvider(), body, path=CHANGE)).json()["error"], assistant_chat.OFF)
+        self.assertFalse(await self.is_blocked())
+
+    async def test_suggestions_follow_the_page_and_the_answer(self) -> None:
+        await self.switch(True)
+        window = (await self.call(OWNER_SESSION, "GET", f"{WINDOW}?page=plans")).text
+        self.assertIn('data-ask="لیست پلن‌ها"', window)
+        answer = (await self.ask(FakeProvider(), {"text": "لیست پلن‌ها", "page": "plans"})).json()
+        texts = [item["text"] for item in answer["suggestions"]]
+        self.assertTrue(texts)
+        self.assertNotIn("لیست پلن‌ها", texts)
+
     async def test_bad_requests_reach_no_provider(self) -> None:
         await self.switch(True)
         provider = FakeProvider()
@@ -127,4 +184,7 @@ class AssistantWindowTests(RoutesHarness):
 
     def test_only_panel_paths_become_links(self) -> None:
         for target, href in (("/finance", "/finance"), ("//evil.example", ""), ("adm:payments", ""), ("javascript:x", "")):
-            self.assertEqual(card_href(Card(CardKind.PLACE, "x", target=target)), href)
+            for kind in (CardKind.PLACE, CardKind.SETTING):
+                self.assertEqual(card_href(Card(kind, "x", target=target)), href)
+        self.assertEqual(card_href(Card(CardKind.PLAN, "x", entity_id=5)), "/plans/5/edit")
+        self.assertEqual(card_href(Card(CardKind.ACTION, "x", entity_id=5, target="/finance")), "")

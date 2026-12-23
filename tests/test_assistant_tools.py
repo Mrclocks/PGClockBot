@@ -57,6 +57,11 @@ class ToolTests(AssistantCase):
         found = await self.run_tool("find_payments", status="pending")
         self.assertEqual([c.entity_id for c in found.cards], [81])
 
+    async def test_a_customer_search_without_a_word_finds_nobody(self) -> None:
+        async with self.Session() as session:
+            found = await queries.find_customers(session, self.asker.scope, query="@", state="any")
+        self.assertEqual(found.data["total"], 0)
+
     async def test_tickets_report_and_places(self) -> None:
         self.assertEqual([c.entity_id for c in (await self.run_tool("find_tickets", status="waiting")).cards], [90])
         self.assertEqual((await self.run_tool("sales_report", period="day")).data["delivered_orders"], 1)
@@ -97,11 +102,6 @@ class ToolListTests(unittest.TestCase):
             for name in case.tools:
                 read_call(ToolCall("1", name, values))
         self.assertTrue(all(not case.tools for case in UNCLEAR_CASES))
-
-    async def test_a_customer_search_without_a_word_finds_nobody(self) -> None:
-        async with self.Session() as session:
-            found = await queries.find_customers(session, self.asker.scope, query="@", state="any")
-        self.assertEqual(found.data["total"], 0)
 
     def test_every_evaluation_sentence_expects_values_the_tools_accept(self) -> None:
         cases = read_cases()

@@ -21,6 +21,9 @@
   /* The button's centre, seen from the window: 8 between them, then half the button. */
   --asst-ox: calc(var(--asst-size) / 2);
   --asst-oy: calc(100% + var(--space-1) + var(--asst-size) / 2);
+  /* The message box: a control's height and a hairline of room around its round button. */
+  --asst-ask-h: 48px;
+  --asst-send: 38px;
   direction: rtl;
   position: fixed;
   z-index: 57;
@@ -34,9 +37,11 @@
   overflow: hidden;
   border: var(--dock-line) solid var(--dock-glass-line);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--bg-card) 78%, transparent);
-  -webkit-backdrop-filter: var(--dock-glass-blur);
-  backdrop-filter: var(--dock-glass-blur);
+  /* The very glass of the phone's bar and its open menu. */
+  background: var(--dock-glass-bg);
+  box-shadow: var(--dock-glass-highlight);
+  -webkit-backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
+  backdrop-filter: var(--dock-glass-blur) var(--sheet-dim-lift);
   color: var(--foreground);
   clip-path: circle(0 at var(--asst-ox) var(--asst-oy));
   visibility: hidden;
@@ -47,7 +52,7 @@
   visibility: visible;
   transition: clip-path var(--sheet-in) var(--ease-out), visibility 0s linear 0s;
 }
-.asst-weak .asst-win { background: var(--bg-card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.asst-weak .asst-win { background: var(--dock-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .asst-win :is(h2, p, dl, dd) { margin: 0; }
 .asst-win svg { flex: 0 0 auto; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -97,6 +102,14 @@
 /* The second line holds dates and amounts, so it wraps on a narrow phone instead of being cut. */
 .asst-card-text small { white-space: normal; color: var(--muted-fg); font-size: var(--fs-2); }
 .asst-card .badge { flex: 0 0 auto; }
+/* A prepared change: what will happen in full, then its two buttons on their own line. */
+.asst-change { flex-wrap: wrap; padding: var(--space-1) 0; }
+/* From zero width, so a long text wraps beside its icon instead of dropping under it. */
+.asst-change .asst-card-text { flex-basis: 0; }
+.asst-change .asst-card-text b { white-space: normal; }
+.asst-decide { display: flex; flex: 1 0 100%; gap: var(--space-1); }
+.asst-wide .asst-decide .btn { flex: 1 1 0; width: auto; margin: 0; }
+.asst-change[aria-busy="true"] { opacity: .6; }
 .asst-win .asst-chev { width: 16px; height: 16px; color: var(--muted-fg); }
 .asst-steps { margin-top: var(--space-1); }
 .asst-steps > div { display: flex; justify-content: space-between; gap: var(--space-1_5); padding: var(--space-1) 0; border-top: 1px solid var(--dock-glass-line); }
@@ -106,12 +119,18 @@
 .asst-typing::before { content: "•••"; letter-spacing: 4px; animation: asst-breathe var(--asst-ring) var(--ease-standard) infinite alternate; }
 @keyframes asst-breathe { from { opacity: .3; } }
 
-.asst-chips { display: flex; gap: var(--space-1); overflow-x: auto; padding: 0 var(--space-2) var(--space-1); scrollbar-width: none; }
-.asst-chip { flex: 0 0 auto; min-height: var(--dock-inner); padding: 0 var(--space-2); border: 1px solid var(--dock-glass-line); border-radius: var(--control-radius); background: var(--dock-tint); color: inherit; font: inherit; font-size: var(--fs-2); font-weight: 600; cursor: pointer; }
-.asst-ask { display: flex; align-items: center; gap: var(--space-0); height: var(--dock-h); box-sizing: border-box; margin: 0 var(--space-1_5) var(--space-1_5); padding: 0 var(--dock-pad-in); border: 1px solid var(--dock-glass-line); border-radius: var(--control-radius); background: var(--dock-tint); }
+/* Quiet hints: small, faint, and as far from the chat above as from the box below. */
+.asst-chips { display: flex; gap: var(--space-1); overflow-x: auto; padding: var(--space-1) var(--space-2); scrollbar-width: none; }
+.asst-chips:empty { display: none; }
+.asst-chip { position: relative; flex: 0 0 auto; min-height: 28px; padding: 0 var(--space-1_5); border: 1px solid var(--dock-glass-line); border-radius: var(--control-radius); background: transparent; color: var(--muted-fg); font: inherit; font-size: var(--fs-1); cursor: pointer; }
+.asst-chip:hover { background: var(--dock-tint); color: var(--foreground); }
+/* A finger gets the empty space around the small shape too. */
+.asst-chip::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1)) 0; }
+.asst-ask { display: flex; align-items: center; gap: var(--space-0); height: var(--asst-ask-h); box-sizing: border-box; margin: 0 var(--space-1_5) var(--space-1_5); padding: 0 var(--space-0); border: 1px solid var(--dock-glass-line); border-radius: var(--control-radius); background: var(--dock-tint); }
+.asst-ask .asst-round { width: var(--asst-send); height: var(--asst-send); }
 .asst-ask:focus-within { border-color: var(--ring); }
 /* The panel gives every field a box of its own; here the capsule around it is the box. */
-html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; height: var(--dock-inner); padding: 0 var(--space-1_5); border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; outline: 0; }
+html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; height: var(--asst-send); min-height: 0; margin: 0; padding: 0 var(--space-1_5); border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; line-height: normal; outline: 0; }
 .asst-send, .asst-send:hover { background: var(--accent); color: var(--asst-on); }
 .asst-send:disabled { opacity: .5; cursor: default; }
 .asst-win :is(button, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -135,4 +154,3 @@ html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; heig
   .asst-win, .asst-open .asst-win, .asst-dim, .asst-open .asst-dim { transition: none; }
   .asst-typing::before { animation: none; }
 }
-@media (prefers-reduced-transparency: reduce) { .asst-win { background: color-mix(in srgb, var(--bg-card) 92%, transparent); } }

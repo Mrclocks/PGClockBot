@@ -4,14 +4,7 @@
 {% macro chat_line(line) -%}
 {%- if not line.is_answer %}<div class="asst-msg asst-me">{{ line.text }}</div>
 {%- else %}<div class="asst-msg asst-ai{% if line.cards %} asst-wide{% endif %}"><p>{{ line.text }}</p>
-  {%- for card in line.cards %}{% set href = card_href(card) %}
-  <{{ 'a' if href else 'div' }} class="asst-card"{% if href %} href="{{ href }}"{% endif %}>
-    <span class="asst-ico" aria-hidden="true">{{ icon(card_icons[card.kind]) }}</span>
-    <span class="asst-card-text"><b dir="auto">{{ card.title }}</b>{% if card.subtitle %}<small dir="auto">{{ card.subtitle }}</small>{% endif %}</span>
-    {%- if card.badge %}<span class="badge">{{ card.badge }}</span>{% endif %}
-    {%- if href %}{{ icon('chev', 'asst-chev') }}{% endif %}
-  </{{ 'a' if href else 'div' }}>
-  {%- endfor %}
+  {%- for card in line.cards %}{% include "_assistant_card.html" %}{% endfor %}
 </div>{% endif %}
 {%- endmacro %}
 {% macro setup_card() -%}

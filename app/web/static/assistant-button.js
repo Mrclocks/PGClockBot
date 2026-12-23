@@ -8,8 +8,14 @@
     return found ? Number(found[1]) : 0;
   }
 
+  /** The panel section that is open, such as "plans"; "" on the dashboard. */
+  function sectionFrom(path) {
+    const found = /^\/([a-z-]{1,32})(?:\/|$)/.exec(String(path || ""));
+    return found ? found[1] : "";
+  }
+
   if (typeof module === "object" && module.exports) {
-    module.exports = { customerFrom };
+    module.exports = { customerFrom, sectionFrom };
     return;
   }
 
@@ -27,8 +33,8 @@
     });
   }
 
-  async function fetchWindow(customer) {
-    const response = await fetch(`/assistant/window?customer=${customer}`, { headers: { Accept: "text/html" } });
+  async function fetchWindow(customer, section) {
+    const response = await fetch(`/assistant/window?customer=${customer}&page=${section}`, { headers: { Accept: "text/html" } });
     if (response.redirected) throw new Error("signed out");
     if (response.status === 404) return "";
     if (!response.ok) throw new Error("window");
@@ -38,16 +44,17 @@
   async function firstOpen() {
     button.setAttribute("aria-busy", "true");
     const customer = customerFrom(root.location.pathname);
+    const section = sectionFrom(root.location.pathname);
     try {
       const [html] = await Promise.all([
-        fetchWindow(customer),
+        fetchWindow(customer, section),
         load("link", { rel: "stylesheet", href: button.dataset.css }),
         root.panelAssistant ? null : load("script", { src: button.dataset.js }),
       ]);
       // Switched off since this page was opened: the button goes, as it would on the next page.
       if (!html) { button.remove(); return; }
       button.removeEventListener("click", firstOpen);
-      root.panelAssistant.mount({ button, html, customer });
+      root.panelAssistant.mount({ button, html, customer, section });
     } catch (error) {
       button.setAttribute("aria-label", "دستیار باز نشد؛ دوباره بزنید");
     } finally {

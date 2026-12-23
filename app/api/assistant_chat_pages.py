@@ -1,6 +1,7 @@
-"""The assistant's window on every panel page: its content, loaded on the first tap, and one answer per message.
+"""The assistant's window on every panel page: its content, loaded on the first tap, one answer per message, and the
+tap that confirms a prepared change.
 
-Owner only. Opening the window reads the database and never a provider; both routes refuse once it is off.
+Owner only. Opening the window reads the database and never a provider; every route refuses once it is off.
 """
 
 from __future__ import annotations
@@ -18,10 +19,12 @@ from app.api.json_body import json_object
 from app.db.models import BotUser
 from app.db.session import SessionLocal
 from app.services import assistant_models, assistant_settings
+from app.services.assistant_actions import NOT_FOUND, ActionStatus, Asker, change_card
 from app.services.assistant_cards import Card, CardKind
 from app.services.assistant_chat import (
-    OFF, Asker, AssistantProblem, ChatLine, Problem, ask, last_chat_key, load_chat, new_chat_key,
+    OFF, AssistantProblem, Problem, ask, decide_change, new_chat_key, suggestions_for,
 )
+from app.services.assistant_history import ChatLine, last_chat_key, load_chat
 from app.services.assistant_queries import Place, ToolScope, person_name
 from app.services.identity_chrome import hierarchy_identity
 from app.services.marketing_nav import marketing_sections
@@ -35,6 +38,8 @@ logger = logging.getLogger(__name__)
 
 WINDOW_PATH = "/assistant/window"
 ASK_PATH = "/assistant/ask"
+DECIDE_PATH = "/assistant/change"
+PAGE_NAME_MAX = 32
 PG_INTEGER_MAX = 2**31 - 1
 FAILED = "کاری انجام نشد؛ دوباره امتحان کنید."
 _CHAT_KEY_RE = re.compile(r"[0-9a-f]{16}")
@@ -45,21 +50,28 @@ CARD_LINKS: dict[CardKind, str] = {
     CardKind.CUSTOMER: "/users/{}/edit", CardKind.SERVICE: "/users/{}/edit#user-services",
     CardKind.RESELLER: "/resellers/{}/edit", CardKind.ORDER: "/finance?tab=orders&q={}",
     CardKind.PAYMENT: "/finance?tab=payments&q={}", CardKind.TICKET: "/tickets?tg={}",
+    CardKind.PLAN: "/plans/{}/edit", CardKind.PANEL: "/pg",
 }
 REPORT_LINK = "/finance?tab=reports&period={}"
 CARD_ICONS: dict[CardKind, str] = {
     CardKind.CUSTOMER: "user", CardKind.RESELLER: "users-pair", CardKind.SERVICE: "nodes", CardKind.ORDER: "cart",
     CardKind.PAYMENT: "card", CardKind.TICKET: "chat", CardKind.REPORT: "sales", CardKind.PLACE: "gear",
+    CardKind.PLAN: "plans", CardKind.SETTING: "sliders", CardKind.PANEL: "server", CardKind.ACTION: "edit",
 }
 
 
 def card_href(card: Card) -> str:
     """The panel page of a result; ``""`` for one that cannot be opened here, such as a bot menu."""
-    if card.kind is CardKind.PLACE:
+    if card.kind is CardKind.ACTION:
+        return ""
+    if card.kind in (CardKind.PLACE, CardKind.SETTING):
         return card.target if card.target.startswith("/") and not card.target.startswith("//") else ""
     if card.kind is CardKind.REPORT:
         return REPORT_LINK.format(card.target)
     return CARD_LINKS[card.kind].format(card.entity_id)
+
+
+_CARD_CONTEXT = {"card_href": card_href, "card_icons": CARD_ICONS, "waiting": ActionStatus.PENDING.value}
 
 
 def _asker(staff: dict) -> Asker:
@@ -71,7 +83,7 @@ def _asker(staff: dict) -> Asker:
     def find_places(query: str) -> list[Place]:
         return [Place(hit.label, hit.where, hit.href) for hit in panel_search(viewer, query)]
 
-    return Asker(f"web:{int(staff.get('bot_user_id') or 0)}", ToolScope(shop_id=PLATFORM, find_places=find_places))
+    return Asker(f"web:{int(staff.get('bot_user_id') or 0)}", ToolScope(PLATFORM, find_places, staff))
 
 
 async def _customer_name(session: AsyncSession, customer_id: int) -> str:
@@ -94,13 +106,13 @@ def _text(value: object) -> str:
 def register_assistant_chat_pages(app: FastAPI, *, render: Callable, require_admin: Callable, get_db: Callable) -> None:
     def lines_html(request: Request, lines: list[ChatLine], **context: object) -> str:
         response = render(request, "_assistant_lines.html", {
-            "lines": lines, "card_href": card_href, "card_icons": CARD_ICONS, **context,
+            "lines": lines, **_CARD_CONTEXT, **context,
         })
         return bytes(response.body).decode()
 
     @app.get(WINDOW_PATH, response_class=HTMLResponse)
     async def assistant_window(
-        request: Request, customer: int = Query(0, ge=0, le=PG_INTEGER_MAX),
+        request: Request, customer: int = Query(0, ge=0, le=PG_INTEGER_MAX), page: str = Query("", max_length=PAGE_NAME_MAX),
         staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db),
     ) -> HTMLResponse:
         if not (await assistant_settings.load_config(session)).enabled:
@@ -113,10 +125,18 @@ def register_assistant_chat_pages(app: FastAPI, *, render: Callable, require_adm
             "lines": await load_chat(session, asker, chat_key) if chat_key else [],
             "model": next((m.provider_label for m in models if m.role), ""),
             "customer_name": await _customer_name(session, customer),
-            "card_href": card_href, "card_icons": CARD_ICONS,
+            "suggestions": await suggestions_for(session, asker, chat_key=chat_key, page=page, customer_id=customer),
+            **_CARD_CONTEXT,
         })
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    async def suggested(session: AsyncSession, asker: Asker, chat_key: str, body: dict) -> list[dict[str, str]]:
+        found = await suggestions_for(
+            session, asker, chat_key=chat_key, page=_text(body.get("page"))[:PAGE_NAME_MAX],
+            customer_id=_number(body.get("customer")),
+        )
+        return [{"label": item.label, "text": item.text} for item in found]
 
     @app.post(ASK_PATH)
     async def assistant_ask(
@@ -125,17 +145,39 @@ def register_assistant_chat_pages(app: FastAPI, *, render: Callable, require_adm
         body = await json_object(request)
         key = _text(body.get("chat_key"))
         chat_key = key if _CHAT_KEY_RE.fullmatch(key) else new_chat_key()
+        asker = _asker(staff)
         await session.commit()  # no transaction stays open while a provider answers
         try:
             answer = await ask(
-                SessionLocal, _asker(staff), _text(body.get("text")), chat_key=chat_key,
-                customer_id=_number(body.get("customer")),
+                SessionLocal, asker, _text(body.get("text")), chat_key=chat_key, customer_id=_number(body.get("customer"))
             )
+            html = lines_html(request, [ChatLine(True, answer.text, answer.cards)], notice=answer.notice)
+            return JSONResponse({
+                "html": html, "chat_key": answer.chat_key, "suggestions": await suggested(session, asker, chat_key, body),
+            })
         except AssistantProblem as problem:
             html = lines_html(request, [], problem=str(problem), needs_setup=problem.kind is Problem.SETUP)
-            return JSONResponse({"html": html, "chat_key": chat_key})
         except Exception:  # last resort: the window must get an answer, never a stack trace
             logger.exception("assistant question failed")
-            return JSONResponse({"html": lines_html(request, [], problem=FAILED), "chat_key": chat_key})
-        html = lines_html(request, [ChatLine(True, answer.text, answer.cards)], notice=answer.notice)
-        return JSONResponse({"html": html, "chat_key": answer.chat_key})
+            html = lines_html(request, [], problem=FAILED)
+        return JSONResponse({"html": html, "chat_key": chat_key})
+
+    @app.post(DECIDE_PATH)
+    async def assistant_change(
+        request: Request, staff: dict = Depends(require_admin), session: AsyncSession = Depends(get_db)
+    ) -> JSONResponse:
+        """Apply or drop one prepared change; answers with its card in the state it has now."""
+        body = await json_object(request)
+        asker, action_id, approve = _asker(staff), _number(body.get("id")), body.get("approve")
+        if not action_id or not isinstance(approve, bool):
+            raise HTTPException(400, NOT_FOUND)
+        await session.commit()  # applying may wait for PasarGuard
+        error = ""
+        try:
+            card = await decide_change(SessionLocal, asker, action_id, approve=approve)
+        except (ValueError, AssistantProblem) as exc:
+            error, card = str(exc), await change_card(session, asker, action_id)
+        if card is None:
+            raise HTTPException(404, NOT_FOUND)
+        html = bytes(render(request, "_assistant_card.html", {"card": card, **_CARD_CONTEXT}).body).decode()
+        return JSONResponse({"html": html, "error": error})

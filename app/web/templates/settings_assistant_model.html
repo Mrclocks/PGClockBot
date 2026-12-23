@@ -27,11 +27,13 @@
   {% endcall %}
   {% call ds_sec('مدل') %}
     <div class="actions"><button type="button" class="btn btn-ghost" data-assistant-list>{{ btn_icon('refresh', 'btn-ico') }}گرفتن فهرست مدل‌ها</button></div>
-    <label class="form-field">نام مدل
-      <input name="model_name" dir="ltr" maxlength="128" list="assistant-models" autocapitalize="off" spellcheck="false" required>
-      <datalist id="assistant-models"></datalist>
-      <small class="muted" data-assistant-count>از فهرست خود سرویس انتخاب کنید یا نام مدل را بنویسید.</small>
+    <label class="form-field" data-assistant-pick hidden>انتخاب مدل
+      <select dir="ltr" data-assistant-names></select>
     </label>
+    <label class="form-field" data-assistant-typed>نام مدل
+      <input name="model_name" dir="ltr" maxlength="128" autocapitalize="off" spellcheck="false" required>
+    </label>
+    <p class="muted" data-assistant-count>فهرست را بگیرید و انتخاب کنید، یا نام مدل را بنویسید.</p>
   {% endcall %}
   <div class="ds-note">با ذخیره، مدل با ۱۲ درخواست کوتاه فارسی تست می‌شود: فهم فارسی، انتخاب کار درست و پرسیدن وقتی درخواست مبهم است. هیچ دادهٔ فروشگاه در تست فرستاده نمی‌شود. تست معمولاً کمتر از یک دقیقه طول می‌کشد.</div>
   <div class="flash err" role="alert" data-assistant-error hidden></div>
