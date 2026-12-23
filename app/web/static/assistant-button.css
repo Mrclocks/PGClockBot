@@ -24,7 +24,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--background) var(--dock-glass-alpha), transparent);
+  /* Clear glass: the page behind shows through between the waves; only the blur makes it glass. */
+  background: transparent;
   -webkit-backdrop-filter: var(--dock-glass-blur);
   backdrop-filter: var(--dock-glass-blur);
   color: var(--foreground);
@@ -41,8 +42,9 @@
   content: "";
   position: absolute;
   inset: 0;
-  border: var(--dock-line) solid color-mix(in srgb, var(--foreground) 18%, transparent);
+  border: var(--dock-line) solid var(--dock-glass-line);
   border-radius: inherit;
+  box-shadow: var(--dock-glass-highlight);
   pointer-events: none;
 }
 .asst-waves {
@@ -54,12 +56,12 @@
 }
 .asst-waves svg { position: absolute; top: 0; left: 0; width: 200%; height: 100%; }
 /* Three flat tones of the brand colour. The back one stands still: at most two layers move at a time. */
-.asst-waves svg:nth-child(1) { fill: color-mix(in srgb, var(--accent) 24%, var(--bg-card)); }
-.asst-waves svg:nth-child(2) { fill: color-mix(in srgb, var(--accent) 46%, var(--bg-card)); animation: asst-wave var(--asst-wave-mid) linear infinite; }
-.asst-waves svg:nth-child(3) { fill: color-mix(in srgb, var(--accent) 72%, var(--bg-card)); animation: asst-wave var(--asst-wave-front) linear infinite reverse; }
-html[data-theme="light"] .asst-waves svg:nth-child(1) { fill: color-mix(in srgb, var(--accent) 16%, var(--bg-card)); }
-html[data-theme="light"] .asst-waves svg:nth-child(2) { fill: color-mix(in srgb, var(--accent) 32%, var(--bg-card)); }
-html[data-theme="light"] .asst-waves svg:nth-child(3) { fill: color-mix(in srgb, var(--accent) 54%, var(--bg-card)); }
+.asst-waves svg:nth-child(1) { fill: color-mix(in srgb, var(--accent) 24%, transparent); }
+.asst-waves svg:nth-child(2) { fill: color-mix(in srgb, var(--accent) 46%, transparent); animation: asst-wave var(--asst-wave-mid) linear infinite; }
+.asst-waves svg:nth-child(3) { fill: color-mix(in srgb, var(--accent) 72%, transparent); animation: asst-wave var(--asst-wave-front) linear infinite reverse; }
+html[data-theme="light"] .asst-waves svg:nth-child(1) { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+html[data-theme="light"] .asst-waves svg:nth-child(2) { fill: color-mix(in srgb, var(--accent) 32%, transparent); }
+html[data-theme="light"] .asst-waves svg:nth-child(3) { fill: color-mix(in srgb, var(--accent) 54%, transparent); }
 .asst-btn :is(.asst-spark, .asst-x) {
   position: relative;
   width: 24px;
@@ -74,7 +76,7 @@ html[data-theme="light"] .asst-waves svg:nth-child(3) { fill: color-mix(in srgb,
 .asst-btn .asst-x { opacity: 0; transform: rotate(-90deg) scale(.6); }
 
 /* Open: the red × of the phone menu, on the same red glass. The waves rest behind it. */
-.asst-open .asst-btn { z-index: 58; background: color-mix(in srgb, var(--destructive) 14%, var(--background)); color: var(--destructive); }
+.asst-open .asst-btn { z-index: 58; background: color-mix(in srgb, var(--destructive) 14%, transparent); color: var(--destructive); }
 .asst-open .asst-btn::after { border-color: color-mix(in srgb, var(--destructive) 55%, transparent); }
 .asst-open .asst-waves { opacity: 0; }
 .asst-open .asst-waves svg { animation-play-state: paused; }

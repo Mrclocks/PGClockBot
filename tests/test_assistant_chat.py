@@ -11,7 +11,7 @@ from sqlalchemy import func, select, update
 
 from app.db.models import AssistantMessage, AssistantModel, AssistantUsage
 from app.services import assistant_chat as chat
-from app.services import assistant_settings
+from app.services import assistant_loop, assistant_settings
 from app.services.assistant_cards import CardKind
 from app.services.assistant_chat import AssistantProblem, Problem, ask
 from app.services.assistant_model_check import retest_model
@@ -135,7 +135,10 @@ class ChatTests(AssistantCase):
         first = await self.answer(FakeProvider(say("جواب اول")), "سؤال اول")
         provider = FakeProvider(say("جواب دوم"))
         await self.answer(provider, "سؤال دوم", chat_key=first.chat_key)
-        self.assertEqual([m["content"] for m in provider.bodies[0]["messages"]], ["سؤال اول", "جواب اول", "سؤال دوم"])
+        first_line, answer, question = [m["content"] for m in provider.bodies[0]["messages"]]
+        self.assertEqual((first_line, answer), ("سؤال اول", "جواب اول"))
+        # Only the new question carries the present time.
+        self.assertRegex(question, r"^\[الان: .+ به وقت تهران\]\nسؤال دوم$")
         other = FakeProvider(say("سلام"))
         await self.connect(shop_id=SHOP)
         await self.answer(other, "سلام", self.shop_asker, chat_key=first.chat_key)
@@ -190,14 +193,14 @@ class ChatTests(AssistantCase):
     async def test_a_chat_erased_while_answering_stays_erased(self) -> None:
         await self.connect()
         provider = FakeProvider(say("جواب"))
-        real = chat.complete
+        real = assistant_loop.complete
 
         async def erase_then_answer(*args: object) -> object:
             async with self.Session() as session:
                 await assistant_settings.erase_everything(session, shop_id=None)
             return await real(*args)
 
-        with patch.object(chat, "complete", erase_then_answer):
+        with patch.object(assistant_loop, "complete", erase_then_answer):
             await self.answer(provider, "سلام")
         async with self.Session() as session:
             self.assertEqual(list(await session.scalars(select(AssistantMessage))), [])
@@ -238,7 +241,7 @@ class ChatTests(AssistantCase):
         await self.connect()
         provider = FakeProvider(*[use("find_orders", {}) for _ in range(20)])
         answer = await self.answer(provider, "سفارش‌ها")
-        self.assertEqual((answer.text, len(provider.requests)), (chat.NO_ANSWER, chat.ROUNDS_MAX))
+        self.assertEqual((answer.text, len(provider.requests)), (assistant_loop.NO_ANSWER, assistant_loop.ROUNDS_MAX))
 
     async def test_lines_older_than_thirty_days_go_with_the_next_use(self) -> None:
         await self.switch(True)

@@ -4190,3 +4190,31 @@ class AssistantUsage(Base):
     month: Mapped[str] = mapped_column(String(7), primary_key=True)
     requests: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     tokens: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+
+
+class AssistantAction(Base):
+    """A change the assistant prepared; it is applied only after the same person taps «تأیید».
+
+    ``actor_key`` is the person and surface it was prepared for. ``status`` moves once from ``pending`` to
+    ``running`` (or ``cancelled``) by an atomic claim, then to ``done``, ``failed`` (nothing changed) or
+    ``unknown`` (the outcome could not be confirmed; never repeated). ``arguments`` is the checked JSON the
+    change runs with, so what was shown is exactly what is applied.
+    """
+
+    __tablename__ = "assistant_actions"
+    __table_args__ = (
+        Index("ix_assistant_actions_actor", "actor_key", "id"),
+        Index("ix_assistant_actions_created_at", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True, index=True)
+    actor_key: Mapped[str] = mapped_column(String(96))
+    kind: Mapped[str] = mapped_column(String(24))
+    arguments: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(String(255))
+    details: Mapped[str] = mapped_column(Text, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    result: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

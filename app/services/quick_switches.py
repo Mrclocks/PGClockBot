@@ -99,7 +99,7 @@ async def _sync_trial_plan(session: AsyncSession, *, enabled: bool) -> None:
         await session.commit()
 
 
-async def _apply_switch(session: AsyncSession, *, key: str, enabled: bool, shop_id: int | None) -> None:
+async def apply_switch(session: AsyncSession, *, key: str, enabled: bool, shop_id: int | None) -> None:
     """Store one switch value with the side effects its settings save has; commits."""
     await set_setting(session, key, "1" if enabled else "0", reseller_id=shop_id)
     if key == TRIAL_KEY and shop_id is None:
@@ -127,7 +127,7 @@ async def set_switch(
         target_id=None,
         reason=switch.key,
     )
-    await _apply_switch(session, key=switch.key, enabled=enabled, shop_id=shop_id)
+    await apply_switch(session, key=switch.key, enabled=enabled, shop_id=shop_id)
     return True
 
 

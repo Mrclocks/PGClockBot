@@ -117,9 +117,9 @@ from app.bot.service_adjust import (
     StagedAdjustment,
     read_staged,
     restore_staged,
-    service_adjust_lock,
     take_staged,
 )
+from app.services.service_adjust_lock import service_adjust_lock
 from app.bot.nav_input import finish_text_step
 from app.bot.finance_report_view import period_options, report_period
 from app.bot.view_switch import rich_switch, with_keyboard_switch

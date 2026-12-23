@@ -7,8 +7,6 @@ a per-service lock before the panel call. A second tap finds nothing staged.
 
 from __future__ import annotations
 
-import asyncio
-import weakref
 from dataclasses import dataclass
 
 from aiogram.fsm.context import FSMContext
@@ -19,11 +17,6 @@ UNKNOWN_ADJUST_OUTCOME = (
     "جزئیات سرویس را باز کنید و وضعیت را ببینید."
 )
 
-# Locks live only while a confirm holds them, so the map does not grow with services.
-# They guard one process: every bot runs in the app process today. Running bots in
-# several processes would need a database claim on the service instead.
-_service_locks: weakref.WeakValueDictionary[int, asyncio.Lock] = weakref.WeakValueDictionary()
-
 
 @dataclass(frozen=True, slots=True)
 class StagedAdjustment:
@@ -33,15 +26,6 @@ class StagedAdjustment:
     @property
     def is_empty(self) -> bool:
         return self.days == 0 and self.gb == 0
-
-
-def service_adjust_lock(service_id: int) -> asyncio.Lock:
-    """One confirm at a time per service in this process."""
-    lock = _service_locks.get(int(service_id))
-    if lock is None:
-        lock = asyncio.Lock()
-        _service_locks[int(service_id)] = lock
-    return lock
 
 
 def read_staged(data: dict, key: str) -> StagedAdjustment:

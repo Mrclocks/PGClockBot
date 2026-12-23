@@ -11,7 +11,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import AssistantModel
 from app.py_compat import StrEnum
-from app.services.assistant_providers import CUSTOM, ModelTarget, build_target, preset_of
+from app.services.assistant_providers import ModelTarget, build_target, preset_of
 from app.services.secret_box import decrypt_secret, encrypt_secret
 
 MODELS_MAX = 10
@@ -66,7 +66,7 @@ def target_of(model: AssistantModel) -> ModelTarget:
     key = decrypt_secret(model.api_key_encrypted)
     if not key:
         raise ValueError(KEY_UNREADABLE)
-    custom_url = model.base_url if model.provider == CUSTOM else ""
+    custom_url = model.base_url if preset_of(model.provider).is_custom else ""
     return build_target(model.provider, model.model_name, key, custom_url=custom_url)
 
 
@@ -137,9 +137,12 @@ async def add_model(
     return _row(model)
 
 
-async def save_test(session: AsyncSession, model_id: int, *, shop_id: int | None, tools_ok: bool, report: str) -> None:
-    """Keep a repeated test's result; a model that no longer passes loses its role."""
+async def save_test(
+    session: AsyncSession, model_id: int, target: ModelTarget, *, shop_id: int | None, tools_ok: bool, report: str
+) -> None:
+    """Keep a repeated test's result and the format it passed in; a model that no longer passes loses its role."""
     model = await _find(session, model_id, shop_id)
+    model.provider, model.base_url = target.preset.key, target.base_url
     model.tools_ok, model.test_report = tools_ok, report
     if not tools_ok:
         model.role = None

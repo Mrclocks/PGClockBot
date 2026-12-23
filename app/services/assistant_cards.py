@@ -20,6 +20,11 @@ class CardKind(StrEnum):
     TICKET = "ticket"
     REPORT = "report"
     PLACE = "place"
+    PLAN = "plan"
+    SETTING = "setting"
+    PANEL = "panel"
+    # A prepared change; ``target`` is its state and only a pending one has buttons.
+    ACTION = "action"
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +36,7 @@ class Card:
     subtitle: str = ""
     badge: str = ""
     entity_id: int = 0
-    # Where a ``PLACE`` opens: a panel path or a bot callback, from the viewer's own menu.
+    # Where a ``PLACE`` or ``SETTING`` opens: a panel path or a bot callback, from the viewer's own menu.
     target: str = ""
 
 

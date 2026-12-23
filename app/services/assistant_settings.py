@@ -15,7 +15,7 @@ from sqlalchemy import delete
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import AssistantMessage, AssistantModel, AssistantUsage
+from app.db.models import AssistantAction, AssistantMessage, AssistantModel, AssistantUsage
 from app.services.db_safe import rollback_quiet
 from app.services.users import get_setting_values, set_setting
 
@@ -89,9 +89,9 @@ async def set_monthly_tokens(session: AsyncSession, tokens: int) -> None:
 
 
 async def erase_everything(session: AsyncSession, *, shop_id: int | None) -> None:
-    """Turn the assistant off and delete the shop's models with their keys, its chats and its usage."""
+    """Turn the assistant off and delete the shop's models with their keys, its chats, prepared changes and usage."""
     await set_enabled(session, False)
-    for model in (AssistantModel, AssistantMessage):
+    for model in (AssistantModel, AssistantMessage, AssistantAction):
         scope = model.shop_id.is_(None) if shop_id is None else model.shop_id == int(shop_id)
         await session.execute(delete(model).where(scope))
     await session.execute(delete(AssistantUsage).where(AssistantUsage.shop_key == int(shop_id or 0)))

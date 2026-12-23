@@ -17,7 +17,7 @@ from app.bot.handlers.admin_plans import _build_trial_screen, users_fixed_list_v
 from app.bot.handlers.shop import _shop_kind_flags
 from app.db.models import BotUser, Order, Plan, ResellerSetting
 from app.services.orders import create_custom_order
-from app.services.quick_switches import TRIAL_KEY, _apply_switch
+from app.services.quick_switches import TRIAL_KEY, apply_switch
 from app.services.users import clear_settings_cache, reset_shop_reseller_id, set_settings_bulk, set_shop_reseller_id
 from tests.postgres_support import add_rows, scoped_async_engine
 
@@ -125,7 +125,7 @@ class OwnerTrialIsolationTests(ShopCase):
         await self.session.commit()
 
     async def test_the_trial_switch_changes_only_the_platform_trial(self) -> None:
-        await _apply_switch(self.session, key=TRIAL_KEY, enabled=True, shop_id=None)
+        await apply_switch(self.session, key=TRIAL_KEY, enabled=True, shop_id=None)
         shop_trial, platform_trial = await self.session.get(Plan, 10), await self.session.get(Plan, 12)
         await self.session.refresh(shop_trial)
         await self.session.refresh(platform_trial)

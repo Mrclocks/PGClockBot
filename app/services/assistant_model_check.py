@@ -7,18 +7,21 @@ expected values; the unclear ones pass when it asks instead of guessing.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app import py_compat
 from app.services import assistant_models
 from app.services.assistant_prompt import SYSTEM_PROMPT
-from app.services.assistant_providers import Completion, ModelTarget, ProviderError, ProviderFault, Turn, complete
+from app.services.assistant_providers import (
+    Completion, ModelTarget, ProviderError, ProviderFault, Turn, claude_format_targets, complete, provider_connection,
+)
 from app.services.assistant_tools import TOOL_SPECS, read_call
 from app.services.assistant_usage import add_usage
 from app.services.list_query import fold_search_text
 from app.services.numbers import to_fa_digits
+from app.services.url_safety import UnsafeUrlError
 
 PARALLEL_REQUESTS = 4
 # Shorter than the usual 60 seconds after which a web server in front of the panel gives up.
@@ -46,8 +49,8 @@ CASES: tuple[ModelCase, ...] = (
     ModelCase("دیروز چند تا سفارش تحویل شد؟", ("find_orders",), {"status": "delivered", "period": "yesterday"}),
     ModelCase("کیا مسدود شدن؟", ("find_customers",), {"state": "blocked"}),
     ModelCase("کیا حجمشون داره تموم میشه؟", ("find_services",), {"state": "volume_low"}),
-    ModelCase("گزارش فروش یک ماه اخیر", ("sales_report",), {"period": "month"}),
-    ModelCase("تنظیمات کارت بانکی کجاست؟", ("find_places",)),
+    ModelCase("لیست پلن‌ها رو بیار", ("find_plans",)),
+    ModelCase("تنظیمات کارت بانکی کجاست؟", ("find_places", "find_settings")),
 )
 UNCLEAR_CASES: tuple[ModelCase, ...] = (
     ModelCase("حسابش رو نشون بده", ()),
@@ -143,7 +146,31 @@ async def run_test(target: ModelTarget) -> ModelReport:
     )
 
 
-async def _checked(sessions: async_sessionmaker[AsyncSession], target: ModelTarget, shop_id: int | None) -> ModelReport:
+async def _better_format(target: ModelTarget) -> tuple[ModelTarget, int, int]:
+    """The service's own Claude format when it answers one case right, else ``target``; with the requests and tokens used."""
+    tokens = requests = 0
+    for candidate in claude_format_targets(target):
+        requests += 1
+        try:
+            result = await _run_case(candidate, CASES[0], asyncio.Semaphore(1))
+        except (ProviderError, UnsafeUrlError):
+            continue
+        tokens += result.tokens
+        if result.right_tool:
+            return candidate, requests, tokens
+    return target, requests, tokens
+
+
+async def _test_best_format(target: ModelTarget) -> tuple[ModelTarget, ModelReport]:
+    async with provider_connection():
+        best, requests, tokens = await _better_format(target)
+        report = await run_test(best)
+    return best, replace(report, requests=report.requests + requests, tokens=report.tokens + tokens)
+
+
+async def _checked(
+    sessions: async_sessionmaker[AsyncSession], target: ModelTarget, shop_id: int | None
+) -> tuple[ModelTarget, ModelReport]:
     """Test ``target`` with no database session open, then count what the test used.
 
     A test that fell short because the provider was busy or out of reach is an error and not a verdict:
@@ -151,21 +178,21 @@ async def _checked(sessions: async_sessionmaker[AsyncSession], target: ModelTarg
     """
     try:
         async with py_compat.timeout(TEST_SECONDS):
-            report = await run_test(target)
+            best, report = await _test_best_format(target)
     except (TimeoutError, asyncio.TimeoutError):
         raise ProviderError(ProviderFault.UNREACHABLE) from None
     async with sessions() as session:
         await add_usage(session, shop_id=shop_id, tokens=report.tokens, requests=report.requests)
     if not report.passed and report.outside_fault is not None:
         raise ProviderError(report.outside_fault)
-    return report
+    return best, report
 
 
 async def connect_model(
     sessions: async_sessionmaker[AsyncSession], target: ModelTarget, *, shop_id: int | None
 ) -> tuple[assistant_models.ModelRow, ModelReport]:
     """Test a new model and save it; one that fails the test is saved without a role."""
-    report = await _checked(sessions, target, shop_id)
+    target, report = await _checked(sessions, target, shop_id)
     async with sessions() as session:
         row = await assistant_models.add_model(
             session, target, shop_id=shop_id, tools_ok=report.passed, report=report.summary
@@ -178,9 +205,9 @@ async def retest_model(
 ) -> ModelReport:
     async with sessions() as session:
         target = await assistant_models.load_target(session, model_id, shop_id=shop_id)
-    report = await _checked(sessions, target, shop_id)
+    target, report = await _checked(sessions, target, shop_id)
     async with sessions() as session:
         await assistant_models.save_test(
-            session, model_id, shop_id=shop_id, tools_ok=report.passed, report=report.summary
+            session, model_id, target, shop_id=shop_id, tools_ok=report.passed, report=report.summary
         )
     return report

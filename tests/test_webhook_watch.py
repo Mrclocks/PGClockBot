@@ -41,7 +41,10 @@ def _bot(url: str = "", *, error_age: timedelta | None = None, pending: int = 0,
 
 class WatchCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
-        self.addCleanup(setattr, watch, "_served", watch._ServedMode())
+        # A test that starts the main bot leaves its mode behind in the same process.
+        served = patch.object(watch, "_served", watch._ServedMode())
+        served.start()
+        self.addCleanup(served.stop)
         self.addCleanup(watch._last_alert.clear)
         patcher = patch.object(watch, "get_settings", return_value=_settings())
         self.settings = patcher.start()

@@ -1,7 +1,7 @@
 "use strict";
-// The assistant's small decisions: which page is a customer's, when a message may go, and the keyboard's height.
+// The assistant's small decisions: which page is open, when a message may go, and the keyboard's height.
 const assert = require("node:assert/strict");
-const { customerFrom } = require("../app/web/static/assistant-button.js");
+const { customerFrom, sectionFrom } = require("../app/web/static/assistant-button.js");
 const { keyboardInset, sendable } = require("../app/web/static/assistant.js");
 
 assert.equal(customerFrom("/users/42/edit"), 42);
@@ -9,6 +9,10 @@ assert.equal(customerFrom("/users/42"), 42);
 for (const path of ["/users", "/users/42x/edit", "/resellers/42/edit", "/x/users/42/edit", "/users/99999999999/edit", null]) {
   assert.equal(customerFrom(path), 0, String(path));
 }
+
+assert.equal(sectionFrom("/plans/5/edit"), "plans");
+assert.equal(sectionFrom("/finance"), "finance");
+for (const path of ["/", "", null, "/../x", "/Plans", "/a&b"]) assert.equal(sectionFrom(path), "", String(path));
 
 assert.equal(sendable("  سلام ", false), "سلام");
 assert.equal(sendable("سلام", true), "");
